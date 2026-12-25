@@ -198,7 +198,7 @@ describe("a late or missing nightly report", () => {
       correlatedChanges: [], occurrences: 1,
     };
     const issues = wallIssues({ assets: [site], attention: [alert], connections: NO_READS, nowMs: NOW });
-    expect(issues).toEqual([expect.objectContaining({ key: "alert-7", mark: "Report late", line: "No nightly report in 49h" })]);
+    expect(issues).toEqual([expect.objectContaining({ key: "alert-7", mark: "Report late", line: "No nightly report for 2 days" })]);
     expect(techHealth(site, issues, NOW).report?.note).toBe("No report for 2 days");
   });
 

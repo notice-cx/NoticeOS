@@ -1,9 +1,7 @@
-import { METERED_BUDGET_SQL, meteredBudgetParams } from '@noticeos/contract';
+import { METERED_BUDGET_SQL, lockMeteredBudget, meteredBudgetParams } from '@noticeos/contract';
 import type { Transaction, WorkspaceStore } from '@noticeos/postgres';
 import { dataForSeoConnectionMatches, type DataForSeoConnectionPin } from '../../../scripts/customer-collection-policy.mjs';
 import { sha256Hex } from './shared.js';
-
-const budgetName = 'noticeos.dataforseo-budget';
 
 const CAN_SPEND_SQL = `${METERED_BUDGET_SQL}
 SELECT cap > 0 AND spent + held + $7::numeric <= cap AS allowed FROM budget`;
@@ -14,12 +12,6 @@ async function canSpend(tx: Transaction, nowMs: number, reserveUsd: number, capU
     ...meteredBudgetParams(new Date(nowMs), capUsd, requireSavedCap), reserveUsd,
   ]);
   return result?.allowed === true;
-}
-
-async function serializeBudget(tx: Transaction): Promise<void> {
-  // Keep the lock only for checking and recording money. Provider I/O starts
-  // after commit, so a lost Worker leaves durable evidence of possible spend.
-  await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${budgetName}:${tx.workspaceId}`]);
 }
 
 export function canReserveDataForSeo(store: WorkspaceStore, nowMs: number, reserveUsd: number, capUsd: number, requireSavedCap = false): Promise<boolean> {
@@ -41,7 +33,9 @@ export async function reserveDataForSeo(store: WorkspaceStore, input: {
   const blockedKeys = input.fenceUnsettled ? [customerKey, input.requestKey] : [customerKey];
   const recordedKey = input.fenceUnsettled ? customerKey : input.requestKey;
   return store.write(async tx => {
-    await serializeBudget(tx);
+    // Keep the lock only for checking and recording money. Provider I/O starts
+    // after commit, so a lost Worker leaves durable evidence of possible spend.
+    await lockMeteredBudget(tx);
     if (input.approvedCredential && !await dataForSeoConnectionMatches(tx, input.approvedCredential)) {
       return { kind: 'dataforseo_approval_changed' };
     }
@@ -65,7 +59,7 @@ export async function reserveDataForSeo(store: WorkspaceStore, input: {
 
 export function settleDataForSeo(store: WorkspaceStore, attemptId: string, costUsd: number, providerCompleted = false): Promise<void> {
   return store.write(async tx => {
-    await serializeBudget(tx);
+    await lockMeteredBudget(tx);
     const matched = await tx.execute(`UPDATE noticeos.dataforseo_request_charges SET provider_cost_usd=$2::numeric,provider_completed=$3::boolean
       WHERE attempt_id=$1::uuid AND provider_cost_usd IS NULL`, [attemptId, costUsd, providerCompleted]);
     if (matched !== 1) throw new Error('DataForSEO reservation could not be settled.');

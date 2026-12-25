@@ -45,17 +45,17 @@ function newDefinition(template: string, ids: readonly string[]): JourneyDefinit
     let number = 1;
     while (ids.includes(id))
         id = `journey-${++number}`;
-    const planned = template === "Paid subscription" || template === "Exploration";
+    const planned = template === "Paid subscription";
     const labels = template === "Account creation" ? ["Account entry", "Account created"]
         : template === "Activation" ? ["Account created", "First useful action"]
         : template === "Paid subscription" ? ["View offer", "Begin checkout", "First payment confirmed"]
-        : template === "Exploration" ? ["Useful page", "Next useful destination"] : ["Entry", "Outcome"];
+        : ["Entry", "Outcome"];
     const seconds = template === "Activation" ? 604800 : template === "Paid subscription" ? 2592000 : 86400;
     return {
         id, label: template === "Blank journey" ? "" : template,
         goal: template === "Blank journey" ? "Journey" : template,
-        status: planned ? "planned" : "active", kind: template === "Exploration" ? "exploration" : "funnel", version: 1,
-        steps: labels.map((label, i) => ({ id: `step-${i + 1}`, label, alternatives: [{ eventName: "" }], ...(i > 0 && template !== "Exploration" ? { withinSeconds: seconds } : {}) })),
+        status: planned ? "planned" : "active", kind: "funnel", version: 1,
+        steps: labels.map((label, i) => ({ id: `step-${i + 1}`, label, alternatives: [{ eventName: "" }], ...(i > 0 ? { withinSeconds: seconds } : {}) })),
     };
 }
 export function JourneyDefinitionEditor({ definition, definitions, eventNames, onSave, readOnlyReason, onClose, onSelected }: {
@@ -165,7 +165,7 @@ export function JourneyDefinitionEditor({ definition, definitions, eventNames, o
     <h3>{definition ? definition.label : "New journey"}</h3>
     </div>
     <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
-    </div>{!definition ? <label>Start from<select className={fieldClass} disabled={disabled} onChange={(event) => setDraft(newDefinition(event.target.value, definitions.map((item) => item.id)))}>{["Blank journey", "Account creation", "Activation", "Paid subscription", "Exploration"].map((template) => <option key={template}>{template}</option>)}</select>
+    </div>{!definition ? <label>Start from<select className={fieldClass} disabled={disabled} onChange={(event) => setDraft(newDefinition(event.target.value, definitions.map((item) => item.id)))}>{["Blank journey", "Account creation", "Activation", "Paid subscription"].map((template) => <option key={template}>{template}</option>)}</select>
         </label> : null}<div className="journey-editor-fields">
     <label>Journey name *<input required className={fieldClass} disabled={disabled} value={draft.label} onChange={(event) => setDraft({ ...draft, label: event.target.value })}/>
     </label>
@@ -178,10 +178,10 @@ export function JourneyDefinitionEditor({ definition, definitions, eventNames, o
     </label>
     <label>Measurement<select className={fieldClass} disabled={disabled || draft.source === "first-party"} value={draft.kind} onChange={(event) => setDraft({ ...draft, kind: event.target.value as JourneyDefinition["kind"] })}>
     <option value="funnel">Ordered users</option>
-    <option value="exploration">Session exploration</option>
+    {definition?.kind === "exploration" ? <option value="exploration">Session exploration</option> : null}
     </select>
     </label>
-    </div>{draft.source === "first-party" ? <p className="journey-editor-note">{draft.kind === "exploration" ? "First-party session paths are supplied by asset reports." : "The asset counts these steps in its daily reports. Step IDs and their order match those reports."} This definition has no GA4 event conditions. Complete reports end {draft.reportingLagDays ?? 1} {(draft.reportingLagDays ?? 1) === 1 ? "day" : "days"} before today.</p> : <><p className="journey-editor-note">Active journeys are collected with the daily Google Analytics report. Planned journeys are saved without collection.</p>{draft.kind === "exploration" ? <p className="journey-editor-note">Session paths require separate collection. These definitions do not produce ordered user conversion reports.</p> : <p className="journey-editor-note">Each step may match any of its event alternatives. A page path matches exactly. Time limits apply from the preceding step.</p>}<p className="journey-editor-note">Event suggestions come from this asset’s declarations. Enter other GA4 event names directly.</p><datalist id={eventId}>{eventNames.map((event) => <option key={event} value={event}/>)}</datalist></>}
+    </div>{draft.source === "first-party" ? <p className="journey-editor-note">{draft.kind === "exploration" ? "The product sends these session paths in its reports. They are stored, and no chart is drawn for them." : "The asset counts these steps in its daily reports. Step IDs and their order match those reports."} This definition has no GA4 event conditions. Complete reports end {draft.reportingLagDays ?? 1} {(draft.reportingLagDays ?? 1) === 1 ? "day" : "days"} before today.</p> : <><p className="journey-editor-note">Active journeys are collected with the daily Google Analytics report. Planned journeys are saved without collection.</p>{draft.kind === "exploration" ? <p className="journey-editor-note">No chart is drawn for session paths. Choose Ordered users to measure steps instead.</p> : <p className="journey-editor-note">Each step may match any of its event alternatives. A page path matches exactly. Time limits apply from the preceding step.</p>}<p className="journey-editor-note">Event suggestions come from this asset’s declarations. Enter other GA4 event names directly.</p><datalist id={eventId}>{eventNames.map((event) => <option key={event} value={event}/>)}</datalist></>}
     <ol className="journey-editor-steps">{draft.steps.map((step, index) => <li key={step.id}>
         <div className="journey-edit-step-heading">
         <span>{index + 1}</span>

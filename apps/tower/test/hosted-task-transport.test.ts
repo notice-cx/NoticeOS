@@ -4,6 +4,7 @@ import { createBrowserRuntime } from '@/lib/browser-runtime';
 import { createHostedTaskTransport } from '@/lib/hosted-task-transport';
 import { taskCatalogProjects, readTaskBoard } from '@/lib/task-board-read';
 import { readAgentStats } from '@noticeos/contract/agent-stats';
+import { sentSelection } from './sent-selection';
 
 const a = { mode: 'hosted', principalId: '11111111-1111-4111-8111-111111111111', sessionId: '22222222-2222-4222-8222-222222222222',
   workspaceId: '33333333-3333-4333-8333-333333333333', clientGeneration: 1 };
@@ -16,8 +17,8 @@ function fixture() {
   const transport = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input));
     if (url.pathname === '/api/tasks/projects') {
-      const workspace = new Headers(init?.headers).get('x-noticeos-workspace-id');
-      return Response.json({ projects: [{ projectId: workspace === a.workspaceId ? projectA : projectB, logicalKey: 'example', displayName: 'Example', prefix: 'tt' }] });
+      const { workspaceId } = sentSelection(input, init);
+      return Response.json({ projects: [{ projectId: workspaceId === a.workspaceId ? projectA : projectB, logicalKey: 'example', displayName: 'Example', prefix: 'tt' }] });
     }
     if (url.pathname === '/api/tasks/agent-stats') return Response.json(stats);
     return Response.json({ task: 'tt-collision', project: 'example' });
@@ -63,7 +64,7 @@ describe('hosted Tasks transport', () => {
       expect(new URL(String(reads[1]?.[0])).searchParams.get('project')).toBe(projectB);
       const write = f.transport.mock.calls.at(-1);
       expect(JSON.parse(String(write?.[1]?.body))).toEqual({ projectId: projectA, title: '--file=literal title' });
-      expect(new Headers(write?.[1]?.headers).get('x-noticeos-session-id')).toBe(a.sessionId);
+      expect(sentSelection(...write!)).toEqual({ workspaceId: a.workspaceId, sessionId: a.sessionId });
       expect(f.transport.mock.calls.filter(([input]) => new URL(String(input)).pathname === '/api/tasks/projects')).toHaveLength(2);
     } finally { first.retire(); second.retire(); }
   });

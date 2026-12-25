@@ -3,7 +3,7 @@
 // with pnpm generate; `pnpm generate -- --check` rejects stale generated files.
 import { ASSET_STATUSES as ASSET_STATUS, STORE_COLUMNS as ASSET_COLUMNS, DISPLAY_NAME_MAX, CONFIG_ASSET_KEY_RE as ASSET_ID_RE, DISCORD_REVENUE_KEY, NO_NIGHTLY_REPORT_POINTER, noNightlyReportOpRefusal, portfolioReviewOpRefusal, adSenseAssignments, readStripeProductMapping, STRIPE_PRODUCTS_POINTER, stripeRevenueAssignments, TOWER_CONFIG_FILES, readTempoMppSettings, TEMPO_MPP_POINTER, } from '../packages/contract/src/configuration.mjs';
 export { ASSET_STATUS, DISPLAY_NAME_MAX, ASSET_ID_RE };
-import { ASSET_PARAM, SETTABLE_FILES, assetIdFields, documentStamp, assetRosterFile, candidateRefusal, clusterSpellingRefusal, containerRegExp, fieldOf, fieldRefusal, isRowToken, knobEntries, knobsForFile, laneStatuses, legalRowPointer, liveSearchLaneRefusal, matchKnob, matchRegister, positionedInsert, readOnlyFieldRefusal, readOnlyRowRefusal, registerEntries, registerFiles, registerStamps, registersForFile, rosterAssetIds, rowRefusal, rowValue, } from './config-registers.mjs';
+import { ASSET_PARAM, CONFIG_REGISTERS, SETTABLE_FILES, assetIdFields, documentStamp, assetRosterFile, candidateRefusal, clusterSpellingRefusal, containerRegExp, fieldOf, fieldRefusal, isRowToken, knobEntries, knobsForFile, laneStatuses, legalRowPointer, liveSearchLaneRefusal, matchKnob, matchRegister, positionedInsert, readOnlyFieldRefusal, readOnlyRowRefusal, registerEntries, registerFiles, registerStamps, registersForFile, rosterAssetIds, rowRefusal, rowValue, } from './config-registers.mjs';
 export { CONFIG_KNOBS, CONFIG_REGISTERS, DOCUMENT_STAMPS } from './config-registers.mjs';
 // The Wall's layout rule is read here so every door runs it; `wall-layout.mjs`
 // has no `node:` import, so the bundle is safe.
@@ -11,6 +11,7 @@ import { wallOpRefusal } from './wall-layout.mjs';
 import { schedulesOpRefusal } from './scheduled-jobs.mjs';
 import { journeyDefinitionsRefusal } from '../packages/contract/src/journeys.mjs';
 import { productUseStagesRefusal } from '../packages/contract/src/product-use.mjs';
+import { searchTermListRefusal, searchTermProposalRefusal } from '../packages/contract/src/search-terms.mjs';
 import { WORKSPACE_VIEW_POINTER, workspaceViewRefusal } from '../packages/contract/src/views.mjs';
 // The safety allowlist: file ops may only touch these files, store ops only
 // these columns. Explicit, never a config/ glob.
@@ -454,7 +455,9 @@ export function validateSchemaAndSafety(input) {
     });
     // A splice renumbers every entry after it, so a second index-addressed op in
     // the same list would resolve against indices that no longer exist. One
-    // splice per changeset; an append renumbers nothing and does not count.
+    // splice per changeset; an append renumbers nothing and does not count, and
+    // deletes that run from the highest index down each leave the lower ones
+    // where they were.
     const arraySplices = new Map();
     for (const op of cs.ops) {
         if (op.kind !== 'file-json-delete' && op.kind !== 'file-json-insert')
@@ -465,9 +468,10 @@ export function validateSchemaAndSafety(input) {
         if (op.kind === 'file-json-insert' && row.token === ARRAY_APPEND_TOKEN)
             continue;
         const where = `${op.file}${row.container}`;
-        const seen = (arraySplices.get(where) ?? 0) + 1;
-        arraySplices.set(where, seen);
-        if (seen > 1) {
+        // The index a further delete must stay below; an insert allows none.
+        const below = arraySplices.get(where);
+        arraySplices.set(where, op.kind === 'file-json-delete' ? Number(row.token) : 0);
+        if (below !== undefined && !(op.kind === 'file-json-delete' && Number(row.token) < below)) {
             throw new ChangesetError(`${op.file}: only one entry may be spliced in or out per changeset; send the next separately`);
         }
     }
@@ -530,6 +534,25 @@ function rowMatch(file, pointer, kind) {
     }
     return null;
 }
+/** One whole row by its register's own rules, and by the two a field
+ * declaration cannot state: what a proposal's list of terms may hold, and that
+ * the terms inside a site's whole entry are rows of its own list. */
+function wholeRowRefusal({ key, register }, value) {
+    const refusal = rowRefusal(register, value);
+    if (refusal !== null)
+        return refusal;
+    if (key === 'search-term-proposals')
+        return searchTermProposalRefusal(value);
+    if (key !== 'serp-panel-assets')
+        return null;
+    const { queries } = value;
+    for (const row of Array.isArray(queries) ? queries : []) {
+        const inside = rowRefusal(CONFIG_REGISTERS['serp-panel-queries'], row);
+        if (inside !== null)
+            return inside;
+    }
+    return null;
+}
 /** The rows of an addable container, judged whole: each key and each row by
  * the register's own rules, as a row insert would judge them one at a time. */
 function containerRefusal(match, value) {
@@ -543,7 +566,7 @@ function containerRefusal(match, value) {
         for (const [token, row] of Object.entries(value)) {
             if (!isRowToken(match.register, token))
                 return `${token} is not a valid key (${match.register.describe})`;
-            const refusal = rowRefusal(match.register, row);
+            const refusal = wholeRowRefusal(match, row);
             if (refusal !== null)
                 return `${token} — ${refusal}`;
         }
@@ -721,7 +744,7 @@ function validateAddRemove(at, op) {
     if (op.kind === 'file-json-insert') {
         if (!('value' in op))
             throw new ChangesetError(`${at}: missing "value"`);
-        const refusal = rowRefusal(register, op.value);
+        const refusal = wholeRowRefusal(row, op.value);
         if (refusal !== null)
             throw new ChangesetError(`${at}: ${refusal}`);
         // An entry in an opaque array register carries its own key, or nothing
@@ -1054,9 +1077,13 @@ export async function resolveOps(cs, store, { readDocument, readBuiltIn }) {
 }
 // Apply the document half: mutate the parsed documents in place and say which
 // ones changed. Persisting them, and the store half, is the caller's.
-export function applyDocumentOps(resolved, documents, { at } = {}) {
+// `today` is the date in the workspace's time zone, which decides whether a
+// tracked term with an end date still counts toward the limit; a caller that
+// does not know the zone gets the UTC date.
+export function applyDocumentOps(resolved, documents, { at, today = applyDate(at) } = {}) {
     const touched = new Set();
     const stageLists = new Map();
+    const termLists = searchTermLists(resolved, documents);
     const stripeBefore = stripeRevenueAssignments(documents.get(TOWER_CONFIG_FILES.integrations));
     for (const r of resolved) {
         const { op } = r;
@@ -1113,6 +1140,14 @@ export function applyDocumentOps(resolved, documents, { at } = {}) {
                 throw new ChangesetError(`${file} ${container} — ${refusal}`);
         }
     }
+    for (const { file, container, before } of termLists) {
+        const rows = pointerGet(documents.get(file), container);
+        if (!Array.isArray(rows))
+            continue; // The whole entry was removed.
+        const refusal = searchTermListRefusal(rows, before, today);
+        if (refusal !== null)
+            throw new ChangesetError(`${file} ${container} — ${refusal}`);
+    }
     if (touched.has('config/value-events.json')) {
         const doc = documents.get('config/value-events.json');
         for (const holder of Object.values(doc?.assets ?? {})) {
@@ -1138,6 +1173,23 @@ export function applyDocumentOps(resolved, documents, { at } = {}) {
     stampRows(resolved, documents, date);
     stampDocuments(touched, documents, date);
     return [...touched];
+}
+/** The tracked-term lists these ops write, each with its rows before them. A
+ * whole asset entry carries its list with it. */
+function searchTermLists(resolved, documents) {
+    const lists = new Map();
+    for (const { op } of resolved) {
+        if (op.kind === 'store-asset-set')
+            continue;
+        const match = matchRegister(op.file, op.pointer);
+        const container = match?.key === 'serp-panel-queries' ? match.container
+            : match?.key === 'serp-panel-assets' && match.rest.length === 1 ? `${op.pointer}/queries` : null;
+        if (container === null || lists.has(container))
+            continue;
+        const rows = pointerGet(documents.get(op.file), container);
+        lists.set(container, { file: op.file, container, before: Array.isArray(rows) ? structuredClone(rows) : [] });
+    }
+    return [...lists.values()];
 }
 /**
  * The day a changeset is applied, as a config file spells a date. `at` is the

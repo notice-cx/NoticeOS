@@ -11,9 +11,8 @@ const ASSET_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 
 /**
  * Which Tower surface produced a handoff: the `noticeos_kind` metadata field
- * the poller joins on. `query` and `finding` also name `decisions.kind`
- * values; `page` and `alert` do not, because neither has an operator
- * disposition to record there, and the task is the marker. `alert` is the one
+ * the poller joins on. `finding` and `alert` are written here; `query` and
+ * `page` are read from tasks filed on a query or a page. `alert` is the one
  * kind whose key is a database id, a flag's `flags.id`, the only value that
  * distinguishes two firings of one rule on one asset.
  */
@@ -24,11 +23,11 @@ export interface TaskHandoff {
   asset: string;
   /** Which Tower surface produced this. */
   kind: TaskHandoffKind;
-  /** `decisions.key`: the normalized query, the finding's card key, the page
-   * URL, or the flag id. The join key between the task and its row. */
+  /** The finding's card key (`decisions.key`) or the flag id. The join key
+   * between the task and its row. */
   key: string;
-  /** The rule that produced it: the decision kind for a query, the card key for
-   * a finding, the flag's `rule_id` for an alert. */
+  /** The rule that produced it: the card key for a finding, the flag's
+   * `rule_id` for an alert. */
   rule: string;
   /** Imperative task title, already short. */
   title: string;
@@ -190,7 +189,7 @@ function priorityDigit(priority: number): number {
   return Math.min(4, Math.max(0, Math.round(priority)));
 }
 
-/** A query may contain backticks; the fence has to outrun the longest run in
+/** A title may contain backticks; the fence has to outrun the longest run in
  * the block or the payload spills out of it. */
 function fenceFor(block: string): string {
   const longest = (block.match(/`+/g) ?? []).reduce(

@@ -53,7 +53,6 @@ When a check has a final reading and a numerical goal, the result shows both per
 - **Journeys** shows how many people reach each step and where they leave. Select a step for weekly history. The chart identifies whether percentages use all visitors or only people who entered the journey.
 - **Money** separates the current month’s revenue, cost and net from the daily chart. Change **Revenue period** to adjust the chart. Estimates stay separate from booked amounts.
 - **Search**: **Queries that moved**, each drawn at its position on the results page now and before; the tracked terms, each with its rank over time; then **Search context**: links, AI mentions, competitors and opportunities.
-- **Codebase** shows changes in code size, repeated or unused code, hard-to-change functions and vulnerable packages. When task creation is available, **Make a task** starts a task from a finding. See [Measure your codebase](/guides/measure-your-codebase).
 - **Health** puts problems first. Expand a check to see the readings behind it. See [The Health tab](#the-health-tab).
 - **Alerts**: the last 30 days as a timeline, one row per condition, then **Open** with each reading against its normal range, **Snoozed**, **No longer current** and **History**.
 - **Tasks** groups work under **Waiting for you**, **In progress**, **Blocked** and **Ready**. Select a task to open it or choose **Open in Tasks** for the project. See [Tasks](/tower/tasks).
@@ -81,9 +80,9 @@ Select a check to expand its readings in place. Select it again to collapse them
 - **Speed**: the slowest group of visitors (**fast**, **OK** or **slow**), then up to three groups, each with its page, how long the main content took to show, such as **main content in 2.4 s**, and its rating.
 - **Errors**: how many people hit an error, or **People who hit an error: not counted**, then up to three errors, each with how many people hit it.
 - **Search**: visits from search a day over the last four weeks as bars, with a dashed line at the daily average of the four weeks before; then visits from search in the last four weeks with the four before and the change, such as **1,240 visits from search in the last 4 weeks, 1,100 the 4 before (+13%)**; the latest sitemap check with how many addresses it lists; and how many AI crawlers are allowed, naming the blocked ones.
-- **Code**: a line of lines of code over the last 90 days once there are three reports, then the lines of code on the newest report's date and how much they grew or shrank in about 30 days, or **Too early to compare with a month before**.
+- **Code**: a line of lines of code over the last 90 days once there are three reports, then the lines of code on the newest report's date and how much they grew or shrank in about 30 days, or **No comparable report from a month before**.
 
-If a reading is missing, expand it and choose **Review data sources →**. For **Code**, choose **Set up the code report →**. Retired products and products that haven’t launched have no current readings.
+If a reading is missing, expand it and choose **Review data sources →**. For **Code**, choose **Set up the code report →**, which opens [Measure your codebase](/guides/measure-your-codebase). Retired products and products that haven’t launched have no current readings.
 
 ## What you can do
 
@@ -97,7 +96,6 @@ If a reading is missing, expand it and choose **Review data sources →**. For *
 - Hover, focus or tap a mark on the Overview chart to read the change or outcome check behind it.
 - On **Results**, select **Log a change** in **Timeline**. Choose **Something happened** to record a change or **Watch an outcome** to register an outcome check.
 - On **Health**, press one of the five buttons to show its readings; press it again to hide them.
-- On **Codebase**, **Make a task** under **Vulnerable packages** opens the task form with a title such as **Fix 3 vulnerable packages in Northwind** filled in.
 - On **Data sources**, **Connect** opens the connect panel and **Not using** records a reason for skipping a source.
 - On **Settings**, the cards hold everything that applies to this one asset.
 - On **Identity**, **Read again** reads the asset's home page now, the same read the **Search accessibility checks** job makes once a day, and shows what it found and when.
@@ -114,6 +112,19 @@ A product’s cover follows its website’s social preview by default. **Setting
 The daily home page check reads `og:image` and its URL variants. It tries one HTTPS image on the registered domain or its `www` counterpart, subject to the workspace’s permitted origins. Images on a separate CDN and redirects are skipped. A static landscape PNG, JPEG or WebP must be at least 480 × 240 pixels, at most 4,096 pixels wide, no more than 8 million pixels and no more than 1 MiB.
 
 Notice serves the saved copy from the product’s workspace. A temporary outage of the page or image leaves the previous cover in place. Removing the preview from the page clears the automatic cover. If no suitable cover is available, the product shows its pattern. Trail Notes and Pinwell keep their built-in illustrations in the demo.
+
+## Tracked search terms
+
+The **Tracked search terms** card on an asset's **Settings** tab lists the Google searches whose result pages Notice collects every week, on a phone and on a desktop. Its header shows how many terms are tracked, the limit of 31 and the estimated weekly cost.
+
+A term can have an **End date**, the last day it is tracked. After that day the term shows **Ended**: Notice stops paying for it, and it no longer counts toward the limit or the cost. **Keep** removes the end date and tracks the term again.
+
+An agent can propose terms ([Connect an agent](/guides/connect-an-agent#what-the-agent-can-do)). Each proposal shows its terms, the agent's reason, the end date and the estimated weekly and monthly cost. An asset's first tracked term also starts a monthly keyword ideas report, about $0.02 a month, which the proposal lists separately.
+
+- **Accept** adds the terms. A term you started tracking in the meantime is marked **Already tracked** and is not added twice.
+- **Decline** adds nothing.
+- Nothing is collected or billed while a proposal waits. Both choices can be undone from the message that confirms them.
+- **Accept** is disabled when the end date has passed, every term is already tracked, or the terms would go over the limit. The proposal shows which.
 
 ## Where each asset shows
 
@@ -133,7 +144,7 @@ Archive removes an asset from the sidebar, search navigation, Home, the Portfoli
 
 **Remove product…** on the **Remove** card is for an asset you no longer want. Its confirmation lists what it does: it stops data collection and alerts, stops the asset's tracked search terms and shows their weekly cost, clears the asset's settings and takes the asset off every list. **Remove product** archives the asset if it is not archived and deletes its settings. The asset then appears in no list: not on **Portfolio**, under **Arrange**, **Settings** > **TV dashboard** or **Settings** > **AI** > **AI portfolio review**, where a saved selection no longer holds it, and `list_properties` no longer returns it to an agent. Its own page still opens at its address and shows **Identity** and **Restore**. Stored records and financial history are preserved, and the asset's money stays in the month's figures. The toast's **Undo** puts the settings back. Later, adding the asset's domain again opens it at **Restore**, which starts its settings again as a new asset's and resumes monitoring. Cost rows recorded for the asset, a provider's product mapping and the asset's task project stay until you change them: the confirmation names each one still booking or linked, under *Remove leaves these as they are*, with a link to the page where you change it. When the asset has saved keys, such as a Microsoft Clarity token, tick **Also delete its saved keys** to delete them with the removal; **Undo** does not bring them back. An agent's `list_panels` no longer lists the asset's panel.
 
-**Erase history…** appears on a removed asset's **Erase history** card, after **Restore**. Its confirmation lists what it deletes: the asset's reports and readings, its alerts, its revenue and cost records, and its changes and notes. Past portfolio totals drop by the asset's amounts, and the erase cannot be undone. Type the asset's name, then press **Erase history**. The asset keeps its name and domain, and **Restore** still starts it again as a new asset. Erase history needs migration 0042 on the installation's database.
+**Erase history…** appears on a removed asset's **Erase history** card, after **Restore**. Its confirmation lists what it deletes: the asset's reports and readings, its alerts, its revenue and cost records, and its changes and notes. Past portfolio totals drop by the asset's amounts, and the erase cannot be undone. What the asset spent on paid data this month still counts toward the **Monthly data cap**: Notice keeps the amount and the month, not the asset's name or its searches. Type the asset's name, then press **Erase history**. The asset keeps its name and domain, and **Restore** still starts it again as a new asset. Erase history needs migration 0042 on the installation's database.
 
 An asset that is not retired and has its switches off still collects data, raises alerts and files tasks. Its problems are still counted on Home and listed under **Problems** and on Alerts, its tasks stay on the Tasks board, and its money and visitors stay in the month's figures. **Revenue this month** on the TV counts every asset's money. **Live feed** shows tasks and other stored activity from all assets that have not been archived, even when their **TV** switches are off.
 

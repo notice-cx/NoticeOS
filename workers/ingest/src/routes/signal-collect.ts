@@ -31,6 +31,7 @@ import { schedulePaused } from '../dispatch.js';
 import { readCollectorConfigs } from '../config-store.js';
 import { type LaneRegister, laneDeclined } from '../lane-mapping.js';
 import { json } from '../responses.js';
+import { dateInTimeZone } from '../time-zone.js';
 import { Issues, SITE_ROW_FIELDS, declaredString, isoDate, readJsonObject } from './validate.js';
 import {
   OS_TIME_ZONE,
@@ -100,7 +101,7 @@ export async function handleSignalCollect(
   // store-first, so a property declined on its Data sources row is refused
   // here by name; the run below reads the same documents.
   const configs =
-    dataForSeoOptions.laneRegister === undefined || dataForSeoOptions.serpPanelConfig === undefined || dataForSeoOptions.monthlyCapUsd === undefined
+    dataForSeoOptions.laneRegister === undefined || dataForSeoOptions.serpPanelConfig === undefined || dataForSeoOptions.monthlyCapUsd === undefined || dataForSeoOptions.osTimeZone === undefined
       ? await readCollectorConfigs(env, ['config/integrations.json', 'config/serp-panel.json', 'config/constants.json'])
       : null;
   const laneRegister =
@@ -112,7 +113,8 @@ export async function handleSignalCollect(
   if (laneDeclined(asset, 'dataforseo', laneRegister)) return declinedRefusal(asset, 'DataForSEO');
 
   // Every family the property is due: the set an unscoped run would collect.
-  const due = dataForSeoFamiliesFor(asset, serpPanelConfig);
+  const osTimeZone = dataForSeoOptions.osTimeZone ?? savedOsTimeZone(configs?.documents['config/constants.json'], OS_TIME_ZONE);
+  const due = dataForSeoFamiliesFor(asset, dateInTimeZone(dataForSeoOptions.nowMs ?? Date.now(), osTimeZone), serpPanelConfig);
   const missing = (families ?? []).filter((family) => !due.includes(family));
   if (missing.length > 0) {
     return json(
@@ -120,8 +122,8 @@ export async function handleSignalCollect(
         error: 'family_unavailable',
         detail:
           `${asset} has no ${missing.join(', ')} to collect. ` +
-          'The tracked SERP panel is the one DataForSEO family an asset must be ' +
-          'named in config/serp-panel.json to receive; add it there first. ' +
+          'The tracked SERP panel and keyword ideas need a tracked search term ' +
+          'whose end date has not passed in config/serp-panel.json; add one first. ' +
           `Available for ${asset}: ${due.join(', ')}.`,
         asset,
         families: missing,
@@ -136,6 +138,7 @@ export async function handleSignalCollect(
     ...dataForSeoOptions,
     laneRegister,
     serpPanelConfig,
+    osTimeZone,
     configSources: dataForSeoOptions.configSources ?? configs?.sources,
     monthlyCapUsd: dataForSeoOptions.monthlyCapUsd ?? dataForSeoMonthlyCap(configs?.storedConstants),
     scope: { asset, families: collected },

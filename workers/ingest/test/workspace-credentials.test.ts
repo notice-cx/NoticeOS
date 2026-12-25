@@ -6,7 +6,7 @@ import { healthConnection, healthScope, observeIntegration } from '../src/integr
 import { recordIntegrationObservation } from '../src/integration-health-store.js';
 import { googleCredentialResolver } from '../src/google-signals.js';
 import { mediavineClient } from '../src/mediavine-connection.js';
-import { asOwner, reset } from './helpers.js';
+import { asOwner, openedWithoutBinding, reset, storeSealed, storedCredential } from './helpers.js';
 
 const hosted = (profile: 'hosted' | 'demo' = 'hosted'): IngestEnv => ({ ...env, NOTICEOS_WORKSPACE_PROFILE: profile });
 beforeEach(reset);
@@ -17,7 +17,7 @@ it.each(['hosted', 'demo'] as const)('%s never consults legacy provider bindings
   let reads = 0;
   Object.defineProperty(selected, 'BING_WEBMASTER_API_KEY', { get() { reads++; throw new Error('Legacy secret read'); } });
   const result = await resolveCredential(selected, 'bing-webmaster');
-  expect(result).toMatchObject({ workspaceId: await env.STORE.workspaceId(), connectionId: null, source: 'none', fields: {}, legacySlots: {} });
+  expect(result).toMatchObject({ workspaceId: await env.STORE.workspaceId(), connectionId: null, source: 'none', fields: {} });
   expect((await credentialSummary(selected, 'bing-webmaster'))?.source).toBe('none');
   expect((await listCredentialSummaries(selected)).summaries.find(row => row.provider === 'bing-webmaster')?.source).toBe('none');
   expect(googleCredentialResolver(selected)('BING_WEBMASTER_API_KEY')).toBeUndefined();
@@ -82,6 +82,49 @@ it('keeps captured secrets, reconnections and health evidence inside the actual 
   }
 });
 
+it.each(['standalone', 'hosted'] as const)('%s: a secret sealed for its workspace opens there and nowhere else, and a Save writes the form every version opens', async profile => {
+  const workspaceId = crypto.randomUUID();
+  await asOwner(`INSERT INTO noticeos.workspaces(workspace_id,slug,display_name)
+    VALUES('${workspaceId}','copy-${profile}','Copy fixture')`);
+  const store = openWorkspaceStore(env.POSTGRES.connectionString, { workspaceId });
+  const home = { ...env, NOTICEOS_WORKSPACE_PROFILE: profile }, away = { ...home, STORE: store };
+  const homeId = await env.STORE.workspaceId();
+  // What a restore or a repair under the wrong workspace leaves: the row as it was, under another one.
+  const copy = (to: string, provider: string) => asOwner(`INSERT INTO noticeos.integration_connections(workspace_id,connection_id,provider,scope,created_at,updated_at)
+      VALUES('${to}','${crypto.randomUUID()}','${provider}','shared',now(),now());
+    INSERT INTO noticeos.connection_secrets(workspace_id,connection_id,secret_version,ciphertext,iv,key_version,field_names,asset_ids,created_at)
+      SELECT '${to}',(SELECT connection_id FROM noticeos.integration_connections WHERE workspace_id='${to}' AND provider='${provider}'),
+        1,s.ciphertext,s.iv,s.key_version,s.field_names,s.asset_ids,s.created_at
+      FROM noticeos.connection_secrets s JOIN noticeos.integration_connections c USING(workspace_id,connection_id)
+      WHERE c.workspace_id='${homeId}' AND c.provider='dataforseo'`);
+  const fields = { DATAFORSEO_LOGIN: 'ops@example.test', DATAFORSEO_PASSWORD: 'copied-synthetic-value' };
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    await storeSealed('dataforseo', fields, { bound: true });
+    await expect(openedWithoutBinding('dataforseo')).rejects.toThrow();
+    await copy(workspaceId, 'dataforseo');
+    await copy(homeId, 'mediavine');
+    expect((await storedCredential('mediavine'))!.ciphertext).toEqual((await storedCredential('dataforseo'))!.ciphertext);
+    expect((await resolveCredential(home, 'dataforseo', 'store-only')).fields).toEqual(fields);
+    for (const [selected, provider] of [[away, 'dataforseo'], [home, 'mediavine']] as const) {
+      const refused = await resolveCredential(selected, provider, 'store-only');
+      expect(refused.fields).toEqual({});
+      expect(refused.source).not.toBe('store');
+    }
+    expect(JSON.stringify(warned.mock.calls)).not.toContain(fields.DATAFORSEO_PASSWORD);
+
+    // The version before this one opens only the form without a workspace, so a Save must leave that form.
+    const changed = { ...fields, DATAFORSEO_PASSWORD: 'saved-synthetic-value' };
+    expect((await putCredential(home, { provider: 'dataforseo', fields: changed })).ok).toBe(true);
+    expect(await openedWithoutBinding('dataforseo')).toEqual(changed);
+    expect((await resolveCredential(home, 'dataforseo', 'store-only')).fields).toEqual(changed);
+  } finally {
+    await store.close();
+    await asOwner(['connection_secrets', 'integration_connections', 'workspace_counters', 'workspaces']
+      .map(table => `DELETE FROM noticeos.${table} WHERE workspace_id='${workspaceId}';`).join('\n'));
+  }
+});
+
 it('hosted stored Google maps cannot name environment service-account bindings', async () => {
   const selected = hosted();
   const fields = { GOOGLE_SIGNAL_ACCOUNTS: JSON.stringify({ example: { service_account_binding: 'GOOGLE_FIXTURE_KEY', properties: {} } }) };
@@ -90,7 +133,7 @@ it('hosted stored Google maps cannot name environment service-account bindings',
   let reads = 0;
   Object.defineProperty(selected, 'GOOGLE_FIXTURE_KEY', { get() { reads++; throw new Error('Legacy key read'); } });
   const resolved = { workspaceId: await env.STORE.workspaceId(), connectionId: crypto.randomUUID(), provider: 'google', source: 'store' as const,
-    revision: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, fields, legacySlots: {} };
+    revision: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, fields };
   expect(googleCredentialResolver(selected)('GOOGLE_FIXTURE_KEY')).toBeUndefined();
   await expect(healthConnection(selected, 'google', resolved)).rejects.toThrow('Legacy Google bindings');
   expect(reads).toBe(0);

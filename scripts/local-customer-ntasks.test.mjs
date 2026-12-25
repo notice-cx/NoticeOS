@@ -264,10 +264,13 @@ test('the local customer Tower reads and writes to distinct workspaces in a sepa
     await checkCatalog(oak);
     await connectNtasks(elm, secondOwner, await signIn(secondOwner));
     assert.equal((await http(`/api/tasks?project=${elm.projectId}`, { headers: oak.board })).status, 404);
-    const saved = await http('/api/tasks', { headers: { ...elm.board, 'idempotency-key': 'fixture-customer-work' },
-      body: { projectId: elm.projectId, title: 'Check the signup report' } });
+    const filing = { headers: { ...elm.board, 'idempotency-key': 'fixture-customer-work' },
+      body: { projectId: elm.projectId, title: 'Check the signup report' } };
+    const saved = await http('/api/tasks', filing);
     assert.equal(saved.status, 200, await saved.clone().text());
     const { id } = await saved.json();
+    assert.equal((await (await http('/api/tasks', filing)).json()).id, id, 'the same filing sent again answers with the first task');
+    assert.equal((await http('/api/tasks', { ...filing, body: { ...filing.body, projectId: oak.projectId } })).status, 404);
     const client = actor => demoNtasks({ workspaceId: actor.workspaceId, origin: ntasksOrigin, token: actor.token });
     assert.equal((await client(elm).tool('get_task', { task: id })).task.title, 'Check the signup report');
     await assert.rejects(client(oak).tool('get_task', { task: id }));

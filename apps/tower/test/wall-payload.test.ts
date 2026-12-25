@@ -22,7 +22,7 @@ import {
   portfolioHasData,
 } from "../shared/wall";
 import { loadDataForSeoSpend } from "../worker/metered-spend";
-import { PANEL_LANDING_WINDOW_DAYS, loadLatestPanelLandings } from "../worker/panel-review";
+import { PANEL_LANDING_WINDOW_DAYS } from "../worker/panel-review";
 import { loadSignalTrends, timeZoneChangesSql } from "../worker/signal-trends";
 import { WALL_CHANGES_SQL, buildWallPayload } from "../worker/wall-payload";
 import { listedAssets } from "../worker/asset-registry";
@@ -107,7 +107,6 @@ const INTEGRATIONS: IntegrationsConfig = {
 // A minority of assets buy a tracked panel. Membership picks the marker's
 // words only; it does not gate the marker.
 const SERP_PANEL = { assets: { "meadow.example": { queries: ["meadow"] } } };
-const PANEL_ASSETS = new Set(Object.keys(SERP_PANEL.assets));
 
 /** UTC, because the month-boundary cases below say "half an hour into August"
  * of 00:30Z; the saved-zone behaviour itself is pinned by
@@ -3039,29 +3038,6 @@ describe("buildWallPayload — the card's panel-review slice", () => {
     expect(panelReviewState(card.panelReview, card.latestPanelDate, NOW_MS)).toBe("none");
   });
 
-  it("answers for ONE asset by narrowing the same read, not by filtering the map", async () => {
-    // The narrowed read's risk is divergence, so the two call shapes are held
-    // to exact equality over a store where narrowing has something to drop.
-    await insertDataForSeoCollection(ctx, "meadow.example", "2026-06-24", "2026-06-24T06:00:00.000Z", { panel: true });
-    await insertDataForSeoCollection(ctx, "meadow.example", "2026-07-01", "2026-07-01T06:00:00.000Z", { panel: true });
-    // The backfill trap, inside the narrowed read too.
-    await insertDataForSeoCollection(ctx, "meadow.example", "2026-06-17", "2026-07-05T09:00:00.000Z", { panel: true });
-    await insertDataForSeoCollection(ctx, "northwind.example", "2026-07-04", "2026-07-04T06:00:00.000Z", { panel: false });
-
-    const portfolio = await loadLatestPanelLandings(ctx.call, NOW_MS, PANEL_ASSETS);
-    const single = await loadLatestPanelLandings(
-      ctx.call,
-      NOW_MS,
-      PANEL_ASSETS,
-      "meadow.example",
-    );
-
-    expect(single.get("meadow.example")).toBe(portfolio.get("meadow.example"));
-    expect(single.get("meadow.example")).toBe("2026-07-01");
-    expect(portfolio.has("northwind.example")).toBe(true);
-    expect([...single.keys()]).toEqual(["meadow.example"]);
-  });
-
   it("degrades a snapshot written before the field existed to absence", async () => {
     // An older writer's payload omits the key; it must not throw or invent.
     await insertDataForSeoCollection(ctx, "meadow.example", "2026-07-01", "2026-07-01T06:00:00.000Z", { panel: true });
@@ -3135,30 +3111,6 @@ describe("buildWallPayload — the card's panel-review slice", () => {
     expect(card.panelReview).toBeNull();
   });
 
-  it("states the same obligation on the page the card links to", async () => {
-    // The badge that sent the operator and the obligation they find on arrival
-    // have to be one fact: both payloads, one store, the same readers and rule.
-    await insertDataForSeoCollection(ctx, "meadow.example", "2026-07-01", "2026-07-01T06:00:00.000Z", { panel: true });
-    await insertDataForSeoCollection(ctx, "northwind.example", "2026-07-01", "2026-07-01T06:00:00.000Z", { panel: false });
-    await seedSnapshot(ctx, "2026-07-05T11:59:30.000Z", [
-      workProject({ panelReview: review({ dueAt: "2026-07-04T06:00:00.000Z" }) }),
-      workProject({ asset: "northwind.example", prefix: "nw", panelReview: review({ beadId: "nw-f1c" }) }),
-    ]);
-
-    const wall = await buildWallPayload(ctx.call, OPTIONS);
-    for (const asset of ["meadow.example", "northwind.example"]) {
-      const card = wall.assets.find((a) => a.id === asset)!;
-      const page = (await buildAssetDetailPayload(ctx.call, asset, DETAIL_DEPS))!;
-      expect(page.panelReview).toEqual(card.panelReview);
-      expect(page.latestPanelDate).toBe(card.latestPanelDate);
-      expect(panelReviewState(page.panelReview, page.latestPanelDate, NOW_MS)).toBe(
-        panelReviewState(card.panelReview, card.latestPanelDate, NOW_MS),
-      );
-    }
-    // A real state on the asset that owes a review, not two matching nulls.
-    const meadow = wall.assets.find((a) => a.id === "meadow.example")!;
-    expect(panelReviewState(meadow.panelReview, meadow.latestPanelDate, NOW_MS)).toBe("overdue");
-  });
 });
 
 describe("buildWallPayload — empty store", () => {
@@ -4065,6 +4017,23 @@ describe("buildWallPayload — the card's insight reading, code and watches", ()
       comparedDays: null,
     });
     expect(cards.get("pebble.example")!.codebase).toBeNull();
+  });
+
+  it("never compares code reports measured by other tools or over other folders", async () => {
+    const before = codebaseReport("meadow.example", "2026-06-05");
+    const now = codebaseReport("meadow.example", "2026-07-04");
+    await storeCodebaseReports(ctx.call, [
+      { asset: "meadow.example", date: "2026-06-05", report: { ...before, tools: { ...before.tools, scc: "3.4.0" } } },
+      { asset: "meadow.example", date: "2026-07-04", report: now },
+      { asset: "northwind.example", date: "2026-06-05", report: { ...before, asset: "northwind.example", paths: ["apps/site"] } },
+      { asset: "northwind.example", date: "2026-07-04", report: { ...now, asset: "northwind.example" } },
+    ]);
+
+    const cards = await cardsOf();
+
+    for (const asset of ["meadow.example", "northwind.example"]) {
+      expect(cards.get(asset)!.codebase, asset).toMatchObject({ date: "2026-07-04", growthPercent30d: null, comparedDays: null });
+    }
   });
 
   it("counts each asset's open watches and names its newest verdict", async () => {

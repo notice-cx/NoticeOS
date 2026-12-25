@@ -279,8 +279,8 @@ copied recipe-card and nutrition components; the outdoor guide's redesign
 added 30% to its code in one week and left its old templates unused; the
 licensed tool carried a month of unused packages after a library swap, until a
 cleanup deploy removed them; the subscription product is written in Ruby, so
-its unused code is not measured. The weeks-old product's Codebase tab shows how
-to send a first report. The release's own
+its unused code is not measured. The weeks-old product has sent no codebase
+report. The release's own
 evaluators produce every alert and verdict from
 the synthetic history; none is seeded as a finished result.
 Visitor writes and provider actions are rejected: the demo refuses every task

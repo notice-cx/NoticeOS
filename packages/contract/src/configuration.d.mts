@@ -181,13 +181,6 @@ export declare function portfolioReviewOpRefusal(op: {
     kind?: unknown;
     value?: unknown;
 }): string | null;
-/**
- * Which asset an older single-asset binding serves: the first asset, in the
- * installation's own data-source register order (`config/integrations.json`
- * `/assets`, store first), whose entry has `lane`. Null, and the binding
- * serves no asset, when the register is missing or no asset has the lane.
- */
-export declare function legacyBindingAsset(lane: string, register: unknown): string | null;
 /** A guard states the value or the absence the writer observed, never both. */
 export type FileJsonSetOp<File extends string = string> = FileJsonSetGuardedOp<File> | FileJsonSetFirstOp<File>;
 interface FileJsonSetBase<File extends string> {

@@ -1,4 +1,4 @@
-import { useDemoReadonly } from '@/lib/browser-context';
+import { useBackupPreview, useCustomerServer, useDemoReadonly, useWorkspaceReadOnlyReason } from '@/lib/browser-context';
 import { useOwnerToast } from '@/lib/browser-context';
 import { ChevronDown, Link2, ListPlus, Lock, Plus, Square, X } from "lucide-react";
 import {
@@ -314,6 +314,7 @@ export function TaskComposer({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [filing, setFiling] = useState(false);
   const unsupported = hostedFields && !taskWritesAvailable(capability);
+  const refusal = useFilingRefusal(capability);
 
   // Seeded once per opening. A row builds its prefill fresh on every render,
   // so an effect keyed on it would throw away what the operator typed; keyed
@@ -1002,7 +1003,7 @@ export function TaskComposer({
             </Button>
           </div>
         </footer>
-        {unsupported ? <p className="px-4 pb-3 text-sm text-muted-foreground">Tasks are read-only in this workspace.</p> : null}
+        {unsupported ? <p className="px-4 pb-3 text-sm text-muted-foreground">{refusal}</p> : null}
       </aside>
     </div>,
     document.body,
@@ -1077,6 +1078,21 @@ function prefilledMore(prefill: TaskComposerPrefill | null): boolean {
   );
 }
 
+/** Why this person cannot file a task here, or null when they can. */
+function useFilingRefusal(capability: TasksCapabilities): string | null {
+  const demoReadonly = useDemoReadonly();
+  const backup = useBackupPreview();
+  const customerServer = useCustomerServer();
+  const viewOnly = useWorkspaceReadOnlyReason() !== null;
+  if (demoReadonly) return DEMO_READ_ONLY;
+  if (taskWritesAvailable(capability)) return null;
+  if (backup) return "Read-only backup";
+  if (!customerServer) return READ_ONLY_TASKS_HINT;
+  if (viewOnly) return "A workspace owner or operator can file tasks.";
+  return capability.live ? "The saved Ntasks key can only read. Save one that can write in Settings → Task projects."
+    : "Check the Ntasks connection in Settings → Task projects.";
+}
+
 export interface FileTaskButtonProps
   extends Pick<TaskComposerProps, "prefill" | "onFiled" | "onFile" | "projects" | "capabilities"> {
   /** Open a composer owned by a stable parent when this trigger may disappear. */
@@ -1120,6 +1136,7 @@ export function FileTaskButton({
   const missing = useNeedsNtasks(checksService);
   const needsConnection = checksService && missing;
   const enabled = !demoReadonly && !needsConnection && taskWritesAvailable(capability);
+  const refusal = useFilingRefusal(capability);
 
   return (
     <>
@@ -1130,7 +1147,7 @@ export function FileTaskButton({
         className={className}
         disabled={!enabled}
         onClick={() => onOpen ? onOpen() : setOpen(true)}
-        title={enabled ? undefined : demoReadonly ? DEMO_READ_ONLY : needsConnection ? "Connect Ntasks in Settings → Task projects to file a task." : READ_ONLY_TASKS_HINT}
+        title={enabled ? undefined : needsConnection ? "Connect Ntasks in Settings → Task projects to file a task." : refusal ?? undefined}
         aria-label={subject ? `${label} for ${subject}` : label}
         data-file-task
       >

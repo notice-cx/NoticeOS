@@ -3,6 +3,7 @@ import { storedProviderCost } from '@noticeos/contract';
 import { mediavineCoverage } from '@noticeos/contract/ledger-coverage';
 import { javascriptInstant, type SqlValue } from '@noticeos/postgres';
 import { configDocumentKey } from '../../../scripts/config-documents.mjs';
+import { credentialBinding } from '../../../scripts/sealed-credential.mjs';
 import { EGRESS_BEACONS, EGRESS_DOWN_RULE_ID } from '../src/egress.js';
 import { HEALTH_STATE_SELECT, storedHealthRow, type StoredHealthRow } from '../src/integration-health-store.js';
 import { clearRawSignals } from './clear-raw-signals';
@@ -320,6 +321,38 @@ export async function asOwner(sql: string, { other = false }: { other?: boolean 
   const ran = await env.TEST_POSTGRES.fetch('http://test-postgres/owner', { method: 'POST', body: JSON.stringify({ sql, other }) });
   if (!ran.ok) throw new Error(`the owner could not run ${sql}: ${ran.status} ${await ran.text()}`);
 }
+
+/** Store one provider's secret in either form the app opens, as the owner
+ * writes it: `bound` seals it for this workspace and provider only. */
+export async function storeSealed(provider: string, fields: Record<string, string>, { bound }: { bound: boolean }): Promise<void> {
+  if (!/^[a-z0-9-]+$/u.test(provider)) throw new TypeError(`not a provider: ${provider}`);
+  const hex = (value: Uint8Array) => [...value].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  const workspaceId = await env.STORE.workspaceId();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = new Uint8Array(await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, ...(bound && { additionalData: credentialBinding(workspaceId, provider) }) },
+    await testCredentialKey('encrypt'), new TextEncoder().encode(JSON.stringify(fields))));
+  await asOwner(`INSERT INTO noticeos.integration_connections(workspace_id,provider,scope,created_at,updated_at)
+      VALUES ('${workspaceId}','${provider}','shared',now(),now()) ON CONFLICT (workspace_id,provider) DO NOTHING;
+    DELETE FROM noticeos.connection_secrets s USING noticeos.integration_connections c
+      WHERE c.workspace_id = '${workspaceId}' AND c.provider = '${provider}' AND s.workspace_id = c.workspace_id AND s.connection_id = c.connection_id;
+    INSERT INTO noticeos.connection_secrets(workspace_id,connection_id,secret_version,ciphertext,iv,key_version,field_names,created_at)
+      SELECT workspace_id,connection_id,1,'\\x${hex(sealed)}','\\x${hex(iv)}',1,'${JSON.stringify(Object.keys(fields))}',now()
+        FROM noticeos.integration_connections WHERE workspace_id = '${workspaceId}' AND provider = '${provider}';`);
+}
+
+/** One provider's stored fields, opened the way a version that knows only the
+ * form without a workspace opens them. Rejects for the bound form. */
+export async function openedWithoutBinding(provider: string): Promise<unknown> {
+  const row = await storedCredential(provider);
+  if (row === null) throw new Error(`${provider} has no stored secret`);
+  const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(row.iv) },
+    await testCredentialKey('decrypt'), new Uint8Array(row.ciphertext));
+  return JSON.parse(new TextDecoder().decode(plaintext));
+}
+
+const testCredentialKey = (usage: 'encrypt' | 'decrypt') => crypto.subtle.importKey('raw',
+  Uint8Array.from(atob((env as unknown as { CREDENTIALS_KEY: string }).CREDENTIALS_KEY), (char) => char.charCodeAt(0)), 'AES-GCM', false, [usage]);
 
 /** Archive a stored site for one test: its status is `retired` until the
  * returned restore runs. `reset()` leaves the assets table alone, so the test

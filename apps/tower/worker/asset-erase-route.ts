@@ -3,9 +3,11 @@
 // The store decides everything: `noticeos.erase_removed_asset` erases only a
 // removed asset (archived, and absent from the saved asset list) and deletes
 // what it recorded in this transaction, and the change record names who did
-// it. The body repeats the asset id, so a request that does not name the asset
-// it erases changes nothing.
+// it. What the asset spent on paid data this month stays counted toward the
+// monthly data cap, without its name. The body repeats the asset id, so a
+// request that does not name the asset it erases changes nothing.
 
+import { assetSpendToKeep } from "@noticeos/contract/metered-spend";
 import type { WorkspaceStore } from "@noticeos/postgres";
 import { recordMutation, type MutationActor } from "@noticeos/postgres/mutation-audit";
 import { JSON_HEADERS, crossOrigin, isJsonRequest, jsonError } from "./http";
@@ -57,9 +59,11 @@ export async function handleAssetEraseRequest(
   let result: EraseOutcome;
   try {
     result = await store.write(async (tx) => {
+      const keepSpend = await assetSpendToKeep(tx, asset);
       const [row] = await tx.query<{ result: unknown }>("SELECT noticeos.erase_removed_asset($1) AS result", [asset]);
       const erased = eraseOutcome(row?.result);
       if (erased.outcome === "erased") {
+        await keepSpend();
         const deletedCount = Object.values(erased.deleted).reduce((sum, n) => sum + n, 0);
         await recordMutation(tx, actor, { event: "asset.erase", assetId: asset, subject: { deletedCount } });
       }

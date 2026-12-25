@@ -11,6 +11,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
 import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
+import { closingPool } from './test/postgres-pool-retirement.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
 import { IDENTITY_NAMES } from '../packages/postgres/src/identity.mjs';
@@ -39,7 +40,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
     const tower = await bundle(root, 'tower', path.join(REPO_ROOT, 'apps/tower/worker/index.ts'));
     owner = await skipWithoutPostgres(t, () => openOnLoopbackPort(path.join(root, 'pg'), tools)); if (!owner) return;
     applyMigrations(owner);
-    admin = new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 });
+    admin = closingPool(new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 }));
     const appUrl = owner.applicationLogin().url();
     const password = randomBytes(32).toString('base64url');
     await admin.query('ALTER ROLE noticeos_identity LOGIN');
@@ -50,7 +51,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
     const manualBrowser = process.env.NOTICEOS_TEST_HOSTED_MANUAL_BROWSER === '1';
     const origin = manualBrowser ? 'http://127.0.0.1:6748' : 'https://fixture.example.test';
     const secret = randomBytes(48).toString('base64url');
-    enginePool = new Pool({ connectionString: url.href, max: 1 });
+    enginePool = closingPool(new Pool({ connectionString: url.href, max: 1 }));
     const engine = betterAuth({
       database: kyselyAdapter(new Kysely({ dialect: new PostgresDialect({ pool: enginePool }) }).withSchema('noticeos_identity'), { type: 'postgres', transaction: true }),
       baseURL: origin, trustedOrigins: [origin], secret, telemetry: { enabled: false }, logger: { disabled: true },
@@ -694,7 +695,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       assert.equal(outside, 0, JSON.stringify(outsideDetails));
     });
     await t.test('asset details and every tab retain one workspace for identical asset IDs', async () => {
-      const views = ['', 'overview', 'growth', 'financials', 'search', 'codebase', 'alerts', 'tasks', 'activity', 'sources', 'settings'];
+      const views = ['', 'overview', 'growth', 'financials', 'search', 'alerts', 'tasks', 'activity', 'sources', 'settings'];
       for (const [client, workspace, marker] of [[towerFetch, a, 'tenant-a'], [towerFetch, b, 'tenant-b'], [demoFetch, demo, 'demo']]) {
         const evidence = client === demoFetch ? { cookie: otherCookie } : headers(workspace);
         for (const view of views) {

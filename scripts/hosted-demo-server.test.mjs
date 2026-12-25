@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync, readFileSync, rmSync, chmodSync, existsSync }
 import { testFixtureRoot } from './test-fixture-root.mjs';
 import path from 'node:path';
 import http from 'node:http';
+import { Server } from 'node:net';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -39,9 +40,22 @@ function fixture(input = { seed: 'gateway-fixture', cutoff: '2026-10-04T00:00:00
     workerStateRoot: path.join(root, 'worker'), workspaceDatabaseUrl: 'postgres://app:synthetic@127.0.0.1:6400/db', tasks, activity };
   return { root, manifest, save, options, close: () => rmSync(root, { recursive: true, force: true }) };
 }
+/** The port of the server the running test started. */
+let port;
+/** Start the server on a port the kernel picks as it binds: another copy of
+ * this file, or any other process, can hold a port chosen earlier. */
+async function start(options, adapters) {
+  const { listen } = Server.prototype;
+  Server.prototype.listen = function (asked, ...rest) {
+    if (asked !== options.listen.port) return listen.call(this, asked, ...rest);
+    this.once('listening', () => { port = this.address().port; });
+    return listen.call(this, 0, ...rest);
+  };
+  try { return await startHostedDemoServer(options, adapters); } finally { Server.prototype.listen = listen; }
+}
 function request(url, { method = 'GET', headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
-    const outgoing = http.request({ agent: false, host: '127.0.0.1', port: 6409, path: url, method, headers: { host: 'demo.example.com', ...headers } }, incoming => {
+    const outgoing = http.request({ agent: false, host: '127.0.0.1', port, path: url, method, headers: { host: 'demo.example.com', ...headers } }, incoming => {
       const chunks = []; incoming.on('data', chunk => chunks.push(chunk)); incoming.on('end', () => resolve({ status: incoming.statusCode, headers: incoming.headers, text: Buffer.concat(chunks).toString() }));
     }); outgoing.on('error', reject); outgoing.end(body);
   });
@@ -62,7 +76,7 @@ async function until(predicate) {
 }
 function stream(headers = {}) {
   return new Promise((resolve, reject) => {
-    const outgoing = http.get({ agent: false, host: '127.0.0.1', port: 6409, path: '/api/changes', headers: { host: 'demo.example.com', ...headers } }, incoming => {
+    const outgoing = http.get({ agent: false, host: '127.0.0.1', port, path: '/api/changes', headers: { host: 'demo.example.com', ...headers } }, incoming => {
       let text = '';
       const closed = new Promise(done => incoming.once('close', done));
       incoming.on('data', chunk => { text += chunk; });
@@ -84,7 +98,7 @@ test('shared demo SSE streams incrementally, outlives the ordinary deadline, and
       return init.headers['if-none-match'] === tag ? new Response(null, { status: 304, headers: { etag: tag } }) : Response.json({}, { headers: { etag: tag } });
     } }) });
   try {
-    server = await startHostedDemoServer(f.options, a.composed);
+    server = await start(f.options, a.composed);
     t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
     clients.push(await stream({ cookie: 'unrelated=synthetic' }));
     await until(() => reads.length === CHANGE_TOPICS.length && clients[0].text().includes('retry: 5000'));
@@ -130,7 +144,7 @@ test('shared demo SSE streams incrementally, outlives the ordinary deadline, and
 test('demo stream rejects foreign authority, selectors, sessions, methods and releases before watching', async () => {
   const f = fixture(), a = adapters(); let server;
   try {
-    server = await startHostedDemoServer(f.options, a.composed);
+    server = await start(f.options, a.composed);
     for (const [url, options, status] of [
       ['/api/changes', { headers: { host: 'foreign.example.com' } }, 400],
       ['/api/changes', { headers: { origin: 'https://foreign.example.com' } }, 403],
@@ -146,7 +160,7 @@ test('demo stream rejects foreign authority, selectors, sessions, methods and re
     assert.equal(a.calls.filter(call => call.lane === 'worker').length, 0);
   } finally { await server?.close(); f.close(); }
   const denied = fixture(), inactive = adapters({ openWorkers: () => ({ getWorker: async () => ({}), dispose: async () => {}, dispatchFetch: async () => new Response(null, { status: 403 }) }) });
-  try { server = await startHostedDemoServer(denied.options, inactive.composed); assert.equal((await request('/api/changes')).status, 403); }
+  try { server = await start(denied.options, inactive.composed); assert.equal((await request('/api/changes')).status, 403); }
   finally { await server?.close(); denied.close(); }
 });
 
@@ -156,7 +170,7 @@ test('ordinary demo requests retain their deadline and abort pending work', asyn
     dispatchFetch: async (_url, init) => { signal = init.signal; return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('cancelled')), { once: true })); },
   }) });
   try {
-    server = await startHostedDemoServer(f.options, a.composed);
+    server = await start(f.options, a.composed);
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const pending = assert.rejects(request('/api/ordinary'), error => error.code === 'ECONNRESET');
     await until(() => signal !== undefined);
@@ -170,7 +184,7 @@ test('shutdown releases a stream still waiting for session admission, including 
     dispatchFetch: async (_url, init) => { signal = init.signal; return new Promise(resolve => { finish = resolve; }); },
   }) });
   try {
-    server = await startHostedDemoServer(f.options, a.composed);
+    server = await start(f.options, a.composed);
     const pending = assert.rejects(request('/api/changes'), error => error.code === 'ECONNRESET');
     await until(() => signal !== undefined);
     await server.close(); await pending; assert.equal(signal.aborted, true);
@@ -218,7 +232,7 @@ test('the runtime file setup writes for the public preview names its scenario an
 test('actual HTTP gateway preserves original proof, refuses hostile Host/release and exposes only built routes', async () => {
   const f = fixture(), a = adapters(); let server;
   try {
-    server = await startHostedDemoServer(f.options, a.composed);
+    server = await start(f.options, a.composed);
     const startup = a.calls.length;
     assert.equal((await request('/api/config', { headers: { host: 'foreign.example.com', 'x-forwarded-host': 'demo.example.com' } })).status, 400);
     assert.equal((await request('/api/tasks', { method: 'POST', headers: { 'x-noticeos-release': 'd'.repeat(64) }, body: '{}' })).status, 409);
@@ -279,14 +293,14 @@ test('actual HTTP gateway preserves original proof, refuses hostile Host/release
 
 test('startup failure closes each acquired capability without publishing a listener', async () => {
   const f = fixture(), a = adapters({ startActivity: async () => { throw new Error('synthetic'); } });
-  try { await assert.rejects(startHostedDemoServer(f.options, a.composed)); assert.deepEqual(a.closed.sort(), ['tasks', 'workers']); }
+  try { await assert.rejects(start(f.options, a.composed)); assert.deepEqual(a.closed.sort(), ['tasks', 'workers']); }
   finally { f.close(); }
 });
 
 test('oversized request never reaches a capability and oversized response closes its owned connection', async () => {
   const f = fixture(), a = adapters(); let server;
   try {
-    server = await startHostedDemoServer(f.options, a.composed);
+    server = await start(f.options, a.composed);
     const refused = await request('/api/tasks', { method: 'POST', body: 'x'.repeat(256 * 1024 + 1) }).catch(error => {
       assert.equal(error.code, 'ECONNRESET'); return { status: 400 };
     });
@@ -295,7 +309,7 @@ test('oversized request never reaches a capability and oversized response closes
   } finally { await server?.close(); f.close(); }
   const other = fixture(), oversized = adapters({ openTasks: async () => ({ handle: async () => new Response('x'.repeat(8 * 1024 * 1024 + 1)), close: async () => undefined }) });
   try {
-    server = await startHostedDemoServer(other.options, oversized.composed);
+    server = await start(other.options, oversized.composed);
     await assert.rejects(request('/api/tasks'), error => error.code === 'ECONNRESET');
   } finally { await server?.close(); other.close(); }
 });
@@ -305,7 +319,7 @@ test('pinned actual workerd receives canonical public URL through private Worker
   const wrangler = createRequire(require.resolve('wrangler/package.json')), { Miniflare, Log } = v4Miniflare(wrangler);
   const a = adapters({ openWorkers: options => new Miniflare({ ...options, log: new Log(0) }) }); let server;
   try {
-    server = await startHostedDemoServer(f.options, a.composed);
+    server = await start(f.options, a.composed);
     assert.equal((await request('/api/proof')).text, 'private:https://demo.example.com/api/proof');
     assert.equal((await request('/api/outside')).text, 'denied:403');
   } finally { await server?.close(); f.close(); }

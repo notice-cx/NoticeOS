@@ -698,8 +698,8 @@ Ntasks (`apps/tower/e2e/ntasks-fixture.ts`).
 of one task and the steps an agent follows to file it through Ntasks's MCP tools
 ([File a finding as a task](guides/keep-tasks-in-ntasks.md#file-a-finding-as-a-task)).
 `TaskComposer` is the operator's path to the *same* task. A **File task** button sits
-beside Copy Markdown on the executive findings, the query decisions, the page
-decisions and the alert rows on `/alerts`, and it is what **New task**
+beside Copy Markdown on the executive findings and the alert rows on `/alerts`,
+and it is what **New task**
 on `/tasks` opens for work no finding produced. It opens a slide-over prefilled
 with the title, project, priority, labels and metadata the copied text contains,
 because both are produced by one function (`taskHandoffPrefill`,
@@ -733,9 +733,10 @@ each have their own flag, so there is no single firing for `noticeos_key` to
 identify, and work on a portfolio-wide condition is one task the operator writes
 rather than one generated task per asset.
 
-**The badge for the `page` and `alert` kinds**: a filed `page` task shows on
-its page decision row (`PageDecisions`). No alert row draws the badge for an
-`alert` task yet.
+**The badge for the other kinds**: a task filed about one search query or one
+page shows on its row under **Deploys with no outcome check**
+(`DeploysWithoutCheck.tsx`). No alert row draws the badge for an `alert` task
+yet.
 
 Tasks remain **coordination state, not signals** ([doc 01](01-architecture.md),
 [doc 06](06-operations.md)): nothing on this board enters the nightly report envelope,
@@ -812,13 +813,14 @@ in [the Tower's README](../apps/tower/README.md).
 
 `/assets/:id` opens **Overview**. The tab bar always includes **Overview**,
 **Growth**, **Money**, **Tasks** and **Results**. **All sections** lists all
-12 sections. Opening a section from the menu or a direct link also selects
+11 sections. Opening a section from the menu or a direct link also selects
 it in the tab bar. Only the selected panel is mounted.
 
 The other sections use `/growth`, `/journeys`, `/financials`, `/search`,
-`/codebase`, `/health`, `/alerts`, `/tasks`, `/activity`, `/sources` and `/settings`
+`/health`, `/alerts`, `/tasks`, `/activity`, `/sources` and `/settings`
 after the product ID. **Results** keeps the `/activity` address. The range
-picker appears on **Overview**, **Growth**, **Money** and **Codebase**.
+picker appears on **Overview**, **Growth** and **Money**. An address that names
+no section, such as an old `/codebase` link, opens **Overview**.
 
 | Tab | What it holds |
 |---|---|
@@ -826,8 +828,7 @@ picker appears on **Overview**, **Growth**, **Money** and **Codebase**.
 | **Growth** | Audience and search charts over the range, what else is collected, and product use |
 | **Journeys** | The steps people take through the product and where they stop |
 | **Money** | This asset's ledger and P&L |
-| **Search** | The tracked-panel board, query decisions, page decisions and the search context |
-| **Codebase** | One sentence on how the code changed in 30 days beside the asset's visitors, five figures (lines of code, repeated code, unused code, hard-to-change functions, test coverage by size), a row of three checks the asset's own workflow sends (**Build**, **Tests**, **Vulnerable packages**), lines of code over time with deploys marked, the languages, and the latest report's findings (repeated blocks, hard-to-change functions, unused, vulnerable packages), each with **Make a task**; before the first report, the ways to send one ([doc 27](27-codebase-health.md)) |
+| **Search** | **Queries that moved**, the tracked-panel board and the search context |
 | **Health** | The five facts of Home's Product health (Up, Speed, Errors, Search, Code) as five word buttons, each opening the readings behind it in place; a fact with no reading shows "Not measured yet" with the link that connects it (`HealthTab.tsx`) |
 | **Alerts** | Open alerts, those no longer current, and history |
 | **Tasks** | This asset's open and waiting task counts, with links into the Tasks board on its project |
@@ -855,8 +856,16 @@ that shows the panel's results:
 
 - **Tracked queries** — the terms the weekly DataForSEO collection buys a live result
   page for ([`config/serp-panel.json`](../config/serp-panel.README.md)). Add,
-  relabel with the bet the term measures, remove; one changeset each, with its
-  Undo.
+  relabel with the bet the term measures, set an end date, remove; one changeset
+  each, with its Undo. A term whose end date has passed shows **Ended**, is not
+  collected and is left out of the count and the cost; **Keep** removes the date.
+- **Proposed search terms** — the terms an agent asked to track, above the tracked
+  list. Each proposal shows its terms, the reason, the end date and the estimated
+  weekly and monthly cost. **Accept** adds the terms and **Decline** adds nothing;
+  each is one changeset with its Undo. When **Accept** is disabled, the row shows
+  why: **End date passed**, **Already tracked**, or how far over the limit the
+  terms would go. Someone who cannot edit the workspace sees the proposals
+  without the buttons.
 - **Panel refresh** — this asset's row on the standing refresh roster
   ([`config/signal-panels.json`](../config/signal-panels.README.md)): on or off,
   the reason, the note, the date.
@@ -925,14 +934,14 @@ why the Wall does not draw the ring are specified in
 [doc 14](14-design.md).
 
 **Deep links keep working.** Every anchor the page has ever produced —
-`#setup`, `#insights`, `#growth-evidence`, `#performance`, `#query-visibility`,
-`#page-decisions`, `#product-use`, `#alerts`, `#alert-history`, `#timeline`,
+`#setup`, `#insights`, `#growth-evidence`, `#performance`, `#product-use`, `#alerts`, `#alert-history`, `#timeline`,
 `#details`, `#integrations`, `#configuration` — maps to its tab: the hash
 selects the tab (a `replace` navigation, so Back still leaves the page), then
 scrolls to the section where a section still has that id (`#alerts`, `#alert-history`
-and `#details` only select their tab). A hash the page does not recognise is left unchanged. The
+and `#details` only select their tab). `#query-visibility` and `#page-decisions`
+open **Search movers** on **Overview**. A hash the page does not recognise is left unchanged. The
 outcome-check form opens on **Results** with details from the selected finding
-or search query. Links ending in `#timeline` scroll to **Timeline** on that tab.
+or deploy. Links ending in `#timeline` scroll to **Timeline** on that tab.
 
 ### The Settings tab is asset management
 
@@ -1022,13 +1031,16 @@ config write path with an Undo, and a stale write rejected with a visible messag
 - **Erase history** — only on a removed asset, after **Restore**.
   **Erase history…** opens an inline confirmation that lists what is deleted
   as glyph rows (its reports and readings; its alerts; its revenue and cost
-  records; its changes and notes) and the chip *Past portfolio totals drop by
-  its amounts. This cannot be undone.* **Erase history** stays disabled until
+  records; its changes and notes), the sentence *What it spent on paid data
+  this month still counts toward the monthly data cap, without its name.* and
+  the chip *Past portfolio totals drop by its amounts. This cannot be
+  undone.* **Erase history** stays disabled until
   the asset's name is typed. It sends `POST /api/assets/:id/erase` with
   `{ "confirm": "<asset id>" }`, which calls `noticeos.erase_removed_asset`
   in one transaction (migration 0042,
   [db/postgres/README.md](../db/postgres/README.md#erase-history)): every row
-  the asset recorded is deleted, its `assets` row and icon stay, and the
+  the asset recorded is deleted, its `assets` row and icon stay, the month's
+  paid data spend stays in the cap as one amount that names no asset, and the
   change record notes `asset.erase` with who erased it and how many rows went.
   A monitored or archived asset is refused with `asset_not_removed`. A
   view-only member, a backup preview and the demo see the button disabled.
@@ -1039,6 +1051,8 @@ config write path with an Undo, and a stale write rejected with a visible messag
   shows the computed stage and no progress-stage picker. **Begin monitoring**
   releases an explicit **Pre-launch** hold. **Archive** and **Restore** record
   human decisions as `config` annotations with `lifecycle:<from>><to>` refs.
+  The status change writes that annotation itself, in the same transaction and
+  with the same timestamp.
   Restore reads the most recent archive to preserve a pre-launch hold;
   otherwise the active stage is computed again from collection history.
   Earlier stage changes remain on **Results**.
@@ -1059,68 +1073,17 @@ operator's questions rather than by how the system is built:
    by default): GA4 daily active-user bars, then
    separate date-aligned Google/Bing web-search clicks and impressions.
    Sunday-start weekly bands remain aligned across all charts; the longer axis
-   labels calendar months to avoid thirteen colliding week captions. A
-   responsive query-decision table follows with one row per normalized query.
-   Each row shows whether to act, investigate, protect, or wait; names the
-   concrete condition; keeps the source evidence visible; and proposes one
-   bounded next step. A low-contrast row rail, surface, icon, and chip treatment
-   separates observed loss (red), actionable opportunity (amber),
-   investigation (info), protect/growth (positive), and wait (neutral).
-   Every row can copy an agent-ready Markdown brief containing asset
-   identity, the decision rationale, exact evidence and comparison windows,
-   the suggested action, source names, and limitations. Google and Bing retain
-   observed impressions,
-   equal-window change, and average position; DataForSEO adds modelled
-   monthly demand in the asset's saved market (United States · English by
-   default), current organic position, difficulty, and AI
-   Overview citation evidence. A first DataForSEO snapshot is useful
-   immediately; locally observed rank movement appears only after the same
-   query/page pair exists in a second snapshot. The Search tab shows three
-   decision rows, with additional queries and source
-   limitations progressively disclosed.
-   Whether a query has been picked up is shown by the
-   **task somebody filed from it**, not by whether the operator copied its
-   Markdown. The row renders the same `HandoffBeadBadge` the
-   finding card does — task id plus open/closed, muted, no state word — joined
-   by the handoff's own `noticeos_key` through the task snapshot, so it appears
-   within one snapshot cycle of the task being created in Ntasks. A filed row
-   sorts *below* unfiled rows inside its own priority band and the
-   rows shown before the list is expanded use an unfiled example of a decision kind where one exists, so work nobody has picked
-   up always stays on top. A row with no task renders **no filing
-   marker at all**. `decisions` stores only its own display states,
-   `marked` and `dismissed`.
-   The searcher's
-   intent and the number of visits the current rank is worth are the
-   inputs an act-vs-wait judgement is made from. The intent renders as a
-   short lowercase token beside the query — it describes the query, so it is
-   deliberately not a second chip of equal weight beside the decision chip — and the
-   visit estimate is added to the market evidence line as modelled demand, never
-   merged with observed impressions.
-   Where an asset runs a tracked
-   SERP panel ([doc 08 §S1b](08-seo-geo-signals.md)), the query table no longer
-   recommends copy changes that searchers will not see. Two rules are added to the nine
-   positional ones, and both deliberately recommend doing *less*: a decision that
-   would have recommended "sharpen the title" on a query whose AI Overview does not
-   cite the asset moves from **act** to **investigate** — the searcher's click goes
-   to the AI Overview above the results, so a rewrite causes churn and gains no visits — and a query the overview
-   *does* cite becomes **protect** whichever way its rank is moving, because the
-   most reliable way to lose a citation is to rewrite the cited passage.
-   A decline is still shown: it is included in the protect recommendation.
-   The evidence is a **✧** glyph beside the decision chip, in three styles — solid
-   for cited, outline for shown-and-not-cited, faded for a result page read with no
-   overview on it. No severity color: an AI Overview is a fact about the result
-   page, not an alert. The glyph is absent for an untracked query, which is
-   why the checked-and-clear case gets its own faded mark rather than nothing —
-   no glyph must always mean *unknown*. Untracked queries, and queries whose
-   overview failed to load, are handled exactly as they were before the panel existed.
+   labels calendar months to avoid thirteen colliding week captions. The
+   Search tab lists the queries whose impressions moved most between two equal
+   seven-date windows (**Queries that moved**), each with its position now and
+   before; Google and Bing keep their own rows and are never added.
    Below the three headline charts, an
    **Also collected** row draws more of the data the 15-minute collectors
    write: GA4 sessions, page views, and events, plus
    Search Console click rate and average position. Each is a label, a current
    value, and one neutral `Spark` — smaller than the charts above, because it gives
    context for them and is not meant to be read first. Average position
-   is lower-is-better, so its direction chip shows *improvement*, the same
-   inversion the query table already applies: an up arrow means improvement
+   is lower-is-better, so its direction chip shows *improvement*: an up arrow means improvement
    on every surface even where the underlying number fell, and the tile also shows this
    in words. A series with fewer than three observations is omitted rather than
    drawn as an empty tile;
@@ -1143,49 +1106,18 @@ operator's questions rather than by how the system is built:
 5. full integration evidence;
 6. **Settings**, the asset's own management tab (see above).
 
-**Page decisions** is the query table's counterpart at the
-level an operator edits: one row per page present in both seven-date Search
-Console windows, in the same act / investigate / protect / wait categories, with the
-same evidence-and-next-step columns and the same copyable task handoff.
-It shares the query table's decision categories and none of its rules — a page is
-judged on movement in its own clicks, impressions, and average position — and it
-applies the two tracked-panel rules through the page's leading query, so a page
-whose largest query has an AI Overview above the results is moved out of the copy-work
-category exactly as that query is. The page data has no query dimension, so
-its totals cannot be grounding-decontaminated; the row shows the exclusion
-applied to the leading-query join instead, labelled so nobody reads it as a
-correction to the numbers above it.
+**What only agents read.** The MCP `property_report` returns the page's whole read
+model, and three parts of it are drawn on no screen: the page-by-page comparison
+of the same two windows (`executive.searchPages`), the ranked keywords
+(`executive.searchQueries.dataforseo`) and the pages the newest nightly page
+check found a fault on (`pageFaults`, [doc 08](08-seo-geo-signals.md)), each
+fault joined by page URL to the search evidence the saved analysis holds for
+that page. Missing evidence is stated as unknown, never as no impressions.
 
-**Page decisions** also lists every page the newest nightly page check found a
-fault on ([doc 08, page structure](08-seo-geo-signals.md)): a missing title, meta
-description or main heading, more than one main heading, or a canonical link
-that names another page. The fault is joined by page URL to the saved analysis's
-own page evidence, with no Search Console query of its own, and the page's
-traffic decides the category:
-
-- A page that already has a decision, from its own movement or because an AI
-  Overview cites it, stays in that category. The row adds the repair as a second
-  step after "Also:".
-- A page with no other decision goes to **Act next** at 175 or more Google
-  impressions in the latest week, the floor the list already applies before it
-  recommends a title edit. When an AI Overview sits above its largest query and
-  does not cite it, it goes to **Investigate** instead.
-- Below that floor the page goes to **Wait**. A page with no reported
-  impressions is listed there and says so, with its visits from all sources
-  where the check recorded them.
-- A page the analysis cannot speak for also goes to **Wait**, and says that
-  instead: reported in only one of the two weeks, or not covered by the saved
-  analysis. Missing evidence is never shown as no impressions.
-
-The analysis keeps the 16 pages it ranks and, beside them, the search evidence
-of the 50 most-shown pages it does not rank, so a faulty page with steady
-traffic is judged on its own numbers.
-
-A page row has the same filed-task badge
-as the query table, joined on the page URL: `page` is a handoff kind in every
-list that must match — the code that writes handoffs, the snapshot reader, the ingest validator, and the
-Tower's own reader — and a test in `scripts/handoff-kinds.test.mjs`
-fails the build when one of them is missing a kind (the fourth kind is `alert`).
+`page` and `query` are handoff kinds in every list that must match: the snapshot
+reader, the ingest validator, and the Tower's own reader. A test in
+`scripts/handoff-kinds.test.mjs` fails the build when one of them is missing a
+kind (the other two are `finding` and `alert`).
 Every anchor on the page also works as an inbound deep link, so a link mailed or pasted from
 elsewhere opens the named section rather than doing nothing. The
 Data sources list's **Connect account** opens `/integrations`.

@@ -1602,8 +1602,8 @@ button, so this lane starts with a human downloading a file. The Tower's
 ([doc 11](../docs/11-integrations.md#bing-ai-performance-boundary)); this
 command imports the same files from a shell and rebuilds the asset's panels.
 It posts to the ingest door (8791), which a Compose installation does not
-publish to its host ([Port map](#port-map)), so there it does not answer and the
-Tower page is the way in:
+publish to its host ([Port map](#port-map)), so there the command stops and
+names the Tower page:
 
 ```bash
 pnpm bing-ai:import ~/Downloads/example.com_AISearchQueriesReport_8_4_2026.csv
@@ -1719,6 +1719,26 @@ of 40% of the price for direct costs. Unknown managed costs or insufficient
 room defer new work until the next review. The final two columns instead
 show the amount left at both prices if every requested job runs. These
 estimates exclude development, acquisition and company overhead.
+
+## Take the documentation's pictures
+
+`scripts/docs-pictures.mjs` takes the pictures of the Tower and the Wall that
+the README and `docs/` show. It starts the five-product demo on this machine
+with a throwaway Postgres and the demo's own Ntasks, photographs it and removes
+it, also when it is interrupted. All of the data is invented. It takes no
+address and ignores every database address and state folder the shell or an
+`.env` file names, so it cannot reach an installation. It needs PostgreSQL 18
+and the testing browser (`pnpm --filter @noticeos/tower run journey:install`):
+
+```sh
+node scripts/demo-ntasks-build.mjs --out /absolute/new-ntasks
+node scripts/docs-pictures.mjs --ntasks /absolute/new-ntasks
+```
+
+It writes to `docs/images`. `--out <folder>` writes elsewhere, and
+`--only tower-money,wall-tv` takes only those pictures. `PICTURES` in the script
+lists each picture with its page and size. After retaking one, read its alt text
+against the new picture.
 
 ## One bounded local demo replay
 

@@ -394,6 +394,8 @@ apply this table instead of treating any series as exact:
   it happened, not the time somebody remembered it); a future `at` is rejected;
   identity is `(asset, at, kind, ref)`, so a retried post or replayed CI
   webhook returns the existing row instead of duplicating a timeline event.
+  Archive and Restore events (`lifecycle:` refs) are written by the status
+  change itself; the route refuses them.
 - **A task's deploy**: a `deploy` whose `ref` is a task id, or whose note has a
   `Refs: <task-id>` line, also registers that task's outcome check when the task
   was filed from a page or a query
@@ -422,6 +424,6 @@ found later by chance.
 
 ## Session exploration
 
-Assets can include daily session-path aggregates in their existing report envelope. The [session exploration contract](reference/session-exploration.md) defines the session denominator, category paths, limits, corrections and stored history. Ordered GA4 user funnels retain their separate counting unit.
+Assets can include daily session-path aggregates in their existing report envelope. They are checked and stored with the report, and no page draws them. The [session exploration contract](reference/session-exploration.md) defines the session denominator, category paths and limits. Ordered GA4 user funnels retain their separate counting unit.
 
 Assets can also report the daily step counts of their own ordered funnels, such as offer → checkout → payment, in `firstPartyFunnels`. The [first-party funnel contract](reference/first-party-funnels.md) defines the counting rules, corrections and periods.

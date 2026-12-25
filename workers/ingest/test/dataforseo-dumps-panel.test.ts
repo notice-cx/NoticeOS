@@ -18,6 +18,7 @@ import { ARCHIVE_RUNS, pgAll, pgFirst, reset, storedHealthStates } from './helpe
 import { inSiteOrder } from './sites';
 import {
   NOW,
+  TODAY,
   PANEL_ASSETS,
   panelEntries,
   panelKeyword,
@@ -199,7 +200,7 @@ describe('tracked-query SERP panel', () => {
    * slow; `panelError` below proves a refusal reaches the sweep's outcome. */
   function panelRefusal(queries: SerpPanelQuery[]): string | null {
     try {
-      trackedQueries({ assets: { 'meadow.example': { queries } } }, 'meadow.example');
+      trackedQueries({ assets: { 'meadow.example': { queries } } }, 'meadow.example', TODAY);
       return null;
     } catch (error) {
       if (error instanceof SignalError) return error.code;
@@ -689,7 +690,7 @@ describe('tracked-query SERP panel', () => {
       LAUNCHED.reduce(
         (total, asset) =>
           total +
-          dataForSeoFamiliesFor(asset, overCapPanel).filter(
+          dataForSeoFamiliesFor(asset, TODAY, overCapPanel).filter(
             (family) => family !== 'serp-panel',
           ).length,
         0,

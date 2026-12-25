@@ -21,7 +21,7 @@ has a budget line on NoticeOS's own ledger and fails closed as described in
 | **MS Clarity data-export API** | session behavior aggregates (rage/dead clicks, quickbacks, script errors, scroll) | Sense (UX signals), hypothesis grounding | API token per project | Free, but **10 calls/project/DAY hard cap**; trailing 72h only; ≤3 dims; 1,000 rows, no pagination | one call returns ALL metric blocks per dimension split, so URL + Device = full read in 2 calls; ALWAYS snapshot to store and analyze from disk; counts only — element detail needs dashboard replays; `clarity.ms` is adblock-DNS-listed (undercounts ~15–25%, rankings stay valid; can also block NoticeOS's own probes) | optional data source — degrade without an error, flag staleness |
 | **PostHog query API** ([below](#posthog)) | product behaviour: daily visits, event taxonomy, errors, rage clicks, real-visitor page speed (LCP/INP/CLS/FCP p75), declared funnels | Sense (UX and product signals), Decide (hypothesis grounding) | one read-only personal API key for the account (Project, Insight and Query read), connected on `/integrations`; region, projects and saved funnels discovered | Free per query | 2,400 requests/hour, 240/minute, 3 concurrent queries, a 10-second execution cap and an hourly bytes-read budget per project; seven bounded, server-aggregated queries per asset per day, run one at a time | keep the last archive, mark the source degraded, record the rejected or skipped family; a 429 stops the run and stores a project retry delay; missing rows are not zeros |
 | **Chrome UX Report API** ([below](#chrome-ux-report)) | page speed by origin: the 75th percentile of LCP, INP and CLS that real Chrome users saw over the trailing 28 days, for phones and desktops | Sense (S5 asset checks) | one Google Cloud API key with the Chrome UX Report API enabled, connected on `/integrations` | Free | 150 queries/minute per Google Cloud project; two queries per asset per day, four when the bare domain has no data and its `www.` host is asked | keep the last reading; an asset with too little Chrome traffic is recorded as no data, never as zero; a refused key stops the run |
-| **DataForSEO** | top ranked keywords with demand/difficulty/CPC/SERP features, backlink stock + 90-day new/lost movement, Google/ChatGPT mention metrics, and live result pages for an operator-chosen head-term panel | Sense (S1/S1b/S3/S4), Decide (opportunity sizing, the AI-Overview gate) | one shared API login/password; launched domains are discovered from Postgres; tracked terms from `config/serp-panel.json` | Metered: roughly $0.26–$0.29 per asset per weekly run, plus ~$0.004 per tracked panel term per device; each report records exact provider cost | five bounded calls/week/launched asset plus one per tracked query **per device**; the asset's saved market (United States · English by default), phone and desktop; up to 1,000 ranked keywords in one call (the largest page the provider returns), a 31-term panel ceiling and a 20-result panel depth. A $0.25/report reserve makes the $25/month portfolio data cap fail closed before a call, and the provider card shows how much of that cap is left this month, counted from the costs the reports themselves recorded, plus the prepaid account credit with the date it was read — refreshed by ONE free `appendix/user_data` read at the end of every successful sweep, which is metered spend of zero and is never retried | retain the latest stored snapshot, mark the data source degraded, and never interpolate missing rankings, links, AI mentions, or AI-Overview state |
+| **DataForSEO** | top ranked keywords with demand/difficulty/CPC/SERP features, backlink stock + 90-day new/lost movement, Google/ChatGPT mention metrics, and live result pages for an operator-chosen head-term panel | Sense (S1/S1b/S3/S4), Decide (opportunity sizing, the AI-Overview gate) | one shared API login/password; launched domains are discovered from Postgres; tracked terms from `config/serp-panel.json` | Metered: roughly $0.26–$0.29 per asset per weekly run, plus at most $0.008 per tracked panel term per device; each report records exact provider cost | five bounded calls/week/launched asset plus one per tracked query **per device**; the asset's saved market (United States · English by default), phone and desktop; up to 1,000 ranked keywords in one call (the largest page the provider returns), a 31-term panel ceiling and a 20-result panel depth. A $0.25/report reserve makes the $25/month portfolio data cap fail closed before a call, and the provider card shows how much of that cap is left this month, counted from the costs the reports themselves recorded, plus the prepaid account credit with the date it was read — refreshed by ONE free `appendix/user_data` read at the end of every successful sweep, which is metered spend of zero and is never retried | retain the latest stored snapshot, mark the data source degraded, and never interpolate missing rankings, links, AI mentions, or AI-Overview state |
 | **Ahrefs** | DR (free tier), asset metrics (plan-gated) | Decide (sizing), Attribute (links) | MCP (existing) | Plan-dependent; many endpoints return 403 on the current plan | treat as best-effort enrichment only | fall back to DataForSEO backlinks |
 | **Cloudflare** | R2 (raw archives), Analytics Engine (the default report counter for assets without a database), D1 asset-database backups ([below](#cloudflare-d1-backups)); GraphQL analytics (edge traffic, crawler hits); **AI Gateway** (budget enforcement, fallbacks); health checks | everything; Act (deploys); doc 06 (caps) | API tokens, scoped per account | Infra ≈ free tier today; AI Gateway free (and its budget enforcement prevents overspend) | AE free tier covers the report counters' volume; GraphQL analytics rate-limited but generous | infra failure = incident, not degradation |
 | **GitHub App** | PR create/read, checks, deploy webhooks, file contents | Act, Sense (deploy annotations) | App private key (the most sensitive credential — doc 06 rotation) | Free | 5k req/hr/installation — ample | Act pauses; Sense keeps running |
@@ -464,7 +464,9 @@ Use **Add webhook** for another destination. Set the **Default channel** and cho
   [`packages/contract`](../packages/contract/src/metered-spend.ts): each
   collected report's `provider_cost_usd` plus the
   [`research_log`](../db/postgres/migrations/0001_baseline.sql) rows bought one
-  question at a time, disjoint by `actor`.
+  question at a time, disjoint by `actor`. **Erase history** deletes the rows
+  an asset's share is summed from and records that share of the current month
+  in `research_log` as one amount that names no asset.
 
 ## Connecting Google
 
@@ -1193,9 +1195,11 @@ result page can take a minute or more. A run therefore starts no search in its
 last five and a half minutes, keeps each paid answer, and leaves the rest to the
 next part, which starts after the other jobs that are due. Parts follow each
 other until every asset is done, also after a restart: a search that was paid for
-is read from its saved answer, and one whose price DataForSEO never confirmed is
-not sent again. A panel with such a search is archived with the answers it has and
-recorded as an incomplete report. A part ends early when the server has no
+is read from its saved answer, and a request whose price DataForSEO never
+confirmed is not sent again that week, also not by the **Missed search reports**
+job after an outage. A panel with such a search is archived with the answers it has and
+recorded as an incomplete report; a report that is a single request is missing
+until the next Monday. A part ends early when the server has no
 connection, or after three requests without a usable answer; the next part then
 waits 1, 2, 4, 8 and at most 15 minutes. After every three failed parts the next
 one starts at the next report, so a site whose searches keep failing is tried
@@ -1383,8 +1387,8 @@ filename, POSTs the bytes to the ingest's loopback endpoint
 (`POST /api/bing-ai-export`, operator-authed) and refreshes the asset's panel
 dir. That endpoint is on the ingest door, port 8791, which a Compose
 installation never publishes outside its app container, so on a Compose
-installation's host the command stops with "the ingest door did not answer";
-the Tower page reaches the ingest from inside the app and works there. Both
+installation's host the command stops and names the Tower page, which reaches
+the ingest from inside the app and works there. Both
 routes run one import, which holds the size limit and every refusal.
 The archive uses the standard format — gzip JSON in private R2 with an append-only
 `archive_runs` row, integration `bing-webmaster`, reports `ai-overview` /

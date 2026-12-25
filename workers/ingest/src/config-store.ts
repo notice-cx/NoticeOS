@@ -41,7 +41,9 @@ import {
   readTempoMppSettings, TEMPO_MPP_POINTER, TOWER_CONFIG_FILES,
   type ConfigSource, type ConfigDocumentRead, type ApplyConfigOpsInput, type ConfigWriteMismatch, type ApplyConfigOpsResult,
 } from '@noticeos/contract/configuration';
+import { OS_TIME_ZONE, savedOsTimeZone } from '@noticeos/contract';
 import { isolateState } from './isolate-state.js';
+import { dateInTimeZone } from './time-zone.js';
 export type { ConfigSource, ConfigDocumentRead, ApplyConfigOpsInput, ConfigWriteMismatch, ApplyConfigOpsResult } from '@noticeos/contract/configuration';
 
 /** One stored document as this module hands it on: named by its file, its
@@ -303,11 +305,12 @@ export async function applyConfigOps(
     throw err;
   }
 
-  // Every file the ops name, plus the roster the cross-file rules read.
+  // Every file the ops name, plus the roster the cross-file rules read and the
+  // time zone an end date is judged in.
   const named = [...new Set(ops.map((op) => (op as { file?: string }).file ?? ''))].filter(
     (file) => file !== '',
   );
-  const reads = await getConfigDocuments(env, [...new Set([...named, 'config/integrations.json'])]);
+  const reads = await getConfigDocuments(env, [...new Set([...named, 'config/integrations.json', 'config/constants.json'])]);
   const byFile = new Map(reads.map((read) => [read.file, read]));
 
   // Neither the store nor this deployment holds the file: the state, the files
@@ -358,10 +361,12 @@ export async function applyConfigOps(
 
   // `at` is this changeset's own instant, which `config_changes` also records,
   // so a date the write stamps into a document names the same day the audit
-  // row does.
+  // row does. An end date is compared with the workspace's own date, as the
+  // collector compares it.
+  const today = dateInTimeZone(nowMs, savedOsTimeZone(byFile.get('config/constants.json')?.body, OS_TIME_ZONE));
   let touched: string[];
   try {
-    touched = applyDocumentOps(resolved, documents, { at });
+    touched = applyDocumentOps(resolved, documents, { at, today });
   } catch (err) {
     if (err instanceof ChangesetError) {
       return { ok: false, error: 'invalid_changeset', detail: err.message };

@@ -383,15 +383,20 @@ which the Tower's timeline, alert correlation and freshness read.
   existing row with `created: false` and writes nothing — retries and replayed
   webhooks are safe. `note` is prose about the event, not part of what makes it
   a different event, so a reworded re-post does not create a second row.
+- **A `ref` that starts with `lifecycle:` is refused** with `422`. The status
+  change records those events itself ([Asset state](#asset-state-the-two-editable-columns)).
 - `ref` caps at 256 characters, `note` at 1000.
 - **A `deploy` that names a task registers the task's outcome check**
   (`src/deploy-checks.ts`) when the newest task snapshot holds that task, on the
   same asset, as filed from a page or a query. The task is `ref`, or the one task
   on the note's `Refs: <task-id>` line when `ref` is something else, such as the
-  commit. The check goes through `writeWatchWindow`, once per task. The answer
-  describes the annotation only; a check that is refused or cannot be stored is
-  logged as `deploy_check_refused` or `deploy_check_failed`, and an identical
-  re-post tries again. See
+  commit or a release name (`release-42`, which lacks the asset's task prefix).
+  The check's baseline, `ref` and note come from the task's first recorded deploy
+  on that asset, also when that one names several tasks. When that deploy is more than 28 days old, no check opens. The
+  check goes through `writeWatchWindow`, once per task. The answer describes the
+  annotation only; a check that is refused or cannot be stored is logged as
+  `deploy_check_refused` or `deploy_check_failed`, and an identical re-post tries
+  again. See
   [attribution](../../docs/03-attribution.md#a-check-registered-from-a-deploy).
 
 ### `createAnnotation()` — the same write over a Service Binding
@@ -951,6 +956,10 @@ curl -sS -X POST http://127.0.0.1:8791/api/asset-state \
   the whole changeset on any mismatch, then applies them one at a time. Batching
   here would move that all-or-nothing decision into this Worker, which cannot
   roll back the file edits in the same changeset.
+- **A stage move records its own timeline event.** A `status` write that changes
+  the stored value also writes a `config` annotation with the ref
+  `lifecycle:<from>><to>`, in the same transaction and dated by the row's new
+  `updated_at`. If the event cannot be written, the status does not change.
 - **`updated_at` is stamped by the runtime**, not the caller: it is metadata
   about when the store changed, and the store is here.
 - **`--remote` is refused**, as the publish lane refuses it.
@@ -1012,6 +1021,16 @@ line for a fixture secret and fails if it appears
 under one key breaks GCM outright, which is why there is no patch-one-field
 path — a change re-seals the whole fields object), and a `key_version` column
 recording which generation of the bootstrap key sealed each secret version.
+
+**Two sealed forms open, one is written.** The app writes an envelope that does
+not say whose secret it holds. It also opens one that authenticates its
+workspace id and provider, as AES-GCM additional data (`credentialBinding()` in
+[`scripts/sealed-credential.mts`](../../scripts/sealed-credential.mts)); that one
+opens only for the same workspace and provider. Nothing writes the second form
+yet. Write it only once every installation would roll back to a version that
+opens it: a version that cannot open a saved Ntasks or Cloudflare credential
+never passes a customer server's backup check, so the app never reports ready
+there and the rollback is undone.
 
 ### Rotating `CREDENTIALS_KEY`
 
@@ -1267,7 +1286,8 @@ with a summary — see [scripts/README](../../scripts/README.md#collect-one-asse
 - **A family an asset does not own is `422`, never a silent skip.** `families`
   is validated against the collector's exported family list, and then against
   what that asset is actually due. Asking for `serp-panel` for an asset
-  `config/serp-panel.json` does not name answers `422 family_unavailable`
+  `config/serp-panel.json` does not name, or whose terms have all ended,
+  answers `422 family_unavailable`
   naming the file and listing what *is* available. The portfolio sweep is right
   to skip such a family quietly; a request somebody typed is not.
 - **The cap outranks the request.** The gate reserves one report's worth before
@@ -1459,7 +1479,7 @@ that measured nothing has not found nothing wrong.
 
 The reading also records four structural faults per page (no title, no meta
 description, other than one `<h1>`, and a canonical that names another page) as
-evidence for the Tower's page decisions. Title and description **length** are not
+evidence that agents read through the MCP `property_report`. Title and description **length** are not
 checked: Google truncates by pixel width and rewrites titles at will.
 `STRUCTURAL_FIXTURES` in `test/hygiene.test.ts` has a page that breaks exactly one
 of the four, for each of them.
@@ -2535,18 +2555,13 @@ spent), `clarity_invalid_response` (the call was spent and answered with nothing
 recognizable — a failed observation, never an asset with no behavior), and
 `clarity_http_<status>` for everything else.
 
-**Credentials.** The canonical slot is `CLARITY_TOKENS`, a JSON map of asset id
-to project token, because Clarity issues a token **per project** and there is no
-portfolio credential. `CLARITY_PROJECT_API_TOKEN` — a single flat token — is
-accepted as a documented fallback bound to one asset; it should migrate to the
-map when a second asset gets a token. Where both name the same asset the
-**map wins**, since it is the shape that can express the whole portfolio. Only
-the slot name reaches Postgres; the token itself never enters report rows or R2.
+**Credentials.** The one slot is `CLARITY_TOKENS`, a JSON map of asset id to
+project token, because Clarity issues a token **per project** and there is no
+portfolio credential. Only the slot name reaches Postgres; the token itself
+never enters report rows or R2.
 
-`scripts/creds-check.mjs` applies the identical precedence, so
-`pnpm creds:check --lane clarity` recognizes either shape (it stays
-probe-on-request, because one probe burns 1 of the project's 10 daily calls).
-Migrating from the flat token to the map is a rename, not a rewrite.
+`pnpm creds:check --lane clarity` reads the same map. It stays
+probe-on-request, because one probe burns 1 of the project's 10 daily calls.
 
 Sessions are sampled and `clarity.ms` is on adblock DNS lists (undercounts
 ~15–25%), so these are behavior **rankings**, not population counts.
@@ -2735,6 +2750,12 @@ they are the only places this collector departs from "one family, one call":
   out *before* the budget gate: it consumes no reserve and writes no attempt
   row. A **malformed** panel is the opposite — it fails that one asset with
   `config_invalid` while every other asset still collects.
+- **A term is not bought after its end date.** `until` is the last day a term is
+  tracked, in the installation's time zone. The request list leaves out terms
+  whose date has passed, and each paid call checks the date again before its
+  reservation and before it is sent, so a sweep that runs past midnight buys
+  nothing for a term that ended. A panel whose terms have all ended is due no
+  report, and `keyword-ideas` takes no seed from an ended term.
 - **A partial answer beats a discarded one.** One tracked query the provider
   accepts and cannot answer is archived with the rest (it was billed, and the
   analysis layer needs to see it as *unknown*); only a panel where every query
@@ -2764,7 +2785,7 @@ at most $0.008 (`serpPanelCallUsd`: two result pages, the check for replaced
 results that `SERP_PANEL_RESTORES_REPLACED` turns on, and an AI Overview), so
 the largest panel, `SERP_PANEL_QUERY_LIMIT` = **31 terms**, asks for $0.496.
 Those numbers live in
-`packages/contract/src/dataforseo.ts` and are re-exported here: the Tower's
+`packages/contract/src/search-terms.mts` and are re-exported here: the Tower's
 Growth tab edits the panel and has to state what a term costs before an
 operator adds one, so a second copy of the price would be a number the two
 halves could disagree about. The enforcement is only here — the collector is
