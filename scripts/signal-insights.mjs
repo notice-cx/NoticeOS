@@ -5269,7 +5269,7 @@ function posthogVitals(snapshot) {
       (sibling ? ` ${segmentName(sibling)} visitors on the same page are inside both (${vitalsReading(sibling)}).` : '') +
       (failing.length > 1 ? ` ${formatInt(failing.length - 1)} other measured segment(s) on the top pages cross a line too.` : ''),
     whyItMatters:
-      'Slow paint and slow response on a segment this size is a real audience waiting, and Google reads the same field data for page experience. A fix aimed at the segment that fails beats an asset-wide average that hides it.',
+      'Slow paint and slow response on a segment this size is a real audience waiting, and Google reads the same field data for page experience. A fix aimed at the segment that fails beats a product-wide average that hides it.',
     primary: headline,
     confidence: worst.measurements >= VITALS_MIN_MEASUREMENTS * 10 ? 'high' : 'medium',
     window: snapshot.window,

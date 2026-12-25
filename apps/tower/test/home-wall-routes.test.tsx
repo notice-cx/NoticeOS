@@ -634,7 +634,7 @@ describe("Home — an asset still being set up", () => {
       items: startedFor === null ? [] : [{
         id: "bing-daily", provider: "bing-webmaster", capability: "bing-daily", label: "Bing daily reports", asset: startedFor,
         detail: null, report: null, reportDate: null, state: "never-run", lastAttemptAt: null, lastSuccessAt: null, nextAttemptAt: null, failure: null, code: null,
-        action: "Review the verified product and Bing connection.", coverage: "monitored",
+        action: "Check in Bing that the domain is verified, then check the connection.", coverage: "monitored",
       }],
     };
   }

@@ -57,7 +57,7 @@ export const INTEGRATION_MONITORS = {
   'google-oauth-app': [monitor('google-app-setup', 'Google sign-in setup', [], 'credential-probes', 'account', 'setup', 'setup-only', 'Complete Google sign-in in Integrations.')],
   'bing-webmaster': [
     // Saved Bing collection schedule.
-    monitor('bing-daily', 'Bing daily reports', ['bing-webmaster'], 'bing-signals', 'property', 'scheduled', 'signal_runs', 'Review the verified product and Bing connection.'),
+    monitor('bing-daily', 'Bing daily reports', ['bing-webmaster'], 'bing-signals', 'property', 'scheduled', 'signal_runs', 'Check in Bing that the domain is verified, then check the connection.'),
     // Each family’s existing daily or weekly obligation.
     monitor('bing-archive', 'Bing report archive', ['bing-webmaster'], 'signal-dumps', 'family', 'scheduled', 'signal_dump_runs', 'Review the failed report family; delayed reporting is separate from request failure.'),
     // Explicit connection test only.

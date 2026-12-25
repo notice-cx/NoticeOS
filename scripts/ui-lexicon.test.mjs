@@ -421,12 +421,9 @@ const SITE_NOUN_FILES = [
  */
 const SITE_NOUN_IDENTIFIERS = [
   'Search Console site',
-  'Search Console sites',
   'Mediavine site',
   'site id from Mediavine', // Provider identifier.
-  'site search',
   'Provider site', // The Search Console/Bing mapping, not the product.
-  'Second Site', // A fixture's proper name, inferred from second-site.com.
   'sites:', // Existing Tailwind container variants.
   'config/tower.json sites', // The persisted configuration key, in diagnostics.
   'db · assets row', // The table a value is read from, as a source reference.
