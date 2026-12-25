@@ -4103,12 +4103,12 @@ function llmGroundingTrafficInsight(families) {
               ? evidence(
                   'Corroborating AI mentions',
                   formatReported(null),
-                  `${source('dataforseo', 'llm-mentions-google')} returned no Google AI mention figure for the same period`,
+                  `${source('dataforseo', 'llm-mentions-google')} returned no Google AI mention figure when it was read on ${text(google.report_date)}`,
                 )
               : evidence(
                   'Corroborating AI mentions',
                   formatInt(number(google.mentions)),
-                  `${source('dataforseo', 'llm-mentions-google')} reports the product mentioned on Google AI surfaces in the same period`,
+                  `${source('dataforseo', 'llm-mentions-google')} reports the product mentioned on Google AI surfaces, read on ${text(google.report_date)}`,
                 ),
           ]
         : []),
@@ -4486,6 +4486,9 @@ function searchIntelligenceSnapshot(families) {
               .sort((a, b) => b.referringDomains - a.referringDomains)
               .slice(0, 10),
           },
+    // Read every four weeks like the AI totals below, so each names its own day.
+    ideasReadOn: text(ideaRows[0]?.report_date) || null,
+    competitorsReadOn: text(competitorRows[0]?.report_date) || null,
     keywordIdeas: ideaRows
       .filter((row) => ideaIsRelevant(text(row.keyword), rankedVocabulary))
       .map((row) => ({
@@ -4552,6 +4555,10 @@ function searchIntelligenceSnapshot(families) {
     // Null when the platform row is blank or its family was never collected —
     // absent is never zero. The Tower renders null as "not reported".
     ai: {
+      // Each platform's own read date: these reads are four weeks apart, so
+      // `observedAt` is usually newer.
+      googleReadOn: text(google?.report_date) || null,
+      chatgptReadOn: text(chatgpt?.report_date) || null,
       googleMentions: reportedCount(google, 'mentions'),
       googleSearchVolume: reportedCount(google, 'ai_search_volume'),
       chatgptMentions: reportedCount(chatgpt, 'mentions'),
@@ -5817,7 +5824,7 @@ export function buildExecutiveSnapshot({
       'Product-use stage signals use one rolling 28-day GA4 aggregate so returning users are not added more than once per event; independent event totals are not a cohort conversion.',
       'Google and Bing query movers compare seven reported dates with the preceding seven and include only queries present in both; DataForSEO adds a current query baseline even before a second local snapshot exists.',
       'Bing snapshot reports are revision history: rules read only the latest snapshot and never add repeated weekly rows together.',
-      'DataForSEO rankings, backlinks, and LLM mentions are stored weekly snapshots; current facts use the latest snapshot and movement rules compare locally retained history without repulling it.',
+      'DataForSEO rankings and backlinks are stored weekly snapshots, and LLM mentions a snapshot every four weeks; current facts use the latest snapshot and movement rules compare locally retained history without repulling it.',
       'DataForSEO demand, difficulty, traffic, and AI-volume values are provider estimates used for prioritization—not causal ROI or user counts. Exact report cost is retained.',
       `Tracked-panel AI Overview evidence is one live result page in ${marketPhrase(market)} per hand-picked head term PER DEVICE—phone and desktop are two different pages and are never folded into one verdict. It enriches queries the ranking inventory already carries and gates the striking-distance recommendation, withholding a term whose overview was read on either device and does not cite this product there. An untracked query or a failed overview load stays unknown—never recorded as no overview—and an unknown term is offered exactly as it was before the panel existed.`,
       'Quoted-literal queries are classified as machine grounding and excluded from the CTR and position rules, never silently: each affected card states the excluded impressions and their share, and the excluded traffic gets its own card. The classifier covers the quoted signature only, so it is a floor for that behavior rather than its measure.',

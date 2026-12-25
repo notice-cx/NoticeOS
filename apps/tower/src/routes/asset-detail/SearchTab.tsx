@@ -8,6 +8,7 @@ import type {
   SearchQueryTrends,
   SerpCompetitor,
 } from "@shared/asset-detail";
+import { daysSince } from "@shared/asset-setup";
 import { DeltaChip, performanceTone } from "@/components/DeltaChip";
 import { EmptyState } from "@/components/EmptyState";
 import { SerpPanelBoard } from "@/components/SerpPanelBoard";
@@ -80,7 +81,7 @@ export function SearchTab({
         </section>
       ) : null}
 
-      <SearchContext snapshot={intelligence} hero={hero === "context"} />
+      <SearchContext snapshot={intelligence} nowMs={nowMs} hero={hero === "context"} />
 
       {/* What the panel buys is on Settings, with the spend meter. Search keeps
           the board, the evidence, which is what this tab is for. */}
@@ -245,9 +246,11 @@ function SearchStart({ data, nowMs }: { data: AssetDetailFor<"search">; nowMs: n
  */
 function SearchContext({
   snapshot,
+  nowMs,
   hero = false,
 }: {
   snapshot: SearchIntelligenceSnapshot | null;
+  nowMs: number;
   /** The tab's answer when it holds nothing else. */
   hero?: boolean;
 }) {
@@ -256,7 +259,7 @@ function SearchContext({
   const links = snapshot.backlinks;
   // A platform whose row stated no figure is unknown, never zero, and a total
   // over an unknown is not a total.
-  const { googleMentions, chatgptMentions, googleSearchVolume, chatgptSearchVolume } =
+  const { googleMentions, chatgptMentions, googleSearchVolume, chatgptSearchVolume, googleReadOn, chatgptReadOn } =
     snapshot.ai;
   const aiMentions =
     googleMentions === null || chatgptMentions === null
@@ -264,6 +267,17 @@ function SearchContext({
       : googleMentions + chatgptMentions;
   const platformMentions = (value: number | null, platform: string) =>
     value === null ? `${platform} not reported` : `${formatInt(value)} ${platform}`;
+  // Read every four weeks, so these say their own date and age rather than
+  // pass for the section's newer one.
+  const aiReads = [
+    { words: platformMentions(googleMentions, "Google"), readOn: googleReadOn },
+    { words: platformMentions(chatgptMentions, "ChatGPT"), readOn: chatgptReadOn },
+  ];
+  const readTogether = googleReadOn === chatgptReadOn;
+  const aiCaption = [
+    ...aiReads.map(({ words, readOn }) => (readTogether || !readOn ? words : `${words}, ${readAge(readOn, nowMs)}`)),
+    ...(readTogether && googleReadOn ? [readAge(googleReadOn, nowMs)] : []),
+  ].join(" · ");
   /**
    * The idea worth acting on, which is NOT the biggest one. Ranked by volume
    * alone the head is always the hardest term in the niche; volume over
@@ -350,7 +364,7 @@ function SearchContext({
               </dl>
             </ContextGroup>
 
-            <ContextGroup title="AI mentions" figure={aiMentions === null ? "—" : formatInt(aiMentions)} caption={`${platformMentions(googleMentions, "Google")} · ${platformMentions(chatgptMentions, "ChatGPT")}`} marks={cell("ai-mentions")}>
+            <ContextGroup title="AI mentions" figure={aiMentions === null ? "—" : formatInt(aiMentions)} caption={aiCaption} marks={cell("ai-mentions")}>
               <FunnelBars
                 ariaLabel="Searches a month on each platform"
                 max={Math.max(googleSearchVolume ?? 0, chatgptSearchVolume ?? 0, 1)}
@@ -364,7 +378,7 @@ function SearchContext({
 
           <div className="grid gap-x-10 gap-y-6 @3xl:grid-cols-2">
             {competitors.length > 0 ? (
-              <ContextGroup title="Competitors" caption="share of their keywords that overlap ours">
+              <ContextGroup title="Competitors" caption={withAge("share of their keywords that overlap ours", snapshot.competitorsReadOn, nowMs)} marks={cell("competitors")}>
                 <FunnelBars
                   ariaLabel="Competitors by keyword overlap"
                   max={Math.max(...competitors.map((entry) => entry.overlapShare * 100), 0.01)}
@@ -380,7 +394,7 @@ function SearchContext({
                 />
               </ContextGroup>
             ) : null}
-            <ContextGroup title="Opportunities" figure={snapshot.keywordIdeas.length === 0 ? "—" : formatInt(snapshot.keywordIdeas.length)} caption="terms we do not rank for" marks={cell("ideas")}>
+            <ContextGroup title="Opportunities" figure={snapshot.keywordIdeas.length === 0 ? "—" : formatInt(snapshot.keywordIdeas.length)} caption={withAge("terms we do not rank for", snapshot.ideasReadOn, nowMs)} marks={cell("ideas")}>
               <div className="flex flex-col gap-0.5 text-xs" {...cell("best-opportunity")}>
                 <span className="text-muted-foreground">Best opportunity</span>
                 {bestIdea ? (
@@ -437,6 +451,18 @@ function ContextFact({ label, value, note, marks }: { label: string; value: stri
       <dd className="m-0 text-micro text-muted-foreground">{note}</dd>
     </div>
   );
+}
+
+/** When a report was read, with its age. */
+function readAge(readOn: string, nowMs: number): string {
+  const days = daysSince(readOn, nowMs);
+  return `read ${formatCalendarDate(readOn)} (${days === 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`})`;
+}
+
+/** A caption with the age of its report, or alone when the report never named
+ * its day. */
+function withAge(caption: string, readOn: string | null, nowMs: number): string {
+  return readOn ? `${caption} · ${readAge(readOn, nowMs)}` : caption;
 }
 
 /** Overlap share, readable at the magnitudes it actually takes: a focused

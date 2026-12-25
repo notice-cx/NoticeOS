@@ -1130,6 +1130,10 @@ export interface SearchIntelligenceSnapshot {
   /** Null when the provider stated no figure or the family was never
    * collected: unknown, never zero. */
   ai: {
+    /** The day each platform's totals were read, YYYY-MM-DD: older than
+     * `observedAt` in most weeks. Null when never read, or saved without it. */
+    googleReadOn: string | null;
+    chatgptReadOn: string | null;
     googleMentions: number | null;
     googleSearchVolume: number | null;
     chatgptMentions: number | null;
@@ -1140,6 +1144,9 @@ export interface SearchIntelligenceSnapshot {
   referringDomains: ReferringDomain[];
   /** The inbound anchor distribution — a risk read and an AI-visibility input. */
   anchors: AnchorProfile | null;
+  /** The day the two lists below were read, as `ai.googleReadOn`. */
+  ideasReadOn: string | null;
+  competitorsReadOn: string | null;
   /** Net-new demand the asset does not already rank for. */
   keywordIdeas: KeywordIdea[];
   /** Who else holds the pages this asset competes on. */

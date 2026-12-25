@@ -36,7 +36,7 @@ const DOCS_ONLY = Object.fromEntries(JOBS.map((job) => [job, job === 'scripts'])
 
 const prEnv = { GITHUB_EVENT_NAME: 'pull_request', GITHUB_TOKEN: 'token', GITHUB_BASE_REF: 'release/test',
   GITHUB_REPOSITORY: 'owner/repo', GITHUB_API_URL: 'https://api.example.test' };
-const queueRule = { type: 'merge_queue' };
+const queueRule = { type: 'merge_queue', parameters: { grouping_strategy: 'ALLGREEN', merge_method: 'SQUASH' } };
 const buildRule = { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'build' }] } };
 const rules = body => async () => ({ ok: true, json: async () => body });
 const protectedBranch = rules([queueRule, buildRule]);
@@ -49,6 +49,7 @@ test('only a required queue with the build check can defer full checks', async (
   }), 'pr');
   assert.deepEqual(asked, [['https://api.example.test/repos/owner/repo/rules/branches/release%2Ftest?per_page=100', 'Bearer token']]);
   for (const request of [rules([]), rules([buildRule]), rules([queueRule]), rules(null),
+    ...[{ grouping_strategy: 'HEADGREEN' }, { merge_method: 'REBASE' }].map(change => rules([{ ...queueRule, parameters: { ...queueRule.parameters, ...change } }, buildRule])),
     async () => ({ ok: false }), async () => { throw new Error('offline'); }]) {
     assert.equal(await laneOf(prEnv, request), 'full');
   }
@@ -236,6 +237,47 @@ test('a push whose commit passed the full lane in the merge queue needs no job; 
     process.stdout.write = stdout;
   }
   assert.deepEqual(Object.values(NONE), JOBS.map(() => false));
+});
+
+test('a pull request leaves the app image to the merge queue, where a broken image stops the merge', (t) => {
+  const workflow = readFileSync(path.join(REPO_ROOT, '.github/workflows/ci.yml'), 'utf8');
+  const repo = mkdtempSync(path.join(os.tmpdir(), 'ci-image-'));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const output = path.join(repo, '.output');
+  const bash = (script, env) => spawnSync('bash', ['-e', '-c', script], { cwd: repo, encoding: 'utf8', env: { ...process.env, ...env } }).status;
+  const git = (...args) => assert.equal(spawnSync('git', ['-c', 'user.name=ci', '-c', 'user.email=ci@example.invalid', ...args], { cwd: repo }).status, 0);
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'base');
+  mkdirSync(path.join(repo, 'deploy/compose'), { recursive: true });
+  writeFileSync(path.join(repo, 'deploy/compose/Dockerfile'), 'FROM scratch\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'image');
+
+  const choose = workflow.match(/^ {8}id: image\n[^]*?^ {8}run: \|\n((?: {10}.*\n)+)/mu)[1];
+  const chosen = (lane, event) => {
+    writeFileSync(output, '');
+    assert.equal(bash(choose, { LANE: lane, GITHUB_EVENT_NAME: event, GITHUB_OUTPUT: output }), 0);
+    return readFileSync(output, 'utf8');
+  };
+  assert.equal(chosen('pr', 'pull_request'), '');
+  for (const [lane, event] of [['full', 'merge_group'], ['full', 'pull_request'], ['', 'merge_group']]) {
+    assert.equal(chosen(lane, event), 'backup=true\nrelease=true\n', `${event} in lane "${lane}"`);
+  }
+
+  // The image steps run in the scripts job, so a broken image fails that job.
+  const job = workflow.match(/^ {2}scripts:\n[^]*?(?=^ {2}smoke:)/mu)[0];
+  assert.match(job, /- name: Build the app image\n/u);
+  assert.doesNotMatch(job, /continue-on-error/u);
+  const verdict = workflow.match(/^ {2}build:\n[^]*?- run: (.+)\n/mu)[1];
+  const passes = (lane, results = {}) => {
+    const needed = neededJobs(lane, ['deploy/compose/Dockerfile']);
+    const needs = Object.fromEntries(['scope', ...JOBS].map((name) => [name, { result: needed[name] === false ? 'skipped' : 'success' }]));
+    for (const [name, result] of Object.entries(results)) needs[name] = { result };
+    return bash(verdict, { NEEDS: JSON.stringify(needs), NEEDED: JSON.stringify(needed) }) === 0;
+  };
+  assert.equal(passes('pr'), true);
+  assert.equal(passes('full'), true);
+  for (const result of ['failure', 'skipped', 'cancelled']) assert.equal(passes('full', { scripts: result }), false, result);
 });
 
 /** Tracked files under `folders`. */

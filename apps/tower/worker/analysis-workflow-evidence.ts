@@ -124,9 +124,11 @@ export async function buildAnalysisEvidence(store: WorkspaceStore, input: {
     } else cover("Tracked Google results", "unavailable", "No dated search panel was available.");
     if (seo) {
       const intel = parseSearchIntelligence(data.intelligence);
-      for (const [source, value] of [["Google", intel?.ai.googleMentions], ["ChatGPT", intel?.ai.chatgptMentions]] as const) {
+      for (const [source, value, readOn] of [
+        ["Google", intel?.ai.googleMentions, intel?.ai.googleReadOn], ["ChatGPT", intel?.ai.chatgptMentions, intel?.ai.chatgptReadOn],
+      ] as const) {
         const label = source + " AI mentions";
-        const observed = intel?.observedAt;
+        const observed = readOn ?? intel?.observedAt;
         if (value == null || !observed || !Number.isFinite(Date.parse(observed)) || Date.parse(observed) > now.getTime()) {
           cover(label, "unavailable", "No dated mention count was reported for this platform."); continue;
         }
