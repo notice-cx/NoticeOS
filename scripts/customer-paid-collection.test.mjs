@@ -23,6 +23,9 @@ async function monday(options, work) {
 /** Each run of the weekly collection: its part, and how it ended. */
 const parts = server => server.log.filter(line => line.job === 'dataforseo' && line.event === 'job')
   .map(line => ({ part: Number(line.occurrence.split('/')[2] ?? 1), state: line.state }));
+/** Each report built since the collection was due: the site, the day, and how many of its searches the build could read. */
+const built = server => server.runs.filter(run => run.job === 'panel-refresh' && run.due >= DUE)
+  .map(run => [run.asset, new Date(run.at).toISOString().slice(0, 10), run.collected]);
 const saved = server => server.archives().map(({ site, status, rows, date }) => [site, status, Number(rows), date]);
 
 test('a collection longer than one run may take finishes in parts, past a failed one, while the other jobs keep running', { timeout: 120_000 }, async () => {
@@ -49,6 +52,9 @@ test('a collection longer than one run may take finishes in parts, past a failed
     await server.running(at('28T17:00'));
     assert.equal(parts(server).length, runs.length);
     assert.equal(server.purchases.length, 42);
+    // The day's reports came before the end of the collection, so each was built once more after it.
+    assert.deepEqual(built(server).slice(-3), Object.keys(sites).map(site => [site, '2026-12-28', 14]));
+    assert.equal(built(server).length, 6);
   });
 });
 
@@ -109,6 +115,8 @@ test('a provider that fails for some minutes costs the collection a few searches
     // Three searches a part, and a longer wait before each next one: 1, 2 and 4 minutes.
     assert.equal(server.purchases.filter(call => call.at < back).length, 9);
     assert.equal(server.purchases.length, 54);
+    // The collection ended just before the day's reports, which are not built twice.
+    assert.deepEqual(built(server), [['alpha.example', '2026-12-28', 9], ['beta.example', '2026-12-28', 18], ['gamma.example', '2026-12-28', 18]]);
     assert.deepEqual(server.repeated(), []);
     assert.deepEqual(saved(server), [['alpha.example', 'success', 9, '2026-12-28'], ['alpha.example', 'error', 0, '2026-12-28'],
       ['beta.example', 'success', 18, '2026-12-28'], ['gamma.example', 'success', 18, '2026-12-28']]);

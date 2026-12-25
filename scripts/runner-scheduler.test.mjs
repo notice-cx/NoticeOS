@@ -7,12 +7,14 @@ import { test } from 'node:test';
 import { readJobRuns, retryOutcome, runRecordedLane } from './job-runs.mjs';
 
 import { hostLanes } from './os-up.mjs';
+import { createScheduledJobRunner } from './scheduled-job-runner.mjs';
 import { SCHEDULED_JOBS } from './scheduled-jobs.mjs';
 import { CONFIG } from './runner/config.mjs';
 import {
   HOST_CATCHUP_LANES,
   STARTUP_CATCHUP_POLICIES,
   readCrons,
+  rebuildReports,
   retryFailedFiring,
   runWorkerLane,
   scheduledUrl,
@@ -120,6 +122,35 @@ test('only a failed firing of a lane that earns a retry schedules one', () => {
   assert.equal(retryFailedFiring('cron 15 12 * * *', { outcome: 'failed' }, { retry: () => {}, schedule }), null);
 });
 
+
+test('a search collection that ends after the daily reports were built builds them once more that day', async (t) => {
+  const collection = SCHEDULED_JOBS.find((job) => job.id === 'dataforseo').cron, built = [];
+  const next = { at: '2026-12-29T13:10:00.000Z' };
+  let overrides = null;
+  const scheduler = createScheduledJobRunner({
+    jobs: SCHEDULED_JOBS.filter((job) => job.id === 'panel-refresh'),
+    run: async (job) => { built.push(job.id); },
+    read: async () => overrides,
+    createTimer: () => ({ stop() {}, nextRun: () => new Date(next.at) }),
+  });
+  t.after(() => scheduler.stop());
+  const end = (outcome, at, expr = collection) => rebuildReports(scheduler, expr, { outcome }, Date.parse(at));
+  await scheduler.refresh();
+  assert.deepEqual(await end('ran', '2026-12-28T17:50:00Z'), { status: 'ran', result: undefined });
+  // Some sites may be collected although the firing as a whole failed.
+  await end('failed', '2026-12-28T17:50:00Z');
+  assert.deepEqual(built, ['panel-refresh', 'panel-refresh']);
+  assert.equal(end('skipped', '2026-12-28T17:50:00Z'), null);
+  assert.equal(end('ran', '2026-12-28T17:50:00Z', '15 12 * * *'), null);
+  // The day's own build is minutes away.
+  next.at = '2026-12-28T13:10:00.000Z';
+  assert.equal(end('ran', '2026-12-28T12:58:00Z'), null);
+  overrides = { 'panel-refresh': { enabled: false, cron: '10 13 * * *' } };
+  await scheduler.refresh();
+  assert.equal(end('ran', '2026-12-28T17:50:00Z'), null);
+  assert.equal(rebuildReports(null, collection, { outcome: 'ran' }), null);
+  assert.equal(built.length, 2);
+});
 
 test('worker manual requests pass their trigger, record once and never schedule an automatic retry', async () => {
   const job = SCHEDULED_JOBS.find(job => job.id === 'dataforseo');

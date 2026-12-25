@@ -134,10 +134,26 @@ async function fireScheduled(expr, runtime, trigger) {
   if (decision.level) log(decision.level, decision.text);
   if (!decision.fire) return { outcome: decision.outcome, detail: decision.detail };
 
-  return fireScheduledTrigger(MANAGED_DOOR_URL, expr, { emit: log, shutdownSignal, ...(trigger ? { trigger } : {}) });
+  const fired = await fireScheduledTrigger(MANAGED_DOOR_URL, expr, { emit: log, shutdownSignal, ...(trigger ? { trigger } : {}) });
+  void rebuildReports(scheduledJobRunner, expr, fired)?.catch((error) => log('ERROR', `report rebuild failed: ${error?.message ?? error}`));
+  return fired;
 }
 
 let scheduledJobRunner = null;
+
+const SEARCH_COLLECTION = SCHEDULED_JOBS.find((job) => job.id === 'dataforseo');
+
+/**
+ * A weekly search collection can end hours after that day's reports were
+ * built, so its end builds them once more. A build due within the hour already
+ * shows what was collected. Returns the build, or null when none is owed.
+ */
+export function rebuildReports(scheduler, expr, fired, nowMs = Date.now()) {
+  if (expr !== SEARCH_COLLECTION.cron || !['ran', 'failed'].includes(fired.outcome)) return null;
+  const next = scheduler?.snapshot().jobs.find((job) => job.id === 'panel-refresh')?.nextRun;
+  if (!next || Date.parse(next) - nowMs <= HOUR_MS) return null;
+  return scheduler.runOnce('panel-refresh', { wait: true });
+}
 
 /**
  * Arm the scheduler for `runtime`. `lanes` is the table of host lane bodies by
