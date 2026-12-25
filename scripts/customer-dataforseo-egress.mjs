@@ -13,8 +13,20 @@ export const DATAFORSEO_REPORT_PATHS = {
     panel: '/serp/google/organic/live/advanced',
     llmMentions: '/ai_optimization/llm_mentions/target_metrics/live',
 };
+/** The tracked panel in DataForSEO's queue: a search is paid for when it is
+ * handed in, and its result and the list of accepted searches are free. */
+export const DATAFORSEO_QUEUE_PATHS = {
+    handIn: '/serp/google/organic/task_post',
+    /** Followed by the task's id. */
+    result: '/serp/google/organic/task_get/advanced/',
+    accepted: '/serp/id_list',
+};
 const API_VERSION = '/v3';
-const paidPaths = new Set(Object.values(DATAFORSEO_REPORT_PATHS).map(path => `${API_VERSION}${path}`));
+const paidPaths = new Set([...Object.values(DATAFORSEO_REPORT_PATHS), DATAFORSEO_QUEUE_PATHS.handIn].map(path => `${API_VERSION}${path}`));
+const acceptedPath = `${API_VERSION}${DATAFORSEO_QUEUE_PATHS.accepted}`;
+const resultPath = new RegExp(`^${API_VERSION}${DATAFORSEO_QUEUE_PATHS.result}[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$`, 'iu');
+/** How long a free call to the queue may wait. */
+export const DATAFORSEO_QUEUE_TIMEOUT_MS = 60_000;
 /** How long a paid call may wait, by report path. The panel asks the provider
  * to resolve Google's redirect links, which the provider allows 260 seconds;
  * a shorter deadline abandons a call the provider still bills. */
@@ -32,17 +44,19 @@ export function localDataForSeoOutbound({ signal, transport = fetch } = {}) {
         const clean = url.origin === DATAFORSEO_ORIGIN && !url.search && !url.hash && !url.username && !url.password;
         const paid = clean && request.method === 'POST' && paidPaths.has(url.pathname);
         const account = clean && request.method === 'GET' && url.pathname === DATAFORSEO_ACCOUNT_PATH;
-        if (!(paid || account || request.method === 'GET' && beacons.has(url.href)))
+        const listing = clean && request.method === 'POST' && url.pathname === acceptedPath;
+        const result = clean && request.method === 'GET' && resultPath.test(url.pathname);
+        if (!(paid || account || listing || result || request.method === 'GET' && beacons.has(url.href)))
             return refused();
         const headers = { 'accept-encoding': 'identity' };
-        if (paid || account) {
+        if (paid || account || listing || result) {
             const authorization = request.headers.get('authorization');
             if (!authorization || authorization.length > 8192 || !/^Basic [A-Za-z0-9+/]+={0,2}$/u.test(authorization))
                 return refused();
             headers.authorization = authorization;
         }
         let body;
-        if (paid) {
+        if (paid || listing) {
             try {
                 body = await readBoundedJsonText(request, 16_384);
                 const tasks = JSON.parse(body);
@@ -54,7 +68,7 @@ export function localDataForSeoOutbound({ signal, transport = fetch } = {}) {
             }
             headers['content-type'] = 'application/json';
         }
-        const bounded = AbortSignal.any([AbortSignal.timeout(paid ? dataForSeoPaidTimeoutMs(url.pathname.slice(API_VERSION.length)) : 10_000), request.signal, ...(signal ? [signal] : [])]);
+        const bounded = AbortSignal.any([AbortSignal.timeout(paid ? dataForSeoPaidTimeoutMs(url.pathname.slice(API_VERSION.length)) : listing || result ? DATAFORSEO_QUEUE_TIMEOUT_MS : 10_000), request.signal, ...(signal ? [signal] : [])]);
         bounded.throwIfAborted();
         const response = await transport(url.href, { method: request.method, headers, body, redirect: 'manual', signal: bounded });
         if (response.status >= 300 && response.status < 400) {
