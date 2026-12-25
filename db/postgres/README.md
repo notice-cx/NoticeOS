@@ -141,8 +141,8 @@ longer own, for good, and the product is already out of every list:
   runs, the retention, insight-snapshot and ledger triggers let rows of that
   one asset be deleted. Every other row is still checked, and a ledger entry
   still never changes.
-- **No new direct delete.** The application and maintenance roles get no
-  `DELETE` on these tables. Setting `noticeos.erasing_asset` themselves
+- **No new direct delete.** Migration 0042 gives the application and
+  maintenance roles no `DELETE` on these tables. Setting `noticeos.erasing_asset` themselves
   changes nothing: `noticeos.erasing_asset()` returns it only to the schema
   owner.
 
@@ -544,6 +544,13 @@ jobs.
 | `task_daily_counts`, `connection_daily_counts`, `connection_status_daily_counts`, `alert_daily_counts` | 400 days | Dropped, as today |
 | Everything else (reports, alerts, money, settings, assets, notifications, research, watches) | Every row | — |
 
+A standalone installation's minute visitor readings leave through the
+application too: [`0045_realtime_traffic_trim.sql`](migrations/0045_realtime_traffic_trim.sql)
+lets it delete from `realtime_traffic_readings`, and the job that adds the
+readings removes those older than nine days. Applying the migration deletes
+nothing. Until it is applied, the job keeps collecting, removes nothing and
+logs `ga4_realtime_readings_unswept`.
+
 A customer workspace's scheduled job runs leave differently: only the
 application removes them, one workspace at a time, from the runner after each
 run, and maintenance holds no `DELETE` on them. The triggers on the two job
@@ -633,7 +640,7 @@ rows through `noticeos.erase_removed_asset`, and grants no `DELETE`.
 | `person_preferences` | append-only | Append-only; each save of a person's own preference is a new row, the newest per person and name is the current value, and a reset saves the default. |
 | `portfolio_briefings` | append-only | Append-only. The newest row per review scope contains the saved briefing and its latest attempt state. |
 | `pulses` | append-only | A retry is a new revision. |
-| `realtime_traffic_readings` | append-only | Append-only realtime readings; overlapping minutes use the newest provider observation. |
+| `realtime_traffic_readings` | insert, delete | Realtime readings, each written once; overlapping minutes use the newest provider observation; the job that writes them removes readings older than 9 days (retention). A customer server neither writes nor removes them. |
 | `reclamation_targets` | insert; update only status, status_at, outcome_note, last_verified_at, updated_at | What the research found is fixed; the funnel status moves. |
 | `research_log` | append-only | Append-only. |
 | `revenue_observations` | append-only | Append-only; every revenue source's reported figures, a day's total or one sale per row, each naming its source, account and the run that reported it. Stripe receipts retain their occurrence time, and zero markers retain the interval collected. The newest per asset, source, account, day and item is current. |

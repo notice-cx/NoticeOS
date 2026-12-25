@@ -23,8 +23,8 @@ export const REALTIME_KEEP_MS = 9 * 86_400_000;
  * minute, so a long history leaves over many short sweeps. */
 export const REALTIME_SWEEP_ROWS = 1_000;
 
-/** Deletes this workspace's oldest readings past `REALTIME_KEEP_MS`, also of
- * a site or property that is read no more. Returns how many went. */
+/** Deletes this workspace's readings older than `REALTIME_KEEP_MS`, also of a
+ * site or property that is read no more. Returns how many went. */
 export async function sweepGa4Readings(store: WorkspaceStore, nowMs: number): Promise<number> {
   return store.write(tx => tx.execute(`DELETE FROM noticeos.realtime_traffic_readings WHERE ctid = ANY(ARRAY(
     SELECT old.row FROM noticeos.assets a CROSS JOIN LATERAL (
