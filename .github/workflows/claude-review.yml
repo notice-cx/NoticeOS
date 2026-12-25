@@ -187,6 +187,8 @@ jobs:
             Try to break the changed behavior using relevant prior state, permissions,
             edits, retries or concurrent actions. Compare the pages, API and MCP where
             they share a contract. For docs, check claims against the implementation.
+            For every way the change can end, stop or be undone, list what someone could
+            have made or gained in the meantime, and check that it goes too.
 
             Report only concrete regressions introduced here. For each, give the
             file and line, reachable starting state, steps, expected and actual results
@@ -219,6 +221,8 @@ jobs:
             Use everyday words. Never imply a test ran when you only read code.
             Skip the review process narrative. Omit raw HTML,
             links, mentions, fenced code and indented paragraphs.
+            Before you approve, look for a case in which a sentence of your explanation
+            is false, such as a much later time, another role or a second try.
             Return changes for confirmed blockers, incomplete for missing context or
             partial coverage, and approve only after reviewing the entire change
             without blockers. Verify the behavior independently of CI or other reviews.
@@ -226,6 +230,7 @@ jobs:
           # request becomes an instruction to Claude, and a hook or an .mcp.json in the
           # working folder runs a command that can read the credential.
           claude_args: >-
+            --model claude-opus-5-6
             --tools "Read,Grep,Glob" --permission-mode dontAsk
             --setting-sources user --strict-mcp-config --disallowedTools "mcp__*"
             --add-dir "${{ runner.temp }}/review"
