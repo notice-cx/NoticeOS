@@ -8,6 +8,8 @@ import { reset } from './helpers.js';
 import { changeSites } from './sites';
 
 export const NOW = Date.parse('2026-07-27T12:45:00.000Z');
+/** The day `NOW` falls on, in the default time zone. */
+export const TODAY = '2026-07-27';
 /** The suite's frozen copy of config/serp-panel.json, never the checkout's
  * own. Whether every shipped panel fits its reserve is checked on the real
  * file in config-seeds.test.ts. */
@@ -67,7 +69,7 @@ export function scheduledReports(...reports: string[]): ReadonlyMap<string, read
 export const DOMAIN_ATTEMPTS = LAUNCHED.reduce(
   (total, asset) =>
     total +
-    dataForSeoFamiliesFor(asset).filter((family) => family !== 'serp-panel')
+    dataForSeoFamiliesFor(asset, TODAY).filter((family) => family !== 'serp-panel')
       .length,
   0,
 );

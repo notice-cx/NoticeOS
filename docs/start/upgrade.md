@@ -106,6 +106,7 @@ It moves to main's newest published version: the image and the stack definition 
 ## Roll back
 
 - **App:** `pnpm os:rollback` prepares a plan for the previous image and applies it after you type `rollback`. Without a checkout, `~/noticeos/noticeos rollback` returns to the version before the last update. Both stop without changing anything when the database schema changed since then.
+- **Tracked search terms:** a version from before terms had end dates ignores those dates, until you update again. It buys the results of every ended term again each week, and it buys no tracked searches for an asset whose list holds more than 31 terms, ended ones included.
 - **Database:** there is no automatic reversal. A rollback of the app runs the older code against the newer schema, which is only safe when the release notes say that app version is eligible. Restoring a backup is a separate procedure with its own approval.
 
 ## Upgrade the demo

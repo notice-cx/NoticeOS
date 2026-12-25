@@ -1,4 +1,4 @@
-import { DEFAULT_WALL_LAYOUT, type WallConfig, parseWallConfig } from "./wall-layout";
+import { DEFAULT_WALL_LAYOUT, type WallConfig, parseWallConfig, replacementWallLayout } from "./wall-layout";
 import { readSiteDisplay, type SiteDisplay } from "./site-display";
 import { parseWorkspaceView, type WorkspaceViewConfig } from "./views";
 
@@ -91,8 +91,9 @@ export function parseDashboardConfig(value: unknown): DashboardConfig {
 /**
  * Read a saved `config/tower.json` one part at a time: the layout, the
  * countdown and the site switches are saved by different forms, so one broken
- * part must not discard another. A part that does not read is left out and named in `refused`; a
- * refused layout keeps the saved versions that still read, for Revert.
+ * part must not discard another. A part that does not read is left out and
+ * named in `refused`; a refused layout keeps its weather and the saved
+ * versions that still read.
  * Throws only when the document is not an object at all.
  */
 export function readDashboardConfig(value: unknown): DashboardConfig {
@@ -106,7 +107,7 @@ export function readDashboardConfig(value: unknown): DashboardConfig {
       config.wall = parseWallConfig(value.wall);
     } catch (err) {
       refused.wall = { saved: value.wall, reason: messageOf(err) };
-      const readable = readableVersions(value.wall);
+      const readable = readableWall(value.wall);
       if (readable) config.wall = readable;
     }
   }
@@ -139,20 +140,21 @@ function messageOf(err: unknown): string {
 }
 
 /**
- * The versions saved with a refused layout that still read, each by the
- * contract's own rule (`parseWallConfig`, one version at a time), under the
- * default the Wall draws in its place — or nothing, when none does.
+ * What still reads of a refused layout: its weather, on the default the Wall
+ * draws in its place, and the versions saved with it, each by the contract's
+ * own rule (`parseWallConfig`, one version at a time) — or nothing.
  */
-function readableVersions(wall: unknown): WallConfig | undefined {
-  if (!isRecord(wall) || !Array.isArray(wall.history)) return undefined;
-  const history = wall.history.flatMap((entry) => {
+function readableWall(wall: unknown): WallConfig | undefined {
+  if (!isRecord(wall)) return undefined;
+  const layout = replacementWallLayout(wall.layout);
+  const history = (Array.isArray(wall.history) ? wall.history : []).flatMap((entry) => {
     try {
       return parseWallConfig({ layout: DEFAULT_WALL_LAYOUT, history: [entry] }).history;
     } catch {
       return [];
     }
   });
-  return history.length > 0 ? { layout: DEFAULT_WALL_LAYOUT, history } : undefined;
+  return history.length > 0 || layout.weather ? { layout, history } : undefined;
 }
 
 /** A present `/countdown`, read whole: complete and well formed, or refused. */

@@ -40,11 +40,13 @@ export async function loadWallAssetRevenue(
   // Skip the longer traffic read until a daily revenue source has supplied
   // history, and read it only for the assets that have: `projectRevenue`
   // answers "no revenue" before it looks at traffic.
-  const revenueTraffic = revenueHistories.size ? await loadSignalTrendsWithTraffic(store, REVENUE_HISTORY_DAYS, { includeWebSearch: false, includeSessions: true, assets: [...revenueHistories.keys()], nowMs: now.getTime(), timeZone: osTimeZone }) : null;
+  const revenueTraffic = revenueHistories.size ? (await loadSignalTrendsWithTraffic(store, REVENUE_HISTORY_DAYS, { includeWebSearch: false, includeSessions: true, assets: [...revenueHistories.keys()], nowMs: now.getTime(), timeZone: osTimeZone })).traffic : null;
   return new Map(assets.map(asset => {
     const history = revenueHistories.get(asset) ?? emptyRevenueHistory(now, REVENUE_HISTORY_DAYS + 1, revenueClockFallback);
     const revenueClock = history.clock ?? revenueClockFallback;
-    const traffic = revenueTraffic?.trends.get(asset) ?? emptySignalTrendSet();
+    // As Google Analytics dated it: the forecast and the rates each put it on
+    // their revenue calendar once.
+    const traffic = revenueTraffic?.get(asset) ?? emptySignalTrendSet();
     const forecastHistory = revenueForForecast(history, now, REVENUE_HISTORY_DAYS + 1);
     const forecastClock = forecastHistory.clock ?? revenueClockFallback;
     const projection = projectRevenue(now, forecastClock, completeRevenueDays(forecastHistory), traffic.sessions,
@@ -73,7 +75,7 @@ export async function loadWallAssetRevenue(
         : { ...yesterdayRevenue(now, revenueClock.timeZone, completeRevenueDays(history)),
           timeZoneLabel: revenueClock.label },
       revenueProjection: projection,
-      revenueRates: revenueRates(history, revenueTraffic?.traffic.get(asset) ?? emptySignalTrendSet(), now, osTimeZone),
+      revenueRates: revenueRates(history, traffic, now, osTimeZone),
       ...(wallDailyRevenue !== undefined ? { wallDailyRevenue } : {}),
       ...(revenueProjectionSources.length ? { revenueProjectionSources } : {}),
     }];

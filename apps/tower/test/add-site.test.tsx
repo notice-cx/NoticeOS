@@ -400,7 +400,7 @@ describe("Add writes the row, then one changeset — the wizard's writes", () =>
     renderSheet();
     typeDomain("shop.example.com");
     add();
-    await screen.findByText(/did not confirm this asset/);
+    await screen.findByText(/did not confirm this product/);
     expect(calls).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Retry setup" })).toBeNull();
   });

@@ -217,7 +217,12 @@ test('the offsite copy creates and owns each entry itself, leaves out recovery a
   f.write(path.join(retry, 'recovery/bootstrap.json'), 'synthetic-secret');
   await copyOffsiteBackup(retry, copied, ownership, { fs: f.io, omit: ['recovery'] });
   assert.deepEqual(fs.readdirSync(f.map(copied)), ['backup.json']);
-  for (const invalid of [retry + '/nested', retry + 'a', retry.replace('10-14', '02-31'), retry.replace('4f66', 'fffz'), source + '/../2026-10-14']) {
+  const later = `${source}-191300`, handoff = `${BACKUP_PATHS.offsite}/.backup-later`;
+  fs.mkdirSync(f.map(handoff));
+  f.write(path.join(later, 'backup.json'), '{"complete":true}');
+  await copyOffsiteBackup(later, handoff, ownership, { fs: f.io, omit: ['recovery'] });
+  assert.deepEqual(fs.readdirSync(f.map(handoff)), ['backup.json']);
+  for (const invalid of [`${source}-251300`, `${source}-1913`, later.replace('10-14', '02-31'), retry + '/nested', retry + 'a', retry.replace('10-14', '02-31'), retry.replace('4f66', 'fffz'), source + '/../2026-10-14']) {
     await assert.rejects(copyOffsiteBackup(invalid, copied, ownership, { fs: f.io }), /no complete backup/u);
   }
 

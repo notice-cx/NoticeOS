@@ -22,7 +22,7 @@ Under **Layout**, open **What the TV shows** and pick one:
 
 The choice saves as you pick it, with **Saved** and **Undo** beside the field. The line under the field names the widgets the layout places. The TV shows the new layout the next time it refreshes its data, within about a minute.
 
-Choosing a layout changes the arrangement only. The saved weather settings, tile appearance and row backgrounds stay. **Your layout** stays in the list after you choose another one, so you can go back to it.
+Choosing a layout changes the arrangement only. The weather, tile appearance and row backgrounds stay. **Your layout** stays in the list after you choose another one, so you can go back to it. It is the newest layout of this installation's own; older ones cannot be brought back here.
 
 Personal views and workspace defaults never change the TV dashboard, including in the demo.
 
@@ -39,6 +39,8 @@ Under **Countdown**, select **Set a countdown**, then enter an emoji, a label an
 ## The weather
 
 On a standalone installation the **Top strip** shows the current temperature, a condition icon and today's low–high band to the left of the date. It uses Fahrenheit and the approximate city of the TV's public IP address, unless the saved layout names another unit or city. Hosted workspaces and the demo show no weather.
+
+The **Weather** switch under **Layout** turns it **On** or **Off**, with **Saved** and **Undo** beside it. It starts on. While it is off the TV asks neither service below, and it stays off whichever layout you choose.
 
 Weather data comes from [Open-Meteo](https://open-meteo.com/), with approximate network location from [FreeIPAPI](https://freeipapi.com/). No API key is required. Open-Meteo's free service permits personal home automation and excludes commercial use. Forecasts refresh every 15 minutes while the TV view is visible. Location detection refreshes every six hours. Browser location permission is not required.
 

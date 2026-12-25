@@ -53,6 +53,25 @@ export function demoCodebaseVerdicts(reports: readonly DemoCodebaseReport[], rul
   return flags;
 }
 
+/** Past days the seed gives an open-alert count. */
+const ALERT_COUNT_DAYS = 90;
+/** The portfolio's open-alert count at the start of each past day, read from
+ * the alerts just seeded: each is raised and perhaps resolved, never dismissed
+ * or snoozed, so its two instants say when it was open. The outages seeded
+ * later never span midnight, so they change none of these counts. The cutoff's
+ * own day is left to the OS report's rollup. */
+async function fillAlertCounts(tx: Transaction, cutoff: string): Promise<void> {
+  const today = cutoff.slice(0, 10);
+  const days = Array.from({ length: ALERT_COUNT_DAYS }, (_, i) => `${shiftDemoDay(today, i - ALERT_COUNT_DAYS)}T00:00:00.000Z`);
+  await tx.execute(`INSERT INTO noticeos.alert_daily_counts (workspace_id, asset_id, day, observed_at, open, errors, warnings, median_open_age_hours)
+    SELECT $1::uuid, NULL, (d.at AT TIME ZONE 'UTC')::date, d.at, count(f.flag_id),
+      count(*) FILTER (WHERE f.severity = 'error'), count(*) FILTER (WHERE f.severity = 'warn'),
+      percentile_cont(0.5) WITHIN GROUP (ORDER BY (extract(epoch FROM d.at - f.fired_at) / 3600)::float8)
+      FROM unnest($2::timestamptz[]) AS d(at)
+      LEFT JOIN noticeos.current_flags f ON f.fired_at <= d.at AND (f.resolved_at IS NULL OR f.resolved_at > d.at)
+     GROUP BY d.at`, [tx.workspaceId, days]);
+}
+
 /** One application-role transaction. Caller owns a proven new development DB. */
 export async function fillDemo(tx: Transaction, scenario: DemoScenario, { evaluatePulse, codebaseRules, developmentProfile }: { evaluatePulse: Evaluator; codebaseRules: DemoCodebaseRules; developmentProfile: { setting: string; value: string } }) {
   const canonical = generateDemoScenario(scenario.manifest);
@@ -178,6 +197,7 @@ export async function fillDemo(tx: Transaction, scenario: DemoScenario, { evalua
     await tx.execute(`INSERT INTO noticeos.flags (workspace_id, asset_id, pulse_id, fired_at, severity, kind, metric, message, rule_id, rule_inputs, resolved_at)
       VALUES ($1::uuid, $2, NULL, $3::timestamptz, $4, $5, $6, $7, $8, $9::jsonb, $10::timestamptz)`, [ws, flag.asset, flag.firedAt, flag.severity, flag.kind, flag.metric, flag.message, flag.ruleId, JSON.stringify(flag.inputs), flag.resolvedAt]);
   }
+  await fillAlertCounts(tx, cutoff);
   if (included(repair.asset)) {
     await tx.execute(`INSERT INTO noticeos.annotations (workspace_id, asset_id, at, kind, ref, note, created_at)
       VALUES ($1::uuid, $2, $3::timestamptz, 'deploy', $4, 'Synthetic navigation repair.', $3::timestamptz)`, [ws, repair.asset, repair.annotationAt, repair.ref]);

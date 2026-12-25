@@ -151,6 +151,11 @@ export declare function siteIconsReadRequest(request: Request): {
 export declare function siteIconsReadInput(request: Request): Promise<{
     readonly asset: string;
 }>;
+/** Download figures: one product's figures as a file. The path alone names the
+ * product; no query, body or header selects another one or narrows the file. */
+export declare function figuresExportRequest(request: Request): {
+    readonly asset: string;
+} | null;
 /** Fixed existing credential operations; no provider, actor or action comes
  * from the body. Provider field rules remain in the ordinary credential store. */
 export declare function credentialWriteRequest(request: Request): {

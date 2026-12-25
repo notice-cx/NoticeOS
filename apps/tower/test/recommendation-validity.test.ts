@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
-  recommendationDate, recommendationValidity, recommendationHandoffCaveat, sharedValidity,
+  recommendationDate, recommendationValidity, recommendationHandoffCaveat,
   type RecommendationContext, type RecommendationSourceReport, type RecommendationSubject,
 } from "@shared/recommendation-validity";
 
@@ -72,7 +72,7 @@ describe("recommendation applicability is an evidence review, never a current ve
     const result = recommendationValidity(subject, context({ generatedAt: "2026-09-06T11:30:00Z" }), NOW);
     expect(result.state).toBe("unverified");
     expect(result.label).toBe("Not rechecked");
-    expect(recommendationHandoffCaveat(result)).toMatch(/Recheck the latest reports, linked work and the asset before acting\.$/);
+    expect(recommendationHandoffCaveat(result)).toMatch(/Recheck the latest reports, linked work and the product before acting\.$/);
   });
   it("only labels replacement when an explicitly older analysis is supplied", () => {
     const result = recommendationValidity({ ...subject, generatedAt: "2026-07-31T23:00:00Z" }, context(), NOW);
@@ -136,17 +136,5 @@ describe("linked work is recorded history, never a resolution inference", () => 
     const result = recommendationValidity(subject, context({ decisions: [{ ...decision, status: "dismissed" }] }), NOW);
     expect(result.state).toBe("dismissed");
     expect(result.decision).toEqual({ status: "dismissed", at: "2026-09-05T10:00:00.000Z" });
-  });
-});
-
-describe("a list says its shared applicability once", () => {
-  it("returns the state most rows share, ties to the first row, and null when empty", () => {
-    const newer = recommendationValidity(subject, context(), NOW);
-    const plain = recommendationValidity(subject, withReport({ source: "gsc/other" }), NOW);
-    expect(newer.state).toBe("newer-evidence");
-    expect(plain.state).toBe("unverified");
-    expect(sharedValidity([plain, newer, newer])?.state).toBe("newer-evidence");
-    expect(sharedValidity([plain, newer])?.state).toBe("unverified");
-    expect(sharedValidity([])).toBeNull();
   });
 });

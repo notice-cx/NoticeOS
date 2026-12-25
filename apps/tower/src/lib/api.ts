@@ -421,7 +421,7 @@ async function fetchAssetDetailRequest(fetch: ApiTransport,
   if (!res.ok) {
     throw new ApiError(`GET ${path} failed: ${res.status}`, res.status);
   }
-  const payload = decodeAssetMoney(await responseJson(res, 'Asset financials'), id, view);
+  const payload = decodeAssetMoney(await responseJson(res, 'Product financials'), id, view);
   payload.integrations.lanes = payload.integrations.lanes.map((lane) => ({
     ...lane, catalog: { ...lane.catalog, label: integrationLabel(lane.catalog.id, lane.catalog.label) },
   }));
@@ -1033,13 +1033,23 @@ async function eraseAssetHistoryRequest(fetch: ApiTransport, id: string): Promis
   return { deleted };
 }
 
+/** Download CSV: one product's figures as the file the server names. */
+async function downloadFiguresRequest(fetch: ApiTransport, id: string): Promise<{ name: string; file: Blob }> {
+  const res = await fetch(`/api/assets/${encodeURIComponent(id)}/figures`);
+  const name = /filename="([^"]+)"/u.exec(res.headers.get("content-disposition") ?? "")?.[1];
+  if (!res.ok || !name || !(res.headers.get("content-type") ?? "").startsWith("text/csv")) {
+    throw new ApiError("Couldn’t download the figures.", res.status);
+  }
+  return { name, file: await res.blob() };
+}
+
 async function moveAssetRequest(fetch: ApiTransport, asset: string, to: string, expectRevision?: string) {
   const { decodeAssetOrder } = await import('./critical-response');
   const path = `/api/assets/${encodeURIComponent(asset)}/order`;
   const response = await fetch(path, { method: 'PATCH', headers: JSON_WRITE_HEADERS,
     body: JSON.stringify({ to, ...(expectRevision === undefined ? {} : { expectRevision }) }) });
-  if (!response.ok) throw await refusal(response, 'Asset order could not be saved.');
-  return decodeAssetOrder(await responseJson(response, 'Asset order'), asset);
+  if (!response.ok) throw await refusal(response, 'Product order could not be saved.');
+  return decodeAssetOrder(await responseJson(response, 'Product order'), asset);
 }
 
 /**
@@ -1860,6 +1870,7 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     createAssetConfig: bind(createAssetConfigRequest),
     patchAssetColumn: bind(patchAssetColumnRequest),
     eraseAssetHistory: bind(eraseAssetHistoryRequest),
+    downloadFigures: bind(downloadFiguresRequest),
     moveAsset: bind(moveAssetRequest),
     renameAsset: bind(renameAssetRequest),
     createAsset: bind(createAssetRequest),
@@ -1959,6 +1970,7 @@ export const {
   createAssetConfig,
   patchAssetColumn,
   eraseAssetHistory,
+  downloadFigures,
   moveAsset,
   renameAsset,
   createAsset,

@@ -81,6 +81,7 @@ The task records the model beside the agent's name, the Wall's **Live feed** sho
 | `get_task_guide` | Return where the installation's tasks live: the Ntasks MCP endpoint to connect to, or that no task service is connected. It takes no arguments |
 | `list_properties`, `property_report`, `property_history`, `research_lookup` | Read asset reports and stored research. `list_properties` gives each asset's last 28 days in totals: daily revenue per source, each source named with its provider and family, and traffic per provider and metric. `property_history` gives the days behind them for one asset or every asset (`days`, up to 365), and revenue per accounting month by source and booking state (`months`, up to 120) |
 | `list_panels`, `get_panel`, `get_search_review`, `query_panel`, `read_panel_document` | Read each asset's published data panel. `get_panel` lists the reports and their freshness. `get_search_review` compares complete weeks and shows tracked-search coverage. `query_panel` runs one read-only SQL `SELECT` against a pinned version. Each version stays readable for 14 days. See [Signal panels](../20-signal-panels.md#how-an-agent-reads-a-panel). |
+| `search_terms`, `propose_search_terms` | `search_terms` lists an asset's tracked, ended and proposed Google searches, with their estimated weekly and monthly cost and the room left. `propose_search_terms` asks to track more: the terms, the reason and an optional last day. It returns the estimated cost and tracks nothing until you accept it ([Tracked search terms](/tower/sites#tracked-search-terms)). In a hosted workspace, proposing needs the access an agent uses to submit a saved analysis review (`analysis:review`). The demo has only `search_terms` |
 | `get_journeys`, `save_journey` | Read and save an asset's Journey definitions. Saving preserves the other journeys and settings. Active funnels join the existing daily GA4 collection; planned journeys are saved without collection. These tools do not fetch provider data. A hosted workspace has only `get_journeys` |
 
 ### Set up journeys by asking the agent
@@ -99,7 +100,7 @@ The same standalone operations have HTTP endpoints:
 | `PUT /api/assets/:asset/journeys/:id` | Save `{journey, edit_token, dry_run?}`; the journey's `id` must match the path |
 | `POST /api/integrations/ga4/collect` | Collect active funnels for `{assets: ["example.com"], families: ["journeys"]}` through the GA4 archive collector; the panel refresh publishes the results. The request takes no dates |
 
-Saving does not establish that a funnel is measurable. Browser and server events must identify the same person, and a completion event must represent the stated outcome. Ordered GA4 users are separate from session exploration, which requires a supported session-path source.
+Saving does not establish that a funnel is measurable. Browser and server events must identify the same person, and a completion event must represent the stated outcome. The Tower draws ordered funnels only; a journey of kind `exploration` is saved without a chart.
 
 Journey writes use the standalone operator's existing configuration access. A hosted MCP connection offers `get_journeys` and not `save_journey`, because an agent may not change what a hosted workspace measures. The demo offers neither.
 
@@ -121,6 +122,7 @@ A repository's own instructions do not repeat the rules; they point at the tools
 You run the agent in your own tool. Your repository and deployment service control whether it can publish changes. Connecting either server gives it no new permission to publish.
 
 - **Approvals.** You approve actions on **Tasks**, which is the Ntasks web app, or in conversation. An agent records an answer you gave in conversation with Ntasks's `reconcile_task`, and Ntasks shows who relayed it.
+- **Tracked search terms.** An agent can propose them. Only someone who can change settings accepts, declines or keeps them, in the Tower; no tool does.
 - **Everything else in [What agents are not allowed to touch](/concepts/tasks-and-agents#what-agents-are-not-allowed-to-touch).**
 - **Who may connect.** Anything that reaches the Tower can use its MCP tools, as the Tower's own pages can: this machine by default, and every device on your network once you open the Tower to it. Open it only on a network you trust.
 
@@ -143,7 +145,7 @@ codex mcp add notice --url https://notice.example.com/api/mcp
 
 To sign Codex in again later, run `codex mcp login notice`.
 
-The agent gets the same tools as on a standalone installation, except `save_journey`. One sign-in covers every workspace you belong to: `list_workspaces` lists them, every other tool names one, and your current role there is checked on each call. `get_task_guide` names the Ntasks address the server uses. [Tasks and agents](/concepts/tasks-and-agents#what-ai-agents-do-in-noticeos-today) explains how release permission works.
+The agent gets the same tools as on a standalone installation, except `save_journey`. `propose_search_terms` works only when the agent asked for `analysis:review` at sign-in and you allowed it. One sign-in covers every workspace you belong to: `list_workspaces` lists them, every other tool names one, and your current role there is checked on each call. `get_task_guide` names the Ntasks address the server uses. [Tasks and agents](/concepts/tasks-and-agents#what-ai-agents-do-in-noticeos-today) explains how release permission works.
 
 ## Verify
 

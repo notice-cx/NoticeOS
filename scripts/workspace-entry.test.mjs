@@ -39,6 +39,7 @@ function fixture() {
           return role ? { principalId: principal, sessionId: session, expiresAt: expiry,
             workspaceId, role, workspaceStatus: states.get(workspaceId) } : null;
         },
+        async workspaceActors(workspaceId) { return [{ principalId: principal, displayName: `Member of ${workspaceId}` }]; },
         async workspaceSummary(workspaceId) { calls.summaries++; return { workspaceId, displayName: 'Fixture', status: states.get(workspaceId) }; },
         async agentAuthority(request, workspaceId) {
           calls.agents = (calls.agents ?? 0) + 1;
@@ -59,6 +60,21 @@ function fixture() {
   return { calls, adapters, memberships, states, expiry: value => { expiry = value; } };
 }
 const use = async call => call.withStore({}, async store => ({ workspace: store.workspaceId, actor: call.context.principalId }));
+
+test('names come only from the admitted workspace, during its call, and never from a demo', async () => {
+  const f = fixture();
+  const names = async call => (await call.members()).map(member => member.displayName);
+  for (const workspace of [a, b]) {
+    assert.deepEqual(await withWorkspaceEntry(env, request({ workspace }), names, f.adapters), [`Member of ${workspace}`]);
+  }
+  f.memberships.delete(b);
+  await assert.rejects(withWorkspaceEntry(env, request({ workspace: b }), names, f.adapters));
+  let kept;
+  await withWorkspaceEntry(env, request(), async call => { kept = call; }, f.adapters);
+  await assert.rejects(kept.members());
+  await assert.rejects(withWorkspaceEntry({ ...env, NOTICEOS_WORKSPACE_PROFILE: 'demo' }, request({ workspace: null }), names, f.adapters));
+  assert.equal(f.calls.closed, f.calls.opened);
+});
 
 test('D1 selection, export and private SQL reads use fresh owner admission and demo refusal', async () => {
   const accountId = 'a'.repeat(32), databaseId = randomUUID(), runId = randomUUID();
@@ -377,6 +393,29 @@ test('Read again binds its one asset to the original path and a current workflow
   await assert.rejects(withWorkspaceEntry(env, foreign, use, f.adapters));
   await assert.rejects(withWorkspaceEntry({ ...env, NOTICEOS_WORKSPACE_PROFILE: 'demo' }, make({}, demo), use, f.adapters));
   assert.equal(f.calls.opened, opened);
+});
+
+test('Download figures opens the store only for the workspace\'s current owner', async () => {
+  const f = fixture();
+  const evidence = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'same-origin', 'sec-fetch-dest': 'empty' };
+  const ask = (workspace = a, headers = evidence, bindings = env) => withWorkspaceEntry(bindings, request({ path: '/api/assets/example.test/figures', workspace, headers }), use, f.adapters);
+  assert.deepEqual(await ask(), { workspace: a, actor: principal });
+  await assert.rejects(ask(b), 'a viewer there');
+  for (const role of ['operator', 'viewer', null]) {
+    if (role) f.memberships.set(a, role); else f.memberships.delete(a);
+    await assert.rejects(ask(), String(role));
+  }
+  f.memberships.set(a, 'owner');
+  f.expiry(new Date(Date.now() - 1000).toISOString());
+  await assert.rejects(ask(), 'an expired session');
+  f.expiry(new Date(Date.now() + 60_000).toISOString());
+  const opened = f.calls.opened;
+  await assert.rejects(ask(a, { ...evidence, 'sec-fetch-site': 'cross-site' }));
+  await assert.rejects(ask(a, { ...evidence, 'sec-fetch-mode': 'navigate' }));
+  await assert.rejects(ask(a, { ...evidence, authorization: 'Bearer agent-token-evidence-0001' }));
+  await assert.rejects(ask(demo, evidence, { ...env, NOTICEOS_WORKSPACE_PROFILE: 'demo' }));
+  assert.equal(f.calls.opened, opened, 'refused before anyone is looked up');
+  assert.deepEqual(f.calls.stores, [a]);
 });
 
 test('live panel admission uses fresh facts and truthful browser evidence without caller provider scope', async () => {

@@ -12,6 +12,7 @@ import { ARCHIVE_RUNS, pgAll, pgCount, pgFirst, reset } from './helpers.js';
 import { changeSites } from './sites';
 import {
   NOW,
+  TODAY,
   PANEL_ASSETS,
   panelEntries,
   panelCallCount,
@@ -91,7 +92,7 @@ describe('a scoped run — the same run, narrowed', () => {
 
     // Everything northwind.example is due, and nothing else at all.
     expect(result.outcomes.map((outcome) => outcome.report)).toEqual(
-      dataForSeoFamiliesFor('northwind.example'),
+      dataForSeoFamiliesFor('northwind.example', TODAY),
     );
     expect(calls.every((call) => String(call.task.tag ?? '').startsWith('northwind.example:'))).toBe(
       true,
@@ -104,7 +105,7 @@ describe('a scoped run — the same run, narrowed', () => {
     // Every single-call family this property is due, at the stub's $0.011,
     // plus the panel's per-call price. Derived, so a family added to the
     // registry shows up here as spend rather than as a red test.
-    const singleCall = dataForSeoFamiliesFor('northwind.example').filter(
+    const singleCall = dataForSeoFamiliesFor('northwind.example', TODAY).filter(
       (family) => family !== 'serp-panel',
     ).length;
     expect(result.costUsd).toBeCloseTo(
@@ -126,7 +127,7 @@ describe('a scoped run — the same run, narrowed', () => {
     // cannot take the cheap families with it.
     const firstPanelCall = calls.findIndex((call) => call.url.endsWith(SERP_PATH));
     expect(firstPanelCall).toBe(
-      dataForSeoFamiliesFor('northwind.example').filter((f) => f !== 'serp-panel').length,
+      dataForSeoFamiliesFor('northwind.example', TODAY).filter((f) => f !== 'serp-panel').length,
     );
     expect(calls.slice(firstPanelCall).every((call) => call.url.endsWith(SERP_PATH))).toBe(
       true,
@@ -260,15 +261,15 @@ describe('a scoped run — the same run, narrowed', () => {
     // requestable set is a superset by exactly the periodic families this
     // property is due.
     const weekly = dataForSeoReportsFor('northwind.example', new Set(PANEL_ASSETS));
-    const requestable = dataForSeoFamiliesFor('northwind.example');
+    const requestable = dataForSeoFamiliesFor('northwind.example', TODAY);
     expect(weekly.every((family) => requestable.includes(family))).toBe(true);
     expect(
       requestable
         .filter((family) => !(weekly as string[]).includes(family))
         .sort(),
     ).toEqual([...DATAFORSEO_PERIODIC_REPORTS].sort());
-    expect(dataForSeoFamiliesFor('pebble.example')).not.toContain('serp-panel');
-    expect(dataForSeoFamiliesFor('acorn.example')).toContain('serp-panel');
-    expect(dataForSeoFamiliesFor('northwind.example')).toContain('serp-panel');
+    expect(dataForSeoFamiliesFor('pebble.example', TODAY)).not.toContain('serp-panel');
+    expect(dataForSeoFamiliesFor('acorn.example', TODAY)).toContain('serp-panel');
+    expect(dataForSeoFamiliesFor('northwind.example', TODAY)).toContain('serp-panel');
   });
 });

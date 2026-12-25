@@ -353,9 +353,11 @@ export function WatchComposer({
         </label>
         <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-xs text-muted-foreground">
           Note
-          <input
-            type="text"
-            className="h-8 rounded-md border border-border bg-card px-2 text-sm text-foreground"
+          {/* A deploy's note can have several lines, and a one-line field drops
+              the breaks between them. */}
+          <textarea
+            rows={Math.min(note.split("\n").length, 6)}
+            className="min-h-8 resize-y rounded-md border border-border bg-card px-2 py-1 text-sm text-foreground"
             placeholder="July title batch"
             value={note}
             onChange={(event) => setNoteEdit(event.target.value)}

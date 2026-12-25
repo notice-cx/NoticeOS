@@ -11,10 +11,7 @@ import { type TaskHome } from './hosted-mcp.mjs';
 import type { TaskService } from './task-service.mjs';
 /** The origin every request to the endpoint is addressed to, whatever carried it. */
 export declare const STANDALONE_MCP_ORIGIN = "http://localhost";
-/** Names the agent a request acts as; without it, `agent`. */
-export declare const ACTOR_HEADER = "x-noticeos-actor";
-/** Who a request acts as, or null when it names someone no record can name. */
-export declare function actorOf(request: Request): string | null;
+export { ACTOR_HEADER, actorOf } from './mcp-protocol.mjs';
 export interface StandaloneMcp {
     /** Answers one MCP POST addressed to STANDALONE_MCP_ORIGIN + MCP_PATH. */
     handle(request: Request): Promise<Response>;

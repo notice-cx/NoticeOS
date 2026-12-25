@@ -328,7 +328,7 @@ it('names partial dated previous-month coverage without calling it a portfolio t
   const assets = sources.map((asset, index) => ({ ...asset, revenueProjection: { ...asset.revenueProjection!, earnedMinor: null, previousMonthMinor: index === 0 ? 30000 : null } }));
   const { container } = render(<RevenueHero portfolio={{ ...data.portfolio, revenueRecorded: { booked: false, forecast: false }, forecast: { currency: 'USD', revenue: 0, cost: 35, net: -35 }, booked: ZERO }} assets={assets} nowMs={NOW} />);
   expect(container.querySelector('[data-revenue-figure]')).toBeNull();
-  expect(container.querySelector('[data-revenue-previous-month]')).toHaveTextContent('August 2026 $300 · 1 of 2 assets');
+  expect(container.querySelector('[data-revenue-previous-month]')).toHaveTextContent('August 2026 $300 · 1 of 2 products');
   expect(container.querySelector('[data-metric-previous-total] line')).not.toBeNull();
 });
 

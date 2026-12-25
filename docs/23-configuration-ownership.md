@@ -140,8 +140,8 @@ resending. Membership responses never replace session cookies.
 
 | Authority | Allowed scope |
 | --- | --- |
-| Owner | Ordinary workspace operation, measurement settings, plus membership and role administration. Cannot give away the last owner or administer another workspace. |
-| Operator | Workspace evidence, assets, integrations, tasks, settings, measurement settings and ordinary workflow operation; no membership administration. |
+| Owner | Ordinary workspace operation, measurement settings, plus membership and role administration and the download of a product's figures (`figures.export`). Cannot give away the last owner or administer another workspace. |
+| Operator | Workspace evidence, assets, integrations, tasks, settings, measurement settings and ordinary workflow operation; no membership administration and, in a hosted workspace, no figures download. The operator of a standalone installation can download them. |
 | Viewer | Approved evidence, charts, task details and sanitized settings/provider summaries; no mutation, secret access or external execution. |
 | Demo reader | An anonymous reader bound by the server to the configured demo workspace and the narrower public-demo policy below. |
 | Workspace service principal | Explicit named actions for a particular job or integration; no implicit owner role. |
@@ -402,8 +402,11 @@ projects: a request that names an unmapped project or one of its tasks is
 refused. While the credential reaches an unmapped project, a viewer's
 workspace-wide reads are refused unless they name a mapped project: Home,
 search, wins, the burndown and model statistics. The Area list and the change
-list leave the unmapped projects out. Standalone installations continue to use
-their existing Ntasks connection.
+list leave the unmapped projects out. A mapped task's links and history leave
+out the tasks of unmapped projects, and the ID a task had before it moved to an
+unmapped project is refused. The saved task summary is one copy for the whole
+workspace, so it leaves out those links for owners and operators too.
+Standalone installations continue to use their existing Ntasks connection.
 
 The hosted Wall and Work pages return the saved task summary, which counts only
 the mapped projects. Each read also

@@ -18,8 +18,9 @@ beforeEach(async () => {
 });
 
 /** One Monday's collection of two sites, `terms` searched on two devices each. */
-async function collection({ terms = 4, families = ['serp-panel'], cap = 25, answer = () => undefined }: {
+async function collection({ terms = 4, families = ['serp-panel'], cap = 25, answer = () => undefined, lastDay = () => undefined }: {
   terms?: number; families?: string[]; cap?: number; answer?: (search: string) => Response | Error | undefined;
+  lastDay?: (term: string) => string | undefined;
 } = {}) {
   expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: cap } } },
     actor: 'config:seed' }, DUE)).ok).toBe(true);
@@ -41,16 +42,18 @@ async function collection({ terms = 4, families = ['serp-panel'], cap = 25, answ
   };
   let part = 0;
   const options = () => ({ nowMs: now, requestClock: () => now, fetchImpl, login: 'fixture', password: 'fixture', retryBackoffMs: [0], monthlyCapUsd: cap,
-    fenceUnsettled: true as const, scheduledAssets: new Map(SITES.map(site => [site, families])),
+    osTimeZone: 'UTC', fenceUnsettled: true as const, scheduledAssets: new Map(SITES.map(site => [site, families])),
     serpPanelConfig: { assets: Object.fromEntries(SITES.map(site => [site,
-      { queries: Array.from({ length: terms }, (_, index) => `${site} ${index + 1}`) }])) } });
+      { queries: Array.from({ length: terms }, (_, index) => `${site} ${index + 1}`)
+        .map(query => ({ query, ...(lastDay(query) ? { until: lastDay(query)! } : {}) })) }])) } });
   return {
     searches,
     get now() { return now; },
     wait(ms: number) { now += ms; },
     connect(up: boolean) { online = up; },
-    run: ({ calls = Infinity, closing = false, failedParts = 0 } = {}) => runDataForSeoDumps(env, { ...options(),
-      collection: { dueAt: new Date(DUE).toISOString(), part: ++part, failedParts, stopAtMs: now + calls * SEARCH_MS, closing } }),
+    run: ({ calls = Infinity, closing = false, failedParts = 0, personWaiting }:
+      { calls?: number; closing?: boolean; failedParts?: number; personWaiting?: () => Promise<boolean> } = {}) => runDataForSeoDumps(env, { ...options(),
+      collection: { dueAt: new Date(DUE).toISOString(), part: ++part, failedParts, stopAtMs: now + calls * SEARCH_MS, closing, personWaiting } }),
     recover: () => runDataForSeoRecovery(env, { ...options(),
       collection: { dueAt: new Date(now).toISOString(), part: 1, stopAtMs: Infinity, closing: false } }),
   };
@@ -58,6 +61,23 @@ async function collection({ terms = 4, families = ['serp-panel'], cap = 25, answ
 
 const archives = () => pgRows(`SELECT asset_id AS site, status, error_code AS code, error_message AS message, provider_rows::int AS rows,
   report_date::text AS date, cost_usd::float AS cost FROM noticeos.archive_runs WHERE integration='dataforseo' ORDER BY run_seq`);
+
+it('ends a part after its current search when a person waits, and always buys one search first', async () => {
+  const monday = await collection();
+  let asked = false;
+  const personWaiting = async () => asked || monday.searches.length === 3;
+  expect(await monday.run({ personWaiting })).toMatchObject({ attempted: 0, unfinished: 2 });
+  expect(monday.searches).toHaveLength(3);
+  // A person who asks again and again slows the collection down, and never stops it.
+  asked = true;
+  for (let part = 0; part < 5; part++) await monday.run({ personWaiting });
+  expect(monday.searches).toHaveLength(8);
+  asked = false;
+  expect(await monday.run({ personWaiting })).toMatchObject({ unfinished: 0 });
+  expect(monday.searches).toHaveLength(16);
+  expect(new Set(monday.searches).size).toBe(16);
+  expect((await archives()).map(({ site, status, rows }) => [site, status, rows])).toEqual(SITES.map(site => [site, 'success', 8]));
+});
 
 it('finishes every site in parts, across midnight, and buys no search twice', async () => {
   const monday = await collection();
@@ -92,6 +112,28 @@ it('keeps a panel whose search was lost, marks it partial, and never sends that 
   expect(await monday.run()).toMatchObject({ attempted: 0, unfinished: 0 });
 });
 
+/** Monday is the last day of the first site's first two terms and of every term of the second site. */
+const endsMonday = (term: string) => term.startsWith(SITES[1]!) || /[12]$/u.test(term) ? '2026-08-03' : undefined;
+
+it('keeps the pages it paid for when a term ends between two parts, buys no more of it, and owes nothing for a panel that ended', async () => {
+  const monday = await collection({ lastDay: endsMonday });
+  expect(await monday.run({ calls: 3 })).toMatchObject({ attempted: 0, unfinished: 2 });
+  monday.wait(20 * 60_000);
+  expect(await monday.run()).toMatchObject({ attempted: 1, succeeded: 1, unfinished: 0 });
+  expect(monday.searches).toEqual([['1', 'mobile'], ['1', 'desktop'], ['2', 'mobile'], ['3', 'mobile'], ['3', 'desktop'], ['4', 'mobile'], ['4', 'desktop']]
+    .map(([term, device]) => `${SITES[0]} ${term} ${device}`));
+  expect(await archives()).toMatchObject([{ site: SITES[0], status: 'success', rows: 7, date: '2026-08-03', cost: 0.028 }]);
+});
+
+it('does not count a term that ended as missing when the collection closes', async () => {
+  const monday = await collection({ lastDay: endsMonday });
+  await monday.run({ calls: 3 });
+  monday.wait(23 * 3_600_000);
+  expect(await monday.run({ closing: true })).toMatchObject({ attempted: 1, unfinished: 0 });
+  expect(await archives()).toMatchObject([{ site: SITES[0], status: 'success', rows: 3 },
+    { site: SITES[0], status: 'error', message: expect.stringMatching(/^4 of 7 calls unanswered/u) }]);
+});
+
 it('waits out a lost connection, then finishes the same collection', async () => {
   const monday = await collection();
   await monday.run({ calls: 3 });
@@ -115,6 +157,21 @@ it('waits out a lost connection, then finishes the same collection', async () =>
   expect(await monday.recover()).toMatchObject({ attempted: 0 });
   expect(monday.searches).toHaveLength(16);
   expect(new Set(monday.searches).size).toBe(16);
+});
+
+it('files what the recovery buys after a day without a connection under the day the collection was due', async () => {
+  const monday = await collection();
+  await monday.run({ calls: 3 });
+  monday.connect(false);
+  await monday.run();
+  monday.wait(24 * 3_600_000);
+  expect(await monday.run({ closing: true })).toMatchObject({ unfinished: 0 });
+  monday.connect(true);
+  monday.wait(12 * 3_600_000);
+  expect(await monday.recover()).toMatchObject({ attempted: 1, succeeded: 1 });
+  expect((await archives()).map(({ site, status, rows, date }) => [site, status, rows, date])).toEqual([[SITES[0], 'success', 3, '2026-08-03'],
+    [SITES[0], 'error', 0, '2026-08-03'], [SITES[1], 'error', 0, '2026-08-03'], [SITES[1], 'success', 8, '2026-08-03']]);
+  expect(new Set(monday.searches).size).toBe(monday.searches.length);
 });
 
 it('does not count the searches a part had no time for as lost', async () => {
@@ -152,17 +209,58 @@ it('gives up three reports, not all of them, when the provider fails for a while
   expect(new Set(monday.searches).size).toBe(6);
 });
 
+/** DataForSEO's answer when a live search passes its time: a failed task with a stated price. */
+const timedOut = () => Response.json({ status_code: 20000, cost: 0.004,
+  tasks: [{ status_code: 50401, status_message: 'Internal Error - Timeout.', cost: 0.004, result: null }] });
+
+it('asks a timed-out search again, in the next part when this one has no time left', async () => {
+  const slow = `${SITES[0]} 2 desktop`;
+  let left = 1;
+  const monday = await collection({ answer: search => search === slow && left-- > 0 ? timedOut() : undefined });
+  // The timed-out search is the last this part has time for.
+  expect(await monday.run({ calls: 4 })).toMatchObject({ attempted: 0, unfinished: 2 });
+  expect(await monday.run()).toMatchObject({ attempted: 2, succeeded: 2, unfinished: 0 });
+  expect(monday.searches.filter(search => search === slow)).toHaveLength(2);
+  expect(await archives()).toMatchObject([{ site: SITES[0], status: 'success', rows: 8 }, { site: SITES[1], status: 'success', rows: 8 }]);
+  // Both attempts count against the monthly limit.
+  expect((await loadMeteredDataSpend(env.STORE, new Date(monday.now))).spentUsd).toBeCloseTo(17 * 0.004);
+});
+
+it('ends a part after three searches that never answered, and asks none of them again', async () => {
+  const slow = [1, 2, 3, 4].map(index => `${SITES[0]} ${index} desktop`);
+  const monday = await collection({ answer: search => slow.includes(search) ? timedOut() : undefined });
+  expect(await monday.run()).toMatchObject({ attempted: 0, unfinished: 2, backOff: true });
+  expect(await monday.run()).toMatchObject({ attempted: 2, succeeded: 2, unfinished: 0 });
+  // The fixture allows one retry.
+  for (const search of slow) expect(monday.searches.filter(sent => sent === search)).toHaveLength(2);
+  expect(monday.searches).toHaveLength(16 + 4);
+  expect(await archives()).toMatchObject([{ site: SITES[0], status: 'success' },
+    { site: SITES[0], status: 'error', code: 'dataforseo_partial_50401', message: expect.stringMatching(/^4 of 8 calls unanswered/u) },
+    { site: SITES[1], status: 'success', rows: 8 }]);
+});
+
 it('holds the cap across parts, counting a search whose price never came', async () => {
   const lost = `${SITES[0]} 1 mobile`;
   // Room for one panel, but not for the whole of a second one.
-  const monday = await collection({ cap: 0.28, answer: search => search === lost ? new TypeError('fixture connection lost') : undefined });
+  const monday = await collection({ cap: 0.09, answer: search => search === lost ? new TypeError('fixture connection lost') : undefined });
   let last;
   do last = await monday.run({ calls: 3 }); while (last.unfinished);
   expect(monday.searches).toHaveLength(8);
   expect(await archives()).toMatchObject([{ status: 'success', rows: 7 }, { status: 'error', code: 'dataforseo_partial_uncertain' },
     { site: SITES[1], status: 'error', code: 'budget_exhausted' }]);
   const [held] = await pgRows(`SELECT sum(coalesce(provider_cost_usd,reserve_usd))::float AS usd FROM noticeos.dataforseo_request_charges`);
-  expect(held!.usd).toBeCloseTo(0.032);
+  expect(held!.usd).toBeCloseTo(0.036);
+});
+
+it('starts a panel only when the cap has room for every one of its searches', async () => {
+  const full = () => Response.json({ status_code: 20000, cost: 0.008, tasks: [{ status_code: 20000, cost: 0.008,
+    result: [{ items_count: 1, items: [{ type: 'organic', rank_absolute: 1 }] }] }] });
+  // 44 searches at $0.008 cost $0.352. After the first site $0.298 is left.
+  const monday = await collection({ terms: 22, cap: 0.65, answer: full });
+  expect(await monday.run()).toMatchObject({ unfinished: 0 });
+  expect(monday.searches).toHaveLength(44);
+  expect(await archives()).toMatchObject([{ site: SITES[0], status: 'success', rows: 44 },
+    { site: SITES[1], status: 'error', code: 'budget_exhausted', cost: 0 }]);
 });
 
 it('records what an interrupted collection never reached once its time is over, and buys nothing then', async () => {

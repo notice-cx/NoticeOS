@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { ANALYSIS_WORKFLOWS_PATH } from '../../../scripts/analysis-workflow-request.mjs';
 import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
 import { hostedTaskAuthorization, hostedTaskProof, hostedTaskRequest } from '../../../scripts/hosted-task-request.mjs';
-import { createWorkspaceAdmission, type WorkspaceContext } from '../../../scripts/workspace-admission.mjs';
+import { AdmissionRefused, createWorkspaceAdmission, type WorkspaceContext } from '../../../scripts/workspace-admission.mjs';
 import { seedConfigDocuments } from '../src/config-store.js';
 import { putCredential } from '../src/credentials.js';
 import { refreshHostedTaskSummary } from '../src/hosted-task-summary.js';
@@ -400,12 +400,170 @@ it('shows owners every project the key reaches, viewers only the linked ones, an
     const refused = 'Ntasks refused the saved key. Save a new key in Task projects.';
     const down = 'Ntasks is unavailable. Check the connection in Task projects.';
     for (const [status, detail] of [[401, refused], [403, refused], [null, down]] as const) {
+      clock += 10_000; // Reads share who the key is for ten seconds.
       failure = { path: '/api/access/me', status };
       expect((await request('owner', '/api/tasks/service')).body).toMatchObject({ connected: null, reason: detail });
       expect(await request('owner', '/api/home')).toEqual({ status: 503, body: { error: 'task_service_unavailable', detail } });
       failure = { path: '/api/home', status };
       expect(await request('owner', '/api/home')).toEqual({ status: 503, body: { error: 'task_service_unavailable', detail } });
     }
+  } finally { await store.close(); }
+});
+
+/** A workspace whose key writes to three projects, North, East and Private,
+ * with a site linked to the first two. Every task answer comes from `answers`. */
+async function linkedWorkspace(workspaceId: string, slug: string, answers: Record<string, unknown> = {}) {
+  await asOwner(`INSERT INTO noticeos.workspaces(workspace_id, slug, display_name, status)
+    VALUES ('${workspaceId}', '${slug}', 'Linked task fixture', 'active')`);
+  const store = openWorkspaceStore(env.POSTGRES.connectionString, { workspaceId });
+  const workspace = { ...env, STORE: store, NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_NTASKS_ORIGIN: NTASKS };
+  const projects = [['north', 'North'], ['east', 'East'], ['private', 'Private']].map(([key, displayName]) =>
+    ({ projectId: `${key}-id`, prefix: key!, logicalKey: key!, displayName: displayName! }));
+  const writes: { path: string; key: string | null; from: string | null; body: unknown }[] = [];
+  const ntasks = { answerWrite: (): Response => Response.json({ task: 'north-new', project: 'north' }) };
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const { pathname } = new URL(String(input)), headers = new Headers(init?.headers);
+    if (pathname === '/api/access/me') return Response.json({ kind: 'service',
+      projects: projects.map(({ projectId }) => ({ workspaceId: ACCOUNT_A, projectId, access: 'write' })) });
+    if (pathname === '/api/tasks/projects') return Response.json({ projects });
+    if (init?.method === 'POST') {
+      writes.push({ path: pathname, key: headers.get('idempotency-key'), from: headers.get('x-ntasks-on-behalf-of'), body: JSON.parse(String(init.body)) });
+      return ntasks.answerWrite();
+    }
+    return Response.json(answers[pathname] ?? { error: 'not_found', detail: 'no task private-moved in project East' },
+      { status: answers[pathname] ? 200 : 404 });
+  };
+  const send = async (role: 'owner' | 'operator' | 'viewer', path: string, { origin = TOWER, body, key }: { origin?: string; body?: unknown; key?: string } = {}) => {
+    const admission = createWorkspaceAdmission({ kind: 'hosted', profile: Symbol('linked task test'), trustedOrigin: TOWER,
+      membership: async (_headers, selected) => ({ workspaceId: selected, principalId: PERSON, sessionId: SESSION,
+        role, workspaceStatus: 'active', expiresAt: new Date(Date.now() + 3600_000).toISOString() }) });
+    const original = new Request(TOWER + path, { method: body === undefined ? 'GET' : 'POST',
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }), headers: { origin,
+        authorization: `Bearer ${hostedTaskAuthorization(workspaceId, SESSION, null)}`,
+        ...(body === undefined ? {} : { 'content-type': 'application/json', 'sec-fetch-site': origin === TOWER ? 'same-origin' : 'cross-site' }),
+        ...(key === undefined ? {} : { 'idempotency-key': key }) } });
+    const selected = hostedTaskRequest(original)!;
+    const reply = await admission.withAdmission(selected.action, { requestedWorkspaceId: workspaceId, correlationId: 'fixture' },
+      hostedTaskProof(original, selected), context => handleHostedTaskService(original, workspace, context, fetchImpl));
+    return { status: reply.status, text: await reply.text() };
+  };
+  expect(await seedConfigDocuments(workspace, { documents: { 'config/beads.json': { spokes: ['north', 'east'].map(key =>
+    ({ asset: `${key}.example`, prefix: key, database: key })) } }, actor: 'fixture' })).toMatchObject({ ok: true });
+  expect(await putCredential(workspace, { provider: 'ntasks', fields: {
+    NTASKS_URL: NTASKS, NTASKS_TOKEN: 'ntasks_service.synthetic-linked', NTASKS_WORKSPACE_ID: ACCOUNT_A,
+  } })).toMatchObject({ ok: true });
+  return { store, workspace, send, writes, ntasks, fetchImpl };
+}
+
+it('shows a viewer no task of an unlinked project through a link, a move or a former ID', async () => {
+  // Ntasks answers with every link the workspace's key reaches: each task's own project, a linked one and an unlinked one.
+  const link = (id: string, type = 'related') => ({ id, type, title: `Title of ${id}`, status: 'open' });
+  const task = { id: 'north-one', title: 'Plan the launch', status: 'open', priority: 1, type: 'task',
+    createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z',
+    dependencies: [link('north-two', 'blocks'), link('east-one'), link('private-one')],
+    dependents: [link('private-two.1', 'supersedes'), link('east-two', 'duplicates')],
+    reliesOnDropped: [{ id: 'private-three', title: 'Title of private-three', resolution: 'wont-do' }, { id: 'east-three', title: 'Title of east-three', resolution: 'wont-do' }] };
+  const recorded = (...ids: string[]) => ids.map(taskId => ({ taskId, type: 'related' }));
+  const child = (id: string) => ({ id, title: `Title of ${id}`, hasChildren: false });
+  const answers: Record<string, unknown> = {
+    '/api/tasks/north-one': { project: 'north', prefix: 'north', task, comments: [] },
+    '/api/tasks/north-one/history': { changes: [{ revision: '2', actions: ['updated'],
+      fields: { dependencies: { old: recorded('private-one'), new: recorded('private-one', 'east-one') } } },
+    { revision: '3', actions: ['closed'], fields: { close: { old: null, new: { resolution: 'duplicate', duplicateOf: 'private-one' } } } },
+    { revision: '1', actions: ['created'], fields: { title: { old: null, new: 'Plan the launch' }, dependencies: { old: null, new: recorded('private-one') } } }] },
+    '/api/tasks': { project: 'north', prefix: 'north', tasks: [task], epics: [] },
+    '/api/tasks/search': { total: 1, tasks: [{ ...task, project: 'north' }] },
+    '/api/changes': { lastSeq: 9, events: [
+      { seq: 7, projectId: 'north-id', taskId: 'private-moved', kind: 'created', changes: { title: 'Title of private-moved' } },
+      { seq: 8, projectId: 'north-id', taskId: 'north-one', kind: 'updated', changes: { dependencies: recorded('private-one', 'east-one') } },
+      { seq: 9, projectId: 'north-id', taskId: 'private-moved', kind: 'updated', changes: { formerId: 'north-moved', projectId: 'private-id', title: 'Title of private-moved' } }] },
+    // Ntasks answers the ID a task had before it moved with the task in its new project.
+    '/api/tasks/north-moved': { project: 'private', prefix: 'private', task: { ...task, id: 'private-moved' }, comments: [{ text: 'Written after the move' }] },
+    '/api/tasks/north-moved/history': { changes: [{ revision: '4', actions: ['updated'], fields: { title: { old: 'Plan', new: 'Private plan' } } }] },
+    '/api/areas/north-id/projects/north-moved': { project: { ...child('private-moved'), areaId: 'private-id' }, children: [], nextCursor: null },
+    '/api/areas/north-id/projects/north-moved2': { children: [child('private-moved2.1')], nextCursor: null },
+    '/api/tasks/north-unread/history': { changes: [] },
+    '/api/tasks/north-shared': { project: 'east', prefix: 'east', task: { ...task, id: 'east-shared' }, comments: [] },
+    '/api/tasks/north-shared/history': { changes: [{ revision: '1', actions: ['created'], fields: { title: { old: null, new: 'Moved to East' } } }] },
+    '/api/areas/north-id/projects/north-shared': { project: { ...child('east-shared'), areaId: 'east-id' }, children: [child('east-shared.1')], nextCursor: null },
+  };
+  const { store, workspace, send, fetchImpl } = await linkedWorkspace('66666666-6666-4666-8666-666666666666', 'linked-tasks', answers);
+  const answerTo = (path: string) => answers[path.split('?')[0]!];
+  try {
+    for (const path of ['/api/tasks/north-one?project=north-id', '/api/tasks/north-one', '/api/tasks/north-one/history?project=north-id',
+      '/api/tasks?project=north-id', '/api/tasks/search?q=launch&area=north-id', '/api/changes?after=0']) {
+      const seen = await send('viewer', path);
+      expect(seen.status, path).toBe(200);
+      expect(seen.text, path).not.toContain('private');
+      expect(seen.text, path).toContain('east-one');
+      // Owners and operators reach every project the key reaches, so Ntasks's answer is theirs unchanged.
+      for (const role of ['owner', 'operator'] as const) {
+        expect(JSON.parse((await send(role, path)).text), `${role} ${path}`).toEqual(answerTo(path));
+      }
+    }
+    const { task: opened } = JSON.parse((await send('viewer', '/api/tasks/north-one?project=north-id')).text) as { task: typeof task };
+    expect(opened).toEqual({ ...task, dependencies: task.dependencies.slice(0, 2), dependents: task.dependents.slice(1),
+      reliesOnDropped: task.reliesOnDropped.slice(1) });
+    // The task left North, so a viewer's copy drops it by the ID it had there.
+    expect((JSON.parse((await send('viewer', '/api/changes?after=0')).text) as { events: unknown[] }).events.slice(1))
+      .toEqual([{ seq: 9, projectId: 'north-id', taskId: 'north-moved', kind: 'updated', changes: { formerId: 'north-moved' } }]);
+
+    // The former ID of a task now in Private answers a viewer as its new ID does.
+    const refused = await send('viewer', '/api/tasks/private-moved?project=private-id');
+    expect(refused).toEqual({ status: 404, text: JSON.stringify({ error: 'not_found' }) });
+    for (const path of ['/api/tasks/north-moved', '/api/tasks/north-moved?project=north-id', '/api/tasks/north-moved/history?project=north-id',
+      '/api/areas/north-id/projects/north-moved', '/api/areas/north-id/projects/north-moved2?cursor=next']) {
+      expect(await send('viewer', path), path).toEqual(refused);
+      for (const role of ['owner', 'operator'] as const) {
+        expect(JSON.parse((await send(role, path)).text), `${role} ${path}`).toEqual(answerTo(path));
+      }
+    }
+    // A history whose task cannot be read is refused too.
+    expect(await send('viewer', '/api/tasks/north-unread/history?project=north-id')).toEqual(refused);
+    // Ntasks's refusal can name the project a task moved to.
+    expect(await send('viewer', '/api/tasks/north-gone?project=east-id')).toEqual(refused);
+    // A task that moved between two linked projects still opens by its former ID.
+    for (const path of ['/api/tasks/north-shared', '/api/tasks/north-shared?project=north-id', '/api/tasks/north-shared/history?project=north-id',
+      '/api/areas/north-id/projects/north-shared']) {
+      expect((await send('viewer', path)).status, path).toBe(200);
+    }
+
+    // The saved board is one copy for everyone in the workspace.
+    expect(await refreshHostedTaskSummary(workspace, { fetchImpl })).toBe(true);
+    const saved = (await store.read(tx => tx.query<{ payload: string }>('SELECT payload::text FROM noticeos.task_snapshots')))[0]!.payload;
+    expect(saved).toContain('east-one');
+    expect(saved).not.toContain('private-');
+  } finally { await store.close(); }
+});
+
+it('files a task only for a person who can write, into a project the connection reaches, and says when it may be saved', async () => {
+  const { store, send, writes, ntasks } = await linkedWorkspace('67676767-6767-4767-8767-676767676767', 'file-tasks');
+  const filing = { projectId: 'north-id', title: 'Refresh the trail guides' }, key = 'fixture-filing-1';
+  try {
+    await expect(send('viewer', '/api/tasks', { body: filing, key })).rejects.toThrow(AdmissionRefused);
+    await expect(send('owner', '/api/tasks', { body: filing, key, origin: 'https://other.example' })).rejects.toThrow(AdmissionRefused);
+    // A project of another Ntasks workspace, or none, is not one this key reaches.
+    for (const body of [{ ...filing, projectId: 'elsewhere-id' }, { title: filing.title }, { ...filing, areaId: 'elsewhere-id' }]) {
+      expect((await send('owner', '/api/tasks', { body, key })).status, JSON.stringify(body)).toBe(404);
+    }
+    expect(writes).toEqual([]);
+
+    expect(await send('owner', '/api/tasks', { body: filing, key })).toMatchObject({ status: 200 });
+    expect(writes).toEqual([{ path: '/api/tasks', key, from: `tower:${PERSON}`, body: filing }]);
+
+    const lost = async (sent: { body: unknown; key?: string }) => {
+      const reply = await send('owner', '/api/tasks', sent);
+      expect(reply.status).toBe(503);
+      return (JSON.parse(reply.text) as { detail: string }).detail;
+    };
+    for (const failure of [() => { throw new TypeError('fetch failed'); }, () => new Response(null, { status: 502 }), () => new Response('<html>Bad gateway</html>', { status: 502 })]) {
+      ntasks.answerWrite = failure;
+      expect(await lost({ body: filing, key })).toBe('Ntasks did not answer. The change may have been saved. Send it again unchanged; Ntasks saves it only once.');
+      expect(await lost({ body: filing })).toBe('Ntasks did not answer. The change may have been saved. Reload before sending it again.');
+    }
+    // Ntasks's own refusal keeps its words.
+    ntasks.answerWrite = () => Response.json({ error: 'task_refused', detail: 'The project is archived.' }, { status: 409 });
+    expect(await send('owner', '/api/tasks', { body: filing, key })).toEqual({ status: 409, text: JSON.stringify({ error: 'task_refused', detail: 'The project is archived.' }) });
   } finally { await store.close(); }
 });
 
@@ -484,7 +642,7 @@ it('offers Review on Home to the person who may answer, and names no project out
     unknown: 'outage',
   };
   const homeReads: string[] = [];
-  let access: 'write' | 'read' = 'write';
+  let access: 'write' | 'read' = 'write', clock = Date.now();
   const fetchImpl: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
     const token = (new Headers(init?.headers).get('authorization') ?? '').slice('Bearer '.length);
@@ -511,7 +669,7 @@ it('offers Review on Home to the person who may answer, and names no project out
       authorization: `Bearer ${hostedTaskAuthorization(workspaceId, SESSION, token)}` } });
     const selected = hostedTaskRequest(original)!;
     const reply = await admission.withAdmission(selected.action, { requestedWorkspaceId: workspaceId, correlationId: 'fixture' },
-      hostedTaskProof(original, selected), context => handleHostedTaskService(original, workspace, context, fetchImpl));
+      hostedTaskProof(original, selected), context => handleHostedTaskService(original, workspace, context, fetchImpl, () => clock));
     expect(reply.status).toBe(200);
     const text = await reply.text();
     expect(text).not.toContain('private');
@@ -534,6 +692,7 @@ it('offers Review on Home to the person who may answer, and names no project out
     expect(await home('answers', 'viewer')).toEqual(view);
     for (const token of ['reads-only', 'other-app', 'expired', 'unknown']) expect(await home(token), token).toEqual(view);
     access = 'read';
+    clock += 10_000; // Reads share what the key may do for ten seconds.
     expect(await home('answers')).toEqual(view);
     expect(new Set(homeReads)).toEqual(new Set([service]));
   } finally { await store.close(); }

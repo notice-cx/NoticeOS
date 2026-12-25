@@ -189,7 +189,7 @@ async function persistReport(tx: Transaction, target: Target, report: Report, ow
   const [other] = await tx.query(
     'SELECT 1 FROM noticeos.revenue_observations WHERE source = $1 AND account_ref = $2 AND asset_id <> $3 LIMIT 1',
     [ADSENSE_REVENUE_SOURCE, target.site, target.asset]);
-  if (other) throw new SignalError('adsense_mapping_used', 'This AdSense site already has revenue assigned to another asset.');
+  if (other) throw new SignalError('adsense_mapping_used', 'This AdSense site already has revenue assigned to another product.');
 
   await tx.execute(
     `INSERT INTO noticeos.revenue_observations
@@ -211,7 +211,7 @@ export async function runAdSenseRevenue(env: IngestEnv, options: Options): Promi
   const targets = adSenseAssignments(options.laneRegister ?? LANE_REGISTER).filter(({ asset, paused }) => eligible.has(asset) && !paused);
   const requested = options.assets ? new Set(options.assets) : null;
   const selected = targets.filter(({ asset }) => requested === null || requested.has(asset));
-  if (selected.length === 0) return { outcome: 'skipped', detail: 'No assets are mapped to AdSense.', sites: [] };
+  if (selected.length === 0) return { outcome: 'skipped', detail: 'No products are mapped to AdSense.', sites: [] };
 
   const credential = await resolveCredential(env, 'adsense', 'store-only');
   if (credential.source !== 'store') return { outcome: 'skipped', detail: 'AdSense is disconnected.', sites: [] };
@@ -252,7 +252,7 @@ export async function runAdSenseRevenue(env: IngestEnv, options: Options): Promi
     let outcome: CollectNowSite['outcome'] = 'skipped';
     let code: string | null = null;
     try {
-      if (duplicates.has(site)) throw new SignalError('adsense_mapping_duplicate', 'Assign an AdSense site to one asset.');
+      if (duplicates.has(site)) throw new SignalError('adsense_mapping_duplicate', 'Assign an AdSense site to one product.');
       const started = Date.now();
       if (!await claimLease(env.STORE, { key: lease, owner, nowMs: started, expiresAtMs: started + 60_000 })) {
         sites.push({ asset, outcome: 'skipped', code: 'in-flight' });

@@ -30,11 +30,11 @@ import {
 } from "@shared/config-registers";
 import {
   DATAFORSEO_PANEL_REPORT,
-  MAX_REPORT_COST_USD,
   SERP_PANEL_DEVICES,
   SERP_PANEL_QUERY_LIMIT,
-  SERP_PANEL_TERM_WEEKLY_USD,
+  serpPanelReserveUsd,
 } from "@noticeos/contract/dataforseo";
+import { searchTermCost, searchTermUntil, trackedSearchTerms } from "@noticeos/contract/search-terms";
 import { ArrowRight, Check, ChevronRight, Lock, Pencil, TriangleAlert } from "lucide-react";
 import { scheduleLabel, scheduleTimezone } from "@shared/scheduled-jobs";
 import { CollectionEditor } from "@/components/CollectionEditor";
@@ -70,11 +70,13 @@ import { SectionLabel } from "@/components/surface/SectionLabel";
 import { Hero, Panel } from "@/routes/asset-detail/shared";
 import { CardTotalsCard, FetchEndpointEditor } from "@/routes/asset-detail/CollectionSetup";
 import { ArchiveCard } from "@/routes/asset-detail/AssetRetirement";
+import { DownloadFigures } from "@/routes/asset-detail/DownloadFigures";
 import { useAssetLifecycle } from "@/hooks/useAssetLifecycle";
 import { NightlyReportScope, declaresNoReport } from "@/routes/asset-detail/NightlyReportSwitch";
 import { WhereItShowsCard } from "@/routes/asset-detail/WhereItShows";
 import { SiteIconsSection } from "@/routes/asset-detail/SiteIcons";
 import { SiteReportSetup } from "./SiteReportSetup";
+import { KeepSearchTerm, SearchTermProposals } from "./SearchTermProposals";
 
 // --- edit op builders (what a Save writes) ---------------------------------
 /** A file-json-set op factory: `expect` is baked to the current value the UI
@@ -127,7 +129,7 @@ export function AssetSettingsPanel({
       removal={data.removal}
       removalLeftovers={data.removalLeftovers}
       settingsRestore={data.settingsRestore}
-      trackedTerms={data.panelConfig.trackedQueries?.length ?? 0}
+      trackedTerms={trackedSearchTerms(data.panelConfig.trackedQueries ?? [], data.panelConfig.today).length}
     />
   );
   // A removed asset has no settings entry for the cards below to edit: what
@@ -139,6 +141,7 @@ export function AssetSettingsPanel({
         <Hero>
           <IdentityCard asset={asset} nowMs={nowMs} />
         </Hero>
+        <DownloadFigures asset={asset} />
         {archive}
       </ReadingColumn>
     );
@@ -171,6 +174,7 @@ export function AssetSettingsPanel({
         portfolio={data.portfolio}
         integrations={data.integrations}
       />
+      <DownloadFigures asset={asset} />
       {canEdit || isRetired(asset.status) ? archive : null}
     </ReadingColumn>
   );
@@ -647,14 +651,15 @@ function PanelSettings({
   integrations: AssetIntegrations;
 }) {
   const canEdit = useCanEditWorkspace();
-  const queries = panelConfig.trackedQueries;
+  const { trackedQueries: queries, proposals, today } = panelConfig;
   // The fact the roster rule turns on, in the shape the declaration judges:
   // each data source's status as the file holds it (`declared`), never the
   // health the Tower derives (config/signal-panels.README.md).
   const laneStatuses = Object.fromEntries(
     integrations.lanes.map((lane) => [lane.catalog.id, lane.cell.declared]),
   );
-  const tracked = queries?.length ?? 0;
+  const tracked = trackedSearchTerms(queries ?? [], today).length;
+  const listed = queries?.length ?? 0;
   const dataCapUsd =
     portfolio.knobs.find((knob) => knob.key === "monthly_caps.data_usd")?.value ??
     null;
@@ -663,8 +668,9 @@ function PanelSettings({
   // nothing tracked, the one next step is the source.
   const searchLive = integrations.lanes.some((lane) => SEARCH_LANE_IDS.has(lane.catalog.id) && lane.cell.declared === "live");
   const refreshOn = typeof panelConfig.roster === "object" && panelConfig.roster !== null && !Array.isArray(panelConfig.roster) && panelConfig.roster.enabled === true;
-  if (!canEdit && tracked === 0 && !refreshOn) return null;
-  if (!searchLive && tracked === 0 && !refreshOn) {
+  const nothingHere = listed === 0 && proposals.length === 0 && !refreshOn;
+  if (!canEdit && nothingHere) return null;
+  if (!searchLive && nothingHere) {
     return (
       <Panel id="tracked-panels" title="Tracked search terms">
         <p className="text-sm text-muted-foreground">This product has no active search source.</p>
@@ -684,11 +690,12 @@ function PanelSettings({
       id="tracked-panels"
       title="Tracked search terms"
       count={`${formatInt(tracked)} of ${formatInt(SERP_PANEL_QUERY_LIMIT)} terms · ${formatUsd(
-        tracked * SERP_PANEL_TERM_WEEKLY_USD,
+        searchTermCost(tracked).weeklyUsd,
         { cents: true },
       )} a week`}
     >
       <div className="flex flex-col gap-5">
+        <SearchTermProposals proposals={proposals} tracked={queries} today={today} />
         <div className="flex flex-col gap-3">
           <div
             className="flex flex-col gap-1.5"
@@ -714,9 +721,9 @@ function PanelSettings({
             </span>
           </div>
 
-          {canEdit && tracked > 0 ? <CollectPanelNow assetId={assetId} /> : null}
+          {canEdit && tracked > 0 ? <CollectPanelNow assetId={assetId} terms={tracked} /> : null}
 
-          {(canEdit || tracked > 0) && <details className="group">
+          {(canEdit || listed > 0) && <details className="group">
             {/* The disclosure owns the control, the eyebrow owns the type:
                 `SectionLabel` never renders a `<summary>`, so the summary
                 keeps the control chrome and the header inside it is the
@@ -726,7 +733,7 @@ function PanelSettings({
                 aria-hidden
                 className="size-3.5 shrink-0 group-open:rotate-90 motion-safe:transition-transform"
               />
-              <SectionLabel title={!canEdit ? "View search terms" : tracked === 0 ? "Add a search term" : "Manage search terms"} />
+              <SectionLabel title={!canEdit ? "View search terms" : listed === 0 ? "Add a search term" : "Manage search terms"} />
             </summary>
             <CollectionEditor
               statesReadOnly={false}
@@ -739,10 +746,15 @@ function PanelSettings({
               // picker removes.
               fieldOptions={panelClusters(queries)}
               refuseAdd={(rows) =>
-                rows.length >= SERP_PANEL_QUERY_LIMIT
+                trackedSearchTerms(rows.map((row) => row.stored), today).length >= SERP_PANEL_QUERY_LIMIT
                   ? `Panel full at ${SERP_PANEL_QUERY_LIMIT} terms — remove one first`
                   : null
               }
+              rowActions={(queries ?? []).some((row) => searchTermUntil(row) !== null)
+                ? (row, disabled) => (
+                    <KeepSearchTerm asset={assetId} index={Number(row.token)} row={row.stored} today={today} disabled={disabled} />
+                  )
+                : undefined}
               slug="tracked-queries"
             />
           </details>}
@@ -784,7 +796,8 @@ function PanelSettings({
  * panel, through the collector and budget gate the Monday run uses. Over the
  * cap it is not offered, and the ingest refuses it too.
  */
-function CollectPanelNow({ assetId }: { assetId: string }) {
+function CollectPanelNow({ assetId, terms }: { assetId: string; terms: number }) {
+  const reserveUsd = serpPanelReserveUsd(terms);
   const demoReadonly = useDemoReadonly();
   const { fetchProviderSites, collectProviderSites } = useTowerApi();
   const cache = useQueryClient();
@@ -834,13 +847,13 @@ function CollectPanelNow({ assetId }: { assetId: string }) {
   const budget = spend?.budget;
   const last = spend?.panelRuns[assetId] ?? null;
   const estimateUsd = last?.costUsd ?? null;
-  const overCap = budget !== undefined && budget.availableUsd < MAX_REPORT_COST_USD;
+  const overCap = budget !== undefined && budget.availableUsd < reserveUsd;
   return (
     <div className="flex flex-col gap-2 border-t border-border pt-3" data-collect-estimate>
       {spend && budget ? (
         <>
           <Meter
-            value={spend.spentUsd + budget.heldUsd + (estimateUsd ?? MAX_REPORT_COST_USD)}
+            value={spend.spentUsd + budget.heldUsd + (estimateUsd ?? reserveUsd)}
             max={spend.capUsd}
             ariaLabel="This month's data spend with this collection"
           />
@@ -849,7 +862,7 @@ function CollectPanelNow({ assetId }: { assetId: string }) {
               {estimateUsd === null || last === null ? "At most" : `Last run · ${formatCalendarDate(last.reportDate)}`}
             </dt>
             <dd className="text-end tabular-nums" data-collect-cost>
-              {estimateUsd === null ? formatUsd(MAX_REPORT_COST_USD, { cents: true }) : `≈ ${formatUsd(estimateUsd, { cents: true })}`}
+              {estimateUsd === null ? formatUsd(reserveUsd, { cents: true }) : `≈ ${formatUsd(estimateUsd, { cents: true })}`}
             </dd>
             <dt className="text-muted-foreground">This month</dt>
             <dd className="text-end tabular-nums" data-collect-month>

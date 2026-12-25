@@ -2,7 +2,8 @@
 // started again. The runner's half is in scripts/runner-scheduler.test.mjs.
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { seedConfigDocuments } from '../src/config-store.js';
+import { SERP_PANEL_CALL_USD } from '@noticeos/contract';
+import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import { DATAFORSEO_DUMPS_CRON } from '../src/crons.js';
 import { runCollectNow, runScheduledCron } from '../src/dispatch.js';
 import { readIntegrationHealth } from '../src/integration-health-read.js';
@@ -11,7 +12,7 @@ import constants from './fixture-config/constants.json';
 import customDimensions from './fixture-config/ga4-custom-dimensions.json';
 import integrations from './fixture-config/integrations.json';
 import { NOW, providerFetch, resetWithFernsLaunched, SERP_PATH } from './dataforseo-dumps-fixture';
-import { pgRows } from './helpers.js';
+import { forgetConfigDocuments, pgRows } from './helpers.js';
 
 const SITES = ['ferns.example', 'meadow.example', 'northwind.example'];
 const SEARCHES = SITES.flatMap(site => [1, 2].flatMap(term => ['mobile', 'desktop'].map(device => `${site} ${term} ${device}`)));
@@ -54,7 +55,7 @@ async function stoppedMonday(begin = NOW) {
   void runScheduledCron(DATAFORSEO_DUMPS_CRON, env, 'recovery', begin === NOW ? undefined : DUE);
   await stopped;
   forgetIsolateState();
-  expect(await panels()).toEqual([{ site: bought[0]!.split(' ')[0], status: 'success', code: null, message: null, rows: 12, date: new Date(begin).toISOString().slice(0, 10) }]);
+  expect(await panels()).toEqual([{ site: bought[0]!.split(' ')[0], status: 'success', code: null, message: null, rows: 12, date: '2026-07-27' }]);
   /** How often each report but the panels was bought. */
   const others = () => {
     const sent = provider.calls.filter(call => call.task && !call.url.endsWith(SERP_PATH) && !call.url.endsWith('/user_data')).map(call => `${call.url} ${JSON.stringify(call.task)}`);
@@ -70,6 +71,20 @@ const panels = () => pgRows(`SELECT asset_id AS site, status, error_code AS code
   FROM noticeos.archive_runs WHERE integration='dataforseo' AND report='serp-panel' ORDER BY run_seq`);
 const health = async (at: number) => Object.fromEntries((await readIntegrationHealth(env, at)).items
   .filter(item => item.provider === 'dataforseo' && item.report === 'serp-panel' && SITES.includes(item.asset ?? '')).map(item => [item.asset, item.state]));
+
+it('goes on with a stopped panel when the cap has room for the searches it still misses', async () => {
+  const monday = await stoppedMonday();
+  const [{ used }] = await pgRows<{ used: number }>('SELECT sum(coalesce(provider_cost_usd, reserve_usd))::float AS used FROM noticeos.dataforseo_request_charges') as [{ used: number }];
+  // Three of the second site's four searches are missing. The third site needs room for four.
+  await forgetConfigDocuments(['config/constants.json']);
+  expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { ...constants,
+    monthly_caps: { ...constants.monthly_caps, data_usd: Number((used + 3 * SERP_PANEL_CALL_USD).toFixed(6)) } } }, actor: 'config:seed' }, NOW)).ok).toBe(true);
+  forgetConfigCache();
+  await monday.restart(NOW + 3 * HOUR);
+  const [, second, third] = [...new Set(monday.bought.map(search => search.split(' ')[0]!)), ...SITES].filter((site, index, all) => all.indexOf(site) === index);
+  expect((await panels()).slice(1)).toMatchObject([{ site: second, status: 'success', rows: 12 }, { site: third, status: 'error', code: 'budget_exhausted' }]);
+  expect(monday.bought.filter(search => search.startsWith(third!))).toEqual([]);
+});
 
 it('collects the other sites on the same day, and buys nothing for the first one', async () => {
   const monday = await stoppedMonday();
@@ -96,10 +111,10 @@ it('buys nothing on a later day, and shows the sites it did not reach as failing
   expect(await health(NOW + 21 * HOUR)).toEqual({ [first!]: 'healthy', [second!]: 'failing', [third!]: 'failing' });
 });
 
-it('goes on with a late collection on the day it began, and closes it under that day after that', async () => {
+it('goes on with a late collection on the day it began, under the day it was due', async () => {
   const tuesday = await stoppedMonday(NOW + 24 * HOUR);
   await tuesday.restart(NOW + 26 * HOUR);
-  expect(await panels()).toMatchObject(Array(3).fill({ status: 'success', date: '2026-07-28' }));
+  expect(await panels()).toMatchObject(Array(3).fill({ status: 'success', date: '2026-07-27' }));
   expect(tuesday.bought.filter((search, index) => tuesday.bought.indexOf(search) !== index)).toEqual([tuesday.stop]);
 });
 
@@ -108,7 +123,27 @@ it('buys nothing on the day after a late collection was cut off', async () => {
   await tuesday.restart(NOW + 48 * HOUR);
   expect(tuesday.paid()).toBe(paid);
   expect(await panels()).toMatchObject([{ status: 'success' }, { status: 'success', rows: 3 }, { status: 'error' }, { status: 'error' }]
-    .map(row => ({ ...row, date: '2026-07-28' })));
+    .map(row => ({ ...row, date: '2026-07-27' })));
+});
+
+/** The collection that a week without the app left to a later start. */
+async function missedMonday(at: number) {
+  const provider = providerFetch();
+  vi.stubGlobal('fetch', (async (input, init) => (input instanceof Request ? input.url : String(input)).includes('dataforseo')
+    ? provider.fetchImpl(input, init) : new Response(null, { status: 204 })) as typeof fetch);
+  vi.setSystemTime(at);
+  await runScheduledCron(DATAFORSEO_DUMPS_CRON, env, 'recovery', DUE);
+  vi.setSystemTime(NOW + 7 * 24 * HOUR);
+  await runScheduledCron(DATAFORSEO_DUMPS_CRON, env, 'event');
+  return (await panels()).map(({ status, date }) => [status, date]);
+}
+
+it('collects the next Monday as scheduled after a late collection', async () => {
+  expect(await missedMonday(NOW + 5 * 24 * HOUR)).toEqual([...Array(3).fill(['success', '2026-07-27']), ...Array(3).fill(['success', '2026-08-03'])]);
+});
+
+it('buys one collection when the app comes back a week late, hours before the next one is due', async () => {
+  expect(await missedMonday(NOW + 7 * 24 * HOUR - 3 * HOUR)).toEqual(Array(3).fill(['success', '2026-08-03']));
 });
 
 it('collects the other sites on a later day when only a person had bought anything since Monday', async () => {
@@ -120,7 +155,11 @@ it('collects the other sites on a later day when only a person had bought anythi
   vi.setSystemTime(NOW + 72 * HOUR);
   await runScheduledCron(DATAFORSEO_DUMPS_CRON, env, 'recovery', DUE);
   expect((await panels()).map(({ site, status, date }) => [site, status, date]).sort()).toEqual([
-    [SITES[0], 'success', '2026-07-30'], [SITES[1], 'success', '2026-07-28'], [SITES[2], 'success', '2026-07-30']]);
+    [SITES[0], 'success', '2026-07-27'], [SITES[1], 'success', '2026-07-28'], [SITES[2], 'success', '2026-07-27']]);
+  // The next Monday skips only what the person collected less than seven days before it.
+  vi.setSystemTime(NOW + 7 * 24 * HOUR);
+  await runScheduledCron(DATAFORSEO_DUMPS_CRON, env, 'event');
+  expect((await panels()).filter(({ date }) => date === '2026-08-03').map(({ site, status }) => [site, status]).sort()).toEqual([[SITES[0], 'success'], [SITES[2], 'success']]);
 });
 
 it('buys nothing while the start of the collection cannot be saved', async () => {

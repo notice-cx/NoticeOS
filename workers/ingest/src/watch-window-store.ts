@@ -6,8 +6,10 @@
 // store's rows into that shape and back, and nothing else does.
 
 import type { WatchWindowRow } from '@noticeos/contract';
+import { DEPLOY_CHECK_ID_PREFIX, replacedCheckSql } from '@noticeos/contract/deploy-checks';
 import { deployReferences } from '@noticeos/contract/deploy-references';
 import { javascriptInstant, type Transaction } from '@noticeos/postgres';
+import { annotationsMentioning } from './annotations.js';
 import type { WatchReading } from './watch-windows.js';
 
 /** A window's own columns, as the store keeps them. */
@@ -156,14 +158,16 @@ export async function holdBet(tx: Transaction, bet: WatchBet): Promise<void> {
 }
 
 /** The window already holding this bet, the first registered, or null. A
- * scope is the same scope when it is the same JSON value. */
+ * scope is the same scope when it is the same JSON value. A replaced window
+ * answered nothing, so its bet is free. */
 export async function findBet(tx: Transaction, bet: WatchBet): Promise<WatchWindowRow | null> {
   const records = await tx.query<WindowRecord>(
     `SELECT ${WINDOW_COLUMNS}
-       FROM noticeos.watch_windows
+       FROM noticeos.watch_windows w
       WHERE asset_id = $1 AND ref_kind = $2 AND ref = $3
         AND metric_integration = $4 AND metric = $5
         AND scope IS NOT DISTINCT FROM $6::jsonb
+        AND NOT ${replacedCheckSql('w')}
       ORDER BY created_at ASC, window_id COLLATE "C" ASC
       LIMIT 1`,
     [bet.asset, bet.refKind, bet.ref, bet.integration, bet.metric, bet.scopeJson],
@@ -187,24 +191,21 @@ export async function holdTaskChecks(tx: Transaction, asset: string, task: strin
  * The first check registered for a task on this asset, or null: one that owes
  * the task its result, one registered against the task's id, or one registered
  * against a change that names the task. The change is asked too because a
- * closed check's result can be handed to a new review task.
+ * closed check's result can be handed to a new review task. A replaced check
+ * is no longer the task's.
  */
 export async function findTaskCheck(tx: Transaction, asset: string, task: string): Promise<WatchWindowRow | null> {
-  const mentions = await tx.query<{ id: string; kind: string; ref: string | null; note: string | null }>(
-    `SELECT annotation_number::text AS id, kind, ref, note
-       FROM noticeos.annotations
-      WHERE asset_id = $1 AND (ref = $2 OR strpos(note, $2) > 0)`,
-    [asset, task],
-  );
+  const mentions = await annotationsMentioning(tx, asset, task);
   const changes = mentions.filter((change) => change.ref === task || deployReferences(change).task === task);
   const records = await tx.query<WindowRecord>(
     `SELECT ${WINDOW_COLUMNS}
-       FROM noticeos.watch_windows
+       FROM noticeos.watch_windows w
       WHERE asset_id = $1
         AND (readback_bead = $2 OR ref = $2 OR (ref_kind = 'annotation' AND ref = ANY($3::text[])))
+        AND NOT ${replacedCheckSql('w')}
       ORDER BY created_at ASC, window_id COLLATE "C" ASC
       LIMIT 1`,
-    [asset, task, changes.map((change) => change.id)],
+    [asset, task, changes.map((change) => String(change.id))],
   );
   const [row] = await withReadings(tx, records);
   return row ?? null;
@@ -285,6 +286,36 @@ export async function markChecked(tx: Transaction, windowId: string, at: string)
     `UPDATE noticeos.watch_windows SET last_checked_at = $2::timestamptz
       WHERE window_id = $1 AND status = 'open'`,
     [windowId, at],
+  );
+  return changed > 0;
+}
+
+/** Whether a recorded deploy opened this check and nothing has read it yet: the
+ * only kind an earlier deploy may replace. */
+export function isUnreadDeployCheck(window: WatchWindowRow): boolean {
+  return window.id.startsWith(DEPLOY_CHECK_ID_PREFIX) && window.status === 'open' && window.readings_json === '[]';
+}
+
+/**
+ * Close a deploy's check that nothing has read, as replaced: it owes its task
+ * no result and no page lists it. False when it is no longer such a check. The
+ * row is held first, so a sweep's readings are either seen here or refused by
+ * the close.
+ */
+export async function closeReplacedCheck(tx: Transaction, windowId: string, at: string, reason: string): Promise<boolean> {
+  const held = await tx.query(
+    `SELECT window_id FROM noticeos.watch_windows
+      WHERE window_id = $1 AND status = 'open' AND starts_with(window_id, '${DEPLOY_CHECK_ID_PREFIX}') FOR UPDATE`,
+    [windowId],
+  );
+  if (held.length === 0) return false;
+  const changed = await tx.execute(
+    `UPDATE noticeos.watch_windows w
+        SET status = 'closed', outcome = 'unmeasurable', closed_at = $2::timestamptz, outcome_note = $3, readback_bead = NULL
+      WHERE window_id = $1
+        AND NOT EXISTS (SELECT 1 FROM noticeos.watch_window_readings r
+                         WHERE r.workspace_id = w.workspace_id AND r.window_id = w.window_id)`,
+    [windowId, at, reason],
   );
   return changed > 0;
 }

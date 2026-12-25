@@ -26,7 +26,7 @@ const routes = [
   '/integrations', '/wall',
   '/settings', ...['ai', 'alert-rules', 'notifications', 'data-collection', 'tv-dashboard', 'ownership',
     'task-projects', 'installation'].map(tab => `/settings/${tab}`),
-  product, ...['growth', 'journeys', 'financials', 'search', 'codebase', 'health', 'alerts', 'tasks',
+  product, ...['growth', 'journeys', 'financials', 'search', 'health', 'alerts', 'tasks',
     'activity', 'sources', 'settings'].map(tab => `${product}/${tab}`),
   '/profile', '/settings/members',
 ];

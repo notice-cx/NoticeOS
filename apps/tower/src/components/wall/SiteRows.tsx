@@ -49,7 +49,7 @@ export function SiteRows({ assets, pulseMetrics, ga4Realtime, ga4RealtimeError =
   const configured = widget?.settings?.metrics !== undefined;
   const ordered = [...tiles.filter(tile => tile.source !== "product-counts"), ...tiles.filter(tile => tile.source === "product-counts")];
   if (assets.length === 0) return <section aria-label="Portfolio" className="flex items-center gap-3 text-wall-body text-muted-foreground" data-wall-sites="none"><Globe aria-hidden />No products yet</section>;
-  return <section aria-label="Portfolio" className="wall-portfolio" data-wall-sites data-row-separators={widget?.settings?.rowBackground === false ? "hidden" : undefined}>
+  return <section aria-label="Portfolio" className="wall-portfolio" data-wall-sites data-row-separators={widget?.settings?.rowBackground === false ? "hidden" : undefined} style={{ "--portfolio-rows": assets.length } as CSSProperties}>
     <header className="wall-portfolio-header"><h2 className="wall-portfolio-heading">Portfolio</h2><div className="wall-portfolio-legend" aria-label="Chart legend"><span><i aria-hidden />Current</span><span><i aria-hidden />Reference period</span></div></header>
     <div className="wall-portfolio-list">
       {assets.map(asset => {
@@ -237,7 +237,7 @@ function RealtimeTodayChart({ day, nowMs, weight, reference = true }: { day: Ga4
   const end = lastHour < 0 ? null : at(lastHour, todayValues[lastHour]!);
   return (
     <svg viewBox="0 0 1000 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" role="img"
-      aria-label={`Hourly average active users per minute today, ${day.timeZone}; missing hours are gaps; live activity is provisional${reference ? activity.hasPrior ? "; dashed line is the same weekday last week" : "; last week comparison pending" : ""}`}>
+      aria-label={`Hourly average active users per minute today, ${day.timeZone}; missing hours are gaps; live activity is provisional${reference ? activity.hasPrior ? "; dashed line is the same weekday last week" : activity.priorAbsent ? "; no data for the same weekday last week" : "; last week comparison pending" : ""}`}>
       {reference && activity.hasPrior ? <ChartLine runs={runs(priorValues)} kind="ghost" width={style.ghost} data-realtime-prior /> : null}
       <g data-realtime-today><ChartLine runs={runs(todayValues)} width={style.line} /></g>
       {end ? <ChartDot at={end} size={style.dot} halo={false} /> : null}
@@ -250,7 +250,7 @@ function ActivityPace({ day, nowMs, showAge }: { day: Ga4RealtimeDay; nowMs: num
   const activity = useMemo(() => realtimeActivity(day, minute * 60_000), [day, minute]);
   const weekday = new Intl.DateTimeFormat("en-US", { timeZone: day.timeZone, weekday: "short" }).format(new Date(nowMs));
   const through = activity.through ? new Intl.DateTimeFormat("en-US", { timeZone: day.timeZone, hour: "numeric", minute: "2-digit" }).format(new Date(activity.through)) : null;
-  const meaning = `Provisional activity today so far vs last ${weekday}, across ${activity.comparedMinutes} matching minutes${through ? `, to ${through}` : ""}. Includes earlier hours; the chart shows each hour separately. Per-minute active users, not distinct hourly or daily users. Unreported current minutes are excluded; ${activity.estimatedComparisonMinutes} comparison minutes use average activity. GA4 processing can revise recent data.${day.comparisonError ? " The historical comparison refresh is unavailable." : ""}`;
+  const meaning = activity.priorAbsent ? `Google Analytics has no data for last ${weekday}, so there is no comparison.` : `Provisional activity today so far vs last ${weekday}, across ${activity.comparedMinutes} matching minutes${through ? `, to ${through}` : ""}. Includes earlier hours; the chart shows each hour separately. Per-minute active users, not distinct hourly or daily users. Unreported current minutes are excluded; ${activity.estimatedComparisonMinutes} comparison minutes use average activity. GA4 processing can revise recent data.${day.comparisonError ? " The historical comparison refresh is unavailable." : ""}`;
   return activity.change !== null ? (
     <span className="inline-flex flex-wrap items-center justify-end gap-x-1">
       <span className="wall-metric-note">Activity</span>
@@ -259,7 +259,7 @@ function ActivityPace({ day, nowMs, showAge }: { day: Ga4RealtimeDay; nowMs: num
         ? <AgeBadge iso={activity.through} cadenceHours={1 / 60} nowMs={nowMs} />
         : null}
     </span>
-  ) : <span className="text-wall-micro text-muted-foreground" title={meaning}>{activity.hasPrior ? "Gathering pace" : day.comparisonError && day.comparisonError !== "ga4_comparison_waiting" ? "Last week unavailable" : "Last week pending"}</span>;
+  ) : <span className="text-wall-micro text-muted-foreground" title={meaning}>{activity.hasPrior ? "Gathering pace" : activity.priorAbsent ? "No data last week" : day.comparisonError && day.comparisonError !== "ga4_comparison_waiting" ? "Last week unavailable" : "Last week pending"}</span>;
 }
 
 /** Where an hour sits across the box, in percent: the whole day, inset so the

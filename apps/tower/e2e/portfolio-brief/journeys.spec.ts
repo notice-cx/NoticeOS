@@ -113,7 +113,7 @@ test('Portfolio briefing rotates accessible findings across refresh and motion s
   await page.keyboard.press('Enter');
   await expect(brief.getByText(ready.briefing!.result.insights[0]!.observation)).toBeVisible();
   await expect(brief.getByText(ready.briefing!.result.insights[0]!.why)).toBeVisible();
-  await expect(brief.getByRole('link', { name: 'Review asset' })).toHaveAttribute('href', '/assets/acorn.example/product');
+  await expect(brief.getByRole('link', { name: 'Review product' })).toHaveAttribute('href', '/assets/acorn.example/product');
   await page.clock.fastForward(14_000);
   await expect(heading).toHaveText(ready.briefing!.result.insights[0]!.title);
   await brief.screenshot({ path: info.outputPath('single-finding-expanded.png'), animations: 'disabled' });

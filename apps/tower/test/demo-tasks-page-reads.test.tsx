@@ -116,14 +116,18 @@ it("reads only addresses the demo's task routes answer, each of which a signed-i
     expect(await screen.findByRole("heading", { name: "Should Trail Notes roll back the trail page redesign?" })).toBeVisible();
     expect(screen.getAllByText("Trail Notes").length).toBeGreaterThan(0);
     expect(screen.getByText("Restore the nightly trail report")).toBeVisible();
-    expect(screen.queryByText("Couldn't load Home")).toBeNull();
+    expect(screen.queryByText(/Couldn't load/u)).toBeNull();
+    // The Tower's own Home keeps that name to itself.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Tasks$/u);
+    expect(document.title).toMatch(/^Tasks\b/u);
+    expect(screen.queryByRole("link", { name: "Home" })).toBeNull();
     expect(page.read.map(address => address.split("?")[0])).toEqual(expect.arrayContaining(["/api/home", "/api/areas"]));
     expect(page.refused).toEqual([]);
     expect(page.cloudRefuses()).toEqual([]);
   } finally { page.close(); }
 });
 
-it("opens an area from Home, then its goal and its project, reading only addresses the demo and Cloud answer", async () => {
+it("opens an area from the Tasks page, then its goal and its project, reading only addresses the demo and Cloud answer", async () => {
   const page = openTasksPage();
   try {
     await follow("/tasks/areas/tn");

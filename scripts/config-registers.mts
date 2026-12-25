@@ -33,6 +33,7 @@ import {
 import type { JsonValue } from '../packages/contract/src/configuration.mjs';
 export type { JsonValue } from '../packages/contract/src/configuration.mjs';
 export { ASSET_ID_SOURCE };
+import { SEARCH_TERM_MAX_LENGTH, SEARCH_TERM_REASON_MAX_LENGTH } from '../packages/contract/src/search-terms.mjs';
 import {
   PRODUCT_USE_GROUPS, PRODUCT_USE_EVENT_MAX_LENGTH, PRODUCT_USE_LABEL_MAX_LENGTH,
   PRODUCT_USE_EVENT_PATTERN,
@@ -126,9 +127,9 @@ export interface ConfigRegister {
   container: string;
   /** An array of rows, or an object whose keys are the rows. */
   shape: 'array' | 'object';
-  /** `object` shape only: what a key must look like. `lane-id` is the one
-   * register keyed by something other than an asset. */
-  keyRule?: 'asset-id' | 'lane-id';
+  /** `object` shape only: what a key must look like. `lane-id` and
+   * `proposal-id` key a register by something other than an asset. */
+  keyRule?: 'asset-id' | 'lane-id' | 'proposal-id';
   /** `array` shape: the field that identifies a row. Absent or `null` for an object shape. */
   keyField?: string | null;
   /** Further fields no two rows may share. The key field is unique by
@@ -201,6 +202,7 @@ export type ConfigRegisterKey =
   | 'ga4-event-params-assets'
   | 'serp-panel-queries'
   | 'serp-panel-assets'
+  | 'search-term-proposals'
   | 'signal-panels'
   | 'task-hub-spokes'
   | 'data-source-catalog'
@@ -790,7 +792,7 @@ export const CONFIG_REGISTERS: Record<ConfigRegisterKey, ConfigRegister> = {
         label: 'Query',
         type: 'string',
         required: true,
-        maxLength: 120,
+        maxLength: SEARCH_TERM_MAX_LENGTH,
         describe: 'verbatim, as a searcher types it',
       },
       {
@@ -803,6 +805,73 @@ export const CONFIG_REGISTERS: Record<ConfigRegisterKey, ConfigRegister> = {
         // offered, never required.
         candidates: 'suggest',
         describe: 'the bet this term counts toward',
+      },
+      {
+        name: 'until',
+        label: 'End date',
+        type: 'date',
+        required: false,
+        describe: 'the last day it is tracked; blank for no end',
+      },
+    ],
+  },
+  // Keyed by a generated id rather than listed, so answering one proposal
+  // never renumbers another, and removing an asset can clear all of its own in
+  // one changeset. Every field is fixed: the owner accepts or declines what
+  // was proposed. Addable: a store seeded before proposals existed holds no
+  // `/proposals`, and the first one inserts the whole map.
+  'search-term-proposals': {
+    file: 'config/serp-panel.json',
+    container: '/proposals',
+    shape: 'object',
+    keyRule: 'proposal-id',
+    keyField: null,
+    addableContainer: true,
+    label: 'Proposed search terms',
+    describe: 'one set of search terms waiting for the owner to accept or decline',
+    owner: 'config/serp-panel.README.md',
+    surface: "the asset's Settings tab",
+    fields: [
+      {
+        name: 'asset',
+        label: 'Asset',
+        type: 'asset-id',
+        required: true,
+        readOnly: true,
+        describe: 'the asset that would track the terms',
+      },
+      {
+        name: 'terms',
+        label: 'Terms',
+        type: 'string-list',
+        required: true,
+        readOnly: true,
+        describe: 'the searches, verbatim',
+      },
+      {
+        name: 'reason',
+        label: 'Reason',
+        type: 'string',
+        required: true,
+        maxLength: SEARCH_TERM_REASON_MAX_LENGTH,
+        readOnly: true,
+        describe: 'the decision the rankings would inform',
+      },
+      {
+        name: 'until',
+        label: 'End date',
+        type: 'date',
+        required: false,
+        describe: 'the last day the terms are tracked; absent for no end',
+      },
+      {
+        name: 'proposedAt',
+        label: 'Proposed',
+        type: 'string',
+        required: true,
+        maxLength: 30,
+        readOnly: true,
+        describe: 'the instant it was proposed',
       },
     ],
   },
@@ -1379,7 +1448,11 @@ export function fieldOf(register: ConfigRegister, name: string): RegisterField |
 }
 
 /** What an object register's key must look like, by `keyRule`. */
-const KEY_RULE_SOURCE: Readonly<Record<string, string>> = { 'asset-id': ASSET_ID_SOURCE, 'lane-id': LANE_ID_SOURCE };
+const KEY_RULE_SOURCE: Readonly<Record<string, string>> = {
+  'asset-id': ASSET_ID_SOURCE, 'lane-id': LANE_ID_SOURCE,
+  // A generated id, in the same lowercase dashed spelling.
+  'proposal-id': LANE_ID_SOURCE,
+};
 
 /** Is this reference token a legal ROW address in this register's container? */
 export function isRowToken(register: ConfigRegister, token: string): boolean {

@@ -92,7 +92,6 @@
         "path": "/assets/example.com",
         "journeys": [
           "apps/tower/e2e/monthly-cost-changes/journeys.spec.ts",
-          "apps/tower/e2e/panel-review/journeys.spec.ts",
           "apps/tower/e2e/site-setup-polish.spec.ts"
         ]
       }
@@ -165,8 +164,7 @@
         "command": "pnpm tower:verify /health",
         "path": "/health",
         "journeys": [
-          "apps/tower/e2e/health-recovery/journeys.spec.ts",
-          "apps/tower/e2e/workflow-handoff/journeys.spec.ts"
+          "apps/tower/e2e/health-recovery/journeys.spec.ts"
         ]
       }
     },

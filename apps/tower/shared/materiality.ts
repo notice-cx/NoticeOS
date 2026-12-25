@@ -210,7 +210,6 @@ export const WALL_PAYLOAD_INVENTORY = {
  * concern cannot select progressive-disclosure because that placement is not in
  * CurrentConcern's type. */
 export const ASSET_PAYLOAD_INVENTORY = {
-  sessionExploration: { class: "material-current", placement: "primary-content", destination: "Journeys tab session paths and history" },
   firstPartyFunnels: { class: "material-current", placement: "primary-content", destination: "Journeys tab conversion bars and weekly history for asset-reported funnels" },
   journeys: { class: "material-current", placement: "primary-content", destination: "Journeys tab conversion bars and weekly history" },
   generatedAt: { class: "supporting-evidence", placement: "first-viewport", destination: "held-read posture" },
@@ -234,7 +233,7 @@ export const ASSET_PAYLOAD_INVENTORY = {
   flags: { class: "material-current", placement: "primary-content", destination: "Overview open-alert count and AlertsTab queues" },
   stripeSubscriptions: { class: "material-current", placement: "primary-content", destination: "Growth and Money subscription reports" },
   dailyRevenue: { class: "material-current", placement: "first-viewport", destination: "FinancialsTab → DailyRevenuePanel" },
-  revenueRates: { class: "supporting-evidence", placement: "primary-content", destination: "Overview revenue per 1,000 page views and per session" },
+  revenueRates: { class: "supporting-evidence", placement: "primary-content", destination: "Overview revenue per 1,000 page views and per session, and what moved revenue" },
   ledger: { class: "supporting-evidence", placement: "progressive-disclosure", destination: "FinancialsTab → AssetLedger" },
   osTimeZone: { class: "configuration", placement: "derived-only", destination: "FinancialsTab daily revenue window end" },
   decisions: { class: "supporting-evidence", placement: "primary-content", destination: "Executive decisions" },
@@ -244,12 +243,10 @@ export const ASSET_PAYLOAD_INVENTORY = {
   watches: { class: "material-current", placement: "primary-content", destination: "ActivityTab / WatchesStrip" },
   reclamation: { class: "supporting-evidence", placement: "progressive-disclosure", destination: "ReclamationSection" },
   hygiene: { class: "supporting-evidence", placement: "progressive-disclosure", destination: "SiteHealthSection" },
-  pageFaults: { class: "material-current", placement: "primary-content", destination: "SearchTab / PageDecisions" },
   fetchFailures: { class: "supporting-evidence", placement: "progressive-disclosure", destination: "FetchFailuresPanel" },
-  codebase: { class: "material-current", placement: "primary-content", destination: "CodebaseTab" },
+  pageFaults: { class: "supporting-evidence", placement: "derived-only", destination: "MCP property_report (no screen)" },
+  codeLines: { class: "supporting-evidence", placement: "primary-content", destination: "HealthTab" },
   integrations: { class: "material-current", placement: "first-viewport", destination: "AssetHeader / DataSourceIcons; SourcesTab source rows" },
   ga4Config: { class: "configuration", placement: "progressive-disclosure", destination: "Sources tab GA4 lane card" },
-  panelReview: { class: "material-current", placement: "primary-content", destination: "ActivityTab / PanelReviewLine" },
-  latestPanelDate: { class: "supporting-evidence", placement: "primary-content", destination: "ActivityTab / PanelReviewLine age" },
   freshness: { class: "material-current", placement: "first-viewport", destination: "AssetHeader report age and held-read state; tab evidence ages" },
 } satisfies Record<keyof AssetDetailPayload, PayloadConcern>;
