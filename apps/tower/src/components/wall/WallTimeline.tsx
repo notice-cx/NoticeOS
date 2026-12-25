@@ -3,7 +3,7 @@ import { sitePath } from "@shared/first-run";
 import type { AssetCard, SystemBand } from "@shared/wall";
 import type { WallFeedItem } from "@shared/wall-feed";
 import { EventTimeline, type TimelineEvent, type TimelineLane, type TimelineSpan } from "@/components/viz/EventTimeline";
-import { IssueGlyph } from "@/components/wall/NeedsYou";
+import { IssueGlyph } from "@/components/wall/IssueGlyph";
 import { useWallFeed } from "@/hooks/useWallFeed";
 import { timelineFromWall } from "@/lib/viz-adapters";
 import type { WallIssue } from "@/lib/wall-issues";

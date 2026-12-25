@@ -137,7 +137,7 @@ the fonts load. Include new screens and tabs in its route list.
   the screen's subject using the existing kit across `components/surface/`
   (`HeroChart`, `Sparkline`, `KpiStrip`, `PageAnswer`, `FinishLine`),
   `components/viz/` (`BarStrip`, `PaceBar`, `NormalBand`, `PortfolioRows`,
-  `HealthGrid`, `EventTimeline`, `FlowGraph`, `DecisionQueue`, `StackedWeeks`,
+  `EventTimeline`, `FlowGraph`, `DecisionQueue`, `StackedWeeks`,
   `IncidentList`, `ChangeRows`, `FunnelBars`, `StatTile`, `WhyItRanks`,
   `SourceFreshness`), and
   `components/` (`SegmentBar`, `SessionExploration`, `JourneyMonitor`). Search

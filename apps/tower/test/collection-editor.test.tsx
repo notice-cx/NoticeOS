@@ -1156,18 +1156,6 @@ describe("CollectionEditor", () => {
     expect(row("ferns.example").querySelector("[data-row-glyph='ferns.example']")).not.toBeNull();
   });
 
-  it("writes wherever it is told to, so the gallery never touches the repo", async () => {
-    const calls = stubFetch();
-    const wrote = vi.fn(async () => {});
-    renderDomains({ onSave: wrote });
-
-    const { control, save } = cellOf("ferns.example", "Paid (USD)");
-    fireEvent.change(control, { target: { value: "40" } });
-    fireEvent.click(save);
-
-    await waitFor(() => expect(wrote).toHaveBeenCalledTimes(1));
-    expect(calls).toHaveLength(0);
-  });
 });
 
 /** With `commit="auto"` a cell saves when it is left (Enter, Tab, a click

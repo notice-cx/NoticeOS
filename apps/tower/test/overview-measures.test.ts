@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { AssetDetailPayload, FlagRecord } from "@shared/asset-detail";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { shiftLabel } from "@shared/surface";
-import type { HealthColumn, HealthRow } from "@/components/viz/HealthGrid";
+import type { HealthColumn, HealthRow } from "@/components/viz/health-state";
 import {
   calendarDays,
   chartedMeasure,

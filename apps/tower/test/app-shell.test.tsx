@@ -166,11 +166,6 @@ describe("the sidebar is the desk's only navigation", () => {
       NAV_ITEMS.some((item) => item.label === name))).toEqual(NAV_ITEMS.map((item) => item.label));
   });
 
-  it("keeps Tasks in the fixture sidebar without a hub health read", () => {
-    render(<MemoryRouter><Sidebar theme="dark" onToggleTheme={() => {}} assets={[]} credentials={null} /></MemoryRouter>);
-    expect(screen.getByRole("link", { name: "Tasks" })).toHaveAttribute("href", "/tasks");
-  });
-
   it("marks the current page, and only it", () => {
     renderSidebar("/tasks");
 
@@ -780,7 +775,7 @@ describe("the nav fetches a page's code before it is clicked", () => {
     expect(onPrefetch).toHaveBeenLastCalledWith("/settings");
   });
 
-  it("does nothing, and breaks nothing, for the gallery's standalone sidebar", () => {
+  it("does nothing, and breaks nothing, for a sidebar with no prefetcher", () => {
     renderSidebar("/");
     expect(() =>
       fireEvent.pointerEnter(screen.getByRole("link", { name: "Alerts" })),

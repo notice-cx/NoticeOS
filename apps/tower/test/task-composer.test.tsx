@@ -568,20 +568,20 @@ describe("FileTaskButton", () => {
     ) };
   };
 
-  it("opens the composer, and mounts no form until it does", () => {
-    render1({ prefill: null, onFile: async () => ({ id: "ro-1", project: "root-os" }), projects: SPOKES });
+  it("opens the composer, and mounts no form until it does", async () => {
+    render1({ prefill: null, projects: SPOKES });
 
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "File task" }));
+    const trigger = screen.getByRole("button", { name: "File task" });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    fireEvent.click(trigger);
     expect(screen.getByRole("dialog", { name: "File a task" })).toBeInTheDocument();
   });
 
   it("is disabled with what to do where nothing can write", () => {
-    render1({
-      prefill: null,
-      capabilities: { live: false, reason: READ_ONLY_DEPLOYMENT },
-      projects: SPOKES,
-    });
+    const client = new QueryClient();
+    client.setQueryData(["tasks-live"], { live: false, reason: READ_ONLY_DEPLOYMENT });
+    render1({ prefill: null, projects: SPOKES }, client);
 
     const button = screen.getByRole("button", { name: "File task" });
     expect(button).toBeDisabled();
@@ -650,24 +650,8 @@ describe("FileTaskButton", () => {
     await waitFor(() => expect(lane.calls).toEqual([expect.objectContaining({ title: "Review the revised report" })]));
   });
 
-  it.each(["capabilities", "onFile"] as const)("keeps the explicit %s override without a task service", async override => {
-    lane.service = { connected: false, origin: null, projects: null, required: true };
-    const client = new QueryClient();
-    client.setQueryData(["task-service"], lane.service);
-    const props = override === "capabilities" ? { capabilities: { live: true, reason: null } }
-      : { onFile: async () => ({ id: "md-1", project: "meadow.example" }) };
-    render1({ ...props, projects: SPOKES }, client);
-    expect(lane.serviceReads).toBe(0);
-    expect(screen.getByRole("button", { name: "File task" })).toBeEnabled();
-    expect(screen.queryByRole("link", { name: "Connect Ntasks" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "File task" }));
-    const dialog = screen.getByRole("dialog", { name: "File a task" });
-    expect(within(dialog).getByRole("button", { name: "File task" })).toBeEnabled();
-    expect(lane.serviceReads).toBe(0);
-  });
-
   it("names what it is filing, so a table of them does not read as one button", () => {
-    render1({ prefill: null, subject: "/recipes", onFile: async () => ({ id: "md-1", project: "meadow.example" }) });
+    render1({ prefill: null, subject: "/recipes" });
     expect(
       screen.getByRole("button", { name: "File task for /recipes" }),
     ).toBeInTheDocument();
