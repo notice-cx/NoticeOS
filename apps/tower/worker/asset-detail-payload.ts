@@ -3,6 +3,7 @@ import { loadStripeReport } from './stripe-report';
 import { moneyFigure, minorToMajorUnits, type MinorMoneyFigure } from '@noticeos/contract/money';
 import { assetDisplayName } from "@noticeos/contract/asset-name";
 import { savedSearchMarket } from "@noticeos/contract/dataforseo";
+import { readErasedFiles } from "@noticeos/contract/erased-history";
 import { pendingSearchTerms } from "@noticeos/contract/search-terms";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSite, type SiteRecord } from "./asset-registry";
@@ -1938,6 +1939,7 @@ async function assembleAssetDetail(
   const agg = countAttentionConditions(reviewed).get(id);
 
   const removed = assetRemoved(asset.storedStatus, id, integrations, assetListSaved);
+  const erased = removed ? (await store.read(tx => readErasedFiles(tx, id)))[0] : undefined;
   // Offered only when its changeset leaves the asset with no settings entry,
   // which takes the saved documents: without them it would delete nothing.
   const removal = assetListSaved && savedDocuments !== undefined
@@ -1959,6 +1961,9 @@ async function assembleAssetDetail(
     reportDays: coverage?.reportDays ?? 0,
     noNightlyReport: declared,
     removed,
+    ...(erased ? { erasedFiles: {
+      state: erased.finished ? "deleted" as const : nowMs - Date.parse(erased.erasedAt) < 3_600_000 ? "deleting" as const : "left" as const,
+      at: erased.progress?.finishedAt ?? erased.erasedAt } } : {}),
     worstOpenSeverity: severityFromRank(num(agg?.worst) ?? 0),
     openError: num(agg?.err) ?? 0,
     openWarn: num(agg?.warn) ?? 0,

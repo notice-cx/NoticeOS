@@ -176,6 +176,7 @@ export const COMMAND_PATHS: Readonly<Record<string, { readonly coveredBy: string
   "/api/codebase-history": { missing: "Code-size reports are sent by a command on the computer that holds the code." },
   "/api/codebase-report": { missing: "Code-size reports are sent by a command on the computer that holds the code." },
   "/api/credentials/rotate-key": { coveredBy: "The server operator's own maintenance; no role may ask for it." },
+  "/api/erased-files": { coveredBy: "The server's scheduler, after Erase history." },
   "/api/insight-snapshot": { coveredBy: "The server's report publisher." },
   "/api/job-runs": { coveredBy: "The server's scheduler writes its own run records." },
   "/api/os-asset": { coveredBy: "The server's scheduler knows its own site." },
