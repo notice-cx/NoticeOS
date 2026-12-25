@@ -40,6 +40,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
   let seq = 1, interruptedBoard = false, removeGrant = false;
   let captureFailure: 'board-unavailable' | 'board-refused' | 'feed-refused' | null = null;
   let expiredCursor: { after: number; status: 400 | 410 } | null = null;
+  let claim: { seq: number; projectId: string; taskId: string; version: number; kind: string; at: string; changes: object } | null = null;
   const cursors: number[] = [], registered: string[] = [];
   let registers = false, registerFailure = 404;
   const sends: { ntasks: string; token: string; path: string; method: string; key: string | null }[] = [];
@@ -78,7 +79,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
         cursors.push(after);
         if (expiredCursor?.after === after) return new Response('Expired cursor', { status: expiredCursor.status });
       }
-      return Response.json({ events: after < seq ? [{ projectId: actor.projectId, seq }] : [], lastSeq: seq });
+      return Response.json({ events: after < seq ? [...claim && after < claim.seq ? [claim] : [], { projectId: actor.projectId, seq }] : [], lastSeq: seq });
     }
     if (method === 'GET' && url.pathname === '/api/tasks') {
       if (interruptedBoard || captureFailure === 'board-refused' && url.searchParams.has('status')) {
@@ -92,7 +93,8 @@ it('uses separate project grants for the same Tower and saves only complete obse
     }
     if (method === 'POST') return Response.json({ id: `${actor.prefix}-new` }, { status: 201 });
     return Response.json({ readAt: new Date(clock).toISOString(), tasks: url.searchParams.has('label') || url.searchParams.has('status')
-      ? [] : [{ id: `${actor.prefix}-one`, status: 'open', title: `Work for ${actor.prefix}`, priority: 2, issueType: 'task', ready: true, labels: [] }], epics: [] });
+      ? [] : [{ id: `${actor.prefix}-one`, status: 'open', title: `Work for ${actor.prefix}`, priority: 2, issueType: 'task', ready: true, labels: [],
+        ...claim ? { status: 'in_progress', assignee: 'claude', assignment: claim.version, startedAt: '2026-09-06T00:24:04.000Z', ready: false } : {} }], epics: [] });
   };
   const admission = createWorkspaceAdmission({ kind: 'hosted', profile: Symbol('task test'), trustedOrigin: TOWER,
     membership: async (_headers, workspaceId) => ({ workspaceId, principalId: PERSON, sessionId: SESSION,
@@ -181,7 +183,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
     const refresh = (i: number) => refreshHostedTaskSummary(workspaces[i]!, { fetchImpl: fixtureFetch, now: () => clock });
     const read = (i: number) => stores[i]!.read(async tx => (await tx.query<{ payload: string }>(
       'SELECT payload::text FROM noticeos.task_snapshots ORDER BY captured_at DESC, snapshot_id DESC')).map(row => ({
-      payload: JSON.parse(row.payload) as { ntasks: HostedTaskSnapshotSource; projects: { asset: string }[] },
+      payload: JSON.parse(row.payload) as { ntasks: HostedTaskSnapshotSource; projects: { asset: string; recentWork?: unknown[] }[] },
     })));
     await refresh(0);
     await refresh(1);
@@ -227,6 +229,20 @@ it('uses separate project grants for the same Tower and saves only complete obse
     const recovered = await read(0);
     expect(recovered).toHaveLength(1);
     expect(recovered[0]!.payload.ntasks.cursor).toBe(seq);
+    // A claim's time comes from its one change, which later reads never return
+    // again: it is kept with the position through quiet reads and new captures.
+    const claimedAt = new Date(clock).toISOString();
+    seq++;
+    claim = { seq, projectId: north.projectId, taskId: 'north-one', version: 9, kind: 'updated', at: claimedAt,
+      changes: { assignee: 'claude', status: 'in_progress' } };
+    for (const step of ['claimed', 'quiet', 'another change']) {
+      if (step === 'another change') seq++;
+      clock += 61_000;
+      await refresh(0);
+      const [{ payload: now }] = await read(0) as [Awaited<ReturnType<typeof read>>[number]];
+      expect(now.projects[0]!.recentWork, step).toEqual([expect.objectContaining({ kind: 'claimed', taskId: 'north-one', by: 'claude', at: claimedAt })]);
+      expect(now.ntasks, step).toMatchObject({ cursor: seq, claims: [{ task: 'north-one', by: 'claude', at: claimedAt, version: 9 }] });
+    }
     for (const status of [400, 410] as const) {
       expiredCursor = { after: seq, status };
       const cursorStart = cursors.length;
@@ -275,9 +291,14 @@ it('shows owners every project the key reaches, viewers only the linked ones, an
   const store = openWorkspaceStore(env.POSTGRES.connectionString, { workspaceId });
   const workspace = { ...env, STORE: store, NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_NTASKS_ORIGIN: NTASKS };
   let extra = true;
+  let failure: { path: string; status: 401 | 403 | null } | null = null;
   const sends: string[] = [];
   const fetchImpl: typeof fetch = async (input) => {
     const url = new URL(String(input));
+    if (failure && url.pathname === failure.path) {
+      if (failure.status === null) throw new Error('Fixture network failure');
+      return Response.json({ error: 'refused' }, { status: failure.status });
+    }
     const projects = [{ projectId: 'north-id', prefix: 'north', logicalKey: 'north', displayName: 'North' },
       ...extra ? [{ projectId: 'personal-id', prefix: 'per', logicalKey: 'per', displayName: 'Personal' }] : []];
     sends.push(url.pathname + url.search);
@@ -374,6 +395,17 @@ it('shows owners every project the key reaches, viewers only the linked ones, an
     const home = await request('viewer', '/api/home');
     expect(home).toMatchObject({ status: 200, body: { answered: '/api/home' } });
     expect((await request('viewer', '/api/changes?after=0')).body.events).toHaveLength(3);
+
+    // A key Ntasks refuses needs a new key; an outage does not, and neither is told as the other.
+    const refused = 'Ntasks refused the saved key. Save a new key in Task projects.';
+    const down = 'Ntasks is unavailable. Check the connection in Task projects.';
+    for (const [status, detail] of [[401, refused], [403, refused], [null, down]] as const) {
+      failure = { path: '/api/access/me', status };
+      expect((await request('owner', '/api/tasks/service')).body).toMatchObject({ connected: null, reason: detail });
+      expect(await request('owner', '/api/home')).toEqual({ status: 503, body: { error: 'task_service_unavailable', detail } });
+      failure = { path: '/api/home', status };
+      expect(await request('owner', '/api/home')).toEqual({ status: 503, body: { error: 'task_service_unavailable', detail } });
+    }
   } finally { await store.close(); }
 });
 

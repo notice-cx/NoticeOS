@@ -688,27 +688,26 @@ Dependabot's `ntasks-ui` group opens each new release of the package as its
 own pull request, which runs the Tower's browser journeys against the fixture
 Ntasks (`apps/tower/e2e/ntasks-fixture.ts`).
 
-**File a task with a button.** Every handoff the
-Tower copies ends in a `bd create` command, and its last step — paste this into a
-terminal open in the right repo — is the step where mistakes happen: filing from the
-wrong directory files against the wrong asset, with no error and no way to move it.
+**File a task with a button.** Every handoff the Tower copies ends in the fields
+of one task and the steps an agent follows to file it through Ntasks's MCP tools
+([File a finding as a task](guides/keep-tasks-in-ntasks.md#file-a-finding-as-a-task)).
 `TaskComposer` is the operator's path to the *same* task. A **File task** button sits
 beside Copy Markdown on the executive findings, the query decisions, the page
 decisions and the alert rows on `/alerts`, and it is what **New task**
 on `/tasks` opens for work no finding produced. It opens a slide-over prefilled
-with the title, project, priority, labels and metadata that command contains,
+with the title, project, priority, labels and metadata the copied text contains,
 because both are produced by one function (`taskHandoffPrefill`,
-`apps/tower/src/lib/task-handoff.ts`); `test/task-composer.test.tsx` parses the
-produced command back into fields and fails if they differ. On the index the composer
+`apps/tower/src/lib/task-handoff.ts`); `test/task-composer.test.tsx` reads the
+fields back out of the copied text and fails if they differ. On the index the composer
 is a URL state (`?new=1`, the mechanism every filter there already uses) and
 takes the **project filter** when one is set, so after narrowing the board to an
 asset and pressing New task the operator does not choose the asset again. After filing,
 the toast links the operator to the task's own page, `/tasks/<id>`.
 
 Three things it deliberately does not do. It does **not** file on one click: a
-person choosing which observations become commitments is what keeps
-`bd ready` meaning "work somebody chose" (`config/beads.README.md`
-§"Observations are not commitments"), so the composer shows what it will
+person chooses which observations become tasks, so the list of ready work in
+Ntasks holds only work somebody chose (`config/beads.README.md`
+§"Observations are not commitments"), and the composer shows what it will
 file and waits for confirmation. It does **not** let the handoff labels or the `noticeos_*`
 metadata be edited — they are the join key the snapshot reads and the
 `HandoffBeadBadge` renders, and a task filed with a hand-edited `key:` is never
@@ -836,7 +835,8 @@ scroll of collapsed disclosures under a sticky navigator a new reader cannot
 tell where they are, and a deep link into a collapsed section has to open
 it programmatically before it can scroll. "Trust" is not used as a heading.
 
-**Results** shows the number of open outcome checks. **Alerts** appears
+**Results** shows the number of open outcome checks, with an amber triangle
+when one is overdue. **Alerts** appears
 when alerts are open and shows their count and highest severity. **Data sources**
 appears when a source fails or falls behind. Its dot is red for failure and
 amber for a late report. Both sections remain available in **All sections**.
@@ -1079,7 +1079,7 @@ operator's questions rather than by how the system is built:
    Markdown. The row renders the same `HandoffBeadBadge` the
    finding card does — task id plus open/closed, muted, no state word — joined
    by the handoff's own `noticeos_key` through the task snapshot, so it appears
-   within one snapshot cycle of the `bd create` actually being run. A filed row
+   within one snapshot cycle of the task being created in Ntasks. A filed row
    sorts *below* unfiled rows inside its own priority band and the
    rows shown before the list is expanded use an unfiled example of a decision kind where one exists, so work nobody has picked
    up always stays on top. A row with no task renders **no filing
@@ -1142,7 +1142,7 @@ operator's questions rather than by how the system is built:
 **Page decisions** is the query table's counterpart at the
 level an operator edits: one row per page present in both seven-date Search
 Console windows, in the same act / investigate / protect / wait categories, with the
-same evidence-and-next-step columns and the same copyable `bd create` handoff.
+same evidence-and-next-step columns and the same copyable task handoff.
 It shares the query table's decision categories and none of its rules — a page is
 judged on movement in its own clicks, impressions, and average position — and it
 applies the two tracked-panel rules through the page's leading query, so a page

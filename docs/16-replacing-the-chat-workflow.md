@@ -13,13 +13,11 @@ strategy. The Tower is for the recurring work; it is not a general chatbot.
 **File task.** Every handoff surface (findings, query decisions, page
 decisions and alert rows) has a **File task** button beside its Markdown copy.
 It opens a composer prefilled with the title, labels and `noticeos_*` metadata,
-and files the task in the asset's own task project through the `bd` commands the
-local Tower runs for the operator. The copied Markdown contains the same task as
-a `bd create` command that the receiving agent runs in that repository
-([§Handoff metadata](../config/beads.README.md#handoff-metadata)). Work handed
-off this way stays visible in the portfolio's task database while it is in
-progress and is closed with a note, instead of existing only inside one chat
-session. A task records intent and status; it is not a work order. A closed
+and files the task in the asset's own Ntasks project. The copied Markdown
+contains the same task as fields and steps for an agent connected to Ntasks
+([File a finding as a task](guides/keep-tasks-in-ntasks.md#file-a-finding-as-a-task)).
+Work handed off this way stays visible in Ntasks while it is in progress and is
+closed with evidence, instead of existing only inside one chat session. A task records intent and status; it is not a work order. A closed
 task records that something shipped, not that it worked.
 
 **New task.** The **Tasks** page has **New task** for a task that starts from

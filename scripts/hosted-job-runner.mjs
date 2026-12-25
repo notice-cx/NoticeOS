@@ -187,8 +187,8 @@ export function createHostedJobRunner(options) {
     });
     // Clean-up runs after a run's outcome is recorded, in its own transaction,
     // and the run's result waits for it: it skips rows another transaction
-    // holds, waits at most 100 ms for a lock and 5 s in all, and a failure only
-    // leaves rows for next time.
+    // holds, waits at most 100 ms for a lock and 5 s per statement, and a
+    // failure only leaves rows for next time.
     const trim = async (lane) => {
         if (closed)
             return;

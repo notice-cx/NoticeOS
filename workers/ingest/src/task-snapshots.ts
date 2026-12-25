@@ -16,6 +16,7 @@ import { BEADS_HANDOFF_KINDS } from '@noticeos/contract/task-snapshot';
 import { BEADS_ATTENTION_TASKS_MAX, BEADS_CLOSES_MAX, BEADS_DEPENDENCIES_MAX, BEADS_PRIORITY_MAX } from '@noticeos/contract/task-snapshot';
 import { TASK_CHOICE_KEYS, TASK_CHOICE_LIMITS, taskChoiceOf, taskChoicesOf, type TaskChoice, type TaskChoiceKey, type TaskChoices } from '@noticeos/contract/task-choices';
 import { isTaskResolution, TASK_RESOLUTIONS, type TaskResolution } from '@noticeos/contract/task-resolution';
+import type { TaskClaim } from '../../../scripts/task-claims.mjs';
 import { taskCardOf, type TaskCard } from '@noticeos/contract/task-card';
 import { isTaskChangeClass, TASK_CHANGE_CLASSES, type TaskChangeClass } from '@noticeos/contract/task-change-class';
 import type { BeadsIssueInput, BeadsEpicInput, BeadsCountsInput, BeadsProjectInput, BeadsPanelReviewInput, BeadsHandoffInput, BeadsSnapshotInput, BeadsHandoffKind, BeadsWorkerInput, BeadsWorkEventInput } from '@noticeos/contract/task-snapshot';
@@ -137,6 +138,8 @@ export type TaskSnapshotResult =
 export interface HostedTaskSnapshotSource {
   readonly mapping: string;
   readonly cursor: number;
+  /** The claims read up to `cursor`, which no later read returns again. */
+  readonly claims: readonly TaskClaim[];
   readonly checkedAt: string;
   readonly boardReadAt: string;
 }

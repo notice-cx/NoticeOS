@@ -619,9 +619,9 @@
       "revision": {
         "insert": true,
         "update": [],
-        "delete": false
+        "delete": true
       },
-      "rule": "Append-only realtime readings; overlapping minutes use the newest provider observation."
+      "rule": "Realtime readings, each written once; overlapping minutes use the newest provider observation; the job that writes them removes readings older than 9 days (retention). A customer server neither writes nor removes them."
     },
     "live_traffic_readings": {
       "revision": {
@@ -717,6 +717,12 @@
       "keep": "2 days",
       "by": "captured_at",
       "beyond": "dropped: the task hub is the authority"
+    },
+    "realtime_traffic_readings": {
+      "keep": "9 days",
+      "by": "observed_at",
+      "remover": "application",
+      "beyond": "dropped: the Today chart reads only today and the same day last week"
     },
     "live_traffic_readings": {
       "keep": "2 days",

@@ -184,7 +184,11 @@ Archive histories remain scoped by report and date. Incomplete or truncated
 responses cannot clear a failure. A SERP panel stopped at its own tracked depth
 is complete, not truncated in this sense. A DataForSEO report reads stale a day
 after it fell due, because a missed snapshot is never collected later; other
-archive reports read stale after two missed cadences. Each asset archive read returns at most
+archive reports read stale after two missed cadences. GA4 journeys have one record per
+saved active journey, for all of its periods together: a period that failed and
+has not succeeded since decides it, and otherwise its newest attempt does. A
+report Google answered without usable counts is a completed collection, counted
+separately. Each asset archive read returns at most
 256 latest report/date outcomes, prioritizing unresolved failures, and shows
 an explicit count and unknown coverage item when additional dates exist.
 Last success is selected by attempt start, independently of the current failure.

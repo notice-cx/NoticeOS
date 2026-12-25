@@ -3,7 +3,8 @@
  * address, query, header, body, key, email address or a site's own name, so
  * every field is chosen here rather than copied from what a job returned. */
 
-const WORD = /^[a-z][a-z0-9_.-]{0,63}$/iu;
+// No dot: a warning that is only an address, or that names one as its code, is not a word.
+const WORD = /^[a-z][a-z0-9_-]{0,63}$/iu;
 // Fields of a Worker's own JSON warning that hold only a fixed word or a number.
 const WORKER_WORDS = ['lane', 'stage', 'kind', 'code', 'outcome'];
 const WORKER_NUMBERS = ['status', 'elapsedMs', 'attempt'];

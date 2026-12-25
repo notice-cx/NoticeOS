@@ -3,7 +3,9 @@ import path from 'node:path';
 import type { Plugin } from 'vite';
 import { readStoredSchedules } from '../../../scripts/scheduled-job-runner.mjs';
 import { configStoreRequest } from '../../../scripts/config-store-client.mjs';
-import { requestLocalJob } from '../../../scripts/local-job-control.mjs';
+import { requestLocalJob, requestPanelRebuilds } from '../../../scripts/local-job-control.mjs';
+import { panelRebuildAsk } from '../../../scripts/panel-rebuilds.mjs';
+import { RUNNER_PANEL_REBUILDS_PATH } from '../shared/runner-lane';
 import { SCHEDULE_STATUS_FILE, parseLocalJobRequest, type ScheduleStatus } from '../shared/scheduled-jobs';
 import { demoViewerReply, type DemoViewerDescriptor } from '../shared/demo-viewer';
 import { DEFAULT_REPO_ROOT, crossOrigin, isJson, laneMiddleware, type LaneReply, type LaneRequest } from './lane';
@@ -58,6 +60,24 @@ export async function readManualRuns(request: typeof configStoreRequest = config
   return body.dailyHistory ? body : body.runs ?? [];
 }
 
+/** The panel rebuilds an import asks the runner for, and their state. Only the
+ * loopback door reaches this path: `runnerGuard` refuses every other request. */
+export async function handlePanelRebuilds(request: LaneRequest,
+  rebuilds: typeof requestPanelRebuilds = requestPanelRebuilds): Promise<LaneReply> {
+  const options = { root: DEFAULT_REPO_ROOT };
+  if (request.method === 'GET') {
+    const batch = new URL(request.url ?? '/', 'http://localhost').searchParams.get('batch') ?? '';
+    return { status: 200, body: { ...await rebuilds({ read: batch }, options) } };
+  }
+  if (request.method !== 'POST') return { status: 405, body: { error: 'method_not_allowed' } };
+  if (!isJson(request.headers)) return { status: 415, body: { error: 'json_required' } };
+  let body: unknown;
+  try { body = JSON.parse(request.body); } catch { body = null; }
+  const ask = panelRebuildAsk(body);
+  if (!ask) return { status: 422, body: { error: 'panel_rebuild_not_allowed' } };
+  return { status: 200, body: { ...await rebuilds(ask, options) } };
+}
+
 export function scheduledJobsLane({ demoViewer = null }: { demoViewer?: DemoViewerDescriptor | null } = {}): Plugin {
   const history = createWorkflowHistoryReader(DEFAULT_REPO_ROOT, (selectedId) => readManualRuns(configStoreRequest, selectedId));
   return {
@@ -74,6 +94,11 @@ export function scheduledJobsLane({ demoViewer = null }: { demoViewer?: DemoView
           return { status: 200, body: { ...response.body, ...result, generatedAt: new Date(now).toISOString() } };
         },
         failure: 'schedules_unavailable',
+      }));
+      server.middlewares.use(laneMiddleware({
+        matches: (pathname) => pathname === RUNNER_PANEL_REBUILDS_PATH,
+        handle: (request) => handlePanelRebuilds(request),
+        failure: 'panel_rebuilds_unavailable',
       }));
     },
   };

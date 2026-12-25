@@ -31,6 +31,25 @@ it.each(['standalone', 'hosted'] as const)('reads the saved briefing every minut
     runtime.retire();
   }
 });
+it('asks for no briefing in the local demo, which refuses the read', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('__DEMO_VIEWER__', { version: 1, synthetic: true, release: 'a'.repeat(40), scenarioHash: 'b'.repeat(64),
+    workspaceId: '11111111-1111-4111-8111-111111111111', cutoff: '2026-09-16T12:00:00.000Z', generatedAt: null });
+  const fetch = vi.fn(async () => Response.json({ error: 'demo_read_only' }, { status: 403 }));
+  const runtime = createBrowserRuntime({ mode: 'standalone', clientGeneration: 1 }, { origin: window.location.origin, fetch, sendAnswer: async () => {} });
+  const hook = renderHook(usePortfolioBrief, { wrapper: ({ children }) =>
+    <BrowserRuntimeProvider value={{ runtime, workspaceLabel: null }}>
+      <QueryClientProvider client={runtime.queries}>{children}</QueryClientProvider>
+    </BrowserRuntimeProvider> });
+  try {
+    await act(async () => vi.advanceTimersByTimeAsync(120_001));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(hook.result.current.isError).toBe(false);
+  } finally {
+    hook.unmount();
+    runtime.retire();
+  }
+});
 it('says a started refresh is being written when the server answers before the model does', async () => {
   const id = '11111111-1111-4111-8111-111111111111';
   const fetch = vi.fn(async (input: RequestInfo | URL) => String(input).endsWith('/api/workflows')

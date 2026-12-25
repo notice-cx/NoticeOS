@@ -1338,7 +1338,9 @@ would mean a permanent "no sitemap" warn on the OS row.
 sitemap, plus up to ten child sitemaps), up to ten sampled pages, and up to 20
 more pages that an open alert names, four pages at a time. On a night when a
 missing or hidden page is in none of the first ten child sitemaps, up to 30 more
-are read (`SITEMAP_SEARCH_FILE_CAP`). `robots.txt` is fetched **once** and shared
+are read (`SITEMAP_SEARCH_FILE_CAP`), until 45 seconds after the site's checks
+began (`SITEMAP_SEARCH_ENDS_MS`). The files left count as unread: an open alert
+that rests on them stays open. `robots.txt` is fetched **once** and shared
 by the robots check and the sitemap's URL resolution; the sitemap's URL list is
 handed to the page sample rather than re-fetched. No check can disagree with
 another about what the asset served.
@@ -2154,7 +2156,7 @@ saved on its Data sources tab, is collected as well. The sign-in authenticates
 it when there is one; otherwise one of the secret's service accounts does, and
 `credential_ref` names that account. With one account entry, that account is
 used. With several, `googleTargets` uses the first account that already
-collects that data source, else the first account, and logs the choice as
+collects that data source, else the first account, and logs the choice once as
 `google_register_account_chosen`. That service account still needs read access
 on the property in Google.
 
@@ -2407,9 +2409,11 @@ asset's current property, so a repeated request reads only the missing days. It
 stops when GA4 reports a token allowance at its reserve, when GA4 refuses for
 quota, on a lost connection or a refused sign-in, after three failed days in a
 row, or after eight minutes, also between two pages of one day. The answer
-always lists the missing days. The one day that an internet outage
-interrupted is also put on the `os-egress-down` alert, so the daily job asks for
-it again.
+always lists the missing days. The job history shows the run as failed when it
+saved no day, or stopped on a refusal, a lost connection or the sign-in
+(`failedPastDays`); one refused day among saved ones does not fail it. The one
+day that an internet outage interrupted is also put on the `os-egress-down`
+alert, so the daily job asks for it again.
 `readPanelSource` lists these days for the next panel build by when they were
 collected, because their report date can be older than the panel's window.
 

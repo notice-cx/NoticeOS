@@ -14,13 +14,7 @@ import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import { connectCredential } from '../src/credential-connect.js';
 import { putCredential, resolveCredential } from '../src/credentials.js';
 import { runCollectNow } from '../src/dispatch.js';
-import {
-  discoverPosthogProjects,
-  insightFunnel,
-  projectHost,
-  readPosthogAccount,
-  savedFunnels,
-} from '../src/posthog-account.js';
+import { discoverPosthogProjects, projectHost, readPosthogAccount } from '../src/posthog-account.js';
 import { runPosthogDumps } from '../src/posthog-dumps.js';
 import { WATCHED_REQUEST_TIMEOUT_MS } from '../src/shared.js';
 import { discoverSites } from '../src/site-discovery.js';
@@ -35,14 +29,16 @@ const CHECKOUT = { id: 12, short_id: 'chk', name: 'Checkout', filters: { insight
   { id: 'purchase', order: 2 },
   { id: '$pageview', order: 0, properties: [{ key: '$pathname', operator: 'exact', value: ['/pricing'] }] },
   { id: 'checkout_started', order: 1 }] } };
+const MOBILE = { id: 14, short_id: 'mob', name: 'Mobile signup', query: { kind: 'InsightVizNode', source: { ...SIGNUP.query.source,
+  properties: { type: 'AND', values: [{ type: 'AND', values: [{ key: '$device_type', value: 'Mobile' }] }] } } } };
 const TREND = { id: 13, short_id: 'trd', name: 'Visitors', query: { kind: 'InsightVizNode', source: { kind: 'TrendsQuery', series: [] } } };
 
 interface Call { url: string; method: string; authorization: string | null; timed: boolean }
 
 /**
  * A PostHog account in one region: `/api/projects/` lists two projects, the
- * first records meadow.example as its app URL and holds a funnel of each kind
- * and a trend; the second records nothing. The other region refuses the key
+ * first records meadow.example as its app URL and holds a funnel of each kind,
+ * one filtered to mobile and a trend; the second records nothing. The other region refuses the key
  * the way PostHog does, and the query endpoint answers with no rows.
  */
 function posthog({ region = 'us', details = true, insights = true }: { region?: 'us' | 'eu'; details?: boolean; insights?: boolean } = {}) {
@@ -60,7 +56,7 @@ function posthog({ region = 'us', details = true, insights = true }: { region?: 
     }
     if (url.pathname === '/api/projects/12/') return Response.json({ id: 12, name: 'Staging', timezone: 'UTC', app_urls: [] });
     if (url.pathname === '/api/projects/424242/insights/') {
-      return insights ? Response.json({ results: [SIGNUP, CHECKOUT, TREND] }) : Response.json({ detail: 'Missing scope insight:read' }, { status: 403 });
+      return insights ? Response.json({ results: [SIGNUP, MOBILE, CHECKOUT, TREND] }) : Response.json({ detail: 'Missing scope insight:read' }, { status: 403 });
     }
     if (url.pathname === '/api/projects/12/insights/') return Response.json({ results: [] });
     if (url.pathname.endsWith('/query/')) return Response.json({ results: [], query_status: { complete: true } });
@@ -98,7 +94,7 @@ describe('the key alone finds its region and projects', () => {
       { lane: 'posthog', ref: 'us:424242', label: 'Meadow Board', host: 'meadow.example', mapping: { host: 'us', projectId: '424242' }, ready: true, funnels: [
         { id: 'signup', name: 'Signup', steps: [{ event: '$pageview' }, { event: 'signed_up' }] },
         { id: 'checkout', name: 'Checkout', steps: [{ event: '$pageview', path: '/pricing' }, { event: 'checkout_started' }, { event: 'purchase' }] },
-      ] },
+      ], skippedFunnels: [{ name: 'Mobile signup', reason: 'It filters every step.' }] },
       { lane: 'posthog', ref: 'us:12', label: 'Staging', host: null, mapping: { host: 'us', projectId: '12' }, ready: true },
     ] });
     // Reads only: nothing is created or changed in PostHog.
@@ -113,53 +109,7 @@ describe('the key alone finds its region and projects', () => {
   });
 });
 
-describe('a saved insight is a funnel only when the archive can count it as PostHog does', () => {
-  it('reads query-based and filter-based funnels, and a name when the insight has only a derived one', () => {
-    expect(insightFunnel(SIGNUP)).toEqual({ id: 'signup', name: 'Signup', steps: [{ event: '$pageview' }, { event: 'signed_up' }] });
-    expect(insightFunnel({ derived_name: 'Pageview → Signed up', query: SIGNUP.query })?.id).toBe('pageview-signed-up');
-    expect(insightFunnel(CHECKOUT)?.steps[0]).toEqual({ event: '$pageview', path: '/pricing' });
-  });
-
-  it('leaves out a trend, an all-events step, a step filtered on anything but one exact path, and an unnamed insight', () => {
-    expect(insightFunnel(TREND)).toBeNull();
-    expect(insightFunnel({ name: 'Any', query: { kind: 'FunnelsQuery', series: [{ kind: 'EventsNode', event: null }, { kind: 'EventsNode', event: 'x' }] } })).toBeNull();
-    expect(insightFunnel({ name: 'Browser', query: { kind: 'FunnelsQuery', series: [
-      { kind: 'EventsNode', event: 'a', properties: [{ key: '$browser', operator: 'exact', value: 'Chrome' }] }, { kind: 'EventsNode', event: 'b' }] } })).toBeNull();
-    expect(insightFunnel({ name: 'Actions', query: { kind: 'FunnelsQuery', series: [{ kind: 'ActionsNode', id: 4 }, { kind: 'EventsNode', event: 'b' }] } })).toBeNull();
-    expect(insightFunnel({ query: SIGNUP.query })).toBeNull();
-    expect(insightFunnel({ ...SIGNUP, deleted: true })).toBeNull();
-  });
-
-  it('keeps ids unique within a project and stops at the register limit', () => {
-    const many = Array.from({ length: 14 }, () => SIGNUP);
-    const funnels = savedFunnels(many);
-    expect(funnels).toHaveLength(10);
-    expect(funnels.slice(0, 3).map((funnel) => funnel.id)).toEqual(['signup', 'signup-2', 'signup-3']);
-  });
-
-  it('does not silently remove global filters, ordering or window rules from imported funnels', () => {
-    for (const extra of [{ properties: [{ key: '$browser', value: 'Chrome' }] }, { funnelsFilter: { funnelOrderType: 'unordered' } }, { aggregation_group_type_index: 0 }]) {
-      expect(insightFunnel({ name: 'Filtered signup', query: { kind: 'FunnelsQuery', series: [{ kind: 'EventsNode', event: 'a' }, { kind: 'EventsNode', event: 'b' }], ...extra } })).toBeNull();
-    }
-    expect(insightFunnel({ name: 'Windowed signup', filters: { insight: 'FUNNELS', events: [{ id: 'a' }, { id: 'b' }], funnel_window_interval: 30 } })).toBeNull();
-  });
-  it('never falls back to mirror filters after rejecting an existing query', () => {
-    expect(insightFunnel({ name: 'Filtered signup', query: { kind: 'FunnelsQuery', series: [{ kind: 'EventsNode', event: 'a' }, { kind: 'EventsNode', event: 'b' }], properties: [{ key: '$browser', value: 'Chrome' }] },
-      filters: { insight: 'FUNNELS', events: [{ id: 'a' }, { id: 'b' }] } })).toBeNull();
-  });
-  it('rejects unrepresented step semantics and malformed constraints without dropping nodes', () => {
-    for (const extra of [{ math: 'unique_group' }, { fixedProperties: [{ key: '$browser', value: 'Chrome' }] }, { properties: { key: '$browser', value: 'Chrome' } },
-      { properties: [{ key: '$pathname', value: '/join', type: 'person' }] }, { properties: [{ key: '$pathname', value: '/join', negation: true }] }]) {
-      expect(insightFunnel({ name: 'Signup', query: { kind: 'FunnelsQuery', series: [
-        { kind: 'EventsNode', event: 'a', ...extra }, { kind: 'EventsNode', event: 'b' },
-      ] } })).toBeNull();
-    }
-    for (const events of [[{ id: 'a' }, null, { id: 'b' }], [{ id: 'a', properties: {} }, { id: 'b' }], [{ id: 'a', order: 'bad' }, { id: 'b' }]]) {
-      expect(insightFunnel({ name: 'Signup', filters: { insight: 'FUNNELS', events } })).toBeNull();
-    }
-    expect(insightFunnel({ name: 'Signup', filters: { insight: 'FUNNELS', events: [{ id: 'a' }, { id: 'b' }], actions: {} } })).toBeNull();
-  });
-
+describe('a project’s site', () => {
   it('reads a project domain from its app URLs, then its recordings, then a name that is a domain', () => {
     expect(projectHost({ app_urls: ['https://www.example.com/'] }, 'x')).toBe('example.com');
     expect(projectHost({ app_urls: [], recording_domains: ['https://shop.example.com'] }, 'x')).toBe('shop.example.com');

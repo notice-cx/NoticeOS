@@ -3,6 +3,7 @@ import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { availableCustomerPort as availablePort } from './test/customer-ports.mjs';
 import { customerBuild } from './test/customer-build.mjs';
+import { request as httpRequest } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -15,7 +16,7 @@ import { startPlan } from './start.mjs';
 import { PostgresUnavailable } from './postgres-dev.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { assertCustomerSchedule, prepareCustomerSchedule } from './test-fixtures/customer-schedule.mjs';
-import { prepareCustomerReports, prepareReportObjects, verifyCustomerReports } from './test-fixtures/customer-report.mjs';
+import { prepareCustomerReports, prepareReportObjects, verifyCustomerReports, verifyImportRebuild } from './test-fixtures/customer-report.mjs';
 import { assertCustomerAgents } from './test-fixtures/customer-agents.mjs';
 import { customerArchiveFixture } from './test-fixtures/customer-archive.mjs';
 import { useCustomerProfileBrowser } from './test-fixtures/customer-profile-browser.mjs';
@@ -174,6 +175,19 @@ test('local customer Tower uses real invitations, workspace selection and durabl
     assert.equal((await profile({ ...eastOwner, [WORKSPACE_SESSION_HEADER]: ownWest.sessionId })).status, 403);
     assert.equal((await profile({ ...eastOwner, origin: 'https://other.example.test' }, { displayName })).status, 403);
     assert.equal((await http(PERSONAL_PROFILE_PATH + '?userId=' + ownWest.principalId, { headers: eastOwner })).status, 403);
+    // Node's fetch sends its own `sec-fetch-mode`, so these requests go without it. An empty name
+    // is refused with 400 once the request itself is admitted.
+    const changeAs = mode => new Promise((resolve, reject) => {
+      const sent = httpRequest(origin + PERSONAL_PROFILE_PATH, { method: 'PATCH',
+        headers: { ...eastOwner, origin, 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', ...mode } },
+      response => { response.resume(); resolve(response.statusCode); });
+      sent.on('error', reject);
+      sent.end(JSON.stringify({ displayName: ' ' }));
+    });
+    for (const [mode, status] of [[{ 'sec-fetch-mode': 'same-origin' }, 400], [{}, 400], [{ 'sec-fetch-mode': 'navigate' }, 403],
+      [{ 'sec-fetch-mode': 'navigate', 'mf-sec-fetch-mode': 'same-origin' }, 403]]) {
+      assert.equal(await changeAs(mode), status, JSON.stringify(mode));
+    }
     assert.equal((await profile(eastOwner, { displayName, email: west.email })).status, 400);
     assert.equal((await profile(eastOwner, { displayName: ' ' })).status, 400);
     assert.equal((await profile(eastOwner, { displayName: 'X'.repeat(121) })).status, 400);
@@ -395,6 +409,8 @@ test('local customer Tower uses real invitations, workspace selection and durabl
     const unpublished = await http(`/api/assets/${collected.asset}`, { headers });
     assert.equal(unpublished.status, 200);
     assert.equal((await unpublished.json()).executive, null);
+    await t.test('a Bing AI export drop rebuilds its asset’s panel once, in its own workspace only', () => verifyImportRebuild({ origin, db, app,
+      eastOwner: eastHeaders, eastInWest: headers, westOwner: westHeaders, westInEast: { ...westHeaders, [WORKSPACE_SELECTION_HEADER]: east.workspaceId } }));
     const resumed = await (await readSession(ownEast.cookie, west.workspaceId)).json();
     assert.equal(resumed.session.sessionId, ownEast.sessionId);
     assert.equal(resumed.selectedWorkspace.role, 'viewer');

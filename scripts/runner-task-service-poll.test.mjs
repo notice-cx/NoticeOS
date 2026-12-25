@@ -107,6 +107,10 @@ test('the change feed is read at most a bounded number of pages per tick', async
   assert.equal(read.cursor, 40 + FEED_PAGES * FEED_PAGE);
   assert.equal(read.complete, false);
   assert.deepEqual([...read.changed].sort(), ['p-example', 'p-other']);
+  // A page without the changes this credential may not see is not the last one.
+  const hidden = ntasks({ feed: (after) => ({ events: after === 200 ? [{ seq: 390, projectId: PROJECT.projectId }] : [], lastSeq: Math.min(after + 200, 400) }) });
+  const past = await readFeed(hidden.service, 0);
+  assert.deepEqual([past.cursor, past.complete, [...past.changed]], [400, true, ['p-example']]);
 });
 
 test('a project\'s boards are reread when the feed names it, and otherwise kept', async (t) => {
@@ -135,6 +139,77 @@ test('a project\'s boards are reread when the feed names it, and otherwise kept'
   calls.length = 0; clock += 16 * 60_000;
   await sync();
   assert.equal(boardCalls(calls).length, 2, 'boards older than the bound are reread with no event');
+});
+
+test('a claim shows once, at the time it was made, and a later claim of the same task replaces it', async (t) => {
+  const dir = await cacheDir(t);
+  const started = '2026-09-06T00:24:04.000Z';
+  const change = (seq, taskId, version, at, changes, kind = 'updated') => ({ seq, projectId: PROJECT.projectId, taskId, version, kind, at, actor: 'claude', changes });
+  const claimed = (assignee) => ({ assignee, assigneeModel: 'claude-opus-5-5', status: 'in_progress' });
+  const held = (id, assignment, fields = {}) => task({ id, status: 'in_progress', assignee: 'claude', assigneeModel: 'claude-opus-5-5', startedAt: started, assignment, ...fields });
+  let events = [
+    change(1, 'ex-3', 4, '2026-11-06T11:00:00.000Z', claimed('claude')),
+    // Imported as held: its start is not when anyone claimed it.
+    change(2, 'ex-8', 1, '2026-11-06T11:10:00.000Z', { ...claimed('claude'), startedAt: started }, 'created'),
+    change(3, 'ex-10', 1, '2026-11-06T11:20:00.000Z', { ...claimed('claude'), startedAt: '2026-11-06T11:20:00.000Z' }, 'created'),
+    change(4, 'ex-11', 2, '2026-11-06T09:00:00.000Z', { assignee: 'claude', assigneeModel: null }),
+    change(5, 'ex-11', 3, '2026-11-06T10:00:00.000Z', { status: 'in_progress', startedAt: '2026-11-06T10:00:00.000Z' }),
+    change(6, 'ex-11', 4, '2026-11-06T10:10:00.000Z', { status: 'blocked' }),
+    change(7, 'ex-11', 5, '2026-11-06T10:20:00.000Z', { status: 'in_progress' }),
+  ];
+  let replay = 0;
+  const { service, state } = ntasks({ feed: (after) => ({ events: events.filter((event) => event.seq > after - replay), lastSeq: Math.max(after, ...events.map((event) => event.seq)) }) });
+  // ex-9 was claimed before this installation read the feed. ex-11 was given to
+  // its holder first and claimed when they started it.
+  const board = (first) => { state.boardBody = { ...BOARD, tasks: [first, held('ex-8', 1), held('ex-9', 7), held('ex-10', 1), held('ex-11', 2)] }; };
+  let clock = Date.parse('2026-11-06T12:00:00.000Z');
+  // Every tick reads its place from disk, as a restarted runner does.
+  const claims = async () => {
+    clock += 60_000;
+    const { body } = await syncTaskService({ service, spokes: SPOKES, cacheDir: dir, now: () => clock });
+    return body.projects[0].recentWork.filter((event) => event.kind === 'claimed').map((event) => [event.taskId, event.by, event.model, event.at]);
+  };
+  const line = (id, at) => [id, 'claude', 'claude-opus-5-5', `2026-11-06T${at}:00.000Z`];
+  const filed = line('ex-10', '11:20'), first = line('ex-3', '11:00'), startedLater = line('ex-11', '10:00');
+  board(held('ex-3', 4));
+  assert.deepEqual(await claims(), [filed, first, startedLater]);
+  assert.deepEqual(await claims(), [filed, first, startedLater], 'a quiet feed keeps them');
+  replay = 7;
+  assert.deepEqual(await claims(), [filed, first, startedLater], 'a feed read again adds nothing');
+  replay = 0;
+
+  events = [...events, change(8, 'ex-3', 5, '2026-11-06T11:30:00.000Z', { assignee: null, assigneeModel: null, status: 'open' })];
+  board(task({ id: 'ex-3', ready: true, startedAt: started, assignment: null }));
+  assert.deepEqual(await claims(), [filed, startedLater]);
+
+  // The board can already name a claim the feed has yet to give the time of.
+  board(held('ex-3', 6));
+  clock += 16 * 60_000;
+  assert.deepEqual(await claims(), [filed, startedLater]);
+  events = [...events, change(9, 'ex-3', 6, '2026-11-06T11:40:00.000Z', claimed('claude')), change(10, 'ex-3', 7, '2026-11-06T11:45:00.000Z', { title: 'Renamed' })];
+  assert.deepEqual(await claims(), [line('ex-3', '11:40'), filed, startedLater]);
+
+  // An Ntasks that names no assignment is matched by the holder.
+  board(held('ex-3', undefined));
+  clock += 16 * 60_000;
+  assert.equal((await claims())[0][3], '2026-11-06T11:40:00.000Z');
+  board(held('ex-3', undefined, { assignee: 'codex' }));
+  clock += 16 * 60_000;
+  assert.deepEqual(await claims(), [filed, startedLater]);
+});
+
+test('no claim is shown until the feed has been read to its end', async (t) => {
+  const dir = await cacheDir(t);
+  const last = (FEED_PAGES + 1) * FEED_PAGE;
+  const { service, state } = ntasks({ feed: (after, limit) => ({ lastSeq: Math.min(after + limit, last),
+    events: after === 0 ? [{ seq: 1, projectId: PROJECT.projectId, taskId: 'ex-3', version: 2, kind: 'updated', at: '2026-10-01T09:00:00.000Z',
+      changes: { assignee: 'claude', status: 'in_progress' } }, ...Array.from({ length: limit - 1 }, () => ({}))]
+      : [] }) });
+  state.boardBody = { ...BOARD, tasks: [task({ id: 'ex-3', status: 'in_progress', assignee: 'claude' })] };
+  const claimed = async () => (await syncTaskService({ service, spokes: SPOKES, cacheDir: dir, now: () => Date.parse('2026-11-06T12:00:00.000Z') }))
+    .body.projects[0].recentWork?.filter((event) => event.kind === 'claimed').map((event) => event.at) ?? [];
+  assert.deepEqual(await claimed(), []);
+  assert.deepEqual(await claimed(), ['2026-10-01T09:00:00.000Z']);
 });
 
 test('the snapshot lane files the Ntasks snapshot, and nothing while Ntasks does not answer', async (t) => {

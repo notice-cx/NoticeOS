@@ -16,3 +16,14 @@ export const fieldClass =
 
 export const fieldIconClass =
   "pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground";
+
+/** What makes an `<input>` take one email address. Chrome turns the Mac's text
+ * replacements off in every `type="email"` field, so it is a text field with
+ * the email keyboard and an address pattern. A phone's keyboard must still not
+ * correct an address. Trim the value: the pattern allows spaces around it. */
+export const emailFieldProps = () => ({
+  type: 'text', inputMode: 'email', autoCapitalize: 'none', autoComplete: 'email',
+  autoCorrect: window.matchMedia?.('(pointer: coarse)').matches ? 'off' : undefined,
+  pattern: '\\s*[^\\s@]+@[^\\s@]+\\.[^\\s@]+\\s*',
+  title: 'Enter an email address, such as name@example.com.',
+}) as const;

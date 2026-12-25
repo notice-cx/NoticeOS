@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { PastDaysResult } from '@noticeos/contract/signal-families';
 import { handleSignalCollect } from '../src/routes/signal-collect.js';
 import { openEgressLaneRecord } from '../src/egress.js';
-import { collectGa4PastDays, runSignalDumps } from '../src/signal-dumps.js';
+import { collectGa4PastDays, failedPastDays, runSignalDumps } from '../src/signal-dumps.js';
 import { OPERATOR_TOKEN } from './fixtures.js';
 import { ARCHIVE_RUNS, WORKERD_TRANSPORT_ERROR, archiveAsset, call, pgAll, pgCount, reset } from './helpers.js';
 import { onlySignalSource, TOKEN_URL } from './signal-dumps-fixture';
@@ -162,8 +162,9 @@ describe('past days of a GA4 visitor report', () => {
 
   it('names a day Google refused, goes on, and the next request reads only that day', async () => {
     const first = property({ answer: (read) => read === 2 ? Response.json({ error: { message: 'Internal error.' } }, { status: 500 }) : null });
-    expect(await pastDays({ fetchImpl: first.fetchImpl }))
-      .toMatchObject({ collected: 4, missing: ['2026-11-19'], stopped: null, code: 'ga4_dump_http_500' });
+    const refused = await pastDays({ fetchImpl: first.fetchImpl });
+    expect(refused).toMatchObject({ collected: 4, missing: ['2026-11-19'], stopped: null, code: 'ga4_dump_http_500' });
+    expect(failedPastDays(refused!)).toBe(0);
     const second = property();
     expect(await pastDays({ fetchImpl: second.fetchImpl })).toMatchObject({ alreadySaved: 4, collected: 1, missing: [], code: null });
     expect(second.reads.map(({ dateRanges }) => dateRanges[0]!.startDate)).toEqual(['2026-11-19']);
@@ -173,8 +174,10 @@ describe('past days of a GA4 visitor report', () => {
 
   it('gives up after three refused days in a row and keeps the rest for later', async () => {
     const { fetchImpl, reads } = property({ answer: () => Response.json({ error: { message: 'Incompatible.' } }, { status: 400 }) });
-    expect(await pastDays({ fetchImpl })).toMatchObject({ collected: 0, stopped: 'refused', code: 'ga4_dump_http_400',
+    const result = await pastDays({ fetchImpl });
+    expect(result).toMatchObject({ collected: 0, stopped: 'refused', code: 'ga4_dump_http_400',
       missing: ['2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22'] });
+    expect(failedPastDays(result!)).toBe(5);
     expect(reads).toHaveLength(3);
   });
 
@@ -222,6 +225,7 @@ describe('past days of a GA4 visitor report', () => {
     const result = await pastDays({ fetchImpl });
     expect(result).toMatchObject({ collected: 1, stopped: 'connection' });
     expect(result!.missing).toHaveLength(4);
+    expect(failedPastDays(result!)).toBe(4);
     expect(reads.length).toBeLessThan(5);
   });
 

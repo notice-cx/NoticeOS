@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { POSTHOG_FUNNEL_LIMITS, type PosthogFunnel } from "@noticeos/contract/configuration";
+import type { SkippedFunnel } from "@noticeos/contract/site-discovery";
 import type { SettingOp } from "@shared/changeset";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { InlineSaveState, type InlineSave } from "@/components/InlineSaveState";
@@ -54,6 +55,9 @@ export interface FunnelListEditorProps {
    * Absent (the account cannot be read), the typed editor is the way in.
    */
   saved?: readonly PosthogFunnel[];
+  /** The project's saved funnels the report would count differently, each with
+   * why, listed under the ones that can be picked. */
+  skipped?: readonly SkippedFunnel[];
 }
 
 function editableFunnels(funnels: readonly PosthogFunnel[] | null): DraftFunnel[] {
@@ -97,6 +101,7 @@ export function FunnelListEditor({
   slug,
   onSave,
   saved: fromAccount,
+  skipped = [],
 }: FunnelListEditorProps) {
   const headingId = useId();
   const save = useConfigSave();
@@ -173,6 +178,7 @@ export function FunnelListEditor({
         assetId={assetId}
         current={current ?? []}
         saved={fromAccount}
+        skipped={skipped}
         refusal={refusal}
         makeOp={makeOp}
         guards={guards}
@@ -398,6 +404,7 @@ function PickedFunnels({
   assetId,
   current,
   saved,
+  skipped,
   refusal,
   makeOp,
   guards = [],
@@ -409,6 +416,7 @@ function PickedFunnels({
   assetId?: string;
   current: readonly PosthogFunnel[];
   saved: readonly PosthogFunnel[];
+  skipped: readonly SkippedFunnel[];
   refusal: (value: unknown) => string | null;
   makeOp: (value: PosthogFunnel[]) => SettingOp;
   guards?: readonly SettingOp[];
@@ -517,6 +525,18 @@ function PickedFunnels({
             </option>
           ))}
         </select>
+      ) : null}
+      {skipped.length > 0 ? (
+        <div className="flex flex-col gap-1 text-xs text-muted-foreground" data-funnels-skipped>
+          <h5 className="font-medium text-foreground">Not picked up from PostHog</h5>
+          <ul className="flex flex-col gap-1">
+            {skipped.map((funnel, index) => (
+              <li key={index} className="wrap-anywhere">
+                <span className="text-foreground">{funnel.name}</span> · {funnel.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </section>
   );

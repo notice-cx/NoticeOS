@@ -1,11 +1,12 @@
 // runner/task-service-poll.mjs — the task snapshot while this installation's
 // tasks live in Ntasks (docs/11-integrations.md#ntasks). Each tick reads at
-// most FEED_PAGES pages of Ntasks's change feed after the kept position,
-// rereads the boards of every project the feed names (and of any whose
-// boards are older than BOARD_MAX_AGE_MS, since a deferral ending changes
-// ready work with no event), keeps them where the Tower's task routes find
-// them offline (scripts/task-service-cache.mts), and builds the snapshot the
-// Tower's portfolio screens read from those boards.
+// most FEED_PAGES pages of Ntasks's change feed after the kept position, takes
+// each task's claim time from them (scripts/task-claims.mts), rereads the
+// boards of every project the feed names (and of any whose boards are older
+// than BOARD_MAX_AGE_MS, since a deferral ending changes ready work with no
+// event), keeps them where the Tower's task routes find them offline
+// (scripts/task-service-cache.mts), and builds the snapshot the Tower's
+// portfolio screens read from those boards.
 
 import { ALL_STATUSES, boardKey, labelKey, readCached, readSyncState, writeCached, writeSyncState } from '../task-service-cache.mjs';
 import { mapTaskProjects, TaskServiceUnavailable } from '../task-service.mjs';
@@ -80,7 +81,7 @@ export async function syncTaskService({ service, spokes, cacheDir, now = Date.no
   const origin = await service.origin();
   if (origin === null) throw new TaskServiceUnavailable('not-connected');
   const state = await readSyncState(cacheDir, origin);
-  const feed = await readFeed(service, state.cursor);
+  const feed = await readFeed(service, state.cursor, { claims: state.claims });
   const projects = mapTaskProjects(spokes, await service.projects());
   const boards = { ...state.boards };
   const failed = new Set();
@@ -97,7 +98,7 @@ export async function syncTaskService({ service, spokes, cacheDir, now = Date.no
       failed.add(project.asset);
     }
   }
-  await writeSyncState(cacheDir, { origin, cursor: feed.cursor, boards });
+  await writeSyncState(cacheDir, { origin, cursor: feed.cursor, claims: feed.claims, boards });
   const reach = { closedSince: tasksClosedSince(now()), closesSince: tasksClosesSince(now()) };
   const entries = [];
   for (const project of projects) {
@@ -110,7 +111,7 @@ export async function syncTaskService({ service, spokes, cacheDir, now = Date.no
       const kept = await readCached(cacheDir, labelKey(project.asset, read));
       if (Array.isArray(kept?.body)) labelled[read] = kept.body;
     }
-    entries.push(summarizeTaskProject(project, boardReads(board.body, closes.body, labelled), reach));
+    entries.push(summarizeTaskProject(project, boardReads(board.body, closes.body, labelled, feed.complete ? feed.claims : []), reach));
   }
   return { body: { capturedAt: new Date(now()).toISOString(), projects: entries }, feed };
 }
