@@ -29,7 +29,9 @@ const TIME = 0;
 
 /** The bundle's entries: each name in the zip and the public file it holds. */
 export function bundleEntries(folder) {
-  const listed = [...FILES, ...FOLDERS.flatMap((name) => readdirSync(path.join(folder, name)).sort().map((file) => `${name}/${file}`))];
+  // Hidden files are left out: Finder writes `.DS_Store` into a folder it shows, and Git ignores it.
+  const listed = [...FILES, ...FOLDERS.flatMap((name) => readdirSync(path.join(folder, name))
+    .filter((file) => !file.startsWith('.')).sort().map((file) => `${name}/${file}`))];
   const entries = [...listed.map((name) => [name, name]), ['README.txt', README]]
     .map(([name, file]) => ({ name, bytes: readFileSync(path.join(folder, file)) }));
   const held = new Set(entries.map(({ name }) => name));

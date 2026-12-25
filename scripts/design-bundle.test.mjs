@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, cpSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { OUTPUT, PUBLIC, REPO_ROOT, bundleEntries, main } from './design-bundle.mjs';
@@ -21,6 +21,8 @@ test('the download is stale after a change to the page or a stylesheet, until it
   const once = zip();
   main(['--write'], root);
   assert.ok(zip().equals(once), 'the same files make the same zip');
+  writeFileSync(path.join(folder, 'fonts/.DS_Store'), 'Finder');
+  assert.equal(main(['--check'], root), 0, 'a hidden file is not packed');
 
   appendFileSync(path.join(folder, 'design-system.html'), '<img src="./brand/notice-demo-wall.png">');
   assert.throws(() => bundleEntries(folder), /design-system\.html uses brand\/notice-demo-wall\.png, which the bundle does not hold/u);
