@@ -780,7 +780,7 @@ describe("/settings", () => {
     state.settings = payload({ dashboard: { wall: { layout, history: [] } as never } });
     stubFetch();
     const { container } = renderPage("tv-dashboard");
-    expect(container.querySelector("[data-wall-weather-sources]")).toHaveTextContent("In the Top strip. The TV asks open-meteo.com for the forecast in Example City.");
+    expect(container.querySelector("[data-wall-weather-sources]")).toHaveTextContent("When on, the TV asks open-meteo.com for the forecast in Example City.");
   });
 
   it("says a saved TV layout is invalid until any choice replaces it, the default included", async () => {

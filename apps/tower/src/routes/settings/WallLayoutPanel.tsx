@@ -30,11 +30,11 @@ function widgetsOf(layout: WallLayout): string {
   return [...new Set(wallLayoutWidgets(layout).map((widget) => wallWidgetSpec(widget.type).label))].join(" · ");
 }
 
-/** Where the TV's weather comes from, for whoever decides whether to show it. */
+/** Whom the TV asks for its weather. */
 function weatherSources({ location }: WallWeatherSettings): string {
   return location.mode === "fixed"
-    ? `In the Top strip. The TV asks open-meteo.com for the forecast in ${location.name}.`
-    : "In the Top strip. The TV asks freeipapi.com where it is and open-meteo.com for the forecast.";
+    ? `When on, the TV asks open-meteo.com for the forecast in ${location.name}.`
+    : "When on, the TV asks freeipapi.com where it is and open-meteo.com for the forecast.";
 }
 
 type TvField = "TV layout" | "TV weather";
@@ -130,70 +130,72 @@ export function WallLayoutPanel({ dashboard }: { dashboard: DashboardConfig }) {
       }
       data-settings-wall-layout
     >
-      <div className="flex flex-col gap-2">
-        {saved.replaced ? (
-          <span className="self-start">
-            <StateChip
-              label={saved.replaced.label}
-              tone="critical"
-              glyph={<TriangleAlert className="size-3" aria-hidden />}
-              title={saved.replaced.reason}
-              subject="wall:layout"
-            />
-          </span>
-        ) : null}
-        <label htmlFor={fieldId} className="flex items-center gap-1 text-sm font-medium text-foreground">
-          What the TV shows
-          {writable ? null : (
-            <span className="inline-flex items-center text-muted-foreground" data-wall-layout-locked>
-              <Lock aria-hidden className="size-3.5" />
-              <span className="sr-only">Saves paused</span>
-            </span>
-          )}
-        </label>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {/* While the TV draws the default in place of a layout it cannot
-              read, no choice is the saved one: picking any, the default
-              included, replaces it. */}
-          <select
-            id={fieldId}
-            className={cn(fieldClass, "w-full sm:w-72")}
-            value={saved.replaced ? "" : current}
-            disabled={locked}
-            onChange={(event) => choose(event.target.value)}
-          >
-            {saved.replaced ? <option value="" disabled>Choose a layout</option> : null}
-            {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
-          <InlineSaveState save={saveOf("TV layout")} subject="field:portfolio:TV layout" />
-        </div>
-        <p className="text-xs leading-snug text-muted-foreground" data-wall-layout-widgets>
-          {widgetsOf(saved.config.layout)}
-        </p>
-      </div>
-      {hasWeather ? (
+      <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-2">
-          <span id={`${fieldId}-weather`} className="text-sm font-medium text-foreground">Weather</span>
+          {saved.replaced ? (
+            <span className="self-start">
+              <StateChip
+                label={saved.replaced.label}
+                tone="critical"
+                glyph={<TriangleAlert className="size-3" aria-hidden />}
+                title={saved.replaced.reason}
+                subject="wall:layout"
+              />
+            </span>
+          ) : null}
+          <label htmlFor={fieldId} className="flex items-center gap-1 text-sm font-medium text-foreground">
+            What the TV shows
+            {writable ? null : (
+              <span className="inline-flex items-center text-muted-foreground" data-wall-layout-locked>
+                <Lock aria-hidden className="size-3.5" />
+                <span className="sr-only">Saves paused</span>
+              </span>
+            )}
+          </label>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {/* A press saves the layout on the TV too, so a layout the TV
-                cannot read is replaced by the choice above, never by this. */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={weather.enabled}
-              aria-labelledby={`${fieldId}-weather`}
-              disabled={locked || saved.replaced !== null}
-              onClick={() => void save("TV weather", withWallWeather(saved.config, !weather.enabled))}
-              className={cn(pillChoiceClass, pillChoiceStateClass(weather.enabled), "disabled:opacity-60")}
+            {/* While the TV draws the default in place of a layout it cannot
+                read, no choice is the saved one: picking any, the default
+                included, replaces it. */}
+            <select
+              id={fieldId}
+              className={cn(fieldClass, "w-full sm:w-72")}
+              value={saved.replaced ? "" : current}
+              disabled={locked}
+              onChange={(event) => choose(event.target.value)}
             >
-              {weather.enabled ? <Check aria-hidden className="size-3" /> : <EyeOff aria-hidden className="size-3" />}
-              {weather.enabled ? "On" : "Off"}
-            </button>
-            <InlineSaveState save={saveOf("TV weather")} subject="field:portfolio:TV weather" />
+              {saved.replaced ? <option value="" disabled>Choose a layout</option> : null}
+              {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+            <InlineSaveState save={saveOf("TV layout")} subject="field:portfolio:TV layout" />
           </div>
-          <p className="text-xs leading-snug text-muted-foreground" data-wall-weather-sources>{weatherSources(weather)}</p>
+          <p className="text-xs leading-snug text-muted-foreground" data-wall-layout-widgets>
+            {widgetsOf(saved.config.layout)}
+          </p>
         </div>
-      ) : null}
+        {hasWeather ? (
+          <div className="flex flex-col gap-2">
+            <span id={`${fieldId}-weather`} className="text-sm font-medium text-foreground">Weather</span>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {/* A press saves the layout on the TV too, so a layout the TV
+                  cannot read is replaced by the choice above, never by this. */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={weather.enabled}
+                aria-labelledby={`${fieldId}-weather`}
+                disabled={locked || saved.replaced !== null}
+                onClick={() => void save("TV weather", withWallWeather(saved.config, !weather.enabled))}
+                className={cn(pillChoiceClass, pillChoiceStateClass(weather.enabled), "disabled:opacity-60")}
+              >
+                {weather.enabled ? <Check aria-hidden className="size-3" /> : <EyeOff aria-hidden className="size-3" />}
+                {weather.enabled ? "On" : "Off"}
+              </button>
+              <InlineSaveState save={saveOf("TV weather")} subject="field:portfolio:TV weather" />
+            </div>
+            <p className="text-xs leading-snug text-muted-foreground" data-wall-weather-sources>{weatherSources(weather)}</p>
+          </div>
+        ) : null}
+      </div>
     </SettingsPanel>
   );
 }
