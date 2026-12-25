@@ -107,11 +107,10 @@ function reportAge(inputs: Record<string, unknown> | null | undefined): number |
   return num(inputs?.ageHoursNow) ?? num(inputs?.ageHours);
 }
 
-/** A report's age in whole days, as the headline counts them. Less than a day
- * past the limit it keeps a tenth, so it never reads as the limit itself. */
-function reportDays(days: number, limit: number): string {
-  const whole = Math.floor(Math.round(days * 24) / 24);
-  const shown = days <= limit || whole > limit ? whole : Math.max(Math.floor(days * 10) / 10, limit + 0.1);
+/** A late report's age as its scale shows it: `whole`, as the headline counts
+ * it, or a tenth while that count would still read as the limit. */
+function lateFigure(age: number, limit: number, whole: number): string {
+  const shown = age <= limit || whole > limit ? whole : Math.max(Math.floor(age * 10) / 10, limit + 0.1);
   return shown.toLocaleString("en-US", { maximumFractionDigits: 1 });
 }
 
@@ -175,9 +174,11 @@ export function alertNormal(
       level: { value: low, label: `limit ${limitLabel(low)} words` } };
   }
   if (facts.ruleId === "ingest-freshness" && str(inputs.state) !== "never-reported") {
-    const age = reportAge(inputs);
+    const reported = reportAge(inputs);
     const threshold = num(inputs.thresholdHours);
-    if (age === null || threshold === null) return null;
+    if (reported === null || threshold === null) return null;
+    // The age is rounded to the hour. An alert stands only past its limit, so an age equal to it is a little over.
+    const age = reported === threshold ? threshold + 0.1 : reported;
     if (threshold % 24 === 0 && lateReportDays(reportAge(current) ?? age) !== null) {
       const days = threshold / 24;
       return {
@@ -187,7 +188,7 @@ export function alertNormal(
         label: "Days since the last nightly report",
         unit: "days",
         bad: "above",
-        format: (value) => reportDays(value, days),
+        format: (value) => lateFigure(value, days, Math.floor(Math.round(value * 24) / 24)),
         level: { value: days, label: `fires after ${days} ${days === 1 ? "day" : "days"}` },
       };
     }
@@ -198,6 +199,7 @@ export function alertNormal(
       label: "Hours since the last nightly report",
       unit: "hours",
       bad: "above",
+      format: (value) => lateFigure(value, threshold, Math.round(value)),
       level: { value: threshold, label: `fires after ${threshold}h` },
     };
   }

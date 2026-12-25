@@ -470,10 +470,11 @@ function ingestFreshness(facts: AlertFacts): AlertLanguage {
     });
   }
   if (thresholdHours !== null) {
+    const limitDays = ageNow !== null && lateReportDays(ageNow) !== null && thresholdHours % 24 === 0 ? thresholdHours / 24 : null;
     evidence.push({
       polarity: "supporting",
       source: "Fires after",
-      detail: `${thresholdHours}h without a report`,
+      detail: `${limitDays === null ? `${thresholdHours}h` : `${limitDays} ${limitDays === 1 ? "day" : "days"}`} without a report`,
       at: null,
     });
   }
