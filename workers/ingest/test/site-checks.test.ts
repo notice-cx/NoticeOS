@@ -315,6 +315,27 @@ describe('crux-vitals', () => {
     ]);
   });
 
+  it('keeps the page figures stored earlier that day until CrUX answers for the page again', async () => {
+    await connect();
+    await storePageList('ga4', ['/soup', '/bread', '/tea'].map(page));
+    const run = (fetchImpl: typeof fetch, hoursLater: number) =>
+      runCruxVitals(env, { sites: SITES, fetchImpl, nowMs: NOW + hoursLater * 3_600_000, pageCallWaitMs: 0 });
+    const figures = async () => (detailOf(await readingFor(CRUX_CHECK_ID, day(0))).pages as { url: string; formFactors: Record<string, { lcp: number } | null> | null }[])
+      .map(({ url, formFactors }) => [url, formFactors?.PHONE?.lcp ?? null]);
+    await run(crux((target) => target === page('/tea') ? json({}, 503) : json(record(2500, 200, '0.05'))).fetchImpl, 0);
+    expect(await figures()).toEqual([[page('/soup'), 2500], [page('/bread'), 2500], [page('/tea'), null]]);
+
+    // The repeat reads one page again, then CrUX stops answering.
+    await run(crux((target) => target === page('/bread') ? json({ error: { code: 429 } }, 429) : json(record(3100, 200, '0.05'))).fetchImpl, 1);
+    expect(detailOf(await readingFor(CRUX_CHECK_ID, day(0)))).toMatchObject({ lcp: 3100 });
+    expect(await figures()).toEqual([[page('/soup'), 3100], [page('/bread'), 2500], [page('/tea'), null]]);
+
+    // A repeat that asks about no page at all keeps them too.
+    await storePageList('sitemap', [page('/soup')]);
+    await run(crux(() => json(record(2700, 200, '0.05'))).fetchImpl, 2);
+    expect(await figures()).toEqual([[page('/soup'), 3100], [page('/bread'), 2500], [page('/tea'), null]]);
+  });
+
   it('asks about no page when the list ranks none by visits, or when CrUX has too few visits for the site itself', async () => {
     await connect();
     await storePageList('sitemap', [page('/soup')]);

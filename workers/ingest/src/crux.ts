@@ -240,6 +240,20 @@ async function mostVisitedPages(env: IngestEnv, asset: string, today: string): P
   return [...new Set(urls)].slice(0, CRUX_PAGE_LIMIT);
 }
 
+/** The pages today's reading already holds. A run replaces the day's reading, so
+ * it carries these over: only an answer from CrUX replaces a page's figures. */
+async function pagesStoredToday(env: IngestEnv, asset: string, today: string): Promise<CruxPageReading[]> {
+  const [row] = await env.STORE.read((tx) =>
+    tx.query<{ detail: string }>(
+      `SELECT detail::text AS detail FROM noticeos.hygiene_checks
+        WHERE asset_id = $1 AND check_id = $2 AND observed_on = $3::date`,
+      [asset, CRUX_CHECK_ID, today],
+    ),
+  );
+  const pages = row ? asRecord(JSON.parse(row.detail))?.pages : null;
+  return Array.isArray(pages) ? (pages as CruxPageReading[]) : [];
+}
+
 /**
  * Read each eligible site's page speed and store one reading per site. A site
  * whose bare domain CrUX does not know is asked once more at `www.`, the way
@@ -277,7 +291,7 @@ export async function runCruxVitals(env: IngestEnv, options: CruxOptions = {}): 
   let keyAnswered = false;
   let refused: number | null = null;
   /** The sites CrUX has figures for, with the reading each one stored. */
-  const measured: { site: HygieneAsset; lcp: number | null; detail: Record<string, unknown> }[] = [];
+  const measured: { site: HygieneAsset; lcp: number | null; detail: Record<string, unknown>; stored: CruxPageReading[] }[] = [];
   for (const site of sites) {
     if (refused !== null) {
       outcomes.push({ asset: site.asset, status: 'failed', lcp: null, errorCode: `crux_http_${refused}` });
@@ -322,8 +336,9 @@ export async function runCruxVitals(env: IngestEnv, options: CruxOptions = {}): 
         formFactors: read.byFormFactor,
         ...(headline === null ? { no_data: true } : {}),
       };
-      await writeReading(env, site.asset, CRUX_CHECK_ID, at, 'ok', vitals?.lcp ?? null, detail);
-      if (headline !== null) measured.push({ site, lcp: vitals?.lcp ?? null, detail });
+      const stored = await pagesStoredToday(env, site.asset, at.slice(0, 10));
+      await writeReading(env, site.asset, CRUX_CHECK_ID, at, 'ok', vitals?.lcp ?? null, stored.length > 0 ? { ...detail, pages: stored } : detail);
+      if (headline !== null) measured.push({ site, lcp: vitals?.lcp ?? null, detail, stored });
       outcomes.push({ asset: site.asset, status: headline ? 'measured' : 'no-data', lcp: vitals?.lcp ?? null, errorCode: null });
       await observe(site, true);
     } catch (error) {
@@ -341,16 +356,19 @@ export async function runCruxVitals(env: IngestEnv, options: CruxOptions = {}): 
   // answer ends the page reads and costs no site its figures. A site CrUX has
   // too few visits for has no page with enough of them.
   let pagesAnswered = refused === null;
-  for (const { site, lcp, detail } of measured) {
-    const pages: CruxPageReading[] = [];
+  for (const { site, lcp, detail, stored } of measured) {
+    const pages = new Map(stored.map((page) => [page.url, page]));
     for (const url of await mostVisitedPages(env, site.asset, at.slice(0, 10))) {
       const read = apiKey && pagesAnswered
         ? await readTarget(apiKey, { url }, transport.fetch, options.pageCallWaitMs ?? PAGE_CALL_WAIT_MS).catch(() => null)
         : null;
-      if (read?.kind !== 'read') pagesAnswered = false;
-      pages.push({ url, formFactors: read?.kind === 'read' ? read.byFormFactor : null });
+      if (read?.kind === 'read') pages.set(url, { url, formFactors: read.byFormFactor });
+      else {
+        pagesAnswered = false;
+        if (!pages.has(url)) pages.set(url, { url, formFactors: null });
+      }
     }
-    if (pages.length > 0) await writeReading(env, site.asset, CRUX_CHECK_ID, at, 'ok', lcp, { ...detail, pages });
+    if (pages.size > 0) await writeReading(env, site.asset, CRUX_CHECK_ID, at, 'ok', lcp, { ...detail, pages: [...pages.values()] });
   }
 
   // The key's own verdict: refused, or answered at least once.
