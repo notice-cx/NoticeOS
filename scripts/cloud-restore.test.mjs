@@ -10,6 +10,7 @@ import { createHostedJobRunner } from './hosted-job-runner.mjs';
 import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
 import { applyMigrations, bootstrapWorkspace } from './postgres-migrate.mjs';
 import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
+import { ALL_SCHEDULED_JOBS, jobRunName } from './scheduled-jobs.mjs';
 import { REPO_ROOT } from './test-config-isolation.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
@@ -93,7 +94,7 @@ test('a copy loaded from a backup taken with sign-in on lists no run as still ru
     writeFileSync(path.join(folder, 'installation.env'), `COMPOSE_PROJECT_NAME="example"\nNOTICEOS_APP_IMAGE="example"\nNOTICEOS_APP_UID="${process.getuid()}"\n`);
     writeFileSync(path.join(folder, 'state/workers/ingest/.dev.secrets.json'), JSON.stringify({ CREDENTIALS_KEY: 'new key', OPERATOR_TOKEN: 'new token' }));
     const bin = fakeDocker(root, postgres, path.dirname(tools.psql));
-    const restore = (...args) => spawnSync('sh', [SCRIPT, ...args], { encoding: 'utf8', env: { PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root } });
+    const restore = (...args) => spawnSync('sh', [SCRIPT, ...args], { encoding: 'utf8', cwd: REPO_ROOT, env: { PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root } });
     const loaded = restore('load', folder, set);
     assert.equal(loaded.status, 0, loaded.stderr);
 
@@ -106,8 +107,14 @@ test('a copy loaded from a backup taken with sign-in on lists no run as still ru
     assert.deepEqual(runs(copy), [
       { lane: 'backup', state: 'succeeded', attempt: 'succeeded', ended: 't' },
       { lane: 'stripe', state: 'uncertain', attempt: 'uncertain', ended: 't' }]);
-    const feed = database => database.sql("SELECT job, started_at, outcome, detail FROM noticeos.job_runs WHERE job = 'backup'");
-    assert.deepEqual(feed(copy), feed(postgres));
+    const feed = (database, lane) => database.sql(`SELECT r.job, r.outcome, r.detail, r.started_at, r.finished_at = a.finished_at AS ended
+      FROM noticeos.job_runs r JOIN noticeos.hosted_job_attempts a USING (workspace_id, started_at) WHERE a.lane = '${lane}'`);
+    assert.equal(feed(copy, 'backup').length, 1);
+    assert.deepEqual(feed(copy, 'backup'), feed(postgres, 'backup'));
+    // The job cut off mid-way has the line the app writes for an interrupted run, under the name the feed reads.
+    const [{ started_at: started }] = feed(postgres, 'stripe');
+    assert.deepEqual(feed(copy, 'stripe'), [{ job: jobRunName(ALL_SCHEDULED_JOBS.find(({ id }) => id === 'stripe')),
+      outcome: 'failed', detail: 'hosted:uncertain', started_at: started, ended: 't' }]);
     assert.deepEqual(JSON.parse(readFileSync(path.join(folder, 'state/workers/ingest/.dev.secrets.json'), 'utf8')),
       { CREDENTIALS_KEY: 'original key', OPERATOR_TOKEN: 'new token' });
 

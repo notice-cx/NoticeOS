@@ -385,6 +385,7 @@ test('the native customer schedule continues scoped counters and free archive fa
     const report = await capacity();
     assert.match(report, /^ {2}database +[\d.]+ MB on disk, every workspace and index together$/mu);
     assert.match(report, new RegExp(`^ {2}archive_runs +history +${rows('archive_runs')} +[\\d.]+ KB +[\\d.,]+ +[\\d.]+ K?B `, 'mu'));
+    assert.match(report, /^ +bucket: not measured per workspace; every workspace on this server shares it$/mu);
     const { workspaces: [measured, ...others] } = JSON.parse(await capacity('--json'));
     assert.deepEqual(others, []);
     assert.equal(measured.address, db.cluster.sql(`SELECT slug FROM noticeos.workspaces WHERE workspace_id='${east.workspaceId}'`)[0].slug);
