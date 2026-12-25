@@ -211,8 +211,9 @@ export interface DataForSeoDumpsResult {
   backOff?: true;
   /** Reports earlier parts of this collection recorded as failed. */
   failedBefore?: number;
-  /** The past dates to repair could not be found, so this run repaired none.
-   * No tally above counts that. */
+  /** The past dates to repair could not be found, so this run repaired none, or
+   * a later part of it left a report unbought that waits for such a repair. No
+   * tally above counts that. */
   repairDiscoveryFailed?: true;
 }
 
@@ -890,9 +891,8 @@ async function collectDueReports(
   const repairs = repairCheckpoints && sweep.length
     ? await recoverDataForSeoCheckpoints(env, sweep, panel, requestedAt, lane, options.signal) : [];
   const recovered = repairs ?? [];
-  const repairDiscovery = repairs === null ? { repairDiscoveryFailed: true as const } : {};
   if (repairCheckpoints && owed === null) {
-    return { ...dumpResult(recovered), ...repairDiscovery };
+    return { ...dumpResult(recovered), ...(repairs === null ? { repairDiscoveryFailed: true as const } : {}) };
   }
   // The daily re-collection narrows the sweep to what the outage skipped; the
   // due check below still applies, so a family collected since is not re-bought.
@@ -908,7 +908,11 @@ async function collectDueReports(
       ? await dueDataForSeoPlan(env.STORE, fullPlan, reportDate)
       : { due: fullPlan, skippedFresh: [] };
   // A repair could have made these fresh. They stay owed until one can be tried.
-  const awaitingRepair = repairs === null ? await paidPastReports(env.STORE, due, panel, reportDate) : [];
+  // Only the first part of a recovery looks for repairs, and a later one is not
+  // told whether that worked.
+  const laterRecoveryPart = owed !== null && (collection?.part ?? 1) > 1;
+  const awaitingRepair = repairs === null || laterRecoveryPart ? await paidPastReports(env.STORE, due, panel, reportDate) : [];
+  const repairDiscovery = repairs === null || awaitingRepair.length > 0 ? { repairDiscoveryFailed: true as const } : {};
   const open = due.filter((item) => !awaitingRepair.includes(item));
   const plan = collection ? await withoutRecordedFailures(env.STORE, open, reportDate, collection.dueAt) : open;
   // Announce before the sweep can be interrupted: a start without a completion
@@ -1237,8 +1241,8 @@ async function withoutRecordedFailures(
 }
 
 /** The reports among these whose every request was already paid for under one
- * past date within the report's cadence. Repairing such a date makes the report
- * fresh, so a run that could not look for repairs must not buy it again: the
+ * past date within the report's cadence, unless that date is recorded as beyond
+ * repair. Repairing such a date makes the report fresh, so a run that could not look for repairs must not buy it again: the
  * new report date gives the request a new key, and the purchase fence misses it. */
 async function paidPastReports(
   store: WorkspaceStore,
@@ -1250,8 +1254,15 @@ async function paidPastReports(
   for (const item of plan) {
     const { target, report } = item;
     const dates: string[][] = [];
+    const unrecoverable = new Set((await store.read((tx) => tx.query<{ date: string }>(
+      `SELECT DISTINCT report_date::text AS date FROM noticeos.archive_runs
+        WHERE integration = 'dataforseo' AND asset_id = $1 AND property_ref = $2 AND report = $3
+          AND status = 'error' AND error_code = $4 AND error_message IS DISTINCT FROM $5`,
+      [target.asset, target.propertyRef, report.name, DATAFORSEO_UNRECOVERABLE_ERROR, DATAFORSEO_CHECKPOINT_UNREADABLE],
+    ))).map((row) => row.date));
     for (let days = 1; days < report.cadenceDays; days += 1) {
       const date = reportDateOffset(today, -days);
+      if (unrecoverable.has(date)) continue;
       let requests: PlannedRequest[];
       // Settings that cannot plan a request buy nothing: the collection records the refusal.
       try { requests = report.requests(target, date, panel); }
