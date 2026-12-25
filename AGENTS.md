@@ -101,7 +101,10 @@ Keep the primary checkout on `main`; make changes in a separate Git worktree,
 push a branch and open a PR; never commit to or push `main` directly. Stage only
 intended changes, follow [Conventional Commits](CONTRIBUTING.md#commit-messages-and-pull-request-titles)
 with `Refs: <task-id>` in the footer, and never amend or force-push shared
-branches. Full PR, CodeRabbit and CI workflow: [agent workflow](docs/reference/agent-workflow.md).
+branches. A rate-limited CodeRabbit check passes without a review: get the change
+[reviewed before or after the merge](docs/reference/agent-workflow.md#when-coderabbit-did-not-review-the-final-commit).
+Dismiss a [stale CodeRabbit change request](docs/reference/agent-workflow.md#clear-a-stale-coderabbit-change-request)
+without asking the owner. Full PR, CodeRabbit and CI workflow: [agent workflow](docs/reference/agent-workflow.md).
 
 ## State
 
