@@ -757,6 +757,16 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
     expect(rateText(container, "per-thousand-page-views")).toContain("$12.50");
   });
 
+  it("names the currencies, and no missing days, when the sources report in more than one", async () => {
+    const body = payload();
+    body.revenueRates = { from: "2026-06-07", to: "2026-07-04", currency: null, perThousandPageViews: null, perSession: null,
+      missingDays: { revenue: 28, pageViews: 0, sessions: 0 } };
+    stubJsonFetch(body);
+    const { container } = renderOverview();
+    await screen.findByRole("tablist");
+    expect(rateText(container, "per-session")).toBe("Revenue per session, 28 days—Jun 7–Jul 4Revenue in more than one currency");
+  });
+
   it("shows neither rate for an asset with no revenue source", async () => {
     const body = payload();
     body.revenueRates = null;

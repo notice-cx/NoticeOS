@@ -186,7 +186,8 @@ function RevenueRateTiles({ rates }: { rates: RevenueRates }) {
     { key: "per-session", label: "Revenue per session", value: rates.perSession, traffic: "sessions", missing: missingDays.sessions },
   ];
   return tiles.map(({ key, label, value, traffic, missing }) => {
-    const why = [currency === null ? "Revenue in more than one currency" : null, gap(missingDays.revenue, "revenue"), gap(missing, traffic)]
+    // Days in several currencies are never summed, so their count is not a gap.
+    const why = [currency === null ? "Revenue in more than one currency" : gap(missingDays.revenue, "revenue"), gap(missing, traffic)]
       .filter((reason) => reason !== null).join(" · ") || `No ${traffic}`;
     return (
       <div key={key} data-revenue-rate={key}>
