@@ -132,7 +132,7 @@ describe('readCapacityInventory', () => {
       expect(after.store.bytes).toBeNull();
       expect(after.store.unattributedBytes).toBeNull();
       expect(after.tables.every((t) => t.relationBytes === null)).toBe(true);
-      expect(after.archive?.bucket).toEqual({ error: 'Physical archive inventory requires a single-workspace store' });
+      expect(after.archive).toHaveProperty('bucket', null);
       expect(JSON.stringify(after)).not.toContain(MARKER);
       expect(JSON.stringify(after)).not.toContain(other);
     } finally {

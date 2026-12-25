@@ -78,7 +78,7 @@ workspaces' activity. Raw bucket objects are never downloaded.
 | Kept | What the table's retention rule leaves in Postgres, from the catalog, such as `9 days`. A dash means no rule removes its rows |
 | Missing tables | Catalogued tables the store does not have: migrations not applied |
 | Insight snapshots | Per asset: rows, uncompressed payload bytes, largest payload, rows and publish days in 30 days; the two newest rows per asset (read) against every older row still present (kept, unread) |
-| Raw archive | From the manifests: runs by outcome, and distinct objects and bytes per integration (an unchanged run reuses an object, which is counted once). From listing the bucket: objects and bytes per producer prefix, stopping after 100,000 objects |
+| Raw archive | From the manifests: runs by outcome, and distinct objects and bytes per integration (an unchanged run reuses an object, which is counted once). From listing the bucket: objects and bytes per producer prefix, stopping after 100,000 objects; unavailable on a shared store |
 | Job durations (`lanes`) | p50, p95 and max of each scheduled job's runs over 30 days (`job_runs`) — one scheduled operation end to end |
 | Full-scan time | Elapsed time of each table's read transaction, including its connection and query, and their sum |
 | Newest backup | File count and bytes of the newest dated backup folder, from `stat` alone |
