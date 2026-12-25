@@ -8,7 +8,7 @@
 // deleted the rows and never edited, so an interrupted pass, a restart or a
 // lost progress row leaves the work due rather than forgotten.
 
-import { assetSpendToKeep, type MeteredSpendQuery, type MeteredSpendWrite } from './metered-spend';
+import { assetSpendToKeep, type MeteredSpendQuery, type MeteredSpendWrite } from './metered-spend.js';
 
 export type EraseOutcome =
   | { outcome: 'erased'; deleted: number }
