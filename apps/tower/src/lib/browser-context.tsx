@@ -43,6 +43,8 @@ export function useBrowserRuntime() { return useBrowserContext().runtime; }
 export const SampleTour = createContext<ComponentType<{ paused: boolean }> | null>(null);
 export function useSampleReset() { return useContext(BrowserContext)?.resetSample; }
 export function useVerifiedDemoMode() { return useContext(BrowserContext)?.runtime.owner.mode === 'demo'; }
+/** Whether this is a customer server, which has some of its own default schedules. */
+export function useCustomerServer() { return useContext(BrowserContext)?.runtime.owner.mode === 'hosted'; }
 export function useBackupPreview() { return useContext(BrowserContext)?.backupPreview === true; }
 /** The existing immutable viewer and hosted synthetic workspace share only
  * presentation restrictions. Server admission remains the write authority. */

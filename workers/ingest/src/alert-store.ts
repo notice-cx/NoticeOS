@@ -170,10 +170,11 @@ export async function appendReading(tx: Transaction, flagIds: readonly bigint[],
 
 /**
  * Which instants of an open alert a recovery at `at` must not be older than:
- * its onset, or its onset and every reading. Only readings dated by the runs
- * that took them are on the same clock as `at`; the store stamps the others.
+ * its onset, or its onset and every reading. Only an instant the run itself
+ * set is on the same clock as `at`: a reading's own date when the run dated it,
+ * else the input named by `runInstant`, because the store dated the reading.
  */
-export type RecoveryNotBefore = 'onset' | 'every-reading';
+export type RecoveryNotBefore = 'onset' | 'every-reading' | { runInstant: string };
 
 /**
  * Resolve a condition's open alerts at `at`; how many. With `notBefore`, an
@@ -190,9 +191,12 @@ export async function resolveOpen(
 ): Promise<number> {
   const params: (string | null)[] = [at, asset, ruleId];
   const metricClause = metric === undefined ? '' : (params.push(metric), ' AND metric IS NOT DISTINCT FROM $4');
+  const readAt = typeof notBefore === 'object'
+    ? `(e.rule_inputs ->> $${params.push(notBefore.runInstant)}::text)::timestamptz`
+    : 'e.observed_at';
   const orderClause = notBefore === undefined ? '' : ' AND f.fired_at <= $1::timestamptz' + (notBefore === 'onset' ? '' : `
         AND NOT EXISTS (SELECT 1 FROM noticeos.flag_evidence e
-                         WHERE e.workspace_id = f.workspace_id AND e.flag_id = f.flag_id AND e.observed_at > $1::timestamptz)`);
+                         WHERE e.workspace_id = f.workspace_id AND e.flag_id = f.flag_id AND ${readAt} > $1::timestamptz)`);
   return tx.execute(
     `UPDATE noticeos.flags AS f SET resolved_at = $1::timestamptz
       WHERE asset_id = $2 AND rule_id = $3${metricClause} AND resolved_at IS NULL AND replaced_by_pulse_id IS NULL${orderClause}`,

@@ -37,7 +37,8 @@ export async function useCustomerProfileBrowser({ origin, outbox, email, workspa
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   const choose = (label = workspaceLabel, membership = role) =>
     page.getByRole('button', { name: `${label} ${membership}`, exact: true }).click();
-  await choose();
+  // A person with one workspace goes straight to it.
+  if (otherWorkspace) await choose();
   const account = page.getByRole('button', { name: 'Account menu', exact: true });
   await account.focus();
   await page.keyboard.press('Enter');
@@ -98,10 +99,12 @@ export async function useCustomerProfileBrowser({ origin, outbox, email, workspa
   await page.getByRole('link', { name: 'Back to workspace', exact: true }).click();
   await account.click();
   if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, kind + '-account-menu.png'), animations: 'disabled' });
-  await page.getByRole('button', { name: 'Switch workspace', exact: true }).click();
-  await choose(otherWorkspace?.label, otherWorkspace?.role);
-  await account.click();
-  if (otherWorkspace) {
+  const switching = page.getByRole('button', { name: 'Switch workspace', exact: true });
+  if (!otherWorkspace) await expect(switching).toHaveCount(0);
+  else {
+    await switching.click();
+    await choose(otherWorkspace.label, otherWorkspace.role);
+    await account.click();
     await profile.click();
     await expect(workspace.getByText(otherWorkspace.label, { exact: true })).toBeVisible();
     await expect(workspace.getByText(otherWorkspace.role, { exact: true })).toBeVisible();

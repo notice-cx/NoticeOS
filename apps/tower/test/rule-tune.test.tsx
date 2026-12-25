@@ -224,6 +224,14 @@ describe("BacktestStrip", () => {
     expect(cells[1]!.getAttribute("title")).toContain("report count is missing");
     expect(cells[2]!.getAttribute("title")).toContain("another observation window was selected");
   });
+
+  it("says that a count did not cover the whole day", () => {
+    const result = backtest(() => ({ state: "unjudged" }));
+    result.days[0]!.reason = "incomplete-count";
+    const { container } = render(<BacktestStrip backtest={result} />);
+    expect(container.querySelector('[data-backtest-note="unjudged"]')).toHaveTextContent("Incomplete counts prevent evaluation");
+    expect(container.querySelector("[data-backtest-day]")!.getAttribute("title")).toContain("did not cover the whole day");
+  });
 });
 
 describe("TuneRuleAction", () => {

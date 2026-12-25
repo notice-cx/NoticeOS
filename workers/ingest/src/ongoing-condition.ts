@@ -6,10 +6,10 @@
 //
 //   firing   nothing open: raise the alert. One open: append a reading, which
 //            the alert then reads as, while `fired_at` keeps dating the onset.
-//   clear    resolve the open alert, unless it is newer than the observation:
-//            two lanes, or a scheduled and a requested run, can observe one
-//            condition at once, and the one that started first can finish
-//            last. The next firing is a new alert.
+//   clear    resolve the open alert, unless its onset or a reading it holds is
+//            newer than the observation: two lanes, or a scheduled and a
+//            requested run, can observe one condition at once, and the one that
+//            started first can finish last. The next firing is a new alert.
 //   unknown  change nothing: not having measured is never a recovery.
 //
 // An alert the operator acknowledged, snoozed or tuned is still open here, so
@@ -42,12 +42,16 @@ export interface OngoingCondition {
   /** Set when the rule holds a condition per metric on the asset, such as one
    * per page. Left out, the asset and the rule are the whole identity. */
   metric?: string | null;
-  /** Every observation leaves a reading at its own instant, the onset included,
-   * and a recovery older than any of them leaves the alert open. Otherwise the
-   * alert is the onset's record, and each later reading is stamped by the
-   * store's clock, because two runs can observe at one instant; a recovery is
-   * then compared with the onset alone, the one instant on the runs' clock. */
+  /** Every observation leaves a reading at its own instant, the onset included.
+   * Otherwise the alert is the onset's record, and each later reading is
+   * stamped by the store's clock, because two runs can observe at one instant. */
   keepsEveryReading?: boolean;
+  /** For readings the store stamps: the input in which the detector writes the
+   * instant of the run that found the condition holding. A recovery is compared
+   * with it, never with the store's stamp, which is later than the run that
+   * took the reading and would refuse that same run's recovery. Left out, a
+   * recovery is compared with the onset alone. */
+  runInstant?: string;
 }
 
 /** The inputs of the condition's open alert, as its newest reading states them. */
@@ -100,7 +104,7 @@ export async function observeCondition(
   observe: (prior: ConditionInputs) => Observation,
   applies?: (tx: Transaction) => Promise<boolean>,
 ): Promise<ConditionChange> {
-  const { asset, ruleId, metric, keepsEveryReading = false } = condition;
+  const { asset, ruleId, metric, keepsEveryReading = false, runInstant } = condition;
   return env.STORE.write(async (tx) => {
     await holdCondition(tx, asset, ruleId, metric);
     if (applies && !(await applies(tx))) return UNCHANGED;
@@ -111,7 +115,7 @@ export async function observeCondition(
     if (observation.state === 'unknown') return UNCHANGED;
     if (observation.state === 'clear') {
       if (open === null) return UNCHANGED;
-      const notBefore = keepsEveryReading ? 'every-reading' : 'onset';
+      const notBefore = keepsEveryReading ? 'every-reading' : runInstant === undefined ? 'onset' : { runInstant };
       return { ...UNCHANGED, resolved: await resolveOpen(tx, asset, ruleId, at, metric, notBefore) };
     }
 

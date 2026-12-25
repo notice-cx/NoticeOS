@@ -3,6 +3,8 @@
 // asset's indexes only as far as it needs, so its cost follows the number of
 // assets, not the nights of history; it is one round trip per poll.
 
+import type { Metric } from "@noticeos/contract";
+import { countsItsDay } from "@noticeos/contract/count-period";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { SETUP_BASELINE_DAYS } from "../shared/asset-setup";
 import type { SeriesPoint } from "../shared/wall";
@@ -32,8 +34,10 @@ export const PULSE_COVERAGE_SQL = `SELECT a.asset_id AS asset,
   FROM noticeos.assets a
  CROSS JOIN LATERAL (
         SELECT count(*)::int AS "reportDays",
-               json_object_agg_strict(p.pulse_date, p.envelope #> '{metrics,signed_in_users,last24h}'
-                                      ORDER BY p.pulse_date)::text AS "signedInUsers"
+               json_object_agg_strict(p.pulse_date,
+                 (p.envelope #> '{metrics,signed_in_users}')::jsonb
+                   || jsonb_build_object('generatedAt', p.envelope -> 'generatedAt')
+                 ORDER BY p.pulse_date)::text AS "signedInUsers"
           FROM noticeos.current_pulses p
          WHERE p.workspace_id = a.workspace_id AND p.asset_id = a.asset_id
            AND p.pulse_date >= ($1::timestamptz AT TIME ZONE 'UTC')::date - $2::int
@@ -69,11 +73,15 @@ export async function readPulseCoverage(
   for (const row of rows) {
     if (row.latest === null || row.first === null) continue;
     // The same bounded read supplies both coverage and daily counts. A late
-    // report still belongs to its original day, never to the arrival date.
+    // report still belongs to its original day, never to the arrival date. A
+    // count known not to cover its day is a missing day, not a quiet one.
     const signedInUsers: SeriesPoint[] = [];
     if (row.signedInUsers) {
-      for (const [t, v] of Object.entries<unknown>(JSON.parse(row.signedInUsers))) {
-        if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) signedInUsers.push({ t, v });
+      for (const [t, count] of Object.entries<Partial<Metric> & { generatedAt: string }>(JSON.parse(row.signedInUsers))) {
+        const v = count.last24h;
+        if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && countsItsDay(count, count.generatedAt)) {
+          signedInUsers.push({ t, v });
+        }
       }
     }
     out.set(row.asset, {

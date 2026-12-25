@@ -121,13 +121,15 @@ async function readDailyRuns(
   };
 }
 
+interface BingProperty { ref: string; attemptedAt: string; collectedAt: string | null }
+
 /**
  * The Bing properties a site's collections were saved under, each once, in
  * byte order, at most 50: its daily runs' and its report runs'. With each, when
  * its newest attempt started, and its newest successful one. An AI report
  * imported by hand is saved under the bare domain and is no collection.
  */
-async function savedBingProperties(env: IngestEnv, asset: string): Promise<{ ref: string; attemptedAt: string; collectedAt: string | null }[]> {
+async function savedBingProperties(env: IngestEnv, asset: string): Promise<BingProperty[]> {
   const rows = await env.STORE.read((tx) =>
     tx.query<{ property_ref: string; attempted_at: string; collected_at: string | null }>(
       `SELECT property_ref, max(at) AS attempted_at, max(at) FILTER (WHERE status <> 'error') AS collected_at
@@ -151,15 +153,37 @@ async function savedBingProperties(env: IngestEnv, asset: string): Promise<{ ref
  * under the bare domain, so only an attempt no collection has followed yet
  * counts there (a tie counts). With no full address collected, the bare domain
  * is the site's own address.
+ *
+ * Each run asks for one verified address, so a site whose address changed
+ * leaves the old one behind (`leftBehind`).
  */
-async function bingInventory(env: IngestEnv, asset: string, domain: string): Promise<{ ref: string; attemptedSince: string | null }[]> {
+async function bingInventory(env: IngestEnv, asset: string, domain: string, keyChangedAt: string | null): Promise<{ ref: string; attemptedSince: string | null }[]> {
   const host = siteHost(domain);
   // A ref siteHost cannot read is not inventory.
   const saved = (await savedBingProperties(env, asset)).filter(row => row.ref === domain || host !== null && siteHost(row.ref) === host);
   const collectedAt = saved.flatMap(row => row.ref === domain ? [] : row.collectedAt ?? []).sort().at(-1) ?? null;
-  const refs = saved.flatMap(row => row.ref !== domain ? [{ ref: row.ref, attemptedSince: null }]
+  const full = saved.filter(row => row.ref !== domain);
+  const refs = saved.flatMap(row => row.ref !== domain ? leftBehind(row, full, keyChangedAt) ? [] : [{ ref: row.ref, attemptedSince: null }]
     : collectedAt === null || row.attemptedAt >= collectedAt ? [{ ref: row.ref, attemptedSince: collectedAt }] : []);
   return refs.length > 0 ? refs : [{ ref: domain, attemptedSince: null }];
+}
+
+/**
+ * Whether collection moved from this full address to another one of the same
+ * host: the other was collected after the last attempt here, and either the
+ * daily job has since missed this address for as long as makes a report
+ * overdue, or the Bing key changed in between and nothing has asked for this
+ * address with the new key. A failure is an attempt, so a current one keeps its
+ * address listed.
+ */
+function leftBehind(address: BingProperty, full: readonly BingProperty[], keyChangedAt: string | null): boolean {
+  const asked = Date.parse(address.attemptedAt);
+  const keyChanged = keyChangedAt === null ? NaN : Date.parse(keyChangedAt);
+  const overdueAt = asked + INTEGRATION_CADENCE_HOURS.bingSignals * REPORT_STALE_MULTIPLIER * 3_600_000;
+  return full.some(other => {
+    const collected = other.collectedAt === null ? NaN : Date.parse(other.collectedAt);
+    return collected > overdueAt || asked < keyChanged && collected >= keyChanged;
+  });
 }
 
 /** A read of saved evidence only. No provider requests, probes, deliveries or
@@ -425,7 +449,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
       } else if (provider === 'bing-webmaster') {
         for (const target of await loadBingPortfolioCandidates(env.STORE)) {
           const mapped = bingSiteMapping(target.asset, target.domain, null, register)?.value;
-          const refs = mapped ? [{ ref: mapped, attemptedSince: null }] : await bingInventory(env, target.asset, target.domain);
+          const refs = mapped ? [{ ref: mapped, attemptedSince: null }] : await bingInventory(env, target.asset, target.domain, connection.changedAt);
           const paused = cellDeclined(register.assets[target.asset]?.['bing-webmaster']);
           for (const { ref, attemptedSince } of refs) {
             await daily(connection, 'bing-daily', target.asset, ref, 'bing-webmaster', INTEGRATION_CADENCE_HOURS.bingSignals, paused, null, attemptedSince);

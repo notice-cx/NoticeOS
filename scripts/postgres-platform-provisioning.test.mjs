@@ -11,6 +11,7 @@ import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
 import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { fixturePools } from './test/postgres-pool-retirement.mjs';
+import { RESERVED_ADDRESSES } from './identity-protocol.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
 import { REPO_ROOT } from './test-config-isolation.mjs';
 import { stopLocalSecretReads } from './worker-config-folder.mjs';
@@ -75,12 +76,15 @@ test('malformed platform commands open no connection and accept no caller readin
     trustedOrigin, sessionSecret: randomBytes(48).toString('base64url'), verifyProject: async () => assert.fail('No malformed verifier call') });
   try {
     const base = { workspaceId: randomUUID(), slug: 'fixture', displayName: 'Fixture', intendedEmail: 'first@example.test', expiresAt: new Date(Date.now() + 60000).toISOString() };
-    for (const command of [{ ...base, workspaceId: 'invalid' }, { ...base, slug: '../path' },
-      ...['system', 'api', 'agent-access', 'sign-in', 'demo', 'assets'].map(slug => ({ ...base, slug })),
+    for (const command of [{ ...base, workspaceId: 'invalid' }, { ...base, slug: 7 },
       { ...base, displayName: ' bad' }, { ...base, intendedEmail: 'invalid' },
       { ...base, expiresAt: 'invalid' }, { ...base, ready: true },
       Object.defineProperty({ ...base }, '__proto__', { value: {}, enumerable: true })]) {
       await assert.rejects(module.prepare(command), refused);
+    }
+    for (const slug of [...RESERVED_ADDRESSES, '../path', '-portfolio', 'Portfolio', '', 'a'.repeat(64)]) {
+      await assert.rejects(module.prepare({ ...base, slug }), error => error.name === 'WorkspaceAddressRefused'
+        && error.message.includes(JSON.stringify(slug)));
     }
     await assert.rejects(module.activate({ workspaceId: base.workspaceId, enrollmentId: randomUUID(), projectId: randomUUID(), personId: randomUUID() }), refused);
     await module.close();

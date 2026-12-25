@@ -111,6 +111,13 @@ export async function hasConflictingLegacyMailbox(db: Kysely<IdentityDatabase>, 
   return existing.rows.length > 0;
 }
 
+/** Which limit refused a connection, as a code: the driver's own words may name the address or the role. */
+function connectionProblem(error: unknown): string {
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  if (typeof code === 'string' && /^[A-Z0-9_]{5,24}$/u.test(code)) return code;
+  return /timeout/u.test(String(message)) ? 'timed out' : 'no code';
+}
+
 export async function openIdentityDatabase(input: IdentityOptions) {
   validateIdentityOptions(input);
   // Request-owned pool. Workers timers cannot unref(), so no allowExitOnIdle.
@@ -124,9 +131,10 @@ export async function openIdentityDatabase(input: IdentityOptions) {
     }
     const database = new Kysely<IdentityDatabase>({ dialect: new PostgresDialect({ pool }) });
     return { pool, database };
-  } catch {
+  } catch (error) {
     await pool.end();
-    throw new IdentityRefused('Identity connection refused');
+    if (error instanceof IdentityRefused) throw error;
+    throw new IdentityRefused(`Identity connection refused (${connectionProblem(error)})`);
   }
 }
 

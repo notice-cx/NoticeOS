@@ -2299,13 +2299,17 @@ describe("buildWallPayload — the pulse read stays bounded as history grows", (
     await send(28, 19);
     await send(3, 6);
     await send(2, null);
+    await storeReport(ctx.call, { asset, date: dayBefore(4), receivedAt: MEADOW_RECEIVED, envelope: {
+      generatedAt: `${dayBefore(4)}T03:00:00.000Z`,
+      metrics: { signed_in_users: { last24h: 1, period: { start: `${dayBefore(5)}T00:00:00.000Z`, end: `${dayBefore(4)}T00:00:00.000Z`, complete: false } } },
+    } });
     await send(0, 57);
     await send(3, 0);
     await insertPulse(ctx, asset, dayBefore(1), MEADOW_RECEIVED, { signups: { last24h: 4 } });
 
     const { assets } = await buildWallPayload(ctx.call, OPTIONS);
     expect(assets.find((card) => card.id === asset)).toMatchObject({
-      reportDays: 4,
+      reportDays: 5,
       signedInUsers: [{ t: dayBefore(28), v: 19 }, { t: dayBefore(3), v: 0 }],
     });
     expect(assets.find((card) => card.id === "pebble.example")!.signedInUsers).toBeUndefined();

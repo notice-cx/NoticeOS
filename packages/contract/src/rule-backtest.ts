@@ -53,13 +53,14 @@ export interface RuleBacktestInput {
  * - `fired`      — the rule fires with these knobs.
  * - `quiet`      — the rule RAN and stayed silent. The only honest "no".
  * - `unjudged`   — the rule could not run: no complete same-weekday cohort yet,
- *                  or the metric sat outside this rule's volume regime that day.
+ *                  a count that did not cover the whole day, or the metric sat
+ *                  outside this rule's volume regime that day.
  * - `no-report`  — the asset filed no pulse for that day. Nothing to replay.
  */
 export type RuleBacktestDayState = 'fired' | 'quiet' | 'unjudged' | 'no-report';
 
 /** Why a day could not be judged. Absent on every other state. */
-export type RuleBacktestUnjudgedReason = 'no-baseline' | 'out-of-regime' | 'missing-observation' | 'insufficient-predictive-evidence';
+export type RuleBacktestUnjudgedReason = 'no-baseline' | 'out-of-regime' | 'missing-observation' | 'incomplete-count' | 'insufficient-predictive-evidence';
 
 export interface RuleBacktestDay {
   /** `YYYY-MM-DD`, UTC — the `pulses` grain. */

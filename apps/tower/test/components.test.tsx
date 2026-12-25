@@ -3999,7 +3999,7 @@ describe("AlertRow — a decision-owed row names the verdict in plain words", ()
   it.each([
     ["kill_confirmed", "Decline confirmed", "▼"],
     ["ship_confirmed", "Improvement confirmed", "▲"],
-    ["inconclusive", "No clear change", "="],
+    ["inconclusive", "No clear result", "="],
     ["unmeasurable", "Could not be measured", "?"],
   ])("shows %s as '%s' with its glyph, never the enum", (verdict, label, glyph) => {
     const { container } = renderRow(owedFlag(verdict));

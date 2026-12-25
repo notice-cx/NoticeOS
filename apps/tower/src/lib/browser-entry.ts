@@ -96,7 +96,7 @@ export function createBrowserEntry(options: {
   async function target(session: Extract<BrowserSession, { mode: 'hosted' }>, signal: AbortSignal) {
     const name = namedWorkspace(options.page.location.pathname);
     if (!session.session || options.agent?.kind === 'agent') return undefined;
-    if (!options.workspacePaths || name === null) return remembered(session.session);
+    if (!options.workspacePaths || name === null) return remembered(session.session) ?? onlyWorkspace(session);
     if (!name) return undefined;
     let page = session;
     for (;;) {
@@ -298,8 +298,8 @@ export function createBrowserEntry(options: {
       }
       return;
     }
-    // Signing in or joining does not choose a workspace, even if this session
-    // previously remembered a choice in the same tab.
+    // Signing in or joining never reopens a choice this tab remembered. Only a
+    // person's single workspace opens without the chooser.
     try {
       const fresh = await readSession({ base: options.base, signal });
       if (!current(ticket)) return;
@@ -410,6 +410,12 @@ export function createBrowserEntry(options: {
 function liveSessionId(session: BrowserSession | null) {
   return session?.mode === 'hosted' && session.session !== null && Date.parse(session.session.expiresAt) > Date.now()
     ? session.session.sessionId : null;
+}
+/** The one workspace this person belongs to, once it can be opened. Someone
+ * with several chooses, and one that is suspended or not ready is shown. */
+function onlyWorkspace(session: Extract<BrowserSession, { mode: 'hosted' }>) {
+  const [only, ...others] = session.workspaces;
+  return only?.status === 'active' && others.length === 0 && session.nextCursor === null ? only.workspaceId : undefined;
 }
 function samePerson(a: BrowserSession, b: BrowserSession) {
   return a.mode === 'hosted' && b.mode === 'hosted' && a.session !== null && b.session !== null

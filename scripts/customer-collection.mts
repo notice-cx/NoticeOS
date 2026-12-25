@@ -8,6 +8,8 @@ export const CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL = 'https://scheduler.internal/goog
 export const CUSTOMER_COLLECTION_HEALTH_URL = 'https://scheduler.internal/collection-health';
 /** The app's own door for past days, answered only from inside its container. */
 export const CUSTOMER_COLLECT_PATH = '/_noticeos/collect';
+export const CUSTOMER_CAPACITY_PATH = '/_noticeos/capacity';
+export const CUSTOMER_CAPACITY_URL = 'https://scheduler.internal/capacity';
 const CUSTOMER_JOBS = ['freshness', 'counters', 'site-counters', 'signal-dumps', 'mediavine', 'stripe', 'pull', 'asset-zero', 'posthog', 'clarity',
   'hygiene', 'notifications', 'watch-windows', 'panel-review', 'watch-readbacks', 'portfolio-brief', 'ga4-realtime', ...CUSTOMER_DATAFORSEO_JOBS] as const;
 export type CustomerJob = typeof CUSTOMER_JOBS[number];
@@ -97,13 +99,7 @@ export async function customerSchedules(store: WorkspaceStore, asset: string | n
   const overrides: ScheduleOverrides = JSON.parse(enrolled[0]!.overrides);
   if (!overrides || schedulesRefusal(overrides)) throw new Error('Invalid saved collection schedule.');
   const planned: CustomerSchedule[] = [];
-  const settings = (job: CustomerJob) => {
-    const released = ALL_SCHEDULED_JOBS.find(entry => entry.id === job)!;
-    // A customer server reads live traffic every 20 minutes: each read covers
-    // GA4's last 30, so the Today chart's minutes overlap with one read to spare.
-    return scheduleFor(job === 'counters' ? { ...released, cron: '0 * * * *' }
-      : job === 'ga4-realtime' ? { ...released, cron: '*/20 * * * *' } : released, overrides);
-  };
+  const settings = (job: CustomerJob) => scheduleFor(ALL_SCHEDULED_JOBS.find(entry => entry.id === job)!, overrides, true);
   const selfReport = settings('asset-zero');
   if (enrolled.some(row => row.isOs)) {
     planned.push({ job: 'asset-zero', schedule: selfReport, assets: [null] });

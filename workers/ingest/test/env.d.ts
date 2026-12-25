@@ -1,4 +1,4 @@
-/// <reference types="@cloudflare/vitest-pool-workers/types" />
+/// <reference types="@cloudflare/vitest-plugin/types" />
 
 // The `cloudflare:test` `env` is typed as `Cloudflare.Env`. Augment it with the
 // extra bindings the harness injects (vitest.config.ts): cron expressions,

@@ -16,7 +16,7 @@ import { parseWatchScope, watchScopeLabel, watchScopeSelector, type WatchOutcome
 const VERDICT: Record<WatchOutcome, (asset: string) => string> = {
   ship_confirmed: (asset) => `improvement confirmed on ${asset}`,
   kill_confirmed: (asset) => `decline confirmed on ${asset}`,
-  inconclusive: (asset) => `no clear change on ${asset}`,
+  inconclusive: (asset) => `no clear result on ${asset}`,
   unmeasurable: (asset) => `${asset} could not be measured`,
 };
 const verdict = (outcome: string, asset: string): string =>

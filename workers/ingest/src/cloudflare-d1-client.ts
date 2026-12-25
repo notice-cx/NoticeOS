@@ -78,7 +78,9 @@ export async function d1Api(account: string, token: string, suffix: string, opti
     } catch (error) {
       // An HTTP refusal remains useful even when its body is unreadable.
       if (response.ok) {
-        if (error instanceof CloudflareD1Error) throw error;
+        // Text that does not parse is Cloudflare's answer. A body that broke off
+        // is a failed connection, which the outer catch names.
+        if (!(error instanceof SyntaxError)) throw error;
         throw new CloudflareD1Error('invalid_response', { kind: 'invalid-response', status: response.status });
       }
     }

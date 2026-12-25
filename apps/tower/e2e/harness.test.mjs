@@ -45,6 +45,14 @@ async function request(path, method = "GET", body) {
     ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json", origin: base } }) });
   return { status: response.status, body: response.status === 204 ? null : await response.json() };
 }
+/** Ask again until `met` answers true, for up to ten seconds. */
+async function until(met) {
+  for (let tries = 0; tries < 200; tries += 1) {
+    if (await met()) return;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  throw new Error(`Still waiting after ten seconds: ${met}`);
+}
 const asset = "journey.example";
 const setup = { ops: [
   { kind: "file-json-insert", file: "config/integrations.json", pointer: `/assets/${asset}`,
@@ -296,6 +304,38 @@ test("a reset Postgres refuses answers 500 naming the refusal, and the server pr
   // With the role let in again, the same server resets again.
   assert.equal((await request("/__journey/reset", "POST")).status, 200);
 });
+
+// A database restart or failover ends connections that are in use. The read on
+// one fails; the process that serves every other request must not end with it.
+for (const { read, path, table, refusal } of [
+  { read: "a Tower read", path: "/api/wall", table: "noticeos.assets", refusal: [500, "wall_assembly_failed"] },
+  { read: "an ingest read", path: "/api/integrations/providers", table: "noticeos.integration_connections", refusal: [503, "integration_credentials_unavailable"] },
+]) {
+  test(`Postgres ending the connection of ${read} fails that read alone, and the server answers the next one`, async () => {
+    assert.equal((await request("/__journey/reset", "POST")).status, 200);
+    // The server's own copy, found from a copy of this test's.
+    const scratch = await cluster.createDatabase("noticeos_harness_ending_dev");
+    const [{ datname }] = await cluster.asOwner(scratch, "SELECT datname FROM pg_stat_activity WHERE usename = 'noticeos_app' ORDER BY backend_start DESC LIMIT 1");
+    await cluster.dropDatabase(scratch);
+    // Hold the table the read needs, so its connection is certainly in use.
+    const locks = granted => cluster.asOwner(datname, `SELECT pid FROM pg_locks WHERE relation = '${table}'::regclass AND ${granted ? "mode = 'AccessExclusiveLock' AND granted" : "NOT granted"}`);
+    const end = async pid => cluster.asOwner(datname, `SELECT pg_terminate_backend(${pid})`);
+    const holding = cluster.asOwner(datname, `BEGIN; LOCK TABLE ${table}; SELECT pg_sleep(60)`).catch(() => {});
+    let holder = [], reader = [];
+    try {
+      await until(async () => (holder = await locks(true)).length === 1);
+      const reading = request(path);
+      await until(async () => (reader = await locks(false)).length === 1);
+      await end(reader[0].pid);
+      const failed = await reading;
+      assert.deepEqual([failed.status, failed.body.error], refusal);
+    } finally {
+      for (const { pid } of holder) await end(pid);
+      await holding;
+    }
+    assert.equal((await request(path)).status, 200);
+  });
+}
 
 // Runs last: by now the fresh-install journey above has listed tasks, read one
 // and resolved a gate through the real task lane, saved config and read money

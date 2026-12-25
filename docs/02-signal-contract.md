@@ -41,12 +41,36 @@ database; assets with D1 keep using D1.
   "asset": "example.com",
   "generatedAt": "…",
   "capabilities": ["signups", "plansSaved", "foodLog", "leads", "feedback"],
-  "metrics": { "<name>": { "last24h": 0, "avg7d": 0.0, "total": 0 } },
+  "metrics": { "<name>": { "last24h": 0, "avg7d": 0.0, "total": 0,
+                           "period": { "start": "…", "end": "…", "complete": true } } },
   "negativeByPage": [ { "page": "/calculator", "count": 3 } ],
   "flags": [ { "severity": "warn", "kind": "anomaly", "metric": "plansSaved",
                "msg": "0 in last24h (avg7d 6.2, P(0)<0.002)" } ]
 }
 ```
+
+### The period a count covers
+
+`period` states which 24 hours `last24h` covers and whether the reporter
+measured all of them. It is optional, and a reporter states it per metric.
+
+| The report says | `countCoverage` | How the count is used |
+|---|---|---|
+| `complete: true`, and the period is about a day long and ended within a day of `generatedAt` | `whole-day` | Judged and used as history. A zero is a real zero |
+| `complete: false`, or the period had not ended at `generatedAt` | `incomplete` | Unknown: never judged, never history, never zero |
+| `complete: true`, but the period is longer or shorter than a day, or older | `other-period` | Unknown, the same way |
+| No `period` | `not-stated` | Judged as sent. Nobody can tell whether it is complete, and the alert's stored inputs say so |
+
+"About" allows one hour, for the days when the clocks change. Daily counts are
+added into a longer window only when each period starts where the one before it
+ends, so no hour is counted twice or left out.
+
+An unknown count neither raises nor closes an alert on its metric. When a second
+report for the same day has an unknown count and the first had a whole one, the
+rules keep the first. The product page shows an unknown count as missing.
+
+A reporter whose query failed sends `complete: false`, or leaves the metric out.
+It never sends a zero that it did not measure.
 
 ### Signed-in users
 
@@ -75,10 +99,13 @@ technical failure checks keep their existing timing.
   supports an alert. A missing or invalid count is unknown; a real zero stays
   zero. Missing required comparisons stop longer candidates; shorter complete
   candidates remain available.
-  Report envelopes currently declare `last24h` without explicit period bounds or
-  completeness metadata. Complete windows here require every stored daily
-  counter; the detector cannot identify a reporter that supplies a number for
-  an incomplete measurement. It never reconstructs absent reports as zeros.
+  A complete window needs a usable count for every day in it (see
+  [the period a count covers](#the-period-a-count-covers)). For a report that
+  states no period, the detector cannot tell a partial count from a whole one.
+  It never reconstructs absent reports as zeros.
+- The System's own `openFlagsError`, `openFlagsWarn` and `openFlagsInfo` count
+  the alerts that are open. They are work left to do, not activity, so these
+  rules never judge them: a fall means that alerts were closed.
 - Fit a linear recent trend to `log1p(count)`. Use a Student-t future-observation
   interval with six residual degrees of freedom, including both residual
   variability and uncertainty in the fitted trend. A count-noise variance floor

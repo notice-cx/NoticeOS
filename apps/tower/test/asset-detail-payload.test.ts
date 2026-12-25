@@ -962,6 +962,20 @@ describe("buildAssetDetailPayload", () => {
     expect(p.wiring.lastPulseDate).toBe("2026-07-05");
   });
 
+  it("shows a count that did not cover its day as missing, not as a low day", async () => {
+    await seedReportsAndAlerts(ctx);
+    const send = (date: string, period: { start: string; end: string; complete: boolean }) => storeReport(ctx.call, {
+      asset: "meadow.example", date, receivedAt: `${date}T03:00:00.000Z`,
+      envelope: { asset: "meadow.example", generatedAt: `${date}T03:00:00.000Z`,
+        metrics: { signups: { last24h: 1, avg7d: 10, total: 4240, period }, plansSaved: { last24h: 7, avg7d: 6, total: 1914 } } },
+    });
+    await send("2026-07-04", { start: "2026-07-04T00:00:00Z", end: "2026-07-04T03:00:00Z", complete: true });
+    await send("2026-07-05", { start: "2026-07-04T00:00:00Z", end: "2026-07-05T00:00:00Z", complete: false });
+    const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
+    expect(p.metrics.find((m) => m.name === "signups")).toEqual({ name: "signups", last24h: null, avg7d: 10, total: 4240, series: [] });
+    expect(p.metrics.find((m) => m.name === "plansSaved")).toMatchObject({ last24h: 7, series: [{ v: 7 }, { v: 7 }] });
+  });
+
   it("keeps every metric's all-time total in the payload — the cards' fallback reads it", async () => {
 
     await seedReportsAndAlerts(ctx);

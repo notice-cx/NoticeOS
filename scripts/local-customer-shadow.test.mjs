@@ -11,26 +11,28 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as deadline } from 'node:timers/promises';
 import { APP_RELEASE_HEADER } from '../apps/tower/shared/app-release.ts';
+import { IdentityRefused } from '../packages/postgres/src/identity-engine.mjs';
 import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
 import { EMAIL_CODE_PATHS, PERSONAL_PROFILE_PATH } from './identity-protocol.mjs';
-import { startLocalCustomerShadow } from './local-customer-shadow.mjs';
+import { shadowStartFailure, startLocalCustomerShadow } from './local-customer-shadow.mjs';
 import { v4Miniflare } from './miniflare-v4.mjs';
 import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
 import { applyMigrations, bootstrapWorkspace } from './postgres-migrate.mjs';
 import { scramVerifier } from './postgres-scram.mjs';
 import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
+import { availableCustomerPort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { useCustomerProfileBrowser } from './test-fixtures/customer-profile-browser.mjs';
 
-async function freePort() {
-  const server = net.createServer();
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const { port } = server.address();
-  server.close();
-  await once(server, 'close');
-  return port;
-}
+test('a failed start names its step and a code, never the words of a driver', () => {
+  const error = Object.assign(new Error('connect to 192.0.2.7 as private-role failed'), { code: '53300' });
+  assert.match(shadowStartFailure('reading the target workspace', error).message, /It stopped while reading the target workspace: 53300\.$/u);
+  assert.match(shadowStartFailure('starting the app', { code: 'EADDRINUSE' }).message, /while starting the app: another program is using its port \(EADDRINUSE\)\.$/u);
+  assert.match(shadowStartFailure('finding the enrolled owner', new IdentityRefused('Identity connection refused (timed out)')).message, /owner: Identity connection refused \(timed out\)\.$/u);
+  for (const unsafe of [new Error('private-role'), { code: 'private-role failed' }, null]) {
+    assert.match(shadowStartFailure('starting the app', unsafe).message, /It stopped while starting the app\.$/u);
+  }
+});
 
 test('the customer shadow entry signs in an enrolled owner and serves stored evidence with jobs and writes disabled', { timeout: 180_000 }, async t => {
   const home = mkdtempSync(path.join(realpathSync(os.tmpdir()), 'noticeos-shadow-'));
@@ -45,7 +47,7 @@ test('the customer shadow entry signs in an enrolled owner and serves stored evi
     cluster = await skipWithoutPostgres(t, () => openOnLoopbackPort(pgDir, findPostgres()));
     if (!cluster) return;
     const databasePort = cluster.loopbackPort;
-    const origin = 'http://127.0.0.1:' + await freePort();
+    const origin = 'http://127.0.0.1:' + await availableCustomerPort();
     cluster.run('CREATE DATABASE shadow_source;');
     const target = cluster;
     const source = cluster.onDatabase('shadow_source');
@@ -87,10 +89,13 @@ test('the customer shadow entry signs in an enrolled owner and serves stored evi
     mkdirSync(outbox, { mode: 0o700 });
     mkdirSync(workerState, { mode: 0o700 });
     manifest(input);
-    await refuses(/already activated target/u);
+    await refuses(/already activated target.*checking the target receipt/u);
     saveReceipt({ ...receipt, postgresSystemId: '1' });
     await refuses(/already activated target/u);
     saveReceipt(receipt);
+    target.run("UPDATE noticeos_identity.auth_user SET email_verified=false WHERE id=:'owner'::uuid;", { vars });
+    await refuses(/enrolled owner.*It stopped while finding the enrolled owner\.$/u);
+    target.run("UPDATE noticeos_identity.auth_user SET email_verified=true WHERE id=:'owner'::uuid;", { vars });
     manifest({ ...input, workspaceId: randomUUID() });
     await refuses(/already activated target/u);
     manifest({ ...input, ownerEmail: 'wrong-owner@example.test' });

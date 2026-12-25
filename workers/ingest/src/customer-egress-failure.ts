@@ -4,6 +4,9 @@
  * answer, so the proxy answers with these marks instead. */
 export const EGRESS_FAILURE_HEADER = 'x-noticeos-egress-failure';
 export const EGRESS_CAUSE_HEADER = 'x-noticeos-egress-cause';
+/** The length a streamed download declared. It replaces `content-length`: with
+ * that header a download that breaks off leaves the Worker waiting for the rest. */
+export const EGRESS_LENGTH_HEADER = 'x-noticeos-egress-length';
 
 /** The proxy's answer, or the error its fetch would have thrown: a TimeoutError
  * or a TypeError whose message is the cause. Only a mark carrying this server's

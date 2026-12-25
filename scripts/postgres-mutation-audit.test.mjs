@@ -17,6 +17,7 @@ import { openStore } from '../packages/postgres/src/store.mjs';
 import { recordMutation } from '../packages/postgres/src/mutation-audit.mjs';
 import { createWorkspaceAdmission } from './workspace-admission.mjs';
 import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
+import { closingPool } from './test/postgres-pool-retirement.mjs';
 
 const require = createRequire(path.join(REPO_ROOT, 'packages/postgres/package.json'));
 const { Pool } = require('pg');
@@ -38,7 +39,7 @@ test('asset and finding audit is atomic, immutable and current-person scoped in 
       copyFileSync(path.join(REPO_ROOT, 'db/postgres/migrations', name), path.join(oldDirectory, name));
     }
     applyMigrations(owner, { dir: oldDirectory });
-    admin = new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 2 });
+    admin = closingPool(new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 2 }));
     const a = randomUUID(), b = randomUUID(), origin = 'https://audit.example.test';
     for (const [id, label] of [[a, 'first'], [b, 'second']]) {
       await admin.query("INSERT INTO noticeos.workspaces(workspace_id,slug,display_name,status) VALUES($1,$2,$2,'active')", [id, label]);
@@ -71,12 +72,12 @@ test('asset and finding audit is atomic, immutable and current-person scoped in 
       appendFileSync(path.join(owner.root, LOOPBACK_HBA), `host all ${role} 127.0.0.1/32 scram-sha-256\n`);
       execFileSync(tools.pgCtl, ['reload', '-D', path.join(owner.root, 'data')], { stdio: 'pipe' });
       const url = new URL(appUrl); url.username = role; url.password = secret;
-      const pool = new Pool({ connectionString: url.href, max: 2 }); clients.push(pool);
+      const pool = closingPool(new Pool({ connectionString: url.href, max: 2 })); clients.push(pool);
       return { pool, url: url.href };
     };
     const identity = await runtimeRole('noticeos_identity'), maint = await runtimeRole('noticeos_maint');
     const secret = randomBytes(48).toString('base64url');
-    enginePool = new Pool({ connectionString: identity.url, max: 2 });
+    enginePool = closingPool(new Pool({ connectionString: identity.url, max: 2 }));
     // Password signup exists only in this generated identity fixture. Production
     // login stays invite-bound email code; the cookie is maintained-library signed.
     const engine = betterAuth({

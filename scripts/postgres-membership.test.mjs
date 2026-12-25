@@ -20,6 +20,7 @@ import { applyMigrations } from './postgres-migrate.mjs';
 import { REPO_ROOT } from './test-config-isolation.mjs';
 import { stopLocalSecretReads } from './worker-config-folder.mjs';
 import { v4Miniflare } from './miniflare-v4.mjs';
+import { closingPool } from './test/postgres-pool-retirement.mjs';
 
 const require=createRequire(path.join(REPO_ROOT,'packages/postgres/package.json'));
 const { Pool }=require('pg');
@@ -37,7 +38,7 @@ test('maintained roles and native membership transactions preserve fresh authori
   const clients=[];
   try {
     owner = await skipWithoutPostgres(t, () => openOnLoopbackPort(path.join(root,'pg'), tools)); if (!owner) return;
-    admin=new Pool({host:owner.socketDir,port:owner.loopbackPort,database:'noticeos_dev',user:'postgres',max:2});
+    admin=closingPool(new Pool({host:owner.socketDir,port:owner.loopbackPort,database:'noticeos_dev',user:'postgres',max:2}));
     applyMigrations(owner);
     const password=randomBytes(32).toString('base64url');
     await admin.query('ALTER ROLE noticeos_identity LOGIN');
@@ -46,7 +47,7 @@ test('maintained roles and native membership transactions preserve fresh authori
     execFileSync(tools.pgCtl,['reload','-D',path.join(owner.root,'data')],{stdio:'pipe'});
     const url=new URL(owner.applicationLogin().url()); url.username='noticeos_identity';url.password=password;
     const options={connectionString:url.href,trustedOrigin:origin,sessionSecret:randomBytes(48).toString('base64url')};
-    database=new Kysely({dialect:new PostgresDialect({pool:new Pool({connectionString:url.href,max:2})})});
+    database=new Kysely({dialect:new PostgresDialect({pool:closingPool(new Pool({connectionString:url.href,max:2}))})});
     const captured=[];
     const auth=identityEngine(database,options,{transaction:true,invitation:message=>captured.push(message)});
     let peer=1;

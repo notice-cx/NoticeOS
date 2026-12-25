@@ -23,7 +23,7 @@ Every alert carries two separate labels.
 
 - **Error**: something is broken or missing. `example.com` has stopped sending its nightly report.
 - **Warning**: a number moved in a way that is unlikely to be chance. Recipes saved dropped to zero against a baseline of six a day.
-- **Info**: worth knowing, nothing to do. An outcome check closed with no clear change.
+- **Info**: worth knowing, nothing to do. An outcome check closed with no clear result.
 
 **Kind** marks what sort of news it is.
 
