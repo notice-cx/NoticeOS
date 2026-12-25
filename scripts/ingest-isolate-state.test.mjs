@@ -24,6 +24,7 @@ const REGISTERED = {
   'ga4-realtime.ts': ['sharedTokenCache'],
   'google-signals.ts': ['reportedAccountChoices'],
   'hosted-task-summary.ts': ['attempts'],
+  'ntasks-access.ts': ['asked'],
 };
 
 /** Caches whose content any isolate would build the same way. */
