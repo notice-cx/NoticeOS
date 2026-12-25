@@ -1273,11 +1273,11 @@ function backupFailed(facts: AlertFacts): AlertLanguage {
  * scheduled jobs run under, from a month before it ends. */
 function collectionPermissionEnding(facts: AlertFacts): AlertLanguage {
   const i = facts.ruleInputs ?? {};
-  const workspace = str(i.workspace), command = str(i.command), expiresAt = str(i.expiresAt);
+  const workspace = str(i.workspace), guide = str(i.guide), expiresAt = str(i.expiresAt);
   const ends = expiresAt ? new Date(expiresAt) : null;
   if (!workspace || !ends || Number.isNaN(ends.getTime())) return { headline: rawFallback(facts), evidence: [] };
   const evidence: AlertEvidence[] = [{ polarity: "supporting", source: "Permission ends", detail: "", at: expiresAt }];
-  if (command) evidence.push({ polarity: "supporting", source: "Renew on the server", detail: command, at: null });
+  if (guide) evidence.push({ polarity: "supporting", source: "Renew on the server", detail: guide, at: null });
   return {
     headline: `Scheduled collection for ${workspace} stops on ${ends.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`,
     hint: "renew its permission to keep it running",

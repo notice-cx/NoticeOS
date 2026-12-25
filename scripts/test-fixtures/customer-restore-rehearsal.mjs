@@ -150,6 +150,19 @@ export async function rehearseCustomerRestore({ t, base, state, project, image, 
   assert.equal(docker('ps', '--all', '--filter', `name=${project}-restore`, '--quiet').trim(), '', 'the separate Postgres is gone');
   assert.equal(docker('volume', 'ls', '--filter', `name=${project}-restore-socket`, '--quiet').trim(), '');
   assert.equal(fs.statSync(path.join(folder, 'restored-workspaces', north.id, 'before')).mode & 0o777, 0o700);
+
+  // The way back works after the workspace was opened, once the operator says that what came since may go.
+  const refused = await command('undo');
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.stderr, /opened again at .+ Add --delete-since-open/u);
+  assert.equal(await read(north), 200, 'a refused undo closes nothing');
+  for (const args of [['undo', '--delete-since-open'], ['open']]) {
+    const done = await command(...args);
+    assert.equal(done.code, 0, done.stderr);
+  }
+  assert.equal(await value(`SELECT note FROM noticeos.annotations WHERE workspace_id='${north.id}'`), 'Damaged');
+  assert.equal(await southRows(), southBefore);
+  assert.equal(await read(north), 200);
 }
 
 /** Run once the app is stopped again: every report file of both customers is whole. */
