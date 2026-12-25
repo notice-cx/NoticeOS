@@ -9,8 +9,7 @@
 // JSON line: `{ told: true, commits, moved }`, or `{ told: false, reason }`
 // with Ntasks's own sentence as `detail` when it refused, and, when Ntasks
 // took some batches before that, `commitsTold` and the `moved` they made.
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { invokedDirectly } from './invoked-directly.mjs';
 import { createTaskService, TaskServiceToolRefused, TaskServiceUnavailable } from './task-service.mjs';
 
 /** The most commits one Ntasks delivery signal names (Ntasks docs/api.md, Delivery). */
@@ -69,4 +68,4 @@ export async function main({ input = process.stdin, out = process.stdout, report
   return answer.told ? 0 : 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = await main();
+if (invokedDirectly(process.argv[1], import.meta.url)) process.exitCode = await main();

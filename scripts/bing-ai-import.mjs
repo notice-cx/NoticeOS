@@ -16,10 +16,10 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describeBingAiExportFile } from '../packages/contract/src/bing-ai-export-files.mjs';
 import { isCalendarDate } from './config-registers.mjs';
 import { DEFAULT_DOOR, doorRequest, doorUrl, operatorToken } from './ingest-door.mjs';
+import { invokedDirectly } from './invoked-directly.mjs';
 import {
   parseArgs as parsePanelArgs,
   refreshPanels,
@@ -191,8 +191,7 @@ export function importIncomplete(refreshed) {
   return refreshed.some((entry) => entry.failures.length > 0 || entry.archived);
 }
 
-const isEntrypoint =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isEntrypoint = invokedDirectly(process.argv[1], import.meta.url);
 if (isEntrypoint) {
   try {
     const { refreshed } = await importBingAiExports(parseArgs(process.argv.slice(2)));

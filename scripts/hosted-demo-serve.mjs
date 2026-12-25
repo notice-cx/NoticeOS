@@ -1,7 +1,8 @@
 // Public-preview supervisor. Only the owned runtime child imports Miniflare.
 import { fork } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 export async function superviseHostedDemo(runtimeFile, {
   worker = new URL('./hosted-demo-worker.mjs', import.meta.url),
@@ -71,7 +72,7 @@ export async function superviseHostedDemo(runtimeFile, {
   }
 }
 
-if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+if (invokedDirectly(process.argv[1], import.meta.url)) {
   try {
     const args = process.argv.slice(2);
     if (args.length !== 2 || args[0] !== '--runtime-file') throw new Error('Explicit private runtime required.');

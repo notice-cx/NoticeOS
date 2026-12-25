@@ -50,6 +50,7 @@ An installation [set up with Docker alone](/start/install-with-docker) has no ch
 | `database:` | `has every migration this code carries`, or how many migrations it is behind and what to do. |
 | `settings:` | Shown only when a service does not run as `installation.env` declares. `pnpm os:apply` shows the change. |
 | `app source:` and `main:` | The commit the app runs and the commit `main` is on. Without a checkout, `main:` is the newest published commit, read from the image registry. |
+| `backup source:` | The commit the backup worker's code is from. When it differs from the app's, the line says so. |
 | `update:` | `current`, `main differs; pnpm os:update moves the app to it`, or `unknown`. Without a checkout, the launcher's `update` is named. |
 
 A port that responds does not show that the installation is healthy. For what to do about anything other than `healthy`, see [Service states](/operate/troubleshooting#service-states).
@@ -60,7 +61,7 @@ In production the app runs a prepared image, so merging code never changes what 
 
 Without a checkout, `~/noticeos/noticeos update` moves the installation to main's newest published version, and `rollback` returns to the one before. See [Install with Docker](/start/install-with-docker#update-and-roll-back).
 
-On a development stack, `pnpm os:dev` runs the app from this checkout's live source, so edits appear at once. `pnpm os:prod` returns it to the image. Status shows `mode: development` while it runs live source.
+On a development stack, `pnpm os:dev` runs the app from this checkout's live source, so edits appear at once. `pnpm os:prod` returns it to the image. Status shows `mode: development` while it runs live source. The backup worker keeps its own image; `pnpm os:dev -- --backup` moves it to this checkout's code.
 
 ## In the Tower
 
