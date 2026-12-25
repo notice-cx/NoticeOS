@@ -646,9 +646,11 @@ maximum number of rows.
   left out. An asset without a competitor report, or without a competitor of that
   size, gets no list and costs nothing.
 - **Which terms.** The competitor is on the first results page and the asset does
-  not rank. The term has 50 to 500,000 searches a month and a difficulty of 50 or
-  less. The **Search** tab leaves out terms that share no word with what the asset
-  already ranks for. Pick one term and file a task for its page. Search Console
+  not rank. The term has at least 50 and fewer than 500,000 searches a month and a
+  difficulty of 50 or less. The **Search** tab leaves out terms that share no word
+  with what the asset already ranks for. Words of up to three characters and common
+  words such as "best" do not count. If the asset ranks for no other words yet, no
+  term is left out. Pick one term and file a task for its page. Search Console
   clicks and impressions for the term show whether it worked.
 - **Which questions.** Google's AI Overviews or ChatGPT name the competitor as a
   source and not the asset. Questions that ask the same thing in other words are
@@ -656,10 +658,13 @@ maximum number of rows.
   question cites the asset later.
 - **How often.** Every 28 days at most. A request for one of the two reports
   before its 28 days are over is refused, also when the last paid answer could not
-  be used.
+  be used. When every answer was paid for and saved but the report could not be
+  stored, a request on the same day (UTC) finishes the report from the saved
+  answers and costs nothing.
 - **Budget.** $0.25 is reserved before each request, and a request that could cross
-  the $25 monthly cap is not sent. For one asset, a run of the terms costs $0.07
-  and a run of the questions $0.20.
+  the monthly cap is not sent. The cap is $25 unless the settings hold another one
+  (`monthly_caps.data_usd`). For one asset, a run of the terms costs $0.07 and a
+  run of the questions $0.20.
 - **Hosted servers.** A server that lists the paid reports of each site in
   `paidDataForSeo.assets[].families` collects only the ones named there. Add
   `competitor-terms` and `competitor-questions` to that list after the update that
