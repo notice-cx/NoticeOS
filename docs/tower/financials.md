@@ -34,7 +34,8 @@ of the selected accounting month and does not add to revenue or costs. Connect
 a Read Only token through **Integrations**; see [Mercury](../11-integrations.md#mercury).
 In a customer workspace, owners and operators see this panel. A viewer sees
 revenue and costs, and in its place **Bank balances and payments are visible to
-workspace owners and operators.**
+workspace owners and operators.** Customer workspaces do not collect bank data
+yet.
 The synthetic demo seeds operating and tax reserve accounts with 35 days of
 payments and refreshes them hourly without a Mercury token or API request.
 

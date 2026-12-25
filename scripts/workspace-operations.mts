@@ -538,7 +538,8 @@ const hostedStoredRoutes: Readonly<Record<string, WorkspaceOperation>> = Object.
   '/api/integrations': operation('integrations.summary.read', [configRead]),
   '/api/integrations/health': operation('integrations.summary.read', ['integrationHealth']),
   '/api/integrations/providers': operation('integrations.summary.read', [configRead, 'listCredentialSummaries']),
-  '/api/integrations/tempo-mpp': operation('settings.read'),
+  // The receiving wallet, and each payment into it. Anyone can look up what a public wallet holds.
+  '/api/integrations/tempo-mpp': operation('balances.read'),
   '/api/workflows': operation('workflows.read'),
   '/api/scheduled-jobs': operation('workflows.read'),
 });

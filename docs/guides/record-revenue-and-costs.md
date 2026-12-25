@@ -115,5 +115,6 @@ Connect a **Read Only** token on the **Mercury (banking)** card in
 **Integrations**. The hourly bank collection adds deposit balances and recent
 transactions to Money. The bank panel shows its collection time and transaction
 statuses. It does not book revenue or costs or confirm ledger entries. In a
-customer workspace, owners and operators see it and viewers do not.
+customer workspace, owners and operators see it and viewers do not. Customer
+workspaces do not collect bank data yet.
 See [Mercury](../11-integrations.md#mercury) for coverage and setup.

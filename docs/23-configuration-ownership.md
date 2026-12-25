@@ -148,9 +148,11 @@ resending. Membership responses never replace session cookies.
 | Platform maintenance | Deployment provisioning, physical stores, backup and recovery. Not granted by owning a workspace. |
 
 Account balances (`balances.read`) are what a bank account holds, the payments
-in and out of it, and the prepaid credit left with a data provider. Owners,
-operators and a standalone installation read them. The server leaves them out
-of every answer to a viewer, and no agent scope or service grant carries them;
+in and out of it, and the prepaid credit left with a data provider. The address
+of a Tempo payment wallet and the single payments into it count too, because
+anyone who has them can look up what the wallet holds. Owners, operators and a
+standalone installation read them. The server leaves them out of every answer to
+a viewer, and no agent scope or service grant carries them;
 revenue and costs, including the monthly totals, stay visible to a viewer. The
 public demo shows its invented balances.
 
