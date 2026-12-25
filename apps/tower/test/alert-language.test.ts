@@ -52,11 +52,21 @@ it.each([
 
 describe("a late report's age", () => {
   const now = Date.parse("2026-12-20T12:30:00Z");
-  const late = facts({ ruleId: "ingest-freshness", ruleInputs: { state: "stale", ageHours: 49, lastReceivedAt: "2026-12-17T16:00:00Z" } });
+  const late = facts({ ruleId: "ingest-freshness", ruleInputs: { state: "stale", ageHours: 25, lastReceivedAt: "2026-12-17T16:00:00Z" } });
 
   it("is counted to now, whenever the rule last read it", () => {
-    expect(translateAlert(late).headline).toBe("No nightly report in 49h");
-    expect(translateAlert(reportAgedNow(late, now)).headline).toBe("No nightly report in 68h");
+    expect(translateAlert(late).headline).toBe("No nightly report in 25h");
+    expect(translateAlert(reportAgedNow(late, now)).headline).toBe("No nightly report for 2 days");
+  });
+
+  it.each([
+    [47, "No nightly report in 47h"],
+    [47.6, "No nightly report for 2 days"],
+    [71, "No nightly report for 2 days"],
+    [72, "No nightly report for 3 days"],
+    [4151, "No nightly report for 172 days"],
+  ])("reads in whole days from two days on: %s hours", (ageHours, headline) => {
+    expect(translateAlert(facts({ ruleId: "ingest-freshness", ruleInputs: { state: "stale", ageHours } })).headline).toBe(headline);
   });
 
   it("stays as stored without one usable arrival", () => {

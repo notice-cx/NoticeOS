@@ -6,6 +6,10 @@
   "type": "module",
   "description": "Shared NoticeOS signal contracts: pulse envelopes, provider read models, and volume-aware flag rules (docs/02).",
   "exports": {
+    "./search-terms": {
+      "types": "./src/search-terms.d.mts",
+      "default": "./src/search-terms.mjs"
+    },
     "./serp-panel-alerts": {
       "types": "./src/serp-panel-alerts.d.mts",
       "default": "./src/serp-panel-alerts.mjs"
@@ -21,10 +25,6 @@
     "./portfolio-brief": {
       "types": "./src/portfolio-brief.ts",
       "default": "./src/portfolio-brief.ts"
-    },
-    "./actor-names": {
-      "types": "./src/actor-names.d.mts",
-      "default": "./src/actor-names.mjs"
     },
     "./agent-stats": {
       "types": "./src/agent-stats.d.mts",
@@ -137,6 +137,7 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
+    "@notice-cx/ntasks-ui": "0.8.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

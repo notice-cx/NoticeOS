@@ -14,14 +14,13 @@ import { DEFAULT_RANGE, rangeFromParam } from "./useRange";
 
 // --- the tabs --------------------------------------------------------------
 /** The asset tabs, in the operator's reading order: what state is this asset
- * in, which way the numbers went, which term and page, how the code behind it
- * is changing, whether it is up, fast and error-free, what is wrong, what is
- * being done, what has happened, where the numbers come from, how it is set
- * up. `overview` is the index tab: it has no segment of its own, so
+ * in, which way the numbers went, which term, whether it is up, fast and
+ * error-free, what is wrong, what is being done, what has happened, where the
+ * numbers come from, how it is set up. `overview` is the index tab: it has no segment of its own, so
  * `/assets/:id` is the Overview. */
 const SECTIONS = [
   { title: "Performance", keys: ["overview", "growth", "journeys", "financials", "search"] },
-  { title: "Operations", keys: ["codebase", "health", "alerts", "tasks", "activity"] },
+  { title: "Operations", keys: ["health", "alerts", "tasks", "activity"] },
   { title: "Setup", keys: ["sources", "settings"] },
 ] as const;
 
@@ -35,7 +34,6 @@ const TAB_LABEL: Record<AssetTab, string> = {
   journeys: "Journeys",
   financials: "Money",
   search: "Search",
-  codebase: "Codebase",
   health: "Health",
   alerts: "Alerts",
   tasks: "Tasks",
@@ -80,6 +78,8 @@ export function tabFromParam(param: string | undefined): AssetTab {
 export const HASH_TAB: Record<string, AssetTab> = {
   "#setup": "overview",
   "#insights": "overview",
+  "#query-visibility": "overview",
+  "#page-decisions": "overview",
   "#growth-evidence": "growth",
   "#performance": "growth",
   "#search-performance": "growth",
@@ -89,13 +89,11 @@ export const HASH_TAB: Record<string, AssetTab> = {
   // Anchors linked from a task page's "where this came from" and from saved
   // bookmarks keep resolving whichever tab their section is on now; a hash
   // that stopped working would be a broken link on every task ever filed from
-  // a decision row.
+  // one.
   "#search-evidence": "search",
   "#serp-panel": "search",
-  "#query-visibility": "search",
-  "#page-decisions": "search",
+  "#search-moves": "search",
   "#search-context": "search",
-  "#codebase-setup": "codebase",
   // The panel's register editors are on Settings, so the hash follows them.
   "#tracked-panels": "settings",
   // The nightly report's address and its No report switch, where the setup
@@ -119,6 +117,8 @@ export const HASH_TAB: Record<string, AssetTab> = {
 /** Saved anchors whose evidence now has a different section name. */
 export const HASH_ANCHOR: Readonly<Record<string, string>> = {
   "#details": "integrations",
+  "#query-visibility": "search-movers",
+  "#page-decisions": "search-movers",
 };
 
 // --- the tab bar -----------------------------------------------------------

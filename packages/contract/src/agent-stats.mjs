@@ -3,15 +3,15 @@
  * hand, closes and the changes that shipped, by model. Nothing ranks one model
  * against another or awards one, since closes, close times and runs of days
  * are counts an agent can raise by splitting or rushing work. */
-import { modelIdentity } from './actor-names.mjs';
+import { modelIdentity } from '@notice-cx/ntasks-ui/actors';
 import { recordsClose, TASK_METADATA } from './task-metadata.mjs';
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const MONDAY = 4 * DAY;
 export const AGENT_HISTORY_DAYS = 56;
 export const OTHER_MODEL = 'Other';
-/** A model's display name, grouped by its id (actor-names.mts); a model no
- * rule knows is Other. */
+/** A model's display name, grouped by its id (Ntasks's naming rule); a
+ * model no rule knows is Other. */
 export function canonicalAgentModel(value) {
     const model = modelIdentity(value);
     return model?.id ? model.name : OTHER_MODEL;

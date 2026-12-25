@@ -9,6 +9,10 @@ export declare function hostedTaskProviderOperation(pathname: string, method: st
 /** The embedded client's token hook carries the browser's captured selection.
  * Only the app's optional Ntasks token leaves NoticeOS, for personal decisions. */
 export declare function hostedTaskAuthorization(workspaceId: string, sessionId: string, token: string | null): string;
+/** Whether the task route admits an operation only with the task board's
+ * authorization. The Tower's other pages send it for these, and their own
+ * workspace and session headers for every other request. */
+export declare function needsBoardAuthorization(pathname: string, method: string): boolean;
 export declare function hostedTaskRequest(request: Request): {
     readonly kind: "status";
     readonly action: "tasks.read";

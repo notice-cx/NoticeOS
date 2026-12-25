@@ -4,6 +4,7 @@ import { WORKSPACE_SELECTION_HEADER } from '../browser-request-policy.mjs';
 import { JOURNEY_READ_TOOL } from '../journey-mcp.mjs';
 import { PANEL_MCP_TOOL_NAMES } from '../panel-mcp.mjs';
 import { READ_MODEL_TOOL_NAMES } from '../read-model-tools.mjs';
+import { PROPOSE_SEARCH_TERMS } from '../search-term-tools.mjs';
 import { agentToken } from './customer-analysis-assignment.mjs';
 
 const JOURNEY = { id: 'plan', label: 'Make a plan', goal: 'A finished plan', kind: 'funnel', status: 'active', version: 1, steps: [
@@ -31,7 +32,7 @@ export async function assertCustomerAgents({ origin, db, east, west, eastOwner, 
   const here = { workspace: east.workspaceId }, there = { workspace: west.workspaceId };
 
   const { tools } = (await (await post(agent, 'tools/list')).json()).result;
-  assert.deepEqual(tools.map(tool => tool.name), ['list_workspaces', 'get_task_guide', ...READ_MODEL_TOOL_NAMES, ...PANEL_MCP_TOOL_NAMES, JOURNEY_READ_TOOL.name]);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_workspaces', 'get_task_guide', ...READ_MODEL_TOOL_NAMES, ...PANEL_MCP_TOOL_NAMES, PROPOSE_SEARCH_TERMS, JOURNEY_READ_TOOL.name]);
   assert.deepEqual((await call(agent, 'list_workspaces')).workspaces.map(row => [row.workspaceId, row.role, row.access]).sort(),
     [[east.workspaceId, 'owner', ['evidence:read']], [west.workspaceId, 'viewer', ['evidence:read']]].sort());
 
@@ -68,4 +69,43 @@ export async function assertCustomerAgents({ origin, db, east, west, eastOwner, 
   }
   const tasksOnly = await agentToken(origin, eastOwner, 'tasks:read');
   assert.equal((await post(tasksOnly, 'tools/call', { name: 'list_panels', arguments: here })).status, 403);
+  await assertProposedSearchTerms();
+
+  /** An agent that may submit a review proposes search terms in one workspace;
+   * no token of its answers a proposal. */
+  async function assertProposedSearchTerms() {
+    const terms = async token => {
+      const answer = await call(token, 'search_terms', { ...here, asset });
+      return [answer.tracked, answer.pending.map(({ proposedAt: _at, estimatedCost: _cost, ...row }) => row)];
+    };
+    const proposal = { asset, terms: ['fixture map'], reason: 'Decide whether the map page keeps its title.', until: '2099-12-31' };
+    const before = await terms(agent);
+    // Reading evidence is not enough to propose.
+    assert.equal((await post(agent, 'tools/call', { name: PROPOSE_SEARCH_TERMS, arguments: { ...here, ...proposal } })).status, 403);
+    const reviewer = await agentToken(origin, eastOwner, 'evidence:read analysis:review');
+    // An asset with no domain has no search results to track.
+    assert.match((await call(reviewer, PROPOSE_SEARCH_TERMS, { ...here, ...proposal })).refused, /has no domain/u);
+    const setDomain = domain => db.cluster.run(`UPDATE noticeos.assets SET domain=NULLIF(:'domain','')
+      WHERE workspace_id=:'workspace'::uuid AND asset_id=:'asset';`, { vars: { workspace: east.workspaceId, asset, domain } });
+    setDomain('fixture.example');
+    const filed = await call(reviewer, PROPOSE_SEARCH_TERMS, { ...here, ...proposal });
+    assert.equal(filed.status, 'pending', JSON.stringify(filed));
+    assert.deepEqual([filed.estimatedCost.weeklyUsd.toFixed(3), filed.estimatedCost.monthlyUsd.toFixed(4)], ['0.008', '0.0347']);
+    assert.deepEqual(await terms(agent), [before[0], [...before[1], { id: filed.proposal.id, ...proposal }]]);
+    assert.match((await call(reviewer, PROPOSE_SEARCH_TERMS, { ...here, ...proposal })).refused, /already tracked or waiting/u);
+    // The person may only read their other workspace, so their agent may too.
+    assert.match((await call(reviewer, PROPOSE_SEARCH_TERMS, { ...there, ...proposal })).refused, /^refused:/u);
+    assert.deepEqual(db.cluster.sql(`SELECT workspace_id FROM noticeos.config_documents WHERE document_key='serp-panel' AND body::jsonb ? 'proposals'`),
+      [{ workspace_id: east.workspaceId }]);
+    // Accepting is a settings save, which no agent token reaches.
+    const accept = { ops: [{ kind: 'file-json-delete', file: 'config/serp-panel.json', pointer: `/proposals/${filed.proposal.id}`,
+      expect: { ...proposal, proposedAt: filed.proposal.proposedAt } }], slug: 'decline-search-terms' };
+    for (const headers of [{}, { [WORKSPACE_SELECTION_HEADER]: east.workspaceId }]) {
+      const refused = await fetch(origin + '/api/config', { method: 'PUT', signal: AbortSignal.timeout(60_000),
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${reviewer}`, ...headers }, body: JSON.stringify(accept) });
+      assert.ok([401, 403, 404].includes(refused.status), `settings save answered ${refused.status}`);
+    }
+    assert.equal((await terms(agent))[1].length, before[1].length + 1);
+    setDomain('');
+  }
 }

@@ -45,7 +45,7 @@ Point at a chart, or focus it and use the arrow keys, to read each day's age.
 
 **Sources by product** shows the status of each data source for each product.
 
-**Credential expiry and data costs.** **Expiring**: how many credentials expire within 14 days. **Data spend**: the month's metered spend against the monthly data cap, with **Cap reached** when it is all spent.
+**Credential expiry and data costs.** **Expiring**: how many credentials expire within 14 days. **Data spend**: the month's metered spend against the monthly data cap, with **Cap reached** when it is all spent. **Not linked to a product** is spend that names no product: one-off research, and what a product spent this month before its history was erased.
 
 ### Background operations
 

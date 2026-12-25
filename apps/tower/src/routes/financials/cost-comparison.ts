@@ -1,6 +1,5 @@
 import { majorToMinorUnits, minorToMajorUnits } from "@noticeos/contract/money";
-import { PERIOD_PATTERN, type FinancialCostLine, type RecurringCost } from "@shared/financials";
-import { integrationLabel } from "@shared/integrations";
+import { PERIOD_PATTERN, type FinancialCostLine } from "@shared/financials";
 
 export function previousCostPeriod(period: string): string | null {
   if (!PERIOD_PATTERN.test(period)) return null;
@@ -8,24 +7,6 @@ export function previousCostPeriod(period: string): string | null {
   const month = Number(period.slice(5));
   if (month === 1 && year === 0) return null;
   return month === 1 ? `${String(year - 1).padStart(4, "0")}-12` : `${period.slice(0, 4)}-${String(month - 1).padStart(2, "0")}`;
-}
-
-export function costSourceLabel(source: string | null, recurringCosts: readonly RecurringCost[]): string | null {
-  if (source === null) return null;
-  if (source.startsWith("recurring:")) {
-    const id = source.slice("recurring:".length);
-    return recurringCosts.find((cost) => cost.id === id)?.label ?? id;
-  }
-  if (source.startsWith("metered:")) {
-    const id = source.slice("metered:".length);
-    return integrationLabel(id, id);
-  }
-  if (source.startsWith("inference:")) {
-    const provider = source.slice("inference:".length);
-    return provider ? `Model usage · ${integrationLabel(provider, provider.replace(/[-_]+/gu, " "))}` : "Model usage";
-  }
-  if (source === "domains") return "Domain orders";
-  return source;
 }
 
 export interface CostChange {

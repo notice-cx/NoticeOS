@@ -12,7 +12,7 @@ import { towerOperation, isHostedStoredRead, isHostedGoogleDiscovery, liveProvid
   credentialWriteRequest, credentialWriteInput, type CredentialWriteMethod,
   providerCollectionRequest, providerCollectionInput, type ProviderCollectionMethod, storedResearchReadRequest,
   assetMutationRequest, assetMutationInput, type AssetMutationMethod, personPreferenceRequest,
-  watchQueryHistoryRequest, watchQueryHistoryRange, siteIconsReadRequest, siteIconsReadInput, siteReportGrantRequest } from './workspace-operations.mjs';
+  watchQueryHistoryRequest, watchQueryHistoryRange, siteIconsReadRequest, siteIconsReadInput, siteReportGrantRequest, figuresExportRequest } from './workspace-operations.mjs';
 import { ingestOperation, WATCH_WINDOW_FIELDS } from './workspace-operations.mjs';
 import { isBingAiExportRequest, isCloudflareD1Request, isScheduledJobRunRequest, mediavineCardInput, mediavineCardRequest, type MediavineCardMethod } from './workspace-operations.mjs';
 import { isModelSettingsRequest, isPortfolioBriefRead, modelSettingsInput, type ModelSettingsInput, type ModelSettingsMethod } from './workspace-operations.mjs';
@@ -25,6 +25,8 @@ import { deepEqual } from './config-documents.mjs';
 import { TOWER_CONFIG_FILES, type ApplyConfigOpsInput, type ChangesetOp } from '../packages/contract/src/configuration.mjs';
 import { analysisAssignmentRequest, analysisWorkflowRequest } from './analysis-workflow-request.mjs';
 import { hostedTaskRequest, hostedTaskProof } from './hosted-task-request.mjs';
+import { PROPOSE_SEARCH_TERMS } from './search-term-tools.mjs';
+import type { SearchTermRequest } from '../packages/contract/src/search-terms.mjs';
 
 export { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 export { workspaceProfile, type WorkspaceProfile };
@@ -264,6 +266,21 @@ export async function storedResearchArguments(input: unknown, request: Request,
   return expected;
 }
 
+/** The proposal an agent's own call names. The claimed actor is dropped: the
+ * receiver takes it from the token it admits. */
+export async function searchTermProposalArguments(input: unknown, request: Request): Promise<SearchTermRequest> {
+  if (!(request instanceof Request)) refuse();
+  const parsed = await storedResearchReadRequest(request);
+  if (parsed?.method !== 'mcp' || parsed.tool !== PROPOSE_SEARCH_TERMS) refuse();
+  const expected = (parsed.body.params as { arguments: SearchTermRequest }).arguments;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) refuse();
+  const { actor: _claimedActor, ...claimed } = input as Record<string, unknown>;
+  const duplicate = Object.fromEntries(Object.entries(claimed).filter(([, value]) => value !== undefined));
+  if (!deepEqual(expected, duplicate)) refuse();
+  await ingestOperation('proposeSearchTerms', request);
+  return expected;
+}
+
 /** Original request selectors plus the server's fixed current range. The
  * duplicate RPC input cannot select another asset, query, metric or archive. */
 export async function watchQueryHistoryArguments(input: unknown, request: Request,
@@ -302,7 +319,7 @@ export async function withWorkspaceEntry<T>(env: object, request: Request,
   if ((!settings && !googleStart && !storedResearch && !isHostedStoredRead(proof) && !isHostedGoogleDiscovery(proof)
       && !connectionReadinessRequest(proof) && !credentialWriteRequest(proof)
       && !providerCollectionRequest(proof) && !mediavineCardRequest(proof) && !liveProviderReadRequest(proof) && !assetMutationRequest(proof)
-      && !watchQueryHistoryRequest(proof) && !siteIconsReadRequest(proof) && !isCloudflareD1Request(proof) && !isBingAiExportRequest(proof)
+      && !watchQueryHistoryRequest(proof) && !siteIconsReadRequest(proof) && !figuresExportRequest(proof) && !isCloudflareD1Request(proof) && !isBingAiExportRequest(proof)
       && !personPreferenceRequest(proof) && !isScheduledJobRunRequest(proof) && !task && !reportGrant && !analysisWorkflow && !analysisAssignment
       && !modelSettings && !briefingRead)
     || selected.kind !== 'workspace' || selected.action === null) refuse();

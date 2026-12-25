@@ -50,3 +50,24 @@ export function hostedTaskView(connection: HostedTaskConnection, context: Worksp
   return { catalog, ids: new Set(catalog.map(project => project.projectId)),
     prefixes: new Set(catalog.map(project => project.prefix)), everyProject: catalog.length === connection.catalog.length };
 }
+
+/** Whether a task ID starts with one of a set of project prefixes. */
+export type SeesTask = (taskId: unknown) => boolean;
+export const taskIn = (prefixes: ReadonlySet<string>): SeesTask =>
+  taskId => typeof taskId === 'string' && prefixes.has(taskId.split('-', 1)[0]!);
+
+const LINK_LISTS = new Set(['dependencies', 'dependents', 'reliesOnDropped']);
+
+/** Ntasks's answer without its links to tasks of projects the person does not
+ * reach. A link may cross projects, and carries the other task's title and
+ * status. It names that task by `id`, or by `taskId` in a recorded change,
+ * where each list is an old and a new one. */
+export function withoutHiddenLinks(answer: unknown, sees: SeesTask): unknown {
+  if (Array.isArray(answer)) return answer.map(item => withoutHiddenLinks(item, sees));
+  if (!isRecord(answer)) return answer;
+  const links = (value: unknown): unknown => Array.isArray(value)
+    ? value.filter(link => isRecord(link) && (sees(link.id) || sees(link.taskId)))
+    : isRecord(value) ? { old: links(value.old), new: links(value.new) } : null;
+  return Object.fromEntries(Object.entries(answer).map(([key, value]) => [key,
+    LINK_LISTS.has(key) ? links(value) : key === 'duplicateOf' && !sees(value) ? null : withoutHiddenLinks(value, sees)]));
+}

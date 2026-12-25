@@ -246,6 +246,10 @@ const PREVIEW_INSTALL = 'scripts/cloud-install.mjs';
 /** The operator's restore of one customer updates only its own copy of the backup. No other script may load it. */
 const CUSTOMER_RESTORE = 'scripts/workspace-restore.mjs';
 const HOSTED_DEMO_SETUP = new Set(['scripts/hosted-demo-setup.mts', 'scripts/hosted-demo-setup.mjs']);
+/** Takes the documentation's pictures from a demo it starts on a throwaway
+ * Postgres of its own and removes (scripts/docs-pictures.test.mjs). A person
+ * runs it; nothing may load it. */
+const DOCS_PICTURES = 'scripts/docs-pictures.mjs';
 /** The config guard's allow-list key for the demo setup test: it names the test and loads nothing. Any other mention, there or elsewhere, still counts. */
 const CONFIG_GUARD = new Set(['scripts/test-config-isolation.mts', 'scripts/test-config-isolation.mjs']);
 const CONFIG_GUARD_KEY = /^\s*["']scripts\/hosted-demo-setup\.test\.mjs["']:\s*Object\.freeze\(\{\s*$/u;
@@ -273,6 +277,7 @@ function operatorOnlyReach(root) {
     SHADOW_TARGET,
     // Exact operator-only fresh synthetic demo setup; never a runtime loader.
     ...HOSTED_DEMO_SETUP,
+    DOCS_PICTURES,
     PREVIEW_INSTALL,
     CUSTOMER_RESTORE,
   ]);
@@ -301,7 +306,8 @@ function operatorOnlyReach(root) {
         const text = readFileSync(full, 'utf8');
         if (!FRESH_USERS.has(relative) && /start-postgres/u.test(codeOnly(text))) found.freshLoaders.push(relative);
         const demoSetupText = CONFIG_GUARD.has(relative) ? codeOnly(text).split('\n').filter((line) => !CONFIG_GUARD_KEY.test(line)).join('\n') : codeOnly(text);
-        if (!HOSTED_DEMO_SETUP.has(relative) && /hosted-demo-setup/u.test(demoSetupText)) found.freshLoaders.push(relative);
+        if (!HOSTED_DEMO_SETUP.has(relative) && relative !== DOCS_PICTURES && /hosted-demo-setup/u.test(demoSetupText)) found.freshLoaders.push(relative);
+        if (relative !== DOCS_PICTURES && /docs-pictures/u.test(codeOnly(text))) found.freshLoaders.push(relative);
         if (relative !== PREVIEW_INSTALL && /cloud-install/u.test(codeOnly(text))) found.freshLoaders.push(relative);
         if (relative !== SHADOW_TARGET && /customer-shadow-target\.mjs|db:shadow-target/u.test(codeOnly(text))) found.freshLoaders.push(relative);
         if (relative !== CUSTOMER_RESTORE && /workspace-restore/u.test(codeOnly(text))) found.freshLoaders.push(relative);
@@ -322,7 +328,7 @@ function operatorOnlyReach(root) {
     for (const name of readdirSync(dir)) {
       const hook = readFileSync(path.join(dir, name), 'utf8');
       if (/postgres-apply|(?<![a-z-])os-migrate|os:migrate/u.test(hook)) found.commandLoaders.push(path.join(hooks, name));
-      if (/cloud-install|hosted-demo-setup|customer-shadow-target\.mjs|db:shadow-target|workspace-restore/u.test(hook)) found.freshLoaders.push(path.join(hooks, name));
+      if (/cloud-install|hosted-demo-setup|docs-pictures|customer-shadow-target\.mjs|db:shadow-target|workspace-restore/u.test(hook)) found.freshLoaders.push(path.join(hooks, name));
     }
   }
   const scripts = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).scripts;
@@ -334,7 +340,7 @@ function operatorOnlyReach(root) {
     for (const [pattern, only] of runs) if (pattern.test(command) && !only.includes(name)) found.packageScripts.push(`${name}: ${command}`);
     if (/postgres-apply/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
     if (/postgres-import/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
-    if (/cloud-install|hosted-demo-setup|workspace-restore/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
+    if (/cloud-install|hosted-demo-setup|docs-pictures(?!\.test\.)|workspace-restore/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
     if (/customer-shadow-target|db:shadow-target/u.test(command) && (name !== 'db:shadow-target' || command !== `node ${SHADOW_TARGET}`)) {
       found.packageScripts.push(`${name}: ${command}`);
     }
@@ -407,6 +413,31 @@ test('nothing else can load the restore of one customer', () => {
   const found = operatorOnlyReach(root);
   assert.deepEqual(found.freshLoaders, ['scripts/os-restart.mjs']);
   assert.deepEqual(found.packageScripts, [`restore: ${command}`]);
+});
+
+test('the picture script alone may set up its demo, and no other file, hook or command may load it', () => {
+  const root = tempDir('nos-pictures-reach-');
+  const plant = (relative, text) => {
+    mkdirSync(path.dirname(path.join(root, relative)), { recursive: true });
+    writeFileSync(path.join(root, relative), text);
+  };
+  const scripts = { 'os:migrate': `node ${OPERATOR_COMMAND}` };
+  plant('package.json', JSON.stringify({ scripts }));
+  const loads = "import { setupHostedDemo } from './hosted-demo-setup.mjs';\nimport { findPostgres } from './postgres-dev.mjs';\nimport { openOnLoopbackPort } from './postgres-test-cluster.mjs';\n";
+  plant(DOCS_PICTURES, loads);
+  assert.deepEqual(operatorOnlyReach(root), { offenders: [], clusterLoaders: [], importerLoaders: [], commandLoaders: [], freshLoaders: [], packageScripts: [] });
+
+  // The same imports under any other name, near or far, are still caught.
+  plant('scripts/docs-pictures-2.mjs', loads);
+  plant('scripts/runner/docs-pictures.mjs', loads);
+  plant('scripts/os-restart.mjs', "import { startPictureDemo } from './docs-pictures.mjs';\n");
+  plant('workers/ingest/src/index.ts', "import { startPictureDemo } from '../../../scripts/docs-pictures.mjs';\n");
+  plant('.github/workflows/deploy.yml', 'run: node scripts/docs-pictures.mjs --ntasks build\n');
+  plant('package.json', JSON.stringify({ scripts: { ...scripts, 'os:update': 'node scripts/docs-pictures.mjs' } }));
+  const found = operatorOnlyReach(root);
+  assert.deepEqual(found.offenders.sort(), ['scripts/docs-pictures-2.mjs', 'scripts/runner/docs-pictures.mjs']);
+  assert.deepEqual([...new Set(found.freshLoaders)].sort(), ['.github/workflows/deploy.yml', 'scripts/docs-pictures-2.mjs', 'scripts/os-restart.mjs', 'scripts/runner/docs-pictures.mjs', 'workers/ingest/src/index.ts']);
+  assert.deepEqual(found.packageScripts, ['os:update: node scripts/docs-pictures.mjs']);
 });
 
 test('the guard catches runtime migration reach and retired importer commands in a planted checkout', () => {

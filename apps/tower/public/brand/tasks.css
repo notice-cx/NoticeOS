@@ -10,6 +10,8 @@
   --canvas: color-mix(in oklab, var(--brand-sidebar), var(--desk-paper) 3%);
   --background: var(--brand-panel);
 }
+/* A short list leaves room under it, which is the same canvas. */
+[data-notice-desk] [data-ntasks]:has([data-task-groups]) { background: var(--canvas); }
 [data-notice-desk] [data-ntasks] :is(
   .rounded-md, .rounded-lg, [data-tasks-search], [data-focus-link]
 ) {

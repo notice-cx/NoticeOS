@@ -128,6 +128,10 @@ export interface EgressLaneRecord {
   parts?: Record<string, string[]>;
   /** The run that last added to this record. */
   lastFailedAt: string;
+  /** The day the failed run was collecting for, `YYYY-MM-DD`, from a collector
+   * that files a late collection under it. The latest one when several runs
+   * added to this record. */
+  reportDate?: string;
 }
 
 /** What the os-egress-down flag persists, rewritten by every gated run that owes it. */
@@ -170,6 +174,8 @@ export interface EgressGateOptions {
   /** The lane run's instant, ISO UTC, carried on every row and flag write this
    * gate makes. */
   at: string;
+  /** The day this run collects for; see {@link EgressLaneRecord.reportDate}. */
+  reportDate?: string;
   /** Wall clock, read only for the verdict TTL: a run's own timestamp is frozen
    * and cannot notice an outage that starts mid-sweep. */
   clock?: () => number;
@@ -193,6 +199,7 @@ export class EgressGate {
   private readonly lane: EgressLaneId;
   private readonly fetchImpl: typeof fetch;
   private readonly at: string;
+  private readonly reportDate: string | undefined;
   private readonly clock: () => number;
   private verdict: EgressVerdict | null = null;
   /** The most recent down verdict: the flag's evidence, even when the run later
@@ -207,6 +214,7 @@ export class EgressGate {
     this.lane = opts.lane;
     this.fetchImpl = opts.fetchImpl ?? fetch;
     this.at = opts.at;
+    this.reportDate = opts.reportDate;
     this.clock = opts.clock ?? Date.now;
   }
 
@@ -344,7 +352,7 @@ export class EgressGate {
     return observeCondition(this.env, egressDown(asset), this.at, (stored) => {
       const prior = readPriorInputs(stored);
       const lanes = { ...prior.lanes };
-      const entry = nextLaneRecord(prior.lanes[this.lane], this.unmeasured, covers, this.at);
+      const entry = nextLaneRecord(prior.lanes[this.lane], this.unmeasured, covers, this.at, this.reportDate);
       if (entry === null) delete lanes[this.lane];
       else lanes[this.lane] = entry;
       const owed = Object.keys(lanes).length > 0;
@@ -417,6 +425,7 @@ function nextLaneRecord(
   run: ReadonlyMap<string, Set<string> | null>,
   covers: (asset: string, part: string | null) => boolean,
   at: string,
+  reportDate: string | undefined,
 ): EgressLaneRecord | null {
   const owed = new Map<string, Set<string> | null>();
   for (const asset of prior?.unmeasuredAssets ?? []) {
@@ -428,6 +437,8 @@ function nextLaneRecord(
     const kept = parts.filter((part) => !covers(asset, part));
     if (kept.length > 0) owed.set(asset, new Set(kept));
   }
+  // The days of the runs that what is still owed comes from.
+  const days = [...(owed.size > 0 ? [prior?.reportDate] : []), ...(run.size > 0 ? [reportDate] : [])];
   for (const [asset, parts] of run) {
     if (!owed.has(asset)) {
       owed.set(asset, parts === null ? null : new Set(parts));
@@ -447,6 +458,9 @@ function nextLaneRecord(
   const parts: Record<string, string[]> = {};
   for (const [asset, held] of owed) if (held !== null) parts[asset] = [...held];
   if (Object.keys(parts).length > 0) record.parts = parts;
+  // One day for the whole record, and none when any of it has none.
+  const known = days.filter((day) => day !== undefined).sort();
+  if (known.length === days.length) record.reportDate = known.at(-1);
   return record;
 }
 
@@ -516,6 +530,7 @@ function readLaneRecord(value: unknown): EgressLaneRecord | null {
     }
     if (Object.keys(parts).length > 0) record.parts = parts;
   }
+  if (typeof value.reportDate === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(value.reportDate)) record.reportDate = value.reportDate;
   return record;
 }
 

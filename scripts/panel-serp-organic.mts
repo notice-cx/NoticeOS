@@ -1,4 +1,5 @@
-/** Evidence about the organic projection, independent of collection health and AI Overviews. */
+/** What the tracked-search rows themselves show, independent of collection health: how far the
+ * organic projection can be trusted, and which searches have no result. */
 export const SERP_PANEL_FAMILY = 'dataforseo-serp-panel';
 
 const GOOGLE_SEARCH_DOMAIN = /^(?:www\.)?google\.(?:com|[a-z]{2}|(?:com|co)\.[a-z]{2})$/iu;
@@ -49,17 +50,52 @@ export function serpDomainSource(reportedDomain: string, value: string): DomainS
   return { reportedDomain, urlDomain, googleUrlKind: internal ? 'internal' : hosted ? 'hosted' : null };
 }
 
-/** Flag a panel-wide collapse across distinct terms. A legitimate Google
- * destination can rank, and a site can be outside the tracked depth. */
-export function assessSerpOrganicQuality(rows: readonly OrganicObservation[]): SerpOrganicQuality | null {
+/** The newest report date and its first row for each search and device. */
+function newestPanel<Row extends { report_date: string; query: string; device: string }>(rows: readonly Row[]): { reportDate: string; newest: Map<string, Row> } | null {
   const reportDate = rows.reduce((latest, row) => row.report_date > latest ? row.report_date : latest, '');
   if (!reportDate) return null;
-  const newest = new Map<string, OrganicObservation>();
+  const newest = new Map<string, Row>();
   for (const row of rows) {
     if (row.report_date !== reportDate || !row.query.trim()) continue;
     const key = JSON.stringify([row.query.trim().toLowerCase(), row.device.trim().toLowerCase() || 'desktop']);
     if (!newest.has(key)) newest.set(key, row);
   }
+  return { reportDate, newest };
+}
+
+/** The searches of the newest collection that DataForSEO gave no result for. */
+export interface SerpUnanswered {
+  reportDate: string;
+  /** Every search and device of that collection, answered or not. */
+  rows: number;
+  unanswered: { query: string; device: string }[];
+}
+
+export function unansweredSerpSearches(rows: readonly { report_date: string; query: string; device: string; provider_status?: string | null }[]): SerpUnanswered | null {
+  const panel = newestPanel(rows);
+  if (panel === null) return null;
+  const unanswered = [...panel.newest.values()].filter(row => row.provider_status)
+    .map(row => ({ query: row.query.trim(), device: row.device.trim().toLowerCase() || 'desktop' }));
+  return { reportDate: panel.reportDate, rows: panel.newest.size, unanswered };
+}
+
+/** How many unanswered searches the attention line names; the table lists every one. */
+const NAMED_SEARCHES = 10;
+
+/** The attention line for a collection with unanswered searches, or null when each has an answer. */
+export function unansweredSearchesLine({ reportDate, rows, unanswered }: SerpUnanswered): string | null {
+  if (unanswered.length === 0) return null;
+  const named = unanswered.slice(0, NAMED_SEARCHES).map(({ query, device }) => `${query} (${device})`).join(', ');
+  const more = unanswered.length - NAMED_SEARCHES;
+  return `${unanswered.length} of ${rows} searches got no answer on ${reportDate}, so their results are unknown: ${named}${more > 0 ? ` and ${more} more, listed where provider_status is not empty` : ''}.`;
+}
+
+/** Flag a panel-wide collapse across distinct terms. A legitimate Google
+ * destination can rank, and a site can be outside the tracked depth. */
+export function assessSerpOrganicQuality(rows: readonly OrganicObservation[]): SerpOrganicQuality | null {
+  const panel = newestPanel(rows);
+  if (panel === null) return null;
+  const { reportDate, newest } = panel;
   const usableQueries = new Set<string>();
   const googleOnlyQueries = new Set<string>();
   let usableRows = 0, rankedRows = 0, googleOnlyRows = 0, unresolvedGoogleRows = 0;
