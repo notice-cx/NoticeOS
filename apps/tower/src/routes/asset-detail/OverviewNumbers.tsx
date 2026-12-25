@@ -68,7 +68,7 @@ export function OverviewNumbers({ data, measures, rates, days, nowMs, selectable
     search: { label: "Search →", to: assetTabPath(id, "search") },
     product: { label: "Growth →", to: assetTabPath(id, "growth") },
   };
-  if (measures.length === 0) {
+  if (measures.length === 0 && !rates) {
     return (
       <section aria-label="Product metrics" data-overview-numbers="empty" className="flex flex-wrap items-center justify-between gap-3 py-2">
         <span className="text-sm text-muted-foreground">No numbers reported yet</span>

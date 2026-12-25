@@ -100,6 +100,20 @@ describe('revenue per 1,000 page views and per session', () => {
     expect(gap.perSession).toBeCloseTo(0.02, 10);
   });
 
+  it('leaves out a revenue day that shares hours with traffic still being counted', () => {
+    const pacific = revenue(undefined, { clock: { ...UTC, timeZone: 'America/Los_Angeles' } });
+    const now = new Date('2026-09-30T18:00:00Z');
+    // The unfinished UTC day of the 29th begins on the Pacific 28th.
+    const counting = traffic((date) => (date >= YESTERDAY ? 7 : 400), (date) => (date >= YESTERDAY ? 7 : 100));
+    expect(rates(pacific, counting, now)).toMatchObject({ to: '2026-09-27', perSession: 0.02, missingDays: { pageViews: 0, sessions: 0 } });
+    // One missed collection still leaves whole days to state, and a second does not move the period further.
+    const missed = (provisionalFrom: string) => rates(pacific, traffic(undefined, undefined, { provisionalFrom }), new Date('2026-09-30T08:00:00Z'));
+    expect(missed('2026-09-27')).toMatchObject({ to: '2026-09-25', perSession: 0.02 });
+    expect(missed('2026-09-26')).toMatchObject({ to: '2026-09-25', perSession: null, missingDays: { sessions: 1 } });
+    // An unfinished New York day begins on the same UTC date, so the 28th stays.
+    expect(rates(revenue(), traffic(undefined, undefined, { timeZone: 'America/New_York' }))).toMatchObject({ to: LAST });
+  });
+
   it('has nothing to state for an asset with no revenue source', () => {
     expect(rates(undefined)).toBeNull();
     expect(rates(revenue(() => null, { bySource: [], clock: undefined }))).toBeNull();
@@ -137,18 +151,20 @@ describe('the Wall and the Overview', () => {
   it('state the same rates for an asset from one store, and neither for an asset without revenue', async () => {
     const ctx = await createTestStore();
     const store = ctx.call;
-    const [earning, bare] = ['meadow.example', 'northwind.example'];
-    // Reports run on the ad network's Pacific days, traffic on UTC days.
+    const [earning, bare, pacific] = ['meadow.example', 'northwind.example', 'orchard.example'];
+    // Reports run on the ad network's Pacific days. Two sites count traffic on UTC days, the third on Pacific days.
     const now = new Date('2026-09-30T18:00:00Z');
     const collected = '2026-09-30T10:00:00Z';
     try {
-      await addSites(ctx, [earning, bare].map((id) => ({ id, displayName: id, status: 'live', senseOnly: 0, createdAt: '2026-01-01T00:00:00Z' })));
-      await writeRevenue(store, HISTORY.map((date) => ({ asset: earning, date, amountMinor: 1_200, recordedAt: collected })));
-      for (const asset of [earning, bare]) {
+      await addSites(ctx, [earning, bare, pacific].map((id) => ({ id, displayName: id, status: 'live', senseOnly: 0, createdAt: '2026-01-01T00:00:00Z' })));
+      for (const asset of [earning, pacific]) await writeRevenue(store, HISTORY.map((date) => ({ asset, date, amountMinor: 1_200, recordedAt: collected })));
+      for (const asset of [earning, bare, pacific]) {
+        // A hundred times the traffic on the day before the Pacific site's period.
+        const times = (date: string) => (asset === pacific && date === '2026-08-31' ? 100 : 1);
         const values = HISTORY.flatMap((date): TestSignalValue[] => [
-          { date, metric: 'sessions', value: 240 }, { date, metric: 'page_views', value: 720 }, { date, metric: 'active_users', value: 200 },
+          { date, metric: 'sessions', value: 240 * times(date) }, { date, metric: 'page_views', value: 720 * times(date) }, { date, metric: 'active_users', value: 200 },
         ]);
-        await writeSignalRun(store, { id: `ga4-${asset}`, asset, integration: 'ga4', timeZone: 'UTC', finishedAt: collected,
+        await writeSignalRun(store, { id: `ga4-${asset}`, asset, integration: 'ga4', timeZone: asset === pacific ? 'America/Los_Angeles' : 'UTC', finishedAt: collected,
           windowStart: HISTORY[0]!, windowEnd: YESTERDAY, provisionalFrom: YESTERDAY }, values);
       }
       const shared = { now, osTimeZone: 'UTC', integrations: { catalog: [], assets: {} }, pullConfig: [], serpPanel: { assets: {} } };
@@ -158,10 +174,14 @@ describe('the Wall and the Overview', () => {
         valueEvents: { assets: {} }, ga4EventParams: { assets: {} } } as unknown as Parameters<typeof buildAssetDetailView>[2], 'overview');
       const card = wall.assets.find((asset) => asset.id === earning)!;
       // $12.00 over 720 page views and 240 sessions, every day.
-      expect(card.revenueRates).toMatchObject({ from: '2026-09-01', to: '2026-09-28', currency: 'USD', missingDays: { revenue: 0, pageViews: 0, sessions: 0 } });
+      expect(card.revenueRates).toMatchObject({ from: '2026-08-31', to: '2026-09-27', currency: 'USD', missingDays: { revenue: 0, pageViews: 0, sessions: 0 } });
       expect(card.revenueRates!.perThousandPageViews).toBeCloseTo(12 / 0.72, 10);
       expect(card.revenueRates!.perSession).toBeCloseTo(0.05, 10);
       expect((await overview(earning))!.revenueRates).toEqual(card.revenueRates);
+      // Revenue and traffic share the Pacific days, so the workspace's own UTC days never enter the rate.
+      const together = wall.assets.find((asset) => asset.id === pacific)!.revenueRates;
+      expect(together).toMatchObject({ from: FIRST, to: LAST, perThousandPageViews: 12 / 0.72, perSession: 0.05 });
+      expect((await overview(pacific))!.revenueRates).toEqual(together);
       expect(wall.assets.find((asset) => asset.id === bare)!.revenueRates).toBeNull();
       expect((await overview(bare))!.revenueRates).toBeNull();
     } finally { await ctx.close(); }

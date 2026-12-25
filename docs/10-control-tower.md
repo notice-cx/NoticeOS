@@ -543,7 +543,9 @@ figures. Overview draws them; no Wall view does.
 It divides the period's total revenue by the period's Google Analytics count, on the revenue
 sources' reporting clock. The period is 28 days and ends on the newest day whose revenue
 report is due and whose count is no longer provisional, at most three days before the
-newest due report. Every day needs revenue from each source that owed it and a reported
+newest due report. The count is converted once, from the days Google Analytics dated it. Where
+those days start on the revenue clock's day before, a revenue day that shares hours with a
+provisional one waits too, and the limit is four days. Every day needs revenue from each source that owed it and a reported
 count; one missing day leaves the rate null, and the payload counts the missing days. Reported zero revenue is
 a rate of zero. A period with no page views, or with sources in more than one currency, has
 no rate. An asset with no revenue source has neither. The nightly page check's

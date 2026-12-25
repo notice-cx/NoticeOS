@@ -1,6 +1,6 @@
 import { minorToMajorUnits } from '@noticeos/contract/money';
-import { operatorRevenueClock, type DailyRevenueHistory } from './daily-revenue';
-import { reportingCalendarTrend } from './reporting-calendar';
+import { operatorRevenueClock, revenueCalendarDate, type DailyRevenueHistory } from './daily-revenue';
+import { calendarDayStart, reportingCalendarTrend } from './reporting-calendar';
 import { revenueExpectedThrough, shiftRevenueDate } from './revenue-projection';
 import type { SignalTrend, SignalTrendSet } from './wall';
 
@@ -9,8 +9,9 @@ export const RATE_DAYS = 28;
 
 /** How many days the period may end before the newest due revenue day while
  * Google Analytics finishes counting: it settles a day on its second collection
- * after that day, plus one day for a missed collection. Past that the period
- * stays put, and the days traffic has not settled count as missing. */
+ * after that day, plus one day for a missed collection. Traffic whose day
+ * begins on the revenue calendar's day before settles one more day late. Past
+ * that the period stays put, and the days traffic has not settled count as missing. */
 const TRAFFIC_SETTLE_DAYS = 3;
 
 /** What an asset earns per 1,000 page views and per session. An estimate:
@@ -37,6 +38,9 @@ export interface RevenueRates {
  * count Google Analytics has finished with. One missing day leaves the rate
  * unknown, because revenue and traffic would no longer cover the same days.
  * Reported zeros count.
+ *
+ * `traffic` is dated as Google Analytics counted it (`ReportedTraffic`), so it
+ * is put on the revenue calendar once.
  */
 export function revenueRates(
   history: DailyRevenueHistory | null | undefined,
@@ -50,11 +54,13 @@ export function revenueRates(
   const currency = currencies.size === 1 ? [...currencies][0]! : null;
 
   const clock = history.clock ?? operatorRevenueClock(operatorTimeZone);
-  const pageViews = reportingCalendarTrend(traffic.pageViews, clock.timeZone);
-  const sessions = reportingCalendarTrend(traffic.sessions, clock.timeZone);
+  const pageViews = onRevenueCalendar(traffic.pageViews, clock.timeZone);
+  const sessions = onRevenueCalendar(traffic.sessions, clock.timeZone);
   const due = revenueExpectedThrough(now, clock);
   const settled = [pageViews, sessions].flatMap(({ provisionalFrom }) => provisionalFrom === null ? [] : [shiftRevenueDate(provisionalFrom, -1)]);
-  const earliest = shiftRevenueDate(due, -TRAFFIC_SETTLE_DAYS);
+  const startsEarlier = (pageViews.provisionalFrom ?? '') < (traffic.pageViews.provisionalFrom ?? '')
+    || (sessions.provisionalFrom ?? '') < (traffic.sessions.provisionalFrom ?? '');
+  const earliest = shiftRevenueDate(due, -TRAFFIC_SETTLE_DAYS - Number(startsEarlier));
   const newest = [due, ...settled].sort()[0]!;
   const to = newest < earliest ? earliest : newest;
   const days = Array.from({ length: RATE_DAYS }, (_, index) => shiftRevenueDate(to, index - (RATE_DAYS - 1)));
@@ -75,6 +81,14 @@ export function revenueRates(
     perSession: per(visits, 1),
     missingDays: { revenue: revenue.missing, pageViews: views.missing, sessions: visits.missing },
   };
+}
+
+/** A trend on the revenue calendar, unfinished from the day on which the
+ * provider's first unfinished day begins. */
+function onRevenueCalendar(reported: SignalTrend, timeZone: string): SignalTrend {
+  const trend = reportingCalendarTrend(reported, timeZone);
+  if (trend === reported || !reported.timeZone || !reported.provisionalFrom) return trend;
+  return { ...trend, provisionalFrom: revenueCalendarDate(new Date(calendarDayStart(reported.provisionalFrom, reported.timeZone)), timeZone) };
 }
 
 function overDays(days: readonly string[], values: ReadonlyMap<string, number>): { total: number; missing: number } {

@@ -187,7 +187,7 @@ export function OverviewTab({
         </div>
       ) : null}
 
-      {measures.length > 0 || (report.kind !== "clarity" && report.kind !== "rankings") ? (
+      {measures.length > 0 || data.revenueRates || (report.kind !== "clarity" && report.kind !== "rankings") ? (
         <OverviewNumbers
           selectable
           data={data}

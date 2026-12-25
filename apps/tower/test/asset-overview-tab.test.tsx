@@ -388,6 +388,14 @@ function noTraffic(): AssetDetailPayload {
   return body;
 }
 
+/** A weekly ranking report: figures with no daily series. */
+const WEEKLY_RANKINGS = {
+  observedAt: "2026-07-01", costUsd: 0.1,
+  rankings: { keywords: 312, top3: 4, top10: 21, top20: 60, estimatedVisits: 880, estimatedPaidTrafficCost: 410, aiOverviewReferences: 2 },
+  backlinks: null, ai: { googleMentions: null, googleSearchVolume: null, chatgptMentions: null, chatgptSearchVolume: null },
+  referringDomains: [], anchors: null, keywordIdeas: [], competitors: [],
+};
+
 /** Thirty days of ad revenue estimates ending on the fixture's last day,
  * $5.00 a day. */
 function revenue() {
@@ -767,6 +775,20 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
     expect(rateText(container, "per-session")).toBe("Revenue per session, 28 days—Jun 7–Jul 4Revenue in more than one currency");
   });
 
+  it.each([["no other report", undefined], ["only weekly rankings", WEEKLY_RANKINGS]])(
+    "says why the rates are unknown on a site with a revenue source and %s", async (_, searchIntelligence) => {
+      const body = noTraffic();
+      body.metrics = [];
+      body.ledger = { periods: [], recentRows: [], empty: true, currency: "USD" };
+      if (searchIntelligence) body.executive = { ...body.executive!, searchIntelligence };
+      body.revenueRates = { from: "2026-06-07", to: "2026-07-04", currency: "USD", perThousandPageViews: null, perSession: null,
+        missingDays: { revenue: 28, pageViews: 28, sessions: 28 } };
+      stubJsonFetch(body);
+      const { container } = renderOverview();
+      await screen.findByRole("tablist");
+      expect(rateText(container, "per-session")).toContain("28 of 28 days of revenue missing · 28 of 28 days of sessions missing");
+    });
+
   it("shows neither rate for an asset with no revenue source", async () => {
     const body = payload();
     body.revenueRates = null;
@@ -806,12 +828,7 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
 
   it("keeps a weekly ranking beside the numbers, declaring there is no series", async () => {
     const body = noTraffic();
-    body.executive = { ...body.executive!, searchIntelligence: {
-      observedAt: "2026-07-01", costUsd: 0.1,
-      rankings: { keywords: 312, top3: 4, top10: 21, top20: 60, estimatedVisits: 880, estimatedPaidTrafficCost: 410, aiOverviewReferences: 2 },
-      backlinks: null, ai: { googleMentions: null, googleSearchVolume: null, chatgptMentions: null, chatgptSearchVolume: null },
-      referringDomains: [], anchors: null, keywordIdeas: [], competitors: [],
-    } };
+    body.executive = { ...body.executive!, searchIntelligence: WEEKLY_RANKINGS };
     stubJsonFetch(body);
     renderOverview();
     const lead = await screen.findByRole("region", { name: "Search position" });

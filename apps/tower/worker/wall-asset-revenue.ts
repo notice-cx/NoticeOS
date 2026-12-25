@@ -4,10 +4,9 @@ import { operatorRevenueClock, revenueCalendarDate, yesterdayRevenue, type SiteR
 import type { IntegrationsConfig } from '../shared/integrations';
 import { projectRevenue, REVENUE_HISTORY_DAYS } from '../shared/revenue-projection';
 import { revenueRates } from '../shared/revenue-rates';
-import type { SignalTrendSet } from '../shared/wall';
 import { emptyRevenueHistory, loadRevenueHistories, revenueForForecast, wallYesterdayRevenue } from './daily-revenue';
 import { revenueHolidays } from './revenue-holidays';
-import { emptySignalTrendSet, loadSignalTrends } from './signal-trends';
+import { emptySignalTrendSet, loadSignalTrendsWithTraffic } from './signal-trends';
 import type { loadWallLedger } from './wall-ledger';
 
 type Ledger = Awaited<ReturnType<typeof loadWallLedger>>;
@@ -41,11 +40,11 @@ export async function loadWallAssetRevenue(
   // Skip the longer traffic read until a daily revenue source has supplied
   // history, and read it only for the assets that have: `projectRevenue`
   // answers "no revenue" before it looks at traffic.
-  const revenueTraffic = revenueHistories.size ? await loadSignalTrends(store, REVENUE_HISTORY_DAYS, { includeWebSearch: false, includeSessions: true, assets: [...revenueHistories.keys()], nowMs: now.getTime(), timeZone: osTimeZone }) : new Map<string, SignalTrendSet>();
+  const revenueTraffic = revenueHistories.size ? await loadSignalTrendsWithTraffic(store, REVENUE_HISTORY_DAYS, { includeWebSearch: false, includeSessions: true, assets: [...revenueHistories.keys()], nowMs: now.getTime(), timeZone: osTimeZone }) : null;
   return new Map(assets.map(asset => {
     const history = revenueHistories.get(asset) ?? emptyRevenueHistory(now, REVENUE_HISTORY_DAYS + 1, revenueClockFallback);
     const revenueClock = history.clock ?? revenueClockFallback;
-    const traffic = revenueTraffic.get(asset) ?? emptySignalTrendSet();
+    const traffic = revenueTraffic?.trends.get(asset) ?? emptySignalTrendSet();
     const forecastHistory = revenueForForecast(history, now, REVENUE_HISTORY_DAYS + 1);
     const forecastClock = forecastHistory.clock ?? revenueClockFallback;
     const projection = projectRevenue(now, forecastClock, completeRevenueDays(forecastHistory), traffic.sessions,
@@ -74,7 +73,7 @@ export async function loadWallAssetRevenue(
         : { ...yesterdayRevenue(now, revenueClock.timeZone, completeRevenueDays(history)),
           timeZoneLabel: revenueClock.label },
       revenueProjection: projection,
-      revenueRates: revenueRates(history, traffic, now, osTimeZone),
+      revenueRates: revenueRates(history, revenueTraffic?.traffic.get(asset) ?? emptySignalTrendSet(), now, osTimeZone),
       ...(wallDailyRevenue !== undefined ? { wallDailyRevenue } : {}),
       ...(revenueProjectionSources.length ? { revenueProjectionSources } : {}),
     }];

@@ -63,6 +63,9 @@ export interface SignalTrendOptions {
   collectedThrough?: string;
 }
 
+/** Page views and sessions as the provider dated them, on no other calendar. */
+export type ReportedTraffic = Pick<SignalTrendSet, 'pageViews' | 'sessions'>;
+
 /** An untouched set: every series present, every series empty. */
 export function emptySignalTrendSet(): SignalTrendSet {
   const empty = (): SignalTrend => ({
@@ -263,6 +266,16 @@ SELECT DISTINCT ON (latest.asset COLLATE "C", latest.integration COLLATE "C", wr
  * once per (asset, lane, day, metric) with `DISTINCT ON`.
  */
 export async function loadSignalTrends(
+  ...read: Parameters<typeof loadSignalTrendsWithTraffic>
+): Promise<Map<string, SignalTrendSet>> {
+  return (await loadSignalTrendsWithTraffic(...read)).trends;
+}
+
+/** `loadSignalTrends`, and beside it each asset's page views and sessions on
+ * the days Google Analytics counted them. A figure on a third calendar is
+ * converted from those: converting the charted days again would spread one
+ * day's traffic over its neighbours. */
+export async function loadSignalTrendsWithTraffic(
   store: WorkspaceStore,
   chartDays = WALL_SIGNAL_CHART_DAYS,
   {
@@ -275,10 +288,10 @@ export async function loadSignalTrends(
     collectedThrough,
     timeZone,
   }: SignalTrendOptions = {},
-): Promise<Map<string, SignalTrendSet>> {
+): Promise<{ trends: Map<string, SignalTrendSet>; traffic: Map<string, ReportedTraffic> }> {
   // The assets the read is narrowed to, or null for the whole portfolio.
   const narrowed: readonly string[] | null = asset ? [asset] : (assets ?? null);
-  if (narrowed?.length === 0) return new Map();
+  if (narrowed?.length === 0) return { trends: new Map(), traffic: new Map() };
   const narrowedTo = narrowed?.length ?? 0;
   const boundedChartDays = Number.isFinite(chartDays)
     ? Math.max(1, Math.floor(chartDays))
@@ -335,7 +348,10 @@ export async function loadSignalTrends(
     if (row.timeZone) trend.timeZone = row.timeZone;
     map.set(row.asset, entry);
   }
+  const traffic = new Map<string, ReportedTraffic>();
   for (const [assetId, entry] of map.entries()) {
+    const reported = emptySignalTrendSet();
+    traffic.set(assetId, { pageViews: reported.pageViews, sessions: reported.sessions });
     for (const { trend, integration } of everyTrend(entry)) {
       // This provider's changes and no other's, then only the ones inside
       // this series' own range.
@@ -345,6 +361,8 @@ export async function loadSignalTrends(
       trend.timeZoneChanges = first
         ? changes.filter((change) => change.effectiveOn > first)
         : [];
+      if (trend === entry.pageViews) Object.assign(reported.pageViews, trend);
+      if (trend === entry.sessions) Object.assign(reported.sessions, trend);
       Object.assign(trend, reportingCalendarTrend(trend, timeZone ?? trend.timeZone,
         trend === entry.searchCtr || trend === entry.searchPosition ? 'average' : 'total'));
       if (timeZone && trend.timeZone === timeZone) trend.calendarAdjusted = true;
@@ -357,7 +375,7 @@ export async function loadSignalTrends(
       trend.series = bounded.slice(visibleStart);
     }
   }
-  return map;
+  return { trends: map, traffic };
 }
 
 /** Today's count stays on the property's own calendar. The newest successful
