@@ -187,8 +187,10 @@ jobs:
             Try to break the changed behavior using relevant prior state, permissions,
             edits, retries or concurrent actions. Compare the pages, API and MCP where
             they share a contract. For docs, check claims against the implementation.
-            For every way the change can end, stop or be undone, list what someone could
-            have made or gained in the meantime, and check that it goes too.
+            If the change adds or alters something that can end, stop or be undone, such
+            as a role, an invitation or a waiting step, list what someone could have made
+            or gained before that. Check that no access, open invitation or running step
+            is left that should have ended too. Records that stay on purpose are no fault.
 
             Report only concrete regressions introduced here. For each, give the
             file and line, reachable starting state, steps, expected and actual results
@@ -221,8 +223,11 @@ jobs:
             Use everyday words. Never imply a test ran when you only read code.
             Skip the review process narrative. Omit raw HTML,
             links, mentions, fenced code and indented paragraphs.
-            Before you approve, look for a case in which a sentence of your explanation
-            is false, such as a much later time, another role or a second try.
+            Before you approve, take each sentence of your explanation, and each promise
+            in the change's own pages, messages and guides about what stops or protects
+            something. Look in the code for a case in which it is false, such as much
+            later, another role or a second try. Judge that case as a possible blocker
+            first. Do not only reword the sentence.
             Return changes for confirmed blockers, incomplete for missing context or
             partial coverage, and approve only after reviewing the entire change
             without blockers. Verify the behavior independently of CI or other reviews.
