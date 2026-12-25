@@ -36,10 +36,10 @@ export function connectionCollections(provider: string): ScheduledJob[] {
  * schedules, null when none has been saved. Null when no job collects the
  * provider or its schedule is off.
  */
-export function nextCollectionRun(provider: string, overrides: ScheduleOverrides | null, nowMs: number): string | null {
+export function nextCollectionRun(provider: string, overrides: ScheduleOverrides | null, nowMs: number, customerServer = false): string | null {
   const job = collectNowStep(provider)?.job;
   if (!job) return null;
-  const schedule = scheduleFor(job, overrides ?? {});
+  const schedule = scheduleFor(job, overrides ?? {}, customerServer);
   if (!schedule.enabled) return null;
   const timer = new Cron(schedule.cron, { timezone: scheduleTimezone(schedule), paused: true });
   const next = timer.nextRun(new Date(nowMs));

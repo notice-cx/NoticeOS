@@ -5,7 +5,7 @@ import { OS_TIME_ZONE, savedOsTimeZone } from '@noticeos/contract';
 import { Cron } from 'croner';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mjs';
-import { CUSTOMER_COLLECTION_HEALTH_URL, CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerArchive, customerJobStep, customerJobSubject, customerSchedules, isCustomerJob,
+import { CUSTOMER_CAPACITY_URL, CUSTOMER_COLLECTION_HEALTH_URL, CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerArchive, customerJobStep, customerJobSubject, customerSchedules, isCustomerJob,
   type CustomerGoogleArchiveTarget } from '../../../scripts/customer-collection.mjs';
 import { approvedWebhook, customerCollectionPolicy, isCustomerDataForSeoJob, PAID_COLLECTION_WINDOW_MS, PAID_PART_LIMIT_MS, selectedCustomerCounter, selectedCustomerPull } from '../../../scripts/customer-collection-policy.mjs';
 import { DATAFORSEO_REPORT_PATHS, dataForSeoPaidTimeoutMs } from '../../../scripts/customer-dataforseo-egress.mjs';
@@ -24,6 +24,7 @@ import { googleAccessToken, googleAuthCacheKey, type GoogleAuth } from './google
 import type { JourneyConfig } from './ga4-journeys.js';
 import { recordCustomerHealthHistory, runCustomerSiteCheck } from './customer-site-health.js';
 import { readIntegrationHealth } from './integration-health-read.js';
+import { readCapacityInventory } from './capacity.js';
 import { runNotifier } from './notifier.js';
 import { checkBackupAlert } from './backup-alerts.js';
 import { runWatchWindows } from './watch-windows.js';
@@ -112,8 +113,10 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
     const planning = url.href === CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL;
     // Saved health evidence for a report's own record. Nothing is collected.
     const health = url.href === CUSTOMER_COLLECTION_HEALTH_URL;
+    // Table sizes for the server operator's own command: counts and bytes, never a stored value.
+    const capacity = url.href === CUSTOMER_CAPACITY_URL;
     const paidWorker = this.env.NOTICEOS_CUSTOMER_PAID_SCHEDULE === true;
-    if (workspaceProfile(this.env) !== 'hosted' || (!planning && !health && url.href !== 'https://scheduler.internal/collect')
+    if (workspaceProfile(this.env) !== 'hosted' || (!planning && !health && !capacity && url.href !== 'https://scheduler.internal/collect')
       || request.method !== 'POST' || !this.env.NOTICEOS_SCHEDULE_GRANT_DB
       || !this.env.NOTICEOS_WORKSPACE_DATABASE_URL) return denied();
     let body: { workspaceId?: unknown; serviceId?: unknown; job?: unknown; asset?: unknown; occurrence?: unknown; archive?: unknown; evidence?: unknown };
@@ -126,10 +129,14 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
     if (!briefing && (new TextEncoder().encode(text).byteLength > BODY_BYTES || body.evidence !== undefined)) return denied();
     if (typeof workspaceId !== 'string' || !uuid.test(workspaceId)
       || typeof serviceId !== 'string' || !uuid.test(serviceId)) return denied();
-    if ((planning || health) && (paidWorker || Object.keys(body).length !== 2)) return denied();
+    if ((planning || health || capacity) && (paidWorker || Object.keys(body).length !== 2)) return denied();
     if (health) {
       return this.inWorkspace(request, workspaceId, serviceId, async store =>
         Response.json(await readIntegrationHealth({ ...this.env, STORE: store })));
+    }
+    if (capacity) {
+      return this.inWorkspace(request, workspaceId, serviceId, async store =>
+        Response.json(await readCapacityInventory({ RAW_SIGNALS: this.env.RAW_SIGNALS, STORE: store })));
     }
     if (planning) {
       return this.inWorkspace(request, workspaceId, serviceId, async store => {

@@ -171,7 +171,7 @@ export const COMMAND_PATHS: Readonly<Record<string, { readonly coveredBy: string
   "/api/annotations": { coveredBy: "The timeline on a site's page." },
   "/api/asset-state": { coveredBy: "The settings on a site's page." },
   "/api/bing-ai-export": { coveredBy: "The file import on the Bing Webmaster Tools card." },
-  "/api/capacity": { coveredBy: "The server operator's own checks." },
+  "/api/capacity": { coveredBy: "The server operator's command os:capacity." },
   "/api/codebase-history": { missing: "Code-size reports are sent by a command on the computer that holds the code." },
   "/api/codebase-report": { missing: "Code-size reports are sent by a command on the computer that holds the code." },
   "/api/credentials/rotate-key": { coveredBy: "The server operator's own maintenance; no role may ask for it." },

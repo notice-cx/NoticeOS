@@ -50,6 +50,8 @@ test('the container runs the runner, or one named job beside it, and nothing els
   assert.deepEqual(containerCommand(['run-job', '0 6 * * *']), ['scripts/os-up.mjs', '--tick', '0 6 * * *']);
   assert.deepEqual(containerCommand(['capacity']), ['scripts/os-capacity.mjs']);
   assert.deepEqual(containerCommand(['capacity', '--json']), ['scripts/os-capacity.mjs', '--json']);
+  assert.deepEqual(containerCommand(['capacity', '--json'], 'customer'), ['deploy/compose/customer-entry.mjs', '--capacity', '--json']);
+  assert.equal(containerCommand(['capacity', '--all'], 'customer'), null);
   assert.deepEqual(containerCommand(['setup']), ['scripts/os-setup-container.mjs']);
   assert.deepEqual(containerCommand(['seed-settings']), ['scripts/config-seed.mjs']);
   assert.deepEqual(containerCommand(['mcp']), ['scripts/local-mcp.mjs']);
@@ -115,7 +117,7 @@ test('the same container explicitly selects one customer clock, exact loopback i
   assert.throws(() => select('noticeos-compose-customer/1\n', 0o644), ContainerRefusal);
   assert.throws(() => select('unknown\n'), ContainerRefusal);
   assert.deepEqual(containerCommand([], 'customer'), ['deploy/compose/customer-entry.mjs']);
-  assert.deepEqual(containerCommand(['capacity'], 'customer'), ['scripts/os-capacity.mjs']);
+  assert.deepEqual(containerCommand(['capacity'], 'customer'), ['deploy/compose/customer-entry.mjs', '--capacity']);
   assert.deepEqual(actionArgs('customer-check', []), { job: ['customer-check'] });
   assert.deepEqual(containerCommand(['customer-check']), ['deploy/compose/customer-entry.mjs', '--check']);
   assert.throws(() => actionArgs('customer-check', ['--apply']));

@@ -17,7 +17,6 @@ const requireTower = createRequire(new URL('../apps/tower/package.json', import.
 const enabled = process.env.NOTICEOS_TEST_CUSTOMER_PEOPLE === '1';
 const asset = 'shared-site';
 const assetPath = `/api/assets/${asset}`;
-const chooser = page => page.getByRole('heading', { name: 'Choose a workspace', exact: true });
 const account = page => page.getByRole('button', { name: 'Account menu', exact: true });
 async function switchWorkspace(page) {
   await account(page).click();
@@ -42,15 +41,18 @@ async function enroll(page, workspace, outbox) {
   const input = page.getByLabel('Email code *', { exact: true });
   await input.waitFor();
   await input.fill(received(outbox, workspace.email, /\b([0-9]{6})\.$/u, before));
-  await page.getByRole('button', { name: 'Sign in and join', exact: true }).click();
-  await chooser(page).waitFor();
+  // The first workspace is the only one, so it opens without a choice.
+  return opens(page, workspace, 'owner', () => page.getByRole('button', { name: 'Sign in and join', exact: true }).click());
 }
 
-async function select(page, workspace, role) {
+const select = (page, workspace, role) =>
+  opens(page, workspace, role, () => page.getByRole('button', { name: `${workspace.label} ${role}`, exact: true }).click());
+
+async function opens(page, workspace, role, action) {
   const [response] = await Promise.all([
     page.waitForResponse(response => new URL(response.url()).pathname === '/api/session'
       && response.request().headers()[WORKSPACE_SELECTION_HEADER] === workspace.workspaceId),
-    page.getByRole('button', { name: `${workspace.label} ${role}`, exact: true }).click(),
+    action(),
   ]);
   assert.equal(response.status(), 200);
   const selected = await response.json();
@@ -119,9 +121,7 @@ test('customers can invite, change access, remove and switch workspaces in the T
   }
   const owner = await openPage(), teammate = await openPage();
   await enroll(owner, west, app.outbox);
-  await select(owner, west, 'owner');
-  await enroll(teammate, east, app.outbox);
-  const eastSession = await select(teammate, east, 'owner');
+  const eastSession = await enroll(teammate, east, app.outbox);
 
   await owner.goto(`${origin}/settings/members`);
   const lastOwner = owner.getByRole('listitem').filter({ has: owner.getByRole('combobox', { name: `Role for ${west.email}`, exact: true }) });
@@ -177,10 +177,10 @@ test('customers can invite, change access, remove and switch workspaces in the T
   await member.getByRole('button', { name: 'Confirm removal', exact: true }).click();
   await expect(role).toHaveCount(0);
   assert.deepEqual(await assetRequest(teammate, operator), { status: 403, name: null });
-  await switchWorkspace(teammate);
-  await chooser(teammate).waitFor();
-  await expect(teammate.getByRole('button', { name: /West workspace/u })).toHaveCount(0);
-  const remaining = await select(teammate, east, 'owner');
+  const remaining = await opens(teammate, east, 'owner', () => switchWorkspace(teammate));
+  await account(teammate).click();
+  await expect(teammate.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+  await expect(teammate.getByRole('button', { name: 'Switch workspace', exact: true })).toHaveCount(0);
   assert.deepEqual(remaining, eastSession);
   assert.deepEqual(await assetRequest(teammate, remaining), { status: 200, name: east.assetName });
   await teammate.goto(`${origin}/settings/members`);

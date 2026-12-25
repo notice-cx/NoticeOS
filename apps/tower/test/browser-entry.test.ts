@@ -70,6 +70,34 @@ describe('workspace addresses', () => {
     expect(value.snapshot().runtime).toBeNull();
     expect(value.snapshot().phase).toBe('unavailable');
   });
+  it.each(['/', '/sign-in'])('opens a person\'s only workspace at its address after they sign in on %s', async path => {
+    window.history.replaceState(null, '', path);
+    const selections: (string | null)[] = [];
+    const value = cloud(async (_input, init) => {
+      const selected = new Headers(init?.headers).get(WORKSPACE_SELECTION_HEADER); selections.push(selected);
+      return Response.json({ ...named(selected), workspaces: [named().workspaces[0]] });
+    });
+    await value.signedIn();
+    expect(value.snapshot().phase).toBe('ready');
+    expect(value.snapshot().runtime?.owner).toMatchObject({ workspaceId: WA });
+    expect(location.pathname).toBe('/east');
+    // The server confirms the selection before anything opens.
+    expect(selections.at(-1)).toBe(WA);
+  });
+  it('shows both workspaces to a person who has two', async () => {
+    const value = cloud(respond);
+    await value.signedIn();
+    expect(value.snapshot().phase).toBe('choose');
+    expect(value.snapshot().choices.map(item => item.workspaceId)).toEqual([WA, WB]);
+    expect(location.pathname).toBe('/');
+  });
+  it('never answers an address the person cannot open with their only workspace', async () => {
+    window.history.replaceState(null, '', '/unknown/agents');
+    const value = cloud(async (_input, init) => Response.json({
+      ...named(new Headers(init?.headers).get(WORKSPACE_SELECTION_HEADER)), workspaces: [named().workspaces[0]] }));
+    await value.refresh();
+    expect(value.snapshot().phase).toBe('choose'); expect(value.snapshot().runtime).toBeNull();
+  });
   it('keeps a named destination through sign-in', async () => {
     window.history.replaceState(null, '', '/east/agents');
     const value = cloud(respond);
@@ -113,7 +141,7 @@ describe('workspace addresses', () => {
 });
 
 describe('verified tab entry', () => {
-  it('has no sole-workspace default and sends selected/session facts only after choice', async () => {
+  it('identifies the person before it selects their only workspace, then sends selected/session facts', async () => {
     const calls: { url: string; headers: Headers }[] = [];
     const fetch: ApiTransport = async (input, init) => {
       const url = String(input); const headers = new Headers(init?.headers);
@@ -124,10 +152,7 @@ describe('verified tab entry', () => {
     };
     const value = entry(fetch);
     await value.refresh();
-    expect(value.snapshot().phase).toBe('choose');
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.headers.get(WORKSPACE_SELECTION_HEADER)).toBeNull();
-    await value.choose(WA);
+    expect(calls.map(call => call.headers.get(WORKSPACE_SELECTION_HEADER))).toEqual([null, WA]);
     const runtime = value.snapshot().runtime!;
     expect(runtime.owner.mode).toBe('hosted');
     await runtime.api.fetchSettings();

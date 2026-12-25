@@ -26,7 +26,8 @@ import { releasedDefaultDocuments } from './released-defaults.mjs';
 import { isPrivateTowerOrigin } from './browser-request-policy.mjs';
 import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled } from './workspace-operations.mjs';
 import { CUSTOMER_BACKUP_PATH, customerBackupBearer } from './customer-backup.mjs';
-import { CUSTOMER_COLLECT_PATH } from './customer-collection.mjs';
+import { CUSTOMER_CAPACITY_PATH, CUSTOMER_COLLECT_PATH } from './customer-collection.mjs';
+import { readCustomerCapacity } from './customer-capacity.mjs';
 import { CLOUDFLARE_D1_BACKUP_PATH } from '../packages/contract/src/cloudflare-d1.mjs';
 import { BING_AI_EXPORTS_PATH, BING_AI_EXPORT_BODY_MAX } from '../packages/contract/src/bing-ai-export-files.mjs';
 import { BACKUP_APP_ORIGIN } from './container-backup-profile.mjs';
@@ -158,7 +159,7 @@ function listenCustomer(server, plan, deployment) {
 }
 
 function customerServer(publicOrigin, runtime, peerProof, admits,
-  { release, bridgePeer, ready, localTowerOrigin, backup, pastDays, demo, visitor, previewOnly, samples, agents }) {
+  { release, bridgePeer, ready, localTowerOrigin, backup, pastDays, capacity, demo, visitor, previewOnly, samples, agents }) {
   // The operator's own commands, run inside the app's container. A request
   // through the published port or the tunnel never has this address and host.
   const fromOperator = (request, operatorToken) => request.socket.remoteAddress === HOST && request.headers.host === '127.0.0.1:5173'
@@ -215,6 +216,14 @@ function customerServer(publicOrigin, runtime, peerProof, admits,
         const result = await pastDays.run(JSON.parse(await requestBody(request, 1024)));
         reply.writeHead(!result.error ? 200 : result.error === 'validation' ? 422 : 409, { 'cache-control': 'no-store', 'content-type': 'application/json' });
         reply.end(JSON.stringify(result));
+        return;
+      }
+      if (capacity && request.url === CUSTOMER_CAPACITY_PATH) {
+        if (!fromOperator(request, capacity.operatorToken) || Number(request.headers['content-length'] ?? '0') !== 0) {
+          reply.writeHead(403, { 'cache-control': 'no-store' }).end();
+          return;
+        }
+        reply.writeHead(200, { 'cache-control': 'no-store', 'content-type': 'application/json' }).end(JSON.stringify(await capacity.read()));
         return;
       }
       if (ready && request.url === '/_noticeos/ready') {
@@ -418,7 +427,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
   }
   const state = deployment ? null : mkdtempSync(path.join(customer, 'build-'));
   const artifactRoot = deployment ? deployment.artifactRoot : path.join(state, 'app');
-  let runtime, schedules, server, probe, visitor, agents;
+  let runtime, schedules, server, probe, visitor, agents, measure;
   let closing;
   function close() {
     closing ??= (async () => {
@@ -581,6 +590,8 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
           samples: (demo || visitor) && previewClient(artifactRoot, artifact, { samplesOnly: true }),
           pastDays: deployment?.operatorToken && { operatorToken: deployment.operatorToken,
             run: input => schedules?.pastDays?.(input) ?? { error: 'runner_unavailable', detail: 'The collector is not ready. Try again in a minute.' } },
+          capacity: deployment?.operatorToken && { operatorToken: deployment.operatorToken,
+            read: () => { if (!measure) throw new Error('The app is still starting.'); return measure(); } },
           backup: backup && { ...backup, manual: () => schedules?.manualBackup?.() ?? { ok: false, stage: 'preparation', cause: 'worker_unavailable' },
             cloudflare(request) {
               request.headers.set(BACKUP_HEADER, backupProof);
@@ -600,6 +611,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
         } };
       };
       const scheduler = await scopedSchedule('customer-schedule-trigger', scheduleProof);
+      measure = () => readCustomerCapacity({ connectionString, workspaces: serviceWorkspaces, worker: scheduler });
       const paidWorker = paid ? await scopedSchedule('customer-paid-trigger', paidScheduleProof) : undefined;
       probe = async signal => {
         const check = worker => worker.fetch('https://scheduler.internal/health', { method: 'HEAD', signal });
