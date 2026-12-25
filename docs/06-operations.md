@@ -516,8 +516,8 @@ retention: the declared Compose Postgres through a custom-format `pg_dump`,
 the R2 raw-archive store's sqlite via sqlite's **online-backup API** (a raw
 file copy of a live WAL database can be left inconsistent if it is taken
 mid-checkpoint), R2's content-addressed blobs as plain copies (immutable once
-written), and, while Ntasks is connected, Ntasks's whole store read through
-its backup route into `<date>/ntasks-tasks.json`
+written, so an unchanged one is a hard link to the earlier set's copy), and,
+while Ntasks is connected, Ntasks's whole store read through its backup route into `<date>/ntasks-tasks.json`
 ([the nightly backup](guides/keep-tasks-in-ntasks.md#the-nightly-backup)).
 When a store fails, the worker keeps successful independent copies locally
 and in the configured sync folder. It marks the set incomplete and skips

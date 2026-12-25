@@ -92,7 +92,16 @@ declaration changes during capture, the worker removes the recovery folder,
 marks the set incomplete and keeps the independent stores. If cleanup fails,
 it withholds the set.
 
-The offsite copy leaves out `recovery/`; only the local set has it. The copy
+In the local set the R2 store is the folder `report-files/`, and a file that did not
+change is a hard link to the copy in an earlier set. The worker links only a copy
+that already has the operator's ownership and mode `0600`; it copies any other.
+`report-files.sha256` lists every file's SHA-256. Each set restores alone: check it
+with `sha256sum -c report-files.sha256`, then copy the folder's contents, as its
+`RESTORE.md` shows.
+
+The offsite copy holds the store as one `report-files.tar.gz`, packed from the
+finished set and refused when a file differs from that list. It leaves out
+`recovery/`; only the local set has it. The copy
 creates every file and folder itself and sets its mode and owner through the
 descriptor it created, so a sync client that hard-links files while uploading
 them does not affect it. Symbolic links and other special files are refused.

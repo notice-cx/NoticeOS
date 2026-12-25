@@ -67,11 +67,14 @@ test('a copy loaded from a backup taken with sign-in on lists no run as still ru
 
     const set = path.join(root, 'set'), folder = path.join(root, 'installation');
     mkdirSync(path.join(set, 'recovery'), { recursive: true });
-    mkdirSync(path.join(root, 'files/report-files'), { recursive: true });
-    writeFileSync(path.join(root, 'files/report-files/report'), 'saved report');
-    const archive = path.join(set, 'report-files.tar.gz');
-    execFileSync('tar', ['-czf', archive, '-C', path.join(root, 'files'), 'report-files'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+    mkdirSync(path.join(set, 'report-files/blobs'), { recursive: true });
+    const report = path.join(set, 'report-files/blobs/report'), list = path.join(set, 'report-files.sha256');
+    writeFileSync(report, 'saved report');
+    const sha256 = file => createHash('sha256').update(readFileSync(file)).digest('hex');
+    writeFileSync(list, `${sha256(report)}  report-files/blobs/report\n`);
+    const record = path.join(set, 'backup.json');
     writeFileSync(path.join(set, 'recovery/bootstrap.json'), JSON.stringify({ CREDENTIALS_KEY: 'original key', OPERATOR_TOKEN: 'original token' }));
+    writeFileSync(path.join(set, 'recovery/resource-names.json'), '{"rawSignalsBucket":"original-bucket"}');
 
     // The dump runs inside the backup's own run, while another job is mid-way.
     let collecting, collected;
@@ -79,8 +82,8 @@ test('a copy loaded from a backup taken with sign-in on lists no run as still ru
     const collection = job('stripe', () => { collecting(); return new Promise(resolve => { collected = resolve; }); })('2026-01-02T03:00:00.000Z/workspace');
     await midway;
     const backup = await job('backup', () => {
-      writeFileSync(path.join(set, 'backup.json'), JSON.stringify({ format: 'noticeos-backup-v1', startedAt: new Date().toISOString(), complete: true,
-        reportFiles: { sha256: createHash('sha256').update(readFileSync(archive)).digest('hex'), files: 1 } }));
+      writeFileSync(record, JSON.stringify({ format: 'noticeos-backup-v1', startedAt: new Date().toISOString(), complete: true,
+        reportFiles: { folder: 'report-files', files: 1, bytes: 12, list: { file: 'report-files.sha256', sha256: sha256(list) } } }));
       execFileSync(path.join(path.dirname(tools.psql), 'pg_dump'), [`--host=${postgres.socketDir}`, `--port=${postgres.loopbackPort}`,
         '--username=postgres', '--no-password', '--format=custom', `--file=${path.join(set, 'noticeos-database.dump')}`, 'noticeos_dev']);
     })(`manual/${randomUUID()}`);
@@ -95,8 +98,21 @@ test('a copy loaded from a backup taken with sign-in on lists no run as still ru
     writeFileSync(path.join(folder, 'state/workers/ingest/.dev.secrets.json'), JSON.stringify({ CREDENTIALS_KEY: 'new key', OPERATOR_TOKEN: 'new token' }));
     const bin = fakeDocker(root, postgres, path.dirname(tools.psql));
     const restore = (...args) => spawnSync('sh', [SCRIPT, ...args], { encoding: 'utf8', cwd: REPO_ROOT, env: { PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root } });
+    // A changed or missing report file stops the restore before anything is touched.
+    for (const damage of [() => writeFileSync(report, 'other report'), () => rmSync(report)]) {
+      damage();
+      const refused = restore('load', folder, set);
+      assert.equal(refused.status, 1, refused.stdout);
+      assert.match(refused.stderr, /Some report files are missing or differ/u);
+      assert.equal(refused.stdout, '');
+    }
+    writeFileSync(report, 'saved report');
+    const restoredReport = path.join(folder, 'state/.wrangler/state/v3/r2/blobs/report');
+    const restoredNames = path.join(folder, 'state/installation/resource-names.json');
     const loaded = restore('load', folder, set);
     assert.equal(loaded.status, 0, loaded.stderr);
+    assert.equal(readFileSync(restoredReport, 'utf8'), 'saved report');
+    assert.deepEqual(JSON.parse(readFileSync(restoredNames, 'utf8')), { rawSignalsBucket: 'original-bucket' });
 
     const copy = postgres.onDatabase('noticeos');
     const runs = database => database.sql(`SELECT o.lane, o.state, a.state AS attempt, a.finished_at >= a.started_at AS ended
@@ -121,6 +137,21 @@ test('a copy loaded from a backup taken with sign-in on lists no run as still ru
     const undone = restore('undo', folder);
     assert.equal(undone.status, 0, undone.stderr);
     assert.deepEqual(copy.sql('SELECT slug FROM noticeos.workspaces'), [{ slug: 'main' }]);
+    assert.equal(existsSync(restoredReport), false);
+    assert.equal(existsSync(restoredNames), false);
+
+    // An offsite copy holds the same files as one archive. A set of an older version does too, without the list.
+    const archive = path.join(set, 'report-files.tar.gz'), saved = JSON.parse(readFileSync(record, 'utf8'));
+    execFileSync('tar', ['-czf', archive, '-C', set, 'report-files'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+    rmSync(path.join(set, 'report-files'), { recursive: true });
+    for (const kept of [{ list: saved.reportFiles.list }, {}]) {
+      writeFileSync(record, JSON.stringify({ ...saved, reportFiles: { archive: 'report-files.tar.gz', files: 1, sha256: sha256(archive), ...kept } }));
+      if (!kept.list) rmSync(list);
+      const again = restore('load', folder, set);
+      assert.equal(again.status, 0, again.stderr);
+      assert.equal(readFileSync(restoredReport, 'utf8'), 'saved report');
+      assert.equal(restore('undo', folder).status, 0);
+    }
   } finally {
     await Promise.allSettled(runners.map(runner => runner.close()));
     postgres?.close();

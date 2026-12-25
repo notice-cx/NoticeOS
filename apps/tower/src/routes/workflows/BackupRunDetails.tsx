@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 interface PartFace { name: string; unit: string; folder: string | null }
 const PART: Record<BackupPart, PartFace> = {
   postgres: { name: 'Operational database', unit: 'databases', folder: 'noticeos-database.dump' },
-  r2: { name: 'Reports and stored files', unit: 'files', folder: 'report-files.tar.gz' },
+  r2: { name: 'Reports and stored files', unit: 'files', folder: 'report-files/' },
   taskHub: { name: 'Tasks', unit: 'exports', folder: 'ntasks-tasks.json' },
   assets: { name: 'Product databases', unit: 'databases', folder: 'asset-databases/' },
   history: { name: 'Historical reports', unit: 'sets', folder: 'history/' },

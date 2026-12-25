@@ -29,7 +29,8 @@ invalid offsite path fails only the handoff.
 `offsiteBackupDir` is an absolute folder that a sync client (Google Drive,
 Dropbox, iCloud Drive, a mounted network share) carries off the machine. After
 each set is finished under `.local/backups/<date>/`, it is copied to
-`<offsiteBackupDir>/<date>/`, and retention applies there too. A later complete
+`<offsiteBackupDir>/<date>/`, with its report files packed into one
+`report-files.tar.gz`, and retention applies there too. A later complete
 set of the same UTC day is in `<date>-<HHMMSS>/`. The two names can differ
 when the two places hold different sets of that day; the backup report lists
 both paths. `null` — the default — takes no offsite copy, and the record says so
@@ -77,8 +78,9 @@ and configured analytical history — and runs only after every configured
 source, publication and offsite handoff succeeds; a failed run preserves the
 copies of older dates. Additional sets stay when they hold table files that no
 normally retained, verified set covers; damaged or incomplete history custody
-blocks rotation. Unrecognized folders, future dates and manual folders are
-untouched.
+blocks rotation. Local sets share unchanged report files as hard links, so
+removing a set frees only the files that no kept set holds. Unrecognized
+folders, future dates and manual folders are untouched.
 New sets carry a `backup.json` completeness manifest; older sets are
 identified by their generated `RESTORE.md`. The earliest count-only reports
 omitted blob-copy failures, so they stay unverified and never qualify as

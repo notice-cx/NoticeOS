@@ -243,3 +243,18 @@ test('publication assigns private files and directories to the declared restore 
   fs.symlinkSync(f.map('/state/installation/beads.json'), f.map(path.join(output, 'alias')));
   await assert.rejects(ownContainerBackup(output, ownership, { fs: f.io }), /no complete backup/u);
 });
+
+test('publication accepts a report file that an earlier set shares only when nothing about it must change', async t => {
+  const f = fixture(t); const output = '/state/.local/backups/.backup-owned', earlier = '/state/.local/backups/2026-10-14';
+  const ownership = { operatorUid: process.getuid(), operatorGid: process.getgid() };
+  const name = 'report-files/blobs/a', shared = new Set([name]);
+  f.write(path.join(earlier, name), 'blob-a');
+  fs.mkdirSync(path.dirname(f.map(path.join(output, name))), { recursive: true });
+  fs.linkSync(f.map(path.join(earlier, name)), f.map(path.join(output, name)));
+  await ownContainerBackup(output, ownership, { fs: f.io, shared });
+  assert.equal(fs.statSync(f.map(path.join(output, name))).nlink, 2);
+  await assert.rejects(ownContainerBackup(output, ownership, { fs: f.io }), /no complete backup/u);
+  fs.chmodSync(f.map(path.join(earlier, name)), 0o644);
+  await assert.rejects(ownContainerBackup(output, ownership, { fs: f.io, shared }), /no complete backup/u);
+  assert.equal(fs.statSync(f.map(path.join(earlier, name))).mode & 0o777, 0o644);
+});
