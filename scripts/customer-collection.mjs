@@ -8,6 +8,7 @@ export const CUSTOMER_COLLECTION_HEALTH_URL = 'https://scheduler.internal/collec
 export const CUSTOMER_COLLECT_PATH = '/_noticeos/collect';
 export const CUSTOMER_CAPACITY_PATH = '/_noticeos/capacity';
 export const CUSTOMER_CAPACITY_URL = 'https://scheduler.internal/capacity';
+export const CUSTOMER_ERASED_FILES_URL = 'https://scheduler.internal/erased-files';
 const CUSTOMER_JOBS = ['freshness', 'counters', 'site-counters', 'signal-dumps', 'mediavine', 'stripe', 'pull', 'asset-zero', 'posthog', 'clarity',
     'hygiene', 'notifications', 'watch-windows', 'panel-review', 'watch-readbacks', 'portfolio-brief', 'ga4-realtime', ...CUSTOMER_DATAFORSEO_JOBS];
 export const isCustomerJob = (value) => CUSTOMER_JOBS.some(job => job === value);
