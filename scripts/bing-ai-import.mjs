@@ -29,7 +29,7 @@ import {
 export { DEFAULT_DOOR };
 
 /** The file that says this checkout runs a Compose installation (scripts/installation-layout.mjs). */
-const COMPOSE_SELECTOR = fileURLToPath(new URL('../.local/stack.json', import.meta.url));
+const COMPOSE_SELECTOR = new URL('../.local/stack.json', import.meta.url);
 
 function usage() {
   console.log(`Usage:
