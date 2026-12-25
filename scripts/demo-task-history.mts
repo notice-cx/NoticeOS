@@ -10,6 +10,7 @@
  */
 import type { NtasksSeed, NtasksSeedTask } from './demo-ntasks-seed.mjs';
 import { boardReads, LABEL_READS } from './runner/task-service-poll.mjs';
+import { claimsAfter } from './task-claims.mjs';
 import { TASK_CLOSES_DAYS, tasksClosedSince, tasksClosesSince, summarizeTaskProject } from './task-snapshot-summary.mjs';
 import type { BeadsProjectInput } from '../packages/contract/src/task-snapshot.mjs';
 import type { generateDemoScenario } from './demo-scenario.mjs';
@@ -98,7 +99,13 @@ export function demoBoardsAt(seed: NtasksSeed, prefix: string, instant: string) 
   const closes = tasks.filter(task => task.status === 'closed' && (task.closedAt ?? '') >= closesFrom);
   const labelled = Object.fromEntries(Object.entries(LABEL_READS as Record<string, readonly string[]>)
     .map(([read, labels]) => [read, tasks.filter(task => task.labels.some(label => labels.includes(label)))]));
-  return { board: { tasks: tasks.filter(task => task.status !== 'closed' || closes.includes(task)), epics }, closes: { tasks: closes }, labelled };
+  // Each task's changes as Ntasks's change feed records them, its first start named.
+  const claims = claimsAfter([], seed.tasks.filter(task => states.has(task.id)).flatMap(task => {
+    const started = states.get(task.id)!.startedAt;
+    return task.changes.filter(change => change.at <= instant).map((change, index) => ({ taskId: task.id, kind: 'updated', actor: change.by,
+      at: change.at, version: index + 2, changes: { ...change, ...(change.status === 'in_progress' && change.at === started ? { startedAt: started } : {}) } }));
+  }));
+  return { board: { tasks: tasks.filter(task => task.status !== 'closed' || closes.includes(task)), epics }, closes: { tasks: closes }, labelled, claims };
 }
 
 /** Each day's photograph, oldest first: every project whose site existed that day. */
@@ -113,8 +120,8 @@ export function demoTaskHistory(seed: NtasksSeed, scenario: Scenario): { capture
     const projects: BeadsProjectInput[] = [];
     for (const project of scenario.manifest.taskProjects) {
       if (instant < scenario.assets.find(asset => asset.id === project.asset)!.createdAt) continue;
-      const { board, closes, labelled } = demoBoardsAt(seed, project.prefix, instant);
-      const summary = summarizeTaskProject({ asset: project.asset, prefix: project.prefix }, boardReads(board, closes, labelled), reach) as BeadsProjectInput;
+      const { board, closes, labelled, claims } = demoBoardsAt(seed, project.prefix, instant);
+      const summary = summarizeTaskProject({ asset: project.asset, prefix: project.prefix }, boardReads(board, closes, labelled, claims), reach) as BeadsProjectInput;
       if (!summary.ok) throw new Error(`The demo's task history for ${project.prefix} on ${day} does not summarize.`);
       projects.push(summary);
     }

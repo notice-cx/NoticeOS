@@ -3683,6 +3683,21 @@ test("each main address loads its own screen and no other", { tag: [DEV_SERVER, 
   expect(pageErrors).toEqual([]);
 });
 
+// Every request of a first visit costs a round trip, and a module that lands
+// in a file of its own adds one that no test of the screen itself would notice.
+test("a first visit to Home asks for at most 20 files", desktopOnly("the files a page loads do not depend on the screen", PR_SMOKE), async ({ page, baseURL }) => {
+  test.skip(!BUILT_APP, "source serving sends each module as its own file");
+  const pageErrors: string[] = [], asked: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("request", (request) => { if (request.url().startsWith(baseURL!)) asked.push(new URL(request.url()).pathname); });
+  await page.goto("/");
+  await expect(page.locator("[data-first-run]")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(pageErrors).toEqual([]);
+  expect(asked.length, asked.join("\n")).toBeLessThanOrEqual(20);
+  expect(asked.filter((path) => path.endsWith(".woff2"))).toEqual(["/fonts/InterVariable-latin.woff2"]);
+});
+
 // The desk's editing and action code, each named by the module that pulls
 // the rest in behind it. The TV draws its widgets from read-only modules and
 // must download none of these.
