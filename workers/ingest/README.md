@@ -2797,8 +2797,8 @@ at most $0.008 (`serpPanelCallUsd`: two result pages, the check for replaced
 results that `SERP_PANEL_RESTORES_REPLACED` turns on, and an AI Overview), so
 the largest panel, `SERP_PANEL_QUERY_LIMIT` = **31 terms**, asks for $0.496.
 Those numbers live in
-`packages/contract/src/search-terms.mts` and are re-exported here: the Tower's
-Growth tab edits the panel and has to state what a term costs before an
+`packages/contract/src/search-terms.mts` and are re-exported here: the asset's
+Settings tab edits the panel and has to state what a term costs before an
 operator adds one, so a second copy of the price would be a number the two
 halves could disagree about. The enforcement is only here — the collector is
 what refuses an oversized panel, and raising the limit is argued in
