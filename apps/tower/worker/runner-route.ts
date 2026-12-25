@@ -34,7 +34,7 @@ export function withTowerSteps(
 
 /** Structural so a test can hand in a stub for the Worker RPC binding. */
 export interface RunnerIngest {
-  runScheduled(cron: string, trigger?: 'event' | 'recovery' | 'manual', interruptedAt?: string): Promise<void | ScheduledRunResult>;
+  runScheduled(cron: string, trigger?: 'event' | 'recovery' | 'manual', dueAt?: string): Promise<void | ScheduledRunResult>;
   fetch(request: Request): Promise<Response>;
 }
 
@@ -67,10 +67,10 @@ export async function handleRunnerRequest(
     try {
       const trigger = url.searchParams.get('trigger');
       if (trigger !== null && trigger !== 'event' && trigger !== 'recovery' && trigger !== 'manual') return jsonError('invalid_trigger', 400);
-      // When the firing was due that a restart cut off, and this one goes on from.
-      const interrupted = url.searchParams.get('interrupted');
-      if (interrupted !== null && !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/u.test(interrupted)) return jsonError('invalid_interrupted', 400);
-      const answer = interrupted ? await ingest.runScheduled(cron, trigger ?? 'recovery', interrupted)
+      // When the firing was due that this one makes up for.
+      const due = url.searchParams.get('due');
+      if (due !== null && !(Number.isFinite(Date.parse(due)) && new Date(due).toISOString() === due)) return jsonError('invalid_due', 400);
+      const answer = due !== null ? await ingest.runScheduled(cron, trigger ?? 'recovery', due)
         : trigger ? await ingest.runScheduled(cron, trigger) : await ingest.runScheduled(cron);
       // No scheduled job runs on this expression: nothing ran, and the runner
       // and `pnpm os:run-job` report the refusal by its name.

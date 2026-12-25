@@ -25,8 +25,9 @@ beforeEach(async () => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-/** Monday's collection, stopped during the second site's second search. */
-async function stoppedMonday() {
+/** Monday's collection, started at `begin` and stopped during the second site's
+ * second search. The answers about one site's ranked keywords cannot be used. */
+async function stoppedMonday(begin = NOW) {
   const provider = providerFetch(), bought: string[] = [];
   let reached = () => {};
   const stopped = new Promise<void>(resolve => { reached = resolve; });
@@ -45,14 +46,21 @@ async function stoppedMonday() {
         return new Promise<Response>(() => {});
       }
     }
-    return provider.fetchImpl(input, init);
+    const answer = await provider.fetchImpl(input, init);
+    if (!url.endsWith('/ranked_keywords/live') || !String(init!.body).includes(SITES[0]!)) return answer;
+    return Response.json({ status_code: 20000, cost: 0.02, tasks: [{ status_code: 20000, cost: 0.02, result: [{ items: 'unusable' }] }] });
   }) as typeof fetch);
-  vi.setSystemTime(NOW);
-  void runScheduledCron(DATAFORSEO_DUMPS_CRON, env);
+  vi.setSystemTime(begin);
+  void runScheduledCron(DATAFORSEO_DUMPS_CRON, env, 'recovery', begin === NOW ? undefined : DUE);
   await stopped;
   forgetIsolateState();
-  expect(await panels()).toEqual([{ site: bought[0]!.split(' ')[0], status: 'success', code: null, message: null, rows: 12, date: '2026-07-27' }]);
-  return { bought, stop, paid, async restart(at: number) {
+  expect(await panels()).toEqual([{ site: bought[0]!.split(' ')[0], status: 'success', code: null, message: null, rows: 12, date: new Date(begin).toISOString().slice(0, 10) }]);
+  /** How often each report but the panels was bought. */
+  const others = () => {
+    const sent = provider.calls.filter(call => call.task && !call.url.endsWith(SERP_PATH) && !call.url.endsWith('/user_data')).map(call => `${call.url} ${JSON.stringify(call.task)}`);
+    return [...new Set(sent)].map(request => sent.filter(other => other === request).length);
+  };
+  return { bought, stop, paid, others, async restart(at: number) {
     vi.setSystemTime(at);
     return runScheduledCron(DATAFORSEO_DUMPS_CRON, env, 'recovery', DUE);
   } };
@@ -71,6 +79,8 @@ it('collects the other sites on the same day, and buys nothing for the first one
   expect([...new Set(monday.bought)].sort()).toEqual([...SEARCHES].sort());
   // Only the search the stop cut off was sent again.
   expect(monday.bought.filter((search, index) => monday.bought.indexOf(search) !== index)).toEqual([monday.stop]);
+  // The paid answer that could not be used is not bought again either.
+  expect(new Set(monday.others())).toEqual(new Set([1]));
   expect(Object.values(await health(NOW + 4 * HOUR))).toEqual(['healthy', 'healthy', 'healthy']);
 });
 
@@ -84,4 +94,19 @@ it('buys nothing on a later day, and shows the sites it did not reach as failing
     { site: second, status: 'error', message: expect.stringMatching(/^3 of 4 calls unanswered .*interrupted/u), date: '2026-07-27' },
     { site: third, status: 'error', message: expect.stringMatching(/interrupted/u), date: '2026-07-27' }]);
   expect(await health(NOW + 21 * HOUR)).toEqual({ [first!]: 'healthy', [second!]: 'failing', [third!]: 'failing' });
+});
+
+it('goes on with a late collection on the day it began, and closes it under that day after that', async () => {
+  const tuesday = await stoppedMonday(NOW + 24 * HOUR);
+  await tuesday.restart(NOW + 26 * HOUR);
+  expect(await panels()).toMatchObject(Array(3).fill({ status: 'success', date: '2026-07-28' }));
+  expect(tuesday.bought.filter((search, index) => tuesday.bought.indexOf(search) !== index)).toEqual([tuesday.stop]);
+});
+
+it('buys nothing on the day after a late collection was cut off', async () => {
+  const tuesday = await stoppedMonday(NOW + 24 * HOUR), paid = tuesday.paid();
+  await tuesday.restart(NOW + 48 * HOUR);
+  expect(tuesday.paid()).toBe(paid);
+  expect(await panels()).toMatchObject([{ status: 'success' }, { status: 'success', rows: 3 }, { status: 'error' }, { status: 'error' }]
+    .map(row => ({ ...row, date: '2026-07-28' })));
 });

@@ -73,8 +73,8 @@ interface RunConfig {
   journeyConfig: JourneyConfig | undefined;
   notificationRecovery?: boolean;
   scheduled?: boolean;
-  /** When the firing was due that a restart cut off, and this one goes on from. */
-  interruptedAt?: string;
+  /** When the firing was due that this one makes up for. */
+  dueAt?: string;
   pullEntries: PullAssetConfig[] | undefined;
   counters: CountersConfig | undefined;
   laneRegister: LaneRegister | undefined;
@@ -149,12 +149,19 @@ function searchLane(env: IngestEnv, cfg: RunConfig, narrow: LaneNarrowing & {
   });
 }
 
-/** A weekly search collection that a restart cut off goes on the same day, from
- * the answers it saved. On a later day the rest is recorded as missing instead:
- * a report bought then would make the next weekly collection skip it as fresh. */
-function endedCollection(interruptedAt: string | undefined): { collection?: DataForSeoCollection } {
-  if (!interruptedAt || interruptedAt.slice(0, 10) === new Date().toISOString().slice(0, 10)) return {};
-  return { collection: { dueAt: interruptedAt, part: 2, stopAtMs: Infinity, closing: true } };
+/** A late run of the weekly search collection goes on the same day from the
+ * answers it saved. One that began on an earlier day is closed: what is left is
+ * recorded as missing, because a report bought now would pay again for the saved
+ * answers and make the next weekly collection skip it as fresh. One that never
+ * began is bought now. */
+async function lateCollection(env: IngestEnv, dueAt: string | undefined): Promise<{ collection?: DataForSeoCollection }> {
+  if (!dueAt) return {};
+  const [first] = await env.STORE.read(tx => tx.query<{ day: string | null }>(
+    `SELECT min((reserved_at AT TIME ZONE 'UTC')::date)::text AS day FROM noticeos.dataforseo_request_charges WHERE reserved_at >= $1::timestamptz`, [dueAt]));
+  const began = first?.day;
+  if (!began || began >= new Date().toISOString().slice(0, 10)) return {};
+  const since = `${began}T00:00:00.000Z`;
+  return { collection: { dueAt: since > dueAt ? since : dueAt, part: 2, stopAtMs: Infinity, closing: true } };
 }
 
 /** One step of a scheduled job: a lane, on this fire's config. */
@@ -249,7 +256,7 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
   dataforseo: {
     steps: {
       search: async (env, cfg) => {
-        const result = await searchLane(env, cfg, { preserveRecoveryLock: true, ...endedCollection(cfg.interruptedAt) });
+        const result = await searchLane(env, cfg, { preserveRecoveryLock: true, ...await lateCollection(env, cfg.dueAt) });
         // A failed weekly firing uses the runner's one retry and checks freshness again.
         if (result.refused?.recovery) {
           throw new Error('Weekly DataForSEO collection could not start while outage recovery was running');
@@ -295,7 +302,7 @@ export class UnknownCronError extends Error {
  * mistyped `pnpm os:run-job`, or a trigger added without a job, fails by name
  * instead of running every collector and the notifier at an unplanned time.
  */
-export async function runCron(cron: string, env: IngestEnv, trace?: WorkflowRecorder, trigger: 'event' | 'recovery' | 'manual' = 'recovery', interruptedAt?: string): Promise<void | ScheduledRunResult> {
+export async function runCron(cron: string, env: IngestEnv, trace?: WorkflowRecorder, trigger: 'event' | 'recovery' | 'manual' = 'recovery', dueAt?: string): Promise<void | ScheduledRunResult> {
   const job = ingestJobForCron(cron);
   const lanes = job ? JOB_LANES[job.id] : undefined;
   if (!lanes) throw new UnknownCronError(cron);
@@ -306,7 +313,7 @@ export async function runCron(cron: string, env: IngestEnv, trace?: WorkflowReco
     capture.output({ sources: configs.sources });
     return configs;
   }, undefined, { cron, trigger, operation: 'config' }) : await readCollectorConfigs(env);
-  const cfg = { ...runConfig(loaded), notificationRecovery: trigger !== 'event', scheduled: trigger !== 'manual', interruptedAt };
+  const cfg = { ...runConfig(loaded), notificationRecovery: trigger !== 'event', scheduled: trigger !== 'manual', dueAt };
   if (trigger === 'manual' && job && !job.manualOnly && schedulePaused(cfg.constants, job.id)) return { outcome: 'skipped', detail: 'Workflow is paused' };
   const answers: Record<string, unknown> = {};
   await settleWorkflowSteps(Object.entries(lanes.steps).map(([id, lane]) =>
@@ -349,7 +356,7 @@ export function scheduledStepFailure(cron: string, step: string | null, error: u
  * fixed summaries and bounded, redacted diagnostics rather than exception objects. An expression no job runs on answers
  * `refused: 'unknown_cron'`, with no step, and the runner door turns it away.
  */
-export async function runScheduledCron(cron: string, env: IngestEnv, trigger: 'event' | 'recovery' | 'manual' = 'recovery', interruptedAt?: string): Promise<ScheduledRunResult> {
+export async function runScheduledCron(cron: string, env: IngestEnv, trigger: 'event' | 'recovery' | 'manual' = 'recovery', dueAt?: string): Promise<ScheduledRunResult> {
   const logged = new Set<unknown>();
   const log = (step: string | null, error: unknown) => {
     logged.add(error);
@@ -357,7 +364,7 @@ export async function runScheduledCron(cron: string, env: IngestEnv, trigger: 'e
   };
   const trace = createWorkflowRecorder({ failed: log });
   try {
-    const result = await runCron(cron, env, trace, trigger, interruptedAt);
+    const result = await runCron(cron, env, trace, trigger, dueAt);
     const archiveFailure = trace.steps.find(step => step.id === 'archives' && step.state === 'failed');
     if (archiveFailure) return { outcome: 'failed', detail: archiveFailure.summary ?? 'Archive reports failed.', steps: trace.steps };
     return { ...(result ?? { outcome: 'ran' as const, detail: 'Execution completed' }), steps: trace.steps };

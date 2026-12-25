@@ -65,17 +65,19 @@ describe("firing a cron", () => {
     expect(ingest.runScheduled).not.toHaveBeenCalled();
   });
 
-  it('forwards when the firing was due that a restart cut off, and refuses anything but a time', async () => {
+  it('forwards when the firing was due that this one makes up for, and refuses anything but a time', async () => {
     const ingest = stubIngest();
-    const fire = (interrupted: string) => {
-      const { request, url } = doorRequest(`${RUNNER_SCHEDULED_PATH}?cron=45 12 * * 1&interrupted=${interrupted}`);
+    const fire = (due: string) => {
+      const { request, url } = doorRequest(`${RUNNER_SCHEDULED_PATH}?cron=45 12 * * 1&due=${due}`);
       return handleRunnerRequest(request, url, ingest);
     };
     expect((await fire('2026-12-28T12:45:00.000Z')).status).toBe(200);
     expect(ingest.runScheduled).toHaveBeenCalledWith('45 12 * * 1', 'recovery', '2026-12-28T12:45:00.000Z');
-    const refused = await fire('yesterday');
-    expect(refused.status).toBe(400);
-    expect(await refused.json()).toEqual({ error: 'invalid_interrupted' });
+    for (const due of ['yesterday', '', '2026-99-99T99:99:99.999Z', '2026-12-28']) {
+      const refused = await fire(due);
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual({ error: 'invalid_due' });
+    }
     expect(ingest.runScheduled).toHaveBeenCalledTimes(1);
   });
 

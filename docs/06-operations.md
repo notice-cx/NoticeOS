@@ -113,8 +113,9 @@ the 15-minute Wall jobs never wait behind the weekly collection. Only the jobs
 in the catch-up plan have their regular runs paused, each until its catch-up
 run finishes; every other job keeps running on its normal schedule, and the
 log records when the catch-up pass is done. A recorded failure counts as an
-attempt rather than causing a restart loop. A run that the app's own stop cut
-off does not count, so the next start runs it again. When enabled, the task snapshot
+attempt rather than causing a restart loop. A run that a stop or a reload of the
+app cut off or kept from starting does not count, so the next start runs it
+again. When enabled, the task snapshot
 already runs at startup and is excluded from catch-up. Unknown cron
 expressions are excluded, and the Worker rejects one anyway (`unknown_cron`,
 running nothing). Migrations, restore, seed/config apply, app updates,

@@ -89,6 +89,21 @@ test('a collection cut off by an update, then by a crash, goes on that day and b
   });
 });
 
+test('a restart after the day\u2019s reports were built still has them built again at the end of the collection', { timeout: 120_000 }, async () => {
+  const sites = { 'alpha.example': 7, 'beta.example': 7, 'gamma.example': 7 };
+  let server;
+  await monday({ sites, answer: call => { if (call.index === 35) void server.stop(); } }, async opened => {
+    server = opened;
+    await server.running(DUE + HOUR);
+    assert.equal(built(server).length, 3);
+    const before = parts(server).length;
+    await server.start();
+    await server.running(DUE + 2 * HOUR);
+    assert.equal(parts(server).length, before + 1);
+    assert.deepEqual(built(server).slice(3).map(([site, , rows]) => [site, rows]), [['alpha.example', 14], ['beta.example', 14], ['gamma.example', 13]]);
+  });
+});
+
 test('sites an interrupted collection never reached are shown as failing, with the reason', { timeout: 120_000 }, async () => {
   const sites = { 'alpha.example': 2, 'beta.example': 2, 'gamma.example': 2 };
   let server;
@@ -118,8 +133,29 @@ test('a provider that fails for some minutes costs the collection a few searches
     // The collection ended just before the day's reports, which are not built twice.
     assert.deepEqual(built(server), [['alpha.example', '2026-12-28', 9], ['beta.example', '2026-12-28', 18], ['gamma.example', '2026-12-28', 18]]);
     assert.deepEqual(server.repeated(), []);
-    assert.deepEqual(saved(server), [['alpha.example', 'success', 9, '2026-12-28'], ['alpha.example', 'error', 0, '2026-12-28'],
-      ['beta.example', 'success', 18, '2026-12-28'], ['gamma.example', 'success', 18, '2026-12-28']]);
+    assert.deepEqual(saved(server), [['beta.example', 'success', 18, '2026-12-28'], ['gamma.example', 'success', 18, '2026-12-28'],
+      ['alpha.example', 'success', 9, '2026-12-28'], ['alpha.example', 'error', 0, '2026-12-28']]);
+  });
+});
+
+// A free answer may be asked for again. One that never came may have been billed, so it is not.
+for (const [failure, answer, askedAgain] of [
+  ['refused for free', () => Response.json({ status_code: 50000, cost: 0, tasks: [] }, { status: 429, headers: { 'retry-after': '3600' } }), true],
+  ['never answered', () => Promise.reject(new TypeError('fixture connection lost')), false],
+]) test(`a site whose searches are ${failure} all day waits for the other sites`, { timeout: 120_000 }, async () => {
+  const sites = { 'alpha.example': 30, 'beta.example': 6, 'gamma.example': 6 }, others = ['beta.example', 'gamma.example'];
+  await monday({ sites, answer: call => call.site === 'alpha.example' ? answer() : undefined }, async server => {
+    await server.running(DUE + 3 * HOUR);
+    assert.deepEqual(saved(server), others.map(site => [site, 'success', 12, '2026-12-28']));
+    // Down until the time for the collection is over: the next start records what is missing.
+    await server.stop();
+    await server.clock.moveTo(DUE + 24 * HOUR);
+    await server.start();
+    await server.running(DUE + 24.5 * HOUR);
+    assert.deepEqual(saved(server).slice(2), [['alpha.example', 'error', 0, '2026-12-28']]);
+    const repeated = server.repeated();
+    assert.equal(repeated.length > 0, askedAgain);
+    assert.ok(repeated.every(request => request.includes('alpha term')));
   });
 });
 

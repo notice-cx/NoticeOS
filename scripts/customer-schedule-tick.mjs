@@ -157,7 +157,8 @@ function latest(schedule, at) {
  * that leaves loses its waiting work while a job already running finishes.
  *
  * `run` resolves to 'busy' when another runner holds the occurrence, to
- * 'unfinished' when a paid collection has more to collect, and rejects with
+ * 'unfinished' when a paid collection has more to collect, to 'collected' when
+ * nothing was left of one, and rejects with
  * `retry: true` when no final outcome was recorded for it. */
 export function customerScheduleClock({ workspaces = [], list, read, run, now = Date.now, resumeSince, backupResumeSince,
   limits = CUSTOMER_SCHEDULE_LIMITS, provider = () => null,
@@ -237,13 +238,14 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
     other.job === 'dataforseo' && (call.job !== 'dataforseo' || other.scheduledAt < call.scheduledAt));
   // A weekly search collection can end hours after that day's reports were built,
   // so its end builds them once more, unless they are about to be built anyway.
+  // A build that already waits is replaced: after a restart it repeats the day's
+  // first one, which the journal does not run twice.
   function rebuildReports(entry, call) {
     const at = now(), item = entry.jobs.find(item => item.job === 'panel-refresh' && item.schedule.enabled);
     if (stopped || call.job !== 'dataforseo' || !item || !entries.includes(entry) || item.due - at <= REPORT_BUILD_NEAR_MS) return;
     const scheduledAt = new Date(at).toISOString();
     for (const asset of item.assets) {
-      const key = JSON.stringify([item.job, customerJobSubject(asset)]);
-      if (!entry.queued.has(key)) entry.queued.set(key, { binding: entry.binding, job: item.job, asset, scheduledAt });
+      entry.queued.set(JSON.stringify([item.job, customerJobSubject(asset)]), { binding: entry.binding, job: item.job, asset, scheduledAt });
     }
   }
   function launch() {
@@ -271,7 +273,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       if (service !== null) busy.set(service, (busy.get(service) ?? 0) + 1);
       const work = Promise.resolve().then(() => stopped ? undefined : run(call)).then(state => {
         if (state === 'busy' || state === 'unfinished') again(entry, key, call, state === 'unfinished');
-        else rebuildReports(entry, call);
+        else if (state !== 'collected') rebuildReports(entry, call);
         call.answer?.(state);
       }, error => {
         warn();
@@ -663,7 +665,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     try {
       if (paid) {
         occurrence = await nextPaidPart(scoped.store, job, named, scheduledAt, binding.serviceId).catch(() => { throw failed(true); });
-        if (occurrence === null) return;
+        if (occurrence === null) return 'collected';
       }
       const receipt = await runner.run(job, occurrence, { asset, scheduledAt, ...(archive ? { archive } : {}) })
         .catch(error => {
