@@ -1,6 +1,5 @@
 import { MODEL_BUDGET_PATH, handleModelBudgetRequest, type ModelBudgetWriter } from './model-budget-route';
 import { CLOUDFLARE_D1_BACKUP_PATH } from '@noticeos/contract/cloudflare-d1';
-import { BING_AI_EXPORT_BODY_MAX } from '@noticeos/contract/bing-ai-export-files';
 import { withAppRelease } from '../shared/app-release';
 import { withReadValidator } from '../shared/read-validator';
 import { snapshotRpcData } from "./rpc-data";
@@ -24,7 +23,7 @@ import { demoViewer } from '../shared/demo-viewer';
 import { demoViewerReadResponse, demoViewerResponse } from './demo-viewer-route';
 import { requireStandaloneWorkspace, withWorkspaceEntry, workspaceEntryOrigin, workspaceProfile, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mjs';
 import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mjs';
-import { isCloudflareD1Request, cloudflareD1Request, isBingAiExportRequest, bingAiExportRequest } from '../../../scripts/workspace-operations.mjs';
+import { isCloudflareD1Request, cloudflareD1Request, isBingAiExportRequest } from '../../../scripts/workspace-operations.mjs';
 import { crossOrigin } from './http';
 import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK, isHostedStoredRead, isHostedGoogleDiscovery, connectionReadinessRequest, credentialWriteRequest, providerCollectionRequest, liveProviderReadRequest, mediavineCardRequest, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest } from '../../../scripts/workspace-operations.mjs';
 import { type AnnotationWriter, handleAnnotationRequest } from "./annotation-route";
@@ -40,6 +39,7 @@ import { handleTempoMppSetup } from './tempo-mpp-route';
 import { TEMPO_MPP_SETTINGS_PATH } from '@noticeos/contract/tempo-mpp';
 import { handleHostedWorkflowRead } from './hosted-workflow-read';
 import { handleHostedWorkflowRun } from './hosted-workflow-run';
+import { handleBingAiExportRequest } from './bing-ai-export-route';
 import { handleDemoPresentationRead, type DemoPresentationBindings } from './demo-presentation-route';
 import { DEMO_PRESENTATION_PATH } from '../shared/demo-presentation';
 import { compiledConfig } from "./compiled-config";
@@ -539,19 +539,7 @@ const towerHandler = {
         return profile === 'standalone' ? await call() : await withWorkspaceEntry(env, request.clone(), call);
       } catch { return Response.json({ error: 'workspace_entry_unavailable' }, { status: 403 }); }
     }
-    if (isBingAiExportRequest(request)) {
-      // A body over the shared limit is never forwarded; the Tower page reads
-      // 413 as the import's own too-large refusal.
-      const declared = Number(request.headers.get('content-length') ?? '0');
-      if (request.method === 'POST' && declared > BING_AI_EXPORT_BODY_MAX) return Response.json({ error: 'too_large' }, { status: 413 });
-      try {
-        if (profile === 'standalone' && crossOrigin(request, new URL(request.url))) return Response.json({ error: 'forbidden' }, { status: 403 });
-        await bingAiExportRequest(request);
-        if (!env.INGEST.bingAiExports) return Response.json({ error: 'unavailable' }, { status: 503 });
-        const call = () => env.INGEST.bingAiExports!(request.clone());
-        return profile === 'standalone' ? await call() : await withWorkspaceEntry(env, request.clone(), call);
-      } catch { return Response.json({ error: 'workspace_entry_unavailable' }, { status: 403 }); }
-    }
+    if (isBingAiExportRequest(request)) return handleBingAiExportRequest(request, env, ctx, profile);
     if (profile !== 'standalone') {
       const pathname = new URL(request.url).pathname;
       if (profile === 'hosted' && hostedTaskRequest(request)) {

@@ -327,8 +327,8 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
    * Binding is the capability, and the only path to it is the loopback door
    * (apps/tower/vite/runner-door.ts).
    */
-  async runScheduled(cron: string, trigger: 'event' | 'recovery' | 'manual' = 'recovery') {
-    return withCallStore(this.env, this.ctx, (env) => runScheduledCron(cron, env, trigger));
+  async runScheduled(cron: string, trigger: 'event' | 'recovery' | 'manual' = 'recovery', dueAt?: string) {
+    return withCallStore(this.env, this.ctx, (env) => runScheduledCron(cron, env, trigger, dueAt));
   }
 
   /** Private Service Binding RPC: Tower gets values, never Google credentials. */
@@ -719,6 +719,8 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
   async bingAiExports(original: Request): Promise<Response> {
     const selected = await bingAiExportRequest(original);
     await ingestOperation('bingAiExports', original);
+    // Rebuilds belong to the scheduler; the classification above already refused them.
+    if (selected.kind === 'rebuilds') throw new WorkspaceEntryRefused();
     if (workspaceProfile(this.env) !== 'standalone') {
       return withWorkspaceEntry(this.env, original, call => call.withStore(this.ctx,
         store => handleBingAiExports({ ...this.env, STORE: store }, selected)));

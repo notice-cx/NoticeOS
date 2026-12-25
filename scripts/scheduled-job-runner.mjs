@@ -32,7 +32,7 @@ export function createScheduledJobRunner({ jobs = SCHEDULED_JOBS, run, read = re
     let stopped = false;
     let error = null;
     let initialized = false;
-    async function runOnce(id, { manual = false, wait = false, execute, onStart } = {}) {
+    async function runOnce(id, { manual = false, wait = false, partial = false, execute, onStart } = {}) {
         const job = jobs.find((candidate) => candidate.id === id);
         if (!job)
             return { status: 'unknown' };
@@ -42,16 +42,19 @@ export function createScheduledJobRunner({ jobs = SCHEDULED_JOBS, run, read = re
             return { status: 'unavailable' };
         if (!active.get(id).schedule.enabled)
             return { status: 'paused' };
-        if (inFlight.has(id)) {
-            if (!wait)
+        const current = inFlight.get(id);
+        if (current) {
+            // Recovery must outlast a regular tick's held-record bookkeeping, and an
+            // import's rebuild must follow a run that may have started before it. A
+            // regular tick outlasts a partial run, or that day's full run is lost.
+            // A person's named request never waits for another invocation.
+            if (!wait && (manual || !current.partial))
                 return { status: 'busy' };
-            // Recovery must outlast a regular tick's held-record bookkeeping.
-            // Manual requests never wait for another invocation.
-            await inFlight.get(id);
-            return runOnce(id, { manual, wait, execute, onStart });
+            await current.done;
+            return runOnce(id, { manual, wait, partial, execute, onStart });
         }
         let release;
-        inFlight.set(id, new Promise((resolve) => { release = resolve; }));
+        inFlight.set(id, { done: new Promise((resolve) => { release = resolve; }), partial });
         try {
             return { status: 'ran', result: await (execute ? execute() : run(job, manual, onStart)) };
         }

@@ -7,10 +7,9 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import type { AssetCard, OperatorPosture, WallNextUp, WallPayload } from "@shared/wall";
 import type { WorkItem, WorkWeeks } from "@shared/work";
-import { DEFAULT_WALL_LAYOUT, WALL_WIDGET_LIBRARY, type WallLayout } from "@shared/wall-layout";
+import { WALL_WIDGET_LIBRARY, type WallLayout } from "@shared/wall-layout";
 import { WallCanvas } from "@/components/WallCanvas";
 import { NextUp, decisionLine, decisionsFigure, workingLine } from "@/components/wall/NextUp";
-import { wallLibraryOptions } from "@/lib/wall-editor";
 import type { SnapshotProject } from "../worker/task-snapshot";
 import { wallNextUpOf } from "../worker/wall-payload";
 
@@ -227,12 +226,11 @@ describe("NextUp", () => {
 });
 
 describe("Next up in the widget catalogue", () => {
-  it("is in the library as Next up, one of a kind, offered by the editor's Add drawer", () => {
+  it("is in the library as Next up, one of a kind", () => {
     const spec = WALL_WIDGET_LIBRARY.next;
     expect(spec.unique).toBe(true);
     expect(spec.hidesWhenEmpty).toBe(false);
     expect(spec.settings).toEqual([]);
-    expect(wallLibraryOptions(DEFAULT_WALL_LAYOUT).find((option) => option.spec.type === "next")?.disabledReason).toBeNull();
   });
 
   it("is drawn by the Wall's canvas from the payload", () => {

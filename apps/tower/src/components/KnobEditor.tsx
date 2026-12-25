@@ -5,7 +5,7 @@ import { fieldToDraft } from "@shared/config-registers";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { InlineSaveState, type InlineSave } from "@/components/InlineSaveState";
 import { STATE_TONE, type StateTone } from "@/components/StateChip";
-import { type FieldSaveOutcome, type FieldUndoOutcome, useFieldConfigSave } from "@/hooks/useConfigSave";
+import { type FieldUndoOutcome, useFieldConfigSave } from "@/hooks/useConfigSave";
 import { CONFIG_READ_ONLY_FALLBACK, useConfigWritable } from "@/hooks/useConfigWritable";
 import type { Validated } from "@/lib/knob-validators";
 import { Button } from "@/components/ui/button";
@@ -61,8 +61,6 @@ export interface KnobEditorProps {
   control: KnobControl;
   /** The changeset slug (and commit subject) for a file-owned knob. */
   slug?: string;
-  /** Write the op somewhere else; the component gallery passes a fake. */
-  onSave?: (op: SettingOp) => Promise<void>;
   /** The buffered draft as it changes, `null` while the field refuses it. For
    * a caller that previews before the Save; it never changes what is written. */
   onDraft?: (value: JsonValue | null) => void;
@@ -98,7 +96,6 @@ export function KnobEditor({
   makeOp,
   control,
   slug,
-  onSave,
   onDraft,
   onSaved,
   autosave = false,
@@ -131,30 +128,12 @@ export function KnobEditor({
   // Asset columns have their own write lane; documents need a ready config store.
   const readOnly = isFileKnob && !writable;
 
-  /** The one write, or the gallery's fake writer, whose way back is the
-   * previous value handed to the same writer and whose throw is a refusal. */
-  async function write(ops: SettingOp[], from: JsonValue, to: JsonValue): Promise<FieldSaveOutcome> {
-    if (!onSave) return saveField({ ops, slug, label });
-    try {
-      for (const op of ops) await onSave(op);
-    } catch (err) {
-      return { saved: false, refusal: err instanceof Error ? err.message : "Could not save" };
-    }
-    return {
-      saved: true,
-      undo: async () => {
-        for (const op of opsOf(makeOp(from, to))) await onSave(op);
-        return { undone: true };
-      },
-    };
-  }
-
   async function commit(value: JsonValue) {
     setSaving(true);
     setOutcome(null);
     try {
       const from = shown;
-      const result = await write(opsOf(makeOp(value, from)), from, value);
+      const result = await saveField({ ops: opsOf(makeOp(value, from)), slug, label });
       if (!result.saved) {
         setOutcome({ kind: "refused", refusal: result.refusal });
         return false;

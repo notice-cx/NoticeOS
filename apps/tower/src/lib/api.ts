@@ -4,7 +4,7 @@ import type { PortfolioBriefRead } from '@noticeos/contract/portfolio-brief';
 import type { AlertDailyPayload } from "@shared/alert-daily";
 import { demoFetch } from './demo-visit';
 import { CLOUDFLARE_D1_PATH, D1_FAILURE_LABELS, type D1Selection, type D1Status, type D1Receipt } from '@noticeos/contract/cloudflare-d1';
-import { BING_AI_EXPORTS_PATH, bingAiExportTooLarge, type BingAiExportResult, type BingAiExportsHeld } from '@noticeos/contract/bing-ai-export-files';
+import { BING_AI_EXPORTS_PATH, bingAiExportTooLarge, type BingAiExportBatch, type BingAiExportRebuilds, type BingAiExportResult, type BingAiExportsHeld } from '@noticeos/contract/bing-ai-export-files';
 import type { TaskCard } from '@noticeos/contract/task-card';
 import type { TaskChangeClass } from '@noticeos/contract/task-change-class';
 import { responseJson } from './response-value';
@@ -1299,10 +1299,11 @@ export interface NewTask {
   changeClass?: TaskChangeClass;
 }
 
-async function createTaskRequest(fetch: ApiTransport, input: NewTask): Promise<TaskCreated> {
+/** Ntasks files a request sent again with the same key once, and answers it with the first task. */
+async function createTaskRequest(fetch: ApiTransport, input: NewTask, idempotencyKey?: string): Promise<TaskCreated> {
   const res = await fetch("/api/tasks", {
     method: "POST",
-    headers: JSON_WRITE_HEADERS,
+    headers: idempotencyKey === undefined ? JSON_WRITE_HEADERS : { ...JSON_WRITE_HEADERS, "Idempotency-Key": idempotencyKey },
     body: JSON.stringify(input),
   });
   if (!res.ok) throw await refusal(res, `POST /api/tasks failed: ${res.status}`);
@@ -1782,8 +1783,13 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
       if (!response.ok) throw new ApiError('Could not read Bing AI exports.', response.status);
       return await response.json() as BingAiExportsHeld;
     }),
-    importBingAiExport: bind(async (fetch: ApiTransport, file: string, bytes: Uint8Array): Promise<BingAiExportResult> => {
-      const response = await fetch(BING_AI_EXPORTS_PATH, { method: 'POST', headers: JSON_WRITE_HEADERS, body: JSON.stringify({ file, contentBase64: base64Bytes(bytes) }) });
+    fetchBingAiExportRebuilds: bind(async (fetch: ApiTransport, batch: string, signal?: AbortSignal): Promise<BingAiExportRebuilds> => {
+      const response = await fetch(`${BING_AI_EXPORTS_PATH}?batch=${batch}`, { headers: { accept: 'application/json' }, signal });
+      if (!response.ok) throw new ApiError('Could not read the rebuilds.', response.status);
+      return await response.json() as BingAiExportRebuilds;
+    }),
+    importBingAiExport: bind(async (fetch: ApiTransport, file: string, bytes: Uint8Array, { id: batch, more }: BingAiExportBatch): Promise<BingAiExportResult> => {
+      const response = await fetch(BING_AI_EXPORTS_PATH, { method: 'POST', headers: JSON_WRITE_HEADERS, body: JSON.stringify({ file, contentBase64: base64Bytes(bytes), batch, more }) });
       if (response.status === 413) return { file, outcome: 'refused', error: 'too_large', detail: bingAiExportTooLarge(file, bytes.byteLength) };
       // Imported, unchanged and refused all answer one file's result; anything
       // else (signed out, unavailable) is not the import's answer.
@@ -1898,6 +1904,7 @@ export const {
   saveD1Selection,
   exportD1Database,
   fetchBingAiExportsHeld,
+  fetchBingAiExportRebuilds,
   importBingAiExport,
   fetchDemoPresentation,
   fetchMembers,

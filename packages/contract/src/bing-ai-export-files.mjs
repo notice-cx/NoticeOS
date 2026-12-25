@@ -43,4 +43,6 @@ export function bingAiExportTooLarge(file, bytes) {
     return `${file} is ${bytes} bytes; this import accepts at most ${BING_AI_EXPORT_MAX_BYTES}. ` +
         'A Bing AI Performance export is kilobytes — check that this is the file you meant to drop.';
 }
+const BATCH_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
+export const isBingAiExportBatchId = (value) => typeof value === 'string' && BATCH_ID.test(value);
 export { BING_AI_REPORTS };

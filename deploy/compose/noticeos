@@ -38,16 +38,24 @@ installed_image() {
   else sed -n 's/^NOTICEOS_APP_IMAGE="\(.*\)"$/\1/p' "$dir/installation.env"; fi
 }
 
+# Whether this machine already holds the newest published copy of an image, so
+# that fetching it downloads nothing. No answer from the registry, or a Docker
+# without buildx, counts as no.
+is_newest() {
+  published=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$1" 2>/dev/null) || return 1
+  case $published in sha256:*) ;; *) return 1 ;; esac
+  docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2>/dev/null | grep -qF "@$published"
+}
+
 # Stops before a download the disk could not hold. A container's own disk is
 # the one Docker keeps images on, also where Docker runs in a virtual machine.
 # The next version is taken to be as large as the one the app runs, sharing
 # nothing with it, with half its size again for the download. 2 GiB stays free
-# for the database. When a newer version is already here, only those 2 GiB count.
+# for the database. With the newest version already here, only those 2 GiB count.
 require_room() {
   current=$(installed_image)
   [ -n "$current" ] || fail "neither the app nor installation.env names the installation's image."
-  here=$(docker image inspect --format '{{.Id}}' "$1" 2>/dev/null) || here=
-  if [ -n "$here" ] && [ "$here" != "$current" ]; then fetched=1; else fetched=0; fi
+  if is_newest "$1"; then fetched=1; else fetched=0; fi
   measured=$(docker run --rm --network none --user 0:0 --entrypoint sh "$current" -c 'df -Pk / && df -Pi / && du -skx / && du -sx --inodes /') \
     || fail "could not measure the disk Docker keeps images on; Docker's message above says why. Nothing was fetched or changed."
   short=$(printf '%s\n' "$measured" | awk -v fetched="$fetched" '

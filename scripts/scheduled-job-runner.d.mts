@@ -20,9 +20,12 @@ export type JobInvocation = {
     status: 'busy' | 'paused' | 'unavailable' | 'unknown';
 };
 type OnStart = (runId: string) => void;
+/** `partial` marks a run that covers only some of the job's work, so it never
+ * stands in for a scheduled run. */
 interface JobRunOptions {
     manual?: boolean;
     wait?: boolean;
+    partial?: boolean;
     execute?: () => Promise<unknown>;
     onStart?: OnStart;
 }

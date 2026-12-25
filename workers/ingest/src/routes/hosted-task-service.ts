@@ -13,6 +13,7 @@ const REQUEST_BYTES = 512 * 1024;
 const APP_REQUEST_BYTES = 4096;
 const DECISIONS = ['respond', 'choose', 'dismiss', 'dispute', 'accept', 'resolve', 'decline', 'performed', 'step', 'release'];
 const unavailable = 'Ntasks is unavailable. Check the connection in Task projects.';
+const keyRefused = 'Ntasks refused the saved key. Save a new key in Task projects.';
 const json = (body: unknown, status = 200) => jsonResponse(body, status, { 'cache-control': 'no-store' });
 // Ntasks's own policy for an icon read from a website: an SVG opened on its
 // own runs no script and loads nothing.
@@ -39,6 +40,11 @@ function keptToPerson(reply: unknown, [list, key]: readonly [string, string], id
   return { ...reply, [list]: (reply[list] as unknown[]).filter(row => isRecord(row) && typeof row[key] === 'string' && ids.has(row[key])) };
 }
 
+/** Why a read through the saved key got nothing: Ntasks answered 401 or 403,
+ * which a new key can fix, or it gave no usable answer. */
+const failureText = (status: number | undefined) => status === 401 || status === 403 ? keyRefused : unavailable;
+const noAnswer = (status?: number) => json({ error: 'task_service_unavailable', detail: failureText(status) }, 503);
+
 function status(connected: boolean | null, reason?: string) {
   return json({ connected, origin: null, projects: null, required: true, ...(reason ? { reason } : {}) });
 }
@@ -52,7 +58,17 @@ async function personFor(connection: HostedTaskConnection, token: string | null,
   const app = isRecord(body) && isRecord(body.app) ? body.app : null;
   if (status !== 200 || !isRecord(body) || body.kind !== 'person' || app?.workspaceId !== connection.workspaceId
     || app.clientId !== clientId || !Array.isArray(app.scopes) || !app.scopes.includes('tasks:decide')) return null;
-  return { fields, name: typeof body.name === 'string' ? body.name : '' };
+  return { fields, name: typeof body.name === 'string' ? body.name : '', answers: app.scopes.includes('tasks:write') };
+}
+
+/** Home as the workspace's connection read it, with the requests a signed-in
+ * person may answer marked as theirs. Home is never read as the person: Ntasks
+ * lets them into every project of their workspace, so that answer could name one
+ * the connection does not reach. */
+function homeForPerson(home: Record<string, unknown>, prefixes: ReadonlySet<string>) {
+  if (!Array.isArray(home.asks)) return home;
+  const theirs = (ask: unknown) => isRecord(ask) && typeof ask.taskId === 'string' && prefixes.has(ask.taskId.split('-', 1)[0]!);
+  return { ...home, canDecide: true, asks: home.asks.map(ask => theirs(ask) ? { ...ask, canDecide: true } : ask) };
 }
 
 /** `now` dates the summary refresh after an answer; a caller that drives the
@@ -137,13 +153,16 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
       if (image) return new Response(image.bytes, { headers: { 'content-type': image.contentType, 'cache-control': 'private, no-cache',
         'x-content-type-options': 'nosniff', 'content-security-policy': ICON_POLICY } });
       if (code === 400 || code === 404) return json({ error: code === 400 ? 'invalid_request' : 'not_found' }, code);
-      return json({ error: 'task_service_unavailable', detail: unavailable }, 503);
+      return noAnswer(code);
     }
     if (selected.kind === 'write' && !canWrite) return json({ error: 'forbidden' }, 403);
     const writesTo = bodyProject(body);
     if (request.method !== 'GET' && (writesTo === null || !view.ids.has(writesTo))) return json({ error: 'not_found' }, 404);
     const needsPerson = selected.kind === 'decide' || pathname === '/api/tasks/capabilities';
     const person = needsPerson && context.allowedActions.includes('tasks.decide') ? await personFor(connection, selected.token, fetchImpl) : null;
+    // Asked beside Home, which still loads when Ntasks does not say who is reading it.
+    const homeReader = pathname === '/api/home' && canWrite && context.allowedActions.includes('tasks.decide')
+      ? personFor(connection, selected.token, fetchImpl).catch(() => null) : null;
     if (selected.kind === 'decide') {
       if (!person) return json({ error: 'sign_in_required', detail: 'Sign in to Ntasks to record a decision.' }, 401);
       // Ntasks may include the name of another project in an error to a
@@ -169,20 +188,22 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
       // the person to submit it a second time.
       await refreshHostedTaskSummary(env, { fetchImpl, now, afterAnswer: connection }).catch(() => false);
     }
+    if (homeReader && code === 200 && isRecord(reply) && (await homeReader)?.answers) return json(homeForPerson(reply, view.prefixes));
     if (pathname === '/api/tasks/capabilities' && code === 200 && isRecord(reply)) {
       const operations = Array.isArray(reply.operations) ? reply.operations : [];
       return json({ ...reply, writable: canWrite && reply.writable === true,
         operations: canWrite ? [...operations.filter(operation => operation !== 'deliver'), ...(person ? DECISIONS : [])] : [],
         editableFields: canWrite ? reply.editableFields : [] });
     }
-    if (code === 401 || code === 403) return selected.kind === 'decide' ? json(reply, code) : json({ error: 'task_service_unavailable', detail: unavailable }, 503);
+    if (code === 401 || code === 403) return selected.kind === 'decide' ? json(reply, code) : noAnswer(code);
     if (kept && code === 200) {
       const filtered = keptToPerson(reply, kept, view.ids);
-      return filtered ? json(filtered) : json({ error: 'task_service_unavailable', detail: unavailable }, 503);
+      return filtered ? json(filtered) : noAnswer();
     }
     return code === 204 ? new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } }) : json(reply, code);
-  } catch {
-    if (selected.kind === 'status') return status(null, unavailable);
-    return json({ error: 'task_service_unavailable', detail: unavailable }, 503);
+  } catch (error) {
+    // The first read of every request checks the key, so a refused one lands here.
+    const code = error instanceof TaskServiceError && error.failure.kind === 'access' ? error.failure.status : undefined;
+    return selected.kind === 'status' ? status(null, failureText(code)) : noAnswer(code);
   }
 }

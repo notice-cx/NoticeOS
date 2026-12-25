@@ -32,7 +32,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { imageInstallation } from './image-installation.mjs';
 import { ENV_FILE, readInstallationEnv } from './installation-layout.mjs';
-import { publishedRevision } from './published-image.mjs';
+import { invokedDirectly } from './invoked-directly.mjs';
+import { REVISION_LABEL, publishedRevision } from './published-image.mjs';
 import { runCommand } from './run-command.mjs';
 import { collectJobArgs } from './signal-collect.mjs';
 import { stackDatabaseCurrent } from './stack-database.mjs';
@@ -43,6 +44,8 @@ import { archiveTransitionArgs } from './customer-archive-transition.mjs';
 
 const ACTIONS = ['status', 'start', 'stop', 'restart', 'logs', 'backup', 'run-job', 'collect', 'capacity', 'refresh-anomalies', 'refresh-comparison', 'customer-archive', 'customer-check', 'customer-google-setup', 'mcp'];
 const SERVICES = ['postgres', 'backup', 'noticeos'];
+/** The commit a development image's checkout was at, with `+edits` when files differed from it. A label of its own: nothing checked those files. */
+export const CHECKOUT_LABEL = 'cx.noticeos.built-from';
 /** Services an earlier stack ran and this one does not: an installation set up
  * while its tasks were in Dolt keeps that stopped container and its volume,
  * which no command here lists, starts or removes. */
@@ -392,12 +395,24 @@ export async function stackControl(action, input, { run = runCommand, out = proc
     out.write(`database: ${current.ok ? 'has every migration this code carries' : current.line}\n`);
     const pending = await drift(selector, { run, env }).catch(() => null);
     if (pending?.changed.length) out.write(`settings: ${pending.changed.join(', ')} ${pending.changed.length === 1 ? 'does' : 'do'} not run as installation.env declares; pnpm os:apply shows the change\n`);
-    let running = null; let main = null;
-    try {
-      const inspected = await run('docker', ['--host',selector.dockerHost,'inspect','--format','{{json .Config.Labels}}',original.get('noticeos').id], { env: ownEnv, timeoutMs: 20000 });
+    const labelsOf = async service => {
+      const inspected = await run('docker', ['--host',selector.dockerHost,'inspect','--format','{{json .Config.Labels}}',original.get(service).id], { env: ownEnv, timeoutMs: 20000 });
       if (inspected.code !== 0) refuse('Application revision inspection failed.');
       const labels = JSON.parse(inspected.stdout);
-      if (labels?.['com.docker.compose.project'] !== selector.project || labels?.['com.docker.compose.service'] !== 'noticeos') refuse('Application revision identity changed.');
+      if (labels?.['com.docker.compose.project'] !== selector.project || labels?.['com.docker.compose.service'] !== service) refuse('Application revision identity changed.');
+      return labels;
+    };
+    // The app and the backup worker run separate images, and most commands move only the app's.
+    const backupSource = async (app, remedy = '') => {
+      if (!original.has('backup')) return;
+      const labels = await labelsOf('backup').catch(() => ({}));
+      const [, commit, edits] = /^([a-f0-9]{40}|[a-f0-9]{64})(\+edits)?$/u.exec(labels[CHECKOUT_LABEL] ?? labels[REVISION_LABEL] ?? '') ?? [];
+      out.write(`backup source: ${commit ? commit + (edits ? ' with uncommitted edits' : '') : 'unknown (image predates revision labels)'}`
+        + `${commit && app && commit !== app ? `; it differs from the app's${remedy}` : ''}\n`);
+    };
+    let running = null; let main = null;
+    try {
+      const labels = await labelsOf('noticeos');
       const development = labels['cx.noticeos.runtime'] === 'development';
       const revision = labels['org.opencontainers.image.revision'];
       if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(revision ?? '')) running = revision;
@@ -406,7 +421,9 @@ export async function stackControl(action, input, { run = runCommand, out = proc
         const head = await run('git', ['rev-parse','--verify','HEAD^{commit}'], { cwd:root,env:ownEnv,timeoutMs:20000 });
         const commit = head.stdout?.trim();
         if (head.code !== 0 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(commit ?? '')) refuse('Development source inspection failed.');
-        out.write(`mode: development (mounted checkout)\napp source: ${commit}\nupdate: live source; pnpm os:prod returns to the image\n`);
+        out.write(`mode: development (mounted checkout)\napp source: ${commit}\n`);
+        await backupSource(commit, '; pnpm os:dev -- --backup moves it to this checkout');
+        out.write('update: live source; pnpm os:prod returns to the image\n');
         return;
       }
       // From its image, an installation's main is the newest published one; from a checkout, the checkout's.
@@ -417,6 +434,7 @@ export async function stackControl(action, input, { run = runCommand, out = proc
       }
     } catch { refuse('Application revision inspection failed; raw output is withheld.'); }
     out.write(`app source: ${running ?? 'unknown (image predates revision labels)'}\n`);
+    await backupSource(running);
     out.write(`main: ${main ?? 'unavailable'}\n`);
     out.write(`update: ${!running || !main ? 'unknown' : running === main ? 'current' : 'main differs; pnpm os:update moves the app to it'}\n`);
     return;
@@ -507,4 +525,4 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
     return 0;
   } catch (error) { err.write(`${error.message}\n`); return 1; }
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = await main();
+if (invokedDirectly(process.argv[1], import.meta.url)) process.exitCode = await main();

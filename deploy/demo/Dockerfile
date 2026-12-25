@@ -1,14 +1,14 @@
 # Compiled preview image; build only the public source of one exact commit.
 # The demo's own Ntasks (deploy/demo/ntasks.json): its Worker bundle, its
 # migrations and its seed and provision tools, built from one exact commit.
-FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS ntasks
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS ntasks
 RUN apt-get update && apt-get install --no-install-recommends -y ca-certificates git && rm -rf /var/lib/apt/lists/*
 RUN npm install --global pnpm@12.8.1
 COPY deploy/demo/ntasks.json /opt/build/deploy/demo/ntasks.json
 COPY scripts/demo-ntasks-build.mjs scripts/invoked-directly.mjs /opt/build/scripts/
 RUN node /opt/build/scripts/demo-ntasks-build.mjs --out /opt/ntasks && rm -rf /opt/ntasks/.git
 
-FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 ARG TARGETARCH
 ARG NOTICEOS_SOURCE_COMMIT
 LABEL org.opencontainers.image.revision=$NOTICEOS_SOURCE_COMMIT

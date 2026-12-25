@@ -33,7 +33,7 @@ Under the schedules are the search panels' history window (**Each pass requests*
 
 ### TV dashboard
 
-Select **Edit layout** to open the Wall editor. **Products** lists the same products as **Arrange** in Portfolio. Reorder them or change where they appear with the [display switches](/tower/sites#where-each-asset-shows). Changes save immediately and include **Undo**.
+**What the TV shows** picks the layout: **Portfolio overview**, **Revenue and visitors**, **Health and decisions**, or **Your layout** when this installation saved one of its own. The line under it names the widgets the layout places. **View TV dashboard** opens the TV view. **Products** lists the same products as **Arrange** in Portfolio. Reorder them or change where they appear with the [display switches](/tower/sites#where-each-asset-shows). Changes save immediately and include **Undo**.
 
 ### Ownership
 
@@ -65,7 +65,7 @@ Owners can open **Members** in a customer workspace. Enter an email address, cho
 - **Monthly data cap** and **Value of your time** have an explicit **Save**; they are never saved automatically.
 - **Alert rules**: change the three thresholds after reading the replay.
 - **Data collection**: each row is one pick (**Paused**, **Every few minutes**, **Hourly**, **Daily**, **Weekly**, then a time) saved with **Undo** beside it.
-- **Edit layout** opens the Wall editor; **Set a countdown** adds the top strip's countdown.
+- **What the TV shows** changes the TV's layout, with **Undo** beside it; **Set a countdown** adds the top strip's countdown.
 - **Legal entities**: add, edit or remove an entity. Removing one moves its assets to the unowned line and deletes nothing else.
 - **Task projects**: **Add** maps an asset to a prefix and a database and opens the checklist.
 - **Installation**: copy the folder, the status command, and the update command when a newer version is published. Nothing here changes the installation.
@@ -88,7 +88,7 @@ Owners can open **Members** in a customer workspace. Enter an email address, cho
 
 ## Related guides
 
-- [Arrange the Wall](/guides/arrange-the-wall)
+- [Set up the TV dashboard](/guides/arrange-the-wall)
 - [Connect a task project](/guides/connect-a-task-project)
 - [Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks)
 - [Budgets and the kill switch](/operate/budgets-and-the-kill-switch)

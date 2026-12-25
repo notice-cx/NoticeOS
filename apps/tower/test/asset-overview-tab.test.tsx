@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "./render";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssetDetailPayload } from "@shared/asset-detail";
+import { revenueRates } from "@shared/revenue-rates";
 import { shiftLabel } from "@shared/surface";
 import type { SeriesPoint } from "@shared/wall";
 import { AssetDetailRoute } from "@/routes/AssetDetailRoute";
@@ -387,12 +388,35 @@ function noTraffic(): AssetDetailPayload {
   return body;
 }
 
+/** A weekly ranking report: figures with no daily series. */
+const WEEKLY_RANKINGS = {
+  observedAt: "2026-07-01", costUsd: 0.1,
+  rankings: { keywords: 312, top3: 4, top10: 21, top20: 60, estimatedVisits: 880, estimatedPaidTrafficCost: 410, aiOverviewReferences: 2 },
+  backlinks: null, ai: { googleMentions: null, googleSearchVolume: null, chatgptMentions: null, chatgptSearchVolume: null },
+  referringDomains: [], anchors: null, keywordIdeas: [], competitors: [],
+};
+
 /** Thirty days of ad revenue estimates ending on the fixture's last day,
  * $5.00 a day. */
 function revenue() {
   const revenueDays = Array.from({ length: 30 }, (_, index) => ({ date: shiftLabel(LAST_DAY, index - 29), amountMinor: 500 }));
   return { from: shiftLabel(LAST_DAY, -89), to: LAST_DAY, days: revenueDays, reportedThrough: LAST_DAY };
 }
+
+/** The Overview of an asset earning $5.00 a day over 400 page views and `sessions`, with its rates derived as the Worker derives them. */
+async function renderRates(sessions: (date: string) => number | null = () => 200) {
+  const body = payload({ osTimeZone: "UTC", dailyRevenue: revenue() });
+  const counts = days(60, () => 0).map(({ t }) => ({ t, v: sessions(t) }));
+  body.performance = { ...body.performance,
+    pageViews: trend(days(60, () => 400)),
+    sessions: trend(counts.flatMap(({ t, v }) => (v === null ? [] : [{ t, v }]))) };
+  body.revenueRates = revenueRates(body.dailyRevenue, body.performance, new Date(NOW), body.osTimeZone);
+  stubJsonFetch(body);
+  const view = renderOverview();
+  await screen.findByRole("tablist");
+  return view;
+}
+const rateText = (container: HTMLElement, key: string) => container.querySelector(`[data-revenue-rate="${key}"]`)?.textContent;
 
 describe("Asset Overview — the asset's numbers over one chart", () => {
   it("encloses just the changing figures and chart with the period selector", async () => {
@@ -596,6 +620,88 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     expect(chartOf(container).querySelector('[data-overview-span="watch"]')).toBeNull();
   });
 
+  describe("open checks: due, overdue interim, overdue final and undated", () => {
+    // Today is Jul 6. The chart's days end Jul 5, so every span is on it.
+    const check = (id: string, registered: string, next: string | null, final: string | null, readings: number, checks = 3) => ({
+      id, metricIntegration: "ga4", metric: "active_users", scope: null, refKind: "manual", ref: id,
+      registeredAt: `${registered}T12:00:00.000Z`, nextCheckDate: next, finalCheckDate: final, readings, checks, status: "open",
+      outcome: null, outcomeNote: null, closedAt: null, note: `Batch ${id}`,
+    } as const);
+    const OPEN = [
+      check("due", "2026-06-22", "2026-07-06", "2026-07-20", 1),
+      check("interim", "2026-06-20", "2026-07-04", "2026-07-18", 1),
+      check("final", "2026-06-05", "2026-07-03", "2026-07-03", 2),
+      check("undated", "2026-07-01", null, null, 0, 0),
+    ];
+    const OVERDUE = "1 final · 1 interim checks overdue";
+    const row = (list: HTMLElement, id: string) => within(list).getByText(`Batch ${id}`).closest("li")!;
+    const mark = (item: HTMLElement) => ({
+      state: item.querySelector("[data-check-state]")!.getAttribute("data-check-state"),
+      warns: item.querySelector(".text-warn") !== null,
+      glyph: item.querySelector("span[aria-hidden]")!.textContent,
+    });
+
+    it("tells them apart on Overview: the count, each row, the chart and the Results tab", async () => {
+      stubJsonFetch(payload({ watches: { open: [...OPEN], closed: [], history: [] } }));
+      const { container } = renderOverview();
+      await screen.findByRole("tablist");
+      const list = screen.getByRole("region", { name: "Outcome checks" });
+      // The count is above the rows, so a late check behind "Show 1 more" is still said.
+      expect(list).toHaveTextContent(`4 open · ${OVERDUE}`);
+      fireEvent.click(within(list).getByRole("button", { name: "Show 1 more" }));
+      expect(row(list, "due")).toHaveTextContent("Jul 6, 2026check due today");
+      expect(mark(row(list, "due"))).toEqual({ state: "timely", warns: false, glyph: "◦" });
+      expect(row(list, "interim")).toHaveTextContent("Jul 4, 2026interim check 2 days overdue");
+      expect(mark(row(list, "interim"))).toEqual({ state: "overdue", warns: true, glyph: "!" });
+      expect(row(list, "final")).toHaveTextContent("Jul 3, 2026final check 3 days overdue");
+      expect(mark(row(list, "final"))).toEqual({ state: "overdue", warns: true, glyph: "!" });
+      expect(row(list, "undated")).toHaveTextContent("No date setcheck pending");
+      expect(mark(row(list, "undated"))).toEqual({ state: "undated", warns: false, glyph: "◦" });
+
+      const lanes = [...chartOf(container).querySelectorAll('[data-overview-lane="watch"]')];
+      expect(lanes.map((lane) => [lane.textContent, lane.classList.contains("text-warn")])).toEqual([
+        ["◦ Watching Batch due · check due Jul 6", false],
+        ["! Watching Batch interim · interim check 2 days overdue", true],
+        ["! Watching Batch final · final check 3 days overdue", true],
+        ["◦ Watching Batch undated · no check date", false],
+      ]);
+      // A long note drops the words from the lane; the mark is outside them, so it stays.
+      const words = lanes.map((lane) => lane.querySelector("[data-fit-label]")!.lastElementChild!.textContent);
+      expect(words[2]).toBe("Watching Batch final · final check 3 days overdue");
+      expect(words.filter((text) => /^[!◦]/u.test(text ?? ""))).toEqual([]);
+
+      const tab = screen.getByRole("tab", { name: /^Results/ });
+      expect(tab).toHaveAttribute("title", `4 open outcome checks — ${OVERDUE}`);
+      expect(tab.querySelector('[data-severity-mark="warn"]')).toHaveAccessibleName(OVERDUE);
+    });
+
+    it("tells them apart on Results, and warns in its headline", async () => {
+      stubJsonFetch(payload({ watches: { open: [...OPEN], closed: [], history: [] } }));
+      const { container } = renderOverview();
+      await screen.findByRole("tablist");
+      fireEvent.click(screen.getByRole("tab", { name: /^Results/ }));
+      const list = await screen.findByRole("region", { name: "Outcome checks" });
+      await screen.findByRole("heading", { name: OVERDUE });
+      expect(container.querySelector("[data-activity-answer] .text-warn")).not.toBeNull();
+      expect(mark(row(list, "due"))).toMatchObject({ state: "timely", warns: false });
+      expect(mark(row(list, "interim"))).toEqual({ state: "overdue", warns: true, glyph: "!" });
+      expect(row(list, "interim")).toHaveTextContent("interim check 2 days overdue");
+      expect(mark(row(list, "final"))).toEqual({ state: "overdue", warns: true, glyph: "!" });
+      expect(row(list, "final")).toHaveTextContent("final check 3 days overdue");
+      expect(mark(row(list, "undated"))).toMatchObject({ state: "undated", warns: false });
+    });
+
+    it("warns about nothing when no check is late", async () => {
+      stubJsonFetch(payload({ watches: { open: [OPEN[0]!, OPEN[3]!], closed: [], history: [] } }));
+      renderOverview();
+      await screen.findByRole("tablist");
+      const list = screen.getByRole("region", { name: "Outcome checks" });
+      expect(list.querySelector(".text-warn")).toBeNull();
+      expect(list).toHaveTextContent("2 open");
+      expect(screen.getByRole("tab", { name: /^Results/ }).querySelector("[data-severity-mark]")).toBeNull();
+    });
+  });
+
   it("opens a closed bet's readback task and the task it watched from its row, as Activity does", async () => {
     stubJsonFetch(payload({ watches: { open: [], closed: [{
       id: "watch-2", metricIntegration: "gsc", metric: "clicks", scope: null, refKind: "decision", ref: "md-9k1",
@@ -723,6 +829,58 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
     await waitFor(() => expect(figureOf(measure(container, "money"))).toBe("$35.00"), { timeout: 3000 });
   });
 
+  it("states revenue per 1,000 page views and per session over its own 28 days, whatever range is picked", async () => {
+    const { container } = await renderRates();
+    // $5.00 a day over 400 page views and 200 sessions a day, through the last settled day.
+    expect(rateText(container, "per-thousand-page-views")).toBe("Revenue per 1,000 page views, 28 days$12.50est.Jun 7–Jul 4");
+    expect(rateText(container, "per-session")).toBe("Revenue per session, 28 days$0.025est.Jun 7–Jul 4");
+    const period = screen.getByRole("region", { name: "Traffic period" });
+    for (const tile of container.querySelectorAll<HTMLElement>("[data-revenue-rate]")) expect(period).not.toContainElement(tile);
+    fireEvent.click(screen.getByRole("button", { name: "7d" }));
+    await waitFor(() => expect(figureOf(measure(container, "money"))).toBe("$35.00"), { timeout: 3000 });
+    expect(rateText(container, "per-session")).toContain("$0.025");
+  });
+
+  it("shows a dash and what is missing when a day of traffic or revenue is not in", async () => {
+    const { container } = await renderRates((date) => (date === "2026-06-20" ? null : 200));
+    expect(rateText(container, "per-session")).toBe("Revenue per session, 28 days—Jun 7–Jul 41 of 28 days of sessions missing");
+    expect(rateText(container, "per-thousand-page-views")).toContain("$12.50");
+  });
+
+  it("names the currencies, and no missing days, when the sources report in more than one", async () => {
+    const body = payload();
+    body.revenueRates = { from: "2026-06-07", to: "2026-07-04", currency: null, perThousandPageViews: null, perSession: null,
+      missingDays: { revenue: 28, pageViews: 0, sessions: 0 } };
+    stubJsonFetch(body);
+    const { container } = renderOverview();
+    await screen.findByRole("tablist");
+    expect(rateText(container, "per-session")).toBe("Revenue per session, 28 days—Jun 7–Jul 4Revenue in more than one currency");
+  });
+
+  it.each([["no other report", undefined], ["only weekly rankings", WEEKLY_RANKINGS]])(
+    "says why the rates are unknown on a site with a revenue source and %s", async (_, searchIntelligence) => {
+      const body = noTraffic();
+      body.metrics = [];
+      body.ledger = { periods: [], recentRows: [], empty: true, currency: "USD" };
+      if (searchIntelligence) body.executive = { ...body.executive!, searchIntelligence };
+      body.revenueRates = { from: "2026-06-07", to: "2026-07-04", currency: "USD", perThousandPageViews: null, perSession: null,
+        missingDays: { revenue: 28, pageViews: 28, sessions: 28 } };
+      stubJsonFetch(body);
+      const { container } = renderOverview();
+      await screen.findByRole("tablist");
+      expect(rateText(container, "per-session")).toContain("28 of 28 days of revenue missing · 28 of 28 days of sessions missing");
+    });
+
+  it("shows neither rate for an asset with no revenue source", async () => {
+    const body = payload();
+    body.revenueRates = null;
+    stubJsonFetch(body);
+    const { container } = renderOverview();
+    await screen.findByRole("tablist");
+    expect(container.querySelector("[data-overview-numbers]")).not.toBeNull();
+    expect(container.querySelector("[data-revenue-rate]")).toBeNull();
+  });
+
   it("shows daily visitors from PostHog when Google Analytics is missing", async () => {
     const body = noTraffic();
     const productDays = Array.from({ length: 28 }, (_, index) => ({ date: shiftLabel(LAST_DAY, index - 27), people: 100, pageviews: 500, sessions: 140 }));
@@ -752,12 +910,7 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
 
   it("keeps a weekly ranking beside the numbers, declaring there is no series", async () => {
     const body = noTraffic();
-    body.executive = { ...body.executive!, searchIntelligence: {
-      observedAt: "2026-07-01", costUsd: 0.1,
-      rankings: { keywords: 312, top3: 4, top10: 21, top20: 60, estimatedVisits: 880, estimatedPaidTrafficCost: 410, aiOverviewReferences: 2 },
-      backlinks: null, ai: { googleMentions: null, googleSearchVolume: null, chatgptMentions: null, chatgptSearchVolume: null },
-      referringDomains: [], anchors: null, keywordIdeas: [], competitors: [],
-    } };
+    body.executive = { ...body.executive!, searchIntelligence: WEEKLY_RANKINGS };
     stubJsonFetch(body);
     renderOverview();
     const lead = await screen.findByRole("region", { name: "Search position" });

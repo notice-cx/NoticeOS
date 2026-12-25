@@ -2,11 +2,12 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import type { ConnectionReads } from "@shared/connection-status";
+import { RATE_DAYS, type RevenueRates } from "@shared/revenue-rates";
 import type { RangeDays, SurfaceSpan } from "@shared/surface";
 import { BarStrip } from "@/components/viz/BarStrip";
 import { DailyMeasureChart } from "@/components/viz/DailyMeasureChart";
 import { StatTile, type StatRole } from "@/components/viz/StatTile";
-import { formatInt, formatMoney, formatPeriodMonthLong, formatSignedMoney, formatSeriesDate } from "@/lib/format";
+import { dateRange, formatInt, formatMoney, formatMoneyRate, formatPeriodMonthLong, formatSignedMoney, formatSeriesDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { siteHealthRow } from "@/lib/viz-adapters";
 import { PeriodSection } from "./PeriodSection";
@@ -14,7 +15,7 @@ import { useAssetTabPath } from "./AssetTabs";
 import { ledgerMonth } from "./overview-metrics";
 import { SIGNED_IN_USERS, signedInCaption } from "./report-metrics";
 import { chartedMeasure, landmarks, overviewMeasures, type Measure, type MeasureKey } from "./overview-measures";
-import { timelineAnnotations, watchSpans } from "./shared";
+import { spanCheckText, timelineAnnotations, watchSpans } from "./shared";
 import { watchSeriesLabel } from "@shared/watch-windows";
 
 const quietLink = "whitespace-nowrap rounded-sm text-xs font-medium text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring";
@@ -48,10 +49,12 @@ const SERIES_INK: Record<MeasureKey, string> = {
 
 /** A report can have a fixed headline and a selectable daily history.
  * Keep those controls separate from the report value and the monthly ledger. */
-export function OverviewNumbers({ data, measures, days, nowMs, selectable = false }: {
+export function OverviewNumbers({ data, measures, rates, days, nowMs, selectable = false }: {
   data: AssetDetailFor<"overview">;
   selectable?: boolean;
   measures: readonly Measure[];
+  /** Revenue against traffic over its own 28 days, whatever range is selected. */
+  rates?: RevenueRates | null;
   days: RangeDays;
   nowMs: number;
 }) {
@@ -65,7 +68,7 @@ export function OverviewNumbers({ data, measures, days, nowMs, selectable = fals
     search: { label: "Search →", to: assetTabPath(id, "search") },
     product: { label: "Growth →", to: assetTabPath(id, "growth") },
   };
-  if (measures.length === 0) {
+  if (measures.length === 0 && !rates) {
     return (
       <section aria-label="Product metrics" data-overview-numbers="empty" className="flex flex-wrap items-center justify-between gap-3 py-2">
         <span className="text-sm text-muted-foreground">No numbers reported yet</span>
@@ -145,8 +148,8 @@ export function OverviewNumbers({ data, measures, days, nowMs, selectable = fals
   );
   return (
     <section aria-label="Product metrics" data-overview-numbers="" className="flex flex-col gap-4">
-      {(fixed.length > 0 || showNet) && (
-        <div className={cn("grid gap-x-6 gap-y-2 @3xl:gap-x-8", COLUMNS[fixed.length + Number(showNet)])}>
+      {(fixed.length > 0 || showNet || rates) && (
+        <div className={cn("grid gap-x-6 gap-y-2 @3xl:gap-x-8", COLUMNS[fixed.length + Number(showNet) + (rates ? 2 : 0)])}>
           {showNet && month && (
             <div data-month-net="">
               <StatTile label={`${formatPeriodMonthLong(month.period)} ${month.booking === "booked" ? "booked net so far" : "net"}`}
@@ -156,6 +159,7 @@ export function OverviewNumbers({ data, measures, days, nowMs, selectable = fals
                 className="h-full gap-2 before:hidden" />
             </div>
           )}
+          {rates && <RevenueRateTiles rates={rates} />}
           {fixed.map(tile)}
         </div>
       )}
@@ -170,6 +174,29 @@ export function OverviewNumbers({ data, measures, days, nowMs, selectable = fals
       ))}
     </section>
   );
+}
+
+/** What a thousand page views and one session earn, so a change in traffic can
+ * be read as money. A dash names the days or the traffic it is missing. */
+function RevenueRateTiles({ rates }: { rates: RevenueRates }) {
+  const { currency, missingDays } = rates;
+  const gap = (missing: number, of: string) => missing > 0 ? `${missing} of ${RATE_DAYS} days of ${of} missing` : null;
+  const tiles = [
+    { key: "per-thousand-page-views", label: "Revenue per 1,000 page views", value: rates.perThousandPageViews, traffic: "page views", missing: missingDays.pageViews },
+    { key: "per-session", label: "Revenue per session", value: rates.perSession, traffic: "sessions", missing: missingDays.sessions },
+  ];
+  return tiles.map(({ key, label, value, traffic, missing }) => {
+    // Days in several currencies are never summed, so their count is not a gap.
+    const why = [currency === null ? "Revenue in more than one currency" : gap(missingDays.revenue, "revenue"), gap(missing, traffic)]
+      .filter((reason) => reason !== null).join(" · ") || `No ${traffic}`;
+    return (
+      <div key={key} data-revenue-rate={key}>
+        <StatTile label={`${label}, ${RATE_DAYS} days`} value={value} format={(amount) => formatMoneyRate(amount, currency!)}
+          absent="—" note="est." context={<>{dateRange(rates.from, rates.to)}{value === null && <span className="block">{why}</span>}</>}
+          className="h-full gap-2 before:hidden" />
+      </div>
+    );
+  });
 }
 
 /** What a booked net leaves out, in words: Money counts the month's estimates
@@ -208,7 +235,7 @@ function chartWatches(data: AssetDetailFor<"overview">, key: MeasureKey | null, 
     const watch = open[index]!;
     return {
       ...span,
-      label: `Watching ${watch.note ?? watchSeriesLabel(watch.metricIntegration, watch.metric)}${watch.nextCheckDate ? ` · check due ${formatSeriesDate(watch.nextCheckDate)}` : ""}`,
+      label: `Watching ${watch.note ?? watchSeriesLabel(watch.metricIntegration, watch.metric)} · ${spanCheckText(watch, nowMs)}`,
     };
   });
 }

@@ -248,11 +248,11 @@ export function Kpi({
     className,
   );
 
-  // The mark carries the metric's name so the surface audit can say which KPI
-  // is missing its series. A label that is a node names nothing.
+  // The mark carries the metric's name, so a figure with no series can be told
+  // from the others. A label that is a node names nothing.
   const mark = typeof label === "string" ? label : "";
 
-  // The state is what `scripts/surface-audit.mjs` keys on; the reason rides beside it.
+  // The state, with its reason beside it.
   const gapMarks = declaresGap
     ? {
         "data-series": "unavailable",

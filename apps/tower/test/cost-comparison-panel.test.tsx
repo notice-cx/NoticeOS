@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi, type MockInstance } from "vitest";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
 import { CostComposition } from "@/routes/financials/CostComposition";
@@ -8,7 +8,15 @@ import { costLine, costMonth } from "../e2e/monthly-cost-changes/fixtures";
 import type { FinancialsPayload } from "@shared/financials";
 
 const owned: Array<() => void> = [];
-afterEach(() => { for (const close of owned.splice(0)) close(); });
+// React warns only on the console, and once per component in a run, so every test checks it.
+let reported: MockInstance<typeof console.error>;
+beforeEach(() => { reported = vi.spyOn(console, "error"); });
+afterEach(() => {
+  for (const close of owned.splice(0)) close();
+  const calls = reported.mock.calls.map(([message]) => String(message));
+  reported.mockRestore();
+  expect(calls).toEqual([]);
+});
 
 function mount(previous = costMonth("2026-08"), current = costMonth(), response?: () => Promise<Response>) {
   const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response ? response() : Response.json(previous));

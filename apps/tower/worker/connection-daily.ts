@@ -16,9 +16,6 @@ import type { SeriesPoint } from "../shared/wall";
 /** How long the rollup keeps a day. Fixed here AND in `model.json`'s retention. */
 export const CONNECTION_DAILY_RETENTION_DAYS = 400;
 
-/** A daily line needs three points before it is a shape rather than a segment. */
-export const CONNECTION_HISTORY_MIN_POINTS = 3;
-
 /**
  * One lane's day, as the payload carries it.
  *

@@ -28,6 +28,7 @@ import {
   readCollectorConfigs,
 } from './config-store.js';
 import {
+  type DataForSeoCollection,
   type DataForSeoCollectScope,
   type SerpPanelConfig,
   DATAFORSEO_REPORTS,
@@ -54,8 +55,11 @@ import { type LaneRegister, laneDeclined } from './lane-mapping.js';
 import { runNotifier } from './notifier.js';
 import { checkBackupAlert } from './backup-alerts.js';
 import { type PullAssetConfig, runPullAdapter } from './pull.js';
-import { type Ga4CustomDimensionConfig, runGa4JourneyDumps, runSignalDumps } from './signal-dumps.js';
+import { type Ga4CustomDimensionConfig, LOCAL_STORE_FAILED, runGa4JourneyDumps, runSignalDumps } from './signal-dumps.js';
+import { signalObjectScope } from './signal-objects.js';
+import { SignalError } from './signal-store.js';
 import type { JourneyConfig } from './ga4-journeys.js';
+import { runSearchReviewCheck } from './search-review-check.js';
 import { runSiteIcons } from './site-icons.js';
 import { dateInTimeZone } from './time-zone.js';
 import { runWatchWindows } from './watch-windows.js';
@@ -73,6 +77,8 @@ interface RunConfig {
   journeyConfig: JourneyConfig | undefined;
   notificationRecovery?: boolean;
   scheduled?: boolean;
+  /** When the firing was due that this one makes up for. */
+  dueAt?: string;
   pullEntries: PullAssetConfig[] | undefined;
   counters: CountersConfig | undefined;
   laneRegister: LaneRegister | undefined;
@@ -136,6 +142,8 @@ function bingLane(env: IngestEnv, cfg: RunConfig, narrow: LaneNarrowing & { asse
 function searchLane(env: IngestEnv, cfg: RunConfig, narrow: LaneNarrowing & {
   scope?: DataForSeoCollectScope;
   preserveRecoveryLock?: true;
+  collection?: DataForSeoCollection;
+  authorizePurchase?: () => Promise<void>;
 } = {}) {
   return runDataForSeoDumps(env, {
     laneRegister: cfg.laneRegister,
@@ -145,6 +153,38 @@ function searchLane(env: IngestEnv, cfg: RunConfig, narrow: LaneNarrowing & {
     monthlyCapUsd: cfg.dataForSeoMonthlyCapUsd,
     ...narrow,
   });
+}
+
+/** The start of the weekly search collection's newest run that paid for
+ * anything. The purchase records cannot give it: they hold what a person
+ * collected for one site as well. */
+const COLLECTION_BEGAN = 'checkpoints/dataforseo-collection/began.txt';
+
+/** Notes `COLLECTION_BEGAN` before a run's first purchase. A purchase waits for
+ * the note: without it, a later start would pay for the same answers again. */
+function noteCollectionBegan(env: IngestEnv): () => Promise<void> {
+  let noted = false;
+  return async () => {
+    if (noted) return;
+    try { await env.RAW_SIGNALS.put((await signalObjectScope(env)).key(COLLECTION_BEGAN), new Date().toISOString()); }
+    catch { throw new SignalError(LOCAL_STORE_FAILED, 'The start of the weekly search collection could not be saved, so this report was not bought.'); }
+    noted = true;
+  };
+}
+
+/** A late run of the weekly search collection goes on the same day from the
+ * answers it saved. One that began on an earlier day is closed: what is left is
+ * recorded as missing, because a report bought now would pay again for the saved
+ * answers and make the next weekly collection skip it as fresh. One that never
+ * began is bought now. */
+async function lateCollection(env: IngestEnv, dueAt: string | undefined): Promise<{ collection?: DataForSeoCollection }> {
+  if (!dueAt) return {};
+  const note = await env.RAW_SIGNALS.get((await signalObjectScope(env)).key(COLLECTION_BEGAN));
+  const began = note ? await note.text() : '';
+  // Both are ISO instants in UTC, so they sort as text.
+  if (began < dueAt || began.slice(0, 10) >= new Date().toISOString().slice(0, 10)) return {};
+  const since = `${began.slice(0, 10)}T00:00:00.000Z`;
+  return { collection: { dueAt: since > dueAt ? since : dueAt, part: 2, stopAtMs: Infinity, closing: true } };
 }
 
 /** One step of a scheduled job: a lane, on this fire's config. */
@@ -199,11 +239,13 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
   'asset-zero': { steps: { report: (env) => runAssetZeroPulse(env) } },
   'watch-windows': { steps: { outcomes: (env) => runWatchWindows(env) } },
   // The daily tick also reads each site's declared icons, a second home-page
-  // GET of its own, isolated from the checks.
+  // GET of its own, isolated from the checks, and compares each collected
+  // search report with its review task, which asks nobody.
   hygiene: {
     steps: {
       hygiene: (env, cfg) => runHygieneChecks(env, { laneRegister: cfg.laneRegister }),
       icons: (env) => runSiteIcons(env),
+      'search-reviews': (env) => runSearchReviewCheck(env),
     },
   },
   clarity: { steps: { clarity: (env, cfg) => runClarityDumps(env, { laneRegister: cfg.laneRegister }) } },
@@ -240,7 +282,8 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
   dataforseo: {
     steps: {
       search: async (env, cfg) => {
-        const result = await searchLane(env, cfg, { preserveRecoveryLock: true });
+        const result = await searchLane(env, cfg, { preserveRecoveryLock: true, authorizePurchase: noteCollectionBegan(env),
+          ...await lateCollection(env, cfg.dueAt) });
         // A failed weekly firing uses the runner's one retry and checks freshness again.
         if (result.refused?.recovery) {
           throw new Error('Weekly DataForSEO collection could not start while outage recovery was running');
@@ -286,7 +329,7 @@ export class UnknownCronError extends Error {
  * mistyped `pnpm os:run-job`, or a trigger added without a job, fails by name
  * instead of running every collector and the notifier at an unplanned time.
  */
-export async function runCron(cron: string, env: IngestEnv, trace?: WorkflowRecorder, trigger: 'event' | 'recovery' | 'manual' = 'recovery'): Promise<void | ScheduledRunResult> {
+export async function runCron(cron: string, env: IngestEnv, trace?: WorkflowRecorder, trigger: 'event' | 'recovery' | 'manual' = 'recovery', dueAt?: string): Promise<void | ScheduledRunResult> {
   const job = ingestJobForCron(cron);
   const lanes = job ? JOB_LANES[job.id] : undefined;
   if (!lanes) throw new UnknownCronError(cron);
@@ -297,7 +340,7 @@ export async function runCron(cron: string, env: IngestEnv, trace?: WorkflowReco
     capture.output({ sources: configs.sources });
     return configs;
   }, undefined, { cron, trigger, operation: 'config' }) : await readCollectorConfigs(env);
-  const cfg = { ...runConfig(loaded), notificationRecovery: trigger !== 'event', scheduled: trigger !== 'manual' };
+  const cfg = { ...runConfig(loaded), notificationRecovery: trigger !== 'event', scheduled: trigger !== 'manual', dueAt };
   if (trigger === 'manual' && job && !job.manualOnly && schedulePaused(cfg.constants, job.id)) return { outcome: 'skipped', detail: 'Workflow is paused' };
   const answers: Record<string, unknown> = {};
   await settleWorkflowSteps(Object.entries(lanes.steps).map(([id, lane]) =>
@@ -340,7 +383,7 @@ export function scheduledStepFailure(cron: string, step: string | null, error: u
  * fixed summaries and bounded, redacted diagnostics rather than exception objects. An expression no job runs on answers
  * `refused: 'unknown_cron'`, with no step, and the runner door turns it away.
  */
-export async function runScheduledCron(cron: string, env: IngestEnv, trigger: 'event' | 'recovery' | 'manual' = 'recovery'): Promise<ScheduledRunResult> {
+export async function runScheduledCron(cron: string, env: IngestEnv, trigger: 'event' | 'recovery' | 'manual' = 'recovery', dueAt?: string): Promise<ScheduledRunResult> {
   const logged = new Set<unknown>();
   const log = (step: string | null, error: unknown) => {
     logged.add(error);
@@ -348,7 +391,7 @@ export async function runScheduledCron(cron: string, env: IngestEnv, trigger: 'e
   };
   const trace = createWorkflowRecorder({ failed: log });
   try {
-    const result = await runCron(cron, env, trace, trigger);
+    const result = await runCron(cron, env, trace, trigger, dueAt);
     const archiveFailure = trace.steps.find(step => step.id === 'archives' && step.state === 'failed');
     if (archiveFailure) return { outcome: 'failed', detail: archiveFailure.summary ?? 'Archive reports failed.', steps: trace.steps };
     return { ...(result ?? { outcome: 'ran' as const, detail: 'Execution completed' }), steps: trace.steps };

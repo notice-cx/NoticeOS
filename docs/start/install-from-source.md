@@ -15,7 +15,7 @@ From your clone you can control the installation with `pnpm os:*` commands, chan
 
 You need three things on the machine, and nothing else:
 
-- Node.js 26.15.0, the version in the checkout's `.node-version` file
+- Node.js 26.15.1, the version in the checkout's `.node-version` file
 - pnpm 12.8.1
 - Docker: a running local engine with Docker Compose, on `linux/arm64` or `linux/amd64`
 

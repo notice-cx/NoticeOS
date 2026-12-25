@@ -76,6 +76,7 @@
     "scripts/workflow-diagnostics.mts",
     "scripts/workflow-definitions.mts",
     "scripts/scheduled-jobs.mts",
+    "scripts/panel-rebuilds.mts",
     "scripts/os-deploy-events.mts",
     "scripts/wall-layout.mts",
     "scripts/wall-fit-measure.mts",

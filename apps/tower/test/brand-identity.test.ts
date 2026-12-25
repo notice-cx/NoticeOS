@@ -34,18 +34,44 @@ describe("the Notice favicon set", () => {
   });
 });
 
+interface FontFace { family: string; file: string; ranges: [number, number][] }
+function fontFaces(): FontFace[] {
+  return [...read("public/brand/notice.css").matchAll(/@font-face \{([^}]+)\}/g)].map(([, face]) => ({
+    family: /font-family: "?([^";]+)"?;/.exec(face!)![1]!,
+    file: /url\("([^"]+)"\)/.exec(face!)![1]!,
+    ranges: [.../unicode-range: ([^;]+);/.exec(face!)![1]!.matchAll(/U\+([0-9A-F]+)(?:-([0-9A-F]+))?/g)]
+      .map(([, from, to]) => [parseInt(from!, 16), parseInt(to ?? from!, 16)]),
+  }));
+}
+const covers = (face: FontFace, point: number) => face.ranges.some(([from, to]) => point >= from && point <= to);
+
 describe("the wordmark's typeface", () => {
   it("ships Stack Sans Notch with its SIL Open Font License, served by the app itself", () => {
     expect(existsSync(path.join(root, "public/fonts/StackSansNotch-Variable.woff2"))).toBe(true);
     expect(read("public/fonts/StackSansNotch-LICENSE.txt")).toMatch(/SIL Open Font License, Version 1\.1/);
-    const brand = read("public/brand/notice.css");
-    expect(brand).toMatch(/font-family: "Stack Sans Notch";\s*src: url\("\.\.\/fonts\/StackSansNotch-Variable\.woff2"\)/);
-    // No font CDN: every URL the brand stylesheet loads is the app's own.
-    expect([...brand.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1])).toEqual([
+    // No font CDN: every file the brand stylesheet loads is the app's own, and
+    // the wordmark's letters are in the stylesheet itself.
+    const files = fontFaces().map((face) => face.file);
+    expect(files.filter((file) => !file.startsWith("data:font/woff2;base64,"))).toEqual([
+      "../fonts/InterVariable-latin.woff2",
       "../fonts/InterVariable.woff2",
       "../fonts/StackSansNotch-Variable.woff2",
     ]);
-    expect(read("index.html")).toContain('href="/fonts/StackSansNotch-Variable.woff2"');
+    const inline = fontFaces().find((face) => face.family === "Stack Sans Notch" && face.file.startsWith("data:"))!;
+    expect([...new Set("Notice")].every((letter) => covers(inline, letter.codePointAt(0)!))).toBe(true);
+  });
+
+  it("loads each character from one file, and ordinary text from the small Inter file the page preloads", () => {
+    for (const family of ["Inter", "Stack Sans Notch"]) {
+      const faces = fontFaces().filter((face) => face.family === family);
+      for (let point = 0; point <= 0xffff; point += 1) {
+        const files = faces.filter((face) => covers(face, point));
+        if (files.length > 1) expect.fail(`${family} loads U+${point.toString(16)} from ${files.length} files`);
+      }
+    }
+    const latin = fontFaces().find((face) => face.file.endsWith("InterVariable-latin.woff2"))!;
+    expect([..."Aé–—’“”…€$%→←↑↓×÷≥≤≈·•✓ŁőČß"].filter((letter) => !covers(latin, letter.codePointAt(0)!))).toEqual([]);
+    expect([...read("index.html").matchAll(/rel="preload"\s+href="([^"]+)"/g)].map((match) => match[1])).toEqual(["/fonts/InterVariable-latin.woff2"]);
   });
 });
 

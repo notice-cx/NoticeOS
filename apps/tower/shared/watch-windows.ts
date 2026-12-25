@@ -178,6 +178,88 @@ export function watchVerdictFigures(
 }
 
 // ---------------------------------------------------------------------------
+// When an open check is late
+// ---------------------------------------------------------------------------
+
+/** The stored dates an open check's lateness is read from. */
+export interface OpenCheckDates {
+  /** The earliest registered check with no reading; null when there is none. */
+  nextCheckDate: string | null;
+  /** The last registered check, whose reading closes the window. Absent on an
+   * older payload, which cannot say whether a late check is the final one. */
+  finalCheckDate?: string | null;
+  /** The site is archived: the daily job leaves its checks open and unread. */
+  archived?: boolean;
+}
+
+export type OpenCheckTiming =
+  | { state: "undated" }
+  | {
+      state: "timely" | "overdue" | "archived";
+      /** The check described: the final one once its own date has passed. */
+      date: string;
+      /** Whole UTC days from today to `date`; negative once it has passed. */
+      days: number;
+      check: "interim" | "final" | null;
+    };
+
+/**
+ * Whether an open check is late, the one rule every surface reads.
+ *
+ * The daily job (workers/ingest/src/watch-windows.ts) reads a check on its own
+ * UTC date and does not wait for the source to settle: days without data count
+ * against coverage instead. So a check with no reading is due through the end
+ * of that UTC day and overdue from the next one. The job skips an archived
+ * site, so its checks are never overdue.
+ */
+export function openCheckTiming(watch: OpenCheckDates, nowMs: number): OpenCheckTiming {
+  const today = watchDayOf(new Date(nowMs).toISOString());
+  const daysTo = (day: string) => watchDaySpan(today, day) - 1;
+  const { nextCheckDate: next, finalCheckDate: final } = watch;
+  if (next === null || !isDay(next)) return { state: "undated" };
+  const finalMissed = final != null && daysTo(final) < 0;
+  const date = finalMissed ? final : next;
+  const days = daysTo(date);
+  const check = final == null ? null : date === final ? "final" : "interim";
+  return { state: watch.archived ? "archived" : days < 0 ? "overdue" : "timely", date, days, check };
+}
+
+/** "final check 3 days overdue", "check due today", "check in 4 days". */
+export function openCheckText(timing: OpenCheckTiming): string {
+  if (timing.state === "undated") return "no check date";
+  if (timing.state === "archived") return "not read while archived";
+  const { days, check } = timing;
+  if (days === 0) return "check due today";
+  const duration = `${Math.abs(days)} ${Math.abs(days) === 1 ? "day" : "days"}`;
+  return days > 0 ? `check in ${duration}` : `${check ? `${check} ` : ""}check ${duration} overdue`;
+}
+
+export interface OpenCheckCounts {
+  overdue: number;
+  /** Of the overdue ones. Together less than `overdue` when a payload cannot
+   * say which kind a check is. */
+  interim: number;
+  final: number;
+  undated: number;
+}
+
+export function countOpenChecks(timings: readonly OpenCheckTiming[]): OpenCheckCounts {
+  const overdue = timings.flatMap((timing) => (timing.state === "overdue" ? [timing.check] : []));
+  return {
+    overdue: overdue.length,
+    interim: overdue.filter((check) => check === "interim").length,
+    final: overdue.filter((check) => check === "final").length,
+    undated: timings.filter((timing) => timing.state === "undated").length,
+  };
+}
+
+/** "1 final · 2 interim checks overdue"; the plain count when a kind is unknown. */
+export function overdueChecksText({ overdue, interim, final }: OpenCheckCounts): string {
+  const kinds = [final > 0 ? `${final} final` : null, interim > 0 ? `${interim} interim` : null].filter(Boolean).join(" · ");
+  return `${interim + final === overdue ? kinds : overdue} ${overdue === 1 ? "check" : "checks"} overdue`;
+}
+
+// ---------------------------------------------------------------------------
 // Opening the composer from somewhere other than the timeline
 // ---------------------------------------------------------------------------
 

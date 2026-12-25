@@ -21,7 +21,8 @@ export function syntheticRevenueDay(date: string, holidays: ReadonlySet<string>)
 }
 
 /** Synthetic daily traffic and money for SQL and browser checks, in `store`:
- * Mediavine's daily revenue and GA4's sessions and active users; the site
+ * Mediavine's daily revenue and GA4's sessions, active users and page views
+ * (four a session); the site
  * must be there first. `traffic: false` seeds the money alone, a site whose
  * first source is ad revenue. */
 export async function seedRevenueHistory(store: WorkspaceStore, asset: string, at: string, through: string,
@@ -34,12 +35,13 @@ export async function seedRevenueHistory(store: WorkspaceStore, asset: string, a
     const day = syntheticRevenueDay(date, holidays);
     days.push([date, day.amountMinor]);
     for (const metric of ['sessions', 'active_users']) sessions.push({ date, metric, value: day.sessions });
+    sessions.push({ date, metric: 'page_views', value: day.sessions * 4 });
   }
   await writeMediavine(store, [{ id: 'forecast-revenue', asset, siteId: 'forecast-site', start, end: through, attemptedAt: at, days, recordedAt: at }]);
   if (traffic) {
     await writeSignalRun(store, {
       id: 'forecast-traffic', asset, integration: 'ga4', credentialRef: 'synthetic', propertyRef: '123456', finishedAt: at,
-      windowStart: start, windowEnd: through, providerRows: 84, observationCount: 168,
+      windowStart: start, windowEnd: through, providerRows: 84, observationCount: 252,
     }, sessions);
   }
 }

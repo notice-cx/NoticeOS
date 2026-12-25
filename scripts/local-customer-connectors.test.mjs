@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { verifyComposeCustomerCollection } from '../deploy/compose/customer-entry.mjs';
 import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { localCustomerOutbound } from './local-customer-egress.mjs';
 import { startAttachedCustomer } from './local-customer-attach.mjs';
@@ -23,7 +24,7 @@ const ACCOUNT = 'acct_fixture';
 const primary = 'fixture-metrics', secondary = 'fixture-report', declined = 'fixture-declined';
 const metricsUrl = 'https://counts.example.test/metrics', envelopeUrl = 'https://events.example.test/site-report';
 const oldUrl = 'https://events.example.test/changed-report';
-const schedules = Object.fromEntries(['mediavine', 'stripe', 'pull'].map(job => [job, { enabled: true, cron: '* * * * *' }]));
+const schedules = Object.fromEntries(['mediavine', 'stripe', 'pull', 'clarity'].map(job => [job, { enabled: true, cron: '* * * * *' }]));
 const key = () => randomBytes(24).toString('base64url');
 const OPERATOR = 'operator@example.test', VIEWER = 'viewer@example.test';
 
@@ -155,6 +156,10 @@ function fakeProviders(secrets) {
       assert.equal(url.searchParams.get('siteUrl'), 'https://' + SITE.domain + '/');
       return Response.json({ d: [{ Date: '/Date(' + Date.parse(DATE) + ')/', Clicks: 17, Impressions: 135 }] });
     }
+    if (url.origin === 'https://www.clarity.ms') {
+      assert.equal(auth, 'Bearer ' + secrets.clarity);
+      return Response.json([{ metricName: 'Traffic', information: [{ totalSessionCount: '12', totalBotSessionCount: '1', distinctUserCount: '9', pagesPerSessionPercentage: 1.5, Url: 'https://' + SITE.domain + '/' }] }]);
+    }
     if (url.origin === 'https://api-publishers.mediavine.com') {
       const { query, variables } = JSON.parse(Buffer.from(init.body).toString());
       if (query.includes('unidashSignIn')) {
@@ -196,7 +201,7 @@ test('the attached app schedules existing revenue, search and both nightly repor
     }
     db.cluster.run("DELETE FROM noticeos_identity.auth_rate_limit");
     const { identitySecret, credentialsKey } = JSON.parse(readFileSync(path.join(db.customer, 'settings.json'), 'utf8'));
-    const secrets = { mediavine: key(), stripe: 'rk_live_' + key().replace(/[^a-zA-Z0-9]/gu, ''), bing: key(), metrics: key(), envelope: key() };
+    const secrets = { mediavine: key(), stripe: 'rk_live_' + key().replace(/[^a-zA-Z0-9]/gu, ''), bing: key(), metrics: key(), envelope: key(), clarity: key() };
     const encryption = await crypto.subtle.importKey('raw', Buffer.from(credentialsKey, 'base64'), 'AES-GCM', false, ['encrypt']);
     setSources(db.cluster, east.workspaceId, west.workspaceId);
     await putCredential(db.cluster, encryption, east.workspaceId, 'mediavine', { MEDIAVINE_USER: 'fixture@example.test', MEDIAVINE_PASSWORD: secrets.mediavine });
@@ -207,15 +212,19 @@ test('the attached app schedules existing revenue, search and both nightly repor
     const config = { format: 'noticeos-customer-operating/1', database: {
       app: db.address, identity: db.identityDatabase, grant: db.grantConnectionString,
     }, identitySecret, credentialsKey, workspaces: [east, west].map(({ workspaceId, serviceId }) => ({ workspaceId, serviceId })),
-    mailRecipients: [east.email, west.email, OPERATOR, VIEWER], collectorProviders: ['mediavine', 'stripe', 'bing-webmaster'],
+    mailRecipients: [east.email, west.email, OPERATOR, VIEWER], collectorProviders: ['mediavine', 'stripe', 'bing-webmaster', 'clarity'],
     sitePulls: [{ workspaceId: east.workspaceId, asset: primary, token: secrets.metrics, urls: [metricsUrl] },
       { workspaceId: east.workspaceId, asset: secondary, token: secrets.envelope, urls: [envelopeUrl] },
       { workspaceId: east.workspaceId, asset: declined, token: key(), urls: ['https://declined.example.test/report'] }] };
     const save = overrides => writeFileSync(file, JSON.stringify({ ...config, ...overrides }), { mode: 0o600 });
     await app.close(); app = undefined;
     const providers = fakeProviders(secrets);
-    const launch = () => startAttachedCustomer(attached, file, { build, collectorTransport: providers.transport,
-      startSchedules: options => startLocalCustomerSchedules({ ...options, now: () => NOW }) });
+    let clock = NOW;
+    const launch = ({ manualClock = false } = {}) => startAttachedCustomer(attached, file, { build, collectorTransport: providers.transport,
+      startSchedules(options) {
+        if (manualClock) t.mock.timers.enable({ apis: ['setInterval'] });
+        return startLocalCustomerSchedules({ ...options, now: () => clock });
+      } });
     save({ collectorProviders: [], sitePulls: [] });
     app = await launch(); await app.whenIdle();
     assert.deepEqual(providers.calls, []);
@@ -388,6 +397,45 @@ test('the attached app schedules existing revenue, search and both nightly repor
       await refused('/api/integrations/bing-webmaster/ai-exports', 'POST', upload);
       const imported = await accepted(operator, '/api/integrations/bing-webmaster/ai-exports', 'POST', upload);
       assert.deepEqual([imported.outcome, imported.asset, imported.rows], ['imported', primary, rows.length]);
+
+      // Clarity is on and has no connection: the server says so, and a person connects it here.
+      const waiting = () => verifyComposeCustomerCollection({ address: db.address, workspaces: [{ workspaceId: east.workspaceId }], collectorProviders: ['clarity'] });
+      const collected = () => db.cluster.sql(`SELECT workspace_id,asset_id,status FROM noticeos.archive_runs WHERE integration='clarity'`);
+      const exports = () => providers.calls.filter(url => url.startsWith('https://www.clarity.ms/')).length;
+      await app.close(); app = undefined;
+      app = await launch({ manualClock: true }); await app.whenIdle();
+      assert.match((await waiting()).join('\n'), /Clarity is on and waits for a connection/u);
+      assert.deepEqual([collected(), exports()], [[], 0]);
+      const paste = ['/api/integrations/clarity/site-token', 'PUT', { asset: primary, token: secrets.clarity }];
+      await refused(...paste);
+      assert.equal((await send(operator, ...paste)).status, 204);
+      assert.deepEqual(await waiting(), []);
+      assert.equal(exports(), 0, 'saving a token collects nothing by itself');
+      // The schedule takes in a new connection at the next hour.
+      clock = Date.parse('2026-11-17T21:00:00Z');
+      t.mock.timers.tick(60_000);
+      await app.whenIdle();
+      assert.deepEqual(collected(), [{ workspace_id: east.workspaceId, asset_id: primary, status: 'success' }]);
+      assert.equal(exports(), 1);
+    });
+
+    await t.test('the hourly check warns a workspace a month before its collection permission ends, until it is renewed', async () => {
+      const ends = ({ workspaceId, serviceId }, days) => db.cluster.run(`UPDATE noticeos_platform.workspace_service_grants
+        SET expires_at=now()+make_interval(days=>:'days'::int) WHERE workspace_id=:'workspace'::uuid AND service_id=:'service'::uuid`,
+      { vars: { workspace: workspaceId, service: serviceId, days: String(days) } });
+      const alerts = () => db.cluster.sql(`SELECT workspace_id,resolved_at IS NULL AS open FROM noticeos.current_flags WHERE rule_id='collection-permission-ending'`);
+      const nextHour = async () => { clock += 3_600_000; t.mock.timers.tick(60_000); await app.whenIdle(); };
+      for (const { workspaceId } of [east, west]) {
+        db.cluster.run(`INSERT INTO noticeos.assets(workspace_id,asset_id,display_name,status,is_os,list_position)
+          VALUES (:'workspace'::uuid,'fixture-system','System','live',true,90)`, { vars: { workspace: workspaceId } });
+      }
+      ends(east, 29);
+      ends(west, 31);
+      await nextHour();
+      assert.deepEqual(alerts(), [{ workspace_id: east.workspaceId, open: 't' }]);
+      ends(east, 365);
+      await nextHour();
+      assert.deepEqual(alerts(), [{ workspace_id: east.workspaceId, open: 'f' }]);
     });
   } finally {
     try { await app?.close(); } finally { db?.close(); }

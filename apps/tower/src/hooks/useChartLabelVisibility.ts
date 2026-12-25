@@ -18,8 +18,8 @@ export function useChartLabelVisibility(
         setVisible(null);
         return;
       }
-      // Wall editor previews scale the whole canvas. Compare in the same
-      // coordinate space so the preview and the full-size TV choose alike.
+      // A laptop draws the whole TV layout smaller. Compare in the same
+      // coordinate space so it and the full-size TV choose alike.
       const scale = axis.offsetWidth > 0 ? frame.width / axis.offsetWidth : 1;
       const gap = 8 * scale;
       const bounds = labels.map((node) => ({

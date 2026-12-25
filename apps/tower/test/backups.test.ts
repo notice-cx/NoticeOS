@@ -4,7 +4,6 @@ import type { JobSchedule } from "@shared/scheduled-jobs";
 import type { ScheduledLane, SystemBand } from "@shared/wall";
 import { backupStatus } from "@/lib/backups";
 import { systemFlow } from "@/lib/system-flow";
-import { systemHealthRow } from "@/lib/viz-adapters";
 import { withSystemIssues } from "@/lib/wall-system-state";
 
 const DAILY: JobSchedule = { enabled: true, cron: "0 4 * * *" };
@@ -24,15 +23,14 @@ const system = (backup: ScheduledLane, schedule: JobSchedule, now: string): Syst
 
 describe("missed scheduled backups", () => {
   it.each(["skipped", "missing"])("shows one then two misses for %s firings while unrelated jobs keep running", (kind) => {
-    for (const [now, state, cellState, nodeState, count] of [
-      [FIRST, "missed", "overdue", "warn", 0],
-      [SECOND, "failing", "failing", "error", 1],
+    for (const [now, state, nodeState, count] of [
+      [FIRST, "missed", "warn", 0],
+      [SECOND, "failing", "error", 1],
     ] as const) {
       const backup = lane(kind === "skipped" ? { outcome: "skipped", startedAt: now } : {});
       const band = system(backup, DAILY, now);
       const nowMs = Date.parse(now);
       expect(backupStatus(band.scheduledLanes, nowMs, band.backupSchedule)).toMatchObject({ state, failingSince: FIRST });
-      expect(systemHealthRow(band, nowMs).cells.find((cell) => cell.column === "backups")).toMatchObject({ state: cellState, since: FIRST });
       expect(systemFlow({ credentials: new Map(), items: [], system: band, nowMs }).nodes.find((node) => node.id === "backups"))
         .toMatchObject({ state: nodeState, since: FIRST });
       const issues = withSystemIssues([], band, nowMs);
@@ -87,7 +85,6 @@ describe("missed scheduled backups", () => {
     const nowMs = Date.parse(SECOND);
     expect(backupStatus(band.scheduledLanes, nowMs, schedule)).toMatchObject({ state: "off", missedRuns: 0, failingSince: null });
     expect(backupStatus([], nowMs, schedule).state).toBe("off");
-    expect(systemHealthRow(band, nowMs).cells.find((cell) => cell.column === "backups")).toMatchObject({ state: "not-using", label: "Off" });
     const flow = systemFlow({ credentials: new Map(), items: [], system: band, nowMs });
     expect(flow.nodes.find((node) => node.id === "backups")).toMatchObject({ state: "absent", caption: "Off" });
     expect(flow.edges.find((edge) => edge.to === "backups")?.state).toBe("idle");

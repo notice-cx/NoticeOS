@@ -17,7 +17,7 @@ import type { RuleBacktestInput } from '../packages/contract/src/rule-backtest.j
 import { WATCH_QUERY_MAX_CHARS, WATCH_SERIES } from '../packages/contract/src/watch-series.mjs';
 import { VIEW_PREFERENCE_PATH } from '../packages/contract/src/views.mjs';
 import { CLOUDFLARE_D1_PATH, cloudflareAccountId, d1DatabaseId, d1Selection, type D1Request } from '../packages/contract/src/cloudflare-d1.mjs';
-import { BING_AI_EXPORTS_PATH, BING_AI_EXPORT_BODY_MAX, BING_AI_EXPORT_FILE_NAME_MAX, type BingAiExportRequest } from '../packages/contract/src/bing-ai-export-files.mjs';
+import { BING_AI_EXPORTS_PATH, BING_AI_EXPORT_BODY_MAX, BING_AI_EXPORT_FILE_NAME_MAX, isBingAiExportBatchId, type BingAiExportRequest } from '../packages/contract/src/bing-ai-export-files.mjs';
 import { REPORT_RETURN_PARAMETERS, reportReturnFromParams, type ReportReturn } from '../packages/contract/src/report-return.mjs';
 export { watchQueryHistoryRange } from '../packages/contract/src/watch-series.mjs';
 
@@ -761,20 +761,28 @@ export function isScheduledJobRunRequest(request: Request): boolean {
 export function isBingAiExportRequest(request: Request): boolean {
   return request instanceof Request && new URL(request.url).pathname === BING_AI_EXPORTS_PATH;
 }
-/** One file's name and bytes, or the read of what is held. The size limit and
- * every refusal of the file itself stay with the import route. */
+/** One file's name and bytes with the batch it was dropped in, the read of what
+ * is held, or the read of one batch's panel rebuilds. The size limit and every
+ * refusal of the file itself stay with the import route. */
 export async function bingAiExportRequest(request: Request): Promise<BingAiExportRequest> {
   if (!isBingAiExportRequest(request) || request.url.length > 2048) refuse();
   const url = new URL(request.url);
-  if (url.hash || url.username || url.password || url.search) refuse();
-  if (request.method === 'GET' && request.body === null) return { kind: 'held' };
-  if (request.method !== 'POST') refuse();
+  if (url.hash || url.username || url.password) refuse();
+  if (request.method === 'GET' && request.body === null) {
+    if (!url.search) return { kind: 'held' };
+    const [[name, batch] = [], ...others] = url.searchParams;
+    if (name !== 'batch' || others.length || !isBingAiExportBatchId(batch)) refuse();
+    return { kind: 'rebuilds', batch };
+  }
+  if (request.method !== 'POST' || url.search) refuse();
   const body = await jsonBody(request, BING_AI_EXPORT_BODY_MAX);
-  onlyKeys(body, ['file', 'contentBase64']);
-  const { file, contentBase64 } = body;
+  onlyKeys(body, ['file', 'contentBase64', 'batch', 'more']);
+  const { file, contentBase64, batch, more } = body;
+  if ((batch === undefined) !== (more === undefined)
+    || batch !== undefined && (!isBingAiExportBatchId(batch) || typeof more !== 'boolean')) refuse();
   if (typeof file !== 'string' || file.length === 0 || file.length > BING_AI_EXPORT_FILE_NAME_MAX || /[\u0000-\u001f\u007f/\\]/u.test(file)) refuse();
   if (typeof contentBase64 !== 'string') refuse();
-  return { kind: 'import', file, contentBase64 };
+  return { kind: 'import', file, contentBase64, batch: batch === undefined ? null : { id: batch as string, more: more as boolean } };
 }
 async function mcp(request: Request): Promise<WorkspaceOperation> {
   const read = await storedResearchReadRequest(request);
@@ -798,6 +806,8 @@ export async function towerOperation(request: Request): Promise<WorkspaceOperati
   }
   if (pathname === BING_AI_EXPORTS_PATH) {
     const selected = await bingAiExportRequest(request);
+    // Only the scheduler knows a rebuild's state, so that read reaches no ingest method.
+    if (selected.kind === 'rebuilds') return operation('integrations.summary.read');
     return operation(selected.kind === 'held' ? 'integrations.summary.read' : 'integrations.write', ['bingAiExports']);
   }
   if (method === 'GET' && pathname === '/api/health') return publicRead;

@@ -11,7 +11,6 @@ import * as viewer from "@shared/demo-viewer";
 
 const provider = vi.hoisted(() => ({
   locate: vi.fn<(signal?: AbortSignal) => Promise<WeatherLocation>>(),
-  searchLocations: vi.fn<(query: string, signal?: AbortSignal) => Promise<WeatherLocation[]>>(),
   readForecast: vi.fn<(location: WeatherLocation, signal?: AbortSignal) => Promise<WeatherReading>>(),
 }));
 vi.mock("@/lib/weather", () => ({ weatherClient: provider }));
@@ -63,7 +62,6 @@ describe("Wall browser weather queries", () => {
     expect(provider.readForecast).toHaveBeenCalledTimes(1);
     expect(provider.readForecast.mock.calls[0]![0]).toEqual(city);
     expect(provider.locate.mock.calls[0]![0]).toBeInstanceOf(AbortSignal);
-    expect(provider.searchLocations).not.toHaveBeenCalled();
     expect(layout).not.toHaveProperty("weather");
   });
 

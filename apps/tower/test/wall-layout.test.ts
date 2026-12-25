@@ -1,6 +1,6 @@
 // @vitest-environment node
 // The Wall layout contract: the one rule for "can the Wall draw this", the
-// default arrangement, and the version history a Save and a Revert produce.
+// default arrangement, and the version history a Save produces.
 
 import { describe, expect, it } from "vitest";
 import { SAVED_COLUMN_LAYOUT } from "./saved-wall-layout";
@@ -14,15 +14,11 @@ import {
   WALL_WIDGET_LIBRARY,
   WALL_WIDGET_TYPES,
   isWallColumn,
-  nextWallRowId,
-  nextWallWidgetId,
   parseWallConfig,
   validateWallLayout,
   wallLayoutNamesRetired,
-  wallLayoutWarnings,
   wallLayoutWidgets,
   wallOpRefusal,
-  withRevertedWallLayout,
   withSavedWallLayout,
   type WallColumn,
   type WallLayout,
@@ -98,19 +94,16 @@ describe("the default layout", () => {
     expect(shape("side")).toEqual([["money", "auto", [["revenue", 1.55]]], ["feed", "fill", [["feed", 1]]]]);
   });
 
-  it("validates, normalises to itself and raises no warning", () => {
+  it("validates and normalises to itself", () => {
     const check = validateWallLayout(DEFAULT_WALL_LAYOUT);
     expect(check).toEqual({ ok: true, layout: DEFAULT_WALL_LAYOUT });
-    expect(wallLayoutWarnings(DEFAULT_WALL_LAYOUT)).toEqual([]);
   });
 
-  it("places each widget once at its library weight and leaves optional widgets in the library", () => {
+  it("places each widget once and leaves optional widgets in the library", () => {
     const placed = wallLayoutWidgets(DEFAULT_WALL_LAYOUT);
     expect(placed.map((w) => w.type)).toEqual(["strip", "work", "needs", "sites", "revenue", "feed"]);
     for (const widget of placed) {
       expect(WALL_WIDGET_LIBRARY[widget.type].unique).toBe(true);
-      // Taking a widget off and adding it back puts back the same weight.
-      expect(WALL_WIDGET_LIBRARY[widget.type].defaultWidth).toBe(widget.width);
     }
     for (const type of ["loop", "timeline", "agents"] as const) {
       expect(placed.some((w) => w.type === type)).toBe(false);
@@ -152,7 +145,6 @@ describe("the independent Wall presets", () => {
     expect(a?.width).toBe(1.4);
     expect(a?.rows.flatMap((inner) => inner.widgets.map((w) => w.type))).toEqual(["health", "revenue"]);
     expect(b?.rows.flatMap((inner) => inner.widgets.map((w) => w.type))).toEqual(["needs", "factory"]);
-    expect(wallLayoutWarnings(layout)).toEqual([]);
   });
 
   it("product: the strip, then revenue over channels beside the assets over the work", () => {
@@ -161,8 +153,6 @@ describe("the independent Wall presets", () => {
     const [a, b] = row(layout, 1).widgets as WallColumn[];
     expect(a?.rows.flatMap((inner) => inner.widgets.map((w) => w.type))).toEqual(["revenue", "channels"]);
     expect(b?.rows.flatMap((inner) => inner.widgets.map((w) => w.type))).toEqual(["sites", "work"]);
-    // Sites and work both stretch, sharing the column by weight: neither is squeezed.
-    expect(wallLayoutWarnings(layout).filter((warning) => warning.includes("squeezed"))).toEqual([]);
   });
 });
 
@@ -178,11 +168,6 @@ describe("the three widgets the views brought", () => {
     expect(WALL_WIDGET_LIBRARY.health.settings).toEqual(["assets"]);
     expect(WALL_WIDGET_LIBRARY.channels.settings).toEqual(["assets"]);
     expect(WALL_WIDGET_LIBRARY.factory.settings).toEqual([]);
-  });
-
-  it("counts asset health as assets and as alerts on the TV", () => {
-    const layout: WallLayout = { version: 1, rows: [{ id: "one", height: "fill", widgets: [{ id: "health", type: "health", width: 1 }] }] };
-    expect(wallLayoutWarnings(layout)).toEqual([]);
   });
 });
 
@@ -295,27 +280,6 @@ describe("validateWallLayout refuses, in the operator's words", () => {
   });
 });
 
-describe("warnings leave the decision with the operator", () => {
-  it("names an empty bottom, squeezed fill widgets, and a missing Assets or problems widget", () => {
-    const noFill = layoutWith((l) => void (row(l, 2).height = "auto"));
-    expect(wallLayoutWarnings(noFill)).toEqual([
-      "Bottom of the TV left empty",
-      "Portfolio squeezed into a fixed-height row",
-    ]);
-    const bare: WallLayout = {
-      version: 1,
-      rows: [{ id: "top", height: "fill", widgets: [{ id: "strip", type: "strip", width: 1 }] }],
-    };
-    expect(wallLayoutWarnings(bare)).toEqual(["No products on the TV", "No alerts on the TV"]);
-    // Either the timeline or Needs attention puts the problems on the TV.
-    const withNeeds: WallLayout = {
-      version: 1,
-      rows: [{ id: "top", height: "fill", widgets: [{ id: "sites", type: "sites", width: 1 }, { id: "needs", type: "needs", width: 1 }] }],
-    };
-    expect(wallLayoutWarnings(withNeeds)).toEqual([]);
-  });
-});
-
 describe("parseWallConfig", () => {
   it("is the default when the file has no wall", () => {
     expect(parseWallConfig(undefined)).toBe(EMPTY_WALL_CONFIG);
@@ -388,7 +352,7 @@ describe("a layout naming retired widgets", () => {
     expect(next.history[0]).toEqual({ savedAt: "2026-09-23T12:00:00.000Z", reason: "Wider side", layout: DEFAULT_WALL_LAYOUT });
   });
 
-  it("names its state in one editor warning", () => {
+  it("names its state in one warning", () => {
     expect(WALL_RETIRED_WARNING.split(" ").length).toBeLessThanOrEqual(12);
   });
 });
@@ -410,7 +374,6 @@ describe("the write doors (wallOpRefusal)", () => {
 
 describe("versions", () => {
   const t0 = "2026-09-05T10:00:00.000Z";
-  const t1 = "2026-09-05T11:00:00.000Z";
   const wider = layoutWith((l) => void (row(l, 2).widgets[1]!.width = 2));
 
   it("a Save retires the current layout to the top of the history", () => {
@@ -423,18 +386,6 @@ describe("versions", () => {
     expect(withSavedWallLayout(EMPTY_WALL_CONFIG, DEFAULT_WALL_LAYOUT, "no-op", t0)).toBe(EMPTY_WALL_CONFIG);
   });
 
-  it("a Revert is a Save of an older version, so it can itself be undone", () => {
-    const saved = withSavedWallLayout(EMPTY_WALL_CONFIG, wider, "wider", t0);
-    const reverted = withRevertedWallLayout(saved, 0, t1);
-    expect(reverted.layout).toEqual(DEFAULT_WALL_LAYOUT);
-    expect(reverted.history[0]).toEqual({
-      savedAt: t1,
-      reason: `Reverted to the layout saved ${t0}`,
-      layout: wider,
-    });
-    expect(reverted.history).toHaveLength(2);
-  });
-
   it("the history is capped", () => {
     let config = EMPTY_WALL_CONFIG;
     for (let n = 0; n < WALL_LAYOUT_HISTORY_MAX + 5; n += 1) {
@@ -442,12 +393,6 @@ describe("versions", () => {
       config = withSavedWallLayout(config, layout, `step ${n}`, t0);
     }
     expect(config.history).toHaveLength(WALL_LAYOUT_HISTORY_MAX);
-  });
-
-  it("hands out ids nothing else uses, a column's rows included", () => {
-    expect(nextWallWidgetId(DEFAULT_WALL_LAYOUT, "strip")).toBe("strip-2");
-    expect(nextWallWidgetId(DEFAULT_WALL_LAYOUT, "column")).toBe("column");
-    expect(nextWallRowId(DEFAULT_WALL_LAYOUT)).toBe("row-8");
   });
 });
 
@@ -506,13 +451,6 @@ describe("a column slot", () => {
     ).toBe('Row 3, column 2, row 1, widget 1 repeats the widget id "revenue".');
   });
 
-  it("warns when a fill widget in a column cannot stretch", () => {
-    const squeezed = layoutWith((l) => void (column(l).rows[1]!.height = "auto"));
-    expect(wallLayoutWarnings(squeezed)).toEqual(["Portfolio squeezed into a fixed-height row"]);
-    const work = layoutWith((l) => void (column(l, "side").rows[1]!.height = "auto"));
-    expect(wallLayoutWarnings(work)).toEqual([]);
-  });
-
   it("takes height weights on top-level and column rows, on the width's grid", () => {
     const sized = layoutWith((l) => {
       column(l).rows[0]!.size = 1;
@@ -541,14 +479,6 @@ describe("a column slot", () => {
     const before = JSON.stringify(saved);
     expect(JSON.stringify(parseWallConfig(JSON.parse(before)))).toBe(before);
     expect(wallOpRefusal({ kind: "file-json-set", file: "config/tower.json", pointer: "/wall", value: saved }, "op 1")).toBeNull();
-  });
-
-  it("does not call a sized row inside a stretching column squeezed", () => {
-    const sized = layoutWith((l) => {
-      column(l).rows[1]!.height = "auto";
-      column(l).rows[1]!.size = 2;
-    });
-    expect(wallLayoutWarnings(sized)).toEqual([]);
   });
 
   it("loads a saved default layout without columns unchanged", () => {

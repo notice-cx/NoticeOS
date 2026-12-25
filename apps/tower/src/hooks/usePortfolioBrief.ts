@@ -1,9 +1,11 @@
 import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBrowserRuntime, useOwnerMutation } from '@/lib/browser-context';
+import { demoViewer } from '@shared/demo-viewer';
 
 /** Reads the saved briefing; polling never invokes the model. A customer
  * server answers a refresh once the run has started, and the next read shows
- * the briefing the model wrote. */
+ * the briefing the model wrote. The local demo refuses this read, so it asks
+ * nothing there; a hosted demo answers it. */
 export function usePortfolioBrief() {
   const { api: { fetchPortfolioBrief, runLocalJob } } = useBrowserRuntime();
   const client = useQueryClient();
@@ -19,6 +21,7 @@ export function usePortfolioBrief() {
   });
   const read = useQuery({
     queryKey: ['portfolio-brief'],
+    enabled: demoViewer() === null,
     queryFn: ({ signal }) => fetchPortfolioBrief(signal),
     staleTime: 60_000,
     refetchInterval: 60_000,
