@@ -95,6 +95,35 @@ describe("agentsWeek counts", () => {
   });
 });
 
+describe("agentsWeek open checks", () => {
+  const timely = { nextCheckDate: "2026-10-22", finalCheckDate: "2026-11-08" };
+  const lateInterim = { nextCheckDate: "2026-10-10", finalCheckDate: "2026-11-08" };
+  const lateFinal = { nextCheckDate: "2026-10-16", finalCheckDate: "2026-10-16" };
+  const undated = { nextCheckDate: null, finalCheckDate: null };
+  const site = (id: string, openChecks: CardWatches["openChecks"], over: Partial<AssetCard> = {}) =>
+    card(id, { displayName: id[0]!.toUpperCase(), watches: { open: openChecks!.length, openChecks, latest: null }, ...over });
+
+  it("counts late and undated checks across assets and leads the lines with the worst", () => {
+    const work = payload([project("a.example.com", [closed("Newer work", "2026-10-19T08:00:00.000Z", "Shipped")])]);
+    const week = agentsWeek([site("a.example.com", [lateInterim, timely]), site("b.example.com", [lateFinal, undated])], work, NOW);
+    expect(week).toMatchObject({ watching: 4, checks: { overdue: 2, final: 1, interim: 1, undated: 1 } });
+    // The final check goes first although the interim one has waited longer.
+    expect(week.latest).toEqual([
+      { title: "Outcome check", site: "B", project: "b.example.com", line: "Final check 3 days overdue", late: true },
+      expect.objectContaining({ title: "Newer work" }),
+    ]);
+  });
+
+  it("names no late check when all are timely, undated, archived or from an older payload", () => {
+    const week = agentsWeek([
+      site("a.example.com", [timely, undated]),
+      site("b.example.com", [lateFinal], { status: "retired" }),
+      card("c.example.com", { watches: watches(3, null) }),
+    ], null, NOW);
+    expect(week).toMatchObject({ watching: 6, checks: { overdue: 0, undated: 1 }, latest: [] });
+  });
+});
+
 describe("agentsWeek lines", () => {
   it("lists up to three: closes with evidence and outcomes, newest first, then pending ones", () => {
     const cards = [

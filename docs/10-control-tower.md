@@ -836,7 +836,8 @@ scroll of collapsed disclosures under a sticky navigator a new reader cannot
 tell where they are, and a deep link into a collapsed section has to open
 it programmatically before it can scroll. "Trust" is not used as a heading.
 
-**Results** shows the number of open outcome checks. **Alerts** appears
+**Results** shows the number of open outcome checks, with an amber triangle
+when one is overdue. **Alerts** appears
 when alerts are open and shows their count and highest severity. **Data sources**
 appears when a source fails or falls behind. Its dot is red for failure and
 amber for a late report. Both sections remain available in **All sections**.

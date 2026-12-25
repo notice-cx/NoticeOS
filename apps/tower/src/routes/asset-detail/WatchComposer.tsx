@@ -48,7 +48,7 @@ import { useWatchWindowWriter } from "@/hooks/useWatchWindowWriter";
 import { Button } from "@/components/ui/button";
 import { formatCalendarDate, formatCalendarRange, formatInt, formatSeriesDate } from "@/lib/format";
 import { useProductTaskPath } from "@/lib/product-task-links";
-import { openCheck } from "@/routes/asset-detail/shared";
+import { CheckLabel, openCheck } from "@/routes/asset-detail/shared";
 
 // --- the outcome check an operator opens on a change -----------------------
 // The Activity tab's composer and the strip of checks it files.
@@ -697,8 +697,8 @@ export function WatchesStrip({
         const check = openCheck(watch, nowMs);
         return <ListRow
           key={watch.id}
-          tone="info"
-          glyph={<Timer className="size-2.5" />}
+          tone={check.state === "overdue" ? "warn" : "info"}
+          glyph={check.state === "overdue" ? "!" : <Timer className="size-2.5" />}
           title={
             <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
               {watchSubject(watch)}
@@ -715,7 +715,7 @@ export function WatchesStrip({
               {check.value}
             </span>
           }
-          valueLabel={check.label}
+          valueLabel={<CheckLabel check={check} />}
         >
           <span className="flex flex-wrap items-center gap-2" data-watch-id={watch.id}>
             {watchRef(watch, byId)}

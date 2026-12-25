@@ -128,6 +128,28 @@ describe("WallHealth", () => {
 });
 
 describe("WallFactory", () => {
+  const ON_TIME = { overdue: 0, interim: 0, final: 0, undated: 0 };
+
+  it("marks overdue checks with the warning shape and words, apart from timely and undated ones", () => {
+    const late = { title: "Outcome check", site: "Slow Asset", line: "Final check 3 days overdue", late: true };
+    const week = { building: 1, shipped: 1, proven: 0, watching: 5, latest: [late, { title: "Latest check", site: "Fine Asset", line: "Worked" }] };
+    const { container, rerender } = render(<WallFactory week={{ ...week, checks: { overdue: 3, final: 1, interim: 2, undated: 1 } }} />);
+    const header = container.querySelector("[data-wall-factory-checks]")!;
+    expect([...header.children].map((part) => part.textContent)).toEqual([
+      "1 final · 2 interim checks overdue", "5 being watched", "1 with no check date",
+    ]);
+    const marks = [...container.querySelectorAll('[data-check-state="overdue"]')];
+    expect(marks.map((mark) => mark.textContent)).toEqual(["1 final · 2 interim checks overdue", "Final check 3 days overdue"]);
+    for (const mark of marks) {
+      expect(mark).toHaveClass("text-warn");
+      expect(mark.querySelector("svg")).toHaveClass("lucide-triangle-alert");
+    }
+
+    rerender(<WallFactory week={{ ...week, checks: ON_TIME, latest: week.latest.slice(1) }} />);
+    expect(container.querySelector("[data-wall-factory-checks]")).toHaveTextContent(/^5 being watched$/);
+    expect(container.querySelector(".text-warn")).toBeNull();
+  });
+
   it("reads building, finished and proven in order, with the newest lines", () => {
     render(
       <WallFactory
@@ -135,7 +157,7 @@ describe("WallFactory", () => {
           building: 4,
           shipped: 9,
           proven: 1,
-          watching: 2,
+          watching: 2, checks: ON_TIME,
           latest: [{ title: "Latest bet", site: "Fine Asset", line: "Worked" }],
         }}
       />,
@@ -152,7 +174,7 @@ describe("WallFactory", () => {
       <MemoryRouter>
         <WallFactory
           week={{
-            building: 1, shipped: 1, proven: 0, watching: 0,
+            building: 1, shipped: 1, proven: 0, watching: 0, checks: ON_TIME,
             latest: [
               { title: "Faster sign-up page", site: "Fine Asset", line: "Sign-up loads in half the time", task: "fa-1w2" },
               { title: "Latest bet", site: "Fine Asset", line: "Worked" },
@@ -172,7 +194,7 @@ describe("WallFactory", () => {
           building: 10,
           shipped: 4,
           proven: 1,
-          watching: 1,
+          watching: 1, checks: ON_TIME,
           latest: [
             { title: "Latest bet", site: "Fine Asset", line: "Worked" },
             { title: "Latest bet", site: "Slow Asset", line: "Did not help" },
@@ -208,7 +230,7 @@ describe("WallFactory", () => {
       return box(index * 68, 60) as DOMRect;
     });
     try {
-      render(<WallFactory week={{ building: 1, shipped: 1, proven: 1, watching: 0, latest }} />);
+      render(<WallFactory week={{ building: 1, shipped: 1, proven: 1, watching: 0, checks: ON_TIME, latest }} />);
       const lines = [...document.querySelectorAll("[data-wall-factory-line]")];
       expect(lines).toHaveLength(4);
       expect(lines.map((line) => line.hasAttribute("data-wall-factory-cut"))).toEqual([false, false, false, true]);
@@ -220,7 +242,7 @@ describe("WallFactory", () => {
   });
 
   it("draws an unknown count as a dash and says when nothing is finished", () => {
-    render(<WallFactory week={{ building: null, shipped: null, proven: 0, watching: 0, latest: [] }} />);
+    render(<WallFactory week={{ building: null, shipped: null, proven: 0, watching: 0, checks: ON_TIME, latest: [] }} />);
     expect(screen.getAllByLabelText("Unknown")).toHaveLength(2);
     expect(screen.getByText("Nothing finished yet")).toBeInTheDocument();
   });

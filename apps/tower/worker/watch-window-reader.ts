@@ -5,7 +5,7 @@ import type {
 } from "../shared/asset-detail";
 import type { CardWatches } from "../shared/wall";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
-import { type GoalComparison, storedWatchScope, watchVerdictFigures } from "../shared/watch-windows";
+import { type GoalComparison, type OpenCheckDates, storedWatchScope, watchVerdictFigures } from "../shared/watch-windows";
 import { isTaskId } from "../shared/tasks";
 
 // A window's offsets are an integer array; the offsets it has read are its rows
@@ -78,6 +78,7 @@ function toWatchWindowItem(row: WatchWindowStoreRow): WatchWindowItem {
     registeredAt: row.registeredAt,
     nextCheckDate:
       nextOffset === undefined ? null : addDaysUTC(row.registeredAt, nextOffset),
+    finalCheckDate: offsets.length === 0 ? null : addDaysUTC(row.registeredAt, offsets.at(-1)!),
     readings: alreadyRead.size,
     checks: offsets.length,
     status: row.status === "closed" ? "closed" : "open",
@@ -121,8 +122,9 @@ export const PORTFOLIO_WATCH_WINDOWS_SQL = `SELECT w.asset_id AS asset, ${WATCH_
                         WHERE c.status = 'closed'
                         ORDER BY c.asset_id, c.closed_at DESC, c.window_id COLLATE "C" ASC)`;
 
-/** One asset's full read for its detail-page timeline. */
-export async function readWatchWindows(store: WorkspaceStore, asset: string): Promise<WatchSlice> {
+/** One asset's full read for its detail-page timeline. `archived` marks its
+ * open checks, which the daily job skips while the site is archived. */
+export async function readWatchWindows(store: WorkspaceStore, asset: string, archived = false): Promise<WatchSlice> {
   const rows = (await store.read((tx) => tx.query<WatchWindowStoreRow>(WATCH_WINDOWS_SQL, [asset]))).map(
     (row) => ({
       ...row,
@@ -133,7 +135,7 @@ export async function readWatchWindows(store: WorkspaceStore, asset: string): Pr
 
   const open = rows
     .filter((row) => row.status !== "closed")
-    .map(toWatchWindowItem)
+    .map((row) => ({ ...toWatchWindowItem(row), ...(archived && { archived }) }))
     .sort((a, b) => a.registeredAt.localeCompare(b.registeredAt));
   const closed = rows
     .filter((row) => row.status === "closed")
@@ -153,15 +155,17 @@ export async function readPortfolioWatches(store: WorkspaceStore): Promise<Map<s
   for (const row of rows) {
     const watches = out.get(row.asset) ?? { open: 0, latest: null };
     out.set(row.asset, watches);
-    if (row.status !== "closed") {
-      watches.open += 1;
-      continue;
-    }
     const item = toWatchWindowItem({
       ...row,
       registeredAt: javascriptInstant(row.registeredAt),
       closedAt: row.closedAt === null ? null : javascriptInstant(row.closedAt),
     });
+    if (row.status !== "closed") {
+      watches.open += 1;
+      const { nextCheckDate, finalCheckDate } = item;
+      (watches.openChecks ??= []).push({ nextCheckDate, finalCheckDate });
+      continue;
+    }
     if (watches.latest && (watches.latest.closedAt ?? "") >= (item.closedAt ?? "")) continue;
     watches.latest = {
       id: item.id,
@@ -172,5 +176,8 @@ export async function readPortfolioWatches(store: WorkspaceStore): Promise<Map<s
       closedAt: item.closedAt,
     };
   }
+  // A check with no date sorts last; the order keeps an unchanged read unchanged.
+  const key = (check: OpenCheckDates) => `${check.nextCheckDate ?? "~"} ${check.finalCheckDate ?? "~"}`;
+  for (const { openChecks } of out.values()) openChecks?.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
   return out;
 }

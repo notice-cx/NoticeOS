@@ -1160,8 +1160,8 @@ describe("buildWallPayload — populated store", () => {
   });
 
   // An open watch is the asset page's (materiality.ts "outcome-watches"); the
-  // Wall reads none.
-  it("ASSETS: an open watch is the asset page's, and the Wall computes none of it", async () => {
+  // Wall carries its check dates and nothing that names it.
+  it("ASSETS: an open watch is the asset page's, and the Wall names none of them", async () => {
     await insertOpenWatch(ctx, {
       id: "watch-oldest",
       asset: "meadow.example",
@@ -4083,6 +4083,11 @@ describe("buildWallPayload — the card's insight reading, code and watches", ()
 
     expect(cards.get("meadow.example")!.watches).toEqual({
       open: 2,
+      // The stored dates, soonest first: the seven-day check is already read.
+      openChecks: [
+        { nextCheckDate: "2026-07-04", finalCheckDate: "2026-07-18" },
+        { nextCheckDate: "2026-07-09", finalCheckDate: "2026-07-23" },
+      ],
       latest: {
         id: "w-closed-new",
         ref: "deploy-w-closed-new",
@@ -4092,7 +4097,9 @@ describe("buildWallPayload — the card's insight reading, code and watches", ()
         closedAt: "2026-06-17T04:00:00.000Z",
       },
     });
-    expect(cards.get("northwind.example")!.watches).toEqual({ open: 1, latest: null });
+    expect(cards.get("northwind.example")!.watches).toEqual({
+      open: 1, openChecks: [{ nextCheckDate: "2026-07-15", finalCheckDate: "2026-07-29" }], latest: null,
+    });
     expect(cards.get("pebble.example")!.watches).toBeNull();
   });
 
