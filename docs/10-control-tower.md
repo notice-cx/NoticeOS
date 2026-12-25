@@ -1015,10 +1015,12 @@ config write path with an Undo, and a stale write rejected with a visible messag
   shows as archived, not removed, and its page has no **Remove** card.
 - **Erase history** — only on a removed asset, after **Restore**.
   **Erase history…** opens an inline confirmation that lists what is deleted
-  as glyph rows (its reports and readings; its alerts; its revenue and cost
-  records; its changes and notes), the sentence *What it spent on paid data
-  this month still counts toward the monthly data cap, without its name.* and
-  the chip *Past portfolio totals drop by its amounts. This cannot be
+  as glyph rows (its reports and readings; its report files and data panels;
+  its alerts; its revenue and cost records; its changes and notes), the
+  sentences *Its files are deleted within an hour, and backups keep their
+  copies until they expire, 30 days by default.* and *What it spent on paid
+  data this month still counts toward the monthly data cap, without its name.*
+  and the chip *Past portfolio totals drop by its amounts. This cannot be
   undone.* **Erase history** stays disabled until
   the asset's name is typed. It sends `POST /api/assets/:id/erase` with
   `{ "confirm": "<asset id>" }`, which calls `noticeos.erase_removed_asset`
@@ -1027,6 +1029,12 @@ config write path with an Undo, and a stale write rejected with a visible messag
   the asset recorded is deleted, its `assets` row and icon stay, the month's
   paid data spend stays in the cap as one amount that names no asset, and the
   change record notes `asset.erase` with who erased it and how many rows went.
+  The asset's files in the raw archive and its data panel folders are deleted
+  afterwards, from that change record, until a pass that began at least 30
+  minutes after the erase leaves nothing. Beside the button the card shows
+  *History erased, deleting its files* for the first hour, *History erased,
+  some files are left* when that is not enough, and *History and files deleted*
+  with the day.
   A monitored or archived asset is refused with `asset_not_removed`. A
   view-only member, a backup preview and the demo see the button disabled.
 - **Lifecycle is derived from collected data.** Before collection has recorded

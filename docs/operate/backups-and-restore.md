@@ -85,6 +85,7 @@ The backup settings are `host-backup.json` in the installation folder's `backup/
 
 - `offsiteBackupDir` is the folder, by its path inside the worker, that the sync client copies off the machine. Each finished set is copied under `<offsiteBackupDir>/<date>/`. Its **parent must already exist**; a missing sync mount fails the run instead of creating a local folder that is never synced. `null` means no offsite copy, and the record shows that.
 - `retention` keeps the latest `daily` complete sets and the first complete set of each of the latest `weekly` weeks, in both the local and offsite trees. Without it, sets older than 30 days are removed.
+- [**Erase history**](/tower/sites) changes no backup. The erased asset's records and files leave with the last set that holds them, and restoring such a set brings them back, so erase the asset again after that restore.
 
 ::: warning Retention runs only after success
 Old sets are removed only after every stage, including the offsite copy, succeeds. A failed run removes nothing.
