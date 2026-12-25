@@ -227,9 +227,8 @@ export interface DataForSeoDumpsResult {
   backOff?: true;
   /** Reports earlier parts of this collection recorded as failed. */
   failedBefore?: number;
-  /** The past dates to repair could not be found, so this run repaired none, or
-   * a later part of it left a report unbought that waits for such a repair. No
-   * tally above counts that. */
+  /** The past dates to repair could not be found, or this run left a report
+   * unbought that still waits for its repair. No tally above counts that. */
   repairDiscoveryFailed?: true;
 }
 
@@ -951,21 +950,25 @@ async function collectDueReports(
   );
   const familiesFor = (asset: string) => scope?.families ?? approved?.get(asset);
   const sweep = sweepPlan(targets, panel, today, familiesFor);
-  // A past date is repaired from responses already paid for, so a panel whose
-  // terms have all ended since still has its dates repaired.
-  const repairable = repairCheckpoints ? sweepPlan(targets, panel, BEFORE_ANY_END, familiesFor) : [];
-  const repairs = repairable.length
-    ? await recoverDataForSeoCheckpoints(env, repairable, panel, requestedAt, lane, options.signal) : [];
-  const recovered = repairs ?? [];
-  if (repairCheckpoints && owed === null) {
-    return { ...dumpResult(recovered), ...(repairs === null ? { repairDiscoveryFailed: true as const } : {}) };
-  }
   // The daily re-collection narrows the sweep to what the outage skipped; the
   // due check below still applies, so a family collected since is not re-bought.
   const fullPlan =
     owed === null
       ? sweep
       : sweep.filter(({ target, report }) => owedFamily(owed, target.asset, report.name));
+  // What a recovery collects under its own date is no repair: it resumes from
+  // the saved responses and buys only the missing ones.
+  const resumes = (item: PlannedReport, date: string) => owed !== null && date === reportDate
+    && fullPlan.some(({ target, report }) => target.asset === item.target.asset && report === item.report);
+  // A past date is repaired from responses already paid for, so a panel whose
+  // terms have all ended since still has its dates repaired.
+  const repairable = repairCheckpoints ? sweepPlan(targets, panel, BEFORE_ANY_END, familiesFor) : [];
+  const repairs = repairable.length
+    ? await recoverDataForSeoCheckpoints(env, repairable, panel, requestedAt, lane, resumes, options.signal) : [];
+  const recovered = repairs ?? [];
+  if (repairCheckpoints && owed === null) {
+    return { ...dumpResult(recovered), ...(repairs === null ? { repairDiscoveryFailed: true as const } : {}) };
+  }
   // A named operator collection is an intentional baseline/repair and may force
   // exactly the requested families. Cron and startup catch-up are automation:
   // they must prove each family due from durable manifests before paying.
@@ -975,11 +978,8 @@ async function collectDueReports(
       : { due: fullPlan, skippedFresh: [] };
   const due = scope === null && !options.fenceUnsettled
     ? await withoutRefusedToday(env.STORE, owedNow, panel, reportDate, osTimeZone, collection ? today : null) : owedNow;
-  // A repair could have made these fresh. They stay owed until one can be tried.
-  // Only the first part of a recovery looks for repairs, and a later one is not
-  // told whether that worked.
-  const laterRecoveryPart = owed !== null && (collection?.part ?? 1) > 1;
-  const awaitingRepair = repairs === null || laterRecoveryPart ? await paidPastReports(env.STORE, due, panel, reportDate, requestedAt.slice(0, 10)) : [];
+  // A repair would make these fresh, and none has worked yet. They stay owed.
+  const awaitingRepair = options.fenceUnsettled && scope === null ? await paidPastReports(env, due, panel, reportDate, requestedAt.slice(0, 10)) : [];
   const repairDiscovery = repairs === null || awaitingRepair.length > 0 ? { repairDiscoveryFailed: true as const } : {};
   const open = due.filter((item) => !awaitingRepair.includes(item));
   const left = collection ? await withoutRecordedFailures(env.STORE, open, reportDate, collection.dueAt) : open;
@@ -1127,7 +1127,7 @@ async function collectDueReports(
   // A closing part asked the provider nothing, so it has nothing to say about
   // the connection, the login or the credit.
   if (collection?.closing) {
-    return { ...finish([...recovered, ...outcomes], scope, skippedFresh, options.configSources, false, undefined, recovery, unreached.length), ...collectionMonitoring(monitoring), ...parts };
+    return { ...finish([...recovered, ...outcomes], scope, skippedFresh, options.configSources, false, undefined, recovery, unreached.length), ...collectionMonitoring(monitoring), ...parts, ...repairDiscovery };
   }
   // One `os-egress-down` fact for the sweep — or the retraction of one an
   // earlier run left open.
@@ -1349,17 +1349,17 @@ async function paidRequestKeys(store: WorkspaceStore, asset: string, keys: strin
 }
 
 /** The reports among these for which everything a repair needs was already paid
- * for under one past date within the report's cadence that `repairCandidates`
- * can still offer: one with a failure on record that a repair can clear, or one
- * the site bought something for in the last days.
- * Repairing such a date makes the report fresh, so a run that could not look for
- * repairs must not buy it again: the new report date gives the request a new
- * key, and the purchase fence misses it. Any other date is never repaired, so
- * holding the report back for it would leave it owed with nothing to end that.
- * `today` is the day of the run, which `repairCandidates` counts back from: a
- * late report is filed under an earlier `reportDate`. */
+ * for under another date within the report's cadence that `repairCandidates` can
+ * offer: one with a failure on record that a repair can clear, or one the site
+ * bought something for in the last days and has a saved response of.
+ * Repairing such a date makes the report fresh, so no run may buy it again
+ * before that: the new report date gives the request a new key, and the purchase
+ * fence misses it. Any other date is never repaired, so holding the report back
+ * for it would leave it owed with nothing to end that. `today` is the day of
+ * the run, which `repairCandidates` counts back from: a late report is filed
+ * under an earlier `reportDate`. */
 async function paidPastReports(
-  store: WorkspaceStore,
+  env: IngestEnv,
   plan: PlannedReport[],
   panel: SerpPanelConfig,
   reportDate: string,
@@ -1368,7 +1368,7 @@ async function paidPastReports(
   const paid: PlannedReport[] = [];
   for (const item of plan) {
     const { target, report } = item;
-    const failures = new Map((await store.read((tx) => tx.query<{ date: string; final: boolean }>(
+    const failures = new Map((await env.STORE.read((tx) => tx.query<{ date: string; final: boolean }>(
       `SELECT report_date::text AS date, bool_or(error_code = $5 AND error_message IS DISTINCT FROM $6) AS final
          FROM noticeos.archive_runs
         WHERE integration = 'dataforseo' AND asset_id = $1 AND property_ref = $2 AND report = $3
@@ -1376,33 +1376,51 @@ async function paidPastReports(
         GROUP BY report_date`,
       [target.asset, target.propertyRef, report.name, LOCAL_STORE_FAILED, DATAFORSEO_UNRECOVERABLE_ERROR, DATAFORSEO_CHECKPOINT_UNREADABLE],
     ))).map((row) => [row.date, row.final]));
-    const bought = new Set((await store.read((tx) => tx.query<{ date: string }>(
+    const bought = new Set((await env.STORE.read((tx) => tx.query<{ date: string }>(
       `SELECT DISTINCT (reserved_at AT TIME ZONE 'UTC')::date::text AS date FROM noticeos.dataforseo_request_charges
         WHERE asset_id = $1 AND provider_completed AND reserved_at >= $2::date - $3::int`,
       [target.asset, today, CHECKPOINT_ORPHAN_LOOKBACK_DAYS],
     ))).map((row) => row.date));
-    const past = Array.from({ length: report.cadenceDays - 1 }, (_, index) => reportDateOffset(reportDate, -index - 1))
+    // A late collection is filed under the day it was due, and a person can have
+    // paid for the report on a day since.
+    const since = wholeUtcDaysBetween(reportDate, today);
+    const dates = Array.from({ length: since + report.cadenceDays }, (_, index) => reportDateOffset(today, -index))
+      .filter((date) => date !== reportDate)
       // A request paid for after midnight belongs to the day before.
       .filter((date) => !(failures.get(date) ?? !(bought.has(date) || bought.has(reportDateOffset(date, 1)))));
-    if (await repairPaidFor(store, item, panel, past)) paid.push(item);
+    for (const date of await repairPaidDates(env.STORE, item, panel, dates, today)) {
+      // A storage that cannot be asked may still hold the responses.
+      if (failures.has(date) || await savedReports(env, await signalObjectScope(env), target.asset, date).then((saved) => saved.has(report.name), () => true)) {
+        paid.push(item);
+        break;
+      }
+    }
   }
   return paid;
 }
 
-/** Whether every response that a repair of one of `dates` needs was paid for. */
-async function repairPaidFor(store: WorkspaceStore, item: PlannedReport, panel: SerpPanelConfig, dates: string[]): Promise<boolean> {
+/** The dates among these for which every response a repair needs was paid for. */
+async function repairPaidDates(store: WorkspaceStore, item: PlannedReport, panel: SerpPanelConfig, dates: string[], today: string): Promise<string[]> {
   const { target, report } = item;
-  const plans: { key: string; mayBeMissing: boolean }[][] = [];
+  const plans: { date: string; own: { key: string; mayBeMissing: boolean }[] }[] = [];
   for (const date of dates) {
     let requests: RepairRequest[];
     // Settings that cannot plan a request buy nothing: the collection records the refusal.
-    try { requests = repairRequests(item, panel, date); }
-    catch { return false; }
-    plans.push(await Promise.all(requests.map(async ({ body, mayBeMissing }) => ({ mayBeMissing,
-      key: await customerDataForSeoRequestKey(await dataForSeoRequestIdentity(target.asset, report.name, date, body)) }))));
+    try { requests = repairRequests(item, panel, date, today); }
+    catch { return []; }
+    plans.push({ date, own: await Promise.all(requests.map(async ({ body, mayBeMissing }) => ({ mayBeMissing,
+      key: await customerDataForSeoRequestKey(await dataForSeoRequestIdentity(target.asset, report.name, date, body)) }))) });
   }
-  const paid = await paidRequestKeys(store, target.asset, plans.flat().map(({ key }) => key));
-  return plans.some((own) => own.some(({ key }) => paid.has(key)) && own.every(({ key, mayBeMissing }) => mayBeMissing || paid.has(key)));
+  const paid = await paidRequestKeys(store, target.asset, plans.flatMap(({ own }) => own.map(({ key }) => key)));
+  return plans.filter(({ own }) => own.some(({ key }) => paid.has(key)) && own.every(({ key, mayBeMissing }) => mayBeMissing || paid.has(key)))
+    .map(({ date }) => date);
+}
+
+/** The reports with a saved response under this date. */
+async function savedReports(env: IngestEnv, objects: SignalObjectScope, asset: string, date: string): Promise<Set<string>> {
+  const prefix = objects.key(checkpointPrefix(asset, date)) + '/';
+  const found = await env.RAW_SIGNALS.list({ prefix, delimiter: '/', limit: CHECKPOINT_OBJECT_LIMIT });
+  return new Set(found.delimitedPrefixes.map(key => key.slice(prefix.length, -1)));
 }
 
 /** Leaves out the reports DataForSEO already sold today and this collector could
@@ -1866,7 +1884,7 @@ function dataForSeoRequestIdentity(asset: string, report: DataForSeoReport, repo
  * A date already judged unrecoverable is left alone: its saved responses are
  * missing or unconfirmed, and nothing adds pages to a past date. */
 async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: string, objects: SignalObjectScope,
-  signal?: AbortSignal): Promise<{ item: PlannedReport; date: string }[]> {
+  resumes: (item: PlannedReport, date: string) => boolean, signal?: AbortSignal): Promise<{ item: PlannedReport; date: string }[]> {
   const scope = JSON.stringify(plan.map(({ target, report }) => ({ asset: target.asset, property: target.propertyRef, report: report.name })));
   const candidates = await env.STORE.read(tx => tx.query<{ asset: string; report: string; date: string; failed: boolean }>(`
     WITH targets AS (SELECT * FROM jsonb_to_recordset($1::jsonb) t(asset text, property text, report text)),
@@ -1901,17 +1919,16 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
   for (const candidate of candidates) {
     signal?.throwIfAborted();
     const item = selected.get(planKey(candidate.asset, candidate.report));
-    if (!item) continue;
+    if (!item || resumes(item, candidate.date)) continue;
     if (candidate.failed) {
       if (recorded.length < CHECKPOINT_REPAIR_LIMIT) recorded.push({ item, date: candidate.date });
       continue;
     }
-    const prefix = objects.key(checkpointPrefix(candidate.asset, candidate.date)) + '/';
-    let reports = knownReports.get(prefix);
+    const day = JSON.stringify([candidate.asset, candidate.date]);
+    let reports = knownReports.get(day);
     if (!reports) {
-      const found = await env.RAW_SIGNALS.list({ prefix, delimiter: '/', limit: CHECKPOINT_OBJECT_LIMIT });
-      reports = new Set(found.delimitedPrefixes.map(key => key.slice(prefix.length, -1)));
-      knownReports.set(prefix, reports);
+      reports = await savedReports(env, objects, candidate.asset, candidate.date);
+      knownReports.set(day, reports);
     }
     if (!reports.has(candidate.report)) continue;
     orphans.push({ item, date: candidate.date });
@@ -1924,23 +1941,23 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
 
 type RepairRequest = PlannedRequest & { mayBeMissing: boolean };
 
-/** The requests whose saved responses a repair of `date` reads. `date` is the
- * UTC day of the collection, and the workspace's own day can be the one before
- * or after it. A term that ended on either may not have been asked for, so its
- * absence does not lose the others. */
-function repairRequests({ target, report }: PlannedReport, panel: SerpPanelConfig, date: string): RepairRequest[] {
+/** The requests whose saved responses a repair of `date` reads. The workspace's
+ * own day can be the one before that UTC day, and a late collection is filed
+ * under the day it was due. A term that ended by `today` may therefore not have
+ * been asked for, so its absence does not lose the others. */
+function repairRequests({ target, report }: PlannedReport, panel: SerpPanelConfig, date: string, today: string): RepairRequest[] {
   const isPanel = report.name === 'serp-panel';
   return report.requests(target, date, panel, isPanel ? reportDateOffset(date, -1) : date)
-    .map((request) => ({ ...request, mayBeMissing: isPanel && request.until !== undefined && request.until <= date }));
+    .map((request) => ({ ...request, mayBeMissing: isPanel && request.until !== undefined && request.until <= today }));
 }
 
 /** Null when the dates to repair could not be found: nothing was repaired, and
  * the owed collection still runs, less what `paidPastReports` holds back. */
 async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[], panel: SerpPanelConfig, requestedAt: string,
-  lane: LaneHold, signal?: AbortSignal): Promise<DataForSeoDumpOutcome[] | null> {
+  lane: LaneHold, resumes: (item: PlannedReport, date: string) => boolean, signal?: AbortSignal): Promise<DataForSeoDumpOutcome[] | null> {
   const objects = await signalObjectScope(env);
   let candidates: Awaited<ReturnType<typeof repairCandidates>>;
-  try { candidates = await repairCandidates(env, plan, requestedAt.slice(0, 10), objects, signal); }
+  try { candidates = await repairCandidates(env, plan, requestedAt.slice(0, 10), objects, resumes, signal); }
   catch (error) {
     lane.assertHeld();
     signal?.throwIfAborted();
@@ -1957,7 +1974,7 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
     const pages: DumpPage[] = [];
     let providerRows = 0, bytes = 0, truncated = report.name === 'serp-panel';
     try {
-      for (const { body, label, mayBeMissing } of repairRequests(item, panel, date)) {
+      for (const { body, label, mayBeMissing } of repairRequests(item, panel, date, requestedAt.slice(0, 10))) {
         signal?.throwIfAborted();
         const key = await dataForSeoCheckpointKey(env, target, report, date, body, label);
         if (mayBeMissing && await env.RAW_SIGNALS.head(key) === null) continue;
