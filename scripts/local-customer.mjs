@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { APP_RELEASE_HEADER, isAppApiPath, releaseMismatch } from '../apps/tower/shared/app-release.ts';
 import { demoRequestTarget as requestTarget, readDemoArtifact as readHostedArtifact } from './hosted-demo-server.mjs';
 import { emailEnrollmentUrl } from './identity-protocol.mjs';
+import { localMailbox, MAIL_SENDER } from './local-identity-mail.mjs';
 import { openCustomerDemo, previewClient } from './customer-demo.mjs';
 import { isTunnelOrigin, tunnelHeadersMatch } from './customer-tunnel.mjs';
 import { guardedOutbound, localCustomerOutbound, localD1BackupOutbound } from './local-customer-egress.mjs';
@@ -36,7 +37,6 @@ import { activeCustomerBackupRequest } from './container-backup-channel.mjs';
 import { removeOldSignInRecords } from '../packages/postgres/src/sign-in-records.mjs';
 
 const HOST = '127.0.0.1';
-const MAIL_SENDER = 'noticeos@example.test';
 const LOCAL_PEER_HEADER = 'x-noticeos-local-peer-proof';
 const SCHEDULE_HEADER = 'x-noticeos-local-schedule-proof';
 const BACKUP_HEADER = 'x-noticeos-local-backup-proof';
@@ -100,19 +100,6 @@ function renewFirstInvitations(cluster, settings, deliver) {
     if (renewed.length) deliver({ from: MAIL_SENDER, to: email, subject: 'Join your Notice workspace',
       text: `Join your workspace: ${workspace.url}` });
   }
-}
-
-export function localMailbox(outbox, accepts = email => /^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@example\.test$/iu.test(email)) {
-  return message => {
-    if (message?.from !== MAIL_SENDER || typeof message.to !== 'string' || message.to.length > 320
-      || !accepts(message.to)
-      || typeof message.subject !== 'string' || message.subject.length > 128
-      || typeof message.text !== 'string' || message.text.length > 2048) throw new Error('Local mail delivery unavailable.');
-    const id = randomUUID();
-    const { from, to, subject, text } = message;
-    writeFileSync(path.join(outbox, `${id}.json`), JSON.stringify({ from, to, subject, text }) + '\n', { mode: 0o600, flag: 'wx' });
-    return id;
-  };
 }
 
 function gatewayHeaders(request, peerProof) {

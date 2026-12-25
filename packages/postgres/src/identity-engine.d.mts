@@ -190,6 +190,7 @@ interface IdentityEngine {
         }): Promise<{
             session: {
                 id: string;
+                createdAt: Date;
                 expiresAt: Date;
             };
             user: {

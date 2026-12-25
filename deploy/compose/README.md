@@ -459,7 +459,9 @@ Add `NOTICEOS_TEST_CONTAINER_CUSTOMER_RESTORE=1` to rehearse
 [bringing back one customer](../cloud/restore-one-customer.md) on that stack
 instead of its other customer checks. It prints how long each step took.
 `NOTICEOS_TEST_CONTAINER_CUSTOMER_DELETE=1` rehearses
-[deleting one](../cloud/delete-a-customer.md) in the same way.
+[deleting one](../cloud/delete-a-customer.md) in the same way, and
+`NOTICEOS_TEST_CONTAINER_CUSTOMER_HANDOVER=1` rehearses
+[a handover after a lost mailbox](../cloud/lost-mailbox.md).
 
 To exercise source edits on the same disposable stack, use
 `NOTICEOS_TEST_CONTAINER_CUSTOMER_DEVELOPMENT=1` and set

@@ -47,6 +47,7 @@ test('SMTP delivery authenticates over TLS, limits the recipient and reports ref
   } });
   await assert.rejects(delivery({ ...message, to: 'foreign@example.test' }), /unavailable/u);
   await assert.rejects(delivery({ ...message, subject: 'Forged\nBcc: foreign@example.test' }), /unavailable/u);
+  await assert.rejects(delivery({ ...message, replyTo: 'objections@example.test\r\nBcc: foreign@example.test' }), /unavailable/u);
   assert.deepEqual(relay.recipients, []);
   const id = await delivery(message);
   assert.deepEqual(relay.recipients, [recipient]);
@@ -55,7 +56,11 @@ test('SMTP delivery authenticates over TLS, limits the recipient and reports ref
   assert.deepEqual(relay.inbox[0].from, { name: 'Notice', address: from });
   assert.ok(relay.inbox[0].wire.includes(`Message-ID: <${id}@example.test>`));
   assert.equal(relay.inbox[0].wire.split('\r\n\r\n')[1], message.text);
+  assert.doesNotMatch(relay.inbox[0].wire, /^Reply-To:/mu);
+  await delivery({ ...message, replyTo: 'objections@example.test' });
+  assert.match(relay.inbox[1].wire.split('\r\n\r\n')[0], /^Reply-To: objections@example\.test\r$/mu);
+  assert.deepEqual(relay.recipients, [recipient, recipient], 'the reply address gets no copy');
   relay.reject();
   await assert.rejects(delivery(message), error => /^Identity mail delivery unavailable\.$/u.test(error.message));
-  assert.equal(relay.inbox.length, 1);
+  assert.equal(relay.inbox.length, 2);
 });
