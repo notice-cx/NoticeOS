@@ -81,8 +81,8 @@ function ProductEmpty({ connection }: { connection: ProductConnection }) {
     connection === "connected"
       ? "Connected · the first product read has not been collected yet."
       : connection === "off"
-        ? "Product data is not collected for this asset."
-        : "Product data is not connected for this asset.";
+        ? "Product analytics is not collected for this product."
+        : "Product analytics is not connected for this product.";
   return (
     <p className="m-0 flex items-center gap-2 py-3 text-xs text-muted-foreground" data-product-empty={connection}>
       <span aria-hidden className="font-semibold">—</span>
@@ -480,7 +480,7 @@ function IssueRow({ issue, product }: { issue: ProductIssue; product: ProductSna
           marks={{ "data-product-issue": "once" }}
         >
           <Facts facts={[["Counts built on it", `${issue.event.perPerson.toFixed(1)}× too high`]]} />
-          <NextStep>Check where the asset sends it</NextStep>
+          <NextStep>Check where the product sends it</NextStep>
         </ListRow>
       );
   }
@@ -587,7 +587,7 @@ function ErrorOrigin({ hasSourceFile, subject }: { hasSourceFile: boolean | null
     hasSourceFile === null
       ? { label: "Source unknown", Icon: CircleHelp, tone: "na" as const }
       : hasSourceFile
-        ? { label: "Asset code", Icon: FileCode2, tone: "neutral" as const }
+        ? { label: "Product code", Icon: FileCode2, tone: "neutral" as const }
         : { label: "No source file", Icon: FileX2, tone: "na" as const };
   return (
     <span className="flex" data-error-origin={hasSourceFile === null ? "unknown" : hasSourceFile ? "site" : "none"}>

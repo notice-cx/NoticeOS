@@ -711,7 +711,7 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
       // As the ingest's own door (workers/ingest/src/mediavine.ts): it starts
       // a sync and never writes a decline, which is the row's Not using with
       // its reason.
-      if (!input.enabled && lane.status !== 'skipped' && lane.status !== 'not-applicable') return { ok: false, message: 'Stop this sync with Not using on the asset’s Ad revenue row.' };
+      if (!input.enabled && lane.status !== 'skipped' && lane.status !== 'not-applicable') return { ok: false, message: 'Stop this sync with Not using on the product’s Ad revenue row.' };
       const values = { mediavineSiteId: input.siteId, mediavineEnabled: input.enabled, ...(input.enabled ? { status: 'needs-setup' } : {}), ...(input.holidayCalendar === undefined ? {} : { revenueHolidayCalendar: input.holidayCalendar }) };
       const result = await ingest.applyConfigOps({ actor: 'journey-fixture', ops: Object.entries(values).map(([field, value]) => ({
         kind: 'file-json-set' as const, file: 'config/integrations.json', pointer: `/assets/${JOURNEY_ASSET}/ad-network/${field}`, value,

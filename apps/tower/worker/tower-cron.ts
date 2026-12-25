@@ -33,7 +33,7 @@ export const BRIEFING_TICK: string = SCHEDULED_JOBS.find((job) => job.id === 'po
  * as of `at`, packed to the model's budget, or why there is nothing to read. */
 export async function portfolioBriefEvidence(store: WorkspaceStore, cfg: TowerConfig, at: Date): Promise<{ evidence: PortfolioBriefEvidence } | { skipped: string }> {
   const reviewAssetIds = cfg.portfolioReviewAssetIds ?? null;
-  if (reviewAssetIds?.length === 0) return { skipped: 'No assets are selected for AI portfolio review' };
+  if (reviewAssetIds?.length === 0) return { skipped: 'No products are selected for AI portfolio review' };
   const selected = reviewAssetIds === null ? null : new Set(reviewAssetIds);
   const [wall, work, inventory] = await Promise.all([
     buildWallPayload(store, { now: at, constants: cfg.monthlyCaps, integrations: cfg.integrations, assetListSaved: cfg.assetListSaved, pullConfig: cfg.pullConfig,
@@ -43,7 +43,7 @@ export async function portfolioBriefEvidence(store: WorkspaceStore, cfg: TowerCo
   ]);
   const assets = inventory.filter(asset => selected === null || selected.has(asset.id))
     .map(asset => ({ id: asset.id, displayName: assetDisplayName(asset.isOs, asset.displayName) }));
-  if (reviewAssetIds !== null && assets.length === 0) return { skipped: 'No selected assets are available for AI portfolio review' };
+  if (reviewAssetIds !== null && assets.length === 0) return { skipped: 'No selected products are available for AI portfolio review' };
   const assetIds = assets.map(asset => asset.id);
   const [revenueByAsset, readings, acquisition] = await Promise.all([
     loadRevenueHistories(store, { now: at, days: 28, fallback: operatorRevenueClock(cfg.osTimeZone), assets: assetIds }),

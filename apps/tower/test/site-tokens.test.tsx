@@ -55,10 +55,10 @@ describe("tokens pasted per asset", () => {
   });
 
   it("says a refusal on the asset's own row and clears the token", async () => {
-    renderTokens({ onSave: async () => { throw new Error("That asset is not one of this installation’s."); } });
+    renderTokens({ onSave: async () => { throw new Error("That product is not one of this installation’s."); } });
     await act(async () => { fireEvent.change(input("journey.example"), { target: { value: TOKEN } }); });
     const row = document.querySelector('[data-site-token-row="journey.example"]') as HTMLElement;
-    expect(within(row).getByText("That asset is not one of this installation’s.")).toBeInTheDocument();
+    expect(within(row).getByText("That product is not one of this installation’s.")).toBeInTheDocument();
     expect(input("journey.example")).toHaveValue("");
   });
 

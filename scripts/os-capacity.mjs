@@ -12,6 +12,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { backupSetDay } from './backup-retention.mjs';
 import { DEFAULT_DOOR, doorRequest, doorUrl, operatorToken } from './ingest-door.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 import { redactLogText } from './os-log.mjs';
@@ -169,8 +170,21 @@ export async function newestBackup(backupsDir, { fsp = fs } = {}) {
     if (error?.code === 'ENOENT') return null;
     throw error;
   }
-  const newest = names.filter((name) => DATED.test(name)).sort().at(-1);
-  if (!newest) return null;
+  const dated = names.filter((name) => DATED.test(name)).sort();
+  const day = dated.at(-1)?.slice(0, 10);
+  if (day === undefined) return null;
+  // The names of a day's sets sort by age. An incomplete retry's name holds no
+  // time, so its file time decides: it is the newest when that is after every
+  // set's. That can be wrong on a day when the clock went back.
+  const folders = dated.filter((entry) => entry.startsWith(day));
+  const sets = folders.filter((name) => backupSetDay(name) !== null);
+  const writtenAt = async (name) => (await fsp.stat(path.join(backupsDir, name))).mtimeMs;
+  let newest = sets.at(-1) ?? null;
+  let latest = Math.max(-Infinity, ...await Promise.all(sets.map(writtenAt)));
+  for (const name of folders.filter((entry) => !sets.includes(entry))) {
+    const written = await writtenAt(name);
+    if (written > latest) [newest, latest] = [name, written];
+  }
   let files = 0;
   let bytes = 0;
   let truncated = false;

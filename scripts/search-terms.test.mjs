@@ -148,9 +148,9 @@ test('the report states what is tracked, ended and waiting on a day, with the es
   assert.deepEqual(report.ended, [{ term: 'ended', until: '2026-11-11' }]);
   assert.deepEqual(report.pending, [{ ...pending(), estimatedCost: searchTermCost(2) }]);
   assert.equal(report.room, SERP_PANEL_QUERY_LIMIT - 4);
-  // Two terms on two devices at $0.004 a page, once a week.
-  assert.equal(report.estimatedCost.weeklyUsd.toFixed(4), '0.0160');
-  assert.equal(report.estimatedCost.monthlyUsd.toFixed(4), '0.0693');
+  // Two terms on two devices at $0.008 a search, once a week.
+  assert.equal(report.estimatedCost.weeklyUsd.toFixed(4), '0.0320');
+  assert.equal(report.estimatedCost.monthlyUsd.toFixed(4), '0.1387');
 });
 
 test('a panel stops being owed when its last term ends', () => {

@@ -40,7 +40,7 @@ function actionDestination(href: string): string | null {
   if (href === '/financials') return 'Review financials';
   if (href === '/health') return 'Review health';
   if (href === '/alerts') return 'Review alerts';
-  if (/^\/assets\/[^/?#]+(?:\/(?:sources|product|search))?$/.test(href)) return 'Review asset';
+  if (/^\/assets\/[^/?#]+(?:\/(?:sources|product|search))?$/.test(href)) return 'Review product';
   return null;
 }
 

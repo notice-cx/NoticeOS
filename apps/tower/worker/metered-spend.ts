@@ -12,9 +12,11 @@ import {
   DATAFORSEO_PERIODIC_REPORTS,
   MAX_REPORT_COST_USD,
   METERED_DATA_PROVIDER,
+  SERP_PANEL_QUERY_LIMIT,
   loadMeteredDataBudget,
   loadMeteredDataSpend,
   meteredSpendBounds,
+  serpPanelReserveUsd,
   summarizeMeteredDataSpend,
   type AssetDayMeterReading,
   type IntegrationMeter,
@@ -131,8 +133,8 @@ const SPEND_PREVIEW_DAYS = 28;
  * typical week is one site's recorded report costs per report date, averaged
  * over the last four sweeps — null when nothing has been recorded yet, never
  * an invented price.
- * The ceiling is what the lane's budget gate reserves before each report
- * (`MAX_REPORT_COST_USD`) times every family it may collect, so "at most" is a
+ * The ceiling is what the lane's budget gate reserves before each family it may
+ * collect, with the largest tracked panel a site may have, so "at most" is a
  * figure the lane enforces rather than a guess.
  */
 export async function loadSpendPreview(
@@ -165,7 +167,6 @@ export async function loadSpendPreview(
       [METERED_DATA_PROVIDER, DATAFORSEO_PANEL_REPORT],
     ),
   );
-  const firstReports = DATAFORSEO_BASE_REPORTS.length + DATAFORSEO_PERIODIC_REPORTS.length - DATAFORSEO_COMPETITOR_REPORTS.length + 1;
   return {
     period: utcMonth(now),
     spentUsd,
@@ -173,7 +174,8 @@ export async function loadSpendPreview(
     capUsd: effectiveCap,
     budget,
     perSiteWeekUsd: weeks.length === 0 ? null : weeks.reduce((sum, value) => sum + value, 0) / weeks.length,
-    perSiteCeilingUsd: firstReports * MAX_REPORT_COST_USD,
+    perSiteCeilingUsd: (DATAFORSEO_BASE_REPORTS.length + DATAFORSEO_PERIODIC_REPORTS.length - DATAFORSEO_COMPETITOR_REPORTS.length) * MAX_REPORT_COST_USD
+      + serpPanelReserveUsd(SERP_PANEL_QUERY_LIMIT),
     panelRuns: Object.fromEntries(panelRuns.map((row) => [row.asset, {
       reportDate: row.report_date,
       costUsd: row.cost_usd === null ? null : Number(row.cost_usd),

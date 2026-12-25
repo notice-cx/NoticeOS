@@ -57,6 +57,13 @@ export async function signalObjectScope(env: ObjectOwner) {
       legacyOwner ??= proveLegacyOwner();
       return await legacyOwner ? relative : null;
     },
+    /** Whether the files stored without a workspace in their key are this
+     * workspace's: a standalone installation with no other workspace. */
+    async ownsLegacyArchive(): Promise<boolean> {
+      if (profile !== 'standalone') return false;
+      legacyOwner ??= proveLegacyOwner();
+      return legacyOwner;
+    },
     /** Prefix is an additional boundary. Archive reads still need the current
      * store's RLS manifest membership, including standalone legacy objects. */
     canReadArchive(key: string): boolean {

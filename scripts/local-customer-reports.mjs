@@ -1,4 +1,5 @@
 import { access } from 'node:fs/promises';
+import { deleteAssetFolders } from './asset-folders.mjs';
 import { loadCustomerWorkflowModule } from './local-customer-workflow-module.mjs';
 import path from 'node:path';
 import { configDocumentFile, configDocumentKey } from './config-documents.mjs';
@@ -38,6 +39,12 @@ async function reportConfiguration(store) {
 export function localCustomerReports({ sourceRoot, root, bucket }) {
   let helpers;
   return Object.freeze({
+    /** Deletes the folders `run` keeps for one site, after its history was erased. */
+    async deleteFolders(workspaceId, asset) {
+      if (!UUID.test(workspaceId)) throw new Error('Customer report workspace unavailable.');
+      const folder = name => path.join(root, workspaceId, name);
+      await deleteAssetFolders(asset, { reports: folder('reports'), history: folder('history'), others: [folder('downloads'), folder('archive-cache')] });
+    },
     async targets(store) {
       const { schedule, active } = await reportConfiguration(store);
       return active.length ? [{ job: REPORT_JOB.id, schedule, assets: active }] : [];

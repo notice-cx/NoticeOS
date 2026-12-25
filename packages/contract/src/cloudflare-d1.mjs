@@ -41,7 +41,7 @@ export function storedD1Selection(fields) {
 }
 export const D1_FAILURE_LABELS = {
     not_connected: 'Connect Cloudflare', unreadable_connection: 'Restore the credential key', account_mismatch: 'Choose databases for this account',
-    invalid_selection: 'Review the database and asset selection', connection_changed: 'Connection changed · try again', already_running: 'Backup already running',
+    invalid_selection: 'Review the database and product selection', connection_changed: 'Connection changed · try again', already_running: 'Backup already running',
     access_denied: 'Review D1 export permission', rate_limited: 'Cloudflare rate limit · try later', provider_unavailable: 'Cloudflare unavailable · try again',
     invalid_response: 'Export incomplete · try again', timeout: 'Export timed out · try again', too_large: 'Export exceeds the backup limit',
     unsafe_download: 'Review the export download host', artifact_unavailable: 'Backup storage unavailable · try again',

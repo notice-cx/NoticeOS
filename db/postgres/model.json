@@ -368,7 +368,7 @@
         "update": "all",
         "delete": true
       },
-      "rule": "Coordination state."
+      "rule": "Coordination state. `erased-files:<asset>` holds how far deleting an erased asset's files has come."
     },
     "capability_targets": {
       "revision": {

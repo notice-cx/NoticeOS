@@ -553,7 +553,7 @@ const ingestHttp = Object.freeze({
     '/api/asset-state': ['GET', 'POST'], '/api/signal-collect': ['POST'], '/api/bing-ai-export': ['POST'],
     '/api/research-log/lookup': ['POST'], '/api/research-log': ['POST'], '/api/provider-spend': ['GET'],
     '/api/serp-panel-landings': ['GET'], '/api/panel-source': ['GET'], '/api/signal-archives': ['GET'],
-    '/api/panel-object': ['GET'], '/api/os-asset': ['GET'], '/api/capacity': ['GET'], '/healthz': ['GET'],
+    '/api/panel-object': ['GET'], '/api/os-asset': ['GET'], '/api/capacity': ['GET'], '/api/erased-files': ['POST'], '/healthz': ['GET'],
 });
 const hostedStoredRoutes = Object.freeze({
     '/api/demo/presentation': operation('evidence.read'),

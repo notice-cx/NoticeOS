@@ -68,7 +68,7 @@ describe('manual briefing safeguards', () => {
       briefing: { config, ingest: { portfolioBrief: async () => ({ state: 'awaiting', nextAttemptAt: null, briefing: null, lastAttemptAt: null, error: null, stale: false }), refreshPortfolioBrief } },
     } as unknown as TowerCronEnv, () => new Date('2026-11-06T12:00:00.000Z'), 'manual');
     expect(refreshPortfolioBrief).not.toHaveBeenCalled();
-    expect(steps).toMatchObject([{ state: 'skipped', summary: 'No assets are selected for AI portfolio review' }]);
+    expect(steps).toMatchObject([{ state: 'skipped', summary: 'No products are selected for AI portfolio review' }]);
   });
   it.each([
     ['disconnected', 'Connect a model provider before generating a briefing'],

@@ -60,7 +60,9 @@ query_list() {
 backup_sets() {
   sets="$1/state/.local/backups"
   count=0; complete=0; newest=''; newest_complete=''
-  for set in "$sets"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]; do
+  for set in "$sets"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*; do
+    # <date>, or <date>-<HHMMSS> for a later set of the same day, oldest first.
+    case ${set##*/} in ??????????|??????????-[0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) continue ;; esac
     [ -d "$set" ] || continue
     count=$((count + 1)); newest=$set
     if grep -q '"complete": *true' "$set/backup.json" 2>/dev/null; then complete=$((complete + 1)); newest_complete=$set; fi
@@ -156,6 +158,13 @@ installation() {
     query_row 'Task projects linked to a site' "SELECT coalesce((SELECT count(*) FROM noticeos.config_documents d, jsonb_array_elements(CASE jsonb_typeof(d.body::jsonb->'spokes') WHEN 'array' THEN d.body::jsonb->'spokes' ELSE '[]' END) WHERE d.document_key = 'beads'), 0)"
     query_list 'Sources by state, over all sites' "SELECT source.value->>'status', count(*) FROM noticeos.config_documents d, jsonb_each(d.body::jsonb->'assets') site, jsonb_each(site.value) source WHERE d.document_key = 'integrations' GROUP BY 1 ORDER BY 1"
     query_list 'Sources that are on, with sites' "SELECT source.key, count(*) FROM noticeos.config_documents d, jsonb_each(d.body::jsonb->'assets') site, jsonb_each(site.value) source WHERE d.document_key = 'integrations' AND source.value->>'status' IN ('live', 'degraded') GROUP BY 1 ORDER BY 1"
+    # Collectors also read sites that are not marked live, so this comes from the
+    # reports they saved. Two kinds of saved report do not show a collection:
+    # 'metrics-collection' records an attempt even when it failed, and a person
+    # uploads the 'operator-export' ones.
+    query_list 'Collected in the last 8 days, with sites' "SELECT integration, count(*) FILTER (WHERE collected) || CASE WHEN bool_and(collected) THEN '' ELSE ' (' || count(*) FILTER (WHERE NOT collected) || ' failed)' END FROM (SELECT integration, bool_or(status <> 'error') AS collected FROM noticeos.archive_runs WHERE finished_at > now() - interval '8 days' AND report <> 'metrics-collection' AND credential_ref <> 'operator-export' GROUP BY workspace_id, asset_id, integration) site GROUP BY integration ORDER BY integration"
+    echo '    Failed: sites where every report failed. Sources that save no report files,'
+    echo '    such as Mediavine and Stripe, are not in this line.'
 
     section 'Report files'
     query_row 'Files and bytes recorded (A)' "SELECT count(*), coalesce(sum(object_bytes), 0) FROM noticeos.archive_objects"

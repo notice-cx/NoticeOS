@@ -25,6 +25,7 @@ The pulse-ingest and ledger Worker, its collectors and its scheduled lanes
 | `GET /api/panel-source` | Bearer, operator | Read-only: `?asset=&windowDays=` → the revision-resolved archive manifest **and** the normalized daily asset-level series for one asset. What the standing panel refresh runs on — see [Panel source](#panel-source-what-the-local-scripts-read). |
 | `GET /api/signal-archives` | Bearer, operator | Read-only: `?asset=&from=&to=&integration=&report=` → the same revision-resolved manifest, filtered as an operator asks and unwindowed by default. What `pnpm signals:download` runs on — see [The hand downloader's manifest](#the-hand-downloaders-manifest). |
 | `GET /api/panel-object` | Bearer, operator | Read-only: `?key=` → one archived provider response, gunzipped, as the JSON the flattener expects on disk. The key must appear in `signal_dump_runs`; nothing else in the bucket is reachable. |
+| `POST /api/erased-files` | Bearer, operator, no `Origin` | **Deletes files.** `{}` → deletes what is left in the raw archive of each asset whose history was erased, and answers `{folders: [{asset, triedAt}], unfinished}`: the assets whose data panel folders the runner deletes next. `{folders: [{asset, triedAt, deleted}]}` → records what became of them. The local runner sends both every five minutes — see [Erase history](../../db/postgres/README.md#erase-history). |
 | `GET /healthz` | none | Liveness. |
 
 Several methods on the WorkerEntrypoint are not routes and carry no bearer,
@@ -392,11 +393,16 @@ which the Tower's timeline, alert correlation and freshness read.
   on the note's `Refs: <task-id>` line when `ref` is something else, such as the
   commit or a release name (`release-42`, which lacks the asset's task prefix).
   The check's baseline, `ref` and note come from the task's first recorded deploy
-  on that asset, also when that one names several tasks. When that deploy is more than 28 days old, no check opens. The
-  check goes through `writeWatchWindow`, once per task. The answer describes the
-  annotation only; a check that is refused or cannot be stored is logged as
-  `deploy_check_refused` or `deploy_check_failed`, and an identical re-post tries
-  again. See
+  on that asset, also when that one names several tasks. When that deploy is more
+  than 28 days old, no check opens. The check goes through `writeWatchWindow`,
+  once per task, and its id starts with `deploy-`. When an earlier deploy of the
+  task is recorded afterwards and nothing has read the check yet, the check is
+  closed as replaced and one opens from the earlier deploy, unless that deploy is
+  too old for one. A replaced check owes its task no result and no page lists it.
+  A check with a reading, or one somebody registered, never changes. The answer
+  describes the annotation only; a check that is refused or cannot be stored is
+  logged as `deploy_check_refused` or `deploy_check_failed`, and an identical
+  re-post tries again. See
   [attribution](../../docs/03-attribution.md#a-check-registered-from-a-deploy).
 
 ### `createAnnotation()` — the same write over a Service Binding
@@ -1271,7 +1277,7 @@ with a summary — see [scripts/README](../../scripts/README.md#collect-one-asse
 - **It is not a second collector.** The body becomes a scope and
   `runDataForSeoDumps` — the function the cron calls — does the work, with the
   same breadth-first plan list, the same per-family retry budget, and the same
-  fail-closed `$0.25` reserve against `monthly_caps.data_usd`. A scope narrows
+  fail-closed reserve against `monthly_caps.data_usd`. A scope narrows
   the *plan* and nothing else, so an on-demand landing writes the manifest row,
   the R2 object and the recorded cost the Monday lane would have written for that
   asset. The ingest suite pins that: same clock, same provider answers, the
@@ -2286,13 +2292,19 @@ states, scoped to the workspace, asset, property, date and installation clock.
 The last successful comparison survives a failed refresh. Processed minutes
 replace older provisional activity; retained realtime minutes fill the recent
 portion. Last week's line is available on the first successful Core report,
-without waiting a week. The Core report stops today's data before its newest
-nonzero minute; trailing missing rows do not imply zero activity. Reports with
-sampling, thresholding, row loss or truncation supply no backfill. Each failed
-attempt stores and logs (`ga4_comparison_refused`) a code naming the failed
-check, such as `ga4_comparison_incomplete_thresholded` or
-`ga4_comparison_malformed_headers`. Each report is read up to 3 MB, room for
-its 10,000-row limit as Google sends it.
+without waiting a week. Google sends no row for a minute without activity, so
+its missing minutes are zeros on a day with at least one active minute. A day
+with none has no data: every minute is stored as `null`, no line is drawn, and
+later backfills of the day do not request it again. The saved report records
+which of the two it is (`lastWeekHasRows`), because aligning a day across a
+clock change can leave out its only active minute. The Core report stops
+today's data before its newest nonzero minute; trailing missing rows do not
+imply zero activity. Reports with sampling, thresholding, row loss or
+truncation supply no backfill. Each failed attempt stores and logs
+(`ga4_comparison_refused`) a code naming the failed check, such as
+`ga4_comparison_incomplete_thresholded` or `ga4_comparison_malformed_headers`.
+Each report is read up to 3 MB, room for its 10,000-row limit as Google sends
+it.
 
 The Wall draws hourly averages of completed minute activity and a dashed
 comparison for the same weekday last week. Live pace compares only matching
@@ -2776,20 +2788,20 @@ separate `appendix/goto_url_converter` endpoint, which is billed per request.
 results of a list that always continues past them.
 
 Every metered result writes `provider_cost_usd` to the append-only manifest.
-Before a call, the scheduler requires a conservative $0.25 of room under
+Before a report, the scheduler requires a conservative $0.25 of room under
 `config/constants.json` → `monthly_caps.data_usd`; otherwise it writes a
-`budget_exhausted` attempt without calling the provider. That reserve is per
-report family, and the panel needs no special case in the gate — but it is the
-reserve that sizes the panel rather than the other way round. A term costs two
-calls, so the biggest panel that fits inside $0.25 is **31 terms** (62 calls,
-$0.248), and `SERP_PANEL_QUERY_LIMIT` is computed from `MAX_REPORT_COST_USD`
-rather than hand-set: adding a dimension halves it, and raising it means
-raising the reserve. Those four numbers live in
+`budget_exhausted` attempt without calling the provider. A tracked panel asks
+for `serpPanelReserveUsd` instead: the planned price of every search it still
+misses, so that a panel that starts can also finish. A term costs two calls of
+at most $0.008 (`serpPanelCallUsd`: two result pages, the check for replaced
+results that `SERP_PANEL_RESTORES_REPLACED` turns on, and an AI Overview), so
+the largest panel, `SERP_PANEL_QUERY_LIMIT` = **31 terms**, asks for $0.496.
+Those numbers live in
 `packages/contract/src/search-terms.mts` and are re-exported here: the Tower's
 Growth tab edits the panel and has to state what a term costs before an
 operator adds one, so a second copy of the price would be a number the two
 halves could disagree about. The enforcement is only here — the collector is
-what refuses an oversized panel, and raising the reserve is argued in
+what refuses an oversized panel, and raising the limit is argued in
 `config/serp-panel.README.md`.
 
 `pnpm signals:analyze-history -- --asset <id> --history <folder> --out <report link>`

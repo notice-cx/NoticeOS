@@ -69,7 +69,7 @@ describe('first-party funnel periods', () => {
   it('lists weeks from the first reported week, Monday to Sunday', () => {
     const { weekly } = buildFirstPartyFunnelResult(definition, [receipt(history())], now)!;
     expect(weekly.map(week => week.startDate)).toEqual(['2026-09-14', '2026-09-21', '2026-09-28', '2026-10-05', '2026-10-12', '2026-10-19', '2026-10-26', '2026-11-02']);
-    expect(weekly[0]).toMatchObject({ quality: 'unavailable', reason: 'The asset reported 6 of 7 days.' });
+    expect(weekly[0]).toMatchObject({ quality: 'unavailable', reason: 'The product reported 6 of 7 days.' });
     expect(users(weekly.at(-1)!)).toEqual([700, 70, 14]);
   });
   it('replaces a resent day instead of adding to it', () => {
@@ -78,7 +78,7 @@ describe('first-party funnel periods', () => {
   });
   it('shows no counts for a period with a missing day or a counting change', () => {
     const missing = buildFirstPartyFunnelResult(definition, [receipt(history().filter(r => r.date !== '2026-11-05'))], now)!;
-    expect(missing.current7).toMatchObject({ quality: 'unavailable', reason: 'The asset reported 6 of 7 days.' });
+    expect(missing.current7).toMatchObject({ quality: 'unavailable', reason: 'The product reported 6 of 7 days.' });
     expect(users(missing.current7)).toEqual([null, null, null]);
     expect(missing.prior7?.quality).toBe('complete');
     const changed = buildFirstPartyFunnelResult(definition, [receipt([...history().filter(r => r.date !== '2026-11-05'), report('2026-11-05', undefined, { definitionId: 'offers-v2' })])], now)!;

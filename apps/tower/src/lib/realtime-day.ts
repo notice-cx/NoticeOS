@@ -68,5 +68,7 @@ export function realtimeActivity(day: Ga4RealtimeDay, nowMs: number) {
     change: comparedMinutes >= 15 && priorSum >= 100 ? (todaySum / priorSum - 1) * 100 : null,
     through: through < 0 ? null : new Date(start + (through + 1) * 60_000).toISOString(),
     hasPrior: comparison !== null,
+    /** Google has answered and has nothing for that day: not a comparison still to come. */
+    priorAbsent: comparison === null && day.comparisonObservedAt !== undefined,
   };
 }

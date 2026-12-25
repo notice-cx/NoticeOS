@@ -252,6 +252,8 @@ describe('tracked-query SERP panel', () => {
       device: 'mobile',
       depth: 20,
       load_async_ai_overview: true,
+      // Asked for by name: DataForSEO charges for it, and turning it off must be a choice.
+      resolve_poisoned_results: true,
       resolve_goto_urls: true,
     });
     // The device rides in the request body, which is archived verbatim: that is
