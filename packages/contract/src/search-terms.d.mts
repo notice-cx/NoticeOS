@@ -18,6 +18,13 @@ export declare const SERP_PANEL_DEVICES: readonly ["mobile", "desktop"];
 /** How many results of each page the panel asks for: two pages of ten. */
 export declare const SERP_PANEL_DEPTH = 20;
 /**
+ * How DataForSEO is asked for the panel. `live` answers each search in the call
+ * that asks for it. `queue` hands every search in and collects the answers
+ * later, at less than a third of the price.
+ */
+export type SerpPanelDelivery = 'live' | 'queue';
+export declare const SERP_PANEL_DELIVERY: SerpPanelDelivery;
+/**
  * Whether DataForSEO checks each search for replaced ("poisoned") results and
  * puts the real ones back. It charges one more page for every search checked,
  * replaced results or not. Off, replaced results arrive as if they were real.
@@ -25,7 +32,7 @@ export declare const SERP_PANEL_DEPTH = 20;
 export declare const SERP_PANEL_RESTORES_REPLACED = true;
 /** The most one tracked search can cost: its pages, the check for replaced
  * results, and the page price that a loaded AI Overview adds. */
-export declare function serpPanelCallUsd(restoresReplaced?: boolean): number;
+export declare function serpPanelCallUsd(delivery?: SerpPanelDelivery, restoresReplaced?: boolean): number;
 export declare const SERP_PANEL_CALL_USD: number;
 /** How many terms a panel may track. The collector enforces it. */
 export declare const SERP_PANEL_QUERY_LIMIT = 31;

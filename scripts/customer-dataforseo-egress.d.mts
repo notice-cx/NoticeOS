@@ -14,6 +14,16 @@ export declare const DATAFORSEO_REPORT_PATHS: {
     readonly llmMentions: "/ai_optimization/llm_mentions/target_metrics/live";
     readonly searchMentions: "/ai_optimization/llm_mentions/search_mentions/live";
 };
+/** The tracked panel in DataForSEO's queue: a search is paid for when it is
+ * handed in, and its result and the list of accepted searches are free. */
+export declare const DATAFORSEO_QUEUE_PATHS: {
+    readonly handIn: "/serp/google/organic/task_post";
+    /** Followed by the task's id. */
+    readonly result: "/serp/google/organic/task_get/advanced/";
+    readonly accepted: "/serp/id_list";
+};
+/** How long a free call to the queue may wait. */
+export declare const DATAFORSEO_QUEUE_TIMEOUT_MS = 60000;
 /** How long a paid call may wait, by report path. The panel asks the provider
  * to resolve Google's redirect links, which the provider allows 260 seconds;
  * a shorter deadline abandons a call the provider still bills. */

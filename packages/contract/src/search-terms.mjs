@@ -24,19 +24,20 @@ export const MAX_REPORT_COST_USD = 0.25;
 export const SERP_PANEL_DEVICES = ['mobile', 'desktop'];
 /** How many results of each page the panel asks for: two pages of ten. */
 export const SERP_PANEL_DEPTH = 20;
+export const SERP_PANEL_DELIVERY = 'live';
 /**
  * Whether DataForSEO checks each search for replaced ("poisoned") results and
  * puts the real ones back. It charges one more page for every search checked,
  * replaced results or not. Off, replaced results arrive as if they were real.
  */
 export const SERP_PANEL_RESTORES_REPLACED = true;
-/** The published price of one page of ten live results. */
-const SERP_PAGE_USD = 0.002;
+/** The published price of one page of ten results. */
+const SERP_PAGE_USD = { live: 0.002, queue: 0.0006 };
 /** The most one tracked search can cost: its pages, the check for replaced
  * results, and the page price that a loaded AI Overview adds. */
-export function serpPanelCallUsd(restoresReplaced = SERP_PANEL_RESTORES_REPLACED) {
+export function serpPanelCallUsd(delivery = SERP_PANEL_DELIVERY, restoresReplaced = SERP_PANEL_RESTORES_REPLACED) {
     const pages = SERP_PANEL_DEPTH / 10 + (restoresReplaced ? 1 : 0) + 1;
-    return Number((pages * SERP_PAGE_USD).toFixed(6));
+    return Number((pages * SERP_PAGE_USD[delivery]).toFixed(6));
 }
 export const SERP_PANEL_CALL_USD = serpPanelCallUsd();
 /** How many terms a panel may track. The collector enforces it. */

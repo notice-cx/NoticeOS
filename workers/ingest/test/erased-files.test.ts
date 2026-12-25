@@ -81,12 +81,14 @@ it('deletes every file of the erased product and leaves every other product and 
     report(ERASED), report(ERASED, 'b.json.gz'), report(ERASED, 'c.json.gz', 'dataforseo/dataforseo'),
     `workspaces/${workspace}/checkpoints/dataforseo/${ERASED}/2026-08-01/ranked-keywords/${'c'.repeat(64)}.json`,
     `workspaces/${workspace}/checkpoints/dataforseo-refused/${ERASED}/2026-08-01/serp-panel.json`,
+    `workspaces/${workspace}/checkpoints/dataforseo-queue/${ERASED}/2026-08-01/${'c'.repeat(64)}.json`,
     `raw/google/gsc/${ERASED}/query/2026-07-01/old.json.gz`, `signals/${ERASED}/older.json.gz`,
     `workspaces/${workspace}/raw/legacy/raw/google/gsc/${ERASED}/query/2026-07-01/old.json.gz`,
     `checkpoints/dataforseo/${ERASED}/2026-07-01/ranked-keywords/${'d'.repeat(64)}.json`,
   ];
   const staying = [
     report(KEPT), report(NEIGHBOUR), `workspaces/${workspace}/checkpoints/dataforseo/${KEPT}/2026-08-01/ranked-keywords/${'e'.repeat(64)}.json`,
+    `workspaces/${workspace}/checkpoints/dataforseo-queue/${KEPT}/2026-08-01/${'e'.repeat(64)}.json`,
     `raw/google/gsc/${KEPT}/query/2026-07-01/old.json.gz`, `signals/${KEPT}/older.json.gz`,
     `workspaces/${workspace}/checkpoints/dataforseo-refused/${KEPT}/2026-08-01/serp-panel.json`,
     // Another workspace's files for a product of the same name.

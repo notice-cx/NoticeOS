@@ -173,13 +173,13 @@ minutes. One pass:
 1. deletes again, for 24 hours after the erase, any row that work already
    running wrote later, such as the failed report of a paid request. Spend
    recorded that way is kept without a name too;
-2. deletes the asset's raw archive files, paid-request checkpoints and refused
-   paid answers (`workers/ingest/src/erased-files.ts`). A file goes only when it
-   is stored under this workspace and this asset, its own label does not say
-   otherwise and no stored record names it. A file from before each workspace
-   had its own folder goes only when its label or, without one, the report
-   inside names the asset. One that names no asset in either place stays. The
-   ingest log counts the files a pass kept;
+2. deletes the asset's raw archive files, paid-request checkpoints, refused
+   paid answers and queue tickets (`workers/ingest/src/erased-files.ts`). A file
+   goes only when it is stored under this workspace and this asset, its own label
+   does not say otherwise and no stored record names it. A file from before each
+   workspace had its own folder goes only when its label or, without one, the
+   report inside names the asset. One that names no asset in either place stays.
+   The ingest log counts the files a pass kept;
 3. deletes the asset's data panel folders on disk (`scripts/asset-folders.mjs`),
    under the lock a panel refresh takes. A history folder that holds archived
    tables keeps those tables and nothing else. The log and the asset's **Erase

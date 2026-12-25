@@ -2787,6 +2787,38 @@ separate `appendix/goto_url_converter` endpoint, which is billed per request.
 `provider_truncated` is set on every panel archive by design: it reads 20
 results of a list that always continues past them.
 
+#### The panel through DataForSEO's queue (off)
+
+`SERP_PANEL_DELIVERY` in `packages/contract/src/search-terms.mts` is `'live'`.
+Set to `'queue'`, the weekly collection hands every search in to DataForSEO's
+Standard queue and collects the answers later, at $0.0024 a search instead of
+$0.008. It has not been compared with live answers on real searches yet, so it
+stays off. `src/serp-panel-queue.ts` holds it:
+
+- **A search is paid for once, when it is handed in.** Its reservation is
+  settled then, and its task id is kept as a ticket in object storage
+  (`checkpoints/dataforseo-queue/`). Collecting the answer is free, so a restart
+  or a later part goes on from the tickets and buys nothing.
+- **A lost answer to a hand-in is looked up before the search is sent again.**
+  Each hand-in carries its reservation's id as the task's `tag`. The next pass
+  reads DataForSEO's list of accepted tasks (`serp/id_list`): a listed tag is
+  collected, and one still missing after 30 minutes was never accepted and is
+  handed in again.
+- **Neither way buys what the other one did.** Queue and live reservations know
+  each other's keys. A person's own collection first collects what the queue has
+  finished, and buys a search live only when the queue gave it up. A panel paid
+  for either way is not bought again under a later date while its saved answers
+  cannot be read.
+- **The report is written once every search is answered.** The parts of a
+  customer server's collection are the passes, five minutes apart; a standalone
+  sweep waits between its own. A search without an answer three hours after it was
+  handed in is given up, and so is every open one in the collection's last part.
+  The report then lands as incomplete with `dataforseo_queue_unfinished`. A term
+  that ends in the meantime keeps the answers already paid for.
+- **The archive reads like a live one.** Each page keeps the task's id and the
+  price paid for it, because the free answer names none. The week-to-week
+  comparison ignores both, and the way the search was asked.
+
 Every metered result writes `provider_cost_usd` to the append-only manifest.
 Before a report, the scheduler requires a conservative $0.25 of room under
 `config/constants.json` → `monthly_caps.data_usd`; otherwise it writes a

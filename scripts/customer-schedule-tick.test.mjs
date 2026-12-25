@@ -906,6 +906,30 @@ test('a paid collection\'s next part waits behind due work, and the recovery wai
   } finally { await clock.close(); }
 });
 
+test('a collection whose searches the provider works on looks again after five minutes, and at once after a restart', async () => {
+  const due = Date.parse('2026-12-28T12:45:00Z'), minute = 60_000;
+  let now = due, left = 3, open;
+  const runs = [];
+  const start = () => customerScheduleClock({ workspaces: [{ workspaceId: 'only' }], now: () => now, warn() {},
+    read: async () => [{ job: 'dataforseo', schedule: { enabled: true, cron: '45 12 * * 1' }, assets: [null], ...(open ? { open, availableFrom: Infinity } : {}) }],
+    async run() { runs.push((now - due) / minute); return --left > 0 ? 'waiting' : undefined; } });
+  let clock = start();
+  const look = async () => { await clock.tick(); await clock.whenIdle(); };
+  try {
+    await look();
+    now += 4 * minute; await look();
+    assert.deepEqual(runs, [0]);
+    now += minute; await look();
+    assert.deepEqual(runs, [0, 5]);
+    await clock.close();
+    open = { scheduledAt: new Date(due).toISOString(), manual: false };
+    now += minute; clock = start(); await look();
+    open = undefined;
+    now += 10 * minute; await look();
+    assert.deepEqual(runs, [0, 5, 6]);
+  } finally { await clock.close(); }
+});
+
 test('a weekly paid collection that comes due waits for the one a person started before it', async () => {
   let now = Date.parse('2026-12-27T23:00:00Z'), left = 4;
   const runs = [];
