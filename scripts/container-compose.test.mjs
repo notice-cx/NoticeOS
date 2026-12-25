@@ -29,6 +29,7 @@ const enabled = process.env.NOTICEOS_TEST_CONTAINER === '1';
 const customerDevelopment = process.env.NOTICEOS_TEST_CONTAINER_CUSTOMER_DEVELOPMENT === '1';
 const customer = customerDevelopment || process.env.NOTICEOS_TEST_CONTAINER_CUSTOMER === '1';
 const customerLan = customerDevelopment || (customer && process.env.NOTICEOS_TEST_CONTAINER_CUSTOMER_LAN === '1');
+const customerRestore = process.env.NOTICEOS_TEST_CONTAINER_CUSTOMER_RESTORE === '1';
 const googleSetup = process.env.NOTICEOS_TEST_CONTAINER_CUSTOMER_GOOGLE_SETUP === '1';
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const write = (file, value) => fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
@@ -175,6 +176,11 @@ test('the application container runs its schedules with no task service, preserv
     const config = await runCommand('docker', ['compose', '-p', pg.project, '-f', pg.compose, '--env-file', os.devNull, 'config', '--format', 'json'], { cwd: ROOT, env: databaseEnv });
     assert.equal(config.code, 0);
     const definition = JSON.parse(config.stdout);
+    if (customerRestore) {
+      // The socket a backup worker shares with the database, which a restore uses too.
+      definition.services.postgres.volumes = [...definition.services.postgres.volumes ?? [], { type: 'volume', source: 'pg-backup-socket', target: '/var/run/postgresql' }];
+      definition.volumes = { ...definition.volumes, 'pg-backup-socket': { name: `${pg.project}_pg-backup-socket` } };
+    }
     write(isolatedDatabases, { name: pg.project, services: definition.services, volumes: definition.volumes ?? {}, secrets: definition.secrets ?? {},
       networks: { default: { name: `${pg.project}_default`, internal: !customer } } });
     assert.equal((await databases(['down'])).code, 0);
@@ -252,6 +258,7 @@ test('the application container runs its schedules with no task service, preserv
     if (customer) await t.test('customer mode uses the same app, database and ingress and can return to standalone', async () => {
       const identity = randomBytes(32).toString('base64url'), grant = randomBytes(32).toString('base64url');
       const user = randomUUID(), serviceId = randomUUID(), email = 'fixture-owner@example.test';
+      const north = { id: workspace, name: 'north', email }, south = { id: randomUUID(), name: 'south', user: randomUUID(), email: 'second-owner@example.test' };
       const prepared = await ownerSql(`ALTER ROLE noticeos_identity LOGIN PASSWORD '${identity}';
         ALTER ROLE noticeos_service_grant LOGIN PASSWORD '${grant}';
         GRANT CONNECT ON DATABASE noticeos TO noticeos_identity, noticeos_service_grant;
@@ -270,7 +277,7 @@ test('the application container runs its schedules with no task service, preserv
       write(path.join(plan.installation, 'customer-runtime.json'), { format: 'noticeos-compose-customer/1',
         ...(customerLan ? { towerOrigin: lanOrigin, siteReports: true } : {}),
         database: { identity: address('noticeos_identity', identity), grant: address('noticeos_service_grant', grant) },
-        identitySecret: randomBytes(48).toString('base64url'), mailRecipients: [email], workspaces: [{ workspaceId: workspace, serviceId }] });
+        identitySecret: randomBytes(48).toString('base64url'), mailRecipients: customerRestore ? [email, south.email] : [email], workspaces: [{ workspaceId: workspace, serviceId }] });
       let source, selectorFile, currentContainer = containerId.stdout.trim();
       if (customerDevelopment) {
         source = path.join(fs.realpathSync(base), 'mounted-checkout');
@@ -301,14 +308,16 @@ test('the application container runs its schedules with no task service, preserv
       assert.match(dbId, /^[a-f0-9]{12,64}$/u);
       const marker = path.join(plan.installation, 'customer-runtime.enabled');
       fs.writeFileSync(marker, 'noticeos-compose-customer/1\n', { mode: 0o600, flag: 'wx' });
-      const restart = async () => {
+      const restart = async whileStopped => {
         assert.equal((await compose(['stop', 'noticeos'])).code, 0);
+        await whileStopped?.();
         const start = await compose(['start', '--wait', '--wait-timeout', '180', 'noticeos']);
         assert.equal(start.code, 0, start.stderr);
         assert.equal(await db(), dbId);
         assert.equal((await compose(['ps', '--quiet', 'noticeos'])).stdout.trim(), currentContainer);
       };
-      await restart();
+      const rehearsal = customerRestore ? await import('./test-fixtures/customer-restore-rehearsal.mjs') : null;
+      await restart(rehearsal && (() => rehearsal.storeCustomerFiles({ state, customers: [north, south] })));
       if (customerLan) {
         const { useLanTower } = await import('./test-fixtures/customer-lan-browser.mjs');
         await useLanTower({ origin: lanOrigin, state, email, ...(source ? { liveEdit: async page => {
@@ -345,16 +354,25 @@ test('the application container runs its schedules with no task service, preserv
         const post = (route, body, headers) => fetch(origin + route, { method: 'POST', signal: AbortSignal.timeout(10_000),
           headers: { origin, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
         assert.equal((await fetch(origin + '/api/assets/' + osAsset)).status, 403);
-        assert.equal((await post(EMAIL_CODE_PATHS.request, { email })).status, 202);
-        const outbox = path.join(state, '.local/compose-customer/customer/mail');
-        const message = fs.readdirSync(outbox).map(file => read(path.join(outbox, file))).find(item => item.to === email);
-        const otp = message?.text.match(/\b([0-9]{6})\.$/u)?.[1];
-        assert.ok(otp, 'the fixture mailbox receives the ordinary code');
-        const verified = await post(EMAIL_CODE_PATHS.verify, { email, otp });
-        assert.equal(verified.status, 200);
-        const cookie = verified.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
-        const session = await (await fetch(origin + '/api/session', { headers: { cookie } })).json();
-        const headers = { cookie, [WORKSPACE_SELECTION_HEADER]: workspace, [WORKSPACE_SESSION_HEADER]: session.session.sessionId };
+        const signIn = async (email, workspace) => {
+          assert.equal((await post(EMAIL_CODE_PATHS.request, { email })).status, 202);
+          const outbox = path.join(state, '.local/compose-customer/customer/mail');
+          const message = fs.readdirSync(outbox).map(file => read(path.join(outbox, file))).find(item => item.to === email);
+          const otp = message?.text.match(/\b([0-9]{6})\.$/u)?.[1];
+          assert.ok(otp, 'the fixture mailbox receives the ordinary code');
+          const verified = await post(EMAIL_CODE_PATHS.verify, { email, otp });
+          assert.equal(verified.status, 200);
+          const cookie = verified.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+          const session = await (await fetch(origin + '/api/session', { headers: { cookie } })).json();
+          return { cookie, [WORKSPACE_SELECTION_HEADER]: workspace, [WORKSPACE_SESSION_HEADER]: session.session.sessionId };
+        };
+        if (rehearsal) {
+          await rehearsal.rehearseCustomerRestore({ t, base, state, project: pg.project, image, ownerSql, north, south, site: 'shop', signIn, origin });
+          assert.equal((await compose(['stop', 'noticeos'])).code, 0);
+          await rehearsal.verifyCustomerFiles({ state, customers: [north, south] });
+          return;
+        }
+        const headers = await signIn(email, workspace);
         const mcp = await post('/api/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers);
         assert.equal(mcp.status, 200);
         assert.ok((await mcp.json()).result.tools.some(tool => tool.name === 'property_report'));

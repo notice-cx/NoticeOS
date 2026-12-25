@@ -425,6 +425,10 @@ NOTICEOS_TEST_CONTAINER=1 NOTICEOS_TEST_CONTAINER_CUSTOMER=1 \
   node --import ./scripts/script-tests-setup.mjs --test scripts/container-compose.test.mjs
 ```
 
+Add `NOTICEOS_TEST_CONTAINER_CUSTOMER_RESTORE=1` to rehearse
+[bringing back one customer](../cloud/restore-one-customer.md) on that stack
+instead of its other customer checks. It prints how long each step took.
+
 To exercise source edits on the same disposable stack, use
 `NOTICEOS_TEST_CONTAINER_CUSTOMER_DEVELOPMENT=1` and set
 `NOTICEOS_TEST_DEVELOPMENT_IMAGE` to the local image's `sha256:` ID. The proof
