@@ -662,6 +662,10 @@ Replacing live stores requires explicit operator approval and a stopped
 runner. The set's `RESTORE.md` names the Ntasks command that loads
 `ntasks-tasks.json` into a new store copy.
 
+To put one customer of a Cloud server back to a backup while the others keep
+running, follow
+[Bring back one customer's workspace](../deploy/cloud/restore-one-customer.md).
+
 ## Merging is not deploying (`os:update`)
 
 A production app runs a prepared image, so a merge to `main` changes nothing
@@ -1036,6 +1040,9 @@ week. Both stop at the next hourly check after the renewal.
 The command refuses a revoked grant, another workspace's grant and a workspace
 that is not active. To renew the separate grant that files tasks, give its
 service ID from `taskFollowups`.
+
+A Cloud server has no checkout. Follow
+[Renew the yearly collection permission](../deploy/cloud/server.md#renew-the-yearly-collection-permission).
 
 ---
 
