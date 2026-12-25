@@ -84,6 +84,10 @@ export interface Ga4RealtimeOptions {
    * read always uses it unless given `null`. */
   responseCache?: Cache | null;
   clock?: () => number;
+  /** A customer server's live counts do not wait for the Today chart's report
+   * when this is set: the answer carries the last one read today, and this is
+   * called when a newer one is due. */
+  whenDayDue?: () => void;
 }
 
 /**
@@ -435,7 +439,7 @@ async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions, 
           const at = clock();
           const cache = responseCache && { store: env.STORE, cache: responseCache, clock,
             version: `${HOSTED_DAY_VERSION}:${dateInTimeZone(at, osTimeZone)}:${osTimeZone}`,
-            scope: await ga4CacheScope([await propertyScope(), changes]) };
+            scope: await ga4CacheScope([await propertyScope(), changes]), whenDue: options.whenDayDue };
           return cachedGa4Read<DayReport>(cache, 'comparison-wall', at, HOSTED_DAY_TTL_MS, async previous => {
             const report = await collectComparison(target.propertyRef, await accessToken(), fetchImpl, clock(), osTimeZone, {
               store: env.STORE, clock,
