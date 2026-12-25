@@ -170,8 +170,10 @@ describe("PropertyFavicon source routing", () => {
   });
 
   it("serves a demo asset's icon from the Tower's own origin", () => {
-    expect(demoFaviconUrl("lightbrief.example")).toBe("/demo/favicons/lightbrief.example.svg");
-    expect(demoFaviconUrl("a/b")).toBe("/demo/favicons/a%2Fb.svg");
+    expect(demoFaviconUrl("lightbrief.example", "dark")).toBe("/demo/favicons/lightbrief.example.svg");
+    expect(demoFaviconUrl("a/b", "light")).toBe("/demo/favicons/a%2Fb.svg");
+    expect(demoFaviconUrl("os-0123456789abcdef", "light")).toBe("/brand/notice-icon-32.png");
+    expect(demoFaviconUrl("os-0123456789abcdef", "dark")).toBe("/brand/notice-icon-32-dark.png");
   });
 
   it("renders the raw icon without badge chrome and falls back to a letter", () => {

@@ -73,7 +73,7 @@ export const DEMO_ASSETS: readonly DemoAsset[] = Object.freeze([
   { id: 'weeknightpantry.example', name: 'Weeknight Pantry', prefix: 'wp', days: 400, sessions: 150000, revenue: null, revenueFamily: null, cost: 9000, event: 'recipe_saves', adRpm: 2400 },
   { id: 'trailnotes.example', name: 'Trail Notes', prefix: 'tn', days: 400, sessions: null, revenue: null, revenueFamily: null, cost: 7000, event: 'route_downloads', adRpm: 2100 },
   { id: 'freshrows.example', name: 'Fresh Rows', prefix: 'fr', days: 24, sessions: null, revenue: null, revenueFamily: null, cost: 6000, event: 'completed_checks', senseOnly: true },
-  { id: 'noticeos', name: 'NoticeOS', prefix: 'no', days: 400, sessions: null, revenue: null, revenueFamily: null, cost: 21000, event: null, isOs: true, senseOnly: true },
+  { id: 'noticeos', name: 'Notice', prefix: 'no', days: 400, sessions: null, revenue: null, revenueFamily: null, cost: 21000, event: null, isOs: true, senseOnly: true },
 ]);
 
 /** Shared by the public catalog, installation and the sample report builder. */
