@@ -306,9 +306,11 @@ at most 31 days at a time.
 It needs `googleDaily` and `extendedArchives`, runs as the site's own archive
 job, and appears in the job log as a manual run. Other scheduled jobs of that
 workspace wait until it ends, at most ten minutes for each report. If another job
-is still running after three minutes, it collects nothing and says so. It prints the
-days still missing. Run the same command again to collect only those. The app
-answers it only from inside its own container.
+is still running after three minutes, it collects nothing and says so. The weekly
+DataForSEO collection makes room: it pauses after the search it is on, the request
+runs, and the collection goes on. The command prints the days still missing. Run
+the same command again to collect only those. The app answers it only from inside
+its own container.
 
 Each request a job sends waits as long as its own reader allows, such as 20
 seconds for a Google Analytics, Search Console or Bing read, and never more

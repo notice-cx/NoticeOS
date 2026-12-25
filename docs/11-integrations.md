@@ -1109,8 +1109,10 @@ terms to track:
   of the run being discarded, and a panel whose every term failed is an error, not an
   empty success. Every panel run is flagged truncated, because each result page
   continues past depth 20; the flag stays on the run as a fact and the
-  collection counts as complete. A panel with unanswered terms is recorded as an
-  incomplete report.
+  collection counts as complete. A search that runs out of time at DataForSEO is
+  asked again up to twice. A panel that still has unanswered terms is recorded as
+  an incomplete report, and `get_panel` names those searches
+  ([doc 20](20-signal-panels.md)).
 
 Responses use the same immutable gzip-JSON R2 envelope and append-only Postgres
 manifest as the daily provider archive. Every provider response retains its
@@ -1132,7 +1134,12 @@ the newest `success`/`unchanged` manifest for each asset and family, skips it
 until that cadence is due, logs the skipped family with its next due date, and
 writes no placeholder attempt. Thus a later successful sweep satisfies a missed
 Monday job even when the runner's job record shows that original invocation
-failed. A failed family remains due. The explicitly scoped operator command is
+failed. A collection that runs late, after an outage or a restart, files its
+reports under the day it was due, so the next Monday is collected as scheduled.
+Once a week has passed since that day, it counts as the new week's collection
+and the next Monday does not buy it again. A collection that a person starts is
+filed under the day they started it, and a Monday less than seven days later
+skips what it collected. A failed family remains due. The explicitly scoped operator command is
 the deliberate exception: it may force only the named asset/families for a
 new baseline or repair, while the collection lock still prevents concurrent
 rebuying.
