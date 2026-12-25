@@ -156,17 +156,18 @@ jobs:
           # in files.json, but the merge brings it back when main has undone it by then.
           carried=$(git diff --ignore-submodules=none --no-renames --name-only -z "$main...$HEAD_SHA" | jq -Rsc 'split("\u0000") | map(select(length > 0))')
           printf 'files=%s\ncarried=%s\nunreadable=%s\n' "$(< "$RUNNER_TEMP/review/files.json")" "$carried" "$unreadable" >> "$GITHUB_OUTPUT"
-          # Opus reads a change about access, money or deleting data, and Sonnet reads the
-          # rest, because Opus uses much more of the Claude plan. Each word is a part of a
+          # Opus reads a change to access, money or deleting data, and Sonnet reads the rest,
+          # because Opus uses much more of the Claude plan. The guide names the same three
+          # things under "Changes that wait for a second agent". Each word is a part of a
           # path. Tests and guides do not count, except in deploy/cloud, where the guides
           # hold commands for customer servers. Without a list of files, Opus reads.
-          names='^packages/postgres/src/ (^|/)workspace auth sign(ed)?-?in access permission member role owner viewer
-            grant identity credential secret token rotate-key egress provision browser-(session|request-policy)
-            hosted-(mcp|asset|task-(request|mcp|connection|service)) claude-review
-            dataforseo budget spend signal-(collect|dumps) serp-panel search-term customer-collection banking mercury
-            ^db/postgres/ migrat delet eras remov retention prune clean-?up backup restore handover
-            (customer|legacy|signal)-archive customer-shadow asset-lifecycle'
-          model=$(jq -r --arg names "$names" '($names | [splits("\\s+")] | join("|")) as $names
+          access='sign(ed)?-?in auth identity browser-(session|request-policy) member role owner viewer permission access
+            (^|/)workspace ^packages/postgres/src/ grant provision credential secret token rotate-key egress
+            hosted-(mcp|asset|task-(request|mcp|connection|service)) claude-review'
+          money='dataforseo signal-(collect|dumps) serp-panel search-term customer-collection budget spend banking mercury'
+          deleting='delet eras remov retention prune clean-?up backup restore (customer|legacy|signal)-archive
+            handover customer-shadow asset-lifecycle migrat ^db/postgres/'
+          model=$(jq -r --arg names "$access $money $deleting" '($names | [splits("\\s+")] | join("|")) as $names
             | def risky: test("^deploy/cloud/") or
                 (test($names; "i") and (test("(^|/)(tests?|e2e)/|\\.test\\.|fixture|^docs/|\\.md$"; "i") | not));
               if length > 0 and (any(.[]; risky) | not) then "claude-sonnet-5-6" else "claude-opus-5-6" end' \
