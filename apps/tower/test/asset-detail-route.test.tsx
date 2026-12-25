@@ -3985,6 +3985,34 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     });
   });
 
+  it("offers each task whose first deploy is the same one, and starts the form again for the other task", async () => {
+    const page = (task: string) => `https://meadow.example/${task}`;
+    const payload = withUncheckedDeploy(["md-1w2", "md-4kq"].map((taskId) => (
+      { kind: "page" as const, key: page(taskId), taskId, status: "closed" as const, closedAt: null })));
+    payload.annotations.unchecked.push({ changeId: 41, taskId: "md-4kq" });
+    stubFetch(200, payload);
+    const { container, findByRole } = renderRoute("meadow.example", "", "activity");
+    for (const task of ["md-1w2", "md-4kq"]) {
+      fireEvent.click(await findByRole("button", { name: `Watch the outcome for ${task}` }));
+      await waitFor(() => expect(container.querySelector("[data-watch-task]")).toHaveTextContent(`Result goes to ${task}`));
+      expect(container.querySelector('[data-watch-scope="page"]')).toHaveTextContent(`Only ${page(task)}`);
+      expect(screen.getByLabelText("Note")).toHaveValue("July title batch");
+      fireEvent.change(screen.getByLabelText("Note"), { target: { value: `Written for ${task}` } });
+    }
+  });
+
+  it("keeps the line breaks of a deploy's note", async () => {
+    const note = "July title batch\nRefs: md-1w2";
+    const payload = withUncheckedDeploy();
+    payload.annotations.items[1]!.note = note;
+    const fetchMock = stubFetch(200, payload);
+    const { findByRole } = renderRoute("meadow.example", "", "activity");
+    fireEvent.click(await findByRole("button", { name: "Watch the outcome for md-1w2" }));
+    expect(await screen.findByLabelText("Note")).toHaveValue(note);
+    fireEvent.click(await findByRole("button", { name: "Register" }));
+    await waitFor(() => expect(postedBody(fetchMock)).toMatchObject({ note }));
+  });
+
   it("drops the deploy's task when the operator picks another change", async () => {
     const fetchMock = stubFetch(200, withUncheckedDeploy());
     const { container, findByRole, findByLabelText } = renderRoute("meadow.example", "", "activity");

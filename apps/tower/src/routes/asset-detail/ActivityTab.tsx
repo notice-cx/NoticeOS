@@ -223,7 +223,7 @@ function TimelineSection({
                 // changed.
                 key={
                   seed
-                    ? `${seed.changeId ?? seed.subject}:${seed.series.integration}:${seed.series.metric}`
+                    ? `${seed.changeId ?? seed.subject}:${seed.taskId ?? ""}:${seed.series.integration}:${seed.series.metric}`
                     : "timeline"
                 }
                 assetId={data.asset.id}

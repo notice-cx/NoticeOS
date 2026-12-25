@@ -39,6 +39,14 @@ describe("Sparkline plotted-value contract", () => {
     expect([...container.querySelectorAll<SVGGElement>("[data-chart-dot]")].map((dot) => [dot.dataset.x, dot.dataset.y])).toEqual([["38", "20"], ["62", "2"]]);
   });
 
+  it("marks a reading that stands alone between gaps on a curved line", () => {
+    const { container } = render(<Sparkline average={false} data={[
+      { t: "2026-09-01", v: 10 }, { t: "2026-09-02", v: 20 }, { t: "2026-09-03", v: null },
+      { t: "2026-09-04", v: 0 }, { t: "2026-09-05", v: null }, { t: "2026-09-06", v: 40 },
+    ]} />);
+    expect([...container.querySelectorAll<SVGGElement>("[data-chart-dot]")].map((dot) => [dot.dataset.x, dot.dataset.y])).toEqual([["38", "20"], ["62", "2"]]);
+  });
+
   it("preserves missing months and exact money rather than joining distant ledger periods", () => {
     const { container } = render(<Sparkline data={[
       { t: "2026-01", v: 10.25 }, { t: "2026-03", v: 30.75 },

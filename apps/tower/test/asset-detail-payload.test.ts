@@ -2535,6 +2535,7 @@ describe("buildAssetDetailPayload", () => {
         const first = await insertAnnotation(ctx, "meadow.example", "2026-06-20T09:00:00.000Z", "deploy", "md-1w2", "Titles");
         await insertAnnotation(ctx, "meadow.example", "2026-06-25T09:00:00.000Z", "deploy", "md-1w2", "Titles again");
         const byCommit = await insertAnnotation(ctx, "meadow.example", "2026-06-28T09:00:00.000Z", "deploy", SHA, "Menus\nRefs: md-4kq");
+        const byRelease = await insertAnnotation(ctx, "meadow.example", "2026-06-28T10:00:00.000Z", "deploy", "release-11", "Hours\nRefs: md-7rt");
         // None of these is a recent deploy of one of this asset's own tasks.
         await insertAnnotation(ctx, "meadow.example", "2026-06-29T09:00:00.000Z", "deploy", "nw-9zz", "Another asset's task");
         await insertAnnotation(ctx, "meadow.example", "2026-06-29T10:00:00.000Z", "deploy", "release-12", "A release name");
@@ -2542,7 +2543,22 @@ describe("buildAssetDetailPayload", () => {
         await insertAnnotation(ctx, "meadow.example", "2026-03-01T09:00:00.000Z", "deploy", "md-old", "Four months ago");
         await insertAnnotation(ctx, "northwind.example", "2026-06-29T12:00:00.000Z", "deploy", "md-88", "On another asset");
 
-        expect(await unchecked()).toEqual([{ taskId: "md-4kq", changeId: byCommit }, { taskId: "md-1w2", changeId: first }]);
+        expect(await unchecked()).toEqual([
+          { taskId: "md-7rt", changeId: byRelease }, { taskId: "md-4kq", changeId: byCommit }, { taskId: "md-1w2", changeId: first },
+        ]);
+      });
+
+      it("counts a deploy that names several tasks as the first of each, and lists only a task shipped on its own", async () => {
+        const both = await insertAnnotation(ctx, "meadow.example", "2026-06-20T09:00:00.000Z", "deploy", SHA, "Titles\nRefs: md-1w2, md-4kq, md-7rt");
+        await insertAnnotation(ctx, "meadow.example", "2026-06-25T09:00:00.000Z", "deploy", "md-1w2", "Titles again");
+        await insertAnnotation(ctx, "meadow.example", "2026-06-28T09:00:00.000Z", "deploy", "md-4kq", "Menus again");
+        expect(await unchecked()).toEqual([{ taskId: "md-4kq", changeId: both }, { taskId: "md-1w2", changeId: both }]);
+      });
+
+      it("leaves out a task whose first deploy is more than 90 days old, however new its last one is", async () => {
+        await insertAnnotation(ctx, "meadow.example", "2026-03-01T09:00:00.000Z", "deploy", "md-1w2", "Titles");
+        await insertAnnotation(ctx, "meadow.example", "2026-06-28T09:00:00.000Z", "deploy", "md-1w2", "Titles again");
+        expect(await unchecked()).toBeUndefined();
       });
 
       it.each<[string, (deploy: number) => Partial<WatchWindowSpec>]>([
