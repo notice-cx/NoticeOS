@@ -539,6 +539,7 @@ jobs.
 | `job_runs` | 30 days | Dropped; the runner's own log is the record. Customer mode keeps failed runs and each job's newest |
 | `hosted_job_occurrences`, `hosted_job_attempts` | 30 days, and for good a run that did not succeed, each job's newest success and a run whose name gives no due time | One `hosted_job_days` line per job and UTC day: its run count, skipped count and last outcome |
 | `task_snapshots` | 2 days | Dropped; the task hub is the authority |
+| `realtime_traffic_readings` | 9 days; a customer server neither adds nor removes rows | Dropped; the **Today** chart reads only today and the same day last week |
 | `live_traffic_readings` | 2 days | Dropped; Google's processed minutes cover those hours |
 | `task_daily_counts`, `connection_daily_counts`, `connection_status_daily_counts`, `alert_daily_counts` | 400 days | Dropped, as today |
 | Everything else (reports, alerts, money, settings, assets, notifications, research, watches) | Every row | — |

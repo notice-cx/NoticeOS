@@ -15,6 +15,24 @@ type StoredReading = {
 const COLUMNS = 'observed_at, active_users_five_minutes, active_users_thirty_minutes, minutes::text, quota::text';
 const MINUTE_MS = 60_000;
 
+/** How long a reading is kept. The Today chart reads today and the same day
+ * last week, which starts less than eight days ago. The ninth day covers a
+ * change of the saved time zone. */
+export const REALTIME_KEEP_MS = 9 * 86_400_000;
+/** The most one site loses in one sweep. A site adds at most one reading a
+ * minute, so a long history leaves over many short sweeps. */
+export const REALTIME_SWEEP_ROWS = 1_000;
+
+/** Deletes this workspace's oldest readings past `REALTIME_KEEP_MS`, also of
+ * a site or property that is read no more. Returns how many went. */
+export async function sweepGa4Readings(store: WorkspaceStore, nowMs: number): Promise<number> {
+  return store.write(tx => tx.execute(`DELETE FROM noticeos.realtime_traffic_readings WHERE ctid = ANY(ARRAY(
+    SELECT old.row FROM noticeos.assets a CROSS JOIN LATERAL (
+      SELECT r.ctid AS row FROM noticeos.realtime_traffic_readings r
+       WHERE r.workspace_id=a.workspace_id AND r.asset_id=a.asset_id AND r.observed_at < $1::timestamptz
+       LIMIT ${REALTIME_SWEEP_ROWS}) old))`, [new Date(nowMs - REALTIME_KEEP_MS).toISOString()]));
+}
+
 /** Retain the original clock, including on a shared-cache hit. */
 export async function saveGa4Reading(store: WorkspaceStore, property: string, reading: Reading): Promise<void> {
   await store.write(tx => tx.execute(`INSERT INTO noticeos.realtime_traffic_readings
