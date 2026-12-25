@@ -284,6 +284,33 @@ not a NoticeOS runtime dependency. The tables are included in the
 follow the operator-only maintenance sequence in
 [AGENTS.md](../AGENTS.md#local-os-health-and-recovery).
 
+### Why Notice reads earnings only
+
+Mediavine's dashboard also shows session RPM, page RPM, sessions and page views.
+Notice does not collect them, because they would not explain a change in ad
+revenue better than the data it already has:
+
+- **RPM is a division Notice can already make.** Mediavine defines session RPM
+  as earnings per 1,000 sessions and page RPM as earnings per 1,000 page views.
+  With GA4 connected in Mediavine, its sessions are GA4's sessions. Notice
+  stores the same earnings and reads the same GA4 property.
+- **It arrives later.** Mediavine's help pages say RPM and traffic generally
+  appear a day after earnings.
+- **It says that the rate moved, not why.** Mediavine's own explanations are the
+  price advertisers pay, how many ads a visit is shown, the season, and visits
+  that see no ad at all.
+
+**Monetizable sessions** are the one figure Notice cannot compute: sessions in
+which at least one ad was served. Compared with all sessions, they show whether
+more visits see no ad, for example because of ad blockers, a consent choice or
+bots. Collecting them needs a separate approval, because no response saved so
+far proves that the figure is filled in for every asset.
+
+Definitions:
+[monetizable metrics](https://help.mediavine.com/understanding-monetizable-metrics-in-your-dashboard),
+[GA4 reporting in the Mediavine dashboard](https://help.mediavine.com/ga4-reporting-mediavine-dashboard) and
+[why RPM changes](https://www.mediavine.com/blog/why-does-my-rpm-change/).
+
 ### Wall revenue outlook
 
 The Wall replaces its daily-users headline with **Projected ad revenue**
@@ -796,6 +823,13 @@ Connect a live restricted key on **Integrations → Stripe**. Grant **Read** on
 Select **Map products** and choose the NoticeOS asset that earns each product’s
 revenue. **Manage** opens the saved mappings. The asset’s **Stripe** row in
 **Data sources** shows its collection status and links to the integration.
+
+To list the products, Notice reads the balance, then the account, then the
+products. If one read fails, the panel names it with Stripe's HTTP status and
+request ID. For HTTP 403 it also names the permission the key lacks. **Accounts**
+and **Accounts v2** are separate permissions in Stripe, and Notice needs
+**Accounts**. Find the request ID in Stripe's request logs to see Stripe's own
+reason; Notice does not show or save Stripe's error text.
 
 NoticeOS uses product IDs on Checkout or invoice line items, including
 one-time contributions paid through Stripe Payment Links. All paid lines
@@ -1388,18 +1422,29 @@ launched-asset collectors without enabling an Act loop.
 
 Connect **Cloudflare** in **Integrations** with the account ID and an
 [account-owned API token](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/)
-restricted to that account's D1 resources. Use **Account → D1 → Edit**;
-Cloudflare documents this scope for its
-[D1 REST API setup](https://developers.cloudflare.com/d1/tutorials/import-to-d1-with-rest-api/).
-Do not grant DNS, Workers deployment or unrelated account permissions.
-The API reference does not publish a narrower accepted-permission list for
-[export](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/export/);
-a read-only token may not be able to export.
+restricted to that account. Give it one permission, **Account → D1 → Edit**.
+It needs no DNS, Workers or other account permission.
 
-Connect and Check read the account's database list. That proves list access,
-not export permission. The token uses the existing encrypted workspace store;
-it is never returned to the browser. The account connection is separate from
-any Cloudflare credential used to host NoticeOS itself.
+**Edit** is the smallest permission that can export a database. Cloudflare's
+[API description](https://github.com/cloudflare/api-schemas) lists the
+permissions each request accepts:
+
+| What Notice does | Request | D1 permission it accepts |
+|---|---|---|
+| List the databases | `GET /accounts/{account_id}/d1/database` | D1 Metadata Read, D1 Read or D1 Write |
+| Start an export and ask whether it is ready | `POST /accounts/{account_id}/d1/database/{database_id}/export` | D1 Write only |
+| Download the SQL file | the signed URL that the export returns | none; Notice sends no token |
+
+The token page calls **D1 Write** [**D1 Edit**](https://developers.cloudflare.com/fundamentals/api/reference/permissions/).
+The same permission also lets the token's holder change, import into or delete the
+account's D1 databases. Notice sends only the requests in the table. Create the
+token for Notice alone.
+
+Connect and Check read the account's database list. A token with **D1 → Read**
+passes both, and its first export then fails with **Review D1 export permission**.
+The token uses the existing encrypted workspace store; it is never returned to
+the browser. The account connection is separate from any Cloudflare credential
+used to host NoticeOS itself.
 
 Choose each D1 database and its portfolio asset in the same connection panel,
 then press **Back up selected**. No asset is inferred from a database name.

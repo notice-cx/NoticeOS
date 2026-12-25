@@ -2,7 +2,7 @@ import { hostedTaskProviderOperation } from './hosted-task-request.mjs';
 import { cloudflareD1DownloadAddress } from './cloudflare-d1-download.mjs';
 import { approvedNotice, siteCheckAddress } from './customer-collection-policy.mjs';
 import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mjs';
-import { EGRESS_CAUSE_HEADER, EGRESS_FAILURE_HEADER, EGRESS_LENGTH_HEADER } from '../workers/ingest/src/customer-egress-failure.ts';
+import { EGRESS_CAUSE_HEADER, EGRESS_FAILURE_HEADER, EGRESS_LENGTH_HEADER, EGRESS_REQUEST_HEADER, EGRESS_STOP_URL } from '../workers/ingest/src/customer-egress-failure.ts';
 
 function googleDailyQuery(url, method, extendedArchives) {
   if (method !== 'POST' || url.search || url.hash || url.username || url.password) return false;
@@ -139,8 +139,8 @@ const NULL_BODY = new Set([101, 204, 205, 304]);
 
 /** The longest any request from a customer Worker may take, except a model
  * generation. Every collector's own limit is shorter (the longest is 40
- * seconds), so the collector's limit decides; this bounds a request whose
- * Worker set none or stopped waiting, which Miniflare does not cancel here. */
+ * seconds) and ends the request through `guardedOutbound`; this bounds one
+ * whose Worker set no limit or ended before it could say so. */
 export const COLLECTOR_REQUEST_LIMIT_MS = 60_000;
 
 // Fixed texts from Node's fetch that name no address, key or body.
@@ -180,9 +180,26 @@ export function egressProvider(url) {
  * reads as the provider's own answer. The failure comes back marked with
  * `proof` instead, and `raiseEgressFailure` in the Worker raises it as the
  * error the collector's fetch would have thrown. `outbound` also gets the
- * function that logs a failure, for an answer that breaks off once returned. */
+ * function that logs a failure, for an answer that breaks off once returned.
+ *
+ * Miniflare tells nobody that a Worker stopped waiting. `customerFetch` names
+ * each request and says when it gave up on one, which aborts that request's
+ * signal here, so it ends and is logged with the time the job recorded. */
 export function guardedOutbound(outbound, { proof, worker, log = () => {} }) {
-  return async request => {
+  const waiting = new Map();
+  return async sent => {
+    const [mark, name] = (sent.headers.get(EGRESS_REQUEST_HEADER) ?? '').split(' ');
+    const named = mark === proof ? name : undefined;
+    if (sent.url === EGRESS_STOP_URL) {
+      const reason = await sent.text();
+      waiting.get(named)?.abort(reason === 'timeout' ? new DOMException('The job stopped waiting', 'TimeoutError') : undefined);
+      return new Response(null, { status: 204 });
+    }
+    const stop = new AbortController();
+    // The runtime's own Request class: another one does not accept its body.
+    const request = new sent.constructor(sent, { signal: stop.signal });
+    request.headers.delete(EGRESS_REQUEST_HEADER);
+    if (named) waiting.set(named, stop);
     const started = performance.now();
     const report = error => {
       const failure = egressFailure(error, performance.now() - started);
@@ -193,7 +210,7 @@ export function guardedOutbound(outbound, { proof, worker, log = () => {} }) {
     catch (error) {
       const { kind, cause } = report(error);
       return new Response(null, { status: 502, headers: { [EGRESS_FAILURE_HEADER]: `${proof} ${kind}`, [EGRESS_CAUSE_HEADER]: cause } });
-    }
+    } finally { waiting.delete(named); }
   };
 }
 

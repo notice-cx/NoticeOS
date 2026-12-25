@@ -60,6 +60,7 @@ import { type Ga4CustomDimensionConfig, LOCAL_STORE_FAILED, runGa4JourneyDumps, 
 import { signalObjectScope } from './signal-objects.js';
 import { SignalError } from './signal-store.js';
 import type { JourneyConfig } from './ga4-journeys.js';
+import { runSearchReviewCheck } from './search-review-check.js';
 import { runSiteIcons } from './site-icons.js';
 import { runWatchWindows } from './watch-windows.js';
 import { createWorkflowRecorder, settleWorkflowSteps, type WorkflowRecorder } from '../../../scripts/workflow-trace.mjs';
@@ -239,11 +240,13 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
   'asset-zero': { steps: { report: (env) => runAssetZeroPulse(env) } },
   'watch-windows': { steps: { outcomes: (env) => runWatchWindows(env) } },
   // The daily tick also reads each site's declared icons, a second home-page
-  // GET of its own, isolated from the checks.
+  // GET of its own, isolated from the checks, and compares each collected
+  // search report with its review task, which asks nobody.
   hygiene: {
     steps: {
       hygiene: (env, cfg) => runHygieneChecks(env, { laneRegister: cfg.laneRegister }),
       icons: (env) => runSiteIcons(env),
+      'search-reviews': (env) => runSearchReviewCheck(env),
     },
   },
   clarity: { steps: { clarity: (env, cfg) => runClarityDumps(env, { laneRegister: cfg.laneRegister }) } },

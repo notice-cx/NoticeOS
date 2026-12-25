@@ -1,6 +1,7 @@
 import { javascriptInstant } from '@noticeos/postgres';
 import { isolateState } from './isolate-state.js';
 import { assertHostedTaskReadAccess, hostedTaskChanges, readHostedTaskBoards } from '../../../scripts/hosted-task-summary.mjs';
+import { storedClaims } from '../../../scripts/task-claims.mjs';
 import { TaskServiceUnavailable } from '../../../scripts/task-records.mjs';
 import { callNtasks, TaskServiceError } from './ntasks.js';
 import { readHostedTaskConnection, type HostedTaskConnection } from './hosted-task-connection.js';
@@ -21,7 +22,7 @@ function sourceOf(raw: string | null | undefined): HostedTaskSnapshotSource | nu
     || typeof value.boardReadAt !== 'string' || !Number.isFinite(Date.parse(value.checkedAt))
     || !Number.isFinite(Date.parse(value.boardReadAt)) || typeof value.cursor !== 'number'
     || !Number.isSafeInteger(value.cursor) || value.cursor < 0) return null;
-  return { mapping: value.mapping, checkedAt: value.checkedAt, boardReadAt: value.boardReadAt, cursor: value.cursor };
+  return { mapping: value.mapping, checkedAt: value.checkedAt, boardReadAt: value.boardReadAt, cursor: value.cursor, claims: storedClaims(value.claims) };
 }
 
 type RefreshOptions = {
@@ -62,7 +63,7 @@ export async function refreshHostedTaskSummary(env: IngestEnv, { fetchImpl = fet
     if (prior?.mapping === 'unavailable' || !latest && !refused) return;
     const at = new Date(started).toISOString();
     await writeTaskSnapshot(env, { capturedAt: at, projects: [] }, now(),
-      { mapping: 'unavailable', cursor: 0, checkedAt: at, boardReadAt: at });
+      { mapping: 'unavailable', cursor: 0, claims: [], checkedAt: at, boardReadAt: at });
   };
   try {
     const connection = afterAnswer ?? await readHostedTaskConnection(env, boundedFetch);
@@ -80,7 +81,7 @@ export async function refreshHostedTaskSummary(env: IngestEnv, { fetchImpl = fet
       assertHostedTaskReadAccess(reply.status);
       return reply;
     } };
-    const feed = await hostedTaskChanges(service, previous?.cursor ?? 0);
+    const feed = await hostedTaskChanges(service, previous?.cursor ?? 0, previous?.claims);
     const checkedAt = new Date(now()).toISOString();
     if (!await connection.stillCurrent() || now() >= deadline) return false;
     if (!afterAnswer && latest && previous && feed.complete && !feed.reset && started - Date.parse(previous.boardReadAt) < BOARD_MAX_AGE_MS
@@ -92,16 +93,16 @@ export async function refreshHostedTaskSummary(env: IngestEnv, { fetchImpl = fet
               payload = jsonb_set(payload, '{ntasks}', $2::jsonb)
             WHERE snapshot_id = (SELECT snapshot_id FROM noticeos.task_snapshots ORDER BY captured_at DESC, snapshot_id DESC LIMIT 1)
               AND snapshot_id = $3 AND captured_at = $4::timestamptz`,
-          [checkedAt, JSON.stringify({ ...previous, cursor: feed.cursor, checkedAt }), latest.snapshot_id, javascriptInstant(latest.captured_at)]);
+          [checkedAt, JSON.stringify({ ...previous, cursor: feed.cursor, claims: feed.claims, checkedAt }), latest.snapshot_id, javascriptInstant(latest.captured_at)]);
       });
       return false;
     }
-    const projects = await readHostedTaskBoards(service, connection.projects, now());
+    const projects = await readHostedTaskBoards(service, connection.projects, now(), feed.complete ? feed.claims : []);
     const boardReadAt = new Date(now()).toISOString();
     // If a connection was replaced while the reads were in flight, do not
     // publish the old credential's data as the new connection's summary.
     if (!await connection.stillCurrent() || now() >= deadline) return false;
-    return (await writeTaskSnapshot(env, { capturedAt: boardReadAt, projects }, now(), { mapping, cursor: feed.cursor, checkedAt, boardReadAt })).ok;
+    return (await writeTaskSnapshot(env, { capturedAt: boardReadAt, projects }, now(), { mapping, cursor: feed.cursor, claims: feed.claims, checkedAt, boardReadAt })).ok;
   } catch (error) {
     if (error instanceof TaskServiceUnavailable && error.reason === 'refused'
       || error instanceof TaskServiceError && ['access', 'configuration'].includes(error.failure.kind)) await retire(true);

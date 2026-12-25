@@ -432,6 +432,32 @@ describe('Stripe product mappings', () => {
     ]);
   });
 
+  it.each([
+    ['balance', '/v1/balance', 401, 'refused'],
+    ['account', '/v1/account', 403, 'refused'],
+    ['products', '/v1/products', 403, 'refused'],
+    ['products', '/v1/products', 429, 'unreachable'],
+    ['account', '/v1/account', 500, 'unreachable'],
+  ])('names the blocked %s read with its status and request ID, and nothing else Stripe sent', async (read, path, status, reason) => {
+    const mock = productStripe([]);
+    const answer = (requestId: string) => discoverStripeProducts(KEY, async (input, init) => (
+      new URL(String(input)).pathname === path
+        ? Response.json({ error: { message: `Provider text about ${KEY}` } }, { status, headers: { 'Request-Id': requestId } })
+        : mock.fetchImpl(input, init)));
+    expect(await answer('req_Synthetic1')).toEqual({ ok: false, reason, blockedRead: { read, status, requestId: 'req_Synthetic1' } });
+    expect(await answer(`req_1 ${KEY}`)).toEqual({ ok: false, reason, blockedRead: { read, status } });
+  });
+
+  it('names the read that got no answer or an unreadable one', async () => {
+    const mock = productStripe([]);
+    const stopAt = (path: string, answer: () => Response) => discoverStripeProducts(KEY, async (input, init) => (
+      new URL(String(input)).pathname === path ? answer() : mock.fetchImpl(input, init)));
+    expect(await stopAt('/v1/account', () => { throw new Error(`socket closed for ${KEY}`); }))
+      .toEqual({ ok: false, reason: 'unreachable', blockedRead: { read: 'account' } });
+    expect(await stopAt('/v1/products', () => new Response('not JSON')))
+      .toEqual({ ok: false, reason: 'unreachable', blockedRead: { read: 'products' } });
+  });
+
   it('attributes one-time Checkout and invoice receipts, then credits a later refund to the original asset after a remap', async () => {
     await connect();
     const tip = productSale('tip', 500);

@@ -40,6 +40,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
   let seq = 1, interruptedBoard = false, removeGrant = false;
   let captureFailure: 'board-unavailable' | 'board-refused' | 'feed-refused' | null = null;
   let expiredCursor: { after: number; status: 400 | 410 } | null = null;
+  let claim: { seq: number; projectId: string; taskId: string; version: number; kind: string; at: string; changes: object } | null = null;
   const cursors: number[] = [], registered: string[] = [];
   let registers = false, registerFailure = 404;
   const sends: { ntasks: string; token: string; path: string; method: string; key: string | null }[] = [];
@@ -78,7 +79,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
         cursors.push(after);
         if (expiredCursor?.after === after) return new Response('Expired cursor', { status: expiredCursor.status });
       }
-      return Response.json({ events: after < seq ? [{ projectId: actor.projectId, seq }] : [], lastSeq: seq });
+      return Response.json({ events: after < seq ? [...claim && after < claim.seq ? [claim] : [], { projectId: actor.projectId, seq }] : [], lastSeq: seq });
     }
     if (method === 'GET' && url.pathname === '/api/tasks') {
       if (interruptedBoard || captureFailure === 'board-refused' && url.searchParams.has('status')) {
@@ -92,7 +93,8 @@ it('uses separate project grants for the same Tower and saves only complete obse
     }
     if (method === 'POST') return Response.json({ id: `${actor.prefix}-new` }, { status: 201 });
     return Response.json({ readAt: new Date(clock).toISOString(), tasks: url.searchParams.has('label') || url.searchParams.has('status')
-      ? [] : [{ id: `${actor.prefix}-one`, status: 'open', title: `Work for ${actor.prefix}`, priority: 2, issueType: 'task', ready: true, labels: [] }], epics: [] });
+      ? [] : [{ id: `${actor.prefix}-one`, status: 'open', title: `Work for ${actor.prefix}`, priority: 2, issueType: 'task', ready: true, labels: [],
+        ...claim ? { status: 'in_progress', assignee: 'claude', assignment: claim.version, startedAt: '2026-09-06T00:24:04.000Z', ready: false } : {} }], epics: [] });
   };
   const admission = createWorkspaceAdmission({ kind: 'hosted', profile: Symbol('task test'), trustedOrigin: TOWER,
     membership: async (_headers, workspaceId) => ({ workspaceId, principalId: PERSON, sessionId: SESSION,
@@ -181,7 +183,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
     const refresh = (i: number) => refreshHostedTaskSummary(workspaces[i]!, { fetchImpl: fixtureFetch, now: () => clock });
     const read = (i: number) => stores[i]!.read(async tx => (await tx.query<{ payload: string }>(
       'SELECT payload::text FROM noticeos.task_snapshots ORDER BY captured_at DESC, snapshot_id DESC')).map(row => ({
-      payload: JSON.parse(row.payload) as { ntasks: HostedTaskSnapshotSource; projects: { asset: string }[] },
+      payload: JSON.parse(row.payload) as { ntasks: HostedTaskSnapshotSource; projects: { asset: string; recentWork?: unknown[] }[] },
     })));
     await refresh(0);
     await refresh(1);
@@ -227,6 +229,20 @@ it('uses separate project grants for the same Tower and saves only complete obse
     const recovered = await read(0);
     expect(recovered).toHaveLength(1);
     expect(recovered[0]!.payload.ntasks.cursor).toBe(seq);
+    // A claim's time comes from its one change, which later reads never return
+    // again: it is kept with the position through quiet reads and new captures.
+    const claimedAt = new Date(clock).toISOString();
+    seq++;
+    claim = { seq, projectId: north.projectId, taskId: 'north-one', version: 9, kind: 'updated', at: claimedAt,
+      changes: { assignee: 'claude', status: 'in_progress' } };
+    for (const step of ['claimed', 'quiet', 'another change']) {
+      if (step === 'another change') seq++;
+      clock += 61_000;
+      await refresh(0);
+      const [{ payload: now }] = await read(0) as [Awaited<ReturnType<typeof read>>[number]];
+      expect(now.projects[0]!.recentWork, step).toEqual([expect.objectContaining({ kind: 'claimed', taskId: 'north-one', by: 'claude', at: claimedAt })]);
+      expect(now.ntasks, step).toMatchObject({ cursor: seq, claims: [{ task: 'north-one', by: 'claude', at: claimedAt, version: 9 }] });
+    }
     for (const status of [400, 410] as const) {
       expiredCursor = { after: seq, status };
       const cursorStart = cursors.length;
@@ -449,5 +465,76 @@ it('captures the full supported project set with bounded parallel reads and keep
     expect(await refresh()).toBe(false);
     expect(await latest()).toEqual(saved);
     expect(pending).toBe(0);
+  } finally { await store.close(); }
+});
+
+it('offers Review on Home to the person who may answer, and names no project outside the workspace\'s list', async () => {
+  const workspaceId = '88888888-8888-4888-8888-888888888888';
+  await asOwner(`INSERT INTO noticeos.workspaces(workspace_id, slug, display_name, status)
+    VALUES ('${workspaceId}', 'home-review', 'Home fixture', 'active')`);
+  const store = openWorkspaceStore(env.POSTGRES.connectionString, { workspaceId });
+  const workspace = { ...env, STORE: store, NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_NTASKS_ORIGIN: NTASKS };
+  const service = 'ntasks_service.synthetic-home';
+  const ask = (taskId: string, areaKey: string, canDecide = false) => ({ taskId, areaKey, title: `Decide ${taskId}`, canDecide });
+  // The connection reaches North. The person also reaches a private project in the same Ntasks workspace.
+  const people: Record<string, { scopes: string[]; clientId?: string } | 'outage'> = {
+    answers: { scopes: ['tasks:read', 'tasks:write', 'tasks:decide'] },
+    'reads-only': { scopes: ['tasks:read', 'tasks:decide'] },
+    'other-app': { scopes: ['tasks:write', 'tasks:decide'], clientId: 'another-tower' },
+    unknown: 'outage',
+  };
+  const homeReads: string[] = [];
+  let access: 'write' | 'read' = 'write';
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const token = (new Headers(init?.headers).get('authorization') ?? '').slice('Bearer '.length);
+    if (url.pathname === '/api/access/me') {
+      if (token === service) return Response.json({ kind: 'service', projects: [{ workspaceId: ACCOUNT_A, projectId: 'north-id', access }] });
+      const person = people[token];
+      if (person === 'outage') throw new Error('Fixture network failure');
+      return person ? Response.json({ kind: 'person', name: 'Fixture person', projects: 'all',
+        app: { workspaceId: ACCOUNT_A, clientId: person.clientId ?? 'home-client', scopes: person.scopes } }) : Response.json({ error: 'refused' }, { status: 401 });
+    }
+    if (url.pathname === '/api/tasks/projects') return Response.json({ projects: [{ projectId: 'north-id', prefix: 'north', logicalKey: 'north', displayName: 'North' }] });
+    if (url.pathname === '/api/home') {
+      homeReads.push(token);
+      return token === service ? Response.json({ asks: [ask('north-one', 'north'), ask('north-two.1', 'north')], moreAsks: 0, canDecide: false, areas: [{ key: 'north' }] })
+        : Response.json({ asks: [ask('private-one', 'private', true)], moreAsks: 0, canDecide: true, areas: [{ key: 'private' }] });
+    }
+    return Response.json({ error: 'not_found' }, { status: 404 });
+  };
+  const home = async (token: string | null, role: 'owner' | 'operator' | 'viewer' = 'owner') => {
+    const admission = createWorkspaceAdmission({ kind: 'hosted', profile: Symbol('home test'), trustedOrigin: TOWER,
+      membership: async (_headers, selected) => ({ workspaceId: selected, principalId: PERSON, sessionId: SESSION,
+        role, workspaceStatus: 'active', expiresAt: new Date(Date.now() + 3600_000).toISOString() }) });
+    const original = new Request(TOWER + '/api/home', { headers: { origin: TOWER,
+      authorization: `Bearer ${hostedTaskAuthorization(workspaceId, SESSION, token)}` } });
+    const selected = hostedTaskRequest(original)!;
+    const reply = await admission.withAdmission(selected.action, { requestedWorkspaceId: workspaceId, correlationId: 'fixture' },
+      hostedTaskProof(original, selected), context => handleHostedTaskService(original, workspace, context, fetchImpl));
+    expect(reply.status).toBe(200);
+    const text = await reply.text();
+    expect(text).not.toContain('private');
+    const body = JSON.parse(text) as { asks: { taskId: string; canDecide: boolean }[]; canDecide: boolean };
+    expect(body.asks.map(({ taskId }) => taskId)).toEqual(['north-one', 'north-two.1']);
+    return [body.canDecide, ...body.asks.map(({ canDecide }) => canDecide)];
+  };
+  const review = [true, true, true], view = [false, false, false];
+  try {
+    expect(await seedConfigDocuments(workspace, {
+      documents: { 'config/beads.json': { spokes: [{ asset: 'north.example', prefix: 'north', database: 'north' }] } }, actor: 'fixture',
+    })).toMatchObject({ ok: true });
+    expect(await putCredential(workspace, { provider: 'ntasks', fields: {
+      NTASKS_URL: NTASKS, NTASKS_TOKEN: service, NTASKS_WORKSPACE_ID: ACCOUNT_A, NTASKS_APP_CLIENT_ID: 'home-client',
+    } })).toMatchObject({ ok: true });
+    expect(await home('answers')).toEqual(review);
+    expect(await home('answers', 'operator')).toEqual(review);
+    // Signed out, a viewer of this workspace, a sign-in that cannot answer, one made for another Tower, and an Ntasks that does not say who is asking.
+    expect(await home(null)).toEqual(view);
+    expect(await home('answers', 'viewer')).toEqual(view);
+    for (const token of ['reads-only', 'other-app', 'expired', 'unknown']) expect(await home(token), token).toEqual(view);
+    access = 'read';
+    expect(await home('answers')).toEqual(view);
+    expect(new Set(homeReads)).toEqual(new Set([service]));
   } finally { await store.close(); }
 });

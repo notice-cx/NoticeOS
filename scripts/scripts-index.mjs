@@ -15,6 +15,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const README = 'scripts/README.md';
@@ -200,5 +201,5 @@ export function main(argv = process.argv.slice(2), root = REPO_ROOT) {
   return stale ? 1 : 0;
 }
 
-const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const invoked = invokedDirectly(process.argv[1], import.meta.url);
 if (invoked) process.exitCode = main();

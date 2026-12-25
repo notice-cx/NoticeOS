@@ -23,6 +23,7 @@ import { parseSentMeasure } from '../deploy/codebase-report/measure.mjs';
 import { readDevSecretBindings } from './dev-secrets.mjs';
 import { MANAGED_DOOR } from './ingest-door.mjs';
 import { ENV_FILE, readInstallationEnv } from './installation-layout.mjs';
+import { invokedDirectly } from './invoked-directly.mjs';
 import { RELEASE_REPOSITORY } from './published-image.mjs';
 import { runCommand } from './run-command.mjs';
 import { parseServices, readSelector } from './stack-control.mjs';
@@ -166,4 +167,4 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = await main();
+if (invokedDirectly(process.argv[1], import.meta.url)) process.exitCode = await main();

@@ -4,18 +4,15 @@
 // unknown and an onset nobody recorded stays null.
 import { SYSTEM_NAME } from "@noticeos/contract/asset-name";
 import { connectionLabel, sourceReadings, type ConnectionReads } from "@shared/connection-status";
-import { SCHEDULED_JOBS, jobRunName } from "@shared/scheduled-jobs";
-import { osReportMissing, type AssetCard, type ScheduledLane, type SystemBand } from "@shared/wall";
+import type { AssetCard } from "@shared/wall";
 import type { WallFeedItem } from "@shared/wall-feed";
 import type { TimelineEvent, TimelineEventKind, TimelineLane, TimelineSpan } from "@/components/viz/EventTimeline";
-import { healthStateOf, type HealthCell, type HealthColumn, type HealthRow } from "@/components/viz/HealthGrid";
+import { healthStateOf, type HealthCell, type HealthColumn, type HealthRow } from "@/components/viz/health-state";
 import type { Incident } from "@/components/viz/IncidentList";
-import type { WorkFlowRow } from "@/components/viz/WorkFlow";
-import { backupFailureLine, backupStatus, isBackupLane, lastGoodCopy, type BackupState } from "@/lib/backups";
 import { taskPath } from "@/lib/task-path";
 import { sourceProblemSince, type WallIssue } from "@/lib/wall-issues";
 
-/** What a source column prints above its cells. */
+/** Each source's short name. */
 const SOURCE_SHORT: Readonly<Record<string, string>> = {
   "nightly-report": "Report",
   gsc: "Search",
@@ -26,14 +23,6 @@ const SOURCE_SHORT: Readonly<Record<string, string>> = {
   dataforseo: "Ranks",
   uptime: "Uptime",
 };
-
-/** The OS's own row: what keeps the machine honest, beside the sites' sources. */
-export const SYSTEM_COLUMNS: readonly HealthColumn[] = [
-  { id: "os-report", label: "The System's own nightly report", short: "Report" },
-  { id: "jobs", label: "Scheduled runs", short: "Runs" },
-  { id: "backups", label: "Backups", short: "Backups" },
-  { id: "spend", label: "Data spend against the daily cap", short: "Spend" },
-];
 
 export const SYSTEM_ROW_ID = "system";
 
@@ -48,12 +37,11 @@ export function sourceColumns(assets: readonly Pick<AssetCard, "dataSources">[])
   return [...seen.values()];
 }
 
-/** A site's sources as grid cells. */
+/** A site's sources, each with its state and since when. */
 export function siteHealthRow(asset: Pick<AssetCard, "id" | "displayName" | "dataSources">, connections: ConnectionReads, nowMs: number, href?: string): HealthRow {
   return {
     id: asset.id,
     name: asset.displayName,
-    kind: "site",
     href,
     cells: sourceReadings(asset.id, asset.dataSources, connections, nowMs).map((reading): HealthCell => ({
       column: reading.id,
@@ -66,77 +54,16 @@ export function siteHealthRow(asset: Pick<AssetCard, "id" | "displayName" | "dat
   };
 }
 
-function laneLabel(lane: ScheduledLane): string {
-  return SCHEDULED_JOBS.find((job) => jobRunName(job) === lane.job)?.label ?? lane.job;
-}
-
-const BACKUP_CELL: Record<BackupState, HealthCell["state"]> = {
-  none: "not-connected",
-  off: "not-using",
-  working: "working",
-  missed: "overdue",
-  failing: "failing",
-};
-
-/** The OS's row: its report, its scheduled jobs, its backups and its spend. */
-export function systemHealthRow(system: SystemBand, nowMs: number, href = "/health"): HealthRow {
-  const jobs = system.scheduledLanes.filter((lane) => !isBackupLane(lane));
-  const failedJobs = jobs.filter((lane) => lane.outcome === "failed");
-  const latest = (lanes: readonly ScheduledLane[]) => lanes.reduce<string | null>((at, lane) => (at === null || lane.startedAt > at ? lane.startedAt : at), null);
-  const backups = backupStatus(system.scheduledLanes, nowMs, system.backupSchedule, system.backupLastGoodAt);
-  const cells: HealthCell[] = [
-    { column: "os-report", state: osReportMissing(system) ? "failing" : system.assetId === null ? "not-using" : "working", href },
-    jobs.length === 0
-      ? { column: "jobs", state: "unknown", detail: "Nothing scheduled has run yet", href }
-      : failedJobs.length > 0
-        ? { column: "jobs", state: "failing", since: latest(failedJobs), detail: failedJobs.map(laneLabel).join(", "), href }
-        : { column: "jobs", state: "working", href },
-    { column: "backups", state: BACKUP_CELL[backups.state], label: backups.state === "off" ? "Off" : undefined, since: backups.failingSince, detail: backupFailureLine(system.scheduledLanes, backups) ?? lastGoodCopy(backups, nowMs), href },
-    {
-      column: "spend",
-      state: system.dailyCapUsd > 0 && system.spendTodayUsd > system.dailyCapUsd ? "overdue" : "working",
-      detail: `$${system.spendTodayUsd.toFixed(2)} of $${system.dailyCapUsd.toFixed(2)} today`,
-      href,
-    },
-  ];
-  return { id: SYSTEM_ROW_ID, name: SYSTEM_NAME, kind: "system", href, columns: SYSTEM_COLUMNS, cells };
-}
-
-/** Every site's row, then the System's. */
-export function healthGridRows(
-  assets: readonly AssetCard[],
-  system: SystemBand | undefined,
-  connections: ConnectionReads,
-  nowMs: number,
-  sitePath: (asset: AssetCard) => string,
-): HealthRow[] {
-  const rows = assets.map((asset) => siteHealthRow(asset, connections, nowMs, sitePath(asset)));
-  return system ? [...rows, systemHealthRow(system, nowMs)] : rows;
-}
-
-/** A problem a data-source grid already draws: a failing source, a late
- * report, or the OS's own scheduler, report or spend. */
-export function drawnByHealthGrid(issue: Pick<WallIssue, "key">): boolean {
-  return issue.key.startsWith("source-") || issue.key.startsWith("system-") || issue.key.startsWith("report-");
-}
-
-/** Open problems as the problems list's rows. With `besideGrid`, the ones a
- * health grid on the same screen already draws are left to it, so each
- * problem appears once; a problem about a site the grid leaves out
- * (`gridLeavesOut`) stays listed. */
-export function incidentsFromIssues(issues: readonly WallIssue[], options: { besideGrid?: boolean; gridLeavesOut?: ReadonlySet<string>; to?: (issue: WallIssue) => string | undefined } = {}): Incident[] {
-  const onGrid = (issue: WallIssue) =>
-    drawnByHealthGrid(issue) && !issue.assets.some((id) => options.gridLeavesOut?.has(id) === true);
-  return issues
-    .filter((issue) => !(options.besideGrid && onGrid(issue)))
-    .map((issue) => ({
-      key: issue.key,
-      severity: issue.severity,
-      title: issue.line,
-      site: issue.site,
-      since: issue.since,
-      to: options.to?.(issue),
-    }));
+/** Open problems as the problems list's rows. */
+export function incidentsFromIssues(issues: readonly WallIssue[], options: { to?: (issue: WallIssue) => string | undefined } = {}): Incident[] {
+  return issues.map((issue) => ({
+    key: issue.key,
+    severity: issue.severity,
+    title: issue.line,
+    site: issue.site,
+    since: issue.since,
+    to: options.to?.(issue),
+  }));
 }
 
 const FEED_EVENT: Partial<Record<WallFeedItem["kind"], TimelineEventKind>> = {
@@ -194,26 +121,4 @@ export function timelineFromWall(
     }];
   });
   return { lanes, spans, events };
-}
-
-/** Each site's task snapshot as a work-flow row; a site with no snapshot is
- * left out rather than drawn as an empty project. Done is this calendar
- * week's done closes, with last week's beside it; a card without a done
- * reading keeps the snapshot's trailing seven days. */
-export function workFlowRows(assets: readonly AssetCard[], sitePath?: (asset: AssetCard) => string): WorkFlowRow[] {
-  return assets.flatMap((asset) => {
-    const work = asset.work;
-    if (!work) return [];
-    return [{
-      id: asset.id,
-      name: asset.displayName,
-      to: sitePath?.(asset),
-      done: work.weeks?.done.now ?? work.closedRecent,
-      doneLastWeek: work.weeks?.done.lastWeek ?? null,
-      inProgress: work.inProgress,
-      ready: Math.max(0, work.open - work.blocked),
-      blocked: work.blocked,
-      urgent: work.highPriority,
-    }];
-  });
 }

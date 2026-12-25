@@ -157,6 +157,8 @@ For a local installation where you want edits to appear at once, check `pnpm os:
 
 The app mounts the checkout read-only and refreshes the Tower live. The Wall caption shows **DEV**. For scheduler changes, restart the app with `pnpm os:restart:noticeos`. UI and Worker edits refresh on save. `os:update` stops without changing anything while the app runs live source.
 
+The backup worker does not follow the checkout. After a change to backup code, move it with `pnpm os:dev -- --backup`; `pnpm os:status` names the commit it runs on the `backup source:` line.
+
 If the database is ahead of the previous image, [select a matching release](https://github.com/notice-cx/NoticeOS/blob/main/deploy/compose/README.md#follow-a-checkout-during-local-development) before returning to a prepared image.
 
 ## Verify

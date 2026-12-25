@@ -1,6 +1,4 @@
-// The Wall, drawn from a `WallLayout` document. The TV and the editor's
-// preview draw the same canvas; the editor's chrome arrives through the
-// `editing` slot and is never imported by `/wall`. Row tracks are an inline
+// The Wall, drawn from a `WallLayout` document. Row tracks are an inline
 // style, because a class computed at runtime is one Tailwind never generated.
 // The strip's clock ticks on its own second so the rest of the Wall is not
 // redrawn sixty times a minute.
@@ -13,7 +11,6 @@ import { WallHealthStamp } from "@/components/wall/WallHealthStamp";
 import type { WallPayload } from "@shared/wall";
 import {
   isWallColumn,
-  type WallColumn,
   type WallColumnRow,
   type WallLayout,
   type WallRow,
@@ -38,7 +35,6 @@ import { WallStrip, type WallStripProps } from "@/components/wall/WallStrip";
 import type { WallWeatherState } from "@/components/wall/WallWeather";
 import { WallTimelineWidget } from "@/components/wall/WallTimeline";
 import { WallWork } from "@/components/wall/WallWork";
-import { WallMetricScope, type WallMetricEditing } from "@/components/wall/WallMetricEditing";
 import { useNow } from "@/hooks/useNow";
 import { agentsWeek } from "@/lib/agents-week";
 import { cn } from "@/lib/utils";
@@ -52,21 +48,6 @@ import {
   wallOnTv,
   wallWidgetHasContent,
 } from "@/lib/wall-widgets";
-
-/** What the `editing` slot is handed for one drawn widget. */
-export interface WallWidgetSlot {
-  widget: WallWidget;
-  row: WallRow | WallColumnRow;
-  /** Index of the row among its siblings: `layout.rows`, or its column's rows. */
-  rowIndex: number;
-  /** The column the widget is stacked in; null for a widget in a top-level row. */
-  column: WallColumn | null;
-  /** The layout's own index in `row.widgets`, not the index among visible
-   * widgets, so a drop lands where the operator aimed when a neighbour hides. */
-  index: number;
-  /** The widget as the TV would draw it. */
-  node: ReactNode;
-}
 
 export interface WallCanvasProps {
   layout: WallLayout;
@@ -88,10 +69,6 @@ export interface WallCanvasProps {
   lastGood?: boolean;
   /** The reads every source mark is read from, the surface's own polls. */
   connections?: ConnectionReads;
-  /** The editor's slot. Whatever it returns replaces the widget in its own
-   * grid track. The TV passes nothing. */
-  editing?: (slot: WallWidgetSlot) => ReactNode;
-  metricEditing?: WallMetricEditing;
 }
 
 /** The one-second tick the strip's time, meeting and countdown share. */
@@ -161,8 +138,6 @@ export function WallCanvas({
   liveTraffic = true,
   lastGood = false,
   connections,
-  editing,
-  metricEditing,
 }: WallCanvasProps) {
   // Site display settings apply to the per-site views of the portfolio.
   const { data, hidden } = wallOnTv(payload);
@@ -234,7 +209,7 @@ export function WallCanvas({
         const assets = filterWallAssets(data.assets, widget.settings);
         return (
           <SiteRows
-            assets={metricEditing?.focusAssetId ? assets.filter(asset => asset.id === metricEditing.focusAssetId) : assets}
+            assets={assets}
             widget={widget}
             pulseMetrics={widget.settings?.pulseMetrics}
             workAssets={new Set(sitesInWork(data).map(asset => asset.id))}
@@ -288,10 +263,8 @@ export function WallCanvas({
       ? slot.rows.some((inner) => inner.widgets.some(shows))
       : wallWidgetHasContent(slot.type);
 
-  function drawRow(row: WallRow | WallColumnRow, rowIndex: number, column: WallColumn | null): ReactNode {
-    const drawn = row.widgets
-      .map((slot: WallSlot, index) => ({ slot, index }))
-      .filter(({ slot }) => shows(slot));
+  function drawRow(row: WallRow | WallColumnRow): ReactNode {
+    const drawn = (row.widgets as WallSlot[]).filter(shows);
     if (drawn.length === 0) return null;
     // Each stack shares remaining height by weight; unsized rows retain
     // their content height, and an unsized fill row weighs one.
@@ -311,11 +284,11 @@ export function WallCanvas({
             : row.height === "fill" ? "tv:min-h-0 tv:flex-1" : null,
         )}
         style={{
-          "--wall-row-tracks": wallRowTracks(drawn.map((d) => d.slot)),
+          "--wall-row-tracks": wallRowTracks(drawn),
           ...(size !== undefined ? { "--wall-row-grow": size } : {}),
         } as CSSProperties}
       >
-        {drawn.map(({ slot, index }) => {
+        {drawn.map((slot) => {
           if (isWallColumn(slot)) {
             // A column is one track of its row holding rows of its own; its
             // `fill` row takes the height its other rows leave.
@@ -323,19 +296,13 @@ export function WallCanvas({
               <div
                 key={slot.id}
                 data-wall-column={slot.id}
-                className={cn(
-                  "contents tv:flex tv:min-h-0 tv:min-w-0 tv:flex-col tv:gap-wall-region",
-                  // The editor outlines the column; the TV draws no chrome.
-                  // Four pixels, because the preview draws the TV at about half size.
-                  editing ? "outline-dashed outline-4 outline-offset-2 outline-muted-foreground/50" : null,
-                )}
+                className="contents tv:flex tv:min-h-0 tv:min-w-0 tv:flex-col tv:gap-wall-region"
               >
-                {slot.rows.map((inner, innerIndex) => drawRow(inner, innerIndex, slot))}
+                {slot.rows.map(drawRow)}
               </div>
             );
           }
-          const node = <WallMetricScope widgetId={slot.id} editing={metricEditing}>{draw(slot)}</WallMetricScope>;
-          return stacked(slot, editing ? editing({ widget: slot, row, rowIndex, column, index, node }) : node);
+          return stacked(slot, draw(slot));
         })}
       </div>
     );
@@ -361,7 +328,7 @@ export function WallCanvas({
     <WallSeconds>
       {/* The one `fill` row takes what the others leave. */}
       <div className="flex min-h-0 flex-1 flex-col gap-wall-region" data-wall-canvas data-wall-tile-surfaces={layout.tileSurfaces === false ? "hidden" : undefined} style={{ "--wall-tile-background-opacity": `${100 - (layout.tileTransparency ?? 0)}%` } as CSSProperties}>
-        {layout.rows.map((row, rowIndex) => drawRow(row, rowIndex, null))}
+        {layout.rows.map(drawRow)}
       </div>
     </WallSeconds>
   );

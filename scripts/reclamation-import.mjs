@@ -17,6 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_DOOR, doorRequest, doorUrl, operatorToken } from './ingest-door.mjs';
 import { installationPath } from './installation.mjs';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -352,8 +353,7 @@ export async function importReclamationTargets({ asset, csv, door, overlay = tru
   return { ...result, stored: dryRun ? null : await sendReclamationTargets(result.request, { door }) };
 }
 
-const isEntrypoint =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isEntrypoint = invokedDirectly(process.argv[1], import.meta.url);
 if (isEntrypoint) {
   try {
     const options = parseArgs(process.argv.slice(2));

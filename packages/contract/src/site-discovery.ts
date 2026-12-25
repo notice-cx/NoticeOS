@@ -75,7 +75,23 @@ export type SiteDiscovery =
        * missing site needs (a grant at Google, or another sign-in). */
       auth?: 'oauth' | 'service-account';
     }
-  | { ok: false; provider: string; checkedAt: string; reason: SiteDiscoveryFailure };
+  | {
+      ok: false;
+      provider: string;
+      checkedAt: string;
+      reason: SiteDiscoveryFailure;
+      /** Stripe: the read that stopped the listing. */
+      blockedRead?: StripeBlockedRead;
+    };
+
+/** One Stripe read that failed. It never carries Stripe's error text or the key. */
+export interface StripeBlockedRead {
+  read: 'account' | 'balance' | 'products';
+  /** Absent when Stripe sent no error status: no answer, or one Notice could not read. */
+  status?: number;
+  /** Stripe's ID for the request (`req_…`), which finds it in Stripe's request logs. */
+  requestId?: string;
+}
 
 /** `not-connected` — no credential is stored; `refused` — the provider said
  * no; `unreachable` — it did not answer; `not-supported` — this provider does

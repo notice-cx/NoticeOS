@@ -22,7 +22,7 @@ import {
   FLOW_NOW_MS,
   FLOW_SYSTEM,
   type FlowFixture,
-} from "@/components/viz/FlowGraph.fixtures";
+} from "./flow-graph-fixtures";
 
 function draw(fixture: FlowFixture, over: Partial<FlowGraphProps> = {}) {
   return render(

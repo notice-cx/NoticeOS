@@ -18,7 +18,6 @@ import {
 import { siteDisplayOf } from "@shared/site-display";
 import { RESTORE_HASH } from "@shared/asset-detail-views";
 import type { AssetStatusValue } from "@shared/changeset";
-import { EmptyState } from "@/components/EmptyState";
 import { PropertyFavicon } from "@/components/PropertyFavicon";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
@@ -64,8 +63,6 @@ export interface AddSitePanelProps {
   /** The row landed and its setup did not: the one state that is neither
    * success nor failure, with the way to finish it. */
   incomplete?: { state: IncompleteSetup; retrying: boolean; canRetry: boolean; onRetry: () => void } | null;
-  /** `inline` draws the same panel in place, for the component gallery. */
-  presentation?: "sheet" | "inline";
 }
 
 /**
@@ -93,7 +90,6 @@ export function AddSitePanel({
   onSubmit,
   onClose,
   incomplete = null,
-  presentation = "sheet",
 }: AddSitePanelProps) {
   const titleId = useId();
   const fieldId = useId();
@@ -218,18 +214,6 @@ export function AddSitePanel({
     </form>
   );
 
-  if (presentation === "inline") {
-    return (
-      <section
-        aria-labelledby={titleId}
-        className="@container/add flex w-full max-w-[440px] flex-col gap-4 py-4"
-        data-add-site=""
-      >
-        <header className="flex items-center">{header}</header>
-        {body}
-      </section>
-    );
-  }
   return (
     <Sheet placement="center" className="@container/add max-w-[480px] gap-5 rounded-panel md:p-6" labelledBy={titleId} onClose={onClose} header={header} data={{ "data-add-site": "" }}>
       {body}
@@ -464,21 +448,5 @@ export function AddSiteButton({ children, ...props }: Omit<ButtonProps, "onClick
       </Button>
       {open && !readOnly ? <AddSiteSheet onClose={() => setOpen(false)} /> : null}
     </>
-  );
-}
-
-/**
- * An empty site list as a door: "No sites yet" and Add a site beside it, for a
- * list whose page has no Add a site of its own. A page whose header already
- * offers one shows the bare "No sites yet".
- */
-export function NoSitesYet() {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3" data-no-sites>
-      <EmptyState title="No products yet" />
-      <AddSiteButton size="sm">
-        <Plus aria-hidden /> Add a product
-      </AddSiteButton>
-    </div>
   );
 }
