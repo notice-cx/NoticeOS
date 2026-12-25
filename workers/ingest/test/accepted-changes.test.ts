@@ -83,10 +83,12 @@ function serving(site: Site): typeof fetch {
 
 type Mode = 'self-hosted' | 'customer';
 
-async function check(mode: Mode, site: Site, night: number, hour = 0): Promise<void> {
+async function check(
+  mode: Mode, site: Site, night: number, hour = 0, { on = env, fetchImpl = serving(site) }: { on?: IngestEnv; fetchImpl?: typeof fetch } = {},
+): Promise<void> {
   const nowMs = NOW + night * DAY_MS + hour * 3_600_000;
   if (mode === 'self-hosted') {
-    await runHygieneChecks(env, { assets: [{ asset: ASSET, domain: ASSET }], fetchImpl: serving(site), nowMs, confirmWaitMs: 0 });
+    await runHygieneChecks(on, { assets: [{ asset: ASSET, domain: ASSET }], fetchImpl, nowMs, confirmWaitMs: 0 });
     return;
   }
   vi.useFakeTimers({ toFake: ['Date'], now: nowMs });
@@ -165,6 +167,71 @@ describe('accepted changes', () => {
     for (let night = 0; night < 7; night += 1) await check('self-hosted', healthy(), night);
     for (let night = 7; night < 30; night += 1) await check('self-hosted', { ...healthy(), ...change }, night);
     await shown(ruleId);
+  });
+
+  it.each(CHANGES)('raises nothing again when $name is accepted while the check reads the site', async ({ ruleId, change, further, alert }) => {
+    for (let night = 0; night < 7; night += 1) await check('self-hosted', healthy(), night);
+    const changed = { ...healthy(), ...change };
+    await check('self-hosted', changed, 7);
+
+    const site = serving(changed);
+    const during = ruleId === PAGE_STRUCTURE_RULE_ID ? `${ORIGIN}/guide` : `${ORIGIN}/`;
+    let pressed = false;
+    await check('self-hosted', changed, 8, 0, { fetchImpl: async (input, init) => {
+      if (String(input) === during && !pressed) {
+        pressed = true;
+        await accept(ruleId, 8);
+      }
+      return site(input, init);
+    } });
+    expect(pressed).toBe(true);
+    expect(await open(ruleId)).toEqual([]);
+    await check('self-hosted', changed, 9);
+    expect(await open(ruleId)).toEqual([]);
+    await check('self-hosted', { ...changed, ...further }, 10);
+    const { baseline_accepted_on: _, ...expected } = alert;
+    expect(await shown(ruleId)).toMatchObject(expected);
+  });
+
+  it('raises nothing again when a page is accepted after the check judged it', async () => {
+    await check('self-hosted', healthy(), 0);
+    const gone: Site = { ...healthy(), guide: 'gone', guideListed: false };
+    await check('self-hosted', gone, 1);
+
+    const store = env.STORE;
+    let judged = false;
+    let pressed = false;
+    const read: typeof store.read = (work) => store.read((tx) => work({ ...tx, query: (sql, params) => {
+      // The last thing it asks before it decides on each page.
+      if (sql.includes('json_array_elements')) judged = true;
+      return tx.query(sql, params);
+    } }));
+    const write: typeof store.write = async (work) => {
+      if (judged && !pressed) {
+        pressed = true;
+        await accept(PAGE_STRUCTURE_RULE_ID, 2, '/guide');
+      }
+      return store.write(work);
+    };
+    await check('self-hosted', gone, 2, 0, { on: { ...env, STORE: { ...store, read, write } } });
+    expect(pressed).toBe(true);
+    expect(await open(PAGE_STRUCTURE_RULE_ID)).toEqual([]);
+  });
+
+  it('compares a page that has grown since with its new length before a week has passed', async () => {
+    for (let night = 0; night < 7; night += 1) await check('self-hosted', healthy(), night);
+    await check('self-hosted', { ...healthy(), words: 300 }, 7);
+    await accept(HTML_DEPTH_RULE_ID, 7);
+    // One long night does not make the accepted length wrong.
+    await check('self-hosted', { ...healthy(), words: 2000 }, 8);
+    await check('self-hosted', { ...healthy(), words: 300 }, 9);
+    expect(await open(HTML_DEPTH_RULE_ID)).toEqual([]);
+    for (let night = 10; night < 14; night += 1) await check('self-hosted', { ...healthy(), words: 2000 }, night);
+
+    await check('self-hosted', { ...healthy(), words: 200 }, 14);
+    const alert = await shown(HTML_DEPTH_RULE_ID);
+    expect(alert).toMatchObject({ words: 200, baseline_median: 2000, baseline_readings: 6 });
+    expect(alert).not.toHaveProperty('baseline_accepted_on');
   });
 
   it('goes back to a median once enough readings follow the accepted word count', async () => {

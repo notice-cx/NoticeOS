@@ -73,6 +73,18 @@ function steps(value: unknown, attempt: number): WorkflowStepRun[] {
   });
 }
 
+/** One value for the connections, settings and sites the clock plans jobs from,
+ * so it plans again as soon as one changes instead of within the hour. */
+async function planInputs(store: WorkspaceStore): Promise<string> {
+  const [row] = await store.read(tx => tx.query<{ inputs: string }>(`SELECT md5(concat_ws('|',
+    (SELECT string_agg(connection_id || ':' || secret_version, ',' ORDER BY connection_id, secret_version)
+      FROM noticeos.connection_secrets WHERE workspace_id=$1::uuid),
+    (SELECT string_agg(document_key || ':' || version, ',' ORDER BY document_key) FROM noticeos.config_documents WHERE workspace_id=$1::uuid),
+    (SELECT string_agg(concat_ws(':', asset_id, status, domain), ',' ORDER BY asset_id) FROM noticeos.assets WHERE workspace_id=$1::uuid))) AS inputs`,
+  [tx.workspaceId]));
+  return row!.inputs;
+}
+
 /** Stored evidence only. The caller has already admitted workflows.read and
  * bound this store; no file, service secret or executable registry is read. */
 export async function handleHostedWorkflowRead(request: Request, store: WorkspaceStore, now = Date.now(),
@@ -90,7 +102,7 @@ export async function handleHostedWorkflowRead(request: Request, store: Workspac
   let snapshot: ReturnType<typeof status> | null = null;
   if (localClock) {
     try {
-      const clock = await localClock.fetch(new Request('https://schedule.internal/' + await store.workspaceId()));
+      const clock = await localClock.fetch(new Request(`https://schedule.internal/${await store.workspaceId()}?inputs=${await planInputs(store)}`));
       if (clock.ok) snapshot = status(await clock.json());
     } catch { /* History stays available after the clock disappears. */ }
   }

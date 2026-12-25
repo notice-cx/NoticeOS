@@ -78,8 +78,10 @@ export const SCHEDULED_JOBS = [
         collectNow: [{ provider: 'posthog', step: 'product' }], connections: ['posthog'] },
     { id: 'dataforseo', manualNotice: 'Requests paid search data within the configured spending caps.', surface: 'system', label: 'Search rankings and backlinks', group: 'Business signals', cron: '45 12 * * 1', source: 'DataForSEO',
         collectNow: [{ provider: 'dataforseo', step: 'search', metered: true }], connections: ['dataforseo'] },
-    { id: 'ga4-realtime', surface: 'system', label: 'Realtime traffic', group: 'Business signals', cron: '* * * * *', source: 'Google Analytics', connections: ['google'] },
-    { id: 'counters', surface: 'system', label: 'Live traffic and counters', group: 'Business signals', cron: '*/15 * * * *',
+    // A customer server reads live traffic every 20 minutes: each read covers
+    // GA4's last 30, so the Today chart's minutes overlap with one read to spare.
+    { id: 'ga4-realtime', surface: 'system', label: 'Realtime traffic', group: 'Business signals', cron: '* * * * *', customerCron: '*/20 * * * *', source: 'Google Analytics', connections: ['google'] },
+    { id: 'counters', surface: 'system', label: 'Live traffic and counters', group: 'Business signals', cron: '*/15 * * * *', customerCron: '0 * * * *',
         collectNow: [{ provider: 'google', step: 'google' }] },
     { id: 'beads-hub', surface: 'system', label: 'Task service health', group: 'System maintenance', cron: '*/15 * * * *', local: true },
     { id: 'beads-snapshot', surface: 'system', label: 'Task board refresh', group: 'System maintenance', cron: '* * * * *', local: true, footer: 'task-board refreshes' },
@@ -114,10 +116,14 @@ export function collectNowStep(provider) {
     }
     return null;
 }
-export function scheduleFor(job, overrides = {}) {
+/** The schedule a job runs on when none is saved for it. */
+export function defaultSchedule(job, customerServer = false) {
+    return { enabled: true, cron: (customerServer ? job.customerCron : undefined) ?? job.cron };
+}
+export function scheduleFor(job, overrides = {}, customerServer = false) {
     if (job.manualOnly)
-        return { enabled: true, cron: job.cron };
-    return overrides[job.id] ?? (job.id === 'site-counters' ? overrides.counters : undefined) ?? { enabled: true, cron: job.cron };
+        return defaultSchedule(job, customerServer);
+    return overrides[job.id] ?? (job.id === 'site-counters' ? overrides.counters : undefined) ?? defaultSchedule(job, customerServer);
 }
 export function scheduleTimezone(schedule) { return schedule.timezone ?? 'UTC'; }
 // Support the minute/hour/weekday schedules the editor offers, including the

@@ -870,6 +870,13 @@ a time, each ending on the last complete day in that timezone:
 | `inp-targets` | trailing 14 days | one page × device × OS × the element behind each page view's slowest interaction (its CSS selector, first 200 characters) × pointer or keyboard: page views, 75th-percentile INP and its three parts (input delay, processing, presentation delay) | the same top 20 pages, at most 300 rows by page views |
 | `funnels` | trailing 7 days | one step of a declared funnel: people who reached it in order within the window | the declared steps |
 
+**Top lists.** `events`, `exceptions`, `rageclicks` and `inp-targets` are ranked
+top lists, not full inventories. A product with more than 500 event names has
+its 500 most frequent ones in `events`, and the rarest names are in no archive.
+Reaching the bound is therefore a healthy collection: the archive is marked
+`truncated` and no alert is raised. `web-vitals` at its 300 rows is reported as
+incomplete, because segments of its top pages are missing.
+
 **Window grain, not day grain.** Unique people and percentiles cannot be
 added across days, so a 14-day total built from daily rows would be wrong. So `events`, `exceptions`, `rageclicks`, `web-vitals`,
 `inp-targets` and `funnels` are one row per item over the whole window. Only `web-daily` has one
@@ -1129,6 +1136,27 @@ failed. A failed family remains due. The explicitly scoped operator command is
 the deliberate exception: it may force only the named asset/families for a
 new baseline or repair, while the collection lock still prevents concurrent
 rebuying.
+
+On a customer server one run of the collection may take 15 minutes, and a live
+result page can take a minute or more. A run therefore starts no search in its
+last five and a half minutes, keeps each paid answer, and leaves the rest to the
+next part, which starts after the other jobs that are due. Parts follow each
+other until every asset is done, also after a restart: a search that was paid for
+is read from its saved answer, and one whose price DataForSEO never confirmed is
+not sent again. A panel with such a search is archived with the answers it has and
+recorded as an incomplete report. A part ends early when the server has no
+connection, or after three requests without a usable answer; the next part then
+waits 1, 2, 4, 8 and at most 15 minutes. While the job is paused nothing is
+bought, and the collection goes on once the job is on again. A second collection
+starts only when the one before it has ended.
+
+Every part files its reports under the day the collection was due, and
+**Workflows** shows each part with the number of reports **Still to collect**. The
+last part also counts the reports that earlier parts recorded as failed.
+Twenty-three hours after the due time the collection ends: each report still
+missing is recorded as failed, with the interruption as its reason. If the app is
+down at that time, its next start records them. A run that an app version without
+parts left unfinished is not continued.
 
 The analyzer reads locally retained weekly snapshots. Current executive facts
 use the newest snapshot; ranking-movement findings compare the newest two;

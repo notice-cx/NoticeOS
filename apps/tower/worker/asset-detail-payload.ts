@@ -109,7 +109,8 @@ import type { JsonValue } from "../shared/changeset";
 import { assetRemovalChange, assetRemoved, assetRestoreChange, assetSettingsDocuments, removalLeftovers } from "../shared/asset-removal";
 import type { WatchSeriesHistory } from "../shared/watch-windows";
 import { WATCH_CALIBRATION_DAYS } from "../shared/watch-windows";
-import { WATCH_SERIES, releasedFreshnessFlag } from "@noticeos/contract";
+import { WATCH_SERIES, releasedFreshnessFlag, type Metric } from "@noticeos/contract";
+import { countsItsDay } from "@noticeos/contract/count-period";
 import { CORRELATION_WINDOW_HOURS } from "../shared/alert-language";
 import { joinPageFaults, type OtherSearchPage, type OtherSearchPages, type PageFaults } from "../shared/page-faults";
 import { loadLatestTaskSnapshot, type TaskSnapshot } from "./task-snapshot";
@@ -1057,11 +1058,18 @@ interface MetricEntry {
   total?: unknown;
 }
 
+/** Each metric of a report. A daily count known not to cover its day is left
+ * out: the screen shows it as missing, never as a quiet day. */
 function parseMetrics(envelope: string): Record<string, MetricEntry> {
   try {
-    const v = JSON.parse(envelope) as { metrics?: unknown };
+    const v = JSON.parse(envelope) as { generatedAt?: unknown; metrics?: unknown };
     const m = v?.metrics;
-    return m && typeof m === "object" ? (m as Record<string, MetricEntry>) : {};
+    if (!m || typeof m !== "object") return {};
+    return Object.fromEntries(Object.entries(m as Record<string, (MetricEntry & Pick<Metric, "period">) | null>)
+      .map(([name, metric]) => {
+        const { last24h, ...rest } = metric ?? {};
+        return [name, countsItsDay(rest, String(v.generatedAt)) ? { last24h, ...rest } : rest];
+      }));
   } catch {
     return {};
   }

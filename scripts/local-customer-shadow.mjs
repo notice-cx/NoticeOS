@@ -4,7 +4,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, rmS
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { openIdentityDatabase } from '../packages/postgres/src/identity-engine.mjs';
+import { IdentityRefused, openIdentityDatabase } from '../packages/postgres/src/identity-engine.mjs';
 import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { verifyShadowTargetReceipt } from './customer-shadow-receipt.mjs';
@@ -17,6 +17,16 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const format = 'noticeos-customer-shadow/1';
 const fields = ['format', 'publicOrigin', 'workspaceId', 'ownerEmail', 'workspaceDatabaseUrl', 'identityDatabaseUrl', 'identitySecret'];
 const invalid = () => new Error('The customer shadow requires its own private runtime file and an already activated target with its enrolled owner.');
+
+/** The start that failed at `step`. It gives an error code or a refusal this
+ * repository wrote, never a driver's own words: they may name a private
+ * address or a person. */
+export function shadowStartFailure(step, error) {
+  const code = typeof error?.code === 'string' && /^[A-Z0-9_]{5,40}$/u.test(error.code) ? error.code : null;
+  const reason = error instanceof IdentityRefused ? error.message
+    : code === 'EADDRINUSE' ? 'another program is using its port (EADDRINUSE)' : code;
+  return new Error(`${invalid().message} It stopped while ${step}${reason ? `: ${reason}` : ''}.`);
+}
 
 function databaseAddress(value, role) {
   if (typeof value !== 'string') throw invalid();
@@ -57,7 +67,7 @@ export function readLocalCustomerShadowRuntime(name) {
   } finally { closeSync(handle); }
 }
 
-async function verifyTarget(input) {
+async function verifyWorkspace(input) {
   const store = openWorkspaceStore(input.connectionString);
   try {
     if (await store.workspaceId() !== input.workspaceId) throw invalid();
@@ -66,6 +76,9 @@ async function verifyTarget(input) {
       if (row?.read_only !== 'on') throw invalid();
     });
   } finally { await store.close(); }
+}
+
+async function verifyOwner(input) {
   const { pool } = await openIdentityDatabase({ connectionString: input.identityDatabase,
     trustedOrigin: input.publicOrigin, sessionSecret: input.identitySecret });
   try {
@@ -109,23 +122,28 @@ export async function startLocalCustomerShadow(file) {
   try { handle = openSync(lock, 'wx', 0o600); }
   catch { throw new Error('The customer shadow directory is already in use or unavailable.'); }
   const release = () => { closeSync(handle); rmSync(lock); };
-  let app;
+  let app, step = 'looking for the PostgreSQL 18 client';
   try {
     const tools = findPsql();
     if (tools?.major !== 18) throw invalid();
     const database = new URL(input.connectionString);
+    step = 'checking the target receipt';
     await verifyShadowTargetReceipt(input.customer, tools.psql, {
       workspaceId: input.workspaceId, ownerEmail: input.ownerEmail, port: Number(database.port), database: database.pathname.slice(1),
     });
-    await verifyTarget(input);
+    step = 'reading the target workspace';
+    await verifyWorkspace(input);
+    step = 'finding the enrolled owner';
+    await verifyOwner(input);
+    step = 'starting the app';
     app = await startCustomerRuntime({ root, port: input.port, url: input.publicOrigin }, {
       ...input, workerState, outbox, workspaces: [{ workspaceId: input.workspaceId }],
       deliver: localMailbox(outbox, recipient => recipient === input.ownerEmail),
       shadowAdmission: request => admits(request, input),
     });
-  } catch {
+  } catch (error) {
     release();
-    throw invalid();
+    throw shadowStartFailure(step, error);
   }
   let closing;
   return Object.freeze({ publicOrigin: app.publicOrigin, async close() {

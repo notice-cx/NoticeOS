@@ -321,8 +321,8 @@ describe('PostHog product analytics archive', () => {
 
   it('keeps the contract bound and marks the archive truncated when PostHog had more', async () => {
     const many: Record<string, unknown[][]> = {
+      // Top lists by design, so their runs are healthy at the bound; readers still see they were cut.
       events: Array.from({ length: 501 }, (_, i) => [`event_${String(i).padStart(3, '0')}`, 1000 - i, 1, '2026-09-10', '2026-09-20']),
-      // A top list by design, so its run is healthy at the bound; readers still see it was cut.
       'inp-targets': Array.from({ length: 301 }, (_, i) => ['/calculator', 'Mobile', 'iOS', `button#b${i}`, 'pointer', 1000 - i, 200, 8, 40, 152]),
     };
     const { fetchImpl, calls } = posthogFetch((call) =>

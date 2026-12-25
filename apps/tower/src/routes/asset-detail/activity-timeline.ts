@@ -45,7 +45,7 @@ function verdictMark(watch: WatchWindowItem): Pick<TimelineEvent, "kind" | "seve
 const VERDICT_WORDS: Record<string, string> = {
   ship_confirmed: "improvement confirmed",
   kill_confirmed: "decline confirmed",
-  inconclusive: "no clear change",
+  inconclusive: "no clear result",
   unmeasurable: "could not be measured",
 };
 

@@ -145,7 +145,7 @@ test('a request made as the test ends goes to the guard, and answers begun befor
   let guardHandler, answer;
   const context = { async route(_, handle) { guardHandler = handle; }, on(name, listener) { heard[name] = listener; },
     async close() { events.push('closed'); } };
-  const page = { isClosed: () => false, async route(url, handler) { routes.unshift({ url, handler }); },
+  const page = { isClosed: () => false, async close() {}, async route(url, handler) { routes.unshift({ url, handler }); },
     async unroute(url, handler) { routes.splice(routes.findIndex(route => route.url === url && route.handler === handler), 1); } };
   const transport = await startOfflineProxy('http://127.0.0.1:5333');
   t.after(() => transport.close());
@@ -202,6 +202,38 @@ test('in a browser, a request made as the test ends never leaves and is no failu
   const closed = new Promise(resolve => page.once('request', () => resolve(guard.close())));
   await page.evaluate(() => { fetch('http://stub.example.com/late').catch(() => {}); }).catch(() => {});
   await closed;
+  assert.equal(guard.check(), null);
+});
+
+test('in a browser, a page closed while its requests wait for an answer sends none of them', { skip: !enabled, timeout: 30000 }, async t => {
+  const { JOURNEY_BROWSERS } = await import('../apps/tower/e2e/journey-browsers.mjs');
+  process.env.PLAYWRIGHT_BROWSERS_PATH = JOURNEY_BROWSERS;
+  const { chromium } = await import('../apps/tower/node_modules/@playwright/test/index.mjs');
+  const images = Array.from({ length: 6 }, (_, i) => `<img src="https://icons.example.com/${i}.png">`).join('');
+  const source = http.createServer((request, response) => { response.setHeader('content-type', 'text/html'); response.end('<!doctype html><title>Owned</title>' + images); });
+  source.listen(0, '127.0.0.1'); await once(source, 'listening');
+  t.after(async () => { source.closeAllConnections(); await new Promise(resolve => source.close(resolve)); });
+  const origin = `http://127.0.0.1:${source.address().port}`;
+  const transport = await startOfflineProxy(origin);
+  t.after(() => transport.close());
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ serviceWorkers: 'block', proxy: transport.proxy });
+  const guard = await installOfflineGuard(context, origin, { transport });
+  // Chromium does not send them every time: enough pages make a miss unlikely.
+  await Promise.all(Array.from({ length: 12 }, async () => {
+    const page = await context.newPage();
+    let release;
+    const answers = new Promise(resolve => { release = resolve; });
+    const waiting = new Promise(resolve => {
+      void page.route('https://icons.example.com/**', async route => { resolve(); await answers; await route.abort(); }).then(() => page.goto(origin, { waitUntil: 'commit' }));
+    });
+    await waiting;
+    await page.close();
+    release();
+  }));
+  assert.equal(guard.check(), null);
+  await guard.close();
   assert.equal(guard.check(), null);
 });
 

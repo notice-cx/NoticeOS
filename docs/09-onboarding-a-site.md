@@ -72,6 +72,11 @@ behaviour:
 }
 ```
 
+Each metric also carries a `period` that states the day it covers and whether
+the count is complete
+([doc 02](02-signal-contract.md#the-period-a-count-covers)). A query that failed
+is sent as incomplete, never as a zero.
+
 An asset reports only the metrics it has: no signups, no plans, no feedback
 until it has them. A stock fact such as `catalogItems` is sent in `metrics` for the compact
 card's current-stock row, but stays out of `capabilities` and the anomaly rules,

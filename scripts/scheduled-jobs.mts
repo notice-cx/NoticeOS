@@ -10,6 +10,8 @@
 // search terms and are never shown.
 export interface ScheduledJob {
   id: string; surface: 'workflow' | 'system'; label: string; group: string; cron: string;
+  /** Its default times on a customer server, where they differ. `cron` stays the job's key. */
+  customerCron?: string;
   source?: string; keywords?: string[]; local?: boolean;
   customerOnly?: true;
   /** How System health's operations footer names this job's work, for a local
@@ -148,8 +150,10 @@ export const SCHEDULED_JOBS: ScheduledJob[] = [
     collectNow: [{ provider: 'posthog', step: 'product' }], connections: ['posthog'] },
   { id: 'dataforseo', manualNotice: 'Requests paid search data within the configured spending caps.', surface: 'system', label: 'Search rankings and backlinks', group: 'Business signals', cron: '45 12 * * 1', source: 'DataForSEO',
     collectNow: [{ provider: 'dataforseo', step: 'search', metered: true }], connections: ['dataforseo'] },
-  { id: 'ga4-realtime', surface: 'system', label: 'Realtime traffic', group: 'Business signals', cron: '* * * * *', source: 'Google Analytics', connections: ['google'] },
-  { id: 'counters', surface: 'system', label: 'Live traffic and counters', group: 'Business signals', cron: '*/15 * * * *',
+  // A customer server reads live traffic every 20 minutes: each read covers
+  // GA4's last 30, so the Today chart's minutes overlap with one read to spare.
+  { id: 'ga4-realtime', surface: 'system', label: 'Realtime traffic', group: 'Business signals', cron: '* * * * *', customerCron: '*/20 * * * *', source: 'Google Analytics', connections: ['google'] },
+  { id: 'counters', surface: 'system', label: 'Live traffic and counters', group: 'Business signals', cron: '*/15 * * * *', customerCron: '0 * * * *',
     collectNow: [{ provider: 'google', step: 'google' }] },
   { id: 'beads-hub', surface: 'system', label: 'Task service health', group: 'System maintenance', cron: '*/15 * * * *', local: true },
   { id: 'beads-snapshot', surface: 'system', label: 'Task board refresh', group: 'System maintenance', cron: '* * * * *', local: true, footer: 'task-board refreshes' },
@@ -188,9 +192,14 @@ export function collectNowStep(provider: string): { job: ScheduledJob; step: Col
   return null;
 }
 
-export function scheduleFor(job: ScheduledJob, overrides: ScheduleOverrides = {}): JobSchedule {
-  if (job.manualOnly) return { enabled: true, cron: job.cron };
-  return overrides[job.id] ?? (job.id === 'site-counters' ? overrides.counters : undefined) ?? { enabled: true, cron: job.cron };
+/** The schedule a job runs on when none is saved for it. */
+export function defaultSchedule(job: ScheduledJob, customerServer = false): JobSchedule {
+  return { enabled: true, cron: (customerServer ? job.customerCron : undefined) ?? job.cron };
+}
+
+export function scheduleFor(job: ScheduledJob, overrides: ScheduleOverrides = {}, customerServer = false): JobSchedule {
+  if (job.manualOnly) return defaultSchedule(job, customerServer);
+  return overrides[job.id] ?? (job.id === 'site-counters' ? overrides.counters : undefined) ?? defaultSchedule(job, customerServer);
 }
 
 export function scheduleTimezone(schedule: Pick<JobSchedule, 'timezone'>): string { return schedule.timezone ?? 'UTC'; }

@@ -13,9 +13,6 @@ updates:
       # Source-analysis and transpilation use the compiler's JavaScript API.
       - dependency-name: "typescript"
         versions: ["7.x"]
-      # The Workers test adapter requires Vitest 4 internals.
-      - dependency-name: "vitest"
-        versions: ["5.x"]
     groups:
       # The Tower's /tasks pages: each release of the Ntasks UI package in a
       # pull request of its own, every version step included, so the Tower's
@@ -23,11 +20,11 @@ updates:
       ntasks-ui:
         patterns: ["@notice-cx/ntasks-ui"]
       cloudflare-toolchain:
-        patterns: ["wrangler", "@cloudflare/vite-plugin", "@cloudflare/vitest-pool-workers"]
+        patterns: ["wrangler", "@cloudflare/vite-plugin", "@cloudflare/vitest-plugin"]
         update-types: ["minor", "patch"]
       npm-minor-and-patch:
         patterns: ["*"]
-        exclude-patterns: ["@notice-cx/ntasks-ui", "wrangler", "@cloudflare/vite-plugin", "@cloudflare/vitest-pool-workers"]
+        exclude-patterns: ["@notice-cx/ntasks-ui", "wrangler", "@cloudflare/vite-plugin", "@cloudflare/vitest-plugin"]
         update-types: ["minor", "patch"]
 
   - package-ecosystem: "github-actions"

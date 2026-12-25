@@ -558,15 +558,30 @@ function serverPid(data) {
   }
 }
 
+/** Block this thread until process `pid` is gone, for up to `ms`. Returns whether it is. */
+function waitForExit(pid, ms) {
+  const deadline = Date.now() + ms;
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  while (processAlive(pid)) {
+    if (Date.now() >= deadline) return false;
+    Atomics.wait(pause, 0, 0, 10);
+  }
+  return true;
+}
+
 /**
  * Stop the server in `data` and wait, bounded: a fast shutdown (sessions
  * ended, a checkpoint) for up to `seconds`, then, if it still runs, an
  * immediate one (no checkpoint, which a throwaway never needs). A server
- * removes its shared-memory segment on either. Returns null once it is
- * stopped, else what pg_ctl said.
+ * removes its shared-memory segment on either. pg_ctl returns when the server
+ * removes postmaster.pid, which is before its process ends, so this then waits
+ * up to `exitMs` for that process too: its folder is often deleted next.
+ * Returns null once the process is gone, else what pg_ctl said or that it
+ * still runs.
  */
-function stopServer(pgCtl, data, { mode = 'fast', seconds = 15 } = {}) {
+export function stopServer(pgCtl, data, { mode = 'fast', seconds = 15, exitMs = 5000 } = {}) {
   let said = '';
+  const server = serverPid(data);
   const attempt = (how, wait) => {
     const result = spawnSync(pgCtl, ['-D', data, '-m', how, '-w', '-t', String(wait), 'stop'], {
       encoding: 'utf8',
@@ -575,9 +590,10 @@ function stopServer(pgCtl, data, { mode = 'fast', seconds = 15 } = {}) {
     });
     said = (result.stderr || result.stdout || result.error?.message || '').trim();
   };
-  if (serverPid(data) !== null) attempt(mode, seconds);
+  if (server !== null) attempt(mode, seconds);
   if (serverPid(data) !== null && mode !== 'immediate') attempt('immediate', 10);
   if (serverPid(data) !== null) return said || `the server in ${data} is still running`;
+  if (server !== null && !waitForExit(server, exitMs)) return `process ${server} still runs after the server in ${data} shut down`;
   const owned = running.get(data);
   if (owned) rmSync(owned.socketDir, { recursive: true, force: true });
   running.delete(data);
