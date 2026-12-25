@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "./render";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssetDetailPayload } from "@shared/asset-detail";
-import { revenueRates } from "@shared/revenue-rates";
+import { revenueRates, type RevenueRates } from "@shared/revenue-rates";
 import { shiftLabel } from "@shared/surface";
 import type { SeriesPoint } from "@shared/wall";
 import { AssetDetailRoute } from "@/routes/AssetDetailRoute";
@@ -867,6 +867,59 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
       await screen.findByRole("tablist");
       expect(rateText(container, "per-session")).toContain("28 of 28 days of revenue missing · 28 of 28 days of sessions missing");
     });
+
+  describe("the change in revenue", () => {
+    const CHANGE = { from: "2026-05-10", to: "2026-06-06", percent: { total: -17, visits: -12, perVisit: -5.2 }, joined: [], missingDays: { revenue: 0, sessions: 0 } };
+    async function changeTile(change: Partial<NonNullable<RevenueRates["change"]>>) {
+      const body = payload();
+      body.revenueRates = { from: "2026-06-07", to: "2026-07-04", currency: "USD", perThousandPageViews: 12.2, perSession: 0.024,
+        missingDays: { revenue: 0, pageViews: 0, sessions: 0 }, change: { ...CHANGE, amounts: null, ...change } };
+      stubJsonFetch(body);
+      const { container } = renderOverview();
+      await screen.findByRole("tablist");
+      const tile = container.querySelector<HTMLElement>("[data-revenue-change]")!;
+      return { tile, bar: within(tile).queryByRole("img"), segment: (key: string) => tile.querySelector<HTMLElement>(`[data-segment="${key}"]`)!,
+        parts: Array.from(tile.querySelectorAll("[data-change-part]"), (part) => part.textContent) };
+    }
+
+    it("splits one bar between visits and revenue per visit while both point the same way", async () => {
+      const { tile, bar, segment, parts } = await changeTile({ amounts: { total: -11_317, visits: -8_039, perVisit: -3_278 } });
+      expect(tile).toHaveTextContent("Ad revenue change, 28 days−$113est.17%vs May 10–Jun 6");
+      expect(bar).toHaveAccessibleName("−$80 from the change in visits, −$33 from the change in revenue per visit");
+      expect(Number(segment("visits").style.flexGrow) / Number(segment("per-visit").style.flexGrow)).toBeCloseTo(8_039 / 3_278, 6);
+      expect(parts).toEqual(["−$80Visits12%", "−$33Per visit5.2%"]);
+    });
+
+    it("draws a loss left and a gain right of a middle line, and prints parts that add up to the printed change", async () => {
+      // Rounded alone the loss is $216, which would leave −$43.
+      const { tile, bar, segment, parts } = await changeTile({ amounts: { total: -4_211, visits: 17_348, perVisit: -21_559 },
+        percent: { total: -6.3, visits: 30, perVisit: -28 } });
+      expect(tile).toHaveTextContent("−$42est.");
+      expect(bar).toHaveAttribute("data-opposed-bar");
+      expect(parts).toEqual(["−$215Per visit28%", "+$173Visits30%"]);
+      expect(segment("per-visit").compareDocumentPosition(segment("visits"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(segment("per-visit").style.width).toBe("100%");
+      expect(parseFloat(segment("visits").style.width)).toBeCloseTo((17_348 / 21_559) * 100, 3);
+    });
+
+    it("says from which day a source that began inside the two periods is counted", async () => {
+      const { tile } = await changeTile({ amounts: { total: 14_000, visits: 0, perVisit: 14_000 }, percent: { total: 50, visits: 0, perVisit: 50 },
+        joined: [{ name: "Another network", since: "2026-06-21" }] });
+      expect(tile).toHaveTextContent(/\+\$140Per visit50%Another network counted from Jun 21$/);
+    });
+
+    it("keeps the cents of a change under ten dollars", async () => {
+      const { tile, parts } = await changeTile({ amounts: { total: 999, visits: 1_010, perVisit: -11 }, percent: { total: 2, visits: 2, perVisit: 0 } });
+      expect(tile).toHaveTextContent("+$9.99est.");
+      expect(parts).toEqual(["−$0.11Per visit0%", "+$10.10Visits2%"]);
+    });
+
+    it("shows a dash and names the days either period lacks", async () => {
+      const { tile, bar } = await changeTile({ percent: { total: null, visits: null, perVisit: null }, missingDays: { revenue: 2, sessions: 1 } });
+      expect(tile.textContent).toBe("Ad revenue change, 28 days—2 of 56 days of revenue missing · 1 of 56 days of sessions missing");
+      expect(bar).toBeNull();
+    });
+  });
 
   it("shows neither rate for an asset with no revenue source", async () => {
     const body = payload();

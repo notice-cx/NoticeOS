@@ -1,13 +1,18 @@
+import { Banknote, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { minorToMajorUnits } from "@noticeos/contract/money";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import type { ConnectionReads } from "@shared/connection-status";
-import { RATE_DAYS, type RevenueRates } from "@shared/revenue-rates";
+import { revenueNoun } from "@shared/daily-revenue";
+import { RATE_DAYS, type RevenueChange, type RevenueRates } from "@shared/revenue-rates";
 import type { RangeDays, SurfaceSpan } from "@shared/surface";
+import { DeltaChip, performanceTone } from "@/components/DeltaChip";
+import { SegmentBar } from "@/components/SegmentBar";
 import { BarStrip } from "@/components/viz/BarStrip";
 import { DailyMeasureChart } from "@/components/viz/DailyMeasureChart";
 import { StatTile, type StatRole } from "@/components/viz/StatTile";
-import { dateRange, formatInt, formatMoney, formatMoneyRate, formatPeriodMonthLong, formatSignedMoney, formatSeriesDate } from "@/lib/format";
+import { dateRange, formatInt, formatMoney, formatMoneyRate, formatPercent, formatPeriodMonthLong, formatSignedMoney, formatSeriesDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { siteHealthRow } from "@/lib/viz-adapters";
 import { PeriodSection } from "./PeriodSection";
@@ -35,6 +40,8 @@ const COLUMNS: Record<number, string> = {
   2: "@md:grid-cols-2",
   3: "@md:grid-cols-2 @3xl:grid-cols-3",
   4: "@md:grid-cols-2 @3xl:grid-cols-4",
+  5: "@md:grid-cols-2 @3xl:grid-cols-3",
+  6: "@md:grid-cols-2 @3xl:grid-cols-3",
 };
 
 const ROLE: Record<MeasureKey, StatRole> = { money: "money", people: "people", search: "people", product: "context" };
@@ -149,7 +156,7 @@ export function OverviewNumbers({ data, measures, rates, days, nowMs, selectable
   return (
     <section aria-label="Product metrics" data-overview-numbers="" className="flex flex-col gap-4">
       {(fixed.length > 0 || showNet || rates) && (
-        <div className={cn("grid gap-x-6 gap-y-2 @3xl:gap-x-8", COLUMNS[fixed.length + Number(showNet) + (rates ? 2 : 0)])}>
+        <div className={cn("grid gap-x-6 gap-y-2 @3xl:gap-x-8", COLUMNS[fixed.length + Number(showNet) + (rates ? rates.change ? 3 : 2 : 0)])}>
           {showNet && month && (
             <div data-month-net="">
               <StatTile label={`${formatPeriodMonthLong(month.period)} ${month.booking === "booked" ? "booked net so far" : "net"}`}
@@ -160,6 +167,7 @@ export function OverviewNumbers({ data, measures, rates, days, nowMs, selectable
             </div>
           )}
           {rates && <RevenueRateTiles rates={rates} />}
+          {rates?.change && <RevenueChangeTile change={rates.change} currency={rates.currency} noun={revenueNoun(data.dailyRevenue?.bySource)} />}
           {fixed.map(tile)}
         </div>
       )}
@@ -180,15 +188,12 @@ export function OverviewNumbers({ data, measures, rates, days, nowMs, selectable
  * be read as money. A dash names the days or the traffic it is missing. */
 function RevenueRateTiles({ rates }: { rates: RevenueRates }) {
   const { currency, missingDays } = rates;
-  const gap = (missing: number, of: string) => missing > 0 ? `${missing} of ${RATE_DAYS} days of ${of} missing` : null;
   const tiles = [
     { key: "per-thousand-page-views", label: "Revenue per 1,000 page views", value: rates.perThousandPageViews, traffic: "page views", missing: missingDays.pageViews },
     { key: "per-session", label: "Revenue per session", value: rates.perSession, traffic: "sessions", missing: missingDays.sessions },
   ];
   return tiles.map(({ key, label, value, traffic, missing }) => {
-    // Days in several currencies are never summed, so their count is not a gap.
-    const why = [currency === null ? "Revenue in more than one currency" : gap(missingDays.revenue, "revenue"), gap(missing, traffic)]
-      .filter((reason) => reason !== null).join(" · ") || `No ${traffic}`;
+    const why = unknownRate(currency, RATE_DAYS, missingDays.revenue, missing, traffic);
     return (
       <div key={key} data-revenue-rate={key}>
         <StatTile label={`${label}, ${RATE_DAYS} days`} value={value} format={(amount) => formatMoneyRate(amount, currency!)}
@@ -197,6 +202,102 @@ function RevenueRateTiles({ rates }: { rates: RevenueRates }) {
       </div>
     );
   });
+}
+
+/** Why a figure over `days` days of revenue and traffic is unknown. */
+function unknownRate(currency: string | null, days: number, revenueMissing: number, trafficMissing: number, traffic: string): string {
+  const gap = (missing: number, of: string) => missing > 0 ? `${missing} of ${days} days of ${of} missing` : null;
+  // Days in several currencies are never summed, so their count is not a gap.
+  return [currency === null ? "Revenue in more than one currency" : gap(revenueMissing, "revenue"), gap(trafficMissing, traffic)]
+    .filter((reason) => reason !== null).join(" · ") || `No ${traffic}`;
+}
+
+/** The change as it is printed: whole units of the currency, or cents where it
+ * is under ten of them. Revenue per visit takes up the rounding, so the two
+ * printed parts still add up to the printed change. */
+function printedChange(amounts: NonNullable<RevenueChange["amounts"]>, currency: string) {
+  const exact = { total: minorToMajorUnits(amounts.total, currency), visits: minorToMajorUnits(amounts.visits, currency),
+    perVisit: minorToMajorUnits(amounts.perVisit, currency) };
+  if (Math.abs(exact.total) < 10) return { ...exact, cents: true };
+  const [total, visits] = [Math.round(exact.total), Math.round(exact.visits)];
+  return { total, visits, perVisit: total - visits, cents: false };
+}
+
+/** What moved revenue since the 28 days before: what the change in visits is
+ * worth and what the change in revenue per visit is. They split one bar while
+ * they point the same way. Where one eats up the other, the loss runs left
+ * from a middle line and the gain right, on one scale. Each amount and its
+ * cause stand under its own side. */
+function RevenueChangeTile({ change, currency, noun }: { change: RevenueChange; currency: string | null; noun: string }) {
+  const { amounts, percent, missingDays } = change;
+  const printed = amounts && printedChange(amounts, currency!);
+  const money = (amount: number) => formatSignedMoney(amount, currency, { cents: printed?.cents });
+  const parts = amounts && printed && [
+    { key: "visits", name: "Visits", Icon: Users, size: amounts.visits, amount: printed.visits, moved: percent.visits, fill: "bg-traffic", ink: "text-traffic" },
+    { key: "per-visit", name: "Per visit", Icon: Banknote, size: amounts.perVisit, amount: printed.perVisit, moved: percent.perVisit, fill: "bg-financial-revenue", ink: "text-financial-revenue" },
+  ];
+  const opposed = amounts !== null && amounts.visits * amounts.perVisit < 0;
+  const ariaLabel = printed ? `${money(printed.visits)} from the change in visits, ${money(printed.perVisit)} from the change in revenue per visit` : "";
+  if (opposed) parts?.sort((a, b) => a.size - b.size);
+  return (
+    <div data-revenue-change="">
+      <StatTile
+        label={`${noun} change, ${RATE_DAYS} days`}
+        value={printed && printed.total}
+        format={money}
+        absent="—"
+        note="est."
+        comparison={printed && percent.total !== null ? { percent: percent.total,
+          change: printed.total, against: `vs ${dateRange(change.from, change.to)}` } : null}
+        history={parts && (opposed ? (
+          <OpposedBar ariaLabel={ariaLabel} loss={parts[0]!} gain={parts[1]!} />
+        ) : (
+          <SegmentBar
+            className="h-2.5 gap-0.5 rounded-sm bg-transparent"
+            ariaLabel={ariaLabel}
+            segments={parts.map(({ key, size, fill }) => ({ name: key, value: Math.abs(size), fill }))}
+          />
+        ))}
+        context={parts ? (
+          <>
+            <span className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+              {parts.map(({ key, name, Icon, amount, moved, ink }) => (
+                <span key={key} data-change-part={key} className="flex flex-col gap-0.5 last:items-end">
+                  <b className="text-sm tabular-nums">{money(amount)}</b>
+                  <span className="inline-flex flex-wrap items-center gap-x-1">
+                    <Icon className={cn("size-3.5", ink)} aria-hidden />
+                    {name}
+                    {moved !== null && <DeltaChip value={moved} render={(size) => `${formatPercent(size)}%`} tone={performanceTone(moved)} className="text-xs" />}
+                  </span>
+                </span>
+              ))}
+            </span>
+            {change.joined.map(({ name, since }) => (
+              <span key={name} className="mt-1 block">
+                {name} counted from {formatSeriesDate(since)}
+              </span>
+            ))}
+          </>
+        ) : unknownRate(currency, 2 * RATE_DAYS, missingDays.revenue, missingDays.sessions, "sessions")}
+        className="h-full gap-2 before:hidden"
+      />
+    </div>
+  );
+}
+
+interface BarPart { key: string; size: number; fill: string }
+
+/** A loss and a gain on one scale, left and right of a middle line. */
+function OpposedBar({ loss, gain, ariaLabel }: { loss: BarPart; gain: BarPart; ariaLabel: string }) {
+  const longest = Math.max(-loss.size, gain.size);
+  const width = (part: BarPart) => ({ width: `${(Math.abs(part.size) / longest) * 100}%`, minWidth: "3px" });
+  return (
+    <div role="img" aria-label={ariaLabel} data-opposed-bar="" className="relative my-1 grid h-2.5 grid-cols-2">
+      <span data-segment={loss.key} className={cn("h-full justify-self-end rounded-s-sm", loss.fill)} style={width(loss)} />
+      <span data-segment={gain.key} className={cn("h-full rounded-e-sm", gain.fill)} style={width(gain)} />
+      <span aria-hidden className="absolute -inset-y-1 start-1/2 w-0.5 -translate-x-1/2 rounded-full bg-foreground" />
+    </div>
+  );
 }
 
 /** What a booked net leaves out, in words: Money counts the month's estimates
