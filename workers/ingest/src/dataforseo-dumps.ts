@@ -39,12 +39,16 @@ import {
   DATAFORSEO_WEEKLY_CADENCE_DAYS,
   MAX_REPORT_COST_USD,
   SERP_PANEL_CALL_USD,
+  SERP_PANEL_DEPTH,
   SERP_PANEL_DEVICES,
   SERP_PANEL_QUERY_LIMIT,
+  SERP_PANEL_RESTORES_REPLACED,
   dataForSeoReportsFor,
   meteredSpendSince,
+  serpPanelReserveUsd,
   siteHost,
   type DataForSeoReport,
+  type SerpPanelDelivery,
 } from '@noticeos/contract';
 import type { CredentialSource } from '@noticeos/contract';
 import {
@@ -95,9 +99,6 @@ export function dataForSeoMonthlyCap(settings: unknown, fallback = constants.mon
   const cap = asRecord(asRecord(settings)?.monthly_caps)?.data_usd;
   return typeof cap === 'number' ? cap : fallback;
 }
-/** Two pages. A property below this records no rank: "not inside the tracked
- * depth", never "not ranking". */
-const SERP_PANEL_DEPTH = 20;
 /** A label is a group name that becomes a CSV value and a readout heading. */
 const SERP_PANEL_LABEL_LIMIT = 60;
 /** Waits before each retry; the length is the retry budget, spent per FAMILY so
@@ -586,6 +587,8 @@ const REPORTS: ReportSpec[] = [
             // A live call otherwise returns Google's redirect links in place of
             // the ranked pages. Resolving them here is part of the call's price.
             resolve_goto_urls: true,
+            // Named, because the provider's default is on and it is charged for.
+            resolve_poisoned_results: SERP_PANEL_RESTORES_REPLACED,
             tag: `${target.asset}:serp-panel`,
           },
           // Omitted, not empty, when the panel labels nothing: an unlabelled
@@ -657,14 +660,13 @@ interface TrackedQuery {
   label: string | null;
 }
 
-/** The panel's own cost rule: one metered call per (query, device), so the
- * biggest legal panel must fit the reserve the budget gate takes. Not applied
- * to `keyword-ideas`, which seeds one call from the same config. */
+/** The panel's own size rule: one metered call per (query, device), so a panel
+ * has a ceiling. Not applied to `keyword-ideas`, which seeds one call from the
+ * same config. */
 function panelWithinCostCeiling(
   queries: readonly TrackedQuery[],
   asset: string,
 ): readonly TrackedQuery[] {
-  // Raising the cap means raising the per-report reserve it is derived from.
   if (queries.length > SERP_PANEL_QUERY_LIMIT) {
     throw new SignalError(
       'config_invalid',
@@ -672,6 +674,15 @@ function panelWithinCostCeiling(
     );
   }
   return queries;
+}
+
+/** What the budget gate asks to be free before it starts a report. A panel
+ * whose settings cannot be read is refused by the collection itself. */
+export function dataForSeoReserveUsd(asset: string, report: string, panel: SerpPanelConfig = SERP_PANEL_CONFIG,
+  delivery?: SerpPanelDelivery): number {
+  if (report !== 'serp-panel') return MAX_REPORT_COST_USD;
+  try { return serpPanelReserveUsd(Math.min(trackedQueries(panel, asset).length, SERP_PANEL_QUERY_LIMIT), delivery); }
+  catch { return MAX_REPORT_COST_USD; }
 }
 
 /** Validated for shape; every rule is a config error rather than a silent
@@ -1014,7 +1025,8 @@ async function collectDueReports(
     lane.assertHeld();
     options.signal?.throwIfAborted();
     if (collection && requestClock() >= collection.stopAtMs) break;
-    if (!options.fenceUnsettled && !collection?.closing && !await canReserveDataForSeo(env.STORE, requestClock(), MAX_REPORT_COST_USD, monthlyCapUsd)) {
+    if (!options.fenceUnsettled && !collection?.closing && !await canReserveDataForSeo(env.STORE, requestClock(),
+      dataForSeoReserveUsd(target.asset, report.name, panel), monthlyCapUsd)) {
       lane.assertHeld();
       const outcome = await archiveDumpFailure(env.STORE, {
         monitoring,
@@ -1391,7 +1403,8 @@ async function collectReport(
     // With no manifest, a killed request's spend has nowhere else to be counted;
     // a prior error manifest already recorded what that attempt paid.
     const checkpointCostsUnaccounted = priorAttempt === null;
-    for (const [index, { body, label }] of requests.entries()) {
+    const planned: { body: Record<string, unknown>; label?: string; checkpointKey: string | null; checkpoint: DataForSeoRequestCheckpoint | null }[] = [];
+    for (const { body, label } of requests) {
       const checkpointKey = resumeCheckpoints
         ? await dataForSeoCheckpointKey(env, target, spec, reportDate, body, label)
         : null;
@@ -1403,7 +1416,12 @@ async function collectReport(
           }, objects)
         : null;
       // A later part keeps a refusal an earlier one was given: asking again could bill again.
-      if (checkpoint && (checkpoint.taskError === null || (collection !== undefined && collection.part > 1))) {
+      const kept = checkpoint && (checkpoint.taskError === null || (collection !== undefined && collection.part > 1));
+      planned.push({ body, label, checkpointKey, checkpoint: kept ? checkpoint : null });
+    }
+    const missing = planned.filter(({ checkpoint }) => checkpoint === null).length;
+    for (const { body, label, checkpointKey, checkpoint } of planned) {
+      if (checkpoint) {
         pages.push(checkpoint.page);
         providerRows += checkpoint.providerRows;
         rankedKeywordsTruncated ||= checkpoint.rankedKeywordsTruncated === true;
@@ -1430,9 +1448,7 @@ async function collectReport(
       // when at least one remaining request would go to the provider.
       if (needsPanelAllowance) {
         needsPanelAllowance = false;
-        // The part that started this panel found room for all of it.
-        const allowanceUsd = resumedRequests > 0 ? (requests.length - index) * SERP_PANEL_CALL_USD : MAX_REPORT_COST_USD;
-        if (!await canReserveDataForSeo(budget.store, budget.requestClock(), allowanceUsd, budget.monthlyCapUsd, true)) {
+        if (!await canReserveDataForSeo(budget.store, budget.requestClock(), missing * SERP_PANEL_CALL_USD, budget.monthlyCapUsd, true)) {
           throw dataForSeoBudgetExhausted(budget.monthlyCapUsd);
         }
       }

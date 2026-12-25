@@ -5834,10 +5834,10 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
 
     await findByText("Tracked search terms");
-    // 2 terms x 2 devices x $0.004 = $0.02.
+    // 2 terms x 2 devices x $0.008 = $0.03.
     const settings = container.querySelector<HTMLElement>("#tracked-panels")!;
     expect(settings.textContent).toContain("2 of 31 terms");
-    expect(settings.textContent).toContain("$0.02 a week");
+    expect(settings.textContent).toContain("$0.03 a week");
     const queries = settings.querySelector<HTMLDetailsElement>("details")!;
     expect(queries.open).toBe(false);
     expect(queries.querySelector("summary")!.textContent).toContain("Manage search terms");
@@ -5909,7 +5909,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
   it("blocks Collect when a hold leaves less than the first run requires", async () => {
     const fetchMock = stubCollect(
       payload({ panelConfig: { trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
-      spendWith(24.5, {}, 0.250_001),
+      spendWith(24.75, {}, 0.218_001),
       { ok: false, provider: "dataforseo", error: "over-cap", job: "dataforseo" },
     );
     const { container, findByText, findByRole } = renderRoute("meadow.example", "", "settings");
@@ -5918,8 +5918,8 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     fireEvent.click(await findByRole("button", { name: "Collect now" }));
     const estimate = container.querySelector<HTMLElement>("[data-collect-estimate]")!;
     await waitFor(() => expect(estimate.textContent).toContain("At most"));
-    expect(estimate.querySelector("[data-collect-cost]")!.textContent).toBe("$0.25");
-    expect(estimate).toHaveTextContent(/Held pending price\s*\$0\.250001\s*Available\s*\$0\.249999/u);
+    expect(estimate.querySelector("[data-collect-cost]")!.textContent).toBe("$0.03");
+    expect(estimate).toHaveTextContent(/Held pending price\s*\$0\.218001\s*Available\s*\$0\.031999/u);
     expect(estimate.querySelector('[data-collect-refusal="over-cap"]')!.textContent).toContain("Over the monthly data cap");
     const collect = within(estimate).getByRole("button", { name: "Collect" });
     expect(collect).toBeDisabled();
