@@ -2292,13 +2292,19 @@ states, scoped to the workspace, asset, property, date and installation clock.
 The last successful comparison survives a failed refresh. Processed minutes
 replace older provisional activity; retained realtime minutes fill the recent
 portion. Last week's line is available on the first successful Core report,
-without waiting a week. The Core report stops today's data before its newest
-nonzero minute; trailing missing rows do not imply zero activity. Reports with
-sampling, thresholding, row loss or truncation supply no backfill. Each failed
-attempt stores and logs (`ga4_comparison_refused`) a code naming the failed
-check, such as `ga4_comparison_incomplete_thresholded` or
-`ga4_comparison_malformed_headers`. Each report is read up to 3 MB, room for
-its 10,000-row limit as Google sends it.
+without waiting a week. Google sends no row for a minute without activity, so
+its missing minutes are zeros on a day with at least one active minute. A day
+with none has no data: every minute is stored as `null`, no line is drawn, and
+later backfills of the day do not request it again. The saved report records
+which of the two it is (`lastWeekHasRows`), because aligning a day across a
+clock change can leave out its only active minute. The Core report stops
+today's data before its newest nonzero minute; trailing missing rows do not
+imply zero activity. Reports with sampling, thresholding, row loss or
+truncation supply no backfill. Each failed attempt stores and logs
+(`ga4_comparison_refused`) a code naming the failed check, such as
+`ga4_comparison_incomplete_thresholded` or `ga4_comparison_malformed_headers`.
+Each report is read up to 3 MB, room for its 10,000-row limit as Google sends
+it.
 
 The Wall draws hourly averages of completed minute activity and a dashed
 comparison for the same weekday last week. Live pace compares only matching

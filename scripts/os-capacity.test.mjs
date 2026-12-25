@@ -249,6 +249,22 @@ test('the backup line sizes the newest dated backup folder from stat alone', asy
       open: () => assert.fail('a backup file was opened'),
       readFile: () => assert.fail('a backup file was read'),
     };
+    // Written last, though an incomplete retry earlier that day sorts after it by name.
+    for (const [name, minute] of [['2026-09-23', 1], ['2026-09-23-incomplete-4be8d33b-5b41-4f66-a034-4aa7eee12495', 2], ['2026-09-23-140900', 3]]) {
+      await fs.mkdir(path.join(root, name), { recursive: true });
+      await fs.utimes(path.join(root, name), 0, minute * 60);
+    }
+    assert.equal((await newestBackup(root, { fsp })).name, '2026-09-23-140900');
+    // The next set was made after the clock went back, so only its name says that it is newer.
+    await fs.mkdir(path.join(root, '2026-09-23-140901'));
+    await fs.utimes(path.join(root, '2026-09-23-140901'), 0, 150);
+    assert.equal((await newestBackup(root, { fsp })).name, '2026-09-23-140901');
+    await fs.rm(path.join(root, '2026-09-23-140901'), { recursive: true });
+    await fs.utimes(path.join(root, '2026-09-23-incomplete-4be8d33b-5b41-4f66-a034-4aa7eee12495'), 0, 240);
+    assert.match((await newestBackup(root, { fsp })).name, /-incomplete-/u);
+    await fs.rm(path.join(root, '2026-09-23-140900'), { recursive: true });
+    await fs.rm(path.join(root, '2026-09-23-incomplete-4be8d33b-5b41-4f66-a034-4aa7eee12495'), { recursive: true });
+
     const backup = await newestBackup(root, { fsp });
     assert.deepEqual(backup, { name: '2026-09-23', files: 2, bytes: 3072, truncated: false });
     assert.match(backupLine(backup), /newest 2026-09-23: 2 files, 3\.0 KB/u);
