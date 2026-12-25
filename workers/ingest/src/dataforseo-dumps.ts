@@ -679,10 +679,7 @@ const REPORTS: ReportSpec[] = [
       // Device-inner: a query's two result pages sit side by side in the
       // archive. `device` is a provider field and goes in the body; `label` is
       // our taxonomy and rides beside it. Both device pages carry the same label.
-      panelWithinCostCeiling(
-        trackedQueries(panel, target.asset, today),
-        target.asset,
-      ).flatMap(({ keyword, label, until }) =>
+      trackedQueries(panel, target.asset, today).flatMap(({ keyword, label, until }) =>
         SERP_PANEL_DEVICES.map((device) => ({
           body: {
             keyword,
@@ -776,17 +773,14 @@ interface TrackedQuery {
 /** The panel's own size rule: one metered call per (query, device), so a panel
  * has a ceiling. Not applied to `keyword-ideas`, which seeds one call from the
  * same config. */
-function panelWithinCostCeiling(
-  queries: readonly TrackedQuery[],
-  asset: string,
-): readonly TrackedQuery[] {
-  if (queries.length > SERP_PANEL_QUERY_LIMIT) {
+function panelWithinCostCeiling(requests: readonly PlannedRequest[], asset: string): void {
+  const terms = requests.length / SERP_PANEL_DEVICES.length;
+  if (terms > SERP_PANEL_QUERY_LIMIT) {
     throw new SignalError(
       'config_invalid',
-      `${queries.length} tracked terms for ${asset} · the panel cap is ${SERP_PANEL_QUERY_LIMIT}`,
+      `${terms} tracked terms for ${asset} · the panel cap is ${SERP_PANEL_QUERY_LIMIT}`,
     );
   }
-  return queries;
 }
 
 /** What the budget gate asks to be free before it starts a report. A panel
@@ -995,8 +989,9 @@ async function collectDueReports(
   const recovery = recoveryRun !== null, owed = recoveryRun?.owed ?? null;
   const requestedAt = new Date(nowMs).toISOString();
   const { collection } = options;
-  const reportDate = owed?.reportDate ? lateReportDate(owed.reportDate, requestedAt.slice(0, 10))
-    : (collection?.dueAt ?? options.dueAt ?? requestedAt).slice(0, 10);
+  // Every part of a collection files under one day, also one that runs after midnight.
+  const dueOn = (collection?.dueAt ?? options.dueAt ?? requestedAt).slice(0, 10);
+  const reportDate = owed?.reportDate ? lateReportDate(owed.reportDate, dueOn) : dueOn;
   const fetchImpl = options.fetchImpl ?? fetch;
   // A caller that handed us a login is a test, so the source is `env` by definition.
   const approval = options.approvedCredential;
@@ -1404,15 +1399,22 @@ class CompetitorReportLost extends SignalError {
 /** What a report would ask the provider. The competitors are read from the
  * newest report of a day before `reportDate`: every part, repair and retry of
  * one collection then builds the same requests, so none of them buys a paid
- * answer a second time. */
+ * answer a second time. Terms that ended by `endedBy` are planned and do not
+ * count towards the panel's limit: a repair buys nothing, and a term added in
+ * the place of an ended one can put both on its list. */
 async function reportRequests(
   env: IngestEnv,
   { target, report }: PlannedReport,
   reportDate: string,
   panel: SerpPanelConfig,
   today: string,
+  endedBy = BEFORE_ANY_END,
 ): Promise<PlannedRequest[]> {
-  if (report.competitors === undefined) return report.requests(target, reportDate, panel, today, []);
+  if (report.competitors === undefined) {
+    const requests = report.requests(target, reportDate, panel, today, []);
+    if (report.name === 'serp-panel') panelWithinCostCeiling(requests.filter(({ until }) => !endedOn(until, endedBy)), target.asset);
+    return requests;
+  }
   const [newest] = await env.STORE.read((tx) => tx.query<{ key: string }>(
     `SELECT o.object_key AS key
        FROM noticeos.archive_runs r JOIN noticeos.archive_objects o USING (workspace_id, object_seq)
@@ -2264,6 +2266,9 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
 
 type RepairRequest = PlannedRequest & { mayBeMissing: boolean };
 
+/** Whether `day` is the last day of a term, or a later one. */
+const endedOn = (until: string | undefined, day: string): boolean => until !== undefined && until <= day;
+
 /** The requests whose saved responses a repair of `date` reads. The workspace's
  * own day can be the one before that UTC day, and a late collection is filed
  * under the day it was due. A term that ended by `today` may therefore not have
@@ -2271,12 +2276,12 @@ type RepairRequest = PlannedRequest & { mayBeMissing: boolean };
 async function repairRequests(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, date: string, today: string): Promise<RepairRequest[]> {
   const isPanel = item.report.name === 'serp-panel';
   let requests: PlannedRequest[];
-  try { requests = await reportRequests(env, item, date, panel, isPanel ? reportDateOffset(date, -1) : date); }
+  try { requests = await reportRequests(env, item, date, panel, isPanel ? reportDateOffset(date, -1) : date, today); }
   catch (error) {
     // This date always starts from the same competitor report, so no later repair can finish it.
     throw error instanceof CompetitorReportLost ? new SignalError(DATAFORSEO_UNRECOVERABLE_ERROR, error.message) : error;
   }
-  return requests.map((request) => ({ ...request, mayBeMissing: isPanel && request.until !== undefined && request.until <= today }));
+  return requests.map((request) => ({ ...request, mayBeMissing: isPanel && endedOn(request.until, today) }));
 }
 
 /** Null when the dates to repair could not be found: nothing was repaired, and

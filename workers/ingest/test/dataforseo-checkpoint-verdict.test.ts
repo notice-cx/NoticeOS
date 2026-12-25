@@ -598,20 +598,96 @@ it('archives every search a killed recovery paid for, also of a term that ended 
   } finally { network.mockRestore(); }
 });
 
-it('collects a late panel whose ended term was replaced since, which put the due day over the limit', async () => {
+/** Replaces the settings of a running workspace. */
+async function reseeded(queries: SerpPanelConfig['assets'][string]['queries']) {
+  await emptyTables(['config_documents']);
+  forgetConfigCache();
+  return await hostedRunner('serp-panel', { assets: { ...PANEL.assets, [CUT]: { queries } } });
+}
+const terms = (count: number) => Array.from({ length: count }, (_, index) => `meadow term ${index}`);
+
+it.each(['archived at once', 'its archive lost and repaired the day after'] as const)(
+  'collects a late panel whose ended term was replaced since, which put the due day over the limit, %s', async (how) => {
+    const network = offline();
+    try {
+      const ended = { query: 'meadow parking', until: '2026-12-21' };
+      await (await reseeded([ended, ...terms(SERP_PANEL_QUERY_LIMIT - 1)]))('dataforseo', '2026-12-21T12:45:00Z', outageFor(CUT));
+      await nothingWasSent();
+      const run = await reseeded([ended, ...terms(SERP_PANEL_QUERY_LIMIT)]);
+      const late = connected();
+      if (how !== 'archived at once') await lostHostedArchive(run, late.fetchImpl, 'dataforseo-recovery', '2026-12-23T12:15:00Z');
+      expect(await run('dataforseo-recovery', how === 'archived at once' ? '2026-12-23T12:15:00Z' : '2026-12-24T12:15:00Z', late.fetchImpl))
+        .toMatchObject({ attempted: 1, succeeded: 1, outcomes: [{ asset: CUT, reportDate: '2026-12-21', status: 'success' }] });
+      expect(panelCalls(late.calls)).toBe(SERP_PANEL_QUERY_LIMIT * 2);
+      expect(network).not.toHaveBeenCalled();
+    } finally { network.mockRestore(); }
+  });
+
+it.each(['2026-12-19', '2026-12-20'] as const)(
+  'restores a paid panel of the most terms at no cost when another term had ended on %s, also after the lookup of repairs failed', async (until) => {
+    const network = offline();
+    try {
+      const run = await reseeded([{ query: 'meadow parking', until }, ...terms(SERP_PANEL_QUERY_LIMIT)]);
+      const paid = connected();
+      await lostHostedArchive(run, paid.fetchImpl);
+      expect(await run('dataforseo', '2026-12-23T12:45:00Z', paid.fetchImpl, rejectingQueries(repairDates)))
+        .toMatchObject({ repairDiscoveryFailed: true });
+      expect(await run('dataforseo-recovery', '2026-12-24T12:15:00Z', paid.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1, costUsd: 0,
+        outcomes: [{ asset: CUT, reportDate: '2026-12-21', status: 'success' }] });
+      expect(await pgRows(`SELECT request_count::int AS searches FROM noticeos.archive_runs
+        WHERE asset_id=$1 AND report='serp-panel' AND status='success'`, [CUT])).toEqual([{ searches: SERP_PANEL_QUERY_LIMIT * 2 }]);
+      expect(paid.calls.filter(call => String(call.task.tag).startsWith(`${CUT}:`))).toHaveLength(SERP_PANEL_QUERY_LIMIT * 2);
+      expect(network).not.toHaveBeenCalled();
+    } finally { network.mockRestore(); }
+  });
+
+it('keeps a paid panel repairable while the list has too many terms, and restores it once the list is shortened', async () => {
   const network = offline();
   try {
-    const tracked = (count: number) => hostedRunner('serp-panel', { assets: { ...PANEL.assets, [CUT]: { queries: [
-      { query: 'meadow parking', until: '2026-12-21' }, ...Array.from({ length: count }, (_, index) => `meadow term ${index}`)] } } });
-    await (await tracked(SERP_PANEL_QUERY_LIMIT - 1))('dataforseo', '2026-12-21T12:45:00Z', outageFor(CUT));
+    const provider = connected();
+    await lostHostedArchive(await reseeded(terms(2)), provider.fetchImpl);
+    const searches = provider.calls.length;
+    expect(await (await reseeded(terms(SERP_PANEL_QUERY_LIMIT + 1)))('dataforseo-recovery', '2026-12-22T12:15:00Z', provider.fetchImpl))
+      .toMatchObject({ attempted: 1, failed: 1, outcomes: [{ asset: CUT, reportDate: '2026-12-21', errorCode: 'config_invalid' }] });
+    expect(await (await reseeded(terms(2)))('dataforseo-recovery', '2026-12-23T12:15:00Z', provider.fetchImpl))
+      .toMatchObject({ attempted: 1, succeeded: 1, costUsd: 0, outcomes: [{ asset: CUT, reportDate: '2026-12-21', status: 'success' }] });
+    expect(provider.calls).toHaveLength(searches);
+    expect(network).not.toHaveBeenCalled();
+  } finally { network.mockRestore(); }
+});
+
+it.each([
+  ['the connection drops', '2026-12-27', '2026-12-28', '2026-12-21'],
+  ['the app restarts', '2026-12-27', '2026-12-28', '2026-12-21'],
+  ['the app restarts', '2026-12-30', '2026-12-31', '2026-12-30'],
+] as const)('files an owed panel under one day and pays for each search once when %s at the end of %s', async (stop, day, next, reportDate) => {
+  const network = offline();
+  try {
+    const run = await hostedRunner();
+    await run('dataforseo', '2026-12-21T12:45:00Z', outageFor(CUT));
     await nothingWasSent();
-    await emptyTables(['config_documents']);
-    forgetConfigCache();
-    const run = await tracked(SERP_PANEL_QUERY_LIMIT);
-    const late = connected();
-    expect(await run('dataforseo-recovery', '2026-12-23T12:15:00Z', late.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1,
-      outcomes: [{ asset: CUT, reportDate: '2026-12-21', status: 'success' }] });
-    expect(panelCalls(late.calls)).toBe(SERP_PANEL_QUERY_LIMIT * 2);
+    const provider = connected(), lost = cutUplink(provider.fetchImpl), restart = new AbortController();
+    const part = (iso: string, number: number, fetchImpl: typeof fetch, signal?: AbortSignal) => run('dataforseo-recovery', iso, fetchImpl, env.STORE, signal,
+      { dueAt: `${day}T23:50:00.000Z`, part: number, stopAtMs: Infinity, closing: false });
+    const first = part(`${day}T23:50:00Z`, 1, ((input, init) => {
+      if (panelCalls(provider.calls) < 3) return provider.fetchImpl(input, init);
+      if (stop === 'the connection drops') return lost(input, init);
+      restart.abort();
+      return Promise.reject(restart.signal.reason);
+    }) as typeof fetch, restart.signal);
+    if (stop === 'the connection drops') expect(await first).toMatchObject({ attempted: 0, unfinished: 1, backOff: true });
+    else await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+    await nothingWasSent();
+    expect(panelCalls(provider.calls)).toBe(3);
+
+    expect(await part(`${next}T00:10:00Z`, 2, provider.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1, unfinished: 0,
+      outcomes: [{ asset: CUT, reportDate, status: 'success' }] });
+    const searches = provider.calls.filter(call => call.url.endsWith(SERP_PATH)).map(call => JSON.stringify(call.task));
+    expect(searches).toHaveLength(4);
+    expect(new Set(searches).size).toBe(4);
+    expect(await pgRows(`SELECT report_date::text AS date, request_count::int AS searches FROM noticeos.archive_runs
+      WHERE asset_id=$1 AND report='serp-panel' AND status='success'`, [CUT])).toEqual([{ date: reportDate, searches: 4 }]);
+    expect(await owedPanels()).toBeNull();
     expect(network).not.toHaveBeenCalled();
   } finally { network.mockRestore(); }
 });
