@@ -1023,8 +1023,9 @@ async function collectDueReports(
     lane.assertHeld();
     options.signal?.throwIfAborted();
     if (collection && requestClock() >= collection.stopAtMs) break;
-    if (!options.fenceUnsettled && !collection?.closing && !await canReserveDataForSeo(env.STORE, requestClock(),
-      dataForSeoReserveUsd(target.asset, report.name, panel), monthlyCapUsd)) {
+    // A tracked panel asks for its own room, once its saved answers are read.
+    if (!options.fenceUnsettled && !collection?.closing && report.name !== 'serp-panel'
+      && !await canReserveDataForSeo(env.STORE, requestClock(), MAX_REPORT_COST_USD, monthlyCapUsd)) {
       lane.assertHeld();
       const outcome = await archiveDumpFailure(env.STORE, {
         monitoring,
@@ -1386,7 +1387,7 @@ async function collectReport(
   const temporaryCheckpoints = budget.fenceUnsettled && spec.independentRequests !== true;
   const resumeCheckpoints = temporaryCheckpoints || spec.independentRequests === true;
   const temporaryKeys: string[] = [];
-  let needsPanelAllowance = budget.fenceUnsettled && spec.name === 'serp-panel';
+  let needsPanelAllowance = spec.name === 'serp-panel';
   try {
     const objects = await signalObjectScope(env);
     // Built inside the boundary so a malformed panel is archived as this
@@ -1442,11 +1443,11 @@ async function collectReport(
         continue;
       }
 
-      // A cached repair needs no headroom. The panel allowance only applies
-      // when at least one remaining request would go to the provider.
+      // A panel that starts can also finish: the cap must have room for every
+      // search it still misses. Saved answers need none.
       if (needsPanelAllowance) {
         needsPanelAllowance = false;
-        if (!await canReserveDataForSeo(budget.store, budget.requestClock(), missing * SERP_PANEL_CALL_USD, budget.monthlyCapUsd, true)) {
+        if (!await canReserveDataForSeo(budget.store, budget.requestClock(), missing * SERP_PANEL_CALL_USD, budget.monthlyCapUsd, budget.fenceUnsettled)) {
           throw dataForSeoBudgetExhausted(budget.monthlyCapUsd);
         }
       }
