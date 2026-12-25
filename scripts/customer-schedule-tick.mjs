@@ -3,7 +3,7 @@ import { Cron } from 'croner';
 import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { openWorkspaceServiceGrant, readScheduleServices } from '../packages/postgres/src/service-grant.mjs';
 import { CUSTOMER_COLLECTION_HEALTH_URL, CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerJobStep, customerJobSubject, customerSchedules } from './customer-collection.mjs';
-import { isCustomerDataForSeoJob } from './customer-collection-policy.mjs';
+import { isCustomerDataForSeoJob, PAID_PART_LIMIT_MS } from './customer-collection-policy.mjs';
 import { backupRunOutcome } from '../packages/contract/src/backup-evidence.mjs';
 import { GA4_VISITOR_REPORTS, isGa4VisitorReport, pastDaysRefusal } from '../packages/contract/src/signal-families.mjs';
 import { createHostedJobRunner } from './hosted-job-runner.mjs';
@@ -17,7 +17,6 @@ import { backupLogFields, jobCounts, writeCustomerLog } from './customer-log.mjs
 // Node timer and a Worker scheduled handler can call the same tick.
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const privateUrl = 'https://scheduler.internal/collect';
-const PAID_BATCH_LIMIT_MS = 15 * MINUTE;
 const POSTHOG_LIMIT_MS = 4 * MINUTE;
 const GOOGLE_ARCHIVE_LIMIT_MS = 10 * MINUTE;
 const BING_ARCHIVE_LIMIT_MS = 3 * MINUTE;
@@ -35,7 +34,7 @@ const BRIEFING_EVIDENCE_AGE_MS = 4 * MINUTE;
 export const CUSTOMER_SCHEDULE_LIMITS = Object.freeze({ total: 4, perWorkspace: 1, perProvider: 2 });
 
 // The jobs whose latest missed occurrence is still owed after a restart or a store outage.
-const CATCH_UP_JOBS = ['backup', 'counters', 'signal-dumps'];
+const CATCH_UP_JOBS = ['backup', 'counters', 'signal-dumps', 'dataforseo'];
 
 export const ANALYSIS_JOB_PREFIX = 'analysis-workflow-';
 export function scheduledAnalysisId(job) {
@@ -56,6 +55,37 @@ const PAST_DAYS_WAIT_MS = 3 * MINUTE;
  * moment a person asked for it. */
 const occurrenceOf = ({ asset, archive, scheduledAt, manual }) => (manual ? 'manual/' : '') + scheduledAt + '/'
   + (asset === null ? 'workspace' : createHash('sha256').update(customerJobSubject(asset, archive)).digest('hex'));
+
+/** The paid collections of one job due since `from`, newest first, each as its
+ * latest part left it. `finished` means that part answered and left nothing. */
+async function paidCollections(store, job, from) {
+  const rows = await store.read(tx => tx.query(`SELECT occurrence,state,service_id::text AS service,lease_expires_at<=clock_timestamp() AS expired,
+      (jsonb_path_query_first(steps,'$.*.output.metrics[*] ? (@.key == "unfinished").value'))::int AS unfinished
+    FROM noticeos.hosted_job_occurrences WHERE lane=$1 AND replace(occurrence,'manual/','') COLLATE "C" >= $2`, [job, from]));
+  const found = new Map();
+  for (const { occurrence, state, service, expired, unfinished } of rows) {
+    const manual = occurrence.startsWith('manual/');
+    const [scheduledAt, subject, piece = '1'] = occurrence.slice(manual ? 'manual/'.length : 0).split('/');
+    const name = `${manual ? 'manual/' : ''}${scheduledAt}/${subject}`, part = Number(piece);
+    if ((found.get(name)?.part ?? 0) < part) {
+      found.set(name, { name, occurrence, scheduledAt, manual, part, state, service, expired,
+        finished: unfinished === null ? ['succeeded', 'exhausted'].includes(state) : unfinished === 0 });
+    }
+  }
+  return Array.from(found.values()).sort((a, b) => a.scheduledAt < b.scheduledAt ? 1 : -1);
+}
+
+/** The journal's name for the part of a paid collection to run now, or null
+ * when nothing is left of it. A part the journal has not closed is named again:
+ * the journal runs it once at most, and closes one whose runner is gone. */
+async function nextPaidPart(store, job, name, scheduledAt, serviceId) {
+  const last = (await paidCollections(store, job, scheduledAt)).find(item => item.name === name);
+  if (!last) return name;
+  if (last.finished) return null;
+  const open = last.state === 'running' && !last.expired
+    || last.service === serviceId && ['running', 'retryable', 'blocked'].includes(last.state);
+  return open ? last.occurrence : `${name}/${last.part + 1}`;
+}
 
 /** The outside service a job calls, or null for a job that calls none or only
  * the workspace's own sites. */
@@ -115,8 +145,9 @@ function latest(schedule, at) {
  * beside them as of now: one that appears is planned on that tick, and one
  * that leaves loses its waiting work while a job already running finishes.
  *
- * `run` resolves to 'busy' when another runner holds the occurrence, and
- * rejects with `retry: true` when no final outcome was recorded for it. */
+ * `run` resolves to 'busy' when another runner holds the occurrence, to
+ * 'unfinished' when a paid collection has more to collect, and rejects with
+ * `retry: true` when no final outcome was recorded for it. */
 export function customerScheduleClock({ workspaces = [], list, read, run, now = Date.now, resumeSince, backupResumeSince,
   limits = CUSTOMER_SCHEDULE_LIMITS, provider = () => null,
   warn = () => console.warn('Customer collection could not finish. See workflow history.') }) {
@@ -178,14 +209,16 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
     listed = true;
   }
   // Queues the same occurrence again. The journal runs an occurrence's effect at most once, so a repeat
-  // cannot run it twice. Only a catch-up job's latest occurrence is repeated, as after a restart.
-  function again(entry, key, call) {
+  // cannot run it twice. Only a catch-up job's latest occurrence is repeated, as after a restart, and
+  // any paid collection, whose next part waits behind the work already due.
+  function again(entry, key, call, unfinished = false) {
     const at = now(), scheduled = Date.parse(call.scheduledAt), attempt = call.attempt ?? 1;
-    const item = CATCH_UP_JOBS.includes(call.job) ? entry.jobs.find(item => selects(item, call)) : undefined;
-    if (stopped || call.manual || !item || !entries.includes(entry) || entry.queued.has(key)
-      || scheduled < at - 24 * HOUR || latest(item.schedule, at) !== scheduled) return;
-    entry.queued.set(key, { ...call, binding: entry.binding, attempt: attempt + 1,
-      retryAt: at + Math.min(15, 2 ** (attempt - 1)) * MINUTE });
+    const paid = isCustomerDataForSeoJob(call.job);
+    const item = paid || CATCH_UP_JOBS.includes(call.job) ? entry.jobs.find(item => selects(item, call)) : undefined;
+    if (stopped || call.manual && !paid || !item || !entries.includes(entry) || entry.queued.has(key)
+      || scheduled < at - 24 * HOUR || !paid && latest(item.schedule, at) !== scheduled) return;
+    entry.queued.set(key, { ...call, binding: entry.binding, ...(unfinished ? { attempt: 1, retryAt: at }
+      : { attempt: attempt + 1, retryAt: at + Math.min(15, 2 ** (attempt - 1)) * MINUTE }) });
   }
   function launch() {
     while (!stopped && entries.length && running.size < limits.total) {
@@ -197,9 +230,11 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
         if (!candidate.planned || candidate.load.running >= limits.perWorkspace) continue;
         const waiting = candidate.queued.entries().filter(([, call]) => (call.retryAt ?? -Infinity) <= at
           && (!candidate.analysisPending || scheduledAnalysisId(call.job) === null)
+          // The recovery gives up on a day that is only half collected, so it waits for the collection to end.
+          && (call.job !== 'dataforseo-recovery' || !candidate.queued.values().some(other => other.job === 'dataforseo'))
           && (busy.get(provider(call)) ?? 0) < limits.perProvider).toArray();
-        // What a person asked for runs before the rest of the workspace's waiting work.
-        ready = waiting.find(([, call]) => call.manual) ?? waiting[0];
+        // What a person asked for runs before the rest of the workspace's waiting work, though not each part of it.
+        ready = waiting.find(([, call]) => call.manual && call.attempt === undefined) ?? waiting[0];
         if (ready) { entry = candidate; break; }
       }
       if (!entry) return;
@@ -210,7 +245,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       load.calls.add(call);
       if (service !== null) busy.set(service, (busy.get(service) ?? 0) + 1);
       const work = Promise.resolve().then(() => stopped ? undefined : run(call)).then(state => {
-        if (state === 'busy') again(entry, key, call);
+        if (state === 'busy' || state === 'unfinished') again(entry, key, call, state === 'unfinished');
         call.answer?.(state);
       }, error => {
         warn();
@@ -278,7 +313,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
             && scheduleTimezone(old.schedule) === scheduleTimezone(item.schedule);
           let due = matching ? old.due : next(item.schedule, at - 1);
           const recoverGoogle = item.job === 'signal-dumps' && (!old || matching) ? recoveringGoogleSince : undefined;
-          const restartSince = item.job === 'backup' ? backupResumeSince : ['counters', 'signal-dumps'].includes(item.job) ? resumeSince : undefined;
+          const restartSince = item.job === 'backup' ? backupResumeSince : CATCH_UP_JOBS.includes(item.job) ? resumeSince : undefined;
           const lostSince = CATCH_UP_JOBS.includes(item.job) ? entry.lostAt : undefined;
           const since = recoverGoogle ?? (entry.initial && entry.resumes ? restartSince : lostSince);
           const resuming = Number.isFinite(since);
@@ -293,6 +328,11 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
         // Analysis jobs kept through an unreadable analysis list keep their due times, so none are kept
         // after a list outage: they are planned afresh when the analysis list reads again.
         if (analysisPending && !lost) entry.jobs.push(...previous.filter(item => scheduledAnalysisId(item.job) !== null));
+        for (const { job, open } of selected) {
+          const key = open && JSON.stringify(open.manual ? ['manual', job, 0] : [job, null]);
+          if (!open || entry.queued.has(key) || entry.load.calls.values().some(call => call.job === job)) continue;
+          entry.queued.set(key, { binding: entry.binding, job, asset: null, ...open, attempt: 1 });
+        }
         entry.planned = true;
         entry.initial = false;
         entry.lostAt = undefined;
@@ -464,6 +504,15 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
               }
             }
             const scheduled = await customerSchedules(store, null, collection, googleScope);
+            for (const item of scheduled) {
+              if (!isCustomerDataForSeoJob(item.job) || !item.schedule.enabled) continue;
+              const found = await paidCollections(store, item.job, new Date(now() - 8 * 24 * HOUR).toISOString());
+              const open = found.find(last => !last.finished && Date.parse(last.scheduledAt) >= now() - 24 * HOUR);
+              if (open) item.open = { scheduledAt: open.scheduledAt, ...(open.manual ? { manual: true } : {}) };
+              // A time that passed while the app was down is bought only when the week before shows the
+              // schedule was already approved then.
+              item.availableFrom = found.length ? Date.parse(found.at(-1).scheduledAt) : Infinity;
+            }
             if (backup && ids.has(binding.workspaceId)) {
               scheduled.push({ job: 'backup', schedule: await readBackupSchedule(store), assets: [null] });
             }
@@ -507,7 +556,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     }
     // A requested backup never reaches ingest, which checks a run's name, so
     // each request keeps a name of its own even when two share a moment.
-    const occurrence = job === 'backup' && manual ? `manual/${randomUUID()}` : occurrenceOf({ asset, archive, scheduledAt, manual });
+    const named = job === 'backup' && manual ? `manual/${randomUUID()}` : occurrenceOf({ asset, archive, scheduledAt, manual });
     const filing = isCustomerTaskFiler(job);
     const effectBinding = filing ? collection?.taskFollowups.find(item => item.workspaceId === binding.workspaceId) : binding;
     if (!effectBinding) throw new Error('Task follow-up unavailable.');
@@ -515,7 +564,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     const reporting = job === 'panel-refresh';
     const snapshot = job === 'backup';
     const paid = isCustomerDataForSeoJob(job);
-    let backupResult, answer;
+    let occurrence = named, backupResult, answer;
     const definitions = [{ key: job, version: 'customer-v1', parseInput: value => value, diagnostics: false,
       steps: [{ key: snapshot ? 'backup' : reporting ? 'report' : customerJobStep(job), kind: 'effect', action: filing ? 'tasks.write' : 'workflows.run',
         ...(reporting ? {} : { terminalReportedFailure: true }),
@@ -550,7 +599,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
         return answer;
       } }] }];
     const effectTimeoutMs = snapshot ? effectLimits.backup : reporting ? effectLimits.report
-      : paid ? PAID_BATCH_LIMIT_MS : job === 'posthog' ? POSTHOG_LIMIT_MS : job === 'portfolio-brief' ? BRIEFING_LIMIT_MS
+      : paid ? PAID_PART_LIMIT_MS : job === 'posthog' ? POSTHOG_LIMIT_MS : job === 'portfolio-brief' ? BRIEFING_LIMIT_MS
       : archive?.provider === 'bing-webmaster' ? BING_ARCHIVE_LIMIT_MS
       : collection?.extendedArchives && archive ? GOOGLE_ARCHIVE_LIMIT_MS : job === 'pull' && asset === null ? BING_PULL_LIMIT_MS : 90_000;
     // A paid job's runs stay in full for good, with the charges they recorded.
@@ -561,6 +610,10 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     const failed = retry => Object.assign(new Error('Customer scheduled job did not complete.'), { retry });
     active.add(runner);
     try {
+      if (paid) {
+        occurrence = await nextPaidPart(scoped.store, job, named, scheduledAt, binding.serviceId).catch(() => { throw failed(true); });
+        if (occurrence === null) return;
+      }
       const receipt = await runner.run(job, occurrence, { asset, scheduledAt, ...(archive ? { archive } : {}) })
         .catch(error => {
           logRun(occurrence, 'refused');
@@ -578,7 +631,9 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       if (archive?.start && ['succeeded', 'exhausted'].includes(receipt.state) && Array.isArray(answer?.missing)) return answer;
       if (archive?.start && answer?.outcome === 'skipped') return { error: 'site_not_collected' };
       if (receipt.state === 'busy') return 'busy';
-      if (receipt.state !== 'succeeded') throw failed(['retryable', 'blocked'].includes(receipt.state));
+      if (paid && ['succeeded', 'exhausted'].includes(receipt.state) && answer?.unfinished > 0) return 'unfinished';
+      // A part cut off before it could answer leaves its collection to the next part.
+      if (receipt.state !== 'succeeded') throw failed(['retryable', 'blocked'].includes(receipt.state) || paid && receipt.state === 'uncertain');
     } finally { active.delete(runner); await runner.close(); }
   }
   return { tick: clock.tick, status: clock.status, start: clock.start, whenIdle: clock.whenIdle,

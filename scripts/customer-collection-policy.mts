@@ -35,6 +35,12 @@ export interface CustomerCollectionPolicy {
 export const CUSTOMER_DATAFORSEO_JOBS = ['dataforseo', 'dataforseo-recovery'] as const;
 export type CustomerDataForSeoJob = typeof CUSTOMER_DATAFORSEO_JOBS[number];
 export const isCustomerDataForSeoJob = (value: unknown): value is CustomerDataForSeoJob => CUSTOMER_DATAFORSEO_JOBS.some(job => job === value);
+/** The longest one part of a paid collection may run, as the job journal allows.
+ * A collection that needs longer carries on in further parts. */
+export const PAID_PART_LIMIT_MS = 15 * 60_000;
+/** How long after its due time a paid collection may still buy. It ends before
+ * the next day's outage recovery, which reads what is left of it. */
+export const PAID_COLLECTION_WINDOW_MS = 23 * 3_600_000;
 export interface DataForSeoConnectionPin {
   connectionId: string;
   secretVersion: number;
