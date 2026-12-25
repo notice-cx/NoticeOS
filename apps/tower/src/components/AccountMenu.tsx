@@ -15,7 +15,7 @@ export function AccountMenu({ className, align, compact = false }: { className?:
   const { workspaceLabel, switchWorkspace, logout } = useBrowserContext();
   const [open, setOpen] = useState(false);
   const firstAction = useRef<HTMLAnchorElement>(null);
-  if (!workspaceLabel || !switchWorkspace || !logout) return null;
+  if (!workspaceLabel || !logout) return null;
 
   const item = 'h-auto min-h-11 w-full justify-start gap-2 text-start whitespace-normal';
   return <Popover open={open} onOpenChange={setOpen}>
@@ -37,9 +37,9 @@ export function AccountMenu({ className, align, compact = false }: { className?:
           <UserRound aria-hidden />{ACCOUNT_PROFILE_PAGE.label}
         </Link>
       </Button>
-      <Button type="button" variant="ghost" className={item} onClick={() => { setOpen(false); switchWorkspace(); }}>
+      {switchWorkspace && <Button type="button" variant="ghost" className={item} onClick={() => { setOpen(false); switchWorkspace(); }}>
         <ArrowLeftRight aria-hidden />Switch workspace
-      </Button>
+      </Button>}
       <Button type="button" variant="ghost" className={item} onClick={() => { setOpen(false); void logout(); }}>
         <LogOut aria-hidden />Sign out
       </Button>

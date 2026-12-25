@@ -5,6 +5,8 @@ import { cn } from '@/lib/utils';
 import type { BrowserEntry } from '@/lib/browser-entry';
 import { useDocumentTitle } from '@/lib/document-title';
 
+const EMAIL_FORMAT = '\\s*[^\\s@]+@[^\\s@]+\\.[^\\s@]+\\s*';
+
 /** The public identity protocol precedes a workspace; no bound product API,
  * remembered email/code or browser-selected permission enters this form. */
 export function SignInRoute({ entry }: { entry: BrowserEntry }) {
@@ -37,13 +39,14 @@ export function SignInRoute({ entry }: { entry: BrowserEntry }) {
     setBusy(true); setFailed(false);
     try {
       const options = { enrollment: entry.enrollment, signal: abort.signal };
+      const address = email.trim();
       if (sent) {
-        await entry.auth.verify(email, otp, options);
+        await entry.auth.verify(address, otp, options);
         if (!mounted.current || abort.signal.aborted) return;
         setOtp(''); setEmail('');
         await entry.signedIn();
       } else {
-        await entry.auth.request(email, options);
+        await entry.auth.request(address, options);
         if (mounted.current && !abort.signal.aborted) setSent(true);
       }
     } catch {
@@ -64,7 +67,11 @@ export function SignInRoute({ entry }: { entry: BrowserEntry }) {
         pattern="[0-9]{6}" value={otp} disabled={busy} onChange={event => { setOtp(event.target.value); setFailed(false); }} />
     </div> : <div className="space-y-1.5">
       <label className="block text-sm font-medium" htmlFor="sign-in-email">Email *</label>
-      <input ref={emailField} className={cn(fieldClass, 'h-12 w-full px-4 text-base')} id="sign-in-email" type="email"
+      {/* Chrome turns the Mac's text replacements off in every type="email" field, so this is a
+        * text field with the email keyboard. A phone's keyboard must still not correct an address. */}
+      <input ref={emailField} className={cn(fieldClass, 'h-12 w-full px-4 text-base')} id="sign-in-email" type="text" inputMode="email"
+        autoCapitalize="none" autoCorrect={window.matchMedia?.('(pointer: coarse)').matches ? 'off' : undefined}
+        pattern={EMAIL_FORMAT} title="Enter an email address, such as name@example.com."
         autoComplete="email" required value={email} disabled={busy} onChange={event => { setEmail(event.target.value); setFailed(false); }} />
     </div>}
     {failed ? <span role="status" data-status-for="sign-in" className="text-sm text-error">{sent ? 'Code not accepted. Try again.' : 'Code could not be sent. Try again.'}</span> : null}

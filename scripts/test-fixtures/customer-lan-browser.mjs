@@ -25,9 +25,7 @@ export async function useLanTower({ origin, state, email, liveEdit }) {
     assert.ok(code, 'a code arrived in the synthetic mailbox');
     await input.fill(code);
     const readWall = response => new URL(response.url()).pathname === '/api/wall' && response.ok();
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await page.getByRole('heading', { name: 'Choose a workspace' }).waitFor();
-    await Promise.all([page.waitForResponse(readWall), page.getByRole('listitem').getByRole('button', { name: /owner/i }).click()]);
+    await Promise.all([page.waitForResponse(readWall), page.getByRole('button', { name: 'Sign in', exact: true }).click()]);
     await page.locator('[data-home-brief], [data-first-run]').waitFor();
     const session = (await context.cookies(origin)).find(cookie => cookie.httpOnly);
     assert.equal(session?.domain, new URL(origin).hostname);
