@@ -1230,6 +1230,8 @@ this, and so does the weekly collection when it starts. Until it has worked, no
 scheduled collection buys the report again before its next regular date, and a run
 that leaves it out for this reason is marked as failed. The report is bought again
 when no answer was saved for it, or once an answer is found missing or unusable.
+A list of competitor terms or AI questions that was paid for in full is not bought
+again before its 28 days are over.
 When an outage stops the daily recovery in the middle of a search panel, a later
 recovery reads the saved answers and buys only the missing searches.
 

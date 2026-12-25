@@ -174,6 +174,10 @@ describe('the lists about competitors', () => {
       expect((await sweep(days, fetchImpl, [], byName)).attempted).toBe(0);
       expect((await sweep(days, fetchImpl, questions, mode)).attempted).toBe(0);
     }
+    // Nor when the competitor report cannot be read at first.
+    const read = vi.spyOn(env.RAW_SIGNALS, 'get').mockRejectedValueOnce(new Error('Synthetic storage read failure'));
+    try { expect((await sweep(14, fetchImpl, questions, mode)).attempted).toBe(0); }
+    finally { read.mockRestore(); }
     expect(take(QUESTIONS)).toHaveLength(1);
     await sweep(35, fetchImpl, questions, mode);
     expect(take(QUESTIONS)).toHaveLength(2);
@@ -190,30 +194,48 @@ describe('the lists about competitors', () => {
     try {
       expect((await sweep(7, fetchImpl, ['competitor-terms'])).outcomes).toMatchObject([{ errorCode: 'local_store_failed' }]);
     } finally { broken.mockRestore(); }
+    const get = env.RAW_SIGNALS.get.bind(env.RAW_SIGNALS);
+    const unreadable = vi.spyOn(env.RAW_SIGNALS, 'get').mockImplementation((key, settings) =>
+      key.includes(`${DATAFORSEO_CHECKPOINT_PREFIX}/`) ? Promise.reject(new Error('Synthetic storage read failure')) : get(key, settings));
+    try { expect(await sweep(7, fetchImpl, ['competitor-terms'])).toMatchObject({ attempted: 0, costUsd: 0 }); }
+    finally { unreadable.mockRestore(); }
     expect(await sweep(7, fetchImpl, ['competitor-terms'])).toMatchObject({ succeeded: 1, costUsd: 0 });
     expect(take(TERMS)).toHaveLength(3);
   });
 
-  it.each(DATAFORSEO_COMPETITOR_REPORTS)('archives a paid %s report in the next weekly collection when the first was stopped and recorded nothing', async (report) => {
+  it.each(DATAFORSEO_COMPETITOR_REPORTS.flatMap((report) => [[report, 'recorded nothing', 'works'], [report, 'recorded nothing', 'comes back during it'],
+    [report, 'recorded its failure', 'comes back during it']] as const))('archives a paid %s report and never buys it again when the first collection %s and the storage %s in the next', async (report, record, storage) => {
     await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: 25 } } }, actor: 'config:seed' }, NOW);
-    const { fetchImpl, asked } = provider();
+    const { fetchImpl, take } = provider();
     const mode = { fenceUnsettled: true as const, monthlyCapUsd: 25 };
-    const weekly = (days: number, signal?: AbortSignal) => sweep(days, fetchImpl, [report], { ...mode, signal,
+    const weekly = (days: number, signal?: AbortSignal, reports = [report]) => sweep(days, fetchImpl, reports, { ...mode, signal,
       collection: { dueAt: new Date(NOW + days * DAY).toISOString(), part: 1, stopAtMs: Infinity, closing: false } });
     await sweep(0, fetchImpl, ['serp-competitors'], mode);
     const stopped = new AbortController();
     const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
     const broken = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, settings) => {
       if (key.includes(`${DATAFORSEO_CHECKPOINT_PREFIX}/`)) return put(key, value, settings);
-      stopped.abort();
+      if (record === 'recorded nothing') stopped.abort();
       throw new Error('Synthetic archive write failure');
     });
-    try { await expect(weekly(7, stopped.signal)).rejects.toThrow(); }
+    try { expect(await weekly(7, stopped.signal).then(({ failed }) => failed, () => 'stopped')).toBe(record === 'recorded nothing' ? 'stopped' : 1); }
     finally { broken.mockRestore(); }
-    const bought = asked.length;
-    expect(await weekly(14)).toMatchObject({ attempted: 1, succeeded: 1, costUsd: 0 });
-    expect((await weekly(21)).attempted).toBe(0);
-    expect(asked).toHaveLength(bought);
+    const bought = [...take(TERMS), ...take(QUESTIONS)];
+    expect(bought.length).toBeGreaterThan(0);
+    if (storage !== 'works') {
+      const get = env.RAW_SIGNALS.get.bind(env.RAW_SIGNALS);
+      let answers = false;
+      // The storage answers again once the report before it is collected.
+      const unreadable = vi.spyOn(env.RAW_SIGNALS, 'get').mockImplementation((key, settings) =>
+        (answers ||= key.includes('/ranked-keywords/')) ? get(key, settings) : Promise.reject(new Error('Synthetic storage read failure')));
+      try { expect(await weekly(14, undefined, ['ranked-keywords', report])).toMatchObject({ succeeded: 1, failed: 1 }); }
+      finally { unreadable.mockRestore(); }
+      expect(answers).toBe(true);
+    }
+    const repaired = storage === 'works' ? 14 : 21;
+    expect(await weekly(repaired)).toMatchObject({ attempted: 1, succeeded: 1, costUsd: 0 });
+    expect((await weekly(repaired + 7)).attempted).toBe(0);
+    expect([...take(TERMS), ...take(QUESTIONS)]).toEqual(bought);
   });
 
   it('closes a failed date whose competitor report is gone', async () => {

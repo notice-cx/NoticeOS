@@ -5,7 +5,7 @@
 // all, that day has no repairs and the panels an outage left owed are still
 // collected, except one already paid for. Every provider call is the fixture's.
 import { env } from 'cloudflare:test';
-import { DATAFORSEO_CHECKPOINT_UNREADABLE, DATAFORSEO_UNRECOVERABLE_ERROR } from '@noticeos/contract';
+import { DATAFORSEO_CHECKPOINT_UNREADABLE, DATAFORSEO_UNRECOVERABLE_ERROR, SERP_PANEL_QUERY_LIMIT } from '@noticeos/contract';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { DATAFORSEO_CHECKPOINT_PREFIX, runDataForSeoDumps, type DataForSeoCollection, type SerpPanelConfig } from '../src/dataforseo-dumps.js';
@@ -594,6 +594,24 @@ it('archives every search a killed recovery paid for, also of a term that ended 
     expect(panelCalls(wednesday.calls)).toBe(0);
     expect(await pgRows(`SELECT request_count::int AS searches FROM noticeos.archive_runs
       WHERE asset_id=$1 AND report='serp-panel' AND report_date='2026-12-21' AND status='success'`, [CUT])).toEqual([{ searches: 6 }]);
+    expect(network).not.toHaveBeenCalled();
+  } finally { network.mockRestore(); }
+});
+
+it('collects a late panel whose ended term was replaced since, which put the due day over the limit', async () => {
+  const network = offline();
+  try {
+    const tracked = (count: number) => hostedRunner('serp-panel', { assets: { ...PANEL.assets, [CUT]: { queries: [
+      { query: 'meadow parking', until: '2026-12-21' }, ...Array.from({ length: count }, (_, index) => `meadow term ${index}`)] } } });
+    await (await tracked(SERP_PANEL_QUERY_LIMIT - 1))('dataforseo', '2026-12-21T12:45:00Z', outageFor(CUT));
+    await nothingWasSent();
+    await emptyTables(['config_documents']);
+    forgetConfigCache();
+    const run = await tracked(SERP_PANEL_QUERY_LIMIT);
+    const late = connected();
+    expect(await run('dataforseo-recovery', '2026-12-23T12:15:00Z', late.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1,
+      outcomes: [{ asset: CUT, reportDate: '2026-12-21', status: 'success' }] });
+    expect(panelCalls(late.calls)).toBe(SERP_PANEL_QUERY_LIMIT * 2);
     expect(network).not.toHaveBeenCalled();
   } finally { network.mockRestore(); }
 });

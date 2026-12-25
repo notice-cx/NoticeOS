@@ -1327,9 +1327,10 @@ export async function competitorReportsNotDue(
 async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: string, today: boolean): Promise<boolean> {
   const { target, report } = item;
   let requests: PlannedRequest[];
-  // Requests that cannot be built were not sent, and are not sent now.
+  // Requests that cannot be built were not sent, and are not sent now. A failed
+  // read of the competitor report says neither, so the list is not bought now.
   try { requests = await reportRequests(env, item, date, SERP_PANEL_CONFIG, date); }
-  catch { return false; }
+  catch (error) { return !(error instanceof SignalError); }
   if (requests.length === 0) return false;
   const keys = await Promise.all(requests.map(async ({ body }) => {
     const own = await dataForSeoRequestIdentity(target.asset, report.name, date, body);
@@ -1343,8 +1344,9 @@ async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: stri
   if (!today) return true;
   const objects = await signalObjectScope(env);
   for (const { body, label } of requests) {
+    // An answer that cannot be read now can still finish the report in a later run.
     const saved = await readDataForSeoCheckpoint(env.RAW_SIGNALS, await dataForSeoCheckpointKey(env, target, report, date, body, label),
-      { asset: target.asset, report: report.name, reportDate: date }, objects);
+      { asset: target.asset, report: report.name, reportDate: date }, objects).catch(() => null);
     if (saved === null || saved.taskError !== null) return true;
   }
   return false;
@@ -1582,21 +1584,27 @@ async function paidPastReports(
   return paid;
 }
 
-/** The dates among these for which every response a repair needs was paid for. */
+/** The dates among these for which every response a repair needs was paid for,
+ * or for which that cannot be told. */
 async function repairPaidDates(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, dates: string[], today: string): Promise<string[]> {
   const { target, report } = item;
   const plans: { date: string; own: { key: string; mayBeMissing: boolean }[] }[] = [];
+  const unknown: string[] = [];
   for (const date of dates) {
     let requests: RepairRequest[];
-    // Settings that cannot plan a request buy nothing: the collection records the refusal.
+    // Settings that cannot plan a request buy nothing: the collection records the
+    // refusal. A failed read of the competitor report can work again later in this run.
     try { requests = await repairRequests(env, item, panel, date, today); }
-    catch { continue; }
+    catch (error) {
+      if (!(error instanceof SignalError)) unknown.push(date);
+      continue;
+    }
     plans.push({ date, own: await Promise.all(requests.map(async ({ body, mayBeMissing }) => ({ mayBeMissing,
       key: await customerDataForSeoRequestKey(await dataForSeoRequestIdentity(target.asset, report.name, date, body)) }))) });
   }
   const paid = await paidRequestKeys(env.STORE, target.asset, plans.flatMap(({ own }) => own.map(({ key }) => key)));
-  return plans.filter(({ own }) => own.some(({ key }) => paid.has(key)) && own.every(({ key, mayBeMissing }) => mayBeMissing || paid.has(key)))
-    .map(({ date }) => date);
+  return [...unknown, ...plans.filter(({ own }) => own.some(({ key }) => paid.has(key)) && own.every(({ key, mayBeMissing }) => mayBeMissing || paid.has(key)))
+    .map(({ date }) => date)];
 }
 
 /** The reports with a saved response under this date. */
@@ -1738,7 +1746,9 @@ async function collectReport(
     // term that has ended is bought.
     const isPanel = spec.independentRequests === true;
     const termsDay = dateInTimeZone(collection && isPanel ? Date.parse(collection.dueAt) : budget.requestClock(), budget.osTimeZone);
-    const requests = await reportRequests(env, { target, report: spec }, reportDate, panel, isPanel && reportDate < termsDay ? reportDate : termsDay);
+    const requestsOf = (day: string) => reportRequests(env, { target, report: spec }, reportDate, panel, day);
+    // With a replacement added since, the terms of that day can be over the limit.
+    const requests = isPanel && reportDate < termsDay ? await requestsOf(reportDate).catch(() => requestsOf(termsDay)) : await requestsOf(termsDay);
     const priorAttempt = resumeCheckpoints
       ? await latestDataForSeoAttempt(env.STORE, target.asset, spec.name, reportDate)
       : null;
