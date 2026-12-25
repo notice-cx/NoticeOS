@@ -244,7 +244,8 @@ export function serveDemoViewer({ root, prepared, durationMs, port, out = proces
     };
     try {
       child = spawnChild(process.execPath, [path.join(root, 'apps/tower/node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(port), '--strictPort',
-        ...(base === null ? [] : ['--base', base])],
+        // Its own port and folder: it may run beside the checkout's other dev servers.
+        '--bypass-lock', ...(base === null ? [] : ['--base', base])],
         { cwd: path.join(root, 'apps/tower'), env: prepared.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch { finish(1); return; }
     for (const stream of [child.stdout, child.stderr]) {

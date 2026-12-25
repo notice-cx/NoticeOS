@@ -167,11 +167,12 @@ export function resolveMatrixSettings(stored: ReadonlyMap<string, unknown>, fall
       ? ({ catalog: [...integrationsCatalog, ...addedCatalog], assets: integrationsAssets, ...(stripeProducts ? { stripeProducts } : {}) } as IntegrationsConfig)
       : fallbacks.integrations;
 
-  const serpAssets = container(stored.get(TOWER_CONFIG_FILES.serpPanel), "assets");
-  const serpPanel =
+  const serpDoc = stored.get(TOWER_CONFIG_FILES.serpPanel);
+  const serpAssets = container(serpDoc, "assets");
+  const serpPanel: SerpPanelConfig =
     serpAssets === null
       ? fallbacks.serpPanel
-      : ({ assets: serpAssets } as unknown as SerpPanelConfig);
+      : { assets: serpAssets, proposals: container(serpDoc, "proposals") ?? {} };
 
   return { monthlyCaps, noNightlyReport, pullConfig, integrations, assetListSaved, serpPanel };
 }

@@ -13,9 +13,11 @@ export interface PullConfigEntry {
   metrics?: Record<string, { counter: string }>;
 }
 
-/** The one thing the Tower needs from config/serp-panel.json. */
+/** config/serp-panel.json, as the Tower reads it: each asset's tracked terms,
+ * and the proposals waiting for an answer. */
 export interface SerpPanelConfig {
   assets: Record<string, unknown>;
+  proposals?: Record<string, unknown>;
 }
 
 /** The per-asset roster and the optional `/refresh` block whose two knobs

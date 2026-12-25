@@ -457,7 +457,7 @@ export function generateDemoTaskFacts({ assets, seed, referenceDate, cutoff }: {
     const plans = WORK[asset.prefix], themes = EPICS[asset.prefix];
     if (!plans || !themes) throw new Error('The task scenario needs every declared project.');
     const epics = new Map(themes.map(theme => [theme.key, id(asset, `epic-${theme.key}`)]));
-    const where = `[${asset.name} in NoticeOS](/assets/${asset.id})`;
+    const where = `[${asset.name} in Notice](/assets/${asset.id})`;
     if (plans.some(plan => plan.epic !== undefined && !epics.has(plan.epic))) throw new Error('A planned task names an epic its project does not have.');
     for (const theme of themes) {
       const members = plans.filter(plan => plan.epic === theme.key);
@@ -522,7 +522,7 @@ export function generateDemoTaskFacts({ assets, seed, referenceDate, cutoff }: {
           fact.comments.push({ author: DEMO_VERIFIER, at: before(1), text: sentenceEnding(plan.check ? `Checked that ${plan.check}` : plan.brief[3]) });
         }
       } else if (plan.status === 'closed') {
-        fact.comments.push({ author: owner, at: closedAt, text: `${plan.brief[3]} See [${asset.name} in NoticeOS](/assets/${asset.id}).` });
+        fact.comments.push({ author: owner, at: closedAt, text: `${plan.brief[3]} See [${asset.name} in Notice](/assets/${asset.id}).` });
       }
       tasks.push(fact);
     }
@@ -556,7 +556,7 @@ export function generateDemoTaskFacts({ assets, seed, referenceDate, cutoff }: {
     tasks.push({ id: id(asset, key), asset: asset.id, prefix, title: `Check the ${label} changes on ${asset.name}`,
       description: workDescription(`Verify what shipped to ${asset.name} on ${label}.`,
         'An independent check confirms whether the release behaves as expected.',
-        'Open each shipped change from that day and record the result of its acceptance checks.', `[${asset.name} in NoticeOS](/assets/${asset.id})`),
+        'Open each shipped change from that day and record the result of its acceptance checks.', `[${asset.name} in Notice](/assets/${asset.id})`),
       acceptance: checklist(`Each change from ${label} has a recorded result for its acceptance checks.`),
       issueType: 'task', priority: 2, changeClass: PROCESS,
       events: [{ at: opened, status: 'open', assignee: DEMO_VERIFIER }, { at: claimed, status: 'in_progress', assignee: DEMO_VERIFIER },
@@ -591,7 +591,7 @@ export function generateDemoTaskFacts({ assets, seed, referenceDate, cutoff }: {
       const claimed = new Date(Date.parse(closed) - (priority === 3 ? 1 + j % 3 : 6 + (j * 7) % 60) * HOUR).toISOString();
       const opened = new Date(Math.max(Date.parse(asset.createdAt) + HOUR, Date.parse(claimed) - (1 + j % 9) * DAY)).toISOString();
       const commit = commitOf(asset, key), link = linkOf(asset, path);
-      const where = path ? `\`${path}\` on ${asset.name}` : `[${asset.name} in NoticeOS](/assets/${asset.id})`;
+      const where = path ? `\`${path}\` on ${asset.name}` : `[${asset.name} in Notice](/assets/${asset.id})`;
       tasks.push({ id: id(asset, key), asset: asset.id, prefix: asset.prefix, title,
         description: `${title}.\n\n## Where\n\n${where}`,
         acceptance: checklist(sentenceEnding(done)), issueType: 'task', priority, changeClass: change,
@@ -615,7 +615,7 @@ export function generateDemoTaskFacts({ assets, seed, referenceDate, cutoff }: {
       tasks.push({ id: id(asset, `release-${weeksAgo}`), asset: asset.id, prefix, title: `Verify the ${label} release`,
         description: workDescription(`Verify the ${asset.name} release for the week ending ${label}.`,
           `The release includes ${changes} ${changes === 1 ? 'change that needs' : 'changes that need'} an independent check.`,
-          'Run each shipped task’s acceptance checks and record any follow-up.', `[${asset.name} in NoticeOS](/assets/${asset.id})`),
+          'Run each shipped task’s acceptance checks and record any follow-up.', `[${asset.name} in Notice](/assets/${asset.id})`),
         acceptance: checklist(`The release record includes a check result for all ${changes} ${changes === 1 ? 'change' : 'changes'}.`),
         issueType: 'task', priority: 2, changeClass: PROCESS,
         events: [{ at: opened, status: 'open', assignee: DEMO_VERIFIER }, { at: claimed, status: 'in_progress', assignee: DEMO_VERIFIER },
@@ -630,7 +630,7 @@ export function generateDemoTaskFacts({ assets, seed, referenceDate, cutoff }: {
       tasks.push({ id: id(os, `review-${weeksAgo}`), asset: os.id, prefix: os.prefix, title: `Review the week to ${label}`,
         description: workDescription(`Review portfolio results for the week ending ${label}.`,
           'The review sets the work the team will pick up next.',
-          'Read the week’s reports and file a task for each finding that needs action.', `[${os.name} in NoticeOS](/assets/${os.id})`),
+          'Read the week’s reports and file a task for each finding that needs action.', `[${os.name} in Notice](/assets/${os.id})`),
         acceptance: checklist('The review records its findings and links each follow-up task.'),
         issueType: 'task', priority: 2, changeClass: PROCESS,
         events: [{ at: new Date(monday.getTime() - DAY).toISOString(), status: 'open', assignee: OPERATOR },

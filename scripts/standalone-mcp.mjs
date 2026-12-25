@@ -11,20 +11,12 @@ import { DEFAULT_TOWER_ORIGIN } from './dev-secrets.mjs';
 import { createHostedMcp, MCP_PATH } from './hosted-mcp.mjs';
 import { createWorkspaceAdmission } from './workspace-admission.mjs';
 import { createBrowserRequestPolicy } from './browser-request-policy.mjs';
+import { actorOf } from './mcp-protocol.mjs';
 import { createPanelOperations, removedAssetIds } from './panel-mcp.mjs';
 import { PANEL_REPORTS_ROOT } from './signal-panel-paths.mjs';
 /** The origin every request to the endpoint is addressed to, whatever carried it. */
 export const STANDALONE_MCP_ORIGIN = 'http://localhost';
-/** Names the agent a request acts as; without it, `agent`. */
-export const ACTOR_HEADER = 'x-noticeos-actor';
-const ACTOR = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u;
-/** Who a request acts as, or null when it names someone no record can name. */
-export function actorOf(request) {
-    const named = request.headers.get(ACTOR_HEADER);
-    if (named === null)
-        return 'agent';
-    return ACTOR.test(named) ? named : null;
-}
+export { ACTOR_HEADER, actorOf } from './mcp-protocol.mjs';
 /** How long one MCP request waits for the ingest to say where the tasks live
  * before it uses the ingest's last answer: every request reads it, so a stalled
  * ingest must not hold up a client's start or a tool that is not a task tool. */

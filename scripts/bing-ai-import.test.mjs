@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import {
+  composeHostRefusal,
   describeExportFile,
   importBingAiExports,
   importExport,
@@ -9,6 +12,7 @@ import {
   parseArgs,
   resolveImport,
 } from './bing-ai-import.mjs';
+import { testFixtureRoot } from './test-fixture-root.mjs';
 
 // Files named exactly as Bing's Export button writes them.
 const OVERVIEW = 'meadow.example_AIPerformanceOverviewStats_8_4_2026.csv';
@@ -122,6 +126,18 @@ test('parseArgs refuses what it cannot honestly do', () => {
     () => parseArgs([PAGES, QUERIES, '--export-date', '2026-08-04']),
     /one file at a time|one at a time/i,
   );
+});
+
+test('on a Compose installation’s host the import names the Tower page, unless another door is given', (t) => {
+  const root = testFixtureRoot('bing-ai-import-');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const selector = path.join(root, 'stack.json');
+  const managed = 'http://127.0.0.1:8791';
+  assert.equal(composeHostRefusal(managed, selector), null);
+  writeFileSync(selector, '{}');
+  assert.match(composeHostRefusal(managed, selector), /open Integrations, select Connect or Manage on Bing Webmaster Tools/);
+  assert.doesNotMatch(composeHostRefusal(managed, selector), /os:status/);
+  assert.equal(composeHostRefusal('http://127.0.0.1:9999', selector), null);
 });
 
 test('the file crosses the door as base64, with its name and date', async () => {
