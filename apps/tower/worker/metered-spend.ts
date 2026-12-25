@@ -8,6 +8,7 @@ import type { DataSpendSummary } from "../shared/integrations";
 import {
   DATAFORSEO_BASE_REPORTS,
   DATAFORSEO_PANEL_REPORT,
+  DATAFORSEO_COMPETITOR_REPORTS,
   DATAFORSEO_PERIODIC_REPORTS,
   MAX_REPORT_COST_USD,
   METERED_DATA_PROVIDER,
@@ -164,7 +165,7 @@ export async function loadSpendPreview(
       [METERED_DATA_PROVIDER, DATAFORSEO_PANEL_REPORT],
     ),
   );
-  const families = DATAFORSEO_BASE_REPORTS.length + DATAFORSEO_PERIODIC_REPORTS.length + 1;
+  const firstReports = DATAFORSEO_BASE_REPORTS.length + DATAFORSEO_PERIODIC_REPORTS.length - DATAFORSEO_COMPETITOR_REPORTS.length + 1;
   return {
     period: utcMonth(now),
     spentUsd,
@@ -172,7 +173,7 @@ export async function loadSpendPreview(
     capUsd: effectiveCap,
     budget,
     perSiteWeekUsd: weeks.length === 0 ? null : weeks.reduce((sum, value) => sum + value, 0) / weeks.length,
-    perSiteCeilingUsd: families * MAX_REPORT_COST_USD,
+    perSiteCeilingUsd: firstReports * MAX_REPORT_COST_USD,
     panelRuns: Object.fromEntries(panelRuns.map((row) => [row.asset, {
       reportDate: row.report_date,
       costUsd: row.cost_usd === null ? null : Number(row.cost_usd),

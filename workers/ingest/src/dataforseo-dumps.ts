@@ -34,6 +34,7 @@ import {
 } from './signal-store.js';
 import {
   DATAFORSEO_CHECKPOINT_UNREADABLE,
+  DATAFORSEO_COMPETITOR_REPORTS as COMPETITOR_REPORTS,
   DATAFORSEO_MONTHLY_CADENCE_DAYS,
   DATAFORSEO_UNRECOVERABLE_ERROR,
   DATAFORSEO_WEEKLY_CADENCE_DAYS,
@@ -1232,9 +1233,8 @@ export const DATAFORSEO_REPORT_CADENCE_DAYS: Readonly<Record<string, number>> =
     ),
   );
 
-/** The reports that take their competitors from an earlier report. */
-export const DATAFORSEO_COMPETITOR_REPORTS: readonly string[] =
-  REPORTS.flatMap((report) => (report.competitors === undefined ? [] : [report.name]));
+/** The reports that set `competitors`, for callers that hold a report as text. */
+export const DATAFORSEO_COMPETITOR_REPORTS: readonly string[] = COMPETITOR_REPORTS;
 
 /** The families applicable to this property: what the weekly lane considers
  * before its freshness check, and what an unfiltered scoped run forces. The

@@ -2,6 +2,9 @@
 /** Report family names the collectors own, portable so plain-Node scripts read the generated `.mjs` sibling instead of a copy. */
 export declare const DATAFORSEO_BASE_REPORTS: readonly ["ranked-keywords", "backlinks-summary", "backlinks-new-lost", "backlinks-referring-domains", "backlinks-anchors"];
 export declare const DATAFORSEO_PANEL_REPORT: "serp-panel";
+/** The reports that start from the competitor report of an earlier day, so a
+ * site's first collection never buys them. */
+export declare const DATAFORSEO_COMPETITOR_REPORTS: readonly ["competitor-terms", "competitor-questions"];
 /**
  * Families on a slower-than-weekly cadence, collected by the same sweep but
  * not part of the weekly collection identity above: a 28-day family is

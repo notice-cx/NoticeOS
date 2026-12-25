@@ -12,6 +12,10 @@ export const DATAFORSEO_BASE_REPORTS = [
 
 export const DATAFORSEO_PANEL_REPORT = 'serp-panel' as const;
 
+/** The reports that start from the competitor report of an earlier day, so a
+ * site's first collection never buys them. */
+export const DATAFORSEO_COMPETITOR_REPORTS = ['competitor-terms', 'competitor-questions'] as const;
+
 /**
  * Families on a slower-than-weekly cadence, collected by the same sweep but
  * not part of the weekly collection identity above: a 28-day family is
@@ -23,8 +27,7 @@ export const DATAFORSEO_PERIODIC_REPORTS = [
   'serp-competitors',
   'llm-mentions-google',
   'llm-mentions-chatgpt',
-  'competitor-terms',
-  'competitor-questions',
+  ...DATAFORSEO_COMPETITOR_REPORTS,
 ] as const;
 
 // ── GA4 visitor reports ─────────────────────────────────────────────────────
