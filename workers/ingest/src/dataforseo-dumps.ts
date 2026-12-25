@@ -1241,9 +1241,12 @@ async function withoutRecordedFailures(
 }
 
 /** The reports among these whose every request was already paid for under one
- * past date within the report's cadence, unless that date is recorded as beyond
- * repair. Repairing such a date makes the report fresh, so a run that could not look for repairs must not buy it again: the
- * new report date gives the request a new key, and the purchase fence misses it. */
+ * past date within the report's cadence that `repairCandidates` can still
+ * offer: a recent one, or one with a failure on record that a repair can clear.
+ * Repairing such a date makes the report fresh, so a run that could not look for
+ * repairs must not buy it again: the new report date gives the request a new
+ * key, and the purchase fence misses it. Any other date is never repaired, so
+ * holding the report back for it would leave it owed with nothing to end that. */
 async function paidPastReports(
   store: WorkspaceStore,
   plan: PlannedReport[],
@@ -1254,15 +1257,18 @@ async function paidPastReports(
   for (const item of plan) {
     const { target, report } = item;
     const dates: string[][] = [];
-    const unrecoverable = new Set((await store.read((tx) => tx.query<{ date: string }>(
-      `SELECT DISTINCT report_date::text AS date FROM noticeos.archive_runs
+    const failures = new Map((await store.read((tx) => tx.query<{ date: string; final: boolean }>(
+      `SELECT report_date::text AS date, bool_or(error_code = $5 AND error_message IS DISTINCT FROM $6) AS final
+         FROM noticeos.archive_runs
         WHERE integration = 'dataforseo' AND asset_id = $1 AND property_ref = $2 AND report = $3
-          AND status = 'error' AND error_code = $4 AND error_message IS DISTINCT FROM $5`,
-      [target.asset, target.propertyRef, report.name, DATAFORSEO_UNRECOVERABLE_ERROR, DATAFORSEO_CHECKPOINT_UNREADABLE],
-    ))).map((row) => row.date));
+          AND status = 'error' AND error_code IN ($4, $5)
+        GROUP BY report_date`,
+      [target.asset, target.propertyRef, report.name, LOCAL_STORE_FAILED, DATAFORSEO_UNRECOVERABLE_ERROR, DATAFORSEO_CHECKPOINT_UNREADABLE],
+    ))).map((row) => [row.date, row.final]));
     for (let days = 1; days < report.cadenceDays; days += 1) {
       const date = reportDateOffset(today, -days);
-      if (unrecoverable.has(date)) continue;
+      // A request paid for after midnight belongs to the day before.
+      if (failures.get(date) ?? days > CHECKPOINT_ORPHAN_LOOKBACK_DAYS + 1) continue;
       let requests: PlannedRequest[];
       // Settings that cannot plan a request buy nothing: the collection records the refusal.
       try { requests = report.requests(target, date, panel); }

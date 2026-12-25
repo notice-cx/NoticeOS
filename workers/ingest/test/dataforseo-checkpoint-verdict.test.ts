@@ -60,7 +60,7 @@ async function standaloneHistory() {
     scheduledAssets: families(CUT, FRESH) })).toMatchObject({ succeeded: 1, failed: 1 });
 }
 
-async function hostedRunner() {
+async function hostedRunner(report = 'serp-panel') {
   const customer = { ...env, NOTICEOS_WORKSPACE_PROFILE: 'hosted' };
   expect((await seedConfigDocuments(env, { documents: {
     'config/constants.json': { monthly_caps: { data_usd: 25 } }, 'config/serp-panel.json': PANEL,
@@ -69,7 +69,7 @@ async function hostedRunner() {
     fields: { DATAFORSEO_LOGIN: 'fixture-login', DATAFORSEO_PASSWORD: 'fixture-password' } })).toMatchObject({ ok: true });
   const { connectionId, secretVersion } = await resolveCredential(customer, 'dataforseo', 'store-only');
   const approval = { workspaceId: await env.STORE.workspaceId(), connectionId: connectionId!, secretVersion: secretVersion!,
-    assets: [CUT, FRESH, MISSED].map(asset => ({ asset, families: ['serp-panel'] })), approvedMonthlyCapUsd: 25, weekly: true, recovery: true };
+    assets: [CUT, FRESH, MISSED].map(asset => ({ asset, families: [report] })), approvedMonthlyCapUsd: 25, weekly: true, recovery: true };
   return (job: 'dataforseo' | 'dataforseo-recovery', iso: string, fetchImpl: typeof fetch, STORE: WorkspaceStore = env.STORE,
     signal = new AbortController().signal, collection?: DataForSeoCollection) =>
     runCustomerDataForSeo({ ...customer, STORE }, { approval, job, signal, authorizePurchase: async () => undefined, ...(collection ? { collection } : {}) },
@@ -202,12 +202,13 @@ it('never rebuilds from a saved response labelled for another workspace, and doe
 });
 
 /** The connection drops for these properties' panels, and no reference site answers. */
-function outageFor(...assets: string[]): typeof fetch {
+const outageFor = (...assets: string[]) => reportOutage('serp-panel', assets);
+function reportOutage(report: string, assets: string[]): typeof fetch {
   const provider = providerFetch();
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     if ((EGRESS_BEACONS as readonly string[]).includes(url)
-      || assets.some(asset => String(init?.body).includes(`${asset}:serp-panel`))) throw new TypeError('Synthetic lost connection');
+      || assets.some(asset => String(init?.body).includes(`${asset}:${report}`))) throw new TypeError('Synthetic lost connection');
     return provider.fetchImpl(input, init);
   }) as typeof fetch;
 }
@@ -259,12 +260,12 @@ it.each(['the storage listing', 'the read of dates to repair'] as const)(
     } finally { warnings.mockRestore(); network.mockRestore(); }
   });
 
-/** Leaves CUT's and MISSED's panels owed. */
-async function paidButNotArchived(run: Awaited<ReturnType<typeof hostedRunner>>) {
-  await run('dataforseo', '2026-12-21T12:45:00Z', outageFor(CUT, MISSED));
-  expect(await owedPanels()).toEqual({ [CUT]: ['serp-panel'], [MISSED]: ['serp-panel'] });
+/** Leaves CUT's and MISSED's report owed, and CUT's paid for by Tuesday's
+ * recovery, which is stopped before it is archived. A killed one records nothing after that. */
+async function paidButNotArchived(run: Awaited<ReturnType<typeof hostedRunner>>, report = 'serp-panel', killed = false) {
+  await run('dataforseo', '2026-12-21T12:45:00Z', reportOutage(report, [CUT, MISSED]));
+  expect(await owedPanels()).toEqual({ [CUT]: [report], [MISSED]: [report] });
 
-  // Tuesday's recovery pays for CUT's panel and is stopped before it is archived.
   const stopped = new AbortController();
   const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
   const lost = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, options) => {
@@ -273,11 +274,14 @@ async function paidButNotArchived(run: Awaited<ReturnType<typeof hostedRunner>>)
     throw new Error('Synthetic archive write failure');
   });
   const tuesday = connected();
+  const store: WorkspaceStore = { ...env.STORE, write: work =>
+    killed && stopped.signal.aborted ? Promise.reject(new Error('Synthetic killed process')) : env.STORE.write(work) };
   try {
-    await expect(run('dataforseo-recovery', '2026-12-22T12:15:00Z', tuesday.fetchImpl, env.STORE, stopped.signal))
-      .rejects.toMatchObject({ name: 'AbortError' });
+    await expect(run('dataforseo-recovery', '2026-12-22T12:15:00Z', tuesday.fetchImpl, store, stopped.signal))
+      .rejects.toMatchObject(killed ? { message: 'Synthetic killed process' } : { name: 'AbortError' });
   } finally { lost.mockRestore(); }
-  expect(panelCalls(tuesday.calls)).toBe(4);
+  expect(tuesday.calls.length).toBeGreaterThan(0);
+  if (report === 'serp-panel') expect(panelCalls(tuesday.calls)).toBe(4);
 }
 
 it('does not buy an owed panel again while its paid responses wait for a repair the failed listing hid', async () => {
@@ -328,6 +332,27 @@ it('does not buy that panel in a later part of the same recovery either', async 
     expect(network).not.toHaveBeenCalled();
   } finally { network.mockRestore(); }
 });
+
+it.each([
+  ['2026-12-31', 'its failure is on record', 1],
+  ['2026-12-30', 'nothing is on record', 1],
+  ['2026-12-31', 'nothing is on record', 2],
+] as const)('holds a monthly report paid for on Dec 22 back only while a repair can still find it: on %s, when %s, it attempts %i',
+  async (day, record, attempted) => {
+    const network = offline();
+    try {
+      const run = await hostedRunner('serp-competitors');
+      await paidButNotArchived(run, 'serp-competitors', record === 'nothing is on record');
+      expect(await pgRows(`SELECT error_code FROM noticeos.archive_runs WHERE asset_id='${CUT}' AND report_date='2026-12-22'`))
+        .toHaveLength(record === 'nothing is on record' ? 0 : 1);
+      const recovery = connected();
+      // The search for repairs fails, so only the purchase check knows of Dec 22.
+      expect(await run('dataforseo-recovery', `${day}T12:15:00Z`, recovery.fetchImpl, rejectingQueries(repairDates)))
+        .toMatchObject({ attempted, succeeded: attempted });
+      expect(await owedPanels()).toEqual(attempted === 1 ? { [CUT]: ['serp-competitors'] } : null);
+      expect(network).not.toHaveBeenCalled();
+    } finally { network.mockRestore(); }
+  });
 
 it('buys an owed panel in a later part once its paid responses are recorded as beyond repair', async () => {
   const network = offline();
