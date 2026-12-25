@@ -38,6 +38,22 @@ or pull request of another repository, by number or by link: GitHub adds a
 public "mentioned this" line to it. A link in a file of this repository adds
 none.
 
+### Changes that wait for a second agent
+
+A PR that changes one of these three things is eligible for auto-merge only after
+a second agent has read its final commit:
+
+- **Access:** sign-in, members, roles, workspaces, credentials, tokens, what
+  agents and customer servers may reach, and the Claude review itself.
+- **Money:** buying search data, budgets and spending, and bank balances.
+- **Deleting data:** deletion, erase, retention, backup, restore, the handover of
+  a customer and database migrations.
+
+The second agent did not write the change. Leave auto-merge off until it has
+answered, and turn it off again before you push another commit. An approval from
+CodeRabbit or Claude on the PR does not replace it. No other change waits for a
+second agent.
+
 ## CodeRabbit rate limits and pre-merge checks
 
 CodeRabbit includes a limited number of reviews per pull request author, and the
@@ -83,13 +99,15 @@ commit of `main` that it used:
 | `Claude approved` | Approves that commit | Nothing |
 | `Claude requested changes` | Blocks the merge until Claude finds these faults fixed in a later commit | Fix the findings and push once |
 | `Claude review incomplete` | Neither approves nor blocks | When it names a conflict with `main`, solve it and push. Otherwise run the review again |
-| `Claude found no blocker, but cannot approve this change` | Dismisses Claude's earlier change requests and does not approve | Request a CodeRabbit review |
+| `Claude found no blocker, but cannot approve this change` | Dismisses Claude's earlier change requests and does not approve | Merge `main` when it asks for that. Otherwise request a CodeRabbit review |
 
 Claude never approves two kinds of change:
 
 - **A change to the rules that reviewers and agents follow:** `.github/`,
   `.coderabbit.yaml`, this page, and in any folder `.claude/`, `AGENTS.md`,
-  `CLAUDE.md`, `.gitattributes`, `.gitmodules` and `.mcp.json`.
+  `CLAUDE.md`, `.gitattributes`, `.gitmodules` and `.mcp.json`. That includes a
+  branch that still holds such a change after `main` took it from another pull
+  request. Merge `main` into that branch and push.
 - **A file whose change git does not show,** such as an archive, or source code
   with a NUL character in it. Pictures and fonts are the exception.
 
@@ -166,8 +184,9 @@ gh api -X PUT repos/{owner}/{repo}/pulls/<number>/reviews/<review id>/dismissals
 ```
 
 Then confirm with `gh pr view <number> --json reviewDecision,mergeStateStatus,autoMergeRequest`
-that nothing requests changes and auto-merge is on, and that the pull request
-goes through the merge queue. Turn auto-merge on again if it is off.
+that nothing requests changes and, for an eligible pull request, that auto-merge
+is on and it goes through the merge queue. Turn auto-merge on again if it is off
+and the pull request is eligible for it.
 
 If a finding still applies, fix it. If a required approval is missing, get that
 approval. In both cases the review stays. This permission covers CodeRabbit's
