@@ -137,8 +137,12 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
       const { folders } = body as { folders?: unknown };
       const done = erasedFoldersOf(folders === undefined ? {} : { folders });
       if (paidWorker || !done || Object.keys(body).length !== (folders === undefined ? 2 : 3)) return denied();
-      return this.inWorkspace(request, workspaceId, serviceId, async store =>
-        Response.json(await answerErasedFiles({ ...this.env, STORE: store }, done)));
+      // A run can last minutes. Closing the workspace ends it.
+      return this.inWorkspace(request, workspaceId, serviceId, async (store, _principalId, recheckGrant) =>
+        Response.json(await answerErasedFiles({ ...this.env, STORE: store }, done, async () => {
+          request.signal?.throwIfAborted();
+          await recheckGrant();
+        })));
     }
     if (health) {
       return this.inWorkspace(request, workspaceId, serviceId, async store =>

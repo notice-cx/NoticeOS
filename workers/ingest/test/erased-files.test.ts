@@ -246,6 +246,23 @@ it('keeps a file collected for a product that was restored while a pass was runn
   expect(await keys()).toEqual([collected]);
 });
 
+it('stops before the next group of files when the workspace is closed during a run', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  await put(report(ERASED), ERASED);
+  await put(report(ERASED, 'c.json.gz', 'dataforseo/dataforseo'), ERASED);
+  const at = await erase();
+  const remove = vi.spyOn(env.RAW_SIGNALS, 'delete');
+  // Open for the claim and the first provider's files, then closed.
+  let asked = 0;
+  await expect(deleteErasedFiles(env, at, async () => { if (++asked > 2) throw new Error('closed'); })).rejects.toThrow('closed');
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(await keys()).toHaveLength(1);
+  expect(await state()).toMatchObject({ finished: false, progress: { left: 'archive' } });
+  // Opened again, a later run finishes the archive.
+  expect((await deleteErasedFiles(env, at + 10 * MINUTE)).folders).toHaveLength(1);
+  expect(await keys()).toEqual([]);
+});
+
 it('leaves the folders of a product that came back long before the first pass', async () => {
   await put(report(ERASED), ERASED);
   const at = await erase();

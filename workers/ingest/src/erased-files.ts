@@ -114,10 +114,14 @@ async function namedKeys(env: ArchiveEnv, scope: SignalObjectScope, keys: readon
   return new Set(rows.flatMap(row => [row.key, recorded.get(row.key) ?? row.key]));
 }
 
+/** Throws once the pass may no longer delete here: its workspace was closed, or
+ * the host stopped waiting. */
+type StillAllowed = () => Promise<void>;
+
 /** Delete the erased asset's files from the raw archive. A file goes only when
  * its key and its own label both say this workspace and this asset, no stored
  * record names it and, for a restored asset, it is older than the erase. */
-async function deleteArchivedFiles(env: ArchiveEnv, asset: string): Promise<{ deleted: number; kept: number }> {
+async function deleteArchivedFiles(env: ArchiveEnv, asset: string, stillAllowed: StillAllowed): Promise<{ deleted: number; kept: number }> {
   const bucket = env.RAW_SIGNALS, scope = await signalObjectScope(env);
   const own = `workspaces/${scope.workspaceId}/`, name = encodeURIComponent(asset);
   const tally = { deleted: 0, kept: 0 };
@@ -132,7 +136,10 @@ async function deleteArchivedFiles(env: ArchiveEnv, asset: string): Promise<{ de
     const named = await namedKeys(env, scope, objects.map(object => object.key));
     const going = objects.filter(({ key, uploaded, customMetadata: label }) => !named.has(key) && uploaded.getTime() <= until
       && (!label?.workspaceId || label.workspaceId === scope.workspaceId) && (!label?.asset || label.asset === asset));
-    if (going.length) await bucket.delete(going.map(object => object.key));
+    if (going.length) {
+      await stillAllowed();
+      await bucket.delete(going.map(object => object.key));
+    }
     tally.deleted += going.length;
     tally.kept += objects.length - going.length;
   };
@@ -174,16 +181,18 @@ async function deleteArchivedFiles(env: ArchiveEnv, asset: string): Promise<{ de
 }
 
 /** Run every pass that is due in this workspace. One asset's failure leaves it
- * due and does not hold back another's. */
-export async function deleteErasedFiles(env: ArchiveEnv, nowMs: number = Date.now()): Promise<ErasedFilesAnswer> {
+ * due and does not hold back another's. A workspace closed meanwhile ends the
+ * whole run before the next group of files, and names no folder. */
+export async function deleteErasedFiles(env: ArchiveEnv, nowMs: number = Date.now(), stillAllowed: StillAllowed = async () => {}): Promise<ErasedFilesAnswer> {
   const waiting = (await env.STORE.read(tx => readErasedFiles(tx))).filter(erased => !erased.finished);
   const answer: ErasedFilesAnswer = { folders: [], unfinished: waiting.length };
   for (const { asset } of waiting.filter(erased => due(erased, nowMs))) {
+    await stillAllowed();
     let claimed: Awaited<ReturnType<typeof claimPass>> = null;
     try {
       claimed = await claimPass(env, asset, nowMs);
       if (!claimed) continue;
-      const files = await deleteArchivedFiles(env, asset);
+      const files = await deleteArchivedFiles(env, asset, stillAllowed);
       await advance(env, { asset, triedAt: claimed.triedAt }, 'archive', nowMs, claimed.folders);
       // Counts only: this line outlives the asset's history.
       if (files.deleted || files.kept) console.log(JSON.stringify({ event: 'erased_files', ...files }));
@@ -193,6 +202,7 @@ export async function deleteErasedFiles(env: ArchiveEnv, nowMs: number = Date.no
     if (claimed?.folders) answer.folders.push({ asset, triedAt: claimed.triedAt });
   }
   if (!answer.folders.length) return recordErasedFolders(env, [], nowMs);
+  await stillAllowed();
   return answer;
 }
 
@@ -214,6 +224,6 @@ export function erasedFoldersOf(value: unknown): ErasedFolders[] | null {
     && typeof (row as ErasedFolders).deleted === 'boolean') ? rows : null;
 }
 
-export async function answerErasedFiles(env: ArchiveEnv, done: readonly ErasedFolders[]): Promise<ErasedFilesAnswer> {
-  return done.length ? recordErasedFolders(env, done) : deleteErasedFiles(env);
+export async function answerErasedFiles(env: ArchiveEnv, done: readonly ErasedFolders[], stillAllowed?: StillAllowed): Promise<ErasedFilesAnswer> {
+  return done.length ? recordErasedFolders(env, done) : deleteErasedFiles(env, Date.now(), stillAllowed);
 }
