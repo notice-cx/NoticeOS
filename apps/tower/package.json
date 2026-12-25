@@ -21,7 +21,7 @@
   "dependencies": {
     "@atlaskit/pragmatic-drag-and-drop": "4.0.2",
     "@noble/hashes": "2.5.1",
-    "@notice-cx/ntasks-ui": "0.8.0",
+    "@notice-cx/ntasks-ui": "0.9.0",
     "@noticeos/contract": "workspace:*",
     "@noticeos/postgres": "workspace:*",
     "@radix-ui/react-popover": "^1.4.1",
