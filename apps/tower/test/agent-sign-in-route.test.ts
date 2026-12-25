@@ -27,7 +27,8 @@ describe('agent sign-in at the Tower', () => {
   it('sends discovery, the OAuth routes and the page calls to the authorization server, with the edge peer', async () => {
     for (const path of ['/.well-known/oauth-protected-resource/api/mcp',
       '/.well-known/oauth-authorization-server/api/auth', '/api/auth/oauth2/authorize', '/api/auth/oauth2/token',
-      '/api/auth/oauth2/register', '/api/auth/oauth2/revoke', '/api/auth/jwks', '/api/agent-access/request', '/api/agent-access/approve']) {
+      '/api/auth/oauth2/register', '/api/auth/oauth2/revoke', '/api/auth/jwks', '/api/agent-access/request', '/api/agent-access/approve',
+      '/api/agent-access/connected', '/api/agent-access/disconnect']) {
       expect(isAgentSignInPath(path), path).toBe(true);
     }
     for (const path of ['/api/auth/oauth2/consent', '/api/auth/sign-in/email-otp', '/.well-known/openid-configuration', '/api/mcp',

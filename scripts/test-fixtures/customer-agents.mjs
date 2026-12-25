@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { AGENT_ACCESS_PATHS } from '../agent-access.mjs';
 import { WORKSPACE_SELECTION_HEADER } from '../browser-request-policy.mjs';
 import { JOURNEY_READ_TOOL } from '../journey-mcp.mjs';
 import { PANEL_MCP_TOOL_NAMES } from '../panel-mcp.mjs';
 import { READ_MODEL_TOOL_NAMES } from '../read-model-tools.mjs';
 import { PROPOSE_SEARCH_TERMS } from '../search-term-tools.mjs';
-import { agentToken } from './customer-analysis-assignment.mjs';
+import { agentToken, disconnectAgent } from './customer-analysis-assignment.mjs';
 
 const JOURNEY = { id: 'plan', label: 'Make a plan', goal: 'A finished plan', kind: 'funnel', status: 'active', version: 1, steps: [
   { id: 'start', label: 'Start', alternatives: [{ eventName: 'plan_started' }] },
@@ -70,10 +71,10 @@ export async function assertCustomerAgents({ origin, db, east, west, eastOwner, 
   }
   const tasksOnly = await agentToken(origin, eastOwner, 'tasks:read');
   assert.equal((await post(tasksOnly, 'tools/call', { name: 'list_panels', arguments: here })).status, 403);
-  await assertProposedSearchTerms();
+  await assertDisconnected(await assertProposedSearchTerms());
 
   /** An agent that may submit a review proposes search terms in one workspace;
-   * no token of its answers a proposal. */
+   * no token of its answers a proposal. Returns that agent's token. */
   async function assertProposedSearchTerms() {
     const terms = async token => {
       const answer = await call(token, 'search_terms', { ...here, asset });
@@ -108,6 +109,22 @@ export async function assertCustomerAgents({ origin, db, east, west, eastOwner, 
     }
     assert.equal((await terms(agent))[1].length, before[1].length + 1);
     setDomain('');
+    return reviewer;
+  }
+
+  /** Its person disconnects one agent in Settings: it is out of every
+   * workspace at once, and their other agent is not. */
+  async function assertDisconnected(leaving) {
+    const listed = async person => (await (await fetch(origin + AGENT_ACCESS_PATHS.connected, { method: 'POST', body: '{}',
+      headers: { ...person, 'content-type': 'application/json', origin }, signal: AbortSignal.timeout(15_000) })).json()).agents;
+    const before = await listed(eastOwner);
+    assert.deepEqual((await call(leaving, 'list_panels', here)).panels.map(row => row.asset), [asset]);
+    const clientId = await disconnectAgent(origin, eastOwner, leaving);
+    assert.deepEqual((await listed(eastOwner)).map(row => row.clientId), before.map(row => row.clientId).filter(id => id !== clientId));
+    assert.equal(before.length - 1, (await listed(eastOwner)).length);
+    assert.ok(!(await listed(westOwner)).some(row => before.some(own => own.clientId === row.clientId)), 'a person sees their own agents only');
+    for (const place of [here, there]) assert.equal((await post(leaving, 'tools/call', { name: 'list_panels', arguments: place })).status, 401);
+    assert.deepEqual((await call(agent, 'list_panels', here)).panels.map(row => row.asset), [asset]);
   }
   return { agent, stranger };
 }

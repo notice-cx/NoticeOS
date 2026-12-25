@@ -72,6 +72,12 @@ While a workspace has one owner, **People** shows **Add a second owner.** until 
 
 A viewer reads the workspace's pages, with its revenue and costs, and changes nothing. Bank balances, bank payments and the prepaid credit of a data provider are visible to owners and operators.
 
+### Connected agents
+
+Shown to everyone in a customer workspace. It lists the agents you allowed, such as Claude Code or Codex, and nobody else's. Each row shows the name the agent gave, what it may do, when you connected it and when Notice last saw it. Notice sees an agent when it signs in, then about once an hour while it works; an agent that never renews its sign-in has no **Last seen**.
+
+Select **Disconnect** and **Confirm disconnect** to end an agent's access. It ends at once in every workspace you belong to. A panel query that is still waiting or running gets no answer, and a saved analysis run it had not submitted stays open. Your other agents keep working. To let the agent back in, sign in from it again and select **Allow**.
+
 ## What you can do
 
 - **Time zone**: picking a zone saves it, with **Saved · Undo** beside the field.
@@ -80,6 +86,7 @@ A viewer reads the workspace's pages, with its revenue and costs, and changes no
 - **Data collection**: each row is one pick (**Paused**, **Every few minutes**, **Hourly**, **Daily**, **Weekly**, then a time) saved with **Undo** beside it.
 - **What the TV shows** changes the TV's layout, with **Undo** beside it; **Set a countdown** adds the top strip's countdown.
 - **Legal entities**: add, edit or remove an entity. Removing one moves its assets to the unowned line and deletes nothing else.
+- **Connected agents**: end the access of an agent you allowed.
 - **Task projects**: **Add** maps an asset to a prefix and a database and opens the checklist.
 - **Installation**: copy the folder, the status command, and the update command when a newer version is published. Nothing here changes the installation.
 

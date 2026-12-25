@@ -10,12 +10,13 @@
 // the agent. One approval covers every workspace the person belongs to, now
 // and later; each call names its workspace, and admission checks the person's
 // membership and role there, so a viewer's agent only reads in that workspace.
-import { sql } from 'kysely';
+import { CompiledQuery, sql } from 'kysely';
 import { oauthProviderAuthServerMetadata, verifyOAuthQueryParams } from '@better-auth/oauth-provider';
 import { isValidIP, normalizeIP } from '@better-auth/core/utils/ip';
 import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
 import { AGENT_ACCESS_PATHS, AGENT_DEFAULT_SCOPES, AGENT_OAUTH_ROUTES, AGENT_QUERY, AGENT_SCOPES, OFFLINE_ACCESS, AUTHORIZATION_SERVER_METADATA_PATH, PROTECTED_RESOURCE_METADATA_PATH, protectedResourceMetadata } from '../../../scripts/agent-access.mjs';
 import { readBoundedJsonText } from '../../../scripts/bounded-json-body.mjs';
+import { endAgentAccess } from '../../../scripts/end-agent-access.mjs';
 import { identityEngine, openIdentityDatabase, validateIdentityOptions, UUID, IdentityRefused } from './identity-engine.mjs';
 /** Every path this adapter answers, for a router choosing where to send it. */
 export function isAgentSignInPath(pathname) {
@@ -162,24 +163,43 @@ export function openAgentSignIn(input) {
             scopes: (params.get('scope') ?? '').split(' ').filter(scope => Object.hasOwn(AGENT_SCOPES, scope)),
             signedIn: session !== null });
     }
-    /** The person's decision. Returns where to send the browser next: the
-     * agent's redirect with a code, or with access_denied. The tab's own
-     * session must be the one deciding. */
-    async function approve(request) {
+    /** The signed-in person whose own tab sent this request, with its body. */
+    async function fromPerson(request, allowed) {
         policy.assertEffect(request);
         const expectedSession = request.headers.get(WORKSPACE_SESSION_HEADER);
         if (!expectedSession || !UUID.test(expectedSession))
             refuse();
-        const body = record(await readBoundedJsonText(request, BODY_BYTES), ['oauth_query', 'accept']);
+        const body = record(await readBoundedJsonText(request, BODY_BYTES), allowed);
+        const db = await database();
+        const engine = identityEngine(db, options, { transaction: true, agents: true, validateSchema: false, peer });
+        const session = await engine.api.getSession({ headers: request.headers, query: { disableCookieCache: true, disableRefresh: true } });
+        if (!session || session.session.id !== expectedSession)
+            refuse();
+        return { body, db, engine, person: session.user.id };
+    }
+    async function endAccess(db, person, clientId) {
+        await db.transaction().execute(async (trx) => {
+            for (const statement of endAgentAccess('$1', '$2'))
+                await trx.executeQuery(CompiledQuery.raw(statement, [person, clientId]));
+        });
+    }
+    /** The person's decision. Returns where to send the browser next: the
+     * agent's redirect with a code, or with access_denied. */
+    async function approve(request) {
+        const { body, db, engine, person } = await fromPerson(request, ['oauth_query', 'accept']);
         const query = oauthQuery(body.oauth_query);
         if (typeof body.accept !== 'boolean')
             refuse();
         if (!await verifyOAuthQueryParams(query, options.sessionSecret))
             refuse();
-        const engine = identityEngine(await database(), options, { transaction: true, agents: true, validateSchema: false, peer });
-        const session = await engine.api.getSession({ headers: request.headers, query: { disableCookieCache: true, disableRefresh: true } });
-        if (!session || session.session.id !== expectedSession)
+        const clientId = new URLSearchParams(query).get('client_id');
+        if (!clientId)
             refuse();
+        // An agent renewing its token while it was disconnected can leave a refresh
+        // token behind. A new permission must not bring that one back to life.
+        if (body.accept && (await sql `SELECT 1 FROM noticeos_identity.auth_oauth_consent
+      WHERE user_id=${person}::uuid AND client_id=${clientId}`.execute(db)).rows.length === 0)
+            await endAccess(db, person, clientId);
         const response = await engine.handler(forwarded(new Request(request.url, { method: 'POST', headers: new Headers({
                 accept: 'application/json', 'content-type': 'application/json', cookie: request.headers.get('cookie') ?? '', origin
             }) }), '/api/auth/oauth2/consent', JSON.stringify({ accept: body.accept, oauth_query: query })));
@@ -188,6 +208,29 @@ export function openAgentSignIn(input) {
         if (typeof next !== 'string')
             refuse();
         return json({ url: next });
+    }
+    /** The agents this person allowed. A refresh token is stored at sign-in and
+     * at each renewal, so the newest one says when the agent was last seen. */
+    async function connected(request) {
+        const { db, person } = await fromPerson(request, []);
+        const { rows } = await sql `
+      SELECT DISTINCT ON (c.client_id) c.client_id, o.name, c.scopes, c.created_at,
+        (SELECT max(r.created_at) FROM noticeos_identity.auth_oauth_refresh_token r
+          WHERE r.user_id=c.user_id AND r.client_id=c.client_id) AS seen_at
+      FROM noticeos_identity.auth_oauth_consent c JOIN noticeos_identity.auth_oauth_client o ON o.client_id=c.client_id
+      WHERE c.user_id=${person}::uuid ORDER BY c.client_id, c.updated_at DESC`.execute(db);
+        return json({ agents: rows.sort((left, right) => right.created_at.getTime() - left.created_at.getTime()).map(row => ({
+                clientId: row.client_id, name: row.name ?? row.client_id,
+                scopes: Object.keys(AGENT_SCOPES).filter(scope => Array.isArray(row.scopes) && row.scopes.includes(scope)),
+                connectedAt: row.created_at.toISOString(), lastSeenAt: row.seen_at?.toISOString() ?? null
+            })) });
+    }
+    async function disconnect(request) {
+        const { body, db, person } = await fromPerson(request, ['clientId']);
+        if (typeof body.clientId !== 'string' || body.clientId.length === 0 || body.clientId.length > 512)
+            refuse();
+        await endAccess(db, person, body.clientId);
+        return json({ ok: true });
     }
     async function operation(request) {
         if (!(request instanceof Request) || request.url.length > 16384)
@@ -214,6 +257,10 @@ export function openAgentSignIn(input) {
             return describe(request);
         if (url.pathname === AGENT_ACCESS_PATHS.approve)
             return approve(request);
+        if (url.pathname === AGENT_ACCESS_PATHS.connected)
+            return connected(request);
+        if (url.pathname === AGENT_ACCESS_PATHS.disconnect)
+            return disconnect(request);
         return null;
     }
     return Object.freeze({
