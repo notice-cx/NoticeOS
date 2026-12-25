@@ -34,6 +34,6 @@ it("shows a product's picture beside its problem, and none for the System", () =
   expect(container.querySelector("[data-product-cover]")).toBeNull();
   unmount();
   const product = draw(problem({ site: "Light Brief", line: "No nightly report for 2 days", assets: ["brief.example"] }));
-  expect(product.container.querySelector("[data-product-cover]")).not.toBeNull();
+  expect(product.container.querySelector("[data-product-cover] [data-property-favicon='brief.example']")).not.toBeNull();
   expect(product.container).not.toHaveTextContent("2 days.");
 });
