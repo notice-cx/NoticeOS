@@ -87,14 +87,15 @@ export function TasksRoute() {
     document.title = documentTitle(title.endsWith(NTASKS_TITLE_SUFFIX) ? title.slice(0, -NTASKS_TITLE_SUFFIX.length) : title, demo);
   }, [demo]);
   // Ntasks shares this router. Its own links receive the workspace basename.
-  const app = { basePath: BASE_PATH, theme, onTitle, sidebar: "sheet" } as const;
+  // The Tower has a Home of its own, so the front page here is called Tasks.
+  const app = { basePath: BASE_PATH, theme, onTitle, sidebar: "sheet", homeName: "Tasks" } as const;
 
   if (verifiedDemo && sampleTasks) return <NtasksApp {...app} api={sampleTasks} />;
   return verifiedDemo && demoViewer() === null ? <NtasksApp {...app} /> : <ConnectedTasks app={app} />;
 }
 
 /** Mount the personal task board once Ntasks has granted this browser access. */
-function ConnectedTasks({ app }: { app: Pick<NtasksAppProps, "basePath" | "theme" | "onTitle" | "sidebar"> }) {
+function ConnectedTasks({ app }: { app: Pick<NtasksAppProps, "basePath" | "theme" | "onTitle" | "sidebar" | "homeName"> }) {
   const hosted = useBrowserRuntime().owner.mode === "hosted";
   const status = useTaskService();
   const signIn = useNtasksSignIn();
