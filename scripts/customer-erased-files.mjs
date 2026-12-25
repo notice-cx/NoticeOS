@@ -14,7 +14,7 @@ export function customerErasedFiles({ worker, bindings, deleteFolders, log, now 
     for (const { workspaceId, serviceId } of bindings()) {
       if (stopping.signal.aborted) return;
       try {
-        const { failed } = await finishErasedFiles({
+        const { failed, tables } = await finishErasedFiles({
           async call(body) {
             const response = await worker.fetch(new Request(CUSTOMER_ERASED_FILES_URL, { method: 'POST',
               headers: { 'content-type': 'application/json' }, body: JSON.stringify({ workspaceId, serviceId, ...body }),
@@ -25,6 +25,7 @@ export function customerErasedFiles({ worker, bindings, deleteFolders, log, now 
           deleteFolders: asset => deleteFolders(workspaceId, asset),
         });
         if (failed) log({ event: 'erased-files', workspace: workspaceId, outcome: 'folders_left', failed });
+        if (tables) log({ event: 'erased-files', workspace: workspaceId, outcome: 'archived_tables_kept', tables });
       } catch {
         if (!stopping.signal.aborted) log({ event: 'erased-files', workspace: workspaceId, outcome: 'failed' });
       }
