@@ -688,6 +688,11 @@ In customer mode, the app builds saved Tower and Worker source changes into
 new files in its private installation state. It tracks shared modules imported
 by path. It checks the checkout every ten seconds while idle and every two and
 a half seconds after a change. A failed build leaves the previous app available.
+After each change it also loads the start-up files in a new Node process, as a
+restart does, because Vite accepts some imports that Node refuses, such as one
+without its file extension. If they do not load, the previous app stays open and
+`pnpm os:logs -- noticeos` names the file, so correct it before the next restart.
+Prepared images skip this check.
 A successful build briefly stops the previous runtime before reopening the same
 archive and schedule. The Wall refreshes when
 it sees the new version. Other open Tower pages offer the updated app in a new
