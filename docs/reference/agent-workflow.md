@@ -105,10 +105,11 @@ as Dependabot's. A maintainer reviews those.
 
 The review runs on a maintainer's Claude plan. Its credential is the secret
 `CLAUDE_CODE_OAUTH_TOKEN` of the `claude-review` environment, which accepts `main`
-only. `claude setup-token` prints a new one, valid for one year. The repository setting **Allow GitHub Actions to create and approve pull
-requests** must be on, or GitHub refuses the approval. With it on, any workflow
-of this repository can approve as `github-actions`, so `pnpm prs:unreviewed` does
-not count that approval on a change to the rules above.
+only. `claude setup-token` prints a new one, valid for one year. The repository
+setting **Allow GitHub Actions to create and approve pull requests** must be on,
+or GitHub refuses the approval. With it on, any workflow of this repository can
+approve as `github-actions`, so `pnpm prs:unreviewed` does not count that
+approval on a change to the rules above.
 
 `pnpm prs:unreviewed` lists the open pull requests, and those merged in the last
 seven days, whose final commit nobody but the author has reviewed. The session
