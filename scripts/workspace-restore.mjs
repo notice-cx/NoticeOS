@@ -376,11 +376,11 @@ async function connectionRows(copy, { workspaceId, providers, credentialsKey, da
   return rows;
 }
 
-const OBJECTS = 'miniflare-R2BucketObject';
+export const ARCHIVE_STORE = 'miniflare-R2BucketObject';
 /** The workspace's own report files: the range of keys below its folder. */
 const ownObjects = (db, workspaceId) => db.prepare('SELECT * FROM _mf_objects WHERE key >= ? AND key < ?')
   .all(`workspaces/${workspaceId}/`, `workspaces/${workspaceId}0`);
-const isBucket = db => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_mf_objects'").get() !== undefined;
+export const isBucket = db => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_mf_objects'").get() !== undefined;
 
 /** Whether a file is one of these products', by its key or its own label. */
 function fileOf(row, products) {
@@ -401,7 +401,7 @@ function fileOf(row, products) {
  * process writes to it. So all entries go in together, in milliseconds, after `quiet`. */
 export async function restoreFiles({ archive, live, workspaceId, erased = [], broughtBack = [], named = new Set(), planned = () => {}, quiet = () => {}, commit, scratch }) {
   const names = command('tar', ['-tzf', archive]).split('\n').filter(entry => entry && !entry.endsWith('/'));
-  const indexes = names.filter(entry => path.posix.basename(path.posix.dirname(entry)) === OBJECTS);
+  const indexes = names.filter(entry => path.posix.basename(path.posix.dirname(entry)) === ARCHIVE_STORE);
   const blobs = new Map(names.filter(entry => entry.includes('/blobs/')).map(entry => [path.posix.basename(entry), entry]));
   const folder = fs.mkdtempSync(path.join(scratch, 'files-'));
   const extract = entries => {
@@ -414,7 +414,7 @@ export async function restoreFiles({ archive, live, workspaceId, erased = [], br
     extract(indexes);
     for (const entry of indexes.filter(file => file.endsWith('.sqlite'))) {
       const saved = new DatabaseSync(path.join(folder, entry));
-      const target = path.join(live, OBJECTS, path.posix.basename(entry));
+      const target = path.join(live, ARCHIVE_STORE, path.posix.basename(entry));
       try {
         if (!isBucket(saved)) continue;
         const wanted = ownObjects(saved, workspaceId).filter(row => named.has(row.key) || !fileOf(row, erased));
@@ -471,7 +471,7 @@ export async function restoreFiles({ archive, live, workspaceId, erased = [], br
 export async function takeFilesAway({ live, files, named, quiet = () => {} }) {
   let gone = 0;
   for (const file of new Set(files.map(entry => entry.store))) {
-    const store = new DatabaseSync(path.join(live, OBJECTS, file));
+    const store = new DatabaseSync(path.join(live, ARCHIVE_STORE, file));
     try {
       store.exec('PRAGMA busy_timeout = 30000');
       const put = files.filter(row => row.store === file);

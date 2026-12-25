@@ -12,6 +12,7 @@ import { CUSTOMER_BACKUP_CLIENT, CUSTOMER_BACKUP_EFFECT_MS, CUSTOMER_BACKUP_PATH
 import { D1_FAILURE_LABELS } from '../../packages/contract/src/cloudflare-d1.mjs';
 import { customerDataForSeoFacts } from '../../scripts/customer-collection-policy.mjs';
 import { CUSTOMER_CAPACITY_PATH, CUSTOMER_COLLECT_PATH } from '../../scripts/customer-collection.mjs';
+import { DELETED_WORKSPACES, leftOutLine } from '../../scripts/customer-deleted-workspaces.mjs';
 import { keepLog, relayOutput } from '../../scripts/customer-kept-log.mjs';
 import { writeCustomerLog } from '../../scripts/customer-log.mjs';
 import { collectPastDays, parseArgs, pastDaysJobArgs } from '../../scripts/signal-collect.mjs';
@@ -128,7 +129,7 @@ export async function verifyComposeCustomerWorkspace(origin, operating, localTow
       const visitor = await openCustomerDemo(operating, origin, localTowerOrigin);
       await visitor.close();
     } catch { throw new ContainerRefusal('Check the customer address and the separate public demo workspace.'); }
-  } else {
+  } else if (!operating.leftOut) {
     const store = openStore(operating.address, { maxConnections: 1 });
     try {
       if (await store.onlyWorkspace() !== workspaceId) throw new Error('workspace');
@@ -216,7 +217,7 @@ export function composeArchiveBucket(installationDir) {
 async function prepareCustomer() {
   const { containerBackupStatus } = await import('../../scripts/container-backup-channel.mjs');
   const { createCustomerBackup } = await import('../../scripts/customer-backup.mjs');
-  const { readComposeCustomerOperating } = await import('../../scripts/local-customer-operating.mjs');
+  const { readComposeCustomerOperating, withoutDeletedWorkspace } = await import('../../scripts/local-customer-operating.mjs');
   const io = { lstatSync, readFileSync };
   const config = JSON.parse(privateText(io, '/state/installation/customer-runtime.json', 32768));
   const plan = composeCustomerPlan(process.env, config.towerOrigin);
@@ -224,10 +225,11 @@ async function prepareCustomer() {
   const backupStatus = await containerBackupStatus(CUSTOMER_BACKUP_CLIENT);
   const bridgePeer = composeBridgePeer(readFileSync('/proc/net/route', 'utf8'));
   const bootstrap = JSON.parse(privateText(io, '/state/workers/ingest/.dev.secrets.json', 16384));
-  const operating = readComposeCustomerOperating('/state/installation/customer-runtime.json', plan, bootstrap);
+  const operating = await withoutDeletedWorkspace(readComposeCustomerOperating('/state/installation/customer-runtime.json', plan, bootstrap),
+    path.join(customerState, DELETED_WORKSPACES), plan.url, plan.localTowerOrigin);
   await verifyComposeCustomerWorkspace(plan.url, operating, plan.localTowerOrigin);
   const backup = backupStatus.configured ? {
-    ...createCustomerBackup({ ...operating, workspaceId: operating.workspaces[0].workspaceId, client: CUSTOMER_BACKUP_CLIENT,
+    ...createCustomerBackup({ ...operating, workspaceId: operating.workspaces[0].workspaceId, connections: !operating.leftOut, client: CUSTOMER_BACKUP_CLIENT,
       staging: `${customerState}/backup-staging` }),
     client: CUSTOMER_BACKUP_CLIENT, operatorToken: bootstrap.OPERATOR_TOKEN,
   } : undefined;
@@ -243,6 +245,7 @@ async function runCustomer(stop) {
   const selection = lstatSync(marker);
   const activation = `${selection.ino}/${selection.mtimeMs}`;
   const { plan, operating, bridgePeer, archiveBucket, backup, operatorToken } = await prepareCustomer();
+  if (operating.leftOut) process.stderr.write(`${leftOutLine(operating.leftOut, { backup })}\n`);
   const state = customerState;
   privateDirectory(state, !existsSync(state));
   const workerState = composeArchiveState('/state', { lstatSync }, folder => { if (!existsSync(folder)) mkdirSync(folder, { mode: 0o700 }); });
@@ -373,6 +376,7 @@ if (!isMainThread && workerData?.composeCustomer === true) {
       const { backup, operating, plan } = await prepareCustomer();
       await verifyComposeCustomerFollowups(operating);
       const waiting = await verifyComposeCustomerCollection(operating);
+      if (operating.leftOut) waiting.unshift(leftOutLine(operating.leftOut, { backup }));
       const problem = await backup?.check();
       if (problem) throw new ContainerRefusal(problem);
       if (process.env.NOTICEOS_LIVE_SOURCE_ROOT) {

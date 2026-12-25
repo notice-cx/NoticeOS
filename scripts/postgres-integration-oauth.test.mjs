@@ -8,6 +8,7 @@ import { createConnection, createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { openIntegrationOAuthCustody, retireExpiredGoogleOAuth, GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK } from '../packages/postgres/src/integration-oauth-custody.mjs';
+import { removeOldSignInRecords } from '../packages/postgres/src/sign-in-records.mjs';
 import { openEmailCodeLogin, EMAIL_CODE_PATHS } from '../packages/postgres/src/email-code.mjs';
 import { WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
 import { openIdentity, IdentityRefused } from '../packages/postgres/src/identity.mjs';
@@ -259,6 +260,35 @@ test('transaction custody uses maintained cookies, fresh authority and committed
         assert.ok(performance.now()-started<8000,'one local lock failure is bounded');
       } finally {await locker.query('ROLLBACK');locker.release();}
       assert.equal((await admin.query("SELECT count(*)::int n FROM pg_stat_activity WHERE usename='noticeos_identity' AND state<>'idle'")).rows[0].n,0);
+    });
+    await t.test('old sign-in records go after their fixed time, and an agent keeps its permission', async () => {
+      const someone = await person('generated-old-records@example.test'), clientId = randomUUID();
+      const add = async (statement, values) => (await admin.query(`${statement} RETURNING id`, values)).rows.map(row => row.id);
+      const signIn = ago => add(`INSERT INTO noticeos_identity.auth_session(expires_at,token,created_at,updated_at,ip_address,user_agent,user_id)
+        VALUES(now()-$1::interval,$2,now(),now(),'192.0.2.7','Generated browser',$3)`, [ago, randomUUID(), someone.id]);
+      const code = ago => add(`INSERT INTO noticeos_identity.auth_verification(identifier,value,expires_at)
+        VALUES('generated-old-records','x',now()-$1::interval)`, [ago]);
+      const counter = (ago, many = 1) => add(`INSERT INTO noticeos_identity.auth_rate_limit(key,count,last_request)
+        SELECT '192.0.2.7|/generated-'||gen_random_uuid(),1,extract(epoch FROM now()-$1::interval)*1000 FROM generate_series(1,$2)`, [ago, many]);
+      const kept = [await signIn('-6 days'), await signIn('29 days'), await code('-5 minutes'), await code('23 hours'), await counter('23 hours')].flat();
+      const [first] = await signIn('31 days'), [inUse] = await signIn('40 days');
+      await code('25 hours'); await counter('25 hours', 1001);
+      await admin.query("INSERT INTO noticeos_identity.auth_oauth_client(client_id,redirect_uris) VALUES($1,'[]')", [clientId]);
+      const [permission] = await add(`INSERT INTO noticeos_identity.auth_oauth_refresh_token(token,client_id,session_id,user_id,expires_at,created_at,scopes)
+        VALUES($1,$2,$3,$4,now()+interval '20 days',now(),'["offline_access"]')`, [randomUUID(), clientId, first, someone.id]);
+      const present = async ids => (await admin.query(`SELECT id FROM noticeos_identity.auth_session WHERE id=ANY($1) UNION ALL
+        SELECT id FROM noticeos_identity.auth_verification WHERE id=ANY($1) UNION ALL SELECT id FROM noticeos_identity.auth_rate_limit WHERE id=ANY($1)`, [ids])).rows.map(row => row.id);
+      const locker = await admin.connect();
+      try {
+        await locker.query('BEGIN'); await locker.query('SELECT id FROM noticeos_identity.auth_session WHERE id=$1 FOR UPDATE', [inUse]);
+        assert.deepEqual(await removeOldSignInRecords(options), { signIns: 1, codes: 1, counters: 1001 });
+      } finally { await locker.query('ROLLBACK'); locker.release(); }
+      assert.deepEqual(await present([first, inUse]), [inUse], 'a sign-in in use is left for the next time');
+      assert.deepEqual(await removeOldSignInRecords(options), { signIns: 1, codes: 0, counters: 0 });
+      assert.deepEqual((await present(kept)).sort(), kept.sort());
+      assert.deepEqual((await admin.query('SELECT session_id FROM noticeos_identity.auth_oauth_refresh_token WHERE id=$1', [permission])).rows, [{ session_id: null }]);
+      const ownerUrl = new URL(options.connectionString); ownerUrl.username = 'postgres';
+      await assert.rejects(removeOldSignInRecords({ ...options, connectionString: ownerUrl.href }), { message: 'Old sign-in records were not removed' });
     });
     await t.test('a stalled established role-check transport times out and awaits owned socket cleanup', async () => {
       const sockets=new Set(), closed=[];let blocked=false;
