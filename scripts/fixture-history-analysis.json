@@ -60,7 +60,7 @@
   },
   "currentFiles": {
     "dataforseo-serp-panel.csv": "33fd10586140009ddfdee5c46d67bb00bedce1a8e41469e7b9f50df9673aa250",
-    "executive.json": "7906605534351fae45838e5120587390396f64a98ff14f0e14f5d0480ccd4399",
+    "executive.json": "75620eed1946ba1d1ee7394c04482baa421e26ea8a2bcac454316a19af8712d7",
     "posthog-events.csv": "56da07e41d8a8df64868147d71b6f08ba1e60ac28f6c9c6c956fcd932a014ae2",
     "posthog-funnels.csv": "05a669aabf58a64392f95563bcf1f96f0597be9715d9e451940cac9fd07aa66f",
     "posthog-rageclicks.csv": "9d924ecbc20e6192620c4500855cdc4d01e5a94e7423edc1036fe3bb0c16ab68",
@@ -68,6 +68,6 @@
     "summary.json": "3399b26009133e2d93f7cbcea547f3e3050c042184f4bc5cfbae7ffe14aebb8c"
   },
   "panelCopyFiles": {
-    "executive.json": "29a9845c04621297e3b1912caa1583113a5730b9a47d2d51ddb2b06255a874b3"
+    "executive.json": "fc303c8549d788c14b0abd6b7f3ca8185fa31cbaffe9c957e897c830329b3afe"
   }
 }

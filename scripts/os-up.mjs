@@ -27,6 +27,7 @@ import { invokedDirectly } from './invoked-directly.mjs';
 import { runtimeChildEnv, samePath } from './os-runtime.mjs';
 import { SCHEDULED_JOBS, jobRunName, manualLocalJob } from './scheduled-jobs.mjs';
 import { requestLocalJob, startLocalJobControl } from './local-job-control.mjs';
+import { ERASED_FILES_EVERY_MS } from './erased-files.mjs';
 import { createPanelRebuilds } from './panel-rebuilds.mjs';
 import { startNotificationEvents } from '../packages/postgres/src/notification-events.mjs';
 import { runtimeDoorOwnership } from './runner/door-ownership.mjs';
@@ -58,6 +59,7 @@ import {
 } from './runner/lifecycle.mjs';
 import { closeLog, log, openLog, ts, writeLine } from './runner/log.mjs';
 import { runLocalLaneWithDiagnostics } from './runner/diagnostics.mjs';
+import { runErasedFiles } from './runner/erased-files.mjs';
 import { runPanelRefresh } from './runner/panel-refresh.mjs';
 import { runPanelReviewFiler } from './runner/panel-review.mjs';
 import { runImportedPanelRebuild, scheduledUrl, startScheduler, stopScheduler, trackTimer, waitForRuntime } from './runner/scheduler.mjs';
@@ -550,6 +552,10 @@ async function supervise({ exposeTowerToLan }) {
   });
   const heartbeat = setInterval(() => void writeRunnerState(), 30_000);
   trackTimer(heartbeat);
+  // What an erase left on disk and in the archive. The first run picks up what
+  // a stop interrupted.
+  trackTimer(setInterval(() => void runErasedFiles(tower), ERASED_FILES_EVERY_MS));
+  void waitForRuntime(tower).then(() => runErasedFiles(tower)).catch(() => {});
   // Where this install's credentials, config and tasks are read from, said
   // once, after the runtime is up, because the answer comes from the OS itself.
   void waitForRuntime(tower)

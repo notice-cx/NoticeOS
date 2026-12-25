@@ -336,8 +336,9 @@ describe("the spend a metered provider states before its first collection", () =
     expect(spend.period).toBe("2026-09");
     expect(spend.spentUsd).toBeCloseTo(1.5);
     expect(spend.perSiteWeekUsd).toBeCloseTo(0.5);
-    expect(spend.perSiteCeilingUsd).toBe(2.5);
-    expect(spendFor(spend, 3)).toMatchObject({ ceilingUsd: 7.5 });
+    // Nine reports at $0.25, and a full panel: 31 terms on 2 devices at $0.008.
+    expect(spend.perSiteCeilingUsd).toBeCloseTo(2.746, 6);
+    expect(spendFor(spend, 3).ceilingUsd).toBeCloseTo(8.238, 6);
     expect(spendFor(spend, 3).weekUsd).toBeCloseTo(1.5);
     const empty = await loadSpendPreview((await createTestStore()).call, new Date(AT), 25);
     expect(empty.perSiteWeekUsd).toBeNull();

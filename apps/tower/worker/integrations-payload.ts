@@ -128,7 +128,7 @@ export function egressState(
       // was concluded either way.
       evidence.push({
         polarity: "against",
-        source: "Assets not measured",
+        source: "Products not measured",
         detail: unmeasured.join(" · "),
         at: flag.firedAt,
       });

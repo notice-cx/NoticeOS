@@ -206,7 +206,7 @@ describe('DataForSEO weekly archives', () => {
     }
   });
 
-  it('buys the discovery families again only after twenty-eight whole days', async () => {
+  it('buys the discovery and AI mention reports again only after twenty-eight whole days', async () => {
     const { fetchImpl } = providerFetch();
     // Include a weekly report so the day-27 check must actually collect.
     const scheduledAssets = scheduledReports(...PERIODIC_FAMILIES, 'backlinks-summary');
@@ -218,7 +218,7 @@ describe('DataForSEO weekly archives', () => {
       password: 'operator-password',
     });
 
-    expect(first).toMatchObject({ succeeded: 2 * LAUNCHED_ASSETS + PANEL_ASSETS.length, failed: 0 });
+    expect(first).toMatchObject({ succeeded: 4 * LAUNCHED_ASSETS + PANEL_ASSETS.length, failed: 0 });
 
     // Day 27 is still inside the cadence — the boundary is whole days, the same
     // rule the weekly families are held to.
@@ -244,11 +244,11 @@ describe('DataForSEO weekly archives', () => {
     const collected = due.outcomes
       .filter((outcome) => PERIODIC_FAMILIES.includes(outcome.report))
       .map((outcome) => outcome.report);
-    // serp-competitors for every launched property; keyword-ideas only where a
-    // tracked panel supplies the seeds.
-    expect(collected.filter((r) => r === 'serp-competitors')).toHaveLength(
-      LAUNCHED_ASSETS,
-    );
+    // Competitors and both AI platforms for every launched property;
+    // keyword-ideas only where a tracked panel supplies the seeds.
+    for (const report of ['serp-competitors', 'llm-mentions-google', 'llm-mentions-chatgpt']) {
+      expect(collected.filter((r) => r === report)).toHaveLength(LAUNCHED_ASSETS);
+    }
     expect(collected.filter((r) => r === 'keyword-ideas')).toHaveLength(
       PANEL_ASSETS.length,
     );

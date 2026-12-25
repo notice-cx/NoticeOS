@@ -7,7 +7,7 @@ description: "The month's net, where revenue and cost come from, and the costs y
 
 Open **Portfolio → Money** to see this month's net, revenue and costs. The tab opens at `/financials`. A link with `?period=YYYY-MM` opens that accounting month.
 
-![The Money page shows October’s net total, daily revenue, costs and each product’s share.](../images/tower-money.webp)
+![The Money tab shows December’s revenue, cost and net, daily revenue, and each product’s margin, revenue, direct cost and net.](../images/tower-money.webp)
 
 ## What you see
 

@@ -478,7 +478,7 @@ describe("the MCP surface — the research log", () => {
 describe("the MCP surface — proposed search terms", () => {
   const REQUEST = { asset: "meadow.example", terms: ["meadow map"], reason: "Decide whether the map page keeps its title.", until: "2026-12-31" };
   const PROPOSAL = { id: "p1", ...REQUEST, proposedAt: NOW.toISOString() };
-  const COST = { weeklyUsd: 0.008, monthlyUsd: 0.0347 };
+  const COST = { weeklyUsd: 0.016, monthlyUsd: 0.0693 };
   const filed = () => ingest.proposeSearchTerms.mockResolvedValue({ ok: true, proposal: PROPOSAL, estimatedCost: COST, skipped: [{ term: "meadow", because: "tracked" }] });
   const agent = (allowedActions: string[], overrides: Partial<WorkspaceContext> = {}) =>
     ({ principalKind: "agent", principalId: "agent-7", agentClientId: "client-1", entryProfile: "hosted", allowedActions, ...overrides }) as WorkspaceContext;
@@ -539,7 +539,7 @@ describe("the MCP surface — proposed search terms", () => {
     expect((body.result as { structuredContent: object }).structuredContent).toMatchObject({
       tracked: [{ term: "meadow" }, { term: "last day", until: "2026-09-15" }],
       ended: [{ term: "ended", until: "2026-09-14" }],
-      pending: [{ id: "p1", terms: ["meadow map"], reason: REQUEST.reason, until: "2026-12-31", estimatedCost: { weeklyUsd: expect.closeTo(0.008) } }],
+      pending: [{ id: "p1", terms: ["meadow map"], reason: REQUEST.reason, until: "2026-12-31", estimatedCost: { weeklyUsd: expect.closeTo(0.016, 5) } }],
     });
   });
 });

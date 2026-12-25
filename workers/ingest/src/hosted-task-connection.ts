@@ -3,6 +3,7 @@ import type { WorkspaceContext } from '../../../scripts/workspace-admission.mjs'
 import { mapTaskProjects } from '../../../scripts/task-projects.mjs';
 import { getConfigDocument } from './config-store.js';
 import { resolveCredential } from './credentials.js';
+import { ntasksAccess } from './ntasks-access.js';
 import { readHostedNtasksProjects, TaskServiceError } from './ntasks.js';
 import { isRecord } from './shared.js';
 
@@ -15,19 +16,28 @@ export async function readHostedTaskMapping(env: IngestEnv) {
 }
 
 /** The saved key's projects, and which of them a site links to. `catalog` is
- * every project the key reaches, `linkedIds` those a site links to. */
-export async function readHostedTaskConnection(env: IngestEnv, fetchImpl: typeof fetch) {
+ * every project the key reaches, `linkedIds` those a site links to. The saved
+ * key, the links and the key's projects are read now. A read passes `shared`:
+ * whether the key may write then comes from an answer a few seconds old. */
+export async function readHostedTaskConnection(env: IngestEnv, fetchImpl: typeof fetch,
+  { shared = false, now = Date.now }: { shared?: boolean; now?: () => number } = {}) {
   const credential = await resolveCredential(env, 'ntasks', 'store-only');
   if (credential.source !== 'store') {
     if (credential.connectionId !== null) throw new TaskServiceError({ kind: 'invalid-response' });
     return null;
   }
   const { document, spokes } = await readHostedTaskMapping(env);
-  const connection = await readHostedNtasksProjects(env, credential.fields, fetchImpl);
+  const accessKey = JSON.stringify([credential.workspaceId, credential.connectionId, credential.secretVersion]);
+  const read = (fresh: boolean) => readHostedNtasksProjects(env, credential.fields, fetchImpl, ask => ntasksAccess(accessKey, ask, { fresh, now }));
+  const connection = await read(!shared).catch(error => {
+    // The shared answer names other projects than the key reaches now.
+    if (shared && error instanceof TaskServiceError && error.failure.kind === 'access' && error.failure.status === undefined) return read(true);
+    throw error;
+  });
   const projects = mapTaskProjects(spokes, connection.projects);
   const linkedIds = new Set(projects.flatMap(entry => entry.project ? [entry.project.projectId] : []));
   if (projects.filter(entry => entry.project).length !== linkedIds.size) throw new TaskServiceError({ kind: 'configuration' });
-  return { ...connection, credential, projects, catalog: connection.projects, linkedIds,
+  return { ...connection, credential, accessKey, projects, catalog: connection.projects, linkedIds,
     async stillCurrent() {
       const [current, currentMap] = await Promise.all([resolveCredential(env, 'ntasks', 'store-only'),
         getConfigDocument(env, TOWER_CONFIG_FILES.beads, { fresh: true })]);

@@ -80,8 +80,8 @@ test('customer Tower reports and rolls up alerts once per scheduled occurrence i
     startSchedules: options => startLocalCustomerSchedules({ ...options, now: () => clockTime, worker: {
       async fetch(request) {
         const call = await request.clone().json();
-        dispatches.push(call);
-        beforeDispatch(call);
+        // The scheduler also asks each workspace about erased assets' files, which is no job.
+        if (call.job) { dispatches.push(call); beforeDispatch(call); }
         return options.worker.fetch(request);
       },
     } }),

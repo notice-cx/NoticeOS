@@ -279,8 +279,8 @@ describe("ProductJourney", () => {
       return text;
     };
     expect(say("connected")).toContain("Connected · the first product read has not been collected yet.");
-    expect(say("not-connected")).toContain("Product data is not connected for this asset.");
-    expect(say("off")).toContain("Product data is not collected for this asset.");
+    expect(say("not-connected")).toContain("Product analytics is not connected for this product.");
+    expect(say("off")).toContain("Product analytics is not collected for this product.");
   });
 
   it("qualifies a collection observed after its reporting window", () => {

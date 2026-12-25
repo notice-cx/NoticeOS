@@ -435,6 +435,35 @@ test('refreshAsset: does not re-fetch an archive it already holds', async () => 
   await fs.rm(dir, { recursive: true, force: true });
 });
 
+// A container gives its app the same process number after every start, so what
+// a killed refresh leaves behind names the very process that runs the next one.
+test('refreshAsset: recovers from a killed refresh, also when the next one is killed, and still refuses a second at once', async () => {
+  const { dir, options } = await scratch();
+  const { get } = stubDoor({ from: '2026-06-29', manifest: [MANIFEST_ROW], trend: [] },
+    { 'signals/northwind.example/aaa.json.gz': { schemaVersion: 1, pages: [] } });
+  const deps = { get, token: 'op', windowDays: 35, freshnessMaxAgeDays: 7, now: () => '2026-08-03T13:10:00.000Z' };
+  const history = path.join(dir, 'history');
+  const lock = path.join(history, 'northwind.example.refresh.lock');
+  let left;
+  let refused = 0;
+  const analyze = async () => {
+    left = await fs.readFile(lock, 'utf8');
+    await assert.rejects(refreshAsset('northwind.example', options, { ...deps, analyze }), {
+      message: `Another panel refresh (process ${process.pid}) is running for northwind.example; nothing was changed.`,
+    });
+    refused++;
+  };
+  await refreshAsset('northwind.example', options, { ...deps, analyze });
+  for (let kills = 1; kills <= 2; kills++) {
+    await fs.writeFile(lock, left);
+    await fs.writeFile(`${lock}.${process.pid}.0000000${kills}.tmp`, left);
+    await refreshAsset('northwind.example', options, { ...deps, analyze });
+    assert.deepEqual(await fs.readdir(history), []);
+  }
+  assert.equal(refused, 3);
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
 // A revised archive gets a new object key (the key carries the content hash), so
 // the same report day must come down again.
 test('refreshAsset: re-fetches a report day the collector revised', async () => {

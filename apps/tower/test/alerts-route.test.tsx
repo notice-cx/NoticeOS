@@ -383,7 +383,7 @@ describe("/alerts — the portfolio's open exceptions", () => {
       target: { value: "acorn.example" },
     });
 
-    expect(within(board()).getByText("Two assets have no nightly reports")).toBeInTheDocument();
+    expect(within(board()).getByText("Two products have no nightly reports")).toBeInTheDocument();
     expect(screen.queryByText("No open alerts match these filters")).toBeNull();
   });
 
@@ -428,7 +428,7 @@ describe("/alerts — the portfolio's open exceptions", () => {
       .toHaveAttribute("href", "/assets/meadow.example#timeline");
 
     // Areas has reported, so its Overview; Meadow Board has not, so its Data sources.
-    const grouped = openRow(/Two assets have no nightly reports/);
+    const grouped = openRow(/Two products have no nightly reports/);
     expect(within(grouped).getByRole("link", { name: "Areas" }))
       .toHaveAttribute("href", "/assets/acorn.example");
     expect(within(grouped).getByRole("link", { name: "Meadow Board" }))
@@ -517,7 +517,7 @@ describe("/alerts — the portfolio's open exceptions", () => {
         { id: 8, asset: "acorn.example", assetDisplayName: "Areas", firedAt: "2026-07-06T09:00:00.000Z" },
       ],
     })]);
-    const row = within(board()).getByText("Two assets have no nightly reports").closest("li")!;
+    const row = within(board()).getByText("Two products have no nightly reports").closest("li")!;
     expect(row).toHaveTextContent("Last known");
     fireEvent.click(within(row).getByRole("button", { expanded: false }));
     expect(row.querySelector('[data-attention-group-member="ferns.example"]')).toHaveTextContent("Confirmed 3h ago");

@@ -110,7 +110,9 @@ export interface Ga4RealtimeQuota {
 }
 
 /** Retained per-minute activity on the installation's current calendar day.
- * Null minutes were never reported. Counts are never summed into unique users. */
+ * Null minutes were never reported. Counts are never summed into unique users.
+ * Once `comparisonObservedAt` is set, a `sameDayLastWeek` of nulls alone is a
+ * day Google has no rows for, not one still to be read. */
 export interface Ga4RealtimeDay {
   date: string;
   timeZone: string;

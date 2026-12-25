@@ -171,7 +171,7 @@ export function jobRunsUrl(config) {
  * `pnpm os:backup` by hand, or a test driving one lane — shipping is inert
  * and the firing is disk-only, which is the same outcome as a door that is
  * simply down. */
-const jobRunShipState = { runtime: null, pending: [], skipping: null };
+const jobRunShipState = { runtime: null, pending: [], skipping: null, shipping: null, following: null };
 
 /** Arm shipping and seed the queue from the disk record
  * (scripts/job-runs.mjs armJobRunShipping). */

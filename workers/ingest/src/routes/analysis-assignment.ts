@@ -53,7 +53,7 @@ export async function handleAnalysisAssignment(request: Request, env: IngestEnv,
   if (!route || context.principalKind !== 'person' || !context.sessionId
     || context.action !== 'analysis.assign' || !context.allowedActions.includes('tasks.write')) return json({ error: 'person_required' }, 403);
   try {
-    const connection = await readHostedTaskConnection(env, fetchImpl);
+    const connection = await readHostedTaskConnection(env, fetchImpl, { shared: route.kind === 'projects' });
     // An assignment copies the run's output into the project, so it goes only
     // to a project a site links to, whoever can read the others.
     const projects = connection?.catalog.filter(project => connection.linkedIds.has(project.projectId)

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { openWorkspaceStore } from '../../packages/postgres/src/store.mjs';
+import { customerErasedFiles } from '../customer-erased-files.mjs';
 import { readCustomerCollectionHealth } from '../customer-schedule-tick.mjs';
 import { agentToken } from './customer-analysis-assignment.mjs';
 
@@ -26,7 +27,7 @@ function archives(workspaceId, count, revision = false) {
       dataState: 'provider-final', providerRows: rows.length, providerTruncated: false,
       pages: [{ request: { dimensions: ['query'] }, response }] });
     const compressed = gzipSync(body), hash = createHash('sha256').update(body).digest('hex');
-    const key = `workspaces/${workspaceId}/raw/${asset}/${integration}/${report}/${reportDate}-${hash}.json.gz`;
+    const key = `workspaces/${workspaceId}/raw/google/${integration}/${asset}/${report}/${reportDate}/${hash}.json.gz`;
     return { key, hash, bytes: compressed.byteLength, compressed, report, integration, date: reportDate };
   });
 }
@@ -167,4 +168,45 @@ export async function verifyImportRebuild({ origin, db, app, eastOwner, eastInWe
   assert.equal(await newest('bing_webmaster_ai_pages'), day(2), 'the last complete panel stays');
   const held = await (await call(eastOwner, route)).json();
   assert.equal(held.reports.find(row => row.report === 'ai-pages').newest, day(1), 'the imported file stays archived');
+}
+
+/** Erase history on the running server: the asset's files go from `east`, and
+ * the same asset in `west` keeps every one of its own. */
+export async function verifyCustomerErase({ origin, db, app, resources, eastOwner }) {
+  const [east, west] = app.workspaces, { bucket } = resources;
+  const folder = ({ workspaceId }, name) => path.join(db.customer, 'reports', workspaceId, name, asset);
+  const stored = async ({ workspaceId }) => (await bucket.list({ prefix: `workspaces/${workspaceId}/` })).objects
+    .map(object => object.key).filter(key => key.includes(`/${asset}/`)).sort();
+  await prepareReportObjects(bucket, archives(west.workspaceId, 2));
+  for (const name of ['downloads', 'history', 'reports', 'archive-cache']) {
+    mkdirSync(folder(west, name), { recursive: true });
+    writeFileSync(path.join(folder(west, name), 'kept.json'), '{}');
+  }
+  const kept = await stored(west);
+  assert.equal(kept.length, 2);
+  assert.ok((await stored(east)).length > 50);
+  assert.ok(existsSync(folder(east, 'reports')));
+
+  db.cluster.run(`UPDATE noticeos.assets SET status='retired' WHERE workspace_id=:'workspace'::uuid AND asset_id=:'asset';
+    UPDATE noticeos.config_documents SET body=(body::jsonb #- ARRAY['assets',:'asset'])::json
+      WHERE workspace_id=:'workspace'::uuid AND document_key='integrations';`, { vars: { workspace: east.workspaceId, asset } });
+  const erased = await fetch(`${origin}/api/assets/${asset}/erase`, { method: 'POST', body: JSON.stringify({ confirm: asset }),
+    headers: { origin, 'content-type': 'application/json', ...eastOwner }, signal: AbortSignal.timeout(30_000) });
+  assert.equal(erased.status, 200, await erased.clone().text());
+
+  const lines = [];
+  const sweep = customerErasedFiles({ worker: resources.worker, bindings: () => resources.workspaces,
+    deleteFolders: resources.reports.deleteFolders, log: line => lines.push(line) });
+  sweep.tick();
+  await sweep.whenIdle();
+  assert.deepEqual(lines, []);
+  assert.deepEqual(await stored(east), []);
+  assert.deepEqual(await stored(west), kept);
+  for (const name of ['downloads', 'history', 'reports', 'archive-cache']) {
+    assert.equal(existsSync(folder(east, name)), false, name);
+    assert.deepEqual(readdirSync(folder(west, name)), ['kept.json']);
+  }
+  assert.equal(existsSync(folder(east, 'reports') + '.reports'), false);
+  const page = await (await fetch(`${origin}/api/assets/${asset}`, { headers: { origin, ...eastOwner }, signal: AbortSignal.timeout(30_000) })).json();
+  assert.equal(page.asset.erasedFiles.state, 'deleting', 'finished only by a pass that began after the erase settled');
 }

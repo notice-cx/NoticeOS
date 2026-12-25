@@ -247,7 +247,7 @@ describe('Tempo MPP reconciliation', () => {
     });
     const missing = { ...assetSettings, mappings: [{ realm: 'absent.example.com', asset: 'absent.example' }] };
     expect(await insert(missing)).toMatchObject({ ok: false, error: 'invalid_changeset',
-      detail: 'Select an available asset for each Tempo MPP realm.' });
+      detail: 'Select an available product for each Tempo MPP realm.' });
     expect(await insert(assetSettings)).toMatchObject({ ok: true });
   });
 

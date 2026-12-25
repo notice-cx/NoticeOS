@@ -33,7 +33,7 @@ test('finished traces, coarse runs and the original missing report stay consiste
     const backups = history.runs.filter(run => run.job === 'backup');
     assert.equal(backups.length, 21);
     assert.ok(backups.every(run => run.startedAt.endsWith('T04:00:00.000Z') && run.startedAt <= cutoff && Date.parse(cutoff) - Date.parse(run.startedAt) < 30 * 86_400_000));
-    assert.deepEqual(backups.map(run => run.outcome), [...Array(20).fill('ran'), 'failed']);
+    assert.deepEqual(backups.map(run => run.outcome), [...Array(14).fill('ran'), 'failed', ...Array(6).fill('ran')]);
     assert.ok(Date.parse(cutoff) - Date.parse(backups.at(-1).startedAt) < 86_400_000);
     for (const [index, trace] of history.traces.entries()) {
       const record = history.records[index]; const run = history.runs[index];

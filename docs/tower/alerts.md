@@ -9,7 +9,7 @@ An **alert** is a record Notice raises when a number on an asset, or in Notice's
 
 The Alerts page shows what needs attention right now, and how serious it is.
 
-![The Alerts page in the synthetic demo: three open alerts, the last seven days as one row per asset, and each open alert against its usual range.](../images/tower-alerts.webp)
+![The Alerts page in the synthetic demo: three open alerts, the first one named at the top, each alert under its product with its usual range, and the last seven days as one row per product.](../images/tower-alerts.webp)
 
 ## What you see
 

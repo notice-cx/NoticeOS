@@ -26,9 +26,9 @@ import {
 import type { Transaction } from '@noticeos/postgres';
 import type { MutationActor } from '@noticeos/postgres/mutation-audit';
 import { annotationsMentioning, writeAnnotation } from './annotations.js';
-import { WATCH_NOTE_MAX, writeWatchWindow } from './routes/watch-windows.js';
+import { WATCH_NOTE_MAX, replaceLaterCheck, writeWatchWindow } from './routes/watch-windows.js';
 import { isRecord } from './shared.js';
-import { findTaskCheck } from './watch-window-store.js';
+import { findTaskCheck, holdTaskChecks, isUnreadDeployCheck } from './watch-window-store.js';
 import { readWatchQueryHistory } from './watch-windows.js';
 
 /** The number a page or a query is judged on. */
@@ -70,6 +70,15 @@ export async function recordAnnotation(
   return result;
 }
 
+/** The check a task's first deploy calls for. */
+interface ExpectedCheck {
+  task: string;
+  first: AnnotationRow;
+  baseline: { start: string; end: string };
+  /** Null when the first deploy is too old for a check to open by itself. */
+  scope: WatchScopeInput | null;
+}
+
 /**
  * Register the check a deploy's task expects; the refused fields when the
  * registration rules turn it down, otherwise null.
@@ -77,6 +86,12 @@ export async function recordAnnotation(
  * The check is about the task's first deploy on the asset, whichever deploy was
  * just recorded: a baseline has to end before the change began, and an earlier
  * deploy may have opened nothing because no snapshot held the task yet.
+ *
+ * Deploys may also be recorded out of order, as an import newest first does. A
+ * check that a later deploy opened is then replaced, or only closed when the
+ * first deploy is too old to open one, as long as nothing has read it. So every
+ * order ends with the same check. A deploy naming several tasks opens none, but
+ * it can be the earlier start of a check each of them has.
  */
 async function registerDeployCheck(
   env: IngestEnv,
@@ -84,45 +99,68 @@ async function registerDeployCheck(
   nowMs: number,
   actor: MutationActor | null,
 ): Promise<string[] | null> {
-  if (deployReferences(deploy).task === null) return null;
-  // The registration below asks again while holding the task; this read only
-  // spares a replayed deploy the query's archive.
-  const expected = await env.STORE.read(async (tx) => {
-    const projects = await taskProjects(tx, deploy.asset);
-    const prefix = projects.map((project) => project.prefix).find((value) => typeof value === 'string') ?? null;
-    const { task } = deployReferences(deploy, prefix);
-    const scope = task && expectedScope(projects, task);
-    if (!scope || (await findTaskCheck(tx, deploy.asset, task))) return null;
+  if (deployReferences(deploy).tasks.length === 0) return null;
+  // The writes below ask again while holding the task; this read only spares a
+  // replayed deploy the query's archive.
+  const expected = await env.STORE.read((tx) => expectedChecks(tx, deploy, nowMs));
+  const refused: string[] = [];
+  for (const { task, first, baseline, scope } of expected) {
+    if (scope === null) {
+      await env.STORE.write(async (tx) => {
+        await holdTaskChecks(tx, deploy.asset, task);
+        const held = await findTaskCheck(tx, deploy.asset, task);
+        if (held) await replaceLaterCheck(tx, held, baseline.end, nowMs);
+      });
+      continue;
+    }
+    const result = await writeWatchWindow(
+      env,
+      {
+        asset: deploy.asset,
+        ref_kind: 'annotation',
+        ref: String(first.id),
+        metric_integration: CLICKS.integration,
+        metric: CLICKS.metric,
+        baseline_start: baseline.start,
+        baseline_end: baseline.end,
+        check_offsets: watchCheckOffsets(WATCH_VERDICT_DAYS[0]),
+        thresholds: watchThresholdPair(CLICKS, await proposedDeltaPct(env, deploy.asset, scope, baseline, nowMs)),
+        scope,
+        note: checkNote(first.note, task, deployReferences(first).commit),
+        readback_bead: task,
+      },
+      nowMs,
+      actor,
+      { fromDeploy: true },
+    );
+    if (!result.ok) refused.push(...(result.error === 'validation' ? result.issues.map((issue) => issue.path) : ['asset']));
+  }
+  return refused.length > 0 ? refused : null;
+}
+
+/** What the tasks this deploy names call for now: a check for the one it
+ * ships, and a correction for any whose check started from a later deploy. */
+async function expectedChecks(tx: Transaction, deploy: AnnotationRow, nowMs: number): Promise<ExpectedCheck[]> {
+  const projects = await taskProjects(tx, deploy.asset);
+  const prefix = projects.map((project) => project.prefix).find((value) => typeof value === 'string') ?? null;
+  const { task: shipped, tasks } = deployReferences(deploy, prefix);
+  const expected: ExpectedCheck[] = [];
+  for (const task of tasks) {
+    const held = await findTaskCheck(tx, deploy.asset, task);
+    if (held ? !isUnreadDeployCheck(held) : task !== shipped) continue;
+    // A replacement keeps the page or query of the check it replaces: the task
+    // may have been filed about another one since, or left the snapshot.
+    const scope = held ? (JSON.parse(held.scope_json!) as WatchScopeInput) : expectedScope(projects, task);
+    if (!scope) continue;
     const first = (await annotationsMentioning(tx, deploy.asset, task))
       .find((change) => deployReferences(change, prefix).tasks.includes(task)) ?? deploy;
-    return Date.parse(first.at) < nowMs - REACH_MS ? null : { task, scope, first };
-  });
-  if (expected === null) return null;
-
-  const { task, scope, first } = expected;
-  const baseline = watchBaselineFor(first.at.slice(0, 10));
-  const result = await writeWatchWindow(
-    env,
-    {
-      asset: deploy.asset,
-      ref_kind: 'annotation',
-      ref: String(first.id),
-      metric_integration: CLICKS.integration,
-      metric: CLICKS.metric,
-      baseline_start: baseline.start,
-      baseline_end: baseline.end,
-      check_offsets: watchCheckOffsets(WATCH_VERDICT_DAYS[0]),
-      thresholds: watchThresholdPair(CLICKS, await proposedDeltaPct(env, deploy.asset, scope, baseline, nowMs)),
-      scope,
-      note: checkNote(first.note, task, deployReferences(first).commit),
-      readback_bead: task,
-    },
-    nowMs,
-    actor,
-    { oncePerTask: true },
-  );
-  if (result.ok) return null;
-  return result.error === 'validation' ? result.issues.map((issue) => issue.path) : ['asset'];
+    const baseline = watchBaselineFor(first.at.slice(0, 10));
+    if (held && held.baseline_end <= baseline.end) continue;
+    const tooOld = Date.parse(first.at) < nowMs - REACH_MS;
+    if (tooOld && !held) continue;
+    expected.push({ task, first, baseline, scope: tooOld ? null : scope });
+  }
+  return expected;
 }
 
 /** The asset's own task projects as the newest task snapshot read them. A

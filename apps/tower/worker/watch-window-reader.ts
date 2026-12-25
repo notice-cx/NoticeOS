@@ -4,6 +4,7 @@ import type {
   WatchWindowItem,
 } from "../shared/asset-detail";
 import type { CardWatches } from "../shared/wall";
+import { replacedCheckSql } from "@noticeos/contract/deploy-checks";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { type GoalComparison, type OpenCheckDates, storedWatchScope, watchVerdictFigures } from "../shared/watch-windows";
 import { isTaskId } from "../shared/tasks";
@@ -109,7 +110,7 @@ const WATCH_WINDOW_COLUMNS = `w.window_id AS id, w.metric_integration AS "metric
  * index; each window's read offsets through the readings' key. */
 export const WATCH_WINDOWS_SQL = `SELECT ${WATCH_WINDOW_COLUMNS}
   FROM noticeos.watch_windows w
- WHERE w.asset_id = $1
+ WHERE w.asset_id = $1 AND NOT ${replacedCheckSql("w")}
  ORDER BY w.status ASC, w.registered_at DESC, w.window_id COLLATE "C" ASC`;
 
 /** Every site's open windows, through the open-window index, and each site's
@@ -119,7 +120,7 @@ export const PORTFOLIO_WATCH_WINDOWS_SQL = `SELECT w.asset_id AS asset, ${WATCH_
  WHERE w.status = 'open'
     OR w.window_id IN (SELECT DISTINCT ON (c.asset_id) c.window_id
                          FROM noticeos.watch_windows c
-                        WHERE c.status = 'closed'
+                        WHERE c.status = 'closed' AND NOT ${replacedCheckSql("c")}
                         ORDER BY c.asset_id, c.closed_at DESC, c.window_id COLLATE "C" ASC)`;
 
 /** One asset's full read for its detail-page timeline. `archived` marks its

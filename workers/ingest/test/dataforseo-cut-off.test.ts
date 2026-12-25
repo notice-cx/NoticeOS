@@ -2,7 +2,8 @@
 // started again. The runner's half is in scripts/runner-scheduler.test.mjs.
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { seedConfigDocuments } from '../src/config-store.js';
+import { SERP_PANEL_CALL_USD } from '@noticeos/contract';
+import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import { DATAFORSEO_DUMPS_CRON } from '../src/crons.js';
 import { runCollectNow, runScheduledCron } from '../src/dispatch.js';
 import { readIntegrationHealth } from '../src/integration-health-read.js';
@@ -11,7 +12,7 @@ import constants from './fixture-config/constants.json';
 import customDimensions from './fixture-config/ga4-custom-dimensions.json';
 import integrations from './fixture-config/integrations.json';
 import { NOW, providerFetch, resetWithFernsLaunched, SERP_PATH } from './dataforseo-dumps-fixture';
-import { pgRows } from './helpers.js';
+import { forgetConfigDocuments, pgRows } from './helpers.js';
 
 const SITES = ['ferns.example', 'meadow.example', 'northwind.example'];
 const SEARCHES = SITES.flatMap(site => [1, 2].flatMap(term => ['mobile', 'desktop'].map(device => `${site} ${term} ${device}`)));
@@ -70,6 +71,20 @@ const panels = () => pgRows(`SELECT asset_id AS site, status, error_code AS code
   FROM noticeos.archive_runs WHERE integration='dataforseo' AND report='serp-panel' ORDER BY run_seq`);
 const health = async (at: number) => Object.fromEntries((await readIntegrationHealth(env, at)).items
   .filter(item => item.provider === 'dataforseo' && item.report === 'serp-panel' && SITES.includes(item.asset ?? '')).map(item => [item.asset, item.state]));
+
+it('goes on with a stopped panel when the cap has room for the searches it still misses', async () => {
+  const monday = await stoppedMonday();
+  const [{ used }] = await pgRows<{ used: number }>('SELECT sum(coalesce(provider_cost_usd, reserve_usd))::float AS used FROM noticeos.dataforseo_request_charges') as [{ used: number }];
+  // Three of the second site's four searches are missing. The third site needs room for four.
+  await forgetConfigDocuments(['config/constants.json']);
+  expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { ...constants,
+    monthly_caps: { ...constants.monthly_caps, data_usd: Number((used + 3 * SERP_PANEL_CALL_USD).toFixed(6)) } } }, actor: 'config:seed' }, NOW)).ok).toBe(true);
+  forgetConfigCache();
+  await monday.restart(NOW + 3 * HOUR);
+  const [, second, third] = [...new Set(monday.bought.map(search => search.split(' ')[0]!)), ...SITES].filter((site, index, all) => all.indexOf(site) === index);
+  expect((await panels()).slice(1)).toMatchObject([{ site: second, status: 'success', rows: 12 }, { site: third, status: 'error', code: 'budget_exhausted' }]);
+  expect(monday.bought.filter(search => search.startsWith(third!))).toEqual([]);
+});
 
 it('collects the other sites on the same day, and buys nothing for the first one', async () => {
   const monday = await stoppedMonday();

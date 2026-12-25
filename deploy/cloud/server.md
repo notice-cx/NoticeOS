@@ -2,7 +2,8 @@
 
 This page covers one Linux server that runs the full app with sign-in on, behind
 a Cloudflare Tunnel: what it runs, where its backups go, how to restore it onto
-another machine, and how to update and roll it back.
+another machine or bring back one customer, how to renew a yearly permission,
+and how to update and roll it back.
 [Move an installation to the Cloud server](owner-move.md) sets it up from an
 existing installation.
 
@@ -33,8 +34,8 @@ account that can use Docker. Size its disk and memory with
 
 The backup worker takes a complete set every night at 04:00 UTC into
 `~/noticeos/state/.local/backups/<date>/`. With the `host-backup.json` from
-step 3 of the move it keeps two daily sets and one weekly. A set taken with
-sign-in on holds:
+step 3 of the move it keeps the sets of two days and one weekly set. A set taken
+with sign-in on holds:
 
 - `noticeos-database.dump`: both workspaces, the sign-in accounts and the job
   history.
@@ -43,6 +44,15 @@ sign-in on holds:
 - `recovery/`: the key that opens the saved connections (`bootstrap.json`), the
   sign-in settings (`customer-runtime.json`) and the SMTP relay file
   (`identity-mail/`).
+
+A second complete backup on the same UTC day does not replace the first. It goes
+to `<date>-<HHMMSS>/`. The names of a day sort by age. `<HHMMSS>` is the UTC time
+the backup started, unless the server clock went back; `startedAt` in the set's
+`backup.json` is the start time by the clock. A day keeps its three newest
+complete sets, and a day kept only as the weekly set keeps its newest one. While
+backups succeed, that is at most seven complete sets, and one more while a backup
+runs. Incomplete sets have `-incomplete-` in their name, or
+`"complete": false` in `backup.json`, and are not counted here.
 
 To keep a copy off the server, give `setup` an `--offsite <folder>` that a sync
 client or a mounted network share carries off the machine, and set
@@ -64,8 +74,10 @@ turn sign-in on again. People keep their accounts, and the demo stays at
 
 1. On the new machine, install the empty app with the same version and the same
    public address, as in [step 3 of the move](owner-move.md#3-install-the-empty-app-on-the-server).
-2. Copy the dated folder with its `recovery` folder to `~/incoming/<date>` over
-   a private connection, then load it:
+2. Choose the set. A day with several has one folder for each: `<date>` is the
+   first, and the `<date>-<HHMMSS>` folders after it sort by age. To choose by
+   time, read `startedAt` in each set's `backup.json`. Copy the folder with its `recovery` folder to `~/incoming/<date>` over a private
+   connection, then load it:
 
    ```sh
    chmod -R go= ~/incoming
@@ -135,6 +147,57 @@ turn sign-in on again. People keep their accounts, and the demo stays at
 while the new one runs: two copies of one database would both collect and send
 messages.
 
+## Bring back one customer
+
+When one workspace's records were lost or damaged,
+[`restore-workspace.sh`](restore-workspace.sh) puts that workspace back to a
+nightly backup while every other workspace keeps running. Follow
+[Bring back one customer's workspace](restore-one-customer.md).
+
+## Renew the yearly collection permission
+
+The scheduled jobs of a workspace run under a permission that ends one year
+after the workspace was set up. After that date they stop. The workspace that
+was moved here shows an alert from 30 days before. Customers added later get no
+alert, so step 1 lists every date.
+
+1. List the permissions, the next one to end first:
+
+   ```sh
+   docker exec -u postgres noticeos-postgres-1 psql -X -d noticeos -c "SELECT w.display_name, g.workspace_id, g.service_id, g.expires_at::date AS ends, g.actions
+     FROM noticeos_platform.workspace_service_grants g JOIN noticeos.workspaces w USING (workspace_id) WHERE g.revoked_at IS NULL ORDER BY g.expires_at"
+   ```
+
+   A workspace that files tasks by itself has a second permission, with
+   `tasks.write`. Renew it the same way.
+
+2. Define `MOVE` and `notice_tool` as in
+   [step 7 of the move](owner-move.md#7-set-up-the-owner), then renew one with
+   the two ids from its line:
+
+   ```sh
+   NOTICEOS_IMAGE=$(sed -n 's/^NOTICEOS_APP_IMAGE=//p' ~/noticeos/installation.env | tr -d '"')
+   notice_tool --input-type=module - "$MOVE/roles/credentials.json" "$HOME/noticeos/state/installation/customer-runtime.json" <workspace_id> <service_id> <<'JS'
+   import { readFileSync } from 'node:fs';
+   import { openPlatformProvisioning } from './packages/postgres/src/platform-provisioning.mjs';
+   const [, , credentials, runtime, workspaceId, serviceId] = process.argv;
+   const logins = JSON.parse(readFileSync(credentials, 'utf8')), settings = JSON.parse(readFileSync(runtime, 'utf8'));
+   const provisioning = openPlatformProvisioning({ platformConnectionString: logins.noticeos_platform.loopback,
+     identityConnectionString: logins.noticeos_identity.loopback, trustedOrigin: settings.towerOrigin,
+     sessionSecret: settings.identitySecret, verifyProject() { throw new Error('A renewal checks no task project.'); } });
+   try { console.log(await provisioning.renewServiceGrant({ workspaceId, serviceId })); } finally { await provisioning.close(); }
+   JS
+   ```
+
+**Check** that `expiresAt` is one year from today. Keep the printed
+`previousExpiresAt` and `expiresAt` as the record. Nothing needs a restart, and
+the alert closes within an hour. The command refuses a revoked permission and a
+workspace that is not active.
+
+It needs `~/move/roles`, which holds the database logins for sign-in, so keep
+that folder. On an installation that runs from a checkout, use
+[`pnpm db:adopt-owner`](../../scripts/README.md#renew-a-workspaces-scheduler-grant).
+
 ## Update
 
 1. Check that every service is healthy and see whether a new version is
@@ -144,10 +207,38 @@ messages.
    ~/noticeos/noticeos status
    ```
 
-2. Take a backup, and keep it until the update is checked:
+2. The version that is running takes the next backup, and some older versions
+   replace a complete set from the same UTC day. If today's `<date>` folder exists,
+   rename it first, with the `mv` command at the end of this step, if either is true:
+
+   - Its `RESTORE.md` has no line starting `A UTC day keeps its 3 newest complete sets`.
+   - You went back to an earlier version after that set was made.
+
+   When you rename it and the server has an offsite folder, rename today's `<date>`
+   folder there too: such a version replaces that copy as well.
+
+   Take a backup, and keep it until the update is checked:
 
    ```sh
    ~/noticeos/noticeos backup
+   ls ~/noticeos/state/.local/backups
+   ```
+
+   An earlier complete backup from the same UTC day stays, so a second update on
+   one day keeps the set from before the first. The new set is in `<date>`, or in
+   `<date>-<HHMMSS>` when the day already had one: the last of the day by name.
+
+   - The day keeps its three newest complete sets. A fourth backup on that day
+     removes the oldest.
+   - The second nightly backup after that day removes the day's sets, or all but
+     the newest when the day holds the weekly set.
+
+   To keep a set longer, rename its folder so that the name does not start with
+   the date. Backups never remove such a folder; remove it yourself when the
+   update no longer needs it.
+
+   ```sh
+   mv ~/noticeos/state/.local/backups/<folder> ~/noticeos/state/.local/backups/before-update-<folder>
    ```
 
 3. Read the plan, then type `update` to apply it:

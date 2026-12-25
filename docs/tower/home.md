@@ -9,7 +9,7 @@ description: "Review the next decision or urgent problem, check weekly prioritie
 
 ## What you see
 
-**Needs attention** highlights an urgent problem. Figures that follow its name, such as the day of the last complete backup, are in the sentence under it; a figure that is part of the name, as in **No nightly report in 68h**, stays in the heading. Choose **Review problem** to open the affected item.
+**Needs attention** highlights an urgent problem. Figures that follow its name, such as the day of the last complete backup, are in the sentence under it; a figure that is part of the name, as in **No nightly report for 2 days**, stays in the heading. Choose **Review problem** to open the affected item.
 
 **Your decision** shows an approval holding up work or another request. Choose **Review approval** or **Review decision** to check the latest details and answer on [Tasks](/tower/tasks). **Leave pending** sets it aside for this visit. The request stays open.
 

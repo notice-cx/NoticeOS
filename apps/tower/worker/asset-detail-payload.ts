@@ -3,6 +3,7 @@ import { loadStripeReport } from './stripe-report';
 import { moneyFigure, minorToMajorUnits, type MinorMoneyFigure } from '@noticeos/contract/money';
 import { assetDisplayName } from "@noticeos/contract/asset-name";
 import { savedSearchMarket } from "@noticeos/contract/dataforseo";
+import { readErasedFiles } from "@noticeos/contract/erased-history";
 import { pendingSearchTerms } from "@noticeos/contract/search-terms";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSite, type SiteRecord } from "./asset-registry";
@@ -496,7 +497,7 @@ const RANKING_KEYS: ReadonlyArray<keyof SearchIntelligence["rankings"]> = [
 const BACKLINK_KEYS: ReadonlyArray<
   keyof NonNullable<SearchIntelligence["backlinks"]>
 > = ["rank", "backlinks", "referringDomains", "newReferringDomains", "lostReferringDomains"];
-const AI_KEYS: ReadonlyArray<keyof SearchIntelligence["ai"]> = [
+const AI_KEYS: ReadonlyArray<Exclude<keyof SearchIntelligence["ai"], "googleReadOn" | "chatgptReadOn">> = [
   "googleMentions",
   "googleSearchVolume",
   "chatgptMentions",
@@ -546,6 +547,9 @@ function pickReportedNumbers<K extends string>(
   return picked;
 }
 
+/** A read's calendar day, or null when the snapshot does not name one. */
+const readOn = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
+
 /** `backlinks` is the one family an asset can genuinely lack (no link report
  * retained), so absent and explicit null both mean null. Every other family is
  * required: a missing or renamed key drops the whole section rather than
@@ -574,11 +578,13 @@ export function parseSearchIntelligence(
     costUsd,
     rankings,
     backlinks,
-    ai,
+    ai: { ...ai, googleReadOn: readOn(snapshot.ai?.googleReadOn), chatgptReadOn: readOn(snapshot.ai?.chatgptReadOn) },
     referringDomains: Array.isArray(snapshot.referringDomains)
       ? snapshot.referringDomains
       : [],
     anchors: snapshot.anchors ?? null,
+    ideasReadOn: readOn(snapshot.ideasReadOn),
+    competitorsReadOn: readOn(snapshot.competitorsReadOn),
     keywordIdeas: Array.isArray(snapshot.keywordIdeas) ? snapshot.keywordIdeas : [],
     competitors: Array.isArray(snapshot.competitors) ? snapshot.competitors : [],
   };
@@ -1933,6 +1939,7 @@ async function assembleAssetDetail(
   const agg = countAttentionConditions(reviewed).get(id);
 
   const removed = assetRemoved(asset.storedStatus, id, integrations, assetListSaved);
+  const erased = removed ? (await store.read(tx => readErasedFiles(tx, id)))[0] : undefined;
   // Offered only when its changeset leaves the asset with no settings entry,
   // which takes the saved documents: without them it would delete nothing.
   const removal = assetListSaved && savedDocuments !== undefined
@@ -1954,6 +1961,9 @@ async function assembleAssetDetail(
     reportDays: coverage?.reportDays ?? 0,
     noNightlyReport: declared,
     removed,
+    ...(erased ? { erasedFiles: {
+      state: erased.finished ? "deleted" as const : nowMs - Date.parse(erased.erasedAt) < 3_600_000 ? "deleting" as const : "left" as const,
+      at: erased.progress?.finishedAt ?? erased.erasedAt } } : {}),
     worstOpenSeverity: severityFromRank(num(agg?.worst) ?? 0),
     openError: num(agg?.err) ?? 0,
     openWarn: num(agg?.warn) ?? 0,

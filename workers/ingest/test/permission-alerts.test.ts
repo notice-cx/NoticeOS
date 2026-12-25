@@ -34,7 +34,7 @@ it('warns from 30 days before a workspace\'s collection permission ends until it
     expect(others).toEqual([]);
     expect(raised).toMatchObject({ severity: 'warn', open: true });
     expect(raised!.message).toBe('Scheduled collection for Alder Studio stops on 2027-12-21. '
-      + `Renew it on the server: pnpm db:adopt-owner -- renew <owner-plan.json> ${SERVICE}`);
+      + 'Renew it on the server: https://github.com/notice-cx/NoticeOS/blob/main/deploy/cloud/server.md#renew-the-yearly-collection-permission');
     expect(await alerts(birch)).toEqual([]);
 
     // The hourly check repeats nothing; the last week turns it into an error once.

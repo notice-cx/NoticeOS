@@ -157,10 +157,35 @@ It keeps:
   the amount reserved for it, and calls without a price stay counted as calls;
 - the settings history (`config_changes`), analysis workflows that named the
   asset, and stored secrets;
-- raw archive objects, which other runs may share; they leave under their own
-  retention.
+- `archive_objects`, the list of files the raw archive held, whose names contain
+  the asset's id.
 
-Files outside the database (panel reports, raw archive files) are not touched.
+The asset's files are not rows, so they are deleted afterwards, in passes that
+repeat until one finds nothing left. What a pass owes is read from the
+`asset.erase` change record (`packages/contract/src/erased-history.ts`), never
+from memory, so a pass that failed or stopped half way is due again after 10
+minutes. One pass:
+
+1. deletes again, for 24 hours after the erase, any row that work already
+   running wrote later, such as the failed report of a paid request. Spend
+   recorded that way is kept without a name too;
+2. deletes the asset's raw archive files and paid-request checkpoints
+   (`workers/ingest/src/erased-files.ts`). A file goes only when it is stored
+   under this workspace and this asset, its own label does not say otherwise and
+   no stored record names it;
+3. deletes the asset's data panel folders on disk (`scripts/asset-folders.mjs`),
+   under the lock a panel refresh takes.
+
+The pass that finishes an erase began at least 30 minutes after it, because work
+that started before the erase can still write for that long. The progress is one
+`integration_leases` row, `erased-files:<asset>`; losing it only makes the passes
+run again. An asset that was restored keeps every row and archive file it
+collected since, and the panel folders it filled since. An erase from before a
+release that deletes files is picked up by that release's first pass.
+
+Copies in backups leave when the backup expires, and exports of an asset's own
+Cloudflare D1 database are kept under their own backup setting.
+
 `scripts/postgres-erase.test.mjs` proves on a throwaway database that only
 the erased asset's rows go and that the other totals stay the same;
 `apps/tower/test/asset-erase-spend.test.ts` proves that the cap still counts
@@ -629,7 +654,7 @@ rows through `noticeos.erase_removed_asset`, and grants no `DELETE`.
 | `integration_capability_state` | insert, update | Current state per target, rewritten in place. |
 | `integration_connections` | insert; update only scope, updated_at, last_used_at, last_ok_at, last_error, account, scopes, connected_at, expires_at, expiry_source, balance_usd, balance_seen_at; delete | A disconnect removes the connection and its secrets. Its non-secret facts (whose account, when it expires, the last credit seen) change in place, never the secret. |
 | `integration_health_events` | append-only | Append-only. |
-| `integration_leases` | insert, update, delete | Coordination state. |
+| `integration_leases` | insert, update, delete | Coordination state. `erased-files:<asset>` holds how far deleting an erased asset's files has come. |
 | `item_dispositions` | insert; update only status, updated_at, note; delete | Display state; an undo removes it. |
 | `job_runs` | insert, delete | Written once; swept after 30 days (retention). Customer mode removes only the runs that ran or skipped, never a job's newest run or newest run that ran. |
 | `ledger_entries` | append-only | Immutable; a correction is a new entry. Three kinds, each naming its currency: revenue and cost name money and its booking state; a change names a shipped change by its id and class and the prediction it shipped with (value per month, chance of success, full cost, days to signal), is booked once, books no money, and a correction of it repeats that prediction. |
