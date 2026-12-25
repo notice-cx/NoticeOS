@@ -33,11 +33,12 @@ export function parseRunningHashes(stdout) {
   const rows = raw === '' ? [] : raw.startsWith('[') ? JSON.parse(raw) : raw.split('\n').filter(Boolean).map((line) => JSON.parse(line));
   const running = new Map();
   for (const row of rows) {
-    if (row.OneOff === true) continue;
     const labels = Object.fromEntries(String(row.Labels ?? '').split(',').map((pair) => {
       const at = pair.indexOf('=');
       return at === -1 ? [pair, ''] : [pair.slice(0, at), pair.slice(at + 1)];
     }));
+    // `docker compose run` makes one beside the service's own.
+    if (labels['com.docker.compose.oneoff'] === 'True') continue;
     // A recreation that was cut off leaves two containers of one service, and neither one's hash speaks for it.
     const hash = running.has(row.Service) ? null : labels['com.docker.compose.config-hash'] ?? null;
     running.set(row.Service, { id: row.ID, state: row.State, health: row.Health || null, hash });
