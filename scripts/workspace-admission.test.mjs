@@ -123,6 +123,37 @@ test("a person's own preferences: every member role, never a demo reader, servic
   await assert.rejects(run(agent, 'preferences.self', selection(), bearer), AdmissionRefused);
 });
 
+test('a file of figures: the signed-in owner and the standalone operator, and nobody who acts for them', async () => {
+  const f = hosted();
+  const page = request({ 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'same-origin', 'sec-fetch-dest': 'empty' });
+  const owner = await run(f.admission, 'figures.export', selection(), page);
+  assert.equal(owner.principalKind, 'person'); assert.equal(owner.workspaceId, a);
+  // A link on another site, or a plain navigation, carries the owner's cookie too.
+  for (const headers of [{ 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate' }, {}])
+    await assert.rejects(run(f.admission, 'figures.export', selection(), request(headers)), AdmissionRefused);
+  // This person is a viewer in the other workspace.
+  await assert.rejects(run(f.admission, 'figures.export', selection(b), page), AdmissionRefused);
+  for (const role of ['operator', 'viewer']) {
+    f.memberships.set(a, role);
+    await assert.rejects(run(f.admission, 'figures.export', selection(), page), AdmissionRefused);
+    assert.equal((await run(f.admission)).allowedActions.includes('figures.export'), false, role);
+  }
+  f.memberships.delete(a);
+  await assert.rejects(run(f.admission, 'figures.export', selection(), page), AdmissionRefused);
+  const anonymous = createWorkspaceAdmission({ kind: 'demo', profile: Symbol(), workspaceId: demo, workspaceStatus: async () => 'active' });
+  await assert.rejects(run(anonymous, 'figures.export', selection(demo), page), AdmissionRefused);
+  const service = createWorkspaceAdmission({ kind: 'service', profile: Symbol(), now: () => now,
+    authority: async () => ({ principalId: 'fixture-service', workspaceId: a, workspaceStatus: 'active', expiresAt, actions: ['figures.export'] }) });
+  await assert.rejects(run(service, 'figures.export'), AdmissionRefused);
+  const agent = createWorkspaceAdmission({ kind: 'hosted', profile: Symbol(), trustedOrigin: origin, now: () => now, membership: async () => null,
+    agent: async () => ({ principalId: person, clientId: 'fixture-client', workspaceId: a, role: 'owner',
+      workspaceStatus: 'active', expiresAt, scopes: ['tasks:read', 'tasks:write', 'evidence:read', 'analysis:review'] }) });
+  await assert.rejects(run(agent, 'figures.export', selection(), new Request(origin, { headers: { authorization: 'Bearer fixture-agent-token-0123456789' } })), AdmissionRefused);
+  const standalone = createWorkspaceAdmission({ kind: 'standalone', profile: Symbol(), authority: async () =>
+    ({ principalId: 'operator', workspaceId: a, workspaceStatus: 'active' }) });
+  assert.equal((await run(standalone, 'figures.export')).principalKind, 'standalone-operator');
+});
+
 test('fresh membership selects one of two workspaces and no active-selection cookie grants role', async () => {
   const fixture = hosted();
   const first = await run(fixture.admission);
