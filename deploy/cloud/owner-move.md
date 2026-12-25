@@ -190,7 +190,10 @@ server over a private connection, with its `recovery` folder. That folder holds
 the key that opens the saved connections. The backup is in
 `~/noticeos/state/.local/backups/<date>`, or in `<date>-<HHMMSS>` (its start time
 in UTC) when that day already had a complete one. `Newest complete backup` in
-`sh inventory.sh installation ~/noticeos` is its name.
+`sh inventory.sh installation ~/noticeos` is its name. Check that `started`
+below it is the time of the backup in step 5. If it is not, because the clock of
+that machine was changed, use the folder in `locations.local.path` of
+`~/noticeos/state/.local/backup-report.json`, which the last backup wrote.
 
 ```sh
 chmod -R go= ~/incoming

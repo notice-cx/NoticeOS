@@ -381,12 +381,11 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       // A retry may contain different or newer items.
       return publishAs(name === day && sameDay.length ? `${day}-incomplete-${randomUUID()}` : name);
     }
-    if (name !== day) return publishAs(name);
     const target = path.join(base, day);
     // A complete set replaces only an incomplete one. `<date>` is the oldest of
     // its day by name, so it is never given to a set that has older neighbours.
-    if (sameDay.some(entry => entry !== day) || (sameDay.length && await setComplete(target) !== false)) {
-      return publishAs(laterSetName(startedAt, sameDay));
+    if (name !== day || sameDay.some(entry => entry !== day) || (sameDay.length && await setComplete(target) !== false)) {
+      return publishAs(laterSetName(name !== day ? name : `${day}-${startedAt.slice(11, 19).replaceAll(':', '')}`, sameDay));
     }
     // Two renames with rollback, not an atomic directory exchange. Keep the
     // previous set until the new tree is ready; never merge same-day contents.
@@ -420,15 +419,15 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   /** Remove the day's oldest complete sets beyond the number a day keeps. This
    * follows every complete publication, whatever the handoff does: retention
    * waits for a run that succeeds, and retries must not fill the disk before it.
-   * The set just published stays even when the clock went back. */
-  async function limitSameDaySets(base, published) {
+   * The set just published is the newest by name (`laterSetName`), so it stays. */
+  async function limitSameDaySets(base) {
     try {
       const sets = [];
       for (const { name } of (await io.readdir(base, { withFileTypes: true }))
         .filter(entry => entry.isDirectory() && backupSetDay(entry.name) === day)) {
         if (await setComplete(path.join(base, name)) === true) sets.push(name);
       }
-      const newest = new Set([...sets.sort().slice(-SETS_PER_DAY), published]);
+      const newest = new Set(sets.sort().slice(-SETS_PER_DAY));
       if (newest.size === sets.length) return;
       const keep = await retainedAnalyticalHistoryDates(base, sets, newest, { io });
       for (const name of sets.filter(name => !keep.has(name))) await io.rm(path.join(base, name), { recursive: true, force: true });
@@ -667,7 +666,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           offsiteFolder = folder;
           published = true;
         });
-        if (published && storesComplete()) await limitSameDaySets(root, folder);
+        if (published && storesComplete()) await limitSameDaySets(root);
       }
       if (offsiteBackupDir && published) {
         await attempt('offsite', async () => {
@@ -695,7 +694,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           }
           if (historyCustody) await verifyAnalyticalHistoryBackup(path.join(offsiteWorking, 'history'), { io, expected: historyCustody });
           offsiteFolder = path.basename(await publishDirectory(offsiteWorking, offsiteBackupDir, folder));
-          if (storesComplete()) await limitSameDaySets(offsiteBackupDir, offsiteFolder);
+          if (storesComplete()) await limitSameDaySets(offsiteBackupDir);
         });
       }
     }
@@ -786,8 +785,7 @@ manual \`pnpm os:backup\`). ${retention
     ? `Retention keeps ${retention.daily} daily and ${retention.weekly} weekly complete sets (first successful set of each UTC Monday week).`
     : `Dated dirs are pruned after ${retentionDays} days.`}
 A UTC day keeps its ${SETS_PER_DAY} newest complete sets: \`<date>\`, then \`<date>-<HHMMSS>\` for each later one.
-It keeps more when the set just made is not among them because the clock went back, or when an older set
-holds analytical history files that no other kept set covers.
+It keeps more when an older set holds analytical history files that no other kept set covers.
 ${retention ? 'A day kept only as a weekly set keeps its newest one.\n' : ''}Sets of older days are pruned only after all configured stores and the offsite handoff succeed. The limit for
 one day applies to the local sets as soon as a complete one is saved, even if its offsite handoff then fails.
 With two or more weekly slots, an available week-old anchor stays until its replacement is a week old.

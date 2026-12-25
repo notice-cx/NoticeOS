@@ -1260,25 +1260,29 @@ test('repeated runs whose handoff fails keep a bounded number of local sets and 
   assert.deepEqual((await fs.readdir(f.offsite)).sort(), ['2026-08-01', DAY]);
 });
 
-test('a set published after the clock went back is not removed as the oldest of its day', async (t) => {
+test('a set made after the clock went back is named, kept and rotated as the newest of its day', async (t) => {
   const f = await fixture(t);
-  for (const time of ['04:00:00', '14:00:00', '15:00:00', '16:00:00', '13:00:00']) assert.equal((await f.run(at(time))).ok, true);
-  for (const base of [f.backupRoot, f.offsite]) {
-    assert.deepEqual((await fs.readdir(base)).sort(), ['130000', '140000', '150000', '160000'].map(time => `${DAY}-${time}`));
-  }
-});
-
-test('a run that starts in the second of a kept set, after the clock went back, takes the next free name', async (t) => {
-  const f = await fixture(t);
-  for (const time of ['04:00:00', '14:00:00', '14:00:01', '14:00:00']) {
+  for (const time of ['04:00:00', '14:00:00', '16:00:00', '16:00:00', '13:00:00']) {
     const result = await f.run(at(time));
     assert.equal(result.ok, true, result.detail);
   }
   for (const base of [f.backupRoot, f.offsite]) {
-    assert.deepEqual((await fs.readdir(base)).sort(), ['140000', '140001', '140002'].map(time => `${DAY}-${time}`));
-    const { startedAt } = JSON.parse(await fs.readFile(path.join(base, `${DAY}-140002`, 'backup.json'), 'utf8'));
-    assert.equal(startedAt, `${DAY}T14:00:00.000Z`, 'the set still records when it started');
+    assert.deepEqual((await fs.readdir(base)).sort(), ['160000', '160001', '160002'].map(time => `${DAY}-${time}`));
+    const { startedAt } = JSON.parse(await fs.readFile(path.join(base, `${DAY}-160002`, 'backup.json'), 'utf8'));
+    assert.equal(startedAt, `${DAY}T13:00:00.000Z`, 'the set still records when it started');
   }
+});
+
+test('the offsite copy is named after the sets of its own folder when the local one lacks one', async (t) => {
+  const f = await fixture(t);
+  for (const time of ['04:00:00', '14:00:00', '14:00:01']) assert.equal((await f.run(at(time))).ok, true);
+  const before = await fs.readFile(path.join(f.offsite, `${DAY}-140001`, 'backup.json'), 'utf8');
+  await fs.rm(path.join(f.backupRoot, `${DAY}-140001`), { recursive: true });
+  const result = await f.run(at('14:00:00'));
+  assert.equal(result.ok, true, result.detail);
+  assert.equal(result.backup.local.path, path.join(f.backupRoot, `${DAY}-140001`));
+  assert.equal(result.backup.offsite.path, path.join(f.offsite, `${DAY}-140002`));
+  assert.equal(await fs.readFile(path.join(f.offsite, `${DAY}-140001`, 'backup.json'), 'utf8'), before);
 });
 
 test('a complete rerun replaces an incomplete set of that day without stale files', async (t) => {

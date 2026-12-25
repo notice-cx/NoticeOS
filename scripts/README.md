@@ -629,18 +629,20 @@ distinguishes a set, the run, the handoff and restore verification.
   `cloudflare-d1/<account>/<database id>/export.sql.gz` with `receipt.json`.
 - **Same-day reruns:** a complete set never replaces another complete one. The
   first set of a UTC day is `<date>`; each later complete one is
-  `<date>-<HHMMSS>`, its start time in UTC, so the names sort by age. When the
-  clock went back and a set already has that second, the name takes the next free
-  one; `backup.json` keeps the start time. A day keeps its three newest complete
-  sets. A complete set replaces an incomplete `<date>`, which is kept at
+  `<date>-<HHMMSS>`, its start time in UTC. When the clock went back and that
+  name would not sort after the day's newest set, the name is one second after
+  that set's instead, so the complete sets of a day sort by age;
+  `backup.json` keeps the start time. After a set named `235959` no such name is
+  left, and the run fails without replacing a set. A day keeps its three newest
+  complete sets. A complete set replaces an incomplete `<date>`, which is kept at
   `.backup-previous-<date>` until the replacement succeeds; an incomplete set
   replaces nothing.
 - **Offsite:** the finished dir is copied into
   `<offsiteBackupDir>`, the folder named in the installation's `host-backup.json`
   ([`config/host-backup.README.md`](../config/host-backup.README.md)); the
-  product default names none. The set's name there differs from the
-  local one when only one of the two folders already has a complete set of that
-  day; the backup report lists both paths. The copied `report-files.tar.gz` must
+  product default names none. The set's name there can differ from the
+  local one when the two folders hold different sets of that day; the backup
+  report lists both paths. The copied `report-files.tar.gz` must
   have the size and SHA-256 that `backup.json` records, or the handoff fails. A completed handoff
   proves the local copy, not remote synchronization or a restore.
 - **Retention:** after a complete run and handoff, rotation applies to whole

@@ -152,9 +152,11 @@ messages.
    ```
 
 2. The version that is running takes the next backup, and some older versions
-   replace a complete set from the same UTC day. If today's `<date>` folder exists and its
-   `RESTORE.md` has no line starting `A UTC day keeps its 3 newest complete sets`,
-   rename the folder first, with the `mv` command at the end of this step.
+   replace a complete set from the same UTC day. If today's `<date>` folder exists,
+   rename it first, with the `mv` command at the end of this step, if either is true:
+
+   - Its `RESTORE.md` has no line starting `A UTC day keeps its 3 newest complete sets`.
+   - You went back to an earlier version after that set was made.
 
    Take a backup, and keep it until the update is checked:
 

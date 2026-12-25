@@ -75,10 +75,12 @@ test('a set folder names its day, with the time when it is not the first of that
     '2026-12-22-incomplete-4be8d33b-5b41-4f66-a034-4aa7eee12495']) assert.equal(backupSetDay(name), null, name);
 });
 
-test('a later set takes the first free second from its start, and stays in its day', () => {
-  assert.equal(laterSetName('2026-12-22T19:13:00.500Z', ['2026-12-22']), '2026-12-22-191300');
-  assert.equal(laterSetName('2026-12-22T19:13:59.500Z', ['2026-12-22-191359', '2026-12-22-191400']), '2026-12-22-191401');
-  assert.equal(laterSetName('2026-12-22T23:59:59.500Z', ['2026-12-22-235959']), '2026-12-22-000000');
+test('a later set of a day sorts after every earlier one, also when the clock went back', () => {
+  const named = (time, ...sets) => laterSetName(`2026-12-22-${time}`, sets.map(set => `2026-12-22${set}`));
+  assert.equal(named('191300', '', '-140900'), '2026-12-22-191300');
+  assert.equal(named('191300', '-191300', '-140900'), '2026-12-22-191301');
+  assert.equal(named('130000', '-140900', '-195959'), '2026-12-22-200000');
+  assert.throws(() => named('130000', '-235959'), /no name of that day sorts after 2026-12-22-235959/u);
 });
 
 test('missed days and week boundaries preserve available complete restore points', () => {

@@ -32,15 +32,17 @@ export function backupSetDay(name) {
   return day !== undefined && backupDate(day) !== null ? day : null;
 }
 
-/** The folder of a later complete set: the UTC second it started in, or the
- * next one that no set in `taken` has. Only a clock that went back makes a run
- * start in the second of an earlier set, and a set is never replaced. */
-export function laterSetName(startedAt, taken) {
-  const day = startedAt.slice(0, 10), midnight = Date.parse(`${day}T00:00:00Z`);
-  const named = at => `${day}-${new Date(at).toISOString().slice(11, 19).replaceAll(':', '')}`;
-  let at = Date.parse(startedAt);
-  while (taken.includes(named(at))) at = midnight + (at + 1000 - midnight) % DAY_MS;
-  return named(at);
+/** The folder of a complete set whose UTC day already has `sets`: the wanted
+ * name, or the second after the newest set when the wanted one would not sort
+ * after it because the clock went back. The names of one day therefore sort by
+ * age, and no set takes the name of another. */
+export function laterSetName(wanted, sets) {
+  const newest = [...sets].sort().at(-1);
+  if (newest === undefined || wanted > newest) return wanted;
+  const [, day, hour, minute, second] = /^(.{10})-(\d\d)(\d\d)(\d\d)$/u.exec(newest);
+  const next = new Date(Date.parse(`${day}T${hour}:${minute}:${second}Z`) + 1000).toISOString();
+  if (!next.startsWith(day)) throw new Error(`The clock went back, and no name of that day sorts after ${newest}.`);
+  return `${day}-${next.slice(11, 19).replaceAll(':', '')}`;
 }
 
 /** Read the generated format, not the product name in its title: old backups
