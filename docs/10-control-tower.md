@@ -1040,6 +1040,8 @@ config write path with an Undo, and a stale write rejected with a visible messag
   shows the computed stage and no progress-stage picker. **Begin monitoring**
   releases an explicit **Pre-launch** hold. **Archive** and **Restore** record
   human decisions as `config` annotations with `lifecycle:<from>><to>` refs.
+  The status change writes that annotation itself, in the same transaction and
+  with the same timestamp.
   Restore reads the most recent archive to preserve a pre-launch hold;
   otherwise the active stage is computed again from collection history.
   Earlier stage changes remain on **Results**.

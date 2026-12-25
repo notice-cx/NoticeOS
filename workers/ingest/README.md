@@ -383,6 +383,8 @@ which the Tower's timeline, alert correlation and freshness read.
   existing row with `created: false` and writes nothing — retries and replayed
   webhooks are safe. `note` is prose about the event, not part of what makes it
   a different event, so a reworded re-post does not create a second row.
+- **A `ref` that starts with `lifecycle:` is refused** with `422`. The status
+  change records those events itself ([Asset state](#asset-state-the-two-editable-columns)).
 - `ref` caps at 256 characters, `note` at 1000.
 - **A `deploy` that names a task registers the task's outcome check**
   (`src/deploy-checks.ts`) when the newest task snapshot holds that task, on the
@@ -951,6 +953,10 @@ curl -sS -X POST http://127.0.0.1:8791/api/asset-state \
   the whole changeset on any mismatch, then applies them one at a time. Batching
   here would move that all-or-nothing decision into this Worker, which cannot
   roll back the file edits in the same changeset.
+- **A stage move records its own timeline event.** A `status` write that changes
+  the stored value also writes a `config` annotation with the ref
+  `lifecycle:<from>><to>`, in the same transaction and dated by the row's new
+  `updated_at`. If the event cannot be written, the status does not change.
 - **`updated_at` is stamped by the runtime**, not the caller: it is metadata
   about when the store changed, and the store is here.
 - **`--remote` is refused**, as the publish lane refuses it.

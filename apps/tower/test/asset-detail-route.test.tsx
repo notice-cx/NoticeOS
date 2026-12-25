@@ -4706,20 +4706,6 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
     });
   });
 
-  function annotationBody(fetchMock: ReturnType<typeof stubFetch>) {
-    const call = fetchMock.mock.calls.find(
-      ([input, init]) =>
-        (init as RequestInit | undefined)?.method === "POST" &&
-        String(input).includes("/annotations"),
-    );
-    return call
-      ? {
-          url: String(call[0]),
-          body: JSON.parse(String((call[1] as RequestInit).body)) as Record<string, unknown>,
-        }
-      : undefined;
-  }
-
   /** A retired asset whose archiving IS on record, from `stage`. */
   function archivedFrom(stage: string, at = "2026-07-02T09:00:00.000Z"): AssetDetailPayload {
     const data = payload();
@@ -4731,7 +4717,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
     return data;
   }
 
-  it("records the stage an archive moved the asset out of", async () => {
+  it("archives with one status write and posts no timeline note of its own", async () => {
     const fetchMock = stubSaving(payload());
     const { container, findByRole, getByRole } = renderRoute(
       "meadow.example",
@@ -4744,11 +4730,10 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
     fireEvent.click(getByRole("button", { name: "Archive product" }));
 
     await waitFor(() => {
-      expect(annotationBody(fetchMock)).toEqual({
-        url: "/api/assets/meadow.example/annotations",
-        body: { kind: "config", ref: "lifecycle:live>retired" },
-      });
+      expect(patchBody(fetchMock)?.body).toEqual({ column: "status", value: "retired", expect: "live" });
     });
+    await waitFor(() => expect(toasts.success).toHaveBeenCalled());
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/annotations"))).toBe(false);
   });
 
   it("restores monitoring without assigning the old progress stage", async () => {
