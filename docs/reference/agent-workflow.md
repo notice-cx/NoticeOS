@@ -50,8 +50,9 @@ a second agent has read its final commit:
   a customer and database migrations.
 
 The second agent did not write the change. Leave auto-merge off until it has
-answered, and turn it off again before you push another commit. Claude's approval
-on the PR does not replace it. No other change waits for a second agent.
+answered, and turn it off again before you push another commit. An approval from
+CodeRabbit or Claude on the PR does not replace it. No other change waits for a
+second agent.
 
 ## CodeRabbit rate limits and pre-merge checks
 
@@ -114,8 +115,9 @@ Claude Opus reads a change to
 [access, money or deleting data](#changes-that-wait-for-a-second-agent), and Claude
 Sonnet reads the rest. The changed paths decide this, by the names listed in the
 workflow. Any path in `deploy/cloud` means Opus. Tests and guides elsewhere do not
-count. A path can have an ordinary name, so for the second agent what the change
-does decides, not its paths.
+count, except the test that lists which scripts may run migrations. A path can
+have an ordinary name, so for the second agent what the change does decides, not
+its paths.
 
 Claude gives one verdict per commit. Run the review again in two cases only:
 

@@ -228,7 +228,8 @@ test('Opus reads a change about access, money or deleting data, and Sonnet reads
   const [opus, sonnet] = ['claude-opus-5-6', 'claude-sonnet-5-6'];
   const plain = { 'apps/tower/src/components/DesignSystem.tsx': 'a', 'docs/operate/backups-and-restore.md': 'a', 'scripts/host-backup.test.mjs': 'a' };
   assert.equal(model(({ commit }) => commit(plain)), sonnet);
-  for (const file of ['apps/tower/src/routes/SignInRoute.tsx', 'deploy/cloud/server.md', 'db/postgres/migrations/0099_new.sql', 'workers/ingest/src/dataforseo-dumps.ts']) {
+  for (const file of ['apps/tower/src/routes/SignInRoute.tsx', 'deploy/cloud/server.md', 'db/postgres/migrations/0099_new.sql', 'workers/ingest/src/dataforseo-dumps.ts',
+    'apps/tower/worker/index.ts', 'config/constants.json', 'scripts/postgres-migrate.test.mjs']) {
     assert.equal(model(({ commit }) => commit({ ...plain, [file]: 'a' })), opus, file);
   }
   assert.equal(model(({ git }) => { git('mv', 'auth.ts', 'plain.ts'); git('commit', '-qm', 'rename'); }, { 'auth.ts': 'a' }), opus, 'the old name of a renamed file counts');

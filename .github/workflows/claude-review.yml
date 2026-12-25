@@ -159,16 +159,21 @@ jobs:
           # Opus reads a change to access, money or deleting data, and Sonnet reads the rest,
           # because Opus uses much more of the Claude plan. The guide names the same three
           # things under "Changes that wait for a second agent". Each word is a part of a
-          # path. Tests and guides do not count, except in deploy/cloud, where the guides
-          # hold commands for customer servers. Without a list of files, Opus reads.
+          # path. Tests and guides do not count, with two exceptions: the guides in
+          # deploy/cloud hold commands for customer servers, and one test lists which
+          # scripts may run migrations. Without a list of files, Opus reads.
           access='sign(ed)?-?in auth identity browser-(session|request-policy) member role owner viewer permission access
             (^|/)workspace ^packages/postgres/src/ grant provision credential secret token rotate-key egress
-            hosted-(mcp|asset|task-(request|mcp|connection|service)) claude-review'
-          money='dataforseo signal-(collect|dumps) serp-panel search-term customer-collection budget spend banking mercury'
-          deleting='delet eras remov retention prune clean-?up backup restore (customer|legacy|signal)-archive
-            handover customer-shadow asset-lifecycle migrat ^db/postgres/'
+            hosted-(mcp|asset|feature|task-(request|mcp|connection|service)) mcp ntasks task-service host-approvals
+            local-customer customer-(entry|tunnel|stored-connection) (runner|ingest)-door worker/(index|http)\.ts
+            ingest/src/index\.ts claude-review'
+          money='dataforseo signal-(collect|dumps) serp-panel search-term customer-(collection|schedule) budget spend
+            ingest/src/dispatch research-log ^config/constants\.json banking mercury'
+          deleting='delet eras remov retention prune clean-?up backup restore (customer|legacy|signal)-archive handover
+            customer-shadow asset-(lifecycle|folders) history-files panel-versions config-store hosted-job-runner
+            migrat postgres-(apply|empty) os-setup cloud-install os-convert ^db/postgres/'
           model=$(jq -r --arg names "$access $money $deleting" '($names | [splits("\\s+")] | join("|")) as $names
-            | def risky: test("^deploy/cloud/") or
+            | def risky: test("^deploy/cloud/|^scripts/postgres-migrate\\.test\\.mjs$") or
                 (test($names; "i") and (test("(^|/)(tests?|e2e)/|\\.test\\.|fixture|^docs/|\\.md$"; "i") | not));
               if length > 0 and (any(.[]; risky) | not) then "claude-sonnet-5-6" else "claude-opus-5-6" end' \
             "$RUNNER_TEMP/review/files.json") || model=claude-opus-5-6
