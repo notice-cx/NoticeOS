@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useBrowserContext, useDemoReadonly } from '@/lib/browser-context';
+import { useBrowserContext, useCustomerServer, useDemoReadonly } from '@/lib/browser-context';
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { BackupExecutionDetails, BackupRunDetails } from './workflows/BackupRunDetails';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
@@ -54,8 +54,9 @@ function runOptionLabels(runs: readonly WorkflowRun[]): Map<string, string> {
 }
 
 function NextRun({ now, workflow, data, showCadence = true }: { now: number; workflow: WorkflowDefinition; data: WorkflowsPayload; showCadence?: boolean }) {
+  const customerServer = useCustomerServer();
   if (workflow.manualOnly) return <span className="text-xs text-muted-foreground">Manual</span>;
-  const saved = scheduleFor(workflow, data.overrides ?? {});
+  const saved = scheduleFor(workflow, data.overrides ?? {}, customerServer);
   const active = data.runtimeFresh ? data.runtime?.jobs.find((j) => j.id === workflow.id) : undefined;
   const pending = active && (saved.enabled !== active.enabled || saved.cron !== active.cron || scheduleTimezone(saved) !== scheduleTimezone(active));
   if (workflow.triggerKind === 'event') return <div className="space-y-1 text-xs"><span className="block">{!active ? 'Unconfirmed' : active.enabled ? 'On new alerts' : 'Delivery paused'}</span>{showCadence && <span className="block text-muted-foreground">{pending ? 'Saved change pending' : active?.enabled ? `Recovery: ${scheduleLabel(active.cron, scheduleTimezone(active), now)}` : '—'}</span>}</div>;
@@ -247,7 +248,7 @@ function WorkflowDetail({ id, surface }: { id: string; surface: WorkflowSurface 
   if (!definition || definition.customerOnly && data && !installedWorkflows(data).some(workflow => workflow.id === id)) {
     return <div className="p-6"><PageHeader title="Workflow not found" breadcrumb={breadcrumb} /></div>;
   }
-  const saved = data ? scheduleFor(definition, data.overrides ?? {}) : null;
+  const saved = data ? scheduleFor(definition, data.overrides ?? {}, runtime.owner.mode === 'hosted') : null;
   const collection = isCollectionJob(definition);
   // A connection's panel opens from `?connect=` while it is connected and not
   // failing (IntegrationsRoute's `panelTarget`).

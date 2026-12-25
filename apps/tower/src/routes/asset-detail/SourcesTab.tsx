@@ -1,5 +1,5 @@
 import { ProductGoal } from "./ProductGoal";
-import { useCanEditWorkspace } from '@/lib/browser-context';
+import { useCanEditWorkspace, useCustomerServer } from '@/lib/browser-context';
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { Ban, Check } from "lucide-react";
 import { useState } from "react";
@@ -413,8 +413,9 @@ function LaneRow({
  */
 function NextRun({ provider, nowMs }: { provider: string; nowMs: number }) {
   const settings = useSettings();
+  const customerServer = useCustomerServer();
   if (!settings.data && !settings.isError) return null;
-  const next = settings.data ? nextCollectionRun(provider, settings.data.collection.schedules, nowMs) : null;
+  const next = settings.data ? nextCollectionRun(provider, settings.data.collection.schedules, nowMs, customerServer) : null;
   if (next === null) return <span data-next-run="">First run pending</span>;
   return (
     <span className="tabular-nums" data-next-run={next}>
