@@ -204,6 +204,13 @@ export interface DataForSeoDumpsResult {
   egress?: EgressRunOutcome;
   /** Set instead of a collection: another run held the lane, so every tally above is 0. */
   refused?: DataForSeoRunInFlight;
+  /** Reports a collection in parts still owes: its time was up before they were done. */
+  unfinished?: number;
+  /** Set when this part of a collection stopped early, without a connection or
+   * after {@link PART_LOST_LIMIT} lost requests. The next part should wait. */
+  backOff?: true;
+  /** Reports earlier parts of this collection recorded as failed. */
+  failedBefore?: number;
 }
 
 // The collector lane avoids redundant work within one isolate. The database
@@ -322,6 +329,22 @@ export interface DataForSeoCollectScope {
   families?: readonly string[];
 }
 
+/** One collection run in parts, because its caller's time limit is shorter than
+ * the work. A part that runs out of time leaves the report it was buying with
+ * its paid answers saved and no manifest, and the next part goes on from there. */
+export interface DataForSeoCollection {
+  /** When the collection was due. Every part files its reports under this day:
+   * a saved answer and the record of its purchase are both kept by date. */
+  dueAt: string;
+  /** From 1. */
+  part: number;
+  /** A part starts no provider call from here on. */
+  stopAtMs: number;
+  /** The time for the whole collection is over: this part buys nothing and
+   * records each report still owed as failed, with the answers it has. */
+  closing: boolean;
+}
+
 export interface DataForSeoDumpsOptions {
   nowMs?: number;
   /** The purchasing clock can advance even when the report date stays fixed. */
@@ -348,6 +371,7 @@ export interface DataForSeoDumpsOptions {
   signal?: AbortSignal;
   /** The customer schedule requires a saved cap and stops on an unconfirmed bill. */
   fenceUnsettled?: true;
+  collection?: DataForSeoCollection;
   /** A scheduled sweep and its automatic retry must never take over outage recovery. */
   preserveRecoveryLock?: true;
   /** Override the run's egress gate (tests control the verdict TTL); every other
@@ -741,7 +765,8 @@ export async function runDataForSeoRecovery(
   options: Omit<DataForSeoDumpsOptions, 'scope'> = {},
 ): Promise<DataForSeoDumpsResult> {
   const owed = await openEgressLaneRecord(env, 'dataforseo');
-  const repairCheckpoints = options.fenceUnsettled === true && options.scheduledAssets !== undefined;
+  const repairCheckpoints = options.fenceUnsettled === true && options.scheduledAssets !== undefined
+    && (options.collection?.part ?? 1) === 1;
   if (owed === null && !repairCheckpoints) {
     return { attempted: 0, succeeded: 0, unchanged: 0, failed: 0, costUsd: 0, outcomes: [] };
   }
@@ -812,7 +837,8 @@ async function collectDueReports(
 ): Promise<DataForSeoDumpsResult> {
   const recovery = owed !== null || repairCheckpoints;
   const requestedAt = new Date(nowMs).toISOString();
-  const reportDate = requestedAt.slice(0, 10);
+  const { collection } = options;
+  const reportDate = (collection?.dueAt ?? requestedAt).slice(0, 10);
   const fetchImpl = options.fetchImpl ?? fetch;
   // A caller that handed us a login is a test, so the source is `env` by definition.
   const approval = options.approvedCredential;
@@ -872,10 +898,11 @@ async function collectDueReports(
   // A named operator collection is an intentional baseline/repair and may force
   // exactly the requested families. Cron and startup catch-up are automation:
   // they must prove each family due from durable manifests before paying.
-  const { due: plan, skippedFresh } =
+  const { due, skippedFresh } =
     scope === null
       ? await dueDataForSeoPlan(env.STORE, fullPlan, reportDate)
       : { due: fullPlan, skippedFresh: [] };
+  const plan = collection ? await withoutRecordedFailures(env.STORE, due, reportDate, collection.dueAt) : due;
   // Announce before the sweep can be interrupted: a start without a completion
   // line is interruption evidence, and the next repair resumes checkpoints.
   console.log(
@@ -906,12 +933,21 @@ async function collectDueReports(
   };
   // A scoped run answers only for the families it was asked for. Every family
   // the plan attempted leaves the entry whatever became of it, so the daily
-  // re-collection never retries a failure it cannot fix.
+  // re-collection never retries a failure it cannot fix. One this part had no
+  // time for was not attempted and stays.
+  let unreached: PlannedReport[] = [];
+  // A search sent into a dead connection may have been billed and is never sent
+  // again, so after an outage a part first asks whether the connection is back.
+  // It asks through a gate of its own: a good answer kept in the run's gate
+  // would explain away the next failure.
+  let offline = collection !== undefined && !collection.closing && plan.length > 0 && await lastSeenOffline(env.STORE)
+    && await new EgressGate(env, { lane: 'dataforseo', fetchImpl, at: requestedAt }).isDown() && await egress.gate.isDown();
   const egressCoverage = scope || approved ? {
     covers: (asset: string, family: string | null) => {
       const families = familiesFor(asset);
       return (scope === null || asset === scope.asset) && (!approved || approved.has(asset))
-        && (!families || (family !== null && families.includes(family)));
+        && (!families || (family !== null && families.includes(family)))
+        && !unreached.some(({ target, report }) => target.asset === asset && (family === null || report.name === family));
     },
   } : {};
 
@@ -948,9 +984,11 @@ async function collectDueReports(
   const authorization = basicAuthorization(login, password);
   const outcomes: DataForSeoDumpOutcome[] = [];
   const requestClock = options.requestClock ?? (options.nowMs === undefined ? Date.now : () => nowMs);
-  for (const { target, report } of plan) {
+  const sent = { lost: 0 };
+  for (const { target, report } of offline ? [] : plan) {
     lane.assertHeld();
     options.signal?.throwIfAborted();
+    if (collection && requestClock() >= collection.stopAtMs) break;
     if (!options.fenceUnsettled && !await canReserveDataForSeo(env.STORE, requestClock(), MAX_REPORT_COST_USD, monthlyCapUsd)) {
       lane.assertHeld();
       const outcome = await archiveDumpFailure(env.STORE, {
@@ -968,7 +1006,7 @@ async function collectDueReports(
     }
     const budget: RetryBudget = { store: env.STORE, backoffMs: retryBackoffMs, monthlyCapUsd, requestClock,
       signal: options.signal, fenceUnsettled: options.fenceUnsettled === true, approvedCredential: approval,
-      authorizePurchase: options.authorizePurchase, lane, used: 0, confirmedUsd: 0, costUnconfirmed: false };
+      authorizePurchase: options.authorizePurchase, lane, collection, used: 0, confirmedUsd: 0, costUnconfirmed: false, requestLost: false, sent, offline: false };
     const outcome = await collectReport(
       env,
       target,
@@ -981,9 +1019,23 @@ async function collectDueReports(
       budget,
       monitoring,
     );
+    if (outcome === null) {
+      offline = budget.offline;
+      break;
+    }
     outcomes.push(budget.costUnconfirmed ? { ...outcome, unconfirmedCost: true } : outcome);
   }
   options.signal?.throwIfAborted();
+  unreached = plan.slice(outcomes.length);
+  if (offline) for (const { target, report } of unreached) egress.gate.recordUnmeasured(target.asset, report.name);
+  const parts = collection ? { unfinished: unreached.length,
+    ...(unreached.length > 0 && (offline || sent.lost >= PART_LOST_LIMIT) ? { backOff: true as const } : {}),
+    ...(due.length > plan.length ? { failedBefore: due.length - plan.length } : {}) } : {};
+  // A closing part asked the provider nothing, so it has nothing to say about
+  // the connection, the login or the credit.
+  if (collection?.closing) {
+    return { ...finish([...recovered, ...outcomes], scope, skippedFresh, options.configSources, false, undefined, recovery, unreached.length), ...collectionMonitoring(monitoring), ...parts };
+  }
   // One `os-egress-down` fact for the sweep — or the retraction of one an
   // earlier run left open.
   const egressOutcome = await egress.gate.finalize(egressCoverage);
@@ -1003,7 +1055,7 @@ async function collectDueReports(
     credentialSource === 'store' && sweepWorked
       ? await refreshAccountCredit(env, authorization, fetchImpl, requestedAt, health, new Date(options.nowMs ?? Date.now()).toISOString())
       : { refreshed: false, monitoringAvailable: true };
-  return { ...finish([...recovered, ...outcomes], scope, skippedFresh, options.configSources, creditRefreshed.refreshed, egressOutcome, recovery), ...collectionMonitoring(monitoring), ...(!creditRefreshed.monitoringAvailable ? { monitoringAvailable: false } : {}) };
+  return { ...finish([...recovered, ...outcomes], scope, skippedFresh, options.configSources, creditRefreshed.refreshed, egressOutcome, recovery, unreached.length), ...collectionMonitoring(monitoring), ...(!creditRefreshed.monitoringAvailable ? { monitoringAvailable: false } : {}), ...parts };
 }
 
 /** The sweep's one free account read. Free and treated as free: never weighed
@@ -1145,6 +1197,34 @@ async function dueDataForSeoPlan(
   return { due, skippedFresh };
 }
 
+/** Did the last check of this server's own connection, by any collector, find it down? */
+async function lastSeenOffline(store: WorkspaceStore): Promise<boolean> {
+  const [last] = await store.read((tx) => tx.query<{ up: boolean }>(
+    'SELECT up FROM noticeos.egress_checks ORDER BY observed_at DESC, egress_check_id DESC LIMIT 1'));
+  return last?.up === false;
+}
+
+/** Leaves out the reports an earlier part of this collection recorded as failed. */
+async function withoutRecordedFailures(
+  store: WorkspaceStore,
+  due: PlannedReport[],
+  reportDate: string,
+  dueAt: string,
+): Promise<PlannedReport[]> {
+  if (due.length === 0) return due;
+  const rows = await store.read((tx) =>
+    tx.query<{ asset: string; report: string }>(
+      `SELECT DISTINCT asset_id AS asset, report
+         FROM noticeos.archive_runs
+        WHERE integration = 'dataforseo' AND report_date = $1::date
+          AND requested_at >= $2::timestamptz AND status = 'error'`,
+      [reportDate, dueAt],
+    ),
+  );
+  const recorded = new Set(rows.map((row) => planKey(row.asset, row.report)));
+  return due.filter((item) => !recorded.has(planKey(item.target.asset, item.report.name)));
+}
+
 function planKey(asset: string, report: string): string {
   return `${asset}\u0000${report}`;
 }
@@ -1202,6 +1282,8 @@ export function dataForSeoTarget(
   };
 }
 
+/** Null when the collection's part had to end first: what was paid for is saved,
+ * and nothing is recorded until a later part finishes the report. */
 async function collectReport(
   env: IngestEnv,
   target: DataForSeoTarget,
@@ -1213,7 +1295,8 @@ async function collectReport(
   panel: SerpPanelConfig,
   budget: RetryBudget,
   monitoring?: CollectionMonitoring,
-): Promise<DataForSeoDumpOutcome> {
+): Promise<DataForSeoDumpOutcome | null> {
+  const { collection } = budget;
   const pages: DumpPage[] = [];
   let providerRows = 0;
   let rankedKeywordsTruncated = false;
@@ -1222,6 +1305,8 @@ async function collectReport(
   let failedRequests = 0;
   let failedAttempts = 0;
   let resumedRequests = 0;
+  // Requests with no answer to archive: bought but never confirmed, or not sent.
+  let unanswered = 0;
   let lastTaskError: SignalError | null = null;
   let priceConfirmed = budget.fenceUnsettled;
   const temporaryCheckpoints = budget.fenceUnsettled && spec.independentRequests !== true;
@@ -1242,7 +1327,7 @@ async function collectReport(
     // With no manifest, a killed request's spend has nowhere else to be counted;
     // a prior error manifest already recorded what that attempt paid.
     const checkpointCostsUnaccounted = priorAttempt === null;
-    for (const { body, label } of requests) {
+    for (const [index, { body, label }] of requests.entries()) {
       const checkpointKey = resumeCheckpoints
         ? await dataForSeoCheckpointKey(env, target, spec, reportDate, body, label)
         : null;
@@ -1253,7 +1338,8 @@ async function collectReport(
             reportDate,
           }, objects)
         : null;
-      if (checkpoint && checkpoint.taskError === null) {
+      // A later part keeps a refusal an earlier one was given: asking again could bill again.
+      if (checkpoint && (checkpoint.taskError === null || (collection !== undefined && collection.part > 1))) {
         pages.push(checkpoint.page);
         providerRows += checkpoint.providerRows;
         rankedKeywordsTruncated ||= checkpoint.rankedKeywordsTruncated === true;
@@ -1264,6 +1350,15 @@ async function collectReport(
           if (checkpoint.costAccounted) carriedAccountedUsd += checkpoint.costUsd;
         }
         resumedRequests += 1;
+        if (checkpoint.taskError) {
+          failedRequests += 1;
+          failedAttempts += (checkpoint.page.request as { attempts?: number }).attempts ?? 1;
+          lastTaskError = new SignalError(checkpoint.taskError.code, checkpoint.taskError.message);
+        }
+        continue;
+      }
+      if (collection?.closing) {
+        unanswered += 1;
         continue;
       }
 
@@ -1271,19 +1366,31 @@ async function collectReport(
       // when at least one remaining request would go to the provider.
       if (needsPanelAllowance) {
         needsPanelAllowance = false;
-        if (!await canReserveDataForSeo(budget.store, budget.requestClock(), MAX_REPORT_COST_USD, budget.monthlyCapUsd, true)) {
+        // The part that started this panel found room for all of it.
+        const allowanceUsd = resumedRequests > 0 ? (requests.length - index) * SERP_PANEL_CALL_USD : MAX_REPORT_COST_USD;
+        if (!await canReserveDataForSeo(budget.store, budget.requestClock(), allowanceUsd, budget.monthlyCapUsd, true)) {
           throw dataForSeoBudgetExhausted(budget.monthlyCapUsd);
         }
       }
-      const call = await callProvider(
-        spec,
-        body,
-        target.asset,
-        await dataForSeoRequestIdentity(target.asset, spec.name, reportDate, body),
-        authorization,
-        egress,
-        budget,
-      );
+      let call: Awaited<ReturnType<typeof callProvider>>;
+      try {
+        call = await callProvider(
+          spec,
+          body,
+          target.asset,
+          await dataForSeoRequestIdentity(target.asset, spec.name, reportDate, body),
+          authorization,
+          egress,
+          budget,
+        );
+      } catch (error) {
+        // One lost search says nothing about the next, so a panel keeps the rest.
+        if (!collection || spec.independentRequests !== true || !budget.requestLost || budget.signal?.aborted
+          || await egressExplains(egress.gate, egress.transport, error)) throw error;
+        unanswered += 1;
+        lastTaskError = normalizeSignalError(error, `DataForSEO ${spec.name} request failed.`);
+        continue;
+      }
       const parsed = call.parsed;
       const page: DumpPage = {
         request: {
@@ -1326,6 +1433,7 @@ async function collectReport(
         lastTaskError = parsed.taskError;
       }
     }
+    if (collection?.closing && unanswered > 0) lastTaskError = collectionInterrupted();
     if (resumedRequests > 0) {
       console.log(
         JSON.stringify({
@@ -1338,6 +1446,7 @@ async function collectReport(
         }),
       );
     }
+    const failedInAll = failedRequests + unanswered;
     if (lastTaskError && failedRequests === pages.length) {
       // A panel with no answered page is not review evidence. Its checkpoints
       // still retain every paid response, but no archive is promoted.
@@ -1367,18 +1476,18 @@ async function collectReport(
       try { await env.RAW_SIGNALS.delete(temporaryKeys); }
       catch { console.warn('dataforseo_checkpoint_cleanup_failed'); }
     }
-    if (lastTaskError && failedRequests > 0) {
+    if (lastTaskError && failedInAll > 0) {
       // Partial panels are useful and reviewable, but never silently healthy.
       // The success row keeps the archive/read path intact; a zero-cost error
       // marker written immediately after it keeps integration health degraded.
       // Spend belongs to the archive row only, so the marker cannot double it.
       const observed = pages.length - failedRequests;
       const exhausted = failedAttempts >= 3;
-      const taskCode = lastTaskError.code.replace(/^dataforseo_task_/, '');
+      const taskCode = lastTaskError.code.replace(/^dataforseo_(?:task_)?/, '');
       const partial = new SignalError(
         `dataforseo_partial_${taskCode}`,
-        `${failedRequests} of ${pages.length} calls unanswered${exhausted ? ' after 3 attempts' : ''} · ` +
-          `${observed} answered · DataForSEO: ${lastTaskError.message}`,
+        `${failedInAll} of ${pages.length + unanswered} calls unanswered${exhausted ? ' after 3 attempts' : ''} · ` +
+          `${observed} answered · ${unanswered > 0 ? '' : 'DataForSEO: '}${lastTaskError.message}`,
       );
       budget.lane.assertHeld();
       await archiveDumpFailure(env.STORE, {
@@ -1398,7 +1507,7 @@ async function collectReport(
           asset: target.asset,
           reportDate,
           observedRequests: observed,
-          failedRequests,
+          failedRequests: failedInAll,
           failedAttempts,
           reviewable: true,
         }),
@@ -1409,11 +1518,19 @@ async function collectReport(
     // Rethrows the supersession the `try` raised, and stops a run that lost the
     // lane while it was failing for another reason.
     budget.lane.assertHeld();
+    if (error instanceof PartOver) return null;
+    // Cut off, not failed: a record here would end the report's turn, and the
+    // next part can still finish it.
+    if (collection && budget.signal?.aborted) throw error;
     const spent = carriedCostUsd + budget.confirmedUsd;
     const dataForSeoCostAccountedUsd = carriedAccountedUsd + budget.confirmedUsd;
     // The uplink, not DataForSEO: `callProvider` already asked the gate, so this
     // is the cached verdict. The family is unmeasured and still due.
     if (await egressExplains(egress.gate, egress.transport, error)) {
+      if (collection) {
+        budget.offline = true;
+        return null;
+      }
       if (spent <= 0) {
         return {
           ...unmeasuredDumpOutcome(egress.gate, target, spec.name, reportDate),
@@ -1461,6 +1578,17 @@ async function collectReport(
     return { ...outcome, costUsd: spent, retries: budget.used };
   }
 }
+
+/** After this many requests lost in one part it sends no more: the provider is
+ * failing, and each one may have been billed. */
+const PART_LOST_LIMIT = 3;
+
+/** A collection's part has no time left for another provider call, or has lost
+ * too many. */
+class PartOver extends Error {}
+
+const collectionInterrupted = () => new SignalError('dataforseo_collection_incomplete',
+  'This collection was interrupted, and its time ran out before the rest was collected.');
 
 type DataForSeoAttemptStatus = 'success' | 'unchanged' | 'error';
 
@@ -1780,14 +1908,17 @@ async function callProvider(
   const reserveUsd = spec.name === 'serp-panel' ? SERP_PANEL_CALL_USD : MAX_REPORT_COST_USD;
   let costUsd = 0;
   let attempts = 0;
+  budget.requestLost = false;
   for (;;) {
     budget.signal?.throwIfAborted();
+    if (budget.collection && (budget.requestClock() >= budget.collection.stopAtMs || budget.sent.lost >= PART_LOST_LIMIT)) throw new PartOver();
     const reservation = await reserveDataForSeo(budget.store, { asset, requestKey, reserveUsd, capUsd: budget.monthlyCapUsd,
       requestClock: budget.requestClock, fenceUnsettled: budget.fenceUnsettled, requireSavedCap: budget.fenceUnsettled,
       approvedCredential: budget.approvedCredential });
     if (reservation.kind !== 'reserved') {
       if (reservation.kind === 'budget_exhausted') throw dataForSeoBudgetExhausted(budget.monthlyCapUsd);
       if (reservation.kind === 'dataforseo_uncertain') budget.costUnconfirmed = true;
+      budget.requestLost = reservation.kind !== 'dataforseo_approval_changed';
       const message = reservation.kind === 'dataforseo_uncertain' ? 'DataForSEO may have already billed this request.'
         : reservation.kind === 'dataforseo_already_purchased' ? 'DataForSEO already returned a paid result for this request.'
           : 'Review the stored DataForSEO connection and renew its paid scheduling approval.';
@@ -1837,6 +1968,8 @@ async function callProvider(
           : null;
       if (delayMs === null) {
         Object.assign(error as object, { attempts });
+        budget.requestLost = true;
+        budget.sent.lost += 1;
         throw error;
       }
       budget.used += 1;
@@ -1855,15 +1988,21 @@ async function callProvider(
     } else {
       budget.costUnconfirmed = true;
       if (budget.fenceUnsettled) {
+        budget.requestLost = true;
+        budget.sent.lost += 1;
         throw new SignalError('dataforseo_uncertain', providerStatus === 'ambiguous'
           ? 'DataForSEO did not confirm whether this request completed.'
           : 'DataForSEO did not confirm this request’s cost.');
       }
     }
-    const delayMs = providerStatus !== 'completed' && isTransientResponse(answer.status, answer.body)
-      ? await nextRetryDelay(budget, reserveUsd, answer.askedForMs) : null;
+    const transient = providerStatus !== 'completed' && isTransientResponse(answer.status, answer.body);
+    const delayMs = transient ? await nextRetryDelay(budget, reserveUsd, answer.askedForMs) : null;
     if (delayMs === null) {
-      if (parsed instanceof SignalError) throw parsed;
+      if (parsed instanceof SignalError) {
+        budget.requestLost = transient;
+        if (transient) budget.sent.lost += 1;
+        throw parsed;
+      }
       return { body: answer.body, parsed, attempts, costUsd };
     }
     budget.used += 1;
@@ -1921,8 +2060,17 @@ interface RetryBudget {
   readonly approvedCredential?: DataForSeoConnectionPin;
   readonly authorizePurchase?: () => Promise<void>;
   readonly lane: LaneHold;
+  readonly collection?: DataForSeoCollection;
   confirmedUsd: number;
   costUnconfirmed: boolean;
+  /** The last request ended with no answer, for a reason of its own rather than
+   * the account's, the budget's or this server's. */
+  requestLost: boolean;
+  /** Shared by every report of the run. Counts the requests it sent and lost
+   * itself, not those an earlier run lost. */
+  readonly sent: { lost: number };
+  /** The connection went down during this report of a collection. */
+  offline: boolean;
   /** Retries already spent by this family. */
   used: number;
 }
@@ -2168,6 +2316,7 @@ function finish(
   creditRefreshed = false,
   egress?: EgressRunOutcome,
   recovery = false,
+  unfinished = 0,
 ): DataForSeoDumpsResult {
   const result = dumpResult(outcomes, egress);
   const measured = outcomes.filter((outcome) => !outcome.egressDown);
@@ -2206,6 +2355,8 @@ function finish(
       // Present only on an on-demand run; the $0.07 and $1.60 lines must not look alike.
       ...(scope ? { scope: { asset: scope.asset, families: scope.families ?? null } } : {}),
       ...(recovery ? { recovery: true } : {}),
+      // Present only when a later part goes on with the rest.
+      ...(unfinished > 0 ? { unfinished } : {}),
     }),
   );
   return result;

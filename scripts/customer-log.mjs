@@ -16,7 +16,7 @@ export function writeCustomerLog(line, write = text => console.log(text)) {
 export function jobCounts(value) {
   const counts = {};
   if (!value || typeof value !== 'object') return counts;
-  for (const key of ['attempted', 'succeeded', 'unchanged', 'failed']) {
+  for (const key of ['attempted', 'succeeded', 'unchanged', 'failed', 'unfinished']) {
     const field = value[key];
     if (Number.isFinite(field)) counts[key] = field;
     else if (Array.isArray(field)) counts[key] = field.length;

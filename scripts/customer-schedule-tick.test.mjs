@@ -670,3 +670,78 @@ test('past days run on the archive job’s own targets, one request at a time, a
   await clock.close();
   assert.deepEqual(await clock.pastDays('east', { asset: 'one', ...window }), { error: 'runner_unavailable' });
 });
+
+test('a paid collection\'s next part waits behind due work, and the recovery waits for the whole collection', async () => {
+  const due = Date.parse('2026-12-28T12:45:00Z'), minute = 60_000;
+  let now = due, left = 3;
+  const runs = [], every = (job, cron = '45 12 * * *') => ({ job, schedule: { enabled: true, cron }, assets: [null] });
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'only' }], now: () => now, warn() {},
+    read: async () => [every('dataforseo-recovery'), every('dataforseo'), every('counters', '* * * * *')],
+    async run(call) {
+      runs.push(call.job + (call.manual ? ' by hand' : ''));
+      if (call.job !== 'dataforseo') return;
+      now += 11 * minute;
+      await clock.tick();
+      left--;
+      if (left === 1) throw Object.assign(new Error('The part was cut off.'), { retry: true });
+      return left > 0 ? 'unfinished' : undefined;
+    } });
+  try {
+    await clock.tick(); await clock.whenIdle();
+    assert.deepEqual(runs, ['dataforseo', 'counters', 'dataforseo', 'counters']);
+    // A part that was cut off is tried again a minute later.
+    now += minute;
+    await clock.tick(); await clock.whenIdle();
+    assert.deepEqual(runs.slice(4), ['dataforseo', 'dataforseo-recovery', 'counters']);
+    // A person's collection starts at once. Its later parts take their turn.
+    left = 4; runs.length = 0;
+    await clock.start('only', 'dataforseo');
+    await clock.whenIdle();
+    assert.deepEqual(runs.slice(0, 4), ['dataforseo by hand', 'counters', 'dataforseo by hand', 'counters']);
+  } finally { await clock.close(); }
+});
+
+test('a weekly paid collection that comes due waits for the one a person started before it', async () => {
+  let now = Date.parse('2026-12-27T23:00:00Z'), left = 4;
+  const runs = [];
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'only' }], now: () => now,
+    read: async () => [{ job: 'dataforseo', schedule: { enabled: true, cron: '45 12 * * 1' }, assets: [null] }],
+    async run(call) {
+      runs.push([call.scheduledAt, call.manual === true]);
+      if (!call.manual) return;
+      now += 5 * 60 * 60_000;
+      await clock.tick();
+      return --left > 0 ? 'unfinished' : undefined;
+    } });
+  try {
+    await clock.tick();
+    await clock.start('only', 'dataforseo');
+    await clock.whenIdle();
+    assert.deepEqual(runs, [...Array(4).fill(['2026-12-27T23:00:00.000Z', true]), ['2026-12-28T12:45:00.000Z', false]]);
+  } finally { await clock.close(); }
+});
+
+test('a paid collection the journal left open goes on after a restart, a person\'s own one too, and is queued once', async () => {
+  const at = Date.parse('2026-12-28T15:20:00Z'), scheduledAt = '2026-12-28T14:07:11.250Z';
+  let now = at, open = { scheduledAt, manual: true };
+  const runs = [], end = Promise.withResolvers();
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'only' }], now: () => now,
+    read: async () => [{ job: 'dataforseo', schedule: { enabled: true, cron: '45 12 * * 1' }, assets: [null], open, availableFrom: Infinity }],
+    run(call) {
+      runs.push([call.scheduledAt, call.manual === true]);
+      return end.promise;
+    } });
+  try {
+    await clock.tick();
+    // The hourly look at the journal finds it open again while that part still runs.
+    now += 60 * 60_000;
+    await clock.tick();
+    open = undefined;
+    end.resolve();
+    await clock.whenIdle();
+    assert.deepEqual(runs, [[scheduledAt, true]]);
+    now += 60 * 60_000;
+    await clock.tick(); await clock.whenIdle();
+    assert.equal(runs.length, 1);
+  } finally { await clock.close(); }
+});
