@@ -10,7 +10,7 @@ The **Products** tab in **Portfolio** compares the websites and apps you added t
 Choose a **Product type** when adding a product. Notice supports **Website (marketing/landing)**, **Web app (SaaS)** and **Mobile app**. The default is **Website (marketing/landing)**. Each type requires a domain. To change the type later, open **Settings** → **Identity**.
 
 
-![An asset's own page in the synthetic demo: Weeknight Pantry's Overview, with ad revenue, visitors, search clicks and recipe saves over 28 days and the ad revenue chart with a logged change marked.](../images/tower-site.webp)
+![A product's own page in the synthetic demo: Weeknight Pantry's Overview, with an approval that waits, the month's booked net, revenue per 1,000 page views and per session, recipe saves, and 28 days of ad revenue, visitors and search clicks with a logged change marked on the ad revenue chart.](../images/tower-site.webp)
 
 ## What you see
 
@@ -65,7 +65,7 @@ When a check has a final reading and a numerical goal, the result shows both per
 
 **Health** uses the same five checks as **Product health** on the TV. Problems appear first. **Missing or incomplete readings** groups the checks that lack enough evidence. A warning above the checks shows when the latest report is late.
 
-![The Health tab of Pinwell in the synthetic demo: five buttons, Up, Speed Slow for 1 in 4 visitors, Errors Some with 122 people who hit an error, Search Steady and Code Steady, then one panel per fact with the readings behind it.](../images/tower-site-health.webp)
+![The Health tab of Pinwell in the synthetic demo: Speed, Slow for 1 in 4 visitors; Errors, Some with 125 people who hit an error; Availability, Up; Search and Code, Steady.](../images/tower-site-health.webp)
 
 | Button | What it reads | Words |
 |---|---|---|
