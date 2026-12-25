@@ -10,11 +10,7 @@ import {
   tuneShare,
 } from "@shared/alert-rules";
 import { SegmentBar } from "@/components/SegmentBar";
-import {
-  FileTaskButton,
-  type FileTaskButtonProps,
-  type TaskComposerPrefill,
-} from "@/components/TaskComposer";
+import { FileTaskButton, type TaskComposerPrefill } from "@/components/TaskComposer";
 import { Button } from "@/components/ui/button";
 import { useOsAssetId } from "@/hooks/useOsAssetId";
 import { formatPercent } from "@/lib/format";
@@ -34,14 +30,6 @@ export interface TuneRateProps {
   windowDays: number;
   /** A list of rules states the shared period once above the rows. */
   windowInHeading?: boolean;
-  /** File the proposal's task somewhere else; the gallery passes a fake. */
-  onFileTask?: FileTaskButtonProps["onFile"];
-  /** Stand in for the write lane's own answer, so the gallery can show the
-   * proposal on a deployment that cannot file anything. */
-  taskCapabilities?: FileTaskButtonProps["capabilities"];
-  /** Whether a decline is remembered across reloads. `false` in the gallery,
-   * whose demo rule ids are real ones. */
-  rememberDecline?: boolean;
   className?: string;
 }
 
@@ -49,9 +37,6 @@ export function TuneRate({
   stat,
   windowDays,
   windowInHeading = false,
-  onFileTask,
-  taskCapabilities,
-  rememberDecline = true,
   className,
 }: TuneRateProps) {
   if (stat === null || stat.fired === 0) {
@@ -146,13 +131,7 @@ export function TuneRate({
 
       {/* Under the figures: a reading that arrives before the evidence is an
           instruction. */}
-      <TuneProposal
-        facts={tuneProposal(stat)}
-        windowDays={windowDays}
-        remember={rememberDecline}
-        {...(onFileTask ? { onFileTask } : {})}
-        {...(taskCapabilities ? { taskCapabilities } : {})}
-      />
+      <TuneProposal facts={tuneProposal(stat)} windowDays={windowDays} />
     </div>
   );
 }
@@ -231,10 +210,6 @@ export interface TuneProposalProps {
   /** `null` (below the line, or too little settled) renders nothing at all. */
   facts: TuneProposalFacts | null;
   windowDays: number;
-  onFileTask?: FileTaskButtonProps["onFile"];
-  taskCapabilities?: FileTaskButtonProps["capabilities"];
-  /** Persist a decline across reloads. `false` in the gallery. */
-  remember?: boolean;
   className?: string;
 }
 
@@ -248,9 +223,6 @@ export interface TuneProposalProps {
 export function TuneProposal({
   facts,
   windowDays,
-  onFileTask,
-  taskCapabilities,
-  remember = true,
   className,
 }: TuneProposalProps) {
   const preferences = useOwnerPreferences();
@@ -261,7 +233,7 @@ export function TuneProposal({
   const signature = evidenceSignature(facts);
   if (
     justDeclined === signature ||
-    (remember && readDeclined(preferences)[facts.ruleId] === signature)
+    readDeclined(preferences)[facts.ruleId] === signature
   ) {
     return null;
   }
@@ -283,18 +255,13 @@ export function TuneProposal({
         </span>
       </p>
       <div className="flex flex-wrap items-center gap-1">
-        <TuneProposalFileTask
-          facts={facts}
-          windowDays={windowDays}
-          {...(onFileTask ? { onFileTask } : {})}
-          {...(taskCapabilities ? { taskCapabilities } : {})}
-        />
+        <TuneProposalFileTask facts={facts} windowDays={windowDays} />
         <Button
           type="button"
           variant="ghost"
           size="sm"
           onClick={() => {
-            if (remember) writeDeclined(preferences, facts.ruleId, signature);
+            writeDeclined(preferences, facts.ruleId, signature);
             setJustDeclined(signature);
           }}
         >
@@ -306,25 +273,13 @@ export function TuneProposal({
 }
 
 /** Its own component so the OS-asset read happens only where a proposal is drawn. */
-function TuneProposalFileTask({
-  facts,
-  windowDays,
-  onFileTask,
-  taskCapabilities,
-}: {
-  facts: TuneProposalFacts;
-  windowDays: number;
-  onFileTask?: FileTaskButtonProps["onFile"];
-  taskCapabilities?: FileTaskButtonProps["capabilities"];
-}) {
+function TuneProposalFileTask({ facts, windowDays }: { facts: TuneProposalFacts; windowDays: number }) {
   const osAssetId = useOsAssetId();
   return (
     <FileTaskButton
       label="File task"
       subject={`quietening ${ruleLabel(facts.ruleId)}`}
       prefill={tuneProposalTask(facts, windowDays, osAssetId)}
-      {...(onFileTask ? { onFile: onFileTask } : {})}
-      {...(taskCapabilities ? { capabilities: taskCapabilities } : {})}
     />
   );
 }

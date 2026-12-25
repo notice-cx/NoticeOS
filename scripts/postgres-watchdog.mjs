@@ -29,10 +29,12 @@
 // and exits itself. The sweep of dead servers' segments at the next
 // throwaway start stays the second line.
 
-import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
+// The watchdog runs detached with an empty environment, and nothing it loads
+// may fail once its owner is gone: this module needs only Node's own.
+import { invokedDirectly } from './invoked-directly.mjs';
 
 /** How long the watchdog waits for the servers it stopped to exit. */
 export const STOP_WAIT_MS = 15_000;
@@ -147,17 +149,7 @@ export async function stopOwnedServers(
   return { running: stillRunning, neverStarted: starting };
 }
 
-// Not imported from os-runtime.mjs: the watchdog runs detached with an empty
-// environment, and nothing it loads may fail once its owner is gone.
-function invokedDirectly() {
-  try {
-    return realpathSync(path.resolve(process.argv[1] ?? '')) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (invokedDirectly()) {
+if (invokedDirectly(process.argv[1], import.meta.url)) {
   let text = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (chunk) => {

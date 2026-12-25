@@ -230,6 +230,13 @@ describe('POST /api/annotations — idempotence', () => {
     expect(await pgCount(`SELECT COUNT(*) AS n FROM noticeos.annotations`)).toBe(1);
   });
 
+  it('refuses a stage move that no status change made', async () => {
+    const res = await call(annotationRequest({ asset: 'meadow.example', kind: 'config', ref: 'lifecycle:live>retired' }, { token: OPERATOR_TOKEN }));
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { issues: { path: string; code: string }[] }).issues).toMatchObject([{ path: 'ref', code: 'reserved' }]);
+    expect(await pgCount(`SELECT COUNT(*) AS n FROM noticeos.annotations`)).toBe(0);
+  });
+
   it('keeps two different kinds at the same instant as separate rows', async () => {
     await call(annotationRequest(row, { token: OPERATOR_TOKEN }));
     const other = await call(

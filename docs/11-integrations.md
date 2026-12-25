@@ -699,18 +699,26 @@ from the panel files is [doc 20](20-signal-panels.md).
   scheduled request for the date four days ago.
 - **GA4:** Daily report families read the newest completed date and a final
   revision on day four. Missing or failed dates can add recovery requests.
+  When the installation was down from the day a date's final revision was due
+  until that date left the seven-day recovery window, a later run reads the date
+  again, for dates up to 35 days back. This also applies to Search Console.
   The rolling 28-day aggregate runs once per day. Pagination adds requests
   when the response spans multiple pages. Custom-dimension reports depend
   on the property’s registrations.
   The two visitor reports store at most 151 and 251 rows a day. An operator
   can also collect their past days, at one request per report and day
   ([doc 20](20-signal-panels.md#the-ga4-visitor-reports-telling-bots-from-people)).
-- **Bing Webmaster:** one shared site-list request, then four requests per
+  A day of more than 5,000 rows takes one request per 5,000. The load stops
+  between two requests once Google's remaining allowance is at its reserve, and
+  the unfinished day stays in the missing list.
+- **Bing Webmaster:** one shared site-list request, repeated once when it gets
+  no answer, then four requests per
   verified asset a day, six on the asset's own seventh day, because the
   top-query and top-page reports are weekly snapshots.
 - **Ceilings:** 8 MiB per provider response, 32 MiB per archive, 50k rows per
   GSC report/day and 250k per GA4 report/day. A capped report is stored as
-  `provider_truncated=1`, never described as complete. The ceilings follow
+  `provider_truncated=1`, never described as complete. A GA4 report whose page of
+  25,000 rows is larger than 8 MiB is read again in pages of 5,000. The ceilings follow
   Google's
   [Search Analytics extraction guidance](https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data)
   and the [GA4 Data API pagination contract](https://developers.google.com/analytics/devguides/reporting/data/v1/basics).
@@ -1180,9 +1188,11 @@ is read from its saved answer, and one whose price DataForSEO never confirmed is
 not sent again. A panel with such a search is archived with the answers it has and
 recorded as an incomplete report. A part ends early when the server has no
 connection, or after three requests without a usable answer; the next part then
-waits 1, 2, 4, 8 and at most 15 minutes. While the job is paused nothing is
-bought, and the collection goes on once the job is on again. A second collection
-starts only when the one before it has ended.
+waits 1, 2, 4, 8 and at most 15 minutes. After every three failed parts the next
+one starts at the next report, so a site whose searches keep failing is tried
+again after the other sites. While the job is paused nothing is bought, and the
+collection goes on once the job is on again. A second collection starts only when
+the one before it has ended.
 
 Every part files its reports under the day the collection was due, and
 **Workflows** shows each part with the number of reports **Still to collect**. The
@@ -1191,6 +1201,22 @@ Twenty-three hours after the due time the collection ends: each report still
 missing is recorded as failed, with the interruption as its reason. If the app is
 down at that time, its next start records them. A run that an app version without
 parts left unfinished is not continued.
+
+On a standalone installation the collection is one run. If the app stops or
+crashes during it, the next start runs it again. On the same day (UTC) that run
+collects the reports that are still missing and reads the result pages already
+paid for from their saved answers; only the request the stop cut off is sent
+again. On a later day it buys nothing, and records each missing report as failed
+under the day the collection began, with the interruption as its reason. A report
+whose paid answer the collector could not use is not bought again that day. A
+collection that bought nothing before the stop is collected on the later day,
+also when a person collected one site by hand in between.
+
+When DataForSEO completes a request and the collector cannot use the answer, the
+report is recorded as failed and the paid answer is kept in object storage, under
+`workspaces/<workspace id>/checkpoints/dataforseo-refused/<site>/<report date>/<report>.json`.
+For ranked keywords the recorded error also names the number of rows and the two
+counts that DataForSEO gave. No collection reads a kept answer.
 
 The analyzer reads locally retained weekly snapshots. Current executive facts
 use the newest snapshot; ranking-movement findings compare the newest two;
@@ -1346,8 +1372,8 @@ filename, POSTs the bytes to the ingest's loopback endpoint
 (`POST /api/bing-ai-export`, operator-authed) and refreshes the asset's panel
 dir. That endpoint is on the ingest door, port 8791, which a Compose
 installation never publishes outside its app container, so on a Compose
-installation's host the command stops with "the ingest door did not answer";
-the Tower page reaches the ingest from inside the app and works there. Both
+installation's host the command stops and names the Tower page, which reaches
+the ingest from inside the app and works there. Both
 routes run one import, which holds the size limit and every refusal.
 The archive uses the standard format — gzip JSON in private R2 with an append-only
 `archive_runs` row, integration `bing-webmaster`, reports `ai-overview` /

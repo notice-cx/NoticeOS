@@ -347,11 +347,6 @@ export function compareIssues(a: WallIssue, b: WallIssue): number {
   return right - left;
 }
 
-/** Needs you's rows: the first `limit` of the ordered list, and the total. */
-export function needsYouRows(issues: readonly WallIssue[], limit = 3): { shown: WallIssue[]; total: number } {
-  return { shown: issues.slice(0, limit), total: issues.length };
-}
-
 export interface SiteMark {
   severity: WallIssueSeverity;
   label: string;

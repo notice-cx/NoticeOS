@@ -6,7 +6,6 @@ import {
   Check,
   CircleDashed,
   Globe,
-  LayoutDashboard,
   Lock,
   TriangleAlert,
   X,
@@ -19,7 +18,7 @@ import { ruleLabel } from "@shared/alert-rules";
 import type { EditableFile, JsonValue, SettingOp } from "@shared/changeset";
 import type { KnobFact, PortfolioKnob } from "@shared/asset-detail";
 import { configKnob, knobSetOp, type RegisterField } from "@shared/config-registers";
-import type { CountdownConfig, DashboardRefusal } from "@shared/dashboard";
+import type { DashboardConfig } from "@shared/dashboard";
 import { revenueCalendarDate } from "@shared/daily-revenue";
 import { entityAssets, entityOfAsset, type EntityRow } from "@shared/entities";
 import { shiftRevenueDate } from "@shared/revenue-projection";
@@ -68,9 +67,10 @@ import { useWall } from "@/hooks/useWall";
 import { ScheduleRows } from "@/routes/workflows/ScheduleEditor";
 import { backupStatus, lastGoodCopy } from "@/lib/backups";
 import { cn } from "@/lib/utils";
-import { useCanManageMembers, useBrowserContext, useWorkspaceReadOnlyReason } from "@/lib/browser-context";
+import { useCanManageMembers, useBrowserContext } from "@/lib/browser-context";
 import { MembersSection } from "@/routes/settings/MembersSection";
 import { PanelLock, SettingsPanel } from "@/routes/settings/SettingsPanel";
+import { WallLayoutPanel } from "@/routes/settings/WallLayoutPanel";
 import { NtasksConnection, ntasksProjectColumn } from "@/routes/settings/TaskServicePanel";
 import { useTaskService } from "@/hooks/useTaskService";
 import { NotificationsPanel } from "@/routes/settings/NotificationsPanel";
@@ -152,10 +152,7 @@ export function SettingsRoute() {
     ) : tab === 'data-collection' ? (
       <CollectionSection settings={data} />
     ) : tab === 'tv-dashboard' ? (
-      <TvDashboardSection
-        countdown={data.dashboard.countdown}
-        refused={data.dashboard.refused?.countdown ?? null}
-      />
+      <TvDashboardSection dashboard={data.dashboard} />
     ) : tab === 'ownership' ? (
       <EntitiesSection settings={data} />
     ) : runtime.owner.mode === "demo" && "sampleTasks" in context && context.sampleTasks ? (
@@ -366,39 +363,22 @@ function ZonePreview({ timeZone }: { timeZone: string }) {
 
 // --- TV dashboard -----------------------------------------------------------
 /**
- * The television, from the desk. The layout is arranged on its own page
- * (`/wall/edit`) because rearranging a television needs the television on
- * screen; the countdown is three fields and belongs here. The tab renders
- * whether or not a countdown is configured, because every install has a TV
- * layout.
+ * The television, from the desk: which arrangement it draws, the products on
+ * it and in what order, and its countdown. The tab renders whether or not a
+ * countdown is configured, because every install has a TV layout.
  */
-function TvDashboardSection({
-  countdown,
-  refused,
-}: {
-  countdown?: CountdownConfig;
-  /** A saved countdown the Tower refused. */
-  refused: DashboardRefusal | null;
-}) {
+function TvDashboardSection({ dashboard }: { dashboard: DashboardConfig }) {
+  const { countdown } = dashboard;
+  // A saved countdown the Tower refused.
+  const refused = dashboard.refused?.countdown ?? null;
   // The countdown counts down in minutes; a slower clock would leave a stale
   // figure sitting under the editor that changes it. Its own clock, so the
   // rest of Settings does not repaint with it.
   const nowMs = useNow(1_000);
-  const readOnly = useWorkspaceReadOnlyReason();
   const { writable } = useConfigWritable();
   return (
     <>
-      <SettingsPanel
-        title="Layout"
-        aside={readOnly ? <Button asChild variant="outline" size="sm"><Link to="/wall">View TV dashboard</Link></Button> :
-          <Button asChild variant="outline" size="sm">
-            <Link to="/wall/edit" aria-label="Edit layout">
-              <LayoutDashboard aria-hidden className="size-4" />
-              Edit
-            </Link>
-          </Button>
-        }
-      />
+      <WallLayoutPanel dashboard={dashboard} />
       {/* The same list as Arrange on the Sites page: the order Home, Sites
           and the TV use, and where each site shows. */}
       <SettingsPanel id="sites" title="Products" aside={writable ? undefined : <PanelLock data-sites-locked />} data-settings-sites>

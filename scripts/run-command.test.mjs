@@ -53,6 +53,17 @@ test('a command that cannot start resolves 127 with the spawn error, and never r
   assert.equal(result.timedOut, false);
 });
 
+test('aborting its signal ends a command that uses the terminal, without waiting for its timeout', async () => {
+  const stop = new AbortController();
+  const started = Date.now();
+  const running = runCommand('sleep', ['30'], { inherit: true, signal: stop.signal });
+  setImmediate(() => stop.abort());
+  const result = await running;
+  assert.notEqual(result.code, 0);
+  assert.equal(result.timedOut, false);
+  assert.ok(Date.now() - started < 10_000);
+});
+
 test('an inherited terminal collects nothing and keeps the exit code; onOutput sees both streams', async () => {
   assert.deepEqual(await runCommand('sh', ['-c', 'exit 3'], { inherit: true }), {
     code: 3,

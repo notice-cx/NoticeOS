@@ -394,6 +394,8 @@ apply this table instead of treating any series as exact:
   it happened, not the time somebody remembered it); a future `at` is rejected;
   identity is `(asset, at, kind, ref)`, so a retried post or replayed CI
   webhook returns the existing row instead of duplicating a timeline event.
+  Archive and Restore events (`lifecycle:` refs) are written by the status
+  change itself; the route refuses them.
 - **A task's deploy**: a `deploy` whose `ref` is a task id, or whose note has a
   `Refs: <task-id>` line, also registers that task's outcome check when the task
   was filed from a page or a query

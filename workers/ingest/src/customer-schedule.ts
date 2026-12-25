@@ -212,10 +212,13 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
         const approval = policy?.paidDataForSeo.find(item => item.workspaceId === workspaceId);
         const assets = plan.portfolioAssets;
         if (!approval || !assets?.length || !env.RAW_SIGNALS) return denied();
+        const [earlier] = part === 1 ? [] : await store.read(tx => tx.query<{ failed: number }>(`SELECT count(*)::int AS failed
+          FROM noticeos.hosted_job_occurrences WHERE workspace_id=$1::uuid AND lane=$2 AND state='exhausted' AND starts_with(occurrence,$3)`,
+        [workspaceId, job, `${manual ? 'manual/' : ''}${at}/${suffix}`]));
         const refused = new AbortController(), startedAt = Date.now();
         const result = await runCustomerDataForSeo(env, {
           job, approval: { ...approval, assets: approval.assets.filter(item => assets.includes(item.asset)) },
-          collection: { dueAt: at, part, stopAtMs: startedAt + PAID_PART_LIMIT_MS - PAID_PART_CLOSING_MS,
+          collection: { dueAt: at, part, failedParts: earlier?.failed, stopAtMs: startedAt + PAID_PART_LIMIT_MS - PAID_PART_CLOSING_MS,
             // What the outage recovery still owes stays on its list for the next day.
             closing: job === 'dataforseo' && startedAt >= time + PAID_COLLECTION_WINDOW_MS },
           signal: AbortSignal.any([signal, refused.signal]),
