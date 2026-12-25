@@ -82,7 +82,7 @@ pull request, as `github-actions`:
 | `Claude approved` | Approves that commit | Nothing |
 | `Claude requested changes` | Blocks the merge until Claude approves a later commit | Fix the findings and push once |
 | `Claude review incomplete` | Neither approves nor blocks | Run the review again |
-| `Claude found no blocker, but cannot approve this change` | Neither approves nor blocks: the change touches `.github/`, `.coderabbit.yaml`, `.claude/`, an `AGENTS.md` or a `CLAUDE.md` | Request a CodeRabbit review |
+| `Claude found no blocker, but cannot approve this change` | Dismisses Claude's earlier change requests and does not approve: the change touches `.github/`, `.coderabbit.yaml`, `.claude/`, an `AGENTS.md` or a `CLAUDE.md` | Request a CodeRabbit review |
 
 To run the review again, for example after an outage at Claude or GitHub or after
 the pull request's base branch changed to `main`:
@@ -96,6 +96,8 @@ as Dependabot's. A maintainer reviews those. The review runs on a maintainer's
 Claude plan: its credential is the secret `CLAUDE_CODE_OAUTH_TOKEN` of the
 `claude-review` environment, which accepts `main` only. `claude setup-token`
 prints a new one, valid for one year.
+The repository setting **Allow GitHub Actions to create and approve pull
+requests** must be on, or GitHub refuses the approval.
 
 `pnpm prs:unreviewed` lists the open pull requests, and those merged in the last
 seven days, whose final commit nobody but the author has reviewed. The session

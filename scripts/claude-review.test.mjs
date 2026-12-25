@@ -82,6 +82,16 @@ test('a push during the review leaves no approval behind', async () => {
   assert.deepEqual(late.dismissed.map(review => review.review_id), [7]);
 });
 
+test('a clean change to the review rules clears Claude\'s own change requests, and nobody else\'s', async () => {
+  const review = (id, login, state = 'CHANGES_REQUESTED') => ({ id, user: { login }, state });
+  const reviews = [review(1, 'github-actions[bot]'), review(2, 'coderabbitai[bot]'), review(3, 'github-actions[bot]', 'DISMISSED'), review(4, 'github-actions[bot]')];
+  const dismissed = async (verdict, files) => (await publish(verdict, { files, reviews })).dismissed.map(call => call.review_id);
+  assert.deepEqual(await dismissed({ verdict: 'approve' }, ['src/a.ts', 'AGENTS.md']), [1, 4]);
+  for (const verdict of [{ verdict: 'changes' }, { verdict: 'incomplete' }, { verdict: 'approve', files: ['src/a.ts'] }, { verdict: 'approve', evidence: '' }]) {
+    assert.deepEqual(await dismissed(verdict, ['src/a.ts', 'AGENTS.md']), [], JSON.stringify(verdict));
+  }
+});
+
 test('published text carries no mention, link or HTML from the change', async () => {
   const { reviews } = await publish({ verdict: 'changes', evidence: '**Bad.** @someone <img src=x> [x](https://example.com) `a@b`' });
   assert.match(reviews[0].body, /\*\*Bad\.\*\* &#64;someone &#60;img src=x> &#91;x\]\(https:\/\/example\.com\) `a@b`$/u);

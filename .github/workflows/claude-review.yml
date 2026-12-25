@@ -216,6 +216,7 @@ jobs:
             let evidence = review.evidence?.trim();
             let event = 'COMMENT';
             let title = 'Claude review incomplete';
+            let clearsOwnRequests = false;
             if (!evidence) {
               evidence = 'Claude returned no explanation, so this review cannot approve the change. Run the review again.';
             } else if (review.verdict === 'changes') {
@@ -225,6 +226,7 @@ jobs:
               evidence = 'Claude could not confirm it reviewed every changed file. Run the review again before relying on the findings below.\n\n' + evidence;
             } else if (review.verdict === 'approve' && rules.length > 0) {
               title = 'Claude found no blocker, but cannot approve this change';
+              clearsOwnRequests = true;
               evidence = 'It changes rules that reviewers and agents follow, so it needs an approval from CodeRabbit or from a person who did not write it.\n\n' + evidence;
             } else if (review.verdict === 'approve') {
               event = 'APPROVE';
@@ -243,6 +245,18 @@ jobs:
               ...target, commit_id: head, event,
               body: `### ${title} · [\`${head.slice(0, 7)}\`](${commit})\n\n${details}`,
             });
+            // A comment does not clear Claude's own earlier change request, and
+            // nobody else's approval does either, so it would block for good.
+            if (clearsOwnRequests) {
+              const reviews = await github.paginate(github.rest.pulls.listReviews, { ...target, per_page: 100 });
+              for (const earlier of reviews.filter(({ state, user }) =>
+                state === 'CHANGES_REQUESTED' && user?.login === 'github-actions[bot]')) {
+                await github.rest.pulls.dismissReview({
+                  ...target, review_id: earlier.id, event: 'DISMISS',
+                  message: `Claude found no blocker at ${head.slice(0, 7)}. The change still needs an approval.`,
+                });
+              }
+            }
             // GitHub drops an approval when a push arrives after it. This covers a
             // push that arrived while the approval was on its way.
             if (event === 'APPROVE' && !await isCurrent()) {
