@@ -481,6 +481,7 @@ it('shows a viewer no task of an unlinked project through a link, a move or a fo
     '/api/tasks/north-moved/history': { changes: [{ revision: '4', actions: ['updated'], fields: { title: { old: 'Plan', new: 'Private plan' } } }] },
     '/api/areas/north-id/projects/north-moved': { project: { ...child('private-moved'), areaId: 'private-id' }, children: [], nextCursor: null },
     '/api/areas/north-id/projects/north-moved2': { children: [child('private-moved2.1')], nextCursor: null },
+    '/api/tasks/north-unread/history': { changes: [] },
     '/api/tasks/north-shared': { project: 'east', prefix: 'east', task: { ...task, id: 'east-shared' }, comments: [] },
     '/api/tasks/north-shared/history': { changes: [{ revision: '1', actions: ['created'], fields: { title: { old: null, new: 'Moved to East' } } }] },
     '/api/areas/north-id/projects/north-shared': { project: { ...child('east-shared'), areaId: 'east-id' }, children: [child('east-shared.1')], nextCursor: null },
@@ -516,6 +517,8 @@ it('shows a viewer no task of an unlinked project through a link, a move or a fo
         expect(JSON.parse((await send(role, path)).text), `${role} ${path}`).toEqual(answerTo(path));
       }
     }
+    // A history whose task cannot be read is refused too.
+    expect(await send('viewer', '/api/tasks/north-unread/history?project=north-id')).toEqual(refused);
     // Ntasks's refusal can name the project a task moved to.
     expect(await send('viewer', '/api/tasks/north-gone?project=east-id')).toEqual(refused);
     // A task that moved between two linked projects still opens by its former ID.

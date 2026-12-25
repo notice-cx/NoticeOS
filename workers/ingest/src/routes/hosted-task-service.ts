@@ -209,13 +209,15 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
     const sees = taskIn(view.prefixes);
     const reply = view.everyProject ? answered : withoutHiddenLinks(answered, sees);
     if (!view.everyProject && (taskPrefix || bounded)) {
-      // A refusal can name the task's new ID, and a history names no task at
-      // all, so its task is read beside it.
-      const about = code === 200 && pathname.endsWith('/history')
-        ? (await callNtasks(credential.fields, { method: 'GET', workspaceId,
-          path: pathname.slice(0, -'/history'.length) + (scopes.length > 0 ? `?project=${encodeURIComponent(scopes[0]!)}` : '') }, fetchImpl)).body
-        : reply;
-      if (code === 404 || ofHiddenTask(about, sees)) return json({ error: 'not_found' }, 404);
+      // A refusal can name the task's new ID.
+      if (code === 404 || ofHiddenTask(reply, sees)) return json({ error: 'not_found' }, 404);
+      // A history names no task, so its task is read beside it.
+      if (code === 200 && pathname.endsWith('/history')) {
+        const project = scopes.length > 0 ? `?project=${encodeURIComponent(scopes[0]!)}` : '';
+        const about = await callNtasks(credential.fields, { method: 'GET', path: pathname.slice(0, -'/history'.length) + project, workspaceId }, fetchImpl);
+        if (about.status !== 200 && about.status !== 404) return noAnswer(about.status);
+        if (!isRecord(about.body) || !isRecord(about.body.task) || ofHiddenTask(about.body, sees)) return json({ error: 'not_found' }, 404);
+      }
     }
     if (selected.kind === 'decide' && code >= 200 && code < 300 && isRecord(reply) && isRecord(reply.task)
       && isRecord(reply.task.answer) && reply.task.id === pathname.split('/')[3]) {
