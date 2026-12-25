@@ -1,12 +1,14 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_WALL_LAYOUT, wallWeatherSettings, type WallLayout } from "@shared/wall-layout";
 import type { WeatherLocation, WeatherReading } from "@shared/weather";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
 import { useWallWeather } from "@/hooks/useWallWeather";
+import { WallLayoutPanel } from "@/routes/settings/WallLayoutPanel";
 import * as viewer from "@shared/demo-viewer";
 
 const provider = vi.hoisted(() => ({
@@ -47,6 +49,18 @@ afterEach(() => {
   for (const runtime of runtimes.splice(0)) runtime.retire();
   vi.resetAllMocks();
   vi.restoreAllMocks();
+});
+
+describe("The Weather switch in Settings", () => {
+  it("is offered only where the TV shows weather", () => {
+    const switches = (["standalone", "hosted", "demo"] as const).map((mode) => {
+      const { unmount } = render(<MemoryRouter><WallLayoutPanel dashboard={{}} /></MemoryRouter>, { wrapper: wrapper(owned(mode)) });
+      const found = screen.queryAllByRole("switch", { name: "Weather" }).length;
+      unmount();
+      return [mode, found];
+    });
+    expect(switches).toEqual([["standalone", 1], ["hosted", 0], ["demo", 0]]);
+  });
 });
 
 describe("Wall browser weather queries", () => {

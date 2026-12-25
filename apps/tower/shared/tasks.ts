@@ -6,7 +6,7 @@
 // board. `LiveTask` extends `WorkItem` rather than restating it. Tasks are
 // coordination state, not signals.
 
-import { actorIdentity, actorKey, modelIdentity } from "@noticeos/contract/actor-names";
+import { actorIdentity, actorKey, modelIdentity } from "@notice-cx/ntasks-ui/actors";
 import { recordsClose, TASK_METADATA } from "@noticeos/contract/task-metadata";
 import type { TaskCardShipped } from "@noticeos/contract/task-card";
 import type { WorkItem } from "./work";
@@ -159,7 +159,7 @@ export interface TaskActor {
   readonly displayName: string;
 }
 /** The name an actor is shown under: an agent by its product, a service
- * acting for an agent as that agent (`@noticeos/contract/actor-names`). The
+ * acting for an agent as that agent (`@notice-cx/ntasks-ui/actors`). The
  * recorded actor stays in the task's history and is what a write sends.
  * Counting and filtering go by `actorKey`, which keeps a person and an agent
  * of the same name apart. */

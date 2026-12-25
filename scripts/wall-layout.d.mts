@@ -255,6 +255,10 @@ export declare function validateWallLayout(value: unknown): WallLayoutCheck;
 /** The one warning for a saved layout that named a retired widget: the state
  * the TV is in, as a chip beside the choice. */
 export declare const WALL_RETIRED_WARNING = "Old layout retired, new default shown";
+/** The default, drawn in place of a saved layout the Wall cannot draw. It keeps
+ * that layout's weather: weather asks two outside services, so a saved Off
+ * must hold whatever is drawn. */
+export declare function replacementWallLayout(saved: unknown): WallLayout;
 /** Read `/wall` out of a parsed `config/tower.json`. Absent → the default;
  * present but undrawable → throws with the validator's own sentence, so a bad
  * file fails the build the way a bad countdown does (`parseDashboardConfig`).
