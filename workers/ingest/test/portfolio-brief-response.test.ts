@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { PORTFOLIO_BRIEF_ABSTENTION, portfolioBriefFactOpening, type PortfolioBriefEvidence } from '@noticeos/contract/portfolio-brief';
+import { portfolioBriefPrompt } from '../src/portfolio-brief-prompt.js';
 import { parsePortfolioBrief, portfolioBriefModelEvidence } from '../src/portfolio-brief-response.js';
 
 const evidence: PortfolioBriefEvidence = {
@@ -53,6 +54,18 @@ it('uses bounded request-local source labels and keeps untrusted source text out
   expect(packet.sources[0]).not.toHaveProperty('href');
   expect(packet.sources[0]).not.toHaveProperty('observedAt');
   expect(JSON.stringify(packet)).not.toContain(evidence.facts[0]!.id);
+});
+
+it('names a product a product in everything the model reads', () => {
+  const data = { asset: 'example', name: 'Example', assets: [{ asset: 'example', current: 3 }], decliningAssets: 1, selectedAssetIds: ['example'],
+    note: 'Asset import finished', speed: { asset: 'example', product: 'kept' } };
+  const packet = { ...evidence, facts: [{ ...evidence.facts[0]!, data }] };
+  const sent = JSON.parse(portfolioBriefModelEvidence(packet));
+  expect(sent.sources[0].data).toEqual({ product: 'example', name: 'Example', products: [{ product: 'example', current: 3 }], decliningProducts: 1,
+    selectedProductIds: ['example'], note: 'Asset import finished', speed: { asset: 'example', product: 'kept' } });
+  expect(sent.coverage).toEqual({ products: 1, includedProducts: 1, projects: 0, readableProjects: 0, omittedAlerts: 0, omittedTasks: 0 });
+  expect(packet.facts[0]!.data).toBe(data);
+  expect(portfolioBriefPrompt()).not.toMatch(/\bassets?\b/i);
 });
 
 it('accepts explicit abstention and strips a leading reasoning block without publishing it', () => {

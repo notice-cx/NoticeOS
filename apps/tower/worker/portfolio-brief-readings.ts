@@ -101,7 +101,7 @@ export async function loadPortfolioBriefReadings(store: WorkspaceStore, options:
     const prior = periods[0]!, current = periods[1]!;
     const comparable = state === 'reconciled' && prior.revenueMinor !== null && current.revenueMinor !== null && prior.costMinor !== null && current.costMinor !== null;
     const common = { currency, minorDigits: currencyMinorDigits(currency), bookingState: state, unit: 'minor currency units',
-      ...(options.reviewAssetIds == null ? {} : { accountingScope: 'selected assets', selectedAssetIds: assets }),
+      ...(options.reviewAssetIds == null ? {} : { accountingScope: 'selected products', selectedAssetIds: assets }),
       coveredCurrencies: Math.min(6, rows[0]!.currencyCount), omittedCurrencies: Math.max(0, rows[0]!.currencyCount - 6),
       caution: 'Recorded entries are not complete coverage. Missing kinds and families stay unknown. Estimates are not reconciled profit. No causal attribution.' };
     const costs = (period: string) => rows.filter(row => row.month === period && row.kind === 'cost' && !row.isTotal);
