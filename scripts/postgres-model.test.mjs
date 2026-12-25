@@ -238,6 +238,11 @@ test('retention names real tables and the columns that date them, and maintenanc
     if (rule.by) assert.match(rule.keep, /^\d+ (days|months)$/u, `retention.${table}.keep is an interval`);
     assert.ok([undefined, 'application'].includes(rule.remover), `retention.${table}.remover is application or absent`);
   }
+  // The capacity report shows each rule from the catalog.
+  const catalog = JSON.parse(readFileSync(path.join(MODEL_DIR, 'tables.json'), 'utf8')).tables;
+  const kept = Object.entries(catalog).filter(([, entry]) => entry.kept !== undefined).map(([name, entry]) => [name, entry.kept]);
+  assert.deepEqual(Object.fromEntries(kept), Object.fromEntries(Object.entries(retention).map(([name, rule]) => [name, rule.keep])),
+    'tables.json `kept` is model.json retention `keep`');
   assert.ok(Object.keys(guarded).length > 0, 'some history moves to the analytical store');
   for (const table of definition.maintenance.insert) assert.ok(model.tables[table], `maintenance.insert: ${table} is not a table`);
   assert.ok(definition.maintenance._rule && definition.reference._rule, 'maintenance and reference say what they are');

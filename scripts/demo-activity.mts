@@ -450,7 +450,7 @@ function productWeek(seed: string, asset: { id: string; prefix: string }, visits
     const reached = [visited, opened, saved, signed];
     const steps = ['Visited', 'Opened a recipe', 'Saved it', 'Signed up'].map((event, i) => ({ step: i + 1, event, path: null, people: reached[i]! }));
     let worst = 1;
-    for (let i = 2; i < steps.length; i++) if (steps[i]!.people / steps[i - 1]!.people < steps[worst]!.people / steps[worst - 1]!.people) worst = i;
+    for (let i = 2; i < steps.length; i++) if (steps[i - 1]!.people - steps[i]!.people > steps[worst - 1]!.people - steps[worst]!.people) worst = i;
     funnels.push({ id: 'recipe-to-sign-up', name: 'Recipe to sign-up', windowStart, windowEnd, steps, conversion: signed / visited,
       largestDrop: { fromStep: worst, toStep: worst + 1, lostPeople: steps[worst - 1]!.people - steps[worst]!.people, stepConversion: steps[worst]!.people / steps[worst - 1]!.people },
       prior: null });

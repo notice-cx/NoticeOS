@@ -44,12 +44,13 @@ export const SERIES_TONE_CLASS: Record<SeriesTone, string> = {
 
 /** A size rather than a width/height pair, so call sites cannot land on
  * nearly-equal rectangles. */
-export type SparklineSize = "kpi" | "cell" | "wide";
+export type SparklineSize = "kpi" | "cell" | "wide" | "tall";
 
 const SIZE: Record<SparklineSize, { width: number | null; height: number }> = {
   kpi: { width: 64, height: 22 },
   cell: { width: 96, height: 24 },
   wide: { width: null, height: 30 },
+  tall: { width: null, height: 52 },
 };
 
 export interface SparklineProps {
@@ -66,6 +67,12 @@ export interface SparklineProps {
   /** The input already contains a trailing average over this many calendar
    * periods. Never smooth it again or present it as a raw count. */
   preAveragedWindow?: number;
+  /** Hold each reading until the next: a measure observed once a day has no
+   * value between two days. A reading with a gap on both sides is a dot. */
+  stepped?: boolean;
+  /** Draw from zero to this value instead of fitting the readings, with a rule
+   * at each end. The caller prints both ends beside the line. */
+  scaleTop?: number;
   /** Fill under the line. Off inside a `Kpi`, where six filled shapes in a
    * row become a skyline. */
   area?: boolean;
@@ -80,6 +87,9 @@ export interface SparklineProps {
    * chart. Hide this redundant visualization, but retain its visual readout. */
   ariaHidden?: boolean;
   format?: (value: number) => string;
+  /** What the readout calls a value, and a day without one. */
+  valueLabel?: string;
+  gapLabel?: string;
   /** The site's normal, drawn behind the line as a quiet band in the series'
    * own units. It widens the plotted range; it never colours the line. */
   band?: { low: number; high: number };
@@ -103,12 +113,16 @@ export function Sparkline({
   average = true,
   averageWindow = 7,
   preAveragedWindow,
+  stepped = false,
+  scaleTop,
   area = false,
   provisionalFrom = null,
   readout = false,
   keyboardReadout = true,
   ariaHidden = false,
   format = formatInt,
+  valueLabel,
+  gapLabel = "No report",
   emptyReason = "No series yet",
   band,
   ariaLabel,
@@ -154,8 +168,9 @@ export function Sparkline({
     );
   }
 
-  const min = Math.min(...values, ...(band ? [band.low] : []));
-  const max = Math.max(...values, ...(band ? [band.high] : []));
+  const scaled = scaleTop !== undefined;
+  const min = Math.min(...(scaled ? [0] : values), ...(band ? [band.low] : []));
+  const max = Math.max(...(scaled ? [scaleTop] : values), ...(band ? [band.high] : []));
   const span = max - min || 1;
   const plotHeight = height - PAD * 2;
   const xOf = (index: number) =>
@@ -176,7 +191,7 @@ export function Sparkline({
   const raw = active >= 0 ? data[Math.min(active, data.length - 1)] : null;
   const plotted = active >= 0 ? drawn[active] : null;
   const grain = data.some((point) => point.t.length === 7) ? "month" : "day";
-  const rawLabel = grain === "month" ? "Monthly value" : "Daily value";
+  const rawLabel = valueLabel ?? (grain === "month" ? "Monthly value" : "Daily value");
   const averageLabel = `${shownWindow}-${grain} average`;
   // What the line is; how each point was made is the readout's job.
   const semantics = preAveragedWindow !== undefined
@@ -250,8 +265,25 @@ export function Sparkline({
             className="fill-muted-foreground opacity-20"
           />
         ) : null}
-        {area ? <ChartArea runs={lineRuns} baseline={height} strength={0.34} /> : null}
-        <ChartLine runs={lineRuns} width={2} surface="stroke-card" />
+        {scaled ? [min, max].map((value) => (
+          <line
+            key={value}
+            x1={0}
+            x2={width}
+            y1={yOf(value)}
+            y2={yOf(value)}
+            className="stroke-border opacity-60"
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+          />
+        )) : null}
+        {area ? <ChartArea runs={lineRuns} stepped={stepped} baseline={scaled ? yOf(min) : height} strength={0.34} /> : null}
+        <ChartLine runs={lineRuns} stepped={stepped} width={2} surface="stroke-card" />
+        {/* A line through one reading has no length, so it needs its own mark.
+            The last reading has the cap below. */}
+        {stepped ? lineRuns.slice(0, -1).filter((run) => run.length === 1).map(([at]) => (
+          <ChartDot key={at!.x} at={at!} size="sm" surface="stroke-card" />
+        )) : null}
         {active >= 0 ? (
           <line
             x1={xOf(active)}
@@ -299,7 +331,7 @@ export function Sparkline({
               ) : null}
             </>
           ) : null}
-          {raw.v === null ? <span className="block">No report</span> : null}
+          {raw.v === null ? <span className="block">{gapLabel}</span> : null}
         </span>
       ) : null}
     </span>

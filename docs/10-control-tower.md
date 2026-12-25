@@ -826,7 +826,7 @@ picker appears on **Overview**, **Growth**, **Money** and **Codebase**.
 | **Health** | The five facts of Home's Product health (Up, Speed, Errors, Search, Code) as five word buttons, each opening the readings behind it in place; a fact with no reading shows "Not measured yet" with the link that connects it (`HealthTab.tsx`) |
 | **Alerts** | Open alerts, those no longer current, and history |
 | **Tasks** | This asset's open and waiting task counts, with links into the Tasks board on its project |
-| **Results** | **Outcome checks** before **Timeline**, with actions to log a change or register a check, and link outreach for products with a campaign |
+| **Results** | **Outcome checks**, then **Deploys with no outcome check** (`DeploysWithoutCheck.tsx`), before **Timeline**, with actions to log a change or register a check, and link outreach for products with a campaign |
 | **Data sources** | Data sources, the setup checklist, the scheduled jobs (on NoticeOS's own page only), daily metrics, Product health |
 | **Settings** | Asset management — see below, including **Tracked search terms** |
 

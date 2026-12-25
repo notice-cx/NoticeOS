@@ -1,0 +1,39 @@
+// What a recorded deploy names: the task it shipped and the commit it shipped
+// from. Ingest reads it to register the task's outcome check and the Tower to
+// list the deploys that have none, so both follow one rule. Zod-free: browser
+// code imports it.
+
+/** Task ids share the lane's prefix/hash grammar, including gate and child ids. */
+export function isTaskId(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z0-9]+-{1,2}[a-z0-9]+(\.[0-9]+)*$/i.test(value);
+}
+
+export interface DeployReferences {
+  /** Null when the deploy names no task, or its note names several. */
+  task: string | null;
+  /** The commit in `ref`, or null. A commit written in the note stays there. */
+  commit: string | null;
+}
+
+/**
+ * A task in `ref` is the task (docs/05, the task key chain). A deploy whose
+ * `ref` is something else, usually its commit, may name the task in its note
+ * the way a commit footer does: `Refs: <task-id>`. A note naming several tasks
+ * names none: nothing says which of them the numbers belong to.
+ */
+export function deployReferences(change: { kind: string; ref: string | null; note: string | null }): DeployReferences {
+  if (change.kind !== 'deploy') return { task: null, commit: null };
+  const ref = change.ref?.trim() ?? '';
+  const commit = /^[0-9a-f]{7,40}$/i.test(ref) ? ref : null;
+  if (isTaskId(ref)) return { task: ref, commit };
+  const named = new Set<string>();
+  for (const [, list] of (change.note ?? '').matchAll(/\bRefs:[ \t]*([^\n]+)/gi)) {
+    for (const word of list!.split(/[\s,;]+/)) {
+      const id = word.replace(/\.$/, '');
+      if (!isTaskId(id)) break;
+      named.add(id);
+    }
+  }
+  const [task] = named;
+  return { task: named.size === 1 ? task! : null, commit };
+}

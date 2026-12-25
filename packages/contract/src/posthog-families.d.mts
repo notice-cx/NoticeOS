@@ -35,8 +35,26 @@ export declare const POSTHOG_FAMILY_ROWS: {
     };
     readonly funnels: {
         readonly grain: "funnel-step";
-        readonly fields: readonly ["funnelId", "name", "step", "event", "path", "people", "sampledEvents"];
+        readonly fields: readonly ["funnelId", "name", "step", "event", "path", "people", "sampledEvents", "definitionId"];
     };
 };
 /** The contract field names of one family's rows. */
 export type PosthogFamilyField<F extends PosthogFamily> = (typeof POSTHOG_FAMILY_ROWS)[F]['fields'][number];
+/** How a funnel's people are counted: each person once, at a step reached
+ * after the steps before it, with the whole window to finish. A change to the
+ * funnels query that would count the same events differently takes a new name
+ * here, and results under the two names are never compared. */
+export declare const POSTHOG_FUNNEL_COUNTING = "people-in-order-within-window/1";
+/**
+ * What one funnel result measured, as text two results are compared by: the
+ * counting rule, the window's length and the ordered steps. The funnel's name
+ * is not part of it. An exact description rather than a hash, so a reader can
+ * see which steps a stored count belongs to.
+ */
+export declare function posthogFunnelDefinitionId(steps: readonly {
+    readonly event: string;
+    readonly path?: string | null;
+}[], window: {
+    readonly start: string;
+    readonly end: string;
+}): string;

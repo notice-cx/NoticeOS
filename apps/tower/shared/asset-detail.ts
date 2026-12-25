@@ -981,6 +981,9 @@ export interface ProductFunnel {
   /** Last step ÷ first step; null with fewer than two steps or no starters. */
   conversion: number | null;
   largestDrop: ProductFunnelDrop | null;
+  /** The read that ended seven days earlier had this funnel with other steps
+   * or another way of counting, so `prior` is null and nothing is compared. */
+  changedSincePrior?: boolean;
   /** The same funnel in the read that ended seven days earlier. null when no
    * such read exists — "no comparison yet", never "no change". */
   prior: {

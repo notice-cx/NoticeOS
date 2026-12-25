@@ -111,7 +111,10 @@ export async function readCollectionHealth({ tower = DEFAULT_TOWER_ORIGIN, fetch
  * Each report family's collection state for one site, keyed
  * `<integration>/<report>`: the state of its newest report day (an item with
  * no day stands for the family's newest attempt), the last success, and the
- * days that are failing now.
+ * days that are failing now. The journeys family holds one report per saved
+ * journey, each collected on its own, so it is failing while any of them is,
+ * and each failing day names its journey. `withoutCounts` is how many reports
+ * were collected with no complete counts in the answer.
  */
 export function familyCollection(asset, items) {
   const byFamily = new Map();
@@ -126,7 +129,10 @@ export function familyCollection(asset, items) {
     || (right.lastSuccessAt ?? '').localeCompare(left.lastSuccessAt ?? '');
   const collection = new Map();
   for (const [key, family] of byFamily) {
-    const [latest] = [...family].sort(newestFirst);
+    const newest = [...Map.groupBy([...family].sort(newestFirst), (item) => item.report).values()].map(([first]) => first);
+    const latest = newest.find((item) => item.state === 'failing') ?? newest[0];
+    const grouped = (item) => reportFamily(ARCHIVE_MONITORS[item.capability], item.report) !== item.report;
+    const withoutCounts = family.reduce((total, item) => total + (item.withoutCounts ?? 0), 0);
     collection.set(key, {
       state: latest.state,
       reportDate: latest.reportDate ?? null,
@@ -134,7 +140,8 @@ export function familyCollection(asset, items) {
       code: latest.code ?? null,
       lastSuccessAt: family.map((item) => item.lastSuccessAt).filter(Boolean).sort().at(-1) ?? null,
       failing: family.filter((item) => item.state === 'failing').sort(newestFirst).slice(0, FAILED_DAYS_LISTED)
-        .map((item) => ({ reportDate: item.reportDate ?? null, failure: item.failure ?? null, code: item.code ?? null })),
+        .map((item) => ({ ...(grouped(item) ? { report: item.report } : {}), reportDate: item.reportDate ?? null, failure: item.failure ?? null, code: item.code ?? null })),
+      ...(withoutCounts > 0 ? { withoutCounts } : {}),
     });
   }
   return collection;

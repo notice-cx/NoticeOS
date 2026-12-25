@@ -97,7 +97,7 @@ export function watchQueryHistoryRequest(request) {
 }
 /** What a person may send to open an outcome check; the writer validates each. */
 export const WATCH_WINDOW_FIELDS = ['ref_kind', 'ref', 'metric_integration', 'metric', 'baseline_start', 'baseline_end',
-    'check_offsets', 'thresholds', 'scope', 'note'];
+    'check_offsets', 'thresholds', 'scope', 'note', 'readback_bead'];
 /** Fixed existing mutation routes. Query/archive reads need their own reviewed
  * entry. */
 export function assetMutationRequest(request) {

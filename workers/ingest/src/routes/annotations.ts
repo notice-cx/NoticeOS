@@ -2,11 +2,13 @@
 // shape as /api/revenue. Backdating is allowed and expected: a batch that
 // shipped three weeks ago is annotated at its ship time. One of two lanes onto
 // the same writer (../annotations.ts); the other is the `createAnnotation()`
-// RPC the Tower reaches over its Service Binding.
+// RPC the Tower reaches over its Service Binding. A deploy that names a task
+// also opens the task's outcome check (../deploy-checks.ts); the answer here is
+// about the event alone.
 
 import type { CreateAnnotationInput } from '@noticeos/contract';
-import { writeAnnotation } from '../annotations.js';
 import { authenticateOperator } from '../auth.js';
+import { recordAnnotation } from '../deploy-checks.js';
 import { json } from '../responses.js';
 import { readJsonObject } from './validate.js';
 
@@ -23,7 +25,7 @@ export async function handleAnnotations(
   if (body instanceof Response) return body;
 
   // A claim, not a check: `writeAnnotation` validates every field of it.
-  const result = await writeAnnotation(env, body as unknown as CreateAnnotationInput, nowMs);
+  const result = await recordAnnotation(env, body as unknown as CreateAnnotationInput, nowMs);
 
   if (!result.ok) {
     if (result.error === 'unknown_asset') {
