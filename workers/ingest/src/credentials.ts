@@ -649,36 +649,13 @@ function assetsHeldBy(
 }
 
 /**
- * What this provider can read out of the environment, and the slot each value
- * came from. On a standalone installation that is the legacy env bindings: one
- * read, in the contract, because a provider can hold a field under more than
- * one binding name (Clarity's asset map absorbs the older single-project token
- * as that asset's key). On a hosted server it is the host's Google client for
- * the two sign-in apps and nothing for every other provider.
+ * What this provider can read out of the environment: a standalone
+ * installation's legacy env bindings, or on a hosted server the host's Google
+ * client for the two sign-in apps and nothing for every other provider.
  */
-function envCredential(env: IngestEnv, provider: IntegrationProvider, register: unknown) {
-  if (!usesLegacyCredentialBindings(env)) return { fields: hostGoogleAppFields(env, provider.id) ?? {}, legacySlots: {} };
-  return readEnvCredential(provider, env as unknown as Record<string, unknown>, register);
-}
-
-/**
- * The data-source register the legacy-binding rule reads, store first, so which
- * asset an older single-asset binding serves is the installation's answer.
- * Read only when this environment holds such a binding.
- */
-async function legacyRegister(env: IngestEnv): Promise<unknown> {
-  if (!usesLegacyCredentialBindings(env)) return undefined;
-  const bindings = env as unknown as Record<string, unknown>;
-  const holds = INTEGRATION_PROVIDERS.some((provider) =>
-    provider.fields.some((field) => {
-      const legacy = field.legacyAssetBinding;
-      if (legacy === undefined) return false;
-      const raw = bindings[legacy.name];
-      return typeof raw === 'string' && raw.trim() !== '';
-    }),
-  );
-  if (!holds) return undefined;
-  return (await getConfigDocument(env, 'config/integrations.json')).body;
+function envCredential(env: IngestEnv, provider: IntegrationProvider): Record<string, string> {
+  if (!usesLegacyCredentialBindings(env)) return hostGoogleAppFields(env, provider.id) ?? {};
+  return readEnvCredential(provider, env as unknown as Record<string, unknown>);
 }
 
 /** A demo connection's summary: connected, with no field, key or login, and
@@ -694,11 +671,10 @@ function summarize(
   provider: IntegrationProvider,
   row: CredentialRow | null,
   env: IngestEnv,
-  register: unknown,
 ): CredentialSummary {
   if (row === null) {
-    const fromEnv = envCredential(env, provider, register);
-    const state = credentialAuthState(provider, Object.keys(fromEnv.fields));
+    const fromEnv = envCredential(env, provider);
+    const state = credentialAuthState(provider, Object.keys(fromEnv));
     return {
       provider: provider.id,
       // A partial env credential is `none`, not `env`: calling it configured
@@ -707,7 +683,7 @@ function summarize(
       fields: [],
       // A per-asset credential still in its legacy binding covers the assets
       // its map names, and the card has to be able to say so.
-      assetsHeld: assetsHeldBy(provider, fromEnv.fields),
+      assetsHeld: assetsHeldBy(provider, fromEnv),
       missingFields: state.missing,
       auth: state.auth,
       metadata: null,
@@ -737,14 +713,14 @@ function summarize(
   };
 }
 
-async function publicSettingsSummary(env: IngestEnv, provider: IntegrationProvider, row: CredentialRow | null, summary: CredentialSummary, register: unknown): Promise<CredentialSummary> {
+async function publicSettingsSummary(env: IngestEnv, provider: IntegrationProvider, row: CredentialRow | null, summary: CredentialSummary): Promise<CredentialSummary> {
   if (provider.id === 'discord' && row) {
     try { return { ...summary, webhookRouting: publicRouting(await open(env, row)) }; }
     catch { return summary; }
   }
   if (provider.id !== 'local-model' || summary.source === 'none') return summary;
   try {
-    const fields = row ? await open(env, row) : envCredential(env, provider, register).fields;
+    const fields = row ? await open(env, row) : envCredential(env, provider);
     const modelOutputTokens = parseLocalModelOutputTokens(fields[LOCAL_MODEL_OUTPUT_TOKENS]);
     return modelOutputTokens === null ? summary : { ...summary, modelOutputTokens };
   } catch { return summary; }
@@ -762,7 +738,6 @@ export async function listCredentialSummaries(
   const rows = await readRows(env.STORE);
   const byProvider = new Map(rows.map((row) => [row.provider, row]));
   const key = credentialKeyState(env);
-  const register = await legacyRegister(env);
   // The demo workspace stores no credential, so a missing key blocks nothing.
   const demo = await isDemoWorkspace(env);
   return {
@@ -771,8 +746,8 @@ export async function listCredentialSummaries(
     blockers: key.blocker === null || demo ? [] : [key.blocker],
     summaries: await Promise.all(INTEGRATION_PROVIDERS.map((provider) => {
       const row = byProvider.get(provider.id) ?? null;
-      const summary = demo && DEMO_CONNECTED_PROVIDERS.includes(provider.id) && !row ? demoSummary(provider) : summarize(provider, row, env, register);
-      return publicSettingsSummary(env, provider, row, summary, register);
+      const summary = demo && DEMO_CONNECTED_PROVIDERS.includes(provider.id) && !row ? demoSummary(provider) : summarize(provider, row, env);
+      return publicSettingsSummary(env, provider, row, summary);
     })),
   };
 }
@@ -788,8 +763,7 @@ export async function credentialSummary(
   const row = await readRow(env.STORE, provider.id);
   if (row === null && await demoConnection(env, provider.id)) return demoSummary(provider);
   if (row === null && policy === 'store-only') return null;
-  const register = policy === 'store-only' ? undefined : await legacyRegister(env);
-  return publicSettingsSummary(env, provider, row, summarize(provider, row, env, register), register);
+  return publicSettingsSummary(env, provider, row, summarize(provider, row, env));
 }
 
 /**
@@ -1160,7 +1134,7 @@ export async function putCredential(
   });
 
   const row = await readRow(env.STORE, provider.id);
-  return { ok: true, summary: summarize(provider, row, env, await legacyRegister(env)) };
+  return { ok: true, summary: summarize(provider, row, env) };
 }
 
 /**
@@ -1253,7 +1227,7 @@ export async function setCredentialExpiry(
   }
   return {
     ok: true,
-    summary: summarize(provider, await readRow(env.STORE, provider.id), env, await legacyRegister(env)),
+    summary: summarize(provider, await readRow(env.STORE, provider.id), env),
   };
 }
 
@@ -1330,7 +1304,7 @@ export async function deleteCredential(
     }
     await tx.execute('DELETE FROM noticeos.integration_connections WHERE provider = $1', [provider.id]);
   });
-  return { ok: true, summary: summarize(provider, null, env, await legacyRegister(env)) };
+  return { ok: true, summary: summarize(provider, null, env) };
 }
 
 // ---------------------------------------------------------------------------
@@ -1533,12 +1507,6 @@ export interface ResolvedCredential {
   provider: string;
   source: CredentialSource;
   fields: Record<string, string>;
-  /**
-   * Asset id → the env binding name that supplied that asset's key, where a
-   * legacy single-asset binding answered for it. Always empty for a store-held
-   * credential. Exists so a run records the slot that actually answered.
-   */
-  legacySlots: Record<string, string>;
 }
 
 /** A provider call's captured connection must still be current before publishing
@@ -1671,13 +1639,13 @@ export async function resolveCredential(
   if (!legacy && workspaceId === null) throw new Error('Credential workspace is unavailable');
   const provider = integrationProvider(providerId);
   if (provider === null) {
-    return { workspaceId, connectionId: null, provider: providerId, source: 'none', fields: {}, legacySlots: {} };
+    return { workspaceId, connectionId: null, provider: providerId, source: 'none', fields: {} };
   }
   const row = await readRow(env.STORE, provider.id);
   // A stored credential is always the answer; a demo connection only stands
   // in where the demo workspace stores none.
   if (row === null && await demoConnection(env, provider.id)) {
-    return { workspaceId, connectionId: null, provider: provider.id, source: 'demo', fields: {}, legacySlots: {} };
+    return { workspaceId, connectionId: null, provider: provider.id, source: 'demo', fields: {} };
   }
   if (row !== null) {
     try {
@@ -1688,7 +1656,6 @@ export async function resolveCredential(
         revision: { createdAt: row.created_at, updatedAt: row.updated_at },
         ...(row.last_error !== null && row.last_used_at !== null ? { failedAt: row.last_used_at } : {}),
         fields: await open(env, row),
-        legacySlots: {},
       };
     } catch (error) {
       if (!(error instanceof CredentialKeyError)) throw error;
@@ -1707,15 +1674,14 @@ export async function resolveCredential(
   // A workspace's own sign-in app is never replaced by the host's, readable or not.
   const fromEnvironment = legacy || (row === null && hostGoogleAppFields(env, provider.id) !== null);
   if (policy === 'store-only' || !fromEnvironment) {
-    return { workspaceId, connectionId: row?.connection_id ?? null, secretVersion: row?.secret_version, provider: provider.id, source: 'none', fields: {}, legacySlots: {} };
+    return { workspaceId, connectionId: row?.connection_id ?? null, secretVersion: row?.secret_version, provider: provider.id, source: 'none', fields: {} };
   }
-  const { fields, legacySlots } = envCredential(env, provider, await legacyRegister(env));
+  const fields = envCredential(env, provider);
   return {
     workspaceId, connectionId: row?.connection_id ?? null, secretVersion: row?.secret_version,
     provider: provider.id,
     source: credentialAuthState(provider, Object.keys(fields)).complete ? 'env' : 'none',
     fields,
-    legacySlots,
   };
 }
 

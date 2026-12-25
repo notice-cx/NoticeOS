@@ -137,13 +137,10 @@ describe('config acknowledgement', () => {
 });
 
 describe('integration account metadata', () => {
-  it('accepts all current declarations, missing metadata, zero exact balance and legacy asset metadata without defaults', async () => {
+  it('accepts all current declarations, missing metadata and zero exact balance without defaults', async () => {
     const value = accounts();
     const data = value.providers.find(item => item.provider.id === 'dataforseo')!;
     data.credential.metadata = { account: 'account.example', scopes: [], connectedAt: now, expiresAt: null, expirySource: 'operator', balance: { usd: '0', seenAt: now } };
-    const clarity = value.providers.find(item => item.provider.id === 'clarity')!;
-    const field = clarity.provider.fields.find(item => item.legacyAssetBinding)!;
-    field.legacyAssetBinding = { ...field.legacyAssetBinding!, asset: 'site.example' };
     expect(decodeIntegrationProviders(value)).toBe(value);
     expect(await api(value).fetchIntegrationProviders()).toEqual(value);
     delete data.credential.metadata.balance;

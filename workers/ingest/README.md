@@ -2506,18 +2506,13 @@ spent), `clarity_invalid_response` (the call was spent and answered with nothing
 recognizable — a failed observation, never an asset with no behavior), and
 `clarity_http_<status>` for everything else.
 
-**Credentials.** The canonical slot is `CLARITY_TOKENS`, a JSON map of asset id
-to project token, because Clarity issues a token **per project** and there is no
-portfolio credential. `CLARITY_PROJECT_API_TOKEN` — a single flat token — is
-accepted as a documented fallback bound to one asset; it should migrate to the
-map when a second asset gets a token. Where both name the same asset the
-**map wins**, since it is the shape that can express the whole portfolio. Only
-the slot name reaches Postgres; the token itself never enters report rows or R2.
+**Credentials.** The one slot is `CLARITY_TOKENS`, a JSON map of asset id to
+project token, because Clarity issues a token **per project** and there is no
+portfolio credential. Only the slot name reaches Postgres; the token itself
+never enters report rows or R2.
 
-`scripts/creds-check.mjs` applies the identical precedence, so
-`pnpm creds:check --lane clarity` recognizes either shape (it stays
-probe-on-request, because one probe burns 1 of the project's 10 daily calls).
-Migrating from the flat token to the map is a rename, not a rewrite.
+`pnpm creds:check --lane clarity` reads the same map. It stays
+probe-on-request, because one probe burns 1 of the project's 10 daily calls.
 
 Sessions are sampled and `clarity.ms` is on adblock DNS lists (undercounts
 ~15–25%), so these are behavior **rankings**, not population counts.

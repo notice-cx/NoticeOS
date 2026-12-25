@@ -21,10 +21,8 @@ const POOL_OWN = /^__VITEST_POOL_WORKERS_/;
 /** Each test's own store, set by test/clean-start.ts as a Worker call's is (src/call-store.ts): not a binding. */
 const PER_TEST = new Set(['STORE']);
 
-/** Every env name a provider credential can be read from: its fields, and any older single-site binding. */
-const providerBindings = INTEGRATION_PROVIDERS.flatMap((provider) =>
-  provider.fields.flatMap((field) => [field.name, ...(field.legacyAssetBinding ? [field.legacyAssetBinding.name] : [])]),
-);
+/** Every env name a provider credential can be read from. */
+const providerBindings = INTEGRATION_PROVIDERS.flatMap((provider) => provider.fields.map((field) => field.name));
 
 describe('the Worker env under test', () => {
   it('holds exactly the bindings vitest.config.ts and wrangler.jsonc declare', () => {

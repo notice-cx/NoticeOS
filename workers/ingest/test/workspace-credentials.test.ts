@@ -17,7 +17,7 @@ it.each(['hosted', 'demo'] as const)('%s never consults legacy provider bindings
   let reads = 0;
   Object.defineProperty(selected, 'BING_WEBMASTER_API_KEY', { get() { reads++; throw new Error('Legacy secret read'); } });
   const result = await resolveCredential(selected, 'bing-webmaster');
-  expect(result).toMatchObject({ workspaceId: await env.STORE.workspaceId(), connectionId: null, source: 'none', fields: {}, legacySlots: {} });
+  expect(result).toMatchObject({ workspaceId: await env.STORE.workspaceId(), connectionId: null, source: 'none', fields: {} });
   expect((await credentialSummary(selected, 'bing-webmaster'))?.source).toBe('none');
   expect((await listCredentialSummaries(selected)).summaries.find(row => row.provider === 'bing-webmaster')?.source).toBe('none');
   expect(googleCredentialResolver(selected)('BING_WEBMASTER_API_KEY')).toBeUndefined();
@@ -90,7 +90,7 @@ it('hosted stored Google maps cannot name environment service-account bindings',
   let reads = 0;
   Object.defineProperty(selected, 'GOOGLE_FIXTURE_KEY', { get() { reads++; throw new Error('Legacy key read'); } });
   const resolved = { workspaceId: await env.STORE.workspaceId(), connectionId: crypto.randomUUID(), provider: 'google', source: 'store' as const,
-    revision: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, fields, legacySlots: {} };
+    revision: { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, fields };
   expect(googleCredentialResolver(selected)('GOOGLE_FIXTURE_KEY')).toBeUndefined();
   await expect(healthConnection(selected, 'google', resolved)).rejects.toThrow('Legacy Google bindings');
   expect(reads).toBe(0);

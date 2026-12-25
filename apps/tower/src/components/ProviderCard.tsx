@@ -31,7 +31,6 @@ import {
   type IntegrationField,
   type IntegrationMeter,
   type IntegrationProviderStatus,
-  type LegacyAssetBinding,
   type ProbeCost,
   type ProbeResult,
   type ProviderMeterReading,
@@ -379,15 +378,7 @@ export function ProviderCard({
         ) : null}
 
         {visible("connect") && credential.source === "env" && !readOnly ? (
-          <LegacyEnvExplainer
-            panel={envImport}
-            legacyBinding={
-              provider.fields.find(
-                (field) => field.legacyAssetBinding !== undefined,
-              )?.legacyAssetBinding
-            }
-            identities={identities}
-          />
+          <LegacyEnvExplainer panel={envImport} />
         ) : null}
 
         {visible("connect") && credential.source === "store" ? (
@@ -1230,19 +1221,9 @@ function PropertyMapNote({ map }: { map: CredentialPropertyMapUse }) {
  * to do: a button where the import lane runs, otherwise the command to copy.
  * The press moves the whole file, not one card's secret.
  */
-function LegacyEnvExplainer({
-  panel,
-  legacyBinding,
-  identities,
-}: {
-  panel?: ProviderEnvImport;
-  legacyBinding?: LegacyAssetBinding;
-  identities: Map<string, ProviderCardAsset>;
-}) {
+function LegacyEnvExplainer({ panel }: { panel?: ProviderEnvImport }) {
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
-  const iconsOf = useSiteIcons();
-  const bound = legacyBinding?.asset ? identities.get(legacyBinding.asset) ?? null : null;
   return (
     <div
       className="flex flex-col gap-2 border-t border-border pt-3"
@@ -1254,29 +1235,6 @@ function LegacyEnvExplainer({
         <span aria-hidden>→</span>
         <span className="text-foreground">move to the store</span>
       </p>
-      {/* The one binding still carrying a single site's key, named so nobody
-          deletes a value that is doing work. No input for it: the move above
-          takes it along. */}
-      {legacyBinding ? (
-        <p
-          className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
-        >
-          <code className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-            {legacyBinding.name}
-          </code>
-          {legacyBinding.asset ? (
-            <>
-              <span aria-hidden>→</span>
-              <span className="inline-flex items-center gap-1.5 text-foreground">
-                {bound?.domain ? (
-                  <PropertyFavicon domain={bound.domain} icons={iconsOf(bound.id)} displayName={bound.displayName} className="size-4" />
-                ) : null}
-                {bound?.displayName ?? legacyBinding.asset}
-              </span>
-            </>
-          ) : null}
-        </p>
-      ) : null}
       {panel?.importable === true ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button
