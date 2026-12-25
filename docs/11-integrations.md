@@ -456,7 +456,8 @@ Use **Add webhook** for another destination. Set the **Default channel** and cho
   `balance_usd` and `balance_seen_at` on `noticeos.integration_connections` and
   shown as *Account credit $18.72 · seen 2h ago*. A reading older than
   fourteen days is shown in the warn colour; an unparseable one is dropped; a
-  key rotation clears it.
+  key rotation clears it. A viewer of a customer workspace sees the connection's
+  state and the month's spend, and is not sent the credit.
 - **One sum.** The card, `/health`, `/settings`, the Wall's pace and the
   collector's own cap gate all read `loadMeteredDataSpend` in
   [`packages/contract`](../packages/contract/src/metered-spend.ts): each
@@ -1564,6 +1565,8 @@ The Money page shows the latest collected current and available balances in
 USD, their collection time, and up to 25 recent transactions with explicit
 statuses. Only active owned deposit accounts contribute to available cash.
 External, recipient, Treasury, investment and credit accounts are excluded.
+In a customer workspace the server sends balances and payments to owners and
+operators, and to no viewer or connected agent.
 The balances remain the latest collected values while another accounting
 month is selected; transaction dates are creation dates. This view covers
 recent cash activity rather than complete historical bank statements.

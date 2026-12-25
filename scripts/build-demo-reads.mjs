@@ -125,7 +125,7 @@ async function sample(store, scenario, readers, developmentProfile) {
     reads[route] = await response.json();
   }
   const stored = route => readers.handleStoredRead(request(route), {
-    store, config: async () => config, compiledTimeZone: 'UTC', reportGa4Today: true, backupPreview: true,
+    store, config: async () => config, compiledTimeZone: 'UTC', balances: true, reportGa4Today: true, backupPreview: true,
   });
   for (const route of [
     '/api/wall', '/api/wall/feed', '/api/financials', '/api/alerts/history', '/api/alerts/daily',

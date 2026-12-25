@@ -114,5 +114,6 @@ Recurring costs, their fields and booking rules are on GitHub: https://github.co
 Connect a **Read Only** token on the **Mercury (banking)** card in
 **Integrations**. The hourly bank collection adds deposit balances and recent
 transactions to Money. The bank panel shows its collection time and transaction
-statuses. It does not book revenue or costs or confirm ledger entries.
+statuses. It does not book revenue or costs or confirm ledger entries. In a
+customer workspace, owners and operators see it and viewers do not.
 See [Mercury](../11-integrations.md#mercury) for coverage and setup.

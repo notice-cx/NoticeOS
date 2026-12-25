@@ -2,6 +2,9 @@ import { BANK_ACTIVITY_DISPLAY_LIMIT, type BankingPayload } from '@noticeos/cont
 import { mercurySnapshotSchema } from '@noticeos/contract/banking-schema';
 import { javascriptInstant, type WorkspaceStore } from '@noticeos/postgres';
 
+/** What a reader without `balances.read` gets, before anything is read. */
+export const BANKING_WITHHELD: BankingPayload = Object.freeze({ state: 'withheld', observedAt: null, snapshot: null });
+
 /** A read never contacts Mercury; disconnected and replaced keys expose no old data. */
 export async function loadBanking(store: WorkspaceStore): Promise<BankingPayload> {
   try {

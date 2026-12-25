@@ -137,8 +137,12 @@ sed -i "s/^TOWER_ALLOWED_HOSTS=.*/TOWER_ALLOWED_HOSTS=\"$HOST\"/" ~/noticeos/ins
 ~/noticeos/noticeos apply --confirm apply
 ```
 
-The second command keeps two daily backups and one weekly. Without it, backups
-are kept for 30 days. Set the address now, while the app is empty: `apply`
+The second command keeps two daily backups and one weekly: the last two nights
+and the Monday of the current week. That is also how late damage can be noticed
+and still be undone. On a Monday or Tuesday only the last two nights exist, so
+damage from before them cannot be undone. The longest is a Sunday, when the
+oldest backup is six days old. Without the command, backups are kept for 30
+days. Set the address now, while the app is empty: `apply`
 starts the app, and on loaded data that would start collecting.
 
 **Check** that `~/noticeos/noticeos status` shows every service healthy, that
