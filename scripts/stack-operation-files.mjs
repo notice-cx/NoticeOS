@@ -4,10 +4,10 @@ import path from 'node:path';
 import { holderGone, takeFolderLock } from './folder-lock.mjs';
 
 /** Replace `file` in one step. After a power cut it has its old text or all of the new one. */
-export function writeStackFile(file, bytes) {
+export function writeStackFile(file, bytes, { mode = 0o600 } = {}) {
   const temporary = `${file}.${randomUUID()}.tmp`;
   try {
-    fs.writeFileSync(temporary, bytes, { flag: 'wx', mode: 0o600, flush: true });
+    fs.writeFileSync(temporary, bytes, { flag: 'wx', mode, flush: true });
     fs.renameSync(temporary, file);
   } finally {
     if (fs.existsSync(temporary)) fs.unlinkSync(temporary);

@@ -38,7 +38,9 @@ export function parseRunningHashes(stdout) {
       const at = pair.indexOf('=');
       return at === -1 ? [pair, ''] : [pair.slice(0, at), pair.slice(at + 1)];
     }));
-    running.set(row.Service, { id: row.ID, state: row.State, health: row.Health || null, hash: labels['com.docker.compose.config-hash'] ?? null });
+    // A recreation that was cut off leaves two containers of one service, and neither one's hash speaks for it.
+    const hash = running.has(row.Service) ? null : labels['com.docker.compose.config-hash'] ?? null;
+    running.set(row.Service, { id: row.ID, state: row.State, health: row.Health || null, hash });
   }
   return running;
 }

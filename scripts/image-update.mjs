@@ -19,6 +19,7 @@
 // lacks, it stops and names `migrate`. From a checkout, pnpm os:update and
 // os:rollback move the app.
 
+import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -88,6 +89,24 @@ export function retiredMoves(now, then) {
     returning: RETIRED.filter((name) => !now.services?.[name] && then.services?.[name]) };
 }
 
+/** Whether a file is at `place`, or anywhere in the folder there. */
+function holdsFile(place) {
+  const stat = fs.lstatSync(place, { throwIfNoEntry: false });
+  if (!stat?.isDirectory()) return stat !== undefined;
+  return fs.readdirSync(place).some((name) => holdsFile(path.join(place, name)));
+}
+
+/**
+ * Clear `place` of folders that hold no file. Docker makes them for a mounted
+ * file it does not find, as Postgres's are after a power cut between two renames.
+ */
+function clearEmptyFolders(place) {
+  const aside = `${place}.empty-${randomUUID()}`;
+  try { fs.renameSync(place, aside); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
+  // They belong to root, so the installation's own user can move them but may not be able to remove them.
+  try { fs.rmSync(aside, { recursive: true }); } catch { /* out of the way, and empty */ }
+}
+
 /**
  * One move between versions. `record` names it and lists its renames; it stays
  * on disk, up to date, until the move is done or undone.
@@ -106,7 +125,10 @@ function versionMove(selectorFile, record) {
     back() {
       while (record.begun > 0) {
         const [from, to] = record.renames[record.begun - 1];
-        if (!fs.existsSync(from)) fs.renameSync(to, from);
+        if (!holdsFile(from)) {
+          clearEmptyFolders(from);
+          fs.renameSync(to, from);
+        }
         save({ begun: record.begun - 1 });
       }
       stackAtomic(record.envFile, withImage(fs.readFileSync(record.envFile, 'utf8'), record.image));
@@ -148,12 +170,7 @@ export async function moveVersion(options, { run = runCommand, env = process.env
         if (ids.length) await docker(['--host', selector.dockerHost, 'stop', ...ids], `Stopping ${name}`, { timeoutMs: 120_000 });
       } catch { say(`${name} still runs; docker stop ${selector.project}-${name}-1 stops it.`); }
     }
-    if (record.verb === 'update') {
-      const dir = path.dirname(selector.envFile);
-      fs.rmSync(path.join(dir, `${STACK_DIR}.spare`), { recursive: true, force: true });
-      stackAtomic(path.join(dir, LAUNCHER), fs.readFileSync(path.join(root, 'deploy', 'compose', LAUNCHER)));
-      fs.chmodSync(path.join(dir, LAUNCHER), 0o755);
-    }
+    if (record.verb === 'update') fs.rmSync(path.join(path.dirname(selector.envFile), `${STACK_DIR}.spare`), { recursive: true, force: true });
     stackAtomic(recordFile, `${JSON.stringify({ schema: RECORD, image: record.from.id, revision: record.from.revision }, null, 2)}\n`);
     recordApplied(options.selectorFile, selector);
     move.forget();
@@ -302,6 +319,8 @@ export async function moveVersion(options, { run = runCommand, env = process.env
       undone = true;
     };
     try {
+      // First, because the next command starts from it when this one is cut off. The newer launcher runs either version.
+      if (!options.rollback) stackAtomic(path.join(dir, LAUNCHER), fs.readFileSync(path.join(root, 'deploy', 'compose', LAUNCHER)), { mode: 0o755 });
       move.go();
       stackAtomic(selector.envFile, withImage(envText, target.id));
       const plan = await planChanges(selector, { run, env, taken });

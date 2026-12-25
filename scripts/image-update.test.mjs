@@ -272,6 +272,32 @@ test('a rollback that was cut off is put right by the next command', async (t) =
   }
 });
 
+test('folders Docker made for a mounted file it did not find are not taken for the definition', async (t) => {
+  // After these renames the folder in place has no pg_hba.conf, or there is none in place.
+  for (const [verb, at] of [['update', 2], ['update', 5], ['rollback', 1], ['rollback', 5]]) {
+    for (const next of ['update', 'rollback']) {
+      const own = updatedOnce(t);
+      if (verb === 'rollback') assert.equal(await move(own, { confirm: 'update' }), 0);
+      await (await cutOffAt(t, own, verb, at)).kill();
+      mkdirSync(path.join(own.dir, 'stack', HBA), { recursive: true });
+      assert.equal(await move(own, { rollback: next === 'rollback', confirm: next }), 0, `${verb} after ${at}, then ${next}`);
+      settled(own, next === 'update' ? { runs: NEW, before: OLD } : { runs: OLD, before: verb === 'update' ? EARLIER : NEW });
+      for (const folder of ['stack', 'stack.previous']) assert.ok(statSync(path.join(own.dir, folder, HBA)).isFile(), folder);
+      assert.deepEqual(readdirSync(own.dir).filter((name) => name.includes('.empty-')), []);
+    }
+  }
+});
+
+test('an update puts the new launcher in place before it moves anything, for the command that follows a crash', async (t) => {
+  const own = updatedOnce(t);
+  const launcher = path.join(own.dir, 'noticeos');
+  writeFileSync(launcher, 'the earlier launcher\n', { mode: 0o755 });
+  writeFileSync(path.join(own.root, 'deploy/compose/noticeos'), 'the new launcher\n');
+  await (await cutOffAt(t, own, 'update', 0)).kill();
+  assert.equal(readFileSync(launcher, 'utf8'), 'the new launcher\n');
+  assert.equal(statSync(launcher).mode & 0o111, 0o111);
+});
+
 test('putting an update back can itself be cut off', async (t) => {
   const own = updatedOnce(t);
   await (await cutOffAt(t, own, 'update', 'before the app starts')).kill();
