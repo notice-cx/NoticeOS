@@ -402,6 +402,11 @@ function percentDrop(facts: AlertFacts): AlertLanguage {
   };
 }
 
+/** "No nightly report in 47h", and whole days from two days on. */
+export function lateReportLine(hours: number): string {
+  return hours < 48 ? `No nightly report in ${hours}h` : `No nightly report for ${Math.floor(hours / 24)} days`;
+}
+
 /** `ingest-freshness` — the nightly report never arrived. Two failures share
  * this rule and must not share a sentence: an asset that reported and went
  * quiet has a lane that broke, while one that has never reported has a lane
@@ -486,7 +491,7 @@ function ingestFreshness(facts: AlertFacts): AlertLanguage {
   // The headline's age stays the raw age even when dark hours are credited;
   // the evidence carries the discount.
   return {
-    headline: `No nightly report in ${Math.round(ageNow)}h`,
+    headline: lateReportLine(Math.round(ageNow)),
     hint: "reporting may have stopped",
     evidence,
   };
