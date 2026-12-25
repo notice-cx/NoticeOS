@@ -114,7 +114,9 @@ export function capacityLines(inventory) {
       );
     }
     const bucket = archive.bucket;
-    if ('error' in bucket) {
+    if (bucket === null) {
+      lines.push('              bucket: not measured per workspace; every workspace on this server shares it');
+    } else if ('error' in bucket) {
       lines.push(`              bucket listing failed: ${bucket.error}`);
     } else {
       lines.push(

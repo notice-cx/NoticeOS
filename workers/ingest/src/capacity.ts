@@ -108,13 +108,14 @@ export interface ArchiveCapacity {
     bytesPerDay: number;
     byIntegration: ArchiveIntegrationCapacity[];
   };
-  /** From listing the bucket itself (keys and sizes only), bounded. */
+  /** From listing the bucket itself (keys and sizes only), bounded. Null on a
+   * store with more than one workspace: they share the bucket. */
   bucket: {
     objects: number;
     bytes: number;
     truncated: boolean;
     byPrefix: { prefix: string; objects: number; bytes: number }[];
-  } | { error: string };
+  } | { error: string } | null;
 }
 
 export interface LaneCapacity {
@@ -437,9 +438,7 @@ async function measureArchive(
       bytesPerDay: Math.round(sum((row) => row.newBytesLongWindow) / days),
       byIntegration: integrations,
     },
-    bucket: singleWorkspace
-      ? await listBucket(env.RAW_SIGNALS)
-      : { error: 'Physical archive inventory requires a single-workspace store' },
+    bucket: singleWorkspace ? await listBucket(env.RAW_SIGNALS) : null,
   };
 }
 

@@ -154,13 +154,17 @@ test('the report states the store, every table, the snapshots, the archive and t
   assert.match(text, /backup +30 +0 +61\.0 s +90\.0 s +95\.0 s/u);
 });
 
-test('a truncated bucket listing and a failed one are both said out loud', () => {
+test('a truncated bucket listing, a failed one and a shared bucket are each said out loud', () => {
   const truncated = inventory();
   truncated.archive.bucket.truncated = true;
   assert.match(capacityLines(truncated).join('\n'), /listing stopped early; the true total is larger/u);
   const failed = inventory();
   failed.archive.bucket = { error: 'bucket unavailable' };
   assert.match(capacityLines(failed).join('\n'), /bucket listing failed: bucket unavailable/u);
+  const shared = inventory();
+  shared.archive.bucket = null;
+  assert.match(capacityLines(shared).join('\n'), /bucket: not measured per workspace/u);
+  assert.doesNotMatch(capacityLines(shared).join('\n'), /listing failed/u);
 });
 
 test('readCapacity asks GET /api/capacity at the door with the operator bearer', async () => {
