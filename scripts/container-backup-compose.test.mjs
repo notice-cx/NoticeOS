@@ -427,7 +427,8 @@ test('the fixed backup worker publishes private complete sets and restores every
     fs.rmSync(unblock);
     fs.writeFileSync(path.join(assetRoot, 'export.mjs'), blockedExport);
     const cutOff = backup();
-    await until(() => unfinished().some(name => fs.existsSync(path.join(backups, name, 'noticeos-database.dump'))));
+    // The unfinished copy is root's alone, so only the worker's own container sees into it.
+    await until(async () => (await compose(['exec', '-T', 'backup', 'sh', '-c', 'ls /state/.local/backups/.backup-*/noticeos-database.dump'])).code === 0);
     const second = await compose(['run', '--rm', '--no-deps', '--no-TTY', 'backup']);
     assert.equal(second.code, 1); assert.match(second.stderr, /another worker already serves this request folder/u);
     assert.equal((await compose(['kill', '--signal', 'KILL', 'backup'])).code, 0);
