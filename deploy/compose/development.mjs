@@ -60,7 +60,8 @@ const WORKERD_VERSION = /^\d+(?:\.\d+){2}$/u;
 /** The version of workerd, the Workers runtime, that `root`'s packages start; null when they hold none. */
 export function workerdVersion(root = '/opt/noticeos') {
   try {
-    const wrangler = createRequire(path.join(root, 'apps/tower/package.json')).resolve('wrangler/package.json');
+    // By path: a `require` also searches NODE_PATH, which pnpm sets to another folder of packages.
+    const wrangler = path.join(root, 'apps/tower/node_modules/wrangler/package.json');
     const { version } = JSON.parse(fs.readFileSync(createRequire(fs.realpathSync(wrangler)).resolve('workerd/package.json'), 'utf8'));
     return WORKERD_VERSION.test(version) ? version : null;
   } catch { return null; }
