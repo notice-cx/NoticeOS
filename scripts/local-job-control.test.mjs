@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
@@ -7,9 +8,11 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import test from 'node:test';
 import { containerCommand } from '../deploy/compose/entrypoint.mjs';
-import { invokeLocalJob, requestLocalJob, startLocalJobControl } from './local-job-control.mjs';
+import { invokeLocalJob, requestLocalJob, requestPanelRebuilds, startLocalJobControl } from './local-job-control.mjs';
 import { parseJobRuns } from './job-runs.mjs';
-import { runLocalLane } from './runner/scheduler.mjs';
+import { createPanelRebuilds } from './panel-rebuilds.mjs';
+import { runJobLane } from './runner/job-record.mjs';
+import { runImportedPanelRebuild, runLocalLane } from './runner/scheduler.mjs';
 import { createScheduledJobRunner } from './scheduled-job-runner.mjs';
 import { LOCAL_JOB_SOCKET, SCHEDULED_JOBS, jobRunName, manualLocalJob } from './scheduled-jobs.mjs';
 import { actionArgs, stackControl } from './stack-control.mjs';
@@ -48,9 +51,17 @@ async function fixture(t, body = async () => ({ checked: 1 })) {
   });
   await scheduler.refresh();
   const admission = { scheduler, ready: () => ready, stopped: () => stopped };
-  control = await startLocalJobControl({ root, ...admission });
+  const rebuilds = createPanelRebuilds({ rebuild: (asset, begun) => {
+    const work = runImportedPanelRebuild(scheduler, { run: async (_capture, only) => { calls.push(only); return body({ id: only }); } }, asset, begun,
+      { record: (job, fn, outcomeOf, extra) => runJobLane(job, fn, outcomeOf, { ...deps, ...extra }) });
+    pending.add(work);
+    void work.finally(() => pending.delete(work));
+    return work;
+  } });
+  control = await startLocalJobControl({ root, ...admission, rebuilds });
   return { root, file, calls, shipped, lines, scheduler, admission,
     request: (id, options = {}) => requestLocalJob(id, { root, ...options }),
+    rebuilds: async (input) => (await requestPanelRebuilds(input, { root })).rebuilds,
     finished: () => Promise.all([...pending]),
     tick: (id) => timers.find(timer => timer.cron === SCHEDULED_JOBS.find(job => job.id === id).cron).callback(),
     records: async () => parseJobRuns(await readFile(file, 'utf8')),
@@ -348,3 +359,55 @@ for (const id of ['counters', 'backup']) {
     assert.deepEqual(own.calls, []);
   });
 }
+
+test('an import rebuild follows a daily refresh already running, once for the batch, and the next daily refresh follows it', { timeout: 5000 }, async (t) => {
+  const daily = barrier(), importing = barrier(), nextDaily = barrier();
+  const held = [daily, importing, nextDaily];
+  const own = await fixture(t, async () => { await held.shift().promise; return { code: 0 }; });
+  const batch = randomUUID();
+  const state = async () => (await own.rebuilds({ read: batch }))?.map(row => `${row.asset} ${row.state}`);
+  try {
+    const firstTick = own.tick('panel-refresh');
+    await own.rebuilds({ batch, asset: 'one.example', more: true });
+    await own.rebuilds({ batch, asset: 'one.example', more: false });
+    assert.deepEqual(await state(), ['one.example waiting']);
+    assert.deepEqual(own.calls, ['panel-refresh'], 'the daily refresh may have read the archive before the import');
+    daily.resolve();
+    await firstTick;
+    while ((await state())[0] === 'one.example waiting') await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(await state(), ['one.example running']);
+    assert.deepEqual(own.calls, ['panel-refresh', 'one.example']);
+    assert.equal((await own.request('panel-refresh', { background: true })).body.error, 'job_busy');
+    const secondTick = own.tick('panel-refresh');
+    importing.resolve();
+    nextDaily.resolve();
+    await secondTick;
+    await own.finished();
+  } finally { for (const gate of [daily, importing, nextDaily]) gate.resolve(); }
+  assert.deepEqual(await state(), ['one.example finished']);
+  assert.deepEqual(own.calls, ['panel-refresh', 'one.example', 'panel-refresh'], 'a rebuild of one asset never replaces the daily refresh');
+  assert.deepEqual((await own.records()).map(row => row.trigger ?? 'schedule'), ['schedule', 'manual', 'schedule']);
+});
+
+test('an import rebuild reports a failed refresh and does not run while the job is paused', { timeout: 5000 }, async (t) => {
+  const own = await fixture(t, async () => ({ code: 1 }));
+  const ended = async () => {
+    const batch = randomUUID();
+    await own.rebuilds({ batch, asset: 'one.example', more: false });
+    let row;
+    do { [row] = await own.rebuilds({ read: batch }); } while (['waiting', 'running'].includes(row.state));
+    return row.state;
+  };
+  assert.equal(await ended(), 'failed');
+  own.pause('panel-refresh');
+  assert.equal(await ended(), 'skipped');
+  assert.deepEqual(own.calls, ['one.example']);
+  assert.equal(await own.rebuilds({ read: randomUUID() }), null, 'an unknown batch has no state');
+  assert.equal(await own.rebuilds({ batch: randomUUID(), asset: '--door', more: false }), null);
+});
+
+test('without a runner an import rebuild is unknown rather than finished', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'noticeos-job-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  assert.deepEqual(await requestPanelRebuilds({ batch: randomUUID(), asset: 'one.example', more: false }, { root }), { rebuilds: null });
+});

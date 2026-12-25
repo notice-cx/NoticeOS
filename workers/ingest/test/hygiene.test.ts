@@ -2693,6 +2693,34 @@ describe('hygiene: page-structure', () => {
       expect(await openPaths()).toEqual([]);
     });
 
+    it('ends the sitemap search of a slow site in time to save the page result, and counts the files left as unread', async () => {
+      const gone = { [P(0)]: () => status(404), [P(1)]: () => status(404) };
+      const { sitemap, routes } = files(...Array.from({ length: 40 }, (_, i) => [i === 12 ? P(0) : i === 39 ? P(1) : P(200 + i)]));
+      await night(0, { ...gone, ...routes }, { sitemap });
+      expect(await openPaths()).toEqual(['/p/0', '/p/1']);
+
+      // Four seconds a file: the first ten take 40 of the site's 90 seconds.
+      const now = Date.now;
+      let waited = 0;
+      vi.spyOn(Date, 'now').mockImplementation(() => now() + waited);
+      const limits = vi.spyOn(AbortSignal, 'timeout');
+      const slow = Object.fromEntries(Object.entries(routes).map(([url, answer]) => [url, () => {
+        waited += 4_000;
+        return answer();
+      }]));
+      const { read, result } = await night(1, { ...gone, ...slow }, { sitemap });
+      const shortest = Math.min(...limits.mock.calls.map(([ms]) => ms));
+      vi.restoreAllMocks();
+
+      expect(read).toContain(`https://${DOMAIN}/map-11.xml`);
+      expect(read).not.toContain(`https://${DOMAIN}/map-12.xml`);
+      // The last file is waited for no longer than the search has left.
+      expect(shortest).toBeLessThanOrEqual(1_000);
+      expect(result.failed).toEqual([]);
+      expect(detailOf(await readingFor('page-structure', day(1))).pages).toHaveLength(2);
+      expect(await openPaths()).toEqual(['/p/0', '/p/1']);
+    });
+
     it('reads no further sitemap file on a night when every page works', async () => {
       const { sitemap, routes } = files(...Array.from({ length: 11 }, (_, i) => [P(200 + i)]));
       const { read } = await night(0, { [P(0)]: working(P(0)), ...routes }, { sitemap });

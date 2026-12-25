@@ -400,7 +400,7 @@ A combination found here can become a rule in the asset's own filter.
 |---|---|
 | **Collected** | Daily with the other GA4 reports: the newest completed day, and once more on day four. In customer mode, where `customer-runtime.json` has `googleDaily` and `extendedArchives` set to `true`. |
 | **Size** | At most 151 and 251 rows a day per asset. `row_grain=detail` rows are the day's rows with the most sessions. One `row_grain=remainder` row sums all the others: every dimension reads `(remaining rows)`, and `combinations` is how many rows it stands for. It is absent on a day with nothing left out. A day is read up to 250,000 rows; past that, `provider_truncated=true` and the `remainder` row leaves out the rows that were not read. |
-| **Adding up** | Each `report_date` holds that one day, and all four metrics add up across rows and days. Keep the `remainder` row in a total. A total that includes a `provider_truncated=true` day is a floor. The two files count the same sessions, so never add one to the other. |
+| **Adding up** | Each `report_date` holds that one day, and all four metrics add up across rows and days. Keep the `remainder` row in a total. A total that includes a `provider_truncated=true` day is a floor. The two files count the same sessions, so never add one to the other. The `sessions` total is the sum of GA4's own rows, which can differ from the total GA4 shows for the property: a session recorded with two values, such as two screen sizes, can be in two rows. |
 | **Shares** | A share computed from `detail` rows is a minimum, because the remainder can hold more of the same visitors. Report the remainder's share of sessions beside it. Leave `provider_truncated=true` days out of a share: their total is too low, so the share is not a minimum. |
 | **Average engagement** | `sum(userEngagementDuration) / sum(sessions)` is seconds per session. Never average the rows. |
 | **Direct visits** | Both files have the channel: filter to `sessionDefaultChannelGroup = 'Direct'`. A remainder row has no channel, so this filter leaves it out. |
@@ -431,6 +431,26 @@ report, for one asset and at most 31 days at a time:
 ```bash
 pnpm os:collect -- --asset example.com --families visitor-devices,visitor-landings --start 2026-09-01 --end 2026-09-28
 ```
+
+### Direct visits beside other channels
+
+`executive.json` holds `directTraffic`, one comparison of direct sessions with
+every other attributed channel's sessions on the same landing pages, over up to
+28 settled days. Each landing page counts by the smaller of its two session
+counts. Read `state` first:
+
+| `state` | Meaning |
+|---|---|
+| `fired` | Direct sessions were engaged at least 30 percentage points less often. The `direct-engagement-gap` finding carries the figures. |
+| `clear` | The two were compared and the difference is smaller. |
+| `not-enough-data` | Fewer than 100 matched sessions, or no settled day yet. `detail` says which. |
+| `not-collected` | No landing pages by channel, or none that state engaged sessions. |
+
+`detail` states both rates, the matched sessions and the window. `missing` lists
+what the comparison leaves out, such as direct sessions on pages no other channel
+reached. The finding measures a difference in behavior. It does not establish
+its cause, so confirm one, for example with the two visitor reports above,
+before you act on it.
 
 Without a checkout it is `~/noticeos/noticeos collect` with the same options
 and no `--`, in standalone and customer mode. Days already saved are not read
@@ -704,7 +724,9 @@ add a collector here.
 - **A file the operator imports goes through the same path.** `pnpm bing-ai:import <path>`
   reads Bing's own filename for the asset and the export date, POSTs the file
   through the ingest's operator-authed `POST /api/bing-ai-export`, and refreshes
-  that asset's panel dir in the same run. The archive is content-addressed
+  that asset's panel dir in the same run. Files dropped on the Tower's
+  **Integrations** page rebuild each imported asset's panel dir once, after the
+  last file ([doc 11](11-integrations.md#bing-ai-performance-boundary)). The archive is content-addressed
   over the file, so re-running it returns `unchanged` instead of double-counting;
   to check whether an import succeeded, run it again. A file with an
   unrecognized header is rejected with an error that lists the three supported

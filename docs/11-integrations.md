@@ -30,7 +30,7 @@ has a budget line on NoticeOS's own ledger and fails closed as described in
 | **Mercury** ([below](#mercury)) | deposit-account balances and recent bank activity → Money, separate from revenue and costs | Sense (cash collection) | a Read Only API token connected on `/integrations` | Free | hourly; at most 10 pages of 1,000 rows per endpoint, over the last 35 days | retain the previous complete observation when a page fails or a limit is reached |
 | **Stripe** ([below](#stripe)) | Daily net receipts by mapped product and asset | Sense (revenue collection) | one restricted key on **Integrations**, with read access to the account, products and payment records | Free | reads completed UTC days, starting with up to 35 days | retains saved receipts and records transactions without a single asset in the job’s unassigned count |
 | **Affiliate networks** (CJ, Amazon) | commissions, EPC → ledger; **CJ product feed** (GraphQL `ads.api.cj.com`: live prices/sale prices/images/tracked deep links) + link-search promos → placement data | Sense (revenue collection), Act (placement refresh) | CJ: PAT + CID (developer portal); transaction reports filter by SID = per-placement conversion attribution | Free | a CJ feed is best read through a deterministic tool (doc 05): feed → committed catalog with accuracy checks (14-day price staleness ⇒ the card is marked degraded automatically; no promo without a real end date); Amazon reporting is degraded with a 60-day lag | wide intervals; book on payment |
-| **Uptime** | up/down per asset, with when it was last checked | Sense, incident detection | none — no account and no connect step: the ingest GETs each asset's home page itself (`runUptimeChecks`, `workers/ingest/src/hygiene.ts`) on the hourly tick, reusing the nightly served-layer check and its `hygiene_checks` reading | Free | one request per asset per hour; an asset read in the last 30 minutes is skipped | a home page that does not respond twice in a row, 45 seconds apart, raises `hygiene-home-unreachable` at error (one failed try raises nothing and the row shows Up · 1 failed try); when NoticeOS itself cannot reach the network, no asset is marked down (the egress gate) and the row shows Not checked |
+| **Uptime** | up/down per asset, with when it was last checked | Sense, incident detection | none — no account and no connect step: the ingest GETs each asset's home page itself (`runUptimeChecks`, `workers/ingest/src/hygiene.ts`) on the hourly tick, reusing the nightly served-layer check and its `hygiene_checks` reading | Free | one request per asset per hour; an asset read in the last 30 minutes is skipped | a failed home page is requested again 45 seconds later; if the retry works, nothing is raised and the row shows Up · 1 failed try. If both fail and either got an HTTP error, `hygiene-home-unreachable` is raised at error at once. If neither got any HTTP response, the row shows Not checked, and a second failed check 30 minutes to two hours later raises it. A check that reads the page ends the wait or resolves the alert. When Notice itself cannot reach the network, no asset is marked down (the egress gate) and the row shows Not checked |
 | **Notification webhooks** | Backup failures, other errors, data source failures and daily Mediavine revenue when enabled | ingest → operator | Named HTTPS webhooks under **Integrations** | Provider plan | Default channel and per-type routing | Retry at the chosen destination |
 | **Web search API** | grounded scouting (categories 1–4, [doc 13](13-opportunity-scouting.md)) | Scout sweeps | API key | Metered, cheap per query | budgeted per category; results cached in the store | the category skips that cycle |
 | **Deep-research runs** | bounded multi-source investigations for high-stakes scout finds | Scout (categories 1/3/5) | via model gateway | **The most expensive item** — per-run cap mandatory | few runs/month; each run must name the find it investigates | skip; never substitute a shallow guess |
@@ -283,6 +283,33 @@ not a NoticeOS runtime dependency. The tables are included in the
 [Postgres schema](../db/postgres/migrations/0001_baseline.sql); schema changes
 follow the operator-only maintenance sequence in
 [AGENTS.md](../AGENTS.md#local-os-health-and-recovery).
+
+### Why Notice reads earnings only
+
+Mediavine's dashboard also shows session RPM, page RPM, sessions and page views.
+Notice does not collect them, because they would not explain a change in ad
+revenue better than the data it already has:
+
+- **RPM is a division Notice can already make.** Mediavine defines session RPM
+  as earnings per 1,000 sessions and page RPM as earnings per 1,000 page views.
+  With GA4 connected in Mediavine, its sessions are GA4's sessions. Notice
+  stores the same earnings and reads the same GA4 property.
+- **It arrives later.** Mediavine's help pages say RPM and traffic generally
+  appear a day after earnings.
+- **It says that the rate moved, not why.** Mediavine's own explanations are the
+  price advertisers pay, how many ads a visit is shown, the season, and visits
+  that see no ad at all.
+
+**Monetizable sessions** are the one figure Notice cannot compute: sessions in
+which at least one ad was served. Compared with all sessions, they show whether
+more visits see no ad, for example because of ad blockers, a consent choice or
+bots. Collecting them needs a separate approval, because no response saved so
+far proves that the figure is filled in for every asset.
+
+Definitions:
+[monetizable metrics](https://help.mediavine.com/understanding-monetizable-metrics-in-your-dashboard),
+[GA4 reporting in the Mediavine dashboard](https://help.mediavine.com/ga4-reporting-mediavine-dashboard) and
+[why RPM changes](https://www.mediavine.com/blog/why-does-my-rpm-change/).
 
 ### Wall revenue outlook
 
@@ -789,6 +816,13 @@ Select **Map products** and choose the NoticeOS asset that earns each product’
 revenue. **Manage** opens the saved mappings. The asset’s **Stripe** row in
 **Data sources** shows its collection status and links to the integration.
 
+To list the products, Notice reads the balance, then the account, then the
+products. If one read fails, the panel names it with Stripe's HTTP status and
+request ID. For HTTP 403 it also names the permission the key lacks. **Accounts**
+and **Accounts v2** are separate permissions in Stripe, and Notice needs
+**Accounts**. Find the request ID in Stripe's request logs to see Stripe's own
+reason; Notice does not show or save Stripe's error text.
+
 NoticeOS uses product IDs on Checkout or invoice line items, including
 one-time contributions paid through Stripe Payment Links. All paid lines
 must map to the same asset before NoticeOS credits the receipt. The job
@@ -1269,10 +1303,39 @@ so one refused file does not stop the others. Each file's row shows
 a table under the drop area lists the newest export date held for each report. On a hosted
 installation the request needs a signed-in member of the selected workspace and
 the files land in that workspace; a site of another workspace is refused as
-unknown. The asset's panels show the new rows after their next daily rebuild.
+unknown.
+
+**The rebuild after a drop.** The files of one drop carry one batch id, and each
+request says whether another file follows. After the last file, the Tower Worker
+has the scheduler rebuild the panels of each asset that got at least one
+**Imported** file, once per asset. A file answering **Already imported** or
+**Refused** starts none. The rebuild reads the stored archives and calls no
+provider.
+
+- A standalone installation's runner runs `pnpm signals:refresh --asset <id>`
+  under its **Local research summaries** job (`panel-refresh`). A hosted
+  installation's scheduler runs the same job for that asset, in the workspace
+  that imported the file; a batch cannot be read from another workspace.
+- A rebuild waits for a run of that job that is already in progress, because
+  that run may have read the archive before the import. A daily run that comes
+  due during such a rebuild runs after it.
+- Closing the page does not cancel an import already sent or its rebuild. When
+  the last file never arrives, the rebuild starts 60 seconds after the last
+  one that did.
+- **Local research summaries**, under the file rows, shows each asset as
+  **Waiting**, **Rebuilding**, **Rebuilt**, **Rebuild failed**, **Not rebuilt**
+  (the asset is archived, or the job is paused or does not cover it) or **Not
+  confirmed** (the scheduler did not answer or holds no record of the batch).
+- A failed rebuild leaves the imported archive and the previous panel in place.
+  The next daily run, or **Run now** on the job, includes the file.
+- Requests that have not started are held in memory. A restart drops them, and
+  the next daily run includes their files.
+
+As with every panel build, an export dated before the panel's window (35 days by
+default) stays archived and does not appear in the panel.
 
 The command imports the same files from a shell and rebuilds the asset's panels
-at once:
+in the same run:
 
 ```
 pnpm bing-ai:import ~/Downloads/example.com_AISearchQueriesReport_8_4_2026.csv
@@ -1324,18 +1387,29 @@ launched-asset collectors without enabling an Act loop.
 
 Connect **Cloudflare** in **Integrations** with the account ID and an
 [account-owned API token](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/)
-restricted to that account's D1 resources. Use **Account → D1 → Edit**;
-Cloudflare documents this scope for its
-[D1 REST API setup](https://developers.cloudflare.com/d1/tutorials/import-to-d1-with-rest-api/).
-Do not grant DNS, Workers deployment or unrelated account permissions.
-The API reference does not publish a narrower accepted-permission list for
-[export](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/export/);
-a read-only token may not be able to export.
+restricted to that account. Give it one permission, **Account → D1 → Edit**.
+It needs no DNS, Workers or other account permission.
 
-Connect and Check read the account's database list. That proves list access,
-not export permission. The token uses the existing encrypted workspace store;
-it is never returned to the browser. The account connection is separate from
-any Cloudflare credential used to host NoticeOS itself.
+**Edit** is the smallest permission that can export a database. Cloudflare's
+[API description](https://github.com/cloudflare/api-schemas) lists the
+permissions each request accepts:
+
+| What Notice does | Request | D1 permission it accepts |
+|---|---|---|
+| List the databases | `GET /accounts/{account_id}/d1/database` | D1 Metadata Read, D1 Read or D1 Write |
+| Start an export and ask whether it is ready | `POST /accounts/{account_id}/d1/database/{database_id}/export` | D1 Write only |
+| Download the SQL file | the signed URL that the export returns | none; Notice sends no token |
+
+The token page calls **D1 Write** [**D1 Edit**](https://developers.cloudflare.com/fundamentals/api/reference/permissions/).
+The same permission also lets the token's holder change, import into or delete the
+account's D1 databases. Notice sends only the requests in the table. Create the
+token for Notice alone.
+
+Connect and Check read the account's database list. A token with **D1 → Read**
+passes both, and its first export then fails with **Review D1 export permission**.
+The token uses the existing encrypted workspace store; it is never returned to
+the browser. The account connection is separate from any Cloudflare credential
+used to host NoticeOS itself.
 
 Choose each D1 database and its portfolio asset in the same connection panel,
 then press **Back up selected**. No asset is inferred from a database name.

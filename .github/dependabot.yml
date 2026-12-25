@@ -40,10 +40,9 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
 
-  # The Docker updater reads both Dockerfiles and Compose image references.
+  # The Docker updater reads the Dockerfiles; the Compose files have an entry below.
   - package-ecosystem: "docker"
     directories:
-      - "/db/postgres/host"
       - "/deploy/codebase-report"
       - "/deploy/compose"
       - "/deploy/demo"
@@ -55,5 +54,24 @@ updates:
       prefix: "build(deps)"
     groups:
       docker-minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # The PostgreSQL image in each Compose file. Our own images there are named by
+  # variables, which this updater leaves alone.
+  - package-ecosystem: "docker-compose"
+    directories:
+      - "/db/postgres/host"
+      - "/deploy/cloud"
+      - "/deploy/demo"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build(deps)"
+    groups:
+      # One pull request for all of them, so the installations keep the same version.
+      compose-minor-and-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]

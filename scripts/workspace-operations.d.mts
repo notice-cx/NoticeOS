@@ -240,8 +240,9 @@ export declare function storedResearchReadRequest(request: Request): Promise<Sto
 /** A person asks for one scheduled job to run now. */
 export declare function isScheduledJobRunRequest(request: Request): boolean;
 export declare function isBingAiExportRequest(request: Request): boolean;
-/** One file's name and bytes, or the read of what is held. The size limit and
- * every refusal of the file itself stay with the import route. */
+/** One file's name and bytes with the batch it was dropped in, the read of what
+ * is held, or the read of one batch's panel rebuilds. The size limit and every
+ * refusal of the file itself stay with the import route. */
 export declare function bingAiExportRequest(request: Request): Promise<BingAiExportRequest>;
 /** Classify an actual Tower request; no request field selects an entry profile. */
 export declare function towerOperation(request: Request): Promise<WorkspaceOperation>;

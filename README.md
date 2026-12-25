@@ -101,7 +101,7 @@ To work on Notice or build its image yourself, the machine needs:
 
 | Requirement | Version or setup |
 | --- | --- |
-| Node.js | 26.15.0 (`.node-version`) |
+| Node.js | 26.15.1 (`.node-version`) |
 | pnpm | 12.8.1 |
 | Docker | A running local engine with Docker Compose |
 

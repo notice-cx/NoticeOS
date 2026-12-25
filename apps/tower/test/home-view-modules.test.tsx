@@ -307,6 +307,25 @@ describe("the agents' week", () => {
     expect(screen.getByRole("link", { name: "First Asset" })).toHaveAttribute("href", "/assets/first.example.com/activity");
   });
 
+  it("marks overdue checks beside the count and links the worst to the product's Results", () => {
+    const watched = card("first.example.com", {
+      displayName: "First Asset",
+      watches: { open: 4, latest: null, openChecks: [
+        { nextCheckDate: "2026-10-10", finalCheckDate: "2026-11-08" }, { nextCheckDate: "2026-10-16", finalCheckDate: "2026-10-16" },
+        { nextCheckDate: "2026-10-19", finalCheckDate: "2026-11-08" }, { nextCheckDate: null, finalCheckDate: null },
+      ] },
+    });
+    const { container } = render(tree(<FactoryModule cards={[watched]} work={null} nowMs={Date.parse("2026-10-19T12:00:00.000Z")} />));
+
+    expect(container.querySelector("[data-home-factory]")).toHaveTextContent("0 confirmed · 4 being watched · 1 with no check date · 1 final · 1 interim checks overdue");
+    const line = screen.getByRole("link", { name: "First Asset" }).closest("li")!;
+    expect(line).toHaveTextContent("Final check 3 days overdue");
+    expect(screen.getByRole("link", { name: "First Asset" })).toHaveAttribute("href", "/assets/first.example.com/activity");
+    const marks = container.querySelectorAll('[data-check-state="overdue"]');
+    expect(marks).toHaveLength(2);
+    for (const mark of marks) expect(mark.querySelector("svg")).toHaveClass("lucide-triangle-alert");
+  });
+
   it("opens a finished task's page from its line", () => {
     const work: WorkPayload = {
       generatedAt: "2026-10-19T12:00:00.000Z", capturedAt: "2026-10-19T11:00:00.000Z", pollCadenceHours: 1 / 60, owner: "config/beads.json", historyDays: 30,

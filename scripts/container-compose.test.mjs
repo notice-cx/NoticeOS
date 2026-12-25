@@ -318,6 +318,9 @@ test('the application container runs its schedules with no task service, preserv
       };
       const rehearsal = customerRestore ? await import('./test-fixtures/customer-restore-rehearsal.mjs') : null;
       await restart(rehearsal && (() => rehearsal.storeCustomerFiles({ state, customers: [north, south] })));
+      const starts = () => fs.readFileSync(path.join(state, '.local/compose-customer/app.log'), 'utf8').split('\n')
+        .filter(line => line.includes('"event":"start"')).length;
+      assert.equal(starts(), 1);
       if (customerLan) {
         const { useLanTower } = await import('./test-fixtures/customer-lan-browser.mjs');
         await useLanTower({ origin: lanOrigin, state, email, ...(source ? { liveEdit: async page => {
@@ -417,6 +420,8 @@ test('the application container runs its schedules with no task service, preserv
         assert.equal(await status(loopback), 400);
         assert.deepEqual(fs.readFileSync(settingsFile), savedSettings);
         assert.equal(fs.existsSync(recovery), false);
+        // Each switch replaced the container, and the log of the ones before it stays.
+        assert.equal(starts(), 3);
       }
       fs.unlinkSync(marker);
       await restart();

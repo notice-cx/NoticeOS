@@ -2,11 +2,14 @@ import { createHash } from 'node:crypto';
 import { constants, lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { developmentDependencies } from '../deploy/compose/development.mjs';
+import { pathToFileURL } from 'node:url';
+import { ContainerRefusal, developmentDependencies } from '../deploy/compose/development.mjs';
 import { readDemoArtifact } from './hosted-demo-server.mjs';
 import { buildCustomer } from './local-customer.mjs';
+import { runCommand } from './run-command.mjs';
 
 const sourceDirectories = ['apps/tower', 'workers/ingest', 'packages', 'config'];
+const launcherDirectories = ['deploy/compose', 'scripts'];
 const sourceFiles = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.base.json'];
 const ignored = new Set(['node_modules', 'dist', 'coverage', 'artifacts', 'test-results', 'playwright-report', 'test', 'tests', 'e2e', 'test-fixtures']);
 const code = /\.(?:[cm]?[jt]sx?)$/u;
@@ -16,7 +19,7 @@ const importPath = /(?:from\s+|import\s*\(\s*|import\s+|require\s*\(\s*)['"](\.[
 
 // Poll because host edits on a VM mount need not emit inotify events. Metadata
 // avoids rereading unchanged files, while identical bytes keep one revision.
-export function customerSourceRevision(root, cache = new Map()) {
+export function customerSourceRevision(root, cache = new Map(), directories = sourceDirectories) {
   const hash = createHash('sha256');
   const seen = new Set();
   const scripts = new Set();
@@ -52,7 +55,7 @@ export function customerSourceRevision(root, cache = new Map()) {
     }
   }
   for (const relative of sourceFiles) file(relative);
-  for (const relative of sourceDirectories) walk(relative);
+  for (const relative of directories) walk(relative);
   for (const relative of scripts) {
     if (file(relative)) continue;
     const extension = path.posix.extname(relative);
@@ -85,10 +88,32 @@ async function createArtifact(state, release, signal) {
   } catch (error) { dispose(); throw error; }
 }
 
+/** Load the files a restart loads, in a new Node process. Vite finds an import
+ * written without its extension and Node does not, and this process keeps the
+ * copies it started with, so an edit can open in the Tower and still stop the
+ * next start. Refuses with the file and the reason. */
+export async function checkLauncher(root) {
+  const entry = 'deploy/compose/customer-entry.mjs';
+  const files = ['deploy/compose/entrypoint.mjs', ...Array.from(
+    readFileSync(path.join(root, entry), 'utf8').matchAll(/await import\('(\.[^']+)'\)/gu),
+    ([, name]) => path.posix.join(path.posix.dirname(entry), name))];
+  const loaded = await runCommand(process.execPath, ['--input-type=module', '--eval',
+    'for (const file of process.argv.slice(1)) await import(file);',
+    ...new Set(files.map(file => pathToFileURL(path.join(root, file)).href))],
+  { cwd: root, env: { PATH: process.env.PATH }, timeoutMs: 60_000 });
+  if (loaded.code === 0) return;
+  // Node prints where it stopped, the source line, then the error.
+  const lines = loaded.stderr.split('\n');
+  const problem = lines.map(line => /^\w*Error(?: \[\w+\])?: (.+)$/u.exec(line)?.[1]).find(Boolean)
+    ?? (loaded.timedOut ? 'Node was still loading it after 60 seconds' : 'Node could not load it');
+  const place = lines.map(line => /^(?:file:\/\/)?(\/.+:\d+)$/u.exec(line)?.[1]).find(Boolean);
+  throw new ContainerRefusal(`Notice cannot start again from this checkout. ${place ? `${place}: ` : ''}${problem}.`.replaceAll(`${root}/`, ''));
+}
+
 /** Compile against the mounted source while the prior runtime owns the stores.
  * Only one runtime can hold the archive handles and the scheduler lease. */
 export async function runLiveCustomer({ root, state, launch, stop,
-  sourceRevision = customerSourceRevision, build = prepareLiveCustomerArtifact,
+  sourceRevision = customerSourceRevision, build = prepareLiveCustomerArtifact, check = checkLauncher,
   wait = (signal, editing) => delay(editing ? 2500 : 10_000, undefined, { signal }), out = process.stderr,
 }) {
   const shutdown = new AbortController();
@@ -97,12 +122,16 @@ export async function runLiveCustomer({ root, state, launch, stop,
   let active;
   let loaded;
   let attempted;
+  let built;
+  let blocked = false;
   let editedAt = 0;
   const cache = new Map();
-  const revisionOfSource = () => {
-    try { return sourceRevision(root, cache); }
+  const launcherCache = new Map();
+  const revisionOf = (...input) => {
+    try { return sourceRevision(root, ...input); }
     catch (error) { if (!['ENOENT', 'ELOOP'].includes(error.code)) throw error; }
   };
+  const revisionOfSource = () => revisionOf(cache);
   const start = async version => { active = await launch(version.artifact); };
   const close = async () => {
     const app = active;
@@ -112,15 +141,24 @@ export async function runLiveCustomer({ root, state, launch, stop,
   try {
     while (!signal.aborted) {
       const revision = revisionOfSource();
-      if (revision && revision !== attempted) {
-        attempted = revision;
+      const edit = `${revision} ${revisionOf(launcherCache, launcherDirectories)}`;
+      if (revision && edit !== attempted) {
+        attempted = edit;
         editedAt = Date.now();
         let candidate;
-        try { candidate = await build(state, revision, signal); }
-        catch (error) {
+        try {
+          // The first build runs in the process that just loaded the launcher.
+          if (loaded) await check(root).catch(error => { blocked = true; throw error; });
+          if (blocked) out.write('Notice can start from this checkout again.\n');
+          blocked = false;
+          if (revision !== built) {
+            built = revision;
+            candidate = await build(state, revision, signal);
+          }
+        } catch (error) {
           if (signal.aborted) break;
           if (!loaded) throw error;
-          out.write('NoticeOS could not build the checkout. The previous app is still serving.\n');
+          out.write(`${error instanceof ContainerRefusal ? error.message : 'Notice could not build the checkout.'} The previous app is still serving.\n`);
         }
         if (candidate) {
           try {
@@ -133,7 +171,7 @@ export async function runLiveCustomer({ root, state, launch, stop,
                 loaded = candidate;
               } catch (error) {
                 if (!loaded || signal.aborted) throw error;
-                out.write('NoticeOS could not start the checkout build. Reopening the previous app.\n');
+                out.write('Notice could not start the checkout build. Reopening the previous app.\n');
                 await start(loaded);
               }
             }
