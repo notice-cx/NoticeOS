@@ -20,7 +20,9 @@ export interface ProviderReadCache {
 export interface ProviderReadFailure { ok: false; code: string; observedAt: string; refreshAt: string }
 export type StoredProviderRead<T, Failure extends ProviderReadFailure> =
   | { ok: true; value: T; observedAt: string; refreshAt: string }
-  | Failure;
+  | Failure & { last?: LastProviderRead<T> };
+/** The newest completed read before a refusal, dated by its own attempt. */
+export interface LastProviderRead<T> { value: T; observedAt: string }
 export interface ProviderReadPolicy<T = unknown> {
   cacheNamespace: string;
   leaseNamespace: string;
@@ -32,6 +34,9 @@ export interface ProviderReadPolicy<T = unknown> {
   failureRetryMs: number;
   /** When a completed read may be repeated, given what it returned. */
   refreshAt?: (startedAt: number, value: T) => number;
+  /** A refused refresh carries the completed read it could not replace as
+   * `last`, for a caller that can still show it. */
+  keepLast?: boolean;
 }
 export class ProviderReadCacheError extends Error {
   constructor(readonly code: 'cache_unavailable' | 'coordination_unavailable' | 'in_progress', readonly observedAt: string, readonly nextAttemptAt: string) {
@@ -45,8 +50,8 @@ export async function providerCacheScope(value: unknown): Promise<string> {
 
 /** Completed values cross calls; request-owned I/O never does. Workspace rows
  * coordinate cold reads, and each adapter retains its existing retry policy.
- * A refresh is handed the last value it replaces, if that read succeeded, so
- * it can reuse whatever part of it cannot have changed. */
+ * A refresh is handed the last completed value the cache holds, so it can
+ * reuse whatever part of it cannot have changed. */
 export async function cachedProviderRead<T, Failure extends ProviderReadFailure>(
   context: ProviderReadCache,
   policy: ProviderReadPolicy<T>,
@@ -92,7 +97,8 @@ export async function cachedProviderRead<T, Failure extends ProviderReadFailure>
       'SELECT cooldown_until, expires_at, last_error FROM noticeos.integration_leases WHERE lease_key = $1', [lease]));
     if (held && held.cooldown_until !== null && instantMs(held.cooldown_until) > nowMs && held.last_error) {
       const failure = JSON.parse(held.last_error) as Failure;
-      return failure;
+      const last = policy.keepLast ? lastRead(prior) : undefined;
+      return last ? { ...failure, last } : failure;
     }
     if (prior) return prior;
     const retryAt = Math.max(nowMs + 1_000,
@@ -104,6 +110,7 @@ export async function cachedProviderRead<T, Failure extends ProviderReadFailure>
   // here, and its release (below) holds the lease through its own cooldown.
   const early = claim.cooldown_until !== null && instantMs(claim.cooldown_until) > nowMs;
   let entry: StoredProviderRead<T, Failure> | undefined;
+  let refused: Failure | null = null;
   try {
     // A previous owner may have completed between our cache read and claim.
     const completed = await context.cache.match(key);
@@ -113,13 +120,15 @@ export async function cachedProviderRead<T, Failure extends ProviderReadFailure>
       if (Date.parse(cached.refreshAt) > nowMs) return cached;
       latest = cached;
     }
+    const last = lastRead(latest);
     try {
       nowMs = clock();
       at = new Date(nowMs).toISOString();
-      const value = await read(latest?.ok ? latest.value : undefined);
+      const value = await read(last?.value);
       entry = { ok: true, value, observedAt: at, refreshAt: new Date(policy.refreshAt?.(nowMs, value) ?? nowMs + ttlMs).toISOString() };
     } catch (error) {
-      entry = failedRead(error, at, new Date(nowMs + policy.failureRetryMs).toISOString());
+      refused = failedRead(error, at, new Date(nowMs + policy.failureRetryMs).toISOString());
+      entry = policy.keepLast && last ? { ...refused, last } : refused;
     }
     // Keep the last observation while one caller refreshes it; refreshAt is
     // the provider cadence, and observedAt always dates the actual attempt.
@@ -128,16 +137,23 @@ export async function cachedProviderRead<T, Failure extends ProviderReadFailure>
   } finally {
     if (entry) {
       const cooldown = Date.parse(entry.refreshAt);
-      const written = entry;
+      // The lease row dates a refusal; the value stays in the cache.
+      const written = refused;
       await context.store.write((tx) => tx.execute(
         `UPDATE noticeos.integration_leases SET expires_at = $1::timestamptz, cooldown_until = $2::timestamptz, last_error = $3
           WHERE lease_key = $4 AND owner = $5`,
-        [new Date(early ? cooldown : 0), new Date(cooldown), written.ok ? null : JSON.stringify(written), lease, owner]));
+        [new Date(early ? cooldown : 0), new Date(cooldown), written && JSON.stringify(written), lease, owner]));
     } else {
       // Nothing was read: the cooldown stays as the claim found it.
       await releaseLease(context.store, lease, owner);
     }
   }
+}
+
+/** The newest completed read an entry holds: its own, or the one a refusal kept. */
+function lastRead<T, Failure extends ProviderReadFailure>(entry: StoredProviderRead<T, Failure> | undefined): LastProviderRead<T> | undefined {
+  if (!entry) return undefined;
+  return entry.ok ? { value: entry.value, observedAt: entry.observedAt } : entry.last;
 }
 
 /** A stored instant in epoch milliseconds. */
