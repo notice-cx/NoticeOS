@@ -269,7 +269,7 @@ it.each(['the storage listing', 'the read of dates to repair'] as const)(
 /** Leaves CUT's and MISSED's report owed, and CUT's paid for by Tuesday's
  * recovery, which is stopped before it is archived. A killed one records nothing after that. */
 async function paidButNotArchived(run: Awaited<ReturnType<typeof hostedRunner>>, { report = 'serp-panel', killed = false, monday = '2026-12-21',
-  tuesdayJob = 'dataforseo-recovery' as 'dataforseo' | 'dataforseo-recovery' } = {}) {
+  paidOn = '2026-12-22', job = 'dataforseo-recovery' as 'dataforseo' | 'dataforseo-recovery' } = {}) {
   await run('dataforseo', `${monday}T12:45:00Z`, reportOutage(report, [CUT, MISSED]));
   await nothingWasSent();
   expect(await owedPanels()).toEqual({ [CUT]: [report], [MISSED]: [report] });
@@ -285,7 +285,7 @@ async function paidButNotArchived(run: Awaited<ReturnType<typeof hostedRunner>>,
   const store: WorkspaceStore = { ...env.STORE, write: work =>
     killed && stopped.signal.aborted ? Promise.reject(new Error('Synthetic killed process')) : env.STORE.write(work) };
   try {
-    await expect(run(tuesdayJob, '2026-12-22T12:15:00Z', tuesday.fetchImpl, store, stopped.signal))
+    await expect(run(job, `${paidOn}T12:15:00Z`, tuesday.fetchImpl, store, stopped.signal))
       .rejects.toMatchObject(killed ? { message: 'Synthetic killed process' } : { name: 'AbortError' });
   } finally { lost.mockRestore(); }
   expect(tuesday.calls.length).toBeGreaterThan(0);
@@ -321,7 +321,7 @@ it.each(['in one part', 'in a later part'] as const)(
     const network = offline();
     try {
       const run = await hostedRunner();
-      await paidButNotArchived(run, { tuesdayJob: 'dataforseo' });
+      await paidButNotArchived(run, { job: 'dataforseo' });
       const recovery = connected();
       const wednesday = (part: number, stopAtMs: number) => run('dataforseo-recovery', '2026-12-23T12:15:00Z', recovery.fetchImpl, env.STORE,
         undefined, { dueAt: '2026-12-23T12:15:00.000Z', part, stopAtMs, closing: false });
@@ -364,7 +364,7 @@ it.each([
   ['2026-12-31', 'its failure is on record', 1],
   ['2026-12-29', 'nothing is on record', 1],
   ['2026-12-30', 'nothing is on record', 2],
-  ['2026-12-29', 'nothing is on record and it was paid for a day later', 2],
+  ['2026-12-29', 'nothing is on record and it was paid for a day later', 1],
   ['2026-12-29', 'nothing is on record and an outage on Dec 28 left it owed for that day', 1],
   ['2026-12-30', 'nothing is on record and an outage on Dec 28 left it owed for that day', 2],
 ] as const)('holds a monthly report paid for on Dec 22 back only while a repair can still find it: on %s, when %s, it attempts %i',
@@ -380,7 +380,7 @@ it.each([
         await asOwner("UPDATE noticeos.dataforseo_request_charges SET reserved_at = reserved_at + interval '1 day'");
       }
       if (record.includes('an outage on Dec 28')) {
-        await run('dataforseo', '2026-12-28T12:45:00Z', reportOutage('serp-competitors', [CUT, MISSED]));
+        await run('dataforseo', '2026-12-28T12:45:00Z', reportOutage('serp-competitors', [CUT, MISSED]), rejectingQueries(repairDates));
         await nothingWasSent();
       }
       const recovery = connected();
@@ -462,12 +462,13 @@ async function unreadable<T>(work: () => Promise<T>): Promise<T> {
   try { return await work(); } finally { reads.mockRestore(); }
 }
 
-it.each([['serp-panel', '2026-12-23', '2026-12-24'], ['serp-competitors', '2026-12-29', '2026-12-30']] as const)(
-  'buys an owed %s report no second time on %s while its paid response cannot be read, and restores it on %s', async (report, first, next) => {
+it.each([['serp-panel', '2026-12-23', '2026-12-24', '2026-12-22'], ['serp-competitors', '2026-12-29', '2026-12-30', '2026-12-22'],
+  ['serp-competitors', '2026-12-26', '2026-12-27', '2026-12-25']] as const)(
+  'buys an owed %s report no second time on %s while its paid response cannot be read, and restores it on %s, when it was paid for on %s', async (report, first, next, paidOn) => {
     const network = offline();
     try {
       const run = await hostedRunner(report);
-      await paidButNotArchived(run, { report });
+      await paidButNotArchived(run, { report, paidOn, killed: paidOn === '2026-12-25' });
       const recovery = connected();
       const bought = () => recovery.calls.filter(call => String(call.task.tag).startsWith(`${CUT}:${report}`)).length;
       expect(await unreadable(() => run('dataforseo-recovery', `${first}T12:15:00Z`, recovery.fetchImpl))).toMatchObject({ succeeded: 1, failed: 1 });
@@ -542,27 +543,57 @@ it('buys only the missing searches of a panel that a second outage cut off for d
   } finally { network.mockRestore(); }
 });
 
-it.each(['the read of a saved response', 'the storage listing'] as const)(
-  'the weekly run leaves a monthly report paid for days before to its repair, also when %s fails', async (failure) => {
+it.each(['no', 'the read of a saved response', 'the storage listing'] as const)(
+  'the weekly run repairs a monthly report paid for days before instead of buying it, the week after when %s fails', async (failure) => {
     const network = offline();
     try {
       const run = await hostedRunner('serp-competitors');
-      await paidButNotArchived(run, { report: 'serp-competitors', killed: failure === 'the storage listing' });
-      const monday = connected(), dueAt = '2026-12-28T12:45:00.000Z';
-      const part = (number: number, closing = false) => run('dataforseo', dueAt, monday.fetchImpl, env.STORE, undefined,
-        { dueAt, part: number, stopAtMs: Infinity, closing });
-      const bought = () => monday.calls.filter(call => String(call.task.tag).startsWith(`${CUT}:`)).length;
-      const list = failure === 'the storage listing' ? vi.spyOn(env.RAW_SIGNALS, 'list').mockRejectedValue(new Error('Synthetic listing failure')) : null;
-      try {
-        expect(await unreadable(() => part(1))).toMatchObject({ failed: 0, unfinished: 0, repairDiscoveryFailed: true });
-        for (const closing of [false, true]) {
-          expect(await unreadable(() => part(2, closing))).toMatchObject({ attempted: 0, unfinished: 0, repairDiscoveryFailed: true });
-        }
-      } finally { list?.mockRestore(); }
-      expect(await run('dataforseo-recovery', '2026-12-29T12:15:00Z', monday.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1, costUsd: 0,
-        outcomes: [{ asset: CUT, reportDate: '2026-12-21', status: 'success' }] });
-      expect(await part(3)).toMatchObject({ attempted: 0, unfinished: 0 });
-      expect(bought()).toBe(0);
+      await paidButNotArchived(run, { report: 'serp-competitors' });
+      const provider = connected();
+      const part = (day: string, number: number, closing = false) => run('dataforseo', `${day}T12:45:00Z`, provider.fetchImpl, env.STORE, undefined,
+        { dueAt: `${day}T12:45:00.000Z`, part: number, stopAtMs: Infinity, closing });
+      const repaired = { asset: CUT, reportDate: '2026-12-21', status: 'success', costUsd: 0 };
+      if (failure === 'no') {
+        const monday = await part('2026-12-28', 1);
+        expect(monday).toMatchObject({ failed: 0, unfinished: 0 });
+        expect(monday.repairDiscoveryFailed).toBeUndefined();
+        expect(monday.outcomes[0]).toMatchObject(repaired);
+      } else {
+        const list = failure === 'the storage listing' ? vi.spyOn(env.RAW_SIGNALS, 'list').mockRejectedValue(new Error('Synthetic listing failure')) : null;
+        try {
+          expect(await unreadable(() => part('2026-12-28', 1))).toMatchObject({ failed: list ? 0 : 1, unfinished: 0, repairDiscoveryFailed: true });
+          for (const closing of [false, true]) {
+            expect(await unreadable(() => part('2026-12-28', 2, closing))).toMatchObject({ attempted: 0, unfinished: 0, repairDiscoveryFailed: true });
+          }
+        } finally { list?.mockRestore(); }
+        // No daily recovery ran in between.
+        expect((await part('2027-01-04', 1)).outcomes).toMatchObject([repaired]);
+      }
+      expect(provider.calls.filter(call => String(call.task.tag).startsWith(`${CUT}:`))).toHaveLength(0);
       expect(network).not.toHaveBeenCalled();
     } finally { network.mockRestore(); }
   });
+
+it('archives every search a killed recovery paid for, also of a term that ended the same day', async () => {
+  const network = offline();
+  try {
+    const run = await hostedRunner('serp-panel', { assets: { ...PANEL.assets,
+      [CUT]: { queries: [...PANEL.assets[CUT].queries, { query: 'meadow parking', until: '2026-12-22' }] } } });
+    await run('dataforseo', '2026-12-21T12:45:00Z', outageFor(CUT));
+    await nothingWasSent();
+    const tuesday = connected(), killed = new AbortController();
+    await expect(run('dataforseo-recovery', '2026-12-22T12:15:00Z', (async (input, init) => {
+      const answer = await tuesday.fetchImpl(input, init);
+      if (panelCalls(tuesday.calls) === 6) setTimeout(() => killed.abort(), 0);
+      return answer;
+    }) as typeof fetch, { ...env.STORE, write: work => killed.signal.aborted ? Promise.reject(new Error('Synthetic killed process')) : env.STORE.write(work) },
+    killed.signal)).rejects.toThrow();
+    expect(panelCalls(tuesday.calls)).toBe(6);
+    const wednesday = connected();
+    expect(await run('dataforseo-recovery', '2026-12-23T12:15:00Z', wednesday.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1 });
+    expect(panelCalls(wednesday.calls)).toBe(0);
+    expect(await pgRows(`SELECT request_count::int AS searches FROM noticeos.archive_runs
+      WHERE asset_id=$1 AND report='serp-panel' AND report_date='2026-12-21' AND status='success'`, [CUT])).toEqual([{ searches: 6 }]);
+    expect(network).not.toHaveBeenCalled();
+  } finally { network.mockRestore(); }
+});

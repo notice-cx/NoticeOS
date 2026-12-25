@@ -808,8 +808,14 @@ export async function runDataForSeoDumps(
   env: IngestEnv,
   options: DataForSeoDumpsOptions = {},
 ): Promise<DataForSeoDumpsResult> {
-  return await runCollector(env, options, null);
+  return await runCollector(env, options, null, startsRepairs(options) && !options.scope && !options.collection?.closing);
 }
+
+/** The first part of a customer server's run archives, at no cost, what was paid
+ * for and never archived. The weekly collection does it too, because it can be
+ * approved without the daily recovery. */
+const startsRepairs = (options: DataForSeoDumpsOptions): boolean => options.fenceUnsettled === true
+  && options.scheduledAssets !== undefined && (options.collection?.part ?? 1) === 1;
 
 /** The day a late automatic collection is filed under: the day it was due, so
  * that the next weekly one is not skipped as fresh. A week after that day it is
@@ -827,23 +833,23 @@ export async function runDataForSeoRecovery(
   options: Omit<DataForSeoDumpsOptions, 'scope'> = {},
 ): Promise<DataForSeoDumpsResult> {
   const owed = await openEgressLaneRecord(env, 'dataforseo');
-  const repairCheckpoints = options.fenceUnsettled === true && options.scheduledAssets !== undefined
-    && (options.collection?.part ?? 1) === 1;
+  const repairCheckpoints = startsRepairs(options);
   if (owed === null && !repairCheckpoints) {
     return { attempted: 0, succeeded: 0, unchanged: 0, failed: 0, costUsd: 0, outcomes: [] };
   }
-  return await runCollector(env, { ...options, scope: null }, owed, repairCheckpoints);
+  return await runCollector(env, { ...options, scope: null }, { owed }, repairCheckpoints);
 }
 
 async function runCollector(
   env: IngestEnv,
   options: DataForSeoDumpsOptions,
-  owed: EgressLaneRecord | null,
-  repairCheckpoints = false,
+  /** The daily recovery and what an outage left it, or null for a collection. */
+  recoveryRun: { owed: EgressLaneRecord | null } | null,
+  repairCheckpoints: boolean,
 ): Promise<DataForSeoDumpsResult> {
   const nowMs = options.nowMs ?? Date.now();
   const workspaceId = await env.STORE.workspaceId();
-  const claim = claimLane(workspaceId, nowMs, options.scope ?? null, owed !== null || repairCheckpoints, options.preserveRecoveryLock === true);
+  const claim = claimLane(workspaceId, nowMs, options.scope ?? null, recoveryRun !== null, options.preserveRecoveryLock === true);
   if (claim.blockedBy) {
     // Neither a start nor a complete line: "one start, no complete" keeps
     // meaning an interrupted run.
@@ -875,7 +881,7 @@ async function runCollector(
   // The clock the lane was claimed on: an injected `nowMs` never advances.
   const lane = holdLane(workspaceId, claim.token, options.nowMs === undefined ? Date.now : () => nowMs);
   try {
-    return await collectDueReports(env, options, nowMs, owed, repairCheckpoints, lane);
+    return await collectDueReports(env, options, nowMs, recoveryRun, repairCheckpoints, lane);
   } finally {
     releaseLane(workspaceId, claim.token);
   }
@@ -893,11 +899,11 @@ async function collectDueReports(
   env: IngestEnv,
   options: DataForSeoDumpsOptions,
   nowMs: number,
-  owed: EgressLaneRecord | null,
+  recoveryRun: { owed: EgressLaneRecord | null } | null,
   repairCheckpoints: boolean,
   lane: LaneHold,
 ): Promise<DataForSeoDumpsResult> {
-  const recovery = owed !== null || repairCheckpoints;
+  const recovery = recoveryRun !== null, owed = recoveryRun?.owed ?? null;
   const requestedAt = new Date(nowMs).toISOString();
   const { collection } = options;
   const reportDate = owed?.reportDate ? lateReportDate(owed.reportDate, requestedAt.slice(0, 10))
@@ -956,9 +962,9 @@ async function collectDueReports(
     owed === null
       ? sweep
       : sweep.filter(({ target, report }) => owedFamily(owed, target.asset, report.name));
-  // What a recovery collects under its own date is no repair: it resumes from
-  // the saved responses and buys only the missing ones.
-  const resumes = (item: PlannedReport, date: string) => owed !== null && date === reportDate
+  // What a run collects under its own date is no repair: it resumes from the
+  // saved responses and buys only the missing ones.
+  const resumes = (item: PlannedReport, date: string) => (owed !== null || !recovery) && date === reportDate
     && fullPlan.some(({ target, report }) => target.asset === item.target.asset && report === item.report);
   // A past date is repaired from responses already paid for, so a panel whose
   // terms have all ended since still has its dates repaired.
@@ -966,7 +972,7 @@ async function collectDueReports(
   const repairs = repairable.length
     ? await recoverDataForSeoCheckpoints(env, repairable, panel, requestedAt, lane, resumes, options.signal) : [];
   const recovered = repairs ?? [];
-  if (repairCheckpoints && owed === null) {
+  if (recovery && owed === null) {
     return { ...dumpResult(recovered), ...(repairs === null ? { repairDiscoveryFailed: true as const } : {}) };
   }
   // A named operator collection is an intentional baseline/repair and may force
@@ -1386,8 +1392,7 @@ async function paidPastReports(
     const since = wholeUtcDaysBetween(reportDate, today);
     const dates = Array.from({ length: since + report.cadenceDays }, (_, index) => reportDateOffset(today, -index))
       .filter((date) => date !== reportDate)
-      // A request paid for after midnight belongs to the day before.
-      .filter((date) => !(failures.get(date) ?? !(bought.has(date) || bought.has(reportDateOffset(date, 1)))));
+      .filter((date) => !(failures.get(date) ?? !Array.from({ length: LATEST_PURCHASE_DAYS + 1 }, (_, days) => reportDateOffset(date, days)).some((day) => bought.has(day))));
     for (const date of await repairPaidDates(env.STORE, item, panel, dates, today)) {
       // A storage that cannot be asked may still hold the responses.
       if (failures.has(date) || await savedReports(env, await signalObjectScope(env), target.asset, date).then((saved) => saved.has(report.name), () => true)) {
@@ -1551,8 +1556,11 @@ async function collectReport(
     // A sweep can run past midnight, so the terms are read for the day it is now.
     // A collection's panel is read for the day it was due: an earlier part may
     // have paid for a term that ended since, and its pages belong to the report.
-    const termsAt = collection && spec.independentRequests === true ? Date.parse(collection.dueAt) : budget.requestClock();
-    const requests = spec.requests(target, reportDate, panel, dateInTimeZone(termsAt, budget.osTimeZone));
+    // A late one is read for the day it is filed under, for the same reason. No
+    // term that has ended is bought.
+    const isPanel = spec.independentRequests === true;
+    const termsDay = dateInTimeZone(collection && isPanel ? Date.parse(collection.dueAt) : budget.requestClock(), budget.osTimeZone);
+    const requests = spec.requests(target, reportDate, panel, isPanel && reportDate < termsDay ? reportDate : termsDay);
     const priorAttempt = resumeCheckpoints
       ? await latestDataForSeoAttempt(env.STORE, target.asset, spec.name, reportDate)
       : null;
@@ -1871,6 +1879,9 @@ type DataForSeoAttemptStatus = 'success' | 'unchanged' | 'error';
 const CHECKPOINT_REPAIR_LIMIT = 12;
 const CHECKPOINT_ORPHAN_RESERVE = CHECKPOINT_REPAIR_LIMIT / 2;
 const CHECKPOINT_ORPHAN_LOOKBACK_DAYS = 7;
+/** A late collection is filed under the day it was due, up to six days before,
+ * and a request paid for after midnight belongs to the day before. */
+const LATEST_PURCHASE_DAYS = DATAFORSEO_WEEKLY_CADENCE_DAYS;
 const CHECKPOINT_OBJECT_LIMIT = 512;
 const checkpointPrefix = (asset: string, reportDate: string) =>
   `${DATAFORSEO_CHECKPOINT_PREFIX}/${encodeURIComponent(asset)}/${reportDate}`;
@@ -1901,7 +1912,7 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
         AND reserved_at >= $2::date - $5::int AND reserved_at < $2::date + 1
     ), possible AS (
       SELECT p.asset,t.report,p.date-d.days AS date,false AS failed,NULL::timestamptz AS last_repair
-      FROM paid_dates p JOIN targets t USING(asset) CROSS JOIN (VALUES (0),(1)) d(days)
+      FROM paid_dates p JOIN targets t USING(asset) CROSS JOIN generate_series(0,$7::int) d(days)
       WHERE p.date-d.days < $2::date
     )
     SELECT c.asset,c.report,c.date,bool_or(c.failed) AS failed
@@ -1911,7 +1922,7 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
         AND r.report_date=c.date AND (r.status IN ('success','unchanged')
           OR (r.status='error' AND r.error_code=$4 AND r.error_message IS DISTINCT FROM $6)))
     GROUP BY c.asset,c.report,c.date ORDER BY bool_or(c.failed) DESC, max(c.last_repair) ASC NULLS LAST, c.date, c.asset, c.report`,
-  [scope, today, LOCAL_STORE_FAILED, DATAFORSEO_UNRECOVERABLE_ERROR, CHECKPOINT_ORPHAN_LOOKBACK_DAYS, DATAFORSEO_CHECKPOINT_UNREADABLE]));
+  [scope, today, LOCAL_STORE_FAILED, DATAFORSEO_UNRECOVERABLE_ERROR, CHECKPOINT_ORPHAN_LOOKBACK_DAYS, DATAFORSEO_CHECKPOINT_UNREADABLE, LATEST_PURCHASE_DAYS]));
   const recorded: { item: PlannedReport; date: string }[] = [];
   const orphans: typeof recorded = [];
   const knownReports = new Map<string, Set<string>>();

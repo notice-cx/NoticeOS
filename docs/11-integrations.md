@@ -1227,14 +1227,14 @@ could not use is not bought again that day. A collection that bought nothing
 before the stop is collected on the later day, also when a person collected one
 site by hand in between.
 
-On a customer server, the daily recovery archives a report that was paid for on
-an earlier day and never archived. It uses the saved answers and buys nothing.
-Until that has worked, no scheduled collection buys the report again before its next
-regular date, and a run that leaves it out for this reason is marked as failed. The
-report is bought again when no answer was saved for it, or once the recovery finds
-an answer missing or unusable. A search panel that an outage left half bought is
-finished by a later recovery: it reads the saved answers and buys only the missing
-searches.
+On a customer server, a report that was paid for on an earlier day and never
+archived is archived from its saved answers, at no cost. The daily recovery does
+this, and so does the weekly collection when it starts. Until it has worked, no
+scheduled collection buys the report again before its next regular date, and a run
+that leaves it out for this reason is marked as failed. The report is bought again
+when no answer was saved for it, or once an answer is found missing or unusable.
+When an outage stops the daily recovery in the middle of a search panel, a later
+recovery reads the saved answers and buys only the missing searches.
 
 When DataForSEO completes a request and the collector cannot use the answer, the
 report is recorded as failed and the paid answer is kept in object storage, under
