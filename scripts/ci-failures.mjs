@@ -64,6 +64,8 @@ export function checkName(job) {
  * Group the failures of `runs`, oldest first. A run is `{ id, url, sha, at,
  * event, conclusion, jobs }`; a job is `{ name, conclusion, url, step, cases }`.
  * A successful run needs no jobs: CI's verdict passed every check it needed.
+ * A push whose commit already passed in the merge queue runs no checks
+ * (scripts/ci-scope.mjs), so only the queue's run counts as the pass.
  *
  * `changes` holds one entry each time a case starts to fail (`new`), fails
  * again after passing (`back`) or passes (`fixed`). A repeat adds none.
@@ -75,8 +77,10 @@ export function groupFailures(runs) {
   // starts to fail afterwards last passed.
   const lastRan = new Map();
   let lastPassed = null;
+  const queued = new Set(runs.filter((run) => run.event === 'merge_group' && run.conclusion === 'success').map((run) => run.sha));
   for (const run of runs) {
     if (run.conclusion !== 'success' && run.conclusion !== 'failure') continue;
+    if (run.event === 'push' && run.conclusion === 'success' && queued.has(run.sha)) continue;
     const jobs = run.jobs ?? [];
     const others = jobs.filter((job) => job.name !== VERDICT && job.conclusion === 'failure');
     const failed = others.length ? others : jobs.filter((job) => job.conclusion === 'failure');
