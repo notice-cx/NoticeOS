@@ -1,7 +1,7 @@
 /** Server composition for the first hosted settings entry. No ambient address,
  * request-selected profile, sole-workspace fallback or serialized authority.
  * Additional routes need their own reviewed entry integration. */
-import { openIdentity, type Identity, type IdentityOptions } from '../packages/postgres/src/identity.mjs';
+import { openIdentity, type Identity, type IdentityOptions, type WorkspaceActor } from '../packages/postgres/src/identity.mjs';
 import { openIntegrationOAuthCustody, type IntegrationOAuthCustody } from '../packages/postgres/src/integration-oauth-custody.mjs';
 import { withHostedWorkspaceStore, type CallContext, type WorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { PRODUCT_ENV, workspaceProfile, type WorkspaceProfile } from './product-env.mjs';
@@ -100,6 +100,11 @@ export interface WorkspaceEntryCall {
   readonly context: WorkspaceContext;
   /** Available only during this same admitted operation, fixed to its workspace. */
   withStore<T>(ctx: CallContext, work: (store: WorkspaceStore) => Promise<T>): Promise<T>;
+}
+/** A call that can also name the people of its workspace. */
+export interface WorkspaceMemberCall extends WorkspaceEntryCall {
+  /** The current members of the admitted workspace and no other: account and name, never an email address. */
+  members(): Promise<readonly WorkspaceActor[]>;
 }
 /** Explicit server adapters allow local fixtures; no request may supply them. */
 export interface WorkspaceEntryDependencies {
@@ -279,7 +284,7 @@ export async function watchQueryHistoryArguments(input: unknown, request: Reques
 /** Await the complete operation. Both sides of a private RPC use this with
  * the original Request; a prior caller's context is not accepted here. */
 export async function withWorkspaceEntry<T>(env: object, request: Request,
-  work: (call: WorkspaceEntryCall) => Promise<T>, adapters = dependencies): Promise<T> {
+  work: (call: WorkspaceMemberCall) => Promise<T>, adapters = dependencies): Promise<T> {
   const kind = workspaceProfile(env);
   if (kind === 'standalone' || !(request instanceof Request) || typeof work !== 'function') refuse();
   let proof: Request;
@@ -350,6 +355,11 @@ export async function withWorkspaceEntry<T>(env: object, request: Request,
       withStore<U>(ctx: CallContext, use: (store: WorkspaceStore) => Promise<U>): Promise<U> {
         admission.assertContext(context, action);
         return adapters.withStore({ transport, workspace: { workspaceId: context.workspaceId } }, ctx, use);
+      },
+      async members() {
+        admission.assertContext(context, action);
+        if (kind !== 'hosted') refuse();
+        return (await reader()).workspaceActors(context.workspaceId);
       },
     })));
   } catch { return refuse(); }

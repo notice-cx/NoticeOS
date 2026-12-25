@@ -2,7 +2,7 @@
 /** Server composition for the first hosted settings entry. No ambient address,
  * request-selected profile, sole-workspace fallback or serialized authority.
  * Additional routes need their own reviewed entry integration. */
-import { type Identity, type IdentityOptions } from '../packages/postgres/src/identity.mjs';
+import { type Identity, type IdentityOptions, type WorkspaceActor } from '../packages/postgres/src/identity.mjs';
 import { openIntegrationOAuthCustody } from '../packages/postgres/src/integration-oauth-custody.mjs';
 import { withHostedWorkspaceStore, type CallContext, type WorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { PRODUCT_ENV, workspaceProfile, type WorkspaceProfile } from './product-env.mjs';
@@ -36,6 +36,11 @@ export interface WorkspaceEntryCall {
     readonly context: WorkspaceContext;
     /** Available only during this same admitted operation, fixed to its workspace. */
     withStore<T>(ctx: CallContext, work: (store: WorkspaceStore) => Promise<T>): Promise<T>;
+}
+/** A call that can also name the people of its workspace. */
+export interface WorkspaceMemberCall extends WorkspaceEntryCall {
+    /** The current members of the admitted workspace and no other: account and name, never an email address. */
+    members(): Promise<readonly WorkspaceActor[]>;
 }
 /** Explicit server adapters allow local fixtures; no request may supply them. */
 export interface WorkspaceEntryDependencies {
@@ -110,7 +115,7 @@ export declare function storedResearchArguments(input: unknown, request: Request
 export declare function watchQueryHistoryArguments(input: unknown, request: Request, nowMs?: number): Promise<WatchQueryHistoryInput>;
 /** Await the complete operation. Both sides of a private RPC use this with
  * the original Request; a prior caller's context is not accepted here. */
-export declare function withWorkspaceEntry<T>(env: object, request: Request, work: (call: WorkspaceEntryCall) => Promise<T>, adapters?: WorkspaceEntryDependencies): Promise<T>;
+export declare function withWorkspaceEntry<T>(env: object, request: Request, work: (call: WorkspaceMemberCall) => Promise<T>, adapters?: WorkspaceEntryDependencies): Promise<T>;
 /** Fixed receiver entry. Durable protocol custody is consumed only here, never
  * in Tower and never from a supplied context, actor, action or verified flag. */
 export declare function withGoogleWorkspaceEntry<T>(env: object, request: Request, phase: 'start' | 'callback', work: (call: WorkspaceEntryCall, state?: string, report?: ReportReturn) => Promise<T>, adapters?: {

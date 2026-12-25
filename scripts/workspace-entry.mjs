@@ -361,6 +361,12 @@ export async function withWorkspaceEntry(env, request, work, adapters = dependen
                 admission.assertContext(context, action);
                 return adapters.withStore({ transport, workspace: { workspaceId: context.workspaceId } }, ctx, use);
             },
+            async members() {
+                admission.assertContext(context, action);
+                if (kind !== 'hosted')
+                    refuse();
+                return (await reader()).workspaceActors(context.workspaceId);
+            },
         })));
     }
     catch {

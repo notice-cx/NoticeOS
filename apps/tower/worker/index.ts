@@ -90,6 +90,7 @@ import { type RunnerIngest, handleRunnerRequest } from "./runner-route";
 import { portfolioBriefEvidence, runTowerCron } from "./tower-cron";
 import { handlePortfolioBriefRequest, type PortfolioBriefIngest } from './portfolio-brief-route';
 import { handleTasksRequest, isTasksPath } from "./tasks-route";
+import { withTaskPeople } from "./task-people";
 import { hostedTaskRequest } from '../../../scripts/hosted-task-request.mjs';
 import { type WatchWindowWriter, handleWatchWindowRequest } from "./watch-window-route";
 import {
@@ -544,9 +545,9 @@ const towerHandler = {
       const pathname = new URL(request.url).pathname;
       if (profile === 'hosted' && hostedTaskRequest(request)) {
         try {
-          return await withWorkspaceEntry(env, request.clone(), () => {
-            if (!env.INGEST.hostedTaskRequest) return Promise.resolve(jsonError('task_service_unavailable', 503));
-            return env.INGEST.hostedTaskRequest(request.clone());
+          return await withWorkspaceEntry(env, request.clone(), async call => {
+            if (!env.INGEST.hostedTaskRequest) return jsonError('task_service_unavailable', 503);
+            return withTaskPeople(await env.INGEST.hostedTaskRequest(request.clone()), call.members);
           });
         } catch { return Response.json({ error: 'workspace_entry_unavailable' }, { status: 403, headers: JSON_HEADERS }); }
       }
