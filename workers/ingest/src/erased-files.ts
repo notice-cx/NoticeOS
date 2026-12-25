@@ -13,7 +13,7 @@ import {
 } from '@noticeos/contract/erased-history';
 import { lockMeteredBudget } from '@noticeos/contract/metered-spend';
 import type { Transaction } from '@noticeos/postgres';
-import { DATAFORSEO_CHECKPOINT_PREFIX } from './dataforseo-dumps.js';
+import { DATAFORSEO_CHECKPOINT_PREFIX, DATAFORSEO_PROPERTY_PREFIXES } from './dataforseo-dumps.js';
 import { legacyArchiveThrough } from './legacy-archive.js';
 import { signalObjectScope, type SignalObjectScope } from './signal-objects.js';
 
@@ -157,7 +157,7 @@ async function deleteArchivedFiles(env: ArchiveEnv, asset: string, stillAllowed:
     if (provider === `${own}raw/legacy/`) continue;
     for (const integration of await folders(bucket, provider)) await removeUnder(`${integration}${name}/`);
   }
-  await removeUnder(`${own}${DATAFORSEO_CHECKPOINT_PREFIX}/${name}/`);
+  for (const prefix of DATAFORSEO_PROPERTY_PREFIXES) await removeUnder(`${own}${prefix}/${name}/`);
 
   // Files from before each workspace had its own folder carry no workspace in
   // their key. The workspace that owns them lists every report among them, and

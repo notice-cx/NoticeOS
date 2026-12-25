@@ -66,7 +66,7 @@ import {
 import { readDataForSeoAccount, recordDataForSeoBalance } from './dataforseo-balance.js';
 import { canReserveDataForSeo, customerDataForSeoRequestKey, reserveDataForSeo, settleDataForSeo } from './dataforseo-budget.js';
 import { failedOnItsOwn, isTransientResponse, taskMayBeResubmitted } from './dataforseo-status.js';
-import { advanceQueuedSearch, createdTaskId, QUEUE_ANSWER_LIMIT_MS, QUEUE_UNFINISHED_ERROR, queueRequestKeys, queueTag, readQueueTicket, ticketIsLate,
+import { advanceQueuedSearch, createdTaskId, QUEUE_ANSWER_LIMIT_MS, QUEUE_TICKET_PREFIX, QUEUE_UNFINISHED_ERROR, queueRequestKeys, queueTag, readQueueTicket, ticketIsLate,
   type QueuePass, type QueueStep, type QueueTicket } from './serp-panel-queue.js';
 import {
   type LaneMappingSource,
@@ -176,6 +176,8 @@ export const DATAFORSEO_CHECKPOINT_PREFIX = 'checkpoints/dataforseo';
 /** Paid answers this collector refused, one per property, day and report. Kept
  * apart from the checkpoints, so that no collection reads one as an answer. */
 const DATAFORSEO_REFUSED_PREFIX = 'checkpoints/dataforseo-refused';
+/** Each of these holds one folder per property. Erasing a property deletes it. */
+export const DATAFORSEO_PROPERTY_PREFIXES = [DATAFORSEO_CHECKPOINT_PREFIX, DATAFORSEO_REFUSED_PREFIX, QUEUE_TICKET_PREFIX] as const;
 
 interface ReportSpec {
   name: DataForSeoReport;

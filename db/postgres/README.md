@@ -169,7 +169,8 @@ minutes. One pass:
 1. deletes again, for 24 hours after the erase, any row that work already
    running wrote later, such as the failed report of a paid request. Spend
    recorded that way is kept without a name too;
-2. deletes the asset's raw archive files and paid-request checkpoints
+2. deletes the asset's raw archive files and what paid requests left beside
+   them: saved answers, refused answers and queue tickets
    (`workers/ingest/src/erased-files.ts`). A file goes only when it is stored
    under this workspace and this asset, its own label does not say otherwise and
    no stored record names it;

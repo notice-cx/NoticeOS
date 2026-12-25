@@ -32,7 +32,7 @@ const LIST_COMPLETE_MS = 30 * 60_000;
 const LIST_MARGIN_MS = 5 * 60_000;
 const LIST_PAGE = 1_000;
 const LIST_PAGES = 5;
-const TICKET_PREFIX = 'checkpoints/dataforseo-queue';
+export const QUEUE_TICKET_PREFIX = 'checkpoints/dataforseo-queue';
 const TASK_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
 
 /** The error of a search DataForSEO accepted and did not finish in its time. */
@@ -118,7 +118,7 @@ export function createdTaskId(body: unknown): string | null {
 }
 
 const ticketKey = (objects: SignalObjectScope, { asset, reportDate, requestHash }: Omit<QueuedSearch, 'ticket' | 'identity'>) =>
-  objects.key(`${TICKET_PREFIX}/${encodeURIComponent(asset)}/${reportDate}/${requestHash}.json`);
+  objects.key(`${QUEUE_TICKET_PREFIX}/${encodeURIComponent(asset)}/${reportDate}/${requestHash}.json`);
 
 export async function readQueueTicket(bucket: R2Bucket, objects: SignalObjectScope,
   search: Omit<QueuedSearch, 'ticket' | 'identity'>): Promise<QueueTicket | null> {
