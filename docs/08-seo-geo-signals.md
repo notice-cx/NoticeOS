@@ -647,8 +647,9 @@ maximum number of rows.
   size, gets no list and costs nothing.
 - **Which terms.** The competitor is on the first results page and the asset does
   not rank. The term has 50 to 500,000 searches a month and a difficulty of 50 or
-  less. Pick one term and file a task for its page. Search Console clicks and
-  impressions for the term show whether it worked.
+  less. The **Search** tab leaves out terms that share no word with what the asset
+  already ranks for. Pick one term and file a task for its page. Search Console
+  clicks and impressions for the term show whether it worked.
 - **Which questions.** Google's AI Overviews or ChatGPT name the competitor as a
   source and not the asset. Questions that ask the same thing in other words are
   one line. The tracked searches show whether the AI Overview for a tracked
