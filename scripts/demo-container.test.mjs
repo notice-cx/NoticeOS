@@ -17,6 +17,8 @@ function fixture(t) {
   fs.writeFileSync(path.join(base, 'source/source-commit'), config.release + '\n');
   const configFile = path.join(base, 'config.json'); fs.writeFileSync(configFile, JSON.stringify(config));
   // A stand-in for Ntasks's provision command (tools/migrate in Ntasks): the file it writes, from the request it reads.
+  // Its package is an ES module, as the real one is: under `pnpm exec`, Node runs a .ts file of any other package as CommonJS.
+  fs.writeFileSync(path.join(base, 'ntasks-tools/tools/migrate/package.json'), '{"type":"module"}\n');
   fs.writeFileSync(path.join(base, 'ntasks-tools/tools/migrate/src/cli.ts'), `import fs from 'node:fs';
 const args = process.argv.slice(2), from = args[args.indexOf('--from') + 1], out = args[args.indexOf('--out') + 1];
 const request = JSON.parse(fs.readFileSync(from, 'utf8'));
