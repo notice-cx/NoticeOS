@@ -401,7 +401,7 @@ export interface DataSpendSummary extends MeteredDataSpend {
   budget?: import('@noticeos/contract').MeteredBudgetAvailability;
 }
 
-/** The connection history behind /health's strip and its freshness chart
+/** The connection history behind /health's strip and its freshness charts
  * (`noticeos.connection_daily_counts`). Zero days means no observations have
  * been recorded; a failed read throws. */
 export interface IntegrationsHistory {

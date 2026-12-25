@@ -46,4 +46,14 @@ export interface AnnotationTimeline {
   items: AnnotationItem[];
   /** Rows this asset holds that `items` does not. 0 when it holds them all. */
   olderCount: number;
+  /** The recent deploys of this asset's tasks that have no outcome check;
+   * absent when there are none, or nothing says which tasks are this asset's. */
+  unchecked?: UncheckedDeploy[];
+}
+
+/** A deploy whose task has no outcome check. */
+export interface UncheckedDeploy {
+  /** The deploy's `AnnotationItem.id`. */
+  changeId: number;
+  taskId: string;
 }

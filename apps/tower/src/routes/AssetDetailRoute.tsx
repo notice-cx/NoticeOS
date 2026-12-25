@@ -291,7 +291,7 @@ function tabContent(tab: AssetTab, data: AssetDetailResponse, handlers: TabHandl
       return viewCovers(data, "tasks") ? <TasksTab data={data} /> : null;
     case "activity":
       return viewCovers(data, "activity") ? (
-        <ActivityTab data={data} nowMs={nowMs} seed={watchSeed} onSeedDone={onSeedDone} />
+        <ActivityTab data={data} nowMs={nowMs} seed={watchSeed} onWatch={onWatch} onSeedDone={onSeedDone} />
       ) : null;
     case "sources":
       return viewCovers(data, "sources") ? <SourcesTab data={data} nowMs={nowMs} /> : null;

@@ -229,6 +229,7 @@ export async function openCustomerTarget(plan, operating, customer, receipt, { r
   const scope = createHash('sha256').update(JSON.stringify(operating.workspaces));
   if (activation !== undefined) scope.update('\0' + activation);
   const schedule = scope.digest('hex');
+  const activated = createHash('sha256').update(activation ?? '').digest('hex');
   let previous;
   try { previous = JSON.parse(privateFile(receipt)); }
   catch (error) { if (error?.code !== 'ENOENT') throw error; }
@@ -237,7 +238,11 @@ export async function openCustomerTarget(plan, operating, customer, receipt, { r
   }
   await checkScheduleStore(operating.grantAddress);
   const now = Date.now();
-  const resumeSince = operating.googleDaily && previous?.schedule === schedule
+  // The list of workspaces may change without resetting this time: the scheduler
+  // starts each workspace from its own first run. A receipt from before
+  // `activated` was kept names the list and the activation together.
+  const collecting = previous?.activated === undefined ? previous?.schedule === schedule : previous.activated === activated;
+  const resumeSince = operating.googleDaily && collecting
     && Number.isSafeInteger(previous.googleSince) && previous.googleSince > 0 && previous.googleSince <= now
     ? previous.googleSince : undefined;
   const backupResumeSince = backup && previous?.schedule === schedule
@@ -247,7 +252,7 @@ export async function openCustomerTarget(plan, operating, customer, receipt, { r
       closed.signal.throwIfAborted();
       const temporary = receipt + '.' + randomUUID();
       try {
-        writeFileSync(temporary, JSON.stringify({ target: operating.target, publicOrigin, schedule,
+        writeFileSync(temporary, JSON.stringify({ target: operating.target, publicOrigin, schedule, activated,
           googleSince: operating.googleDaily ? resumeSince ?? Date.now() : null,
           ...(backup ? { backupSince: backupResumeSince ?? Date.now() } : {}) }) + '\n', { flag: 'wx', mode: 0o600 });
         renameSync(temporary, receipt);

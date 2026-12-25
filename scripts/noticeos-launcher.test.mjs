@@ -25,7 +25,20 @@ function box(t) {
 const fs = require('node:fs'); const args = process.argv.slice(2); const env = process.env;
 fs.appendFileSync(env.FAKE_LOG, JSON.stringify(args) + '\\n');
 const say = (text) => process.stdout.write(text + '\\n');
-if (args[0] === 'image' && args[1] === 'inspect') process.exit(env.FAKE_LOCAL === args[2] ? 0 : 1);
+if (args[0] === 'image' && args[1] === 'inspect') {
+  if (args[2] !== '--format') process.exit(env.FAKE_LOCAL === args[2] ? 0 : 1);
+  if (env.FAKE_NEWEST) say(env.FAKE_NEWEST);
+  process.exit(env.FAKE_NEWEST ? 0 : 1);
+}
+if (args[0] === 'run' && args.includes('none')) {
+  // What df -Pk, df -Pi, du -skx and du -sx --inodes print, for a 2 GB image of 60,000 files.
+  if (env.FAKE_FREE_KB === 'unreadable') process.exit(125);
+  say('Filesystem 1024-blocks Used Available Capacity Mounted on'); say('overlay 41943040 1 ' + (env.FAKE_FREE_KB ?? '20971520') + ' 1% /');
+  say('Filesystem Inodes IUsed IFree IUse% Mounted on'); say('overlay ' + (env.FAKE_FREE_FILES ?? '2621440 1 2000000') + ' 1% /');
+  say('2000000\\t/'); say('60000\\t/');
+  process.exit(0);
+}
+if (args[0] === 'pull' && env.FAKE_PULL_SAYS) process.stderr.write(env.FAKE_PULL_SAYS + '\\n');
 if (args[0] === 'ps') { if (env.FAKE_APP) say(env.FAKE_APP); process.exit(0); }
 if (args[0] === 'inspect') { say(env.FAKE_APP_IMAGE); process.exit(0); }
 if (args[0] === 'network') { if (env.FAKE_NETWORK) say(env.FAKE_NETWORK); process.exit(0); }
@@ -38,7 +51,8 @@ process.exit(Number(env.FAKE_PULL_CODE ?? 0) && args[0] === 'pull' ? Number(env.
     const result = spawnSync('sh', [script, ...args], { cwd, encoding: 'utf8',
       env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, FAKE_LOG: log, FAKE_APP_IMAGE: APP_IMAGE, ...env } });
     const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
-    return { ...result, calls, run: calls.find((call) => call[0] === 'run') ?? null };
+    // The disk measurement also runs in a container; the command itself is the other one.
+    return { ...result, calls, run: calls.find((call) => call[0] === 'run' && !call.includes('none')) ?? null };
   };
   /** An installation folder with its own launcher, as setup leaves it. */
   const installation = (name = 'inst') => {
@@ -127,13 +141,56 @@ test('update and migrate run main\'s newest image; migrate joins the installatio
   const own = box(t);
   const dir = own.installation();
   const update = own.launch(path.join(dir, 'noticeos'), ['update']);
-  assert.deepEqual(update.calls[0], ['pull', '--quiet', `${RELEASE_REPOSITORY}:main`]);
+  assert.deepEqual(update.calls.at(-2), ['pull', '--quiet', `${RELEASE_REPOSITORY}:main`]);
+  assert.deepEqual(update.calls.at(-1), update.run);
   assert.ok(update.run.includes(`${RELEASE_REPOSITORY}:main`));
   const migrate = own.launch(path.join(dir, 'noticeos'), ['migrate', '--apply'], { env: { FAKE_NETWORK: 'net123' } });
   assert.deepEqual(after(migrate.run, '--network'), ['net123']);
   const lost = own.launch(path.join(dir, 'noticeos'), ['migrate'], {});
   assert.equal(lost.status, 1);
   assert.match(lost.stderr, /network is missing/u);
+});
+
+test('update and migrate stop before the download when Docker\'s disk could not hold it', (t) => {
+  const own = box(t);
+  const dir = own.installation();
+  const launch = (verb, env) => own.launch(path.join(dir, 'noticeos'), [verb], { env: { FAKE_APP: 'c0ffee', FAKE_NETWORK: 'net123', ...env } });
+  const stopped = (result, pattern) => {
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, pattern);
+    assert.match(result.stderr, /Nothing was fetched or changed\./u);
+    assert.equal(result.run, null);
+    assert.ok(result.calls.every((call) => ['ps', 'inspect', 'image', 'run'].includes(call[0])), 'nothing is fetched, removed or cleaned up');
+  };
+  // 2,000,000 KiB for the image, half of it again for the download, and 2 GiB kept free.
+  const need = 3_000_000 + 2 * 1024 ** 2;
+  for (const verb of ['update', 'migrate']) {
+    stopped(launch(verb, { FAKE_FREE_KB: String(need - 1) }), /has 5\.2 GB free, and this needs 5\.2 GB/u);
+    assert.equal(launch(verb, { FAKE_FREE_KB: String(need) }).status, 0);
+  }
+  stopped(launch('update', { FAKE_FREE_FILES: '2621440 2600000 59999' }), /room for 59999 more files, and this needs 60000/u);
+  assert.equal(launch('update', { FAKE_FREE_FILES: '0 0 0' }).status, 0, 'a file system that counts no files is not short of them');
+  stopped(launch('update', { FAKE_FREE_KB: 'unreadable' }), /could not measure the disk/u);
+  stopped(launch('update', { FAKE_FREE_KB: '-' }), /could not read how much/u);
+
+  // The update that stopped for a migration runs again: its version is here already.
+  const fetched = { FAKE_NEWEST: `sha256:${'b'.repeat(64)}` };
+  assert.equal(launch('update', { ...fetched, FAKE_FREE_KB: String(2 * 1024 ** 2) }).status, 0);
+  stopped(launch('update', { ...fetched, FAKE_FREE_KB: String(2 * 1024 ** 2 - 1) }), /this needs 2\.1 GB/u);
+  stopped(launch('update', { FAKE_NEWEST: APP_IMAGE, FAKE_FREE_KB: String(2 * 1024 ** 2) }), /this needs 5\.2 GB/u);
+});
+
+test('an image Docker named but could not unpack is never run, even when the fetch exits 0', (t) => {
+  const own = box(t);
+  const dir = own.installation();
+  for (const says of ['failed to register layer: write /app/x: no space left on device', 'failed to extract layer sha256:abc: unexpected EOF',
+    'Error processing tar file(exit status 1): write /x: input/output error']) {
+    const result = own.launch(path.join(dir, 'noticeos'), ['update'], { env: { FAKE_PULL_SAYS: says } });
+    assert.equal(result.status, 1, says);
+    assert.match(result.stderr, /could not unpack it\. Nothing was changed\./u);
+    assert.ok(result.stderr.includes(says));
+    assert.equal(result.run, null);
+  }
 });
 
 test('mcp runs inside the running app itself, with this terminal\'s input, and says so when it is stopped', (t) => {

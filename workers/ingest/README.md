@@ -384,6 +384,15 @@ which the Tower's timeline, alert correlation and freshness read.
   webhooks are safe. `note` is prose about the event, not part of what makes it
   a different event, so a reworded re-post does not create a second row.
 - `ref` caps at 256 characters, `note` at 1000.
+- **A `deploy` that names a task registers the task's outcome check**
+  (`src/deploy-checks.ts`) when the newest task snapshot holds that task, on the
+  same asset, as filed from a page or a query. The task is `ref`, or the one task
+  on the note's `Refs: <task-id>` line when `ref` is something else, such as the
+  commit. The check goes through `writeWatchWindow`, once per task. The answer
+  describes the annotation only; a check that is refused or cannot be stored is
+  logged as `deploy_check_refused` or `deploy_check_failed`, and an identical
+  re-post tries again. See
+  [attribution](../../docs/03-attribution.md#a-check-registered-from-a-deploy).
 
 ### `createAnnotation()` — the same write over a Service Binding
 
@@ -394,9 +403,11 @@ bearer there would put every operator-authed lane one LAN request away. It calls
 `ga4Realtime()`), over the private INGEST Service Binding — the binding is the
 capability, and no credential crosses the boundary.
 
-Both lanes run the same writer (`src/annotations.ts`), so the rules above are
-the rules there: same kind vocabulary, same backdating rule, same
-`(asset, at, kind, ref)` identity, same caps. Only the shape of the answer
+Both lanes run the same writer (`recordAnnotation`, over `src/annotations.ts`), so
+the rules above are the rules there: same kind vocabulary, same backdating rule,
+same `(asset, at, kind, ref)` identity, same caps, same check for a task's deploy.
+In hosted mode the check also needs the caller's `measurement.write` permission.
+Only the shape of the answer
 differs — RPC returns plain data rather than a status code
 (`packages/contract/src/create-annotation.ts`):
 
@@ -462,9 +473,10 @@ ledger over the full 180-day horizon (not the capped visible Timeline) and
 excludes every comparison pair crossing a recorded deploy, config, model,
 incident, autonomy, or external change. A payload without that complete
 calendar is amber `HISTORICAL ONLY`, never presented as change-filtered.
-Registering by hand? Open the composer on that asset and read the sentence;
-it is the only place the number is derived, because a recorded calibration goes
-stale and a derived one cannot.
+Registering by hand? Open the composer on that asset and read the sentence. The
+number is derived each time and never stored apart from a check, because a
+recorded calibration goes stale. A check registered from a deploy uses the same
+functions (`@noticeos/contract/watch-proposal`).
 
 A query-scoped composer calibrates from that **same query's** provider-final
 daily `gsc/query` R2 series, loaded on demand through the private
@@ -484,8 +496,9 @@ on the trusted LAN and must never hold the operator bearer, so the binding is
 its capability. The Tower's door deliberately does **not** offer
 `registered_at`: backdated far enough, a window's final check has already
 passed, and its verdict would be read out of numbers the operator had already
-seen. It does offer the one scope the evaluator can answer — an exact GSC query
-— and rejects every other selector rather than widening it.
+seen. It does offer the scopes the evaluator can answer — an exact GSC query or
+page — and rejects every other selector rather than widening it. It also passes
+`readback_bead`, the task that receives the verdict.
 
 ### What the daily job does
 

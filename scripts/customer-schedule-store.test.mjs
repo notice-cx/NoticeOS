@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { readScheduleServices } from '../packages/postgres/src/service-grant.mjs';
 import { createCustomerSchedules } from './customer-schedule-tick.mjs';
+import { openCustomerTarget } from './local-customer-operating.mjs';
 import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { startPlan } from './start.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
@@ -157,6 +158,53 @@ test('the customer schedule reads its workspaces from the store', { timeout: 180
         assert.deepEqual(calls.map(call => call.workspaceId).sort(), bindings.map(binding => binding.workspaceId).sort());
         assert.deepEqual(occurrences(), ran(bindings));
       } finally { release(); await Promise.all(schedulers.map(scheduler => scheduler.close())); retire(); }
+    });
+
+    await t.test('a restart collects what each workspace missed, whoever joined since, and nothing from before a workspace began', async () => {
+      db.cluster.run('TRUNCATE noticeos.hosted_job_attempts, noticeos.hosted_job_occurrences');
+      const HOURS = 60 * MINUTE, start = Math.ceil(Date.now() / HOURS) * HOURS;
+      const connect = binding => db.cluster.run(`WITH google AS (INSERT INTO noticeos.integration_connections(workspace_id,provider,scope,created_at,updated_at)
+          VALUES (:'ws'::uuid,'google','shared',now(),now()) RETURNING workspace_id,connection_id)
+        INSERT INTO noticeos.connection_secrets(workspace_id,connection_id,secret_version,ciphertext,iv,key_version,field_names,created_at)
+          SELECT workspace_id,connection_id,1,'\\x00',decode(repeat('00',12),'hex'),1,'[]',now() FROM google`, { vars: { ws: binding.workspaceId } });
+      const joined = status => { const binding = workspace(status); connect(binding); grant(binding); return binding; };
+      const setStatus = (binding, status) => db.cluster.run(`UPDATE noticeos.workspaces SET status=:'status' WHERE workspace_id=:'ws'::uuid`,
+        { vars: { ws: binding.workspaceId, status } });
+      const receipt = path.join(root, 'restart-receipt.json');
+      /** The app from one start to its stop. Returns the Google counters it collected. */
+      const running = async (workspaces, at, during = async () => {}) => {
+        let now = at;
+        const calls = [], operating = { target: 'fixture', workspaces, googleDaily: true, address: db.address, grantAddress: db.grantConnectionString };
+        const target = await openCustomerTarget({ url: 'https://tower.example.test' }, operating, path.join(root, 'restart'), receipt);
+        const schedules = createCustomerSchedules({ ...options, workspaces, resumeSince: target.resumeSince, now: () => now, worker: collector(calls), log: () => {} });
+        try {
+          target.ready();
+          const tick = async time => { now = time; await schedules.tick(); await schedules.whenIdle(); };
+          await tick(at);
+          await during(tick);
+        } finally { await schedules.close(); await target.close(); }
+        return calls.filter(call => call.job === 'counters').map(call => `${call.serviceId} ${call.occurrence.split('/')[0]}`).sort();
+      };
+      const due = (bindings, time) => bindings.map(binding => `${binding.serviceId} ${new Date(time).toISOString()}`).sort();
+      try {
+        const declared = joined(), listed = joined(), regranted = joined(), suspended = joined();
+        assert.deepEqual(await running([declared], start - MINUTE, tick => tick(start)), due([declared, listed, regranted, suspended], start));
+
+        // While the app is down an hour's collection falls due, and the workspaces change.
+        setStatus(suspended, 'suspended');
+        db.cluster.run(`UPDATE noticeos_platform.workspace_service_grants SET revoked_at=clock_timestamp() WHERE service_id=:'service'::uuid`,
+          { vars: { service: regranted.serviceId } });
+        regranted.serviceId = randomUUID();
+        grant(regranted);
+        const added = joined(), created = joined(), back = start + HOURS + 7 * MINUTE;
+        assert.deepEqual(await running([declared, added], back, async tick => {
+          setStatus(suspended, 'active');
+          await tick(back + MINUTE);
+        }), due([declared, listed], start + HOURS));
+        // From their own start on, the new ones are collected and caught up like the others.
+        assert.deepEqual(await running([declared, added], start + 2 * HOURS), due([declared, listed, regranted, suspended, added, created], start + 2 * HOURS));
+        assert.deepEqual(await running([added, declared], start + 3 * HOURS + MINUTE), due([declared, listed, regranted, suspended, added, created], start + 3 * HOURS));
+      } finally { retire(); }
     });
 
     await t.test('a Worker scheduled handler runs the same tick', async () => {
