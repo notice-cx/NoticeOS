@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeBingAiExportFile } from '../packages/contract/src/bing-ai-export-files.mjs';
 import { isCalendarDate } from './config-registers.mjs';
-import { DEFAULT_DOOR, MANAGED_DOOR, doorRequest, doorUrl, operatorToken } from './ingest-door.mjs';
+import { DEFAULT_DOOR, doorRequest, doorUrl, operatorToken } from './ingest-door.mjs';
 import {
   parseArgs as parsePanelArgs,
   refreshPanels,
@@ -160,7 +160,7 @@ export function importLine(result) {
  * door answers only inside its app container, so on its host the import would
  * fail while every service is healthy. Another door is the caller's own choice. */
 export function composeHostRefusal(door, selectorFile = COMPOSE_SELECTOR) {
-  if (door !== MANAGED_DOOR || !existsSync(selectorFile)) return null;
+  if (door !== DEFAULT_DOOR || !existsSync(selectorFile)) return null;
   return (
     'This checkout runs a Compose installation, and this command cannot reach the ingest inside its app container. ' +
     'Import the files in the Tower: open Integrations, select Connect or Manage on Bing Webmaster Tools, ' +
