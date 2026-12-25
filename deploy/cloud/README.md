@@ -61,10 +61,11 @@ sh prune-images.sh --install
 
 Each run appends what it removed and the free disk to `prune-images.log` beside
 the script. It also keeps `prune-images.services` there: the images it saw in
-use and the project and service each ran in, which Docker no longer says once an
-image is unused. An unused image missing from that list, such as one replaced before the
-first run, counts under its repository name instead. `crontab -l` shows the scheduled line, and
-`sh prune-images.sh --uninstall` removes it.
+use and the project and service each ran in, which Docker no longer says once
+an image is unused. An unused image missing from that list, such as one
+replaced before the first run, counts under its repository name instead.
+`crontab -l` shows the scheduled line, and `sh prune-images.sh --uninstall`
+removes it.
 
 ## Move an existing installation here
 
