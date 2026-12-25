@@ -1963,7 +1963,8 @@ async function assembleAssetDetail(
     removed,
     ...(erased ? { erasedFiles: {
       state: erased.finished ? "deleted" as const : nowMs - Date.parse(erased.erasedAt) < 3_600_000 ? "deleting" as const : "left" as const,
-      at: erased.progress?.finishedAt ?? erased.erasedAt } } : {}),
+      at: erased.progress?.finishedAt ?? erased.erasedAt,
+      ...(erased.finished && erased.progress?.tables ? { tables: true as const } : {}) } } : {}),
     worstOpenSeverity: severityFromRank(num(agg?.worst) ?? 0),
     openError: num(agg?.err) ?? 0,
     openWarn: num(agg?.warn) ?? 0,

@@ -170,7 +170,7 @@ interface DataForSeoRequestCheckpoint {
 export const DATAFORSEO_CHECKPOINT_PREFIX = 'checkpoints/dataforseo';
 /** Paid answers this collector refused, one per property, day and report. Kept
  * apart from the checkpoints, so that no collection reads one as an answer. */
-const DATAFORSEO_REFUSED_PREFIX = 'checkpoints/dataforseo-refused';
+export const DATAFORSEO_REFUSED_PREFIX = 'checkpoints/dataforseo-refused';
 
 interface ReportSpec {
   name: DataForSeoReport;

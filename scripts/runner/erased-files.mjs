@@ -59,6 +59,7 @@ export async function runErasedFiles(runtime, deps = {}) {
     resume();
     // No product is named: the log outlives its history.
     if (result.failed) emit('WARN', `erased files: ${result.failed} product(s) still have panel folders; the next run tries again`);
+    if (result.tables) emit('INFO', `erased files: archived tables that hold older rows of every product stay in a history folder (${result.tables} erased product(s))`);
     return result;
   } catch (error) {
     return skip(`the run did not finish (${error.message})`);

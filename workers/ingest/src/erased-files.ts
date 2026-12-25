@@ -13,7 +13,7 @@ import {
 } from '@noticeos/contract/erased-history';
 import { lockMeteredBudget } from '@noticeos/contract/metered-spend';
 import type { Transaction } from '@noticeos/postgres';
-import { DATAFORSEO_CHECKPOINT_PREFIX } from './dataforseo-dumps.js';
+import { DATAFORSEO_CHECKPOINT_PREFIX, DATAFORSEO_REFUSED_PREFIX } from './dataforseo-dumps.js';
 import { legacyArchiveThrough } from './legacy-archive.js';
 import { signalObjectScope, type SignalObjectScope } from './signal-objects.js';
 
@@ -25,7 +25,11 @@ type ArchiveEnv = Parameters<typeof signalObjectScope>[0] & Pick<IngestEnv, 'RAW
 
 /** One asset's pass, as the host is told of it and as it answers. */
 export interface ErasedFilesPass { asset: string; triedAt: string }
-export interface ErasedFolders extends ErasedFilesPass { deleted: boolean }
+export interface ErasedFolders extends ErasedFilesPass {
+  deleted: boolean;
+  /** Archived tables with rows of every asset stay in a history folder. */
+  tables?: boolean;
+}
 export interface ErasedFilesAnswer {
   /** The assets whose data panel folders this pass still has to delete. */
   folders: ErasedFilesPass[];
@@ -70,13 +74,14 @@ async function claimPass(env: ArchiveEnv, asset: string, nowMs: number): Promise
     if (!erased || !due(erased, nowMs)) return null;
     if (erased.restoredAt === null && (erased.late || nowMs < Date.parse(erased.erasedAt) + ERASE_LATE_WRITES_MS)) await eraseRemovedAsset(tx, asset);
     const triedAt = new Date(nowMs).toISOString();
-    await saveProgress(tx, asset, { erase: erased.erase, triedAt, left: 'archive', foldersGone: erased.progress?.foldersGone ?? false, finishedAt: null });
+    await saveProgress(tx, asset, { erase: erased.erase, triedAt, left: 'archive', foldersGone: erased.progress?.foldersGone ?? false,
+      tables: erased.progress?.tables ?? false, finishedAt: null });
     return { triedAt, folders: owesFolders(erased, nowMs) };
   });
 }
 
 /** Move the pass `triedAt` on. A pass another one replaced changes nothing. */
-async function advance(env: ArchiveEnv, pass: ErasedFilesPass, from: 'archive' | 'folders', nowMs: number, folders = false): Promise<void> {
+async function advance(env: ArchiveEnv, pass: ErasedFilesPass & Partial<ErasedFolders>, from: 'archive' | 'folders', nowMs: number, folders = false): Promise<void> {
   await env.STORE.write(async tx => {
     await tx.query('SELECT 1 AS locked FROM noticeos.assets WHERE asset_id = $1 FOR UPDATE', [pass.asset]);
     const [erased] = await readErasedFiles(tx, pass.asset);
@@ -84,7 +89,8 @@ async function advance(env: ArchiveEnv, pass: ErasedFilesPass, from: 'archive' |
     if (!erased || !progress || progress.triedAt !== pass.triedAt || progress.left !== from) return;
     const settled = Date.parse(pass.triedAt) >= Date.parse(erased.erasedAt) + ERASE_SETTLES_AFTER_MS;
     await saveProgress(tx, pass.asset, folders ? { ...progress, left: 'folders' }
-      : { ...progress, left: null, foldersGone: progress.foldersGone || from === 'folders', finishedAt: settled ? new Date(nowMs).toISOString() : null });
+      : { ...progress, left: null, foldersGone: progress.foldersGone || from === 'folders', tables: from === 'folders' ? pass.tables === true : progress.tables,
+        finishedAt: settled ? new Date(nowMs).toISOString() : null });
   });
 }
 
@@ -119,13 +125,15 @@ async function namedKeys(env: ArchiveEnv, scope: SignalObjectScope, keys: readon
 type StillAllowed = () => Promise<void>;
 
 /** Delete the erased asset's files from the raw archive. A file goes only when
- * its key and its own label both say this workspace and this asset, no stored
- * record names it and, for a restored asset, it is older than the erase. */
+ * it lies in this workspace's folder for this asset and its own label says
+ * nothing else, no stored record names it and, for a restored asset, it is
+ * older than the erase. An older file has no such folder: its label must name
+ * the asset, because an asset may be called what another one's key contains. */
 async function deleteArchivedFiles(env: ArchiveEnv, asset: string, stillAllowed: StillAllowed): Promise<{ deleted: number; kept: number }> {
   const bucket = env.RAW_SIGNALS, scope = await signalObjectScope(env);
   const own = `workspaces/${scope.workspaceId}/`, name = encodeURIComponent(asset);
   const tally = { deleted: 0, kept: 0 };
-  const remove = async (objects: readonly R2Object[]) => {
+  const remove = async (objects: readonly R2Object[], labelled = false) => {
     if (!objects.length) return;
     // Read after the files were listed: a file stored since the asset came back
     // can be listed before the row that names it is written, and by then the
@@ -135,7 +143,7 @@ async function deleteArchivedFiles(env: ArchiveEnv, asset: string, stillAllowed:
     const until = erased.restoredAt === null ? Infinity : Date.parse(erased.erasedAt);
     const named = await namedKeys(env, scope, objects.map(object => object.key));
     const going = objects.filter(({ key, uploaded, customMetadata: label }) => !named.has(key) && uploaded.getTime() <= until
-      && (!label?.workspaceId || label.workspaceId === scope.workspaceId) && (!label?.asset || label.asset === asset));
+      && (!label?.workspaceId || label.workspaceId === scope.workspaceId) && (label?.asset === asset || !labelled && !label?.asset));
     if (going.length) {
       await stillAllowed();
       await bucket.delete(going.map(object => object.key));
@@ -157,7 +165,7 @@ async function deleteArchivedFiles(env: ArchiveEnv, asset: string, stillAllowed:
     if (provider === `${own}raw/legacy/`) continue;
     for (const integration of await folders(bucket, provider)) await removeUnder(`${integration}${name}/`);
   }
-  await removeUnder(`${own}${DATAFORSEO_CHECKPOINT_PREFIX}/${name}/`);
+  for (const paid of [DATAFORSEO_CHECKPOINT_PREFIX, DATAFORSEO_REFUSED_PREFIX]) await removeUnder(`${own}${paid}/${name}/`);
 
   // Files from before each workspace had its own folder carry no workspace in
   // their key. The workspace that owns them lists every report among them, and
@@ -175,7 +183,7 @@ async function deleteArchivedFiles(env: ArchiveEnv, asset: string, stillAllowed:
       const found = await Promise.all(keys.slice(at, at + 25).map(key => bucket.head(key)));
       objects.push(...found.filter(object => object !== null));
     }
-    await remove(objects);
+    await remove(objects, true);
   }
   return tally;
 }
@@ -221,7 +229,7 @@ export function erasedFoldersOf(value: unknown): ErasedFolders[] | null {
   if (Object.keys(rest).length || !Array.isArray(rows) || rows.length > 1000) return null;
   return rows.every((row): row is ErasedFolders => !!row && typeof row === 'object'
     && typeof (row as ErasedFolders).asset === 'string' && typeof (row as ErasedFolders).triedAt === 'string'
-    && typeof (row as ErasedFolders).deleted === 'boolean') ? rows : null;
+    && typeof (row as ErasedFolders).deleted === 'boolean' && ['boolean', 'undefined'].includes(typeof (row as ErasedFolders).tables)) ? rows : null;
 }
 
 export async function answerErasedFiles(env: ArchiveEnv, done: readonly ErasedFolders[], stillAllowed?: StillAllowed): Promise<ErasedFilesAnswer> {

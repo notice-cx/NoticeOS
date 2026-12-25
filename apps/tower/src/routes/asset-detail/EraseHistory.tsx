@@ -34,10 +34,13 @@ const FILES_STATE: Record<NonNullable<AssetInfo["erasedFiles"]>["state"], { tone
   deleted: { tone: "affirmative", label: (day) => `History and files deleted ${day}` },
 };
 
+/** Rows archived for every product together have no other copy, so they stay whole. */
+const ARCHIVE_STAYS = "One archive of older records from all your products stays. It can include this product's.";
+
 /** Where the files of the latest erase stand. The page reads it again every minute. */
 function ErasedFiles({ asset }: { asset: AssetInfo }) {
   if (!asset.erasedFiles) return null;
-  const { state, at } = asset.erasedFiles, { tone, label, next } = FILES_STATE[state];
+  const { state, at, tables } = asset.erasedFiles, { tone, label, next = tables && ARCHIVE_STAYS } = FILES_STATE[state];
   return (
     <span data-erased-files={state} role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <StateChip tone={tone} label={label(formatCalendarDate(at.slice(0, 10)))} subject={`history:${asset.id}`} />

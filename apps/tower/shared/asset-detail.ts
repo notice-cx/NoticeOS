@@ -230,8 +230,9 @@ export interface AssetInfo {
   removed?: boolean;
   /** Where the files of a removed asset's latest Erase history stand:
    * `deleting` within its first hour, `left` when some remain after that, and
-   * `deleted` at the time `at`. Absent when its history was never erased. */
-  erasedFiles?: { state: "deleting" | "left" | "deleted"; at: string };
+   * `deleted` at the time `at`. `tables` when an archive of every asset's older
+   * records stays. Absent when its history was never erased. */
+  erasedFiles?: { state: "deleting" | "left" | "deleted"; at: string; tables?: true };
   /** Worst severity among OPEN flags. The header renders a dot only for
    * actionable warning/error states; healthy identity is the favicon. */
   worstOpenSeverity: Severity | null;
