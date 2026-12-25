@@ -10,6 +10,7 @@
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -285,7 +286,7 @@ export function withMatrix(readme, matrix) {
   return `${readme.slice(0, start + MATRIX_START.length)}\n${matrix}\n${readme.slice(end)}`;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (invokedDirectly(process.argv[1], import.meta.url)) {
   if (process.argv.includes('--consumers')) {
     process.stdout.write(consumersMarkdown(findConsumers()));
   } else {

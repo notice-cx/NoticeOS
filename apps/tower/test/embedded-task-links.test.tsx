@@ -5,7 +5,9 @@ import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
 import { createFixtureTasksApi } from "@notice-cx/ntasks-ui/fixture";
 import { createSampleWork } from "@/demo/work";
+import { FactoryModule } from "@/routes/home/FactoryModule";
 import { TasksRoute } from "@/routes/TasksRoute";
+import type { WorkPayload } from "@shared/work";
 import { loadNtasksPages } from "./ntasks-pages";
 
 await loadNtasksPages();
@@ -112,6 +114,38 @@ it("keeps each product’s ongoing checks separate from the work an answer relea
     expect(active(held)).toEqual(active(projects));
     expect(held[1]!.deferred.map(row => row.id)).toEqual(["pw-test"]);
   } finally { work.reset(); }
+});
+
+it("names each agent's results behind the week's totals, and no answered decision, held work or older result", async () => {
+  const visit = createSampleWork(vi.fn(), now);
+  try {
+    const { proposalVersion } = await visit.api.task("pw-help", pinwell);
+    await visit.api.choose("pw-help", pinwell, "b", undefined, { proposalVersion });
+    const key = "notice:demo:tasks:1", saved = JSON.parse(sessionStorage.getItem(key)!);
+    const older = saved.tasks.find((row: { id: string }) => row.id === "tn-done");
+    saved.tasks.push({ ...older, id: "tn-older", title: "Last month's check", closedAt: new Date(now - 7 * 86_400_000).toISOString() });
+    sessionStorage.setItem(key, JSON.stringify(saved));
+
+    const work = createSampleWork(vi.fn(), now);
+    const read = async (path: string) => (await work.request(request(path)))!.json();
+    const board: WorkPayload = await read("/api/work");
+    const results = board.projects.flatMap(project => project.recentWork!.map(event => [event.by, project.asset, event.taskId]));
+    expect(results).toEqual([
+      ...["tn-done", "tn-phone", "tn-route"].map(id => ["agent:Codex", trail, id]),
+      ...["pw-done", "pw-link", "pw-guide"].map(id => ["agent:Claude", pinwell, id]),
+    ]);
+    const { stats } = await read("/api/tasks/agent-stats");
+    expect(stats.workers.map((row: { name: string; week: number }) => [row.name, row.week]).sort()).toEqual([["Claude Sonnet 4", 3], ["GPT-5", 3]]);
+
+    const view = render(<MemoryRouter><FactoryModule cards={[]} work={board} nowMs={now} /></MemoryRouter>);
+    const lines = () => within(view.container).getAllByRole("listitem").map(line =>
+      [within(line).getByRole("link").getAttribute("href"), /(Trail Notes|Pinwell) · (Codex|Claude Code|Claude) · /u.exec(line.textContent)?.slice(1).join(" ")]);
+    expect(lines()).toHaveLength(3);
+    fireEvent.click(within(view.container).getByRole("button", { name: "Show 3 more" }));
+    expect(lines()).toEqual(["tn-done", "pw-done", "tn-phone", "pw-link", "tn-route", "pw-guide"].map(id => id.startsWith("tn")
+      ? [`/tasks/${id}?project=${trail}`, "Trail Notes Codex"] : [`/tasks/${id}?project=${pinwell}`, "Pinwell Claude"]));
+    view.unmount();
+  } finally { visit.reset(); }
 });
 
 it("starts a fresh board when the saved visit includes retired projects", async () => {

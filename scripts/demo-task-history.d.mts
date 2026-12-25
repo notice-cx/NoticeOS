@@ -66,6 +66,7 @@ export declare function demoBoardsAt(seed: NtasksSeed, prefix: string, instant: 
     labelled: {
         [k: string]: BoardTask[];
     };
+    claims: import("./task-claims.mjs").TaskClaim[];
 };
 /** Each day's photograph, oldest first: every project whose site existed that day. */
 export declare function demoTaskHistory(seed: NtasksSeed, scenario: Scenario): {

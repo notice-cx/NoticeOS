@@ -33,6 +33,7 @@ import * as fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { dockerPortFree, imageInstallation } from './image-installation.mjs';
@@ -50,6 +51,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DEFAULT_SELECTOR = path.join(ROOT, '.local', 'stack.json');
 export const USAGE = `usage: pnpm os:setup [-- --dir <folder>] [--offsite <folder>] [--tower-port <n>]
                       [--project <name>] [--build | --image <id>] [--without-backup] [--config <stack.json>]`;
+
+/** Restarts after which a service counts as crashing. One that is only slow to start has none. */
+const CRASH_RESTARTS = 3;
+const CRASH_CHECK_MS = 3000;
+const SERVICE_NAMES = { noticeos: 'the app', backup: 'the backup worker', postgres: 'Postgres' };
 
 class SetupRefused extends Error {}
 const refuse = (line) => { throw new SetupRefused(line); };
@@ -159,13 +165,13 @@ export function writeInstallation(choices, { backup, offsite, root = ROOT, rando
 
 /** Set up a new installation; returns the exit code. */
 export async function setup(options, { run = runCommand, env = process.env, out = process.stdout, root = ROOT,
-  pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), image: chooseImage = mainImage, free = portFree, endpoint = localDockerEndpoint, uid = process.getuid?.() ?? 1000, gid = process.getgid?.() ?? 1000 } = {}) {
+  pause = (ms, signal) => delay(ms, undefined, { signal }).catch(() => {}), image: chooseImage = mainImage, free = portFree, endpoint = localDockerEndpoint, uid = process.getuid?.() ?? 1000, gid = process.getgid?.() ?? 1000 } = {}) {
   const say = (line) => out.write(`${line}\n`);
   const tools = ownEnv(env);
   const fromImage = imageInstallation(env);
-  const docker = async (args, what, { timeoutMs = 60_000, stdin = null, inherit = false } = {}) => {
-    const result = await run('docker', args, { env: tools, timeoutMs, stdin, inherit, cwd: root });
-    if (result.code !== 0) refuse(`${what} failed${inherit ? '; Docker\'s output above says why' : ''}.`);
+  const docker = async (args, what, { timeoutMs = 60_000, stdin = null } = {}) => {
+    const result = await run('docker', args, { env: tools, timeoutMs, stdin, cwd: root });
+    if (result.code !== 0) refuse(`${what} failed.`);
     return result.stdout ?? '';
   };
 
@@ -214,6 +220,26 @@ export async function setup(options, { run = runCommand, env = process.env, out 
   const selector = installationSelector({ dir: choices.dir, project: choices.project, dockerHost, backup: options.backup,
     root: fromImage ? path.join(choices.dir, STACK_DIR) : root });
   const compose = (args) => [...composePrefix(selector), ...args];
+  // Not pnpm os:logs: this installation is selected only once it runs.
+  const logs = (service) => `docker compose -p ${choices.project} logs ${service}`;
+  /** Stops setup once Docker has restarted a service `limit` times, with what that service last printed. */
+  const refuseCrashing = async (limit = CRASH_RESTARTS) => {
+    const read = async (args) => {
+      const result = await run('docker', args, { env: tools, timeoutMs: 20_000, cwd: root });
+      return result.code === 0 ? `${result.stdout ?? ''}${result.stderr ?? ''}` : '';
+    };
+    const ids = (await read(compose(['ps', '--all', '--quiet']))).split('\n').filter(Boolean);
+    if (!ids.length) return;
+    const rows = await read([...host, 'inspect', '--format', '{{.RestartCount}} {{index .Config.Labels "com.docker.compose.service"}}', ...ids]);
+    const crashing = rows.split('\n').map((row) => row.split(' ')).find(([restarts]) => Number(restarts) >= limit);
+    if (!crashing) return;
+    const [restarts, service] = crashing;
+    const printed = await read(compose(['logs', '--no-color', '--no-log-prefix', '--tail', '200', service]));
+    // Each start repeats the same lines; the last start's are kept, once.
+    const lines = [...new Set(printed.split('\n').map((line) => line.trimEnd()).filter(Boolean).reverse())].slice(0, 12).reverse();
+    refuse([`${SERVICE_NAMES[service] ?? service} stops while it starts; Docker has restarted it ${restarts} time${restarts === '1' ? '' : 's'}.`,
+      ...(lines.length ? ['Its last output:', ...lines.map((line) => `  ${line}`)] : []), `All of it: ${logs(service)}`].join('\n'));
+  };
 
   const made = [];
   try {
@@ -235,10 +261,24 @@ export async function setup(options, { run = runCommand, env = process.env, out 
     for (const deadline = Date.now() + 300_000; Date.now() < deadline;) {
       seeded = await run('docker', compose(['exec', '-T', 'noticeos', 'node', 'deploy/compose/entrypoint.mjs', 'seed-settings']), { env: tools, timeoutMs: 60_000, cwd: root });
       if (seeded.code === 0) break;
-      await pause(3000);
+      await refuseCrashing();
+      await pause(CRASH_CHECK_MS);
     }
-    if (seeded?.code !== 0) refuse('the default settings could not be loaded; pnpm os:logs -- noticeos shows why.');
-    await docker(compose(['up', '--detach', '--wait', '--wait-timeout', '300']), 'Waiting for the app to become healthy', { timeoutMs: 360_000, inherit: true });
+    if (seeded?.code !== 0) refuse(`the default settings could not be loaded; ${logs('noticeos')} shows why.`);
+    const waiting = new AbortController();
+    let waited = null;
+    const health = run('docker', compose(['up', '--detach', '--wait', '--wait-timeout', '300']),
+      { env: tools, timeoutMs: 360_000, inherit: true, cwd: root, signal: waiting.signal }).then((result) => { waited = result; });
+    try {
+      while (!waited) {
+        await refuseCrashing();
+        await Promise.race([health, pause(CRASH_CHECK_MS, waiting.signal)]);
+      }
+    } finally { waiting.abort(); }
+    if (waited.code !== 0) {
+      await refuseCrashing(1);
+      refuse('Waiting for the app to become healthy failed; Docker\'s output above says why.');
+    }
     fs.mkdirSync(path.dirname(options.selectorFile), { recursive: true });
     fs.writeFileSync(options.selectorFile, `${JSON.stringify(selector, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
     recordApplied(options.selectorFile, selector);

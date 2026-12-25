@@ -1,7 +1,7 @@
 // Estimate the temporary files left by interrupted report jobs for one asset.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 export function reportScratch(entry) {
   return entry.isDirectory() && /^\.staging-[1-9]\d*-[0-9a-f]{8}(?:-spill)?$/u.test(entry.name)
@@ -49,7 +49,7 @@ export async function previewPanelScratch(reports) {
   return { busy: false, files, logicalBytes, allocatedBytes, entries: candidates };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (invokedDirectly(process.argv[1], import.meta.url)) {
   try {
     const args = process.argv.slice(2).filter(arg => arg !== '--');
     if (args.length !== 2 || args[0] !== '--reports') throw new Error('Usage: pnpm signals:scratch -- --reports <asset>.reports');

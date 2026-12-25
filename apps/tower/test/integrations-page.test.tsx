@@ -1914,6 +1914,14 @@ describe("the Google card offers a sign-in", () => {
       "http://127.0.0.1:5173/integrations?connect=google",
     );
     expect(document.querySelector("[data-oauth-start]")).toBeNull();
+    expect(document.querySelector("[data-oauth-redirect-uri]")).toBeNull();
+  });
+
+  it("shows no redirect address to register while Google refuses this one", () => {
+    renderGoogle(googleStatus(), appStatus(false), LAN);
+    expect(document.querySelector("[data-oauth-loopback]")).toBeInTheDocument();
+    expect(document.querySelector("[data-oauth-console-steps]")).toBeNull();
+    expect(document.querySelector("[data-oauth-redirect-uri]")).toBeNull();
   });
 
   it("reports the connection: whose account, and what the grant covers in words", () => {

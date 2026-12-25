@@ -25,7 +25,7 @@ import {
   bingResponseRows,
   bingSiteMapping,
   bingTarget,
-  getBingVerifiedSites,
+  collectorBingSites,
   loadBingPortfolioCandidates,
   parseBingDate,
   type BingWebmasterTarget,
@@ -141,7 +141,7 @@ export async function runBingSignals(
         'BING_WEBMASTER_API_KEY is not configured.',
       );
     }
-    sites = await getBingVerifiedSites(apiKey, bingFetch);
+    sites = await collectorBingSites(apiKey, transport);
   } catch (error) {
     // ONE dead discovery call is one fact about this OS, not N about the
     // portfolio. Returning here is also what keeps `bwt_site_unverified` — a

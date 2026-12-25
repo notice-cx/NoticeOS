@@ -69,7 +69,7 @@ const SOURCE_REPOSITORY = "https://github.com/notice-cx/NoticeOS";
 
 /**
  * The Import half of the Legacy env explainer. A prop rather than a hook call,
- * so the card can be rendered in any state in the gallery and in tests.
+ * so the tests can render the card in any state.
  * `importable: false` is also what an unanswered question looks like; the card
  * then shows the command, which is true everywhere.
  */

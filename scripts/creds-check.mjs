@@ -31,6 +31,7 @@ import {
   DISCORD_TEST_MESSAGE,
   calendarFeedField,
 } from '../packages/contract/src/provider-requests.mjs';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1748,7 +1749,7 @@ async function main() {
 }
 
 // Run only when invoked directly.
-if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+if (invokedDirectly(process.argv[1], import.meta.url)) {
   main().catch((err) => {
     out(c.red(`✘ unexpected: ${err?.stack || err?.message || err}`));
     process.exitCode = 1;

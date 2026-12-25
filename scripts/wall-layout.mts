@@ -1,5 +1,5 @@
 // wall-layout.mts — the Wall's composition as a document, and the one rule for
-// "can the Wall draw this". The renderer at `/wall`, the editor at `/wall/edit`
+// "can the Wall draw this". The renderer at `/wall`, the choice in Settings
 // and every door a layout can be written through share it;
 // `apps/tower/shared/wall-layout.ts` is the typed re-export.
 //
@@ -10,11 +10,13 @@
 // The layout lives in `config/tower.json` at pointer `/wall`, as a
 // `WallConfig`: the current layout plus the versions it replaced, newest first.
 // Absent, the Wall draws `DEFAULT_WALL_LAYOUT`, independently of personal
-// and workspace views. `WALL_PRESETS` are explicit editor starting layouts.
+// and workspace views. `WALL_PRESETS` are the arrangements Settings offers. A
+// layout saved by the former editor holds any arrangement these rules accept,
+// and is drawn as saved.
 //
 // Retired widgets. A layout saved before the current Wall may name widgets it
 // no longer has. Reading one is never refused and never blank: the Wall draws
-// the default in its place and the editor says so once (`WallConfig.retired`).
+// the default in its place and Settings says so (`WallConfig.retired`).
 // Writing a standalone `/wall/layout` that names one is refused; a whole
 // `/wall` write accepts readable retired history so Undo can restore it.
 //
@@ -25,9 +27,7 @@
 // applies it as the track's minimum.
 //
 // One representation per fact: the countdown's emoji, label and target stay at
-// `/countdown`, and the countdown widget's editor panel shows that form
-// (`configuredAt`). A widget setting exists here only when the renderer
-// applies it.
+// `/countdown`. A widget setting exists here only when the renderer applies it.
 
 // From the portable contract module that owns it, not through
 // `config-registers.mjs`, which re-exports the same constant: the TV draws this
@@ -168,11 +168,6 @@ export interface WallWidgetSpec {
   type: WallWidgetType;
   /** Operator-facing name, the same the desk uses. */
   label: string;
-  /** What the widget shows, as the library panel's facets — two to five
-   * nouns, never a sentence. */
-  shows: readonly string[];
-  /** The weight a freshly added widget gets. */
-  defaultWidth: number;
   /** The track floor the renderer applies (`minmax(<rem>, <width>fr)`); 0 = none. */
   minWidthRem: number;
   /**
@@ -183,8 +178,6 @@ export interface WallWidgetSpec {
   maxWidthRem: number | null;
   /** At most one per layout — the fact it shows is portfolio-wide. */
   unique: boolean;
-  /** Belongs in the row that takes the remaining screen height. */
-  prefersFill: boolean;
   /**
    * Its place in the one column the Wall becomes on a portrait tablet or a
    * phone: the strip, revenue, the site rows, then what is broken (the last
@@ -199,13 +192,10 @@ export interface WallWidgetSpec {
   hidesWhenEmpty: boolean;
   /** The settings keys this widget honours. */
   settings: readonly WallSettingKey[];
-  /** Where this widget's OWN configuration lives when it is not a widget
-   * setting — the editor's panel renders that form instead of fields. */
-  configuredAt?: string;
 }
 
 export interface WallWidget {
-  /** Stable within the layout; the editor's selection and the renderer's key. */
+  /** Stable within the layout; the renderer's key. */
   id: string;
   type: WallWidgetType;
   /** Grid fraction — see the header above. */
@@ -222,7 +212,7 @@ export interface WallWidget {
  * column — the types say so and the validator refuses it.
  */
 export interface WallColumn {
-  /** Shares the widget id space: the editor selects and keys it the same way. */
+  /** Shares the widget id space. */
   id: string;
   type: 'column';
   /** Grid fraction of its row, exactly as a widget's. */
@@ -315,7 +305,7 @@ export interface WallLayout {
 export interface WallLayoutVersion {
   /** ISO-8601 instant of the save that retired it. */
   savedAt: string;
-  /** The operator's own words at Save; the editor requires one. */
+  /** Why it was replaced, in the words of the save that did it. */
   reason: string;
   layout: WallLayout;
 }
@@ -332,7 +322,7 @@ export interface WallConfig {
 /** What `parseWallConfig` did with a saved `/wall` that names a retired
  * widget. */
 export interface WallRetired {
-  /** The `/wall` value exactly as saved. The editor's Save is guarded by it,
+  /** The `/wall` value exactly as saved. A Save is guarded by it,
    * because the guard compares against the store, not against the default
    * drawn in its place. */
   saved: unknown;
@@ -349,33 +339,25 @@ export type WallLayoutCheck =
 type Row = { readonly [key: string]: unknown };
 
 export const WALL_WIDGET_LIBRARY: Readonly<Record<WallWidgetType, WallWidgetSpec>> = {
-  // The one top line. Its countdown is the one at `/countdown`, so the editor
-  // shows that form for it.
+  // The one top line. Its countdown is the one at `/countdown`.
   strip: {
     type: 'strip',
     label: 'Top strip',
-    shows: ['Time and date', 'Next meeting', 'Countdown', 'System state'],
-    defaultWidth: 1,
     minWidthRem: 0,
     maxWidthRem: null,
     unique: true,
-    prefersFill: false,
     stackOrder: 1,
     hidesWhenEmpty: false,
     settings: [],
-    configuredAt: '/countdown',
   },
   // Sense, Attribute, Decide, Act, Learn across the TV, each with its live
   // count, so the room sees where the business is in its own cycle.
   loop: {
     type: 'loop',
     label: 'The loop',
-    shows: ['Sense to Learn', 'Live counts'],
-    defaultWidth: 1,
     minWidthRem: 0,
     maxWidthRem: null,
     unique: true,
-    prefersFill: false,
     stackOrder: 10,
     hidesWhenEmpty: false,
     settings: [],
@@ -383,12 +365,9 @@ export const WALL_WIDGET_LIBRARY: Readonly<Record<WallWidgetType, WallWidgetSpec
   revenue: {
     type: 'revenue',
     label: 'Revenue',
-    shows: ['Revenue this month', 'Pace', 'Month chart'],
-    defaultWidth: 1.55,
     minWidthRem: 0,
     maxWidthRem: null,
     unique: true,
-    prefersFill: false,
     stackOrder: 2,
     hidesWhenEmpty: false,
     settings: ['metrics'],
@@ -398,12 +377,9 @@ export const WALL_WIDGET_LIBRARY: Readonly<Record<WallWidgetType, WallWidgetSpec
   timeline: {
     type: 'timeline',
     label: 'Last 24 hours',
-    shows: ['Problems as they ran', 'What happened when'],
-    defaultWidth: 1,
     minWidthRem: 0,
     maxWidthRem: null,
     unique: true,
-    prefersFill: false,
     stackOrder: 6,
     hidesWhenEmpty: false,
     settings: ['assets'],
@@ -411,12 +387,9 @@ export const WALL_WIDGET_LIBRARY: Readonly<Record<WallWidgetType, WallWidgetSpec
   work: {
     type: 'work',
     label: 'Work',
-    shows: ['Your decisions', 'Task status', 'Done this week'],
-    defaultWidth: 1,
     minWidthRem: 0,
     maxWidthRem: null,
     unique: true,
-    prefersFill: false,
     stackOrder: 3,
     hidesWhenEmpty: false,
     settings: ['assets', 'metrics'],
@@ -424,12 +397,9 @@ export const WALL_WIDGET_LIBRARY: Readonly<Record<WallWidgetType, WallWidgetSpec
   needs: {
     type: 'needs',
     label: 'Attention ticker',
-    shows: ['Home problems', 'Errors and warnings', 'Urgent tasks'],
-    defaultWidth: 1,
     minWidthRem: 0,
     maxWidthRem: null,
     unique: true,
-    prefersFill: false,
     stackOrder: 4,
     hidesWhenEmpty: false,
     settings: ['assets'],
@@ -437,12 +407,9 @@ export const WALL_WIDGET_LIBRARY: Readonly<Record<WallWidgetType, WallWidgetSpec
   sites: {
     type: 'sites',
     label: 'Portfolio',
-    shows: ['Live users', 'Today vs last week', '4 weeks', 'Work', 'Product counts'],
-    defaultWidth: 1,
     minWidthRem: 0,
     maxWidthRem: null,
     unique: true,
-    prefersFill: true,
     stackOrder: 5,
     hidesWhenEmpty: false,
     settings: ['assets', 'pulseMetrics', 'metrics', 'rowBackground'],
@@ -453,12 +420,9 @@ export const WALL_WIDGET_LIBRARY: Readonly<Record<WallWidgetType, WallWidgetSpec
   feed: {
     type: 'feed',
     label: 'Live feed',
-    shows: ['What just happened', 'Newest on top'],
-    defaultWidth: 1,
     minWidthRem: 21,
     maxWidthRem: 30,
     unique: true,
-    prefersFill: true,
     stackOrder: 9,
     hidesWhenEmpty: false,
     settings: [],
@@ -468,12 +432,9 @@ export const WALL_WIDGET_LIBRARY: Readonly<Record<WallWidgetType, WallWidgetSpec
   agents: {
     type: 'agents',
     label: 'Agents',
-    shows: ['Closed in 7 days', 'Agents and models', 'In progress'],
-    defaultWidth: 1,
     minWidthRem: 18,
     maxWidthRem: 30,
     unique: true,
-    prefersFill: false,
     stackOrder: 8,
     hidesWhenEmpty: false,
     settings: [],
@@ -483,12 +444,9 @@ export const WALL_WIDGET_LIBRARY: Readonly<Record<WallWidgetType, WallWidgetSpec
   health: {
     type: 'health',
     label: 'Product health',
-    shows: ['Reachable', 'Speed', 'Errors', 'Search', 'Code'],
-    defaultWidth: 1,
     minWidthRem: 24,
     maxWidthRem: null,
     unique: true,
-    prefersFill: true,
     stackOrder: 11,
     hidesWhenEmpty: false,
     settings: ['assets'],
@@ -498,12 +456,9 @@ export const WALL_WIDGET_LIBRARY: Readonly<Record<WallWidgetType, WallWidgetSpec
   factory: {
     type: 'factory',
     label: 'The agents',
-    shows: ['Building', 'Shipped', 'Proven', 'Latest work'],
-    defaultWidth: 1,
     minWidthRem: 18,
     maxWidthRem: 40,
     unique: true,
-    prefersFill: false,
     stackOrder: 12,
     hidesWhenEmpty: false,
     settings: [],
@@ -513,12 +468,9 @@ export const WALL_WIDGET_LIBRARY: Readonly<Record<WallWidgetType, WallWidgetSpec
   channels: {
     type: 'channels',
     label: 'Visitors by channel',
-    shows: ['Visitors by channel', 'Largest funnel drop'],
-    defaultWidth: 1,
     minWidthRem: 22,
     maxWidthRem: null,
     unique: true,
-    prefersFill: false,
     stackOrder: 13,
     hidesWhenEmpty: false,
     settings: ['assets'],
@@ -528,12 +480,9 @@ export const WALL_WIDGET_LIBRARY: Readonly<Record<WallWidgetType, WallWidgetSpec
   next: {
     type: 'next',
     label: 'Next up',
-    shows: ['Your decisions', 'Oldest decision', 'Agents now', 'Done this week'],
-    defaultWidth: 1,
     minWidthRem: 36,
     maxWidthRem: null,
     unique: true,
-    prefersFill: false,
     stackOrder: 7,
     hidesWhenEmpty: false,
     settings: [],
@@ -549,26 +498,6 @@ export function isWallColumn(slot: WallSlot): slot is WallColumn {
   return slot.type === 'column';
 }
 
-/** One row of the layout wherever it sits. */
-export interface WallRowPlace {
-  row: WallRow | WallColumnRow;
-  /** Its index among its siblings: the layout's rows, or its column's rows. */
-  index: number;
-  /** The column holding it and the top-level row holding that; null at the top. */
-  column: WallColumn | null;
-  parent: WallRow | null;
-}
-
-/** Every row in reading order: each top-level row, then its columns' rows. */
-export function wallRowPlaces(layout: WallLayout): WallRowPlace[] {
-  return layout.rows.flatMap((row, index) => [
-    { row, index, column: null, parent: null },
-    ...row.widgets.filter(isWallColumn).flatMap((column) =>
-      column.rows.map((inner, innerIndex) => ({ row: inner, index: innerIndex, column, parent: row })),
-    ),
-  ]);
-}
-
 /** Every widget on the Wall, columns' included, in reading order. */
 export function wallLayoutWidgets(layout: WallLayout): WallWidget[] {
   return layout.rows.flatMap((row) =>
@@ -579,7 +508,7 @@ export function wallLayoutWidgets(layout: WallLayout): WallWidget[] {
 /**
  * The default Wall: header, work and attention above portfolio rows, and a narrower column
  * containing revenue and the live feed. Custom saved layouts keep their
- * arrangement; this is also available in the editor's presets.
+ * arrangement; this is also one of the presets.
  */
 export const DEFAULT_WALL_LAYOUT: WallLayout = {
   version: WALL_LAYOUT_VERSION,
@@ -638,10 +567,9 @@ export const DEFAULT_WALL_LAYOUT: WallLayout = {
 };
 
 /**
- * The editor's independent Start from choices. Preset keys remain stable for
- * existing editor links and saved version descriptions. A saved layout always
- * wins. Written in the validator's own key order,
- * so `sameWallLayout` recognises one after a round trip through the store.
+ * The arrangements Settings offers. A saved layout always wins over the
+ * default. Written in the validator's own key order, so `sameWallLayout`
+ * recognises one after a round trip through the store.
  */
 export type WallPresetId = 'business' | 'product' | 'everything';
 
@@ -752,7 +680,7 @@ export function wallLayoutNamesRetired(value: unknown): boolean {
   return value.rows.some((row) => isRecord(row) && Array.isArray(row.widgets) && row.widgets.some(slotNames));
 }
 
-/** A width the editor can produce: inside the bounds, on the step grid. */
+/** A width a layout may hold: inside the bounds, on the step grid. */
 export function isWallWidth(value: unknown): value is number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return false;
   if (value < WALL_WIDTH_MIN || value > WALL_WIDTH_MAX) return false;
@@ -765,7 +693,7 @@ export function isWallWidth(value: unknown): value is number {
  * widths rounded onto the step grid, settings without unknown keys — so the
  * value the lane writes is the value the validator accepted.
  *
- * Reasons are operator sentences: the editor prints them under Save and every
+ * Reasons are operator sentences: Settings shows them and every
  * write door returns them as the refusal, so the operator reads the same words
  * in the browser and in the terminal.
  */
@@ -952,7 +880,7 @@ function checkWidget(rawWidget: unknown, where: string, ids: LayoutIds): Checked
         return { ok: false, reason: `${spec.label} has no "${key}" setting.` };
       }
     }
-    // An empty filter reads as "every asset", the answer the editor already
+    // An empty filter reads as "every asset", the answer the renderer already
     // gives when the last box is unticked, so a hand-written `[]` is inferred
     // rather than refused.
     const emptyFilter = Array.isArray(rawWidget.settings.assets) && rawWidget.settings.assets.length === 0;
@@ -1028,41 +956,8 @@ function checkWidget(rawWidget: unknown, where: string, ids: LayoutIds): Checked
   };
 }
 
-/**
- * Non-blocking observations the editor shows beside Save. A layout can be
- * drawn and still be a poor Wall; these name the state and leave the decision
- * with the operator. States, not sentences: each is what the TV will look
- * like, drawn as a caution chip, and the fix is a control already beside it.
- */
-export function wallLayoutWarnings(layout: WallLayout): string[] {
-  const warnings: string[] = [];
-  const present = new Set(wallLayoutWidgets(layout).map((w) => w.type));
-  if (!layout.rows.some((row) => row.height === 'fill' || row.size !== undefined)) {
-    warnings.push('Bottom of the TV left empty');
-  }
-  for (const type of WALL_WIDGET_TYPES) {
-    const spec = WALL_WIDGET_LIBRARY[type];
-    if (spec.prefersFill && present.has(type)) {
-      // Inside a column it stretches only when its own row AND the row
-      // holding the column both take the remaining height.
-      const place = wallRowPlaces(layout).find(({ row }) =>
-        row.widgets.some((w) => !isWallColumn(w) && w.type === type),
-      );
-      const stretches = place !== undefined && (place.row.height === 'fill' || place.row.size !== undefined);
-      if (place && (!stretches || (place.parent !== null && place.parent.height !== 'fill' && place.parent.size === undefined))) {
-        warnings.push(`${spec.label} squeezed into a fixed-height row`);
-      }
-    }
-  }
-  // Site health is a row per site and names each site's problem, so it
-  // answers both.
-  if (!present.has('sites') && !present.has('health')) warnings.push('No products on the TV');
-  if (!present.has('timeline') && !present.has('needs') && !present.has('health')) warnings.push('No alerts on the TV');
-  return warnings;
-}
-
-/** The editor's one warning for a saved layout that named a retired widget:
- * the state the TV is in, as a chip beside Save. */
+/** The one warning for a saved layout that named a retired widget: the state
+ * the TV is in, as a chip beside the choice. */
 export const WALL_RETIRED_WARNING = 'Old layout retired, new default shown';
 
 /** A `retired` marker carried from an earlier parse — the Worker parses the
@@ -1079,7 +974,7 @@ function carriedRetired(value: unknown): WallRetired | undefined {
  * A layout naming a retired widget is the one exception: the current layout
  * becomes the default, an older version naming one leaves the history (it
  * could only be reverted to the default), and `retired` keeps the value as
- * saved for the editor's Save guard. */
+ * saved for the Save guard. */
 export function parseWallConfig(value: unknown): WallConfig {
   if (value === undefined || value === null) return EMPTY_WALL_CONFIG;
   if (!isRecord(value)) throw new Error('config/tower.json wall must be an object');
@@ -1125,7 +1020,7 @@ export function sameWallLayout(a: WallLayout, b: WallLayout): boolean {
 /**
  * The `WallConfig` a Save produces: the new layout becomes current and the one
  * it replaces goes to the top of the history with the operator's reason. Saving
- * an identical layout is not a version — the editor should not offer it.
+ * an identical layout is not a version.
  */
 export function withSavedWallLayout(config: WallConfig, layout: WallLayout, reason: string, savedAt: string): WallConfig {
   if (sameWallLayout(config.layout, layout)) return config;
@@ -1134,41 +1029,6 @@ export function withSavedWallLayout(config: WallConfig, layout: WallLayout, reas
     layout,
     history: [retired, ...config.history].slice(0, WALL_LAYOUT_HISTORY_MAX),
   };
-}
-
-/**
- * Revert is a Save whose layout is an older version — the current layout is
- * retired into the history like any other, so a revert can itself be undone.
- * The reverted entry stays in the history: it is a record of what the Wall
- * showed, not a stack to pop.
- */
-export function withRevertedWallLayout(config: WallConfig, historyIndex: number, savedAt: string): WallConfig {
-  const entry = config.history[historyIndex];
-  if (!entry) return config;
-  const stamp = new Date(entry.savedAt);
-  const when = Number.isNaN(stamp.getTime()) ? entry.savedAt : stamp.toISOString();
-  return withSavedWallLayout(config, entry.layout, `Reverted to the layout saved ${when}`, savedAt);
-}
-
-/** A widget id no other widget or column in the layout uses — `<type>`, then
- * `<type>-2`… */
-export function nextWallWidgetId(layout: WallLayout, type: WallWidgetType | 'column'): string {
-  const taken = new Set(wallRowPlaces(layout).flatMap(({ row }) => row.widgets.map((w) => w.id)));
-  if (!taken.has(type)) return type;
-  for (let n = 2; ; n += 1) {
-    const candidate = `${type}-${n}`;
-    if (!taken.has(candidate)) return candidate;
-  }
-}
-
-/** A row id no other row uses, a column's rows included. */
-export function nextWallRowId(layout: WallLayout): string {
-  const all = wallRowPlaces(layout);
-  const taken = new Set(all.map(({ row }) => row.id));
-  for (let n = all.length + 1; ; n += 1) {
-    const candidate = `row-${n}`;
-    if (!taken.has(candidate)) return candidate;
-  }
 }
 
 /**
@@ -1201,7 +1061,7 @@ export function wallOpRefusal(op: unknown, at: string): string | null {
     }
     try {
       // The whole config, history included: a version nobody could draw is a
-      // Revert that would break the Wall the moment it is chosen. A saved
+      // choice that would break the Wall the moment it is made. A saved
       // layout naming a retired widget still reads (as the default), so an
       // Undo that puts one back is not refused.
       parseWallConfig(value);

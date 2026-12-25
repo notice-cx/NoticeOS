@@ -8,7 +8,7 @@ const OLD = 'b'.repeat(40);
 const CHECKED = '2026-12-20T10:00:00Z';
 const by = (login, authorAssociation = 'MEMBER') => (login === 'coderabbitai'
   ? { author: { login, __typename: 'Bot' }, authorAssociation: 'NONE' } : { author: { login, __typename: 'User' }, authorAssociation });
-const review = (login, oid = HEAD, association) => ({ ...by(login, association), submittedAt: CHECKED, commit: { oid } });
+const review = (login, oid = HEAD, association, fields) => ({ ...by(login, association), submittedAt: CHECKED, commit: { oid }, state: 'COMMENTED', bodyText: 'Read it.', comments: { nodes: [] }, ...fields });
 const comment = (body, createdAt, login = 'author', association) => ({ ...by(login, association), body, createdAt });
 const pull = ({ title = 'Review rate limited', completedAt = CHECKED, reviews = [], comments = [], ...rest } = {}) => ({
   number: 7, title: 'A change', url: 'https://example.com/7', state: 'OPEN', isDraft: false, mergedAt: null, headRefOid: HEAD, author: { login: 'author' },
@@ -24,6 +24,13 @@ test('only a review of the final commit by someone other than the author counts'
   assert.equal(reviewGap(merged({ reviews: [review('author')] })).readUpTo, null);
   assert.equal(reviewGap(merged({ reviews: [review('coderabbitai', OLD)] })).readUpTo, OLD);
   assert.equal(reviewGap(merged()).check, 'Review rate limited');
+});
+
+test('a reply in a comment thread is no review, and does not move how far the change was read', () => {
+  const wordless = (replyTo, fields) => review('coderabbitai', HEAD, undefined, { submittedAt: '2026-12-20T11:00:00Z', bodyText: '', comments: { nodes: [{ replyTo }] }, ...fields });
+  assert.equal(reviewGap(pull({ reviews: [review('coderabbitai', OLD), wordless({ id: 'a-remark' })] })).readUpTo, OLD);
+  assert.equal(reviewGap(pull({ reviews: [wordless(null)] })), null);
+  assert.equal(reviewGap(pull({ reviews: [wordless({ id: 'a-remark' }, { state: 'APPROVED' })] })), null);
 });
 
 test('a merged change leaves the list once a comment after the merge says it was read', () => {

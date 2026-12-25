@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { lifecycleMoveRef } from '../packages/contract/src/configuration.mjs';
 import test from 'node:test';
 import {
   MISSING,
@@ -16,17 +15,14 @@ import { DEFAULT_DOOR } from './ingest-door.mjs';
 // lane is proven without ever touching the machine's real store.
 
 /**
- * The ingest's asset-state and annotation routes, as far as this script can
- * tell. `rows` is the store: absent keys are assets the store does not have,
- * and `annotations` is the timeline the move is recorded on.
+ * The ingest's asset-state routes, as far as this script can tell. `rows` is
+ * the store: absent keys are assets the store does not have.
  */
-function stubDoor(rows = { 'meadow.example': { status: 'onboarding', sense_only: 0, display_name: 'Meadow Board' } }, options = {}) {
+function stubDoor(rows = { 'meadow.example': { status: 'onboarding', sense_only: 0, display_name: 'Meadow Board' } }) {
   const calls = [];
-  const annotations = [];
   const store = { ...rows };
   const fetchImpl = async (url, init = {}) => {
     calls.push({ url, init });
-    const { pathname } = new URL(url);
     if ((init.method ?? 'GET') === 'GET') {
       const asset = new URL(url).searchParams.get('asset');
       const columns = store[asset] ?? null;
@@ -40,14 +36,6 @@ function stubDoor(rows = { 'meadow.example': { status: 'onboarding', sense_only:
           updatedAt: columns === null ? null : '2026-07-05T00:00:00.000Z',
         }),
       };
-    }
-    if (pathname === '/api/annotations') {
-      if (options.refuseAnnotations) {
-        return { ok: false, status: 422, text: async () => '{"error":"unknown_asset"}' };
-      }
-      const row = { id: annotations.length + 1, ...JSON.parse(init.body) };
-      annotations.push(row);
-      return { ok: true, status: 201, json: async () => ({ created: true, annotation: row }) };
     }
     const edit = JSON.parse(init.body);
     const { asset, column, value, expect: expected } = edit;
@@ -67,7 +55,7 @@ function stubDoor(rows = { 'meadow.example': { status: 'onboarding', sense_only:
       }),
     };
   };
-  return { fetchImpl, calls, store, annotations };
+  return { fetchImpl, calls, store };
 }
 
 /** Only the calls that reached one route with one method, so a test about the
@@ -171,91 +159,42 @@ test('the apply writes one edit per op through the door', async () => {
   assert.ok(calls.every(({ url }) => url.startsWith('http://door.test/')));
 });
 
-// ── the stage move is an EVENT, and the terminal records it ──
-//
-// `assets.status` says where an asset IS. Where it has BEEN lives on the
-// annotation timeline, and Restore reads the most recent move into `retired` to
-// decide which stage to bring an archived asset back to. Both writers must
-// record the move, or an asset archived from the terminal comes back to a
-// labelled default instead of the stage it left.
+// The ingest writes a stage move's timeline event with the move itself
+// (workers/ingest/src/asset-state.ts). This lane sends the one edit and names
+// what was recorded.
 
-test('a stage moved through the door is recorded on the timeline beside it', async () => {
-  const { fetchImpl, calls, annotations } = stubDoor();
+test('a stage move is one request, and the lane names the event it recorded', async () => {
+  const { fetchImpl, calls } = stubDoor();
   const store = storeLane({ door: 'http://door.test', fetchImpl, token: 'op' });
 
-  // The expect guard reads the row first, exactly as a real run does — which is
-  // where `<from>` comes from.
-  assert.equal(await store.column('meadow.example', 'status'), 'onboarding');
-  const recorded = await store.set('meadow.example', 'status', 'retired');
-
-  assert.deepEqual(
-    annotations.map(({ asset, kind, ref }) => ({ asset, kind, ref })),
-    [{ asset: 'meadow.example', kind: 'config', ref: 'lifecycle:onboarding>retired' }],
-  );
-  assert.equal(recorded.ref, 'lifecycle:onboarding>retired');
-  assert.equal(recorded.error, null);
-
-  // Same lane, same operator bearer as the column write.
-  const [post] = callsTo(calls, '/api/annotations');
-  assert.equal(post.url, 'http://door.test/api/annotations');
-  assert.equal(post.init.method, 'POST');
-  assert.equal(post.init.headers.authorization, 'Bearer op');
-  // `at` is an instant, not a placeholder: the row's identity is
-  // (asset, at, kind, ref).
-  assert.match(annotations[0].at, /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
+  assert.equal(await store.set('meadow.example', 'status', 'retired'), 'lifecycle:onboarding>retired');
+  assert.deepEqual(calls.filter(({ init }) => init.method === 'POST').map(({ url }) => url), ['http://door.test/api/asset-state']);
 });
 
-test('only the stage is an event — the other two columns record nothing', async () => {
-  const { fetchImpl, annotations } = stubDoor();
+test('only a stage that moved is an event', async () => {
+  const { fetchImpl } = stubDoor();
   const store = storeLane({ door: 'http://door.test', fetchImpl, token: 'op' });
 
   assert.equal(await store.set('meadow.example', 'sense_only', 1), null);
   assert.equal(await store.set('meadow.example', 'display_name', 'Meadow Board'), null);
-  assert.deepEqual(annotations, []);
+  assert.equal(await store.set('meadow.example', 'status', 'onboarding'), null);
 });
 
-test('the cached changeset guard reaches the writer and a concurrent edit records no lifecycle move', async () => {
-  const { fetchImpl, store: rows, annotations } = stubDoor();
+test('the cached changeset guard reaches the writer, and a concurrent edit is refused', async () => {
+  const { fetchImpl, store: rows } = stubDoor();
   const store = storeLane({ door: 'http://door.test', fetchImpl, token: 'op' });
   assert.equal(await store.column('meadow.example', 'status'), 'onboarding');
   rows['meadow.example'].status = 'retired';
   await assert.rejects(store.set('meadow.example', 'status', 'live'), /HTTP 409.*expect_mismatch/);
   assert.equal(rows['meadow.example'].status, 'retired');
-  assert.deepEqual(annotations, []);
 });
 
 test('successive operations use the value returned by this runs previous write', async () => {
-  const { fetchImpl, store: rows, annotations } = stubDoor();
+  const { fetchImpl, store: rows } = stubDoor();
   const store = storeLane({ door: 'http://door.test', fetchImpl, token: 'op' });
-  await store.set('meadow.example', 'status', 'baselining');
-  await store.set('meadow.example', 'status', 'live');
-  assert.equal(rows['meadow.example'].status, 'live');
-  assert.equal(annotations.length, 2);
-  assert.equal(annotations[1].ref, lifecycleMoveRef({ from: 'baselining', to: 'live' }));
-});
-
-test('a stage set to the stage it is already in is not a move', async () => {
-  const { fetchImpl, annotations } = stubDoor();
-  const store = storeLane({ door: 'http://door.test', fetchImpl, token: 'op' });
-
-  assert.equal(await store.set('meadow.example', 'status', 'onboarding'), null);
-  assert.deepEqual(annotations, []);
-});
-
-test('a refused record does not undo the move it describes', async () => {
-  const { fetchImpl, calls, store: rows } = stubDoor(undefined, { refuseAnnotations: true });
-  const store = storeLane({ door: 'http://door.test', fetchImpl, token: 'op' });
-
-  const recorded = await store.set('meadow.example', 'status', 'retired');
-
-  // The column moved; only the record of it did not — so the refusal comes back
-  // to be printed rather than thrown, the same posture as the Tower's `record`
-  // hook. Failing the run here would archive nothing and report a change that
-  // happened as a change that did not.
-  assert.equal(rows['meadow.example'].status, 'retired');
-  assert.equal(callsTo(calls, '/api/asset-state').length, 1);
-  assert.equal(recorded.ref, 'lifecycle:onboarding>retired');
-  assert.match(recorded.error, /\/api\/annotations answered HTTP 422/);
+  await store.set('meadow.example', 'status', 'retired');
+  assert.equal(await store.set('meadow.example', 'status', 'pre-launch'), 'lifecycle:retired>pre-launch');
+  assert.equal(rows['meadow.example'].status, 'pre-launch');
 });
 
 test('a rejected edit surfaces the ingest’s own words', async () => {

@@ -2,7 +2,7 @@ import { CircleCheck, Hand, LoaderCircle, Ban, ListTodo, ChartBar } from "lucide
 import type { OperatorPosture, WorkSummary } from "@shared/wall";
 import { wallMetricTiles, type WallWidget, type WallMetricSource } from "@shared/wall-layout";
 import type { CSSProperties, ReactNode } from "react";
-import { WallMetricBinding, useWallMetricBinding } from "./WallMetricEditing";
+import { WallMetricBinding, useWallMetricBinding } from "./WallMetricBinding";
 import { sumWorkWeeks, weekMove, WORK_POLL_CADENCE_HOURS, type WeekMove } from "@shared/work";
 import { isAmber } from "@shared/freshness";
 import { operatorWaiting } from "@/lib/operator-posture";
@@ -24,7 +24,7 @@ function movement(move: WeekMove | null | undefined): MetricMovement | undefined
 }
 
 function WeeklyCompletions({ done, before, partial, complete }: { done: number | null; before: number | null; partial: boolean; complete: boolean }) {
-  const { binding } = useWallMetricBinding();
+  const binding = useWallMetricBinding();
   const config = binding?.configured ? binding.tile : undefined;
   const value = done === null || (partial && done === 0) ? null : formatInt(done);
   const qualifier = value !== null && partial ? "At least" : undefined;

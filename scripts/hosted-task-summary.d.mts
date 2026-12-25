@@ -2,14 +2,16 @@
 import type { BeadsProjectInput } from '../packages/contract/src/task-snapshot.mjs';
 import type { MappedTaskProject } from './task-projects.mjs';
 import { type NtasksReads } from './ntasks-board.mjs';
+import type { TaskClaim } from './task-claims.mjs';
 export declare function assertHostedTaskReadAccess(status: number | undefined): void;
-/** An interrupted capture leaves both the baseline and cursor at their last
+/** An interrupted capture leaves the baseline, claims and cursor at their last
  * saved values. An expired cursor triggers a fresh read, with the same page cap. */
-export declare function hostedTaskChanges(service: NtasksReads, cursor: number): Promise<{
+export declare function hostedTaskChanges(service: NtasksReads, cursor: number, claims?: readonly TaskClaim[]): Promise<{
     changed: Set<string>;
+    claims: readonly TaskClaim[];
     cursor: number;
     complete: boolean;
     reset: boolean;
 }>;
 /** Limit concurrently retained boards and keep the published project order. */
-export declare function readHostedTaskBoards(service: NtasksReads, projects: readonly MappedTaskProject[], now: number): Promise<BeadsProjectInput[]>;
+export declare function readHostedTaskBoards(service: NtasksReads, projects: readonly MappedTaskProject[], now: number, claims?: readonly TaskClaim[]): Promise<BeadsProjectInput[]>;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render } from "./render";
 import { CumulativeCompareMetric, MetricComparisonChart, MomentumMetric, MultiMetric, NumberMetric, SparklineCompareMetric } from "@/components/wall/MetricWidgets";
-import { WallMetricBinding } from "@/components/wall/WallMetricEditing";
+import { WallMetricBinding } from "@/components/wall/WallMetricBinding";
 
 describe("Wall metric widgets", () => {
   it("colors an individual supporting fact from its supplied tone without changing its siblings", () => {

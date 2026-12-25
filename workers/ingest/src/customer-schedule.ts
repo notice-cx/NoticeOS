@@ -27,6 +27,7 @@ import { readIntegrationHealth } from './integration-health-read.js';
 import { readCapacityInventory } from './capacity.js';
 import { runNotifier } from './notifier.js';
 import { checkBackupAlert } from './backup-alerts.js';
+import { checkCollectionPermission } from './permission-alerts.js';
 import { runWatchWindows } from './watch-windows.js';
 import { laneDeclined, type LaneRegister } from './lane-mapping.js';
 import { runBingSignals } from './bing-signals.js';
@@ -38,7 +39,7 @@ import { runPosthogDumps } from './posthog-dumps.js';
 import { runClarityDumps } from './clarity-dumps.js';
 import { runCustomerDataForSeo } from './customer-dataforseo.js';
 import { isolateState } from './isolate-state.js';
-import { raiseEgressFailure } from './customer-egress-failure.js';
+import { customerFetch } from './customer-egress-failure.js';
 import { readPortfolioBrief, refreshPortfolioBrief } from './portfolio-brief.js';
 import { PORTFOLIO_BRIEF_FRESHNESS_MS, PORTFOLIO_BRIEF_MAX_BYTES, portfolioBriefRunOutcome, type PortfolioBriefEvidence } from '@noticeos/contract/portfolio-brief';
 
@@ -168,7 +169,7 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
     const digest = asset === null ? 'workspace' : Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
       new TextEncoder().encode(customerJobSubject(asset, archive ?? undefined)))), byte => byte.toString(16).padStart(2, '0')).join('');
     if (suffix !== digest) return denied();
-    return this.inWorkspace(request, workspaceId, serviceId, async (store, principalId, recheckGrant) => {
+    return this.inWorkspace(request, workspaceId, serviceId, async (store, principalId, recheckGrant, expiresAt) => {
       const hasClaim = async () => (await store.read(tx => tx.query(`SELECT 1 FROM noticeos.hosted_job_occurrences
         WHERE workspace_id=$1::uuid AND lane=$2 AND occurrence=$3 AND state='running' AND service_id=$4::uuid
           AND effect_step=$5 AND lease_expires_at>clock_timestamp()`, [workspaceId, job, occurrence, principalId, customerJobStep(job)]))).length === 1;
@@ -191,10 +192,10 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
       }
       const env = { ...this.env, STORE: store };
       const authorization = archive && archive.provider !== 'bing-webmaster' && policy?.extendedArchives ? archiveAuthorization(workspaceId) : undefined;
+      const send = customerFetch(this.env.NOTICEOS_EGRESS_PROOF, work => this.ctx.waitUntil(work));
       const fetchImpl: typeof fetch = async (input, init) => {
         const signals = [signal, init?.signal, input instanceof Request ? input.signal : undefined].filter((s): s is AbortSignal => Boolean(s));
-        const response = raiseEgressFailure(await fetch(input, { ...init, ...(signals.length ? { signal: AbortSignal.any(signals) } : {}) }),
-          this.env.NOTICEOS_EGRESS_PROOF);
+        const response = await send(input, { ...init, ...(signals.length ? { signal: AbortSignal.any(signals) } : {}) });
         if (response.status === 401) authorization?.reject();
         return response;
       };
@@ -211,10 +212,13 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
         const approval = policy?.paidDataForSeo.find(item => item.workspaceId === workspaceId);
         const assets = plan.portfolioAssets;
         if (!approval || !assets?.length || !env.RAW_SIGNALS) return denied();
+        const [earlier] = part === 1 ? [] : await store.read(tx => tx.query<{ failed: number }>(`SELECT count(*)::int AS failed
+          FROM noticeos.hosted_job_occurrences WHERE workspace_id=$1::uuid AND lane=$2 AND state='exhausted' AND starts_with(occurrence,$3)`,
+        [workspaceId, job, `${manual ? 'manual/' : ''}${at}/${suffix}`]));
         const refused = new AbortController(), startedAt = Date.now();
         const result = await runCustomerDataForSeo(env, {
           job, approval: { ...approval, assets: approval.assets.filter(item => assets.includes(item.asset)) },
-          collection: { dueAt: at, part, stopAtMs: startedAt + PAID_PART_LIMIT_MS - PAID_PART_CLOSING_MS,
+          collection: { dueAt: at, part, failedParts: earlier?.failed, stopAtMs: startedAt + PAID_PART_LIMIT_MS - PAID_PART_CLOSING_MS,
             // What the outage recovery still owes stays on its list for the next day.
             closing: job === 'dataforseo' && startedAt >= time + PAID_COLLECTION_WINDOW_MS },
           signal: AbortSignal.any([signal, refused.signal]),
@@ -289,6 +293,7 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
         // and the 20-minute read no longer runs.
         await sweepLiveMinutes(store, Date.now()).catch(() => console.warn('customer_live_minutes_unswept'));
         await store.write(tx => checkBackupAlert(tx, Date.now(), { onlyIfBackedUpBefore: true }));
+        await store.write(tx => checkCollectionPermission(tx, { serviceId: principalId, expiresAt }, Date.now()));
         await checkSearchTraffic(env, ruleConfigFromConstants(constants));
         if (policy) return Response.json({ outcome: 'ran', history: await recordCustomerHealthHistory(env, Date.now()) });
         return Response.json({ outcome: 'ran' });
@@ -368,19 +373,24 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
   }
 
   private async inWorkspace(request: Request, workspaceId: string, principalId: string,
-    work: (store: WorkspaceStore, principalId: string, recheckGrant: () => Promise<void>) => Promise<Response>): Promise<Response> {
+    work: (store: WorkspaceStore, principalId: string, recheckGrant: () => Promise<void>, expiresAt: string) => Promise<Response>): Promise<Response> {
     const { NOTICEOS_WORKSPACE_DATABASE_URL: connectionString, NOTICEOS_SCHEDULE_GRANT_DB: grantDatabase } = this.env;
     if (!connectionString || !grantDatabase) return denied();
     const grant = openWorkspaceServiceGrant({ connectionString: grantDatabase.connectionString, workspaceId, principalId });
+    let expiresAt = '';
     try {
-      const admission = createWorkspaceAdmission({ kind: 'service', profile: Symbol('customer collection'), authority: () => grant.facts() });
+      const admission = createWorkspaceAdmission({ kind: 'service', profile: Symbol('customer collection'), async authority() {
+        const facts = await grant.facts();
+        expiresAt = facts?.expiresAt ?? '';
+        return facts;
+      } });
       // Admission snapshots the headers. The bounded JSON body has already been consumed.
       const proof = new Request(request.url, { method: request.method, headers: request.headers, signal: request.signal });
       const selection = { requestedWorkspaceId: workspaceId, correlationId: crypto.randomUUID() };
       const recheckGrant = () => admission.withAdmission('workflows.run', selection, proof, async () => undefined);
       return await admission.withAdmission('workflows.run', selection, proof, async () => {
         const store = openWorkspaceStore(connectionString, { workspaceId, maxConnections: 1 });
-        try { return await work(store, principalId, recheckGrant); }
+        try { return await work(store, principalId, recheckGrant, expiresAt); }
         finally { await store.close(); }
       });
     } catch (error) {

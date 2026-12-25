@@ -77,8 +77,6 @@ const BANNED = [
   { pattern: /\bpollers?\b/gi, word: 'the OS' },
   { pattern: /\bknobs?\b/gi, word: 'setting' },
   { pattern: /\b(?:the|a|this) registers?\b/gi, word: 'the catalog' },
-  // Wall metric tiles have a distinct meaning from whole sections. Their
-  // exact editor phrases are allowed below; elsewhere the term is widget.
   { pattern: /\btiles?\b/gi, word: 'widget' },
   // The other half of rule 1: a SYNONYM for a word doc 14 has already mapped is
   // the same failure as a coinage. `sense_only` renders as exactly one pair,
@@ -88,7 +86,7 @@ const BANNED = [
 ];
 
 /**
- * Exact strings that may contain a banned word. Six kinds belong here;
+ * Exact strings that may contain a banned word. Five kinds belong here;
  * the television says Tasks like every
  * other surface, so *bead* fails everywhere.
  */
@@ -108,9 +106,7 @@ const ALLOWED_PHRASES = [
   '"asset-lane"', // ditto — the per-asset data-source register the write lane validates against
   'POST /api/pulse', // the endpoint an asset posts its nightly report to
   'dataforseo_incomplete', // a collector error code, shown as the code it is
-  '--focus-tile-count', // the focused Wall row's CSS track count
   '--wall-tile-background-opacity', // the Wall's inherited background alpha, not content opacity
-  'wall-tile-transparency', // the Wall appearance range control's DOM id
   // 3. SQL. A `lanes(…)` CTE is the store's own name.
   'lanes(integration)',
   'FROM noticeos.pulses', // stored report revisions; a SQL table reference, never visible copy
@@ -127,21 +123,8 @@ const ALLOWED_PHRASES = [
   // 4. SEARCH ALIASES in the command palette's `keywords`, which are matched
   //    against and never rendered: an operator who knows the old word should
   //    still find the page.
-  // 5. WALL METRIC TILES: individual figures/charts within whole sections,
-  //    a separate editable object defined in doc 14's Lexicon.
-  'Row tiles',
-  'Remove tile',
-  'Add tile',
-  'Available tiles',
-  'Edit tiles',
-  'Tile transparency',
-  'tile transparency',
-  'Tile backgrounds and borders',
-  'tile backgrounds and borders',
-  'Select a tile in the preview to edit it.',
-  'Select a tile to edit. Drag a section by its grip to move it.',
-  'The same tiles appear on the Wall.',
-  'Drag tiles to reorder, or use Move left and Move right.',
+  // 5. A REFUSED VALUE'S REASON, naming the stored field it is about.
+  'Tile transparency must be a whole number from 0 to 100.',
 ];
 
 /**
