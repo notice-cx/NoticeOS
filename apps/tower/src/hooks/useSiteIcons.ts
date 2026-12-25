@@ -10,8 +10,7 @@ const WALL_KEY = ["wall"] as const;
  * The workspace's own name and artwork for a saved site identifier.
  * It never reads the Wall and never adds a query: it watches the read the
  * desk shell keeps cached (`useWall`) and answers null until that read has
- * landed, for an id the read does not carry, and outside a query client (the
- * component gallery, a unit test).
+ * landed, for an id the read does not carry, and outside a query client.
  */
 function useCachedWall<T>(select: (wall: WallPayload | undefined) => T) {
   const client = useContext(QueryClientContext);

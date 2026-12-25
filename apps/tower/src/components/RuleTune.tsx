@@ -17,7 +17,7 @@ import {
   ruleLabel,
 } from "@shared/alert-rules";
 import type { KnobFact } from "@shared/asset-detail";
-import type { JsonValue, SettingOp } from "@shared/changeset";
+import type { JsonValue } from "@shared/changeset";
 import type { TunedSetting } from "@shared/tune";
 import { BacktestStrip } from "@/components/BacktestStrip";
 import { SavesPaused } from "@/components/SavesPaused";
@@ -151,7 +151,7 @@ export function TuneRuleAction({
 }
 
 /** The panel with its reads wired up, split from the presentational half so
- * the gallery and the tests can render every state without a store. */
+ * the tests can render every state without a store. */
 function TuneRulePanelLive({
   asset,
   ruleId,
@@ -267,8 +267,6 @@ export interface RuleTunePanelProps {
   /** A setting that landed, so the caller can record the tune on the alert
    * it was opened from. */
   onSaved?: (tuned: TunedSetting) => void;
-  /** Write the op somewhere else; the gallery passes a fake. */
-  onSave?: (op: SettingOp) => Promise<void>;
 }
 
 export function RuleTunePanel({
@@ -280,7 +278,6 @@ export function RuleTunePanel({
   stats,
   onDraftChange,
   onSaved,
-  onSave,
 }: RuleTunePanelProps) {
   return (
     <div className="flex flex-col gap-3" data-rule-tune={ruleId}>
@@ -326,7 +323,7 @@ export function RuleTunePanel({
         <RulePreview preview={preview} />
       </div>
 
-      {!onSave ? <SavesPaused /> : null}
+      <SavesPaused />
       <div className="flex flex-col">
         {knobs.map((knob) => (
           <KnobEditor
@@ -360,7 +357,6 @@ export function RuleTunePanel({
                   },
                 }
               : {})}
-            {...(onSave ? { onSave } : {})}
           />
         ))}
       </div>

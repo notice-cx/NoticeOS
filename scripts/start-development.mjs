@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { CLUSTER_MARKER, LOOPBACK_HBA, openThrowaway, DEVELOPMENT, DEV_DATABASE, PROFILE_SETTING, findPostgres, withDisposablePostgres } from './postgres-dev.mjs';
+import { CLUSTER_MARKER, LOOPBACK_HBA, openThrowaway, DEVELOPMENT, DEV_DATABASE, PROFILE_SETTING, findPostgres, PostgresUnavailable, withDisposablePostgres } from './postgres-dev.mjs';
 import { scramVerifier } from './postgres-scram.mjs';
 import { applyMigrations, bootstrapWorkspace, frozenMigrationProblems, migrationStatus, readMigrations } from './postgres-migrate.mjs';
 import { readFrozenMarker } from './postgres-apply.mjs';
@@ -66,7 +66,7 @@ export async function withSampleWorkspace(workspaceId, run) {
 }
 
 /** Hosted mode reopens its own cluster. Standalone removes its data on close. */
-export function openDevelopmentStart(plan, { profile = 'standalone', tools } = {}) {
+export function openDevelopmentStart(plan, { profile = 'standalone', tools = findPostgres() } = {}) {
   const refusal = developmentRefusal(plan);
   if (refusal) throw new Error(refusal);
   const port = plan.port + 2;
@@ -75,6 +75,11 @@ export function openDevelopmentStart(plan, { profile = 'standalone', tools } = {
   }
   const dir = frozenSchema(plan.root);
   const hosted = profile === 'hosted';
+  // Preparing an owner compares addresses with a collation only 18 has. An older
+  // server would start and then refuse that owner, far from the cause.
+  if (hosted && tools && tools.major !== 18) {
+    throw new PostgresUnavailable(`customer workspaces need PostgreSQL 18, and PATH has ${tools.version}; put PostgreSQL 18's programs first on PATH`);
+  }
   const state = path.join(plan.home, '.local');
   const customer = path.join(state, 'customer');
   const clusterRoot = path.join(state, hosted ? 'customer-postgres' : 'development-postgres');

@@ -2,7 +2,7 @@ import { Check, CircleDollarSign } from "lucide-react";
 import type { AssetCard, PortfolioBand } from "@shared/wall";
 import { wallMetricTiles, type WallWidget } from "@shared/wall-layout";
 import { PropertyFavicon } from "@/components/PropertyFavicon";
-import { WallMetricBinding } from "./WallMetricEditing";
+import { WallMetricBinding } from "./WallMetricBinding";
 import { CumulativeCompareMetric, type CumulativeCompareMetricProps, type MetricComparisonChartProps, type MetricMovement } from "@/components/wall/MetricWidgets";
 import {
   formatPercent,

@@ -109,7 +109,7 @@ export default defineConfig({
           { text: 'Send your own report', link: '/guides/send-your-own-report' },
           { text: 'Measure your codebase', link: '/guides/measure-your-codebase' },
           { text: 'Record revenue and costs', link: '/guides/record-revenue-and-costs' },
-          { text: 'Arrange the Wall', link: '/guides/arrange-the-wall' },
+          { text: 'Set up the TV dashboard', link: '/guides/arrange-the-wall' },
           { text: 'Find a report', link: '/guides/choose-your-view' },
         ],
       },

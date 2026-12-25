@@ -1,8 +1,7 @@
-import "../../public/brand/shell.css";
 import { useBrowserRuntime, useDemoReadonly, useOwnerPreferences, useWorkspaceReadOnlyReason } from '@/lib/browser-context';
 import { AccountMenu } from '@/components/AccountMenu';
 import { BrandLockup } from "@/components/BrandLockup";
-import { ChevronRight, Moon, PanelLeft, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Search, Sun, X } from "lucide-react";
+import { ChevronRight, Moon, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Sun, X } from "lucide-react";
 import { Suspense, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, NavLink, Outlet, useLocation, useMatch } from "react-router-dom";
@@ -10,7 +9,6 @@ import {
   expiringCredentialSeverity,
   expiringCredentialSummary,
   expiringCredentials,
-  type IntegrationCredentialsPayload,
 } from "@shared/integrations-page";
 import { sitePath } from "@shared/first-run";
 import { isRetired } from "@shared/asset-setup";
@@ -26,7 +24,6 @@ import {
   ASSETS_ROUTE,
   PORTFOLIO_MONEY_ROUTE,
   INTEGRATIONS_ROUTE,
-  TV_EDIT_ITEM,
   TV_ITEM,
   DAILY_ITEMS,
   WORKSPACE_ITEMS,
@@ -114,8 +111,8 @@ function navAssetOrder(assets: AssetCard[]): AssetCard[] {
 }
 
 /** Fetch a screen's code when a pointer rests on its link or focus lands on
- * it. `App.tsx` provides the router table's prefetcher; with no provider (the
- * gallery's standalone `Sidebar`) it does nothing. */
+ * it. `App.tsx` provides the router table's prefetcher; with no provider it does
+ * nothing. */
 const RoutePrefetch = createContext<((to: string) => void) | undefined>(undefined);
 
 function useLinkIntent(): (to: string) => { onPointerEnter?: () => void; onFocus?: () => void } {
@@ -131,18 +128,11 @@ export interface SidebarProps {
   onToggleTheme: () => void;
   /** Called after any navigation, so the mobile drawer can close itself. */
   onNavigate?: () => void;
-  /** Opens the command palette. Optional because the gallery renders the
-   * sidebar on its own; the button is always drawn. */
+  /** Opens the command palette. The button is drawn either way. */
   onOpenPalette?: () => void;
-  /** Gallery only: the assets to list below the main links. Passing them keeps the
-   * gallery off `useWall` and off `localStorage`. */
-  assets?: AssetCard[];
   /** Whether the asset list starts open when the operator has never said:
    * `true` on the desk column, `false` in the small-screen drawer. */
   assetsDefaultOpen?: boolean;
-  /** Gallery only: the credential payload the Integrations entry reads its
-   * expiry dot from. Passing it (even as `null`) keeps the gallery off the live query. */
-  credentials?: IntegrationCredentialsPayload | null;
   className?: string;
 }
 
@@ -156,13 +146,10 @@ export function Sidebar({
   onToggleTheme,
   onNavigate,
   onOpenPalette,
-  assets,
   assetsDefaultOpen = true,
-  credentials,
   className,
 }: SidebarProps) {
   const intent = useLinkIntent();
-  const readOnly = useWorkspaceReadOnlyReason();
   const navId = useId();
   const toggleName = compact ? "Expand sidebar" : "Collapse sidebar";
   return (
@@ -205,26 +192,13 @@ export function Sidebar({
             <PortfolioNavLink key={item.to} item={item} onNavigate={onNavigate} />
           ) : <PageNav key={item.to} item={item} onNavigate={onNavigate} />,
         )}
-        {!compact && (assets === undefined ? (
-          <LiveAssetNav onNavigate={onNavigate} defaultOpen={assetsDefaultOpen} />
-        ) : (
-          <AssetNav assets={assets} remember={false} onNavigate={onNavigate} defaultOpen={assetsDefaultOpen} />
-        ))}
+        {!compact && <AssetNav onNavigate={onNavigate} defaultOpen={assetsDefaultOpen} />}
         <div className="mt-3 shrink-0 border-t pt-2">
           {!compact && <span className="block px-3 pb-2 pt-1 text-xs font-semibold text-muted-foreground">Workspace</span>}
         </div>
         {WORKSPACE_ITEMS.map((item) =>
           item.to === INTEGRATIONS_ROUTE ? (
-            credentials === undefined ? (
-              <LiveIntegrationsNav key={item.to} item={item} onNavigate={onNavigate} />
-            ) : (
-              <IntegrationsNav
-                key={item.to}
-                item={item}
-                payload={credentials}
-                onNavigate={onNavigate}
-              />
-            )
+            <IntegrationsNav key={item.to} item={item} onNavigate={onNavigate} />
           ) : (
             <PageNav key={item.to} item={item} onNavigate={onNavigate} />
           ),
@@ -232,35 +206,15 @@ export function Sidebar({
       </nav>
 
       <div className="flex shrink-0 flex-col gap-0.5 border-t px-3 py-2">
-        <div className={cn("flex gap-0.5", compact ? "flex-col" : "items-center")}>
-          <NavLink
-            to={TV_ITEM.to}
-            // `end`: the editor at /wall/edit lights its own Edit, not the TV.
-            end
-            onClick={onNavigate}
-            {...intent(TV_ITEM.to)}
-            className={({ isActive }) => cn(ITEM_BASE, compact ? "justify-center" : "min-w-0 flex-1", isActive ? ITEM_ACTIVE : ITEM_IDLE)}
-          >
-            <TV_ITEM.icon className="size-4" />
-            <span data-sidebar-label>{TV_ITEM.label}</span>
-          </NavLink>
-          {readOnly ? null : <NavLink
-            to={TV_EDIT_ITEM.to}
-            onClick={onNavigate}
-            {...intent(TV_EDIT_ITEM.to)}
-            aria-label={TV_EDIT_ITEM.label}
-            title={compact ? undefined : TV_EDIT_ITEM.label}
-            className={({ isActive }) =>
-              cn(
-                "flex shrink-0 items-center justify-center rounded-md p-1.5 outline-none max-md:size-11 focus-visible:ring-2 focus-visible:ring-ring",
-                isActive ? ITEM_ACTIVE : ITEM_IDLE,
-              )
-            }
-          >
-            <Pencil aria-hidden className="size-4" />
-            {compact && <span data-sidebar-label>{TV_EDIT_ITEM.label}</span>}
-          </NavLink>}
-        </div>
+        <NavLink
+          to={TV_ITEM.to}
+          onClick={onNavigate}
+          {...intent(TV_ITEM.to)}
+          className={({ isActive }) => cn(ITEM_BASE, compact && "justify-center", isActive ? ITEM_ACTIVE : ITEM_IDLE)}
+        >
+          <TV_ITEM.icon className="size-4" />
+          <span data-sidebar-label>{TV_ITEM.label}</span>
+        </NavLink>
         <div className={cn("flex gap-0.5", compact ? "flex-col items-center" : "items-center")}>
           <nav aria-label="Workspace" className={compact ? "w-full" : "min-w-0 flex-1"}>
             <PageNav item={SETTINGS_ITEM} onNavigate={onNavigate} />
@@ -309,9 +263,10 @@ function PageNav({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
   );
 }
 
-// Live reads sit in their own components so the gallery, which hands fixtures
-// in, never reaches the store. The same cached queries the pages run.
-function LiveIntegrationsNav({
+/** Integrations wears a severity dot for a credential about to stop working.
+ * A shared credential belongs to no asset, so the flag lane cannot carry it;
+ * the pointer to the provider card lives here instead. */
+function IntegrationsNav({
   item,
   onNavigate,
 }: {
@@ -320,22 +275,7 @@ function LiveIntegrationsNav({
 }) {
   const { owner } = useBrowserRuntime();
   const { data } = useIntegrationProviders(owner.mode !== 'hosted');
-  return <IntegrationsNav item={item} payload={data ?? null} onNavigate={onNavigate} />;
-}
-
-/** Integrations wears a severity dot for a credential about to stop working.
- * A shared credential belongs to no asset, so the flag lane cannot carry it;
- * the pointer to the provider card lives here instead. */
-function IntegrationsNav({
-  item,
-  payload,
-  onNavigate,
-}: {
-  item: NavItem;
-  payload: IntegrationCredentialsPayload | null;
-  onNavigate?: () => void;
-}) {
-  const rows = expiringCredentials(payload, Date.now());
+  const rows = expiringCredentials(data ?? null, Date.now());
   const severity = expiringCredentialSeverity(rows);
   const intent = useLinkIntent();
   return (
@@ -360,31 +300,18 @@ function IntegrationsNav({
   );
 }
 
-function LiveAssetNav(props: AssetNavProps) {
-  const { data } = useWall();
-  return <AssetNav assets={data?.assets} remember {...props} />;
-}
-
 /**
  * One row per asset after the workspace links, active on any tab of the asset it points
  * at. A severity dot appears only for an open warning or error. The chevron is its own control, so
  * expanding the list is never mistaken for navigating.
  */
-function AssetNav({
-  assets,
-  remember,
-  onNavigate,
-  defaultOpen,
-}: AssetNavProps & {
+function AssetNav({ onNavigate, defaultOpen }: AssetNavProps) {
   /** `undefined` while the first poll is in flight. */
-  assets: AssetCard[] | undefined;
-  /** Read and write `localStorage`. False in the gallery. */
-  remember: boolean;
-}) {
+  const assets = useWall().data?.assets;
   const preferences = useOwnerPreferences();
   const readOnly = useWorkspaceReadOnlyReason();
   const demoReadonly = useDemoReadonly();
-  const [memory] = useState<NavAssetsMemory>(() => (remember ? readNavAssets(preferences) : { seen: 0 }));
+  const [memory] = useState<NavAssetsMemory>(() => readNavAssets(preferences));
   const [open, setOpen] = useState(memory.open ?? defaultOpen);
   // Both sidebars can be in the DOM at once, so the list needs an id per instance.
   const listId = useId();
@@ -399,14 +326,14 @@ function AssetNav({
   // Recorded only once a poll has answered: writing 0 while the read is in
   // flight would throw away the number the next reload needs.
   useEffect(() => {
-    if (!remember || drawn === null) return;
+    if (drawn === null) return;
     patchNavAssets(preferences, { seen: drawn });
-  }, [remember, drawn, preferences]);
+  }, [drawn, preferences]);
 
   function toggle() {
     const next = !open;
     setOpen(next);
-    if (remember) patchNavAssets(preferences, { open: next });
+    patchNavAssets(preferences, { open: next });
   }
 
   return (

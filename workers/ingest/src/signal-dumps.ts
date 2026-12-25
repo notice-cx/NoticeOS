@@ -22,6 +22,7 @@ import { resolveGoogleCredential } from './google-oauth.js';
 import {
   GA4_QUOTA_EXHAUSTED_CODE,
   confirmCoreQuota,
+  confirmGa4Quota,
   isQuotaExhausted,
   parseGa4CoreQuota,
   quotaPressure,
@@ -34,7 +35,7 @@ import {
   bingResponseRows,
   bingSiteMapping,
   bingTarget,
-  getBingVerifiedSites,
+  collectorBingSites,
   loadBingPortfolioCandidates,
 } from './bing-client.js';
 import { type LaneRegister, laneDeclined } from './lane-mapping.js';
@@ -68,6 +69,9 @@ import { assetJourneyDefinitions, GA4_JOURNEY_REQUEST_LIMIT, runGa4Journeys, typ
 const SCHEMA_VERSION = 1;
 const DEFAULT_REVISION_DAYS = 4;
 const GOOGLE_ARCHIVE_RECOVERY_DAYS = 7;
+/** How far back a date is read again for its final numbers. It is the default
+ * window of the panels: an older date is on none of them. */
+const PROVISIONAL_LOOKBACK_DAYS = 35;
 const REQUEST_TIMEOUT_MS = 30_000;
 const SEARCH_APPEARANCE_TIMEOUT_RETRIES = 4;
 const RESPONSE_BYTE_LIMIT = 8 * 1024 * 1024;
@@ -76,9 +80,9 @@ const GSC_PAGE_ROWS = 25_000;
 const GSC_REPORT_ROWS = 50_000;
 const GA4_PAGE_ROWS = 25_000;
 const GA4_REPORT_ROWS = 250_000;
-/** A bounded report's page: its rows are wide, and a full page of them would
- * pass RESPONSE_BYTE_LIMIT. */
-const GA4_BOUNDED_PAGE_ROWS = 5_000;
+/** The page of a report whose full page would pass RESPONSE_BYTE_LIMIT: a
+ * bounded one, with its wide rows, and any other once Google's answer has. */
+const GA4_SMALL_PAGE_ROWS = 5_000;
 /** How the Data API names an event-scoped parameter. Registration in GA4 admin
  * is what turns a sent parameter into one of these. */
 const GA4_CUSTOM_EVENT_PREFIX = 'customEvent:';
@@ -405,6 +409,9 @@ export interface CollectedDump {
   quotaAt?: number;
   /** What the page before that one reported, where there was one. */
   quotaBefore?: Ga4QuotaReading;
+  /** A load of past days ended before the last page, with the allowance at its
+   * reserve. The day is not archived. */
+  reserveReached?: true;
   /** The pages as the content hash sees them, when a page carries a field that
    * changes on every call. Archived bytes are always `pages`. */
   canonicalPages?: DumpPage[];
@@ -738,7 +745,7 @@ export async function collectGa4PastDays(env: IngestEnv, options: Ga4PastDaysOpt
   let code: string | null = null;
   for (const day of [...missing]) {
     if (clock() >= stopAt) return finish('time', code);
-    const outcome = await collectAndArchive(env, target, report, day, requestedAt, accessToken, egress, { remaining: 0 }, clock, monitoring, stopAt);
+    const outcome = await collectAndArchive(env, target, report, day, requestedAt, accessToken, egress, { remaining: 0 }, clock, monitoring, { stopAt });
     if (outcome === null) return finish(clock() >= stopAt ? 'time' : 'allowance', code);
     if (outcome.status === 'error') {
       code = outcome.errorCode;
@@ -818,9 +825,12 @@ export async function runSignalDumps(
   // this run writes any manifests, so a probe day's zero-row result cannot
   // narrow the same run's window.
   const plans = new Map<GooglePropertyTarget, Map<string, string[]>>();
+  /** The reports that read each date twice: the day after, and once it is final. */
+  const revised = new Map<GooglePropertyTarget, Set<string>>();
   let skippedRevisions = 0;
   for (const target of targets) {
     const byReport = new Map<string, string[]>();
+    const twice = new Set<string>();
     for (const report of reportsFor(target.integration, target.asset, ga4CustomDimensions)) {
       if (googleArchive?.report && report !== googleArchive.report) continue;
       const dates = await resolveReportDates(env.STORE, target, report, reportDates, scheduledRevisions);
@@ -828,15 +838,18 @@ export async function runSignalDumps(
         ? await dueGoogleRevisions(env.STORE, target, report, dates, nowMs) : dates;
       skippedRevisions += dates.filter(date => !due.includes(date)).length;
       byReport.set(report, due);
+      if (options.revisionDays === undefined && dates.length > 1) twice.add(report);
     }
     plans.set(target, byReport);
+    revised.set(target, twice);
   }
   // The earlier dates an outage cost this lane, capped.
   const retry = await owedArchiveDates(
     env,
     targets,
     plans,
-    reportDates.at(-1)!,
+    revised,
+    completedDates(nowMs, PROVISIONAL_LOOKBACK_DAYS),
     options.retryLimit ?? ARCHIVE_RETRY_LIMIT,
     googleArchive?.report,
   );
@@ -1095,7 +1108,7 @@ async function collectBingDumps(
         'BING_WEBMASTER_API_KEY is not configured.',
       );
     }
-    sites = await getBingVerifiedSites(apiKey, egress.transport.fetch);
+    sites = await collectorBingSites(apiKey, egress.transport);
   } catch (error) {
     // One dead discovery call is one fact about this OS, not a manifest per
     // property per due family; returning before the site loop keeps
@@ -1227,8 +1240,7 @@ async function collectAndArchive(
   timeoutRetries: { remaining: number },
   clock: () => number,
   monitoring?: CollectionMonitoring,
-  /** When a GA4 report stops asking for further pages, in epoch milliseconds. */
-  stopAt = Number.POSITIVE_INFINITY,
+  pastDaysLoad?: PastDaysLoad,
 ): Promise<SignalDumpOutcome | null> {
   const dataState = dataStateFor(target.integration);
   try {
@@ -1255,7 +1267,7 @@ async function collectAndArchive(
             accessToken,
             egress.transport.fetch,
             clock,
-            stopAt,
+            pastDaysLoad,
           );
     let quota: Ga4PropertyQuota | null = null;
     if (target.integration === 'ga4') {
@@ -1274,6 +1286,7 @@ async function collectAndArchive(
         throw localStoreError(error, 'google', report);
       });
     }
+    if (collected.reserveReached) return null;
     const outcome = await archiveCollectedDump(env, {
       monitoring,
       provider: 'google',
@@ -1724,6 +1737,13 @@ function gscDimensionValues(pages: DumpPage[], dimension: string): string[] {
 /** The run's time ended before a page was asked for; its day is not archived. */
 class OutOfTime extends Error {}
 
+/** A load of past days shares the site's allowance with the daily reports, so it
+ * asks for no further page once the allowance is at its reserve. */
+interface PastDaysLoad {
+  /** No page is asked for from here on, in epoch milliseconds. */
+  stopAt: number;
+}
+
 async function collectGa4Dump(
   store: WorkspaceStore,
   propertyId: string,
@@ -1732,9 +1752,9 @@ async function collectGa4Dump(
   accessToken: string,
   fetchImpl: typeof fetch,
   clock: () => number,
-  stopAt: number,
+  pastDaysLoad?: PastDaysLoad,
 ): Promise<CollectedDump> {
-  const pageRows = spec.topRows === undefined ? GA4_PAGE_ROWS : GA4_BOUNDED_PAGE_ROWS;
+  let pageRows = spec.topRows === undefined ? GA4_PAGE_ROWS : GA4_SMALL_PAGE_ROWS;
   let pages: DumpPage[] = [];
   let providerRows = 0;
   let providerTruncated = false;
@@ -1744,8 +1764,9 @@ async function collectGa4Dump(
   let quota: Ga4PropertyQuota | null = null;
   let quotaAt: number | undefined;
   let quotaBefore: Ga4QuotaReading | undefined;
+  let reserveReached = false;
   const fetchInTime: typeof fetch = async (input, init) => {
-    if (clock() >= stopAt) throw new OutOfTime();
+    if (pastDaysLoad && clock() >= pastDaysLoad.stopAt) throw new OutOfTime();
     return fetchImpl(input, init);
   };
 
@@ -1765,12 +1786,24 @@ async function collectGa4Dump(
     };
     if (spec.dimensionFilter) request.dimensionFilter = spec.dimensionFilter;
     // A full order, so no row is missed or repeated between two pages.
-    if (spec.topRows !== undefined) {
+    if (pageRows === GA4_SMALL_PAGE_ROWS) {
       request.orderBys = [{ metric: { metricName: spec.metrics[0]!.name }, desc: true },
         ...spec.dimensions.map((dimensionName) => ({ dimension: { dimensionName } }))];
     }
-    const { response, body } = await readGa4CoreReport(store, propertyId, fetchInTime,
-      googlePost(accessToken, request), { lane: 'signal-dumps', clock, maxBytes: RESPONSE_BYTE_LIMIT });
+    let answer: Awaited<ReturnType<typeof readGa4CoreReport>>;
+    try {
+      answer = await readGa4CoreReport(store, propertyId, fetchInTime,
+        googlePost(accessToken, request), { lane: 'signal-dumps', clock, maxBytes: RESPONSE_BYTE_LIMIT });
+    } catch (error) {
+      if (!(error instanceof SignalError) || error.code !== 'response_too_large' || pageRows === GA4_SMALL_PAGE_ROWS) throw error;
+      // From the first row again: the pages so far came without the full order.
+      pageRows = GA4_SMALL_PAGE_ROWS;
+      pages = [];
+      providerRows = 0;
+      declaredRows = null;
+      continue;
+    }
+    const { response, body } = answer;
     if (!response.ok) {
       throw (
         unregisteredCustomDimensionError(spec, body) ??
@@ -1797,12 +1830,16 @@ async function collectGa4Dump(
     if (rows.length === 0 || rows.length < pageRows) break;
     if (declaredRows !== null && providerRows >= declaredRows) break;
     if (providerRows >= GA4_REPORT_ROWS) providerTruncated = true;
+    else if (pastDaysLoad && pageQuota && quotaPressure(confirmGa4Quota({ quota: pageQuota, at: quotaAt! }, quotaBefore)).length > 0) {
+      reserveReached = true;
+      break;
+    }
   }
   if (spec.topRows !== undefined) pages = keepTopRows(pages, { topRows: spec.topRows, metrics: spec.metrics });
 
   if (declaredRows !== null && declaredRows > GA4_REPORT_ROWS) providerTruncated = true;
 
-  return { pages, providerRows, providerTruncated, quota, ...(quotaAt === undefined ? {} : { quotaAt }), ...(quotaBefore ? { quotaBefore } : {}) };
+  return { pages, providerRows, providerTruncated, quota, ...(quotaAt === undefined ? {} : { quotaAt }), ...(quotaBefore ? { quotaBefore } : {}), ...(reserveReached ? { reserveReached } : {}) };
 }
 
 /**
@@ -2174,19 +2211,23 @@ interface ArchiveRetryPass {
  * The earlier GA4 / Search Console report dates an outage cost this lane.
  * A failed date can fall out of the regular revision or probe schedule. Owed: a date whose
  * latest attempt failed at the network or hit GA4 quota, or a date the
- * dead uplink swallowed and the open `os-egress-down` flag names. Only for
- * a property and family this run still collects, on the same Google property,
- * never a date the run's own window asks for, nor one newer than its newest
- * completed date. Oldest first, at most `limit` a run.
+ * dead uplink swallowed and the open `os-egress-down` flag names, or a date
+ * read only while its numbers could still change, because this installation was
+ * down when its final read was due. Only for a property and family this run
+ * still collects, on the same Google property, never a date the run's own window
+ * asks for, nor one newer than its newest completed date. Oldest first, at most
+ * `limit` a run.
  */
 async function owedArchiveDates(
   env: IngestEnv,
   targets: GooglePropertyTarget[],
   plans: Map<GooglePropertyTarget, Map<string, string[]>>,
-  latestCompleted: string,
+  revised: Map<GooglePropertyTarget, Set<string>>,
+  completed: string[],
   limit: number,
   selectedReport?: string,
 ): Promise<ArchiveRetryPass> {
+  const latestCompleted = completed.at(-1)!;
   const owed = new Map<string, { target: GooglePropertyTarget } & OwedArchiveDate>();
   const targetFor = (asset: string, integration: string) =>
     targets.find((target) => target.asset === asset && target.integration === integration);
@@ -2201,12 +2242,18 @@ async function owedArchiveDates(
     });
   };
 
-  const failures = !targets.length ? [] : await retryableFailedArchiveDates(env.STORE,
-    selectedReport === undefined ? ['ga4', 'gsc'] : [targets[0]!.integration],
-    selectedReport === undefined ? undefined : { target: targets[0]!, report: selectedReport });
+  const integrations: DumpIntegration[] = selectedReport === undefined ? ['ga4', 'gsc'] : targets.slice(0, 1).map((target) => target.integration);
+  const selected = selectedReport === undefined ? undefined : { target: targets[0]!, report: selectedReport };
+  const failures = !targets.length ? [] : await retryableFailedArchiveDates(env.STORE, integrations, selected);
   for (const row of failures) {
     const target = targetFor(row.asset, row.integration);
     if (target?.propertyRef === row.propertyRef) consider(target, row.report, row.reportDate);
+  }
+  const provisional = ![...revised.values()].some((reports) => reports.size > 0) ? []
+    : await provisionalArchiveDates(env.STORE, integrations, completed[0]!, completed.at(-GOOGLE_ARCHIVE_RECOVERY_DAYS)!, selected);
+  for (const row of provisional) {
+    const target = targetFor(row.asset, row.integration);
+    if (target?.propertyRef === row.propertyRef && revised.get(target)!.has(row.report)) consider(target, row.report, row.reportDate);
   }
   const entry = await openEgressLaneRecord(env, 'signal-dumps');
   for (const [asset, parts] of Object.entries(entry?.parts ?? {})) {
@@ -2245,16 +2292,9 @@ async function retryableFailedArchiveDates(
   store: WorkspaceStore,
   integrations: readonly DumpIntegration[],
   selected?: { target: GooglePropertyTarget; report: string },
-): Promise<{ asset: string; integration: string; propertyRef: string; report: string; reportDate: string }[]> {
+): Promise<ArchiveDateRow[]> {
   const rows = await store.read((tx) =>
-    tx.query<{
-      asset: string;
-      integration: string;
-      propertyRef: string;
-      report: string;
-      reportDate: string;
-      errorCode: string | null;
-    }>(
+    tx.query<ArchiveDateRow & { errorCode: string | null }>(
       `SELECT e.asset_id AS asset, e.integration,
               e.property_ref AS "propertyRef", e.report,
               e.report_date AS "reportDate", e.error_code AS "errorCode"
@@ -2277,6 +2317,40 @@ async function retryableFailedArchiveDates(
     ),
   );
   return rows.filter((row) => archiveFailureIsRetryable(row.integration, row.errorCode));
+}
+
+type ArchiveDateRow = { asset: string; integration: string; propertyRef: string; report: string; reportDate: string };
+
+/** Dates from `from` up to `before` whose newest archive is the early read, where
+ * the report did not run at all on the days its final read was due. A report that
+ * ran on those days and left the date alone had its reasons. */
+async function provisionalArchiveDates(
+  store: WorkspaceStore,
+  integrations: readonly DumpIntegration[],
+  from: string,
+  before: string,
+  selected?: { target: GooglePropertyTarget; report: string },
+): Promise<ArchiveDateRow[]> {
+  return store.read((tx) => tx.query<ArchiveDateRow>(
+    `WITH newest AS (
+       SELECT DISTINCT ON (asset_id, integration, property_ref, report, report_date)
+              workspace_id, asset_id, integration, property_ref, report, report_date, status, provider_truncated,
+              (requested_at AT TIME ZONE 'UTC')::date AS collected_on
+         FROM noticeos.archive_runs
+        WHERE integration = ANY($1::text[]) AND requested_at >= $2::date
+          AND report_date >= $2::date AND report_date < $3::date
+          ${selected ? 'AND asset_id = $6 AND property_ref = $7 AND report = $8' : ''}
+        ORDER BY asset_id, integration, property_ref, report, report_date, requested_at DESC, run_seq DESC)
+     SELECT asset_id AS asset, integration, property_ref AS "propertyRef", report, report_date::text AS "reportDate"
+       FROM newest
+      WHERE status IN ('success','unchanged') AND NOT provider_truncated AND collected_on < report_date + $4::int
+        AND NOT EXISTS (
+          SELECT 1 FROM noticeos.archive_runs run
+           WHERE run.workspace_id = newest.workspace_id AND run.asset_id = newest.asset_id
+             AND run.integration = newest.integration AND run.report = newest.report AND run.property_ref = newest.property_ref
+             AND (run.requested_at AT TIME ZONE 'UTC')::date BETWEEN newest.report_date + $4::int AND newest.report_date + $5::int)`,
+    [[...integrations], from, before, DEFAULT_REVISION_DAYS, GOOGLE_ARCHIVE_RECOVERY_DAYS,
+      ...(selected ? [selected.target.asset, selected.target.propertyRef, selected.report] : [])]));
 }
 
 function archiveFailureIsRetryable(integration: string, code: string | null): boolean {

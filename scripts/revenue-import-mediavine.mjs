@@ -19,6 +19,7 @@
 //   node scripts/revenue-import-mediavine.mjs <csv> --asset example.com [--dry-run]
 
 import { readFileSync } from 'node:fs';
+import { invokedDirectly } from './invoked-directly.mjs';
 import { readProductEnv } from './product-env.mjs';
 
 const INGEST = process.env.INGEST_URL ?? 'http://127.0.0.1:8791';
@@ -166,5 +167,5 @@ async function main() {
   if (body.failed > 0) process.exit(1);
 }
 
-const isEntrypoint = import.meta.url === `file://${process.argv[1]}`;
+const isEntrypoint = invokedDirectly(process.argv[1], import.meta.url);
 if (isEntrypoint) main();

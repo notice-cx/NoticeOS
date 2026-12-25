@@ -331,20 +331,3 @@ export function portfolioReviewOpRefusal(op) {
         return 'Save the AI review asset selection as one list';
     return op.kind === 'file-json-delete' ? null : portfolioReviewRefusal(op.value);
 }
-// ── The older single-asset credential binding ───────────────────────────────
-// One rule for every reader; no site is written down anywhere.
-/**
- * Which asset an older single-asset binding serves: the first asset, in the
- * installation's own data-source register order (`config/integrations.json`
- * `/assets`, store first), whose entry has `lane`. Null, and the binding
- * serves no asset, when the register is missing or no asset has the lane.
- */
-export function legacyBindingAsset(lane, register) {
-    if (!isPlainObject(register) || !isPlainObject(register.assets))
-        return null;
-    for (const [asset, lanes] of Object.entries(register.assets)) {
-        if (isPlainObject(lanes) && lane in lanes)
-            return asset;
-    }
-    return null;
-}

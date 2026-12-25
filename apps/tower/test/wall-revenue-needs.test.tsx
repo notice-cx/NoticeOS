@@ -2,13 +2,10 @@
 
 import { render, within } from "./render";
 import { describe, expect, it } from "vitest";
-import { NO_READS } from "@shared/connection-status";
 import type { WallPayload } from "@shared/wall";
 import type { WallLayout } from "@shared/wall-layout";
 import { WallCanvas } from "@/components/WallCanvas";
-import { NeedsYou } from "@/components/wall/NeedsYou";
 import { RevenueHero } from "@/components/wall/RevenueHero";
-import { wallIssues } from "@/lib/wall-issues";
 import { WALL_FIXTURE_NOW, wallFixturePayload } from "../e2e/wall-fixture";
 
 const NOW = Date.parse(WALL_FIXTURE_NOW);
@@ -333,77 +330,6 @@ it('names partial dated previous-month coverage without calling it a portfolio t
   expect(container.querySelector('[data-revenue-figure]')).toBeNull();
   expect(container.querySelector('[data-revenue-previous-month]')).toHaveTextContent('August 2026 $300 · 1 of 2 assets');
   expect(container.querySelector('[data-metric-previous-total] line')).not.toBeNull();
-});
-
-describe("Needs attention", () => {
-  it("uses a base metric tile with prominent urgent tasks and a truthful decision total", () => {
-    const { container } = render(<NeedsYou issues={[]} nowMs={NOW} operator={{ waiting: 12, urgent: 4, measuredProjects: 2, urgentMeasuredProjects: 2, projectCount: 2, capturedAt: new Date(NOW).toISOString() }} />);
-    const tile = container.querySelector("[data-wall-needs]")!;
-    expect(tile).toHaveClass("wall-metric");
-    expect(tile.querySelector(".wall-metric-value")).toHaveTextContent("4");
-    expect(tile).toHaveTextContent("4 urgent tasks");
-    expect(tile).toHaveTextContent("Included in your 12 decisions");
-    expect(tile.querySelector("[data-needs-calm]")).toHaveTextContent("Nothing broken");
-    expect((tile as HTMLElement).style.height).toBe("");
-  });
-
-  it("is one calm line when nothing needs the operator", () => {
-    const { container } = render(
-      <NeedsYou
-        issues={[]}
-        operator={{ waiting: 0, urgent: 0, measuredProjects: 6, urgentMeasuredProjects: 6, projectCount: 6, capturedAt: new Date(NOW - 60_000).toISOString() }}
-        nowMs={NOW}
-      />,
-    );
-    const calm = container.querySelector("[data-needs-calm]")!;
-    expect(calm.textContent).toBe("Nothing needs attention");
-    expect(container.querySelector("[data-needs-row]")).toBeNull();
-    expect(container.querySelector("[data-needs-meta]")).toBeNull();
-  });
-
-  it("uses lower-bound words for urgent tasks in a partially read inbox", () => {
-    const { container } = render(<NeedsYou issues={[]} nowMs={NOW}
-      operator={{ waiting: 3, urgent: 1, measuredProjects: 1, urgentMeasuredProjects: 1, projectCount: 2, capturedAt: new Date(NOW).toISOString() }} />);
-    expect(container.querySelector("[data-needs-meta]")).toHaveTextContent("at least 1 urgent tasks");
-    expect(container).not.toHaveTextContent("Nothing needs attention");
-    expect(container).not.toHaveTextContent("Included in your");
-  });
-
-  it("lists the fixture's warning with its asset, sentence and age, and the urgent tasks beside the heading", () => {
-    const data = wallFixturePayload();
-    const { container } = render(
-      <NeedsYou
-        issues={wallIssues({ assets: data.assets, attention: data.attention, connections: NO_READS, nowMs: NOW })}
-        operator={data.operator}
-        nowMs={NOW}
-      />,
-    );
-    const rows = container.querySelectorAll("[data-needs-row]");
-    expect(rows).toHaveLength(1);
-    expect(container.querySelector("[data-wall-needs]")).toHaveStyle({ height: "auto", overflow: "visible" });
-    expect(rows[0]!.getAttribute("data-needs-row")).toBe("warn");
-    expect(rows[0]!.textContent).toContain("Plume Studio");
-    expect(rows[0]!.querySelector("[data-needs-line]")?.textContent).toMatch(/^Plans saved well below normal/);
-    expect(rows[0]!.querySelector("[data-needs-age]")?.textContent).toBe("2h");
-    expect(container.querySelector("[data-needs-meta]")?.textContent).toBe("1 of 1 · 1 urgent task");
-  });
-
-  it("never rotates: every row stays in place until it resolves", () => {
-    const data = wallFixturePayload();
-    const fire = [
-      ...data.attention,
-      { ...data.attention[0]!, id: 7001, severity: "error" as const, ruleId: "hygiene-home-unreachable", metric: "home", ruleInputs: { http_status: 503 }, asset: "acorn.example", assetDisplayName: "Acorn Atlas", firstFiredAt: new Date(NOW - 25 * 60_000).toISOString() },
-      { ...data.attention[0]!, id: 7002, asset: "mosaic.example", assetDisplayName: "Mosaic Finder", firstFiredAt: new Date(NOW - 60 * 60_000).toISOString() },
-      { ...data.attention[0]!, id: 7003, asset: "ripple.example", assetDisplayName: "Ripple Index", firstFiredAt: new Date(NOW - 30 * 60_000).toISOString() },
-    ];
-    const { container } = render(
-      <NeedsYou issues={wallIssues({ assets: data.assets, attention: fire, connections: NO_READS, nowMs: NOW })} operator={data.operator} nowMs={NOW} />,
-    );
-    const sites = [...container.querySelectorAll("[data-needs-row]")].map((row) => row.querySelector("span")?.textContent);
-    expect(sites).toEqual(["Acorn Atlas", "Ripple Index", "Mosaic Finder"]);
-    expect(container.querySelector("[data-needs-meta]")?.textContent).toBe("3 of 4 · 1 urgent task");
-    expect(container.querySelector("[data-attention-progress]")).toBeNull();
-  });
 });
 
 describe("the Wall draws both from a layout", () => {

@@ -31,10 +31,8 @@ import { OPERATOR_TOKEN } from './fixtures.js';
 import { DISCORD_TEST_MESSAGE } from '@noticeos/contract/provider-requests';
 import { INTEGRATION_PROVIDER_IDS, integrationProvider } from '@noticeos/contract';
 import { runBingSignals } from '../src/bing-signals.js';
-import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import {
   asOwner,
-  emptyTables,
   forgetCredentials,
   reset,
   setConnection,
@@ -254,69 +252,6 @@ describe('store first, env second', () => {
     // No CALENDAR_FEEDS binding exists in the test env.
     const resolved = await resolveCredential(withoutBinding('CALENDAR_FEEDS'), 'calendar');
     expect(resolved.source).toBe('none');
-  });
-
-  it('reads the older single-asset binding as that asset’s key', async () => {
-    // An install still on `CLARITY_PROJECT_API_TOKEN` collects, and the card
-    // must not say Not connected over it. The fold lives in `packages/contract`
-    // so the collector, the card and the importer read one rule; what is pinned
-    // here is that the resolver agrees.
-    const legacy = {
-      ...withoutBinding('CLARITY_TOKENS'),
-      CLARITY_PROJECT_API_TOKEN: 'single-project-token',
-    } as unknown as IngestEnv;
-
-    const resolved = await resolveCredential(legacy, 'clarity');
-    expect(resolved.source).toBe('env');
-    expect(JSON.parse(resolved.fields.CLARITY_TOKENS!)).toEqual({
-      'meadow.example': 'single-project-token',
-    });
-    // The slot that actually held it, so the manifest row stays honest.
-    expect(resolved.legacySlots).toEqual({ 'meadow.example': 'CLARITY_PROJECT_API_TOKEN' });
-
-    const summary = (await listCredentialSummaries(legacy)).summaries.find(
-      (entry) => entry.provider === 'clarity',
-    )!;
-    expect(summary.source).toBe('env');
-    expect(summary.missingFields).toEqual([]);
-    expect(summary.assetsHeld).toEqual(['meadow.example']);
-  });
-
-  it('serves the first Clarity asset in the STORE’s register, whatever it is called', async () => {
-    // Which asset the older binding serves is the installation's answer —
-    // `legacyBindingAsset` over its own register, store first — never a site
-    // written into the catalog. A store whose first Clarity site is another
-    // asset gets the token filed there, by the card and the collector alike.
-    await emptyTables(['config_documents']);
-    forgetConfigCache();
-    const seeded = await seedConfigDocuments(env, {
-      documents: {
-        'config/integrations.json': {
-          assets: {
-            'home-os': { 'discord-webhooks': { status: 'needs-setup' } },
-            'first.example': { clarity: { status: 'needs-setup' } },
-          },
-        },
-      },
-      actor: 'config:seed',
-    });
-    expect(seeded.ok, JSON.stringify(seeded)).toBe(true);
-    forgetConfigCache();
-    try {
-      const legacy = {
-        ...withoutBinding('CLARITY_TOKENS'),
-        CLARITY_PROJECT_API_TOKEN: 'single-project-token',
-      } as unknown as IngestEnv;
-      const resolved = await resolveCredential(legacy, 'clarity');
-      expect(resolved.legacySlots).toEqual({ 'first.example': 'CLARITY_PROJECT_API_TOKEN' });
-      const summary = (await listCredentialSummaries(legacy)).summaries.find(
-        (entry) => entry.provider === 'clarity',
-      )!;
-      expect(summary.assetsHeld).toEqual(['first.example']);
-    } finally {
-      await emptyTables(['config_documents']);
-      forgetConfigCache();
-    }
   });
 
   it('refuses an unknown provider by name', async () => {

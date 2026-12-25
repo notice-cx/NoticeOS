@@ -947,6 +947,7 @@ qualified. Fresh throwaway clusters on PostgreSQL 17 or later use the builtin
 reads the database's locale provider and locale, then checks default ordering
 of non-ASCII text. On a developer's machine the throwaway helpers also start
 PostgreSQL 15 or 16, without the newer initdb flags; CI never runs those.
+Local customer workspaces refuse to start on anything but 18.
 
 [`scripts/host-backup-postgres.test.mjs`](../../scripts/host-backup-postgres.test.mjs)
 dumps a synthetic store and restores it into a new, empty PostgreSQL 18

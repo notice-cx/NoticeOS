@@ -118,7 +118,7 @@ and the operator-facing error body must not vary per route.
 | `30 2 * * *` (02:30 UTC) | pull adapter + Bing signals | Pull each enabled pull-mode asset's self-report endpoint (`config/pull.json`) through the pulse path, then collect daily Bing Webmaster clicks/impressions for every non-retired portfolio asset verified under the central key. This includes Sense-only pre-launch assets; observation does not authorize publication or action. The jobs are failure-isolated. |
 | `0 3 * * *` (03:00 UTC) | asset-#0 self-pulse | The OS writes its own pulse (`asset = <os-asset-id>`) with pulses received, ledger rows ingested, open flags, and `cronRunSuccess` — derived from the job-run record (`job_runs`). Three-valued: `1` while every lane's latest firing ran or stood down, `0` the moment one lane's latest firing failed *or* nothing has fired for a day (a dead runner stops writing, so stale evidence must not read as health), and absent — capability and metric both — while the record is empty, because nothing observed is not success. See [Job runs](#job-runs-proof-that-the-scheduled-lanes-fired). |
 | `30 3 * * *` (03:30 UTC) | watch-window evaluation | Read out every open watch window whose next check has come due: record an interim reading, or close the window on its final offset with an outcome and a flag. Runs after the 02:30 signal pulls so a check due today reads today's data. See [Watch windows](#watch-windows-pre-registered-outcome-checks). |
-| `0 4 * * *` (04:00 UTC) | tech/GEO hygiene guards | Fetch each eligible asset's own home page, `robots.txt`, sitemap, a sample of real pages and each page with an open alert, and flag a static-HTML depth collapse, an unreachable home page, a lost AI crawler, a page-level `noindex`/`nosnippet`, a busy page that fails its check, a sitemap outage, or a security header the home page stopped sending (`hygiene-security-headers`, read from the home-page response with no extra request). Plain HTTPS requests to the asset, no provider and no quota. See [Hygiene guards](#hygiene-guards-s5--the-served-layer). A second step of the same job reads each asset's declared light and dark icons from one more GET of its home page and stores one row per asset in `asset_icons`. See [Asset icons](#asset-icons). |
+| `0 4 * * *` (04:00 UTC) | tech/GEO hygiene guards | Fetch each eligible asset's own home page, `robots.txt`, sitemap, a sample of real pages and each page with an open alert, and flag a static-HTML depth collapse, an unreachable home page, a lost AI crawler, a page-level `noindex`/`nosnippet`, a busy page that fails its check, a sitemap outage, or a security header the home page stopped sending (`hygiene-security-headers`, read from the home-page response with no extra request). Plain HTTPS requests to the asset, no provider and no quota. See [Hygiene guards](#hygiene-guards-s5--the-served-layer). A second step of the same job reads each asset's declared light and dark icons from one more GET of its home page and stores one row per asset in `asset_icons`. See [Asset icons](#asset-icons). A third step raises an alert for a collected search report that still has no review task. See [Search reports without a review task](#search-reports-without-a-review-task). |
 | `15 4 * * *` (04:15 UTC) | Chrome UX Report page speed | For each asset the hygiene guards read, two `records:queryRecord` calls (phones, desktops) on its origin, and two more on its `www.` host when the bare domain has no data; one `crux-vitals` reading per asset per day in `hygiene_checks` with the LCP, INP and CLS 75th percentiles. No key connected: no request and no row. See [docs/11 § Chrome UX Report](../../docs/11-integrations.md#chrome-ux-report). |
 | `30 4 * * *` (04:30 UTC) | Microsoft Clarity export | One Data Export call per asset that has a project token, archived verbatim: a trailing 72-hour, URL-split read of the behavior metrics (dead/rage clicks, quickbacks, script errors, scroll, engagement). Once a day on purpose — the provider allows 10 calls per project per day total, so every later read comes from the archive. An asset with no token is skipped silently. See [Clarity](#clarity-behaviour-signals-10-calls-per-project-per-day). |
 | `15 12 * * *` (12:15 UTC) | provider signal dumps | Archive the newest date and the day-four revision for GA4 and Search Console, and the BWT report families an asset is due — four daily provider series every day, and the two weekly top-query/top-page snapshots once a week each. Raw provider responses go to private/local R2; append-only attempt manifests go to Postgres. Before its own window it re-collects up to 100 earlier dates affected by an outage or a GA4 quota refusal. The same tick runs the DataForSEO outage re-collection beside it: only the families an offline DataForSEO run skipped, as listed on the open `os-egress-down` flag — never one the provider refused or the cap stopped — under the same due check and monthly cap. It reads that one flag and does nothing else when no family is owed, and it honours a paused DataForSEO schedule. |
@@ -383,6 +383,8 @@ which the Tower's timeline, alert correlation and freshness read.
   existing row with `created: false` and writes nothing — retries and replayed
   webhooks are safe. `note` is prose about the event, not part of what makes it
   a different event, so a reworded re-post does not create a second row.
+- **A `ref` that starts with `lifecycle:` is refused** with `422`. The status
+  change records those events itself ([Asset state](#asset-state-the-two-editable-columns)).
 - `ref` caps at 256 characters, `note` at 1000.
 - **A `deploy` that names a task registers the task's outcome check**
   (`src/deploy-checks.ts`) when the newest task snapshot holds that task, on the
@@ -634,9 +636,15 @@ one.
   "panelDate": "2026-08-02",          // the collection's report_date
   "dueAt": "2026-08-09T00:00:00.000Z",
   "status": "open",                   // open | closed — never bd's vocabulary
-  "closedAt": null                    // set only on a closed review
+  "closedAt": null,                   // set only on a closed review
+  "newestPanelDate": "2026-08-02"     // the newest collection any review names
 }
 ```
+
+`newestPanelDate` can be later than `panelDate`: an older review still open is
+the one reported, while a newer one is already closed. A poller from before the
+field sends none, and the [missing-review check](#search-reports-without-a-review-task)
+then draws no conclusion.
 
 **Three-valued, and the two absences are different answers.** The key **absent**
 means this poller did not look; **`null`** means it looked and the asset has
@@ -945,6 +953,10 @@ curl -sS -X POST http://127.0.0.1:8791/api/asset-state \
   the whole changeset on any mismatch, then applies them one at a time. Batching
   here would move that all-or-nothing decision into this Worker, which cannot
   roll back the file edits in the same changeset.
+- **A stage move records its own timeline event.** A `status` write that changes
+  the stored value also writes a `config` annotation with the ref
+  `lifecycle:<from>><to>`, in the same transaction and dated by the row's new
+  `updated_at`. If the event cannot be written, the status does not change.
 - **`updated_at` is stamped by the runtime**, not the caller: it is metadata
   about when the store changed, and the store is here.
 - **`--remote` is refused**, as the publish lane refuses it.
@@ -1006,6 +1018,16 @@ line for a fixture secret and fails if it appears
 under one key breaks GCM outright, which is why there is no patch-one-field
 path — a change re-seals the whole fields object), and a `key_version` column
 recording which generation of the bootstrap key sealed each secret version.
+
+**Two sealed forms open, one is written.** The app writes an envelope that does
+not say whose secret it holds. It also opens one that authenticates its
+workspace id and provider, as AES-GCM additional data (`credentialBinding()` in
+[`scripts/sealed-credential.mts`](../../scripts/sealed-credential.mts)); that one
+opens only for the same workspace and provider. Nothing writes the second form
+yet. Write it only once every installation would roll back to a version that
+opens it: a version that cannot open a saved Ntasks or Cloudflare credential
+never passes a customer server's backup check, so the app never reports ready
+there and the rollback is undone.
 
 ### Rotating `CREDENTIALS_KEY`
 
@@ -1370,6 +1392,24 @@ Rule ids: `hygiene-html-depth`, `hygiene-home-unreachable`, `hygiene-robots-ai`,
 `fetch` does not expose the peer certificate. Watched bots: `GPTBot`,
 `OAI-SearchBot`, `ChatGPT-User`, `ClaudeBot`, `anthropic-ai`, `PerplexityBot`,
 `Google-Extended`, `Bingbot`.
+
+### Search reports without a review task
+
+A third step of the same job (`src/search-review-check.ts`) makes no request. It
+compares each asset's newest complete DataForSEO collection, the one
+`GET /api/serp-panel-landings` returns, with `newestPanelDate` in the newest task
+snapshot, and keeps one `search-review-missing` alert (`warn`) per asset:
+
+| Tonight's records | The alert |
+|---|---|
+| No review names the collection or a later one, in a snapshot read 36 hours or more after the collection was stored | raised, or refreshed |
+| A review names it, open or closed | closed |
+| No complete collection in the last 21 days, no task project for the asset, **Search review tasks** paused, or the asset's daily report refresh turned off | closed: no review is owed |
+| No snapshot, a snapshot that could not read the asset's tasks or its reviews, or a collection stored less than 36 hours before the snapshot | left as it is |
+
+On a customer server the step runs for a workspace listed in `taskFollowups`,
+the setting that turns automatic review tasks on. Nothing is stored in
+`hygiene_checks`.
 
 ### `page-structure`: a second question of the same bytes
 
@@ -1774,8 +1814,10 @@ it, one per kind of provider:
 - **GA4 and Search Console name a date, so the date is asked again.** Each
   `15 12 * * *` run first re-collects the earlier dates owed a re-collection:
   a date whose **latest** attempt failed for a network reason (the same
-  `healthFailure` rule that shows it as `network` on the page), and a date the
-  flag's `signal-dumps` entry names because the dead uplink wrote nothing for it.
+  `healthFailure` rule that shows it as `network` on the page), a date the
+  flag's `signal-dumps` entry names because the dead uplink wrote nothing for it,
+  and a date from the last 35 days that holds only its early read because the
+  report did not run at all from four to seven days after the date.
   Only for an asset and family the run still collects, on the same Google
   asset, and never a date its own window asks for anyway. Oldest first, at
   most `ARCHIVE_RETRY_LIMIT` (100) a run — about one dark night's worth — so a
@@ -2356,7 +2398,9 @@ At 12:15 UTC it collects these reports:
   collected [on the provider's weekly cadence](#weekly-families-on-a-daily-cron)
   and the other four every day.
 
-Every response is read through an 8 MiB byte guard. The complete archive is
+Every response is read through an 8 MiB byte guard. A GA4 report that passes it
+with a page of 25,000 rows is read again from the first row in pages of 5,000, in
+a full order. The complete archive is
 capped at 32 MiB, gzip-compressed, and written through the `RAW_SIGNALS` R2
 binding. The object contains the versioned envelope, exact request bodies, and
 provider response pages; it does not contain request headers, JWTs, keys, or
@@ -2400,13 +2444,13 @@ rows that were read, and the sum is a floor. `remainder` is there even when
 most 31 per request. It uses the daily job's target list, cooldown, archive and
 `archive_runs` record. It skips every day that already has an archive for the
 asset's current property, so a repeated request reads only the missing days. It
-stops when GA4 reports a token allowance at its reserve, when GA4 refuses for
-quota, on a lost connection or a refused sign-in, after three failed days in a
-row, or after eight minutes, also between two pages of one day. The answer
-always lists the missing days. The job history shows the run as failed when it
-saved no day, or stopped on a refusal, a lost connection or the sign-in
-(`failedPastDays`); one refused day among saved ones does not fail it. The one
-day that an internet outage interrupted is also put on the `os-egress-down`
+stops when GA4 reports a token allowance at its reserve and after eight minutes,
+in both cases also between two pages of one day. It also stops when GA4 refuses
+for quota, on a lost connection or a refused sign-in, and after three failed days
+in a row. The answer always lists the missing days. The job history shows the run
+as failed when it saved no day, or stopped on a refusal, a lost connection or the
+sign-in (`failedPastDays`); one refused day among saved ones does not fail it. The
+one day that an internet outage interrupted is also put on the `os-egress-down`
 alert, so the daily job asks for it again.
 `readPanelSource` lists these days for the next panel build by when they were
 collected, because their report date can be older than the panel's window.
@@ -2506,18 +2550,13 @@ spent), `clarity_invalid_response` (the call was spent and answered with nothing
 recognizable — a failed observation, never an asset with no behavior), and
 `clarity_http_<status>` for everything else.
 
-**Credentials.** The canonical slot is `CLARITY_TOKENS`, a JSON map of asset id
-to project token, because Clarity issues a token **per project** and there is no
-portfolio credential. `CLARITY_PROJECT_API_TOKEN` — a single flat token — is
-accepted as a documented fallback bound to one asset; it should migrate to the
-map when a second asset gets a token. Where both name the same asset the
-**map wins**, since it is the shape that can express the whole portfolio. Only
-the slot name reaches Postgres; the token itself never enters report rows or R2.
+**Credentials.** The one slot is `CLARITY_TOKENS`, a JSON map of asset id to
+project token, because Clarity issues a token **per project** and there is no
+portfolio credential. Only the slot name reaches Postgres; the token itself
+never enters report rows or R2.
 
-`scripts/creds-check.mjs` applies the identical precedence, so
-`pnpm creds:check --lane clarity` recognizes either shape (it stays
-probe-on-request, because one probe burns 1 of the project's 10 daily calls).
-Migrating from the flat token to the map is a rename, not a rewrite.
+`pnpm creds:check --lane clarity` reads the same map. It stays
+probe-on-request, because one probe burns 1 of the project's 10 daily calls.
 
 Sessions are sampled and `clarity.ms` is on adblock DNS lists (undercounts
 ~15–25%), so these are behavior **rankings**, not population counts.
@@ -2589,7 +2628,7 @@ them, so the archive never labels them as AI citations.
 
 `src/dataforseo-dumps.ts` runs separately on the Monday cron. It discovers
 eligible canonical domains from Postgres and calls five bounded current endpoints:
-`ranked-keywords` (top 200 rows in the asset's saved market; United States · English
+`ranked-keywords` (up to 1,000 rows in the asset's saved market; United States · English
 by default), `backlinks-summary`,
 `backlinks-new-lost` (90 days grouped weekly), and LLM target metrics for
 Google and ChatGPT. OS, pre-launch, and retired assets are skipped. Each report
@@ -2751,7 +2790,8 @@ absence alone.
 
 The 02:30 UTC daily tick also runs `src/bing-signals.ts`. A single
 `env.BING_WEBMASTER_API_KEY` belongs to the central Bing Webmaster account.
-The collector calls `GetUserSites` once, intersects those verified hostnames
+The collector calls `GetUserSites` once, and a second time only when the first
+call got no answer. It intersects those verified hostnames
 with launched portfolio assets in Postgres, then calls `GetRankAndTrafficStats` for each
 eligible asset. An asset outside the portfolio, asset #0, a pre-launch asset,
 or a retired asset is never queried.

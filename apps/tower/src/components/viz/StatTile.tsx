@@ -115,12 +115,14 @@ export function StatTile({
   );
 }
 
-/** Counts to a new reading; cents count as whole cents, so money tweens too. */
+/** Counts to a new reading; cents count as whole cents, so money tweens too.
+ * The figure it settles on is the reading itself, which can be under a cent. */
 function TweenedFigure({ value, format, className }: { value: number; format: (value: number) => string; className?: string }) {
-  const hundredths = useTweenedNumber(Math.round(value * 100));
+  const target = Math.round(value * 100);
+  const hundredths = useTweenedNumber(target);
   return (
     <span className={className} data-stat-figure="">
-      {format(hundredths / 100)}
+      {format(hundredths === target ? value : hundredths / 100)}
     </span>
   );
 }

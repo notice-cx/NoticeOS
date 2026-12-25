@@ -2,6 +2,7 @@ import { HANDOFF_LABELS } from '../packages/contract/src/task-metadata.mjs';
 import { TASK_BLOCKING_DEPENDENCIES } from '../packages/contract/src/task-gate.mjs';
 import { PANEL_REVIEW_LABEL } from './panel-review-summary.mjs';
 import { TaskServiceUnavailable, withNoticeosRecords } from './task-records.mjs';
+import { claimsAfter, claimTimes, type TaskClaim } from './task-claims.mjs';
 import { taskRecord } from './task-snapshot-values.mjs';
 
 type TaskRow = Record<string, unknown>;
@@ -85,8 +86,8 @@ const labelReads = Object.keys(LABEL_READS) as (keyof typeof LABEL_READS)[];
  * from a project's two boards: every status (with its epics), and the closes
  * over TASK_CLOSES_DAYS, and the label reads (LABEL_READS) where Ntasks
  * answered them; a read it did not answer stays absent, which the cards show
- * as one never made. */
-export function boardReads(board: unknown, closes: unknown, labelled: Record<string, unknown> = {}) {
+ * as one never made. `claims` dates each held or closed task's claim. */
+export function boardReads(board: unknown, closes: unknown, labelled: Record<string, unknown> = {}, claims: readonly TaskClaim[] = []) {
   // A board without a task list is no answer: its lists stay absent, so the
   // summary fails the project rather than reporting an empty one.
   const all = taskRecord(board);
@@ -95,9 +96,11 @@ export function boardReads(board: unknown, closes: unknown, labelled: Record<str
   const epics = recordList(all?.epics);
   const open = (tasks ?? []).filter((task) => task.status !== 'closed');
   const active = open.filter((task) => task.status === 'open' || task.status === 'in_progress' || task.status === 'blocked');
+  const claimedAt = claimTimes(claims);
+  const workRow = (task: TaskRow) => ({ ...runnerRow(task), claimed_at: claimedAt(task) });
   return {
     ...(tasks === null ? {} : {
-      active: active.map(runnerRow),
+      active: active.map(workRow),
       ready: open.filter((task) => task.ready === true).map(runnerRow),
       blocked: active.filter((task) => task.status === 'blocked' || (task.status === 'open' && task.ready !== true && waitsOnBlocker(task))).map(runnerRow),
       deferred: open.filter((task) => task.status === 'deferred').map(runnerRow),
@@ -105,7 +108,7 @@ export function boardReads(board: unknown, closes: unknown, labelled: Record<str
         && (Array.isArray(task.labels) || typeof task.labels === 'string') && task.labels.includes('human')).map(runnerRow),
       gates: open.filter((task) => task.issueType === 'gate').map((task) => ({ ...runnerRow(task), await_type: task.awaitType ?? 'human' })),
     }),
-    ...(closed === null ? {} : { closed: closed.filter((task) => task.status === 'closed').map(runnerRow) }),
+    ...(closed === null ? {} : { closed: closed.filter((task) => task.status === 'closed').map(workRow) }),
     ...Object.fromEntries(labelReads.flatMap((read) => {
       const rows = recordList(labelled[read]);
       return rows === null ? [] : [[read, rows.map(runnerRow)]];
@@ -118,10 +121,14 @@ export function boardReads(board: unknown, closes: unknown, labelled: Record<str
 }
 
 /** The feed after `cursor`, at most FEED_PAGES pages: the projects it names,
- * and where to ask next. `complete` is false when more remained. */
-export async function readFeed(service: NtasksReads, cursor: number, { pages = FEED_PAGES, limit = FEED_PAGE, checkHiddenEvents = false } = {}) {
+ * the kept claims brought up to date, and where to ask next. A page leaves out
+ * the changes this credential may not see, so only a position that no longer
+ * moves is the feed's end. `complete` is false when more remained: a newer
+ * change may then have ended a kept claim. */
+export async function readFeed(service: NtasksReads, cursor: number,
+  { pages = FEED_PAGES, limit = FEED_PAGE, claims: kept = [] as readonly TaskClaim[] } = {}) {
   const changed = new Set<string>();
-  let at = cursor;
+  let at = cursor, claims = kept;
   for (let page = 0; page < pages; page += 1) {
     const response = await service.call({ method: 'GET', path: `/api/changes?after=${at}&limit=${limit}` });
     const { status } = response;
@@ -133,9 +140,10 @@ export async function readFeed(service: NtasksReads, cursor: number, { pages = F
       const event = taskRecord(value);
       if (typeof event?.projectId === 'string') changed.add(event.projectId);
     }
+    claims = claimsAfter(claims, body.events);
     const moved = body.lastSeq !== at;
     at = body.lastSeq;
-    if (!moved || !checkHiddenEvents && body.events.length < limit) return { changed, cursor: at, complete: true };
+    if (!moved) return { changed, claims, cursor: at, complete: true };
   }
-  return { changed, cursor: at, complete: false };
+  return { changed, claims, cursor: at, complete: false };
 }

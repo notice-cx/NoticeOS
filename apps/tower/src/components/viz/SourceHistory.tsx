@@ -2,15 +2,14 @@ import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { CircleAlert, Clock3 } from "lucide-react";
 import { CONNECTION_LABELS } from "@shared/connection-status";
 import { ageMs, formatAge } from "@shared/freshness";
-import type { HealthState } from "@/components/viz/HealthGrid";
+import type { HealthState } from "@/components/viz/health-state";
 import { eyebrowClass } from "@/components/surface/SectionLabel";
 import { formatSeriesDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { SourceDayState, SourceHistoryRow, SourceHistoryHeadline } from "./source-history";
 
 // Each data source, one cell per day over the supplied range.
-// HealthGrid shows whether a source works now; this shows whether it delivered
-// every day, so a three-day hole last week is as visible as a failure today.
+// This shows whether a source delivered every day, not only whether it works now, so a three-day hole last week is as visible as a failure today.
 // Delivered days recede; a missed day is hatched in the failure's ink; a
 // source that is late now owes its last days in its own state's ink.
 

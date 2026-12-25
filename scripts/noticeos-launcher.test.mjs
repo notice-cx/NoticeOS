@@ -27,8 +27,12 @@ fs.appendFileSync(env.FAKE_LOG, JSON.stringify(args) + '\\n');
 const say = (text) => process.stdout.write(text + '\\n');
 if (args[0] === 'image' && args[1] === 'inspect') {
   if (args[2] !== '--format') process.exit(env.FAKE_LOCAL === args[2] ? 0 : 1);
-  if (env.FAKE_NEWEST) say(env.FAKE_NEWEST);
-  process.exit(env.FAKE_NEWEST ? 0 : 1);
+  for (const digest of (env.FAKE_HERE ?? '').split(' ').filter(Boolean)) say('ghcr.io/notice-cx/noticeos@' + digest);
+  process.exit(env.FAKE_HERE ? 0 : 1);
+}
+if (args[0] === 'buildx') {
+  if (env.FAKE_PUBLISHED) say(env.FAKE_PUBLISHED);
+  process.exit(env.FAKE_PUBLISHED ? 0 : 1);
 }
 if (args[0] === 'run' && args.includes('none')) {
   // What df -Pk, df -Pi, du -skx and du -sx --inodes print, for a 2 GB image of 60,000 files.
@@ -160,7 +164,7 @@ test('update and migrate stop before the download when Docker\'s disk could not 
     assert.match(result.stderr, pattern);
     assert.match(result.stderr, /Nothing was fetched or changed\./u);
     assert.equal(result.run, null);
-    assert.ok(result.calls.every((call) => ['ps', 'inspect', 'image', 'run'].includes(call[0])), 'nothing is fetched, removed or cleaned up');
+    assert.ok(result.calls.every((call) => ['ps', 'inspect', 'image', 'buildx', 'run'].includes(call[0])), 'nothing is fetched, removed or cleaned up');
   };
   // 2,000,000 KiB for the image, half of it again for the download, and 2 GiB kept free.
   const need = 3_000_000 + 2 * 1024 ** 2;
@@ -173,11 +177,17 @@ test('update and migrate stop before the download when Docker\'s disk could not 
   stopped(launch('update', { FAKE_FREE_KB: 'unreadable' }), /could not measure the disk/u);
   stopped(launch('update', { FAKE_FREE_KB: '-' }), /could not read how much/u);
 
-  // The update that stopped for a migration runs again: its version is here already.
-  const fetched = { FAKE_NEWEST: `sha256:${'b'.repeat(64)}` };
-  assert.equal(launch('update', { ...fetched, FAKE_FREE_KB: String(2 * 1024 ** 2) }).status, 0);
-  stopped(launch('update', { ...fetched, FAKE_FREE_KB: String(2 * 1024 ** 2 - 1) }), /this needs 2\.1 GB/u);
-  stopped(launch('update', { FAKE_NEWEST: APP_IMAGE, FAKE_FREE_KB: String(2 * 1024 ** 2) }), /this needs 5\.2 GB/u);
+  // The update that stopped for a migration runs again: its version is here
+  // already, and the full room counts once a still newer one is published.
+  const [older, newest] = ['b', 'c'].map((digit) => `sha256:${digit.repeat(64)}`);
+  const kept = { FAKE_FREE_KB: String(2 * 1024 ** 2) };
+  for (const verb of ['update', 'migrate']) {
+    assert.equal(launch(verb, { ...kept, FAKE_HERE: `${older} ${newest}`, FAKE_PUBLISHED: newest }).status, 0);
+    stopped(launch(verb, { ...kept, FAKE_HERE: older, FAKE_PUBLISHED: newest }), /this needs 5\.2 GB/u);
+  }
+  stopped(launch('update', { FAKE_FREE_KB: String(2 * 1024 ** 2 - 1), FAKE_HERE: newest, FAKE_PUBLISHED: newest }), /this needs 2\.1 GB/u);
+  stopped(launch('update', { ...kept, FAKE_HERE: newest }), /this needs 5\.2 GB/u);
+  stopped(launch('update', { ...kept, FAKE_PUBLISHED: newest }), /this needs 5\.2 GB/u);
 });
 
 test('an image Docker named but could not unpack is never run, even when the fetch exits 0', (t) => {

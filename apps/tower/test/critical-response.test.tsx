@@ -40,7 +40,7 @@ afterEach(() => { for (const runtime of runtimes.splice(0)) runtime.retire(); vi
 describe('settings response', () => {
   it('accepts the actual current builder, empty sections, optional saved fields and observed zero verbatim', async () => {
     const value = settings();
-    expect(decodeSettings(value)).toBe(value);
+    expect(await decodeSettings(value)).toBe(value);
     expect(await api(value).fetchSettings()).toEqual(value);
     expect(value.budget.knobs[0]?.value).toBe(0);
     expect(value.sources.rows[0]).not.toHaveProperty('credential');
@@ -65,26 +65,28 @@ describe('settings response', () => {
     ['entity list', (value: ReturnType<typeof settings>) => { Object.assign(value.entities, { rows: [{ slug: 'company', name: 'Company', assets: 'site.example' }] }); }],
     ['local flag', (value: ReturnType<typeof settings>) => { Object.assign(value.taskHub, { local: 'yes' }); }],
     ['date', (value: ReturnType<typeof settings>) => { value.generatedAt = '2026-02-30T12:00:00Z'; }],
-  ] as const)('refuses malformed %s without repairing the payload', (_name, mutate) => {
+  ] as const)('refuses malformed %s without repairing the payload', async (_name, mutate) => {
     const value = settings(); mutate(value);
-    expect(() => decodeSettings(value)).toThrow('invalid response');
+    await expect(decodeSettings(value)).rejects.toThrow('invalid response');
   });
-  it('keeps the exact saved asset selection order for guarded edits', () => {
+  it('keeps the exact saved asset selection order for guarded edits', async () => {
     const value = settings();
     value.portfolioReview.assetIds = ['second.example', 'first.example'];
     value.portfolioReview.assets = [{ id: 'first.example', displayName: 'First' }, { id: 'second.example', displayName: 'Second' }];
-    expect(decodeSettings(value)).toBe(value);
+    expect(await decodeSettings(value)).toBe(value);
     expect(value.portfolioReview.assetIds).toEqual(['second.example', 'first.example']);
   });
-  it('preserves countdown/layout history, retired originals and named refusals without normalizing them', () => {
+  it('preserves countdown/layout history, retired originals and named refusals without normalizing them', async () => {
     const value = settings();
     const saved = { countdown: { emoji: '' }, extra: ['raw', null] };
     value.dashboard = { countdown: { emoji: '🗓️', label: 'Launch', targetAt: now },
       wall: { layout: { version: 1, rows: [{ id: 'row', height: 'fill', widgets: [{ id: 'sites', type: 'sites', width: 1 }] }] },
         history: [], retired: { saved, replaced: false } }, refused: { countdown: { saved, reason: 'Unreadable countdown' } } };
-    expect(decodeSettings(value)).toBe(value);
+    expect(await decodeSettings(value)).toBe(value);
     value.dashboard.countdown!.targetAt = '2026-01-01T24:00:00Z';
-    expect(() => decodeSettings(value)).toThrow('invalid response');
+    await expect(decodeSettings(value)).rejects.toThrow('invalid response');
+    value.dashboard = { wall: { layout: { version: 1, rows: [{ id: 'row', height: 'fill', widgets: [] }] }, history: [] } };
+    await expect(decodeSettings(value)).rejects.toThrow('invalid response');
   });
 });
 
@@ -137,13 +139,10 @@ describe('config acknowledgement', () => {
 });
 
 describe('integration account metadata', () => {
-  it('accepts all current declarations, missing metadata, zero exact balance and legacy asset metadata without defaults', async () => {
+  it('accepts all current declarations, missing metadata and zero exact balance without defaults', async () => {
     const value = accounts();
     const data = value.providers.find(item => item.provider.id === 'dataforseo')!;
     data.credential.metadata = { account: 'account.example', scopes: [], connectedAt: now, expiresAt: null, expirySource: 'operator', balance: { usd: '0', seenAt: now } };
-    const clarity = value.providers.find(item => item.provider.id === 'clarity')!;
-    const field = clarity.provider.fields.find(item => item.legacyAssetBinding)!;
-    field.legacyAssetBinding = { ...field.legacyAssetBinding!, asset: 'site.example' };
     expect(decodeIntegrationProviders(value)).toBe(value);
     expect(await api(value).fetchIntegrationProviders()).toEqual(value);
     delete data.credential.metadata.balance;

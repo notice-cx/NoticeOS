@@ -3,7 +3,6 @@ import type { ConfigWritability, ConfigSaveResult } from './api';
 import type { MoveAssetResult } from '@noticeos/contract';
 import { TOWER_CONFIG_FILES, CONFIG_ASSET_KEY_RE, portfolioReviewRefusal } from '@noticeos/contract/configuration';
 import { CONFIG_KNOBS } from '@shared/config-registers';
-import { validateWallLayout } from '@shared/wall-layout';
 import {
   responseRecord as record, responseString as string, responseNumber as number, responseInteger as integer,
   responseBoolean as boolean, responseNullable as nullable, responseList as list, responseEnum as oneOf,
@@ -29,24 +28,31 @@ export function decodeAssetOrder(value: unknown, asset: string): Extract<MoveAss
   }
   return value as unknown as Extract<MoveAssetResult, { ok: true }>;
 }
-function dashboard(value: unknown): boolean {
-  return fields(value, {}, {
+/** The Wall's layout rules are far larger than this file, so they load only
+ * with settings that hold a saved layout. */
+async function layoutCheck(value: unknown): Promise<(layout: unknown) => boolean> {
+  if (!record(value) || !record(value.dashboard) || !Object.hasOwn(value.dashboard, 'wall')) return () => false;
+  const { validateWallLayout } = await import('@shared/wall-layout');
+  return layout => validateWallLayout(layout).ok;
+}
+const dashboard = (validLayout: (layout: unknown) => boolean) => (value: unknown): boolean =>
+  fields(value, {}, {
     countdown: item => fields(item, { emoji: string, label: string, targetAt: instant }),
-    wall: item => fields(item, { layout: layout => validateWallLayout(layout).ok,
-      history: list(entry => fields(entry, { savedAt: instant, reason: string, layout: layout => validateWallLayout(layout).ok })) },
+    wall: item => fields(item, { layout: validLayout,
+      history: list(entry => fields(entry, { savedAt: instant, reason: string, layout: validLayout })) },
     { retired: retired => fields(retired, { saved: () => true, replaced: boolean }) }),
     refused: item => fields(item, {}, {
       wall: refusal => fields(refusal, { saved: () => true, reason: string }),
       countdown: refusal => fields(refusal, { saved: () => true, reason: string }),
     }),
   });
-}
 function schedules(value: unknown): boolean {
   return value === null || dictionary(item => fields(item, { enabled: boolean, cron: string }, { timezone: zone }))(value);
 }
 
 /** Keep saved values and absences verbatim: no normalized edit guards. */
-export function decodeSettings(value: unknown): SettingsPayload {
+export async function decodeSettings(value: unknown): Promise<SettingsPayload> {
+  const validLayout = await layoutCheck(value);
   if (!fields(value, {
     generatedAt: instant,
     portfolioReview: item => fields(item, {
@@ -55,7 +61,7 @@ export function decodeSettings(value: unknown): SettingsPayload {
       assets: list(asset => fields(asset, { id: id => string(id) && CONFIG_ASSET_KEY_RE.test(id), displayName: name => string(name) && name.trim().length > 0 })),
     }) && unique(item.assets, 'id'),
     clock: item => fields(item, { owner: owner => owner === TOWER_CONFIG_FILES.constants, timeZone: zone, chosen: boolean }),
-    dashboard,
+    dashboard: dashboard(validLayout),
     budget: item => fields(item, { owner: owner => owner === TOWER_CONFIG_FILES.constants,
       knobs: list(knob => fields(knob, { key: string, pointer, label: string, jargon: string, value: number, unit: oneOf(['usd', 'usd_per_min', 'number']) })) }),
     alertRules: item => fields(item, { owner: owner => owner === TOWER_CONFIG_FILES.constants,

@@ -1,11 +1,19 @@
-import { countLabel } from "@/lib/count-label";
-// The operator's inbox posture and its one sentence: the pure answers Home's
-// "Needs you" tile and the Wall's Needs you both read.
+// The operator's inbox posture: what the counts of tasks waiting on the
+// operator can and cannot say, before the TV dashboard draws them.
 
 import type { OperatorPosture } from "@shared/wall";
 import { isAmber } from "@shared/freshness";
 import { WORK_POLL_CADENCE_HOURS } from "@shared/work";
-import type { WorkWaiting } from "@/components/viz/WorkFlow";
+
+/** What waits on the operator across every project. */
+export interface WorkWaiting {
+  count: number;
+  urgent: number;
+  /** Not every project was counted: the figures are lower bounds ("at least 3"). */
+  partial?: boolean;
+  /** The task snapshot is old: a zero is not drawn as calm. */
+  stale?: boolean;
+}
 
 /**
  * What the operator's inbox posture IS, before anything renders it.
@@ -33,29 +41,6 @@ export function operatorState(operator: OperatorPosture | null | undefined, nowM
     stale,
     needsAttention: operator.waiting > 0 || !complete || stale,
   };
-}
-
-/**
- * The inbox in words: "3 urgent · 12 need attention", "Inbox unknown", "0 need attention".
- *
- * Beside `operatorState` so every surface says exactly the same sentence.
- * Partial counts use the shared lower-bound wording so unread projects do
- * not turn an observed count into an exact total.
- */
-export function operatorLabel(operator: OperatorPosture, nowMs: number): string {
-  const state = operatorState(operator, nowMs)!;
-  const total = `${countLabel(operator.waiting, !state.complete)} need attention`;
-  return operator.waiting > 0
-    ? state.urgentComplete
-      ? `${countLabel(operator.urgent)} urgent · ${total}`
-      : operator.urgentMeasuredProjects > 0
-        ? `${countLabel(operator.urgent, true)} urgent · ${total}`
-        : `Urgency unknown · ${total}`
-    : !state.complete
-      ? "Inbox unknown"
-      : state.stale
-        ? "Inbox stale"
-        : "0 need attention";
 }
 
 /**

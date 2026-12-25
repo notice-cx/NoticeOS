@@ -8,7 +8,7 @@ import { d1Artifact, d1Status, exportD1Database, handleD1Request, selectD1Databa
 import IngestWorker from '../src/index.js';
 import { d1Bounded, d1Api } from '../src/cloudflare-d1-client.js';
 import { EGRESS_LENGTH_HEADER } from '../src/customer-egress-failure.js';
-import { asOwner, reset } from './helpers.js';
+import { asOwner, openedWithoutBinding, reset, storeSealed } from './helpers.js';
 
 const ACCOUNT = 'a'.repeat(32), OTHER = 'b'.repeat(32);
 const DATABASE = '11111111-1111-4111-8111-111111111111';
@@ -60,6 +60,15 @@ it('requires explicit listed database and known asset selection, carrying it thr
   expect((await d1Status(env)).selection).toEqual(selection());
   await expect(selectD1Databases(env, { ...selection(), targets: [{ databaseId: DATABASE, asset: 'unknown.example' }] }, { fetchImpl: listed })).rejects.toMatchObject({ code: 'invalid_selection' });
   await expect(selectD1Databases(env, { ...selection(), targets: [{ databaseId: crypto.randomUUID(), asset }] }, { fetchImpl: listed })).rejects.toMatchObject({ code: 'invalid_selection' });
+});
+it('replaces the token and keeps the selection when the saved credential was sealed for its workspace', async () => {
+  await connected();
+  await storeSealed('cloudflare', (await resolveCredential(env, 'cloudflare')).fields, { bound: true });
+  expect((await d1Status(env)).selection).toEqual(selection());
+  token = crypto.randomUUID();
+  expect(await connectCredential(env, { provider: 'cloudflare', fields: fields() }, { fetchImpl: listed })).toMatchObject({ verdict: 'accepted' });
+  expect((await d1Status(env)).selection).toEqual(selection());
+  expect(await openedWithoutBinding('cloudflare')).toMatchObject(fields());
 });
 it('refuses client-supplied managed selection before provider I/O', async () => {
   const fetchImpl = vi.fn(listed);

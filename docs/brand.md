@@ -15,6 +15,7 @@ All example data is illustrative. Demo actions never call product APIs.
 The original `/brand-preview.html` address redirects to this reference, and
 the page has a link to download the whole reference as one file
 ([notice-design-system.zip](../apps/tower/public/brand/notice-design-system.zip)).
+`pnpm generate` builds that file from the page, its stylesheets and its images.
 
 The source is [design-system.html](../apps/tower/public/design-system.html).
 Its palette and fonts come from
@@ -118,12 +119,34 @@ The unmodified [Stack Sans Notch](https://github.com/DylanYoungKoto/Stack-Sans)
 variable font is copied from the same repository's `public/fonts` and
 distributed under its complete
 [SIL Open Font License 1.1](../apps/tower/public/fonts/StackSansNotch-LICENSE.txt).
+The six letters of the wordmark are also written into
+`apps/tower/public/brand/notice.css`, so the page draws the name without
+loading the font file.
 
 The unmodified [Inter Variable font](https://rsms.me/inter/) is distributed
 under its complete [SIL Open Font License](../apps/tower/public/fonts/Inter-LICENSE.txt).
 Font source: `https://rsms.me/inter/font-files/InterVariable.woff2`;
 license source: `https://raw.githubusercontent.com/rsms/inter/master/LICENSE.txt`.
 The bundled font's metadata names it Inter 4.001, `git-9221beed3`.
+
+Pages load Inter in two parts. `InterVariable-latin.woff2` (84 KB) holds the
+characters of Western and Central European text and the signs the interface
+uses, and every page loads it. A browser loads the complete font (352 KB) only
+when a page contains another character, such as a Greek letter in a search
+term. To make both smaller files again after a font update, use
+[fonttools](https://github.com/fonttools/fonttools) 4.61.0 with its `woff`
+extra, from `apps/tower/public/fonts`:
+
+```sh
+pyftsubset InterVariable.woff2 --flavor=woff2 --output-file=InterVariable-latin.woff2 \
+  --layout-features+=cv05,cv08,tnum,case,zero,ordn \
+  --unicodes="U+0000-017F,U+0218-021B,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2153-2154,U+2190-2199,U+21B5,U+21E7,U+2212,U+2215,U+221A,U+221E,U+2248,U+2260,U+2264-2265,U+2318,U+25B2-25B3,U+25BC-25BD,U+25CB,U+25CF,U+25E6,U+2713,U+FEFF,U+FFFD"
+pyftsubset StackSansNotch-Variable.woff2 --flavor=woff2 --output-file=wordmark.woff2 \
+  --layout-features='*' --text="Notice"
+```
+
+`notice.css` holds the second file as base64. Its `unicode-range` lists name
+which characters come from which file.
 
 Integration logos use the providers' original artwork, served locally, in
 their own colors on a white background in both themes. See

@@ -138,8 +138,10 @@ export const RULE_LABELS: Record<string, string> = {
   "hygiene-sitemap": "Sitemap check",
   "hygiene-page-structure": "Page check",
   "hygiene-security-headers": "Security headers check",
+  "search-review-missing": "Search review check",
   "os-egress-down": "Network unavailable",
   "watch-window-closed": "Outcome check completed",
+  "collection-permission-ending": "Collection permission",
 };
 
 /** The operator's name for a rule, falling back to the id the store holds. */
