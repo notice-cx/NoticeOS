@@ -87,6 +87,9 @@ test('customer Tower reports and rolls up alerts once per scheduled occurrence i
     } }),
   });
   const restart = async () => {
+    // Reading the workflows after a settings change starts the job that is due;
+    // closing the app during that run would leave it for a second attempt.
+    await app.whenIdle();
     await app.close(); app = undefined;
     db.close(); db = undefined;
     db = openDevelopmentStart(plan, { profile: 'hosted' });
