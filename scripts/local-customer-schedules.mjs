@@ -13,5 +13,6 @@ export async function startLocalCustomerSchedules(options) {
     async close() {
       clearInterval(timer);
       await schedules.close();
-    } };
+    },
+    planFrom: schedules.planFrom };
 }
