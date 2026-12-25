@@ -152,6 +152,36 @@ it('gives up three reports, not all of them, when the provider fails for a while
   expect(new Set(monday.searches).size).toBe(6);
 });
 
+/** DataForSEO's answer when a live search passes its time: a failed task with a stated price. */
+const timedOut = () => Response.json({ status_code: 20000, cost: 0.004,
+  tasks: [{ status_code: 50401, status_message: 'Internal Error - Timeout.', cost: 0.004, result: null }] });
+
+it('asks a timed-out search again, in the next part when this one has no time left', async () => {
+  const slow = `${SITES[0]} 2 desktop`;
+  let left = 1;
+  const monday = await collection({ answer: search => search === slow && left-- > 0 ? timedOut() : undefined });
+  // The timed-out search is the last this part has time for.
+  expect(await monday.run({ calls: 4 })).toMatchObject({ attempted: 0, unfinished: 2 });
+  expect(await monday.run()).toMatchObject({ attempted: 2, succeeded: 2, unfinished: 0 });
+  expect(monday.searches.filter(search => search === slow)).toHaveLength(2);
+  expect(await archives()).toMatchObject([{ site: SITES[0], status: 'success', rows: 8 }, { site: SITES[1], status: 'success', rows: 8 }]);
+  // Both attempts count against the monthly limit.
+  expect((await loadMeteredDataSpend(env.STORE, new Date(monday.now))).spentUsd).toBeCloseTo(17 * 0.004);
+});
+
+it('ends a part after three searches that never answered, and asks none of them again', async () => {
+  const slow = [1, 2, 3, 4].map(index => `${SITES[0]} ${index} desktop`);
+  const monday = await collection({ answer: search => slow.includes(search) ? timedOut() : undefined });
+  expect(await monday.run()).toMatchObject({ attempted: 0, unfinished: 2, backOff: true });
+  expect(await monday.run()).toMatchObject({ attempted: 2, succeeded: 2, unfinished: 0 });
+  // The fixture allows one retry.
+  for (const search of slow) expect(monday.searches.filter(sent => sent === search)).toHaveLength(2);
+  expect(monday.searches).toHaveLength(16 + 4);
+  expect(await archives()).toMatchObject([{ site: SITES[0], status: 'success' },
+    { site: SITES[0], status: 'error', code: 'dataforseo_partial_50401', message: expect.stringMatching(/^4 of 8 calls unanswered/u) },
+    { site: SITES[1], status: 'success', rows: 8 }]);
+});
+
 it('holds the cap across parts, counting a search whose price never came', async () => {
   const lost = `${SITES[0]} 1 mobile`;
   // Room for one panel, but not for the whole of a second one.

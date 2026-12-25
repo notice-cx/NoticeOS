@@ -163,6 +163,26 @@ describe('a failed collection in the asset row\'s words', () => {
     expect(healthFailure('clarity_http_500')).toEqual({ failure: 'provider', code: 'provider' });
   });
 
+  it('reads DataForSEO\'s own codes by their meaning, never by the digits inside them', () => {
+    const kinds = (codes: readonly string[]) => Object.fromEntries(codes.map((code) => [code, healthFailure(code).failure]));
+    // 50401 is a timeout and 40101 a search engine that gave no result: both
+    // hold the digits 401, and neither is a refused sign-in.
+    expect(kinds(['dataforseo_partial_50401', 'dataforseo_partial_40101', 'dataforseo_partial_40103', 'dataforseo_partial_panel'])).toEqual({
+      dataforseo_partial_50401: 'incomplete-report', dataforseo_partial_40101: 'incomplete-report',
+      dataforseo_partial_40103: 'incomplete-report', dataforseo_partial_panel: 'incomplete-report',
+    });
+    expect(kinds(['dataforseo_task_50401', 'dataforseo_task_40101', 'dataforseo_50000', 'dataforseo_task_40501'])).toEqual({
+      dataforseo_task_50401: 'provider', dataforseo_task_40101: 'provider', dataforseo_50000: 'provider', dataforseo_task_40501: 'provider',
+    });
+    expect(kinds(['dataforseo_http_401', 'dataforseo_http_403', 'dataforseo_40100', 'dataforseo_task_40104', 'dataforseo_partial_40207'])).toEqual({
+      dataforseo_http_401: 'access', dataforseo_http_403: 'access', dataforseo_40100: 'access', dataforseo_task_40104: 'access',
+      dataforseo_partial_40207: 'access',
+    });
+    expect(kinds(['dataforseo_40200', 'dataforseo_task_40210', 'dataforseo_40202', 'dataforseo_http_429'])).toEqual({
+      dataforseo_40200: 'budget', dataforseo_task_40210: 'budget', dataforseo_40202: 'rate-limit', dataforseo_http_429: 'rate-limit',
+    });
+  });
+
   it('deduplicates failure kinds in the order met and counts with the right noun', () => {
     expect(failureWords(['ga4_http_403', 'gsc_http_403', 'ga4_http_500'])).toEqual([
       ...failureWords(['ga4_http_403']),

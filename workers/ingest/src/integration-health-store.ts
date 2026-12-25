@@ -3,8 +3,27 @@ import { javascriptInstant, type Transaction, type WorkspaceStore } from '@notic
 import { sha256Hex } from './shared.js';
 
 export type HealthCode = IntegrationFailureKind | 'rate-limit-daily' | 'rate-limit-hourly';
+/** DataForSEO's account codes, by what the person has to put right. Its other
+ * codes describe the task or DataForSEO's own servers. */
+const DATAFORSEO_ACCOUNT_CODES: Readonly<Record<string, 'access' | 'budget' | 'rate-limit'>> = {
+  40100: 'access', 40104: 'access', 40201: 'access', 40207: 'access',
+  40200: 'budget', 40203: 'budget', 40210: 'budget',
+  40202: 'rate-limit', 40205: 'rate-limit', 40206: 'rate-limit', 40209: 'rate-limit',
+};
+
+/** A failure that carries one of DataForSEO's five-digit codes, or null. Read
+ * whole: 50401 (its timeout) and 40101 (the search engine gave no result) hold
+ * the digits of an HTTP 401 without being one. */
+function dataForSeoFailure(value: string): 'access' | 'budget' | 'rate-limit' | 'incomplete-report' | 'provider' | null {
+  const code = /^dataforseo_(partial_|task_)?(\d{5})$/.exec(value);
+  if (!code) return null;
+  return DATAFORSEO_ACCOUNT_CODES[code[2]!] ?? (code[1] === 'partial_' ? 'incomplete-report' : 'provider');
+}
+
 export function healthFailure(code: unknown): { failure: IntegrationFailureKind; code: HealthCode } {
   const value = typeof code === 'string' ? code : '';
+  const dataForSeo = dataForSeoFailure(value);
+  if (dataForSeo !== null) return { failure: dataForSeo, code: dataForSeo };
   // `clarity_daily_cap_reached`: Clarity's ten calls a day.
   if (value === 'rate-limit-daily' || /daily-(tokens|requests)|daily_cap/.test(value)) return { failure: 'rate-limit', code: 'rate-limit-daily' };
   if (value === 'rate-limit-hourly' || /hourly-tokens/.test(value)) return { failure: 'rate-limit', code: 'rate-limit-hourly' };
