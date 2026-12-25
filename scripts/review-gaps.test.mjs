@@ -12,6 +12,7 @@ const review = (login, oid = HEAD, association, fields) => ({ ...by(login, assoc
 const comment = (body, createdAt, login = 'author', association) => ({ ...by(login, association), body, createdAt });
 const pull = ({ title = 'Review rate limited', completedAt = CHECKED, reviews = [], comments = [], ...rest } = {}) => ({
   number: 7, title: 'A change', url: 'https://example.com/7', state: 'OPEN', isDraft: false, mergedAt: null, headRefOid: HEAD, author: { login: 'author' },
+  files: { totalCount: 1, nodes: [{ path: 'src/a.ts' }] },
   reviews: { nodes: reviews }, comments: { nodes: comments },
   commits: { nodes: [{ commit: { checkSuites: { nodes: [{ app: { slug: 'coderabbitai' }, checkRuns: { nodes: [{ name: 'CodeRabbit', title, conclusion: 'NEUTRAL', completedAt }] } }] } } }] },
   ...rest,
@@ -35,7 +36,11 @@ test('a reply in a comment thread is no review, and does not move how far the ch
 
 test('a Claude review counts once it gives a verdict, not when it could not approve', () => {
   assert.notEqual(reviewGap(pull({ reviews: [review('github-actions')] })), null);
-  assert.equal(reviewGap(pull({ reviews: [review('github-actions', HEAD, undefined, { state: 'APPROVED' })] })), null);
+  const reviews = [review('github-actions', HEAD, undefined, { state: 'APPROVED' })];
+  assert.equal(reviewGap(pull({ reviews })), null);
+  // Claude never approves these, so another workflow gave that approval.
+  assert.notEqual(reviewGap(pull({ reviews, files: { totalCount: 1, nodes: [{ path: '.github/workflows/ci.yml' }] } })), null);
+  assert.notEqual(reviewGap(pull({ reviews, files: { totalCount: 101, nodes: [{ path: 'src/a.ts' }] } })), null, 'the file list is cut short');
 });
 
 test('a merged change leaves the list once a comment after the merge says it was read', () => {

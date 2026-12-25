@@ -80,24 +80,35 @@ pull request, as `github-actions`:
 | Title | What it does | What to do next |
 |---|---|---|
 | `Claude approved` | Approves that commit | Nothing |
-| `Claude requested changes` | Blocks the merge until Claude approves a later commit | Fix the findings and push once |
+| `Claude requested changes` | Blocks the merge until Claude finds these faults fixed in a later commit | Fix the findings and push once |
 | `Claude review incomplete` | Neither approves nor blocks | Run the review again |
-| `Claude found no blocker, but cannot approve this change` | Dismisses Claude's earlier change requests and does not approve: the change touches `.github/`, `.coderabbit.yaml`, `.claude/`, an `AGENTS.md` or a `CLAUDE.md` | Request a CodeRabbit review |
+| `Claude found no blocker, but cannot approve this change` | Dismisses Claude's earlier change requests and does not approve | Request a CodeRabbit review |
 
-To run the review again, for example after an outage at Claude or GitHub or after
-the pull request's base branch changed to `main`:
+Claude never approves two kinds of change:
+
+- **A change to the rules that reviewers and agents follow:** `.github/`,
+  `.coderabbit.yaml`, this page, and in any folder `.claude/`, `AGENTS.md`,
+  `CLAUDE.md` and `.gitattributes`.
+- **A file whose change git does not show,** such as an archive, or source code
+  with a NUL character in it. Pictures and fonts are the exception.
+
+Claude gives one verdict per commit. Run the review again only when it gave none,
+for example after an outage at Claude or GitHub or after the pull request's base
+branch changed to `main`:
 
 ```sh
 gh workflow run claude-review.yml -f pull=<number>
 ```
 
 Claude reads neither pull requests from forks nor those that a bot opened, such
-as Dependabot's. A maintainer reviews those. The review runs on a maintainer's
-Claude plan: its credential is the secret `CLAUDE_CODE_OAUTH_TOKEN` of the
-`claude-review` environment, which accepts `main` only. `claude setup-token`
-prints a new one, valid for one year.
-The repository setting **Allow GitHub Actions to create and approve pull
-requests** must be on, or GitHub refuses the approval.
+as Dependabot's. A maintainer reviews those.
+
+The review runs on a maintainer's Claude plan. Its credential is the secret
+`CLAUDE_CODE_OAUTH_TOKEN` of the `claude-review` environment, which accepts `main`
+only. `claude setup-token` prints a new one, valid for one year. The repository setting **Allow GitHub Actions to create and approve pull
+requests** must be on, or GitHub refuses the approval. With it on, any workflow
+of this repository can approve as `github-actions`, so `pnpm prs:unreviewed` does
+not count that approval on a change to the rules above.
 
 `pnpm prs:unreviewed` lists the open pull requests, and those merged in the last
 seven days, whose final commit nobody but the author has reviewed. The session
@@ -149,7 +160,9 @@ If a finding still applies, fix it. If a required approval is missing, get that
 approval. In both cases the review stays. This permission covers CodeRabbit's
 stale change requests only: it does not cover another reviewer's review, a change
 to the branch rules, a merge around the queue, or CodeRabbit's approve and
-resolve commands on your own pull request. Paid reviews stay off. Do not spend
+resolve commands on your own pull request. A change request from Claude is
+cleared by its review of a later commit. When that review cannot run, or repeats a
+finding that is wrong, only the owner dismisses the request. Paid reviews stay off. Do not spend
 the shared allowance on repeated quota checks, repeated review requests or
 pushes made only to get a review.
 
