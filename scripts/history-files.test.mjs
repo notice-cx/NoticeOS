@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -75,7 +76,7 @@ test('recovery removes only dead reservations and never removes a live owner', a
   const exited = spawnSync(process.execPath, ['-e', '']);
   assert.equal(exited.status, 0);
   const abandoned = `${file}.${exited.pid}.00000000.tmp`;
-  const live = `${file}.${process.pid}.11111111.tmp`;
+  const live = `${file}.${process.ppid}.11111111.tmp`;
   await fs.writeFile(file, JSON.stringify({ pid: exited.pid }));
   await fs.writeFile(abandoned, 'interrupted reservation');
   await fs.writeFile(live, 'active reservation');
@@ -100,4 +101,90 @@ test('releasing twice cannot remove the next writer’s lock', async (t) => {
   await first();
   await assert.rejects(holdLock(file, busy), /^Error: busy:/u);
   await second();
+});
+
+// A container gives its app the same process number after every start, so the
+// files a stopped run left behind carry the number of the run that finds them.
+test('a lock and a reservation left under this process’s own number are taken over, crash after crash', async (t) => {
+  const { file, dir } = await fixture(t);
+  const release = await holdLock(file, busy);
+  const written = JSON.parse(await fs.readFile(file, 'utf8'));
+  await release();
+  for (const left of [
+    JSON.stringify({ pid: process.pid, since: '2026-08-03T13:10:00.000Z' }),
+    JSON.stringify(written),
+    '',
+  ]) {
+    await fs.writeFile(file, left);
+    // The run after it was cut short as well, before it had the lock.
+    await fs.writeFile(`${file}.${process.pid}.22222222.tmp`, left);
+    await fs.writeFile(`${file}.${process.pid}.33333333.tmp`, '');
+    const next = await holdLock(file, busy);
+    await assert.rejects(holdLock(file, busy), { message: `busy:${process.pid}` });
+    assert.deepEqual(await fs.readdir(dir), ['.lock']);
+    await next();
+    assert.deepEqual(await fs.readdir(dir), []);
+  }
+});
+
+test('two runs of one process that find its number on a leftover lock never both get it', async (t) => {
+  const { file, dir } = await fixture(t);
+  for (let round = 0; round < 24; round++) {
+    await fs.writeFile(file, JSON.stringify({ pid: process.pid }));
+    const outcomes = await Promise.allSettled([holdLock(file, busy), holdLock(file, busy)]);
+    const holders = outcomes.filter((result) => result.status === 'fulfilled');
+    assert.ok(holders.length <= 1, `round ${round} admitted ${holders.length} writers`);
+    for (const holder of holders) await holder.value();
+    await (await holdLock(file, busy))();
+    assert.deepEqual(await fs.readdir(dir), []);
+  }
+});
+
+test('a lock that could not be written or removed does not stop the next run', async (t) => {
+  const { file, dir } = await fixture(t);
+  const full = Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+  const write = t.mock.method(fs, 'writeFile', async (name) => {
+    await (await fs.open(name, 'wx')).close();
+    throw full;
+  });
+  await assert.rejects(holdLock(file, busy), full);
+  write.mock.restore();
+  const release = await holdLock(file, busy);
+  const remove = t.mock.method(fs, 'rm', async () => { throw full; });
+  await assert.rejects(release(), full);
+  remove.mock.restore();
+  await (await holdLock(file, busy))();
+  assert.deepEqual(await fs.readdir(dir), []);
+});
+
+test('a lock another running process holds is refused, and taken over once that process was killed', async (t) => {
+  const { file } = await fixture(t);
+  const other = spawn(process.execPath, ['--input-type=module', '-e', `
+    const { holdLock } = await import(${JSON.stringify(new URL('./history-files.mjs', import.meta.url).href)});
+    await holdLock(process.argv[1], () => new Error('busy'));
+    process.stdout.write('held');
+    setInterval(() => {}, 1000);
+  `, file], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => other.kill('SIGKILL'));
+  await once(other.stdout, 'data');
+  await assert.rejects(holdLock(file, busy), { message: `busy:${other.pid}` });
+  assert.equal(JSON.parse(await fs.readFile(file, 'utf8')).pid, other.pid);
+  other.kill('SIGKILL');
+  await once(other, 'exit');
+  await (await holdLock(file, busy))();
+});
+
+test('a number that now belongs to another process does not hold the lock', {
+  skip: process.platform === 'linux' ? false : 'only Linux says when a process started',
+}, async (t) => {
+  const { file, dir } = await fixture(t);
+  const release = await holdLock(file, busy);
+  const { started } = JSON.parse(await fs.readFile(file, 'utf8'));
+  await release();
+  // This process started at another time than the running process it names.
+  const left = JSON.stringify({ pid: process.ppid, token: '44444444', started });
+  await fs.writeFile(file, left);
+  await fs.writeFile(`${file}.${process.ppid}.44444444.tmp`, left);
+  await (await holdLock(file, busy))();
+  assert.deepEqual(await fs.readdir(dir), []);
 });

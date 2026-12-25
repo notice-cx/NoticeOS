@@ -158,7 +158,7 @@ optimizing a page and choosing what to build.
 [Doc 13](13-opportunity-scouting.md)'s opportunity scouting has no input
 without these families.
 
-Two families, both on a **28-day cadence** rather than weekly:
+Two families, both read **every 28 days** rather than weekly:
 
 - **`keyword-ideas`** (`dataforseo_labs/google/keyword_ideas/live`) — net-new
   demand, top 100 by search volume. **Seeds come from the asset's own
@@ -182,7 +182,8 @@ versus ~$0.87 at weekly — small on its own, but keeping each family's cost low
 is what keeps total spend within a $25 cap.
 
 **Two cadences, two separate checks.** The read models check whether a
-`report_date` is complete against `DATAFORSEO_BASE_REPORTS`. A 28-day family is
+`report_date` is complete against `DATAFORSEO_BASE_REPORTS`. Four families are
+read every 28 days: these two and the two AI mention families in S3. Each is
 expected to be absent from three `report_date`s in four, so listing it there
 would mark three weeks in four incomplete. "Was this week complete?" and
 "which families may be requested for this asset?" are separate questions:
@@ -233,8 +234,11 @@ Store the raw data; derive the views that decisions are based on:
   claude.ai, etc. The daily `landing-page-acquisition` archive keeps the
   landing URL beside source, channel, engagement, key events, and revenue.
   Treat it as a *lower bound* — not every assistant supplies a usable referrer.
-- **DataForSEO LLM-mentions** weekly target metrics for Google and ChatGPT:
-  reported mentions, represented AI search volume, and leading source domains.
+- **DataForSEO LLM-mentions** target metrics for Google and ChatGPT, read every
+  28 days: reported mentions, represented AI search volume, and leading source
+  domains. DataForSEO takes 60 days to update all of this data, so a weekly read
+  would mostly pay for the same answer again. The asset's **Search** tab keeps the
+  last totals between reads and shows the date they were read.
   The endpoint accepts one task, so assets/platforms are separate calls
   rather than one combined portfolio batch. These are provider-dataset coverage
   metrics, not unique people or attributable sessions.
@@ -597,9 +601,10 @@ panel + GSC series should show whether it moved within 2–6 weeks.
 
 ## Cost envelope
 
-A five-family weekly run costs roughly $0.26–$0.29 per asset; weekly cadence
-projects to a few dollars a month for a small portfolio, below the $25/month
-data cap. Exact cost is indexed per report; the scheduler reserves $0.25 before
+The five reports every launched asset gets each week cost at most about $0.24
+per asset. The two AI mention reports add about $0.20 per asset every 28 days.
+[What today's reports cost and decide](#what-todays-reports-cost-and-decide) has
+the monthly figures; together they stay below the $25/month data cap. Exact cost is indexed per report; the scheduler reserves $0.25 before
 each call and fails closed rather than crossing the cap. S2/S5/GA4 remain free.
 
 The S1b panel is planned at $0.008 per (tracked query, **device**) and costs
@@ -620,9 +625,9 @@ raising it raises what one asset can spend in a week.
 ## Paid reports that would change a decision
 
 **Two more DataForSEO reports are worth adding, for about $2.57 a month across
-five assets. Reading the AI mention totals every four weeks instead of weekly
-saves about $3.29 a month, which pays for both.** Neither report is collected
-today, and each needs the operator's approval before it is built.
+five assets.** Neither report is collected today, and each needs the operator's
+approval before it is built. The AI mention totals are read every 28 days instead
+of weekly, which saves about $3.29 a month and covers both.
 
 Prices are DataForSEO's published prices on December 24, 2026. Monthly figures
 assume five assets with 25 tracked terms each, 4.35 weeks in a month, and the
@@ -661,19 +666,15 @@ How each one would be used:
 | --- | --- | --- | --- |
 | Current rankings | [`ranked_keywords`](https://docs.dataforseo.com/v3/dataforseo_labs/google/ranked_keywords/live/) | Which page close to the top is worth improving | up to $2.87 |
 | Tracked searches | [`serp/google/organic/live/advanced`](https://docs.dataforseo.com/v3/serp/google/organic/live/advanced/) | Whether to change, protect or leave a page | $6.52 to $8.70 |
-| AI mention totals, Google and ChatGPT | [`llm_mentions/target_metrics`](https://docs.dataforseo.com/v3/ai_optimization/llm_mentions/target_metrics/live/) | Whether AI visibility is growing | $4.39 |
+| AI mention totals, Google and ChatGPT | [`llm_mentions/target_metrics`](https://docs.dataforseo.com/v3/ai_optimization/llm_mentions/target_metrics/live/) | Whether AI visibility is growing | $1.10 |
 | Links: totals, new and lost, linking domains, anchors | [Backlinks API](https://docs.dataforseo.com/v3/backlinks/overview/) | Whether a loss or a spam pattern needs a look | about $2.25 |
 | Keyword ideas and closest competitors | [`keyword_ideas`](https://docs.dataforseo.com/v3/dataforseo_labs/google/keyword_ideas/live/), [`competitors_domain`](https://docs.dataforseo.com/v3/dataforseo_labs/google/competitors_domain/live/) | What to track or build | $0.21 |
 
-Together that is about $16 to $18.50 of the $25 monthly cap.
+Together that is about $13 to $15 of the $25 monthly cap.
 
-Two of these can cost less with no decision lost:
-
-- **AI mention totals.** DataForSEO takes 60 days to update all of this data. A
-  read every 28 days costs $1.10 instead of $4.39.
-- **Tracked searches.** The same request through DataForSEO's queue, which
-  answers in minutes instead of seconds, costs $1.96 to $2.61 instead of $6.52
-  to $8.70.
+The tracked searches can cost less with no decision lost: the same request
+through DataForSEO's queue, which answers in minutes instead of seconds, costs
+$1.96 to $2.61 instead of $6.52 to $8.70.
 
 ### Not worth adding
 

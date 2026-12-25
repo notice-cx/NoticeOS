@@ -11,7 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { runBackup, backupRunOutcome, hostBackupFile, readOffsiteBackupDir, assertOffsiteBackupDestination } from './host-backup.mjs';
-import { isBackupRetry } from './backup-retention.mjs';
+import { isBackupRetry, retainedBackupDates } from './backup-retention.mjs';
 import { createCloudflareD1BackupClient } from './cloudflare-d1-backup.mjs';
 import { D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER } from '../packages/contract/src/cloudflare-d1.mjs';
 import { jobRunPostBody } from './job-runs.mjs';
@@ -94,6 +94,13 @@ async function fixture(t, prefix = 'host-backup-') {
     run: (overrides = {}) => runBackup(settings, { ...adapters, ...overrides }),
   };
 }
+
+/** A run started at `time` UTC. */
+const at = (time, day = DAY) => ({ now: () => Date.parse(`${day}T${time}Z`) });
+const setRetention = (f, retention) => f.write(path.join(f.repoRoot, 'config/host-backup.json'), JSON.stringify({ retention }));
+
+/** The manifest of a set that a complete one of the same day replaces. */
+const INCOMPLETE = JSON.stringify({ format: 'noticeos-backup-v1', complete: false });
 
 async function absent(file) {
   await assert.rejects(fs.lstat(file), { code: 'ENOENT' });
@@ -436,16 +443,32 @@ test('verified held history survives incomplete attempts and permits a complete 
   }
 });
 
-test('same-day history disable cannot replace the only held-table custody', async t => {
+test('same-day backups after a history disable never remove the only held-table custody', async t => {
   const f = await fixture(t);
   const { setting } = await historyFixture(f);
   assert.equal((await f.run()).ok, true);
   await setting(null);
-  const result = await f.run();
-  assert.equal(result.stages.history.status, 'not_configured');
-  assert.equal(result.stages.publication.status, 'failed');
-  assert.equal(result.backupSet.complete, false);
-  for (const base of [f.destination, path.join(f.offsite, DAY)]) await verifyAnalyticalHistoryBackup(path.join(base, 'history'));
+  for (const time of ['14:00:00', '15:00:00', '16:00:00', '17:00:00']) {
+    const result = await f.run(at(time));
+    assert.equal(result.ok, true, result.detail);
+    assert.equal(result.stages.history.status, 'not_configured');
+  }
+  for (const base of [f.backupRoot, f.offsite]) {
+    assert.deepEqual((await fs.readdir(base)).sort(), [DAY, `${DAY}-150000`, `${DAY}-160000`, `${DAY}-170000`]);
+    await verifyAnalyticalHistoryBackup(path.join(base, DAY, 'history'));
+  }
+});
+
+test('damaged held-table custody blocks removal of every set beyond the day\'s limit', async t => {
+  const f = await fixture(t);
+  const { history } = await historyFixture(f);
+  for (const time of ['04:00:00', '14:00:00', '15:00:00']) assert.equal((await f.run(at(time))).ok, true);
+  await fs.writeFile(path.join(f.destination, 'history', history.files[0].path), 'damaged');
+  const result = await f.run(at('16:00:00'));
+  assert.equal(result.ok, false);
+  assert.equal(result.stages.retention.status, 'failed');
+  assert.deepEqual(result.backupSet, { path: path.join(f.backupRoot, `${DAY}-160000`), complete: true });
+  assert.deepEqual((await fs.readdir(f.backupRoot)).sort(), [DAY, `${DAY}-140000`, `${DAY}-150000`, `${DAY}-160000`]);
 });
 
 for (const location of ['local', 'offsite']) for (const damage of ['incomplete', 'damaged']) {
@@ -1165,15 +1188,136 @@ test('a failed same-day rerun retains both completed sets and cannot prune the l
   await fs.access(path.join(f.backupRoot, '2026-08-01', 'last-good'));
 });
 
-test('a complete same-day rerun replaces the whole set without stale files', async (t) => {
+test('a complete backup keeps the complete sets taken earlier that day, on both disks', async (t) => {
   const f = await fixture(t);
-  assert.equal((await f.run()).ok, true);
-  await f.write(path.join(f.destination, 'stale'));
-  assert.equal((await f.run()).ok, true);
-  for (const base of [f.destination, path.join(f.offsite, DAY)]) {
-    await absent(path.join(base, 'stale'));
-    await fs.access(path.join(base, 'noticeos-database.dump'));
+  await setRetention(f, { daily: 2, weekly: 1 });
+  const folders = [DAY, `${DAY}-140900`, `${DAY}-191300`];
+  for (const [index, time] of ['04:00:00', '14:09:00', '19:13:00'].entries()) {
+    await f.write(path.join(f.r2, 'blobs/archive'), `archive at ${time}`);
+    const result = await f.run(at(time));
+    assert.equal(result.ok, true, result.detail);
+    assert.equal(result.backupSet.path, path.join(f.backupRoot, folders[index]));
+    assert.equal(result.backup.local.path, path.join(f.backupRoot, folders[index]));
+    assert.equal(result.backup.offsite.path, path.join(f.offsite, folders[index]));
   }
+  for (const base of [f.backupRoot, f.offsite]) {
+    assert.deepEqual((await fs.readdir(base)).sort(), folders);
+    for (const [index, time] of ['04:00:00', '14:09:00', '19:13:00'].entries()) {
+      const set = path.join(base, folders[index]);
+      const manifest = JSON.parse(await fs.readFile(path.join(set, 'backup.json'), 'utf8'));
+      assert.deepEqual([manifest.complete, manifest.startedAt], [true, `${DAY}T${time}.000Z`]);
+      assert.equal(await fs.readFile(path.join(await storedFiles(t, set), 'blobs/archive'), 'utf8'), `archive at ${time}`);
+    }
+  }
+});
+
+test('days with several complete sets rotate as days, and the number of sets on disk stays bounded', async (t) => {
+  const f = await fixture(t);
+  const retention = { daily: 2, weekly: 1 };
+  await setRetention(f, retention);
+  let days = [];
+  for (let index = 0; index < 11; index += 1) {
+    const day = new Date(NOW + index * 86_400_000).toISOString().slice(0, 10);
+    days = [...retainedBackupDates([...days, day], retention)].sort();
+    for (const time of ['04:00:00', '09:00:00', '14:00:00', '19:00:00', '23:00:00']) {
+      const result = await f.run(at(time, day));
+      assert.equal(result.ok, true, result.detail);
+      for (const base of [f.backupRoot, f.offsite]) {
+        const sets = (await fs.readdir(base)).sort();
+        assert.deepEqual([...new Set(sets.map(name => name.slice(0, 10)))], days, 'the same days stay as with one set a day');
+        assert.ok(sets.length <= 3 * retention.daily + retention.weekly, sets.join());
+        assert.equal(sets.at(-1), path.basename(result.backupSet.path), 'the newest set sorts last');
+      }
+    }
+    const last = ['140000', '190000', '230000'].map(time => `${day}-${time}`);
+    for (const base of [f.backupRoot, f.offsite]) assert.deepEqual((await fs.readdir(base)).sort().slice(-3), last);
+  }
+  // Older than the daily sets, a day keeps the one set that same-day replacement left.
+  for (const base of [f.backupRoot, f.offsite]) {
+    assert.deepEqual((await fs.readdir(base)).filter(name => name.startsWith(days[0])), [`${days[0]}-230000`]);
+  }
+});
+
+test('the age policy removes every set of an expired day', async (t) => {
+  const f = await fixture(t);
+  for (const time of ['04:00:00', '14:09:00']) assert.equal((await f.run(at(time))).ok, true);
+  assert.equal((await f.run(at('04:00:00', '2026-10-13'))).ok, true);
+  for (const base of [f.backupRoot, f.offsite]) assert.deepEqual((await fs.readdir(base)).sort(), [DAY, `${DAY}-140900`, '2026-10-13']);
+  assert.equal((await f.run(at('04:00:00', '2026-10-14'))).ok, true);
+  for (const base of [f.backupRoot, f.offsite]) assert.deepEqual((await fs.readdir(base)).sort(), ['2026-10-13', '2026-10-14']);
+});
+
+test('repeated runs whose handoff fails keep a bounded number of local sets and every offsite one', async (t) => {
+  const f = await fixture(t);
+  assert.equal((await f.run(at('04:00:00'))).ok, true);
+  await previousSets(f, ['2026-08-01']);
+  for (const time of ['14:00:00', '14:10:00', '14:20:00', '14:30:00']) {
+    const result = await f.run({ ...at(time), fs: { ...fs, cp: async () => { throw new Error('Sync folder unavailable'); } } });
+    assert.equal(result.stages.offsite.status, 'failed');
+    assert.equal(result.backupSet.complete, true);
+  }
+  assert.deepEqual((await fs.readdir(f.backupRoot)).sort(), ['2026-08-01', `${DAY}-141000`, `${DAY}-142000`, `${DAY}-143000`]);
+  assert.deepEqual((await fs.readdir(f.offsite)).sort(), ['2026-08-01', DAY]);
+});
+
+test('a set made after the clock went back is named, kept and rotated as the newest of its day', async (t) => {
+  const f = await fixture(t);
+  for (const time of ['04:00:00', '14:00:00', '16:00:00', '16:00:00', '13:00:00']) {
+    const result = await f.run(at(time));
+    assert.equal(result.ok, true, result.detail);
+  }
+  for (const base of [f.backupRoot, f.offsite]) {
+    assert.deepEqual((await fs.readdir(base)).sort(), ['160000', '160001', '160002'].map(time => `${DAY}-${time}`));
+    const { startedAt } = JSON.parse(await fs.readFile(path.join(base, `${DAY}-160002`, 'backup.json'), 'utf8'));
+    assert.equal(startedAt, `${DAY}T13:00:00.000Z`, 'the set still records when it started');
+  }
+});
+
+test('the offsite copy is named after the sets of its own folder when the local one lacks one', async (t) => {
+  const f = await fixture(t);
+  for (const time of ['04:00:00', '14:00:00', '14:00:01']) assert.equal((await f.run(at(time))).ok, true);
+  const before = await fs.readFile(path.join(f.offsite, `${DAY}-140001`, 'backup.json'), 'utf8');
+  await fs.rm(path.join(f.backupRoot, `${DAY}-140001`), { recursive: true });
+  const result = await f.run(at('14:00:00'));
+  assert.equal(result.ok, true, result.detail);
+  assert.equal(result.backup.local.path, path.join(f.backupRoot, `${DAY}-140001`));
+  assert.equal(result.backup.offsite.path, path.join(f.offsite, `${DAY}-140002`));
+  assert.equal(await fs.readFile(path.join(f.offsite, `${DAY}-140001`, 'backup.json'), 'utf8'), before);
+});
+
+test('a complete rerun replaces an incomplete set of that day without stale files', async (t) => {
+  const f = await fixture(t);
+  f.control.fail = ({ binary }) => binary === 'docker';
+  assert.equal((await f.run()).backupSet.path, f.destination);
+  for (const base of [f.destination, path.join(f.offsite, DAY)]) await f.write(path.join(base, 'stale'));
+  f.control.fail = () => false;
+  assert.equal((await f.run(at('14:09:00'))).ok, true);
+  for (const base of [f.backupRoot, f.offsite]) {
+    assert.deepEqual(await fs.readdir(base), [DAY]);
+    await absent(path.join(base, DAY, 'stale'));
+    await fs.access(path.join(base, DAY, 'noticeos-database.dump'));
+  }
+});
+
+test('a complete run never replaces an earlier complete offsite set whose local copy is missing', async (t) => {
+  const f = await fixture(t);
+  assert.equal((await f.run(at('04:00:00'))).ok, true);
+  const before = await fs.readFile(path.join(f.offsite, DAY, 'backup.json'), 'utf8');
+  await fs.rm(f.destination, { recursive: true });
+  const result = await f.run(at('14:09:00'));
+  assert.equal(result.ok, true, result.detail);
+  assert.equal(result.backup.offsite.path, path.join(f.offsite, `${DAY}-140900`));
+  assert.deepEqual((await fs.readdir(f.offsite)).sort(), [DAY, `${DAY}-140900`]);
+  assert.equal(await fs.readFile(path.join(f.offsite, DAY, 'backup.json'), 'utf8'), before);
+});
+
+test('a folder of that day that this backup did not write is left in place', async (t) => {
+  const f = await fixture(t);
+  await f.write(path.join(f.destination, 'manual-copy'), 'kept by hand');
+  const result = await f.run(at('14:09:00'));
+  assert.equal(result.ok, true, result.detail);
+  assert.equal(path.basename(result.backupSet.path), `${DAY}-140900`);
+  assert.equal(await fs.readFile(path.join(f.destination, 'manual-copy'), 'utf8'), 'kept by hand');
 });
 
 test('an incomplete rerun preserves a complete offsite copy even when the local copy is missing', async (t) => {
@@ -1266,12 +1410,30 @@ test('failed claim cleanup is reported and does not permanently block the same r
   } } });
   assert.equal(first.ok, false);
   assert.equal(first.stages.cleanup.status, 'failed');
+  assert.equal((await f.run(at('14:09:00'))).ok, true);
+  assert.deepEqual((await fs.readdir(f.backupRoot)).sort(), [DAY, `${DAY}-140900`]);
+});
+
+test('a failed publication beside a complete set leaves that set in place', async (t) => {
+  const f = await fixture(t);
   assert.equal((await f.run()).ok, true);
-  assert.deepEqual(await fs.readdir(f.backupRoot), [DAY]);
+  const before = await fs.readFile(path.join(f.destination, 'backup.json'), 'utf8');
+  const moved = [];
+  const result = await f.run({ ...at('14:09:00'), fs: { ...fs, rename: (source, target) => {
+    if (path.dirname(target) === f.backupRoot) { moved.push(source); throw new Error('Cannot publish'); }
+    return fs.rename(source, target);
+  } } });
+  assert.equal(result.stages.publication.status, 'failed');
+  assert.ok(!moved.includes(f.destination), 'the complete set is never moved');
+  for (const base of [f.backupRoot, f.offsite]) {
+    assert.deepEqual(await fs.readdir(base), [DAY]);
+    assert.equal(await fs.readFile(path.join(base, DAY, 'backup.json'), 'utf8'), before);
+  }
 });
 
 test('failed local publication rolls back the previous dated set and never hands off old data as new', async (t) => {
   const f = await fixture(t);
+  await f.write(path.join(f.destination, 'backup.json'), INCOMPLETE);
   await f.write(path.join(f.destination, 'previous'), 'previous set');
   const result = await f.run({ fs: { ...fs, rename: (source, target) => {
     if (target === f.destination && !path.basename(source).startsWith('.backup-previous-')) throw new Error('Cannot publish');
@@ -1289,6 +1451,7 @@ test('failed local publication rolls back the previous dated set and never hands
 test('a failed offsite replacement restores the previous dated handoff', async (t) => {
   const f = await fixture(t);
   const target = path.join(f.offsite, DAY);
+  await f.write(path.join(target, 'backup.json'), INCOMPLETE);
   await f.write(path.join(target, 'previous'), 'previous handoff');
   const result = await f.run({ fs: { ...fs, rename: (source, destination) => {
     if (destination === target && !path.basename(source).startsWith('.backup-previous-')) throw new Error('Cannot publish handoff');
@@ -1303,6 +1466,7 @@ test('a failed offsite replacement restores the previous dated handoff', async (
 
 test('a failed rollback retains the previous set and reports its recovery location', async (t) => {
   const f = await fixture(t);
+  await f.write(path.join(f.destination, 'backup.json'), INCOMPLETE);
   await f.write(path.join(f.destination, 'previous'), 'previous set');
   const result = await f.run({ fs: { ...fs, rename: (source, target) => {
     if (target === f.destination) throw new Error('Destination unavailable');
@@ -1543,9 +1707,10 @@ test('a failed handoff does not prune its last completed offsite set', async (t)
   assert.equal(await fs.readFile(path.join(f.offsite, '2026-08-01', 'last-good'), 'utf8'), 'last offsite copy');
 });
 
-test('a process killed between publication renames retains the good set and the next failed run recovers it', async (t) => {
+test('a process killed between publication renames retains the previous set and the next failed run recovers it', async (t) => {
   const f = await fixture(t);
-  assert.equal((await f.run()).ok, true);
+  f.control.fail = ({ binary }) => binary === 'sqlite3';
+  assert.equal((await f.run()).backupSet.path, f.destination);
   const before = await fs.readFile(path.join(f.destination, 'RESTORE.md'));
   const script = `
     import fs from 'node:fs/promises';

@@ -233,7 +233,7 @@ export const ASSET_PAYLOAD_INVENTORY = {
   flags: { class: "material-current", placement: "primary-content", destination: "Overview open-alert count and AlertsTab queues" },
   stripeSubscriptions: { class: "material-current", placement: "primary-content", destination: "Growth and Money subscription reports" },
   dailyRevenue: { class: "material-current", placement: "first-viewport", destination: "FinancialsTab → DailyRevenuePanel" },
-  revenueRates: { class: "supporting-evidence", placement: "primary-content", destination: "Overview revenue per 1,000 page views and per session" },
+  revenueRates: { class: "supporting-evidence", placement: "primary-content", destination: "Overview revenue per 1,000 page views and per session, and what moved revenue" },
   ledger: { class: "supporting-evidence", placement: "progressive-disclosure", destination: "FinancialsTab → AssetLedger" },
   osTimeZone: { class: "configuration", placement: "derived-only", destination: "FinancialsTab daily revenue window end" },
   decisions: { class: "supporting-evidence", placement: "primary-content", destination: "Executive decisions" },
