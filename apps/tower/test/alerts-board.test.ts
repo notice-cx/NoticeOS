@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { poissonLowerTail } from "@noticeos/contract/poisson";
+import { translateAlert } from "@shared/alert-language";
 import type { AlertHistoryRow } from "@shared/alert-history";
 import type { AttentionItem } from "@shared/wall";
 import { alertBoard, alertNormal, alertTimeline, poissonNormalRange, readingNights, SEVERAL_SITES, shortHeadline, siteOrder } from "@/lib/alerts-board";
@@ -117,9 +118,19 @@ describe("alertNormal — a reading against its rule's own normal", () => {
     const days = late({ ageHours: 60, ageHoursNow: 4_151.4, thresholdHours: 48 });
     expect(days).toMatchObject({ low: 0, high: 2, unit: "days", bad: "above", level: { value: 2, label: "fires after 2 days" } });
     expect([days.format!(days.value), days.format!(days.high!)]).toEqual(["172", "2"]);
-    // Past the limit by less than a day, it never reads as the limit.
-    const shown = (ageHours: number) => { const normal = late({ ageHours, thresholdHours: 48 }); return normal.format!(normal.value); };
-    expect([48, 48.4, 63, 71, 72, 131].map(shown)).toEqual(["2", "2.1", "2.6", "2.9", "3", "5"]);
+  });
+
+  it("never shows a report over the limit at or under it, and agrees with the headline's days", () => {
+    for (const [ageHours, thresholdHours, shown] of [
+      [48, 48, "2"], [48.4, 48, "2.1"], [49, 48, "2.1"], [63, 48, "2.6"], [71, 48, "2.9"], [72, 48, "3"], [131, 48, "5"], [73, 72, "3.1"], [50, 24, "2"],
+    ] as const) {
+      const facts = item({ ruleId: "ingest-freshness", ruleInputs: { state: "stale", ageHours, thresholdHours } });
+      const normal = alertNormal(facts)!;
+      const figure = normal.format!(normal.value);
+      expect(figure, `${ageHours}h`).toBe(shown);
+      expect(Number(figure) > normal.high!, `${ageHours}h`).toBe(ageHours > thresholdHours);
+      expect(translateAlert(facts).headline, `${ageHours}h`).toBe(`No nightly report for ${Math.floor(Number(figure))} days`);
+    }
   });
 
   it("reads quota against its token reserve", () => {
