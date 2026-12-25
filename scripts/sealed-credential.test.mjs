@@ -17,29 +17,31 @@ async function sealed(additionalData) {
   return { iv, ciphertext: new Uint8Array(ciphertext) };
 }
 
-test('an envelope opens only for the workspace and provider it was sealed for', async () => {
-  const { iv, ciphertext } = await sealed(credentialBinding(EAST, 'ntasks'));
-  const opened = await unsealCredential(key, iv, ciphertext, credentialBinding(EAST, 'ntasks'));
-  assert.equal(opened.bound, true);
-  assert.deepEqual(JSON.parse(new TextDecoder().decode(opened.plaintext)), fields);
-  await assert.rejects(unsealCredential(key, iv, ciphertext, credentialBinding(WEST, 'ntasks')));
-  await assert.rejects(unsealCredential(key, iv, ciphertext, credentialBinding(EAST, 'cloudflare')));
-});
-
-test('an envelope that names no workspace still opens, and is reported as such', async () => {
-  const { iv, ciphertext } = await sealed();
-  assert.equal((await unsealCredential(key, iv, ciphertext, credentialBinding(EAST, 'ntasks'))).bound, false);
-});
-
-test('the encoding a stored envelope was sealed under does not change', () => {
-  assert.equal(new TextDecoder().decode(credentialBinding(EAST, 'site-report/example.test')),
-    `["noticeos-credential/1","${EAST}","site-report/example.test"]`);
-});
-
-test('the backup and the startup checks open a saved connection only where it was saved', async () => {
-  const row = { connection_id: EAST, secret_version: 1, provider: 'ntasks', workspaceId: EAST, ...await sealed(credentialBinding(EAST, 'ntasks')) };
-  const secret = Buffer.from(key).toString('base64');
-  assert.deepEqual(await customerCredentialFields(row, secret), fields);
+test('a credential saved by the version that seals it for its workspace opens here, for that workspace and provider only', async () => {
+  // Bytes that version stored for synthetic values. Never seal them again with this code: they hold the two versions together.
+  const secret = Buffer.alloc(32, 7).toString('base64');
+  const row = { connection_id: EAST, secret_version: 1, workspaceId: '87066386-3d2d-44e5-bd8b-936897bcebb5', provider: 'ntasks',
+    iv: new Uint8Array(Buffer.from('388cd0814aab52028b66b928', 'hex')),
+    ciphertext: new Uint8Array(Buffer.from('69a020905819a70276e65419b284eedaac73cbe041b705e01f57004aa5a55580525b7dcd04de785ab3949bb3efae665b'
+      + '3a9de2ec7c63a0eb13b5aa4ebfc59d3b9dcab1f468f1fdae02fb5a10691b40bbcf3616f25693ae04a39625136e9d8362e1fa01bf4372eeb351c50dc3db2517ec'
+      + '6e64d323e2248bbe24a5ca6ddc699fc75364344ec3635e852d8756bdcb6cd093215a0a22d2f4df0d7a0a', 'hex')) };
+  assert.deepEqual(await customerCredentialFields(row, secret), { NTASKS_URL: 'https://tasks.example.test/',
+    NTASKS_WORKSPACE_ID: '00000000-0000-4000-8000-00000000000c', NTASKS_TOKEN: 'synthetic-value' });
   await assert.rejects(customerCredentialFields({ ...row, workspaceId: WEST }, secret));
-  assert.deepEqual(await customerCredentialFields({ ...row, ...await sealed() }, secret), fields);
+  await assert.rejects(customerCredentialFields({ ...row, provider: 'cloudflare' }, secret));
+});
+
+test('a credential that names no workspace opens as before', async () => {
+  const { iv, ciphertext } = await sealed();
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(await unsealCredential(key, iv, ciphertext, credentialBinding(EAST, 'ntasks')))), fields);
+  assert.deepEqual(await customerCredentialFields({ connection_id: EAST, secret_version: 1, workspaceId: EAST, provider: 'ntasks', iv, ciphertext },
+    Buffer.from(key).toString('base64')), fields);
+});
+
+test('a changed envelope opens in neither form', async () => {
+  for (const binding of [undefined, credentialBinding(EAST, 'ntasks')]) {
+    const { iv, ciphertext } = await sealed(binding);
+    ciphertext[0] ^= 1;
+    await assert.rejects(unsealCredential(key, iv, ciphertext, credentialBinding(EAST, 'ntasks')));
+  }
 });

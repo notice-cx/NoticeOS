@@ -6,7 +6,7 @@ import { healthConnection, healthScope, observeIntegration } from '../src/integr
 import { recordIntegrationObservation } from '../src/integration-health-store.js';
 import { googleCredentialResolver } from '../src/google-signals.js';
 import { mediavineClient } from '../src/mediavine-connection.js';
-import { asOwner, reset, sealUnbound, storedCredential } from './helpers.js';
+import { asOwner, openedWithoutBinding, reset, storeSealed, storedCredential } from './helpers.js';
 
 const hosted = (profile: 'hosted' | 'demo' = 'hosted'): IngestEnv => ({ ...env, NOTICEOS_WORKSPACE_PROFILE: profile });
 beforeEach(reset);
@@ -82,7 +82,7 @@ it('keeps captured secrets, reconnections and health evidence inside the actual 
   }
 });
 
-it.each(['standalone', 'hosted'] as const)('%s: a secret copied to another workspace or provider does not open there', async profile => {
+it.each(['standalone', 'hosted'] as const)('%s: a secret sealed for its workspace opens there and nowhere else, and a Save writes the form every version opens', async profile => {
   const workspaceId = crypto.randomUUID();
   await asOwner(`INSERT INTO noticeos.workspaces(workspace_id,slug,display_name)
     VALUES('${workspaceId}','copy-${profile}','Copy fixture')`);
@@ -100,7 +100,8 @@ it.each(['standalone', 'hosted'] as const)('%s: a secret copied to another works
   const fields = { DATAFORSEO_LOGIN: 'ops@example.test', DATAFORSEO_PASSWORD: 'copied-synthetic-value' };
   const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   try {
-    expect((await putCredential(home, { provider: 'dataforseo', fields })).ok).toBe(true);
+    await storeSealed('dataforseo', fields, { bound: true });
+    await expect(openedWithoutBinding('dataforseo')).rejects.toThrow();
     await copy(workspaceId, 'dataforseo');
     await copy(homeId, 'mediavine');
     expect((await storedCredential('mediavine'))!.ciphertext).toEqual((await storedCredential('dataforseo'))!.ciphertext);
@@ -112,11 +113,11 @@ it.each(['standalone', 'hosted'] as const)('%s: a secret copied to another works
     }
     expect(JSON.stringify(warned.mock.calls)).not.toContain(fields.DATAFORSEO_PASSWORD);
 
-    // One sealed before secrets named their workspace opens until it is sealed again.
-    await sealUnbound('dataforseo', fields);
-    await asOwner(`DELETE FROM noticeos.integration_connections WHERE workspace_id='${workspaceId}'`);
-    await copy(workspaceId, 'dataforseo');
-    expect((await resolveCredential(away, 'dataforseo', 'store-only')).fields).toEqual(fields);
+    // The version before this one opens only the form without a workspace, so a Save must leave that form.
+    const changed = { ...fields, DATAFORSEO_PASSWORD: 'saved-synthetic-value' };
+    expect((await putCredential(home, { provider: 'dataforseo', fields: changed })).ok).toBe(true);
+    expect(await openedWithoutBinding('dataforseo')).toEqual(changed);
+    expect((await resolveCredential(home, 'dataforseo', 'store-only')).fields).toEqual(changed);
   } finally {
     await store.close();
     await asOwner(['connection_secrets', 'integration_connections', 'workspace_counters', 'workspaces']

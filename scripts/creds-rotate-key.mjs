@@ -86,26 +86,18 @@ export function rotationReport(body) {
   if (body.rows === 0) {
     return [c.dim('· no stored credentials — nothing to rotate')];
   }
-  if (body.rotated === 0 && !(body.bound > 0) && body.unreadable.length === 0 && body.contended.length === 0) {
+  if (body.rotated === 0 && body.unreadable.length === 0 && body.contended.length === 0) {
     return [
       c.green('✓ already current'),
       `  ${body.alreadyCurrent} of ${body.rows} rows are sealed at key version ${body.keyVersion}.`,
     ];
   }
-  // Without a rotation the key and its version stay as they were: only secrets
-  // sealed before secrets named their workspace were sealed again.
-  const boundOnly = body.rotated === 0 && body.bound > 0;
   const lines = [
-    c.green(boundOnly ? '✓ nothing to rotate, older rows re-sealed' : '✓ rotated'),
-    boundOnly
-      ? `  ${body.bound} of ${body.rows} rows re-sealed under the same key.`
-      : `  ${body.rotated} re-sealed at key version ${body.keyVersion}` +
-        (body.alreadyCurrent > 0 ? `, ${body.alreadyCurrent} already there` : '') +
-        ` (${body.rows} rows).`,
+    c.green('✓ rotated'),
+    `  ${body.rotated} re-sealed at key version ${body.keyVersion}` +
+      (body.alreadyCurrent > 0 ? `, ${body.alreadyCurrent} already there` : '') +
+      ` (${body.rows} rows).`,
   ];
-  if (body.bound > 0) {
-    lines.push(`  ${body.bound} now ${body.bound === 1 ? 'opens' : 'open'} only for the workspace and provider ${body.bound === 1 ? 'it was' : 'they were'} saved under.`);
-  }
   // A row neither key opens keeps its bytes and its version; the operator
   // reconnects that one card.
   if (body.unreadable.length > 0) {

@@ -37,7 +37,6 @@ import {
   emptyTables,
   forgetCredentials,
   reset,
-  sealUnbound,
   setConnection,
   storedCredential,
   storedSecretCount,
@@ -1312,44 +1311,6 @@ describe('rotating the bootstrap key', () => {
     expect(printed).not.toContain(DFS_PASSWORD);
     expect(printed).not.toContain(NEW_KEY);
     expect(printed).not.toContain((env as unknown as Record<string, string>).CREDENTIALS_KEY);
-  });
-
-  it('opens a secret sealed before secrets named their workspace, and seals it again in place', async () => {
-    await storeTwo();
-    await sealUnbound('bing-webmaster', { BING_WEBMASTER_API_KEY: BING_SECRET });
-    expect((await resolveCredential(env, 'bing-webmaster')).fields.BING_WEBMASTER_API_KEY).toBe(BING_SECRET);
-    const before = (await row('bing-webmaster'))!;
-    const other = (await row('dataforseo'))!;
-
-    // No previous key: the secret is sealed again under the key it already had.
-    const result = await rotateCredentialKeys(env);
-    expect(result).toEqual({ ok: true, refusal: null, reason: null, keyVersion: 1, rows: 2, rotated: 0, bound: 1,
-      alreadyCurrent: 1, unreadable: [], contended: [] });
-    const after = (await row('bing-webmaster'))!;
-    expect(blobText(after.iv)).not.toBe(blobText(before.iv));
-    expect(after).toMatchObject({ key_version: before.key_version, updated_at: before.updated_at, secret_version: before.secret_version + 1 });
-    expect((await row('dataforseo'))!.secret_version).toBe(other.secret_version);
-    expect((await resolveCredential(env, 'bing-webmaster')).fields.BING_WEBMASTER_API_KEY).toBe(BING_SECRET);
-
-    // Every secret names its workspace now, so there is nothing left to do.
-    expect(await rotateCredentialKeys(env)).toMatchObject({ ok: false, refusal: 'previous-key-missing', bound: 0 });
-  });
-
-  it('ties an older secret to its workspace during a rotation, once', async () => {
-    await storeTwo();
-    await sealUnbound('bing-webmaster', { BING_WEBMASTER_API_KEY: BING_SECRET });
-    expect(await rotateCredentialKeys(rotatedEnv())).toMatchObject({ ok: true, keyVersion: 2, rotated: 2, bound: 0 });
-    expect(await rotateCredentialKeys(rotatedEnv())).toMatchObject({ ok: true, keyVersion: 2, rotated: 0, bound: 0, alreadyCurrent: 2 });
-    expect((await resolveCredential(newKeyOnly(), 'bing-webmaster')).fields.BING_WEBMASTER_API_KEY).toBe(BING_SECRET);
-  });
-
-  it('names a secret it cannot open, and still seals the older ones again', async () => {
-    await sealUnbound('bing-webmaster', { BING_WEBMASTER_API_KEY: BING_SECRET });
-    await putCredential({ ...env, CREDENTIALS_KEY: NEW_KEY } as unknown as IngestEnv,
-      { provider: 'calendar', fields: { CALENDAR_FEEDS: JSON.stringify({ work: FEED_URL }) } });
-    const before = (await row('calendar'))!;
-    expect(await rotateCredentialKeys(env)).toMatchObject({ ok: true, keyVersion: 1, bound: 1, unreadable: ['calendar'] });
-    expect((await row('calendar'))!.secret_version).toBe(before.secret_version);
   });
 
   it('refuses a previous key that is set but unusable, naming the binding', async () => {

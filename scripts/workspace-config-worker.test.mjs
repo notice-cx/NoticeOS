@@ -13,7 +13,6 @@ import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
 import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
-import { credentialBinding, unsealCredential } from './sealed-credential.mjs';
 import { IDENTITY_NAMES } from '../packages/postgres/src/identity.mjs';
 import { INTEGRATION_PROVIDER_IDS } from '../packages/contract/src/integrations.ts';
 import { configDocumentKey } from './config-documents.mjs';
@@ -746,9 +745,8 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
     const plaintext = async (workspace, provider) => {
       const row = (await credentialRows(workspace)).find(value => value.provider === provider);
       if (!row) return null;
-      const { plaintext: opened } = await unsealCredential(keyBytes, Buffer.from(row.iv, 'hex'), Buffer.from(row.ciphertext, 'hex'),
-        credentialBinding(workspace, provider));
-      return JSON.parse(new TextDecoder().decode(opened));
+      const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt']);
+      return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: Buffer.from(row.iv, 'hex') }, key, Buffer.from(row.ciphertext, 'hex'))));
     };
     const collectionConfigWrite = async (workspace, file, pointer, value, held) => {
       const row = (await admin.query('SELECT version FROM noticeos.config_documents WHERE workspace_id=$1 AND document_key=$2', [workspace, configDocumentKey(file)])).rows[0];
