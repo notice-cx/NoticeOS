@@ -52,7 +52,7 @@ When a check has a final reading and a numerical goal, the result shows both per
 - **Growth** compares audience, search and engagement with the preceding period. Tracked searches and product use each show their own reporting dates.
 - **Journeys** shows how many people reach each step and where they leave. Select a step for weekly history. The chart identifies whether percentages use all visitors or only people who entered the journey.
 - **Money** separates the current month’s revenue, cost and net from the daily chart. Change **Revenue period** to adjust the chart. Estimates stay separate from booked amounts.
-- **Search**: **Queries that moved**, each drawn at its position on the results page now and before; the tracked terms, each with its rank over time; then **Search context**: links, AI mentions, competitors and opportunities.
+- **Search**: **Queries that moved**, each drawn at its position on the results page now and before; the tracked terms, each with its rank over time; then **Search context**: links, AI mentions, competitors and opportunities. AI mentions are read every four weeks, and their total shows the date of the reading and how many days ago it was.
 - **Codebase** shows changes in code size, repeated or unused code, hard-to-change functions and vulnerable packages. When task creation is available, **Make a task** starts a task from a finding. See [Measure your codebase](/guides/measure-your-codebase).
 - **Health** puts problems first. Expand a check to see the readings behind it. See [The Health tab](#the-health-tab).
 - **Alerts**: the last 30 days as a timeline, one row per condition, then **Open** with each reading against its normal range, **Snoozed**, **No longer current** and **History**.
