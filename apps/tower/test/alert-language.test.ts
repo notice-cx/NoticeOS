@@ -32,20 +32,6 @@ describe("a failed backup", () => {
   });
 });
 
-it("names the search report whose review is missing by its own day, and where to file it", () => {
-  const { headline, hint, evidence } = translateAlert(facts({
-    ruleId: "search-review-missing", message: "The 2026-12-14 search report has no review task",
-    ruleInputs: { reportDate: "2026-12-14", landedAt: "2026-12-14T12:47:31Z", newestReviewDate: "2026-12-07", tasksReadAt: "2026-12-16T03:59:00Z" },
-  }));
-  expect(headline).toBe("No review task for the Dec\u00a014 search report");
-  expect(hint).toBe("run Search review tasks on Workflows");
-  expect(evidence.map((item) => [item.source, item.detail, item.at])).toEqual([
-    ["Report collected", "", "2026-12-14T12:47:31Z"],
-    ["Newest review", "for the Dec\u00a07 report", null],
-    ["Tasks read", "", "2026-12-16T03:59:00Z"],
-  ]);
-});
-
 it.each([
   ["codebase-duplication", "9.5% of the code is repeated.", "9.5% of the code is repeated"],
   ["codebase-growth", "The code grew 32% in 32 days (48,097 → 63,717 lines).", "The code grew 32% in 32 days — 48,097 → 63,717 lines"],
@@ -80,4 +66,18 @@ describe("a page check on a missing or hidden page", () => {
     expect(reason("earlier-check")).toBe("An earlier check found this page without the fault");
     expect(reason()).toBeUndefined();
   });
+});
+
+it("names the search report whose review is missing by its own day, and where to file it", () => {
+  const { headline, hint, evidence } = translateAlert(facts({
+    ruleId: "search-review-missing", message: "The 2026-12-14 search report has no review task",
+    ruleInputs: { reportDate: "2026-12-14", landedAt: "2026-12-14T12:47:31Z", newestReviewDate: "2026-12-07", tasksReadAt: "2026-12-16T03:59:00Z" },
+  }));
+  expect(headline).toBe("No review task for the Dec\u00a014 search report");
+  expect(hint).toBe("run Search review tasks on Workflows");
+  expect(evidence.map((item) => [item.source, item.detail, item.at])).toEqual([
+    ["Report collected", "", "2026-12-14T12:47:31Z"],
+    ["Newest review", "for the Dec\u00a07 report", null],
+    ["Tasks read", "", "2026-12-16T03:59:00Z"],
+  ]);
 });
