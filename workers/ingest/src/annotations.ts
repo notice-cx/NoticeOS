@@ -56,6 +56,20 @@ function asRow(row: StoredAnnotation): AnnotationRow {
   };
 }
 
+/** Every event on this asset whose `ref` is this task id or whose note contains
+ * it, oldest first. Containing an id is not naming it: the caller reads each
+ * event for the task it names. */
+export async function annotationsMentioning(tx: Transaction, asset: string, task: string): Promise<AnnotationRow[]> {
+  const rows = await tx.query<StoredAnnotation>(
+    `SELECT ${COLUMNS}
+       FROM noticeos.annotations
+      WHERE asset_id = $1 AND (ref = $2 OR strpos(note, $2) > 0)
+      ORDER BY at ASC, annotation_number ASC`,
+    [asset, task],
+  );
+  return rows.map(asRow);
+}
+
 /**
  * Validate one claimed timeline event and write it if it is not already there.
  *

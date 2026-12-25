@@ -67,6 +67,7 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   served("operator", "PATCH /api/assets/:asset/order", { body: { to: 1 } }),
   served("operator", "POST /api/assets/:asset/erase", { body: { confirm: "example.com" } }),
   served("operator", "POST /api/assets/:asset/icons", { body: {} }),
+  served("owner", "GET /api/assets/:asset/figures"),
   served("operator", "POST /api/assets/:asset/decisions", { body: { kind: "query", key: "example", status: "ignored" } }),
   served("operator", "DELETE /api/assets/:asset/decisions", { body: { kind: "query", key: "example" } }),
   served("operator", "POST /api/assets/:asset/annotations", { body: { kind: "deploy", at: "2026-09-01T00:00:00Z" } }),

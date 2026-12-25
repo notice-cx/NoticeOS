@@ -56,7 +56,8 @@ const SIZE: Record<SparklineSize, { width: number | null; height: number }> = {
 export interface SparklineProps {
   /** Chronological ascending, in the series' own grain. A point may be a hole
    * (`{ t, v: null }`) for a period nobody reported: the line breaks over it
-   * rather than joining the readings either side. */
+   * rather than joining the readings either side. A reading with a hole on both
+   * sides is a dot. */
   data: readonly SeriesPointOrGap[];
   size?: SparklineSize;
   tone?: SeriesTone;
@@ -68,7 +69,7 @@ export interface SparklineProps {
    * periods. Never smooth it again or present it as a raw count. */
   preAveragedWindow?: number;
   /** Hold each reading until the next: a measure observed once a day has no
-   * value between two days. A reading with a gap on both sides is a dot. */
+   * value between two days. */
   stepped?: boolean;
   /** Draw from zero to this value instead of fitting the readings, with a rule
    * at each end. The caller prints both ends beside the line. */
@@ -281,9 +282,9 @@ export function Sparkline({
         <ChartLine runs={lineRuns} stepped={stepped} width={2} surface="stroke-card" />
         {/* A line through one reading has no length, so it needs its own mark.
             The last reading has the cap below. */}
-        {stepped ? lineRuns.slice(0, -1).filter((run) => run.length === 1).map(([at]) => (
+        {lineRuns.slice(0, -1).filter((run) => run.length === 1).map(([at]) => (
           <ChartDot key={at!.x} at={at!} size="sm" surface="stroke-card" />
-        )) : null}
+        ))}
         {active >= 0 ? (
           <line
             x1={xOf(active)}

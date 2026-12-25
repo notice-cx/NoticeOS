@@ -379,6 +379,29 @@ test('Read again binds its one asset to the original path and a current workflow
   assert.equal(f.calls.opened, opened);
 });
 
+test('Download figures opens the store only for the workspace\'s current owner', async () => {
+  const f = fixture();
+  const evidence = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'same-origin', 'sec-fetch-dest': 'empty' };
+  const ask = (workspace = a, headers = evidence, bindings = env) => withWorkspaceEntry(bindings, request({ path: '/api/assets/example.test/figures', workspace, headers }), use, f.adapters);
+  assert.deepEqual(await ask(), { workspace: a, actor: principal });
+  await assert.rejects(ask(b), 'a viewer there');
+  for (const role of ['operator', 'viewer', null]) {
+    if (role) f.memberships.set(a, role); else f.memberships.delete(a);
+    await assert.rejects(ask(), String(role));
+  }
+  f.memberships.set(a, 'owner');
+  f.expiry(new Date(Date.now() - 1000).toISOString());
+  await assert.rejects(ask(), 'an expired session');
+  f.expiry(new Date(Date.now() + 60_000).toISOString());
+  const opened = f.calls.opened;
+  await assert.rejects(ask(a, { ...evidence, 'sec-fetch-site': 'cross-site' }));
+  await assert.rejects(ask(a, { ...evidence, 'sec-fetch-mode': 'navigate' }));
+  await assert.rejects(ask(a, { ...evidence, authorization: 'Bearer agent-token-evidence-0001' }));
+  await assert.rejects(ask(demo, evidence, { ...env, NOTICEOS_WORKSPACE_PROFILE: 'demo' }));
+  assert.equal(f.calls.opened, opened, 'refused before anyone is looked up');
+  assert.deepEqual(f.calls.stores, [a]);
+});
+
 test('live panel admission uses fresh facts and truthful browser evidence without caller provider scope', async () => {
   const f = fixture();
   const paths = ['/api/ga4/realtime', '/api/calendar/upcoming', '/api/site-name?domain=example.com'];

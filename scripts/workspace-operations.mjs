@@ -358,6 +358,18 @@ export async function siteIconsReadInput(request) {
     onlyKeys(await jsonBody(request), []);
     return parsed;
 }
+/** Download figures: one product's figures as a file. The path alone names the
+ * product; no query, body or header selects another one or narrows the file. */
+export function figuresExportRequest(request) {
+    if (!(request instanceof Request) || request.method !== 'GET' || request.body !== null || request.url.length > 2048)
+        return null;
+    const url = new URL(request.url);
+    const match = /^\/api\/assets\/([^/]+)\/figures$/u.exec(url.pathname);
+    if (!match || request.url.includes('?') || url.hash || url.username || url.password
+        || /%|\\/u.test(url.pathname) || match[1].length > 253)
+        return null;
+    return Object.freeze({ asset: match[1] });
+}
 /** Fixed existing credential operations; no provider, actor or action comes
  * from the body. Provider field rules remain in the ordinary credential store. */
 export function credentialWriteRequest(request) {
@@ -1019,6 +1031,8 @@ export async function towerOperation(request) {
             return evidence;
         refuse();
     }
+    if (figuresExportRequest(request))
+        return operation('figures.export', [configRead]);
     const asset = /^\/api\/assets\/[^/]+\/(decisions|annotations|watch-windows|watch-query-history|icons)$/u.exec(pathname);
     if (asset) {
         if (asset[1] === 'icons') {

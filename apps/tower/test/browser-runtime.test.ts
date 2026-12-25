@@ -6,6 +6,7 @@ import { createApi, ApiError, renameAsset, fetchWall } from '@/lib/api';
 import { readStored } from '@/lib/browser-storage';
 import { createAnswerQueue } from '@/lib/answer-queue';
 import { settingsResponse, wallMoneyResponse, assetMoneyResponse } from './critical-response-fixtures';
+import { sentProof, sentSelection } from './sent-selection';
 
 const A = { mode: 'hosted', principalId: '11111111-1111-4111-8111-111111111111',
   sessionId: '22222222-2222-4222-8222-222222222222', workspaceId: '33333333-3333-4333-8333-333333333333', clientGeneration: 1 };
@@ -56,7 +57,7 @@ describe('an explicit browser lifetime', () => {
     await a.api.fetchAssetDetail('https://foreign.example/api/settings');
     for (const [input, init] of transport.mock.calls) {
       expect(new URL(String(input)).origin).toBe(origin);
-      expect(new Headers(init?.headers).get('x-noticeos-workspace-id')).toBe(A.workspaceId);
+      expect(sentSelection(input, init).workspaceId).toBe(A.workspaceId);
     }
     expect(String(transport.mock.calls.at(-1)?.[0])).toBe(`${origin}/api/assets/https%3A%2F%2Fforeign.example%2Fapi%2Fsettings`);
   });
@@ -268,10 +269,7 @@ describe('an explicit browser lifetime', () => {
     const issued = fetch.mock.calls[1];
     expect(String(issued?.[0])).toBe(`${origin}/api/tasks`);
     expect(JSON.parse(String(issued?.[1]?.body))).toEqual({ title: 'original answer', projectId: project.projectId });
-    for (const [, init] of fetch.mock.calls) {
-      expect(new Headers(init?.headers).get('x-noticeos-workspace-id')).toBe(A.workspaceId);
-      expect(new Headers(init?.headers).get(WORKSPACE_SESSION_HEADER)).toBe(A.sessionId);
-    }
+    for (const sent of fetch.mock.calls) expect(sentSelection(...sent)).toEqual({ workspaceId: A.workspaceId, sessionId: A.sessionId });
     a.retire();
     const b = runtime(B);
     expect(b.answers.undo('same-id')).toBe(false);
@@ -288,7 +286,7 @@ describe('an explicit browser lifetime', () => {
       membership: async () => ({ principalId: successor.principalId, sessionId: successor.sessionId, workspaceId: successor.workspaceId, role: 'owner', workspaceStatus: 'active', expiresAt: new Date(Date.now() + 60000).toISOString() }) });
     const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
       if (isCatalog(input)) return catalogResponse();
-      const request = new Request(String(input), { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers)), origin } });
+      const request = sentProof(String(input), { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers)), origin } });
       try { await gate.withAdmission('tasks.write', { requestedWorkspaceId: A.workspaceId, correlationId: 'queued-answer' }, request,
         async context => { expect(context.principalId).toBe(successor.principalId); effects++; }); }
       catch { return Response.json({ error: 'refused' }, { status: 403 }); }
@@ -299,13 +297,13 @@ describe('an explicit browser lifetime', () => {
     await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
     expect(effects).toBe(0); expect(sent).not.toHaveBeenCalled();
     const refused = fetch.mock.calls.find(([, init]) => init?.method === 'POST');
-    expect(new Headers(refused?.[1]?.headers).get(WORKSPACE_SESSION_HEADER)).toBe(A.sessionId);
+    expect(sentSelection(...refused!).sessionId).toBe(A.sessionId);
     expect(JSON.parse(String(refused?.[1]?.body))).toEqual({ title: 'old answer', projectId: project.projectId });
     a.retire();
     const b = runtime(successor, fetch);
     await b.api.createTask({ project: project.logicalKey, title: 'new answer' }); expect(effects).toBe(1);
     const issued = fetch.mock.calls.at(-1);
-    expect(new Headers(issued?.[1]?.headers).get(WORKSPACE_SESSION_HEADER)).toBe(successor.sessionId);
+    expect(sentSelection(...issued!).sessionId).toBe(successor.sessionId);
     expect(JSON.parse(String(issued?.[1]?.body))).toEqual({ title: 'new answer', projectId: project.projectId });
     for (const owner of [{ mode: 'standalone', clientGeneration: 1 }, { mode: 'demo', workspaceId: A.workspaceId, clientGeneration: 1 }]) {
       const unbound = vi.fn<typeof globalThis.fetch>(async () => Response.json(wallMoneyResponse()));

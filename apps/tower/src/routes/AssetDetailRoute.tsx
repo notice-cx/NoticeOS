@@ -32,7 +32,6 @@ import {
   ActivityTab,
   AlertsTab,
   AssetSettingsPanel,
-  CodebaseTab,
   FinancialsTab,
   GrowthTab,
   JourneysTab,
@@ -278,11 +277,9 @@ function tabContent(tab: AssetTab, data: AssetDetailResponse, handlers: TabHandl
     case "search":
       return viewCovers(data, "search") ? (
         <RecommendationEvidenceProvider data={data} nowMs={nowMs}>
-          <SearchTab data={data} nowMs={nowMs} onWatch={onWatch} />
+          <SearchTab data={data} nowMs={nowMs} />
         </RecommendationEvidenceProvider>
       ) : null;
-    case "codebase":
-      return viewCovers(data, "codebase") ? <CodebaseTab data={data} nowMs={nowMs} /> : null;
     case "health":
       return viewCovers(data, "health") ? <HealthTab data={data} nowMs={nowMs} /> : null;
     case "alerts":

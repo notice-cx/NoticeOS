@@ -56,6 +56,13 @@ const START_WAIT_MS = 10_000;
 // `noticeos collect` waits 14 minutes for its answer, and the run may take ten.
 const PAST_DAYS_WAIT_MS = 3 * MINUTE;
 
+/** Why a run a person asked for never started, in the words the job's history
+ * shows. `item` is the job as it is planned now, or undefined. */
+const droppedReason = (item, call, late) => late ? 'This run waited for more than a day, so it did not start.'
+  : item && !item.schedule.enabled ? 'This job was paused before the run could start.'
+  : call.asset !== null ? 'This job stopped collecting this site before the run could start.'
+  : 'A connection or setting this job needs was removed before the run could start.';
+
 /** The journal's name for one run of one target: the minute it was due, or the
  * moment a person asked for it. */
 const occurrenceOf = ({ asset, archive, scheduledAt, manual }) => (manual ? 'manual/' : '') + scheduledAt + '/'
@@ -180,7 +187,8 @@ function latest(schedule, at) {
  * `run` resolves to 'busy' when another runner holds the occurrence, to
  * 'unfinished' when a paid collection has more to collect, to 'collected' when
  * nothing was left of one, and rejects with
- * `retry: true` when no final outcome was recorded for it. */
+ * `retry: true` when no final outcome was recorded for it. A call that carries
+ * `dropped` must only be recorded, with that reason: nothing may start for it. */
 export function customerScheduleClock({ workspaces = [], list, read, run, now = Date.now, resumeSince, backupResumeSince,
   limits = CUSTOMER_SCHEDULE_LIMITS, provider = () => null,
   warn = failure => console.warn(scheduleWarning(failure)) }) {
@@ -263,7 +271,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
   // first one, which the journal does not run twice.
   function rebuildReports(entry, call) {
     const at = now(), item = entry.jobs.find(item => item.job === 'panel-refresh' && item.schedule.enabled);
-    if (stopped || call.job !== 'dataforseo' || !item || !entries.includes(entry) || item.due - at <= REPORT_BUILD_NEAR_MS) return;
+    if (stopped || call.job !== 'dataforseo' || call.dropped || !item || !entries.includes(entry) || item.due - at <= REPORT_BUILD_NEAR_MS) return;
     const scheduledAt = new Date(at).toISOString();
     for (const asset of item.assets) {
       entry.queued.set(JSON.stringify([item.job, customerJobSubject(asset)]), { binding: entry.binding, job: item.job, asset, scheduledAt });
@@ -355,17 +363,24 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
         if (googleScopePending) {
           entry.googleScopeUnavailableSince ??= ownSince === undefined ? entry.lostAt ?? at : Math.min(at, ownSince);
         } else entry.googleScopeUnavailableSince = undefined;
+        const told = new Set();
         for (const [key, call] of entry.queued) {
           // A rebuild an import asked for checks the saved report settings itself when it runs.
-          if (call.rebuild) continue;
+          if (call.rebuild || call.dropped) continue;
           // After a list outage a waiting analysis whose list cannot be read is planned afresh with its job,
           // and a waiting occurrence more than a day old is dropped, as the catch-up skips it.
           if (analysisPending && scheduledAnalysisId(call.job) !== null && !lost) continue;
-          if (!selected.some(item => selects(item, call))
-            || lost && Date.parse(call.scheduledAt) < at - 24 * HOUR) {
-            entry.queued.delete(key);
-            call.answer?.({ error: 'site_not_collected' });
+          const late = lost && Date.parse(call.scheduledAt) < at - 24 * HOUR;
+          if (!late && selected.some(item => selects(item, call))) continue;
+          // A run a person asked for, which nobody waits on, ends in the job's history: one line for each site.
+          const site = JSON.stringify([call.job, call.asset]);
+          if (call.manual && !call.answer && call.attempt === undefined && !told.has(site)) {
+            told.add(site);
+            entry.queued.set(key, { ...call, dropped: droppedReason(selected.find(item => item.job === call.job), call, late) });
+            continue;
           }
+          entry.queued.delete(key);
+          call.answer?.({ error: 'site_not_collected' });
         }
         entry.jobs = selected.map(item => {
           if (!item.schedule.enabled || item.manualOnly) return { ...item, due: Infinity };
@@ -644,7 +659,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     },
     run,
   });
-  async function run({ binding, job, asset, archive, scheduledAt, manual, rebuild, begun, briefing }) {
+  async function run({ binding, job, asset, archive, scheduledAt, manual, rebuild, begun, briefing, dropped }) {
     const workflowId = scheduledAnalysisId(job);
     const started = performance.now();
     // Each run's outcome, for the container log. The occurrence names the site only by its hash.
@@ -685,6 +700,10 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
         ...(reporting ? {} : { terminalReportedFailure: true }),
         ...(snapshot ? { failureDetail: () => backupResult ? backupRunOutcome(backupResult).detail : null } : {}), async run({ context, signal }) {
         begun?.(true);
+        if (dropped) {
+          answer = { outcome: 'skipped' };
+          return { operation: 'requested-run', skipped: dropped };
+        }
         if (filing) {
           if (!taskFollowups) throw new Error('Task follow-up unavailable.');
           return taskFollowups({ job, binding: effectBinding, ...scoped, collection, scheduledAt, manual, signal });

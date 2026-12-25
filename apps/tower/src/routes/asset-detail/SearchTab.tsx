@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { Link } from "react-router-dom";
-import { AnalysisEvidence, useAnalysisValidity } from "@/components/AnalysisEvidence";
+import { AnalysisEvidence } from "@/components/AnalysisEvidence";
 import type {
   SearchIntelligenceSnapshot,
   SearchQueryProviderTrend,
@@ -9,11 +9,8 @@ import type {
   SerpCompetitor,
 } from "@shared/asset-detail";
 import { daysSince } from "@shared/asset-setup";
-import type { WatchSeed } from "@shared/watch-windows";
 import { DeltaChip, performanceTone } from "@/components/DeltaChip";
 import { EmptyState } from "@/components/EmptyState";
-import { PageDecisions } from "@/components/PageDecisions";
-import { QueryVisibilityRankings } from "@/components/QueryVisibilityRankings";
 import { SerpPanelBoard } from "@/components/SerpPanelBoard";
 import { formatCalendarDate, formatCalendarRange, formatInt, formatPercent, formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -28,44 +25,31 @@ import { useRange } from "@/routes/asset-detail/useRange";
 import { PeriodSection } from "./PeriodSection";
 
 /**
- * The Search tab: which term, which page, which domain. Growth asks which way
- * the numbers went; this answers which one. Everything opens collapsed: the
- * panel shows its scoreboard and its first terms, the two decision lists show
- * three rows each, and the search context is four strips of numbers with its
+ * The Search tab: which term and which domain. Growth asks which way the
+ * numbers went; this answers which one. The panel shows its scoreboard and its
+ * first terms, and the search context is four strips of numbers with its
  * reference tables behind one disclosure. The saved analysis's applicability
  * is said once, at the top.
  */
 export function SearchTab({
   data,
   nowMs,
-  onWatch,
 }: {
   data: AssetDetailFor<"search">;
   nowMs: number;
-  onWatch: (seed: WatchSeed) => void;
 }) {
   const pathFor = useAssetTabPath();
   const panel = data.executive?.serpPanel ?? null;
   const intelligence = data.executive?.searchIntelligence ?? null;
-  const hasDecisions =
-    (data.executive?.searchQueries ?? null) !== null ||
-    (data.executive?.searchPages ?? null) !== null;
-  const analysis = useAnalysisValidity(
-    data.executive ?? { generatedAt: "", windowStart: null, windowEnd: null },
-  );
-  const hasPageFaults = (data.pageFaults?.pages.length ?? 0) > 0;
-  // What the line at the top of this tab already says, so neither list says
-  // it again. Nothing is stated when there is no saved analysis to state.
-  const statedState = data.executive ? analysis.state : null;
+  const moved = queryMoves(data.executive?.searchQueries ?? null);
 
-  // Never a blank tab: a site with no tracked panel, decisions or search
+  // Never a blank tab: a site with no moved queries, tracked panel or search
   // context opens on its own search numbers and the one step to tracking
   // terms, or, with no search numbers at all, the one step to a search source.
-  if (!panel && !hasDecisions && !intelligence) return <SearchStart data={data} nowMs={nowMs} />;
-  const moved = queryMoves(data.executive?.searchQueries ?? null);
+  if (!moved && !panel && !intelligence) return <SearchStart data={data} nowMs={nowMs} />;
   // The block that is this tab's answer (`audit:surfaces`): which queries
-  // moved, else the tracked panel, else the decision lists.
-  const hero = moved ? "moves" : panel ? "panel" : hasDecisions ? "decisions" : "context";
+  // moved, else the tracked panel, else the search context.
+  const hero = moved ? "moves" : panel ? "panel" : "context";
 
   return (
     <div id="search-evidence" className="@container flex scroll-mt-4 flex-col gap-8">
@@ -95,33 +79,6 @@ export function SearchTab({
             How search terms move →
           </Link>
         </section>
-      ) : null}
-
-      {hasDecisions || hasPageFaults ? (
-        // No card around the pair: both lists already carry their own rules
-        // and their own hairlines.
-        <div className="grid min-w-0 gap-3.5" {...(hero === "decisions" ? { "data-surface-hero": "" } : {})}>
-          <QueryVisibilityRankings
-            trends={data.executive?.searchQueries ?? null}
-            asset={data.asset}
-            handoffTasks={data.handoffTasks}
-            onWatch={onWatch}
-            statedState={statedState}
-            collapsed
-          />
-          {/* Directly under the query list, because they are the same four
-              decisions on two grains and an operator reads down from the term
-              to the page that answers it. */}
-          <PageDecisions
-            pages={data.executive?.searchPages ?? null}
-            faults={data.pageFaults}
-            asset={data.asset}
-            handoffTasks={data.handoffTasks}
-            annotations={data.annotations}
-            statedState={statedState}
-            collapsed
-          />
-        </div>
       ) : null}
 
       <SearchContext snapshot={intelligence} nowMs={nowMs} hero={hero === "context"} />
@@ -279,8 +236,8 @@ function SearchStart({ data, nowMs }: { data: AssetDetailFor<"search">; nowMs: n
 // --- the search context ------------------------------------------------------
 
 /**
- * What the weekly provider pull bought, drawn beside the queries and pages it
- * is context for. The money figure leads: it is the only number here
+ * What the weekly provider pull bought, drawn under the queries it is context
+ * for. The money figure leads: it is the only number here
  * denominated in something the operator spends, and the counts beside it are
  * the evidence for it. The rankings narrow as a funnel on one ruler; links
  * gained and lost, the AI platforms and the competitors are one press away,

@@ -22,6 +22,7 @@ export {
   WALL_WIDGET_TYPES,
   isWallColumn,
   parseWallConfig,
+  replacementWallLayout,
   sameWallLayout,
   validateWallLayout,
   wallLayoutNamesRetired,
