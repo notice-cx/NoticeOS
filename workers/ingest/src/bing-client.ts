@@ -7,6 +7,7 @@
 
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { SITE_ORDER, siteHost } from '@noticeos/contract';
+import type { TransportWatch } from './egress.js';
 import { SignalError, boundedResponseJson, type SignalTarget } from './signal-store.js';
 import {
   type LaneRegister,
@@ -18,6 +19,7 @@ import { asRecord, stringField, utcDay } from './shared.js';
 const API_BASE = 'https://ssl.bing.com/webmaster/api.svc/json';
 const REQUEST_TIMEOUT_MS = 20_000;
 const RESPONSE_BYTE_LIMIT = 8 * 1024 * 1024;
+const SITE_LIST_RETRY_MS = 1_000;
 
 export const BING_CREDENTIAL_REF = 'BING_WEBMASTER_API_KEY';
 
@@ -110,6 +112,18 @@ export async function getBingVerifiedSites(
     if (host !== null) sites.set(host, siteUrl);
   }
   return sites;
+}
+
+/** The site list a collector opens with. Without it no site has a report, so a
+ * call that got no answer is made once more. A refusal is an answer. */
+export async function collectorBingSites(apiKey: string, transport: TransportWatch): Promise<Map<string, string>> {
+  try {
+    return await getBingVerifiedSites(apiKey, transport.fetch);
+  } catch (error) {
+    if (!transport.statusless(error)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, SITE_LIST_RETRY_MS));
+    return getBingVerifiedSites(apiKey, transport.fetch);
+  }
 }
 
 export async function bingRequest(

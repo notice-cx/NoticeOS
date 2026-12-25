@@ -54,6 +54,7 @@ export function reportingCalendarTrend(trend, timeZone = trend.timeZone ?? trend
     const boundary = new Set(changes.flatMap(change => [calendarOffset(change.effectiveOn, -1), change.effectiveOn]));
     const calibration = points.filter(point => !boundary.has(point.t) && (!trend.provisionalFrom || point.t < trend.provisionalFrom));
     const estimated = new Set(trend.estimatedDates ?? []);
+    const sourceGaps = new Set(trend.gapDates ?? []), gaps = new Set();
     const adjusted = [];
     const starts = new Map();
     const midnight = (date, zone) => {
@@ -68,7 +69,7 @@ export function reportingCalendarTrend(trend, timeZone = trend.timeZone ?? trend
         const displayLast = calendarDate(midnight(afterLast, reportingZone(afterLast, source, changes)) - 1, timeZone);
         for (let date = displayFirst; date <= displayLast; date = calendarOffset(date, 1)) {
             const start = midnight(date, timeZone), end = midnight(calendarOffset(date, 1), timeZone);
-            let total = 0, covered = 0, observedOverlap = 0, estimatedDay = false;
+            let total = 0, covered = 0, observedOverlap = 0, estimatedDay = false, gapDay = false;
             for (let offset = -2; offset <= 2; offset++) {
                 const on = calendarOffset(date, offset), next = calendarOffset(on, 1);
                 const zone = reportingZone(on, source, changes);
@@ -89,6 +90,7 @@ export function reportingCalendarTrend(trend, timeZone = trend.timeZone ?? trend
                 }
                 if (value === undefined)
                     continue;
+                gapDay ||= sourceGaps.has(on) || (!values.has(on) && !boundary.has(on));
                 const duration = to - from;
                 total += kind === 'total' ? value * overlap / duration : value * overlap;
                 covered += overlap;
@@ -99,6 +101,8 @@ export function reportingCalendarTrend(trend, timeZone = trend.timeZone ?? trend
             adjusted.push({ t: date, v: kind === 'total' ? Math.round(total) : total / covered });
             if (estimatedDay)
                 estimated.add(date);
+            if (gapDay)
+                gaps.add(date);
         }
     }
     catch {
@@ -106,6 +110,6 @@ export function reportingCalendarTrend(trend, timeZone = trend.timeZone ?? trend
         return trend;
     }
     const visible = trend.series[0]?.t ?? first;
-    return { ...trend, timeZone, calendarAdjusted: true, estimatedDates: [...estimated].sort(),
+    return { ...trend, timeZone, calendarAdjusted: true, estimatedDates: [...estimated].sort(), gapDates: [...gaps].sort(),
         contextSeries: adjusted.filter(point => point.t < visible), series: adjusted.filter(point => point.t >= visible) };
 }

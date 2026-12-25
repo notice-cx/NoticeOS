@@ -64,7 +64,7 @@ Choose **Refresh AI insights** to request new findings using the model connected
 
 ## Weekly search review
 
-**Search review tasks** checks hourly for a fresh DataForSEO collection. It files one Ntasks assignment after the published panel includes that collection and skips reviews already filed for the same asset and collection date. A successful execution records the filing check. Open the assignment to see its report version, the reviewer’s findings and any follow-up. The workflow detail links to the [four-step search runbook](../20-signal-panels.md#weekly-search-review-workflow).
+**Search review tasks** checks hourly for a fresh DataForSEO collection. It files one Ntasks assignment after the published panel includes that collection and skips reviews already filed for the same asset and collection date. A successful execution records the filing check. If a collected report still has no review task after 36 hours, the nightly **Search accessibility checks** job raises the alert **No review task for the … search report**. Run **Search review tasks** to file it. Open the assignment to see its report version, the reviewer’s findings and any follow-up. The workflow detail links to the [four-step search runbook](../20-signal-panels.md#weekly-search-review-workflow).
 
 ## Notification delivery
 

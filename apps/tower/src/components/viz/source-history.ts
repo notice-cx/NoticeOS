@@ -1,5 +1,5 @@
 import { isUnusedSource, type SourceReading } from "@shared/connection-status";
-import type { HealthState } from "./HealthGrid";
+import type { HealthState } from "./health-state";
 
 /** Uptime is automatic. An empty slot before the first check has no status
  * to show. Retain earlier checks, including stale or offline readings. */
@@ -18,7 +18,7 @@ export interface SourceHistoryRow {
   name: string;
   /** The full name, on hover and to screen readers. */
   label: string;
-  /** The source's state now, in the grid's words; null for a row read only
+  /** The source's state now, in `HealthState`'s words; null for a row read only
    * from its data. */
   state: HealthState | null;
   stateLabel: string | null;

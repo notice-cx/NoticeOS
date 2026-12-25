@@ -26,7 +26,7 @@ It shows four things:
 
 The **Tower** is the web app you use to review your portfolio and manage your workspace. Open **Portfolio** to compare your assets or review their combined finances on **Money**. Each asset also has its own page. See [the Tower’s pages](/tower/).
 
-The **Wall** is a Tower view built for a TV or a second screen. It fits one 1920×1080 screen with nothing to scroll. Open it at `/wall` and lay it out at `/wall/edit`.
+The **Wall** is a Tower view built for a TV or a second screen. It fits one 1920×1080 screen with nothing to scroll. Open it at `/wall` and choose its layout in **Settings** > **TV dashboard**.
 
 ![The Wall on a TV, from the synthetic demo: the loop's five steps, the last 24 hours of problems, one row per asset, October's revenue and the live feed.](../images/wall-tv.webp)
 

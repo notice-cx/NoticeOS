@@ -1,10 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render } from "./render";
+import { describe, expect, it } from "vitest";
+import { render } from "./render";
 import type { WallWidget } from "@shared/wall-layout";
 import { SiteRows } from "@/components/wall/SiteRows";
 import { WallWork } from "@/components/wall/WallWork";
 import { RevenueHero } from "@/components/wall/RevenueHero";
-import { WallMetricScope } from "@/components/wall/WallMetricEditing";
 import { WALL_FIXTURE_NOW, wallFixturePayload, wallFixtureRealtime } from "../e2e/wall-fixture";
 
 const nowMs = Date.parse(WALL_FIXTURE_NOW);
@@ -73,34 +72,6 @@ describe("configured Wall metrics", () => {
     expect(trend).toHaveAttribute("data-metric-axes", "hidden");
     expect(trend.querySelector("[data-prior-weeks]")).toBeNull();
     expect(trend.querySelector("[data-trend-line]")).not.toBeNull();
-  });
-
-  it("selects the exact asset tile only when the editing context is supplied", () => {
-    const onSelect = vi.fn();
-    const { getByRole } = render(<WallMetricScope widgetId="portfolio" editing={{ selection: { widgetId: "portfolio", tileId: "live", assetId: "mosaic.example" }, onSelect }}>{rows()}</WallMetricScope>);
-    const button = getByRole("button", { name: "Edit People now for mosaic.example" });
-    expect(button).toHaveAttribute("aria-pressed", "true");
-    expect(getByRole("button", { name: "Edit People now for plume.example" }).closest(".wall-metric")).toHaveAttribute("data-metric-related");
-    fireEvent.click(button);
-    expect(onSelect).toHaveBeenCalledWith({ widgetId: "portfolio", tileId: "live", assetId: "mosaic.example" });
-  });
-
-  it("reorders only matching widget drags and leaves passive tiles without drag controls", () => {
-    const onReorder = vi.fn();
-    const { getAllByRole } = render(<WallMetricScope widgetId="portfolio" editing={{ selection: null, onSelect: vi.fn(), onReorder }}>{rows()}</WallMetricScope>);
-    const buttons = getAllByRole("button");
-    const from = buttons.find(button => button.getAttribute("data-wall-metric-select") === "live")!;
-    const to = buttons.find(button => button.getAttribute("data-wall-metric-select") === "trend")!;
-    const store: Record<string, string> = {};
-    const transfer = { setData: (type: string, value: string) => { store[type] = value; }, getData: (type: string) => store[type] ?? "", get types() { return Object.keys(store); }, effectAllowed: "", dropEffect: "" };
-    fireEvent.dragStart(from, { dataTransfer: transfer });
-    fireEvent.dragOver(to, { dataTransfer: transfer });
-    fireEvent.drop(to, { dataTransfer: transfer });
-    expect(onReorder).toHaveBeenCalledWith("live", "trend");
-    expect(store["text/plain"]).toBe("portfolio\nlive");
-    onReorder.mockClear();
-    fireEvent.drop(to, { dataTransfer: { getData: () => "", types: ["text/plain"] } });
-    expect(onReorder).not.toHaveBeenCalled();
   });
 
   it("renders a selected product count with its own label and preserves unknown readings", () => {

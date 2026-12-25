@@ -54,7 +54,7 @@ export interface PortfolioRowsProps {
   /** Portfolio already names the table and reports its count above the filters. */
   showHeader?: boolean;
   action?: { label: string; to: string };
-  /** Off where a health grid on the same screen already draws each source. */
+  /** Off where the same screen already draws each source. */
   showSources?: boolean;
   className?: string;
   showWork?: boolean;

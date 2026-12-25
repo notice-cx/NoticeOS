@@ -66,6 +66,10 @@ Notice reads a database's name from Cloudflare's database list after an export o
 
 The stack takes a backup nightly at **04:00 UTC**; `pnpm os:backup` takes one now.
 
+### After a power cut
+
+On a Linux server whose disk keeps what it reports as written, Notice keeps every saved change. On a Mac, changes from the last moments before the cut can be lost, because the container app decides when they reach the drive. If the database does not start afterwards, restore the latest backup: you lose what changed since it was taken, up to one day when the last nightly run succeeded. [What this rests on](https://github.com/notice-cx/NoticeOS/blob/main/db/postgres/host/README.md#after-a-power-cut).
+
 ## Set where it goes and how long it is kept
 
 The backup settings are `host-backup.json` in the installation folder's `backup/profile/`, beside the worker's profile. `pnpm os:setup -- --offsite <folder>` writes one; inside the worker, that folder is `/backup-offsite`. Without it, the product default has no offsite folder. To copy the backups to another folder on this machine, change `NOTICEOS_BACKUP_OFFSITE_PARENT` in `installation.env` and run [`pnpm os:apply`](/start/run-with-docker#change-a-setting).

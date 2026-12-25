@@ -150,7 +150,7 @@ describe('an old browser document', () => {
       exhaustedView.unmount();
     } finally { vi.useRealTimers(); window.history.replaceState(null, '', prior); }
   });
-  it.each(['/wall', '/wall/edit', '/integrations'])('reloads only the read-only display after an observed deployment: %s', async pathname => {
+  it.each(['/wall', '/settings/tv-dashboard', '/integrations'])('reloads only the read-only display after an observed deployment: %s', async pathname => {
     const prior = window.location.href;
     window.history.replaceState(null, '', pathname);
     try {
@@ -204,7 +204,7 @@ describe('an old browser document', () => {
       expect(reload).toHaveBeenCalledOnce();
     } finally { vi.useRealTimers(); window.history.replaceState(null, '', prior); }
   });
-  it.each(['/wall', '/wall/edit', '/health'])('resumes verified same-release reads only on the display: %s', async pathname => {
+  it.each(['/wall', '/settings/tv-dashboard', '/health'])('resumes verified same-release reads only on the display: %s', async pathname => {
     const prior = window.location.href;
     window.history.replaceState(null, '', pathname);
     vi.useFakeTimers();

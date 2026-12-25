@@ -44,7 +44,7 @@ import { Button, type ButtonProps } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { pillChoiceClass, pillChoiceStateClass, pillControlClass, pillPickerStateClass } from "@/components/ui/pill";
 import { WhyItRanks } from "@/components/viz/WhyItRanks";
-import { useCreateTask, useTasksLive, useTaskProjects } from "@/hooks/useTasks";
+import { useCreateTask, useRetryKey, useTasksLive, useTaskProjects } from "@/hooks/useTasks";
 import { needsNtasks, useNeedsNtasks, useTaskService } from "@/hooks/useTaskService";
 import { mappedTaskProject } from "@/lib/product-task-links";
 import { taskPath } from '@/lib/task-path';
@@ -270,6 +270,7 @@ export function TaskComposer({
   const operatorRateUsdPerMin = operatorRateOf(settings.data);
   const { data: work } = useWork({ enabled: projects === undefined });
   const createTask = useCreateTask();
+  const retryKey = useRetryKey();
   const lane = useTasksLive();
   const capability = capabilities ?? lane;
   const checksService = !demoReadonly && capabilities === undefined && !onFile && taskWritesAvailable(capability);
@@ -436,7 +437,8 @@ export function TaskComposer({
     try {
       const created = onFile
         ? await onFile(input)
-        : await createTask.mutateAsync(input);
+        : await createTask.mutateAsync({ ...input, idempotencyKey: retryKey.keyFor(JSON.stringify(input)) });
+      retryKey.done();
       toast.success(`Filed ${created.id}`, {
         description: cleanTitle,
         action: {

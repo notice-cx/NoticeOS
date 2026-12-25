@@ -18,8 +18,6 @@
 // what was attempted, what landed and what it cost, in the same six decimals the
 // manifest row stores. A run with any failed family exits non-zero.
 
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_DOOR,
   doorRequest,
@@ -37,6 +35,7 @@ import {
   isGa4VisitorReport,
   pastDaysRefusal,
 } from '../packages/contract/src/signal-families.mjs';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 /** The collector's families, for `--help` and for catching a typo before it
  * becomes a 422. The ingest validates against its own registry
@@ -337,8 +336,7 @@ async function run(options) {
   return result.failed === 0;
 }
 
-const isEntrypoint =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isEntrypoint = invokedDirectly(process.argv[1], import.meta.url);
 if (isEntrypoint) {
   try {
     const options = parseArgs(process.argv.slice(2));

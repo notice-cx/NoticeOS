@@ -21,13 +21,13 @@ beforeEach(() => vi.restoreAllMocks());
 function panel(canSave = true, connect = false) {
   const body = <CloudflareD1Panel inventory={inventory} names={new Map([['example.com', 'Example']])} canSave={canSave} onChanged={async () => {}} />;
   return render(<MemoryRouter><QueryClientProvider client={new QueryClient()}>{connect ? <ConnectPanel provider={integrationProvider('cloudflare')!} canConnect onClose={() => {}}
-    presentation="inline" onConnect={async () => ({ verdict: 'accepted', checkedAt: receipt.startedAt, facts: { databases: 1, cloudflareD1: inventory } })}
+    onConnect={async () => ({ verdict: 'accepted', checkedAt: receipt.startedAt, facts: { databases: 1, cloudflareD1: inventory } })}
     next={() => body} /> : body}</QueryClientProvider></MemoryRouter>);
 }
 function managePanel() {
   const connect = vi.fn();
   render(<QueryClientProvider client={new QueryClient()}>
-    <ConnectPanel provider={integrationProvider('cloudflare')!} canConnect opened="sites" presentation="inline" onClose={() => {}}
+    <ConnectPanel provider={integrationProvider('cloudflare')!} canConnect opened="sites" onClose={() => {}}
       onConnect={connect} next={() => <CloudflareD1Panel names={new Map([['example.com', 'Example']])} canSave onChanged={async () => {}} />} />
   </QueryClientProvider>);
   return connect;

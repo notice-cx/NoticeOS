@@ -13,14 +13,16 @@ const rows = (backup = true) => ['noticeos','postgres',...(backup ? ['backup'] :
 const startStep = service => ['up','--detach','--no-deps','--no-recreate','--no-build','--pull','never','--wait','--wait-timeout','90',service];
 /** The stopped task server an installation set up while its tasks were in Dolt keeps. */
 const retired = { Project: selector.project, Service: 'dolt', ID: '9'.repeat(64), State: 'exited', Health: '' };
-function fixture({ inventory = rows(), failure, changeAt, ndjson = false, revision = null, main = 'a'.repeat(40), development=false, at = selector } = {}) {
+function fixture({ inventory = rows(), failure, changeAt, ndjson = false, revision = null, main = 'a'.repeat(40), development=false, at = selector, backupLabels = {} } = {}) {
   const calls = []; let inspections = 0; let output = '';
   const run = async (command, args, options) => {
     assert.ok(options.timeoutMs <= 130000 || ['logs','exec'].includes(args[9]));
     if (command === 'git') return { code:0, stdout:main };
     assert.equal(command, 'docker');
     if (args[2] === 'inspect') {
-      assert.deepEqual(args, ['--host',at.dockerHost,'inspect','--format','{{json .Config.Labels}}',inventory[0].ID]);
+      const service = inventory.find(row => row.ID === args.at(-1)).Service;
+      assert.deepEqual(args.slice(0, -1), ['--host',at.dockerHost,'inspect','--format','{{json .Config.Labels}}']);
+      if (service === 'backup') return { code:0, stdout:JSON.stringify({ 'com.docker.compose.project':at.project,'com.docker.compose.service':service,...backupLabels }) };
       return { code:0, stdout:JSON.stringify({ 'com.docker.compose.project':at.project,'com.docker.compose.service':'noticeos','org.opencontainers.image.revision':revision,...(development?{'cx.noticeos.runtime':'development','cx.noticeos.checkout':'/fixture/source'}:{}) }) };
     }
     assert.deepEqual(args.slice(0, 9), ['--host',at.dockerHost,'compose','--project-name',at.project,'-f',at.files[0],'--env-file',at.envFile]);
@@ -83,6 +85,18 @@ test('development status reports mounted HEAD rather than the dependency image r
  const own=fixture({development:true,revision:'b'.repeat(40)});await stackControl('status',selector,{...own,root:'/fixture/source'});
  assert.match(own.output(),/mode: development/);assert.ok(own.output().includes('app source: '+'a'.repeat(40)));
  assert.match(own.output(),/live source; pnpm os:prod returns to the image/);assert.equal(own.writes().length,0);
+});
+test('status names the backup worker\'s own commit, and says when it is not the app\'s', async () => {
+  const [app, older] = ['a'.repeat(40), 'b'.repeat(40)];
+  const say = async (options, control = {}) => { const own = fixture(options); await stackControl('status', selector, { ...own, ...control }); return own.output(); };
+  const live = { root: '/fixture/source' };
+  assert.ok((await say({ development: true, backupLabels: { 'org.opencontainers.image.revision': older } }, live))
+    .includes(`backup source: ${older}; it differs from the app's; pnpm os:dev -- --backup moves it to this checkout\n`));
+  assert.ok((await say({ development: true, backupLabels: { 'cx.noticeos.built-from': `${app}+edits` } }, live)).includes(`backup source: ${app} with uncommitted edits\n`));
+  assert.ok((await say({ revision: app, backupLabels: { 'org.opencontainers.image.revision': older } })).includes(`backup source: ${older}; it differs from the app's\n`));
+  assert.ok((await say({ revision: app, backupLabels: { 'org.opencontainers.image.revision': app } })).includes(`backup source: ${app}\n`));
+  assert.match(await say({ revision: app }), /backup source: unknown/u);
+  assert.doesNotMatch(await say({ revision: app, inventory: rows(false) }), /backup source/u);
 });
 test('missing, extra, duplicate and foreign services refuse before any mutation', async () => {
   for (const inventory of [rows().slice(1), [...rows(), { ...rows()[0], Service: 'foreign' }], rows().map((row,i) => i === 0 ? { ...row, Project: 'foreign' } : row), rows().map((row,i) => i === 0 ? { ...row, Service: 'backup' } : row)]) {

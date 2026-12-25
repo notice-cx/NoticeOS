@@ -1286,7 +1286,7 @@ export interface CredentialBalanceReading {
 
 /**
  * Read one credential's last-seen account balance against a clock — the one
- * derivation for the card, the gallery and the tests. Nothing recorded and
+ * derivation for the card and the tests. Nothing recorded and
  * nothing readable both answer null; a sighting whose timestamp does not parse
  * is dropped rather than shown undated.
  */
