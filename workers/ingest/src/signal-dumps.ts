@@ -668,6 +668,13 @@ const PAST_DAYS_LIMIT_MS = 8 * 60_000;
 /** Failed days in a row after which the rest are left for the next request. */
 const PAST_DAYS_FAILURES = 3;
 
+/** How many days the job history counts as failed. One refused day does not
+ * fail a run that saved others: its answer names the day to ask for again. */
+export function failedPastDays({ collected, missing, stopped }: PastDaysResult): number {
+  const needsAttention = stopped === 'connection' || stopped === 'sign-in' || stopped === 'refused';
+  return collected === 0 || needsAttention ? missing.length : 0;
+}
+
 /**
  * One visitor report's past days for one site, asked for by hand. It reads only
  * the days that hold no archive for the site's current property, oldest first,

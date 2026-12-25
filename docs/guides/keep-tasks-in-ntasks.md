@@ -46,6 +46,23 @@ claude mcp add --scope user --transport http ntasks https://ntasks.example.com/a
 
 On first use, a person must allow the agent in Ntasks. Notice's server keeps its asset report, panel and journey tools; its instructions and its `get_task_guide` name the Ntasks endpoint, and a task tool an agent listed before the switch is refused with the same address.
 
+## File a finding as a task
+
+Findings, query decisions, page decisions and alert rows can each become one task in Ntasks. Both ways start from the same title, labels and metadata.
+
+- **File task** opens a draft in the app. A person reviews it and files it.
+- **Copy Markdown** copies the evidence and a **File this task** section for an agent connected to Ntasks. The copied text holds data for the agent's MCP tools and no shell command.
+
+The copied section gives the agent these steps:
+
+1. On the Notice MCP server, read `get_task_guide` for the connected Ntasks address. When none is connected, the owner connects one in **Settings** > **Task projects**.
+2. On Ntasks, call `list_workspaces`, choose the matching workspace and read its `get_task_guide`.
+3. Call `list_projects` and take the `projectId` of the project whose `prefix` is the site's **Task prefix** in **Settings** > **Task projects**. The folder or repository the agent works in does not decide the project.
+4. Call `list_tasks` first. Add a comment to matching work with `comment_on_task`; otherwise call `create_task` with the copied fields.
+5. Put the task ID in the commits, call `claim_task` before starting, and call `close_task` with evidence when the work is done.
+
+The labels and the five `noticeos_*` metadata fields connect the task to the row it came from, so keep them as copied. [Handoff metadata](https://github.com/notice-cx/NoticeOS/blob/main/config/beads.README.md#handoff-metadata) lists them.
+
 ## Who Ntasks records
 
 The Tower and the runner make their changes through the installation's one credential. Each request names who it is for, and Ntasks records the change as `service:<credential name>/<name>`: a change made on the Tower's pages is recorded as `service:noticeos/tower`. The Tower's task boards, task pages and Wall show such a change under the name after the credential's, `tower`, and the task's history in Ntasks keeps the full name. An agent connected to Ntasks is recorded under its own Ntasks sign-in, such as `agent:Claude Code (ntasks)`. The Tower and the Wall show every spelling of one agent under one name, such as Claude Code or Codex, and every spelling of one model under one name, such as Claude Opus 5.5 for `claude-opus-5-5`, by the naming rule Ntasks applies; each task keeps the actor and model as recorded.

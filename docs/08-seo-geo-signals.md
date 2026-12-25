@@ -302,11 +302,23 @@ quota. Full behavior, reporting rules, and the parser's documented limits:
   files at `error` — `error` is reserved for failures that stop revenue, and
   an asset that does not respond is one.
   Robots, sitemap and the page sample stay nightly.
-- **A failure is confirmed before it raises an alert**: a home page that fails
-  is requested once more 45 seconds later in the same run, in both the hourly
-  check and the nightly sweep. Only two failures in a row file
-  `hygiene-home-unreachable`; a page that responds to the retry is recorded as
-  up, with the failed attempt noted on its reading.
+- **A failure is confirmed before it raises an alert**: after the other sites
+  are checked, a home page that fails is requested once more, 45 seconds later
+  in the same run, in both the hourly check and the nightly sweep. A page that
+  responds to the retry is recorded as up, with the failed attempt noted on its
+  reading. What happens after a second failure depends on what came back:
+  - **An HTTP error on either attempt** raises `hygiene-home-unreachable` at
+    once. The asset's server responded, and with an error.
+  - **No HTTP response on either attempt** is a lost connection, which one run
+    cannot confirm. The first failed check raises no alert, and Uptime shows
+    **Not checked**. Another failed check of the same page 30 minutes to two
+    hours later confirms the outage and raises the alert. With hourly checks
+    that is normally the next one. A failed check less than 30 minutes after
+    the first changes nothing. One more than two hours after it counts as a new
+    first failure.
+  - **Recovery**: a check that reads the page ends the wait, or resolves the
+    open alert. Until then an open alert stays open, whichever way a later
+    check fails.
 - **Page structure** is a further check, `page-structure`, on the same pages
   with **no new requests**. It raises one alert per page that returns an error,
   carries `noindex`, has no `<title>` or canonical address, or shows no ad

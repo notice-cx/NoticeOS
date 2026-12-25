@@ -3,6 +3,7 @@ import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { availableCustomerPort as availablePort } from './test/customer-ports.mjs';
 import { customerBuild } from './test/customer-build.mjs';
+import { request as httpRequest } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -170,6 +171,19 @@ test('local customer Tower uses real invitations, workspace selection and durabl
     assert.equal((await profile({ ...eastOwner, [WORKSPACE_SESSION_HEADER]: ownWest.sessionId })).status, 403);
     assert.equal((await profile({ ...eastOwner, origin: 'https://other.example.test' }, { displayName })).status, 403);
     assert.equal((await http(PERSONAL_PROFILE_PATH + '?userId=' + ownWest.principalId, { headers: eastOwner })).status, 403);
+    // Node's fetch sends its own `sec-fetch-mode`, so these requests go without it. An empty name
+    // is refused with 400 once the request itself is admitted.
+    const changeAs = mode => new Promise((resolve, reject) => {
+      const sent = httpRequest(origin + PERSONAL_PROFILE_PATH, { method: 'PATCH',
+        headers: { ...eastOwner, origin, 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', ...mode } },
+      response => { response.resume(); resolve(response.statusCode); });
+      sent.on('error', reject);
+      sent.end(JSON.stringify({ displayName: ' ' }));
+    });
+    for (const [mode, status] of [[{ 'sec-fetch-mode': 'same-origin' }, 400], [{}, 400], [{ 'sec-fetch-mode': 'navigate' }, 403],
+      [{ 'sec-fetch-mode': 'navigate', 'mf-sec-fetch-mode': 'same-origin' }, 403]]) {
+      assert.equal(await changeAs(mode), status, JSON.stringify(mode));
+    }
     assert.equal((await profile(eastOwner, { displayName, email: west.email })).status, 400);
     assert.equal((await profile(eastOwner, { displayName: ' ' })).status, 400);
     assert.equal((await profile(eastOwner, { displayName: 'X'.repeat(121) })).status, 400);

@@ -1,3 +1,4 @@
+import { minorToMajorUnits } from "@noticeos/contract/money";
 import type { SourceHistoryRow } from "@/components/viz/source-history";
 import type { DailyMeasureDay as MeasureDay, DailyMeasureGap as MeasureGap, DailyMeasureAlert } from "@/components/viz/daily-measure";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
@@ -11,7 +12,7 @@ import type { SeriesPoint, SignalTrend } from "@shared/wall";
 import type { BarStripPoint } from "@/components/viz/BarStrip";
 import type { HealthColumn, HealthRow } from "@/components/viz/HealthGrid";
 import type { StatComparison } from "@/components/viz/StatTile";
-import { formatCompact, formatInt, formatPeriodMonthLong, formatSignedMoney, formatUsd } from "@/lib/format";
+import { formatCompact, formatCompactMoney, formatInt, formatMoney, formatPeriodMonthLong, formatSignedMoney } from "@/lib/format";
 import { ledgerMonth, metricWindow, type Aggregate } from "@/routes/asset-detail/overview-metrics";
 
 /**
@@ -74,8 +75,6 @@ export interface Measure {
 const HISTORY_DAYS = 28;
 
 const count = (value: number) => (value >= 100_000 ? formatCompact(value) : formatInt(value));
-const money = (value: number) => formatUsd(value, { cents: Math.abs(value) < 100 });
-const axisMoney = (value: number) => (value >= 1000 ? `$${formatCompact(value)}` : formatUsd(value));
 
 /** Every calendar day from `end - length + 1` to `end`. */
 export function calendarDays(end: string, length: number, start?: string): string[] {
@@ -244,7 +243,10 @@ function moneyMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs: 
   if (history && history.days.length > 0) {
     const window = siteRevenueWindow(history, nowMs, revenueTimeZone(history, data.osTimeZone), days);
     const noun = revenueNoun(history.bySource);
-    const points = history.days.map((day) => ({ t: day.date, v: day.amountMinor / 100 }));
+    // Days exist only while every source shares one currency.
+    const currency = history.bySource?.[0]?.currency ?? "USD";
+    const money = (value: number) => formatMoney(value, currency, { cents: Math.abs(value) < 100 });
+    const points = history.days.map((day) => ({ t: day.date, v: minorToMajorUnits(day.amountMinor, currency) }));
     const { days: drawn, gaps } = measureDays(calendarDays(window.to, days), [{ name: noun, points }]);
     const inWindow = points.filter((point) => point.t >= window.from && point.t <= window.to);
     const priorFrom = shiftLabel(window.from, -days);
@@ -260,7 +262,7 @@ function moneyMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs: 
       value,
       absent: "not reported yet",
       format: money,
-      axis: axisMoney,
+      axis: (value) => (value >= 1000 ? formatCompactMoney(value, currency) : formatMoney(value, currency)),
       estimated: true,
       comparison: value !== null && reachable
         ? {
