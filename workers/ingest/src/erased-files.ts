@@ -11,6 +11,7 @@ import {
   ERASED_FILES_OWNER, ERASE_LATE_WRITES_MS, ERASE_SETTLES_AFTER_MS, eraseRemovedAsset, erasedFilesKey, readErasedFiles,
   type ErasedFiles, type ErasedFilesProgress,
 } from '@noticeos/contract/erased-history';
+import { lockMeteredBudget } from '@noticeos/contract/metered-spend';
 import type { Transaction } from '@noticeos/postgres';
 import { DATAFORSEO_CHECKPOINT_PREFIX } from './dataforseo-dumps.js';
 import { legacyArchiveThrough } from './legacy-archive.js';
@@ -58,16 +59,19 @@ function owesFolders({ restoredAt, progress }: ErasedFiles, nowMs: number): bool
 }
 
 /** Take the pass over one asset, or null when another took it. The asset row's
- * lock is the one the erase and a restore take, so neither crosses this. */
-async function claimPass(env: ArchiveEnv, asset: string, nowMs: number): Promise<{ erased: ErasedFiles; triedAt: string; folders: boolean } | null> {
+ * lock is the one the erase and a restore take, so neither crosses this. The
+ * budget lock comes first, as in a paid request, so the two never wait for
+ * each other. */
+async function claimPass(env: ArchiveEnv, asset: string, nowMs: number): Promise<{ triedAt: string; folders: boolean } | null> {
   return env.STORE.write(async tx => {
+    await lockMeteredBudget(tx);
     await tx.query('SELECT 1 AS locked FROM noticeos.assets WHERE asset_id = $1 FOR UPDATE', [asset]);
     const [erased] = await readErasedFiles(tx, asset);
     if (!erased || !due(erased, nowMs)) return null;
     if (erased.restoredAt === null && (erased.late || nowMs < Date.parse(erased.erasedAt) + ERASE_LATE_WRITES_MS)) await eraseRemovedAsset(tx, asset);
     const triedAt = new Date(nowMs).toISOString();
     await saveProgress(tx, asset, { erase: erased.erase, triedAt, left: 'archive', foldersGone: erased.progress?.foldersGone ?? false, finishedAt: null });
-    return { erased, triedAt, folders: owesFolders(erased, nowMs) };
+    return { triedAt, folders: owesFolders(erased, nowMs) };
   });
 }
 
@@ -113,13 +117,18 @@ async function namedKeys(env: ArchiveEnv, scope: SignalObjectScope, keys: readon
 /** Delete the erased asset's files from the raw archive. A file goes only when
  * its key and its own label both say this workspace and this asset, no stored
  * record names it and, for a restored asset, it is older than the erase. */
-async function deleteArchivedFiles(env: ArchiveEnv, { asset, restoredAt, erasedAt }: ErasedFiles): Promise<{ deleted: number; kept: number }> {
+async function deleteArchivedFiles(env: ArchiveEnv, asset: string): Promise<{ deleted: number; kept: number }> {
   const bucket = env.RAW_SIGNALS, scope = await signalObjectScope(env);
   const own = `workspaces/${scope.workspaceId}/`, name = encodeURIComponent(asset);
-  const until = restoredAt === null ? Infinity : Date.parse(erasedAt);
   const tally = { deleted: 0, kept: 0 };
   const remove = async (objects: readonly R2Object[]) => {
     if (!objects.length) return;
+    // Read after the files were listed: a file stored since the asset came back
+    // can be listed before the row that names it is written, and by then the
+    // return is on record.
+    const [erased] = await env.STORE.read(tx => readErasedFiles(tx, asset));
+    if (!erased) throw new Error('The erase is no longer on record.');
+    const until = erased.restoredAt === null ? Infinity : Date.parse(erased.erasedAt);
     const named = await namedKeys(env, scope, objects.map(object => object.key));
     const going = objects.filter(({ key, uploaded, customMetadata: label }) => !named.has(key) && uploaded.getTime() <= until
       && (!label?.workspaceId || label.workspaceId === scope.workspaceId) && (!label?.asset || label.asset === asset));
@@ -174,7 +183,7 @@ export async function deleteErasedFiles(env: ArchiveEnv, nowMs: number = Date.no
     try {
       claimed = await claimPass(env, asset, nowMs);
       if (!claimed) continue;
-      const files = await deleteArchivedFiles(env, claimed.erased);
+      const files = await deleteArchivedFiles(env, asset);
       await advance(env, { asset, triedAt: claimed.triedAt }, 'archive', nowMs, claimed.folders);
       // Counts only: this line outlives the asset's history.
       if (files.deleted || files.kept) console.log(JSON.stringify({ event: 'erased_files', ...files }));

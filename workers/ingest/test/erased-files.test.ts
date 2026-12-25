@@ -225,6 +225,27 @@ it('keeps what a restored product collects, and still deletes what is older than
   expect(await keys()).toEqual([collected, unrecorded].sort());
 });
 
+it('keeps a file collected for a product that was restored while a pass was running', async () => {
+  await put(report(ERASED), ERASED);
+  const at = await erase();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  // The product comes back after the pass was claimed, and its first new file
+  // is stored before the row that names it.
+  const collected = report(ERASED, 'storing.json.gz');
+  let restored = false;
+  const bucket = new Proxy(env.RAW_SIGNALS, { get(target, name) {
+    if (name === 'list') return async (options: R2ListOptions) => {
+      if (!restored) { restored = true; await setStatus('onboarding'); await put(collected, ERASED); }
+      return target.list(options);
+    };
+    const value: unknown = Reflect.get(target, name);
+    return typeof value === 'function' ? value.bind(target) : value;
+  } });
+  await deleteErasedFiles({ ...env, RAW_SIGNALS: bucket }, at + MINUTE);
+  expect(restored).toBe(true);
+  expect(await keys()).toEqual([collected]);
+});
+
 it('leaves the folders of a product that came back long before the first pass', async () => {
   await put(report(ERASED), ERASED);
   const at = await erase();
