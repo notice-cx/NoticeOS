@@ -570,7 +570,7 @@ export function parseSearchIntelligence(
   const backlinks =
     rawBacklinks === null ? null : pickFiniteNumbers(rawBacklinks, BACKLINK_KEYS);
   if (rawBacklinks !== null && backlinks === null) return null;
-  // The four list families are optional: an asset that has not collected them
+  // The list families are optional: an asset that has not collected them
   // carries none, and absent normalizes to empty rather than dropping the
   // section, because the other families in the same snapshot are still true.
   return {
@@ -587,6 +587,10 @@ export function parseSearchIntelligence(
     competitorsReadOn: readOn(snapshot.competitorsReadOn),
     keywordIdeas: Array.isArray(snapshot.keywordIdeas) ? snapshot.keywordIdeas : [],
     competitors: Array.isArray(snapshot.competitors) ? snapshot.competitors : [],
+    competitorTermsReadOn: readOn(snapshot.competitorTermsReadOn),
+    competitorQuestionsReadOn: readOn(snapshot.competitorQuestionsReadOn),
+    competitorTerms: Array.isArray(snapshot.competitorTerms) ? snapshot.competitorTerms : [],
+    competitorQuestions: Array.isArray(snapshot.competitorQuestions) ? snapshot.competitorQuestions : [],
   };
 }
 

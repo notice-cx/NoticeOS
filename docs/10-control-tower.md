@@ -868,7 +868,7 @@ that shows the panel's results:
   without the buttons.
 - **Panel refresh** — this asset's row on the standing refresh roster
   ([`config/signal-panels.json`](../config/signal-panels.README.md)): on or off,
-  the reason, the note, the date.
+  the reason, the task that tracks the decision, the date.
 - **Collect now** — collects this asset's tracked terms immediately, outside
   the Monday run, for example after a missed week. Pressing it opens the
   price first: the panel's cost on its last run for this asset (**Last run**,

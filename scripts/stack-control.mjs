@@ -28,6 +28,7 @@
 // The stack is the one `.local/stack.json` (or --config) selects.
 import * as fs from 'node:fs';
 import { anomalyRefreshArgs } from './anomaly-refresh-args.mjs';
+import { DELETED_WORKSPACES, deletedOn, leftOutLine } from './customer-deleted-workspaces.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { imageInstallation } from './image-installation.mjs';
@@ -341,7 +342,7 @@ async function customerGoogleSetup(action, { original, inventory, call, docker, 
 
 export async function stackControl(action, input, { run = runCommand, out = process.stdout, env = process.env, args = [],
   root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), database = stackDatabaseCurrent, drift = serviceDrift,
-  published = publishedRevision, signal, recovery } = {}) {
+  published = publishedRevision, signal, recovery, io = fs } = {}) {
   if (!ACTIONS.includes(action)) refuse(HELP);
   const own = actionArgs(action, args);
   const selector = validateSelector(input);
@@ -393,6 +394,8 @@ export async function stackControl(action, input, { run = runCommand, out = proc
     }
     const current = await database(selector, { root, run, env });
     out.write(`database: ${current.ok ? 'has every migration this code carries' : current.line}\n`);
+    const left = leftOut(selector.envFile, io);
+    if (left) out.write(`customers: ${leftOutLine(left, { backup: original.has('backup') })}\n`);
     const pending = await drift(selector, { run, env }).catch(() => null);
     if (pending?.changed.length) out.write(`settings: ${pending.changed.join(', ')} ${pending.changed.length === 1 ? 'does' : 'do'} not run as installation.env declares; pnpm os:apply shows the change\n`);
     const labelsOf = async service => {
@@ -468,6 +471,15 @@ export async function stackControl(action, input, { run = runCommand, out = proc
 }
 /** Shell-safe as printed: a word with nothing a shell would read is left bare. */
 const shellWord = word => /^[A-Za-z0-9_./:=@%+-]+$/u.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+/** The deleted workspace that a customer server's settings file still names, or null. */
+function leftOut(envFile, io) {
+  try {
+    const state = readInstallationEnv(envFile, io).NOTICEOS_STATE_DIR;
+    const { workspaceId } = JSON.parse(io.readFileSync(path.join(state, 'installation/customer-runtime.json'), 'utf8')).workspaces[0];
+    const day = deletedOn(path.join(state, '.local/compose-customer', DELETED_WORKSPACES), workspaceId, io);
+    return day && { workspaceId, day };
+  } catch { return null; }
+}
 /** Where installation.env publishes the Tower, or why that cannot be read. */
 function towerAddress(envFile, io) {
   if (path.basename(envFile) !== ENV_FILE) return { reason: `the settings are in ${envFile}, not an ${ENV_FILE}; pnpm os:convert-legacy moves them` };

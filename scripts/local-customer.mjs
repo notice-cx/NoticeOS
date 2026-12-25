@@ -33,6 +33,7 @@ import { CLOUDFLARE_D1_BACKUP_PATH } from '../packages/contract/src/cloudflare-d
 import { BING_AI_EXPORTS_PATH, BING_AI_EXPORT_BODY_MAX } from '../packages/contract/src/bing-ai-export-files.mjs';
 import { BACKUP_APP_ORIGIN } from './container-backup-profile.mjs';
 import { activeCustomerBackupRequest } from './container-backup-channel.mjs';
+import { removeOldSignInRecords } from '../packages/postgres/src/sign-in-records.mjs';
 
 const HOST = '127.0.0.1';
 const MAIL_SENDER = 'noticeos@example.test';
@@ -374,6 +375,20 @@ export function buildCustomer(state, artifactRoot, { signal, developmentRelease,
   });
 }
 
+/** Removes old sign-in records now, then once an hour. A failed try leaves them for the next one. */
+function trimSignInRecords(identity, log) {
+  let running;
+  const trim = () => {
+    running ??= removeOldSignInRecords(identity).then(removed => {
+      if (Object.values(removed).some(Boolean)) log({ event: 'sign-in-records', ...removed });
+    }, () => log({ event: 'sign-in-records', outcome: 'failed' })).finally(() => { running = undefined; });
+  };
+  trim();
+  const timer = setInterval(trim, 3_600_000);
+  timer.unref();
+  return { whenIdle: () => running, async close() { clearInterval(timer); await running; } };
+}
+
 /** Starts the released Tower and private ingest binding with the hosted profile. */
 export async function startLocalCustomer(plan, development, { startSchedules, ntasksOrigin: selectedNtasks, fixtureProvider, demo, build } = {}) {
   const publicOrigin = new URL(plan.url).origin;
@@ -428,7 +443,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
   }
   const state = deployment ? null : mkdtempSync(path.join(customer, 'build-'));
   const artifactRoot = deployment ? deployment.artifactRoot : path.join(state, 'app');
-  let runtime, schedules, server, probe, visitor, agents, measure;
+  let runtime, schedules, server, probe, visitor, agents, measure, signInRecords;
   let closing;
   function close() {
     closing ??= (async () => {
@@ -439,7 +454,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       }
       try { await schedules?.close(); }
       finally {
-        try { await Promise.all([visitor?.close(), agents?.close()]); }
+        try { await Promise.all([visitor?.close(), agents?.close(), signInRecords?.close()]); }
         finally { await runtime?.dispose(); }
       }
       if (state) rmSync(state, { recursive: true, force: true });
@@ -644,7 +659,10 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       throw new Error('The configured customer schedule or Worker runtime is unavailable.');
     }
     if (!backup) await listen();
-    return Object.freeze({ publicOrigin, workspaces, outbox, whenIdle: () => schedules?.whenIdle(), close });
+    if (startSchedules) {
+      signInRecords = trimSignInRecords({ connectionString: identityDatabase, trustedOrigin: publicOrigin, localTowerOrigin, sessionSecret: identitySecret }, log);
+    }
+    return Object.freeze({ publicOrigin, workspaces, outbox, whenIdle: async () => { await schedules?.whenIdle(); await signInRecords?.whenIdle(); }, close });
   } catch (error) {
     await close();
     throw error;

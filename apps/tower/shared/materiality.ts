@@ -217,7 +217,7 @@ export const ASSET_PAYLOAD_INVENTORY = {
   scheduledLanes: { class: "material-current", placement: "primary-content", destination: "SourcesTab / ScheduledLanesPanel" },
   wiring: { class: "supporting-evidence", placement: "primary-content", destination: "SettingsTab / DataCollectionCard and SourcesTab report details" },
   countersConfig: { class: "configuration", placement: "primary-content", destination: "Settings tab CardTotalsCard" },
-  panelConfig: { class: "configuration", placement: "primary-content", destination: "Growth tab TrackedPanelSection" },
+  panelConfig: { class: "configuration", placement: "primary-content", destination: "SettingsTab / PanelSettings" },
   removal: { class: "configuration", placement: "progressive-disclosure", destination: "SettingsTab / ArchiveCard Remove confirmation" },
   removalLeftovers: { class: "configuration", placement: "progressive-disclosure", destination: "SettingsTab / ArchiveCard Remove confirmation" },
   settingsRestore: { class: "configuration", placement: "derived-only", destination: "SettingsTab / ArchiveCard Restore of a removed asset" },

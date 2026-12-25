@@ -382,6 +382,16 @@ test('a search review aligns complete weeks, preserves unknowns and uses only it
     csv('dataforseo-serp-panel', 'report_date,query,device,organic_results,tracked_depth', [
       ['2026-10-11', 'soup', 'desktop', 20, 20], ['2026-10-11', 'soup', 'mobile', '', 20],
     ]),
+    csv('dataforseo-competitor-terms', 'report_date,keyword,search_volume,keyword_difficulty,competitor_domain,competitor_rank,competitor_url', [
+      ['2026-09-13', 'last month', 9000, 1, 'old.example', 1, 'https://old.example/'],
+      ['2026-10-11', 'soup recipe', 700, 12, 'rival.example', 6, 'https://rival.example/soup'],
+      ['2026-10-11', 'soup recipe', 700, 12, 'other.example', 2, 'https://other.example/soup'],
+      ['2026-10-11', 'stew', 900, '', 'rival.example', 3, 'https://rival.example/stew'],
+    ]),
+    csv('dataforseo-competitor-questions', 'report_date,question,ai_platform,ai_search_volume,competitor_domain,competitor_url', [
+      ['2026-10-11', 'how many calories in soup', 'google', 400, 'rival.example', 'https://rival.example/soup'],
+      ['2026-10-11', 'soup calories', 'chat_gpt', 90, 'rival.example', 'https://rival.example/soup'],
+    ]),
   ]);
   const { call, rpc } = await endpoint(root);
   const summary = await call('get_search_review', { asset: ASSET, version: OLDER });
@@ -390,6 +400,15 @@ test('a search review aligns complete weeks, preserves unknowns and uses only it
   assert.deepEqual([summary.trackedSearch.expectedPairs, summary.trackedSearch.observedPairs], [3, 2]);
   assert.deepEqual(summary.trackedSearch.missingPairs, [{ query: 'salad', device: 'desktop' }]);
   assert.deepEqual(summary.trackedSearch.unansweredPairs, [{ query: 'soup', device: 'mobile' }]);
+
+  assert.deepEqual(summary.competitors, {
+    terms: { reportDate: '2026-10-11', rows: [
+      { keyword: 'stew', searchVolume: 900, difficulty: null, competitor: 'rival.example', position: 3, url: 'https://rival.example/stew' },
+      { keyword: 'soup recipe', searchVolume: 700, difficulty: 12, competitor: 'other.example', position: 2, url: 'https://other.example/soup' },
+    ] },
+    questions: { reportDate: '2026-10-11', topics: [{ question: 'how many calories in soup', searchVolume: 400, wordings: 2,
+      competitor: 'rival.example', url: 'https://rival.example/soup', platforms: ['chat_gpt', 'google'] }] },
+  });
 
   const { gscProperty, gscPages, gscQueries, ga4OrganicSearch, bingRankTraffic } = summary.comparisons;
   assert.equal(gscProperty.status, 'comparable');
@@ -425,6 +444,7 @@ test('a search review aligns complete weeks, preserves unknowns and uses only it
   await fs.writeFile(path.join(latestFolder, 'gsc-page.csv'), 'report_date,page,clicks,impressions,position\n"unclosed');
   const latest = await call('get_search_review', { asset: ASSET });
   assert.equal(latest.error, undefined);
+  assert.deepEqual(latest.competitors, { terms: null, questions: null });
   assert.equal(latest.trackedSearch.reportDate, '2026-10-12');
   assert.equal(latest.trackedSearch.observedPairs, 0);
   assert.deepEqual(latest.trackedSearch.missingPairs, [{ query: 'pasta', device: 'desktop' }]);
