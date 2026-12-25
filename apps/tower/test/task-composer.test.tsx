@@ -196,7 +196,7 @@ describe('hosted composer fields', () => {
   it('does not dispatch linked content through read-only hosted permission', async () => {
     lane.capability = { live: true, writable: false, reason: null, projectSelection: true, operations: ['create'] };
     renderComposer({ project: 'meadow.example', title: 'Linked finding', labels: ['noticeos'], metadata: { noticeos_kind: 'finding' } });
-    await screen.findByText('Tasks are read-only in this workspace.');
+    await screen.findByText(READ_ONLY_TASKS_HINT);
     expect(fileTask()).toBeDisabled(); expect(lane.calls).toEqual([]);
   });
 });
