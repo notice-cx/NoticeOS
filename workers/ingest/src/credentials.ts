@@ -4,7 +4,9 @@
 // Credential plaintext exists inside this Worker, at call time: no RPC,
 // route or log line returns a credential value. AES-GCM with a fresh IV on every
 // write (a change re-seals the whole fields object; there is no patch path) and
-// a `key_version` per row so a rotation can re-seal rows one at a time.
+// a `key_version` per row so a rotation can re-seal rows one at a time. Each
+// secret is sealed for its workspace and provider and opens for no other, so a
+// row copied or restored under another workspace is unreadable there.
 // Store-first, env-fallback, all or nothing: a provider with a stored row is
 // served entirely from the store, and the two sources are never mixed.
 //
@@ -45,7 +47,7 @@ import { approvedModelAddress, localModelBaseUrl } from './local-model.js';
 import { connectionFailureLabel } from '@noticeos/contract/integrations';
 import { LOCAL_MODEL_OUTPUT_TOKENS, MIN_LOCAL_MODEL_OUTPUT_TOKENS, MAX_LOCAL_MODEL_OUTPUT_TOKENS, parseLocalModelOutputTokens } from '@noticeos/contract/local-model-settings';
 import { hostedNtasksAddress, NTASKS_APP_CLIENT_ID, NTASKS_URL, ntasksOrigin } from './ntasks.js';
-import { unsealCredential } from '../../../scripts/sealed-credential.mjs';
+import { credentialBinding, unsealCredential } from '../../../scripts/sealed-credential.mjs';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { DEMO_CONNECTED_PROVIDERS, demoConnection, isDemoWorkspace } from './demo-connections.js';
 import { CLOUDFLARE_D1_TARGETS, cloudflareAccountId, d1Selection, storedD1Selection, type D1Selection } from '@noticeos/contract/cloudflare-d1';
@@ -148,6 +150,8 @@ export class CredentialKeyError extends Error {
  * ciphertext or it disappears exactly when a rotated key makes it most needed.
  */
 interface CredentialRow {
+  /** The workspace whose transaction read the row. */
+  workspace_id: string;
   provider: string;
   scope: string;
   connection_id: string;
@@ -242,14 +246,18 @@ async function importCredentialKey(env: IngestEnv): Promise<CryptoKey> {
   return importAesKey(keyBytes(env));
 }
 
+/** The connection a secret is sealed for. */
+type SealedFor = Pick<CredentialRow, 'workspace_id' | 'provider'>;
+
 async function seal(
   env: IngestEnv,
+  owner: SealedFor,
   fields: Record<string, string>,
 ): Promise<{ iv: Uint8Array<ArrayBuffer>; ciphertext: Uint8Array<ArrayBuffer> }> {
   const key = await importCredentialKey(env);
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const ciphertext = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
+    { name: 'AES-GCM', iv, additionalData: credentialBinding(owner.workspace_id, owner.provider) },
     key,
     new TextEncoder().encode(JSON.stringify(fields)),
   );
@@ -263,12 +271,14 @@ type OpeningKey = 'current' | 'previous';
  * Open one row with the current key, then the previous one. `key_version` is
  * not consulted: a failed GCM decrypt is cheap, and trusting the column would
  * make a row whose version was written wrong a row nobody can open. The version
- * is what the rotation reads to know what is left to do.
+ * is what the rotation reads to know what is left to do. `bound` is false for
+ * a secret sealed before secrets named their workspace and provider.
  */
 async function openWith(
   env: IngestEnv,
-  row: Pick<CredentialRow, 'provider' | 'ciphertext' | 'iv'>,
-): Promise<{ fields: Record<string, string>; key: OpeningKey }> {
+  row: SealedFor & Pick<CredentialRow, 'ciphertext' | 'iv'>,
+): Promise<{ fields: Record<string, string>; key: OpeningKey; bound: boolean }> {
+  const binding = credentialBinding(row.workspace_id, row.provider);
   const attempts: { key: OpeningKey; bytes: Uint8Array<ArrayBuffer> }[] = [
     { key: 'current', bytes: keyBytes(env) },
   ];
@@ -276,24 +286,24 @@ async function openWith(
   if (previous !== null) attempts.push({ key: 'previous', bytes: previous });
 
   for (const attempt of attempts) {
-    let plaintext: ArrayBuffer;
+    let opened: { plaintext: ArrayBuffer; bound: boolean };
     try {
-      plaintext = await unsealCredential(attempt.bytes, toBytes(row.iv), toBytes(row.ciphertext));
+      opened = await unsealCredential(attempt.bytes, toBytes(row.iv), toBytes(row.ciphertext), binding);
     } catch {
       continue;
     }
-    const parsed: unknown = JSON.parse(new TextDecoder().decode(plaintext));
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(opened.plaintext));
     const fields: Record<string, string> = {};
     if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
       for (const [name, value] of Object.entries(parsed as Record<string, unknown>)) {
         if (typeof value === 'string') fields[name] = value;
       }
     }
-    return { fields, key: attempt.key };
+    return { fields, key: attempt.key, bound: opened.bound };
   }
 
-  // Wrong key or tampered row: the same instruction to an operator, and neither
-  // may leak which.
+  // Wrong key, tampered row, or a row sealed for another connection: the same
+  // instruction to an operator, and none may leak which.
   throw new CredentialKeyError(
     'key_invalid',
     credentialKeyLine('key-invalid', 'CREDENTIALS_KEY', `does not open ${row.provider}`, { command: false }),
@@ -355,8 +365,9 @@ function instantOrNull(value: string | null): string | null {
   return value === null ? null : javascriptInstant(value);
 }
 
-function credentialRow(stored: StoredCredential): CredentialRow {
+function credentialRow(workspaceId: string, stored: StoredCredential): CredentialRow {
   return {
+    workspace_id: workspaceId,
     provider: stored.provider,
     scope: stored.scope,
     connection_id: stored.connection_id,
@@ -404,7 +415,7 @@ async function selectCredentials(tx: Transaction, provider: string | null): Prom
       WHERE $1::text IS NULL OR c.provider = $1`,
     [provider],
   );
-  return rows.map(credentialRow);
+  return rows.map((row) => credentialRow(tx.workspaceId, row));
 }
 
 // A hand-built test env with no store has no stored credential by definition.
@@ -450,7 +461,7 @@ export async function saveSiteReportVerifier(tx: Transaction, env: IngestEnv, as
     return;
   }
   const at = new Date().toISOString();
-  const secret = await seal(env, { [reportVerifierField]: digest });
+  const secret = await seal(env, { workspace_id: tx.workspaceId, provider }, { [reportVerifierField]: digest });
   const [row] = await tx.query<{ connection_id: string }>(`INSERT INTO noticeos.integration_connections
     (workspace_id, provider, scope, created_at, updated_at)
     VALUES ($1, $2, 'per-asset', $3::timestamptz, $3::timestamptz)
@@ -1090,7 +1101,7 @@ export async function putCredential(
 
   let sealed: { iv: Uint8Array<ArrayBuffer>; ciphertext: Uint8Array<ArrayBuffer> };
   try {
-    sealed = await seal(env, fields);
+    sealed = await seal(env, { workspace_id: await env.STORE.workspaceId(), provider: provider.id }, fields);
   } catch (error) {
     if (error instanceof CredentialKeyError) {
       return { ok: false, error: 'key_missing', message: error.message };
@@ -1351,6 +1362,9 @@ export interface CredentialRotationResult {
   rows: number;
   /** Re-sealed under the current key by THIS pass. */
   rotated: number;
+  /** Re-sealed by THIS pass under the key they already had, only to tie them to
+   * their workspace and provider. Never counted in `rotated`. */
+  bound: number;
   /** Already sealed under the current key at the target version. */
   alreadyCurrent: number;
   /** Provider ids neither key could open. Named, never dropped: the row is left
@@ -1373,10 +1387,14 @@ export const ROTATE_NEEDS_PREVIOUS_KEY = `Nothing to rotate from · ${PREVIOUS_K
  * time, between a decrypt and the `seal()` on the next line. Atomic per row and
  * resumable: each row is one transaction guarded on its secret version, a Save
  * mid-sweep is named in `contended`, and a split table finishes at the version
- * already reached rather than bumping again. It refuses without the previous
- * key, because a pass that re-sealed everything under the key it was already
- * using would report work it did not do. A row neither key opens is named,
+ * already reached rather than bumping again. A row neither key opens is named,
  * never dropped.
+ *
+ * A secret sealed before secrets named their workspace and provider is sealed
+ * again in the bound form. That needs no previous key and moves no version, as
+ * the key does not change. Without a previous key and with every secret bound,
+ * the pass refuses: re-sealing everything under the key it was already using
+ * would report work it did not do.
  */
 export async function rotateCredentialKeys(
   env: IngestEnv,
@@ -1385,6 +1403,7 @@ export async function rotateCredentialKeys(
     keyVersion: null,
     rows: 0,
     rotated: 0,
+    bound: 0,
     alreadyCurrent: 0,
     unreadable: [],
     contended: [],
@@ -1405,66 +1424,58 @@ export async function rotateCredentialKeys(
     }
     throw error;
   }
-  if (previous === null) {
-    return { ok: false, refusal: 'previous-key-missing', reason: ROTATE_NEEDS_PREVIOUS_KEY, ...empty };
-  }
 
   const rows = await readRows(env.STORE);
-  if (rows.length === 0) {
-    return { ok: true, refusal: null, reason: null, ...empty };
-  }
 
-  // Pass one: which key opens each row. Decrypts and discards; holding every
+  // Pass one: what opens each row. Decrypts and discards; holding every
   // plaintext at once would put the whole store in one variable.
-  const opened = new Map<string, OpeningKey | null>();
+  const opened = new Map<string, { key: OpeningKey; bound: boolean } | null>();
   for (const row of rows) {
     try {
-      opened.set(row.provider, (await openWith(env, row)).key);
+      const { key, bound } = await openWith(env, row);
+      opened.set(row.provider, { key, bound });
     } catch (error) {
       if (!(error instanceof CredentialKeyError)) throw error;
       opened.set(row.provider, null);
     }
   }
+  const unbound = [...opened.values()].some((state) => state?.bound === false);
+  if (previous === null && !unbound) {
+    return { ok: false, refusal: 'previous-key-missing', reason: ROTATE_NEEDS_PREVIOUS_KEY, ...empty };
+  }
+  if (rows.length === 0) {
+    return { ok: true, refusal: null, reason: null, ...empty };
+  }
 
   const versions = rows.map((row) => row.key_version);
   const max = Math.max(...versions);
   const uniform = versions.every((version) => version === max);
-  const work = rows.filter((row) => opened.get(row.provider) !== 'current');
-
   // Nothing sealed under the old key is nothing to rotate: a second run inside
   // the window bumps no version.
-  if (work.length === 0) {
-    return {
-      ok: true,
-      refusal: null,
-      reason: null,
-      keyVersion: max,
-      rows: rows.length,
-      rotated: 0,
-      alreadyCurrent: rows.length,
-      unreadable: [],
-      contended: [],
-    };
-  }
+  const rotating = previous !== null && rows.some((row) => opened.get(row.provider)?.key !== 'current');
   // A uniform table is a rotation starting; a split one is a rotation being
   // finished, so it lands on the version the earlier pass already reached.
-  const target = uniform ? max + 1 : max;
+  const target = rotating && uniform ? max + 1 : max;
 
   const unreadable: string[] = [];
   const contended: string[] = [];
   let rotated = 0;
-  let alreadyCurrent = rows.length - work.length;
+  let bound = 0;
+  let alreadyCurrent = 0;
 
   for (const row of rows) {
-    const key = opened.get(row.provider);
-    if (key === null) {
+    const state = opened.get(row.provider);
+    if (!state) {
       unreadable.push(row.provider);
       continue;
     }
-    if (key === 'current' && row.key_version === target) continue;
     // Opened by the current key but stamped at another version: a row a Save
     // wrote while the pass was running. Re-sealed like any other.
-    if (key === 'current') alreadyCurrent -= 1;
+    const moves = rotating && !(state.key === 'current' && row.key_version === target);
+    if (!moves && state.bound) {
+      alreadyCurrent += 1;
+      continue;
+    }
 
     let fields: Record<string, string>;
     try {
@@ -1476,7 +1487,7 @@ export async function rotateCredentialKeys(
       unreadable.push(row.provider);
       continue;
     }
-    const sealed = await seal(env, fields);
+    const sealed = await seal(env, row, fields);
     // The connection is not written: `updated_at` does not move, because a
     // rotation is not something the operator did to this credential, and the
     // verdict columns stay, because only the lock on the box changed.
@@ -1488,7 +1499,7 @@ export async function rotateCredentialKeys(
         {
           ciphertext: sealed.ciphertext,
           iv: sealed.iv,
-          keyVersion: target,
+          keyVersion: moves ? target : row.key_version,
           fieldNames: row.field_names,
           assetIds: row.asset_ids,
         },
@@ -1499,7 +1510,8 @@ export async function rotateCredentialKeys(
       contended.push(row.provider);
       continue;
     }
-    rotated += 1;
+    if (moves) rotated += 1;
+    else bound += 1;
   }
 
   return {
@@ -1509,6 +1521,7 @@ export async function rotateCredentialKeys(
     keyVersion: target,
     rows: rows.length,
     rotated,
+    bound,
     alreadyCurrent,
     unreadable,
     contended,
@@ -1575,7 +1588,7 @@ export async function saveCloudflareSelection(env: IngestEnv, captured: Resolved
   const current = await open(env, row);
   if (!await sameCredentialFields(current, captured.fields)) return false;
   const fields = { ...current, [CLOUDFLARE_D1_TARGETS]: JSON.stringify(selection) };
-  const sealed = await seal(env, fields); const at = new Date().toISOString();
+  const sealed = await seal(env, row, fields); const at = new Date().toISOString();
   return env.STORE.write(async tx => {
     const saved = await replaceSecret(tx, row.connection_id, row.secret_version, {
       ciphertext: sealed.ciphertext, iv: sealed.iv, keyVersion: await currentKeyVersion(tx),
@@ -1599,7 +1612,7 @@ export async function setModelOutputTokens(env: IngestEnv, input: SetModelOutput
   }
   try {
     const fields = { ...await open(env, row), [LOCAL_MODEL_OUTPUT_TOKENS]: String(input.modelOutputTokens) };
-    const sealed = await seal(env, fields);
+    const sealed = await seal(env, row, fields);
     const saved = await env.STORE.write(async tx => replaceSecret(tx, row.connection_id, row.secret_version, {
       ciphertext: sealed.ciphertext, iv: sealed.iv, keyVersion: await currentKeyVersion(tx), fieldNames: Object.keys(fields), assetIds: row.asset_ids,
     }, new Date().toISOString()));
@@ -1620,7 +1633,7 @@ export async function saveNtasksAppClientId(env: IngestEnv, captured: ResolvedCr
   const current = await open(env, row);
   if (!await sameCredentialFields(current, captured.fields)) return false;
   const fields = { ...current, [NTASKS_APP_CLIENT_ID]: clientId };
-  const sealed = await seal(env, fields);
+  const sealed = await seal(env, row, fields);
   return env.STORE.write(async tx => replaceSecret(tx, row.connection_id, row.secret_version, {
     ciphertext: sealed.ciphertext, iv: sealed.iv, keyVersion: await currentKeyVersion(tx), fieldNames: Object.keys(fields), assetIds: row.asset_ids,
   }, new Date().toISOString()));
@@ -1635,7 +1648,7 @@ export async function saveMediavineSession(env: IngestEnv, session: string | nul
   const fields = await open(env, row);
   if (session === null) delete fields.MEDIAVINE_SESSION;
   else fields.MEDIAVINE_SESSION = session;
-  const sealed = await seal(env, fields);
+  const sealed = await seal(env, row, fields);
   const saved = await env.STORE.write(async (tx) =>
     replaceSecret(
       tx,

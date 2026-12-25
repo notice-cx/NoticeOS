@@ -47,6 +47,8 @@ Every provider credential is connected in the product.
 
 Each credential is stored AES-GCM encrypted in the database under `CREDENTIALS_KEY`. Saving a new value inserts the next version and removes the previous one in a single transaction. Every collector reads the store first.
 
+A credential opens only for the workspace and provider it was saved under. A row copied or restored under another workspace is unreadable there: connect that provider again in that workspace.
+
 The providers available today include Google Analytics and Search Console, Bing Webmaster, DataForSEO, Microsoft Clarity, PostHog, Mediavine, Discord, calendar feeds and Cloudflare.
 
 ## Move credentials out of the environment
@@ -92,6 +94,20 @@ Rotation re-encrypts every stored credential under a new key, one connection at 
 5. Remove `CREDENTIALS_KEY_PREVIOUS` from the file and restart once more.
 
 While both keys are present, every read tries the current key and then the previous one, so a collector that fires mid-sweep still works.
+
+## Tie older credentials to their workspace
+
+NoticeOS versions that did not yet tie a credential to its workspace left rows that open in any workspace of the installation. Those rows keep working. To seal them again for their own workspace, run the sweep once, with no new key:
+
+```sh
+pnpm creds:rotate-key
+```
+
+It prints how many rows it sealed again. When none are left and no previous key is set, it answers that there is nothing to rotate. A credential you save, and one NoticeOS renews by itself, such as the Mediavine session, is sealed this way without the sweep.
+
+A server that runs NoticeOS for customers has no command for this sweep. There, an older credential is sealed for its workspace the next time it is saved or renewed.
+
+**Going back to an older version.** A version without this protection cannot open a credential sealed with it. The provider keeps its card, **Test connection** answers that it is not connected, and its reports stop updating. The credential is still stored: update to the newer version and it opens again, or connect the provider again on the older one.
 
 ## Verify
 

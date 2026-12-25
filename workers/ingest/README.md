@@ -1007,6 +1007,18 @@ under one key breaks GCM outright, which is why there is no patch-one-field
 path — a change re-seals the whole fields object), and a `key_version` column
 recording which generation of the bootstrap key sealed each secret version.
 
+**A secret opens only where it was saved.** Every workspace's secrets are sealed
+under the one `CREDENTIALS_KEY`, so each envelope also authenticates its
+workspace id and provider, as AES-GCM additional data
+(`credentialBinding()` in [`scripts/sealed-credential.mts`](../../scripts/sealed-credential.mts)).
+A row copied or restored under another workspace, or under another provider,
+fails to decrypt there. The two values come from the row being read and are not
+stored in the envelope. A secret sealed without them, by a version that did not
+bind secrets, still opens and stays unbound until it is sealed again: by a Save,
+by a session NoticeOS renews, or by the sweep below. A version that does not
+bind secrets cannot open a bound one, which matters for a rollback: nothing is
+lost, and the secret opens again under a version that binds them.
+
 ### Rotating `CREDENTIALS_KEY`
 
 `pnpm creds:rotate-key` re-seals every stored credential under a new key, one
@@ -1081,9 +1093,14 @@ was not asked to, and `os:restart` is operator-directed (`AGENTS.md`).
   version are left exactly as they were, and the operator reconnects that one
   provider from its source system. Deleting it would destroy the only record
   that the provider was ever connected.
-- **It refuses without `CREDENTIALS_KEY_PREVIOUS`**, with the sentence that puts
-  you in the window. A pass that "succeeded" by re-sealing everything under the
-  key it was already using would be a command reporting work it did not do.
+- **Secrets that name no workspace are sealed again in the bound form**, in the
+  same pass. That changes no key, so it also runs without
+  `CREDENTIALS_KEY_PREVIOUS`: each such secret keeps its key generation and is
+  counted in `bound`, never in `rotated`.
+- **Otherwise it refuses without `CREDENTIALS_KEY_PREVIOUS`**, with the sentence
+  that puts you in the window. A pass that "succeeded" by re-sealing everything
+  under the key it was already using would be a command reporting work it did not
+  do.
 - **`updated_at` and the verdict columns do not move.** A rotation is not
   something the operator did to the credential, and a card reading *Stored 2
   minutes ago* for a secret nobody touched would be a lie. What the credential

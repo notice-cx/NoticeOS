@@ -10,6 +10,7 @@ import { localCustomerOutbound } from './local-customer-egress.mjs';
 import { openCustomerTarget } from './local-customer-operating.mjs';
 import { startLocalCustomer } from './local-customer.mjs';
 import { customerBuild } from './test/customer-build.mjs';
+import { credentialBinding, unsealCredential } from './sealed-credential.mjs';
 import { startPlan } from './start.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
@@ -134,11 +135,12 @@ test('the local customer setup window connects and replaces both accounts on the
       FROM noticeos.integration_connections c JOIN noticeos.connection_secrets s USING(workspace_id,connection_id)
       WHERE c.workspace_id=:'workspace'::uuid AND c.provider=:'provider' ORDER BY s.secret_version DESC LIMIT 1`,
     { vars: { workspace: workspace.workspaceId, provider } })[0];
-    const key = await crypto.subtle.importKey('raw', Buffer.from(credentialsKey, 'base64'), 'AES-GCM', false, ['decrypt']);
-    const fields = async (provider, workspace) => {
+    const fields = async (provider, workspace = east) => {
       const { iv, ciphertext } = credential(provider, workspace);
-      const clear = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: Buffer.from(iv, 'hex') }, key, Buffer.from(ciphertext, 'hex'));
-      return JSON.parse(Buffer.from(clear).toString('utf8'));
+      const { plaintext, bound } = await unsealCredential(Buffer.from(credentialsKey, 'base64'), Buffer.from(iv, 'hex'), Buffer.from(ciphertext, 'hex'),
+        credentialBinding(workspace.workspaceId, provider));
+      assert.equal(bound, true);
+      return JSON.parse(Buffer.from(plaintext).toString('utf8'));
     };
     const serviceAccount = (await fields('google')).GOOGLE_SIGNAL_ACCOUNTS;
     app = await open(daily);

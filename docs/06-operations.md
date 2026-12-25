@@ -255,7 +255,8 @@ disconnected on the Tower's **`/integrations`** page, stored AES-GCM-encrypted
 in `noticeos.connection_secrets`, with the connection's public facts in
 `noticeos.integration_connections`. A Save inserts the next secret version and
 removes the previous version in one transaction, without rewriting ciphertext
-([Postgres model](../db/postgres/README.md#the-decided-model)). Every collector
+([Postgres model](../db/postgres/README.md#the-decided-model)). Each version is
+sealed for its workspace and provider and opens for no other. Every collector
 reads the store first.
 
 **Env bindings remain the legacy fallback for existing installs.** A provider

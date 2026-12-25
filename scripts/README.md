@@ -1338,8 +1338,10 @@ The sweep runs inside the ingest Worker (`POST /api/credentials/rotate-key`),
 re-sealing each connection's current `noticeos.connection_secrets` version
 under the new key, because a script decrypting those rows in Node would be a
 second place the plaintext exists; this script prints counts and provider ids
-and nothing else, and exits non-zero when a row could not be re-sealed. The
-full runbook (old key in `CREDENTIALS_KEY_PREVIOUS`, restart, run, remove,
+and nothing else, and exits non-zero when a row could not be re-sealed. A
+secret sealed before secrets named their workspace is sealed again for its
+workspace and provider in the same pass; that needs no new key, so the command
+also does it with no `CREDENTIALS_KEY_PREVIOUS` set. The full runbook (old key in `CREDENTIALS_KEY_PREVIOUS`, restart, run, remove,
 restart) is
 [workers/ingest/README.md](../workers/ingest/README.md#rotating-credentials_key).
 

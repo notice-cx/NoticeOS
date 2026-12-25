@@ -25,6 +25,7 @@ const OK = {
   keyVersion: 2,
   rows: 3,
   rotated: 2,
+  bound: 0,
   alreadyCurrent: 1,
   unreadable: [],
   contended: [],
@@ -95,6 +96,14 @@ test('says so plainly when there was nothing to do', () => {
     rotationReport({ ...OK, rotated: 0, alreadyCurrent: 3 }).join('\n'),
     /already current/,
   );
+});
+
+test('reports a pass that changed no key as re-sealed, never as a rotation', () => {
+  const lines = rotationReport({ ...OK, keyVersion: 1, rotated: 0, bound: 2, alreadyCurrent: 1 }).join('\n');
+  assert.match(lines, /nothing to rotate/);
+  assert.match(lines, /2 of 3 rows re-sealed under the same key/);
+  assert.match(lines, /only for the workspace and provider/);
+  assert.doesNotMatch(lines, /✓ rotated|already current/);
 });
 
 test('NAMES a row neither key could open, and says the bytes were left alone', () => {

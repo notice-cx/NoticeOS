@@ -321,6 +321,25 @@ export async function asOwner(sql: string, { other = false }: { other?: boolean 
   if (!ran.ok) throw new Error(`the owner could not run ${sql}: ${ran.status} ${await ran.text()}`);
 }
 
+/** Store one provider's secret as the app sealed it before a secret named its
+ * workspace and provider: the envelope without them, as the owner writes it. */
+export async function sealUnbound(provider: string, fields: Record<string, string>): Promise<void> {
+  if (!/^[a-z0-9-]+$/u.test(provider)) throw new TypeError(`not a provider: ${provider}`);
+  const bytes = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+  const hex = (value: Uint8Array) => [...value].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  const key = await crypto.subtle.importKey('raw', bytes((env as unknown as { CREDENTIALS_KEY: string }).CREDENTIALS_KEY), 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(fields))));
+  const workspaceId = await env.STORE.workspaceId();
+  await asOwner(`INSERT INTO noticeos.integration_connections(workspace_id,provider,scope,created_at,updated_at)
+      VALUES ('${workspaceId}','${provider}','shared',now(),now()) ON CONFLICT (workspace_id,provider) DO NOTHING;
+    DELETE FROM noticeos.connection_secrets s USING noticeos.integration_connections c
+      WHERE c.workspace_id = '${workspaceId}' AND c.provider = '${provider}' AND s.workspace_id = c.workspace_id AND s.connection_id = c.connection_id;
+    INSERT INTO noticeos.connection_secrets(workspace_id,connection_id,secret_version,ciphertext,iv,key_version,field_names,created_at)
+      SELECT workspace_id,connection_id,1,'\\x${hex(sealed)}','\\x${hex(iv)}',1,'${JSON.stringify(Object.keys(fields))}',now()
+        FROM noticeos.integration_connections WHERE workspace_id = '${workspaceId}' AND provider = '${provider}';`);
+}
+
 /** Archive a stored site for one test: its status is `retired` until the
  * returned restore runs. `reset()` leaves the assets table alone, so the test
  * must call it (`onTestFinished(await archiveAsset(...))`). */
