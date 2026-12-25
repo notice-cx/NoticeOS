@@ -9,7 +9,7 @@ This page covers the nightly backup and how to rehearse a restore before you nee
 
 ## Before you begin
 
-- An absolute offsite folder that a sync client (Google Drive, Dropbox, iCloud Drive, a mounted share) copies off the machine, with its parent already existing.
+- An absolute offsite folder that a sync client (Google Drive, Dropbox, iCloud Drive, a mounted share) copies off the machine, with its parent already existing. Give each installation a folder of its own: the limit on the sets to keep counts every set in the folder, so two installations that share one delete each other's sets.
 - The stack's backup worker (`deploy/compose/backup.compose.yaml`), which `pnpm os:setup` includes unless given `--without-backup`. Its contract is on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/deploy/compose/backup.README.md.
 
 ### What is backed up
