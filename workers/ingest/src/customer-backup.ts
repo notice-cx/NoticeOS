@@ -6,12 +6,14 @@ import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mjs';
 import { cloudflareD1Request } from '../../../scripts/workspace-operations.mjs';
 import { handleD1Request } from './cloudflare-d1.js';
+import { raiseEgressFailure } from './customer-egress-failure.js';
 
 interface BackupEnv extends IngestEnv {
   NOTICEOS_WORKSPACE_DATABASE_URL?: string;
   NOTICEOS_BACKUP_WORKSPACE?: string;
   NOTICEOS_BACKUP_SERVICE?: string;
   NOTICEOS_SCHEDULE_GRANT_DB?: { connectionString: string };
+  NOTICEOS_EGRESS_PROOF?: string;
 }
 
 /** An entrypoint bound only by the local gateway for the active sidecar request. */
@@ -34,7 +36,8 @@ export class CustomerBackup extends WorkerEntrypoint<BackupEnv> {
       const admission = createWorkspaceAdmission({ kind: 'service', profile: Symbol('customer backup'), authority: () => grant.facts() });
       return await admission.withAdmission('workflows.run', { requestedWorkspaceId: workspaceId, correlationId: crypto.randomUUID() }, request, async () => {
         const store = openWorkspaceStore(connectionString, { workspaceId, maxConnections: 1 });
-        try { return await handleD1Request({ ...this.env, STORE: store }, operation, request.signal); }
+        const fetchImpl: typeof fetch = async (input, init) => raiseEgressFailure(await fetch(input, init), this.env.NOTICEOS_EGRESS_PROOF);
+        try { return await handleD1Request({ ...this.env, STORE: store }, operation, request.signal, fetchImpl); }
         finally { await store.close(); }
       });
     } catch { return Response.json({ error: 'forbidden' }, { status: 403 }); }
