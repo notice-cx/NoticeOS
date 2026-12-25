@@ -187,7 +187,7 @@ register that keeps the append-only rule is `config/pull.json`, whose rows are
 nothing reads, so an index there would be a claim about nothing. An index past
 the end of the list is refused rather than quietly appended, and an insert that
 splices counts against the **one spliced entry per container per changeset**
-limit below for the same reason a delete does: either renumbers the rest.
+limit below: it renumbers the rest.
 
 The **whole-asset** registers — the seven an asset is born into or deleted out
 of — are the object ones at `/assets` in `config/integrations.json`,
@@ -232,7 +232,9 @@ those is a *declared field*, checked by type, never a free write into the file.
 Removing an array entry **splices** it rather than leaving a `null`, which
 renumbers everything after it — and an indexed insert splices in for the same
 reason — so a changeset may splice at most **one** entry in or out per array
-container. A second one is its own changeset. (Two *different* containers are two
+container. A second one is its own changeset. The exception is several removals
+listed from the highest index down: no removal then moves a row that a later one
+names. (Two *different* containers are two
 different arrays and may both change in one changeset. An **append** renumbers
 nothing and does not count.)
 
@@ -271,7 +273,8 @@ Delete must name.
 | `ga4-event-params-assets` ✦ | `ga4-custom-dimensions.json` · `/assets` | object · asset id | opaque (holds the list) | the asset's Data sources tab |
 | `ga4-event-params` | `ga4-custom-dimensions.json` · `/assets/<asset>/eventParams` | array · a bare string | `param` | the asset's Data sources tab |
 | `serp-panel-assets` ✦ | `serp-panel.json` · `/assets` | object · asset id | opaque (holds the panel) | the asset's Growth tab |
-| `serp-panel-queries` | `serp-panel.json` · `/assets/<asset>/queries` | array · `query` | `query`, `label` (a bare string when unlabelled) | the asset's Growth tab |
+| `serp-panel-queries` | `serp-panel.json` · `/assets/<asset>/queries` | array · `query` | `query`, `label`, `until` (a bare string when neither is set) | the asset's Growth tab |
+| `search-term-proposals` | `serp-panel.json` · `/proposals` | object · proposal id | `asset`, `terms`, `reason`, `until`, `proposedAt` (only `until` may change once written) | an agent's `propose_search_terms`, answered on the asset's Settings tab |
 | `signal-panels` ✦ | `signal-panels.json` · `/assets` | object · asset id | `enabled`, `reason`, `task`, `since` | the asset's Growth tab |
 | `task-hub-spokes` | `beads.json` · `/spokes` | array · `asset` | `asset`, `prefix`, `database`, `repo` | `/settings` |
 | `data-source-catalog` | `integrations.json` · `/catalog` | array · `id` | `id`, `label`, `scope`, `layer`, `credential`, `docRef` | `/settings` |

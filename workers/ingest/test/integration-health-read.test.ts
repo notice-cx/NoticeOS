@@ -292,13 +292,13 @@ it('overlapping old daily and new archive requests keep their actual connection'
 });
 it('changes Google revision when a referenced service-account key changes', async () => {
   const fields = { GOOGLE_SIGNAL_ACCOUNTS: JSON.stringify({ test: { service_account_binding: 'TEST_GOOGLE_KEY', properties: {} } }) };
-  const resolved = { workspaceId: await env.STORE.workspaceId(), connectionId: null, provider: 'google', source: 'env' as const, fields, legacySlots: {} };
+  const resolved = { workspaceId: await env.STORE.workspaceId(), connectionId: null, provider: 'google', source: 'env' as const, fields };
   const first = await healthConnection({ ...env, TEST_GOOGLE_KEY: 'first-fixture' } as IngestEnv, 'google', resolved);
   const second = await healthConnection({ ...env, TEST_GOOGLE_KEY: 'second-fixture' } as IngestEnv, 'google', resolved);
   expect(first.revision).not.toBe(second.revision);
 });
 it('includes the actual Google OAuth app snapshot in the connection identity', async () => {
-  const resolved = { workspaceId: await env.STORE.workspaceId(), connectionId: null, provider: 'google', source: 'env' as const, fields: { GOOGLE_OAUTH_REFRESH_TOKEN: 'grant-fixture' }, legacySlots: {} };
+  const resolved = { workspaceId: await env.STORE.workspaceId(), connectionId: null, provider: 'google', source: 'env' as const, fields: { GOOGLE_OAUTH_REFRESH_TOKEN: 'grant-fixture' } };
   const first = await healthConnection(env, 'google', resolved, ['client-fixture', 'first-fixture']);
   const second = await healthConnection(env, 'google', resolved, ['client-fixture', 'second-fixture']);
   expect(first.revision).not.toBe(second.revision);

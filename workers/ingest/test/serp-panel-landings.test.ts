@@ -10,7 +10,8 @@ import { handleSerpPanelLandings } from '../src/routes/serp-panel-landings.js';
 // never the checkout's own config/.
 import serpPanelConfig from './fixture-config/serp-panel.json';
 import { OPERATOR_TOKEN } from './fixtures.js';
-import { archiveAsset, call, reset, storeArchiveRun } from './helpers.js';
+import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
+import { archiveAsset, call, emptyTables, reset, storeArchiveRun } from './helpers.js';
 
 beforeEach(reset);
 
@@ -316,6 +317,22 @@ describe('GET /api/serp-panel-landings — the collection, panel or no panel', (
     });
     const body = await get();
     expect(body.landings).toEqual([]);
+  });
+
+  it('stops owing the panel once every tracked term has ended, and still names one that landed on its last day', async () => {
+    onTestFinished(async () => { await emptyTables(['config_documents', 'config_changes']); forgetConfigCache(); });
+    const ending = async (until: string) => {
+      const saved = await seedConfigDocuments(env, { actor: 'config:seed', force: ['config/serp-panel.json'], reason: 'The panel this case is about.',
+        documents: { 'config/serp-panel.json': { assets: { 'northwind.example': { queries: [{ query: 'tornado kit', until }] } } } } }, NOW);
+      expect(saved.ok).toBe(true);
+    };
+    await ending(LAST_WEEK);
+    await seedCollection('northwind.example', THIS_WEEK, { omit: ['serp-panel'] });
+    expect((await get()).landings).toMatchObject([{ panelDate: THIS_WEEK, panel: false, queries: null, families: 5 }]);
+
+    await ending(THIS_WEEK);
+    await seedCollection('northwind.example', THIS_WEEK, { panelQueries: 2 });
+    expect((await get()).landings).toMatchObject([{ panelDate: THIS_WEEK, panel: true, queries: 2, families: 6, reports: expect.arrayContaining(['serp-panel']) }]);
   });
 
   it('keeps the prior complete identity when the newest day has a failed family', async () => {

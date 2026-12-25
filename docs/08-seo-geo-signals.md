@@ -122,6 +122,12 @@ inventory of the week's other families — is written into the task by
 snapshot as `panelReview` so the Tower can show an asset whose review is
 overdue.
 
+That task also tells the agent to propose new terms with the
+`propose_search_terms` tool when a decision depends on how a few searches rank
+over time. A term can carry a last day (`until`); the collector requests no
+result page for it after that day
+([config/serp-panel.README.md](../config/serp-panel.README.md#proposed-terms)).
+
 **Cost:** each tracked query is one metered call **per device** (~$0.004 each);
 a panel of 25 terms is roughly $0.20 a Monday, under $1/month against the $25
 cap. It reserves the same per-report amount as every other family before

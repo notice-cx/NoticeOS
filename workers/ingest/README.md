@@ -1019,6 +1019,16 @@ under one key breaks GCM outright, which is why there is no patch-one-field
 path — a change re-seals the whole fields object), and a `key_version` column
 recording which generation of the bootstrap key sealed each secret version.
 
+**Two sealed forms open, one is written.** The app writes an envelope that does
+not say whose secret it holds. It also opens one that authenticates its
+workspace id and provider, as AES-GCM additional data (`credentialBinding()` in
+[`scripts/sealed-credential.mts`](../../scripts/sealed-credential.mts)); that one
+opens only for the same workspace and provider. Nothing writes the second form
+yet. Write it only once every installation would roll back to a version that
+opens it: a version that cannot open a saved Ntasks or Cloudflare credential
+never passes a customer server's backup check, so the app never reports ready
+there and the rollback is undone.
+
 ### Rotating `CREDENTIALS_KEY`
 
 `pnpm creds:rotate-key` re-seals every stored credential under a new key, one
@@ -1273,7 +1283,8 @@ with a summary — see [scripts/README](../../scripts/README.md#collect-one-asse
 - **A family an asset does not own is `422`, never a silent skip.** `families`
   is validated against the collector's exported family list, and then against
   what that asset is actually due. Asking for `serp-panel` for an asset
-  `config/serp-panel.json` does not name answers `422 family_unavailable`
+  `config/serp-panel.json` does not name, or whose terms have all ended,
+  answers `422 family_unavailable`
   naming the file and listing what *is* available. The portfolio sweep is right
   to skip such a family quietly; a request somebody typed is not.
 - **The cap outranks the request.** The gate reserves one report's worth before
@@ -2540,18 +2551,13 @@ spent), `clarity_invalid_response` (the call was spent and answered with nothing
 recognizable — a failed observation, never an asset with no behavior), and
 `clarity_http_<status>` for everything else.
 
-**Credentials.** The canonical slot is `CLARITY_TOKENS`, a JSON map of asset id
-to project token, because Clarity issues a token **per project** and there is no
-portfolio credential. `CLARITY_PROJECT_API_TOKEN` — a single flat token — is
-accepted as a documented fallback bound to one asset; it should migrate to the
-map when a second asset gets a token. Where both name the same asset the
-**map wins**, since it is the shape that can express the whole portfolio. Only
-the slot name reaches Postgres; the token itself never enters report rows or R2.
+**Credentials.** The one slot is `CLARITY_TOKENS`, a JSON map of asset id to
+project token, because Clarity issues a token **per project** and there is no
+portfolio credential. Only the slot name reaches Postgres; the token itself
+never enters report rows or R2.
 
-`scripts/creds-check.mjs` applies the identical precedence, so
-`pnpm creds:check --lane clarity` recognizes either shape (it stays
-probe-on-request, because one probe burns 1 of the project's 10 daily calls).
-Migrating from the flat token to the map is a rename, not a rewrite.
+`pnpm creds:check --lane clarity` reads the same map. It stays
+probe-on-request, because one probe burns 1 of the project's 10 daily calls.
 
 Sessions are sampled and `clarity.ms` is on adblock DNS lists (undercounts
 ~15–25%), so these are behavior **rankings**, not population counts.
@@ -2733,6 +2739,12 @@ they are the only places this collector departs from "one family, one call":
   out *before* the budget gate: it consumes no reserve and writes no attempt
   row. A **malformed** panel is the opposite — it fails that one asset with
   `config_invalid` while every other asset still collects.
+- **A term is not bought after its end date.** `until` is the last day a term is
+  tracked, in the installation's time zone. The request list leaves out terms
+  whose date has passed, and each paid call checks the date again before its
+  reservation and before it is sent, so a sweep that runs past midnight buys
+  nothing for a term that ended. A panel whose terms have all ended is due no
+  report, and `keyword-ideas` takes no seed from an ended term.
 - **A partial answer beats a discarded one.** One tracked query the provider
   accepts and cannot answer is archived with the rest (it was billed, and the
   analysis layer needs to see it as *unknown*); only a panel where every query
@@ -2762,7 +2774,7 @@ calls, so the biggest panel that fits inside $0.25 is **31 terms** (62 calls,
 $0.248), and `SERP_PANEL_QUERY_LIMIT` is computed from `MAX_REPORT_COST_USD`
 rather than hand-set: adding a dimension halves it, and raising it means
 raising the reserve. Those four numbers live in
-`packages/contract/src/dataforseo.ts` and are re-exported here: the Tower's
+`packages/contract/src/search-terms.mts` and are re-exported here: the Tower's
 Growth tab edits the panel and has to state what a term costs before an
 operator adds one, so a second copy of the price would be a number the two
 halves could disagree about. The enforcement is only here — the collector is
