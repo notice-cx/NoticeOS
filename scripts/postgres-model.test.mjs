@@ -151,7 +151,7 @@ test('every table and view in the model has its revision rule, over columns it r
 test('the README matrix is the one model.json generates', () => {
   const readme = readFileSync(path.join(MODEL_DIR, 'README.md'), 'utf8');
   const block = readme.slice(readme.indexOf(MATRIX_START) + MATRIX_START.length, readme.indexOf(MATRIX_END)).trim();
-  assert.equal(block, matrixMarkdown(definition), 'run: node scripts/postgres-docs.mjs --write');
+  assert.equal(block, matrixMarkdown(definition), 'run: pnpm generate');
 });
 
 test('the consumer inventory needs only the Postgres model and distinguishes exact qualified names', (t) => {

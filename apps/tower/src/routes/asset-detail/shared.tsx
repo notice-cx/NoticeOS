@@ -224,10 +224,6 @@ export function LaneAge({
   );
 }
 
-export function checkTiming(date: string, nowMs: number): string {
-  return openCheckText(openCheckTiming({ nextCheckDate: date }, nowMs));
-}
-
 /** An open window can have no scheduled checks or have finished all its readings. */
 export function openCheck(watch: Pick<WatchWindowItem, "nextCheckDate" | "finalCheckDate" | "archived" | "readings" | "checks">, nowMs: number) {
   const timing = openCheckTiming(watch, nowMs);
@@ -243,15 +239,3 @@ export function openCheck(watch: Pick<WatchWindowItem, "nextCheckDate" | "finalC
 export function CheckLabel({ check }: { check: ReturnType<typeof openCheck> }) {
   return <span data-check-state={check.state} className={check.state === "overdue" ? "font-medium text-warn" : undefined}>{check.label}</span>;
 }
-
-/** The earliest unread check can be an interim reading. */
-export function betsFact(watches: { open: readonly Pick<WatchWindowItem, "nextCheckDate">[] }, nowMs: number): string {
-  const next = watches.open
-    .map((watch) => watch.nextCheckDate)
-    .filter((date): date is string => date !== null)
-    .sort()[0];
-  if (next) return checkTiming(next, nowMs);
-  const open = watches.open.length;
-  return open === 0 ? "no open checks" : `${open} open ${open === 1 ? "check" : "checks"}`;
-}
-

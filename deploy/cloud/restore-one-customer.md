@@ -194,8 +194,9 @@ above, so that the next night does not remove it.
 - **Deletion:** [Delete a customer's workspace or a person's account](delete-a-customer.md)
   has the command and the day the backups are clean. It also deletes what a
   restore saved in `~/noticeos/restored-workspaces/`.
-- **Taking data along:** the app has no export. A backup holds every customer of
-  the server, so it never goes to one of them.
+- **Taking data along:** before the deletion, an owner can save each product's
+  figures with **Download CSV** on its **Settings** tab. A backup holds every
+  customer of the server, so it never goes to one of them.
 - **After a restore:** what the customer removed with **Erase history** stays
   erased. Other records they deleted since the backup come back. Tell them, so
   that they can delete those again.

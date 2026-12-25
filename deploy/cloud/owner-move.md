@@ -469,7 +469,7 @@ Backups on one machine share the report files that did not change, so counting
 | Part | Free disk |
 | --- | --- |
 | The app's version, with its download (0.5 GB more if the preview runs another Postgres version) | 2.6 GB |
-| The next version and the one to go back to | 2 × 1.4 GB |
+| The next version and the one to go back to | 2 × 2.6 GB |
 | Database and its log | `D` + 1 GB |
 | Report files | `A` on disk + `L` |
 | The copied backup | `S` |
@@ -478,7 +478,7 @@ Backups on one machine share the report files that did not change, so counting
 | A year of growth | 12 × (files added in 30 days × 2 + database growth a month) |
 | Room to work | 3 GB |
 
-**Free disk before step 3 = 9.4 GB + `D` + `A` + `L` + 9 × `S` + growth.**
+**Free disk before step 3 = 11.8 GB + `D` + `A` + `L` + 9 × `S` + growth.**
 
 Memory, beside the preview's fixed limit of 1.5 GB: up to 2.1 GB for the app in
 the minute after it starts (0.7 GB once sign-in is on), 0.3 GB for Postgres,

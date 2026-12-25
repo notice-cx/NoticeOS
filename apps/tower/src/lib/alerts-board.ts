@@ -4,7 +4,7 @@
 // from the stored rule inputs; a rule that kept no normal draws none.
 import { lnPoissonPmf } from "@noticeos/contract/poisson";
 import { groupSettledAlerts, type AlertHistoryRow } from "@shared/alert-history";
-import { humanizeMetric, translateAlert, type FlagReading } from "@shared/alert-language";
+import { humanizeMetric, lateReportDays, translateAlert, type FlagReading } from "@shared/alert-language";
 import type { AttentionItem } from "@shared/wall";
 import type { BarStripPoint } from "@/components/viz/BarStrip";
 import type { TimelineLane, TimelineSpan } from "@/components/viz/EventTimeline";
@@ -102,12 +102,29 @@ function windowWords(hours: number): string {
   return hours % 24 === 0 ? `${hours / 24} days` : `${hours}h`;
 }
 
+/** How old the report was when these inputs were last read. */
+function reportAge(inputs: Record<string, unknown> | null | undefined): number | null {
+  return num(inputs?.ageHoursNow) ?? num(inputs?.ageHours);
+}
+
+/** A late report's age as its scale shows it: `whole`, as the headline counts
+ * it, or a tenth while that count would still read as the limit. */
+function lateFigure(age: number, limit: number, whole: number): string {
+  const shown = age <= limit || whole > limit ? whole : Math.max(Math.floor(age * 10) / 10, limit + 0.1);
+  return shown.toLocaleString("en-US", { maximumFractionDigits: 1 });
+}
+
 /**
  * The reading this alert's rule judged, against the range that rule calls
  * normal, or null when the rule kept no range: a failed fetch or a sitemap
- * check has a cause, not a normal.
+ * check has a cause, not a normal. A late report's scale counts in days when
+ * its headline does; `current` are the inputs behind that headline, so the
+ * earlier nights beside it share the unit.
  */
-export function alertNormal(facts: Pick<AttentionItem, "ruleId" | "ruleInputs" | "metric">): AlertNormal | null {
+export function alertNormal(
+  facts: Pick<AttentionItem, "ruleId" | "ruleInputs" | "metric">,
+  current: Record<string, unknown> | null | undefined = facts.ruleInputs,
+): AlertNormal | null {
   const inputs = facts.ruleInputs ?? {};
   if ("prediction" in inputs) {
     if (!inputs.prediction || typeof inputs.prediction !== "object" || Array.isArray(inputs.prediction)) return null;
@@ -157,9 +174,24 @@ export function alertNormal(facts: Pick<AttentionItem, "ruleId" | "ruleInputs" |
       level: { value: low, label: `limit ${limitLabel(low)} words` } };
   }
   if (facts.ruleId === "ingest-freshness" && str(inputs.state) !== "never-reported") {
-    const age = num(inputs.ageHoursNow) ?? num(inputs.ageHours);
+    const reported = reportAge(inputs);
     const threshold = num(inputs.thresholdHours);
-    if (age === null || threshold === null) return null;
+    if (reported === null || threshold === null) return null;
+    // The age is rounded to the hour. An alert stands only past its limit, so an age equal to it is a little over.
+    const age = reported === threshold ? threshold + 0.1 : reported;
+    if (threshold % 24 === 0 && lateReportDays(reportAge(current) ?? age) !== null) {
+      const days = threshold / 24;
+      return {
+        value: age / 24,
+        low: 0,
+        high: days,
+        label: "Days since the last nightly report",
+        unit: "days",
+        bad: "above",
+        format: (value) => lateFigure(value, days, Math.floor(Math.round(value * 24) / 24)),
+        level: { value: days, label: `fires after ${days} ${days === 1 ? "day" : "days"}` },
+      };
+    }
     return {
       value: age,
       low: 0,
@@ -167,6 +199,7 @@ export function alertNormal(facts: Pick<AttentionItem, "ruleId" | "ruleInputs" |
       label: "Hours since the last nightly report",
       unit: "hours",
       bad: "above",
+      format: (value) => lateFigure(value, threshold, Math.round(value)),
       level: { value: threshold, label: `fires after ${threshold}h` },
     };
   }
@@ -190,10 +223,10 @@ export function alertNormal(facts: Pick<AttentionItem, "ruleId" | "ruleInputs" |
  * reading is an empty slot, so the bars stay evenly spaced in time. Null
  * under two readings: one night is the band itself.
  */
-export function readingNights(facts: Pick<AttentionItem, "ruleId" | "metric"> & { readings?: readonly FlagReading[] }): BarStripPoint[] | null {
+export function readingNights(facts: Pick<AttentionItem, "ruleId" | "metric" | "ruleInputs"> & { readings?: readonly FlagReading[] }): BarStripPoint[] | null {
   const byDay = new Map<string, number>();
   for (const reading of facts.readings ?? []) {
-    const normal = alertNormal({ ruleId: facts.ruleId, metric: facts.metric, ruleInputs: reading.ruleInputs });
+    const normal = alertNormal({ ruleId: facts.ruleId, metric: facts.metric, ruleInputs: reading.ruleInputs }, facts.ruleInputs);
     const day = reading.at.slice(0, 10);
     // Newest first: the first reading of a day is that day's last word.
     if (normal && !byDay.has(day)) byDay.set(day, normal.value);
