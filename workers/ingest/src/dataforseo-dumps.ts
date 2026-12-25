@@ -761,10 +761,17 @@ export async function runDataForSeoDumps(
   return await runCollector(env, options, null);
 }
 
+/** The day a late automatic collection is filed under: the day it was due, so
+ * that the next weekly one is not skipped as fresh. A week after that day it is
+ * the new week's collection, and the day it runs is its own. */
+export function lateReportDate(dueOn: string, today: string): string {
+  return wholeUtcDaysBetween(dueOn, today) < DATAFORSEO_WEEKLY_CADENCE_DAYS ? dueOn : today;
+}
+
 /** Daily re-collection of the (property, family) pairs the open
- * `os-egress-down` flag names. A family that failed at the provider is never on
- * that list. Free when nothing is owed: the flag is read before the lane is
- * claimed or anything is logged. */
+ * `os-egress-down` flag names, filed under the day of the run that failed. A
+ * family that failed at the provider is never on that list. Free when nothing is
+ * owed: the flag is read before the lane is claimed or anything is logged. */
 export async function runDataForSeoRecovery(
   env: IngestEnv,
   options: Omit<DataForSeoDumpsOptions, 'scope'> = {},
@@ -843,7 +850,7 @@ async function collectDueReports(
   const recovery = owed !== null || repairCheckpoints;
   const requestedAt = new Date(nowMs).toISOString();
   const { collection } = options;
-  const reportDate = (collection?.dueAt ?? requestedAt).slice(0, 10);
+  const reportDate = owed?.reportDate ? lateReportDate(owed.reportDate, requestedAt.slice(0, 10)) : (collection?.dueAt ?? requestedAt).slice(0, 10);
   const fetchImpl = options.fetchImpl ?? fetch;
   // A caller that handed us a login is a test, so the source is `env` by definition.
   const approval = options.approvedCredential;
@@ -933,7 +940,7 @@ async function collectDueReports(
   // calls are watched; the gate's beacons and the free account read use the raw
   // fetcher.
   const egress: EgressLane = {
-    gate: options.egress ?? new EgressGate(env, { lane: 'dataforseo', fetchImpl, at: requestedAt }),
+    gate: options.egress ?? new EgressGate(env, { lane: 'dataforseo', fetchImpl, at: requestedAt, reportDate }),
     transport: watchTransport(fetchImpl),
   };
   // A scoped run answers only for the families it was asked for. Every family

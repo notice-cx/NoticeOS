@@ -135,6 +135,21 @@ it('waits out a lost connection, then finishes the same collection', async () =>
   expect(new Set(monday.searches).size).toBe(16);
 });
 
+it('files what the recovery buys after a day without a connection under the day the collection was due', async () => {
+  const monday = await collection();
+  await monday.run({ calls: 3 });
+  monday.connect(false);
+  await monday.run();
+  monday.wait(24 * 3_600_000);
+  expect(await monday.run({ closing: true })).toMatchObject({ unfinished: 0 });
+  monday.connect(true);
+  monday.wait(12 * 3_600_000);
+  expect(await monday.recover()).toMatchObject({ attempted: 1, succeeded: 1 });
+  expect((await archives()).map(({ site, status, rows, date }) => [site, status, rows, date])).toEqual([[SITES[0], 'success', 3, '2026-08-03'],
+    [SITES[0], 'error', 0, '2026-08-03'], [SITES[1], 'error', 0, '2026-08-03'], [SITES[1], 'success', 8, '2026-08-03']]);
+  expect(new Set(monday.searches).size).toBe(monday.searches.length);
+});
+
 it('does not count the searches a part had no time for as lost', async () => {
   const monday = await collection({ answer: search => search === `${SITES[0]} 2 desktop` ? new TypeError('fixture connection lost') : undefined });
   // The part's last search is the lost one.
