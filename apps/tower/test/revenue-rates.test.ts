@@ -57,7 +57,7 @@ describe('revenue per 1,000 page views and per session', () => {
     const inside = (date: string) => date >= FIRST && date <= LAST;
     const history = revenue((date) => (inside(date) ? 200 : 999_999));
     const counts = traffic((date) => (inside(date) ? 400 : 7), (date) => (inside(date) ? 100 : 7));
-    expect(rates(history, counts)).toEqual({
+    expect(rates(history, counts)).toMatchObject({
       from: FIRST, to: LAST, currency: 'USD', perThousandPageViews: 5, perSession: 0.02,
       missingDays: { revenue: 0, pageViews: 0, sessions: 0 },
     });
@@ -144,6 +144,57 @@ describe('revenue per 1,000 page views and per session', () => {
   it('does not slide back to an old period when traffic stops being collected', () => {
     const stalled = traffic((date) => (date <= '2026-09-21' ? 400 : null), (date) => (date <= '2026-09-21' ? 100 : null), { provisionalFrom: '2026-09-20' });
     expect(rates(revenue(), stalled)).toMatchObject({ to: '2026-09-26', perThousandPageViews: null, perSession: null, missingDays: { pageViews: 7, sessions: 7 } });
+  });
+});
+
+describe('what moved revenue since the 28 days before', () => {
+  const BEFORE = { from: '2026-08-04', to: '2026-08-31' };
+  /** One amount or count a day in the earlier period, and another from the 1st on. */
+  const step = (before: number, after: number) => (date: string) => (date < FIRST ? before : after);
+  const moved = (cents: [number, number], sessions: [number, number]) =>
+    rates(revenue(step(...cents)), traffic(undefined, step(...sessions)))!.change!;
+
+  it('lays the change on visits when each one earned the same, and on what each earned when visits held', () => {
+    // $3.00 a day over 150 sessions, then $2.00 over 100: 2 cents a session throughout.
+    const visits = moved([300, 200], [150, 100]);
+    expect(visits).toEqual({ ...BEFORE, amounts: { total: -2_800, visits: -2_800, perVisit: 0 },
+      percent: { total: -33.3, visits: -33.3, perVisit: 0 }, missingDays: { revenue: 0, sessions: 0 } });
+    expect(moved([300, 200], [100, 100])).toMatchObject({ amounts: { total: -2_800, visits: 0, perVisit: -2_800 },
+      percent: { total: -33.3, visits: 0, perVisit: -33.3 } });
+  });
+
+  it('shows a gain and a loss that hide each other, and the same split with the periods swapped', () => {
+    // Twice the sessions at half the rate: nothing gained, and both parts large.
+    expect(moved([200, 200], [100, 200]).amounts).toEqual({ total: 0, visits: 4_200, perVisit: -4_200 });
+    expect(moved([200, 200], [200, 100]).amounts).toEqual({ total: 0, visits: -4_200, perVisit: 4_200 });
+  });
+
+  it('has no percentage for what the earlier period had none of', () => {
+    expect(moved([0, 200], [100, 100])).toMatchObject({ amounts: { total: 5_600, visits: 0, perVisit: 5_600 }, percent: { total: null, visits: 0, perVisit: null } });
+  });
+
+  it('adds up to the cent where neither part is a whole number of cents', () => {
+    for (const [cents, sessions] of [[[311, 207], [173, 131]], [[1, 0], [3, 7]], [[97, 1_003], [991, 13]]] as [[number, number], [number, number]][]) {
+      const { total, visits, perVisit } = moved(cents, sessions).amounts!;
+      expect(Number.isInteger(visits) && Number.isInteger(perVisit)).toBe(true);
+      expect([total, visits + perVisit]).toEqual([28 * (cents[1] - cents[0]), total]);
+    }
+  });
+
+  it('is unknown when a day is missing in either period, and leaves the rates of a whole one standing', () => {
+    const without = (missing: string, value: number) => (date: string) => (date === missing ? null : value);
+    expect(rates(revenue(without('2026-08-10', 200)))).toMatchObject({ perSession: 0.02, change: { amounts: null, missingDays: { revenue: 1, sessions: 0 } } });
+    expect(rates(revenue(), traffic(undefined, without('2026-08-10', 100)))).toMatchObject({ perSession: 0.02, change: { amounts: null, missingDays: { revenue: 0, sessions: 1 } } });
+    expect(rates(revenue(without('2026-09-10', 200)))).toMatchObject({ change: { amounts: null, missingDays: { revenue: 1, sessions: 0 } } });
+    expect(moved([200, 200], [0, 100])).toMatchObject({ amounts: null, missingDays: { revenue: 0, sessions: 0 } });
+  });
+
+  it('counts every source together, whichever network it is, and adds no two currencies', () => {
+    const [first, second] = [source({ source: 'one-network' }), source({ source: 'another-network' })];
+    const counts = traffic(undefined, step(150, 100));
+    expect(rates(revenue(step(300, 200), { bySource: [second] }), counts)!.change!.amounts).toMatchObject({ visits: -2_800, perVisit: 0 });
+    expect(rates(revenue(step(300, 200), { bySource: [first, second] }), counts)!.change!.amounts).toMatchObject({ visits: -2_800, perVisit: 0 });
+    expect(rates(revenue(step(300, 200), { bySource: [first, { ...second, currency: 'EUR' }] }), counts)!.change!.amounts).toBeNull();
   });
 });
 

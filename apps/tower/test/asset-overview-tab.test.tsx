@@ -871,6 +871,33 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
       expect(rateText(container, "per-session")).toContain("28 of 28 days of revenue missing · 28 of 28 days of sessions missing");
     });
 
+  it("splits the change in revenue between visits and what each one earned, and names the days it lacks", async () => {
+    const body = payload();
+    const change = { from: "2026-05-10", to: "2026-06-06", amounts: { total: -4_211, visits: 17_348, perVisit: -21_559 },
+      percent: { total: -6.3, visits: 30, perVisit: -28 }, missingDays: { revenue: 0, sessions: 0 } };
+    const rates = { from: "2026-06-07", to: "2026-07-04", currency: "USD", perThousandPageViews: 12.2, perSession: 0.024,
+      missingDays: { revenue: 0, pageViews: 0, sessions: 0 } };
+    body.revenueRates = { ...rates, change };
+    stubJsonFetch(body);
+    const { container, unmount } = renderOverview();
+    await screen.findByRole("tablist");
+    const tile = container.querySelector("[data-revenue-change]")!;
+    expect(tile).toHaveTextContent("Ad revenue change, 28 days−$42.11est.6.3%vs May 10–Jun 6");
+    expect(within(tile as HTMLElement).getByRole("img", { name: "+$173.48 from the change in visits, −$215.59 from the change in revenue per visit" })).toBeInTheDocument();
+    const width = (name: string) => Number(tile.querySelector<HTMLElement>(`[data-segment="${name}"]`)!.style.flexGrow);
+    expect(width("visits") / width("per-visit")).toBeCloseTo(17_348 / 21_559, 6);
+    const part = (name: string) => tile.querySelector(`[data-change-part="${name}"]`);
+    expect(part("visits")).toHaveTextContent("+$173.48Visits30%");
+    expect(part("per-visit")).toHaveTextContent("−$215.59Per visit28%");
+    unmount();
+
+    body.revenueRates = { ...rates, change: { ...change, amounts: null, percent: { total: null, visits: null, perVisit: null }, missingDays: { revenue: 2, sessions: 1 } } };
+    stubJsonFetch(body);
+    const gap = renderOverview().container;
+    await screen.findByRole("tablist");
+    expect(gap.querySelector("[data-revenue-change]")!.textContent).toBe("Ad revenue change, 28 days—2 of 56 days of revenue missing · 1 of 56 days of sessions missing");
+  });
+
   it("shows neither rate for an asset with no revenue source", async () => {
     const body = payload();
     body.revenueRates = null;
