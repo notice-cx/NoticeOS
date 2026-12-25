@@ -103,6 +103,49 @@ export function ga4JourneyRequest(definition: JourneyDefinition, period: Journey
   };
 }
 
+/** The saved journeys Google Analytics counts: active funnels, except those a
+ * site reports itself. */
+export const collectedJourneys = (definitions: readonly JourneyDefinition[]): JourneyDefinition[] =>
+  definitions.filter((d) => d.kind === 'funnel' && d.status === 'active' && d.source !== 'first-party');
+
+/** The time zone the property's own reports named last, or else the target's. */
+async function journeyTimeZone(store: WorkspaceStore, target: GooglePropertyTarget): Promise<{ timeZone: string; observed: boolean }> {
+  const observed = await previousTimeZone(store, target.asset, 'ga4', target.propertyRef);
+  return observed && isValidTimeZone(observed) ? { timeZone: observed, observed: true } : { timeZone: target.timeZone, observed: false };
+}
+
+/** One period's request and the archive report it is saved under. The name
+ * covers everything that decides the count, so a changed definition, property,
+ * time zone or period never shares a report with another. */
+async function journeyReport(definition: JourneyDefinition, definitionId: string, propertyRef: string, timeZone: string, period: JourneyWindow): Promise<{ report: string; requestKey: string; request: Record<string, unknown> }> {
+  const request = ga4JourneyRequest(definition, period);
+  const requestKey = await sha256Hex(new TextEncoder().encode(JSON.stringify({ definitionId, propertyId: propertyRef,
+    timeZone, identity: 'ga4-active-users', visitorProtocol: 1, kind: period.kind, request })));
+  return { report: `journeys-${requestKey}`, requestKey, request };
+}
+
+export interface JourneyPlan {
+  definition: JourneyDefinition;
+  /** One entry per period: the report due today and, for a period that moves
+   * every day, yesterday's, which stands for it until today's collection. */
+  periods: { report: string; date: string }[][];
+}
+
+/** The reports a property's saved journeys are archived under now. A report of
+ * a superseded definition is in no plan. */
+export async function journeyArchivePlans(store: WorkspaceStore, target: GooglePropertyTarget, definitions: readonly JourneyDefinition[], nowMs: number): Promise<JourneyPlan[]> {
+  const active = collectedJourneys(definitions);
+  if (active.length === 0) return [];
+  const { timeZone } = await journeyTimeZone(store, target);
+  const [today, yesterday] = [journeyWindows(nowMs, timeZone), journeyWindows(nowMs - 86_400_000, timeZone)];
+  return Promise.all(active.map(async (definition) => {
+    const definitionId = journeyDefinitionId(definition);
+    const saved = async (period: JourneyWindow) => ({ report: (await journeyReport(definition, definitionId, target.propertyRef, timeZone, period)).report, date: period.endDate });
+    return { definition, periods: await Promise.all(today.map(async (period, index) =>
+      Promise.all(period.kind === 'week' ? [saved(period)] : [saved(period), saved(yesterday[index]!)]))) };
+  }));
+}
+
 type JourneyVisitors = NonNullable<JourneyPeriod['visitors']>;
 const unavailableVisitors = (reason: string): JourneyVisitors => ({ users: null, quality: 'unavailable', reason });
 
@@ -234,10 +277,10 @@ export async function runGa4Journeys(input: {
   const clock = input.clock ?? (() => nowMs);
   let target = input.target;
   const outcomes: SignalDumpOutcome[] = [];
-  const active = definitions.filter((d) => d.kind === 'funnel' && d.status === 'active' && d.source !== 'first-party');
+  const active = collectedJourneys(definitions);
   if (active.length === 0) return outcomes;
-  const observedTimeZone = await previousTimeZone(env.STORE, target.asset, 'ga4', target.propertyRef);
-  if (observedTimeZone && isValidTimeZone(observedTimeZone)) target = { ...target, timeZone: observedTimeZone, timeZoneAssumed: false };
+  const zone = await journeyTimeZone(env.STORE, target);
+  if (zone.observed) target = { ...target, timeZone: zone.timeZone, timeZoneAssumed: false };
   const objects = await signalObjectScope(env);
   const visitorCounts = new Map<string, JourneyVisitors>();
   const savedVisitor = await savedFunnelQuota(env, target, nowMs, 'core');
@@ -252,10 +295,7 @@ export async function runGa4Journeys(input: {
     const definitionId = journeyDefinitionId(definition);
     let definitionHaltCause: SignalError | null = null;
     for (const period of journeyWindows(nowMs, target.timeZone)) {
-      const request = ga4JourneyRequest(definition, period);
-      const requestKey = await sha256Hex(new TextEncoder().encode(JSON.stringify({ definitionId, propertyId: target.propertyRef,
-        timeZone: target.timeZone, identity: 'ga4-active-users', visitorProtocol: 1, kind: period.kind, request })));
-      const report = `journeys-${requestKey}`;
+      const { report, requestKey, request } = await journeyReport(definition, definitionId, target.propertyRef, target.timeZone, period);
       const cached = await cachedJourney(env.STORE, target, report, period.endDate, nowMs);
       if (cached && objects.canReadArchive(cached.objectKey) && await env.RAW_SIGNALS.head(cached.objectKey) &&
           (haltCause !== null || visitorQuotaLow || await cachedVisitorsComplete(env, cached))) {

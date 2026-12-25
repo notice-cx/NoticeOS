@@ -70,7 +70,10 @@ export interface FamilyCollection {
   readonly failure: string | null;
   readonly code: string | null;
   readonly lastSuccessAt: string | null;
-  readonly failing: readonly { readonly reportDate: string | null; readonly failure: string | null; readonly code: string | null }[];
+  /** `report` names the journey a day belongs to; every other family is one report. */
+  readonly failing: readonly { readonly report?: string; readonly reportDate: string | null; readonly failure: string | null; readonly code: string | null }[];
+  /** Reports collected without an error but with no complete counts in the answer. */
+  readonly withoutCounts?: number;
 }
 export interface FamilyReadiness {
   readonly family: string;
@@ -169,7 +172,7 @@ function familyStatus(newestReportDate: string | null, role: 'collected' | 'impo
 }
 
 const days = (failing: FamilyCollection['failing']) =>
-  failing.map(day => `${day.reportDate ?? 'latest read'} (${day.code ?? day.failure ?? 'reason not recorded'})`).join(', ');
+  failing.map(day => `${day.report ? `${day.report} ` : ''}${day.reportDate ?? 'latest read'} (${day.code ?? day.failure ?? 'reason not recorded'})`).join(', ');
 
 /** Why a family needs a reader's attention, or null when it does not. */
 function familyAttention(family: FamilyReadiness): { status: string; detail: string } | null {
