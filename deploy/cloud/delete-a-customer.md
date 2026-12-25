@@ -119,7 +119,8 @@ WORKSPACE=<workspace id>
 
 3. With approval, delete the copies that no cleanup removes and that are older
    than the deletion: backup folders you renamed, such as `keep-<date>`, on the
-   server and in the offsite folder.
+   server and in the offsite folder, and the sets in the offsite folder that
+   were made before the server was last restored onto another machine.
 4. Tell the customer that it is done, and the day the backups are clean.
 
 ## When the backups are clean

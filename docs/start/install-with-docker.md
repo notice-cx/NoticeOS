@@ -51,7 +51,7 @@ docker run --rm ghcr.io/notice-cx/noticeos:main launcher | sh -s -- setup --dir 
 | Option | What it does |
 | --- | --- |
 | `--dir <folder>` | Keep the installation in another folder (default `~/noticeos`) |
-| `--offsite <folder>` | Copy each night's backup into a folder that a sync client copies off the machine; the folder must exist. Use a different folder for each installation |
+| `--offsite <folder>` | Copy each night's backup into a folder that a sync client copies off the machine; the folder must exist. A different folder for each installation is easier to restore from |
 | `--tower-port <n>` | Serve the Tower on another port |
 | `--project <name>` | Another Compose project name (default `noticeos`), for a second installation on one machine |
 | `--without-backup` | Set up without the backup worker |

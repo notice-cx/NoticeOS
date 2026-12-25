@@ -66,6 +66,10 @@ slot until its replacement is at least seven days old. An absent retention
 setting preserves the existing 30-day policy; invalid counts fail retention
 rather than silently selecting a different policy.
 
+In the offsite folder, retention counts and removes only the sets that this
+installation made, so installations of this version can share one
+([how a backup recognizes its sets](../deploy/compose/backup.README.md)).
+
 Retention counts dates, however many sets a date has. A date keeps its three
 newest complete sets, and a date that only a weekly slot holds keeps its newest
 one: 3 × `daily` + `weekly` complete sets in each folder, and any older set kept

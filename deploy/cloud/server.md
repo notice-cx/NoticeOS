@@ -147,6 +147,9 @@ turn sign-in on again. People keep their accounts, and the demo stays at
 6. The owner points the tunnel's route at the new machine. Then sign in at the
    public address, and check that a private window sees the demo and is sent to
    **Sign in** at a workspace link.
+7. When the server has an offsite folder, the sets that the old machine made stay
+   there: the new one removes only its own. With approval, delete them once the
+   new machine has the backups you want to keep.
 
 **Undo** with [Try again](owner-move.md#try-again). Keep the old machine stopped
 while the new one runs: two copies of one database would both collect and send

@@ -656,7 +656,9 @@ distinguishes a set, the run, the handoff and restore verification.
   SHA-256. A completed handoff proves the local copy, not remote synchronization or a restore.
 - **Retention:** after a complete run and handoff, rotation applies to whole
   dated sets in both trees; host settings can keep daily and weekly complete
-  sets, else the 30-day cutoff applies. It counts days, not sets. Failed stages
+  sets, else the 30-day cutoff applies. It counts days, not sets. In the offsite
+  tree it counts and removes only sets that this installation made
+  (`.local/backup-offsite-sets.json`). Failed stages
   block rotation of older days. The limit of three sets a day applies to the
   local tree as soon as a complete set is saved, even if its handoff then fails.
 

@@ -535,7 +535,7 @@ installation's `host-backup.json` ([`config/host-backup.README.md`](../config/ho
 which a sync client copies offsite with no extra tool or credential. Only
 the *completed* copy
 is synced, never live stores, so the sync client never reads a partly written
-file; pruning removes offsite copies on the same 30-day window. The copied
+file; pruning removes this installation's offsite copies on the same 30-day window. The copied
 `ntasks-tasks.json` is the tasks' off-machine copy; an Ntasks checkout of the
 version it was taken from restores it into a new store. A backup
 that has never been restored is not known to work, so the quarterly restore

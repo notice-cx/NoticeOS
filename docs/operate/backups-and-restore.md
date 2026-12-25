@@ -9,7 +9,7 @@ This page covers the nightly backup and how to rehearse a restore before you nee
 
 ## Before you begin
 
-- An absolute offsite folder that already exists and that a sync client (Google Drive, Dropbox, iCloud Drive, a mounted share) copies off the machine. Give each installation an offsite folder of its own. Two installations that share one delete each other's backups, because the limit on how many to keep counts every backup in the folder.
+- An absolute offsite folder that already exists and that a sync client (Google Drive, Dropbox, iCloud Drive, a mounted share) copies off the machine. Installations can share this folder: each one counts and removes only the backups it made. Update all of them first, because an earlier version also removes the backups of the others. A folder for each installation is easier to restore from, because the names in it are only dates.
 - The stack's backup worker (`deploy/compose/backup.compose.yaml`), which `pnpm os:setup` includes unless given `--without-backup`. Its contract is on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/deploy/compose/backup.README.md.
 
 ### What is backed up
@@ -96,6 +96,7 @@ The backup settings are `host-backup.json` in the installation folder's `backup/
 
 - `offsiteBackupDir` is the folder, by its path inside the worker, that the sync client copies off the machine. Each finished set is copied there under the name of its local folder. The names can differ when the two folders hold different sets of that day, for example `<YYYY-MM-DD>` in one and `<YYYY-MM-DD>-<HHMMSS>` in the other. The backup report lists both paths. Its **parent must already exist**; a missing sync mount fails the run instead of creating a local folder that is never synced. `null` means no offsite copy, and the record shows that.
 - `retention` keeps the sets of the latest `daily` days that have a complete one, and one set from the first such day of each of the latest `weekly` weeks, in both the local and offsite trees. Each of the daily days can have three complete sets, so allow disk for 3 × `daily` + `weekly` sets, and one more while a backup runs, when you take backups by hand. With `analyticalHistoryDirectory` set, this is not a maximum: allow more for older sets, which stay while they hold history files that no kept set has. Without `retention`, sets older than 30 days are removed.
+- In the offsite folder, both limits count only the sets that this installation made. A server that you restored onto another machine is a new installation, so the sets of the old one stay there until you delete them. After the update to this version, an older offsite set without a copy in the local backups folder stays too. An installation folder that you moved whole goes on removing its own old sets.
 - [**Erase history**](/tower/sites) changes no backup. The erased asset's records and files leave with the last set that holds them, which can be an older set that stays for its history files. Restoring such a set brings them back, so erase the asset again after that restore.
 
 ::: warning Retention runs only after success
