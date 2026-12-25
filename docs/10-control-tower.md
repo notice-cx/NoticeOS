@@ -1022,13 +1022,16 @@ config write path with an Undo, and a stale write rejected with a visible messag
 - **Erase history** — only on a removed asset, after **Restore**.
   **Erase history…** opens an inline confirmation that lists what is deleted
   as glyph rows (its reports and readings; its alerts; its revenue and cost
-  records; its changes and notes) and the chip *Past portfolio totals drop by
-  its amounts. This cannot be undone.* **Erase history** stays disabled until
+  records; its changes and notes), the sentence *What it spent on paid data
+  this month still counts toward the monthly data cap, without its name.* and
+  the chip *Past portfolio totals drop by its amounts. This cannot be
+  undone.* **Erase history** stays disabled until
   the asset's name is typed. It sends `POST /api/assets/:id/erase` with
   `{ "confirm": "<asset id>" }`, which calls `noticeos.erase_removed_asset`
   in one transaction (migration 0042,
   [db/postgres/README.md](../db/postgres/README.md#erase-history)): every row
-  the asset recorded is deleted, its `assets` row and icon stay, and the
+  the asset recorded is deleted, its `assets` row and icon stay, the month's
+  paid data spend stays in the cap as one amount that names no asset, and the
   change record notes `asset.erase` with who erased it and how many rows went.
   A monitored or archived asset is refused with `asset_not_removed`. A
   view-only member, a backup preview and the demo see the button disabled.

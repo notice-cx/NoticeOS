@@ -24,7 +24,7 @@ import { isTaskResolution, TASK_RESOLUTION_LABELS } from "@noticeos/contract/tas
 import { INTEGRATION_MONITORS, REALTIME_ATTEMPT_EVIDENCE } from "@noticeos/contract/integration-health";
 import { settledAtSql } from "./flag-scope";
 import { ALL_SCHEDULED_JOBS, jobRunName } from "../../../scripts/scheduled-jobs.mjs";
-import { MANUAL_RUN_DETAIL, depthBoundedReports } from "@noticeos/contract";
+import { ERASED_SPEND_ACTOR, MANUAL_RUN_DETAIL, depthBoundedReports } from "@noticeos/contract";
 import { jobSubjects, type JobSubject } from "./job-subjects";
 import { jobFailureLines, lastSuccesses, runsOf, sourceFailureLines, sourceKey,
   type FailedRun, type FailingSpan, type FailureLine, type JobSuccess, type Source, type SourceFailure, type SourceSuccess } from "./wall-failures";
@@ -213,11 +213,12 @@ export const FEED_LEDGER_SQL = `SELECT l.entry_number AS id, l.kind, l.asset_id 
 
 /** Paid lookups bought in the window, through the log's (workspace, bought)
  * index, a lookup known by its workspace's number; of two bought in one
- * instant, the later numbered first. An unknown price is no spend. */
+ * instant, the later numbered first. An unknown price is no spend, and what
+ * Erase history keeps of an erased asset's month is no lookup. */
 export const FEED_RESEARCH_SQL = `SELECT r.research_number::int AS id, r.asset_id AS asset, r.provider,
        COALESCE(r.cost_usd, 0)::float8 AS "costUsd", r.bought_at AS at
   FROM noticeos.research_log r
- WHERE r.bought_at >= $1::timestamptz AND ${unarchivedAssetSql("r.asset_id", "r.workspace_id")}
+ WHERE r.bought_at >= $1::timestamptz AND r.actor <> '${ERASED_SPEND_ACTOR}' AND ${unarchivedAssetSql("r.asset_id", "r.workspace_id")}
  ORDER BY r.bought_at DESC, r.research_number DESC LIMIT $2`;
 
 /** Each asset's newest two analyses, for assets whose newest is inside the

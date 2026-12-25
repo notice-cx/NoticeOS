@@ -13,7 +13,8 @@ import { Panel } from "@/routes/asset-detail/shared";
 
 // Erase history: the end of a removed asset's Settings tab, after Restore. It
 // deletes what the asset recorded (noticeos.erase_removed_asset, migration
-// 0042) and keeps its row, so Restore still finds it.
+// 0042) and keeps its row, so Restore still finds it, and this month's paid
+// data spend without its name, so the monthly data cap still counts it.
 
 /** What Erase history deletes, one glyph row each, read before the button. */
 const ERASE_DELETES: { key: string; icon: typeof Bell; what: string }[] = [
@@ -73,6 +74,9 @@ export function ErasePanel({ asset }: { asset: AssetInfo }) {
               </li>
             ))}
           </ul>
+          <span data-erase-keeps className="text-sm text-muted-foreground">
+            What it spent on paid data this month still counts toward the monthly data cap, without its name.
+          </span>
           <span>
             <StateChip
               tone="critical"
