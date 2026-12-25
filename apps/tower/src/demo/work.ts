@@ -3,8 +3,8 @@ import { createFixtureTasksApi } from "@notice-cx/ntasks-ui/fixture";
 import { readAgentStats } from "@noticeos/contract/agent-stats";
 import { taskChoiceOf, taskChoicesOf } from "@noticeos/contract/task-choices";
 import { waitsOnPerson } from "@noticeos/contract/task-gate";
-import { emptyWorkHistory, WORK_OWNER, WORK_POLL_CADENCE_HOURS, type WorkPayload, type WorkProject } from "@shared/work";
-import { sampleTasks, type Row, type Seed } from "./task-sample";
+import { emptyWorkHistory, WORK_OWNER, WORK_POLL_CADENCE_HOURS, type WorkEvent, type WorkPayload, type WorkProject } from "@shared/work";
+import { SAMPLE_BOARD_DAYS, sampleTasks, type Row, type Seed } from "./task-sample";
 
 type Api = NonNullable<NtasksAppProps["api"]>;
 type Project = Seed["projects"][number];
@@ -43,7 +43,20 @@ function restore(seed: Seed, now: number, fixture: Api) {
   } catch { /* Keep the initial board if tab storage is unavailable. */ }
 }
 
-async function projectWork(api: Api, project: Project): Promise<WorkProject> {
+/** The results behind the agents' totals, newest first: the closes of tasks
+ * agents hold, over the days those totals count (`readAgentStats`). An
+ * answered decision is the visitor's own work. */
+function agentResults(closed: readonly Omit<Row, "project">[], nowMs: number): WorkEvent[] {
+  return closed.flatMap(({ id, title, issueType, assignee, assigneeModel, closedAt, closeReason, resolution }): WorkEvent[] => {
+    const at = Date.parse(closedAt ?? "");
+    if (!closedAt || !assignee?.startsWith("agent:") || issueType === "decision" || issueType === "gate"
+      || !(at > nowMs - SAMPLE_BOARD_DAYS * 86_400_000 && at <= nowMs)) return [];
+    return [{ kind: "closed", taskId: id, title, by: assignee, model: assigneeModel ?? null, at: closedAt, evidence: closeReason ?? null,
+      ...(resolution && resolution !== "done" ? { resolution } : {}) }];
+  }).sort((a, b) => b.at.localeCompare(a.at));
+}
+
+async function projectWork(api: Api, project: Project, nowMs: number): Promise<WorkProject> {
   const board = await api.board(project.logicalKey);
   const tasks = board.tasks.filter(row => row.issueType !== "epic");
   const by = (status: string) => tasks.filter(row => row.status === status);
@@ -63,6 +76,7 @@ async function projectWork(api: Api, project: Project): Promise<WorkProject> {
       closedRecent: recentlyClosed.filter(row => row.assignee === id).length,
       inProgress: inProgress.filter(row => row.assignee === id).length,
     }]),
+    recentWork: agentResults(recentlyClosed, nowMs),
   };
 }
 
@@ -130,7 +144,7 @@ export function createSampleWork(changed: () => void, nowMs: number) {
       declineGate: (...args) => answer(args[0], args[1], args[2]?.proposalVersion, () => fixture.declineGate!(...args)),
     };
     const catalog = seed.projects;
-    const projects = () => Promise.all(catalog.map(project => projectWork(api, project)));
+    const projects = () => Promise.all(catalog.map(project => projectWork(api, project, nowMs)));
     const json = Response.json.bind(Response);
     async function request({ pathname, searchParams }: URL, init?: RequestInit): Promise<Response | undefined> {
       if (!/^\/api\/(?:work|tasks|gates)(?:\/|$)/u.test(pathname)) return;

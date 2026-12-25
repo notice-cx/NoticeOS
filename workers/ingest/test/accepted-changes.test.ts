@@ -94,7 +94,7 @@ async function check(
   vi.useFakeTimers({ toFake: ['Date'], now: nowMs });
   const workspaceId = '11111111-1111-4111-8111-111111111111';
   const result = await runCustomerSiteCheck(
-    env, { siteChecks: [{ workspaceId, asset: ASSET, origins: [ORIGIN] }] } as never, workspaceId, ASSET, 'hygiene', serving(site));
+    env, { siteChecks: [{ workspaceId, asset: ASSET, origins: [ORIGIN] }], taskFollowups: [] } as never, workspaceId, ASSET, 'hygiene', serving(site));
   expect(result).toMatchObject({ failed: 0 });
 }
 

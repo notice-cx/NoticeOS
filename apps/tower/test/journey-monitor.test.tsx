@@ -73,7 +73,7 @@ describe("ordered journey presentation", () => {
     expect(journeyRateDomain([47, 53, 49]).max - journeyRateDomain([47, 53, 49]).min).toBeLessThanOrEqual(10);
   });
 
-  it("keeps the gallery's weekly and period sample counts consistent", () => {
+  it("keeps the example's weekly and period sample counts consistent", () => {
     for (const item of JOURNEY_DEMO_SNAPSHOT.funnels) {
       expect(item.current28!.visitors).toEqual(result.current28!.visitors);
       expect(item.weekly.map((week) => week.visitors)).toEqual(result.weekly.map((week) => week.visitors));

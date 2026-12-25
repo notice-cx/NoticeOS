@@ -53,6 +53,15 @@ If migrations are pending, the operator must verify the target database and a [b
 
 With the database current and the lock free, run `pnpm os:dev` if dependencies changed. Otherwise, if the scheduler changed or the app needs a restart, run `pnpm os:restart:noticeos`. Verify development mode and service health with `pnpm os:status`.
 
+### Older Worker runtime
+
+**`This checkout's packages bring workerd 1.x, older than the 1.y the app last ran.`**
+
+workerd is the Workers runtime the app uses. A newer version can change the files it keeps in the installation's `.wrangler` folder, and an older one then fails to start on them. `pnpm os:dev` stops before it changes the app, which keeps running. Choose one:
+
+- Check out code whose packages bring the version the app last ran, or a newer one, then run `pnpm os:dev`.
+- To run the older code, stop the app with `pnpm os:stop`, put back a copy of the `.wrangler` folder made before the newer version ran, and run `pnpm os:start`, then `pnpm os:dev`. The folder holds the stored report files, so reports received after that copy are missing from it.
+
 ### Retained development lock
 
 **`App switch and recovery did not complete; retain the journal and stack lock.`**
@@ -117,8 +126,11 @@ The port you named with `--tower-port` is taken. Name another, or leave it out a
 **"the offsite folder … does not exist; a missing sync folder is never made locally".**
 Mount or create the sync folder first, then run setup again.
 
+**"the app stops while it starts; Docker has restarted it N times".**
+The app cannot run, so setup stops instead of waiting. The lines under the message are the app's own last output, and its `ERROR` line gives the reason. The command after them prints the rest. The same message can name the backup worker or Postgres.
+
 **"Made so far, left for inspection: …".**
-A step failed after setup started making things. The line before it shows which step; `pnpm os:logs` shows the services' side. Setup never deletes or reuses what it made, so a new attempt needs another `--dir` and `--project`.
+A step failed after setup started making things. The line before it shows which step. Setup never deletes or reuses what it made, so a new attempt needs another `--dir` and `--project`.
 
 **"… are not healthy; a conversion moves a healthy stack".**
 Fix the stack first: `pnpm os:status`, then `pnpm os:logs`. A development app may be broken; the databases and the backup worker may not.

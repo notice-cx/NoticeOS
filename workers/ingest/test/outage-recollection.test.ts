@@ -17,7 +17,7 @@ import { EGRESS_BEACONS } from '../src/egress.js';
 import { readIntegrationHealth } from '../src/integration-health-read.js';
 import type { LaneRegister } from '../src/lane-mapping.js';
 import { runPosthogDumps } from '../src/posthog-dumps.js';
-import { runSignalDumps } from '../src/signal-dumps.js';
+import { ARCHIVE_RETRY_LIMIT, runSignalDumps } from '../src/signal-dumps.js';
 import { ARCHIVE_RUNS, emptyTables, pgAll, reset, setConnection, WORKERD_TRANSPORT_ERROR } from './helpers.js';
 
 /** Bing verifies every property but puffin.example — a standing provider
@@ -144,9 +144,14 @@ it('re-collects an outage night and leaves no network failure on Google, Bing, C
     POSTHOG_FAMILIES.map((family) => `${family} · 2026-09-13`).sort(),
   );
 
-  // The next scheduled 12:15 tick.
+  // The next 12:15 tick the lane runs. It ran on none of the days the final
+  // reads of 2026-09-13 to 15 were due, so those dates are owed as well and fill
+  // the run's limit, oldest first.
   const tick = await runSignalDumps(env, { nowMs: at('2026-09-22T12:15:00.000Z'), fetchImpl: world() });
-  expect(tick.retried).toBe(google.length);
+  expect(tick.retried).toBe(ARCHIVE_RETRY_LIMIT);
+  const again = (date: string) => tick.outcomes.filter((outcome) => outcome.reportDate === date).length;
+  expect(again('2026-09-10')).toBe(google.filter((item) => item.detail?.endsWith('2026-09-10')).length);
+  expect(again('2026-09-10') + again('2026-09-13') + again('2026-09-14')).toBe(ARCHIVE_RETRY_LIMIT);
   expect(tick.outcomes.filter((outcome) => outcome.reportDate <= '2026-09-13').every((outcome) => outcome.status !== 'error')).toBe(true);
   // …and the 12:30 one after it.
   const product = await runPosthogDumps(env, { nowMs: at('2026-09-22T12:30:00.000Z'), fetchImpl: world(), laneRegister });

@@ -7,7 +7,7 @@ import { isRetired } from "@shared/asset-setup";
 import type { AssetCard } from "@shared/wall";
 import { PropertyFavicon } from "@/components/PropertyFavicon";
 import { SeverityDot } from "@/components/SeverityDot";
-import { MEMBERS_ITEM, PAGE_ITEMS, TV_EDIT_ITEM, SITES_ARRANGE_ITEM } from "@/components/nav-items";
+import { MEMBERS_ITEM, PAGE_ITEMS, SITES_ARRANGE_ITEM } from "@/components/nav-items";
 import { ACCOUNT_PROFILE_PAGE } from "@/components/AccountMenu";
 import {
   Command,
@@ -156,7 +156,7 @@ function PaletteBody({
   const managesMembers = useCanManageMembers();
   const readOnly = useWorkspaceReadOnlyReason();
   const pages = useMemo(() => {
-    const items = readOnly ? PAGE_ITEMS.filter(item => item !== TV_EDIT_ITEM && item !== SITES_ARRANGE_ITEM) : PAGE_ITEMS;
+    const items = readOnly ? PAGE_ITEMS.filter(item => item !== SITES_ARRANGE_ITEM) : PAGE_ITEMS;
     return [...items, ...(managesMembers ? [MEMBERS_ITEM] : []), ...(hosted ? [ACCOUNT_PROFILE_PAGE] : [])];
   }, [hosted, managesMembers, readOnly]);
   const destinations = useMemo(() => {

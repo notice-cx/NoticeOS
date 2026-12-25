@@ -589,15 +589,19 @@ test('a person’s run that waits while its site or job is dropped ends with the
     ['hygiene', timed('hygiene', ['one']), null, [['one', left]]],
     ['hygiene', timed('hygiene', ['one', 'two']), timed('hygiene', ['one', 'two'], false), [['one', paused], ['two', paused]]],
     ['stripe', timed('stripe', [null]), null, [[null, removed]]],
+    ['dataforseo', timed('dataforseo', [null]), timed('dataforseo', [null], false), [[null, paused]]],
     ['signal-dumps', archives(['one', 'two']), archives(['two']), [['one', left], ['two'], ['two']]],
   ]) {
     let now = hour + minute, changed = false;
     const held = Promise.withResolvers(), runs = [];
     const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }], now: () => now, warn() {},
-      read: async () => [{ job: 'counters', schedule: { enabled: true, cron: '1 10 * * *' }, assets: ['one'] }, ...(changed ? after ? [after] : [] : [before])],
+      read: async () => [{ job: 'counters', schedule: { enabled: true, cron: '1 10 * * *' }, assets: ['one'] },
+        { job: 'panel-refresh', schedule: { enabled: true, cron: '10 13 * * *' }, assets: ['one'], availableFrom: Infinity },
+        ...(changed ? after ? [after] : [] : [before])],
       async run(call) {
         if (call.job === 'counters') return held.promise;
-        if (call.manual) runs.push([call.asset, call.dropped]);
+        // Nothing was collected, so no report is built again either.
+        if (call.manual || call.job === 'panel-refresh') runs.push([call.asset, call.dropped]);
       } });
     try {
       await clock.tick();

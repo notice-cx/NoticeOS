@@ -20,12 +20,12 @@ async function readTogether(reads) {
         return reply.value;
     });
 }
-/** An interrupted capture leaves both the baseline and cursor at their last
+/** An interrupted capture leaves the baseline, claims and cursor at their last
  * saved values. An expired cursor triggers a fresh read, with the same page cap. */
-export async function hostedTaskChanges(service, cursor) {
-    const options = { pages: 3, checkHiddenEvents: true };
+export async function hostedTaskChanges(service, cursor, claims = []) {
+    const options = { pages: 3 };
     try {
-        return { ...await readFeed(service, cursor, options), reset: false };
+        return { ...await readFeed(service, cursor, { ...options, claims }), reset: false };
     }
     catch (error) {
         if (cursor === 0 || !(error instanceof TaskServiceUnavailable) || ![400, 410].includes(error.status ?? 0))
@@ -34,7 +34,7 @@ export async function hostedTaskChanges(service, cursor) {
     }
 }
 /** Limit concurrently retained boards and keep the published project order. */
-export async function readHostedTaskBoards(service, projects, now) {
+export async function readHostedTaskBoards(service, projects, now, claims = []) {
     const reach = { closedSince: tasksClosedSince(now), closesSince: tasksClosesSince(now) };
     const read = async (project) => {
         if (project.project === null)
@@ -47,7 +47,7 @@ export async function readHostedTaskBoards(service, projects, now) {
         if (board?.status !== 200 || closes?.status !== 200)
             throw new TaskServiceUnavailable('invalid-response');
         const labels = await readTogether(Object.entries(LABEL_READS).map(async ([key, names]) => [key, await readLabels(service, project.project.projectId, names)]));
-        const entry = summarizeTaskProject(project, boardReads(board.body, closes.body, Object.fromEntries(labels)), reach);
+        const entry = summarizeTaskProject(project, boardReads(board.body, closes.body, Object.fromEntries(labels), claims), reach);
         if (!entry.ok)
             throw new TaskServiceUnavailable('invalid-response');
         return entry;

@@ -171,9 +171,8 @@
       }
     },
     "wall": {
-      "routes": ["/wall", "/wall/edit"],
+      "routes": ["/wall"],
       "routeComponents": [
-        "apps/tower/src/routes/WallEditRoute.tsx",
         "apps/tower/src/routes/WallRoute.tsx"
       ],
       "sharedModules": [

@@ -43,9 +43,6 @@ export interface CollectionSaveRequest {
   label: string;
   /** The changeset slug, and the commit subject. */
   slug?: string;
-  /** Write it somewhere else. The gallery passes a fake, so the demos are real
-   * controls that never touch the operator's repo. */
-  onSave?: (ops: FileOp[]) => Promise<void>;
 }
 
 /** The one write both hooks below share: the config door (and its
@@ -57,11 +54,7 @@ function useCollectionWrite() {
   const delayMs = useConfigSaveDelay();
 
   return useCallback(
-    async (ops: FileOp[], slug: string | undefined, onSave?: (ops: FileOp[]) => Promise<void>) => {
-      if (onSave) {
-        await onSave(ops);
-        return;
-      }
+    async (ops: FileOp[], slug: string | undefined) => {
       warnConfigExport(await saveConfig(ops, slug), toast);
       refreshConfigBackedQueries(queryClient, delayMs, ops);
     },
@@ -78,10 +71,10 @@ function useCollectionWrite() {
 export function useFieldCollectionSave() {
   const write = useCollectionWrite();
   return useCallback(
-    async ({ register, params = {}, change, slug, onSave }: CollectionSaveRequest): Promise<FieldSaveOutcome> => {
+    async ({ register, params = {}, change, slug }: CollectionSaveRequest): Promise<FieldSaveOutcome> => {
       const { op, undo } = collectionOps(register, params, change);
       try {
-        await write([op], slug, onSave);
+        await write([op], slug);
       } catch (err) {
         return { saved: false, refusal: refusalMessage(err) };
       }
@@ -89,7 +82,7 @@ export function useFieldCollectionSave() {
         saved: true,
         undo: async () => {
           try {
-            await write([undo], slug, onSave);
+            await write([undo], slug);
           } catch (err) {
             return { undone: false, refusal: refusalMessage(err) };
           }
@@ -114,11 +107,10 @@ export function useCollectionSave() {
       change,
       label,
       slug,
-      onSave,
     }: CollectionSaveRequest): Promise<boolean> => {
       const { op, undo } = collectionOps(register, params, change);
       try {
-        await write([op], slug, onSave);
+        await write([op], slug);
       } catch (err) {
         toast.error(refusalMessage(err));
         return false;
@@ -129,7 +121,7 @@ export function useCollectionSave() {
           onClick: () => {
             void (async () => {
               try {
-                await write([undo], slug, onSave);
+                await write([undo], slug);
               } catch (err) {
                 toast.error(refusalMessage(err));
                 return;

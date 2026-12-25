@@ -12,6 +12,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { storedClaims } from './task-claims.mjs';
 /** Every status, the board the Tower asks for when it names none. */
 export const ALL_STATUSES = 'open,in_progress,blocked,deferred,closed';
 export function taskCacheDir(homeRoot) {
@@ -66,11 +67,11 @@ export async function readSyncState(dir, origin) {
         // Another address is another feed: its position means nothing here.
         if (parsed?.origin === origin && Number.isSafeInteger(parsed.cursor) && parsed.cursor >= 0
             && parsed.boards && typeof parsed.boards === 'object' && !Array.isArray(parsed.boards)) {
-            return { origin, cursor: parsed.cursor, boards: Object.fromEntries(Object.entries(parsed.boards).filter(([, at]) => typeof at === 'string')) };
+            return { origin, cursor: parsed.cursor, claims: storedClaims(parsed.claims), boards: Object.fromEntries(Object.entries(parsed.boards).filter(([, at]) => typeof at === 'string')) };
         }
     }
     catch { /* A missing or unreadable state starts the feed again. */ }
-    return { origin, cursor: 0, boards: {} };
+    return { origin, cursor: 0, claims: [], boards: {} };
 }
 export async function writeSyncState(dir, state) {
     await writeAtomically(path.join(dir, SYNC_FILE), JSON.stringify(state));

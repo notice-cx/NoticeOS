@@ -51,10 +51,6 @@
 [data-wall-canvas][data-wall-tile-surfaces="hidden"] [class~="bg-muted/60"],
 [data-wall-canvas][data-wall-tile-surfaces="hidden"] [data-wall-loop] [data-flow-node] { background-color: transparent; background-image: none; border-color: transparent; }
 [data-wall-canvas][data-wall-tile-surfaces="hidden"] [data-wall-loop] [data-flow-node]:not(:focus-visible) { box-shadow: none; }
-.wall-metric-select { position: absolute; inset: 0; z-index: 2; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
-.wall-metric-select:focus-visible { outline: 3px solid var(--ring); outline-offset: -3px; }
-.wall-metric[data-metric-selected] { outline: 2px solid var(--ring); outline-offset: 2px; }
-.wall-metric[data-metric-related] { outline: 1px dashed var(--ring); outline-offset: 2px; }
 .wall-metric[data-metric-axes="hidden"] :is(.wall-metric-axis, .wall-site-axis) { display: none; }
 .wall-metric[data-metric-reference="hidden"] :is([data-chart-line="ghost"], [data-metric-previous-total], .wall-metric-reference, .wall-metric-basis) { display: none; }
 .wall-work-band[data-metrics-configured] { display: grid; grid-template-columns: var(--wall-metric-tracks); align-items: stretch; }
@@ -68,7 +64,7 @@
 .wall-metric-title { display: flex; align-items: center; gap: var(--metric-gap); margin: 0; min-width: 0; color: var(--muted-foreground); font-size: var(--metric-title-size); font-weight: 500; line-height: 1.2; }
 .wall-metric-title > span:first-of-type { min-width: 0; overflow-wrap: anywhere; }
 /* The scrolling layout can grow with enlarged text. Keep the TV's fixed
-   tile sizes and the editor's scaled preview independent of this rule. */
+   tile sizes independent of this rule. */
 [data-wall-layout="stack"] .wall-metric {
   height: auto;
   min-height: var(--metric-height);

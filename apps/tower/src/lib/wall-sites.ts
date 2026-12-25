@@ -7,6 +7,7 @@
 import type { Ga4RealtimeAsset, Ga4RealtimeDay } from "@noticeos/contract";
 import { revenueCalendarDate, type DailyRevenueSummary } from "@shared/daily-revenue";
 import type { RevenueProjection } from "@shared/revenue-projection";
+import type { RevenueRates } from "@shared/revenue-rates";
 import {
   type AssetCard,
   type SeriesPoint,
@@ -145,9 +146,9 @@ export interface VisitorsTile {
   /** Every day of the month from the 1st through the newest day with data. */
   days: VisitorsDay[];
   hasMoney: boolean;
-  /** Dollars per 1,000 visitors on the newest day with both a revenue report
-   * and a finished visitor count. */
-  perThousand: { date: string; value: number } | null;
+  /** Revenue per 1,000 page views and per session over the last 28 settled days,
+   * the figures the product's Overview states; null with no revenue source. */
+  revenueRates: RevenueRates | null;
   /** The newest finished day's visitors. */
   latest: SeriesPoint | null;
   change: WeeklyChange | null;
@@ -240,21 +241,11 @@ export function visitorsTile(asset: AssetCard): VisitorsTile | null {
     };
   });
 
-  // Revenue per 1,000 visitors uses finished counts, including adjusted timezone boundaries.
-  const finished = new Map(
-    [...(users.contextSeries ?? []), ...completeDays(users)]
-      .filter((point) => point.v > 0)
-      .map((point) => [point.t, point.v]),
-  );
-  const rateDate = [...revenue.keys()].filter((date) => finished.has(date)).sort().at(-1);
-  const perThousand =
-    rateDate === undefined ? null : { date: rateDate, value: (revenue.get(rateDate)! / finished.get(rateDate)!) * 1000 };
-
   return {
     period,
     days,
     hasMoney: days.some((day) => day.revenue !== null),
-    perThousand,
+    revenueRates: asset.revenueRates ?? null,
     latest: completeDays(users).at(-1) ?? null,
     change: weeklyChange(users),
   };

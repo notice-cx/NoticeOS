@@ -1,7 +1,6 @@
 // Runtime child only: parent signals become an IPC request, never a workerd TERM.
 import { tracingChannel } from 'node:diagnostics_channel';
-import { pathToFileURL } from 'node:url';
-import path from 'node:path';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 const defaultStart = async file => {
   const { readHostedDemoRuntimeFile, startHostedDemoServer } = await import('./hosted-demo-server.mjs');
@@ -75,7 +74,7 @@ export async function runHostedDemoWorker(runtimeFile, start = defaultStart, { g
   }
 }
 
-if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+if (invokedDirectly(process.argv[1], import.meta.url)) {
   try {
     const args = process.argv.slice(2);
     if (args.length !== 2 || args[0] !== '--runtime-file') throw new Error('Explicit private runtime required.');

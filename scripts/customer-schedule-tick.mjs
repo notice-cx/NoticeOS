@@ -20,6 +20,7 @@ import { createPanelRebuilds } from './panel-rebuilds.mjs';
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const privateUrl = 'https://scheduler.internal/collect';
 const POSTHOG_LIMIT_MS = 4 * MINUTE;
+const PERMISSION_WARN_DAYS = 30;
 const GOOGLE_ARCHIVE_LIMIT_MS = 10 * MINUTE;
 const BING_ARCHIVE_LIMIT_MS = 3 * MINUTE;
 // The nightly Bing read lists the sites, then reads each in turn, each read
@@ -47,6 +48,8 @@ export const isCustomerTaskFiler = job => job === 'panel-review' || job === 'wat
 /** The jobs a workspace's own people may run when they ask. An analysis has its
  * own route, and one backup covers every workspace on the server. */
 const runsOnRequest = job => job !== 'backup' && scheduledAnalysisId(job) === null;
+// A report build due this soon already shows what a search collection has just brought in.
+const REPORT_BUILD_NEAR_MS = HOUR;
 // How long a person's request waits to learn that its run has begun.
 const START_WAIT_MS = 10_000;
 // How long a request for past days waits behind other work before it is dropped.
@@ -182,7 +185,8 @@ function latest(schedule, at) {
  * `startedAt`: a workspace, or its new grant, is owed nothing from before it.
  *
  * `run` resolves to 'busy' when another runner holds the occurrence, to
- * 'unfinished' when a paid collection has more to collect, and rejects with
+ * 'unfinished' when a paid collection has more to collect, to 'collected' when
+ * nothing was left of one, and rejects with
  * `retry: true` when no final outcome was recorded for it. A call that carries
  * `dropped` must only be recorded, with that reason: nothing may start for it. */
 export function customerScheduleClock({ workspaces = [], list, read, run, now = Date.now, resumeSince, backupResumeSince,
@@ -261,6 +265,18 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
   // gives up on a day that is only half collected.
   const behindCollection = (call, queued) => isCustomerDataForSeoJob(call.job) && queued.values().some(other =>
     other.job === 'dataforseo' && (call.job !== 'dataforseo' || other.scheduledAt < call.scheduledAt));
+  // A weekly search collection can end hours after that day's reports were built,
+  // so its end builds them once more, unless they are about to be built anyway.
+  // A build that already waits is replaced: after a restart it repeats the day's
+  // first one, which the journal does not run twice.
+  function rebuildReports(entry, call) {
+    const at = now(), item = entry.jobs.find(item => item.job === 'panel-refresh' && item.schedule.enabled);
+    if (stopped || call.job !== 'dataforseo' || call.dropped || !item || !entries.includes(entry) || item.due - at <= REPORT_BUILD_NEAR_MS) return;
+    const scheduledAt = new Date(at).toISOString();
+    for (const asset of item.assets) {
+      entry.queued.set(JSON.stringify([item.job, customerJobSubject(asset)]), { binding: entry.binding, job: item.job, asset, scheduledAt });
+    }
+  }
   function launch() {
     while (!stopped && entries.length && running.size < limits.total) {
       let entry, ready;
@@ -286,12 +302,14 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       if (service !== null) busy.set(service, (busy.get(service) ?? 0) + 1);
       const work = Promise.resolve().then(() => stopped ? undefined : run(call)).then(state => {
         if (state === 'busy' || state === 'unfinished') again(entry, key, call, state === 'unfinished');
+        else if (state !== 'collected') rebuildReports(entry, call);
         call.answer?.(state);
       }, error => {
         warn({ step: 'run', job: call.job });
         call.answer?.(undefined);
         if (scheduledAnalysisId(call.job) === null) {
           if (error?.retry === true) again(entry, key, call);
+          else rebuildReports(entry, call);
           return;
         }
         const attempt = call.attempt ?? 1;
@@ -577,6 +595,14 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     grant: openWorkspaceServiceGrant({ connectionString: grantConnectionString, workspaceId, principalId: serviceId }),
   });
   const googleScopes = new Map();
+  // Once a day for each workspace, so the server's log also names one whose own Tower has no System row to hold the alert.
+  const permissionSaid = new Map();
+  function sayPermission({ workspaceId }, expiresAt) {
+    const daysLeft = Math.floor((Date.parse(expiresAt) - now()) / (24 * HOUR)), day = Math.floor(now() / (24 * HOUR));
+    if (!(daysLeft < PERMISSION_WARN_DAYS) || permissionSaid.get(workspaceId) === day) return;
+    permissionSaid.set(workspaceId, day);
+    log({ event: 'permission', workspace: workspaceId, state: 'ending', expiresAt, daysLeft });
+  }
   const active = new Set();
   const clock = customerScheduleClock({ workspaces, now, resumeSince, backupResumeSince, limits, provider: customerJobProvider,
     list: () => readScheduleServices({ connectionString: grantConnectionString }),
@@ -584,7 +610,11 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       const { store, grant } = resources(binding);
       try {
         const admission = createWorkspaceAdmission({ kind: 'service', profile: Symbol('customer schedule'),
-          authority: () => grant.facts() });
+          async authority() {
+            const facts = await grant.facts();
+            if (facts) sayPermission(binding, facts.expiresAt);
+            return facts;
+          } });
         return await admission.withAdmission('workflows.run', { requestedWorkspaceId: binding.workspaceId, correlationId: randomUUID() },
           new Request(privateUrl, { method: 'POST' }), async () => {
             let googleScope, googleScopePending = false;
@@ -718,7 +748,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     try {
       if (paid) {
         occurrence = await nextPaidPart(scoped.store, job, named, scheduledAt, binding.serviceId).catch(() => { throw failed(true); });
-        if (occurrence === null) return;
+        if (occurrence === null) return 'collected';
       }
       const receipt = await runner.run(job, occurrence, { asset, scheduledAt, ...(archive ? { archive } : {}) })
         .catch(error => {

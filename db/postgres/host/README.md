@@ -170,6 +170,45 @@ new role passwords require a new application address; encrypted integration
 credentials also require the separately retained credentials key. The dump
 holds neither. Replacing any live store requires explicit operator approval.
 
+## After a power cut
+
+**On a Linux server, a saved change survives** when its disk keeps what it
+reports as written. Postgres reports a change as saved only after it has asked
+the disk to store it, and after a power cut it repairs its files from that record
+([PostgreSQL 18, reliability](https://www.postgresql.org/docs/18/wal-reliability.html)).
+`compose.yaml` keeps the defaults this depends on: `fsync`, `synchronous_commit`,
+`full_page_writes` and data checksums are on, and `wal_sync_method` is
+`fdatasync`.
+
+**On a Mac, changes from the last moments before the cut can be lost.** Postgres
+runs in the container app's Linux virtual machine and writes to a virtual disk.
+The container app decides when that data reaches the Mac's drive.
+
+- PostgreSQL's own setting for this on macOS, `wal_sync_method = fsync_writethrough`,
+  [does not exist on Linux](https://www.postgresql.org/docs/18/runtime-config-wal.html#GUC-WAL-SYNC-METHOD),
+  so it cannot be set in the container. No other Postgres setting replaces it.
+- OrbStack says that it
+  [waits for data to be sent to the drive](https://orbstack.dev/blog/fast-filesystem)
+  so that a hard shutdown does not corrupt files. It does not say that each saved
+  change is in permanent storage. We found no statement from Docker Desktop.
+- Measured on 2026-12-24 with OrbStack 2.2.5 on a Mac in use, 600 writes of each
+  kind, run twice: a full flush of the Mac's drive (`F_FULLFSYNC`) took 5.9 and
+  5.7 ms (median). The container's `fdatasync` took 0.9 and 7.2 ms, and its fastest
+  tenth finished within 0.4 and 1.4 ms. Many saves therefore ended sooner than a
+  full flush takes, so a finished save is not proof of permanent storage.
+
+No power was cut in this test, so how much a cut loses is not measured. A database
+whose container was killed right after a save came back with every row, three
+times out of three; that tests a crash, not a power cut.
+
+**The nightly backup is the limit of the loss.** If the database does not start
+after a power cut, or a check finds damage, restore the latest set: you lose what
+changed since it was taken, up to one day when the last nightly run succeeded. If
+the database does start, changes from the last moments can still be missing, and
+no error says so. Whoever hosts Notice on a Mac accepts that risk. To lower it, keep the Mac on a battery or an uninterruptible
+power supply, copy the backups [to another disk](../../../docs/operate/backups-and-restore.md#set-where-it-goes-and-how-long-it-is-kept),
+and run `pnpm os:backup` after important changes.
+
 ## Afterwards
 
 - **After the machine restarts**, the Docker engine brings the service back

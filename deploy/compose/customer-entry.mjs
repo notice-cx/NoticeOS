@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import path from 'node:path';
 import { request } from 'node:http';
@@ -12,12 +12,15 @@ import { CUSTOMER_BACKUP_CLIENT, CUSTOMER_BACKUP_EFFECT_MS, CUSTOMER_BACKUP_PATH
 import { D1_FAILURE_LABELS } from '../../packages/contract/src/cloudflare-d1.mjs';
 import { customerDataForSeoFacts } from '../../scripts/customer-collection-policy.mjs';
 import { CUSTOMER_CAPACITY_PATH, CUSTOMER_COLLECT_PATH } from '../../scripts/customer-collection.mjs';
+import { keepLog, relayOutput } from '../../scripts/customer-kept-log.mjs';
+import { writeCustomerLog } from '../../scripts/customer-log.mjs';
 import { collectPastDays, parseArgs, pastDaysJobArgs } from '../../scripts/signal-collect.mjs';
 
 const marker = '/state/installation/customer-runtime.enabled';
 const selected = '/tmp/noticeos-running-profile';
 const format = 'noticeos-compose-customer/1';
 const artifactRoot = '/opt/noticeos/customer-artifacts';
+const customerState = '/state/.local/compose-customer';
 export const customerReadinessPath = '/_noticeos/ready';
 
 function privateText(io, file, limit) {
@@ -173,11 +176,14 @@ export async function verifyComposeCustomerFollowups(operating) {
   }
 }
 
+/** Refuses settings that cannot collect, and returns a line for each provider
+ * that is on but waits for a person to connect it. */
 export async function verifyComposeCustomerCollection(operating) {
   const clarity = operating.collectorProviders.includes('clarity');
   const workspaceId = operating.workspaces[0].workspaceId;
   const paid = operating.paidDataForSeo?.find(approval => approval.workspaceId === workspaceId);
-  if (!clarity && !paid) return;
+  const waiting = [];
+  if (!clarity && !paid) return waiting;
   const { openWorkspaceStore } = await import('../../packages/postgres/src/store.mjs');
   const store = openWorkspaceStore(operating.address, { workspaceId, maxConnections: 1 });
   try {
@@ -185,7 +191,7 @@ export async function verifyComposeCustomerCollection(operating) {
       const connected = await store.read(tx => tx.query(`SELECT 1 FROM noticeos.integration_connections c
         JOIN noticeos.connection_secrets s USING(workspace_id,connection_id)
         WHERE c.workspace_id=$1::uuid AND c.provider='clarity' LIMIT 1`, [tx.workspaceId]));
-      if (!connected.length) throw new ContainerRefusal('Connect Microsoft Clarity in the standalone Tower before enabling its customer schedule.');
+      if (!connected.length) waiting.push('Microsoft Clarity is on and waits for a connection. An owner or operator connects it in Integrations, and it collects nothing until then.');
     }
     if (paid) {
       const facts = await customerDataForSeoFacts(store, paid);
@@ -195,6 +201,7 @@ export async function verifyComposeCustomerCollection(operating) {
       if (facts.eligibleAssets.length !== paid.assets.length) throw new ContainerRefusal('Review the assets selected for paid DataForSEO. Include only eligible assets in this workspace.');
     }
   } finally { await store.close(); }
+  return waiting;
 }
 
 export function composeArchiveBucket(installationDir) {
@@ -221,14 +228,14 @@ async function prepareCustomer() {
   await verifyComposeCustomerWorkspace(plan.url, operating, plan.localTowerOrigin);
   const backup = backupStatus.configured ? {
     ...createCustomerBackup({ ...operating, workspaceId: operating.workspaces[0].workspaceId, client: CUSTOMER_BACKUP_CLIENT,
-      staging: '/state/.local/compose-customer/backup-staging' }),
+      staging: `${customerState}/backup-staging` }),
     client: CUSTOMER_BACKUP_CLIENT, operatorToken: bootstrap.OPERATOR_TOKEN,
   } : undefined;
   return { plan, operating, bridgePeer, archiveBucket, backup, operatorToken: bootstrap.OPERATOR_TOKEN };
 }
 
 async function runCustomer(stop) {
-  const { existsSync, mkdirSync } = await import('node:fs');
+  const { existsSync } = await import('node:fs');
   const { openCustomerTarget } = await import('../../scripts/local-customer-operating.mjs');
   const { startPreparedCustomer } = await import('../../scripts/local-customer-attach.mjs');
   const { privateDirectory } = await import('../../scripts/local-customer.mjs');
@@ -236,7 +243,7 @@ async function runCustomer(stop) {
   const selection = lstatSync(marker);
   const activation = `${selection.ino}/${selection.mtimeMs}`;
   const { plan, operating, bridgePeer, archiveBucket, backup, operatorToken } = await prepareCustomer();
-  const state = '/state/.local/compose-customer';
+  const state = customerState;
   privateDirectory(state, !existsSync(state));
   const workerState = composeArchiveState('/state', { lstatSync }, folder => { if (!existsSync(folder)) mkdirSync(folder, { mode: 0o700 }); });
   const launch = async artifactRoot => {
@@ -333,7 +340,13 @@ function reportRefusal(error) {
 }
 
 async function launchWorker() {
-  const runtime = new Worker(new URL(import.meta.url), { workerData: { composeCustomer: true } });
+  // What the app prints is also kept beside its state, where an update leaves it.
+  try { mkdirSync(customerState, { mode: 0o700 }); } catch { /* It exists, or keeping the log reports that it cannot be saved. */ }
+  const keep = keepLog(path.join(customerState, 'app.log'));
+  const print = (stream, text) => { stream.write(text); keep(Buffer.from(text)); };
+  writeCustomerLog({ event: 'start' }, line => print(process.stdout, line + '\n'));
+  const runtime = new Worker(new URL(import.meta.url), { workerData: { composeCustomer: true }, stdout: true, stderr: true });
+  relayOutput(runtime, keep);
   const stop = () => runtime.postMessage('stop');
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
@@ -341,7 +354,7 @@ async function launchWorker() {
     return await new Promise(resolve => {
       let status = 1;
       runtime.on('message', code => { status = code; });
-      runtime.once('error', () => { process.stderr.write('NoticeOS customer runtime stopped before it became ready.\n'); });
+      runtime.once('error', () => { print(process.stderr, 'NoticeOS customer runtime stopped before it became ready.\n'); });
       runtime.once('exit', code => resolve(code || status));
     });
   } finally { process.off('SIGINT', stop); process.off('SIGTERM', stop); }
@@ -359,12 +372,13 @@ if (!isMainThread && workerData?.composeCustomer === true) {
     try {
       const { backup, operating, plan } = await prepareCustomer();
       await verifyComposeCustomerFollowups(operating);
-      await verifyComposeCustomerCollection(operating);
+      const waiting = await verifyComposeCustomerCollection(operating);
       const problem = await backup?.check();
       if (problem) throw new ContainerRefusal(problem);
       if (process.env.NOTICEOS_LIVE_SOURCE_ROOT) {
-        const { customerSourceRevision, prepareLiveCustomerArtifact } = await import('../../scripts/customer-development.mjs');
+        const { checkLauncher, customerSourceRevision, prepareLiveCustomerArtifact } = await import('../../scripts/customer-development.mjs');
         const revision = customerSourceRevision(plan.root);
+        await checkLauncher(plan.root);
         const candidate = await prepareLiveCustomerArtifact('/state/.local', revision);
         candidate.dispose();
         if (revision !== customerSourceRevision(plan.root)) throw new ContainerRefusal('The checkout changed during preflight. Check again after saving edits.');
@@ -372,7 +386,7 @@ if (!isMainThread && workerData?.composeCustomer === true) {
         const { readDemoArtifact } = await import('../../scripts/hosted-demo-server.mjs');
         readDemoArtifact(artifactRoot);
       }
-      process.stdout.write('The prepared customer target passed preflight.\n');
+      process.stdout.write(['The prepared customer target passed preflight.', ...waiting].join('\n') + '\n');
     } catch (error) { reportRefusal(error); process.exitCode = 1; }
   } else if (process.argv[2] === '--backup') {
     try {
