@@ -1190,7 +1190,8 @@ filed under the day they started it, and a Monday less than seven days later
 skips what it collected. A failed family remains due. The explicitly scoped operator command is
 the deliberate exception: it may force only the named asset/families for a
 new baseline or repair, while the collection lock still prevents concurrent
-rebuying.
+rebuying. It cannot force `competitor-terms` or `competitor-questions`: each is
+bought at most once every 28 days, whoever asks.
 
 On a customer server one run of the collection may take 15 minutes, and a live
 result page can take a minute or more. A run therefore starts no search in its

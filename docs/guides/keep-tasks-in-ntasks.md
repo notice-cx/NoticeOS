@@ -48,7 +48,7 @@ On first use, a person must allow the agent in Ntasks. Notice's server keeps its
 
 ## File a finding as a task
 
-Findings, query decisions, page decisions and alert rows can each become one task in Ntasks. Both ways start from the same title, labels and metadata.
+Findings and alert rows can each become one task in Ntasks. Both ways start from the same title, labels and metadata.
 
 - **File task** opens a draft in the app. A person reviews it and files it.
 - **Copy Markdown** copies the evidence and a **File this task** section for an agent connected to Ntasks. The copied text holds data for the agent's MCP tools and no shell command.

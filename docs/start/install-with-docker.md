@@ -154,12 +154,12 @@ Update stops without changing anything while a service is not healthy or an edit
 
 ### Apply database changes first
 
-Update applies no migration. When the new version includes database changes the database does not have yet, it stops before changing anything and prints the reason. Take a backup, then migrate, then update again:
+Update applies no migration. When the new version includes database changes the database does not have yet, it stops before changing anything and prints the reason. Take a backup, then migrate, then update again. `migrate` alone shows what is pending and changes nothing; `migrate --apply` asks you to type the database's name first:
 
 ```sh
 ~/noticeos/noticeos backup
-~/noticeos/noticeos migrate             # what is pending, read-only
-~/noticeos/noticeos migrate --apply     # prompts you to type the database's name
+~/noticeos/noticeos migrate
+~/noticeos/noticeos migrate --apply
 ~/noticeos/noticeos update
 ```
 

@@ -56,7 +56,12 @@ An agent that cannot reach the Tower's address can run the same server itself, o
 
 ```sh
 claude mcp add --scope user notice -- node /absolute/noticeos-checkout/scripts/stack-control.mjs mcp --actor claude
-claude mcp add --scope user notice -- ~/noticeos/noticeos mcp --actor claude    # installed with Docker alone
+```
+
+When Notice was installed with Docker alone, use its folder's launcher instead:
+
+```sh
+claude mcp add --scope user notice -- ~/noticeos/noticeos mcp --actor claude
 ```
 
 ### An agent connected as `noticeos`
