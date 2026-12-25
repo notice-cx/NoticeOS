@@ -3,9 +3,7 @@ import type { TestStore } from "./postgres-store";
 import { writeArchiveRun, writeArchiveRuns, type TestArchiveRun } from "./provider-reports";
 
 // The two store shapes behind an asset's serp-panel review obligation,
-// written exactly as their writers write them. Shared by the Wall's card tests
-// and the asset page's, because both surfaces are fed by the same two readers
-// (`cardPanelReviewsOf` + `loadLatestPanelLandings`).
+// written exactly as their writers write them.
 
 /** The counts shape a current poller writes. */
 export function workCounts(overrides: Record<string, number> = {}) {

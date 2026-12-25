@@ -49,6 +49,8 @@ interface ScheduleEnv extends IngestEnv {
   NOTICEOS_SCHEDULE_GRANT_DB?: { connectionString: string };
   NOTICEOS_CUSTOMER_COLLECTION?: string;
   NOTICEOS_CUSTOMER_PAID_SCHEDULE?: boolean;
+  /** Answers whether something a person asked for waits behind this workspace's running job. */
+  NOTICEOS_PERSON_WAITING?: { fetch(input: string): Promise<Response> };
   NOTICEOS_EGRESS_PROOF?: string;
 }
 // A part of a paid collection starts no call this close to its limit: the
@@ -234,7 +236,13 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
           job, approval: { ...approval, assets: approval.assets.filter(item => assets.includes(item.asset)) },
           collection: { dueAt: at, part, failedParts: earlier?.failed, stopAtMs: startedAt + PAID_PART_LIMIT_MS - PAID_PART_CLOSING_MS,
             // What the outage recovery still owes stays on its list for the next day.
-            closing: job === 'dataforseo' && startedAt >= time + PAID_COLLECTION_WINDOW_MS },
+            closing: job === 'dataforseo' && startedAt >= time + PAID_COLLECTION_WINDOW_MS,
+            personWaiting: async () => {
+              try {
+                const answer = await this.env.NOTICEOS_PERSON_WAITING?.fetch(`https://scheduler.internal/${workspaceId}`);
+                return answer?.ok === true && (await answer.json() as { waiting?: unknown }).waiting === true;
+              } catch { return false; }
+            } },
           signal: AbortSignal.any([signal, refused.signal]),
           async authorizePurchase() {
             try {

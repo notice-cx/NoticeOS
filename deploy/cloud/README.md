@@ -47,7 +47,9 @@ returns a temporary redirect to `/demo`. It has no volume or database access.
 Each release adds an image of about 4 GB, and Docker keeps the old ones.
 `prune-images.sh` deletes the images that no container uses, running or
 stopped, and keeps the newest unused image of each compose service, so each
-project's release before the current one can be started again. It also deletes
+project's release before the current one can be started again. For a packaged
+installation it keeps the version `noticeos rollback` returns to, which the
+installation records in `stack-apply/previous-version.json`. It also deletes
 build cache older than a week. It never removes containers, volumes or
 networks.
 
@@ -58,6 +60,9 @@ the daily run (04:17 server time) from the account that runs the app:
 sh prune-images.sh --dry-run
 sh prune-images.sh --install
 ```
+
+The first run removes nothing. It writes down which images are in use, says so,
+and the next run removes.
 
 Each run appends what it removed and the free disk to `prune-images.log` beside
 the script. It also keeps `prune-images.services` there: the images it saw in

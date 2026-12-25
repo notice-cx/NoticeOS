@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { retryAfterWaitMs, runDataForSeoDumps } from '../src/dataforseo-dumps.js';
-import { ARCHIVE_RUNS, pgCount, pgFirst } from './helpers.js';
+import { ARCHIVE_RUNS, pgCount, pgFirst, pgRows } from './helpers.js';
 import {
   NOW,
   PANEL_ASSETS,
@@ -190,6 +190,92 @@ describe('DataForSEO weekly archives', () => {
       for (const outcome of panelOutcomes) {
         expect(outcome).toMatchObject({ status: 'error', retries: 2 });
       }
+    });
+
+    describe('a tracked search DataForSEO timed out on is asked again', () => {
+      const QUERIES = Array.from({ length: 15 }, (_, index) => `search ${index + 1}`);
+      const TIMEOUT = 'Internal Error - Timeout.';
+
+      /** One panel of 30 searches. `timeouts` says how many times each search times out before it is answered. */
+      async function collectPanel(timeouts: Record<string, number>, { cost = 0.004, cap = 25 } = {}) {
+        const provider = providerFetch();
+        const asked = new Map<string, number>();
+        const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+          if (!new URL(String(input)).pathname.endsWith(SERP_PATH)) return provider.fetchImpl(input, init);
+          const [task] = JSON.parse(String(init?.body)) as { keyword: string; device: string }[];
+          const search = `${task!.keyword} ${task!.device}`;
+          asked.set(search, (asked.get(search) ?? 0) + 1);
+          return asked.get(search)! > (timeouts[search] ?? 0) ? provider.fetchImpl(input, init)
+            : Response.json({ status_code: 20000, status_message: 'Ok.', cost,
+              tasks: [{ status_code: 50401, status_message: TIMEOUT, cost, result: null }] });
+        }) as typeof fetch;
+        const result = await runDataForSeoDumps(env, {
+          nowMs: NOW, fetchImpl, login: 'operator-login', password: 'operator-password', retryBackoffMs: FAST_RETRY, monthlyCapUsd: cap,
+          serpPanelConfig: { assets: { 'meadow.example': { queries: QUERIES } } },
+          scope: { asset: 'meadow.example', families: ['serp-panel'] },
+        });
+        const runs = await pgRows(`SELECT status, error_code AS code, error_message AS message, object_key AS key, provider_cost_usd AS cost
+          FROM ${ARCHIVE_RUNS} WHERE integration = 'dataforseo' AND report = 'serp-panel' ORDER BY run_seq`);
+        const pages = async () => {
+          const stored = await env.RAW_SIGNALS.get(String(runs[0]!.key));
+          const archive = JSON.parse(await new Response(stored!.body.pipeThrough(new DecompressionStream('gzip'))).text()) as {
+            pages: { request: { body: { keyword: string; device: string }; attempts: number }; response: { tasks: { status_message?: string; result: unknown }[] } }[] };
+          return archive.pages.map(({ request, response }) => ({ search: `${request.body.keyword} ${request.body.device}`,
+            attempts: request.attempts, answered: response.tasks[0]!.result !== null }));
+        };
+        return { result, runs, asked, pages };
+      }
+
+      it('collects all 30 searches when one times out once, and the run is healthy', async () => {
+        const { result, runs, pages } = await collectPanel({ 'search 7 mobile': 1 });
+        expect(result).toMatchObject({ attempted: 1, succeeded: 1, failed: 0, outcomes: [{ retries: 1 }] });
+        expect(runs).toMatchObject([{ status: 'success', code: null }]);
+        const rows = await pages();
+        expect(rows).toHaveLength(30);
+        expect(rows.every(({ answered }) => answered)).toBe(true);
+        expect(rows.filter(({ attempts }) => attempts !== 1)).toEqual([{ search: 'search 7 mobile', attempts: 2, answered: true }]);
+      });
+
+      it('gives each search its own two retries, so five that time out once are all collected', async () => {
+        const slow = [1, 2, 3, 4, 5].map((index) => `search ${index} desktop`);
+        const { result, runs, pages } = await collectPanel(Object.fromEntries(slow.map((search) => [search, 1])));
+        expect(result.outcomes[0]).toMatchObject({ status: 'success', retries: 5 });
+        expect(runs).toHaveLength(1);
+        expect((await pages()).filter(({ attempts }) => attempts === 2).map(({ search }) => search).sort()).toEqual(slow);
+      });
+
+      it('keeps the other 29 when a search never answers, and records the panel as incomplete', async () => {
+        const { runs, asked, pages } = await collectPanel({ 'search 7 mobile': Infinity });
+        expect(asked.get('search 7 mobile')).toBe(3);
+        expect((await pages()).filter(({ answered }) => answered)).toHaveLength(29);
+        expect(runs).toMatchObject([{ status: 'success' }, { status: 'error', code: 'dataforseo_partial_50401' }]);
+        expect(String(runs[1]!.message).match(/\d+/g)).toEqual(['1', '30', '3', '29']);
+        expect(String(runs[1]!.message)).toContain(TIMEOUT);
+      });
+
+      it('stops giving searches their own retries once three of them never answered', async () => {
+        const { asked, result } = await collectPanel(Object.fromEntries(QUERIES.flatMap((query) =>
+          [`${query} desktop`, `${query} mobile`]).map((search) => [search, Infinity])));
+        expect(result.outcomes[0]).toMatchObject({ status: 'error', errorCode: 'dataforseo_task_50401' });
+        // Three searches with two retries each, then the two the report shares.
+        const total = [...asked.values()].reduce((sum, count) => sum + count, 0);
+        expect(total).toBe(30 + 3 * 2 + 2);
+        expect(Math.max(...asked.values())).toBe(3);
+      });
+
+      it('counts what DataForSEO charged for each attempt, and asks nothing past the monthly limit', async () => {
+        const billed = await collectPanel({ 'search 7 mobile': 1 });
+        expect(billed.runs[0]!.cost).toBeCloseTo(31 * 0.004);
+        const charges = await pgRows(`SELECT count(*)::int AS calls, sum(provider_cost_usd)::float AS usd FROM noticeos.dataforseo_request_charges`);
+        expect(charges[0]!.calls).toBe(31);
+        expect(charges[0]!.usd).toBeCloseTo(31 * 0.004);
+      });
+
+      it('does not repeat a timed-out search when the retry would pass the monthly limit', async () => {
+        // Room for the first call and its bill, not for a second one.
+        const { asked } = await collectPanel({ 'search 1 desktop': Infinity, 'search 1 mobile': Infinity }, { cap: 0.25, cost: 0.249 });
+        expect([...asked.values()]).toEqual([1]);
+      });
     });
 
     /** 429 is the one 4xx a second call usually does answer: a rate limit is

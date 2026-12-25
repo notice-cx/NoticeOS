@@ -24,7 +24,7 @@ export function commentsBlanked(source) {
 
 /** Comments are not labels, and neither is a module path. `${…}` is an
  * EXPRESSION. `from "…"` and `import("…")` are module specifiers —
- * `@shared/changeset` and `components/decision-lanes` are file names. */
+ * `@shared/changeset` is a file name. */
 export function withoutComments(source) {
   return commentsBlanked(source)
     .replace(/\$\{[^{}]*\}/g, blank)

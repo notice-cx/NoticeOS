@@ -1,5 +1,5 @@
 import { chartSources, drawnSources, ledgerChartSource, totalSources, type SizedSource } from "@/lib/money-chart";
-import { costSourceLabel } from "@/routes/financials/cost-comparison";
+import { costSourceLabel } from "@shared/cost-source";
 import { moneyCurrency } from "@noticeos/contract/money";
 import { ChevronRight, LoaderCircle } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";

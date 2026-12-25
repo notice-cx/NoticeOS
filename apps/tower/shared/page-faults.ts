@@ -7,23 +7,8 @@
 import type { SearchPageMover, SearchPageTrends } from "./asset-detail";
 
 /** The faults `structureFaults` in workers/ingest/src/hygiene.ts records. */
-export type PageFaultId =
-  | "no-title"
-  | "no-meta-description"
-  | "no-h1"
-  | "multiple-h1"
-  | "canonical-elsewhere";
-
-const PAGE_FAULTS: Record<PageFaultId, { label: string; repair: string }> = {
-  "no-title": { label: "no title", repair: "add a title" },
-  "no-meta-description": { label: "no meta description", repair: "add a meta description" },
-  "no-h1": { label: "no main heading", repair: "add a main heading" },
-  "multiple-h1": { label: "more than one main heading", repair: "keep one main heading" },
-  "canonical-elsewhere": {
-    label: "canonical link names another page",
-    repair: "check where its canonical link points",
-  },
-};
+const PAGE_FAULTS = ["no-title", "no-meta-description", "no-h1", "multiple-h1", "canonical-elsewhere"] as const;
+export type PageFaultId = (typeof PAGE_FAULTS)[number];
 
 /** A page the ranked comparison leaves out, as the analysis publishes it. */
 export interface OtherSearchPage {
@@ -66,25 +51,6 @@ export interface FaultyPage {
 export interface PageFaults {
   observedAt: string;
   pages: FaultyPage[];
-}
-
-const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
-/** "No title, no main heading" */
-export function pageFaultLabel(faults: readonly PageFaultId[]): string {
-  return capitalized(faults.map((fault) => PAGE_FAULTS[fault].label).join(", "));
-}
-
-/** "add a title and add a main heading", for a sentence already under way. */
-export function pageFaultRepair(faults: readonly PageFaultId[]): string {
-  return new Intl.ListFormat("en-US", { type: "conjunction" }).format(
-    faults.map((fault) => PAGE_FAULTS[fault].repair),
-  );
-}
-
-/** The same repair as a sentence of its own. */
-export function pageFaultRepairSentence(faults: readonly PageFaultId[]): string {
-  return capitalized(pageFaultRepair(faults));
 }
 
 /**
@@ -205,7 +171,7 @@ function checkedPages(
     const page = value as { url?: unknown; faults?: unknown; sessions_28d?: unknown };
     if (typeof page.url !== "string" || !Array.isArray(page.faults)) return [];
     const faults = page.faults.filter(
-      (fault): fault is PageFaultId => typeof fault === "string" && Object.hasOwn(PAGE_FAULTS, fault),
+      (fault): fault is PageFaultId => (PAGE_FAULTS as readonly unknown[]).includes(fault),
     );
     if (faults.length === 0) return [];
     const visits = page.sessions_28d;

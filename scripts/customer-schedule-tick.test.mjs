@@ -577,6 +577,45 @@ test('a person’s run takes the job’s scheduled targets ahead of waiting work
   assert.deepEqual(await clock.start('west', 'stripe'), { error: 'runner_unavailable' });
 });
 
+test('a person’s run that waits while its site or job is dropped ends with the reason, once for each site', async () => {
+  const minute = 60_000, hour = Date.parse('2026-11-17T10:00:00Z');
+  const left = /stopped collecting this site/u, paused = /was paused/u, removed = /connection or setting/u;
+  const timed = (job, assets, enabled = true) => ({ job, schedule: { enabled, cron: '0 * * * *' }, assets });
+  const report = (asset, name) => ({ asset, archive: { provider: 'ga4', report: name } });
+  const archives = assets => ({ job: 'signal-dumps', schedule: { enabled: true, cron: '0 5 * * *' }, assets,
+    archives: assets.flatMap(asset => [report(asset, 'events'), report(asset, 'pages')]) });
+  for (const [job, before, after, expected] of [
+    ['hygiene', timed('hygiene', ['one', 'two']), timed('hygiene', ['two']), [['one', left], ['two']]],
+    ['hygiene', timed('hygiene', ['one']), null, [['one', left]]],
+    ['hygiene', timed('hygiene', ['one', 'two']), timed('hygiene', ['one', 'two'], false), [['one', paused], ['two', paused]]],
+    ['stripe', timed('stripe', [null]), null, [[null, removed]]],
+    ['dataforseo', timed('dataforseo', [null]), timed('dataforseo', [null], false), [[null, paused]]],
+    ['signal-dumps', archives(['one', 'two']), archives(['two']), [['one', left], ['two'], ['two']]],
+  ]) {
+    let now = hour + minute, changed = false;
+    const held = Promise.withResolvers(), runs = [];
+    const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }], now: () => now, warn() {},
+      read: async () => [{ job: 'counters', schedule: { enabled: true, cron: '1 10 * * *' }, assets: ['one'] },
+        { job: 'panel-refresh', schedule: { enabled: true, cron: '10 13 * * *' }, assets: ['one'], availableFrom: Infinity },
+        ...(changed ? after ? [after] : [] : [before])],
+      async run(call) {
+        if (call.job === 'counters') return held.promise;
+        // Nothing was collected, so no report is built again either.
+        if (call.manual || call.job === 'panel-refresh') runs.push([call.asset, call.dropped]);
+      } });
+    try {
+      await clock.tick();
+      assert.deepEqual(await clock.start('east', job, 1), { job, outcome: 'waiting' });
+      changed = true; now = hour + 60 * minute;
+      await clock.tick();
+      held.resolve();
+      await clock.whenIdle();
+      assert.deepEqual(runs.map(([asset]) => asset), expected.map(([asset]) => asset), job);
+      runs.forEach(([, dropped], index) => (expected[index][1] ? assert.match(dropped, expected[index][1]) : assert.equal(dropped, undefined)));
+    } finally { held.resolve(); await clock.close(); }
+  }
+});
+
 test('an import rebuild waits for a report already running, reaches one workspace only, and says how it ended', async () => {
   let now = Date.parse('2026-11-17T13:10:00Z'), planned = true;
   const held = Promise.withResolvers(), begun = Promise.withResolvers();
@@ -752,6 +791,47 @@ test('a request for past days that cannot begin in time is dropped, and never ru
   await clock.whenIdle();
   assert.deepEqual(runs, ['visitor-devices']);
   await clock.close();
+});
+
+test('a paid collection is told that a person waits only when that request could start next', async () => {
+  let now = Date.parse('2026-12-28T12:45:00Z');
+  const archives = [{ asset: 'one', archive: { provider: 'ga4', report: 'visitor-devices' } }];
+  const window = { asset: 'one', report: 'visitor-devices', start: '2026-11-18', end: '2026-12-16' };
+  const runs = [], held = [];
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }, { workspaceId: 'west' }], now: () => now,
+    limits: { total: 4, perWorkspace: 1, perProvider: 1 }, provider: call => call.archive?.provider ?? null,
+    read: async ({ workspaceId }) => workspaceId === 'west' ? [{ job: 'signal-dumps', schedule: { enabled: true, cron: '50 12 * * *' }, assets: ['one'], archives }] : [
+      { job: 'dataforseo', schedule: { enabled: true, cron: '45 12 * * 1' }, assets: [null] },
+      { job: 'dataforseo-recovery', schedule: { enabled: true, cron: '15 12 * * *' }, assets: [null] },
+      { job: 'counters', schedule: { enabled: true, cron: '50 12 * * *' }, assets: ['one'] },
+      { job: 'signal-dumps', schedule: { enabled: true, cron: '0 12 * * *' }, assets: ['one'], archives }],
+    run(call) { runs.push([call.binding.workspaceId, call.job]); call.begun?.(true); const run = Promise.withResolvers(); held.push(run); return run.promise; },
+    warn() {},
+  });
+  const waiting = () => ['east', 'west', 'elsewhere'].map(id => clock.personWaiting(id));
+  await clock.tick();
+  assert.deepEqual(runs, [['east', 'dataforseo']]);
+  assert.deepEqual(waiting(), [false, false, false]);
+  // Work that fell due by itself waits for the part to end, as does another paid run.
+  now += 5 * 60_000;
+  await clock.tick();
+  assert.deepEqual(runs.slice(1), [['west', 'signal-dumps']]);
+  assert.equal((await clock.start('east', 'dataforseo-recovery', 1)).outcome, 'waiting');
+  assert.deepEqual(waiting(), [false, false, false]);
+  const days = clock.pastDays('east', window);
+  assert.deepEqual(waiting(), [false, false, false], 'Google is busy with the other workspace');
+  held[1].resolve();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(waiting(), [true, false, false]);
+  held[0].resolve('unfinished');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(runs.slice(2), [['east', 'signal-dumps']]);
+  assert.deepEqual(waiting(), [false, false, false]);
+  held[2].resolve({ missing: [] });
+  assert.deepEqual(await days, { missing: [] });
+  for (let index = 3; index < 6; index++) { await new Promise(resolve => setImmediate(resolve)); held[index]?.resolve(); }
+  await clock.close();
+  assert.deepEqual(waiting(), [false, false, false]);
 });
 
 test('past days run on the archive job’s own targets, one request at a time, and always get an answer', async () => {

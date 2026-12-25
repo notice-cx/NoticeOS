@@ -15,7 +15,7 @@ import {
   type WallLayout,
 } from "@shared/wall-layout";
 import { readDashboardConfig } from "@shared/dashboard";
-import { readSavedWall, wallArrangements, withWallArrangement, type WallArrangementId } from "@/lib/wall-arrangement";
+import { readSavedWall, wallArrangements, withWallArrangement, withWallWeather, type WallArrangementId } from "@/lib/wall-arrangement";
 import { drawnLayout } from "@/routes/WallRoute";
 import { SAVED_COLUMN_LAYOUT } from "./saved-wall-layout";
 
@@ -99,6 +99,21 @@ describe("choosing an arrangement", () => {
     expect(next.history).toEqual([]);
   });
 
+  it("leaves the weather Off through every arrangement, an own layout saved with it On included", () => {
+    const celsius = { enabled: true, unit: "celsius", location: { mode: "fixed", name: "Example City", latitude: 12.5, longitude: -45.5 } } as const;
+    const own: WallLayout = { ...SAVED_COLUMN_LAYOUT, weather: celsius };
+    let config = parseWallConfig(withWallWeather(choose({ layout: own, history: [] }, "product"), false));
+    expect(config.layout.weather).toEqual({ ...celsius, enabled: false });
+    expect(wallArrangements(config).current).toBe("product");
+    for (const id of ["own", "business", "own"] as const) {
+      config = choose(config, id);
+      expect(config.layout.weather, id).toEqual({ ...celsius, enabled: false });
+      expect(wallArrangements(config).current).toBe(id);
+      expect(config.history).toHaveLength(1);
+    }
+    expect(withWallWeather(config, true).layout).toEqual(own);
+  });
+
   it("recognises the default saved before Attention moved above the products as Portfolio overview", () => {
     const old = structuredClone(DEFAULT_WALL_LAYOUT);
     const [business, side] = old.rows[1]!.widgets;
@@ -118,6 +133,15 @@ describe("a saved layout the TV cannot draw", () => {
     expect(saved.replaced).toEqual({ label: "Saved layout is invalid", reason: expect.stringContaining("at least one row") });
     // The version that still reads is offered back.
     expect(wallArrangements(saved.config).options.at(-1)).toMatchObject({ id: "own", layout: SAVED_COLUMN_LAYOUT });
+  });
+
+  it("keeps its weather Off on the layout drawn in its place", () => {
+    const weather = { enabled: false, unit: "fahrenheit", location: { mode: "automatic" } };
+    for (const broken of [{ version: 1, rows: [], weather }, { ...RETIRED, weather }]) {
+      const dashboard = readDashboardConfig({ wall: { layout: broken, history: [] } });
+      expect(drawnLayout(dashboard)).toEqual({ ...DEFAULT_WALL_LAYOUT, weather });
+      expect(choose(readSavedWall(dashboard).config, "product").layout.weather).toEqual(weather);
+    }
   });
 
   it("naming a retired tile is drawn as the default, and a choice is guarded by the value as stored", () => {

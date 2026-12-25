@@ -706,16 +706,9 @@ export function validateWallLayout(value: unknown): WallLayoutCheck {
     return { ok: false, reason: 'Tile transparency must be a whole number from 0 to 100.' };
   }
   if (value.tileSurfaces !== undefined && typeof value.tileSurfaces !== 'boolean') return { ok: false, reason: 'Tile backgrounds and borders must be shown or hidden.' };
-  let weather: WallWeatherSettings | undefined;
-  if (value.weather !== undefined) {
-    const raw = value.weather;
-    if (!isRecord(raw) || typeof raw.enabled !== 'boolean' || (raw.unit !== 'fahrenheit' && raw.unit !== 'celsius') || !isRecord(raw.location)) return { ok: false, reason: 'Weather needs an On or Off choice, temperature unit and location.' };
-    const location = raw.location;
-    if (location.mode === 'automatic') weather = { enabled: raw.enabled, unit: raw.unit, location: { mode: 'automatic' } };
-    else if (location.mode === 'fixed' && typeof location.name === 'string' && location.name.trim().length > 0 && location.name.length <= 160 && typeof location.latitude === 'number' && Number.isFinite(location.latitude) && location.latitude >= -90 && location.latitude <= 90 && typeof location.longitude === 'number' && Number.isFinite(location.longitude) && location.longitude >= -180 && location.longitude <= 180) {
-      weather = { enabled: raw.enabled, unit: raw.unit, location: { mode: 'fixed', name: location.name.trim(), latitude: location.latitude, longitude: location.longitude } };
-    } else return { ok: false, reason: 'Choose automatic weather location or a city from search.' };
-  }
+  const checkedWeather = value.weather === undefined ? undefined : checkWeather(value.weather);
+  if (checkedWeather && !checkedWeather.ok) return checkedWeather;
+  const weather = checkedWeather?.weather;
   let tvPreview: WallTvPreview | undefined;
   if (value.tvPreview !== undefined) {
     const preview = value.tvPreview;
@@ -845,6 +838,16 @@ function checkColumn(rawColumn: Row, where: string, ids: LayoutIds): Checked<'co
   return { ok: true, column: { id: rawColumn.id, type: 'column', width: stepWidth(rawColumn.width), rows } };
 }
 
+function checkWeather(raw: unknown): Checked<'weather', WallWeatherSettings> {
+  if (!isRecord(raw) || typeof raw.enabled !== 'boolean' || (raw.unit !== 'fahrenheit' && raw.unit !== 'celsius') || !isRecord(raw.location)) return { ok: false, reason: 'Weather needs an On or Off choice, temperature unit and location.' };
+  const { enabled, unit, location } = raw;
+  if (location.mode === 'automatic') return { ok: true, weather: { enabled, unit, location: { mode: 'automatic' } } };
+  if (location.mode === 'fixed' && typeof location.name === 'string' && location.name.trim().length > 0 && location.name.length <= 160 && typeof location.latitude === 'number' && Number.isFinite(location.latitude) && location.latitude >= -90 && location.latitude <= 90 && typeof location.longitude === 'number' && Number.isFinite(location.longitude) && location.longitude >= -180 && location.longitude <= 180) {
+    return { ok: true, weather: { enabled, unit, location: { mode: 'fixed', name: location.name.trim(), latitude: location.latitude, longitude: location.longitude } } };
+  }
+  return { ok: false, reason: 'Choose automatic weather location or a city from search.' };
+}
+
 function checkWidget(rawWidget: unknown, where: string, ids: LayoutIds): Checked<'widget', WallWidget> {
   if (!isRecord(rawWidget)) return { ok: false, reason: `${where} must be an object.` };
   if (typeof rawWidget.id !== 'string' || !ID_RE.test(rawWidget.id)) {
@@ -967,6 +970,14 @@ function carriedRetired(value: unknown): WallRetired | undefined {
   return { saved: value.saved, replaced: value.replaced };
 }
 
+/** The default, drawn in place of a saved layout the Wall cannot draw. It keeps
+ * that layout's weather: weather asks two outside services, so a saved Off
+ * must hold whatever is drawn. */
+export function replacementWallLayout(saved: unknown): WallLayout {
+  const weather = isRecord(saved) && saved.weather !== undefined ? checkWeather(saved.weather) : undefined;
+  return weather?.ok ? { ...DEFAULT_WALL_LAYOUT, weather: weather.weather } : DEFAULT_WALL_LAYOUT;
+}
+
 /** Read `/wall` out of a parsed `config/tower.json`. Absent → the default;
  * present but undrawable → throws with the validator's own sentence, so a bad
  * file fails the build the way a bad countdown does (`parseDashboardConfig`).
@@ -979,7 +990,7 @@ export function parseWallConfig(value: unknown): WallConfig {
   if (value === undefined || value === null) return EMPTY_WALL_CONFIG;
   if (!isRecord(value)) throw new Error('config/tower.json wall must be an object');
   const replaced = wallLayoutNamesRetired(value.layout);
-  let layout = DEFAULT_WALL_LAYOUT;
+  let layout = replaced ? replacementWallLayout(value.layout) : DEFAULT_WALL_LAYOUT;
   if (!replaced) {
     const current = validateWallLayout(value.layout);
     if (!current.ok) throw new Error(`config/tower.json wall.layout: ${current.reason}`);

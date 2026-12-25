@@ -11,6 +11,7 @@ import {
   parseWallConfig,
   sameWallLayout,
   wallLayoutWidgets,
+  wallWeatherSettings,
   withSavedWallLayout,
   type WallConfig,
   type WallLayout,
@@ -87,6 +88,13 @@ function presetLayout(id: WallPresetId, saved: WallLayout): WallLayout {
   return next;
 }
 
+/** A layout under the TV's present weather: turning the weather off is a
+ * choice about the TV, so no other layout brings an older weather back. */
+function underWeatherOf(tv: WallLayout, layout: WallLayout): WallLayout {
+  const { weather: _older, ...rest } = layout;
+  return tv.weather === undefined ? rest : { ...rest, weather: tv.weather };
+}
+
 function isPreset(layout: WallLayout): boolean {
   const drawn = wallWithAttentionStrip(layout);
   return PRESET_LABELS.some(([id]) => sameWallLayout(presetLayout(id, drawn), drawn));
@@ -101,7 +109,7 @@ export function wallArrangements(config: WallConfig): { options: WallArrangement
   const options: WallArrangement[] = PRESET_LABELS.map(([id, label]) => ({ id, label, layout: presetLayout(id, config.layout) }));
   const current = options.find((option) => sameWallLayout(option.layout, config.layout))?.id ?? "own";
   const own = [config.layout, ...config.history.map((version) => version.layout)].find((layout) => !isPreset(layout));
-  if (own) options.push({ id: "own", label: "Your layout", layout: own });
+  if (own) options.push({ id: "own", label: "Your layout", layout: underWeatherOf(config.layout, own) });
   return { options, current };
 }
 
@@ -111,8 +119,15 @@ export function wallArrangements(config: WallConfig): { options: WallArrangement
  * and forth never pushes an installation's own layout off the end of the list.
  */
 export function withWallArrangement(config: WallConfig, chosen: WallArrangement, savedAt: string): WallConfig {
-  const kept = isPreset(config.layout) || config.history.some((version) => sameWallLayout(version.layout, config.layout));
+  const kept = isPreset(config.layout)
+    || config.history.some((version) => sameWallLayout(underWeatherOf(config.layout, version.layout), config.layout));
   return kept
     ? { layout: chosen.layout, history: config.history }
     : withSavedWallLayout(config, chosen.layout, `Replaced by ${chosen.label}`, savedAt);
+}
+
+/** The document a press of the Weather switch saves: the same layout, with its
+ * unit and place kept for when the weather is turned on again. */
+export function withWallWeather(config: WallConfig, enabled: boolean): WallConfig {
+  return { layout: { ...config.layout, weather: { ...wallWeatherSettings(config.layout), enabled } }, history: config.history };
 }
