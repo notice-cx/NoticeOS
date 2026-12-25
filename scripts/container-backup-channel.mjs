@@ -202,6 +202,8 @@ export async function requestContainerBackup(file, { tasks, tasksExport, custome
     const accepted = await alone(profile, turn, async () => {
       if (!await clearEnded(profile, io)) return false;
       await io.mkdir(path.join(profile.transportDir, 'request.lock'), { mode: 0o700 });
+      // Not read here. The version before this one needs it to clear a finished request after a rollback.
+      await io.writeFile(claimFile(profile, 'owner.json'), JSON.stringify({ id: request.id }), { flag: 'wx', mode: 0o600 });
       // The export goes in before the request, so a worker that reads the request finds it whole.
       if (tasks && tasksExport) await privateCopy(profile, tasksExport, tasksExportFile(profile), io);
       submitted = true;

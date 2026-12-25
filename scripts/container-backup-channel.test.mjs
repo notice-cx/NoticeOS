@@ -135,7 +135,18 @@ test('an exact finished response permits recovery after a client timeout; failed
   assert.deepEqual(await fs.readdir(f.profile.transportDir), ['.client.lock']);
 });
 
-for (const [when, step] of [['right after it made the request folder', 'open'], ['while it clears a finished request', 'rm']]) {
+test('a finished request that is left behind names its id for the version before this one', async t => {
+  const f = await fixture(t);
+  const lost = requestContainerBackup(f.file, { timeoutMs: 30, intervalMs: 5 });
+  const request = await requested(f.profile);
+  assert.equal((await lost).cause, 'worker_timeout');
+  await finishBackupRequest(f.profile, request, { ok: true, detail: 'Backup complete.' });
+  const owner = path.join(f.profile.transportDir, 'request.lock', 'owner.json');
+  assert.deepEqual(JSON.parse(await fs.readFile(owner, 'utf8')), { id: request.id });
+  assert.equal((await fs.stat(owner)).mode & 0o777, 0o600);
+});
+
+for (const [when, step] of [['right after it made the request folder', 'writeFile'], ['before it wrote the request', 'open'], ['while it clears a finished request', 'rm']]) {
   test(`an app killed ${when} does not block the next backup`, async t => {
     const f = await fixture(t);
     const started = runUntilKilled(t, `import * as fs from 'node:fs/promises';

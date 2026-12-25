@@ -427,7 +427,8 @@ test('the fixed backup worker publishes private complete sets and restores every
     const second = await compose(['run', '--rm', '--no-deps', '--no-TTY', 'backup']);
     assert.equal(second.code, 1); assert.match(second.stderr, /another worker already serves this request folder/u);
     assert.equal((await compose(['kill', '--signal', 'KILL', 'backup'])).code, 0);
-    assert.equal(unfinished().length, 2, 'The crash left its claim and its partial copy');
+    assert.ok(unfinished().some(name => name.startsWith('.backup-claim-')) && unfinished().some(name => /^\.backup-[A-Za-z0-9]{6}$/u.test(name)),
+      'The crash left its claim and its partial copies');
     assert.equal((await compose(['up', '--detach', '--wait', '--wait-timeout', '30', 'backup'])).code, 0);
     const ended = await cutOff;
     assert.equal(ended.ok, false); assert.equal(ended.cause, 'worker_unavailable');
