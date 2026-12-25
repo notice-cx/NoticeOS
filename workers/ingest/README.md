@@ -383,6 +383,8 @@ which the Tower's timeline, alert correlation and freshness read.
   existing row with `created: false` and writes nothing — retries and replayed
   webhooks are safe. `note` is prose about the event, not part of what makes it
   a different event, so a reworded re-post does not create a second row.
+- **A `ref` that starts with `lifecycle:` is refused** with `422`. The status
+  change records those events itself ([Asset state](#asset-state-the-two-editable-columns)).
 - `ref` caps at 256 characters, `note` at 1000.
 - **A `deploy` that names a task registers the task's outcome check**
   (`src/deploy-checks.ts`) when the newest task snapshot holds that task, on the
@@ -951,6 +953,10 @@ curl -sS -X POST http://127.0.0.1:8791/api/asset-state \
   the whole changeset on any mismatch, then applies them one at a time. Batching
   here would move that all-or-nothing decision into this Worker, which cannot
   roll back the file edits in the same changeset.
+- **A stage move records its own timeline event.** A `status` write that changes
+  the stored value also writes a `config` annotation with the ref
+  `lifecycle:<from>><to>`, in the same transaction and dated by the row's new
+  `updated_at`. If the event cannot be written, the status does not change.
 - **`updated_at` is stamped by the runtime**, not the caller: it is metadata
   about when the store changed, and the store is here.
 - **`--remote` is refused**, as the publish lane refuses it.
@@ -1798,8 +1804,10 @@ it, one per kind of provider:
 - **GA4 and Search Console name a date, so the date is asked again.** Each
   `15 12 * * *` run first re-collects the earlier dates owed a re-collection:
   a date whose **latest** attempt failed for a network reason (the same
-  `healthFailure` rule that shows it as `network` on the page), and a date the
-  flag's `signal-dumps` entry names because the dead uplink wrote nothing for it.
+  `healthFailure` rule that shows it as `network` on the page), a date the
+  flag's `signal-dumps` entry names because the dead uplink wrote nothing for it,
+  and a date from the last 35 days that holds only its early read because the
+  report did not run at all from four to seven days after the date.
   Only for an asset and family the run still collects, on the same Google
   asset, and never a date its own window asks for anyway. Oldest first, at
   most `ARCHIVE_RETRY_LIMIT` (100) a run — about one dark night's worth — so a
@@ -2380,7 +2388,9 @@ At 12:15 UTC it collects these reports:
   collected [on the provider's weekly cadence](#weekly-families-on-a-daily-cron)
   and the other four every day.
 
-Every response is read through an 8 MiB byte guard. The complete archive is
+Every response is read through an 8 MiB byte guard. A GA4 report that passes it
+with a page of 25,000 rows is read again from the first row in pages of 5,000, in
+a full order. The complete archive is
 capped at 32 MiB, gzip-compressed, and written through the `RAW_SIGNALS` R2
 binding. The object contains the versioned envelope, exact request bodies, and
 provider response pages; it does not contain request headers, JWTs, keys, or
@@ -2424,13 +2434,13 @@ rows that were read, and the sum is a floor. `remainder` is there even when
 most 31 per request. It uses the daily job's target list, cooldown, archive and
 `archive_runs` record. It skips every day that already has an archive for the
 asset's current property, so a repeated request reads only the missing days. It
-stops when GA4 reports a token allowance at its reserve, when GA4 refuses for
-quota, on a lost connection or a refused sign-in, after three failed days in a
-row, or after eight minutes, also between two pages of one day. The answer
-always lists the missing days. The job history shows the run as failed when it
-saved no day, or stopped on a refusal, a lost connection or the sign-in
-(`failedPastDays`); one refused day among saved ones does not fail it. The one
-day that an internet outage interrupted is also put on the `os-egress-down`
+stops when GA4 reports a token allowance at its reserve and after eight minutes,
+in both cases also between two pages of one day. It also stops when GA4 refuses
+for quota, on a lost connection or a refused sign-in, and after three failed days
+in a row. The answer always lists the missing days. The job history shows the run
+as failed when it saved no day, or stopped on a refusal, a lost connection or the
+sign-in (`failedPastDays`); one refused day among saved ones does not fail it. The
+one day that an internet outage interrupted is also put on the `os-egress-down`
 alert, so the daily job asks for it again.
 `readPanelSource` lists these days for the next panel build by when they were
 collected, because their report date can be older than the panel's window.
@@ -2775,7 +2785,8 @@ absence alone.
 
 The 02:30 UTC daily tick also runs `src/bing-signals.ts`. A single
 `env.BING_WEBMASTER_API_KEY` belongs to the central Bing Webmaster account.
-The collector calls `GetUserSites` once, intersects those verified hostnames
+The collector calls `GetUserSites` once, and a second time only when the first
+call got no answer. It intersects those verified hostnames
 with launched portfolio assets in Postgres, then calls `GetRankAndTrafficStats` for each
 eligible asset. An asset outside the portfolio, asset #0, a pre-launch asset,
 or a retired asset is never queried.

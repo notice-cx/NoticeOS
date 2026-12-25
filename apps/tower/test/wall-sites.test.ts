@@ -56,9 +56,8 @@ describe("the visitors and money tile", () => {
     dailyRevenue: undefined,
   });
 
-  it("states revenue per 1,000 visitors on the newest day with a report and a finished count", () => {
+  it("draws each day's visitors and money, and dims the day still being counted", () => {
     const tile = visitorsTile(site("2026-09-03"))!;
-    expect(tile.perThousand).toEqual({ date: "2026-09-02", value: 15 });
     expect(tile.days.map((day) => [day.day, day.visitors, day.revenue, day.provisional])).toEqual([
       [1, 500, 10, false],
       [2, 1_000, 15, false],
@@ -67,8 +66,11 @@ describe("the visitors and money tile", () => {
     expect(tile.hasMoney).toBe(true);
   });
 
-  it("never divides by a day still being counted", () => {
-    expect(visitorsTile(site("2026-09-02"))!.perThousand).toEqual({ date: "2026-09-01", value: 20 });
+  it("states the card's 28-day revenue rates, and none for an asset without them", () => {
+    const revenueRates = { from: "2026-08-05", to: "2026-09-01", currency: "USD", perThousandPageViews: 12.5, perSession: 0.04,
+      missingDays: { revenue: 0, pageViews: 0, sessions: 0 } };
+    expect(visitorsTile({ ...site("2026-09-02"), revenueRates })!.revenueRates).toEqual(revenueRates);
+    expect(visitorsTile({ ...site("2026-09-02"), revenueRates: null })!.revenueRates).toBeNull();
   });
 
   it("is absent for an asset with neither visitors nor money this month", () => {

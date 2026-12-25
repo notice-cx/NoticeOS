@@ -9,6 +9,7 @@ import { loadWorkspaceGoal } from "./product-goal";
 import { loadDailyRevenue } from "./daily-revenue";
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { operatorRevenueClock, revenueCalendarDate } from "../shared/daily-revenue";
+import { revenueRates } from "../shared/revenue-rates";
 // AssetDetail payload assembly — the one read behind GET /api/assets/:id.
 // Every fact is paired with the file or store table that owns it. Config the
 // builder needs is passed in, never read from disk.
@@ -123,7 +124,7 @@ import { loadDecisions } from "./decision-actions";
 import { loadIntegrationEvidence, recentSincePeriod, serpPanelAssets } from './integration-evidence';
 import { parseProductSnapshot } from '../shared/product-snapshot';
 import { cardPanelReviewsOf, loadLatestPanelLandings } from "./panel-review";
-import { emptySignalTrendSet, loadSignalTrends } from "./signal-trends";
+import { emptySignalTrendSet, loadSignalTrendsWithTraffic } from "./signal-trends";
 import { assetJourneys, readJourneyBinding } from './asset-journeys';
 import { readAssetSessionExploration } from './asset-session-exploration';
 import { readAssetFirstPartyFunnels } from './asset-first-party-funnels';
@@ -1863,8 +1864,8 @@ async function assembleAssetDetail(
     // `asset` narrows the same query the Wall runs — one derivation, one
     // ordering, one set of window semantics.
     wants("performance")
-      ? loadSignalTrends(store, PROPERTY_SIGNAL_CHART_DAYS, { includeSecondarySeries: true, asset: id, nowMs, timeZone: view === 'codebase' ? 'UTC' : osTimeZone })
-          .then((map) => map.get(id) ?? emptySignalTrendSet())
+      ? loadSignalTrendsWithTraffic(store, PROPERTY_SIGNAL_CHART_DAYS, { includeSecondarySeries: true, asset: id, nowMs, timeZone: view === 'codebase' ? 'UTC' : osTimeZone })
+          .then(({ trends, traffic }) => ({ charted: trends.get(id) ?? emptySignalTrendSet(), traffic: traffic.get(id) }))
       : null,
     // Only the analyzer's bounded snapshot crosses into this read model: the
     // site's newest, by the order the store keeps two by
@@ -2144,7 +2145,7 @@ async function assembleAssetDetail(
         }),
     rules,
     portfolio,
-    ...(performance ? { performance } : {}),
+    ...(performance ? { performance: performance.charted } : {}),
     ...(executiveRead ? executiveRead : {}),
     ...(wants("metrics") ? {
       metrics,
@@ -2158,6 +2159,7 @@ async function assembleAssetDetail(
     flags,
     ...(ledgerRead.slice ? { ledger: ledgerRead.slice } : {}),
     ...(dailyRevenue ? { dailyRevenue } : {}),
+    ...(wants("revenueRates") ? { revenueRates: revenueRates(dailyRevenue, performance?.traffic ?? emptySignalTrendSet(), now, osTimeZone) } : {}),
     ...(wants("stripe") ? { stripeSubscriptions } : {}),
     osTimeZone,
     ...(decisions ? { decisions } : {}),

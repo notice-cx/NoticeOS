@@ -21,13 +21,14 @@ const spec = vi.hoisted(() => ({ unnarrowed: false, calls: [] as SignalTrendOpti
 
 vi.mock("../worker/signal-trends", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../worker/signal-trends")>();
+  const read = (options: SignalTrendOptions) => {
+    spec.calls.push(options);
+    return spec.unnarrowed ? { ...options, assets: undefined } : options;
+  };
   return {
     ...actual,
-    loadSignalTrends: (...args: Parameters<typeof actual.loadSignalTrends>) => {
-      const [store, days, options = {}] = args;
-      spec.calls.push(options);
-      return actual.loadSignalTrends(store, days, spec.unnarrowed ? { ...options, assets: undefined } : options);
-    },
+    loadSignalTrends: (store: WorkspaceStore, days?: number, options: SignalTrendOptions = {}) => actual.loadSignalTrends(store, days, read(options)),
+    loadSignalTrendsWithTraffic: (store: WorkspaceStore, days?: number, options: SignalTrendOptions = {}) => actual.loadSignalTrendsWithTraffic(store, days, read(options)),
   };
 });
 

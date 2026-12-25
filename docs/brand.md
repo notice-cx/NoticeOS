@@ -15,6 +15,7 @@ All example data is illustrative. Demo actions never call product APIs.
 The original `/brand-preview.html` address redirects to this reference, and
 the page has a link to download the whole reference as one file
 ([notice-design-system.zip](../apps/tower/public/brand/notice-design-system.zip)).
+`pnpm generate` builds that file from the page, its stylesheets and its images.
 
 The source is [design-system.html](../apps/tower/public/design-system.html).
 Its palette and fonts come from

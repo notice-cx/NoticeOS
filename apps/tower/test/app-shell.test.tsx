@@ -166,11 +166,6 @@ describe("the sidebar is the desk's only navigation", () => {
       NAV_ITEMS.some((item) => item.label === name))).toEqual(NAV_ITEMS.map((item) => item.label));
   });
 
-  it("keeps Tasks in the fixture sidebar without a hub health read", () => {
-    render(<MemoryRouter><Sidebar theme="dark" onToggleTheme={() => {}} assets={[]} credentials={null} /></MemoryRouter>);
-    expect(screen.getByRole("link", { name: "Tasks" })).toHaveAttribute("href", "/tasks");
-  });
-
   it("marks the current page, and only it", () => {
     renderSidebar("/tasks");
 
@@ -194,17 +189,9 @@ describe("the sidebar is the desk's only navigation", () => {
     expect(screen.getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
   });
 
-  it("puts the TV layout's Edit beside the TV dashboard entry, which still opens the TV", () => {
+  it("opens the TV from the footer", () => {
     renderSidebar("/");
     expect(screen.getByRole("link", { name: "TV dashboard" })).toHaveAttribute("href", "/wall");
-    expect(screen.getByRole("link", { name: "Edit the TV layout" })).toHaveAttribute("href", "/wall/edit");
-  });
-
-  it("lights the Edit, and only it, while the TV layout is being arranged", () => {
-    renderSidebar("/wall/edit");
-    expect(screen.getByRole("link", { name: "Edit the TV layout" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "TV dashboard" })).not.toHaveAttribute("aria-current");
-    expect(document.querySelectorAll("[data-app-sidebar] a[aria-current='page']")).toHaveLength(1);
   });
 });
 
@@ -780,7 +767,7 @@ describe("the nav fetches a page's code before it is clicked", () => {
     expect(onPrefetch).toHaveBeenLastCalledWith("/settings");
   });
 
-  it("does nothing, and breaks nothing, for the gallery's standalone sidebar", () => {
+  it("does nothing, and breaks nothing, for a sidebar with no prefetcher", () => {
     renderSidebar("/");
     expect(() =>
       fireEvent.pointerEnter(screen.getByRole("link", { name: "Alerts" })),

@@ -22,6 +22,7 @@ import {
   configStoreRequest,
 } from './config-store-client.mjs';
 import { ansi as c } from './ansi.mjs';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 /** Who a seeded document says wrote it. */
 export const SEED_ACTOR = 'config:seed';
@@ -155,7 +156,7 @@ async function main() {
   process.exitCode = status === 200 && (body.refused?.length ?? 0) === 0 ? 0 : 1;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (invokedDirectly(process.argv[1], import.meta.url)) {
   main().catch((error) => {
     process.stderr.write(`${c.red('✘')} ${error.message}\n`);
     process.exitCode = 1;

@@ -44,7 +44,10 @@ export function buildNtasks(out, pin = readNtasksPin()) {
   run('git', ['-c', 'advice.detachedHead=false', 'checkout', '--quiet', pin.commit], out);
   const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: out, encoding: 'utf8' }).stdout.trim();
   if (head !== pin.commit) throw new Error('The Ntasks checkout is not the pinned commit.');
-  run('pnpm', ['install', '--frozen-lockfile', '--ignore-scripts', '--no-runtime'], out);
+  // A store of its own: an install that does not share its packages, as this
+  // commit's does not, would leave folders without their dependency links in the
+  // store this machine's other checkouts share (scripts/pnpm-shared-packages.mjs).
+  run('pnpm', ['install', '--frozen-lockfile', '--ignore-scripts', '--no-runtime', '--store-dir', path.join(out, 'node_modules', '.pnpm-store')], out);
   run('pnpm', ['run', 'build'], out);
   if (!fs.existsSync(path.join(out, 'dist', 'index.js'))) throw new Error('The Ntasks build wrote no Worker bundle.');
   return out;
