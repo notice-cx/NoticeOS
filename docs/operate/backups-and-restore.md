@@ -29,7 +29,7 @@ One backup run captures every store of the installation into a dated folder, `.l
 
 `<database>` follows the rule under [Asset database file names](#asset-database-file-names).
 
-Report files do not change once they are written. In a local set, a file that an earlier set already holds is a hard link to that copy, so a new set takes space only for the files that arrived since. Every set still holds all of its files: removing one set removes nothing from another. On a disk without hard links, each set holds its own copies.
+Report files do not change once they are written. In a local set, a file that an earlier set already holds is a hard link to that copy, so the `report-files/` of a new set takes space only for the files that arrived since and for its own copy of the index. Every set still holds all of its files: removing one set removes nothing from another. On a disk without hard links, each set holds its own copies.
 
 The offsite copy shares nothing. It holds every report file in its one `report-files.tar.gz`, so a sync client uploads one file for them each night and the copy restores without the other sets.
 
@@ -125,14 +125,23 @@ Restore into **isolated stores first**, never over the live ones.
 
 1. In the dated folder, open `RESTORE.md`. It lists each part and its result.
 2. **Postgres:** prepare the roles and an empty owner-owned database, then restore the dump into it **without** applying migrations first. The exact steps are on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/db/postgres/host/README.md#backup-and-restore.
-3. **Raw archive:** in the dated folder, check the report files, then copy the contents of `report-files/` as one complete tree. Copy them, do not move them: another set can share them.
+3. **Raw archive:** work in the dated folder. If the set holds `report-files.tar.gz`, unpack it. This creates `report-files/`:
 
    ```sh
-   tar -xzf report-files.tar.gz        # only when the set holds this file
-   sha256sum -c report-files.sha256    # on a Mac: shasum -a 256 -c report-files.sha256
+   tar -xzf report-files.tar.gz
    ```
 
-   The check names every missing or changed file. A set of an earlier version has no `report-files.sha256`. If it holds the folder `r2/`, restore the contents of `r2/`.
+   Check the report files. The check names every missing or changed file:
+
+   ```sh
+   sha256sum -c report-files.sha256
+   ```
+
+   On a Mac without `sha256sum`, run `shasum -a 256 -c report-files.sha256`.
+
+   Then copy the contents of `report-files/` as one complete tree to the folder that `RESTORE.md` names. Copy them, do not move them: another set can share them.
+
+   A set of an earlier version has no `report-files.sha256`. If it holds `report-files.tar.gz`, the output of `sha256sum report-files.tar.gz` must show the value of `reportFiles.sha256` in its `backup.json`. If it holds the folder `r2/`, copy the contents of `r2/` instead.
 4. **Tasks:** restore `ntasks-tasks.json` into a new Ntasks store copy, as `RESTORE.md` shows ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)).
 5. Check row counts, ledger totals and archive references before you point an app at the restored stores.
 
