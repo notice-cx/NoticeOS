@@ -69,7 +69,9 @@ WORKSPACE=<workspace id>
 BACKUP=~/noticeos/state/.local/backups/keep-<date>
 ```
 
-1. See what would change. This changes nothing and closes nothing:
+1. See what would change. This changes nothing, and people of the workspace can
+   keep reading it. What they save waits while the command tries the rows, about
+   half a minute in the large measurement below:
 
    ```sh
    sh restore-workspace.sh check ~/noticeos "$WORKSPACE" "$BACKUP"
@@ -91,7 +93,8 @@ BACKUP=~/noticeos/state/.local/backups/keep-<date>
 
    **Stop** if it prints an error. The workspace's rows are then as they were.
    When it was closed already, run the same command again, or go to step 3 to
-   open it unchanged.
+   open it unchanged. If the command stopped after its change was saved, the next
+   run says so, and `undo` still works.
 
 3. Open it when the numbers are right:
 
@@ -113,8 +116,11 @@ If the customer did not disconnect it, add `--connection <name>`, such as
 this server's key as this workspace's connection. Otherwise the customer
 connects it again in **Integrations**.
 
-If the customer used **Erase history** after the backup, the command refuses.
-Add `--bring-back-erased` only when they asked for that history.
+If the customer used **Erase history** after the backup on a product that the
+backup still has history of, the command refuses. Add `--bring-back-erased` only
+when they asked for that history. In the month of the erase, the monthly cap then
+counts that product's paid searches twice, so its paid collection can stop
+earlier that month. Nothing is paid twice.
 
 ## Undo
 
@@ -123,8 +129,15 @@ sh restore-workspace.sh undo ~/noticeos "$WORKSPACE"
 sh restore-workspace.sh open ~/noticeos "$WORKSPACE"
 ```
 
-This puts back what the workspace had just before `apply`. What it recorded
-after `open` goes. Report files that `apply` put back stay.
+This puts back what the workspace had just before `apply`. Erased history that
+`apply` brought back goes again. Report files and a connection that `apply` put
+back stay.
+
+Once the workspace was opened again, `undo` refuses and prints when that was:
+it deletes what people entered and jobs collected since, and nothing keeps a
+copy of that. Add `--delete-since-open` when the customer agreed to lose it.
+When they erased a product's history since `apply`, `undo` would return it, so
+it refuses until you add `--bring-back-erased` too.
 
 `~/noticeos/restored-workspaces/<workspace id>/` holds those earlier rows and
 the record of the restore. It is customer data that no cleanup removes. Delete

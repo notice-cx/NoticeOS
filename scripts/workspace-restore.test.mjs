@@ -95,13 +95,17 @@ test('one workspace goes back to its backup while another keeps working', { time
 
     // The nightly set: the whole database and every report file.
     const set = path.join(root, 'set');
-    mkdirSync(set);
     const takenAt = new Date(due - 30 * MINUTE).toISOString();
-    execFileSync(path.join(path.dirname(tools.psql), 'pg_dump'), [...live.arguments, '--no-password', '--format=custom', `--file=${path.join(set, 'noticeos-database.dump')}`]);
-    execFileSync('cp', ['-R', path.join(state, 'r2'), path.join(root, 'report-files')]);
-    execFileSync('tar', ['-czf', path.join(set, 'report-files.tar.gz'), '-C', root, 'report-files'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
-    writeFileSync(path.join(set, 'backup.json'), JSON.stringify({ format: 'noticeos-backup-v1', startedAt: takenAt, complete: true,
-      reportFiles: { sha256: sha(readFileSync(path.join(set, 'report-files.tar.gz'))) } }));
+    const backUp = startedAt => {
+      mkdirSync(set, { recursive: true });
+      execFileSync(path.join(path.dirname(tools.psql), 'pg_dump'), [...live.arguments, '--no-password', '--format=custom', `--file=${path.join(set, 'noticeos-database.dump')}`]);
+      rmSync(path.join(root, 'report-files'), { recursive: true, force: true });
+      execFileSync('cp', ['-R', path.join(state, 'r2'), path.join(root, 'report-files')]);
+      execFileSync('tar', ['-czf', path.join(set, 'report-files.tar.gz'), '-C', root, 'report-files'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+      writeFileSync(path.join(set, 'backup.json'), JSON.stringify({ format: 'noticeos-backup-v1', startedAt, complete: true,
+        reportFiles: { sha256: sha(readFileSync(path.join(set, 'report-files.tar.gz'))) } }));
+    };
+    backUp(takenAt);
 
     // Since then both customers worked on. North's data was damaged, and North made decisions that must hold.
     live.run(`UPDATE noticeos.annotations SET note='Damaged' WHERE workspace_id='${north.workspaceId}';
@@ -221,7 +225,8 @@ test('one workspace goes back to its backup while another keeps working', { time
     await t.test('undo returns what the workspace had, and a closed workspace stays closed', async () => {
       live.run(`UPDATE noticeos.workspaces SET status='suspended' WHERE workspace_id='${north.workspaceId}'`);
       await assert.rejects(step('apply', { server: again }), /restored already/u);
-      const undone = await step('undo');
+      await assert.rejects(step('undo'), /opened again at .+ Add --delete-since-open/u);
+      const undone = await step('undo', { deleteSinceOpen: true });
       assert.deepEqual(rowsOf(north, 'SELECT note FROM noticeos.annotations WHERE workspace_id=$ws'), [{ note: 'Damaged' }]);
       assert.deepEqual(rowsOf(north, 'SELECT asset_id, display_name, domain, status FROM noticeos.assets WHERE workspace_id=$ws ORDER BY asset_id'), [
         { asset_id: 'added', display_name: 'Added', domain: 'shop.north.example', status: 'live' },
@@ -244,6 +249,110 @@ test('one workspace goes back to its backup while another keeps working', { time
       const read = who => rowsOf(who, "SELECT s.ciphertext::text AS sealed FROM noticeos.connection_secrets s JOIN noticeos.integration_connections c USING (workspace_id,connection_id) WHERE workspace_id=$ws AND provider='google'");
       assert.equal(read(north).length, 1);
       assert.notDeepEqual(read(north), read(south));
+    });
+
+    await t.test('erased history comes back only when asked for, and an undo takes all of it away again', async () => {
+      const west = customer('west'), site = `workspace_id='${west.workspaceId}' AND asset_id='shop'`, folder = path.join(root, 'work-west');
+      const westStep = (action, options) => step(action, { server: again, workspaceId: west.workspaceId, work: folder, ...options });
+      const product = (asset, status) => `('${west.workspaceId}','${asset}','${asset}',NULL,'${status}',false,false,now(),now())`;
+      live.run(`INSERT INTO noticeos.workspaces (workspace_id,slug,display_name,status) VALUES ('${west.workspaceId}','west','West','active');
+        INSERT INTO noticeos.assets (workspace_id,asset_id,display_name,domain,status,is_os,sense_only,created_at,updated_at) VALUES ${product('shop', 'retired')}, ${product('gone', 'retired')};`);
+      settings(west, 'integrations', { catalog: [], assets: {} });
+      const erase = asset => live.run(`BEGIN; SELECT set_config('noticeos.workspace_id','${west.workspaceId}',true); SELECT noticeos.erase_removed_asset('${asset}');
+        INSERT INTO noticeos.workspace_mutation_audit (workspace_id,actor_kind,event,asset_id,subject) VALUES ('${west.workspaceId}','unknown','asset.erase','${asset}','{"deletedCount":1}');
+        INSERT INTO noticeos.integration_leases (workspace_id,lease_key,owner,expires_at,sites) VALUES ('${west.workspaceId}','erased-files:${asset}','erase-history',now(),'{}') ON CONFLICT DO NOTHING; COMMIT;`);
+      const history = () => [`SELECT count(*) FROM noticeos.annotations WHERE ${site}`, `SELECT count(*) FROM noticeos.archive_runs WHERE ${site}`,
+        `SELECT count(*) FROM noticeos.research_log WHERE ${site}`, `SELECT count(*) FROM noticeos.dataforseo_request_charges WHERE ${site}`,
+        `SELECT count(*) FROM noticeos.notification_events WHERE workspace_id='${west.workspaceId}' AND source_kind='asset' AND source_ref='shop'`].map(sql => Number(live.text(sql)));
+      // The cleanup after Erase history reads the last of these records and its own progress rows.
+      const standing = asset => live.text(`SELECT event FROM noticeos.workspace_mutation_audit WHERE workspace_id='${west.workspaceId}' AND asset_id='${asset}' ORDER BY mutation_id DESC LIMIT 1`).trim();
+      const leases = () => Number(live.text(`SELECT count(*) FROM noticeos.integration_leases WHERE workspace_id='${west.workspaceId}'`));
+      const paid = (hours, amount) => live.run(`INSERT INTO noticeos.research_log (workspace_id,asset_id,provider,endpoint,params_sha256,question,cost_usd,cost_state,actor,bought_at)
+          VALUES ('${west.workspaceId}','shop','dataforseo','fixture','${sha(`${hours}`)}','fixture',${amount},'reported','fixture',now() + interval '${hours} hours');
+        INSERT INTO noticeos.dataforseo_request_charges (workspace_id,asset_id,attempt_id,request_key,reserved_at,reserve_usd,provider_completed)
+          VALUES ('${west.workspaceId}','shop',gen_random_uuid(),'${sha(`charge ${hours}`)}',now() + interval '${hours} hours',0.1,false);`);
+      const noted = () => live.run(`INSERT INTO noticeos.annotations (workspace_id,asset_id,at,kind,note,created_at) VALUES ('${west.workspaceId}','shop',now(),'deploy','note',now());`);
+
+      noted(); paid(-1, 0.5); message(west, 'shop', true);
+      const shopFile = await put(west, 'west report');
+      archived(west, shopFile);
+      // An archive object that no record names counts for nothing: Erase history leaves its row.
+      live.run(`INSERT INTO noticeos.archive_objects (workspace_id,object_key,content_sha256,object_bytes,first_stored_at) VALUES ('${west.workspaceId}','workspaces/${west.workspaceId}/raw/ga4/erased.json','${sha('erased')}',1,now());`);
+      erase('gone');
+      backUp(new Date().toISOString());
+      const all = history();
+      assert.deepEqual(all, [1, 1, 1, 1, 1]);
+      erase('shop');
+      assert.deepEqual(history(), [0, 0, 0, 0, 0]);
+      const erased = everything(live, `workspace_id='${west.workspaceId}'`);
+
+      await assert.rejects(westStep('apply'), /erased the history of shop after this backup/u);
+      reset();
+      assert.deepEqual(everything(live, `workspace_id='${west.workspaceId}'`), erased, 'the refusal closed and changed nothing');
+      const back = await westStep('apply', { bringBackErased: true });
+      reset();
+      assert.deepEqual([back.broughtBack, back.files.missing], [['shop'], 0]);
+      assert.deepEqual(history(), all);
+      assert.deepEqual([standing('shop'), standing('gone'), leases()], ['asset.column', 'asset.erase', 0]);
+      assert.match(describeRestore(back), /The customer had erased the history of shop\. It is back\./u);
+
+      // What it buys after it was opened is a purchase of its own, and stays counted.
+      await westStep('open');
+      paid(1, 0.2);
+      const undone = await westStep('undo', { deleteSinceOpen: true });
+      assert.deepEqual(undone.returned, ['shop']);
+      assert.deepEqual(history(), [0, 0, 1, 1, 0]);
+      assert.deepEqual([standing('shop'), leases()], ['asset.erase', 0]);
+      await westStep('open');
+
+      // An erase of a product with nothing to bring back asks for nothing.
+      noted();
+      await westStep('apply', { bringBackErased: true });
+      reset();
+      await westStep('open');
+      live.run(`INSERT INTO noticeos.workspace_mutation_audit (workspace_id,actor_kind,event,asset_id,subject) VALUES ('${west.workspaceId}','unknown','asset.erase','gone','{"deletedCount":0}');`);
+      await westStep('undo', { deleteSinceOpen: true });
+      assert.equal(rowsOf(west, 'SELECT count(*) AS n FROM noticeos.annotations WHERE workspace_id=$ws')[0].n, '1');
+      await westStep('open');
+    });
+
+    await t.test('an undo asks before it returns history erased since the restore', async () => {
+      const folder = path.join(root, 'work-erased-later');
+      const northStep = (action, options) => step(action, { server: again, work: folder, ...options });
+      live.run(`UPDATE noticeos.workspaces SET status='active' WHERE workspace_id='${north.workspaceId}'`);
+      await northStep('apply', { bringBackErased: true });
+      reset();
+      await northStep('open');
+      live.run(`INSERT INTO noticeos.workspace_mutation_audit (workspace_id,actor_kind,event,asset_id,subject) VALUES ('${north.workspaceId}','unknown','asset.erase','shop','{"deletedCount":1}');`);
+      await assert.rejects(northStep('undo', { deleteSinceOpen: true }), /erased the history of shop after the restore/u);
+      assert.deepEqual(rowsOf(north, 'SELECT status FROM noticeos.workspaces WHERE workspace_id=$ws'), [{ status: 'active' }]);
+      const undone = await northStep('undo', { deleteSinceOpen: true, bringBackErased: true });
+      assert.deepEqual(undone.broughtBack, ['shop']);
+      assert.equal(live.text(`SELECT event FROM noticeos.workspace_mutation_audit WHERE workspace_id='${north.workspaceId}' AND asset_id='shop' ORDER BY mutation_id DESC LIMIT 1`).trim(), 'asset.column');
+      await northStep('open');
+    });
+
+    await t.test('a restore that stopped before it could say so keeps the way back', async () => {
+      const folder = path.join(root, 'work-stopped'), kept = path.join(folder, 'before', 'annotations.rows');
+      const note = () => rowsOf(north, 'SELECT note FROM noticeos.annotations WHERE workspace_id=$ws');
+      const stopping = when => ({ ...live, script(text) { if (when === 'after') live.script(text); throw new Error('stopped'); } });
+      const northStep = (action, options) => step(action, { server: again, work: folder, bringBackErased: true, ...options });
+      live.run(`UPDATE noticeos.annotations SET note='Damaged again' WHERE workspace_id='${north.workspaceId}'`);
+      const damaged = note();
+      await assert.rejects(northStep('apply', { live: stopping('before') }), /stopped/u);
+      reset();
+      assert.deepEqual(note(), damaged);
+      await assert.rejects(northStep('undo'), /no restore of this workspace to undo/u);
+      await assert.rejects(northStep('apply', { live: stopping('after') }), /stopped/u);
+      reset();
+      const before = readFileSync(kept, 'utf8');
+      assert.notDeepEqual(note(), damaged);
+      await assert.rejects(northStep('apply'), /restored already/u);
+      assert.equal(readFileSync(kept, 'utf8'), before);
+      assert.match(say.at(-1), /The last restore was saved/u);
+      await northStep('undo');
+      assert.deepEqual(note(), damaged);
+      await northStep('open');
     });
 
     await t.test('a restore stops before it changes anything', async () => {

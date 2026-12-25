@@ -67,6 +67,8 @@ const ROWS_FORMAT = 'noticeos-workspace-rows/1';
 const RECORD_FORMAT = 'noticeos-workspace-restore/1';
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const MINUTE = 60_000;
+/** The records kept from both sides that Erase history deletes, with the column that dates them. */
+const ERASED_RECORDS = { dataforseo_request_charges: 'reserved_at', archive_runs: 'requested_at', research_log: 'bought_at', notification_events: 'created_at' };
 
 const literal = value => value === null ? 'NULL' : `'${String(value).replaceAll("'", "''")}'`;
 const name = value => /^[a-z_][a-z0-9_]*$/u.test(value) ? `"${value}"` : refuse(`Unexpected database name ${value}.`);
@@ -105,7 +107,10 @@ export function describeDatabase(session) {
     FROM pg_constraint f JOIN pg_class c ON c.oid = f.conrelid JOIN pg_class p ON p.oid = f.confrelid
    WHERE f.contype = 'f' AND c.relnamespace = 'noticeos'::regnamespace ORDER BY 1, 2, 4`)
     .map(row => ({ ...row, columns: row.columns.split(' '), keys: row.keys.split(' ') }));
-  return { tables, links };
+  const keys = Object.fromEntries(session.sql(`SELECT c.relname AS name, string_agg(a.attname, ' ' ORDER BY a.attnum) AS columns
+    FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY(i.indkey)
+   WHERE i.indisprimary AND c.relnamespace = 'noticeos'::regnamespace GROUP BY c.relname`).map(row => [row.name, row.columns.split(' ')]));
+  return { tables, links, keys };
 }
 
 const versions = session => session.sql('SELECT version, sha256 FROM noticeos_migrations.applied ORDER BY version')
@@ -167,12 +172,30 @@ const settingsOf = (session, workspaceId) => {
   return text ? JSON.parse(text) : null;
 };
 
+/** The products whose history one side of a restore has: every one it lists,
+ * except those whose last change of standing was an erase. */
+const productsWithHistory = (session, workspaceId) => session.sql(`SELECT a.asset_id FROM noticeos.assets a WHERE a.workspace_id = '${workspaceId}'
+  AND (SELECT c.event FROM noticeos.workspace_mutation_audit c WHERE c.workspace_id = a.workspace_id AND c.asset_id = a.asset_id
+        AND (c.event = 'asset.erase' OR c.event = 'asset.column' AND c.subject ->> 'column' = 'status') ORDER BY c.mutation_id DESC LIMIT 1) IS DISTINCT FROM 'asset.erase'
+  ORDER BY 1`).map(row => row.asset_id);
+
+/** The products erased since `takenAt` whose history the rows from then would bring back. */
+const erasedSince = (live, workspaceId, takenAt, products) => live.sql(`SELECT DISTINCT asset_id FROM noticeos.workspace_mutation_audit
+  WHERE workspace_id = '${workspaceId}' AND event = 'asset.erase' AND recorded_at > ${literal(takenAt)}::timestamptz ORDER BY 1`)
+  .map(row => row.asset_id).filter(asset => products.includes(asset));
+
 /** The one transaction that changes the live database. Triggers are off in it,
  * because they number, notify and guard single edits; every link between tables
- * is checked by query before it ends, and keys and column rules stay in force. */
-export function restoreScript({ workspaceId, folder, manifest, database, constants, providers = [], due, commit }) {
+ * is checked by query before it ends, and keys and column rules stay in force.
+ * `broughtBack` are erased products whose history these rows return, `returned`
+ * those whose history the restore being undone returned, and `erasedAgain` those
+ * of them that stood erased before it. */
+export function restoreScript({ workspaceId, folder, manifest, database, constants, providers = [], due, broughtBack = [], returned = [], erasedAgain = [], transaction, commit }) {
   const own = `workspace_id = '${workspaceId}'`;
+  const oneOf = values => `(${values.map(literal).join(', ')})`;
   const sql = ['BEGIN;', "SET LOCAL lock_timeout = '60s';",
+    // Its number tells a later run whether this one was committed.
+    ...(commit ? [`\\copy (SELECT pg_current_xact_id()) TO ${literal(transaction)}`] : []),
     `DO $$ DECLARE standing text; BEGIN
   SELECT status INTO standing FROM noticeos.workspaces WHERE ${own} FOR UPDATE;
   IF standing IS NULL THEN RAISE EXCEPTION 'This server has no such workspace.'; END IF;
@@ -215,6 +238,18 @@ END $$;`));
   FROM pg_temp.hosted_job_occurrences s WHERE s.lane = a.lane AND s.occurrence = a.occurrence AND a.finished_at IS NULL;`,
   `CREATE TEMP TABLE filed ON COMMIT DROP AS SELECT window_id, readback_bead, readback_posted_at FROM noticeos.watch_windows WHERE ${own} AND readback_bead IS NOT NULL;`,
   'SET LOCAL session_replication_role = replica;');
+
+  // What the restore returned of an erased product goes again. What the product recorded after it was opened has a later date.
+  if (returned.length) {
+    sql.push('CREATE TEMP TABLE erased_again (asset_id text) ON COMMIT DROP;', ...Object.entries(ERASED_RECORDS).map(([table, dated]) => {
+      const keys = database.keys[table].map(column => `s.${name(column)} = t.${name(column)}`).join(' AND ');
+      const product = table !== 'notification_events' ? 't.asset_id' : `CASE t.source_kind WHEN 'asset' THEN t.source_ref
+        WHEN 'alert' THEN (SELECT f.asset_id FROM noticeos.flags f WHERE f.${own} AND f.flag_number::text = t.source_ref) END`;
+      return `WITH gone AS (DELETE FROM noticeos.${name(table)} t WHERE t.${own} AND ${product} IN ${oneOf(returned)}
+    AND t.${name(dated)} <= ${literal(manifest.takenAt)}::timestamptz AND NOT EXISTS (SELECT FROM pg_temp.${name(table)} s WHERE ${keys}) RETURNING ${product} AS asset_id)
+  INSERT INTO erased_again SELECT asset_id FROM gone;`;
+    }));
+  }
 
   for (const table of loaded) {
     const target = `noticeos.${name(table)}`, columns = list(database.tables[table].columns);
@@ -259,6 +294,15 @@ END $$;`));
    WHERE (p.service_id IS NOT NULL OR EXISTS (SELECT FROM noticeos.hosted_job_days d WHERE d.${own} AND d.lane = v.lane))
      AND NOT EXISTS (SELECT FROM noticeos.hosted_job_occurrences o WHERE o.${own} AND o.lane = v.lane AND starts_with(o.occurrence, v.at || '/'))
   RETURNING lane, occurrence) INSERT INTO outcome SELECT 'paid-not-repeated', lane || ' ' || occurrence FROM unrecorded;`);
+  // The cleanup after Erase history reads the last of these records: a product that came back
+  // keeps what is stored now, and one erased again does not.
+  if (broughtBack.length) sql.push(`INSERT INTO noticeos.workspace_mutation_audit (workspace_id, actor_kind, event, asset_id, subject)
+  SELECT '${workspaceId}', 'unknown', 'asset.column', asset_id, '{"column":"status"}' FROM noticeos.assets WHERE ${own} AND asset_id IN ${oneOf(broughtBack)} ORDER BY asset_id;`);
+  if (erasedAgain.length) sql.push(`INSERT INTO noticeos.workspace_mutation_audit (workspace_id, actor_kind, event, asset_id, subject)
+  SELECT '${workspaceId}', 'unknown', 'asset.erase', a.asset_id, jsonb_build_object('deletedCount', (SELECT count(*) FROM erased_again e WHERE e.asset_id = a.asset_id))
+    FROM noticeos.assets a WHERE a.${own} AND a.asset_id IN ${oneOf(erasedAgain)} ORDER BY a.asset_id;`);
+  // Files of products erased long ago can come back with the others, so that cleanup looks at every erase once more.
+  sql.push(`DELETE FROM noticeos.integration_leases WHERE ${own} AND starts_with(lease_key, 'erased-files:');`);
   for (const { provider, connection, secrets } of providers) {
     sql.push(`DO $$ BEGIN IF EXISTS (SELECT FROM noticeos.integration_connections WHERE ${own} AND provider = ${literal(provider)}) THEN RAISE EXCEPTION '${provider} is connected now. Its connection stays as it is.'; END IF; END $$;`,
       connection, secrets, `INSERT INTO outcome VALUES ('connection', ${literal(provider)});`);
@@ -389,13 +433,24 @@ const waitForJobs = async (live, workspaceId, { minutes, pause, say }) => {
  * on the empty Postgres of this restore; `work` is the private folder that keeps
  * the record of the restore and what the workspace had before. */
 export async function restoreWorkspace(action, { live, server, psql, workspaceId, set, files, work, credentialsKey, providers = [],
-  bringBackErased = false, now = Date.now, waitMinutes = 20, pause = 5000, say = console.log }) {
+  bringBackErased = false, deleteSinceOpen = false, now = Date.now, waitMinutes = 20, pause = 5000, say = console.log }) {
   if (!UUID.test(workspaceId)) refuse('Name the workspace by its id.');
-  const recordFile = path.join(work, 'restore.json'), before = path.join(work, 'before');
+  const recordFile = path.join(work, 'restore.json'), before = path.join(work, 'before'), transaction = path.join(work, 'transaction');
   let record = fs.existsSync(recordFile) ? readJson(recordFile) : null;
   if (record && (record.format !== RECORD_FORMAT || record.workspaceId !== workspaceId)) refuse('The restore folder belongs to another workspace.');
   const keep = fields => { record = { ...record, ...fields }; writeJson(recordFile, record); };
   const status = () => live.sql(`SELECT status FROM noticeos.workspaces WHERE workspace_id = '${workspaceId}'`)[0]?.status;
+
+  // The program can stop after the database committed and before the record says so. The
+  // database still knows, and until it answers, what the workspace had before is not replaced.
+  if (record?.finishing) {
+    const number = fs.existsSync(transaction) ? fs.readFileSync(transaction, 'utf8').trim() : '';
+    if (number && !/^\d+$/u.test(number)) refuse('The number of the last change is unreadable. Nothing was changed.');
+    const ended = number ? live.text(`SELECT pg_xact_status('${number}')`).trim() : 'aborted';
+    if (!['committed', 'aborted'].includes(ended)) refuse('The last change of this workspace has not ended in the database yet. Try again in a minute.');
+    if (ended === 'committed') say(`The last ${record.finishing === 'undone' ? 'undo' : 'restore'} was saved, although the command stopped before it could say so.`);
+    keep({ ...(ended === 'committed' ? { state: record.finishing } : {}), finishing: null });
+  }
 
   if (action === 'open') {
     if (!record) refuse('There is no restore of this workspace to finish.');
@@ -411,6 +466,8 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
   if (!standing) refuse('This server has no workspace with that id.');
   const undo = action === 'undo';
   if (undo && record?.state !== 'restored') refuse('There is no restore of this workspace to undo.');
+  const opened = record?.openedAt ? `opened again at ${record.openedAt.slice(0, 16).replace('T', ' ')} UTC` : standing === 'active' ? 'open' : null;
+  if (undo && opened && !deleteSinceOpen) refuse(`The workspace is ${opened}. Undo deletes what its people entered and its jobs collected since the restore, and nothing keeps a copy. Add --delete-since-open to do that.`);
   if (action === 'apply' && record?.state === 'restored') refuse('This workspace was restored already. Run undo first, or remove its folder in restored-workspaces once nobody needs what it had.');
   const commit = action !== 'check';
   const started = performance.now(), took = {};
@@ -419,9 +476,11 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
   try {
     const database = describeDatabase(live);
     const tables = Object.keys(database.tables).filter(table => RESTORE_TABLES[table] !== TODAY);
-    let source = before, manifest, saved, connections = [], report = null;
-    if (undo) manifest = readRows(before, workspaceId);
-    else {
+    let source = before, manifest, saved, products, connections = [], report = null;
+    if (undo) {
+      manifest = readRows(before, workspaceId);
+      ({ constants: saved, products } = readJson(path.join(before, 'workspace.json')));
+    } else {
       const about = readJson(path.join(set, 'backup.json'));
       if (about.complete !== true) refuse('The backup is not complete. Use a complete one.');
       const archive = path.join(set, 'report-files.tar.gz');
@@ -430,17 +489,21 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
       if (updated.length) say(`The backup is from before ${updated.length} database updates. Its copy was brought up to date.`);
       if (!copy.sql(`SELECT 1 FROM noticeos.workspaces WHERE workspace_id = '${workspaceId}'`).length) refuse('The backup does not have this workspace.');
       const takenAt = new Date(about.startedAt).toISOString();
-      const erased = live.sql(`SELECT DISTINCT asset_id FROM noticeos.workspace_mutation_audit WHERE workspace_id = '${workspaceId}' AND event = 'asset.erase' AND recorded_at > ${literal(takenAt)}::timestamptz`).map(row => row.asset_id);
-      if (erased.length && !bringBackErased) refuse(`The customer erased the history of ${erased.join(', ')} after this backup. Add --bring-back-erased only if they asked for it back.`);
       connections = await connectionRows(copy, { workspaceId, providers, credentialsKey, database });
       const today = new Set(live.sql(`SELECT provider FROM noticeos.integration_connections WHERE workspace_id = '${workspaceId}'`).map(row => row.provider));
       const left = copy.sql(`SELECT provider FROM noticeos.integration_connections WHERE workspace_id = '${workspaceId}' ORDER BY 1`).map(row => row.provider)
         .filter(provider => !today.has(provider) && !providers.includes(provider));
       source = path.join(scratch, 'rows');
+      products = productsWithHistory(copy, workspaceId);
       manifest = saveRows(copy, { workspaceId, folder: source, tables, database, takenAt });
       saved = settingsOf(copy, workspaceId);
-      report = { archive, left, evidence: copy.sql(`SELECT object_key AS key FROM noticeos.archive_objects WHERE workspace_id = '${workspaceId}'`).map(row => row.key) };
+      report = { archive, left, evidence: copy.sql(`SELECT o.object_key AS key FROM noticeos.archive_objects o WHERE o.workspace_id = '${workspaceId}'
+          AND EXISTS (SELECT FROM noticeos.archive_runs r WHERE r.workspace_id = o.workspace_id AND r.object_seq = o.object_seq)
+        UNION SELECT object_key FROM noticeos.research_log WHERE workspace_id = '${workspaceId}' AND object_key IS NOT NULL`).map(row => row.key) };
     }
+    const broughtBack = erasedSince(live, workspaceId, manifest.takenAt, products);
+    if (broughtBack.length && !bringBackErased) refuse(`The customer erased the history of ${broughtBack.join(', ')} after ${undo ? 'the restore' : 'this backup'}. Add --bring-back-erased only if they asked for it back.`);
+    const returned = undo ? record.broughtBack ?? [] : [], erasedAgain = returned.filter(asset => !products.includes(asset));
     if (manifest.versions.join() !== versions(live).join()) refuse('The database of this server and the saved rows are of different versions.');
 
     if (commit) {
@@ -458,24 +521,27 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
       }
     }
     const today = settingsOf(live, workspaceId);
-    if (undo) saved = JSON.parse(fs.readFileSync(path.join(before, 'constants.json'), 'utf8'));
-    else if (commit) writeJson(path.join(before, 'constants.json'), today);
+    if (commit && !undo) writeJson(path.join(before, 'workspace.json'), { constants: today, products: productsWithHistory(live, workspaceId) });
     const constants = saved && today ? Object.fromEntries([...Object.entries(saved).filter(([key]) => !SETTINGS_OF_TODAY.includes(key)),
       ...SETTINGS_OF_TODAY.filter(key => key in today).map(key => [key, today[key]])]) : saved;
 
     // Files first: a file without a row does nothing, and a row must not name a missing file.
     const objects = report && await timed('put report files back', () => restoreFiles({ archive: report.archive, live: files, workspaceId, commit, scratch }));
     const due = paidTimesSince(manifest.takenAt, now(), [saved?.schedules ?? {}, today?.schedules ?? {}]);
-    const outcome = await timed(commit ? 'put rows back' : 'try the rows', () => live.script(restoreScript({ workspaceId, folder: source, manifest, database, constants, providers: connections, due, commit })));
+    if (commit) {
+      fs.rmSync(transaction, { force: true });
+      keep({ finishing: undo ? 'undone' : 'restored', ...(undo ? {} : { broughtBack, openedAt: null }) });
+    }
+    const outcome = await timed(commit ? 'put rows back' : 'try the rows', () => live.script(restoreScript({ workspaceId, folder: source, manifest, database, constants, providers: connections, due, broughtBack, returned, erasedAgain, transaction, commit })));
     const of = kind => outcome.filter(row => row.kind === kind);
     const rows = Object.fromEntries(of('rows').map(({ subject, before: had, saved: from, after }) => [subject, { before: Number(had), saved: Number(from), after: Number(after) }]));
     const lost = report ? report.evidence.filter(key => !objects.keys.has(key) && !objects.keys.has(`workspaces/${workspaceId}/raw/legacy/${key}`)) : [];
     const summary = { action, workspaceId, takenAt: manifest.takenAt, rows, settings: of('settings').map(row => row.subject),
       archivedSites: of('archived-site').map(row => row.subject), paidNotRepeated: of('paid-not-repeated').map(row => row.subject),
-      connectionsReturned: of('connection').map(row => row.subject), connectionsLeftOut: report?.left ?? [],
+      connectionsReturned: of('connection').map(row => row.subject), connectionsLeftOut: report?.left ?? [], broughtBack, returned,
       files: objects ? { returned: objects.returned, bytes: objects.bytes, whole: objects.whole, missing: lost.length } : null,
       seconds: { ...took, total: Math.round(performance.now() - started) / 1000 } };
-    if (commit) keep({ state: undo ? 'undone' : 'restored', restoredAt: new Date(now()).toISOString(), summary });
+    if (commit) keep({ state: record.finishing, finishing: null, restoredAt: new Date(now()).toISOString(), summary });
     return summary;
   } finally { fs.rmSync(scratch, { recursive: true, force: true }); }
 }
@@ -491,6 +557,8 @@ export function describeRestore(summary, now = Date.now()) {
   if (summary.settings.length) lines.push(`Settings put back: ${summary.settings.join(', ')}. Schedules and spending limits stay as they are now.`);
   if (files) lines.push(`Report files put back: ${files.returned} (${files.bytes} bytes). Still in place: ${files.whole}.`);
   if (files?.missing) lines.push(`${files.missing} report files that the backup's records name are neither on this server nor in the backup.`);
+  if (summary.broughtBack.length) lines.push(`The customer had erased the history of ${summary.broughtBack.join(', ')}. It is back.`);
+  if (summary.returned.length) lines.push(`The erased history that the restore had brought back is gone again: ${summary.returned.join(', ')}.`);
   if (summary.archivedSites.length) lines.push(`Added after the backup, now archived because a kept record names it: ${summary.archivedSites.join(', ')}.`);
   if (summary.connectionsReturned.length) lines.push(`Connections put back: ${summary.connectionsReturned.join(', ')}.`);
   if (summary.connectionsLeftOut.length) lines.push(`Connected in the backup and not now: ${summary.connectionsLeftOut.join(', ')}. They stay disconnected. Add --connection <name> only if the customer did not disconnect it.`);
@@ -510,13 +578,17 @@ export function restoreSession(tools, { host, port, database }) {
 export async function main(argv = process.argv.slice(2)) {
   const { positionals: [action], values } = parseArgs({ args: argv, allowPositionals: true, options: {
     workspace: { type: 'string' }, live: { type: 'string' }, copy: { type: 'string' }, set: { type: 'string' }, files: { type: 'string' },
-    work: { type: 'string' }, secrets: { type: 'string' }, connection: { type: 'string', multiple: true, default: [] }, 'bring-back-erased': { type: 'boolean', default: false } } });
+    work: { type: 'string' }, secrets: { type: 'string' }, connection: { type: 'string', multiple: true, default: [] }, 'bring-back-erased': { type: 'boolean', default: false },
+    'delete-since-open': { type: 'boolean', default: false } } });
   if (!['check', 'apply', 'open', 'undo'].includes(action)) refuse('Use check, apply, open or undo.');
+  if (action === 'undo' && values.connection.length) refuse('Undo puts no connection back.');
+  if (action !== 'undo' && values['delete-since-open']) refuse('Only undo takes --delete-since-open.');
   const tools = findPsql() ?? refuse('This needs the app image, which has the Postgres client.');
   const summary = await restoreWorkspace(action, { live: restoreSession(tools, { host: values.live, database: 'noticeos' }),
     server: values.copy ? restoreSession(tools, { host: values.copy, database: 'postgres' }) : null, psql: tools.psql,
     workspaceId: values.workspace ?? '', set: values.set, files: values.files, work: values.work, providers: values.connection,
-    credentialsKey: values.secrets ? readJson(values.secrets).CREDENTIALS_KEY : null, bringBackErased: values['bring-back-erased'] });
+    credentialsKey: values.secrets ? readJson(values.secrets).CREDENTIALS_KEY : null, bringBackErased: values['bring-back-erased'],
+    deleteSinceOpen: values['delete-since-open'] });
   if (action !== 'open') console.log(describeRestore(summary));
 }
 

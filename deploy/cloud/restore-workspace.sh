@@ -4,12 +4,13 @@
 #
 #   sh restore-workspace.sh check <installation folder> <workspace id> <backup folder> [options]
 #   sh restore-workspace.sh apply <installation folder> <workspace id> <backup folder> [options]
-#   sh restore-workspace.sh undo  <installation folder> <workspace id>
+#   sh restore-workspace.sh undo  <installation folder> <workspace id> [options]
 #   sh restore-workspace.sh open  <installation folder> <workspace id>
 #
 # Options:
 #   --connection <name>   also put back this connection, such as google
 #   --bring-back-erased   the customer asked for the history they erased
+#   --delete-since-open   undo a workspace that was opened again after apply
 #
 # check changes nothing. apply and undo leave the workspace closed; open opens it.
 set -eu
@@ -26,7 +27,8 @@ workspace=$3
 shift 3
 case "$action" in
   check|apply) [ "$#" -ge 1 ] || usage; set_folder=$(cd "$1" && pwd -P); shift ;;
-  undo|open) [ "$#" -eq 0 ] || usage; set_folder= ;;
+  undo) set_folder= ;;
+  open) [ "$#" -eq 0 ] || usage; set_folder= ;;
   *) usage ;;
 esac
 
@@ -64,7 +66,7 @@ if [ -n "$set_folder" ]; then
     [ -f "$set_folder/$file" ] || fail "The backup has no $file."
   done
   # The backup is read in a Postgres of its own, which is removed at the end.
-  docker container inspect "$copy" >/dev/null 2>&1 && fail "A restore is running on this server. If none is, remove the container $copy and try again."
+  docker container inspect "$copy" >/dev/null 2>&1 && fail "A restore is running on this server. If none is, run this and try again: docker rm --force --volumes $copy"
   trap clean_up EXIT
   trap 'exit 1' HUP INT TERM
   docker volume create "$copy_socket" >/dev/null
