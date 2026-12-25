@@ -189,6 +189,9 @@ const noSecondarySeries = () => ({
   searchPosition: emptyTrend(),
 });
 
+/** A tracked-term panel no agent has proposed terms for. */
+const NO_PROPOSALS = { proposals: [], today: "2026-08-06" };
+
 /** Stub GET /api/assets/:id with one canned response. */
 function stubFetch(status: number, body: unknown = {}) {
   const fetchMock = vi.fn(
@@ -233,6 +236,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
     scheduledLanes: null,
     countersConfig: null,
     panelConfig: {
+      ...NO_PROPOSALS,
       trackedQueries: null,
       roster: { enabled: true, reason: "live-lanes", note: "GSC + GA4 live.", since: "2026-08-03" },
     },
@@ -4988,20 +4992,6 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
     });
   });
 
-  function annotationBody(fetchMock: ReturnType<typeof stubFetch>) {
-    const call = fetchMock.mock.calls.find(
-      ([input, init]) =>
-        (init as RequestInit | undefined)?.method === "POST" &&
-        String(input).includes("/annotations"),
-    );
-    return call
-      ? {
-          url: String(call[0]),
-          body: JSON.parse(String((call[1] as RequestInit).body)) as Record<string, unknown>,
-        }
-      : undefined;
-  }
-
   /** A retired asset whose archiving IS on record, from `stage`. */
   function archivedFrom(stage: string, at = "2026-07-02T09:00:00.000Z"): AssetDetailPayload {
     const data = payload();
@@ -5013,7 +5003,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
     return data;
   }
 
-  it("records the stage an archive moved the asset out of", async () => {
+  it("archives with one status write and posts no timeline note of its own", async () => {
     const fetchMock = stubSaving(payload());
     const { container, findByRole, getByRole } = renderRoute(
       "meadow.example",
@@ -5026,11 +5016,10 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
     fireEvent.click(getByRole("button", { name: "Archive product" }));
 
     await waitFor(() => {
-      expect(annotationBody(fetchMock)).toEqual({
-        url: "/api/assets/meadow.example/annotations",
-        body: { kind: "config", ref: "lifecycle:live>retired" },
-      });
+      expect(patchBody(fetchMock)?.body).toEqual({ column: "status", value: "retired", expect: "live" });
     });
+    await waitFor(() => expect(toasts.success).toHaveBeenCalled());
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/annotations"))).toBe(false);
   });
 
   it("restores monitoring without assigning the old progress stage", async () => {
@@ -5815,7 +5804,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
   };
 
   it("asks for a search source first when the asset has none and tracks nothing", async () => {
-    const data = payload({ panelConfig: { trackedQueries: null, roster: null } });
+    const data = payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: null, roster: null } });
     data.integrations = { ...data.integrations, lanes: [] };
     stubFetch(200, data);
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
@@ -5829,7 +5818,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
 
   it("states what the panel costs and how big it may get, beside the control that changes it", async () => {
     stubPanelLanes(
-      payload({ panelConfig: { trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
+      payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
     );
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
 
@@ -5878,7 +5867,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
 
   it("prices Collect now from the panel's last run and collects only this asset's panel", async () => {
     const fetchMock = stubCollect(
-      payload({ panelConfig: { trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
+      payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
       spendWith(3.4, { "meadow.example": { reportDate: "2026-10-05", costUsd: 0.124 }, "other.example": { reportDate: "2026-10-05", costUsd: 0.5 } }),
       {
         ok: true, provider: "dataforseo", job: "dataforseo", startedAt: "2026-10-14T20:00:00.000Z", finishedAt: "2026-10-14T20:02:00.000Z",
@@ -5908,7 +5897,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
 
   it("blocks Collect when a hold leaves less than the first run requires", async () => {
     const fetchMock = stubCollect(
-      payload({ panelConfig: { trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
+      payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
       spendWith(24.5, {}, 0.250_001),
       { ok: false, provider: "dataforseo", error: "over-cap", job: "dataforseo" },
     );
@@ -5929,7 +5918,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
 
   it("says why the ingest refused a press, and buys nothing", async () => {
     stubCollect(
-      payload({ panelConfig: { trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
+      payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
       spendWith(1, { "meadow.example": { reportDate: "2026-10-05", costUsd: 0.12 } }),
       { ok: false, provider: "dataforseo", error: "in-flight", job: "dataforseo" },
     );
@@ -5949,7 +5938,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
 
   it("adds a tracked term as one append inside this asset's own panel", async () => {
     const fetchMock = stubPanelLanes(
-      payload({ panelConfig: { trackedQueries: PANEL, roster: ROSTER } }),
+      payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER } }),
     );
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
 
@@ -5982,6 +5971,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     const fetchMock = stubPanelLanes(
       payload({
         panelConfig: {
+          ...NO_PROPOSALS,
           trackedQueries: [
             { query: "rocket skates specs", label: "Item head" },
             { query: "magnet specs", label: "Item head" },
@@ -6015,6 +6005,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     const fetchMock = stubPanelLanes(
       payload({
         panelConfig: {
+          ...NO_PROPOSALS,
           trackedQueries: [
             { query: "rocket skates specs", label: "Item head" },
             { query: "anvil specs", label: "Item head" },
@@ -6054,6 +6045,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     const fetchMock = stubPanelLanes(
       payload({
         panelConfig: {
+          ...NO_PROPOSALS,
           trackedQueries: [
             { query: "rocket skates specs", label: "Item head" },
             "magnet specs",
@@ -6088,7 +6080,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
   });
 
   it("starts a panel for an asset the add-asset wizard deliberately gave none", async () => {
-    const fetchMock = stubPanelLanes(payload({ panelConfig: { trackedQueries: null, roster: ROSTER } }));
+    const fetchMock = stubPanelLanes(payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: null, roster: ROSTER } }));
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
 
     await findByText("Tracked search terms");
@@ -6117,7 +6109,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
 
   it("changes the refresh roster in place, and never offers to remove the row", async () => {
     const fetchMock = stubPanelLanes(
-      payload({ panelConfig: { trackedQueries: PANEL, roster: ROSTER } }),
+      payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER } }),
     );
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
 
@@ -6179,6 +6171,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
   function withLanes(statuses: Record<string, string>, roster: unknown) {
     const base = payload({
       panelConfig: {
+        ...NO_PROPOSALS,
         trackedQueries: PANEL,
         roster: roster as AssetDetailPayload["panelConfig"]["roster"],
       },
@@ -6268,7 +6261,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
   });
 
   it("a deployment with no filesystem shows the panel and says why it cannot be changed", async () => {
-    stubPanelLanes(payload({ panelConfig: { trackedQueries: PANEL, roster: ROSTER } }), false);
+    stubPanelLanes(payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER } }), false);
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
 
     await findByText("Tracked search terms");
@@ -6280,6 +6273,90 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     ) as HTMLElement;
     expect(within(editor).queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
     expect(editor.textContent).toContain("anvil specs");
+  });
+
+  const PROPOSAL = {
+    id: "p1", asset: "meadow.example", terms: ["magnet specs", "rocket fuel"], reason: "Decide whether the magnet page keeps its title.",
+    until: "2026-10-31", proposedAt: "2026-08-05T09:00:00.000Z",
+  };
+  const { id: _id, ...STORED_PROPOSAL } = PROPOSAL;
+  const proposed = (overrides: Partial<AssetDetailPayload["panelConfig"]> = {}) =>
+    payload({ panelConfig: { today: "2026-08-06", proposals: [PROPOSAL], trackedQueries: PANEL, roster: ROSTER, ...overrides } });
+  async function openProposal(detail: AssetDetailPayload, writable = true) {
+    const fetchMock = stubPanelLanes(detail, writable);
+    const view = renderRoute("meadow.example", "", "settings");
+    const list = await view.findByRole("list", { name: "Proposed search terms" });
+    const press = async (name: string) => {
+      const button = within(list).getByRole("button", { name });
+      await waitFor(() => expect(button).toBeEnabled());
+      fireEvent.click(button);
+    };
+    return { ...view, fetchMock, list, press };
+  }
+
+  it("shows a proposal with its terms, reason, end date and estimated cost, apart from what is tracked", async () => {
+    const { container, list } = await openProposal(proposed());
+    for (const text of [...PROPOSAL.terms, PROPOSAL.reason, "Oct 31"]) expect(list.textContent).toContain(text);
+    // 2 terms x 2 devices x $0.004 = $0.016 a week, 52 weeks over 12 months.
+    expect(list.querySelector("[data-proposal-cost]")!.textContent).toMatch(/\$0\.02 a week.*\$0\.07 a month/);
+    expect(container.querySelector("#tracked-panels")!.textContent).toContain("2 of 31 terms");
+    expect(list.querySelector("[data-proposal-first-term]")).toBeNull();
+  });
+
+  it("names the monthly report a first tracked term also starts, apart from the terms' own cost", async () => {
+    const { list } = await openProposal(proposed({ trackedQueries: [{ query: "anvil specs", until: "2026-08-05" }] }));
+    expect(list.querySelector("[data-proposal-cost]")!.textContent).toMatch(/\$0\.02 a week.*\$0\.07 a month/);
+    expect(list.querySelector("[data-proposal-first-term]")!.textContent).toMatch(/keyword ideas report.*\$0\.02 a month/);
+  });
+
+  it("Accept adds the terms to the tracked list and answers the proposal in one save", async () => {
+    const { fetchMock, press } = await openProposal(proposed());
+    await press("Accept");
+    await waitFor(() => expect(sentOps(fetchMock)).toEqual([
+      { kind: "file-json-insert", file: "config/serp-panel.json", pointer: "/assets/meadow.example/queries/-", value: { query: "magnet specs", until: "2026-10-31" } },
+      { kind: "file-json-insert", file: "config/serp-panel.json", pointer: "/assets/meadow.example/queries/-", value: { query: "rocket fuel", until: "2026-10-31" } },
+      { kind: "file-json-delete", file: "config/serp-panel.json", pointer: "/proposals/p1", expect: STORED_PROPOSAL },
+    ]));
+  });
+
+  it("Decline removes the proposal and touches no tracked term", async () => {
+    const { fetchMock, press } = await openProposal(proposed());
+    await press("Decline");
+    await waitFor(() => expect(sentOps(fetchMock)).toEqual([
+      { kind: "file-json-delete", file: "config/serp-panel.json", pointer: "/proposals/p1", expect: STORED_PROPOSAL },
+    ]));
+  });
+
+  it("says why a proposal cannot be accepted, and still lets it be declined", async () => {
+    const { list } = await openProposal(proposed({ today: "2026-11-01" }));
+    await waitFor(() => expect(within(list).getByRole("button", { name: "Decline" })).toBeEnabled());
+    expect(within(list).getByRole("button", { name: "Accept" })).toBeDisabled();
+    expect(list.querySelector("[data-proposal-refusal]")!.textContent).toBe("End date passed");
+  });
+
+  it("shows a proposal for an asset that tracks nothing and has no search source yet", async () => {
+    const data = proposed({ trackedQueries: null, roster: null });
+    data.integrations = { ...data.integrations, lanes: [] };
+    const { fetchMock, press } = await openProposal(data);
+    await press("Accept");
+    await waitFor(() => expect(sentOps(fetchMock)?.[0]).toMatchObject({ kind: "file-json-insert", pointer: "/assets/meadow.example" }));
+  });
+
+  it("leaves an ended term out of the count and the cost, and Keep takes its end date away", async () => {
+    const fetchMock = stubPanelLanes(proposed({
+      proposals: [], today: "2026-11-01",
+      trackedQueries: ["anvil specs", { query: "magnet specs", until: "2026-10-31" }, { query: "rocket fuel", until: "2026-11-01" }],
+    }));
+    const { container, findByRole, getAllByText } = renderRoute("meadow.example", "", "settings");
+
+    const keep = await findByRole("button", { name: "Keep tracking magnet specs", hidden: true });
+    expect(container.querySelector("#tracked-panels")!.textContent).toContain("2 of 31 terms");
+    expect(getAllByText("Ended")).toHaveLength(1);
+    await waitFor(() => expect(keep).toBeEnabled());
+    fireEvent.click(keep);
+    await waitFor(() => expect(sentOps(fetchMock)).toEqual([
+      { kind: "file-json-set", file: "config/serp-panel.json", pointer: "/assets/meadow.example/queries/1", expect: { query: "magnet specs", until: "2026-10-31" }, value: "magnet specs" },
+    ]));
   });
 });
 

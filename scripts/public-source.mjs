@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { devNull } from 'node:os';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 const MAX_BYTES = 256 * 1024 * 1024;
 const FREE_FLOOR = 8 * 1024 * 1024 * 1024;
@@ -148,7 +149,7 @@ export function preparePublicSource({ root, commit, destination } = {}) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (invokedDirectly(process.argv[1], import.meta.url)) {
   try {
     if (process.argv.length !== 6 || process.argv[2] !== '--commit' || process.argv[4] !== '--destination') throw new Error('Invalid arguments.');
     const result = preparePublicSource({ root: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),

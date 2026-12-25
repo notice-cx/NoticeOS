@@ -134,10 +134,27 @@ describe("the sign-in in the panel", () => {
     expect(screen.getByRole("link", { name: "Continue with Google" }).getAttribute("href")).toBe("/api/integrations/google/oauth/start");
   });
 
-  it("on an address Google will not return to, the press is the loopback address", () => {
-    renderSetup({ card: card("redirect-unusable", { loopbackUrl: "http://127.0.0.1:4747/integrations?connect=google" }) });
-    expect(screen.getByRole("link", { name: /Open on 127.0.0.1/ }).getAttribute("href")).toBe("http://127.0.0.1:4747/integrations?connect=google");
-    expect(screen.queryByRole("link", { name: "Continue with Google" })).toBeNull();
+  it.each(['google', 'adsense'] as const)('%s at a network name shows the addresses Google accepts, never the callback it refuses', async provider => {
+    copyText.mockClear();
+    const origin = 'http://notice.local:5173';
+    for (const source of ['none', 'store'] as const) {
+      const app = status(provider === 'google' ? 'google-oauth-app' : 'adsense-oauth-app', source);
+      const view = renderSetup({ provider, card: googleOAuthCardState(status(provider), app, origin) });
+      expect(view.container).toHaveTextContent('It works only in a browser on that same computer.');
+      expect(view.container.innerHTML).not.toContain(`${origin}/api/`);
+      expect(screen.getByRole('link', { name: 'Open on 127.0.0.1' })).toHaveAttribute('href', `http://127.0.0.1:5173/integrations?connect=${provider}`);
+      expect(screen.queryByLabelText('client_secret.json')).toBeNull();
+      expect(screen.queryByText('Continue with Google')).toBeNull();
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy the command to forward the port' })));
+      view.unmount();
+    }
+    expect(new Set(copyText.mock.calls.map(([text]) => text))).toEqual(new Set(['ssh -N -L 5173:127.0.0.1:5173 notice.local']));
+  });
+
+  it.each(['http://127.0.0.1:5173', 'https://notice.example.com'])('setup at %s keeps its own callback to copy', origin => {
+    renderSetup({ card: googleOAuthCardState(status('google'), status('google-oauth-app'), origin) });
+    expect(document.querySelector('[data-google-redirect-uri]')).toHaveTextContent(`${origin}/api/integrations/google/oauth/callback`);
+    expect(document.querySelector('[data-oauth-redirect-blocked]')).toBeNull();
   });
 
   it.each(['google', 'adsense'] as const)('the customer %s connection waits for a setup window even on loopback', provider => {

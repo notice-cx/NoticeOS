@@ -14,6 +14,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { boundEnvelope, normalizeRemote, readRepoConfig, safeRelativePath } from '../deploy/codebase-report/measure.mjs';
 import { assetToken, secretFiles } from './codebase-report.mjs';
+import { invokedDirectly } from './invoked-directly.mjs';
 import { readSelector, parseServices } from './stack-control.mjs';
 import { MANAGED_DOOR } from './ingest-door.mjs';
 import { runCommand } from './run-command.mjs';
@@ -380,4 +381,4 @@ export async function main(argv = process.argv.slice(2)) {
     return 0;
   } catch (error) { process.stderr.write(`${error.message}\n`); return 1; }
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = await main();
+if (invokedDirectly(process.argv[1], import.meta.url)) process.exitCode = await main();

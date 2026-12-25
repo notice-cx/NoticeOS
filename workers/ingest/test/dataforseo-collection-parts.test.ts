@@ -18,8 +18,9 @@ beforeEach(async () => {
 });
 
 /** One Monday's collection of two sites, `terms` searched on two devices each. */
-async function collection({ terms = 4, families = ['serp-panel'], cap = 25, answer = () => undefined }: {
+async function collection({ terms = 4, families = ['serp-panel'], cap = 25, answer = () => undefined, lastDay = () => undefined }: {
   terms?: number; families?: string[]; cap?: number; answer?: (search: string) => Response | Error | undefined;
+  lastDay?: (term: string) => string | undefined;
 } = {}) {
   expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: cap } } },
     actor: 'config:seed' }, DUE)).ok).toBe(true);
@@ -41,16 +42,17 @@ async function collection({ terms = 4, families = ['serp-panel'], cap = 25, answ
   };
   let part = 0;
   const options = () => ({ nowMs: now, requestClock: () => now, fetchImpl, login: 'fixture', password: 'fixture', retryBackoffMs: [0], monthlyCapUsd: cap,
-    fenceUnsettled: true as const, scheduledAssets: new Map(SITES.map(site => [site, families])),
+    osTimeZone: 'UTC', fenceUnsettled: true as const, scheduledAssets: new Map(SITES.map(site => [site, families])),
     serpPanelConfig: { assets: Object.fromEntries(SITES.map(site => [site,
-      { queries: Array.from({ length: terms }, (_, index) => `${site} ${index + 1}`) }])) } });
+      { queries: Array.from({ length: terms }, (_, index) => `${site} ${index + 1}`)
+        .map(query => ({ query, ...(lastDay(query) ? { until: lastDay(query)! } : {}) })) }])) } });
   return {
     searches,
     get now() { return now; },
     wait(ms: number) { now += ms; },
     connect(up: boolean) { online = up; },
-    run: ({ calls = Infinity, closing = false } = {}) => runDataForSeoDumps(env, { ...options(),
-      collection: { dueAt: new Date(DUE).toISOString(), part: ++part, stopAtMs: now + calls * SEARCH_MS, closing } }),
+    run: ({ calls = Infinity, closing = false, failedParts = 0 } = {}) => runDataForSeoDumps(env, { ...options(),
+      collection: { dueAt: new Date(DUE).toISOString(), part: ++part, failedParts, stopAtMs: now + calls * SEARCH_MS, closing } }),
     recover: () => runDataForSeoRecovery(env, { ...options(),
       collection: { dueAt: new Date(now).toISOString(), part: 1, stopAtMs: Infinity, closing: false } }),
   };
@@ -90,6 +92,28 @@ it('keeps a panel whose search was lost, marks it partial, and never sends that 
     { site: SITES[1], status: 'success', rows: 8 },
   ]);
   expect(await monday.run()).toMatchObject({ attempted: 0, unfinished: 0 });
+});
+
+/** Monday is the last day of the first site's first two terms and of every term of the second site. */
+const endsMonday = (term: string) => term.startsWith(SITES[1]!) || /[12]$/u.test(term) ? '2026-08-03' : undefined;
+
+it('keeps the pages it paid for when a term ends between two parts, buys no more of it, and owes nothing for a panel that ended', async () => {
+  const monday = await collection({ lastDay: endsMonday });
+  expect(await monday.run({ calls: 3 })).toMatchObject({ attempted: 0, unfinished: 2 });
+  monday.wait(20 * 60_000);
+  expect(await monday.run()).toMatchObject({ attempted: 1, succeeded: 1, unfinished: 0 });
+  expect(monday.searches).toEqual([['1', 'mobile'], ['1', 'desktop'], ['2', 'mobile'], ['3', 'mobile'], ['3', 'desktop'], ['4', 'mobile'], ['4', 'desktop']]
+    .map(([term, device]) => `${SITES[0]} ${term} ${device}`));
+  expect(await archives()).toMatchObject([{ site: SITES[0], status: 'success', rows: 7, date: '2026-08-03', cost: 0.028 }]);
+});
+
+it('does not count a term that ended as missing when the collection closes', async () => {
+  const monday = await collection({ lastDay: endsMonday });
+  await monday.run({ calls: 3 });
+  monday.wait(23 * 3_600_000);
+  expect(await monday.run({ closing: true })).toMatchObject({ attempted: 1, unfinished: 0 });
+  expect(await archives()).toMatchObject([{ site: SITES[0], status: 'success', rows: 3 },
+    { site: SITES[0], status: 'error', message: expect.stringMatching(/^4 of 7 calls unanswered/u) }]);
 });
 
 it('waits out a lost connection, then finishes the same collection', async () => {
@@ -176,4 +200,16 @@ it('records what an interrupted collection never reached once its time is over, 
     { site: SITES[0], status: 'error', code: 'dataforseo_partial_collection_incomplete', message: expect.stringMatching(/^5 of 8 calls unanswered.*interrupted/u) },
     { site: SITES[1], status: 'error', code: 'dataforseo_collection_incomplete', message: expect.stringContaining('interrupted') },
   ]);
+});
+
+it('starts at the next site after three failed parts, and keeps its order until then', async () => {
+  const monday = await collection({ answer: search => search.startsWith(`${SITES[0]} `)
+    ? Response.json({ status_code: 50000, cost: 0, tasks: [] }, { status: 429, headers: { 'retry-after': '3600' } }) : undefined });
+  for (const failedParts of [0, 1, 2]) {
+    expect(await monday.run({ failedParts })).toMatchObject({ attempted: 0, unfinished: 2, backOff: true });
+    expect(new Set(monday.searches.splice(0).map(search => search.split(' ')[0]))).toEqual(new Set([SITES[0]]));
+  }
+  // The other site is collected first, and the failing one is still tried after it.
+  expect(await monday.run({ failedParts: 3 })).toMatchObject({ attempted: 1, succeeded: 1, unfinished: 1, backOff: true, outcomes: [{ asset: SITES[1] }] });
+  expect(monday.searches.map(search => search.split(' ')[0])).toEqual([...Array<string>(8).fill(SITES[1]!), ...Array<string>(3).fill(SITES[0]!)]);
 });

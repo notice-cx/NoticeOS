@@ -19,7 +19,7 @@ import { PropertyFavicon } from "@/components/PropertyFavicon";
 import { ChartArea, ChartDot, ChartLine } from "@/components/surface/ChartMarks";
 import { LiveUsers } from "@/components/wall/LiveUsers";
 import { MetricTile, MultiMetric, NumberMetric, SparklineCompareMetric } from "@/components/wall/MetricWidgets";
-import { WallMetricBinding, useWallMetricBinding } from "./WallMetricEditing";
+import { WallMetricBinding, useWallMetricBinding } from "./WallMetricBinding";
 import { WorkStatus } from "./WorkStatus";
 import { readingRuns, type ChartPoint } from "@/lib/chart-path";
 import { formatInt, formatPercent, formatSeriesDate, formatTimestamp } from "@/lib/format";
@@ -49,7 +49,7 @@ export function SiteRows({ assets, pulseMetrics, ga4Realtime, ga4RealtimeError =
   const configured = widget?.settings?.metrics !== undefined;
   const ordered = [...tiles.filter(tile => tile.source !== "product-counts"), ...tiles.filter(tile => tile.source === "product-counts")];
   if (assets.length === 0) return <section aria-label="Portfolio" className="flex items-center gap-3 text-wall-body text-muted-foreground" data-wall-sites="none"><Globe aria-hidden />No products yet</section>;
-  return <section aria-label="Portfolio" className="wall-portfolio" data-wall-sites data-row-separators={widget?.settings?.rowBackground === false ? "hidden" : undefined}>
+  return <section aria-label="Portfolio" className="wall-portfolio" data-wall-sites data-row-separators={widget?.settings?.rowBackground === false ? "hidden" : undefined} style={{ "--portfolio-rows": assets.length } as CSSProperties}>
     <header className="wall-portfolio-header"><h2 className="wall-portfolio-heading">Portfolio</h2><div className="wall-portfolio-legend" aria-label="Chart legend"><span><i aria-hidden />Current</span><span><i aria-hidden />Reference period</span></div></header>
     <div className="wall-portfolio-list">
       {assets.map(asset => {
@@ -104,7 +104,7 @@ function ProductCounts({ asset, choices, nowMs }: { asset: AssetCard; choices: W
 }
 
 function AssetWork({ asset, nowMs }: { asset: AssetCard; nowMs: number }) {
-  const { binding } = useWallMetricBinding();
+  const binding = useWallMetricBinding();
   const work = asset.work;
   const closed = work?.weeks?.done.now ?? null;
   const stale = work ? isAmber(nowMs, work.capturedAt, WORK_POLL_CADENCE_HOURS) : false;
@@ -143,7 +143,7 @@ function ReportedTodayMetric({ reading, nowMs }: { reading: AssetCard["reportedG
 }
 
 function TodayMetric({ asset, snapshot, nowMs }: { asset: AssetCard; snapshot: Ga4RealtimeAsset | undefined; nowMs: number }) {
-  const { binding } = useWallMetricBinding();
+  const binding = useWallMetricBinding();
   const reference = !binding?.configured || binding.tile.reference !== false;
   const chartCutoffHidden = binding?.configured && (binding.tile.axes === false || binding.tile.display === "number");
   const daily = todayUserCounts(asset, snapshot, nowMs);
@@ -174,7 +174,7 @@ function TodayMetric({ asset, snapshot, nowMs }: { asset: AssetCard; snapshot: G
 }
 
 function TrendMetric({ asset }: { asset: AssetCard }) {
-  const { binding } = useWallMetricBinding();
+  const binding = useWallMetricBinding();
   const reference = !binding?.configured || binding.tile.reference !== false;
   const weeks = fourWeeks(asset.activeUsers);
   const drawn = weeks && weeks.days.some(day => day.value !== null) ? weeks : null;

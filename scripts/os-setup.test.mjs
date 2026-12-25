@@ -23,7 +23,7 @@ function sandbox(t) {
 }
 
 /** A Docker that answers like a new, empty host, recording every call. */
-function fakeDocker({ existing = [], seedFailures = 0 } = {}) {
+function fakeDocker({ existing = [], seedFailures = 0, restarts = () => 0, printed = '', healthy = async () => 0 } = {}) {
   const calls = [];
   let seeds = 0;
   const run = async (command, args, options = {}) => {
@@ -35,6 +35,10 @@ function fakeDocker({ existing = [], seedFailures = 0 } = {}) {
       return existing.includes(args.at(-1)) ? { code: 0, stdout: '[]' } : { code: 1, stdout: '', stderr: 'no such' };
     }
     if (words.includes('seed-settings')) return { code: ++seeds > seedFailures ? 0 : 1, stdout: '' };
+    if (words.endsWith('ps --all --quiet')) return { code: 0, stdout: 'aaa\nbbb\n' };
+    if (words.includes('.RestartCount')) return { code: 0, stdout: `0 postgres\n${restarts()} noticeos\n` };
+    if (args.includes('logs')) return { code: 0, stdout: printed };
+    if (words.endsWith('--wait --wait-timeout 300')) return { code: await healthy(options.signal), stdout: '' };
     return { code: 0, stdout: '' };
   };
   return { calls, run };
@@ -86,6 +90,47 @@ test('a new installation is written in the layout, private, with the app reachin
   assert.deepEqual(selector, { project: 'noticeos', files: [path.join(box.root, 'deploy/compose/stack.yaml'), path.join(box.root, 'deploy/compose/backup.compose.yaml')],
     envFile: path.join(box.dir, 'installation.env'), dockerHost: 'unix:///var/run/docker.sock' });
   assert.match(shown, /NoticeOS is running: http:\/\/127\.0\.0\.1:5173\//u);
+});
+
+test('an app that exits on every start ends setup after a few restarts, with its last error', async (t) => {
+  const start = 'NoticeOS starting\nNoticeOS container refused: Bootstrap secrets must be a private regular file.\n';
+  const failed = async (docker) => {
+    const box = sandbox(t);
+    let error = '';
+    let pauses = 0;
+    const code = await main(['--dir', box.dir, '--image', IMAGE, '--config', box.selectorFile, '--project', 'example'],
+      { ...deps(docker, box.root), pause: async () => { pauses += 1; }, err: { write: (text) => { error += text; } } });
+    assert.equal(code, 1);
+    assert.equal(existsSync(box.selectorFile), false);
+    return { error, pauses };
+  };
+  const refusal = /the app stops while it starts; Docker has restarted it 3 times\.\nIts last output:\n  NoticeOS starting\n  NoticeOS container refused: Bootstrap secrets must be a private regular file\.\nAll of it: docker compose -p example logs noticeos\nMade so far/u;
+
+  // It never answers the settings call: a restart on each check, so the third ends the wait.
+  let count = 0;
+  const never = await failed(fakeDocker({ seedFailures: Infinity, restarts: () => ++count, printed: start.repeat(3) }));
+  assert.match(never.error, refusal);
+  assert.equal(never.pauses, 2);
+
+  // It answers once and then crashes: Docker's own wait of up to five minutes ends too.
+  let ended = false;
+  const later = await failed(fakeDocker({ restarts: () => 3, printed: start.repeat(3),
+    healthy: (signal) => new Promise((resolve) => signal.addEventListener('abort', () => { ended = true; resolve(1); })) }));
+  assert.match(later.error, refusal);
+  assert.equal(ended, true);
+
+  // Docker can end its wait first, on the first exit it sees.
+  assert.match((await failed(fakeDocker({ restarts: () => 1, printed: start, healthy: async () => 1 }))).error, /Docker has restarted it 1 time\.\nIts last output:/u);
+});
+
+test('a healthy app that is slow to start still sets up', async (t) => {
+  const box = sandbox(t);
+  let checks = 0;
+  let ready;
+  const docker = fakeDocker({ seedFailures: 40, healthy: () => new Promise((resolve) => { ready = resolve; }) });
+  const pause = async () => { if (ready && ++checks === 40) ready(0); await null; };
+  assert.equal(await setup(options(box), { ...deps(docker, box.root), pause }), 0);
+  assert.equal(checks, 40);
 });
 
 test('on a checkout, a port another container publishes is passed over though nothing here listens on it', async (t) => {

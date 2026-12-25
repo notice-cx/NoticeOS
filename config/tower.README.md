@@ -41,7 +41,7 @@ The three are edited as one form with one Save: they are three values of one
 thing, so saving them separately would leave the label describing an event
 the date no longer points at.
 
-## Wall layout — `null` until the operator arranges one
+## Wall layout — `null` until the operator chooses one
 
 `wall` holds the television's composition: the current `WallLayout` plus the
 versions it replaced, newest first, capped at `WALL_LAYOUT_HISTORY_MAX` (20).
@@ -49,13 +49,13 @@ The contract, the validator and the default are
 [`scripts/wall-layout.mjs`](../scripts/wall-layout.mjs) — plain ESM so the
 changeset pipeline can run the validator at every write door — with
 [`apps/tower/shared/wall-layout.ts`](../apps/tower/shared/wall-layout.ts) as
-the typed re-export. The editor is `/wall/edit`, reached from `/settings` →
-**TV dashboard** or the command palette.
+the typed re-export. The operator picks a layout on `/settings/tv-dashboard`,
+under **What the TV shows**.
 
 **`null` or no key at all both mean no layout has been saved** — the Wall
 draws its default. At a declared document the write lane reads a stored
 `null` as absent and a guard of `null` as "not saved yet" (`readsAsUnsaved`),
-so the editor's first Save lands on either spelling and creates the key when
+so the first choice lands on either spelling and creates the key when
 there is none. Everywhere else the lane still never creates structure.
 
 A row's `widgets` may hold a **column** — `{ "id", "type": "column",

@@ -4,8 +4,7 @@ import type { CSSProperties } from "react";
  * Where a drag will land, drawn before the drop: a line in the accent colour
  * and a short label on it ("Above Sites"). The caller draws it only where the
  * drop is allowed, so the line shows exactly what will happen and no refusal
- * is needed (docs/14-design.md, the TV editor). The TV editor's preview and
- * the Sites page's Arrange both draw this one line; each places it.
+ * is needed.
  */
 export function DropLine({
   box,

@@ -11,11 +11,9 @@
 //   pnpm creds:check --lane bing     # probe just one lane (incl. clarity/discord)
 
 import crypto from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { legacyBindingAsset } from '../packages/contract/src/configuration.mjs';
 import { readablePath } from './installation.mjs';
 import {
   DEFAULT_TOWER_ORIGIN,
@@ -31,6 +29,7 @@ import {
   DISCORD_TEST_MESSAGE,
   calendarFeedField,
 } from '../packages/contract/src/provider-requests.mjs';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -79,41 +78,13 @@ function nonEmptyMap(v) {
   return Object.keys(jsonMap(v)).length > 0;
 }
 
-/**
- * The asset the single-project Clarity token belongs to (`legacyBindingAsset`
- * over this checkout's data-source register). Null when the register names
- * none or cannot be read, and then the token serves nobody.
- */
-function claritySingleTokenAsset() {
-  try {
-    return legacyBindingAsset('clarity', JSON.parse(readFileSync(INTEGRATIONS_JSON, 'utf8')));
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Clarity issues a data-export token per project, so the canonical slot is
- * the asset→token map; `CLARITY_PROJECT_API_TOKEN` is the single-project
- * fallback bound to one asset. The map wins, matching `readEnvCredential` in
- * packages/contract. Each entry carries the slot it came from so a failure
- * names the variable to edit.
- */
+/** Clarity issues a data-export token per project: one asset→token map. */
 function clarityTokens(vars) {
-  const tokens = new Map();
-  const singleAsset = has(vars.CLARITY_PROJECT_API_TOKEN) ? claritySingleTokenAsset() : null;
-  if (singleAsset !== null) {
-    tokens.set(singleAsset, {
-      token: vars.CLARITY_PROJECT_API_TOKEN.trim(),
-      slot: 'CLARITY_PROJECT_API_TOKEN',
-    });
-  }
-  for (const [asset, token] of Object.entries(jsonMap(vars.CLARITY_TOKENS))) {
-    if (has(token)) {
-      tokens.set(asset, { token: token.trim(), slot: 'CLARITY_TOKENS' });
-    }
-  }
-  return tokens;
+  return new Map(
+    Object.entries(jsonMap(vars.CLARITY_TOKENS))
+      .filter(([, token]) => has(token))
+      .map(([asset, token]) => [asset, token.trim()]),
+  );
 }
 
 const GOOGLE_SIGNAL_SLOT = 'GOOGLE_SIGNAL_ACCOUNTS';
@@ -807,7 +778,7 @@ export async function probeGSC(vars) {
 async function probeClarity(vars) {
   const label = 'Microsoft Clarity';
   const tokens = clarityTokens(vars);
-  const [asset, entry] = tokens.entries().next().value ?? [];
+  const [asset, token] = tokens.entries().next().value ?? [];
   if (!asset) {
     return {
       rows: [
@@ -815,7 +786,7 @@ async function probeClarity(vars) {
           state: 'skip',
           label,
           detail:
-            'not configured yet — set CLARITY_TOKENS (asset → project token), or CLARITY_PROJECT_API_TOKEN for a single project',
+            'not configured yet — set CLARITY_TOKENS (asset → project token)',
         },
       ],
       proofs: [],
@@ -827,7 +798,7 @@ async function probeClarity(vars) {
   );
   const r = await probeFetch(
     'https://www.clarity.ms/export-data/api/v1/project-live-insights?numOfDays=1',
-    { headers: { Authorization: `Bearer ${entry.token}` } },
+    { headers: { Authorization: `Bearer ${token}` } },
   );
   if (r.networkError) {
     return {
@@ -843,11 +814,7 @@ async function probeClarity(vars) {
           label: `${label} (${asset})`,
           detail: `HTTP ${r.status} — Clarity rejected the token`,
           sub: [
-            `fix: ${
-              entry.slot === 'CLARITY_TOKENS'
-                ? `CLARITY_TOKENS["${asset}"]`
-                : 'CLARITY_PROJECT_API_TOKEN'
-            } must be that project's data-export token (Clarity → Settings → Data export).`,
+            `fix: CLARITY_TOKENS["${asset}"] must be that project's data-export token (Clarity → Settings → Data export).`,
           ],
         },
       ],
@@ -1535,7 +1502,7 @@ export const LANES = [
     // real export call that costs one of that asset's ten for the day. (The
     // OS's own Clarity probe makes no call at all.)
     provider: 'clarity',
-    slots: 'CLARITY_TOKENS (or CLARITY_PROJECT_API_TOKEN for one project)',
+    slots: 'CLARITY_TOKENS',
     configured: (v) => clarityTokens(v).size > 0,
     probe: (v) => probeClarity(v),
     explicitHint:
@@ -1748,7 +1715,7 @@ async function main() {
 }
 
 // Run only when invoked directly.
-if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+if (invokedDirectly(process.argv[1], import.meta.url)) {
   main().catch((err) => {
     out(c.red(`✘ unexpected: ${err?.stack || err?.message || err}`));
     process.exitCode = 1;

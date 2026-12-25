@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
-import type { FileOp, JsonValue } from "@shared/changeset";
+import type { JsonValue } from "@shared/changeset";
 import {
   blankRow,
   candidateRefusal,
@@ -147,8 +147,6 @@ export interface CollectionEditorProps {
    * restores the stored value. Add and Remove keep their own controls either way.
    */
   commit?: "save" | "auto";
-  /** Write the op somewhere else; the component gallery passes a fake. */
-  onSave?: (ops: FileOp[]) => Promise<void>;
   className?: string;
 }
 
@@ -173,7 +171,6 @@ export function CollectionEditor({
   readOnly,
   statesReadOnly = true,
   commit = "save",
-  onSave,
   onAdded,
   rowGlyph,
   rowActions,
@@ -272,7 +269,6 @@ export function CollectionEditor({
         change: editChange(row, field, value),
         label: `${register.label} · ${row.key}`,
         slug,
-        onSave,
       });
     } finally {
       setPending(null);
@@ -289,7 +285,6 @@ export function CollectionEditor({
         change: unfiled ? { kind: "seed", row, holderExists } : { kind: "add", row, count: rows.length },
         label: `${register.label} · added`,
         slug,
-        onSave,
       });
       if (landed) {
         setAdding(false);
@@ -315,7 +310,6 @@ export function CollectionEditor({
           : { kind: "remove", token: row.token, expect: row.stored },
         label: `${register.label} · ${row.key}`,
         slug,
-        onSave,
       });
       if (landed) setConfirming(null);
       return landed;

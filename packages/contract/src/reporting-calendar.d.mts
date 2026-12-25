@@ -15,6 +15,9 @@ export interface ReportingCalendarTrend {
     timeZoneChanges: CalendarTimeZoneChange[];
     calendarAdjusted?: true;
     estimatedDates?: string[];
+    /** Adjusted days that overlap a day the provider did not report: that part is an average.
+     * The days a timezone change moved are not gaps. */
+    gapDates?: string[];
     provisionalFrom?: string | null;
 }
 export declare const calendarOffset: (date: string, days: number) => string;

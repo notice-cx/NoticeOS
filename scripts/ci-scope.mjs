@@ -35,6 +35,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 /** Every job the scope decides, in the workflow's order. */
 export const JOBS = Object.freeze(['tower-unit', 'ingest-unit', 'scripts', 'smoke', 'browser', 'flow-gate', 'demo-ntasks']);
@@ -268,5 +269,5 @@ export async function main(env = process.env, cwd = process.cwd(), request = fet
   return { lane, needed };
 }
 
-const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const invoked = invokedDirectly(process.argv[1], import.meta.url);
 if (invoked) await main();

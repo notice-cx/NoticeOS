@@ -41,6 +41,18 @@ export const READ_MODEL_TOOLS = Object.freeze([
         },
     },
     {
+        name: "search_terms",
+        description: "The Google searches tracked weekly for one asset, the ones whose end date has passed, and the proposals waiting for the owner, each with its reason, end date and estimated weekly and monthly cost, the limit and the room left. Call it before propose_search_terms.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                asset: { type: "string", description: "Asset id, e.g. example.com" },
+            },
+            required: ["asset"],
+            additionalProperties: false,
+        },
+    },
+    {
         name: "research_lookup",
         description: "Has this exact provider question already been paid for, and where is the archived answer? Ask BEFORE buying search data. A hit returns the R2 object key and how many days ago it was bought; reuse it and say so rather than re-buying.",
         inputSchema: {

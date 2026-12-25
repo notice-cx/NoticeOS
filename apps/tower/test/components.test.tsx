@@ -62,9 +62,7 @@ import { StateChip } from "@/components/StateChip";
 import { Tabs, type TabSpec } from "@/components/Tabs";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
-import { PriorityBar } from "@/components/PriorityBar";
 import { COPY_FLASH_MS } from "@/hooks/useCopyFlash";
-import { Stepper, lifecycleStepper } from "@/components/Stepper";
 import { copyText } from "@/lib/clipboard";
 import { queryDecisionMarkdown } from "@/lib/query-decision-markdown";
 
@@ -172,8 +170,10 @@ describe("PropertyFavicon source routing", () => {
   });
 
   it("serves a demo asset's icon from the Tower's own origin", () => {
-    expect(demoFaviconUrl("lightbrief.example")).toBe("/demo/favicons/lightbrief.example.svg");
-    expect(demoFaviconUrl("a/b")).toBe("/demo/favicons/a%2Fb.svg");
+    expect(demoFaviconUrl("lightbrief.example", "dark")).toBe("/demo/favicons/lightbrief.example.svg");
+    expect(demoFaviconUrl("a/b", "light")).toBe("/demo/favicons/a%2Fb.svg");
+    expect(demoFaviconUrl("os-0123456789abcdef", "light")).toBe("/brand/notice-icon-32.png");
+    expect(demoFaviconUrl("os-0123456789abcdef", "dark")).toBe("/brand/notice-icon-32-dark.png");
   });
 
   it("renders the raw icon without badge chrome and falls back to a letter", () => {
@@ -2461,42 +2461,6 @@ describe("AgeBadge amber threshold", () => {
   });
 });
 
-describe("lifecycleStepper — assets.status → stepper spec", () => {
-  it("maps each happy-path status to its step index, no terminal", () => {
-    expect(lifecycleStepper("pre-launch")).toMatchObject({ activeIndex: 0, terminal: null });
-    expect(lifecycleStepper("onboarding")).toMatchObject({ activeIndex: 1, terminal: null });
-    expect(lifecycleStepper("baselining")).toMatchObject({ activeIndex: 2, terminal: null });
-    expect(lifecycleStepper("live")).toMatchObject({ activeIndex: 3, terminal: null });
-  });
-
-  it("routes retired off the happy path into a terminal chip", () => {
-    const spec = lifecycleStepper("retired");
-    expect(spec.activeIndex).toBe(-1);
-    expect(spec.terminal).toEqual({ label: "Retired" });
-  });
-});
-
-describe("Stepper rendering across stages", () => {
-  it("marks the current happy-path step with aria-current", () => {
-    const spec = lifecycleStepper("baselining");
-    const { container } = render(
-      <Stepper steps={spec.steps} activeIndex={spec.activeIndex} terminal={spec.terminal} />,
-    );
-    const current = container.querySelector('[aria-current="step"]');
-    expect(current?.textContent).toContain("Baselining");
-  });
-
-  it("gives retired its terminal chip the current marker, no happy-path step current", () => {
-    const spec = lifecycleStepper("retired");
-    const { container } = render(
-      <Stepper steps={spec.steps} activeIndex={spec.activeIndex} terminal={spec.terminal} />,
-    );
-    const marked = container.querySelectorAll('[aria-current="step"]');
-    expect(marked).toHaveLength(1);
-    expect(marked[0]?.textContent).toContain("Retired");
-  });
-});
-
 describe("StateChip — tone maps to a palette token (no bare state prose)", () => {
   it("generic affirmative is neutral, declined is slate, and na is muted", () => {
     const { getByText } = render(
@@ -2514,8 +2478,6 @@ describe("StateChip — tone maps to a palette token (no bare state prose)", () 
   });
 });
 
-/** `PriorityBar` is the priority-ramp preset of the one segmented mass bar, so
- * both prove the same rules here. */
 describe("ProgressRing — n of m discrete steps", () => {
   const segments = (container: HTMLElement) =>
     [...container.querySelectorAll("[data-segment]")].map((el) =>
@@ -2643,26 +2605,6 @@ describe("SegmentBar — how a total divides", () => {
 
     expect(container.querySelector("[data-segment-bar]")).not.toBeNull();
     expect(container.querySelectorAll("[data-segment]")).toHaveLength(0);
-  });
-
-  it("keeps PriorityBar's own ramp, hooks and breakdown after the refactor", () => {
-    const { container } = render(<PriorityBar bands={[1, 2, 8, 2, 1]} total={14} />);
-
-    const bar = container.querySelector("[data-priority-bar]")!;
-    expect(bar).not.toBeNull();
-    expect(bar.getAttribute("aria-label")).toBe(
-      "Open work by priority: 1 top · 2 high · 8 normal · 2 low · 1 lowest",
-    );
-    expect(bar.getAttribute("title")).toContain("14 not-closed tasks by priority");
-    expect(
-      container.querySelector('[data-priority-band="top"]')!.className,
-    ).toContain("bg-foreground");
-    expect(
-      container.querySelector('[data-priority-band="high"]')!.className,
-    ).toContain("bg-foreground/65");
-    for (const segment of container.querySelectorAll("[data-priority-band]")) {
-      expect(segment.className).not.toMatch(/\bbg-(error|warn|info)\b/);
-    }
   });
 });
 

@@ -15,6 +15,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_DOOR, doorRequest, doorUrl, operatorToken } from './ingest-door.mjs';
+import { invokedDirectly } from './invoked-directly.mjs';
 import { archivePath, mergeManifest, readDownloadsManifest } from './signal-downloads.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -209,8 +210,7 @@ export async function downloadSignalDumps(options, deps = {}) {
   return { rows, files };
 }
 
-const isEntrypoint =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isEntrypoint = invokedDirectly(process.argv[1], import.meta.url);
 if (isEntrypoint) {
   try {
     await downloadSignalDumps(parseArgs(process.argv.slice(2)));

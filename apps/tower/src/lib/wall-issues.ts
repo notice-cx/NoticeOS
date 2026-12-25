@@ -120,6 +120,8 @@ export function alertMark(item: Pick<AttentionItem, "ruleId" | "ruleInputs" | "m
       return "Page check failed";
     case "hygiene-security-headers":
       return "Headers changed";
+    case "search-review-missing":
+      return "Review missing";
     case "os-egress-down":
       return "Connection down";
     case "watch-window-closed":
@@ -341,11 +343,6 @@ export function compareIssues(a: WallIssue, b: WallIssue): number {
     return Number.isNaN(left) === Number.isNaN(right) ? 0 : Number.isNaN(left) ? 1 : -1;
   }
   return right - left;
-}
-
-/** Needs you's rows: the first `limit` of the ordered list, and the total. */
-export function needsYouRows(issues: readonly WallIssue[], limit = 3): { shown: WallIssue[]; total: number } {
-  return { shown: issues.slice(0, limit), total: issues.length };
 }
 
 export interface SiteMark {

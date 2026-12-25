@@ -1,6 +1,6 @@
 import { useDemoReadonly, useOwnerMutation as useMutation, useTowerApi } from '@/lib/browser-context';
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useMemo, useRef } from "react";
 
 import type { LiveTasksPayload, TasksCapabilities, TaskProject } from "@shared/tasks";
 import type { NewTask } from "@/lib/api";
@@ -101,7 +101,25 @@ export function useCreateTask() {
   const { createTask } = useTowerApi();
   const refresh = useTaskRefresh();
   return useMutation({
-    mutationFn: (input: NewTask) => createTask(input),
+    mutationFn: ({ idempotencyKey, ...input }: NewTask & { idempotencyKey?: string }) => createTask(input, idempotencyKey),
     onSuccess: () => refresh(),
   });
+}
+
+/** One key per submission. The same content sent again after a failure keeps
+ * its key, so a task Ntasks saved while its answer was lost is not filed twice;
+ * edited content, or the next task after `done`, gets a new one. */
+export function useRetryKey() {
+  const last = useRef<{ content: string; key: string } | null>(null);
+  return useMemo(() => ({
+    keyFor(content: string): string {
+      if (last.current?.content !== content) {
+        // `randomUUID` is missing on a page served over plain HTTP.
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        last.current = { content, key: `tower-${Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("")}` };
+      }
+      return last.current.key;
+    },
+    done() { last.current = null; },
+  }), []);
 }

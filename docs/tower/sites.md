@@ -37,7 +37,11 @@ The summary and filters cover products with **Home and Portfolio** turned on. **
 
 Choose **All sections** (**All** on a phone) to see all 12 sections, grouped under **Performance**, **Operations** and **Setup**. Each section has its own address. The period selector applies to the figures and charts inside its outline. The selection carries over between tabs that use it.
 
-**Overview** summarizes the product’s performance and the decisions that need you. Select a figure to see its history, earlier values and recorded changes. Monthly net and the latest report keep their own dates. The **booked net so far** counts confirmed amounts only and states the estimated revenue and cost it leaves out; **Money** in Portfolio includes both. **Data sources** shows the last 30 days of reporting for connected sources. Choose **Manage** to review setup. **Open alerts** lists issues the charts and source history haven’t covered, and says how many of the product’s open alerts it shows, such as **Showing 1 of 3 open alerts**.
+**Overview** summarizes the product’s performance and the decisions that need you. Select a figure to see its history, earlier values and recorded changes. Monthly net and the latest report keep their own dates. The **booked net so far** counts confirmed amounts only and states the estimated revenue and cost it leaves out; **Money** in Portfolio includes both.
+
+A product with a source that reports revenue by day also shows **Revenue per 1,000 page views** and **Revenue per session**. Both are estimates: the revenue its sources reported over 28 days, divided by the Google Analytics page views or sessions of the same days. The period is printed under each figure and ends on the newest day whose revenue report is due and whose traffic Google Analytics has finished counting, so today and usually yesterday are left out. The period selector doesn’t change it. A dash means a day of revenue or traffic is missing, the sources report in different currencies, or the period had no page views or sessions; the line under the dash says which. Reported revenue of zero shows as **$0.00**. A product with no such source shows neither figure.
+
+**Data sources** shows the last 30 days of reporting for connected sources. Choose **Manage** to review setup. **Open alerts** lists issues the charts and source history haven’t covered, and says how many of the product’s open alerts it shows, such as **Showing 1 of 3 open alerts**.
 
 **Outcome checks** lists open checks first. Each shows its next check date and how many days away it is, or **No date set**. A check whose date passed without a reading has an amber **!** and says how late it is, such as **final check 3 days overdue**; the count beside the heading and the period on the chart say the same. The **Results** tab carries an amber triangle while a check is overdue. Checks on an archived product are not read and say **not read while archived**. Expand a row to see what the check measures and any linked tasks. Choose **Results** to review progress and verdicts.
 
@@ -111,6 +115,19 @@ The daily home page check reads `og:image` and its URL variants. It tries one HT
 
 Notice serves the saved copy from the product’s workspace. A temporary outage of the page or image leaves the previous cover in place. Removing the preview from the page clears the automatic cover. If no suitable cover is available, the product shows its pattern. Trail Notes and Pinwell keep their built-in illustrations in the demo.
 
+## Tracked search terms
+
+The **Tracked search terms** card on an asset's **Settings** tab lists the Google searches whose result pages Notice collects every week, on a phone and on a desktop. Its header shows how many terms are tracked, the limit of 31 and the estimated weekly cost.
+
+A term can have an **End date**, the last day it is tracked. After that day the term shows **Ended**: Notice stops paying for it, and it no longer counts toward the limit or the cost. **Keep** removes the end date and tracks the term again.
+
+An agent can propose terms ([Connect an agent](/guides/connect-an-agent#what-the-agent-can-do)). Each proposal shows its terms, the agent's reason, the end date and the estimated weekly and monthly cost. An asset's first tracked term also starts a monthly keyword ideas report, about $0.02 a month, which the proposal lists separately.
+
+- **Accept** adds the terms. A term you started tracking in the meantime is marked **Already tracked** and is not added twice.
+- **Decline** adds nothing.
+- Nothing is collected or billed while a proposal waits. Both choices can be undone from the message that confirms them.
+- **Accept** is disabled when the end date has passed, every term is already tracked, or the terms would go over the limit. The proposal shows which.
+
 ## Where each asset shows
 
 Each asset has three switches:
@@ -129,7 +146,7 @@ Archive removes an asset from the sidebar, search navigation, Home, the Portfoli
 
 **Remove product…** on the **Remove** card is for an asset you no longer want. Its confirmation lists what it does: it stops data collection and alerts, stops the asset's tracked search terms and shows their weekly cost, clears the asset's settings and takes the asset off every list. **Remove product** archives the asset if it is not archived and deletes its settings. The asset then appears in no list: not on **Portfolio**, under **Arrange**, **Settings** > **TV dashboard** or **Settings** > **AI** > **AI portfolio review**, where a saved selection no longer holds it, and `list_properties` no longer returns it to an agent. Its own page still opens at its address and shows **Identity** and **Restore**. Stored records and financial history are preserved, and the asset's money stays in the month's figures. The toast's **Undo** puts the settings back. Later, adding the asset's domain again opens it at **Restore**, which starts its settings again as a new asset's and resumes monitoring. Cost rows recorded for the asset, a provider's product mapping and the asset's task project stay until you change them: the confirmation names each one still booking or linked, under *Remove leaves these as they are*, with a link to the page where you change it. When the asset has saved keys, such as a Microsoft Clarity token, tick **Also delete its saved keys** to delete them with the removal; **Undo** does not bring them back. An agent's `list_panels` no longer lists the asset's panel.
 
-**Erase history…** appears on a removed asset's **Erase history** card, after **Restore**. Its confirmation lists what it deletes: the asset's reports and readings, its alerts, its revenue and cost records, and its changes and notes. Past portfolio totals drop by the asset's amounts, and the erase cannot be undone. Type the asset's name, then press **Erase history**. The asset keeps its name and domain, and **Restore** still starts it again as a new asset. Erase history needs migration 0042 on the installation's database.
+**Erase history…** appears on a removed asset's **Erase history** card, after **Restore**. Its confirmation lists what it deletes: the asset's reports and readings, its alerts, its revenue and cost records, and its changes and notes. Past portfolio totals drop by the asset's amounts, and the erase cannot be undone. What the asset spent on paid data this month still counts toward the **Monthly data cap**: Notice keeps the amount and the month, not the asset's name or its searches. Type the asset's name, then press **Erase history**. The asset keeps its name and domain, and **Restore** still starts it again as a new asset. Erase history needs migration 0042 on the installation's database.
 
 An asset that is not retired and has its switches off still collects data, raises alerts and files tasks. Its problems are still counted on Home and listed under **Problems** and on Alerts, its tasks stay on the Tasks board, and its money and visitors stay in the month's figures. **Revenue this month** on the TV counts every asset's money. **Live feed** shows tasks and other stored activity from all assets that have not been archived, even when their **TV** switches are off.
 

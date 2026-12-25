@@ -13,7 +13,6 @@ import {
   stripCountdown,
   stripMeeting,
 } from "@/components/wall/WallStrip";
-import { NeedsYou } from "@/components/wall/NeedsYou";
 import { failingSources, wallIssues } from "@/lib/wall-issues";
 import { failingSourceCount, wallSystemState, withSystemIssues, type WallSystemStateKind } from "@/lib/wall-system-state";
 import { backupLane, backupNight, pressedBackupLane } from "./backup-lanes";
@@ -155,11 +154,6 @@ describe("the one system state", () => {
     const issues = withSystemIssues([], broken, NOW);
     expect(issues.map(issue => issue.key)).toEqual(["system-job-failed", "system-os-report-missing", "system-over-pace"]);
     expect(issues[0]?.line).toBe("Task board refresh failed");
-    const view = render(<NeedsYou issues={[]} system={broken} nowMs={NOW} />);
-    for (const condition of ["os-runner-health", "scheduled-lane-health", "budget-guardrail"]) {
-      expect(view.container.querySelector(`[data-needs-row][data-material-condition~="${condition}"] svg`)).not.toBeNull();
-    }
-    expect(view.container.querySelectorAll("[data-needs-row]")).toHaveLength(3);
   });
 
   it("does not duplicate source/report rows or an already represented OS condition", () => {
@@ -205,9 +199,6 @@ describe("a failing backup in Needs attention", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ line: "Backups failing · last good copy 12d ago", since: backupNight(NOW, 11) });
     expect(withSystemIssues(rows, withBackup(twelve), NOW)).toEqual(rows);
-    const view = render(<NeedsYou issues={[]} system={withBackup(twelve)} nowMs={NOW} />);
-    expect(view.container.querySelectorAll("[data-needs-row]")).toHaveLength(1);
-    expect(view.container.querySelector('[data-needs-row="error"] [data-needs-line]')).toHaveTextContent("Backups failing · last good copy 12d ago");
   });
 
   it("goes once a backup runs after the failures, scheduled or pressed", () => {

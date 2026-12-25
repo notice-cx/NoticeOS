@@ -151,9 +151,10 @@ export function doorErrorCode(body) {
  * `ran` for any other 2xx, `failed` for a non-2xx or no answer, named by the
  * door's error code when it gave one. A confirmed reload or runner shutdown
  * is skipped with an interruption reason. Never throws. Over the long-request
- * transport, since a weekly collection answers after minutes.
+ * transport, since a weekly collection answers after minutes. `dueAt` is when
+ * the firing was due that this one makes up for.
  */
-export async function fireScheduledTrigger(door, expr, { fetchImpl = localDoorFetch, emit = () => {}, trigger, signal, shutdownSignal } = {}) {
+export async function fireScheduledTrigger(door, expr, { fetchImpl = localDoorFetch, emit = () => {}, trigger, dueAt, signal, shutdownSignal } = {}) {
   const interrupted = (reason) => {
     const detail = `interrupted: ${reason}`;
     emit('INFO', `cron "${expr}" ${detail}`);
@@ -164,6 +165,7 @@ export async function fireScheduledTrigger(door, expr, { fetchImpl = localDoorFe
   try {
     const target = new URL(scheduledTriggerUrl(door, expr));
     if (trigger) target.searchParams.set('trigger', trigger);
+    if (dueAt) target.searchParams.set('due', dueAt);
     const res = await fetchImpl(target.toString(), { method: 'GET', ...(requestSignal ? { signal: requestSignal } : {}) });
     if (res.ok) {
       emit('INFO', `cron "${expr}" fired → HTTP ${res.status}`);

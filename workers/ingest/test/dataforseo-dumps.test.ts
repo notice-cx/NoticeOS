@@ -4,6 +4,7 @@ import { DATAFORSEO_REPORT_CADENCE_DAYS, dataForSeoFamiliesFor, runDataForSeoDum
 import { ARCHIVE_RUNS, pgCount, pgFirst } from './helpers.js';
 import {
   NOW,
+  TODAY,
   PANEL_ASSETS,
   PANEL_QUERIES,
   PANEL_CALLS,
@@ -37,6 +38,12 @@ describe('DataForSEO weekly archives', () => {
     });
     if (returned !== Math.min(total, 1_000)) {
       expect(result.outcomes).toMatchObject([{ status: 'error', errorCode: 'dataforseo_invalid_response', objectKey: null }]);
+      // The record names each count, and the paid answer is kept beside the day's others.
+      const message = `DataForSEO ranked-keyword counts disagree with the returned rows (${returned} rows, items_count ${returned}, total_count ${total}).`;
+      expect((await pgFirst<{ message: string }>(`SELECT error_message AS message FROM noticeos.archive_runs WHERE status = 'error'`))?.message).toBe(message);
+      const date = new Date(NOW).toISOString().slice(0, 10);
+      const kept = await env.RAW_SIGNALS.get(`workspaces/${await env.STORE.workspaceId()}/checkpoints/dataforseo-refused/meadow.example/${date}/ranked-keywords.json`);
+      expect(await kept!.json()).toMatchObject({ reason: message, response: { cost: 0.11, tasks: [{ result: [{ total_count: total, items }] }] } });
     } else {
       expect(result.outcomes).toMatchObject([{ status: 'success', providerRows: returned, providerTruncated: truncated }]);
       const object = await env.RAW_SIGNALS.get(result.outcomes[0]!.objectKey!);
@@ -277,12 +284,12 @@ describe('DataForSEO weekly archives', () => {
    * rather than ideas grown from a guess — and asking for them by name is a
    * refusal, not a silent $0.00 success. */
   it('does not owe keyword ideas to a property with no tracked panel', () => {
-    expect(dataForSeoFamiliesFor('pebble.example')).not.toContain(
+    expect(dataForSeoFamiliesFor('pebble.example', TODAY)).not.toContain(
       'keyword-ideas',
     );
-    expect(dataForSeoFamiliesFor('pebble.example')).toContain(
+    expect(dataForSeoFamiliesFor('pebble.example', TODAY)).toContain(
       'serp-competitors',
     );
-    expect(dataForSeoFamiliesFor('meadow.example')).toContain('keyword-ideas');
+    expect(dataForSeoFamiliesFor('meadow.example', TODAY)).toContain('keyword-ideas');
   });
 });

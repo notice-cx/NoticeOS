@@ -10,6 +10,7 @@ import { getConfigDocuments } from './config-store.js';
 import { listCredentialSummaries } from './credentials.js';
 import { readIntegrationHealth } from './integration-health-read.js';
 import { eligibleAssets, runHygieneChecks, runUptimeChecks } from './hygiene.js';
+import { runSearchReviewCheck } from './search-review-check.js';
 import { runSiteIcons } from './site-icons.js';
 
 export async function recordCustomerHealthHistory(env: IngestEnv, nowMs: number) {
@@ -57,5 +58,10 @@ export async function runCustomerSiteCheck(env: IngestEnv, policy: CustomerColle
   }
   const checks = await runHygieneChecks(env, options);
   const icons = await runSiteIcons(env, options);
-  return { attempted: checks.assets + icons.assets, failed: checks.failed.length + icons.failed.length };
+  const filing = policy.taskFollowups.some(entry => entry.workspaceId === workspaceId);
+  const reviews = await runSearchReviewCheck(env, { assets: [asset], filing });
+  return {
+    attempted: checks.assets + icons.assets + reviews.assets,
+    failed: checks.failed.length + icons.failed.length + reviews.failed.length,
+  };
 }

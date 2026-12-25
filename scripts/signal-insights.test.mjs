@@ -1600,6 +1600,130 @@ test('warns when attribution is unreliable or a tracked event collapses', () => 
 // GA4 attribution rows as the analyzer writes them: provisional=1 on a day GA4
 // was still attributing when it was collected, 0 once a collection two days
 // later confirmed it.
+// --- direct visits beside other channels' visits to the same pages ----------
+
+/** One settled landing-page row. `engaged` null: the archive does not say. */
+function visits(landingPage, channel, sessions, engaged, { date = '2026-10-04', newUsers = sessions, provisional = 0, ...rest } = {}) {
+  return {
+    report_date: date, landingPage, sessionDefaultChannelGroup: channel, sessionSourceMedium: 'x / y',
+    sessions, engagedSessions: engaged ?? '', newUsers, provisional, ...rest,
+  };
+}
+
+/** The rule's answer and its card, over landing pages and optional other reports. */
+function directTraffic(landings, reports = {}) {
+  const snapshot = buildExecutiveSnapshot({
+    asset: 'meadow.example', archives: [{}],
+    families: new Map([['ga4-landing-page-acquisition', landings], ...Object.entries(reports)]),
+  });
+  return { reading: snapshot.directTraffic, card: snapshot.items.find((item) => item.key === 'direct-engagement-gap') };
+}
+
+/** Four weeks on a site of many similar pages: direct reaches 424 of them about
+ * five times each, search 120 of them once, and direct alone opens a second
+ * family of pages where nearly nobody engages. */
+function manyPages() {
+  const rows = [];
+  for (let page = 0; page < 424; page++) {
+    const sessions = page < 9 ? 6 : 5;
+    rows.push(visits(`/codes/${page}`, 'Direct', sessions, page < 415 ? 3 : 2, { date: page % 2 ? '2026-09-07' : '2026-10-04' }));
+    if (page < 120) rows.push(visits(`/codes/${page}`, 'Organic Search', 1, page < 118 ? 1 : 0, { date: '2026-09-20' }));
+  }
+  rows.push(visits('/number/one', 'Direct', 576, 1));
+  return rows;
+}
+
+test('direct visits are judged only against other visits to the same pages, over one stated denominator', () => {
+  const { reading, card } = directTraffic(manyPages());
+  assert.equal(reading.state, 'fired');
+  // 120 pages carry both, one search session each: 120 matched sessions. The
+  // 576 sessions on a page nobody else reached are in neither rate.
+  assert.match(reading.detail, /over 120 matched sessions on 120 landing pages both reached, 2026-09-07 to 2026-10-04/);
+  assert.match(reading.detail, /^59\.3% of direct sessions were engaged against 98\.3% from other channels/);
+  assert.ok(reading.missing.some((line) => /^2,096 of 2,705 direct sessions landed on pages no other channel is reported on/.test(line)));
+
+  assert.equal(card.kind, 'warning');
+  assert.equal(card.confidence, 'medium');
+  assert.equal(card.primary.value, '−39 pts');
+  const row = (label) => card.evidence.find((entry) => entry.label === label);
+  assert.equal(row('Matched sessions').value, '120');
+  assert.equal(row('Direct, same pages').detail, '360 of 609 sessions engaged before weighting');
+  assert.equal(row('Other channels, same pages').detail, '118 of 120 sessions engaged before weighting');
+  assert.equal(row('Rule').value, 'direct-engagement-gap');
+});
+
+test('the direct finding offers causes as unconfirmed and passes no verdict on who visited', () => {
+  const { card } = directTraffic(manyPages(), { 'ga4-visitor-devices': [{ report_date: '2026-10-04' }] });
+  assert.equal(card.evidence.find((entry) => entry.label === 'Possible causes').value, 'None confirmed');
+  assert.match(card.summary, /do not show its cause/);
+  assert.doesNotMatch(JSON.stringify(card), /\bbots?\b|crawler|automated|fake|spam/i);
+  assert.match(card.evidence.find((entry) => entry.label === 'Not compared').detail, /visitor device report splits direct visits/);
+  assert.match(directTraffic(manyPages()).reading.missing.join(' '), /Devices and browsers by channel are not collected/);
+});
+
+test('event counts never stand in for direct visitors', () => {
+  const events = ['session_start', 'first_visit', 'user_engagement', 'scroll'].map((eventName, index) => ({
+    report_date: '2026-10-04', eventName, eventCount: [4_929, 4_589, 966, 515][index], totalUsers: 4_500,
+  }));
+  // Every channel's events and no landing pages by channel: no rate, no finding.
+  const alone = directTraffic([], { 'ga4-events': events, 'ga4-events-28d': events });
+  assert.equal(alone.reading.state, 'not-collected');
+  assert.equal(alone.card, undefined);
+  // Beside the comparison they change nothing, and the answer says why.
+  const beside = directTraffic(manyPages(), { 'ga4-events': events, 'ga4-events-28d': events });
+  assert.deepEqual(beside, directTraffic(manyPages()));
+  assert.ok(beside.reading.missing.some((line) => /first_visit and user_engagement counts cover every channel/.test(line)));
+});
+
+test('the direct week over week uses the same two settled weeks for both sides', () => {
+  const days = Array.from({ length: 16 }, (_, index) => new Date(Date.UTC(2026, 8, 20 + index)).toISOString().slice(0, 10));
+  const channels = days.flatMap((date, index) => markedRows(
+    acquisitionRows(index < 7 ? { Direct: 100, 'Organic Search': 30, Unassigned: 9 } : { Direct: index < 14 ? 160 : 5_000, 'Organic Search': 40 }, date),
+    index < 14 ? 0 : 1,
+  ));
+  const { card } = directTraffic(manyPages(), { 'ga4-traffic-acquisition': channels });
+  const trend = card.evidence.find((entry) => entry.label === 'Direct sessions, week over week');
+  assert.equal(trend.value, '700 → 1,120');
+  assert.equal(trend.detail, 'Other channels 210 → 280; 2026-09-20–2026-09-26 against 2026-09-27–2026-10-03');
+});
+
+test('a jump in direct visits on a day GA4 is still attributing waits for that day', () => {
+  // 1,023 direct sessions with 132 engaged beside 26 search sessions with 21.
+  const day = (provisional) => [
+    visits('/', 'Direct', 1_023, 132, { provisional }),
+    visits('/', 'Organic Search', 26, 21, { provisional }),
+  ];
+  const waiting = directTraffic(day(1));
+  assert.equal(waiting.card, undefined);
+  assert.equal(waiting.reading.state, 'not-enough-data');
+  assert.match(waiting.reading.detail, /still attributing/);
+  // Settled, 26 search sessions are still too few to say more.
+  const settled = directTraffic(day(0));
+  assert.equal(settled.card, undefined);
+  assert.equal(settled.reading.state, 'not-enough-data');
+  assert.match(settled.reading.detail, /^26 matched sessions on 1 landing page that both .* needs 100\.$/);
+  assert.ok(settled.reading.missing.length > 0);
+});
+
+test('a direct gap needs the line, the floor and stated counts', () => {
+  const pair = (direct, others, options) => [
+    visits('/plan', 'Direct', 1_000, direct, options),
+    visits('/plan', 'Referral', 100, others, options),
+  ];
+  assert.equal(directTraffic(pair(500, 80)).reading.state, 'fired');
+  assert.equal(directTraffic(pair(510, 80)).reading.state, 'clear');
+  assert.equal(directTraffic(pair(510, 80)).card, undefined);
+  // Direct that engages more is no finding either.
+  assert.equal(directTraffic(pair(900, 10)).reading.state, 'clear');
+  // Unassigned visits are not another channel's.
+  assert.equal(directTraffic([...pair(500, 80).slice(0, 1), visits('/plan', 'Unassigned', 400, 390)]).reading.state, 'not-enough-data');
+  // A count the archive leaves blank is unread, never nobody engaged.
+  assert.equal(directTraffic(pair(null, null)).reading.state, 'not-collected');
+  // Older than the window: not beside this month's visits.
+  assert.equal(directTraffic([pair(500, 80)[0], visits('/plan', 'Referral', 100, 80, { date: '2026-09-06' })]).reading.state, 'not-enough-data');
+  assert.match(directTraffic(pair(500, 80, { provider_truncated: true })).reading.missing.join(' '), /row limit/);
+});
+
 function markedRows(input, provisional) {
   return input.map((row) => ({ ...row, provisional }));
 }

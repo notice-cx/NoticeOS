@@ -109,7 +109,7 @@ it('verified hosted demo is read-only before capability arrives and invents no g
 });
 it('a demo generation poll retains the owner desk and last successful evidence after a failed read', async () => {
   let available = true;
-  const generatedAt = '2026-09-16T11:55:00.000Z';
+  const generatedAt = new Date(Date.now() - 5 * 60_000).toISOString();
   const fetch = vi.fn<typeof globalThis.fetch>(async () => {
     if (!available) throw new Error('Controlled read unavailable');
     return Response.json({ generatedAt, through: '2026-09-15' });
@@ -118,7 +118,7 @@ it('a demo generation poll retains the owner desk and last successful evidence a
     origin: window.location.origin, fetch, sendAnswer: async () => {},
   }); runtimes.push(runtime); runtime.queries.setDefaultOptions({ queries: { retry: false } });
   const Owner = wrapper(runtime);
-  render(<Owner><input aria-label="Fixture draft" defaultValue="" /><DemoViewerStatus nowMs={Date.parse('2026-09-16T12:00:00Z')} /></Owner>);
+  render(<Owner><input aria-label="Fixture draft" defaultValue="" /><DemoViewerStatus /></Owner>);
   await vi.waitFor(() => expect(screen.getByText('Generated 5m ago')).toHaveAttribute('title', generatedAt));
   fireEvent.change(screen.getByRole('textbox', { name: 'Fixture draft' }), { target: { value: 'Unsubmitted draft' } });
   available = false;

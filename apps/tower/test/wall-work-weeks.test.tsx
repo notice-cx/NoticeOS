@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { WorkSummary } from "@shared/wall";
 import type { WorkWeeks } from "@shared/work";
 import { WallWork } from "@/components/wall/WallWork";
-import { WorkWeekChip } from "@/components/viz/WorkFlow";
+import { WorkWeekChip } from "@/components/viz/WorkWeekChip";
 
 const NOW = Date.parse("2026-09-22T19:30:00.000Z");
 const at = (hoursAgo: number) => new Date(NOW - hoursAgo * 3_600_000).toISOString();

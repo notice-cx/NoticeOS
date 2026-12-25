@@ -34,8 +34,11 @@ export function useTweenedNumber(target: number, durationMs = TWEEN_MS): number 
       setShown(target);
       return;
     }
-    const started = performance.now();
+    // Timed from the first frame's own timestamp: under jsdom that clock and
+    // `performance.now()` start apart, by as long as the page took to load.
+    let started: number | undefined;
     let frame = requestAnimationFrame(function step(now) {
+      started ??= now;
       const value = tweenAt(from, target, (now - started) / durationMs);
       current.current = value;
       setShown(value);

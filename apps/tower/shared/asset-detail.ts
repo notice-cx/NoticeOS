@@ -1,6 +1,7 @@
 import type { MoneySourceLine } from "./financials";
 import type { StripeSubscriptionReport } from '@noticeos/contract/stripe-report';
 import type { DailyRevenueHistory } from "./daily-revenue";
+import type { RevenueRates } from "./revenue-rates";
 import type { Liveness, SignalVerification } from "./signal-liveness";
 
 // The AssetDetail contract: the payload GET /api/assets/:id returns. Pure types
@@ -28,6 +29,7 @@ import type { WorkItem } from "./work";
 import type { CodebaseSlice } from "./codebase";
 import type { WatchScopeInput } from "@noticeos/contract/create-watch-window";
 import type { SearchMarket } from "@noticeos/contract/dataforseo";
+import type { PendingSearchTerms } from "@noticeos/contract/search-terms";
 import { LIFECYCLE_ANNOTATION_KIND, LIFECYCLE_REF_PREFIX } from "@noticeos/contract/configuration";
 
 export type { AnnotationItem, AnnotationKind, AnnotationTimeline };
@@ -1568,8 +1570,13 @@ export interface AssetGa4Config {
  * is `JsonValue[]`: repairing it to one shape would throw away the cluster.
  */
 export interface AssetPanelConfig {
-  /** `config/serp-panel.json` → `/assets/<id>/queries`. */
+  /** `config/serp-panel.json` → `/assets/<id>/queries`, terms whose end date
+   * has passed included. */
   trackedQueries: JsonValue[] | null;
+  /** `config/serp-panel.json` → `/proposals`, this asset's, oldest first. */
+  proposals: PendingSearchTerms[];
+  /** The operator's calendar day, which an end date is compared with. */
+  today: string;
   /** `config/signal-panels.json` → `/assets/<id>`, the whole roster row. */
   roster: JsonValue | null;
 }
@@ -1657,6 +1664,9 @@ export interface AssetDetailPayload {
   flags: FlagsSection;
   ledger: LedgerSlice;
   dailyRevenue?: DailyRevenueHistory;
+  /** Revenue per 1,000 page views and per session over the last 28 settled days
+   * (`revenueRates`). Null for an asset with no revenue source; absent on an older payload. */
+  revenueRates?: RevenueRates | null;
   stripeSubscriptions?: StripeSubscriptionReport | null;
   /** The operator's clock the Worker read days in: config/constants.json
    * `os_time_zone` as saved. The page's own date math uses this. */

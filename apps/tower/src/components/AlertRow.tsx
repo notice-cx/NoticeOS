@@ -1,4 +1,4 @@
-import { CircleCheck, Send, SlidersHorizontal } from "lucide-react";
+import { Send, SlidersHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import { intendedChange } from "@noticeos/contract/intended-change";
 import { Link } from "react-router-dom";
@@ -41,27 +41,6 @@ export function Recurrence({
     >
       {item.occurrences}× in {formatAge(ageMs(nowMs, item.firstFiredAt))}
     </span>
-  );
-}
-
-/** The one all-clear line, so a page never invents its own wording for
- * "nothing is wrong". */
-export function AttentionAllClear({ className }: { className?: string }) {
-  return (
-    <div
-      className={cn(
-        "flex items-center gap-2 border-s-2 border-healthy text-sm",
-        "px-4 py-3",
-        className,
-      )}
-      aria-label="Attention status"
-    >
-      <CircleCheck className="size-4 shrink-0 text-healthy" aria-hidden />
-      <span className="font-medium text-foreground">All clear</span>
-      <span className="text-muted-foreground">
-        No open warnings or errors.
-      </span>
-    </div>
   );
 }
 
