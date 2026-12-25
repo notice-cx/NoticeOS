@@ -55,7 +55,9 @@ import { type LaneRegister, laneDeclined } from './lane-mapping.js';
 import { runNotifier } from './notifier.js';
 import { checkBackupAlert } from './backup-alerts.js';
 import { type PullAssetConfig, runPullAdapter } from './pull.js';
-import { type Ga4CustomDimensionConfig, runGa4JourneyDumps, runSignalDumps } from './signal-dumps.js';
+import { type Ga4CustomDimensionConfig, LOCAL_STORE_FAILED, runGa4JourneyDumps, runSignalDumps } from './signal-dumps.js';
+import { signalObjectScope } from './signal-objects.js';
+import { SignalError } from './signal-store.js';
 import type { JourneyConfig } from './ga4-journeys.js';
 import { runSiteIcons } from './site-icons.js';
 import { runWatchWindows } from './watch-windows.js';
@@ -139,6 +141,7 @@ function searchLane(env: IngestEnv, cfg: RunConfig, narrow: LaneNarrowing & {
   scope?: DataForSeoCollectScope;
   preserveRecoveryLock?: true;
   collection?: DataForSeoCollection;
+  authorizePurchase?: () => Promise<void>;
 } = {}) {
   return runDataForSeoDumps(env, {
     laneRegister: cfg.laneRegister,
@@ -149,6 +152,23 @@ function searchLane(env: IngestEnv, cfg: RunConfig, narrow: LaneNarrowing & {
   });
 }
 
+/** The start of the weekly search collection's newest run that paid for
+ * anything. The purchase records cannot give it: they hold what a person
+ * collected for one site as well. */
+const COLLECTION_BEGAN = 'checkpoints/dataforseo-collection/began.txt';
+
+/** Notes `COLLECTION_BEGAN` before a run's first purchase. A purchase waits for
+ * the note: without it, a later start would pay for the same answers again. */
+function noteCollectionBegan(env: IngestEnv): () => Promise<void> {
+  let noted = false;
+  return async () => {
+    if (noted) return;
+    try { await env.RAW_SIGNALS.put((await signalObjectScope(env)).key(COLLECTION_BEGAN), new Date().toISOString()); }
+    catch { throw new SignalError(LOCAL_STORE_FAILED, 'The start of the weekly search collection could not be saved, so this report was not bought.'); }
+    noted = true;
+  };
+}
+
 /** A late run of the weekly search collection goes on the same day from the
  * answers it saved. One that began on an earlier day is closed: what is left is
  * recorded as missing, because a report bought now would pay again for the saved
@@ -156,11 +176,11 @@ function searchLane(env: IngestEnv, cfg: RunConfig, narrow: LaneNarrowing & {
  * began is bought now. */
 async function lateCollection(env: IngestEnv, dueAt: string | undefined): Promise<{ collection?: DataForSeoCollection }> {
   if (!dueAt) return {};
-  const [first] = await env.STORE.read(tx => tx.query<{ day: string | null }>(
-    `SELECT min((reserved_at AT TIME ZONE 'UTC')::date)::text AS day FROM noticeos.dataforseo_request_charges WHERE reserved_at >= $1::timestamptz`, [dueAt]));
-  const began = first?.day;
-  if (!began || began >= new Date().toISOString().slice(0, 10)) return {};
-  const since = `${began}T00:00:00.000Z`;
+  const note = await env.RAW_SIGNALS.get((await signalObjectScope(env)).key(COLLECTION_BEGAN));
+  const began = note ? await note.text() : '';
+  // Both are ISO instants in UTC, so they sort as text.
+  if (began < dueAt || began.slice(0, 10) >= new Date().toISOString().slice(0, 10)) return {};
+  const since = `${began.slice(0, 10)}T00:00:00.000Z`;
   return { collection: { dueAt: since > dueAt ? since : dueAt, part: 2, stopAtMs: Infinity, closing: true } };
 }
 
@@ -256,7 +276,8 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
   dataforseo: {
     steps: {
       search: async (env, cfg) => {
-        const result = await searchLane(env, cfg, { preserveRecoveryLock: true, ...await lateCollection(env, cfg.dueAt) });
+        const result = await searchLane(env, cfg, { preserveRecoveryLock: true, authorizePurchase: noteCollectionBegan(env),
+          ...await lateCollection(env, cfg.dueAt) });
         // A failed weekly firing uses the runner's one retry and checks freshness again.
         if (result.refused?.recovery) {
           throw new Error('Weekly DataForSEO collection could not start while outage recovery was running');

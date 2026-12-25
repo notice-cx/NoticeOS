@@ -4,7 +4,7 @@ import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { seedConfigDocuments } from '../src/config-store.js';
 import { DATAFORSEO_DUMPS_CRON } from '../src/crons.js';
-import { runScheduledCron } from '../src/dispatch.js';
+import { runCollectNow, runScheduledCron } from '../src/dispatch.js';
 import { readIntegrationHealth } from '../src/integration-health-read.js';
 import { forgetIsolateState } from '../src/isolate-state.js';
 import constants from './fixture-config/constants.json';
@@ -109,4 +109,30 @@ it('buys nothing on the day after a late collection was cut off', async () => {
   expect(tuesday.paid()).toBe(paid);
   expect(await panels()).toMatchObject([{ status: 'success' }, { status: 'success', rows: 3 }, { status: 'error' }, { status: 'error' }]
     .map(row => ({ ...row, date: '2026-07-28' })));
+});
+
+it('collects the other sites on a later day when only a person had bought anything since Monday', async () => {
+  const provider = providerFetch();
+  vi.stubGlobal('fetch', (async (input, init) => (input instanceof Request ? input.url : String(input)).includes('dataforseo')
+    ? provider.fetchImpl(input, init) : new Response(null, { status: 204 })) as typeof fetch);
+  vi.setSystemTime(NOW + 24 * HOUR);
+  expect(await runCollectNow(env, { provider: 'dataforseo', assets: [SITES[1]!] })).toMatchObject({ ok: true });
+  vi.setSystemTime(NOW + 72 * HOUR);
+  await runScheduledCron(DATAFORSEO_DUMPS_CRON, env, 'recovery', DUE);
+  expect((await panels()).map(({ site, status, date }) => [site, status, date]).sort()).toEqual([
+    [SITES[0], 'success', '2026-07-30'], [SITES[1], 'success', '2026-07-28'], [SITES[2], 'success', '2026-07-30']]);
+});
+
+it('buys nothing while the start of the collection cannot be saved', async () => {
+  const provider = providerFetch();
+  vi.stubGlobal('fetch', (async (input, init) => (input instanceof Request ? input.url : String(input)).includes('dataforseo')
+    ? provider.fetchImpl(input, init) : new Response(null, { status: 204 })) as typeof fetch);
+  const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
+  const refused = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, options) => key.includes('dataforseo-collection')
+    ? Promise.reject(new Error('Synthetic storage failure')) : put(key, value, options));
+  vi.setSystemTime(NOW);
+  try { await runScheduledCron(DATAFORSEO_DUMPS_CRON, env, 'recovery').catch(() => undefined); }
+  finally { refused.mockRestore(); }
+  expect(provider.calls.filter(call => !call.url.endsWith('/user_data'))).toEqual([]);
+  expect(await panels()).toMatchObject(Array(3).fill({ status: 'error', code: 'local_store_failed', message: expect.stringMatching(/was not bought/u) }));
 });

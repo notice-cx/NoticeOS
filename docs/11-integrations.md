@@ -1168,7 +1168,8 @@ paid for from their saved answers; only the request the stop cut off is sent
 again. On a later day it buys nothing, and records each missing report as failed
 under the day the collection began, with the interruption as its reason. A report
 whose paid answer the collector could not use is not bought again that day. A
-collection that bought nothing before the stop is collected on the later day.
+collection that bought nothing before the stop is collected on the later day,
+also when a person collected one site by hand in between.
 
 When DataForSEO completes a request and the collector cannot use the answer, the
 report is recorded as failed and the paid answer is kept in object storage, under
