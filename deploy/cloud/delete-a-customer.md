@@ -1,0 +1,194 @@
+# Delete a customer's workspace or a person's account
+
+[`delete-customer.sh`](delete-customer.sh) deletes one workspace, or one
+person's account, from a [Cloud server](server.md) for good. The app keeps
+running, and every other workspace keeps collecting, saving and answering. Use
+it when a customer or a person asks for it.
+
+**On a real server, every step needs the owner's approval first, including
+`check`.**
+
+To remove one product of a workspace, use **Settings** on the product instead.
+
+## What is deleted and what stays
+
+| | A workspace | A person's account |
+| --- | --- | --- |
+| Deleted | Products, readings, settings, notes, money entries, history, connections and their keys, members, invitations, job permissions, report files, and what an earlier restore saved of it | The account with its email address, sign-ins, codes, memberships, invitations to the address, saved display choices, and the agents they allowed |
+| Also deleted | The account of each member who is in no other workspace and invited to none | The Google and AdSense connections that are signed in with the address |
+| Canceled at Google | Its Google and AdSense sign-ins, unless another workspace may use the same Google account | The same sign-ins |
+| Stays | The id and the web address, so that nobody else can get it. Its tasks in Ntasks, which is a separate service | The workspaces they were in. An id number in the record of past changes |
+
+Backups hold the deleted data until they expire. See
+[When the backups are clean](#when-the-backups-are-clean).
+
+## Before you begin
+
+- The server runs a version that has this command, and its backup worker is on.
+- `delete-customer.sh` from a merged commit, in a folder of its own on the server.
+- The request came from an owner of the workspace, or from the person's own
+  email address.
+- For a workspace: its id. List them:
+
+  ```sh
+  docker exec -u postgres noticeos-postgres-1 psql -X -d noticeos \
+    -c 'SELECT workspace_id, display_name, status FROM noticeos.workspaces ORDER BY 2'
+  ```
+
+## Delete a workspace
+
+```sh
+WORKSPACE=<workspace id>
+```
+
+1. See what would be deleted. This changes nothing:
+
+   ```sh
+   sh delete-customer.sh check ~/noticeos "$WORKSPACE"
+   ```
+
+   **Check** the name, the products and the accounts it lists.
+
+2. Delete it. The command shows the same list and asks for the workspace's name:
+
+   ```sh
+   sh delete-customer.sh delete ~/noticeos "$WORKSPACE"
+   ```
+
+   It closes the workspace, waits up to 20 minutes for its running jobs, and
+   cancels its Google sign-ins. Then it waits for a moment when no other workspace
+   runs a job, because the app cannot save a file while files are deleted. It
+   deletes the files, and then the records in one step.
+
+   - **If it is interrupted,** run the same command again. The workspace stays
+     closed until then.
+   - **If Google does not answer,** no record or file is deleted and the workspace
+     is open again. The message names each sign-in that Google had already ended:
+     its collection has stopped. Try again soon, or add `--without-google` and ask the customer to remove
+     Notice at <https://myaccount.google.com/connections>.
+   - **If it says that a sign-in was not canceled** because another workspace may
+     use the same Google account, ask the customer to remove Notice at that
+     address. Google then ends the other workspace's sign-in too, so tell its
+     owner first when it is not the same customer.
+
+3. When the list named `customer-runtime.json`, change that file:
+   [The server's settings file](#the-servers-settings-file).
+
+4. Do [After each deletion](#after-each-deletion).
+
+## Delete a person's account
+
+1. See what would be deleted. The command asks for the email address, so that it
+   does not stay in the shell's history:
+
+   ```sh
+   sh delete-customer.sh check ~/noticeos person
+   ```
+
+   It refuses while the person is the only owner of a workspace. Make another
+   member an owner in **Settings → People**, or delete the workspace.
+
+   **Check** the connections it lists. A connection signed in with this address
+   goes with the account, and the workspace's collection stops. To keep it
+   going, ask an owner to connect another Google account first. A connection whose
+   Google address is not recorded stays. The command names it, so that you can ask
+   an owner whose it is.
+
+2. Delete it. The command asks for the address twice:
+
+   ```sh
+   sh delete-customer.sh delete ~/noticeos person
+   ```
+
+   Records that somebody wrote the address into, such as a note, stay. The
+   command names them, so that an owner can change them.
+
+3. Do [After each deletion](#after-each-deletion).
+
+## After each deletion
+
+1. Write on the customer's request what the command prints at the end: the
+   workspace's id and the time of the deletion. For a person, write the time, and
+   keep the request until the backups are clean: after a restore the command asks
+   for the address again.
+2. Make a backup, so that the newest one no longer has the data:
+
+   ```sh
+   ~/noticeos/noticeos backup
+   ```
+
+3. With approval, delete the copies that no cleanup removes and that are older
+   than the deletion: backup folders you renamed, such as `keep-<date>`, on the
+   server and in the offsite folder.
+4. Tell the customer that it is done, and the day the backups are clean.
+
+## When the backups are clean
+
+With the backup settings from
+[step 3 of the move](owner-move.md#3-install-the-empty-app-on-the-server), the last nightly backup that has the
+data is removed at most 7 days after the deletion, on the server and in the
+offsite folder. With a second weekly backup it is 14 days. This assumes that
+each nightly backup completes, because a failed one removes no older copy.
+
+An installation that sets `analyticalHistoryDirectory` in `host-backup.json`
+also keeps the deleted workspace's archived rows in that folder and in its
+backups. No command removes them there. Notice Cloud sets it to `null`.
+
+## After a restore of an older backup
+
+A backup from before a deletion brings the deleted data back. When you
+[restore the server](server.md#restore-onto-another-machine), run the same
+deletion again for each request that was answered after that backup. Do it
+before the app starts: the command needs only the database.
+
+## The server's settings file
+
+`~/noticeos/state/installation/customer-runtime.json` lists workspaces and people
+by hand, and the command does not change it. Change it on the same day:
+
+- Remove the entries that name the deleted workspace, and a deleted person's
+  address from the mailbox recipients.
+- `workspaces` needs exactly one customer. When you deleted that one, put the next
+  customer there. When there is none, stop the server with
+  `~/noticeos/noticeos stop`. No nightly backup then replaces the old ones, so
+  delete the backup folders that hold the customer by hand, with approval.
+
+Then restart the app and check it:
+
+```sh
+~/noticeos/noticeos restart noticeos
+~/noticeos/noticeos customer-check
+```
+
+**If the app starts before you change the file,** it leaves the deleted workspace
+out and puts another active customer in its place. `~/noticeos/noticeos status`
+says so until you change the file. Until then, backups hold the database and the
+report files, without the copies of Ntasks tasks and Cloudflare databases.
+
+**The app still does not start** in these cases:
+
+- No other customer is active.
+- The records of the workspace are missing and this command did not delete it. The
+  command writes what it deletes into
+  `state/.local/compose-customer/deleted-workspaces.json`. Backups do not hold that
+  list, so on a [restored server](server.md#restore-onto-another-machine) change the
+  settings file before the first start.
+
+## Old sign-in records
+
+Nobody needs to run anything for these. The app deletes them once an hour:
+
+| Record | Deleted |
+| --- | --- |
+| A sign-in, with its time, browser name and network address | 30 days after it ended. A sign-in ends by itself after 7 days |
+| An emailed code | One day after it expired |
+| A request counter, with the network address it counted | One day after the last request |
+
+## Measured time
+
+Two invented customers with 300,000 readings and 1,000 report files each, on
+throwaway containers on a Mac laptop. `check` took 0.5 seconds and `delete`
+0.8 seconds, without the wait for running jobs. The other customer saved a
+note through the app every 100 ms the whole time. Every note was saved, the
+slowest in 0.2 seconds, and its records, readings and files were the same
+afterwards.

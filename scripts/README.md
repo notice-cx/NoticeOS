@@ -675,6 +675,8 @@ runner. The set's `RESTORE.md` names the Ntasks command that loads
 To put one customer of a Cloud server back to a backup while the others keep
 running, follow
 [Bring back one customer's workspace](../deploy/cloud/restore-one-customer.md).
+A backup from before a deletion brings the deleted customer back:
+[delete them again](../deploy/cloud/delete-a-customer.md#after-a-restore-of-an-older-backup).
 
 ## Merging is not deploying (`os:update`)
 

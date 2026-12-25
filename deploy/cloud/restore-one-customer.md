@@ -189,17 +189,11 @@ above, so that the next night does not remove it.
 
 ## When a customer leaves
 
-These are the limits today. They promise no date to a customer.
-
-- **Active data:** a workspace can be suspended, which stops its jobs and closes
-  it to its members. That deletes nothing, and no command deletes a workspace.
+- **Deletion:** [Delete a customer's workspace or a person's account](delete-a-customer.md)
+  has the command and the day the backups are clean. It also deletes what a
+  restore saved in `~/noticeos/restored-workspaces/`.
 - **Taking data along:** the app has no export. A backup holds every customer of
   the server, so it never goes to one of them.
-- **Backups:** after a workspace's records are deleted, the last nightly backup
-  that has them is removed at most 7 days later, on the server and in the offsite
-  folder. This assumes that each nightly backup completes, because a failed one
-  removes no older copy. Copies made by hand and
-  `~/noticeos/restored-workspaces/` stay until someone deletes them.
 - **After a restore:** what the customer removed with **Erase history** stays
   erased. Other records they deleted since the backup come back. Tell them, so
   that they can delete those again.

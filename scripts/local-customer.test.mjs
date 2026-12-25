@@ -339,6 +339,8 @@ test('local customer Tower uses real invitations, workspace selection and durabl
     db.cluster.run(`DELETE FROM noticeos.config_documents
       WHERE workspace_id=:'workspace'::uuid AND document_key='value-events';`, { vars: { workspace: west.workspaceId } });
     const archive = customerArchiveFixture(app);
+    db.cluster.run(`INSERT INTO noticeos_identity.auth_session(expires_at,token,updated_at,user_id)
+      VALUES (now()-interval '31 days', 'ended-long-ago', now(), :'person'::uuid);`, { vars: { person: ownWest.principalId } });
     await app.close(); app = undefined;
     db.close(); db = undefined;
     assert.equal(existsSync(path.join(home, '.local', 'customer-postgres', 'data', 'postmaster.pid')), false);
@@ -356,6 +358,7 @@ test('local customer Tower uses real invitations, workspace selection and durabl
       } } });
     } });
     await app.whenIdle();
+    assert.deepEqual(db.cluster.sql("SELECT id FROM noticeos_identity.auth_session WHERE token='ended-long-ago'"), []);
     const detail = await http(workflowPath, { headers: eastHeaders });
     assert.equal(detail.status, 200, await detail.clone().text());
     const receipts = (await detail.json()).runs;
