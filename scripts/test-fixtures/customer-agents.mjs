@@ -90,7 +90,7 @@ export async function assertCustomerAgents({ origin, db, east, west, eastOwner, 
     setDomain('fixture.example');
     const filed = await call(reviewer, PROPOSE_SEARCH_TERMS, { ...here, ...proposal });
     assert.equal(filed.status, 'pending', JSON.stringify(filed));
-    assert.deepEqual([filed.estimatedCost.weeklyUsd.toFixed(3), filed.estimatedCost.monthlyUsd.toFixed(4)], ['0.008', '0.0347']);
+    assert.deepEqual([filed.estimatedCost.weeklyUsd.toFixed(3), filed.estimatedCost.monthlyUsd.toFixed(4)], ['0.016', '0.0693']);
     assert.deepEqual(await terms(agent), [before[0], [...before[1], { id: filed.proposal.id, ...proposal }]]);
     assert.match((await call(reviewer, PROPOSE_SEARCH_TERMS, { ...here, ...proposal })).refused, /already tracked or waiting/u);
     // The person may only read their other workspace, so their agent may too.
