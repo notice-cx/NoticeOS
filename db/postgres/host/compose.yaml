@@ -21,7 +21,7 @@ services:
   postgres:
     # PostgreSQL 18, pinned by the digest of its multi-architecture index. A
     # minor update is a commit that changes this line (README.md, "Updating").
-    image: postgres:18.6@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     # Back by itself when the container app starts and when the server dies;
     # only an explicit `stop` keeps it down.
     restart: unless-stopped
