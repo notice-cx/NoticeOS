@@ -138,10 +138,7 @@ test('an operator connects the approved model and runs the briefing; viewers rea
       assert.equal((await briefing(outsider)).state, 'disconnected', 'another workspace has its own model connection');
     });
 
-    // The server plans a workspace's jobs again each hour; a restart plans them now.
-    await relaunch(); await signInAgain();
-
-    await t.test('Run now writes the briefing, and a viewer reads it', async () => {
+    await t.test('Run now writes the briefing with the model connected a moment ago, and a viewer reads it', async () => {
       const workflows = (await send(owner, '/api/workflows')).json();
       assert.ok(workflows.runtime.manualJobs.includes('portfolio-brief'));
       assert.equal(workflows.runtime.jobs.find(job => job.id === 'portfolio-brief').nextRun, null, 'it has no next scheduled time');
@@ -185,6 +182,17 @@ test('an operator connects the approved model and runs the briefing; viewers rea
       assert.match(JSON.stringify(selectedRun), /This server may not call that model address\./u);
       assert.equal(model.calls.length, before);
       assert.equal((await briefing(viewer)).briefing.model, MODEL_ID, 'the last briefing stays readable');
+    });
+
+    await t.test('Run now is refused as soon as the connection is removed', async () => {
+      const offered = async () => (await send(operator, '/api/workflows')).json().runtime.manualJobs.includes('portfolio-brief');
+      assert.equal(await offered(), true);
+      const before = model.calls.length;
+      assert.equal((await send(operator, '/api/integrations/local-model/credential', 'DELETE')).status, 204);
+      const refused = await send(operator, '/api/workflows', 'POST', { id: 'portfolio-brief' });
+      assert.deepEqual([refused.status, refused.json()], [422, { error: 'local_job_not_allowed' }]);
+      assert.equal(await offered(), false);
+      assert.equal(model.calls.length, before);
     });
   } finally {
     try { await app?.close(); } finally { db?.close(); }

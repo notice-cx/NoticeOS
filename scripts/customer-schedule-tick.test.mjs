@@ -568,6 +568,53 @@ test('a person’s run takes the job’s scheduled targets ahead of waiting work
   assert.deepEqual(await clock.start('west', 'stripe'), { error: 'runner_unavailable' });
 });
 
+test('a connection added or removed within the hour changes what a person may run, and unchanged facts cost no read', async () => {
+  let now = Date.parse('2026-11-17T10:00:00Z'), connected = false, offline = false, reads = 0;
+  const hygiene = { job: 'hygiene', schedule: { enabled: true, cron: '30 * * * *' }, assets: ['one'] };
+  const runs = [];
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }], now: () => now,
+    async read() {
+      reads++;
+      if (offline) throw new Error('Fixture store unavailable.');
+      return connected ? [hygiene, { job: 'stripe', schedule: { enabled: true, cron: '0 9 * * *' }, assets: [null] }] : [hygiene];
+    },
+    async run(call) { runs.push([call.job, call.manual === true, call.scheduledAt]); call.begun?.(true); },
+    warn() {},
+  });
+  try {
+    await clock.tick();
+    now += 60_000;
+    assert.deepEqual(await clock.start('east', 'stripe'), { error: 'local_job_not_allowed' });
+    connected = true;
+    assert.equal((await clock.start('east', 'stripe')).outcome, 'running');
+    await clock.whenIdle();
+    connected = false;
+    assert.deepEqual(await clock.start('east', 'stripe'), { error: 'local_job_not_allowed' });
+    assert.deepEqual(runs, [['stripe', true, '2026-11-17T10:01:00.000Z']]);
+    // The schedule of what stays is as it was.
+    assert.deepEqual(clock.status('east').jobs.map(job => [job.id, job.nextRun]), [['hygiene', '2026-11-17T10:30:00.000Z']]);
+
+    // A reader of the page names the facts it saw. Only a change is planned again.
+    await clock.planFrom('east', 'before');
+    const known = reads;
+    connected = true;
+    for (let time = 0; time < 3; time++) await clock.planFrom('east', 'before');
+    assert.equal(reads, known);
+    assert.deepEqual(clock.status('east').manualJobs, ['hygiene']);
+    await clock.planFrom('east', 'after');
+    assert.deepEqual([reads, clock.status('east').manualJobs], [known + 1, ['hygiene', 'stripe']]);
+    await clock.planFrom('elsewhere', 'after');
+
+    // A workspace that cannot be read runs nothing, and is planned again within minutes.
+    offline = true;
+    assert.deepEqual(await clock.start('east', 'stripe'), { error: 'runner_unavailable' });
+    offline = false;
+    now += 5 * 60_000;
+    await clock.tick();
+    assert.equal((await clock.start('east', 'stripe')).outcome, 'running');
+  } finally { await clock.close(); }
+});
+
 test('a briefing runs only when a person asks, with the evidence the Tower gathered for it', async () => {
   let now = Date.parse('2026-11-17T10:00:00Z');
   const runs = [];

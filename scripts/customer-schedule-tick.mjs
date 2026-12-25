@@ -282,6 +282,14 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       running.add(work);
     }
   }
+  // Plans one workspace again before its hour is up, as a tick would, because a
+  // person may have just changed what its jobs are planned from.
+  async function recheck(entry) {
+    await pending;
+    entry.discovery = -Infinity;
+    pending ??= dispatch().finally(() => { pending = undefined; });
+    await pending;
+  }
   async function whenIdle() {
     await pending;
     while (running.size) await Promise.all(running);
@@ -381,6 +389,15 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
         jobs: operations.map(({ job, schedule, due }) => ({ id: job, ...schedule,
           nextRun: Number.isFinite(due) ? new Date(due).toISOString() : null })) };
     },
+    /** Plans a workspace again when `inputs` differ from the last ones named for
+     * it: a reader's fingerprint of the connections, settings and sites its jobs
+     * are planned from. */
+    async planFrom(workspaceId, inputs) {
+      const entry = entries.find(item => item.binding.workspaceId === workspaceId);
+      if (stopped || !entry?.planned || entry.inputs === inputs) return;
+      entry.inputs = inputs;
+      await recheck(entry);
+    },
     /** Runs one scheduled job now for one workspace, on the same targets and
      * within the same limits as its schedule. The caller has already admitted
      * the person asking. Answers once the run has begun, or says that it waits
@@ -390,6 +407,8 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
     async start(workspaceId, job, waitMs = START_WAIT_MS, briefing) {
       const entry = entries.find(item => item.binding.workspaceId === workspaceId);
       if (stopped || !entry?.planned) return { error: 'runner_unavailable' };
+      await recheck(entry);
+      if (stopped || !entry.planned || !entries.includes(entry)) return { error: 'runner_unavailable' };
       const item = entry.jobs.find(item => item.job === job && runsOnRequest(job));
       const targets = item?.archives ?? item?.assets.map(asset => ({ asset }));
       if (!targets?.length || (job === 'portfolio-brief') !== isBriefing(briefing)) return { error: 'local_job_not_allowed' };
@@ -654,7 +673,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       if (receipt.state !== 'succeeded') throw failed(['retryable', 'blocked'].includes(receipt.state) || paid && (receipt.state === 'uncertain' || !answer));
     } finally { active.delete(runner); await runner.close(); }
   }
-  return { tick: clock.tick, status: clock.status, start: clock.start, whenIdle: clock.whenIdle,
+  return { tick: clock.tick, status: clock.status, planFrom: clock.planFrom, start: clock.start, whenIdle: clock.whenIdle,
     pastDays: workspaces.length === 1 ? async input => {
       const { asset, families: [report, ...others] = [], start, end, ...rest } = input ?? {};
       const refusal = typeof asset !== 'string' || !isGa4VisitorReport(report) || others.length || Object.keys(rest).length
