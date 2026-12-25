@@ -101,7 +101,7 @@ const { createJourneyHarness } = await vite.ssrLoadModule("/e2e/harness.ts");
 const ingest = (file) => vite.ssrLoadModule(`/../../workers/ingest/src/${file}`);
 const { forgetConfigCache } = await ingest("config-store.ts");
 const { createAsset, moveAsset, readAssetState, writeAssetColumn } = await ingest("asset-state.ts");
-const { writeAnnotation } = await ingest("annotations.ts");
+const { recordAnnotation } = await ingest("deploy-checks.ts");
 const { readIntegrationHealth } = await ingest("integration-health-read.ts");
 const { readPortfolioBrief } = await ingest("portfolio-brief.ts");
 const { readCredentialSummaries } = await ingest("credential-summaries-read.ts");
@@ -132,7 +132,7 @@ const { handleBingAiExports } = await ingest("routes/bing-ai-export.ts");
 const postgres = await journeyPostgres();
 // What a failure's words may never carry: this run's database password.
 const secrets = [decodeURIComponent(new URL(postgres.appUrl).password)];
-const harness = createJourneyHarness({ readPortfolioBrief, forgetConfigCache, createAsset, moveAsset, readAssetState, writeAssetColumn, writeAnnotation, readIntegrationHealth, readCredentialSummaries, putCredential,
+const harness = createJourneyHarness({ readPortfolioBrief, forgetConfigCache, createAsset, moveAsset, readAssetState, writeAssetColumn, recordAnnotation, readIntegrationHealth, readCredentialSummaries, putCredential,
   connectCredential, putSiteToken, deleteSiteToken, deleteCredential, recordCredentialOutcome, tryHealthConnection, observeIntegration, beginCollection, recordCollectedHealth,
   discoverSites, runCollectNow, runUptimeChecks, mediavineStatus, syncMediavine, disconnectMediavine, probeCredential,
   beginGoogleOAuth, completeGoogleOAuth, discoverGoogleProperties, GOOGLE_OAUTH_REVOKED_MESSAGE,

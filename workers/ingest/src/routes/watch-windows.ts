@@ -18,7 +18,7 @@ import { recordMutation, type MutationActor } from '@noticeos/postgres/mutation-
 import { assetKnown } from '../asset-registry.js';
 import { authenticateOperator } from '../auth.js';
 import { json } from '../responses.js';
-import { findBet, holdBet, insertWindow, type WatchBet } from '../watch-window-store.js';
+import { findBet, findTaskCheck, holdBet, holdTaskChecks, insertWindow, type WatchBet } from '../watch-window-store.js';
 import {
   WATCH_INTEGRATIONS,
   WATCH_METRICS,
@@ -83,12 +83,17 @@ export async function handleWatchWindows(
  * are equally untrusted — so every field is validated here regardless of the
  * static type. A rejected field or an unknown asset comes back as a result;
  * only a store failure throws.
+ *
+ * `oncePerTask` is the deploy's own registration (../deploy-checks.ts): when
+ * the task already has a check on this asset, that check is the answer. A
+ * caller choosing the comparison may register several for one task.
  */
 export async function writeWatchWindow(
   env: IngestEnv,
   input: CreateWatchWindowInput,
   nowMs: number = Date.now(),
   actor: MutationActor | null = null,
+  { oncePerTask = false }: { oncePerTask?: boolean } = {},
 ): Promise<CreateWatchWindowResult> {
   const body = input as unknown as Record<string, unknown>;
   const issues = new Issues();
@@ -169,6 +174,11 @@ export async function writeWatchWindow(
   // holding the bet, so two registrations at once are one window.
   const bet: WatchBet = { asset, refKind, ref, integration, metric, scopeJson };
   return env.STORE.write(async (tx) => {
+    if (readbackTask) {
+      await holdTaskChecks(tx, asset, readbackTask);
+      const held = oncePerTask ? await findTaskCheck(tx, asset, readbackTask) : null;
+      if (held) return { ok: true, created: false, watchWindow: held };
+    }
     await holdBet(tx, bet);
     const existing = await findBet(tx, bet);
     if (existing) return { ok: true, created: false, watchWindow: existing };

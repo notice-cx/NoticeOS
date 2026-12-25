@@ -1542,6 +1542,35 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       const edits = await Promise.all(['Improve bookings', 'Improve visits'].map(goal => save({ expect: 5, goal })));
       assert.deepEqual(edits.map(response => response.status).sort(), [200, 409]);
     });
+    await t.test("a hosted deploy opens its task's outcome check in the selected workspace, recorded to the person who logged it", async () => {
+      const handoff = { kind: 'page', key: 'https://example.test/menus', beadId: 'ex-7', status: 'open', closedAt: null };
+      for (const [workspace, handoffs] of [[a, [handoff]], [b, []]]) {
+        await admin.query('INSERT INTO noticeos.task_snapshots(workspace_id,captured_at,payload) VALUES($1,now(),$2)',
+          [workspace, { projects: [{ asset: 'example.test', prefix: 'ex', ok: true, handoffs }] }]);
+      }
+      const checks = async workspace => (await admin.query(
+        'SELECT window_id,ref_kind,ref,metric_integration,metric,scope,readback_bead FROM noticeos.watch_windows WHERE workspace_id=$1', [workspace])).rows;
+      try {
+        for (const workspace of [a, b]) {
+          const before = (await mutationAudit(workspace)).length;
+          const logged = await mutate(workspace, '/api/assets/example.test/annotations', 'POST', { kind: 'deploy', ref: 'ex-7', note: 'Menu titles' });
+          assert.equal(logged.status, 201, await logged.clone().text());
+          const audits = (await mutationAudit(workspace)).slice(before);
+          assert.deepEqual(audits.map(row => row.event), workspace === a ? ['annotation.create', 'watch.create'] : ['annotation.create']);
+          for (const row of audits) { assert.equal(row.principal_id, person.id); assert.equal(row.session_id, expectedSession); }
+          if (workspace === b) { assert.deepEqual(await checks(b), []); continue; }
+          const [{ window_id: windowId, ...check }, ...more] = await checks(a);
+          assert.deepEqual(more, []);
+          assert.deepEqual(check, { ref_kind: 'annotation', ref: audits[0].subject.annotationNumber, metric_integration: 'gsc', metric: 'clicks',
+            scope: { page: 'https://example.test/menus' }, readback_bead: 'ex-7' });
+          assert.equal(audits[1].subject.windowId, windowId);
+        }
+      } finally {
+        // The later cases count these workspaces' changes and checks.
+        for (const table of ['watch_windows', 'annotations', 'task_snapshots'])
+          await admin.query(`DELETE FROM noticeos.${table} WHERE workspace_id=ANY($1)`, [[a, b]]);
+      }
+    });
     const mutationCases = [
       ['/api/assets', 'POST', { id: 'refused.test', displayName: 'Refused' }],
       ['/api/assets/example.test', 'PATCH', { column: 'status', value: 'retired', expect: 'live' }],
