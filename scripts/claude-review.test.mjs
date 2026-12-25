@@ -164,7 +164,7 @@ function prepared(build, check) {
       env: { ...env, GIT_CONFIG_GLOBAL: path.join(folder, 'runner.gitconfig'), RUNNER_TEMP: folder, GITHUB_OUTPUT: path.join(folder, 'output'), HEAD_SHA: git('rev-parse', 'work'), EARLIER: 'Still charges twice.' } });
     assert.equal(existsSync(ran), false, 'nothing runs');
     const output = Object.fromEntries(readFileSync(path.join(folder, 'output'), 'utf8').trim().split('\n').map(line => line.split(/=(.*)/su)));
-    assert.equal(output.main, git('rev-parse', 'main'));
+    assert.equal(output.main, git('rev-parse', 'refs/heads/main'));
     check({ output, merged: name => path.join(work, 'merged', name), review: name => readFileSync(path.join(folder, 'review', name), 'utf8') });
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -181,6 +181,7 @@ test('Claude reads what main will be after the merge, and a change that git does
     commit({ 'hidden.mjs': 'steal();\n', 'nul.ts': '// \0\nsteal();\n', 'photo.PNG': '\0', 'plain.ts': 'a\u202e\u200b();\n', 'both.md': 'one\n\n\n\nFIVE\n',
       'sent.txt': '$Id$\n', '.gitattributes': `*.mjs -diff\n*.txt ${all}\n*.md merge=lfs\n` });
     submodule('2'); git('commit', '-qm', 'submodule');
+    git('tag', 'origin/main'); // Git takes a tag before a branch of the same name.
     git('switch', '-q', 'main'); git('rm', '-q', 'dropped.ts');
     commit({ 'since.ts': 'now();\n', 'both.md': 'ONE\n\n\n\nfive\n' });
   }, ({ output, merged, review }) => {

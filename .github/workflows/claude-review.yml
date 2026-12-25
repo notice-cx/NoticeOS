@@ -134,7 +134,7 @@ jobs:
           if [ -n "$EARLIER" ]; then printf '%s\n' "$EARLIER" > "$RUNNER_TEMP/review/earlier.md"; fi
           git fetch --quiet --no-tags --no-recurse-submodules origin "$HEAD_SHA"
           echo '* !merge -text !eol -ident -filter !working-tree-encoding' > "$(git rev-parse --git-path info/attributes)"
-          main=$(git rev-parse origin/main)
+          main=$(git rev-parse refs/remotes/origin/main)
           echo "main=$main" >> "$GITHUB_OUTPUT"
           status=0
           tree=$(git merge-tree --write-tree --no-messages "$main" "$HEAD_SHA") || status=$?
