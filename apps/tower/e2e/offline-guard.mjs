@@ -179,7 +179,7 @@ export async function installOfflineGuard(context, origin, { transport } = {}) {
   // The answers pages' own routes are still giving, and whose each one is.
   const answering = new Map();
   context.on("page", page => {
-    const route = page.route.bind(page), unroute = page.unroute.bind(page);
+    const route = page.route.bind(page), unroute = page.unroute.bind(page), close = page.close.bind(page);
     const followed = new WeakMap();
     const follow = handler => async (route, request) => {
       // The test is over: its stubs answer nothing new, so no answer is cut
@@ -195,6 +195,13 @@ export async function installOfflineGuard(context, origin, { transport } = {}) {
       return route(url, followed.get(handler), options);
     };
     page.unroute = (url, handler) => unroute(url, followed.get(handler) ?? handler);
+    // When a page closes, Chromium sends a request that still waits for its
+    // answer on to the network, past every route. Leaving the page cancels it.
+    // Closing the whole context does not send it.
+    page.close = async options => {
+      if (!page.isClosed()) await page.goto('about:blank').catch(() => {});
+      return close(options);
+    };
   });
   context.on("request", (request) => {
     if (request.redirectedFrom() && !onOrigin(request.url(), origin)) escapes.push(request.url());
