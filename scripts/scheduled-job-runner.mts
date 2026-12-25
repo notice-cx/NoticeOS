@@ -25,7 +25,9 @@ export interface ScheduledJobRunner {
 
 export type JobInvocation = { status: 'ran'; result: unknown } | { status: 'busy' | 'paused' | 'unavailable' | 'unknown' };
 type OnStart = (runId: string) => void;
-interface JobRunOptions { manual?: boolean; wait?: boolean; execute?: () => Promise<unknown>; onStart?: OnStart }
+/** `partial` marks a run that covers only some of the job's work, so it never
+ * stands in for a scheduled run. */
+interface JobRunOptions { manual?: boolean; wait?: boolean; partial?: boolean; execute?: () => Promise<unknown>; onStart?: OnStart }
 
 export async function readStoredSchedules(request: typeof configStoreRequest = configStoreRequest): Promise<ScheduleOverrides | null> {
   const result = await request(CONFIG_DOCUMENTS_PATH, {
@@ -63,27 +65,30 @@ export function createScheduledJobRunner({
   now?: () => Date;
 }): ScheduledJobRunner {
   const active = new Map<string, { schedule: JobSchedule; timer: ScheduledTimer | null }>();
-  const inFlight = new Map<string, Promise<void>>();
+  const inFlight = new Map<string, { done: Promise<void>; partial: boolean }>();
   let refreshing: Promise<void> | null = null;
   let stopped = false;
   let error: string | null = null;
   let initialized = false;
 
-  async function runOnce(id: string, { manual = false, wait = false, execute, onStart }: JobRunOptions = {}): Promise<JobInvocation> {
+  async function runOnce(id: string, { manual = false, wait = false, partial = false, execute, onStart }: JobRunOptions = {}): Promise<JobInvocation> {
     const job = jobs.find((candidate) => candidate.id === id);
     if (!job) return { status: 'unknown' };
     if (job.manualOnly && !manual) return { status: 'unavailable' };
     if (stopped || !active.has(id) || (manual && error)) return { status: 'unavailable' };
     if (!active.get(id)!.schedule.enabled) return { status: 'paused' };
-    if (inFlight.has(id)) {
-      if (!wait) return { status: 'busy' };
-      // Recovery must outlast a regular tick's held-record bookkeeping.
-      // Manual requests never wait for another invocation.
-      await inFlight.get(id);
-      return runOnce(id, { manual, wait, execute, onStart });
+    const current = inFlight.get(id);
+    if (current) {
+      // Recovery must outlast a regular tick's held-record bookkeeping, and an
+      // import's rebuild must follow a run that may have started before it. A
+      // regular tick outlasts a partial run, or that day's full run is lost.
+      // A person's named request never waits for another invocation.
+      if (!wait && (manual || !current.partial)) return { status: 'busy' };
+      await current.done;
+      return runOnce(id, { manual, wait, partial, execute, onStart });
     }
     let release!: () => void;
-    inFlight.set(id, new Promise<void>((resolve) => { release = resolve; }));
+    inFlight.set(id, { done: new Promise<void>((resolve) => { release = resolve; }), partial });
     try { return { status: 'ran', result: await (execute ? execute() : run(job, manual, onStart)) }; }
     finally { inFlight.delete(id); release(); }
   }

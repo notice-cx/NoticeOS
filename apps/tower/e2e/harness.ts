@@ -108,8 +108,8 @@ export interface JourneyIngest {
   moveAsset(env: JourneyIngestEnv, body: unknown, nowMs: number): Promise<MoveAssetResult>;
   readAssetState(env: JourneyIngestEnv, asset: string): Promise<AssetStateRead>;
   writeAssetColumn(env: JourneyIngestEnv, body: unknown, nowMs: number): Promise<AssetStateWriteResult>;
-  /** workers/ingest/src/annotations.ts: the `createAnnotation()` RPC's writer. */
-  writeAnnotation(env: JourneyIngestEnv, input: CreateAnnotationInput, nowMs: number): Promise<CreateAnnotationResult>;
+  /** workers/ingest/src/deploy-checks.ts: the `createAnnotation()` RPC's writer. */
+  recordAnnotation(env: JourneyIngestEnv, input: CreateAnnotationInput, nowMs: number): Promise<CreateAnnotationResult>;
   /** workers/ingest/src/integration-health-read.ts: the `integrationHealth()` RPC's whole body. */
   readIntegrationHealth(env: JourneyIngestEnv, nowMs: number): Promise<IntegrationHealthPayload>;
   /** workers/ingest/src/credential-summaries-read.ts: the `listCredentialSummaries()` RPC's whole body. */
@@ -141,7 +141,7 @@ export interface JourneyIngest {
   }): Promise<boolean>;
   /** workers/ingest/src/routes/bing-ai-export.ts: the `bingAiExports()` RPC's
    * whole body after the shared request check, run unchanged. */
-  handleBingAiExports(env: JourneyIngestEnv, selected: BingAiExportRequest, nowMs: number): Promise<Response>;
+  handleBingAiExports(env: JourneyIngestEnv, selected: Exclude<BingAiExportRequest, { kind: "rebuilds" }>, nowMs: number): Promise<Response>;
   /** workers/ingest/src/site-discovery.ts: the `discoverSites()` RPC's whole
    * body; only the provider's network answer is the fixture's. */
   discoverSites(env: JourneyIngestEnv, provider: string, options: { fetchImpl: typeof fetch; nowMs: number }): Promise<SiteDiscovery>;
@@ -839,7 +839,7 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
     // writers over the fixture store.
     readAssetState: (asset) => ingestCode.readAssetState(ingestEnv(), asset),
     writeAssetColumn: (input) => ingestCode.writeAssetColumn(ingestEnv(), input, Date.now()),
-    createAnnotation: (input) => ingestCode.writeAnnotation(ingestEnv(), input, Date.now()),
+    createAnnotation: (input) => ingestCode.recordAnnotation(ingestEnv(), input, Date.now()),
     calendarUpcoming: refuse, researchLookup: refuse, readSiteIcons: refuse,
     runScheduled: refuse, fetch: refuse, watchQueryHistory: refuse,
     createWatchWindow: refuse, backtestRule: refuse,
@@ -856,7 +856,11 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
     ga4Realtime: refuse,
     // The Bing panel's file drop: the production request check and import
     // over the fixture store and bucket.
-    bingAiExports: async (original) => ingestCode.handleBingAiExports(ingestEnv(), await bingAiExportRequest(original), Date.parse(JOURNEY_NOW)),
+    bingAiExports: async (original) => {
+      const selected = await bingAiExportRequest(original);
+      if (selected.kind === "rebuilds") throw new Error("Panel rebuilds never reach ingest");
+      return ingestCode.handleBingAiExports(ingestEnv(), selected, Date.parse(JOURNEY_NOW));
+    },
   };
 
   /** The GET /api/config-documents?bodies=1 answer the real door gives

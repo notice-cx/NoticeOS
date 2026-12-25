@@ -90,6 +90,16 @@ describe('stored count refresh preview and atomic apply', () => {
     expect(await pgCount(`SELECT count(*) AS n FROM noticeos.flags WHERE resolved_at IS NULL`)).toBe(0);
   });
 
+  it('leaves the alert as it is when the current report did not count the whole day', async () => {
+    const { pulseId, envelope, today } = await seed();
+    await old(pulseId);
+    await insertPulse({ asset: ASSET, date: today, receivedAt: envelope.generatedAt, generatedAt: envelope.generatedAt, capabilities: envelope.capabilities,
+      envelope: { ...envelope, metrics: { signups: { ...envelope.metrics.signups,
+        period: { start: `${shiftDate(today, -1)}T00:00:00.000Z`, end: `${today}T00:00:00.000Z`, complete: false } } } } });
+    const plan = await refreshAnomalies(env.STORE, ASSET, undefined, NOW);
+    expect(plan).toMatchObject({ retire: [], create: [], preserve: [{ reason: 'count-incomplete' }] });
+  });
+
   it.each(['ack', 'snooze', 'resolved', 'earlier-revision'])('preserves %s decisions and does not reopen the current report', async (decision) => {
     const { pulseId, envelope, today } = await seed();
     const ownPulse = decision === 'earlier-revision' ? await insertPulse({ asset: ASSET, date: today, receivedAt: envelope.generatedAt, generatedAt: envelope.generatedAt, capabilities: envelope.capabilities, envelope }) : pulseId;

@@ -14,11 +14,14 @@ export function countHistorySpanDays(maxWindowDays: number): number {
 }
 
 /** Training only: back=1 is yesterday; the function never requests back=0 or
- * any day within the window being tested. Missing counts are never zeroed. */
+ * any day within the window being tested. Missing counts are never zeroed.
+ * `meetsDayBefore` says whether a day's count starts where the count of the day
+ * before it ends; two that do not are never added together. */
 export function countWindowsFrom(
   pastCount: (back: number) => number | undefined,
   maxWindowDays: number,
   alpha: number,
+  meetsDayBefore: (back: number) => boolean = () => true,
 ): CountWindow[] {
   const windows: CountWindow[] = [];
   const decisionAlpha = Math.min(0.499999, alpha / (2 * maxWindowDays));
@@ -27,6 +30,7 @@ export function countWindowsFrom(
     for (let j = 0; j < days; j++) {
       const value = pastCount(end + j);
       if (value === undefined || !Number.isSafeInteger(value) || value < 0) return undefined;
+      if (j > 0 && !meetsDayBefore(end + j - 1)) return undefined;
       sum += value;
     }
     return Number.isSafeInteger(sum) ? sum : undefined;

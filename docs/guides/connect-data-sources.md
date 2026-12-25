@@ -63,7 +63,22 @@ Bing's AI Performance report is not in Bing's API; its data arrives as the CSVs 
 1. In Bing Webmaster Tools, open **AI Performance** and export each report. Keep Bing's file names: they carry the site and the export date.
 2. On **Integrations**, select **Connect** or **Manage** on Bing Webmaster Tools and drop the files on **Drop Bing AI Performance CSVs**. No API key is needed.
 
-Each file shows **Imported**, **Already imported** or **Refused** with the reason, and a table under the drop area lists the newest export held for each report. `pnpm bing-ai:import <file.csv>` imports the same files from a shell that reaches the ingest on port 8791; a Compose installation does not publish that port to its host.
+Each file shows **Imported**, **Already imported** or **Refused** with the reason, and a table under the drop area lists the newest export held for each report.
+
+After the last file, NoticeOS rebuilds the search data of each asset that got at least one **Imported** file, once per asset. **Local research summaries** lists each of those assets:
+
+| Status | Meaning |
+|---|---|
+| **Waiting** | The rebuild has not started. It waits for the remaining files and for a rebuild that is already running. |
+| **Rebuilding** | The rebuild is running. |
+| **Rebuilt** | The asset's search data includes the new files. |
+| **Rebuild failed** | The previous search data stays in use. The imported files are kept, and the next daily run includes them. |
+| **Not rebuilt** | The asset is archived, or the daily run is paused or does not cover the asset. |
+| **Not confirmed** | NoticeOS could not read the result. The imported files are kept, and the next daily run includes them. |
+
+You can close the page after the files have been sent; the rebuild still runs. To retry a failed rebuild before the next daily run, open **System health** > **Background operations** > **Local research summaries** and select **Run now**. Dropping the same file again shows **Already imported** and does not start a rebuild.
+
+`pnpm bing-ai:import <file.csv>` imports the same files from a shell that reaches the ingest on port 8791; a Compose installation does not publish that port to its host.
 
 ## Change how often data is collected
 

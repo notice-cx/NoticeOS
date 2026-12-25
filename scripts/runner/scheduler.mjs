@@ -251,6 +251,23 @@ export async function runLocalLane(id, lane, manual = false, deps = {}) {
   return { outcome: state === 'failed' || state === 'skipped' ? state : record?.outcome ?? 'failed' };
 }
 
+/**
+ * Rebuild one asset's panels after an import. It follows a refresh already
+ * running, which may have read the archive before the import, and it is not
+ * held for the startup catch-up, which runs its own full refresh in turn.
+ * Answers `finished`, `failed`, or `skipped` while the job is paused.
+ */
+export async function runImportedPanelRebuild(scheduler, lane, asset, begun, { record = runJobLane } = {}) {
+  // A just-saved pause must take effect first, as for a named request.
+  await scheduler.refresh();
+  const { status, result } = await scheduler.runOnce('panel-refresh', { manual: true, wait: true, partial: true, execute: () => {
+    begun();
+    return record('panel-refresh', (capture) => lane.run(capture, asset), lane.outcomeOf, { trigger: { kind: 'manual' } });
+  } });
+  if (status === 'paused') return 'skipped';
+  return result?.code === 0 ? 'finished' : 'failed';
+}
+
 function runRegularLane(job, fn, outcomeOf = (result) => (result === null ? 'skipped' : 'ran'), deps = {}) {
   const decision = scheduledDuringCatchupDecision(startupCatchupOwnership.holds(job), job);
   return runJobLane(

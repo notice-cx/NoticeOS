@@ -7,7 +7,7 @@ import { analyzeArchiveFixture } from './test-fixtures/signal-report.mjs';
 import { POSTHOG_FAMILIES as FLATTENER_FAMILIES } from './signal-archive.mjs';
 import { freshnessReport } from './signal-panels-refresh.mjs';
 import { parseArgs as parseDownloadArgs } from './signal-dumps-download.mjs';
-import { POSTHOG_FAMILIES, POSTHOG_FAMILY_ROWS } from '../packages/contract/src/posthog-families.mjs';
+import { POSTHOG_FAMILIES, POSTHOG_FAMILY_ROWS, posthogFunnelDefinitionId } from '../packages/contract/src/posthog-families.mjs';
 
 // PostHog in the panel dir, end to end: archives in the shared contract's
 // shape → posthog-<family>.csv → executive.json.
@@ -94,19 +94,22 @@ function acceptanceArchives() {
     fcpP75: 1_200,
     measurements,
   });
-  const funnel = (people) =>
+  // The newest read keeps its definition; the one before it was written
+  // before definitions were kept, as an installation's first week has it.
+  const funnel = (people, window) =>
     [
       { event: '$pageview', path: '/calculator' },
       { event: 'calculator_started', path: null },
       { event: 'calculator_completed', path: null },
       { event: 'plan_saved', path: null },
-    ].map((step, index) => ({
+    ].map((step, index, steps) => ({
       funnelId: 'calculator',
       name: 'Calculator',
       step: index + 1,
       event: step.event,
       path: step.path,
       people: people[index],
+      ...(window ? { definitionId: posthogFunnelDefinitionId(steps, window) } : {}),
     }));
   return {
     'web-daily.json': posthogArchive('web-daily', {
@@ -181,7 +184,7 @@ function acceptanceArchives() {
     }),
     'funnels.json': posthogArchive('funnels', {
       window: { start: '2026-09-16', end: '2026-09-22' },
-      rows: funnel([18_826, 15_864, 15_394, 1_232]),
+      rows: funnel([18_826, 15_864, 15_394, 1_232], { start: '2026-09-16', end: '2026-09-22' }),
     }),
     'funnels-prior.json': posthogArchive('funnels', {
       reportDate: '2026-09-15',
@@ -546,7 +549,7 @@ const POSTHOG_CSV_HEADERS = {
   rageclicks: 'asset,report_date,collected_at,data_state,provider_truncated,attr,clicks,desktop_clicks,estimated_clicks,estimated_desktop_clicks,estimated_mobile_clicks,estimated_tablet_clicks,mobile_clicks,page_people,path,people,project_time_zone,row_grain,row_limit,sampled_events,tablet_clicks,tag,text,window_end,window_start',
   'web-vitals': 'asset,report_date,collected_at,data_state,provider_truncated,cls_p75,device,fcp_p75,inp_p75,lcp_p75,measurements,os,path,project_time_zone,row_grain,row_limit,window_end,window_start',
   'inp-targets': 'asset,report_date,collected_at,data_state,provider_truncated,device,inp_p75,input_delay_p75,interaction_type,measurements,os,path,presentation_delay_p75,processing_p75,project_time_zone,row_grain,row_limit,target,window_end,window_start',
-  funnels: 'asset,report_date,collected_at,data_state,provider_truncated,event,funnel_id,name,path,people,project_time_zone,row_grain,row_limit,sampled_events,step,window_end,window_start',
+  funnels: 'asset,report_date,collected_at,data_state,provider_truncated,definition_id,event,funnel_id,name,path,people,project_time_zone,row_grain,row_limit,sampled_events,step,window_end,window_start',
 };
 
 test('every PostHog CSV keeps its column order, with rows and without', async () => {
@@ -740,5 +743,61 @@ test('a fully collected funnel cannot compare against a sampled earlier week', a
     const funnel = executive.product.funnels[0];
     assert.equal(funnel.conversion, 1232 / 18826);
     assert.equal(funnel.prior, null);
+  });
+});
+
+/** The acceptance read with either week's provider answer edited. */
+function funnelWeeks(edit) {
+  const archives = acceptanceArchives();
+  edit(archives['funnels.json'].pages[0].response, archives['funnels-prior.json'].pages[0].response);
+  return archives;
+}
+
+for (const [change, edit] of [
+  ['another event at one step', (_current, earlier) => { earlier.rows[2] = { ...earlier.rows[2], event: 'calculator_submitted' }; }],
+  ['another page at one step', (_current, earlier) => { earlier.rows[0] = { ...earlier.rows[0], path: '/' }; }],
+  ['a step added since', (_current, earlier) => { earlier.rows = earlier.rows.slice(0, 3); }],
+  ['the same steps in another order', (_current, earlier) => {
+    const [first, second, third, fourth] = earlier.rows;
+    earlier.rows = [first, { ...third, step: 2 }, { ...second, step: 3 }, fourth];
+  }],
+  ['a longer window', (_current, earlier) => { earlier.window = { start: '2026-09-02', end: '2026-09-15' }; }],
+  ['another counting rule', (current) => {
+    current.rows = current.rows.map((row) => ({ ...row, definitionId: row.definitionId.replace('/1"', '/2"') }));
+  }],
+]) {
+  test(`a week that counted ${change} is never compared`, async () => {
+    await withPanel(funnelWeeks(edit), async ({ executive }) => {
+      const [funnel] = executive.product.funnels;
+      assert.equal(funnel.conversion, 1_232 / 18_826);
+      assert.equal(funnel.prior, null);
+      assert.equal(funnel.changedSincePrior, true);
+      const card = executive.items.concat(executive.suppressedItems).find((item) => item.key === 'posthog-funnel-drop-calculator');
+      assert.equal(card.kind, 'insight');
+      assert.match(card.summary, /The funnel changed after the read that ended on 2026-09-15, so the two weeks are not compared\./);
+      assert.doesNotMatch(card.summary, /the same step kept/);
+    });
+  });
+}
+
+test('a funnel renamed between two weeks is the same funnel', async () => {
+  await withPanel(funnelWeeks((current) => {
+    current.rows = current.rows.map((row) => ({ ...row, name: 'Plan calculator' }));
+  }), async ({ executive }) => {
+    const [funnel] = executive.product.funnels;
+    assert.equal(funnel.name, 'Plan calculator');
+    assert.equal(funnel.prior.conversion, 1_470 / 18_000);
+    assert.equal(funnel.changedSincePrior, undefined);
+  });
+});
+
+test('the largest drop is the step where the most people stop, not the lowest share', async () => {
+  await withPanel(funnelWeeks((current) => {
+    current.rows = current.rows.map((row, index) => ({ ...row, people: [10_000, 4_000, 100, 10][index] }));
+  }), async ({ executive }) => {
+    const [funnel] = executive.product.funnels;
+    // The last step keeps 10% but loses 90 people; the first loses 6,000.
+    assert.deepEqual(funnel.largestDrop, { fromStep: 1, toStep: 2, lostPeople: 6_000, stepConversion: 0.4 });
+    assert.match(executive.product.checks.find((entry) => entry.key === 'posthog-funnel-drop').detail, /the largest drop loses 6,000 people in Calculator/);
   });
 });

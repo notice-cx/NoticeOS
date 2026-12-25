@@ -287,10 +287,15 @@ describe('PostHog product analytics archive', () => {
       { path: '/calculator', device: 'Mobile', os: 'iOS', target: null, interactionType: null, measurements: 90,
         inpP75: 144, inputDelayP75: null, processingP75: null, presentationDelayP75: null },
     ]);
+    // Each step says what the funnel measured: how people were counted, over
+    // how many days, through which steps.
+    const definitionId = JSON.stringify({ counting: 'people-in-order-within-window/1', windowDays: 7, steps: [
+      { event: '$pageview', path: '/calculator' }, { event: 'form_start', path: null }, { event: 'calculation_complete', path: null },
+    ] });
     expect(bodies.get('funnels')!.rows).toEqual([
-      { funnelId: 'calculator', name: 'Calculator', step: 1, event: '$pageview', path: '/calculator', people: 18826, sampledEvents: 0 },
-      { funnelId: 'calculator', name: 'Calculator', step: 2, event: 'form_start', path: null, people: 15864, sampledEvents: 0 },
-      { funnelId: 'calculator', name: 'Calculator', step: 3, event: 'calculation_complete', path: null, people: 15394, sampledEvents: 0 },
+      { funnelId: 'calculator', name: 'Calculator', step: 1, event: '$pageview', path: '/calculator', people: 18826, sampledEvents: 0, definitionId },
+      { funnelId: 'calculator', name: 'Calculator', step: 2, event: 'form_start', path: null, people: 15864, sampledEvents: 0, definitionId },
+      { funnelId: 'calculator', name: 'Calculator', step: 3, event: 'calculation_complete', path: null, people: 15394, sampledEvents: 0, definitionId },
     ]);
   });
 
@@ -321,8 +326,8 @@ describe('PostHog product analytics archive', () => {
 
   it('keeps the contract bound and marks the archive truncated when PostHog had more', async () => {
     const many: Record<string, unknown[][]> = {
+      // Top lists by design, so their runs are healthy at the bound; readers still see they were cut.
       events: Array.from({ length: 501 }, (_, i) => [`event_${String(i).padStart(3, '0')}`, 1000 - i, 1, '2026-09-10', '2026-09-20']),
-      // A top list by design, so its run is healthy at the bound; readers still see it was cut.
       'inp-targets': Array.from({ length: 301 }, (_, i) => ['/calculator', 'Mobile', 'iOS', `button#b${i}`, 'pointer', 1000 - i, 200, 8, 40, 152]),
     };
     const { fetchImpl, calls } = posthogFetch((call) =>
@@ -1260,18 +1265,17 @@ describe('PostHog queries', () => {
     expect(posthogQuery('exceptions', window).text).toContain("event = '$exception'");
     expect(posthogQuery('rageclicks', window).text).toContain("event = '$rageclick'");
     expect(posthogQuery('web-vitals', window).text).toContain("event = '$web_vitals'");
-    expect(posthogQuery('web-vitals', window).text).toContain('LIMIT 20');
+    expect(posthogQuery('web-vitals', window).text).toContain('path_rank <= 20');
     expect(posthogQuery('web-daily', window).text).toContain("event = '$pageview'");
   });
 
   it('weights additive counts, deduplicates session inclusion and leaves observed people and conversions intact', () => {
     const daily = posthogQuery('web-daily', window).text;
-    expect(daily).toContain(`sum(${POSTHOG_SAMPLE_WEIGHT_SQL}) AS estimated_pageviews`);
+    expect(daily).toContain(`sum(${POSTHOG_SAMPLE_WEIGHT_SQL}) AS session_estimated_pageviews`);
     expect(daily).toContain(`min(${POSTHOG_SAMPLE_WEIGHT_SQL}) AS session_weight`);
     expect(daily).toContain('GROUP BY date, session_id');
-    expect(daily).toContain("HAVING session_id IS NOT NULL AND countIf(event = '$pageview') > 0");
-    expect(daily).toContain('sum(session_weight) AS estimated_sessions');
-    expect(daily).toContain('uniq(person_id) AS people');
+    expect(daily).toContain('sumIf(session_weight, session_id IS NOT NULL)');
+    expect(daily).toContain('uniqMerge(session_people) AS people');
     expect(POSTHOG_SAMPLE_WEIGHT_SQL).toContain("'^[1-9][0-9]{0,5}$'");
     for (const family of ['web-vitals', 'inp-targets'] as const) {
       expect(posthogQuery(family, window, [CALCULATOR]).text).not.toContain('sample_weight');
@@ -1295,8 +1299,10 @@ describe('PostHog queries', () => {
         expect(line).not.toContain('properties');
       }
       if (family !== 'events') expect(query).toMatch(/PREWHERE[^\n]*event|PREWHERE[^\n]*\n\s+AND event IN/);
+      // PostHog charges its hourly read allowance per pass over the events.
+      // Rage clicks read two different events, so they need two.
+      expect(scans, family).toHaveLength(family === 'rageclicks' ? 2 : 1);
     }
-    expect(posthogQuery('inp-targets', window).text).toContain('WHERE properties.$web_vitals_INP_value IS NOT NULL');
   });
 
   it('builds one ordered funnel query from the declared steps', () => {

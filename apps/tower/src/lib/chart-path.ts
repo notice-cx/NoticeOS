@@ -77,10 +77,16 @@ export function monotonePath(points: readonly ChartPoint[]): string {
   return path;
 }
 
-/** The same curve closed down to `baseline` (a y), for the wash under a line. */
-export function areaPath(points: readonly ChartPoint[], baseline: number): string {
+/** Each reading held until the next one, for a measure observed once a period:
+ * a slope between two readings would state values nobody recorded. */
+export function stepPath(points: readonly ChartPoint[]): string {
+  return points.map((point, index) => (index === 0 ? `M${n(point.x)} ${n(point.y)}` : `H${n(point.x)} V${n(point.y)}`)).join(" ");
+}
+
+/** The same line closed down to `baseline` (a y), for the wash under it. */
+export function areaPath(points: readonly ChartPoint[], baseline: number, line = monotonePath): string {
   if (points.length < 2) return "";
-  return `${monotonePath(points)} L${n(points.at(-1)!.x)} ${n(baseline)} L${n(points[0]!.x)} ${n(baseline)} Z`;
+  return `${line(points)} L${n(points.at(-1)!.x)} ${n(baseline)} L${n(points[0]!.x)} ${n(baseline)} Z`;
 }
 
 /**

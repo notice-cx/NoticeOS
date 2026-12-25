@@ -483,6 +483,7 @@ test('fixed asset receiver binds every original input and preserves the browser 
     ['readAssetState', '/api/assets/example.test', 'PATCH', { column: 'status', value: 'live', expect: 'build' }, 'example.test'],
     ['writeAssetColumn', '/api/assets/example.test', 'PATCH', { column: 'status', value: 'live', expect: 'build' }, { asset: 'example.test', column: 'status', value: 'live', expect: 'build' }],
     ['createAnnotation', '/api/assets/example.test/annotations', 'POST', { kind: 'ship', ref: ' ', note: '' }, { asset: 'example.test', kind: 'ship', at: undefined, ref: null, note: null }],
+    ['createWatchWindow', '/api/assets/example.test/watch-windows', 'POST', { ref_kind: 'annotation', ref: '41', note: '', readback_bead: 'ex-1' }, { asset: 'example.test', ref_kind: 'annotation', ref: '41', note: null, readback_bead: 'ex-1' }],
   ];
   for (const [method, path, verb, body, input] of cases) {
     const proof = mutationProof(path, verb, body);

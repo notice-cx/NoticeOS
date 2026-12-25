@@ -322,16 +322,24 @@ from "nothing happened".
 
 On every pulse, the contract's volume-aware rules are evaluated centrally with
 the **OS's** config (`config/constants.json` `flag_defaults`) and central
-history. Every daily metric compares with the mean of its four matching prior
-weekdays. Each metric is judged over the shortest whole-day window, at most
-`max_window_days`, in which a run of zeros could fire: one day uses the
-single-day Poisson tail (`flow-poisson-low`); longer, `flow-lowvol-window`
-compares a complete window with four earlier windows of the same length, ending
-on the same weekday and overlapping neither one another nor the window being
-judged (`seasonalInputsFrom` in `src/db.ts`). Any missing cohort
-keeps the rule unarmed; no code falls back to the envelope's `avg7d`. Each new
-metric reading resolves the prior open central flow event before the current
+history. Each metric is judged over the shortest whole-day window, at most
+`max_window_days`, that supports an alert: one day is `flow-poisson-low`, a
+longer window `flow-lowvol-window`. The window is compared with eight earlier
+ones of the same length, ending on the same weekday and overlapping neither one
+another nor the window being judged (`seasonalInputsFrom` in `src/db.ts`,
+[doc 02](../../docs/02-signal-contract.md#volume-aware-anomaly-rules)). Any missing
+period keeps the rule unarmed; no code falls back to the envelope's `avg7d`. Each
+new metric reading resolves the prior open central flow event before the current
 one is evaluated, so recovered metrics stop contributing to asset health.
+
+A count whose `period` says that it does not cover its day
+([doc 02](../../docs/02-signal-contract.md#the-period-a-count-covers)) is missing
+history, and as the current count it neither raises nor resolves an alert on its
+metric. A same-day report with such a count leaves the alert from the earlier
+report open, and the rules keep the earlier whole count. The System's
+`openFlags*` counts are never judged, and a report that carries them resolves an
+older alert on them, snoozed or not.
+
 Each fired flag stores `rule_id` + `rule_inputs` (including comparison dates)
 for auditability.
 
@@ -376,6 +384,15 @@ which the Tower's timeline, alert correlation and freshness read.
   webhooks are safe. `note` is prose about the event, not part of what makes it
   a different event, so a reworded re-post does not create a second row.
 - `ref` caps at 256 characters, `note` at 1000.
+- **A `deploy` that names a task registers the task's outcome check**
+  (`src/deploy-checks.ts`) when the newest task snapshot holds that task, on the
+  same asset, as filed from a page or a query. The task is `ref`, or the one task
+  on the note's `Refs: <task-id>` line when `ref` is something else, such as the
+  commit. The check goes through `writeWatchWindow`, once per task. The answer
+  describes the annotation only; a check that is refused or cannot be stored is
+  logged as `deploy_check_refused` or `deploy_check_failed`, and an identical
+  re-post tries again. See
+  [attribution](../../docs/03-attribution.md#a-check-registered-from-a-deploy).
 
 ### `createAnnotation()` — the same write over a Service Binding
 
@@ -386,9 +403,11 @@ bearer there would put every operator-authed lane one LAN request away. It calls
 `ga4Realtime()`), over the private INGEST Service Binding — the binding is the
 capability, and no credential crosses the boundary.
 
-Both lanes run the same writer (`src/annotations.ts`), so the rules above are
-the rules there: same kind vocabulary, same backdating rule, same
-`(asset, at, kind, ref)` identity, same caps. Only the shape of the answer
+Both lanes run the same writer (`recordAnnotation`, over `src/annotations.ts`), so
+the rules above are the rules there: same kind vocabulary, same backdating rule,
+same `(asset, at, kind, ref)` identity, same caps, same check for a task's deploy.
+In hosted mode the check also needs the caller's `measurement.write` permission.
+Only the shape of the answer
 differs — RPC returns plain data rather than a status code
 (`packages/contract/src/create-annotation.ts`):
 
@@ -454,9 +473,10 @@ ledger over the full 180-day horizon (not the capped visible Timeline) and
 excludes every comparison pair crossing a recorded deploy, config, model,
 incident, autonomy, or external change. A payload without that complete
 calendar is amber `HISTORICAL ONLY`, never presented as change-filtered.
-Registering by hand? Open the composer on that asset and read the sentence;
-it is the only place the number is derived, because a recorded calibration goes
-stale and a derived one cannot.
+Registering by hand? Open the composer on that asset and read the sentence. The
+number is derived each time and never stored apart from a check, because a
+recorded calibration goes stale. A check registered from a deploy uses the same
+functions (`@noticeos/contract/watch-proposal`).
 
 A query-scoped composer calibrates from that **same query's** provider-final
 daily `gsc/query` R2 series, loaded on demand through the private
@@ -476,8 +496,9 @@ on the trusted LAN and must never hold the operator bearer, so the binding is
 its capability. The Tower's door deliberately does **not** offer
 `registered_at`: backdated far enough, a window's final check has already
 passed, and its verdict would be read out of numbers the operator had already
-seen. It does offer the one scope the evaluator can answer — an exact GSC query
-— and rejects every other selector rather than widening it.
+seen. It does offer the scopes the evaluator can answer — an exact GSC query or
+page — and rejects every other selector rather than widening it. It also passes
+`readback_bead`, the task that receives the verdict.
 
 ### What the daily job does
 
@@ -1309,7 +1330,11 @@ would mean a permanent "no sitemap" warn on the OS row.
 
 **Cost:** three asset-level requests a night (`robots.txt`, the home page, the
 sitemap, plus up to ten child sitemaps), up to ten sampled pages, and up to 20
-more pages that an open alert names, four pages at a time. `robots.txt` is fetched **once** and shared
+more pages that an open alert names, four pages at a time. On a night when a
+missing or hidden page is in none of the first ten child sitemaps, up to 30 more
+are read (`SITEMAP_SEARCH_FILE_CAP`), until 45 seconds after the site's checks
+began (`SITEMAP_SEARCH_ENDS_MS`). The files left count as unread: an open alert
+that rests on them stays open. `robots.txt` is fetched **once** and shared
 by the robots check and the sitemap's URL resolution; the sitemap's URL list is
 handed to the page sample rather than re-fetched. No check can disagree with
 another about what the asset served.
@@ -1368,7 +1393,8 @@ asset's busiest addresses can include pages that never existed. A 404, a 410 or 
 `noindex` page is therefore a fault only when one of these holds, and the alert
 records which one in `expected_by`:
 
-- `sitemap`: tonight's sitemap lists the page. A trailing slash names the same page.
+- `sitemap`: tonight's sitemap lists the page, in any of the files the check reads.
+  A trailing slash names the same page.
 - `earlier-check`: an earlier `page-structure` reading found the page working and,
   for `noindex`, open to search. Every stored reading since the operator last accepted
   the change counts, so a removed page keeps its alert until it is accepted.
@@ -1378,20 +1404,27 @@ records which one in `expected_by`:
   clicks in 28 days. Sessions alone never count for a `noindex` page, because a
   sign-in or checkout page is busy and hidden on purpose.
 
+When Google files a page's visits under the same address with or without a final
+slash, those visits count too, once the check has read that address and found the
+same fault there.
+
 The two visit counts apply only until the operator accepts the change. The alert
 stores the count in `expected_visits_28d` and keeps its evidence while it is open,
 so falling visits do not close it.
 
 Without evidence the page is recorded as `passed_over` and any open alert on it
 closes. When the sitemap that listed the page cannot be read tonight, its alert
-neither closes nor changes. Every other error status is a fault with no evidence
+neither closes nor changes, and an alert that records no evidence is treated the
+same way. Every other error status is a fault with no evidence
 needed. A page hidden on purpose is not asked for a canonical address.
 
 **An ad script is found without running the page.** `hasAdScript` parses the HTML
 and counts a `<script>` whose address is one of the ad networks' loaders, and an
-inline script whose code adds one of those loaders to the page or uses an ad
-network's own object. An address in a comment, in inert text or on another host
-does not count. A page or script too long to read is unknown: it neither raises
+inline script whose code adds one of those loaders to the page, with
+`createElement` or `document.write`, or uses an ad network's own object. A file on
+the site's own host whose name starts with `adsbygoogle` counts as a loader. An
+address in a comment, in inert text, on another host, in a block behind
+`if (false)`, or under a name the script never uses does not count. A page or script too long to read is unknown: it neither raises
 nor closes an alert.
 
 **`value_num` is how many pages were read**, the denominator behind every claim
@@ -1436,8 +1469,8 @@ prove the pages it read are clean; it never claims the asset is. An empty
 roster — no sitemap tonight — reads as `pages_sampled: 0`, never as a clean bill.
 
 The sitemap URL comes from a `Sitemap:` line in `robots.txt` (the first absolute
-one) and falls back to `/sitemap.xml`. A `<sitemapindex>` is followed **one level
-deep, at most 10 children**; past that the stored count is an explicit floor
+one) and falls back to `/sitemap.xml`. For the count, a `<sitemapindex>` is followed
+**one level deep, at most 10 children**; past that the stored count is an explicit floor
 (`children_capped: true`), and since the cap is constant the collapse comparison
 stays floor-to-floor.
 
@@ -1457,13 +1490,14 @@ stays floor-to-floor.
   `intendedChange` (`packages/contract/src/intended-change.ts`) recognises, the
   Tower's button reads *This was intended* and accepts what the row showed. The
   next checks compare with it: the sitemap with the accepted
-  count until a healthy count follows; the home page with the accepted word
-  count until **7** healthy readings follow, then with their median
-  (`baseline_accepted_on` marks the first case); a security header or a page is
+  count until a healthy count follows; the home page with the median of the
+  healthy readings since, where the accepted word count stands in for each of
+  the first **7** that has not been taken yet (`baseline_accepted_on` is set
+  while that median is the accepted count); a security header or a page is
   expected again only after a later reading finds it. The record of the
   acceptance is a `flag.resolve` audit event whose subject holds
   `accepted: true`, so a Resolve and an alert that closed by itself accept
-  nothing.
+  nothing. A change accepted while a check is running counts for that run.
 - **A page hidden on purpose needs one answer.** It raises two alerts,
   `hygiene-page-structure` for the page and `hygiene-page-directives` for the
   asset. *This was intended* on the second closes both; on the first it also
@@ -2118,7 +2152,7 @@ saved on its Data sources tab, is collected as well. The sign-in authenticates
 it when there is one; otherwise one of the secret's service accounts does, and
 `credential_ref` names that account. With one account entry, that account is
 used. With several, `googleTargets` uses the first account that already
-collects that data source, else the first account, and logs the choice as
+collects that data source, else the first account, and logs the choice once as
 `google_register_account_chosen`. That service account still needs read access
 on the property in Google.
 
@@ -2373,10 +2407,11 @@ asset's current property, so a repeated request reads only the missing days. It
 stops when GA4 reports a token allowance at its reserve and after eight minutes,
 in both cases also between two pages of one day. It also stops when GA4 refuses
 for quota, on a lost connection or a refused sign-in, and after three failed days
-in a row. The answer
-always lists the missing days. The one day that an internet outage
-interrupted is also put on the `os-egress-down` alert, so the daily job asks for
-it again.
+in a row. The answer always lists the missing days. The job history shows the run
+as failed when it saved no day, or stopped on a refusal, a lost connection or the
+sign-in (`failedPastDays`); one refused day among saved ones does not fail it. The
+one day that an internet outage interrupted is also put on the `os-egress-down`
+alert, so the daily job asks for it again.
 `readPanelSource` lists these days for the next panel build by when they were
 collected, because their report date can be older than the panel's window.
 

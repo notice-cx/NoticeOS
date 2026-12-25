@@ -42,7 +42,16 @@ test('Bing AI export drop reads only a file name and its bytes, and admits no ot
     assert.equal((await ingestOperation('bingAiExports', original)).action, action);
     await assert.rejects(ingestOperation('cloudflareD1', original), OperationRefused);
   }
-  for (const original of [request(path + '?asset=other.example'), request(path, 'POST', { file, contentBase64, asset: 'other.example' }),
+  const batch = randomUUID();
+  assert.equal((await towerOperation(request(path, 'POST', { file, contentBase64, batch, more: true }))).action, 'integrations.write');
+  // The scheduler holds a rebuild's state, so its read never reaches ingest.
+  assert.deepEqual(await towerOperation(request(path + '?batch=' + batch)), { kind: 'workspace', action: 'integrations.summary.read', rpcMethods: [] });
+  await assert.rejects(ingestOperation('bingAiExports', request(path + '?batch=' + batch)), OperationRefused);
+  for (const original of [request(path + '?batch=' + batch + '&asset=other.example'), request(path + '?batch=' + batch + '&batch=' + batch),
+    request(path + '?batch=latest'), request(path + '?batch=' + batch, 'POST', { file, contentBase64 }),
+    request(path, 'POST', { file, contentBase64, batch }), request(path, 'POST', { file, contentBase64, more: false }),
+    request(path, 'POST', { file, contentBase64, batch: 'latest', more: false }), request(path, 'POST', { file, contentBase64, batch, more: 1 }),
+    request(path + '?asset=other.example'), request(path, 'POST', { file, contentBase64, asset: 'other.example' }),
     request(path, 'POST', { file: '../' + file, contentBase64 }), request(path, 'POST', { file, contentBase64: 7 }),
     request(path, 'PUT', { file, contentBase64 }),
   ]) await assert.rejects(towerOperation(original), OperationRefused);
@@ -207,7 +216,7 @@ test('mutations and execution use fixed receiver-specific catalog edges', async 
       : receiver === 'createAsset' ? { id: 'example.com', displayName: 'Example' }
       : receiver === 'writeAssetColumn' ? { column: 'status', value: 'live', expect: 'build' }
       : receiver === 'createAnnotation' ? { kind: 'ship' }
-      : receiver === 'createWatchWindow' ? { ref_kind: 'manual', metric: 'clicks' } : undefined;
+      : receiver === 'createWatchWindow' ? { ref_kind: 'manual', metric: 'clicks', readback_bead: 'ex-1' } : undefined;
     assert.equal((await ingestOperation(receiver, request(path, method, body))).action, action);
   }
   assert.equal((await towerOperation(request('/api/flags/17', 'PATCH', { action: 'acknowledge' }))).action, 'findings.write');

@@ -2151,6 +2151,11 @@ test("two Bing AI Performance files dropped on the Bing panel each answer on the
   await expect(refused).toContainText("unknown.example");
   await expect(pages).toHaveAttribute("data-newest", "2026-09-01");
   await expect(panel.locator('[data-bing-ai-held] [data-report="ai-overview"]')).toHaveAttribute("data-newest", "");
+  // One row for the imported site. No scheduler runs here, so its rebuild is
+  // not confirmed, and the import above still stands.
+  const rebuilds = panel.locator("[data-panel-rebuild]");
+  await expect(rebuilds).toHaveCount(1);
+  await expect(rebuilds).toHaveAttribute("data-rebuild-state", "unknown");
   await assertNoPageOverflow(page);
 });
 

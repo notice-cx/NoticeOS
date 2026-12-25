@@ -30,8 +30,13 @@ import type { IntegrationCredentialsPayload } from "../shared/integrations-page"
 import {
   RUNNER_DOOR_HEADER,
   RUNNER_DOOR_HEADER_VALUE,
+  RUNNER_PANEL_REBUILDS_PATH,
   RUNNER_SCHEDULED_PATH,
 } from "../shared/runner-lane";
+import { startLocalJobControl } from "../../../scripts/local-job-control.mjs";
+import { createPanelRebuilds } from "../../../scripts/panel-rebuilds.mjs";
+import { createScheduledJobRunner } from "../../../scripts/scheduled-job-runner.mjs";
+import { BING_AI_EXPORTS_PATH, type BingAiExportRebuilds } from "@noticeos/contract/bing-ai-export-files";
 
 let server: DoorFixture;
 const attempts: DoorAttempt[] = [];
@@ -226,6 +231,56 @@ describe("the ingest door, end to end", () => {
     expect(res.status).toBe(401);
     await expect(res.json()).resolves.toEqual({ error: "unauthorized" });
   });
+});
+
+describe("a Bing AI export drop, end to end", () => {
+  it("asks this installation's runner for one rebuild of the imported asset, even when the browser leaves mid-import", async ({ skip }) => {
+    if (!postgres) return skip(`no Postgres here: ${postgresUnavailable()}`);
+    const { store, workspaceId } = postgres, asset = "meadow.example";
+    await store.inWorkspace(workspaceId, tx => tx.execute(
+      "INSERT INTO noticeos.assets (workspace_id, asset_id, display_name, status) VALUES ($1::uuid, $2, $2, 'live')", [tx.workspaceId, asset]));
+    await fs.mkdir(path.join(stateDir, ".local"), { recursive: true });
+    const rebuilt: string[] = [];
+    const scheduler = createScheduledJobRunner({ run: async () => null, read: async () => null });
+    const control = await startLocalJobControl({ root: stateDir, scheduler, ready: () => true, stopped: () => false,
+      rebuilds: createPanelRebuilds({ rebuild: async (id, begun) => { begun(); rebuilt.push(id); return "finished"; } }) });
+    const upload = (report: string, header: string, batch: string, more: boolean) => JSON.stringify({ file: `${asset}_${report}_8_4_2026.csv`,
+      contentBase64: Buffer.from(`\ufeff${header}\r\n`).toString("base64"), batch, more });
+    const pages = '"Page","Citations"\r\n"https://meadow.example/a","12"';
+    const overview = '"Date","Citations","Cited Pages"\r\n"8/3/2026 12:00:00 AM","3","1"';
+    const json = { "content-type": "application/json" };
+    const read = async (batch: string) => await (await fetch(towerUrl(`${BING_AI_EXPORTS_PATH}?batch=${batch}`))).json() as BingAiExportRebuilds;
+    try {
+      const batch = crypto.randomUUID();
+      const send = (body: string) => fetch(towerUrl(BING_AI_EXPORTS_PATH), { method: "POST", headers: json, body });
+      expect((await send(upload("AIPageStatsReport", pages, batch, true))).status).toBe(201);
+      expect(await read(batch)).toEqual({ rebuilds: [{ asset, state: "waiting" }] });
+      expect((await send(upload("AIPageStatsReport", pages, batch, false))).status).toBe(200);
+      await vi.waitFor(async () => expect(await read(batch)).toEqual({ rebuilds: [{ asset, state: "finished" }] }));
+      expect(rebuilt).toEqual([asset]);
+
+      // The import waits on this row lock while its connection closes.
+      const left = crypto.randomUUID();
+      await store.inWorkspace(workspaceId, async tx => {
+        await tx.query("SELECT 1 FROM noticeos.assets WHERE asset_id = $1 FOR UPDATE", [asset]);
+        const body = upload("AIPerformanceOverviewStats", overview, left, false);
+        const leaving = http.request(towerUrl(BING_AI_EXPORTS_PATH), { method: "POST", headers: { ...json, "content-length": Buffer.byteLength(body) } });
+        leaving.on("error", () => {});
+        leaving.end(body);
+        await vi.waitFor(async () => expect(await tx.query("SELECT pid FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))")).toHaveLength(1), { timeout: 5_000 });
+        leaving.destroy();
+        expect((await fetch(towerUrl("/api/health"))).status).toBe(200);
+      });
+      await vi.waitFor(async () => expect(await read(left)).toEqual({ rebuilds: [{ asset, state: "finished" }] }), { timeout: 10_000 });
+      expect(rebuilt).toEqual([asset, asset]);
+
+      // Nothing off this machine reaches the runner through the Tower's own port.
+      const ask = { method: "POST", headers: json, body: JSON.stringify({ batch: crypto.randomUUID(), asset, more: false }) };
+      expect((await fetch(towerUrl(RUNNER_PANEL_REBUILDS_PATH), ask)).status).toBe(403);
+      expect(rebuilt).toHaveLength(2);
+    } finally { scheduler.stop(); await control.close(); }
+    expect(await read(crypto.randomUUID())).toEqual({ rebuilds: null });
+  }, 60_000);
 });
 
 describe("the LAN boundary, end to end", () => {

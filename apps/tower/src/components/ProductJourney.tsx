@@ -255,9 +255,11 @@ function FunnelBlock({ funnel }: { funnel: ProductFunnel }) {
         {funnel.conversion === null ? null : (
           <span className="ms-auto text-xs tabular-nums text-muted-foreground" data-funnel-conversion>
             <span className="text-xl font-semibold text-foreground">{percent(funnel.conversion)}</span> finish
-            {funnel.prior?.conversion == null
-              ? " · no earlier week yet"
-              : ` · ${percent(funnel.prior.conversion)} the week before`}
+            {funnel.changedSincePrior
+              ? " · funnel changed since the week before"
+              : funnel.prior?.conversion == null
+                ? " · no earlier week yet"
+                : ` · ${percent(funnel.prior.conversion)} the week before`}
           </span>
         )}
       </div>
@@ -310,7 +312,7 @@ function FunnelBlock({ funnel }: { funnel: ProductFunnel }) {
             {funnelStepLabel(funnel.steps.find((step) => step.step === drop.toStep) ?? { event: "the next step", path: null })}
           </span>
           {movement === null ? (
-            <span>No earlier week to compare.</span>
+            <span>{funnel.changedSincePrior ? "The week before is not compared." : "No earlier week to compare."}</span>
           ) : (
             <span className="inline-flex items-center gap-1">
               <DeltaChip

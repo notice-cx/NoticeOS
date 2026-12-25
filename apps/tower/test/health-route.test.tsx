@@ -592,4 +592,135 @@ describe('source history shows available observations', () => {
   });
 });
 
+// The page's clock is 2026-08-04T12:00Z (useNow above).
+describe("freshness by source", () => {
+  const aged = (laneId: string, at: string | null, effective: IntegrationCell["effective"] = "live"): IntegrationCell => ({
+    ...cell("meadow.example", laneId, effective),
+    evidence: at ? [{ polarity: "supporting", source: "test", detail: "", at }] : [],
+  });
+  const recorded = (source: string, ages: Record<string, number>) =>
+    ({ source, points: Object.entries(ages).map(([t, v]) => ({ t, v })) });
+  const page = (cells: IntegrationCell[], sources: IntegrationsMatrix["history"]["sources"], extra: IntegrationCatalogRow[] = []) =>
+    renderRoute({ ...matrix({ "meadow.example": cells }, [], extra), history: { ...emptyIntegrationsHistory(), sources } }).container;
+  const chart = (container: HTMLElement, id: string) => container.querySelector<HTMLElement>(`[data-freshness-chart="${id}"]`)!;
+  const axis = (container: HTMLElement, id: string) => [...chart(container, id).querySelectorAll("time")].map((time) => time.dateTime);
+  const section = () => screen.getByRole("region", { name: "Freshness by source" });
+  /** What the keyboard reads on each day of a source's chart, oldest first. */
+  const readings = (container: HTMLElement, id: string, days: number) => {
+    const plot = chart(container, id).querySelector("svg")!;
+    fireEvent.focus(plot);
+    fireEvent.keyDown(plot, { key: "Home" });
+    return Array.from({ length: days }, () => {
+      const text = within(chart(container, id)).getByRole("status").textContent!;
+      fireEvent.keyDown(plot, { key: "ArrowRight" });
+      return text;
+    });
+  };
+
+  it("draws one chart per source on the same dates, with its name, its age now and its unrecorded days as gaps", () => {
+    const container = page(
+      [aged("gsc", "2026-08-02T12:00:00.000Z"), aged("clarity", "2026-08-04T09:00:00.000Z")],
+      [
+        recorded("gsc", { "2026-07-31": 24, "2026-08-01": 0, "2026-08-02": 12, "2026-08-04": 48 }),
+        recorded("clarity", { "2026-08-02": 3, "2026-08-03": 4, "2026-08-04": 3 }),
+      ],
+    );
+    expect(axis(container, "gsc")).toEqual(["2026-07-31", "2026-08-04"]);
+    expect(axis(container, "clarity")).toEqual(axis(container, "gsc"));
+    expect(section()).toHaveTextContent(/Search Console2 days ago.*Clarity3 hours ago/);
+
+    // A measured zero is a reading; the day nobody recorded is not.
+    const days = readings(container, "gsc", 5);
+    expect(days.map((day) => /No recorded age/.test(day))).toEqual([false, false, false, true, false]);
+    expect(days[1]).toContain("Age: 0s");
+    // Two strokes: the line stops at the gap instead of crossing it.
+    const line = chart(container, "gsc").querySelector("[data-chart-line]")!.getAttribute("d")!;
+    expect(line.match(/M/g)).toHaveLength(2);
+    expect(within(section()).getByRole("img", { name: /^Google Search Console: .*Jul 31 to Aug 4\. Newest data 2 days ago\. Oldest 2d on Aug 4\. 4 of 5 days recorded\.$/ })).toBeInTheDocument();
+  });
+
+  it("gives each source its own height, from zero to its oldest whole day and never under one", () => {
+    const container = page(
+      [aged("gsc", "2026-07-15T12:00:00.000Z"), aged("clarity", "2026-08-04T11:00:00.000Z")],
+      [
+        recorded("gsc", { "2026-08-02": 440, "2026-08-03": 464, "2026-08-04": 480.5 }),
+        recorded("clarity", { "2026-08-02": 0.5, "2026-08-03": 1.5, "2026-08-04": 1 }),
+      ],
+    );
+    expect(chart(container, "gsc").querySelector("[data-freshness-top]")).toHaveTextContent("21d");
+    expect(chart(container, "clarity").querySelector("[data-freshness-top]")).toHaveTextContent("1d");
+  });
+
+  it("says how many days a source has instead of drawing two of them as a line", () => {
+    const container = page(
+      [aged("gsc", "2026-08-02T12:00:00.000Z"), aged("clarity", "2026-08-04T09:00:00.000Z")],
+      [
+        recorded("gsc", { "2026-08-02": 24, "2026-08-03": 48, "2026-08-04": 48 }),
+        recorded("clarity", { "2026-08-03": 4, "2026-08-04": 3 }),
+      ],
+    );
+    expect(chart(container, "clarity")).toBeNull();
+    expect(section()).toHaveTextContent("3 hours ago2 days recorded. A chart needs 3.");
+  });
+
+  it("keeps the age of every source, and draws nothing, until any has three days", () => {
+    const container = page(
+      [aged("gsc", "2026-08-02T12:00:00.000Z"), aged("clarity", "2026-08-04T09:00:00.000Z")],
+      [recorded("gsc", { "2026-08-03": 24, "2026-08-04": 48 })],
+    );
+    expect(container.querySelector("[data-freshness-chart]")).toBeNull();
+    expect(section()).toHaveTextContent("A daily chart for each source starts after 3 recorded days");
+    expect(section()).toHaveTextContent(/2 days ago.*3 hours ago/);
+  });
+
+  it("keeps the stalest source's line beside several sources, and drops it where one source is the whole of it", () => {
+    const gsc = recorded("gsc", { "2026-08-02": 24, "2026-08-03": 48, "2026-08-04": 48 });
+    const clarity = recorded("clarity", { "2026-08-02": 3, "2026-08-03": 4, "2026-08-04": 3 });
+    const cells = [aged("gsc", "2026-08-02T12:00:00.000Z"), aged("clarity", "2026-08-04T09:00:00.000Z")];
+    const { unmount } = renderRoute({ ...matrix({ "meadow.example": cells }), history: { ...emptyIntegrationsHistory(), sources: [gsc, clarity] } });
+    expect(screen.getByRole("region", { name: "Source history" })).toBeInTheDocument();
+    unmount();
+
+    const container = page(cells.slice(0, 1), [gsc]);
+    expect(screen.queryByRole("region", { name: "Source history" })).toBeNull();
+    expect(chart(container, "gsc")).not.toBeNull();
+  });
+
+  it("covers the last four weeks of a longer history, unrecorded first days included", () => {
+    const container = page(
+      [aged("gsc", "2026-08-02T12:00:00.000Z")],
+      [recorded("gsc", { "2026-06-20": 24, "2026-08-02": 24, "2026-08-03": 48, "2026-08-04": 48 })],
+    );
+    expect(axis(container, "gsc")).toEqual(["2026-07-08", "2026-08-04"]);
+    expect(within(section()).getByRole("img", { name: /3 of 28 days recorded/ })).toBeInTheDocument();
+  });
+
+  it("runs every chart on to today when recording stopped days ago", () => {
+    const container = page(
+      [aged("gsc", "2026-07-31T12:00:00.000Z")],
+      [recorded("gsc", { "2026-07-30": 24, "2026-07-31": 24, "2026-08-01": 24 })],
+    );
+    expect(axis(container, "gsc")).toEqual(["2026-07-30", "2026-08-04"]);
+    expect(readings(container, "gsc", 6).slice(3).every((day) => /No recorded age/.test(day))).toBe(true);
+  });
+
+  it("keeps a used source whose current age is unknown, and leaves out one no product uses", () => {
+    const ages = { "2026-08-02": 24, "2026-08-03": 48, "2026-08-04": 48 };
+    const container = page([aged("gsc", null, "degraded"), aged("clarity", null, "skipped")], [recorded("gsc", ages), recorded("clarity", ages)]);
+    expect(section()).toHaveTextContent("Search ConsoleUnknown");
+    expect(chart(container, "clarity")).toBeNull();
+  });
+
+  it("draws every source, the ones that need attention first", () => {
+    const extra = ["ga4", "posthog", "dataforseo", "uptime", "adsense"].map((id) => lane(id, id, "shared"));
+    const ids = ["gsc", "clarity", ...extra.map((row) => row.id)];
+    const container = page(
+      ids.map((id, index) => aged(id, `2026-08-0${1 + (index % 3)}T12:00:00.000Z`, id === "uptime" ? "degraded" : "live")),
+      ids.map((id) => recorded(id, { "2026-08-02": 24, "2026-08-03": 48, "2026-08-04": 48 })), extra);
+    const drawn = [...container.querySelectorAll<HTMLElement>("[data-freshness-chart]")].map((one) => one.dataset.freshnessChart);
+    expect([...drawn].sort()).toEqual([...ids].sort());
+    expect(drawn[0]).toBe("uptime");
+  });
+});
+
 vi.mock('@/hooks/useIntegrationHealth', () => ({ INTEGRATION_HEALTH_KEY: ['integration-health'], useIntegrationHealth: () => ({ data: undefined, isError: false, status: integrationStatus(undefined, false, Date.now()) }) }));

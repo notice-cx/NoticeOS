@@ -58,19 +58,49 @@ export function bingAiExportTooLarge(file: string, bytes: number): string {
     'A Bing AI Performance export is kilobytes — check that this is the file you meant to drop.';
 }
 
+/**
+ * The files of one drop share a batch id and arrive one request at a time;
+ * `more` is true while another file of the batch is still to be sent. Each
+ * asset's panels are rebuilt once, after the batch's last file.
+ */
+export interface BingAiExportBatch {
+  id: string;
+  more: boolean;
+}
+
+const BATCH_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
+export const isBingAiExportBatchId = (value: unknown): value is string => typeof value === 'string' && BATCH_ID.test(value);
+
 /** A Tower request to the route, as the shared request check reads it. */
 export type BingAiExportRequest =
   | { kind: 'held' }
-  | { kind: 'import'; file: string; contentBase64: string };
+  | { kind: 'rebuilds'; batch: string }
+  | { kind: 'import'; file: string; contentBase64: string; batch: BingAiExportBatch | null };
 
-/** One file's outcome from the Tower route. */
+/** One file's outcome from the Tower route. `archived` marks an asset whose
+ * panels are not rebuilt until it is restored. */
 export type BingAiExportResult =
-  | { file: string; outcome: 'imported' | 'unchanged'; asset: string; report: BingAiReport; exportDate: string; rows: number }
+  | { file: string; outcome: 'imported' | 'unchanged'; asset: string; report: BingAiReport; exportDate: string; rows: number; archived?: true }
   | { file: string; outcome: 'refused'; error: string; detail: string };
 
 /** The newest export date held for each report, across the workspace's sites. */
 export interface BingAiExportsHeld {
   reports: { report: BingAiReport; newest: string | null }[];
+}
+
+/** What a panel rebuild asked for by an import has come to. `skipped` is a
+ * rebuild that ended without building anything, such as while the job is paused. */
+export type PanelRebuildState = 'waiting' | 'running' | 'finished' | 'failed' | 'skipped';
+
+export interface PanelRebuild {
+  asset: string;
+  state: PanelRebuildState;
+}
+
+/** The rebuilds one batch asked for, one per asset; null when the scheduler
+ * holds no record of the batch. */
+export interface BingAiExportRebuilds {
+  rebuilds: PanelRebuild[] | null;
 }
 
 export { BING_AI_REPORTS };

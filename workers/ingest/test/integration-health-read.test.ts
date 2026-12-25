@@ -1,5 +1,7 @@
 import { beginCollection, recordCollectedHealth, collectionMonitoring } from '../src/collection-attempt.js';
+import type { JourneyDefinition } from '@noticeos/contract/journeys';
 import { archiveCollectedDump, archiveDumpFailure, integrationArchivePlan } from '../src/signal-dumps.js';
+import { journeyArchivePlans, runGa4Journeys } from '../src/ga4-journeys.js';
 import { env } from 'cloudflare:test';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { asOwner, emptyTables, forgetConfigDocuments, pgExecute, refuseHealthStates, reset, setConnection, storeArchiveRun, storeArchiveRuns, storedCount, storedHealthEvents, storeSignalRun, WORKERD_TRANSPORT_ERROR } from './helpers.js';
@@ -231,7 +233,7 @@ it('treats a stored PostHog top-results cap as complete while preserving a later
     report_date: earlierDate, property_ref: target.propertyRef, finished_at: requestedAt, provider_truncated: true });
   await recordCollectedHealth({ target, monitoring, attempt: { id: 'previous-slow-taps', startedAt: requestedAt, finishedAt: requestedAt,
     source: 'signal_dump_runs', ok: false, code: 'incomplete-report', report: 'inp-targets', reportDate: earlierDate } });
-  for (const [report, providerRows] of [['rageclicks', 100], ['inp-targets', 300], ['web-vitals', 300]] as const) {
+  for (const [report, providerRows] of [['events', 500], ['rageclicks', 100], ['inp-targets', 300], ['web-vitals', 300]] as const) {
     await archiveCollectedDump(env, { monitoring, provider: 'posthog', target, report, reportDate, requestedAt,
       dataState: 'provider-snapshot', collected: { pages: [{ request: {}, response: {} }], providerRows, providerTruncated: true } });
   }
@@ -240,6 +242,7 @@ it('treats a stored PostHog top-results cap as complete while preserving a later
   const reports = async () => (await archived()).filter(item => item.reportDate === reportDate);
   expect(await reports()).toEqual(expect.arrayContaining([
     expect.objectContaining({ report: 'exceptions', state: 'healthy', failure: null }),
+    expect.objectContaining({ report: 'events', state: 'healthy', failure: null }),
     expect.objectContaining({ report: 'rageclicks', state: 'healthy', failure: null }),
     expect.objectContaining({ report: 'inp-targets', state: 'healthy', failure: null }),
     // Its rows are every segment of the top pages, so its cap cuts the report short.
@@ -500,10 +503,20 @@ const BING_WEEKLY_REPORTS = ['pages', 'queries'];
 async function bingSite() {
   await putCredential(env, { provider: 'bing-webmaster', fields: { BING_WEBMASTER_API_KEY: 'synthetic-bing-key' } });
   await setConnection('bing-webmaster', { updated_at: new Date(NOW - 90 * 86_400_000).toISOString() });
-  const monitoring = beginCollection(env.STORE, await healthConnection(env, 'bing-webmaster'));
+  let monitoring = beginCollection(env.STORE, await healthConnection(env, 'bing-webmaster'));
   const target = (propertyRef: string) => ({ asset: 'meadow.example', integration: 'bing-webmaster' as const, credentialRef: 'store:BING_WEBMASTER_API_KEY', propertyRef });
   const at = (daysAgo: number) => new Date(NOW - daysAgo * 86_400_000).toISOString();
   return {
+    async replaceKey(daysAgo: number) {
+      await putCredential(env, { provider: 'bing-webmaster', fields: { BING_WEBMASTER_API_KEY: 'synthetic-replacement-key' } });
+      await setConnection('bing-webmaster', { updated_at: at(daysAgo) });
+      monitoring = beginCollection(env.STORE, await healthConnection(env, 'bing-webmaster'));
+    },
+    /** One run of both jobs on one address. */
+    async collect(ref: string, daysAgo: number, code?: string) {
+      await this.daily(ref, daysAgo, code);
+      await this.archive(ref, daysAgo, [...BING_DAILY_REPORTS, ...BING_WEEKLY_REPORTS], code);
+    },
     async daily(ref: string, daysAgo: number, code?: string) {
       const window = { start: at(daysAgo).slice(0, 10), end: at(daysAgo).slice(0, 10) };
       if (code) await recordSignalFailure(env, target(ref), window, Date.parse(at(daysAgo)), new SignalError(code, 'Synthetic failure'), monitoring);
@@ -573,6 +586,44 @@ it('shows only the newest bare-domain Bing failure, not one an earlier collectio
   await bing.daily(BING_FULL, 0.5);
   await bing.archive(BING_BARE, 0.4, ['feeds'], 'bwt_http_401');
   expect((await bing.health()).filter(item => item.includes(` ${BING_BARE} `))).toEqual(bingStates(BING_BARE, 'failing', ['feeds']));
+});
+const BING_WWW = 'https://www.meadow.example/';
+it('lists only the new Bing address once the key was replaced and another address collected with it', async () => {
+  const bing = await bingSite();
+  await bing.collect(BING_WWW, 1.2);
+  await bing.replaceKey(1);
+  // Until something is collected with the new key, the old address is the only one known.
+  expect(await bing.health()).toEqual(bingStates(BING_WWW, 'never-run', ALL_BING).sort());
+  await bing.collect(BING_FULL, 0.5);
+  expect(await bing.health()).toEqual(bingStates(BING_FULL, 'healthy', ALL_BING).sort());
+});
+it('lists only the new Bing address once the old one has been left alone long enough to be overdue', async () => {
+  const bing = await bingSite();
+  await bing.collect(BING_WWW, 4);
+  await bing.collect(BING_FULL, 2.5);
+  // One missed run is not a move yet.
+  expect((await bing.health()).filter(item => item.includes(BING_WWW))).toHaveLength(ALL_BING.length);
+  await bing.collect(BING_FULL, 0.5);
+  expect(await bing.health()).toEqual(bingStates(BING_FULL, 'healthy', ALL_BING).sort());
+});
+it('lists two Bing addresses that are both still collected, also after a new key', async () => {
+  const bing = await bingSite();
+  for (const daysAgo of [4, 0.9]) for (const ref of [BING_WWW, BING_FULL]) await bing.collect(ref, daysAgo);
+  const both = [...bingStates(BING_FULL, 'healthy', ALL_BING), ...bingStates(BING_WWW, 'healthy', ALL_BING)].sort();
+  expect(await bing.health()).toEqual(both);
+  await bing.replaceKey(0.8);
+  await bing.collect(BING_WWW, 0.5);
+  await bing.collect(BING_FULL, 0.4);
+  expect(await bing.health()).toEqual(both);
+});
+it.each([[BING_WWW, BING_FULL], [BING_FULL, BING_WWW]])('keeps a current failure under %s visible while %s collects', async (failing, healthy) => {
+  const bing = await bingSite();
+  await bing.collect(healthy, 1.5);
+  await bing.replaceKey(1);
+  await bing.collect(failing, 0.6, 'bwt_http_401');
+  await bing.collect(healthy, 0.5);
+  expect(await bing.health()).toEqual([
+    ...bingStates(failing, 'failing', ALL_BING), ...bingStates(healthy, 'healthy', ALL_BING)].sort());
 });
 it('lists no bare-domain Bing item for an AI report imported by hand', async () => {
   const bing = await bingSite();
@@ -678,4 +729,104 @@ it('keeps manual briefing inference idle and ignores retired schedule pauses', a
   const after = await readIntegrationHealth(target, NOW + 184 * 60_000);
   expect(after.items.find(item => item.capability === 'portfolio-brief')).toMatchObject({ state: 'failing' });
   expect(after.items.find(item => item.capability === 'local-model-discovery')).toMatchObject({ state: 'idle' });
+});
+
+const DAY = 86_400_000;
+const journey = (id: string, label: string, eventName: string): JourneyDefinition => ({
+  id, label, kind: 'funnel', status: 'active', goal: label, version: 1,
+  steps: [{ id: 'view', label: 'View', alternatives: [{ eventName: 'page_view' }] }, { id: 'finish', label, alternatives: [{ eventName }] }],
+});
+/** A site with saved journeys, its collector and its journey status lines.
+ * `answers` gives what Google returns per journey's last event: a count, null
+ * for an answer without counts, or 'refused' for a refused request. */
+async function journeySite(definitions: readonly JourneyDefinition[]) {
+  const register = (await getConfigDocument(env, 'config/integrations.json')).body as LaneRegister;
+  const google = await resolveGoogleCredential(env);
+  const target = googleTargets(google, google.source, googleCredentialResolver(env), register).find(t => t.integration === 'ga4')!;
+  const save = async (next: readonly JourneyDefinition[]) => {
+    await forgetConfigDocuments(['config/value-events.json']);
+    forgetConfigCache();
+    await seedConfigDocuments(env, { documents: { 'config/value-events.json': { assets: { [target.asset]: { journeys: next } } } }, actor: 'test' });
+    forgetConfigCache();
+  };
+  await save(definitions);
+  const monitoring = beginCollection(env.STORE, await healthConnection(env, 'google'));
+  const collect = async (nowMs: number, answers: Record<string, number | null | 'refused'>) => {
+    const shared = { monitoring, target, requestedAt: new Date(nowMs).toISOString(), dataState: 'revision-window' as const };
+    return runGa4Journeys({ env, target, definitions, nowMs, accessToken: 'test-token', budget: { remaining: 96 }, quota: async () => {},
+      fetchImpl: async (url, init) => {
+        if (String(url).endsWith(':runReport')) return Response.json({ metricHeaders: [{ name: 'activeUsers' }], rows: [{ metricValues: [{ value: '500' }] }] });
+        const answer = Object.entries(answers).find(([event]) => String(init?.body).includes(event))![1];
+        if (answer === 'refused') return Response.json({ error: { message: 'That parameter is not supported.' } }, { status: 400 });
+        return Response.json({ funnelTable: { dimensionHeaders: [{ name: 'funnelStepName' }], metricHeaders: [{ name: 'activeUsers' }],
+          rows: [['1. view', '100'], ...(answer === null ? [] : [['2. finish', String(answer)]])].map(([name, value]) => ({ dimensionValues: [{ value: name }], metricValues: [{ value }] })) } });
+      },
+      archive: (report, reportDate, dump) => archiveCollectedDump(env, { ...shared, provider: 'google', report, reportDate, collected: dump }),
+      reuse: async () => { throw new Error('Nothing is reused here'); },
+      failed: (report, reportDate, error) => archiveDumpFailure(env.STORE, { ...shared, report, reportDate, error: error as SignalError }) });
+  };
+  // A saved run finishes at the real time, so it is read from just after now.
+  const lines = async (nowMs = Date.now() + 1000) => (await readIntegrationHealth(env, nowMs)).items
+    .filter(item => item.asset === target.asset && item.report?.startsWith('journeys-'));
+  return { target, monitoring, save, collect, lines };
+}
+
+it('shows one line per saved journey, never collected at first, and keeps yesterday\'s until today\'s run', async () => {
+  const planned: JourneyDefinition = { ...journey('later', 'Later', 'later'), status: 'planned' };
+  const site = await journeySite([journey('signup', 'Sign up', 'sign_up'), planned]);
+  const yesterday = NOW - DAY;
+  expect(await site.lines(NOW)).toEqual([expect.objectContaining({ capability: 'ga4-archive', report: 'journeys-signup', state: 'never-run', lastSuccessAt: null })]);
+
+  expect(await site.collect(yesterday, { sign_up: 25 })).toHaveLength(12);
+  const [line, ...others] = await site.lines();
+  expect(others).toEqual([]);
+  expect(line).toMatchObject({ report: 'journeys-signup', state: 'healthy', failure: null, lastAttemptAt: new Date(yesterday).toISOString() });
+  expect(line!.lastSuccessAt).not.toBeNull();
+  expect(line!.detail).toBe(`Sign up · ${line!.reportDate}`);
+  expect(line).not.toHaveProperty('withoutCounts');
+  // No collection since then is overdue, never a quiet pass.
+  expect((await site.lines(NOW + 5 * DAY))[0]).toMatchObject({ state: 'stale' });
+});
+
+it('keeps a refused journey apart from one collected without complete counts', async () => {
+  const site = await journeySite([journey('signup', 'Sign up', 'sign_up'), journey('save', 'Save', 'plan_save'), journey('buy', 'Buy', 'purchase')]);
+  await site.collect(NOW - DAY, { sign_up: 25, plan_save: null, purchase: 'refused' });
+  const lines = new Map((await site.lines()).map(line => [line.report, line]));
+  expect(lines.get('journeys-signup')).toMatchObject({ state: 'healthy', failure: null });
+  expect(lines.get('journeys-signup')).not.toHaveProperty('withoutCounts');
+  expect(lines.get('journeys-save')).toMatchObject({ state: 'healthy', failure: null, withoutCounts: 12 });
+  expect(lines.get('journeys-buy')).toMatchObject({ state: 'failing', lastSuccessAt: null });
+  expect(lines.get('journeys-buy')!.failure).not.toBeNull();
+});
+
+it('clears a journey\'s failure on the next day\'s success, though its failed rolling periods are never asked again', async () => {
+  const site = await journeySite([journey('signup', 'Sign up', 'sign_up')]);
+  await site.collect(NOW - DAY, { sign_up: 'refused' });
+  expect((await site.lines())[0]).toMatchObject({ state: 'failing' });
+  await site.collect(NOW - 1000, { sign_up: 25 });
+  expect((await site.lines())[0]).toMatchObject({ state: 'healthy', failure: null });
+});
+
+it('never shows a superseded definition\'s failures, however many are stored', async () => {
+  const old = journey('signup', 'Sign up', 'sign_up');
+  const site = await journeySite([old]);
+  await site.collect(NOW - DAY, { sign_up: 'refused' });
+  // Every failed day leaves reports under names no later run asks for again.
+  const { monitoring, target } = site;
+  const at = new Date(NOW - DAY).toISOString();
+  await Promise.all(Array.from({ length: 260 }, (_, n) => recordCollectedHealth({ target, monitoring, attempt: { id: `old-${n}`, startedAt: at, finishedAt: at,
+    source: 'signal_dump_runs', ok: false, code: 'ga4_journey_400', report: `journeys-${n.toString(16).padStart(64, '0')}`, reportDate: '2026-01-01' } })));
+  await site.save([{ ...old, version: 2, steps: [old.steps[0]!, { ...old.steps[1]!, alternatives: [{ eventName: 'account_created' }] }] }]);
+  const items = (await readIntegrationHealth(env, Date.now() + 1000)).items.filter(item => item.asset === target.asset && item.capability === 'ga4-archive');
+  expect(items.filter(item => item.overflow)).toEqual([]);
+  expect(items.filter(item => item.state === 'failing')).toEqual([]);
+  expect(items.filter(item => item.report?.startsWith('journeys-'))).toEqual([expect.objectContaining({ report: 'journeys-signup', state: 'never-run' })]);
+});
+
+it('looks for a journey under the report names its collector saves', async () => {
+  const definitions = [journey('signup', 'Sign up', 'sign_up')];
+  const site = await journeySite(definitions);
+  const collected = (await site.collect(NOW - DAY, { sign_up: 25 })).map(({ report, reportDate }) => `${report} ${reportDate}`);
+  const [plan] = await journeyArchivePlans(env.STORE, site.target, definitions, NOW - DAY);
+  expect(plan!.periods.map(([due]) => `${due!.report} ${due!.date}`)).toEqual(collected);
 });

@@ -285,7 +285,7 @@ function MappingField({ asset, lane, sites, suggested, accountListed, googleFall
               return value === undefined ? [] : [laneFieldOp(asset.id, lane, key, value, value)];
             })}
             slug={changesetSlug(asset.id, lane, "funnels")}
-            saved={current ? current.funnels ?? [] : undefined} />
+            saved={current ? current.funnels ?? [] : undefined} skipped={current?.skippedFunnels} />
         </details>
       ) : null}
     </div>

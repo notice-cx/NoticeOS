@@ -165,7 +165,8 @@ function parseFunnel(value: unknown): ProductFunnel | null {
     conversion: conversion.value,
     largestDrop: parseDrop(raw.largestDrop),
     ...(raw.sampled === true ? { sampled: true } : {}),
-    prior: parsePrior(raw.prior),
+    // Two reads that counted different things are never set side by side.
+    ...(raw.changedSincePrior === true ? { changedSincePrior: true, prior: null } : { prior: parsePrior(raw.prior) }),
   };
 }
 

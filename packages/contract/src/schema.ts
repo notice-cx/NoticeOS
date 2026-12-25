@@ -34,11 +34,27 @@ const milestoneIsInfoIssue = {
 
 // --- the pulse (docs/02 §"The pulse") ------------------------------------
 
+/**
+ * The period a metric's `last24h` covers, and whether the reporter measured all
+ * of it. `complete: false` says the count is partial or could not be measured,
+ * so a failed query cannot read as a day with no activity.
+ */
+export const CountPeriod = z.object({
+  start: isoDateTime,
+  end: isoDateTime,
+  complete: z.boolean(),
+}).refine((period) => Date.parse(period.end) > Date.parse(period.start), {
+  message: 'must end after it starts', path: ['end'],
+});
+export type CountPeriod = z.infer<typeof CountPeriod>;
+
 /** One named metric series inside a pulse: a day, a 7-day mean, a running total. */
 export const Metric = z.object({
   last24h: z.number().int().nonnegative(),
   avg7d: z.number().nonnegative(),
   total: z.number().int().nonnegative(),
+  /** Left out by reporters written before it existed (`count-period.ts`). */
+  period: CountPeriod.optional(),
 });
 export type Metric = z.infer<typeof Metric>;
 

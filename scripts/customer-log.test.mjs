@@ -4,8 +4,9 @@ import { backupLogFields, jobCounts, workerLogEvent, writeCustomerLog } from './
 import { egressFailure, egressProvider } from './local-customer-egress.mjs';
 
 // What a container log line must never hold, planted in every input below.
+const SITE = 'areacode-fixture.example.com';
 const SECRETS = ['owner@example.com', 'sk_live_fixture0123456789', 'ya29.fixture-access-token', 'fixture-bing-key-0123456789',
-  'areacode-fixture.example.com', 'apikey=', '{"request":"body"}', 'Bearer '];
+  SITE, 'apikey=', '{"request":"body"}', 'Bearer '];
 const lines = [];
 const log = line => writeCustomerLog(line, text => lines.push(text));
 
@@ -32,9 +33,16 @@ test('a Worker warning is kept only as its event name and fixed fields', () => {
   for (const line of kept) log(line);
   for (const entry of [{ level: 'log', message: 'owner@example.com' }, { level: 'info', message: 'customer_ready' },
     { level: 'warn', message: 'Saved 3 sites for owner@example.com' },
-    { level: 'warn', message: JSON.stringify({ event: 'owner@example.com', code: 'x' }) }]) {
+    { level: 'warn', message: JSON.stringify({ event: 'owner@example.com', code: 'x' }) },
+    { level: 'warn', message: SITE }, { level: 'warn', message: JSON.stringify({ event: SITE }) }]) {
     assert.equal(workerLogEvent(entry), null);
   }
+  const named = workerLogEvent({ level: 'warn', message: JSON.stringify({ event: 'site_check_failed',
+    lane: SITE, stage: SITE, kind: SITE, code: SITE, outcome: SITE, status: 503 }) });
+  assert.deepEqual(named, { event: 'worker', level: 'warn', name: 'site_check_failed', status: 503 });
+  log(named);
+  log(workerLogEvent({ level: 'error', message: SITE }));
+  assert.deepEqual([jobCounts({ outcome: SITE }), backupLogFields({ ok: false, stage: SITE, cause: SITE })], [{}, { ok: false }]);
 });
 
 test('a job\'s answer is logged as counts, and a backup as its stage and cause', () => {

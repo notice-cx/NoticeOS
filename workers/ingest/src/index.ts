@@ -70,7 +70,6 @@ import type {
   MoveAssetInput,
   MoveAssetResult,
 } from '@noticeos/contract';
-import { writeAnnotation } from './annotations.js';
 import {
   type ApplyConfigOpsInput,
   type ApplyConfigOpsResult,
@@ -107,6 +106,7 @@ import {
   writeAssetColumn,
   moveAsset,
 } from './asset-state.js';
+import { recordAnnotation } from './deploy-checks.js';
 import { backtestRule } from './rule-backtest.js';
 import { handleAnomalyRefresh } from './routes/anomaly-refresh.js';
 import { handleGa4ComparisonRefresh } from './routes/ga4-comparison-refresh.js';
@@ -393,9 +393,11 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
   }
 
   /**
-   * The Tower's timeline write, same writer and rules as `POST /api/annotations`.
-   * Hosted calls independently admit the original browser request; no
-   * serialized actor or sender context grants receiver authority.
+   * The Tower's timeline write, same writer and rules as `POST /api/annotations`,
+   * a task's deploy opening its outcome check included. Hosted calls
+   * independently admit the original browser request; no serialized actor or
+   * sender context grants receiver authority. The check then needs the same
+   * permission as registering one by hand.
    */
   async createAnnotation(input: CreateAnnotationInput, originalProof?: Request): Promise<CreateAnnotationResult> {
     if (workspaceProfile(this.env) !== 'standalone') {
@@ -406,11 +408,12 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
         const context = call.context;
         if (context.principalKind !== 'person' || !context.sessionId) throw new WorkspaceEntryRefused();
         const actor = Object.freeze({ workspaceId: context.workspaceId, principalId: context.principalId, sessionId: context.sessionId });
-        return writeAnnotation({ ...this.env, STORE: store }, candidate, undefined, actor);
+        return recordAnnotation({ ...this.env, STORE: store }, candidate, undefined, actor,
+          { mayRegister: context.allowedActions.includes('measurement.write') });
       }));
     }
     if (originalProof !== undefined) throw new WorkspaceEntryRefused();
-    return withCallStore(this.env, this.ctx, (env) => writeAnnotation(env, input));
+    return withCallStore(this.env, this.ctx, (env) => recordAnnotation(env, input));
   }
 
   /**
@@ -689,6 +692,8 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
   async bingAiExports(original: Request): Promise<Response> {
     const selected = await bingAiExportRequest(original);
     await ingestOperation('bingAiExports', original);
+    // Rebuilds belong to the scheduler; the classification above already refused them.
+    if (selected.kind === 'rebuilds') throw new WorkspaceEntryRefused();
     if (workspaceProfile(this.env) !== 'standalone') {
       return withWorkspaceEntry(this.env, original, call => call.withStore(this.ctx,
         store => handleBingAiExports({ ...this.env, STORE: store }, selected)));

@@ -35,7 +35,7 @@ On the final check day, Notice compares the days after the change with the basel
 
 - **Improvement confirmed**: the improvement threshold was met.
 - **Decline confirmed**: the decline threshold was met. This one raises a warning alert.
-- **No clear change**: neither threshold was met, or no thresholds were set. The numbers are shown.
+- **No clear result**: neither threshold was met, or no thresholds were set. The numbers are shown.
 - **Could not be measured**: the baseline was empty, too many days were missing, or the archive has no data for the scope.
 
 The checks before the final one are interim readings. They show the numbers and close nothing.
@@ -100,9 +100,9 @@ A verdict of "could not be measured" means the data was not enough to reach a re
 ## Your part in it
 
 1. Log the change on **Results** with the date it shipped and a reference such as the task ID.
-2. Register the metric, scope, baseline, check days, thresholds and the task that should receive the result.
+2. Register the metric, scope, baseline, check days and thresholds. A deploy of a task that was filed from a page or a query registers its own check on that page's or query's Google clicks, and the result goes to the task. For other deploys of a task, choose **Watch the outcome** under **Deploys with no outcome check**.
 3. Leave the measured part of the product unchanged through the final check.
-4. On **Results**, look above **Timeline** for **Outcome checks**. An overdue check is still waiting for a reading. Once the check closes, review its verdict. A confirmed decline also appears in **Alerts**.
+4. On **Results**, look above **Timeline** for **Outcome checks**. Notice reads a check on its check date, in UTC. Without a reading, the check is due through the end of that date and overdue from the next day, when it is marked in amber as an overdue interim or final check. An overdue check stays open and has no verdict yet. Once the check closes, review its verdict. A confirmed decline also appears in **Alerts**.
 
 Without the logged change there is nothing to attribute to; Notice does not add a cause after the fact.
 

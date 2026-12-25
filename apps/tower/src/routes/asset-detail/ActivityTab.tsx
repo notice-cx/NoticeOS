@@ -25,10 +25,11 @@ import { lifecycleMoveSentence, parseLifecycleMoveRef } from "@shared/asset-deta
 import { ANNOTATION_NOTE_MAX } from "@shared/annotations";
 import { ageMs, formatAge } from "@shared/freshness";
 import { isTaskId } from "@shared/tasks";
-import { watchSeriesLabel, type WatchSeed } from "@shared/watch-windows";
+import { countOpenChecks, openCheckTiming, overdueChecksText, watchSeriesLabel, type WatchSeed } from "@shared/watch-windows";
 import { goalProgress } from "@/components/GoalResult";
 import { watchOutcome } from "@/components/watch-outcome";
 import { HandoffTaskBadge } from "@/components/HandoffTaskBadge";
+import { SEVERITY_SHAPE } from "@/components/SeverityDot";
 import { PanelReviewLine } from "@/components/PanelReviewLine";
 import { TaskIdLink } from "@/components/TaskIdLink";
 import { SegmentBar } from "@/components/SegmentBar";
@@ -44,8 +45,9 @@ import { toLocalDateTimeInput } from "@/lib/countdown";
 import { formatCalendarDate, formatInt, formatTimestamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useProductTaskPath } from "@/lib/product-task-links";
-import { Hero, Panel, daysUntil } from "@/routes/asset-detail/shared";
+import { Hero, Panel } from "@/routes/asset-detail/shared";
 import { PageAnswer } from "@/components/surface/PageAnswer";
+import { DeploysWithoutCheck } from "@/routes/asset-detail/DeploysWithoutCheck";
 import { WatchComposer, WatchesStrip } from "@/routes/asset-detail/WatchComposer";
 
 /** Keep the activity URL and history anchors for links from alerts and reports. */
@@ -53,16 +55,18 @@ export function ActivityTab({
   data,
   nowMs,
   seed,
+  onWatch,
   onSeedDone,
 }: {
   data: AssetDetailFor<"activity">;
   nowMs: number;
   seed: WatchSeed | null;
+  onWatch: (seed: WatchSeed) => void;
   onSeedDone: () => void;
 }) {
   return (
     <div className="flex flex-col gap-6">
-      <TimelineSection data={data} nowMs={nowMs} seed={seed} onSeedDone={onSeedDone} />
+      <TimelineSection data={data} nowMs={nowMs} seed={seed} onWatch={onWatch} onSeedDone={onSeedDone} />
       {/* The weekly panel review's obligation: an overdue badge on the Wall
           means "open this page and act", and the page must name what is owed.
           It sits under the timeline it is a review of, renders nothing for an
@@ -94,11 +98,13 @@ function TimelineSection({
   data,
   nowMs,
   seed,
+  onWatch,
   onSeedDone,
 }: {
   data: AssetDetailFor<"activity">;
   nowMs: number;
   seed: WatchSeed | null;
+  onWatch: (seed: WatchSeed) => void;
   onSeedDone: () => void;
 }) {
   const writable = useCanEditWorkspace();
@@ -136,13 +142,14 @@ function TimelineSection({
   const last = lastChange !== null ? `Last change ${formatAge(lastChange)} ago`
     : data.freshness.annotationAt ? "Last change date unreadable" : "No changes logged yet";
   const latest = data.watches.closed[0];
-  const late = data.watches.open.filter(w => w.nextCheckDate && daysUntil(w.nextCheckDate, nowMs) < 0).length;
+  const counts = countOpenChecks(data.watches.open.map(watch => openCheckTiming(watch, nowMs)));
+  const late = counts.overdue > 0;
   const status = watching > 0 ? "pending" : latest ? "closed" : items.length ? "unmeasured" : "empty";
   let answer = last;
   let detail: string | undefined;
   if (watching > 0) {
     answer = late
-      ? `${late} ${late === 1 ? "check" : "checks"} overdue`
+      ? overdueChecksText(counts)
       : `${watching} ${watching === 1 ? "result" : "results"} pending`;
   } else if (latest) {
     const progress = latest.goalComparison && goalProgress(latest.goalComparison);
@@ -153,7 +160,7 @@ function TimelineSection({
     answer = "No measured result yet";
     detail = last;
   }
-  const Icon = watching > 0 ? Clock3 : ChartNoAxesCombined;
+  const Icon = late ? SEVERITY_SHAPE.warn : watching > 0 ? Clock3 : ChartNoAxesCombined;
 
   return (
     <>
@@ -169,6 +176,15 @@ function TimelineSection({
         marks={{ "data-activity-answer": lastChange !== null ? "logged" : data.freshness.annotationAt ? "unreadable" : "none", "data-results": status }}
       />
       <WatchesStrip watches={data.watches} handoffs={data.handoffTasks} nowMs={nowMs} />
+      <DeploysWithoutCheck
+        timeline={data.annotations}
+        handoffs={data.handoffTasks}
+        lanes={data.integrations.lanes}
+        onWatch={writable ? (next) => {
+          returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          onWatch(next);
+        } : null}
+      />
       {editing ? (
         <div ref={anchor} tabIndex={-1} role="region" aria-label="Record a change or outcome check">
           <Panel
@@ -219,7 +235,7 @@ function TimelineSection({
                 // changed.
                 key={
                   seed
-                    ? `${seed.subject}:${seed.series.integration}:${seed.series.metric}`
+                    ? `${seed.changeId ?? seed.subject}:${seed.series.integration}:${seed.series.metric}`
                     : "timeline"
                 }
                 assetId={data.asset.id}

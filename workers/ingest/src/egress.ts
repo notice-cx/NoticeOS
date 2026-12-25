@@ -379,8 +379,14 @@ export class EgressGate {
   }
 }
 
-/** The OS's own connection being down, on the OS's asset. */
-const egressDown = (asset: string): OngoingCondition => ({ asset, ruleId: EGRESS_DOWN_RULE_ID });
+/** The OS's own connection being down, on the OS's asset. `lastFailedAt`, not
+ * `evaluatedAt`: a run that saw the connection up while another collector is
+ * still owed also leaves a reading, and that is no failure. */
+const egressDown = (asset: string): OngoingCondition => ({
+  asset,
+  ruleId: EGRESS_DOWN_RULE_ID,
+  runInstant: 'lastFailedAt' satisfies keyof EgressFlagInputs,
+});
 
 /**
  * What the open flag says one collector is still owed, or null when nothing is
