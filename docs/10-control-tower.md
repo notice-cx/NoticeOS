@@ -1060,9 +1060,11 @@ config write path with an Undo, and a stale write rejected with a visible messag
   minutes after the erase leaves nothing. Beside the button the card shows
   *History erased, deleting its files* for the first hour, *History erased,
   some files are left* when that is not enough, and *History and files deleted*
-  with the day. Archived tables with older records of every asset stay in the
-  history folder that holds them, and the card then adds *One archive of older
-  records from all your products stays. It can include this product's.*
+  with the day. An older file that names no asset in its label or in the report
+  inside stays, and the ingest log counts it. Archived tables with older
+  records of every asset stay in the history folder that holds them, and the
+  card then adds *One archive of older records from all your products stays. It
+  can include this product's.*
   A monitored or archived asset is refused with `asset_not_removed`. A
   view-only member, a backup preview and the demo see the button disabled.
 - **Lifecycle is derived from collected data.** Before collection has recorded
