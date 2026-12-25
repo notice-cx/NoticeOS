@@ -19,26 +19,21 @@ One backup run captures every store of the installation into a dated folder, `.l
 | Part | What it holds |
 | --- | --- |
 | `noticeos-database.dump` | A `pg_dump` of the operational database, in custom format, mode 0600 |
-| `report-files/` | The raw provider archive: report files plus their index. The offsite copy holds it as one gzip-compressed tar file, `report-files.tar.gz` |
-| `report-files.sha256` | The SHA-256 of each of those files, as `sha256sum -c` reads it |
+| `report-files.tar.gz` | The raw provider archive, report files plus their index, as one gzip-compressed tar file. `backup.json` records its file count, size and SHA-256 |
 | `ntasks-tasks.json` | While Ntasks is connected: every row of the Ntasks task store, read through its backup route ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)). With none connected the set holds no tasks |
 | `asset-databases/<asset>/` | Production database exports for assets you have explicitly approved, in one folder per asset named by the asset's id. A Cloudflare D1 database selected in **Integrations** is `<database>.sql.gz` with `<database>.receipt.json` beside it |
 | `recovery/` | The key that decrypts stored provider credentials, the database passwords and the saved task projects. Only the local set has it: the offsite copy leaves it out, so keep a copy of this folder in a password manager |
 | `RESTORE.md` | Generated instructions: what the set is, how each part went, how to restore it |
-| `backup.json` | The completeness record, written last. It also records the number of report files, the SHA-256 of `report-files.sha256` and, in the offsite copy, the size and SHA-256 of `report-files.tar.gz` |
+| `backup.json` | The completeness record, written last |
 
 `<database>` follows the rule under [Asset database file names](#asset-database-file-names).
 
-Report files do not change once they are written. In a local set, a file that an earlier set already holds is a hard link to that copy, so a new set takes space only for the files that arrived since. Every set still holds all of its files: removing one set removes nothing from another. On a disk without hard links, each set holds its own copies.
-
-The offsite copy shares nothing. It holds every report file in its one `report-files.tar.gz`, so a sync client uploads one file for them each night and the copy restores without the other sets.
-
-An earlier version of Notice kept `report-files.tar.gz` in the local set too, without `report-files.sha256`. A set saved before the names above holds the same parts under earlier names:
+A set saved before these names holds the same parts under earlier names:
 
 | Part | Earlier name |
 | --- | --- |
 | `noticeos-database.dump` | `postgres/noticeos.dump` |
-| `report-files/` | `r2/` |
+| `report-files.tar.gz` | The folder `r2/`, holding the same files unpacked |
 | `ntasks-tasks.json` | `ntasks/backup.json` |
 | `asset-databases/<asset>/` | `assets/<asset>/`, and `cloudflare-d1/<account>/<database id>/` holding `export.sql.gz` and `receipt.json` |
 
@@ -125,14 +120,7 @@ Restore into **isolated stores first**, never over the live ones.
 
 1. In the dated folder, open `RESTORE.md`. It lists each part and its result.
 2. **Postgres:** prepare the roles and an empty owner-owned database, then restore the dump into it **without** applying migrations first. The exact steps are on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/db/postgres/host/README.md#backup-and-restore.
-3. **Raw archive:** in the dated folder, check the report files, then copy the contents of `report-files/` as one complete tree. Copy them, do not move them: another set can share them.
-
-   ```sh
-   tar -xzf report-files.tar.gz        # only when the set holds this file
-   sha256sum -c report-files.sha256    # on a Mac: shasum -a 256 -c report-files.sha256
-   ```
-
-   The check names every missing or changed file. A set of an earlier version has no `report-files.sha256`. If it holds the folder `r2/`, restore the contents of `r2/`.
+3. **Raw archive:** in the dated folder, run `tar -xzf report-files.tar.gz`. It creates `report-files/`. Restore the contents of `report-files/` as one complete tree. A set that holds the folder `r2/` needs no unpacking: restore the contents of `r2/`.
 4. **Tasks:** restore `ntasks-tasks.json` into a new Ntasks store copy, as `RESTORE.md` shows ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)).
 5. Check row counts, ledger totals and archive references before you point an app at the restored stores.
 
