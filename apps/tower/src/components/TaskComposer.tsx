@@ -18,6 +18,7 @@ import {
   TASK_PROJECTS_PATH,
   taskWritesAvailable,
   type TaskCreated,
+  type TasksCapabilities,
 } from "@shared/tasks";
 import { DEMO_READ_ONLY } from '@shared/demo-viewer';
 import { PRIORITY_BANDS } from "@shared/work";
@@ -225,10 +226,14 @@ export interface TaskComposerProps {
   /** Called after the id exists, so a row can invalidate the read that
    * carries its `HandoffTaskBadge`. */
   onFiled?: (created: TaskCreated) => void;
+  /** File somewhere other than the lane; the component gallery passes a fake. */
+  onFile?: (input: NewTask) => Promise<TaskCreated>;
   /** The spokes the Project select offers. Defaults to the settings'
    * `taskHub.spokes`; a caller already holding that map passes it instead, so
    * its select and its project filter cannot disagree. */
   projects?: ComposerProject[];
+  /** Stand in for the build's task capability, including the gallery's examples. */
+  capabilities?: TasksCapabilities;
 }
 
 /** Narrower than `TaskHubSpoke` on purpose: a caller holding only the board's
@@ -252,7 +257,9 @@ export function TaskComposer({
   onClose,
   prefill = null,
   onFiled,
+  onFile,
   projects,
+  capabilities,
 }: TaskComposerProps) {
   const demoReadonly = useDemoReadonly();
   const toast = useOwnerToast();
@@ -264,12 +271,13 @@ export function TaskComposer({
   const { data: work } = useWork({ enabled: projects === undefined });
   const createTask = useCreateTask();
   const lane = useTasksLive();
-  const checksService = !demoReadonly && taskWritesAvailable(lane);
+  const capability = capabilities ?? lane;
+  const checksService = !demoReadonly && capabilities === undefined && !onFile && taskWritesAvailable(capability);
   const service = useTaskService(open && checksService);
   const needsConnection = checksService && needsNtasks(service.data);
   const catalog = useTaskProjects();
   const iconsOf = useSiteIcons();
-  const hostedFields = lane.projectSelection === true;
+  const hostedFields = capability.projectSelection === true && !onFile;
   const projectRosterPending = projects === undefined && Boolean(hostedFields ? catalog.isPending : settings.isPending);
 
   const spokes = taskProjectsWithoutArchives(projects ?? (hostedFields ? (catalog.data ?? []).map(row => ({ asset: row.logicalKey, prefix: row.prefix, name: row.displayName })) : settings.data?.taskHub.spokes ?? []), work);
@@ -304,7 +312,7 @@ export function TaskComposer({
   const [more, setMore] = useState(prefilledMore(prefill));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [filing, setFiling] = useState(false);
-  const unsupported = hostedFields && !taskWritesAvailable(lane);
+  const unsupported = hostedFields && !taskWritesAvailable(capability);
 
   // Seeded once per opening. A row builds its prefill fresh on every render,
   // so an effect keyed on it would throw away what the operator typed; keyed
@@ -426,7 +434,9 @@ export function TaskComposer({
 
     setFiling(true);
     try {
-      const created = await createTask.mutateAsync(input);
+      const created = onFile
+        ? await onFile(input)
+        : await createTask.mutateAsync(input);
       toast.success(`Filed ${created.id}`, {
         description: cleanTitle,
         action: {
@@ -1066,7 +1076,7 @@ function prefilledMore(prefill: TaskComposerPrefill | null): boolean {
 }
 
 export interface FileTaskButtonProps
-  extends Pick<TaskComposerProps, "prefill" | "onFiled" | "projects"> {
+  extends Pick<TaskComposerProps, "prefill" | "onFiled" | "onFile" | "projects" | "capabilities"> {
   /** Open a composer owned by a stable parent when this trigger may disappear. */
   onOpen?: () => void;
   /** The word on the button. */
@@ -1086,21 +1096,28 @@ export interface FileTaskButtonProps
 export function FileTaskButton({
   prefill = null,
   onFiled,
+  onFile,
   projects,
   label = "File task",
   variant = "ghost",
   size = "sm",
   className,
   subject,
+  capabilities,
   onOpen,
 }: FileTaskButtonProps) {
   const demoReadonly = useDemoReadonly();
   const [open, setOpen] = useState(false);
   const lane = useTasksLive();
-  const checksService = !demoReadonly && taskWritesAvailable(lane);
+  // An explicit answer wins (the gallery's read-only demo); otherwise a fake
+  // writer stands in for the lane, so a demo is a real form even where there is
+  // no lane at all; otherwise the lane itself decides.
+  const capability =
+    capabilities ?? (onFile ? { live: true, reason: null } : lane);
+  const checksService = !demoReadonly && capabilities === undefined && !onFile && taskWritesAvailable(capability);
   const missing = useNeedsNtasks(checksService);
   const needsConnection = checksService && missing;
-  const enabled = !demoReadonly && !needsConnection && taskWritesAvailable(lane);
+  const enabled = !demoReadonly && !needsConnection && taskWritesAvailable(capability);
 
   return (
     <>
@@ -1131,7 +1148,9 @@ export function FileTaskButton({
           onClose={() => setOpen(false)}
           prefill={prefill}
           onFiled={onFiled}
+          onFile={onFile}
           projects={projects}
+          capabilities={capabilities}
         />
       ) : null}
     </>
