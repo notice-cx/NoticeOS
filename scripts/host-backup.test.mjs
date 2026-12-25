@@ -21,6 +21,7 @@ import { isWorkflowStepOutput } from './workflow-output.mjs';
 import { heldHistory, heldRows } from './test-fixtures/analytical-history.mjs';
 import { verifyAnalyticalHistoryBackup } from './analytical-history-backup.mjs';
 import { readCurrentGeneration } from './history-files.mjs';
+import { runUntilKilled } from './test-fixtures/cut-off-process.mjs';
 
 const NOW = Date.parse('2026-09-14T04:00:00Z');
 const DAY = '2026-09-14';
@@ -1256,6 +1257,36 @@ test('a live claim from another process blocks manual-versus-runner overlap', as
   }
   assert.equal((await f.run()).ok, true);
   await absent(active);
+});
+
+test('a backup killed halfway leaves the last complete set as it was, and the next one completes', async (t) => {
+  const f = await fixture(t);
+  assert.equal((await f.run()).ok, true);
+  const contents = async (directory) => Object.fromEntries(await Promise.all((await fs.readdir(directory, { recursive: true, withFileTypes: true }))
+    .filter(entry => entry.isFile()).map(async entry => {
+      const file = path.join(entry.parentPath, entry.name);
+      return [path.relative(directory, file), createHash('sha256').update(await fs.readFile(file)).digest('hex')];
+    })));
+  const sets = [f.destination, path.join(f.offsite, DAY)];
+  const before = await Promise.all(sets.map(contents));
+  const killed = await runUntilKilled(t, `import { EventEmitter } from 'node:events';
+    import { runBackup } from './scripts/host-backup.mjs';
+    const { settings, now } = JSON.parse(process.argv[1]);
+    await runBackup(settings, { cloudflareD1: { inventory: async () => null }, env: { PATH: '/controlled' }, now: () => now, spawn: (binary, args) => {
+      const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill() {} });
+      if (args[0] !== 'context') console.log('"copying"');
+      else queueMicrotask(() => { child.stdout.emit('data', 'unix:///synthetic/docker.sock'); child.emit('close', 0, null); });
+      return child;
+    } });`, { settings: f.settings, now: NOW });
+  const overlap = await f.run();
+  assert.equal(overlap.ok, false);
+  assert.match(overlap.stages.preparation.errors[0].detail, /Another backup holds/u);
+  await killed.kill();
+  assert.equal((await fs.readdir(f.backupRoot)).length, 3, 'the crash left a claim and a partial copy beside the set');
+  assert.deepEqual(await Promise.all(sets.map(contents)), before);
+  const next = await f.run();
+  assert.equal(next.ok, true, next.detail);
+  assert.deepEqual(await fs.readdir(f.backupRoot), [DAY]);
 });
 
 test('failed claim cleanup is reported and does not permanently block the same runner', async (t) => {

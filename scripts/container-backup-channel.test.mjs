@@ -7,6 +7,7 @@ import { readBackupClient, readBackupRequest, validateBackupRequest, finishBacku
 import { serviceBackupRequest } from './container-backup-worker.mjs';
 import { BACKUP_PARTS } from '../packages/contract/src/backup-evidence.mjs';
 import { captureWorkflowOutput } from './workflow-output.mjs';
+import { runUntilKilled } from './test-fixtures/cut-off-process.mjs';
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'noticeos-backup-channel-'));
@@ -42,7 +43,7 @@ test('the private channel carries only a generated identity, and completion fenc
   assert.throws(() => validateBackupRequest({ ...request, path: '/other' }), /unavailable/u);
   await finishBackupRequest(f.profile, request, { ok: true, detail: 'All required stores copied.' });
   assert.deepEqual(await waiting, { ok: true, detail: 'All required stores copied.' });
-  assert.deepEqual(await fs.readdir(f.profile.transportDir), []);
+  assert.deepEqual(await fs.readdir(f.profile.transportDir), ['.client.lock']);
 });
 
 test('a request can say only that tasks live in Ntasks, and the worker receives it', async t => {
@@ -65,7 +66,7 @@ test('a request can say only that tasks live in Ntasks, and the worker receives 
   assert.equal(executed.tasks, 'ntasks');
   assert.deepEqual(carried, { text: '{"format":"ntasks-backup-v1"}', mode: 0o600 }, 'the export travels in the request\'s own private folder');
   assert.deepEqual(await waiting, { ok: true, detail: 'Backup complete.' });
-  assert.deepEqual(await fs.readdir(f.profile.transportDir), [], 'and leaves with it');
+  assert.deepEqual(await fs.readdir(f.profile.transportDir), ['.client.lock'], 'and leaves with it');
   assert.deepEqual(await requestContainerBackup(f.file, { tasks: 'dolt' }),
     { ok: false, detail: 'The backup request names an unknown task store.', stage: 'preparation', cause: 'stage_failed' });
 });
@@ -131,8 +132,32 @@ test('an exact finished response permits recovery after a client timeout; failed
   }
   await finishBackupRequest(f.profile, current, { ok: false, detail: 'Database backup failed.' });
   assert.deepEqual(await retry, { ok: false, detail: 'Database backup failed.' });
-  assert.deepEqual(await fs.readdir(f.profile.transportDir), []);
+  assert.deepEqual(await fs.readdir(f.profile.transportDir), ['.client.lock']);
 });
+
+for (const [when, step] of [['right after it made the request folder', 'open'], ['while it clears a finished request', 'rm']]) {
+  test(`an app killed ${when} does not block the next backup`, async t => {
+    const f = await fixture(t);
+    const started = runUntilKilled(t, `import * as fs from 'node:fs/promises';
+      import { requestContainerBackup } from './scripts/container-backup-channel.mjs';
+      const { file, step } = JSON.parse(process.argv[1]);
+      const halt = async (target, ...rest) => {
+        if (step === 'rm' && !target.includes('/.completed-')) return await fs.rm(target, ...rest);
+        console.log('"halted"');
+        return await new Promise(() => {});
+      };
+      await requestContainerBackup(file, { timeoutMs: 20_000, intervalMs: 5, fs: { ...fs, [step]: halt } });`, { file: f.file, step });
+    const serve = async () => { await requested(f.profile); return await serviceBackupRequest(f.profile, async () => ({ ok: true, detail: 'Backup complete.' })); };
+    if (step === 'rm') assert.equal(await serve(), true);
+    const app = await started;
+    assert.equal((await requestContainerBackup(f.file, { timeoutMs: 30, intervalMs: 5 })).cause, 'worker_busy', 'the other app process still runs');
+    await app.kill();
+    assert.equal((await fs.readdir(f.profile.transportDir)).length, 2, 'the crash left a folder behind');
+    const [result] = await Promise.all([requestContainerBackup(f.file, { timeoutMs: 5000, intervalMs: 5 }), serve()]);
+    assert.deepEqual(result, { ok: true, detail: 'Backup complete.' });
+    assert.deepEqual(await fs.readdir(f.profile.transportDir), ['.client.lock']);
+  });
+}
 
 test('missing, insecure or symlinked declarations cannot fall through to a host backup', async t => {
   const f = await fixture(t);

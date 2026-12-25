@@ -4,9 +4,38 @@
 // then keeps the export in the request's own folder (validateBackupRequest).
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { readBackupRequest, completedBackupRequest, finishBackupRequest } from './container-backup-channel.mjs';
+import { atomicJson, readBackupRequest, completedBackupRequest, finishBackupRequest } from './container-backup-channel.mjs';
+import { holderGone, takeFolderLock } from './folder-lock.mjs';
 
-export async function serviceBackupRequest(profile, execute, { fs: io = fs } = {}) {
+/** The lock a worker holds for as long as it lives. Null while another worker serves this folder. */
+export const takeWorkerLock = profile => takeFolderLock(path.join(profile.transportDir, '.worker.lock'));
+
+/**
+ * End the request an earlier worker was killed on, for a worker that holds the
+ * folder's lock. False when a request stays because its worker may still run:
+ * one from a version without the lock, or from another machine.
+ */
+export async function endCutOffRequest(profile, holder, { fs: io = fs } = {}) {
+  const request = await readBackupRequest(profile, { fs: io });
+  if (!request || await completedBackupRequest(profile, request.id, { fs: io })) return true;
+  const claim = path.join(profile.transportDir, 'request.lock');
+  // Nobody started it, so it is still to be served.
+  if (!await exists(path.join(claim, 'worker.lock'), io)) return true;
+  let mark = null;
+  try { mark = JSON.parse(await io.readFile(path.join(claim, 'worker.json'), 'utf8')); }
+  catch (error) { if (error.code !== 'ENOENT') return false; }
+  if (mark?.id !== request.id || !holderGone(mark.holder, holder)) return false;
+  await finishBackupRequest(profile, request, { ok: false, stage: 'preparation', cause: 'worker_unavailable',
+    detail: 'The backup worker stopped before this backup finished; the previous complete set was preserved.' }, { fs: io });
+  return true;
+}
+
+async function exists(file, io) {
+  try { await io.lstat(file); return true; }
+  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+}
+
+export async function serviceBackupRequest(profile, execute, { fs: io = fs, holder } = {}) {
   const request = await readBackupRequest(profile, { fs: io });
   if (!request || await completedBackupRequest(profile, request.id, { fs: io })) return false;
   const claim = path.join(profile.transportDir, 'request.lock');
@@ -14,8 +43,15 @@ export async function serviceBackupRequest(profile, execute, { fs: io = fs } = {
   if (!stat.isDirectory() || stat.isSymbolicLink() || (stat.mode & 0o077) || stat.uid !== profile.uid) {
     throw new Error('The private backup request claim is invalid.');
   }
+  if (await exists(path.join(claim, 'worker.lock'), io)) return false;
+  // Who serves it is on the disk before the fence is, so a crash never leaves a fence nobody can judge.
+  if (holder) await atomicJson(profile, 'worker.json', { id: request.id, holder }, io);
   try { await io.mkdir(path.join(claim, 'worker.lock'), { mode: 0o700 }); }
-  catch (error) { if (error.code === 'EEXIST') return false; throw error; }
+  catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    if (holder) await io.rm(path.join(claim, 'worker.json'), { force: true });
+    return false;
+  }
   // Completion lets the client retire this whole private directory. Its
   // identity must be able to traverse the empty worker fence during removal.
   await io.chown(path.join(claim, 'worker.lock'), profile.uid, profile.gid);
@@ -30,8 +66,9 @@ export async function serviceBackupRequest(profile, execute, { fs: io = fs } = {
     return false;
   }
   if (await completedBackupRequest(profile, request.id, { fs: io })) return false;
-  // This claim is never reaped by PID. A lost worker requires explicit
-  // recovery; an exact finished response lets the client retire everything.
+  // This claim is never reaped by PID or age. The next worker ends it once it
+  // can prove this one is gone (`endCutOffRequest`); an exact finished response
+  // lets the client retire everything.
   let result;
   try {
     result = await execute(request);
