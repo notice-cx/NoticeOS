@@ -145,13 +145,13 @@ The switches are stored in `config/tower.json` at `sites`, by asset id, and are 
 | **Date** | The day, as `2026-10-01`. A monthly figure has the first day of its month. |
 | **Type** | **Traffic**, **Search**, **Daily revenue**, **Monthly revenue** or **Monthly cost**. |
 | **Figure** | What is counted, such as **Sessions**, **Clicks**, **Click rate (%)**, **Ads** or **Hosting and infrastructure**. |
-| **Value** | The number. It is empty on a day with no record; 0 is a measured zero. |
+| **Value** | The number; 0 is a measured zero. A day with no record between a figure's first and last day has a row with no value. Days before the first and after the last have no row. |
 | **Currency** | The currency of an amount, such as `USD`. Nothing is converted. |
 | **Source** | Where the figure comes from, such as **Google Analytics 4** or a subscription's name. |
 | **Time zone** | The time zone a day is counted in, when the source states one. |
 | **Status** | **Recorded**, **Estimated**, **May still change**, **Part of the day**, **No record** or **Unknown currency**; for a monthly figure, **Booked** or **Forecast**. |
 
-Costs are kept by month, so the file has no daily cost. Monthly revenue includes the daily revenue of the same month: add up one or the other. Traffic and search come from the property connected now, as on the asset's own page. A cell that a spreadsheet would run as a formula starts with an apostrophe.
+Costs are kept by month, so the file has no daily cost. Do not add daily revenue to monthly revenue: a month counts the same money as its days. A **Booked** month is confirmed and can differ from the sum of its days. A **Forecast** month is still an estimate, so total it apart from the booked ones. Traffic and search come from the property connected now, as on the asset's own page. A cell that a spreadsheet would run as a formula starts with an apostrophe.
 
 ## States and labels
 

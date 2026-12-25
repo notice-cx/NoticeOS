@@ -971,12 +971,14 @@ config write path with an Undo, and a stale write rejected with a visible messag
 - **Figures** — **Download CSV** fetches `GET /api/assets/:id/figures` and saves
   it as `<asset id>-figures-<date>.csv`. The values come from the readers the
   asset's own page uses, over every day the store keeps
-  (`apps/tower/worker/figures-export-route.ts`). The action is
-  `figures.export` ([doc 23](23-configuration-ownership.md)): a hosted
-  workspace's owner and a standalone operator hold it, and it is checked
-  before the asset is read. Everyone else, the demo and a backup preview see
-  no card. The columns are listed under
-  [Download the figures](/tower/sites#download-the-figures).
+  (`apps/tower/worker/figures-export-route.ts`). In a hosted workspace the
+  action is `figures.export` ([doc 23](23-configuration-ownership.md)): only
+  an owner holds it, and it is checked before the asset is read. A standalone
+  installation has no login and checks no action, so anyone who can open it
+  can download the file; its
+  [network or access proxy](/start/run-with-docker#open-the-tower-to-your-network)
+  decides who that is. The demo and a backup preview have no card. The columns
+  are listed under [Download the figures](/tower/sites#download-the-figures).
 - **Archive** — the one action here whose effects reach beyond the Tower, so it follows doc 14
   principle 1 rather than principle 5: an inline confirmation lists what stops as
   glyph rows (data collection, alerts, its card on Home and the TV dashboard)
