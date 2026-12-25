@@ -100,6 +100,7 @@ jobs:
     outputs:
       review: ${{ steps.review.outputs.structured_output }}
       main: ${{ steps.change.outputs.main }}
+      model: ${{ steps.change.outputs.model }}
       conflict: ${{ steps.change.outputs.conflict }}
       files: ${{ steps.change.outputs.files }}
       carried: ${{ steps.change.outputs.carried }}
@@ -155,6 +156,22 @@ jobs:
           # in files.json, but the merge brings it back when main has undone it by then.
           carried=$(git diff --ignore-submodules=none --no-renames --name-only -z "$main...$HEAD_SHA" | jq -Rsc 'split("\u0000") | map(select(length > 0))')
           printf 'files=%s\ncarried=%s\nunreadable=%s\n' "$(< "$RUNNER_TEMP/review/files.json")" "$carried" "$unreadable" >> "$GITHUB_OUTPUT"
+          # Opus reads a change about access, money or deleting data, and Sonnet reads the
+          # rest, because Opus uses much more of the Claude plan. Each word is a part of a
+          # path. Tests and guides do not count, except in deploy/cloud, where the guides
+          # hold commands for customer servers. Without a list of files, Opus reads.
+          names='^packages/postgres/src/ (^|/)workspace auth sign(ed)?-?in access permission member role owner viewer
+            grant identity credential secret token rotate-key egress provision browser-(session|request-policy)
+            hosted-(mcp|asset|task-(request|mcp|connection|service)) claude-review
+            dataforseo budget spend signal-(collect|dumps) serp-panel search-term customer-collection banking mercury
+            ^db/postgres/ migrat delet eras remov retention prune clean-?up backup restore handover
+            (customer|legacy|signal)-archive customer-shadow asset-lifecycle'
+          model=$(jq -r --arg names "$names" '($names | [splits("\\s+")] | join("|")) as $names
+            | def risky: test("^deploy/cloud/") or
+                (test($names; "i") and (test("(^|/)(tests?|e2e)/|\\.test\\.|fixture|^docs/|\\.md$"; "i") | not));
+              if length > 0 and (any(.[]; risky) | not) then "claude-sonnet-5-6" else "claude-opus-5-6" end' \
+            "$RUNNER_TEMP/review/files.json") || model=claude-opus-5-6
+          echo "model=$model" >> "$GITHUB_OUTPUT"
       - name: Review this commit
         id: review
         if: steps.change.outputs.conflict != 'true'
@@ -235,7 +252,7 @@ jobs:
           # request becomes an instruction to Claude, and a hook or an .mcp.json in the
           # working folder runs a command that can read the credential.
           claude_args: >-
-            --model claude-opus-5-6
+            --model ${{ steps.change.outputs.model }} --effort high
             --tools "Read,Grep,Glob" --permission-mode dontAsk
             --setting-sources user --strict-mcp-config --disallowedTools "mcp__*"
             --add-dir "${{ runner.temp }}/review"
@@ -255,6 +272,7 @@ jobs:
           PULL: ${{ github.event.pull_request.number || inputs.pull }}
           HEAD_SHA: ${{ needs.pick.outputs.head }}
           MAIN_SHA: ${{ needs.review.outputs.main }}
+          MODEL: ${{ needs.review.outputs.model }}
           CONFLICT: ${{ needs.review.outputs.conflict }}
           FILES: ${{ needs.review.outputs.files }}
           CARRIED: ${{ needs.review.outputs.carried }}
@@ -323,7 +341,7 @@ jobs:
             core.info(title);
             const { data: published } = await github.rest.pulls.createReview({
               ...target, commit_id: head, event,
-              body: `### ${title} · ${link(head)}\n\n${details}\n\nThis review used main at ${link(process.env.MAIN_SHA)}.`,
+              body: `### ${title} · ${link(head)}\n\n${details}\n\nThis review used ${process.env.MODEL ? `${process.env.MODEL} and ` : ''}main at ${link(process.env.MAIN_SHA)}.`,
             });
             // A comment does not clear Claude's own earlier change request, and
             // nobody else's approval does either, so it would block for good.

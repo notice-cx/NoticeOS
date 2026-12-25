@@ -44,7 +44,7 @@ async function run(name, { pulls = [pull()], checks = [RATE_LIMITED], reviews = 
 }
 
 const publish = (review, { files = ['src/a.ts', 'src/b.ts'], unreadable = [], carried = [], conflict = '', ...rest } = {}) =>
-  run('publish', { ...rest, env: { MAIN_SHA: MAIN, CONFLICT: conflict, CARRIED: JSON.stringify(carried), FILES: JSON.stringify(files), UNREADABLE: JSON.stringify(unreadable), REVIEW: review ? JSON.stringify({ files, evidence: 'Fine.', ...review }) : '' } });
+  run('publish', { ...rest, env: { MAIN_SHA: MAIN, MODEL: conflict ? '' : 'claude-opus-5-6', CONFLICT: conflict, CARRIED: JSON.stringify(carried), FILES: JSON.stringify(files), UNREADABLE: JSON.stringify(unreadable), REVIEW: review ? JSON.stringify({ files, evidence: 'Fine.', ...review }) : '' } });
 
 test('Claude reads a commit unless CodeRabbit is reading it or has read it', async () => {
   const reading = { ...RATE_LIMITED, status: 'in_progress', conclusion: null };
@@ -100,12 +100,12 @@ test('only a complete approval of the newest commit approves', async () => {
   await assert.rejects(run('publish', { env: { MAIN_SHA: MAIN, CARRIED: '[]', FILES: '["a"]', UNREADABLE: '', REVIEW: '{"verdict":"approve","files":["a"],"evidence":"Fine."}' } }));
 });
 
-test('a review names the commit of main it used, and a conflict with main is said and never approved', async () => {
+test('a review names the model and the commit of main it used, and a conflict with main is said and never approved', async () => {
   const [{ body }] = (await publish({ verdict: 'approve' })).reviews;
-  assert.match(body, /^### Claude approved · \[`a{7}`\]\(\S+\/commit\/a{40}\)\n\n[^]*\n\nThis review used main at \[`c{7}`\]\(\S+\/commit\/c{40}\)\.$/u);
+  assert.match(body, /^### Claude approved · \[`a{7}`\]\(\S+\/commit\/a{40}\)\n\n[^]*\n\nThis review used claude-opus-5-6 and main at \[`c{7}`\]\(\S+\/commit\/c{40}\)\.$/u);
   const { reviews: [said, ...more], dismissed } = await publish(undefined, { conflict: 'true', files: [], reviews: [{ id: 1, user: { login: 'github-actions[bot]' }, state: 'CHANGES_REQUESTED' }] });
   assert.deepEqual([said.event, said.commit_id, more, dismissed], ['COMMENT', HEAD, [], []]);
-  assert.match(said.body, /conflicts with main/u);
+  assert.match(said.body, /conflicts with main[^]*\n\nThis review used main at /u);
   assert.match(job('review'), /id: review\n {8}if: steps\.change\.outputs\.conflict != 'true'\n/u);
 });
 
@@ -150,7 +150,10 @@ function prepared(build, check) {
     const origin = path.join(folder, 'origin'), work = path.join(folder, 'work'), ran = path.join(folder, 'ran');
     const git = (...args) => execFileSync('git', ['-C', origin, ...args], { env, encoding: 'utf8' }).trim();
     const commit = files => {
-      for (const [name, text] of Object.entries(files)) writeFileSync(path.join(origin, name), text);
+      for (const [name, text] of Object.entries(files)) {
+        mkdirSync(path.dirname(path.join(origin, name)), { recursive: true });
+        writeFileSync(path.join(origin, name), text);
+      }
       git('add', '-A'); git('commit', '-qm', 'change');
     };
     mkdirSync(origin); git('init', '-q', '-b', 'main');
@@ -211,6 +214,26 @@ test('a pull request that conflicts with main has nothing to read, also where ma
     assert.deepEqual(output, { main: output.main, conflict: 'true', files: '[]', carried: '[]', unreadable: '[]' });
     assert.equal(existsSync(merged('')), false);
   });
+});
+
+test('Opus reads a change about access, money or deleting data, and Sonnet reads the rest', () => {
+  const model = (change, before = {}) => {
+    let chosen;
+    prepared(({ git, commit }) => {
+      commit({ 'README.md': 'Start.\n', ...before });
+      git('switch', '-qc', 'work'); change({ git, commit });
+    }, ({ output }) => { chosen = output.model; });
+    return chosen;
+  };
+  const [opus, sonnet] = ['claude-opus-5-6', 'claude-sonnet-5-6'];
+  const plain = { 'apps/tower/src/components/DesignSystem.tsx': 'a', 'docs/operate/backups-and-restore.md': 'a', 'scripts/host-backup.test.mjs': 'a' };
+  assert.equal(model(({ commit }) => commit(plain)), sonnet);
+  for (const file of ['apps/tower/src/routes/SignInRoute.tsx', 'deploy/cloud/server.md', 'db/postgres/migrations/0099_new.sql', 'workers/ingest/src/dataforseo-dumps.ts']) {
+    assert.equal(model(({ commit }) => commit({ ...plain, [file]: 'a' })), opus, file);
+  }
+  assert.equal(model(({ git }) => { git('mv', 'auth.ts', 'plain.ts'); git('commit', '-qm', 'rename'); }, { 'auth.ts': 'a' }), opus, 'the old name of a renamed file counts');
+  assert.equal(model(({ git }) => git('commit', '-qm', 'nothing', '--allow-empty')), opus, 'no list of files');
+  assert.match(job('review'), /--model \$\{\{ steps\.change\.outputs\.model \}\} /u);
 });
 
 test('the job with the credential cannot write, and is behind the main-only environment', () => {

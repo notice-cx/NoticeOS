@@ -76,7 +76,7 @@ A rate-limited CodeRabbit check ends as neutral, with the title
 `Review rate limited`. GitHub counts neutral as passed. Claude then reads what
 `main` will be after the merge (`.github/workflows/claude-review.yml`). It
 publishes one of these on the pull request, as `github-actions`, and names the
-commit of `main` that it used:
+model and the commit of `main` that it used:
 
 | Title | What it does | What to do next |
 |---|---|---|
@@ -92,6 +92,11 @@ Claude never approves two kinds of change:
   `CLAUDE.md`, `.gitattributes`, `.gitmodules` and `.mcp.json`.
 - **A file whose change git does not show,** such as an archive, or source code
   with a NUL character in it. Pictures and fonts are the exception.
+
+The changed paths choose the model. Claude Opus reads a change about access,
+money or deleting data, and any change in `deploy/cloud`. Claude Sonnet reads the
+rest, and also a change to nothing but tests and guides. The workflow holds the
+list of names.
 
 Claude gives one verdict per commit. Run the review again in two cases only:
 
