@@ -3,7 +3,7 @@ import { isolateState } from './isolate-state.js';
 import { assertHostedTaskReadAccess, hostedTaskChanges, readHostedTaskBoards } from '../../../scripts/hosted-task-summary.mjs';
 import { TaskServiceUnavailable } from '../../../scripts/task-records.mjs';
 import { callNtasks, TaskServiceError } from './ntasks.js';
-import { readHostedTaskConnection, type HostedTaskConnection } from './hosted-task-connection.js';
+import { readHostedTaskConnection, taskIn, withoutHiddenLinks, type HostedTaskConnection } from './hosted-task-connection.js';
 import { isRecord } from './shared.js';
 import { writeTaskSnapshot, type HostedTaskSnapshotSource } from './task-snapshots.js';
 
@@ -71,6 +71,8 @@ export async function refreshHostedTaskSummary(env: IngestEnv, { fetchImpl = fet
     const mapping = JSON.stringify([credential.connectionId, credential.secretVersion, workspaceId,
       connection.projects.map(project => [project.asset, project.prefix, project.project?.projectId ?? null])]);
     const previous = prior?.mapping === mapping ? prior : null;
+    // Everyone in the workspace reads the summary, so it names only tasks of the projects a site links to.
+    const linked = taskIn(new Set(connection.projects.flatMap(entry => entry.project ? [entry.project.prefix] : [])));
     const service = { async call({ method, path }: { method: 'GET'; path: string }) {
       const statusOnly = path.startsWith('/api/changes?') ? [400, 410] : undefined;
       const reply = await callNtasks(credential.fields, { method, path, workspaceId, statusOnly }, boundedFetch).catch(error => {
@@ -78,7 +80,7 @@ export async function refreshHostedTaskSummary(env: IngestEnv, { fetchImpl = fet
         throw error;
       });
       assertHostedTaskReadAccess(reply.status);
-      return reply;
+      return { ...reply, body: withoutHiddenLinks(reply.body, linked) };
     } };
     const feed = await hostedTaskChanges(service, previous?.cursor ?? 0);
     const checkedAt = new Date(now()).toISOString();

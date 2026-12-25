@@ -12,8 +12,8 @@ import { BrowserRuntimeProvider } from '@/lib/browser-context';
 import { createBrowserRuntime } from '@/lib/browser-runtime';
 import { HomeRoute } from '@/routes/HomeRoute';
 import { HOSTED_WALL_REFRESH_MS } from '@shared/wall';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
 import { assetMoneyResponse, wallMoneyResponse } from './critical-response-fixtures';
+import { sentSelection } from './sent-selection';
 import { item, payload, project } from './tasks-next-fixtures';
 
 const workspaceId = '11111111-1111-4111-8111-111111111111';
@@ -70,11 +70,7 @@ function fixture({ sites = 1, mode = 'hosted' }: { sites?: number; mode?: 'hoste
       const url = new URL(String(input));
       const path = url.pathname;
       reads.push(path);
-      if (mode === 'hosted') {
-        const headers = new Headers(init?.headers);
-        expect(headers.get(WORKSPACE_SELECTION_HEADER)).toBe(workspaceId);
-        expect(headers.get(WORKSPACE_SESSION_HEADER)).toBe(sessionId);
-      }
+      if (mode === 'hosted') expect(sentSelection(input, init)).toEqual({ workspaceId, sessionId });
       if (denied.has(path)) {
         deniedOrUnknown.push({ path, status: 403 });
         return Response.json({ error: 'access_lost' }, { status: 403 });
