@@ -11,10 +11,13 @@
 // NOTICEOS_APP_IMAGE names the new image. Every service whose declaration
 // changed is then recreated as pnpm os:apply recreates it, databases first.
 // If one does not become healthy, the definition, the image line and the
-// services all return to the version before. A database image the new
-// definition names is fetched before anything stops. No migration is ever
-// applied: when the new version carries one the database lacks, it stops and
-// names `migrate`. From a checkout, pnpm os:update and os:rollback move the app.
+// services all return to the version before. A move that a crash cut off is on
+// record (stack-apply/version-move.json): the next update or rollback puts
+// everything back first, or finishes it when every service came up already.
+// A database image the new definition names is fetched before anything stops.
+// No migration is ever applied: when the new version carries one the database
+// lacks, it stops and names `migrate`. From a checkout, pnpm os:update and
+// os:rollback move the app.
 
 import * as fs from 'node:fs';
 import path from 'node:path';
@@ -27,10 +30,11 @@ import { unpackFailed } from './docker-unpack.mjs';
 import { copyStack, LAUNCHER, STACK_DIR } from './installation-layout.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 import { runCommand } from './run-command.mjs';
-import { holdingStackLock, planChanges, portTaken, recordApplied, recreate } from './stack-apply.mjs';
+import { holdingStackLock, planChanges, portTaken, recordApplied, recreate, startDeclared } from './stack-apply.mjs';
 import { readSelector, RETIRED } from './stack-control.mjs';
 import { composePrefix, stackDatabaseCurrent } from './stack-database.mjs';
 import { stackAtomic, stackImageMetadata, stackSnapshot } from './stack-deploy.mjs';
+import { readVersionMove, versionMoveFile, writeVersionMove } from './stack-operation-files.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RECORD = 'noticeos-image-previous/1';
@@ -38,7 +42,7 @@ const ROLES = path.join('db', 'postgres', 'roles.sql');
 const HBA = path.join('db', 'postgres', 'host', 'pg_hba.conf');
 /** Free on Docker's disk once the new image is on it, for the database and the containers made next. */
 const HEADROOM = { bytes: 1024 ** 3, files: 10_000 };
-const IMAGE_LINE = /^NOTICEOS_APP_IMAGE="[^"\n]*"$/mu;
+const IMAGE_LINE = /^NOTICEOS_APP_IMAGE="([^"\n]*)"$/mu;
 
 class UpdateRefused extends Error {}
 const refuse = (line) => { throw new UpdateRefused(line); };
@@ -84,6 +88,35 @@ export function retiredMoves(now, then) {
     returning: RETIRED.filter((name) => !now.services?.[name] && then.services?.[name]) };
 }
 
+/**
+ * One move between versions. `record` names it and lists its renames; it stays
+ * on disk, up to date, until the move is done or undone.
+ */
+function versionMove(selectorFile, record) {
+  const save = (change) => writeVersionMove(selectorFile, Object.assign(record, change));
+  return {
+    /** Make the renames. Each is on record before it is made. */
+    go() {
+      for (const [index, [from, to]] of record.renames.entries()) {
+        save({ begun: index + 1 });
+        try { fs.renameSync(from, to); } catch (error) { save({ begun: index }); throw error; }
+      }
+    },
+    /** Undo them, the last one first. The last one on record may not have been made, or be undone already; those before it were made. */
+    back() {
+      while (record.begun > 0) {
+        const [from, to] = record.renames[record.begun - 1];
+        if (!fs.existsSync(from)) fs.renameSync(to, from);
+        save({ begun: record.begun - 1 });
+      }
+      stackAtomic(record.envFile, withImage(fs.readFileSync(record.envFile, 'utf8'), record.image));
+    },
+    /** Every service runs the other version, so from here on the move is finished and never undone. */
+    arrived() { save({ arrived: true }); },
+    forget() { fs.rmSync(versionMoveFile(selectorFile), { force: true }); },
+  };
+}
+
 const ask = async (question) => {
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   try { return (await prompt.question(question)).trim(); } finally { prompt.close(); }
@@ -103,6 +136,56 @@ export async function moveVersion(options, { run = runCommand, env = process.env
     if (result.code !== 0) refuse(`${what} failed${inherit ? '; Docker\'s output above says why' : ''}.`);
     return result.stdout ?? '';
   };
+  const recordFile = path.join(path.dirname(options.selectorFile), 'stack-apply', 'previous-version.json');
+
+  /** What is left once every service runs the other version. A second time changes nothing. */
+  const finish = async (move, record, selector) => {
+    // Kept, not removed: a rollback starts it again. The move stands if it does not stop.
+    for (const name of record.leaving) {
+      try {
+        const ids = (await docker(['--host', selector.dockerHost, 'ps', '--quiet', '--filter', `label=com.docker.compose.project=${selector.project}`,
+          '--filter', `label=com.docker.compose.service=${name}`], `Finding ${name}`)).trim().split('\n').filter(Boolean);
+        if (ids.length) await docker(['--host', selector.dockerHost, 'stop', ...ids], `Stopping ${name}`, { timeoutMs: 120_000 });
+      } catch { say(`${name} still runs; docker stop ${selector.project}-${name}-1 stops it.`); }
+    }
+    if (record.verb === 'update') {
+      const dir = path.dirname(selector.envFile);
+      fs.rmSync(path.join(dir, `${STACK_DIR}.spare`), { recursive: true, force: true });
+      stackAtomic(path.join(dir, LAUNCHER), fs.readFileSync(path.join(root, 'deploy', 'compose', LAUNCHER)));
+      fs.chmodSync(path.join(dir, LAUNCHER), 0o755);
+    }
+    stackAtomic(recordFile, `${JSON.stringify({ schema: RECORD, image: record.from.id, revision: record.from.revision }, null, 2)}\n`);
+    recordApplied(options.selectorFile, selector);
+    move.forget();
+    // The version before the one kept for rollback is not needed again.
+    if (record.stale) await run('docker', ['--host', selector.dockerHost, 'image', 'rm', record.stale], { env: ownEnv(env), timeoutMs: 120_000 }).catch(() => null);
+  };
+
+  /** End a move that a crash cut off. Returns its command when the installation is back where that started, else null. */
+  const endCutOffMove = async () => {
+    const record = readVersionMove(options.selectorFile);
+    if (!record) return null;
+    const move = versionMove(options.selectorFile, record);
+    say(`An earlier ${record.verb} from ${short(record.from.revision)} to ${short(record.to.revision)} was cut off. ${record.arrived ? 'Finishing it' : 'Putting the installation back'} first.`);
+    if (!record.arrived) move.back();
+    const selector = readSelector(options.selectorFile);
+    await startDeclared(selector, { run, env });
+    if (record.arrived) await finish(move, record, selector);
+    else {
+      recordApplied(options.selectorFile, selector);
+      move.forget();
+    }
+    say(`The stack runs ${short((record.arrived ? record.to : record.from).revision)}.`);
+    return record.arrived ? null : record.verb;
+  };
+  if (readVersionMove(options.selectorFile)) {
+    const undone = await holdingStackLock(options.selectorFile, verb, endCutOffMove, { repeatable: true, repairs: true });
+    if (options.rollback && undone === 'update') {
+      say('That undid the update, so this rollback goes back no further.');
+      return 0;
+    }
+  }
+
   const selector = readSelector(options.selectorFile);
   const dir = path.dirname(selector.envFile);
   const stack = path.join(dir, STACK_DIR);
@@ -110,7 +193,6 @@ export async function moveVersion(options, { run = runCommand, env = process.env
   const next = `${stack}.next`;
   const spare = `${stack}.spare`;
   const records = path.join(path.dirname(options.selectorFile), 'stack-apply');
-  const recordFile = path.join(records, 'previous-version.json');
   if (!selector.files.every((file) => file.startsWith(`${stack}/`))) refuse(`${options.selectorFile} does not read the stack definition from ${stack}; this installation runs from a checkout.`);
 
   // The stack runs, healthy, exactly as installation.env declares it.
@@ -195,7 +277,8 @@ export async function moveVersion(options, { run = runCommand, env = process.env
   }
 
   await holdingStackLock(options.selectorFile, verb, async () => {
-    const moves = options.rollback ? [[stack, spare], [previous, stack], [spare, previous]]
+    if (fs.readFileSync(selector.envFile, 'utf8') !== envText) refuse(`installation.env changed since this plan was made; run ${verb} again. Nothing was changed.`);
+    const renames = options.rollback ? [[stack, spare], [previous, stack], [spare, previous]]
       : [...(fs.existsSync(previous) ? [[previous, spare]] : []), [stack, previous], [next, stack]];
     // Sign-in's database logins are allowed by a rule added to the installed pg_hba.conf, so the
     // other version's copy gets it too. Postgres keeps the file it started with, not the path:
@@ -205,18 +288,21 @@ export async function moveVersion(options, { run = runCommand, env = process.env
     fs.writeFileSync(path.join(staged, HBA), stagedHba);
     if (stagedHba === installedHba) {
       const held = path.join(records, 'pg_hba.conf');
-      moves.push([path.join(previous, HBA), held], [path.join(stack, HBA), path.join(previous, HBA)], [held, path.join(stack, HBA)]);
+      renames.push([path.join(previous, HBA), held], [path.join(stack, HBA), path.join(previous, HBA)], [held, path.join(stack, HBA)]);
     }
-    const done = [];
+    const version = ({ id, revision }) => ({ id, revision: revision ?? null });
+    const stale = !options.rollback && recorded && ![target.id, current.id].includes(recorded.image) ? recorded.image : null;
+    const record = { verb, from: version(current), to: version(target), envFile: selector.envFile, image: IMAGE_LINE.exec(envText)[1],
+      leaving: retired.leaving, stale, renames, begun: 0, arrived: false };
+    const move = versionMove(options.selectorFile, record);
     let undone = false;
     const restore = () => {
       if (undone) return;
+      move.back();
       undone = true;
-      for (const [from, to] of [...done].reverse()) fs.renameSync(to, from);
-      stackAtomic(selector.envFile, envText);
     };
     try {
-      for (const [from, to] of moves) { fs.renameSync(from, to); done.push([from, to]); }
+      move.go();
       stackAtomic(selector.envFile, withImage(envText, target.id));
       const plan = await planChanges(selector, { run, env, taken });
       const beyond = plan.changed.filter((name) => !changing.includes(name));
@@ -229,31 +315,14 @@ export async function moveVersion(options, { run = runCommand, env = process.env
       await recreate(selector, plan, { previous: selector, restore, returned: ` The stack runs ${short(current.revision)} again, as it did before.`, run, env, out });
     } catch (error) {
       restore();
+      move.forget();
       // What was staged for the failed version is not kept.
       if (!options.rollback) fs.rmSync(next, { recursive: true, force: true });
       throw error;
     }
-    // Kept, not removed: a rollback starts it again. The move stands if it does not stop.
-    for (const name of retired.leaving) {
-      try {
-        const ids = (await docker(['--host', selector.dockerHost, 'ps', '--quiet', '--filter', `label=com.docker.compose.project=${selector.project}`,
-          '--filter', `label=com.docker.compose.service=${name}`], `Finding ${name}`)).trim().split('\n').filter(Boolean);
-        if (ids.length) await docker(['--host', selector.dockerHost, 'stop', ...ids], `Stopping ${name}`, { timeoutMs: 120_000 });
-      } catch { say(`${name} still runs; docker stop ${selector.project}-${name}-1 stops it.`); }
-    }
-    if (!options.rollback) {
-      fs.rmSync(spare, { recursive: true, force: true });
-      stackAtomic(path.join(dir, LAUNCHER), fs.readFileSync(path.join(root, 'deploy', 'compose', LAUNCHER)));
-      fs.chmodSync(path.join(dir, LAUNCHER), 0o755);
-    }
-    stackAtomic(recordFile, `${JSON.stringify({ schema: RECORD, image: current.id, revision: current.revision }, null, 2)}\n`);
-    recordApplied(options.selectorFile, selector);
-  });
-  // The version before the one kept for rollback is not needed again.
-  const stale = recorded?.image;
-  if (!options.rollback && stale && ![target.id, current.id].includes(stale)) {
-    await run('docker', ['--host', selector.dockerHost, 'image', 'rm', stale], { env: ownEnv(env), timeoutMs: 120_000 }).catch(() => null);
-  }
+    move.arrived();
+    await finish(move, record, selector);
+  }, { repeatable: true });
   say(`${options.rollback ? 'Rolled back' : 'Updated'} to ${short(target.revision)}. ${installation.launcher} rollback returns to ${short(current.revision)}.`);
   return 0;
 }

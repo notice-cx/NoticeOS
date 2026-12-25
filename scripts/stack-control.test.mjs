@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { actionArgs, main, mcpConnectHelp, readSelector, validateSelector, parseServices, stackControl } from './stack-control.mjs';
+import { writeVersionMove } from './stack-operation-files.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 
 const selector = { project: 'synthetic-stack', files: ['/fixture/compose.yaml'], envFile: '/fixture/compose.env', dockerHost: 'unix:///fixture/docker.sock' };
@@ -339,6 +340,17 @@ process.stdout.write('[]');
   assert.deepEqual(JSON.parse(readFileSync(observed, 'utf8')), ['--host', dockerHost, 'compose', '--project-name', selector.project,
     '-f', compose, '--env-file', envFile, 'ps', '--all', '--format', 'json']);
   assert.equal(existsSync(lock), false);
+});
+
+test('a command that fails beside an unfinished update says what puts the installation back', async t => {
+  const root = testFixtureRoot('noticeos-unfinished-update-');
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const config = path.join(root, 'stack.json');
+  const said = async () => { let text = ''; assert.equal(await main(['status', '--config', config], { err: { write: line => { text += line; } } }), 1); return text; };
+  assert.doesNotMatch(await said(), /earlier update/u);
+  mkdirSync(path.join(root, 'stack-apply'));
+  writeVersionMove(config, { verb: 'update' });
+  assert.match(await said(), /declared files are invalid or missing\.\nAn earlier update has not finished\. If none is running, pnpm os:update or pnpm os:rollback puts the installation back\./u);
 });
 
 test('health failure stops later steps and never exposes raw subprocess errors', async () => {
