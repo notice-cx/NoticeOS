@@ -162,8 +162,9 @@ WORKSPACE=<workspace id>
    the page.
 
    - **If somebody objects while the command waits,** run `stop` in a second
-     window. `finish` then says that the handover was ended and changes nothing
-     more.
+     window. Set `WORKSPACE` in that window first: without it, the command
+     answers "Name the workspace by its id" and stops nothing. `finish` then
+     says that the handover was ended and changes nothing more.
    - **If the person does not join in time,** the link stops working. Run `finish`
      again when they are ready. It sends the same link.
    - **If the command breaks off,** the link works for at most 20 minutes after it
