@@ -22,7 +22,7 @@ Next: Compare traffic mix and revenue per daily user across segments`;
 it('turns readable prose into cards with verified source IDs and an application-written timeframe', () => {
   const result = parsePortfolioBrief(prose, evidence);
   expect(result.insights[0]).toEqual({ title: 'Review traffic quality',
-    observation: `${portfolioBriefFactOpening(evidence.facts[0]!)}Traffic rose 50%. Revenue fell 20%.`,
+    observation: `${portfolioBriefFactOpening(evidence.facts[0]!)}traffic rose 50%. Revenue fell 20%.`,
     why: 'More visits are not producing proportional revenue.', action: 'Compare traffic mix and revenue per daily user across segments.',
     evidenceIds: [evidence.facts[0]!.id] });
   expect(result.assessment).toBe('Review the mismatch before increasing acquisition spending.');
@@ -116,7 +116,20 @@ it('keeps a correct source opening and ordinary non-temporal prose', () => {
   const observation = `${portfolioBriefFactOpening(evidence.facts[0]!)}traffic rose. Revenue fell.`;
   expect(parsePortfolioBrief(prose.replace('Traffic rose 50%. Revenue fell 20%.', observation), evidence).insights[0]?.observation).toBe(observation);
   expect(parsePortfolioBrief(prose.replace('Traffic rose 50%. Revenue fell 20%.', 'During checkout, errors increased.'), evidence).insights[0]?.observation)
-    .toContain('During checkout, errors increased.');
+    .toContain('during checkout, errors increased.');
+});
+
+it.each([
+  ['Daily users fell on Example.', 'daily users fell on Example.'],
+  ['The Example site lost visits.', 'the Example site lost visits.'],
+  ['Example lost visits.', 'Example lost visits.'],
+  ['Search Console shows fewer clicks.', 'Search Console shows fewer clicks.'],
+  ['GA4 users fell.', 'GA4 users fell.'],
+])('writes the first word after the period as in the middle of a sentence, and keeps a name: %s', (written, drawn) => {
+  const opening = portfolioBriefFactOpening(evidence.facts[0]!);
+  for (const observation of [written, `${opening}${written}`]) {
+    expect(parsePortfolioBrief(prose.replace('Traffic rose 50%. Revenue fell 20%.', observation), evidence).insights[0]?.observation).toBe(`${opening}${drawn}`);
+  }
 });
 
 it('allows a current decision as context without making it a numeric comparison', () => {
