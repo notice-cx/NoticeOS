@@ -236,7 +236,7 @@ describe("the MCP surface — tools", () => {
     }
   });
 
-  it("returns a property's whole read model, decision lanes included", async () => {
+  it("returns a property's whole read model", async () => {
     const expected = await buildAssetDetailPayload(ctx.call, "meadow.example", deps());
     const { body } = await call("tools/call", {
       name: "property_report",

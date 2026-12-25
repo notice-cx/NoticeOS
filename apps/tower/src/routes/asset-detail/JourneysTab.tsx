@@ -54,6 +54,6 @@ export function JourneysTab({ data }: { data: AssetDetailFor<"journeys"> }) {
     });
   }
 
-  return <div id="journeys" className="scroll-mt-4"><JourneyMonitor definitions={definitions} snapshot={data.journeys} sessionExploration={data.sessionExploration} firstPartyFunnels={data.firstPartyFunnels} onSave={canEdit && writable ? write : undefined} readOnlyReason={readOnlyReason} eventNames={events}
+  return <div id="journeys" className="scroll-mt-4"><JourneyMonitor definitions={definitions} snapshot={data.journeys} firstPartyFunnels={data.firstPartyFunnels} onSave={canEdit && writable ? write : undefined} readOnlyReason={readOnlyReason} eventNames={events}
     emptyGoogleReport={<ReportSourceNext report="audience" assetTab="journeys" data={data} nowMs={nowMs} />} /></div>;
 }

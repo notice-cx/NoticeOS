@@ -16,8 +16,9 @@ export function stepResult(result: unknown): StepVerdict {
   if ((result as Probe)?.operation === 'portfolio-brief' && (result as Probe)?.ok === false) {
     return { state: 'failed', summary: portfolioBriefFailure((result as Probe)?.failure as Probe).summary };
   }
-  // A briefing run elsewhere than the Tower names why it generated nothing.
-  if ((result as Probe)?.operation === 'portfolio-brief' && typeof (result as Probe)?.skipped === 'string') {
+  // A briefing run elsewhere than the Tower names why it generated nothing, and
+  // a run a person asked for names why it never started.
+  if (['portfolio-brief', 'requested-run'].includes((result as Probe)?.operation as string) && typeof (result as Probe)?.skipped === 'string') {
     return { state: 'skipped', summary: (result as Probe)!.skipped as string };
   }
   const failed = typeof (result as Probe)?.failed === 'number' ? (result as Probe)!.failed as number : Array.isArray((result as Probe)?.failed) ? ((result as Probe)!.failed as unknown[]).length : 0;

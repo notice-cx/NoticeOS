@@ -363,10 +363,9 @@ of equal length. Sampled, thresholded, incomplete and unavailable results do
 not receive improvement or regression colours. Counts are GA4 active users,
 not visits, attempts or a cross-provider person count.
 
-Planned definitions do not collect reports. Session exploration also requires
-a separate source that records page order within each visit. The Journeys tab
-shows this setup state; independent page totals and ordered user funnels do
-not supply session branches.
+Planned definitions do not collect reports. A saved session exploration stays
+in the Journeys list, where it can be removed or changed to an ordered funnel;
+no chart is drawn for it.
 
 ## The PostHog families: product data
 

@@ -390,10 +390,13 @@ which the Tower's timeline, alert correlation and freshness read.
   (`src/deploy-checks.ts`) when the newest task snapshot holds that task, on the
   same asset, as filed from a page or a query. The task is `ref`, or the one task
   on the note's `Refs: <task-id>` line when `ref` is something else, such as the
-  commit. The check goes through `writeWatchWindow`, once per task. The answer
-  describes the annotation only; a check that is refused or cannot be stored is
-  logged as `deploy_check_refused` or `deploy_check_failed`, and an identical
-  re-post tries again. See
+  commit or a release name (`release-42`, which lacks the asset's task prefix).
+  The check's baseline, `ref` and note come from the task's first recorded deploy
+  on that asset, also when that one names several tasks. When that deploy is more than 28 days old, no check opens. The
+  check goes through `writeWatchWindow`, once per task. The answer describes the
+  annotation only; a check that is refused or cannot be stored is logged as
+  `deploy_check_refused` or `deploy_check_failed`, and an identical re-post tries
+  again. See
   [attribution](../../docs/03-attribution.md#a-check-registered-from-a-deploy).
 
 ### `createAnnotation()` — the same write over a Service Binding
@@ -1475,7 +1478,7 @@ that measured nothing has not found nothing wrong.
 
 The reading also records four structural faults per page (no title, no meta
 description, other than one `<h1>`, and a canonical that names another page) as
-evidence for the Tower's page decisions. Title and description **length** are not
+evidence that agents read through the MCP `property_report`. Title and description **length** are not
 checked: Google truncates by pixel width and rewrites titles at will.
 `STRUCTURAL_FIXTURES` in `test/hygiene.test.ts` has a page that breaks exactly one
 of the four, for each of them.

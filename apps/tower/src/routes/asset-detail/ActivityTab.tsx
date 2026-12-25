@@ -30,7 +30,6 @@ import { goalProgress } from "@/components/GoalResult";
 import { watchOutcome } from "@/components/watch-outcome";
 import { HandoffTaskBadge } from "@/components/HandoffTaskBadge";
 import { SEVERITY_SHAPE } from "@/components/SeverityDot";
-import { PanelReviewLine } from "@/components/PanelReviewLine";
 import { TaskIdLink } from "@/components/TaskIdLink";
 import { SegmentBar } from "@/components/SegmentBar";
 import { EventTimeline } from "@/components/viz/EventTimeline";
@@ -67,17 +66,6 @@ export function ActivityTab({
   return (
     <div className="flex flex-col gap-6">
       <TimelineSection data={data} nowMs={nowMs} seed={seed} onWatch={onWatch} onSeedDone={onSeedDone} />
-      {/* The weekly panel review's obligation: an overdue badge on the Wall
-          means "open this page and act", and the page must name what is owed.
-          It sits under the timeline it is a review of, renders nothing for an
-          asset with no collection in the window, and only the overdue row
-          leaves the quiet surface. */}
-      <PanelReviewLine
-        review={data.panelReview}
-        latestPanelDate={data.latestPanelDate}
-        nowMs={nowMs}
-        className="px-0"
-      />
       <ReclamationSection reclamation={data.reclamation} />
       {/* No "about this history": the timeline's own Record action says it is
           written by hand, a watch's progress and verdict are drawn on its row,
@@ -235,7 +223,7 @@ function TimelineSection({
                 // changed.
                 key={
                   seed
-                    ? `${seed.changeId ?? seed.subject}:${seed.series.integration}:${seed.series.metric}`
+                    ? `${seed.changeId ?? seed.subject}:${seed.taskId ?? ""}:${seed.series.integration}:${seed.series.metric}`
                     : "timeline"
                 }
                 assetId={data.asset.id}
