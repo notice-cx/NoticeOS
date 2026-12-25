@@ -1,4 +1,6 @@
 import { FlowGraph } from "@/components/viz/FlowGraph";
+import { SourceFreshness } from "@/components/viz/SourceFreshness";
+import { freshnessDays, hasFreshnessChart, MIN_HISTORY_POINTS, sourceFreshnessRow, type SourceFreshnessRow } from "@/components/viz/source-freshness";
 import { systemFlow } from "@/lib/system-flow";
 import { Link } from "react-router-dom";
 import { TabPanel } from "@/components/Tabs";
@@ -8,7 +10,6 @@ import { ServiceOverview } from "./health/ServiceOverview";
 import { useWorkflows } from "@/hooks/useWorkflows";
 import { jobRunWeek } from "@/lib/health-job-runs";
 import { IntegrationHealthPanel } from "@/components/IntegrationHealthPanel";
-import { utcRunReference } from "@shared/scheduled-jobs";
 import { Button } from "@/components/ui/button";
 import { ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -42,7 +43,6 @@ import { HeroChart } from "@/components/surface/HeroChart";
 import { Kpi, KpiStrip } from "@/components/surface/KpiStrip";
 import { ListPanel, ListRow, type ListRowTone } from "@/components/surface/ListPanel";
 import { SectionLabel, eyebrowClass } from "@/components/surface/SectionLabel";
-import { SmallMultiple, SmallMultipleStrip } from "@/components/surface/SmallMultiple";
 import { StatusBanner } from "@/components/surface/StatusBanner";
 import { pillControlClass } from "@/components/ui/pill";
 import { useConnections } from "@/hooks/useConnections";
@@ -55,19 +55,21 @@ import { connectionUrgency } from "@/routes/operating-views";
 import { HealthModule } from "@/routes/home/HealthModule";
 import { useSiteIssues } from "@/hooks/useSiteIssues";
 import { useWall } from "@/hooks/useWall";
-import { workflowRunAge } from "@shared/workflows";
 
 function FreshnessChart({
   sources,
+  days,
   nowMs,
 }: {
   sources: IntegrationsHistory["sources"];
+  /** The dates the charts by source below it cover too. */
+  days: readonly string[];
   nowMs: number;
 }) {
   const worst = new Map<string, number>();
   for (const source of sources) {
     for (const point of source.points) {
-      worst.set(point.t, Math.max(worst.get(point.t) ?? 0, point.v));
+      if (days.includes(point.t)) worst.set(point.t, Math.max(worst.get(point.t) ?? 0, point.v));
     }
   }
   const points = [...worst.entries()]
@@ -78,17 +80,16 @@ function FreshnessChart({
   // A chart with too few days to be a line is not a card of its own: it
   // arrives when it has three days, and says nothing until then.
   if (points.length < MIN_HISTORY_POINTS) return null;
-  const range = Math.min(28, Math.max(1, Math.round((Date.parse(points.at(-1)!.t) - Date.parse(points[0]!.t)) / 86_400_000) + 1));
-  const shown = points.filter((point) => Date.parse(point.t) >= Date.parse(points.at(-1)!.t) - (range - 1) * 86_400_000).length;
-  const missing = range - shown;
+  const missing = days.length - points.length;
 
   return (
     <section className="space-y-3 py-2" aria-label="Source history">
-    <p className="text-xs text-muted-foreground tabular-nums">{shown} daily snapshots · {missing ? `${missing} ${missing === 1 ? 'day' : 'days'} without a recorded snapshot` : 'No gaps in this period'}</p>
+    <p className="text-xs text-muted-foreground tabular-nums">{points.length} daily snapshots · {missing ? `${missing} ${missing === 1 ? 'day' : 'days'} without a recorded snapshot` : 'No gaps in this period'}</p>
     <HeroChart
       series={[{ name: "Stalest source", points, tone: "neutral" }]}
       variant="step"
-      range={range}
+      range={days.length}
+      end={days.at(-1)}
       showPoints
       height={180}
       provisionalFrom={todayOf(nowMs)}
@@ -99,8 +100,6 @@ function FreshnessChart({
     </section>
   );
 }
-
-const MIN_HISTORY_POINTS = 3;
 
 function todayOf(nowMs: number): string {
   return new Date(nowMs).toISOString().slice(0, 10);
@@ -264,31 +263,35 @@ function wiringCounts(matrix: IntegrationsMatrix, nowMs: number) {
   return { ...counts, source };
 }
 
-interface LaneReport {
-  id: string;
-  label: string;
-  at: string;
+/** Each source's age now and its recorded days: the sources that need
+ * attention first, then the oldest evidence. */
+function freshnessRows(
+  matrix: IntegrationsMatrix,
+  days: readonly string[],
+  nowMs: number,
+  statusOf: (cell: IntegrationCellBase) => ConnectionKind | "not-applicable",
+): SourceFreshnessRow[] {
+  const cells = allCells(matrix);
+  return [...lanesOf(matrix).values()]
+    .flatMap((lane) => {
+      const held = cells.filter((cell) => cell.laneId === lane.id);
+      const at = held
+        .flatMap((cell) => evidenceInstants(cell, nowMs))
+        .reduce<string | null>((newest, one) => (newest === null || one > newest ? one : newest), null);
+      const label = integrationLabel(lane.id, lane.label);
+      const row = sourceFreshnessRow({ id: lane.id, name: shortSourceName(lane.id, label), label, at }, matrix.history.sources, days);
+      // Without a dated reading now, a source some product still uses keeps
+      // its place while its recorded days are on the axis.
+      const used = held.some((cell) => cell.effective !== "skipped" && cell.effective !== "not-applicable");
+      if (at === null && !(used && row.recorded > 0)) return [];
+      return [{ row, urgency: Math.max(0, ...held.map((cell) => connectionUrgency(statusOf(cell)))) }];
+    })
+    .sort((a, b) => b.urgency - a.urgency || (a.row.at ?? "").localeCompare(b.row.at ?? ""))
+    .map(({ row }) => row);
 }
 
-function lastReports(matrix: IntegrationsMatrix, nowMs: number): LaneReport[] {
-  const byLane = lanesOf(matrix);
-  const newest = new Map<string, string>();
-  for (const cell of allCells(matrix)) {
-    for (const evidence of cell.evidence) {
-      const at = evidenceInstant(evidence.at, nowMs);
-      if (!at) continue;
-      const held = newest.get(cell.laneId);
-      if (held === undefined || at > held) newest.set(cell.laneId, at);
-    }
-  }
-
-  return [...newest.entries()]
-    .flatMap(([id, at]) => {
-      const lane = byLane.get(id);
-      if (!lane) return [];
-      return [{ id, label: integrationLabel(id, lane.label), at }];
-    })
-    .sort((a, b) => a.at.localeCompare(b.at));
+function evidenceInstants(cell: IntegrationCellBase, nowMs: number): string[] {
+  return cell.evidence.flatMap((evidence) => evidenceInstant(evidence.at, nowMs) ?? []);
 }
 
 const UNBLOCKER_MARK: Record<UnblockerKind, { tone: ListRowTone; glyph: string }> = {
@@ -346,10 +349,11 @@ function Layers({
   const products = matrix.assets.filter(asset => !asset.isOs).length;
   const scope = [products ? productCount(products) : null, products < matrix.assets.length ? "System" : null].filter(Boolean).join(" + ");
   const todo = otherSources(matrix);
-  const reports = lastReports(matrix, nowMs).sort((a, b) => {
-    const urgency = (id: string) => Math.max(0, ...cells.filter((cell) => cell.laneId === id).map((cell) => connectionUrgency(statusOf(cell))));
-    return urgency(b.id) - urgency(a.id) || a.at.localeCompare(b.at);
-  });
+  const { sources } = matrix.history;
+  const days = freshnessDays(sources, todayOf(nowMs));
+  const freshness = freshnessRows(matrix, days, nowMs, statusOf);
+  // With one source, the stalest source's line is that source's own chart.
+  const repeatsOnlySource = sources.length === 1 && freshness.some((row) => row.id === sources[0]!.source && hasFreshnessChart(row));
   const spend = matrix.dataSpend;
   const heldUsd = spend.budget?.heldUsd ?? 0;
   const atCap = spend.capUsd > 0 && spend.spentUsd >= spend.capUsd;
@@ -380,27 +384,8 @@ function Layers({
           );
         })}
       </ListPanel></ReadingColumn>
-      <FreshnessChart sources={matrix.history.sources} nowMs={nowMs} />
-
-      {reports.length > 0 ? (
-        <div className="flex flex-col gap-2">
-          <SectionLabel title="Latest evidence" />
-          <SmallMultipleStrip columns={5}>
-            {reports.slice(0, 5).map((report) => (
-              <SmallMultiple
-                key={report.id}
-                className="min-w-0 grid-cols-[minmax(0,1fr)]"
-                label={
-                  <span className="block break-words leading-snug" title={`${report.label} · ${utcRunReference(report.at)}`}>
-                    {shortSourceName(report.id, report.label)}
-                  </span>
-                }
-                value={workflowRunAge(report.at, nowMs).toLowerCase()}
-              />
-            ))}
-          </SmallMultipleStrip>
-        </div>
-      ) : null}
+      {repeatsOnlySource ? null : <FreshnessChart sources={sources} days={days} nowMs={nowMs} />}
+      <SourceFreshness rows={freshness} days={days} nowMs={nowMs} />
 
       <Panel
         title={matrix.assets.length > 1 ? "Sources by product" : "Every source"}

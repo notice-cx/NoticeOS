@@ -56,6 +56,8 @@ export interface SmallMultipleProps {
   sparkCaption?: ReactNode;
   sparkTone?: SeriesTone;
   format?: (value: number) => string;
+  /** A chart the caller draws under the figure, in place of `spark`. */
+  children?: ReactNode;
   className?: string;
 }
 
@@ -75,6 +77,7 @@ export function SmallMultiple({
   sparkCaption,
   sparkTone = "neutral",
   format,
+  children,
   className,
 }: SmallMultipleProps) {
   return (
@@ -105,6 +108,7 @@ export function SmallMultiple({
           className="mt-1"
         />
       ) : null}
+      {children}
       {sparkCaption ? <div className="text-xs tabular-nums text-muted-foreground">{sparkCaption}</div> : null}
     </div>
   );
