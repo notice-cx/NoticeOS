@@ -18,6 +18,7 @@ import {
 } from './helpers.js';
 import {
   NOW,
+  BING_ATTEMPTS,
   TOKEN_URL,
   GOOGLE_PROPERTIES,
   GOOGLE_FAMILIES,
@@ -75,6 +76,33 @@ describe('analysis-grade signal dumps', () => {
     expect(dates(await archive(NOW))).toEqual(['2026-07-25', '2026-07-26', '2026-07-27', '2026-07-28']);
     expect(dates(await archive(NOW + day))).toEqual(['2026-07-26', '2026-07-29']);
     expect(dates(await archive(NOW + 3 * day))).toEqual(['2026-07-27', '2026-07-28', '2026-07-30', '2026-07-31']);
+  });
+
+  it('reads a date again for its final numbers when the final read fell into an outage', async () => {
+    const day = 86_400_000;
+    const archive = async (nowMs: number) => (await runSignalDumps(env, {
+      nowMs, scheduled: true, fetchImpl: providerDumpFetch().fetchImpl,
+      googleArchive: { asset: 'meadow.example', integration: 'ga4', report: 'pages-screens' },
+    })).outcomes.map(outcome => outcome.reportDate).sort();
+    expect(await archive(NOW)).toEqual(['2026-07-25', '2026-07-26', '2026-07-27', '2026-07-28']);
+    expect(await archive(NOW + day)).toEqual(['2026-07-26', '2026-07-29']);
+    expect(await archive(NOW + 2 * day)).toEqual(['2026-07-27', '2026-07-30']);
+    // Down from August 1 to 5: 07-28 and 07-29 have only their early read, and nothing read 07-31 to 08-04.
+    expect(await archive(NOW + 8 * day)).toEqual(['2026-07-28', '2026-07-29', '2026-07-30',
+      '2026-07-31', '2026-08-01', '2026-08-02', '2026-08-03', '2026-08-04', '2026-08-05']);
+    expect(await archive(NOW + 9 * day)).toEqual(['2026-08-03', '2026-08-06']);
+  });
+
+  it.each([
+    ['asks for an early read’s date', '2026-07-12T12:15:00.000Z', ['2026-07-10']],
+    ['leaves it alone when the report ran on the day the final read was due', '2026-07-14T12:15:00.000Z', []],
+  ])('%s', async (_, lastRun, again) => {
+    const run = { asset: 'meadow.example', integration: 'ga4', report: 'pages-screens', property_ref: '123456', status: 'success' } as const;
+    await storeArchiveRun({ ...run, id: crypto.randomUUID(), report_date: '2026-07-10', finished_at: '2026-07-11T12:15:00.000Z' });
+    await storeArchiveRun({ ...run, id: crypto.randomUUID(), report_date: '2026-07-08', finished_at: lastRun });
+    const result = await runSignalDumps(env, { nowMs: NOW, scheduled: true, fetchImpl: providerDumpFetch().fetchImpl,
+      googleArchive: { asset: 'meadow.example', integration: 'ga4', report: 'pages-screens' } });
+    expect(result.outcomes.map(outcome => outcome.reportDate).filter(date => date < '2026-07-22')).toEqual(again);
   });
 
   it('reuses Search Console archives, revisits early empty dates and recovers an exact failed date', async () => {
@@ -148,6 +176,32 @@ describe('analysis-grade signal dumps', () => {
       expect(signals[0]).not.toBe(signals[1]);
     }
     expect(provider.calls.filter(call => call.body?.dimensions?.toString() === 'searchAppearance')).toHaveLength(2);
+  });
+
+  describe('Bing’s site list', () => {
+    /** Bing answers the nth call for the site list with `answer(n)`, or as usual when that is null. */
+    async function archive(answer: (call: number) => Response | null) {
+      const fixture = providerDumpFetch();
+      let lists = 0;
+      const provider: typeof fetch = async (input, init) =>
+        (String(input).includes('/GetUserSites') ? answer(++lists) : null) ?? fixture.fetchImpl(input, init);
+      const result = await runSignalDumps(env, { nowMs: NOW, revisionDays: 1, laneRegister: onlySignalSource('bing-webmaster'),
+        fetchImpl: cutUplink(provider, { beaconUp: true, through: () => true }) });
+      return { result, lists };
+    }
+
+    it('is asked for once more after a call that got no answer', async () => {
+      const { result, lists } = await archive(call => { if (call === 1) throw new Error(WORKERD_TRANSPORT_ERROR); return null; });
+      expect(lists).toBe(2);
+      expect(result).toMatchObject({ succeeded: BING_ATTEMPTS, failed: 0 });
+    });
+
+    it.each([401, 429, 503])('is not asked for again after a refusal with HTTP %i', async (status) => {
+      const { result, lists } = await archive(() => Response.json({ Message: 'Refused' }, { status }));
+      expect(lists).toBe(1);
+      expect(result).toMatchObject({ succeeded: 0, failed: BING_ATTEMPTS });
+      expect(result.outcomes[0]).toMatchObject({ errorCode: `bwt_http_${status}` });
+    });
   });
 
   describe('when the OS is what is down', () => {

@@ -157,6 +157,9 @@ interface DataForSeoRequestCheckpoint {
 }
 
 export const DATAFORSEO_CHECKPOINT_PREFIX = 'checkpoints/dataforseo';
+/** Paid answers this collector refused, one per property, day and report. Kept
+ * apart from the checkpoints, so that no collection reads one as an answer. */
+const DATAFORSEO_REFUSED_PREFIX = 'checkpoints/dataforseo-refused';
 
 interface ReportSpec {
   name: DataForSeoReport;
@@ -338,6 +341,8 @@ export interface DataForSeoCollection {
   dueAt: string;
   /** From 1. */
   part: number;
+  /** How many parts before this one ended as failed; absent for none. */
+  failedParts?: number;
   /** A part starts no provider call from here on. */
   stopAtMs: number;
   /** The time for the whole collection is over: this part buys nothing and
@@ -898,11 +903,16 @@ async function collectDueReports(
   // A named operator collection is an intentional baseline/repair and may force
   // exactly the requested families. Cron and startup catch-up are automation:
   // they must prove each family due from durable manifests before paying.
-  const { due, skippedFresh } =
+  const { due: owedNow, skippedFresh } =
     scope === null
       ? await dueDataForSeoPlan(env.STORE, fullPlan, reportDate)
       : { due: fullPlan, skippedFresh: [] };
-  const plan = collection ? await withoutRecordedFailures(env.STORE, due, reportDate, collection.dueAt) : due;
+  const due = scope === null && !options.fenceUnsettled ? await withoutRefusedToday(env.STORE, owedNow, panel, reportDate) : owedNow;
+  const left = collection ? await withoutRecordedFailures(env.STORE, due, reportDate, collection.dueAt) : due;
+  // A report that keeps failing waits for the others instead of ending every
+  // part before them.
+  const turn = left.length > 0 ? Math.floor((collection?.failedParts ?? 0) / FAILED_PARTS_PER_TURN) % left.length : 0;
+  const plan = [...left.slice(turn), ...left.slice(0, turn)];
   // Announce before the sweep can be interrupted: a start without a completion
   // line is interruption evidence, and the next repair resumes checkpoints.
   console.log(
@@ -989,7 +999,7 @@ async function collectDueReports(
     lane.assertHeld();
     options.signal?.throwIfAborted();
     if (collection && requestClock() >= collection.stopAtMs) break;
-    if (!options.fenceUnsettled && !await canReserveDataForSeo(env.STORE, requestClock(), MAX_REPORT_COST_USD, monthlyCapUsd)) {
+    if (!options.fenceUnsettled && !collection?.closing && !await canReserveDataForSeo(env.STORE, requestClock(), MAX_REPORT_COST_USD, monthlyCapUsd)) {
       lane.assertHeld();
       const outcome = await archiveDumpFailure(env.STORE, {
         monitoring,
@@ -1223,6 +1233,45 @@ async function withoutRecordedFailures(
   );
   const recorded = new Set(rows.map((row) => planKey(row.asset, row.report)));
   return due.filter((item) => !recorded.has(planKey(item.target.asset, item.report.name)));
+}
+
+/** The dates among these on which every request of the report was paid for. */
+async function fullyPaidDates(store: WorkspaceStore, { target, report }: PlannedReport, panel: SerpPanelConfig, dates: string[],
+  chargeKey: (identity: string) => string | Promise<string>): Promise<string[]> {
+  const keys = new Map<string, string[]>();
+  for (const date of dates) {
+    let requests: PlannedRequest[];
+    // Settings that cannot plan a request buy nothing: the collection records the refusal.
+    try { requests = report.requests(target, date, panel); }
+    catch { break; }
+    keys.set(date, await Promise.all(requests.map(async ({ body }) =>
+      chargeKey(await dataForSeoRequestIdentity(target.asset, report.name, date, body)))));
+  }
+  const rows = await store.read((tx) => tx.query<{ key: string }>(
+    `SELECT request_key AS key FROM noticeos.dataforseo_request_charges
+      WHERE asset_id = $1 AND provider_completed AND request_key = ANY($2::text[])`,
+    [target.asset, Array.from(keys.values()).flat()],
+  ));
+  const completed = new Set(rows.map((row) => row.key));
+  return Array.from(keys).filter(([, own]) => own.length > 0 && own.every((key) => completed.has(key))).map(([date]) => date);
+}
+
+/** Leaves out the reports DataForSEO already sold today and this collector could
+ * not use. Asking again the same day costs the same again. */
+async function withoutRefusedToday(store: WorkspaceStore, due: PlannedReport[], panel: SerpPanelConfig, reportDate: string): Promise<PlannedReport[]> {
+  if (due.length === 0) return due;
+  const failed = new Set((await store.read((tx) => tx.query<{ asset: string; report: string }>(
+    `SELECT DISTINCT asset_id AS asset, report FROM noticeos.archive_runs
+      WHERE integration = 'dataforseo' AND report_date = $1::date AND status = 'error' AND error_code <> $2`,
+    [reportDate, LOCAL_STORE_FAILED],
+  ))).map((row) => planKey(row.asset, row.report)));
+  const open: PlannedReport[] = [];
+  for (const item of due) {
+    if (failed.has(planKey(item.target.asset, item.report.name))
+      && (await fullyPaidDates(store, item, panel, [reportDate], (identity) => identity)).length > 0) continue;
+    open.push(item);
+  }
+  return open;
 }
 
 function planKey(asset: string, report: string): string {
@@ -1562,6 +1611,7 @@ async function collectReport(
       error,
       `DataForSEO ${spec.name} request failed.`,
     );
+    if (error instanceof RefusedAnswer) await keepRefusedAnswer(env, error, { asset: target.asset, report: spec.name, reportDate });
     budget.lane.assertHeld();
     const outcome = await archiveDumpFailure(env.STORE, {
       monitoring,
@@ -1583,9 +1633,39 @@ async function collectReport(
  * failing, and each one may have been billed. */
 const PART_LOST_LIMIT = 3;
 
+/** After this many failed parts the next one starts at the next report. A
+ * failure that is over sooner is DataForSEO's own, and moving on at once would
+ * cost several sites some searches instead of one. */
+const FAILED_PARTS_PER_TURN = 3;
+
 /** A collection's part has no time left for another provider call, or has lost
  * too many. */
 class PartOver extends Error {}
+
+/** DataForSEO completed the request, and this collector could not use the answer. */
+class RefusedAnswer extends SignalError {
+  constructor(reason: SignalError, readonly body: unknown) {
+    super(reason.code, reason.message);
+  }
+}
+
+/** Keeps a paid answer that no report will show, so that its fault can be read
+ * later. The refusal is recorded either way. */
+async function keepRefusedAnswer(env: IngestEnv, refused: RefusedAnswer,
+  identity: { asset: string; report: DataForSeoReport; reportDate: string }): Promise<void> {
+  const { asset, report, reportDate } = identity;
+  try {
+    const objects = await signalObjectScope(env);
+    const key = objects.key(`${DATAFORSEO_REFUSED_PREFIX}/${encodeURIComponent(asset)}/${reportDate}/${report}.json`);
+    await env.RAW_SIGNALS.put(key, JSON.stringify({ schemaVersion: 1, ...identity, reason: refused.message, response: refused.body }), {
+      httpMetadata: { contentType: 'application/json' },
+      customMetadata: { ...identity, workspaceId: objects.workspaceId },
+    });
+    console.warn(JSON.stringify({ event: 'dataforseo_answer_refused', ...identity, key }));
+  } catch {
+    console.warn(JSON.stringify({ event: 'dataforseo_refused_answer_not_kept', ...identity }));
+  }
+}
 
 const collectionInterrupted = () => new SignalError('dataforseo_collection_incomplete',
   'This collection was interrupted, and its time ran out before the rest was collected.');
@@ -2001,7 +2081,7 @@ async function callProvider(
       if (parsed instanceof SignalError) {
         budget.requestLost = transient;
         if (transient) budget.sent.lost += 1;
-        throw parsed;
+        throw providerStatus === 'completed' ? new RefusedAnswer(parsed, answer.body) : parsed;
       }
       return { body: answer.body, parsed, attempts, costUsd };
     }
@@ -2219,7 +2299,9 @@ function parseProviderResponse(
       || (typeof total === 'number' && Number.isSafeInteger(total) && nestedItems === Math.min(total, RANKED_KEYWORD_LIMIT));
     const validItems = Array.isArray(result.items) || (result.items === null && result.items_count === 0);
     if (!validItems || result.items_count !== nestedItems || nestedItems > RANKED_KEYWORD_LIMIT || !validTotal) {
-      return failed(new SignalError('dataforseo_invalid_response', 'DataForSEO ranked-keyword counts disagree with the returned rows.'));
+      const count = (value: unknown) => typeof value === 'number' ? String(value) : value === undefined ? 'absent' : 'not a number';
+      return failed(new SignalError('dataforseo_invalid_response', 'DataForSEO ranked-keyword counts disagree with the returned rows '
+        + `(${validItems ? nestedItems : 'no list of'} rows, items_count ${count(result.items_count)}, total_count ${count(total)}).`));
     }
     return {
       providerRows: nestedItems,
