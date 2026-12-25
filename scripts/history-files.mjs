@@ -407,10 +407,19 @@ async function stillHeld({ pid, token, started }) {
   return running === null || running === started;
 }
 
-/** What a lock or a reservation says about its run; empty when it was cut short. */
-async function ownerOf(file) {
+/** The text of a lock or a reservation: null when it is gone, empty when it cannot be read. */
+async function textOf(file) {
   try {
-    return JSON.parse(await fs.readFile(file, 'utf8')) ?? {};
+    return await fs.readFile(file, 'utf8');
+  } catch (error) {
+    return error?.code === 'ENOENT' ? null : '';
+  }
+}
+
+/** What that text says about its run; empty when it was cut short. */
+function ownerIn(text) {
+  try {
+    return JSON.parse(text) ?? {};
   } catch {
     return {};
   }
@@ -427,7 +436,7 @@ async function takeLock(file, temporary, busy) {
     const candidate = path.join(path.dirname(file), name);
     if (candidate === temporary) continue;
     const pid = Number(match[1]);
-    const { started } = await ownerOf(candidate);
+    const { started } = ownerIn(await textOf(candidate));
     if (await stillHeld({ pid, token: match[2], started })) contenders.push(pid);
     else await fs.rm(candidate, { force: true });
   }
@@ -438,11 +447,15 @@ async function takeLock(file, temporary, busy) {
     } catch (error) {
       if (error?.code !== 'EEXIST') throw error;
     }
-    const owner = await ownerOf(file);
+    const found = await textOf(file);
+    if (found === null) continue;
+    const owner = ownerIn(found);
     if (await stillHeld(owner)) throw busy(owner.pid);
     if (contenders.length) throw busy(contenders[0]);
-    // Its owner is gone: whatever it left is not being written any more.
-    await fs.rm(file, { force: true });
+    // Its owner may have released it since it was read, and another run may have
+    // taken the free lock. If it is still the same file now, it stays: its owner
+    // is gone, and every other run sees this one's reservation and declines.
+    if (await textOf(file) === found) await fs.rm(file, { force: true });
   }
   throw busy(null);
 }
