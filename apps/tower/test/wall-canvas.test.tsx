@@ -10,7 +10,6 @@ import type { AssetCard, WallPayload } from "@shared/wall";
 import { SAVED_COLUMN_LAYOUT } from "./saved-wall-layout";
 import { DEFAULT_WALL_LAYOUT, parseWallConfig, type WallLayout } from "@shared/wall-layout";
 import { WallCanvas } from "@/components/WallCanvas";
-import { WallMetricFocus } from "@/components/wall/WallMetricFocus";
 
 const NOW = Date.parse("2026-09-05T12:05:00.000Z");
 vi.mock("@/hooks/useNow", () => ({ useNow: () => Date.parse("2026-09-05T12:05:00.000Z") }));
@@ -247,13 +246,11 @@ const RETIRED_MARKS = [
 ].join(", ");
 
 describe("the Wall nobody rearranged is the default", () => {
-  it("propagates hidden tile surfaces into the full and focused canvas without changing transparency", () => {
+  it("propagates hidden tile surfaces into the canvas without changing transparency", () => {
     const view = canvas({ ...structuredClone(DEFAULT_WALL_LAYOUT), tileSurfaces: false, tileTransparency: 50 });
     const root = view.container.querySelector<HTMLElement>("[data-wall-canvas]")!;
     expect(root).toHaveAttribute("data-wall-tile-surfaces", "hidden");
     expect(root.style.getPropertyValue("--wall-tile-background-opacity")).toBe("50%");
-    const focus = render(<WallMetricFocus widget={{ id: "sites", type: "sites", width: 1 }} data={PAYLOAD} nowMs={NOW} tileSurfaces={false} metricEditing={{ selection: null, onSelect: vi.fn() }} onBack={vi.fn()} onAsset={vi.fn()} />);
-    expect(focus.container.querySelector("[data-wall-canvas]")).toHaveAttribute("data-wall-tile-surfaces", "hidden");
   });
   it.each([undefined, 0, 50, 100])("inherits background-only tile opacity from %s percent transparency", tileTransparency => {
     const layout: WallLayout = { ...structuredClone(DEFAULT_WALL_LAYOUT), ...(tileTransparency !== undefined ? { tileTransparency } : {}) };
@@ -262,10 +259,6 @@ describe("the Wall nobody rearranged is the default", () => {
     expect(root.style.getPropertyValue("--wall-tile-background-opacity")).toBe(`${100 - (tileTransparency ?? 0)}%`);
     expect(root.style.opacity).toBe("");
     expect(root.querySelector(".wall-metric")?.getAttribute("style") ?? "").not.toContain("opacity:");
-  });
-  it("carries the draft transparency into a focused row", () => {
-    const view = render(<WallMetricFocus widget={{ id: "sites", type: "sites", width: 1 }} data={PAYLOAD} nowMs={NOW} tileTransparency={75} metricEditing={{ selection: null, onSelect: vi.fn() }} onBack={vi.fn()} onAsset={vi.fn()} />);
-    expect(view.container.querySelector<HTMLElement>("[data-wall-canvas]")?.style.getPropertyValue("--wall-tile-background-opacity")).toBe("25%");
   });
   it("draws the strip, work and attention above assets beside revenue and the feed", () => {
     const view = canvas(DEFAULT_WALL_LAYOUT);
@@ -479,42 +472,13 @@ describe("a rearranged layout", () => {
   });
 });
 
-describe("the default's columns", () => {
-  it("hands the editing slot each widget with its column, and the wrapper is the grid cell", () => {
-    const view = render(
-      <WallCanvas
-        layout={DEFAULT_WALL_LAYOUT}
-        data={PAYLOAD}
-        nowMs={NOW}
-        meetings={MEETINGS}
-        editing={({ widget, row, rowIndex, column, index, node }) => (
-          <div data-selected={`${column?.id ?? "-"}:${row.id}:${rowIndex}:${index}`} data-widget={widget.id}>
-            {node}
-          </div>
-        )}
-      />,
-    );
-    const chrome = [...view.container.querySelectorAll("[data-selected]")].map((el) => el.getAttribute("data-selected"));
-    expect(chrome).toEqual([
-      "-:strip:0:0",
-      "business:work:0:0",
-      "business:needs:1:0",
-      "business:sites:2:0",
-      "side:money:0:0",
-      "side:feed:1:0",
-    ]);
-    // The wrapper is the grid cell: the only box between it and the row is
-    // the widget's slot, which is no box at all at the TV's width.
-    const slot = view.container.querySelector("[data-wall-row='strip']")!.children[0]!;
+describe("a widget's slot", () => {
+  it("is no box between the row and the widget at the TV's width", () => {
+    const { container } = canvas(DEFAULT_WALL_LAYOUT);
+    const slot = container.querySelector("[data-wall-row='strip']")!.children[0]!;
     expect(slot).toHaveAttribute("data-wall-slot", "strip");
     expect(slot).toHaveClass("tv:contents");
-    expect(slot.children[0]!.getAttribute("data-selected")).toBe("-:strip:0:0");
-    expect(view.container.querySelector("[data-wall-column]")).toHaveClass("outline-dashed");
-
-    view.unmount();
-    const tv = canvas(DEFAULT_WALL_LAYOUT);
-    expect(tv.container.querySelector("[data-wall-row='strip'] > [data-wall-slot]")!.children[0]!.hasAttribute("data-wall-strip")).toBe(true);
-    expect(tv.container.querySelector("[data-wall-column]")).not.toHaveClass("outline-dashed");
+    expect(slot.children[0]!.hasAttribute("data-wall-strip")).toBe(true);
   });
 });
 

@@ -10,7 +10,7 @@ import { reportMetrics, SIGNED_IN_USERS } from "./report-metrics";
 import { shiftLabel, type RangeDays } from "@shared/surface";
 import type { SeriesPoint, SignalTrend } from "@shared/wall";
 import type { BarStripPoint } from "@/components/viz/BarStrip";
-import type { HealthColumn, HealthRow } from "@/components/viz/HealthGrid";
+import type { HealthColumn, HealthRow } from "@/components/viz/health-state";
 import type { StatComparison } from "@/components/viz/StatTile";
 import { formatCompact, formatCompactMoney, formatInt, formatMoney, formatPeriodMonthLong, formatSignedMoney } from "@/lib/format";
 import { ledgerMonth, metricWindow, type Aggregate } from "@/routes/asset-detail/overview-metrics";

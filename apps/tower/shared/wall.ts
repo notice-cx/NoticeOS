@@ -273,6 +273,8 @@ export interface SignalTrend {
   calendarAdjusted?: true;
   /** Dates containing estimated timezone boundaries or filled timezone gaps. */
   estimatedDates?: string[];
+  /** Dates whose value averages in a day the provider did not report. */
+  gapDates?: string[];
   /**
    * The days immediately before `series`, in the same grain. They supply
    * prior-week and rolling-average context for the first visible date, and
@@ -686,6 +688,9 @@ export interface AssetCard {
     includedInProjection?: false;
     days: { date: string; amountMinor: number }[];
   }[];
+  /** Revenue per 1,000 page views and per session over the last 28 settled days
+   * (`revenueRates`). Null for an asset with no revenue source; absent on an older payload. */
+  revenueRates?: import("./revenue-rates").RevenueRates | null;
   /** Yesterday on the asset's reporting calendar, from complete reports. */
   dailyRevenue?: DailyRevenueSummary;
   /** Available USD revenue for yesterday on the Wall's calendar, with report coverage. */

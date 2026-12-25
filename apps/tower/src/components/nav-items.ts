@@ -6,7 +6,6 @@ import {
   GitBranch,
   HeartPulse,
   House,
-  LayoutDashboard,
   ListTodo,
   Plug,
   Settings,
@@ -106,21 +105,9 @@ export const TV_ITEM: NavItem = {
 };
 
 /**
- * Where the television's layout is arranged. Not a sidebar entry of its own:
- * it is reached from the Edit beside the sidebar's TV dashboard entry, from
- * Settings and from the palette, and never from the television itself.
- */
-export const TV_EDIT_ITEM: NavItem = {
-  to: "/wall/edit",
-  label: "Edit the TV layout",
-  icon: LayoutDashboard,
-  keywords: ["wall", "widgets", "arrange", "rows", "layout", "rearrange"],
-};
-
-/**
  * The Sites page with Arrange open: the sites' order by drag, and each site's
  * switches for where it shows. Reached from the Sites page, Settings, a
- * site's Settings tab, the TV editor and the palette.
+ * site's Settings tab and the palette.
  */
 export const SITES_ARRANGE_PARAM = "arrange";
 
@@ -139,4 +126,4 @@ const OPERATIONS_ITEM: NavItem = {
 };
 
 /** Every page the palette can jump to, in the sidebar's order. */
-export const PAGE_ITEMS: NavItem[] = [...NAV_ITEMS, PORTFOLIO_MONEY_ITEM, SETTINGS_ITEM, OPERATIONS_ITEM, TV_ITEM, TV_EDIT_ITEM, SITES_ARRANGE_ITEM];
+export const PAGE_ITEMS: NavItem[] = [...NAV_ITEMS, PORTFOLIO_MONEY_ITEM, SETTINGS_ITEM, OPERATIONS_ITEM, TV_ITEM, SITES_ARRANGE_ITEM];

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { developmentOverride, assertDevelopmentComposition, assertPreserved, developStack, main } from './stack-development.mjs';
-import { ContainerRefusal, DEPENDENCY_MISMATCH, DEPENDENCY_PATHS, dependencyDescription, developmentDependencies, prepareDevelopmentWorkerConfigs } from '../deploy/compose/development.mjs';
+import { developmentOverride, assertDevelopmentComposition, assertPreserved, developBackup, developStack, main } from './stack-development.mjs';
+import { ContainerRefusal, DEPENDENCY_MISMATCH, DEPENDENCY_PATHS, dependencyDescription, developmentDependencies, olderWorkerd, prepareDevelopmentWorkerConfigs, recordWorkerd, recordedWorkerd, workerdVersion } from '../deploy/compose/development.mjs';
 
 const image='sha256:'+'a'.repeat(64);const other='sha256:'+'b'.repeat(64);
 function source() {
@@ -69,17 +69,35 @@ test('generated Worker configs point to live code and follow atomic secret-file 
 });
 const firstMigration = '1'.repeat(64) + '  migrations/0001_baseline.sql';
 const secondMigration = '2'.repeat(64) + '  migrations/0002_next.sql';
-function fixture({failure=false,drift=false,appDrift=false,stale=[],failUps=[],applied=firstMigration,declaredImage=image}={}) {
- const f=source();const local=path.join(f.root,'.local');fs.mkdirSync(local);
+/** Docker's volumes and images as `docker volume` and `docker image` report them: `volumes` maps a name to its labels and containers. */
+function dockerStore({volumes=new Map(),images=[],refuse=[]}={}) {
+ const removed=[];
+ const answer=args=>{
+  const filters=args.flatMap((word,i)=>word==='--filter'?[args[i+1]]:[]);
+  const labelled=labels=>filters.filter(word=>word.startsWith('label=')).every(word=>{const [,key,value]=word.split('=');return value===undefined?key in labels:labels[key]===value;});
+  const verb=args.slice(0,2).join(' ');
+  if(verb==='volume ls') {const name=filters.find(word=>word.startsWith('name=^'))?.slice(6);return [...volumes].filter(([key,row])=>labelled(row.labels) && (!name || key.startsWith(name))).map(([key])=>key).join('\n');}
+  if(verb==='volume inspect') return JSON.stringify(volumes.get(args.at(-1)).labels);
+  if(args[0]==='ps') {const [,volume]=/^volume=(.+)$/u.exec(filters[0])??[];return volume?(volumes.get(volume).containers??[]).join('\n'):'';}
+  if(verb==='image ls') return images.join('\n');
+  assert.ok(['volume rm','image rm'].includes(verb),args.join(' '));
+  if(refuse.includes(args[2])) return null;
+  removed.push(args[2]);volumes.delete(args[2]);return '';
+ };
+ return {volumes,removed,answer};
+}
+function fixture({failure=false,drift=false,appDrift=false,stale=[],failUps=[],applied=firstMigration,declaredImage=image,store=dockerStore(),workerd={},ran=null}={}) {
+ const f=source();const state=path.join(f.root,'state');fs.mkdirSync(path.join(state,'.wrangler'),{recursive:true});
+ if(ran) recordWorkerd({home:state,version:ran});const local=path.join(f.root,'.local');fs.mkdirSync(local);
  const migrations=path.join(f.root,'db/postgres/migrations');
  fs.mkdirSync(migrations,{recursive:true});
  fs.writeFileSync(path.join(migrations,'0001_baseline.sql'),'SELECT 1;');
  const file=path.join(local,'stack.json');const base=path.join(local,'compose.json');const envFile=path.join(local,'env');fs.writeFileSync(base,'{}');fs.writeFileSync(envFile,'');
  const selector={project:'synthetic-dev',files:[base],envFile,dockerHost:'unix:///synthetic.sock'};fs.writeFileSync(file,JSON.stringify(selector));
- const mounts=[{Type:'bind',Source:'/synthetic/state',Destination:'/state',RW:true}];
- const baseline={name:selector.project,networks:{installation:{name:'synthetic-network'}},services:{noticeos:{image:declaredImage,read_only:true,user:'1000:1000',environment:{},labels:{},networks:{installation:null},volumes:[{type:'bind',source:'/synthetic/state',target:'/state',bind:{create_host_path:false}}]},postgres:{image:other},dolt:{image:other},backup:{image:other}}};
+ const mounts=[{Type:'bind',Source:state,Destination:'/state',RW:true}];
+ const baseline={name:selector.project,networks:{installation:{name:'synthetic-network'}},services:{noticeos:{image:declaredImage,read_only:true,user:'1000:1000',environment:{},labels:{},networks:{installation:null},volumes:[{type:'bind',source:state,target:'/state',bind:{create_host_path:false}}]},postgres:{image:other},dolt:{image:other},backup:{image:other}}};
  const inventory=new Map(['noticeos','postgres','dolt','backup'].map((s,i)=>[s,{Id:String(i+1).repeat(64),Image:s==='noticeos'?image:other,State:{Status:'running',Health:{Status:'healthy'}},Mounts:structuredClone(mounts),Config:{Labels:{'com.docker.compose.project':selector.project,'com.docker.compose.service':s,'org.opencontainers.image.revision':'a'.repeat(40)}}}]));
- const calls=[];let ups=0;let interrupted=false;
+ const calls=[];let ups=0;let interrupted=false;let backupUps=0;let brokenBackup=null;
  const model=args=>{
   const value=structuredClone(baseline);
   const declaredSettings=fs.readFileSync(envFile,'utf8');
@@ -90,7 +108,7 @@ function fixture({failure=false,drift=false,appDrift=false,stale=[],failUps=[],a
   const network=/^NOTICEOS_NETWORK=(.+)$/mu.exec(declaredSettings)?.[1];
   if(network) value.networks.installation.name=network;
   for(let i=0;i<args.length;i++) if(args[i]==='-f' && args[i+1]!==base) {
-   const all=JSON.parse(fs.readFileSync(args[i+1],'utf8'));const overlay=all.services.noticeos;const app=value.services.noticeos;
+   const all=JSON.parse(fs.readFileSync(args[i+1],'utf8'));if(all.services.backup) Object.assign(value.services.backup,all.services.backup);const overlay=all.services.noticeos;const app=value.services.noticeos;
    if (!overlay.volumes) { Object.assign(app, overlay); continue; }
    Object.assign(app,{...overlay,environment:{...app.environment,...overlay.environment},labels:{...app.labels,...overlay.labels},volumes:[...app.volumes.filter(m=>!overlay.volumes.some(next=>next.target===m.target)),...overlay.volumes]});value.volumes={...value.volumes,...all.volumes};
   }return value;
@@ -103,10 +121,10 @@ function fixture({failure=false,drift=false,appDrift=false,stale=[],failUps=[],a
   if(args[2]==='run') {
    const code=interrupted ? 1 : stale.includes(args.at(-3)) ? DEPENDENCY_MISMATCH : 0;
    interrupted=false;
-   return {code,stdout:code ? '' : JSON.stringify({dependencies:dependencyDescription(f.root),freeBytes:1024**4}),stderr:'PRIVATE'};
+   return {code,stdout:code ? '' : JSON.stringify({dependencies:dependencyDescription(f.root),freeBytes:1024**4,workerd:workerd[args.at(-3)] ?? null}),stderr:'PRIVATE'};
   }
-  if(args[2]==='image') {assert.equal(args[3],'inspect');return {code:0,stdout:JSON.stringify([{Id:args[4],Os:'linux',Architecture:'arm64',Config:{Labels:{'org.opencontainers.image.revision':'1'.repeat(40),'cx.noticeos.schema':'2'.repeat(64),'cx.noticeos.source':'3'.repeat(64)}}}])};}
-  if(args[2]==='volume') {assert.equal(args[3],'ls');return {code:0,stdout:''};}
+  if(['volume','ps'].includes(args[2]) || args[2]==='image' && args[3]!=='inspect') {const stdout=store.answer(args.slice(2));return {code:stdout===null?1:0,stdout:stdout??''};}
+  if(args[2]==='image') {return {code:0,stdout:JSON.stringify([{Id:args[4],Os:'linux',Architecture:'arm64',Config:{Labels:{'org.opencontainers.image.revision':'1'.repeat(40),'cx.noticeos.schema':'2'.repeat(64),'cx.noticeos.source':'3'.repeat(64)}}}])};}
   if(args[2]==='inspect') return {code:0,stdout:JSON.stringify([...inventory.values()].filter(row=>row.Id===args[3]))};
   const start=args.indexOf('--env-file')+2;const step=args.slice(start);
   if(step[0]==='exec' && step.includes('psql')) {
@@ -116,7 +134,14 @@ function fixture({failure=false,drift=false,appDrift=false,stale=[],failUps=[],a
   }
   if(step[0]==='config') return {code:0,stdout:JSON.stringify(model(args))};
   if(step[0]==='ps') return {code:0,stdout:JSON.stringify([...inventory].map(([Service,row])=>({Project:selector.project,Service,ID:row.Id,State:row.State.Status,Health:row.State.Health.Status})))};
-  assert.deepEqual(step,['up','--detach','--no-deps','--no-build','--pull','never','--force-recreate','--wait','--wait-timeout','90','noticeos']);
+  if(step[0]==='logs') {assert.equal(step.at(-1),'backup');return {code:0,stdout:'the backup worker refused\n'};}
+  assert.deepEqual(step.slice(0,-1),['up','--detach','--no-deps','--no-build','--pull','never','--force-recreate','--wait','--wait-timeout','90']);
+  if(step.at(-1)==='backup') {
+   const row=inventory.get('backup');row.Id=(++backupUps).toString(16).padStart(64,'d');row.Image=model(args).services.backup.image;
+   row.State={Status:'running',Health:{Status:row.Image===brokenBackup?'unhealthy':'healthy'}};
+   return {code:row.Image===brokenBackup?1:0,stdout:'',stderr:'PRIVATE'};
+  }
+  assert.equal(step.at(-1),'noticeos');
   ups++;const app=model(args).services.noticeos;const row=inventory.get('noticeos');row.Id=ups.toString(16).padStart(64,'e');row.Image=app.image;
   row.State={Status:'running',Health:{Status:failUps.includes(ups)?'unhealthy':'healthy'}};
   row.Mounts=app.volumes.map(m=>({Type:m.type,Source:m.type==='volume'?'/synthetic/volumes/'+m.source:m.source,Destination:m.target,RW:m.read_only!==true,...(m.type==='volume'?{Name:m.source}:{})}));
@@ -131,6 +156,7 @@ function fixture({failure=false,drift=false,appDrift=false,stale=[],failUps=[],a
    const row=inventory.get('backup');row.Id='b'.repeat(64);
    row.Mounts.push({Type:'bind',Source:source,Destination:'/backup-offsite',RW:true});
   },
+  state,store,inventory,breakBackupOn:id=>{brokenBackup=id;},
   breakApp:()=>{inventory.get('noticeos').State.Health.Status='unhealthy';}};
 }
 test('a fallback declared by tag starts the exact image recorded before development', async () => {
@@ -344,3 +370,113 @@ for(const previous of ['unhealthy','healthy but incompatible']) {
   assert.equal(back.image,image);
  });
 }
+
+test('the version of workerd the packages bring is read, recorded beside the Worker state, and compared by number', t => {
+ const f=source();t.after(f.close);
+ assert.match(workerdVersion(path.resolve(import.meta.dirname,'..')),/^\d+\.\d+\.\d+$/u);
+ assert.equal(workerdVersion(f.root),null);
+ assert.equal(recordedWorkerd(f.root),null);
+ recordWorkerd({home:f.root,version:'1.20261208.1'});
+ assert.equal(recordedWorkerd(f.root),null,'no Worker state folder, no record');
+ fs.mkdirSync(path.join(f.root,'.wrangler'));
+ recordWorkerd({home:f.root,version:'1.20261208.1'});
+ recordWorkerd({home:f.root,version:null});
+ assert.equal(recordedWorkerd(f.root),'1.20261208.1');
+ assert.equal(olderWorkerd('1.20260815.1','1.20261208.1'),true);
+ assert.equal(olderWorkerd('1.20261208.2','1.20261208.10'),true);
+ for(const version of ['1.20261208.1','1.20261208.2','2.1.0']) assert.equal(olderWorkerd(version,'1.20261208.1'),false,version);
+});
+test('os:dev refuses packages whose workerd is older than the one the app last ran, before any container changes',async t=>{
+ const newer='1.20261208.1';const older='1.20260815.1';
+ const f=fixture({stale:[image],ran:newer,workerd:{[rebuilt]:older}});t.after(f.close);
+ const options={...f,selectorFile:f.file,build:builder([])};
+ const before=fs.readFileSync(f.file,'utf8');
+ await assert.rejects(developStack(options),error=>error.message.includes(older) && error.message.includes(newer) && error.message.includes(path.join(f.state,'.wrangler')));
+ assert.equal(f.upCount(),0);
+ assert.equal(fs.readFileSync(f.file,'utf8'),before);
+ assert.equal(fs.existsSync(path.join(f.root,'.local/stack-deploy/lock')),false);
+ recordWorkerd({home:f.state,version:older});
+ assert.equal((await developStack(options)).image,rebuilt,'the same workerd proceeds, as after an earlier copy of the state is put back');
+ const g=fixture({ran:older,workerd:{[image]:newer}});t.after(g.close);
+ assert.equal((await developStack({...g,selectorFile:g.file})).mode,'development','a newer workerd proceeds');
+});
+const project='synthetic-dev';
+const dependencyVolumes=(id,{owner=project,containers}={})=>DEPENDENCY_PATHS.map((_,index)=>[`${owner}-dev-${id.slice(7,23)}-${index}`,
+ {labels:{'cx.noticeos.dependency-image':id,'com.docker.compose.project':owner},...(containers?{containers}:{})}]);
+const names=rows=>rows.map(([name])=>name);
+test('a healthy switch removes the dependency volumes and images of earlier ones, and nothing else',async t=>{
+ const old='sha256:'+'1'.repeat(64);const held='sha256:'+'2'.repeat(64);const shared='sha256:'+'3'.repeat(64);
+ const gone=[...dependencyVolumes(old),...dependencyVolumes(shared)];
+ const kept=[...dependencyVolumes(rebuilt),...dependencyVolumes(held,{containers:['another-container']}),...dependencyVolumes(shared,{owner:'other-project'}),
+  ['synthetic-dev-store',{labels:{'com.docker.compose.project':project}}],
+  ['someone-elses-cache',{labels:{'cx.noticeos.dependency-image':old,'com.docker.compose.project':project}}]];
+ const store=dockerStore({volumes:new Map([...gone,...kept]),images:[old,held,shared,rebuilt]});
+ const f=fixture({stale:[image],store});t.after(f.close);
+ let said='';
+ await developStack({...f,selectorFile:f.file,build:builder([]),out:{write:text=>{said+=text;}}});
+ assert.deepEqual(store.removed.filter(name=>!name.startsWith('sha256:')).sort(),names(gone).sort());
+ assert.deepEqual([...store.volumes.keys()].sort(),names(kept).sort());
+ assert.deepEqual(store.removed.filter(name=>name.startsWith('sha256:')),[],'each image is still named by a volume that stays');
+ assert.match(said,/Removed 12 old dependency volumes and 0 old development images\./u);
+});
+test('an old development image goes once nothing uses it; a release, and the image os:prod returns to, stay',async t=>{
+ const old='sha256:'+'1'.repeat(64);const release='sha256:'+'2'.repeat(64);
+ const store=dockerStore({volumes:new Map([old,release,image,rebuilt].flatMap(id=>dependencyVolumes(id))),images:[old,image,rebuilt]});
+ const f=fixture({stale:[image],store});t.after(f.close);
+ await developStack({...f,selectorFile:f.file,build:builder([])});
+ assert.deepEqual(store.removed.filter(name=>name.startsWith('sha256:')),[old]);
+ assert.deepEqual([...store.volumes.keys()],names(dependencyVolumes(rebuilt)));
+});
+test('a failed switch removes nothing',async t=>{
+ const store=dockerStore({volumes:new Map(dependencyVolumes('sha256:'+'1'.repeat(64)))});
+ const f=fixture({failure:true,store});t.after(f.close);
+ await assert.rejects(developStack({...f,selectorFile:f.file}),/previous app is healthy/u);
+ assert.deepEqual(store.removed,[]);
+});
+test('what cannot be removed is named, and the switch still succeeds',async t=>{
+ const old='sha256:'+'1'.repeat(64);const [first,...rest]=dependencyVolumes(old);
+ const store=dockerStore({volumes:new Map([first,...rest]),images:[old],refuse:[first[0]]});
+ const f=fixture({store});t.after(f.close);
+ let said='';
+ const receipt=await developStack({...f,selectorFile:f.file,out:{write:text=>{said+=text;}}});
+ assert.equal(receipt.phase,'healthy');
+ assert.deepEqual(store.removed,names(rest));
+ assert.ok(said.includes(`Could not remove volume ${first[0]}.`),said);
+ assert.equal(fs.existsSync(path.join(f.root,'.local/stack-deploy/lock')),false);
+});
+test('in development mode one command moves the backup worker to the checkout\'s code, and no settings file changes',async t=>{
+ const store=dockerStore({images:[rebuilt]});
+ const f=fixture({store});t.after(f.close);
+ const builds=[];const options={...f,selectorFile:f.file,build:builder(builds)};
+ await assert.rejects(developBackup(options),/Run pnpm os:dev first/u);
+ const developed=await developStack(options);
+ const settings=[f.file,f.selector.envFile].map(file=>fs.readFileSync(file,'utf8'));
+ const moved=await developBackup(options);
+ assert.equal(moved.image,rebuilt);assert.equal(moved.after.backup.image,rebuilt);assert.deepEqual(builds,['linux/arm64']);
+ assert.deepEqual(moved.after.noticeos,developed.after.noticeos,'the app keeps running');
+ assert.deepEqual([f.file,f.selector.envFile].map(file=>fs.readFileSync(file,'utf8')),settings);
+ const newer='sha256:'+'d'.repeat(64);
+ assert.equal((await developBackup({...options,build:builder([],{image:newer,platform:'linux/arm64'})})).after.backup.image,newer);
+ assert.deepEqual(store.removed,[rebuilt],'the image it ran before goes with the switch');
+ const again=await developStack(options);
+ assert.equal(again.after.backup.image,newer,'a later os:dev keeps it');
+ let said='';
+ const back=await developStack({...options,disable:true,out:{write:text=>{said+=text;}}});
+ assert.equal(back.mode,'prepared');assert.deepEqual(JSON.parse(fs.readFileSync(f.file)),f.selector);
+ assert.match(said,/pnpm os:apply returns it/u);
+});
+test('a backup worker that does not start on the checkout\'s code returns to its earlier image, with its output kept',async t=>{
+ const f=fixture();t.after(f.close);
+ const options={...f,selectorFile:f.file,build:builder([])};
+ await developStack(options);
+ const overrideFile=path.join(f.root,'.local/stack-development/source.json');const original=fs.readFileSync(overrideFile,'utf8');
+ f.breakBackupOn(rebuilt);
+ await assert.rejects(developBackup(options),/did not start.*earlier image runs again/u);
+ assert.equal(f.inventory.get('backup').Image,other);
+ assert.equal(fs.readFileSync(overrideFile,'utf8'),original);
+ assert.equal(fs.readFileSync(path.join(f.root,'.local/stack-development/failed-backup.log'),'utf8'),'the backup worker refused\n');
+ f.inventory.get('backup').State.Health.Status='unhealthy';
+ await assert.rejects(developBackup(options),/not healthy before the switch either/u);
+ assert.equal(f.inventory.get('backup').Image,rebuilt,'an image that was already failing is not brought back');
+ assert.equal(fs.existsSync(path.join(f.root,'.local/stack-deploy/lock')),false);
+});

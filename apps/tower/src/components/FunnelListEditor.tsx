@@ -47,7 +47,8 @@ export interface FunnelListEditorProps {
   guards?: readonly SettingOp[];
   /** Changeset slug and commit subject. */
   slug?: string;
-  /** Write somewhere else — the component gallery passes a fake. */
+  /** Writes the list in place of the settings store, and allows a save where
+   * the store is read-only. */
   onSave?: (op: SettingOp) => Promise<void>;
   /**
    * The project's saved funnels, read from the connected account. Given, the

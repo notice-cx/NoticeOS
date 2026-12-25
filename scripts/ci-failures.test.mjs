@@ -45,6 +45,17 @@ test('a replay reports a first failure, a new one, a recovery and a return once 
   assert.equal(second.lastPassed.url, 'https://example.com/runs/5');
 });
 
+test('a push that ran no checks, because its commit passed in the merge queue, fixes nothing', () => {
+  const failed = [{ name: 'browser (1)', cases: [WALL] }];
+  const passed = run(1, 'success', [], 'merge_group');
+  const push = { ...run(3, 'success'), sha: passed.sha };
+  const { groups: [wall], changes } = groupFailures([passed, run(2, 'failure', failed, 'merge_group'), push, run(4, 'failure', failed, 'merge_group')]);
+  assert.deepEqual(changes, [{ kind: 'new', key: `browser: ${WALL}`, run: 2 }]);
+  assert.deepEqual([wall.runs, wall.fixed, wall.lastPassed.url], [[2, 4], null, passed.url]);
+  // A push whose commit the queue never passed ran every check itself.
+  assert.equal(groupFailures([run(2, 'failure', failed, 'merge_group'), run(3, 'success')]).groups[0].fixed.url, 'https://example.com/runs/3');
+});
+
 test('a case last passed in the newest run that ran its check, even when that run failed elsewhere', () => {
   const { groups } = groupFailures([
     run(1, 'success'),

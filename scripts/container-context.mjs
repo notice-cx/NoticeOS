@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { STACK_SOURCES } from './installation-layout.mjs';
+import { invokedDirectly } from './invoked-directly.mjs';
 import { gitSourceVersion } from './source-version.mjs';
 
 const ROOT_FILES = new Set(['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.base.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md']);
@@ -85,7 +86,7 @@ export function prepareContainerContext({ root, destination, files } = {}) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (invokedDirectly(process.argv[1], import.meta.url)) {
   try {
     if (process.argv.length !== 4 || process.argv[2] !== '--destination') throw new Error('Invalid args.');
     const result = prepareContainerContext({ root: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), destination: process.argv[3] });

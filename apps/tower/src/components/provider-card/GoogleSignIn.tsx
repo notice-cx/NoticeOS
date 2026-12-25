@@ -1,7 +1,7 @@
 import { BarChart3, Check, Copy, ExternalLink, Globe, KeyRound, ListTree, Loader2, LogIn, ShieldCheck, TriangleAlert } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { GoogleOAuthCardState, GooglePropertyDiscovery, IntegrationProviderStatus } from "@shared/integrations-page";
-import { LocalGoogleSignInHelp } from "@/components/GoogleSignInSetup";
+import { GoogleAddressHelp, LocalGoogleSignInHelp } from "@/components/GoogleSignInSetup";
 import { Button } from "@/components/ui/button";
 import { useCopyFlash } from "@/hooks/useCopyFlash";
 import { copyText } from "@/lib/clipboard";
@@ -34,10 +34,10 @@ export interface ProviderOAuthPanel {
 // --- signing in to Google --------------------------------------------------
 
 /**
- * Sign in instead of pasting a service-account key. Four states in order: no
- * client id (console steps and the form), a redirect address Google refuses
- * (Google accepts plain http only on loopback, and the OS binds the LAN by
- * default), ready (the button), and connected (whose account, what it covers,
+ * Sign in instead of pasting a service-account key. Four states in order: a
+ * redirect address Google refuses (Google accepts plain http only on loopback,
+ * and the OS binds the LAN by default), no client id (console steps and the
+ * form), ready (the button), and connected (whose account, what it covers,
  * what it can see). The redirect address is rendered verbatim with Copy,
  * derived from the address this browser is on rather than a config value.
  */
@@ -64,6 +64,8 @@ export function GoogleSignIn({
         <ConnectedGrant panel={panel} failing={failing} />
       ) : card.localSignInBlocked ? (
         <LocalGoogleSignInHelp />
+      ) : card.loopbackUrl ? (
+        <GoogleAddressHelp redirectUri={card.redirectUri} loopbackUrl={card.loopbackUrl} />
       ) : (
         <>
           {card.state === "app-missing" ? (
@@ -106,25 +108,6 @@ export function GoogleSignIn({
                 />
               ) : null}
             </>
-          ) : null}
-
-          {/* Google refuses this address; the fix is the same Tower on
-              loopback, which every Google client accepts. */}
-          {card.state === "redirect-unusable" ? (
-            <p
-              className="flex flex-wrap items-center gap-2 text-xs text-warn"
-              data-oauth-redirect-blocked
-            >
-              <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
-              <span>Google won't return to this address</span>
-              {card.loopbackUrl ? (
-                <Button asChild size="sm" variant="outline" className="text-foreground">
-                  <a href={card.loopbackUrl} data-oauth-loopback>
-                    Open on 127.0.0.1
-                  </a>
-                </Button>
-              ) : null}
-            </p>
           ) : null}
 
           {card.state === "ready" && panel.startHref ? (

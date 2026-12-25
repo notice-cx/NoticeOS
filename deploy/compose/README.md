@@ -658,8 +658,8 @@ application endpoints. Preparation budgets 4 GiB while retaining 8 GiB free;
 owned contexts are removed after completion, or retained if a build times out.
 
 After an update, `/wall` reloads when its next request detects the new release
-(normally within a minute, because it polls once a minute). `/wall/edit` and the
-Tower's other pages show an update prompt instead of reloading, so drafts stay
+(normally within a minute, because it polls once a minute). The Tower's
+other pages show an update prompt instead of reloading, so drafts stay
 open. Prepared images disable Vite's development reload
 channel so a server reconnect does not override that behavior. A browser
 running code from before this feature needs one manual refresh to install it.
@@ -721,14 +721,39 @@ nothing. Existing state mounts keep archives and runner records in the
 installation; generated Worker configs link to its existing secret file.
 The command replaces only the app, preserves the stores,
 backups and their volumes, and applies no migration. Its dependency check has
-no network or installation mounts. The backup worker runs its declared image
-in both modes. When the checkout's lockfile or package
+no network or installation mounts. When the checkout's lockfile or package
 manifests no longer match the app's image (after a pull, for example), the app
 does not start, so it never runs mismatched dependencies, and
 `pnpm os:logs -- noticeos` shows the reason. Once the database is current,
 `pnpm os:dev` builds the checkout's packages into a new
 development image and moves the app onto it, uncommitted edits included.
 `pnpm os:dev -- --image sha256:ID` selects an image you built yourself.
+
+Once the app is healthy, the command removes the dependency volumes that earlier
+images left in this project, then the development images they came from when no
+container and no other installation's volumes use them. Volumes without the
+`cx.noticeos.dependency-image` label are never removed, and a failed switch
+removes nothing.
+
+The app records the version of workerd, the Workers runtime, in
+`.wrangler/workerd-version` under its state folder each time it starts. When the
+checkout's packages bring an older one, `pnpm os:dev` stops before it changes
+the app and [names both versions](../../docs/operate/troubleshooting.md#older-worker-runtime).
+
+The backup worker runs its own image, so edits and pulls do not reach it. Move
+it to the checkout's code, uncommitted edits included, with:
+
+```sh
+pnpm os:dev -- --backup
+```
+
+The command builds an image of the checkout and replaces only the backup
+worker. If the worker does not become healthy, its earlier image returns and its
+last output is kept in `stack-development/failed-backup.log` beside the
+selector. `installation.env` does not change. Repeat the command after each
+change to backup code; `pnpm os:status` names the commit the worker runs. After
+`pnpm os:prod` the worker keeps that image until `pnpm os:apply` returns it to
+the one `installation.env` names.
 
 The whole checkout is mounted as a directory, so atomic editor saves and Git
 checkouts are detected too. Changes to Node runner code need

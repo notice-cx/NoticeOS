@@ -14,9 +14,9 @@ import {
   Scale,
   Search,
 } from "lucide-react";
-import type { FlowEdge, FlowNode } from "./FlowGraph";
+import type { FlowEdge, FlowNode } from "@/components/viz/FlowGraph";
 
-// Demo graphs for the gallery and the tests: invented figures, read against
+// Invented figures, read against
 // one fixed clock so every age is the same on every run.
 
 export interface FlowFixture {

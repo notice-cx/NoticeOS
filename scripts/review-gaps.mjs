@@ -27,7 +27,7 @@ const QUERY = `query($owner: String!, $name: String!, $state: PullRequestState!,
       nodes {
         number title url state isDraft updatedAt mergedAt headRefOid
         author { login }
-        reviews(last: 100) { nodes { author { login __typename } authorAssociation submittedAt commit { oid } } }
+        reviews(last: 50) { nodes { author { login __typename } authorAssociation submittedAt commit { oid } state bodyText comments(first: 20) { nodes { replyTo { id } } } } }
         comments(last: 100) { nodes { author { login __typename } authorAssociation body createdAt } }
         commits(last: 1) { nodes { commit { checkSuites(first: 30) { nodes { app { slug } checkRuns(first: 5) { nodes { name conclusion title completedAt } } } } } } }
       }
@@ -40,12 +40,17 @@ const QUERY = `query($owner: String!, $name: String!, $state: PullRequestState!,
 const MAINTAINER = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 const trusted = (entry) => entry.author?.__typename === 'Bot' || MAINTAINER.has(entry.authorAssociation);
 
+// GitHub stores a reply in a comment thread as a review of the newest commit,
+// with no text of its own. Only a verdict, a text or a new remark shows a read.
+const read = (review) => review.state !== 'COMMENTED' || review.bodyText.trim() !== ''
+  || review.comments.nodes.some((remark) => remark.replyTo === null);
+
 /** What a pull request still lacks, or null when its final commit was read,
  * or needs no review: a draft, or an author CodeRabbit is set to skip. */
 export function reviewGap(pull) {
   if (pull.isDraft) return null;
   const author = pull.author?.login;
-  const reviews = pull.reviews.nodes.filter((review) => trusted(review) && review.author?.login !== author);
+  const reviews = pull.reviews.nodes.filter((review) => trusted(review) && read(review) && review.author?.login !== author);
   if (reviews.some((review) => review.commit?.oid === pull.headRefOid)) return null;
   const comments = pull.comments.nodes.filter(trusted);
   if (pull.state === 'MERGED' && comments.some((comment) => comment.body.trimStart().startsWith(REVIEWED) && comment.createdAt > pull.mergedAt)) return null;
