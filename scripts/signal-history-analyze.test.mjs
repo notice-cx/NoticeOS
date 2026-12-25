@@ -384,11 +384,11 @@ test('it never replaces a folder it did not write, and one job at a time writes 
   await assert.rejects(fs.access(reportsFolder(panel)), /ENOENT/);
   await assert.rejects(analyze({ ...ws, output: path.join(ws.history, 'report') }), /must not contain each other/);
 
-  // A live job's lock refuses a second job.
+  // A lock another running process holds refuses this job.
   const reports = reportsFolder(ws.output);
   await fs.mkdir(reports, { recursive: true });
-  await fs.writeFile(path.join(reports, '.lock'), `${JSON.stringify({ pid: process.pid })}\n`);
-  await assert.rejects(analyze(ws), { message: `Another analysis (process ${process.pid}) is writing ${reports}; nothing was changed.` });
+  await fs.writeFile(path.join(reports, '.lock'), `${JSON.stringify({ pid: process.ppid })}\n`);
+  await assert.rejects(analyze(ws), { message: `Another analysis (process ${process.ppid}) is writing ${reports}; nothing was changed.` });
   assert.equal((await previewPanelScratch(reports)).busy, true);
   await fs.unlink(path.join(reports, '.lock'));
   // A dead job's lock, staging and half-made link are cleared, and the run publishes.
