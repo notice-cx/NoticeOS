@@ -120,6 +120,10 @@ function gatewayHeaders(request, peerProof) {
   }
   headers.set('cf-connecting-ip', request.socket.remoteAddress);
   headers.set(LOCAL_PEER_HEADER, peerProof);
+  // The fetch that forwards the request writes its own `sec-fetch-mode`; the
+  // runtime puts the browser's value back from this header.
+  const mode = request.headers['sec-fetch-mode'];
+  if (mode !== undefined) headers.set('mf-sec-fetch-mode', mode);
   return Object.fromEntries(headers);
 }
 

@@ -318,9 +318,12 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
           const { start, end, report } = archive;
           const days = await collectGa4PastDays(env, { fetchImpl, laneRegister: options.laneRegister, osTimeZone: options.osTimeZone,
             accessToken: authorization?.accessToken, asset, report, start, end });
-          // The counts are what the job history shows; the rest is the answer to the person asking.
-          return Response.json(days ? { ...days, attempted: days.collected + days.missing.length, succeeded: days.collected,
-            failed: days.missing.length } : { outcome: 'skipped' });
+          if (!days) return Response.json({ outcome: 'skipped' });
+          // The counts are what the job history shows; the rest is the answer to the person asking,
+          // whose `missing` names each day to ask for again. A run that saved days fails only when it
+          // stopped for a reason that needs attention, so one refused day leaves the job succeeded.
+          const failed = days.collected === 0 || ['connection', 'sign-in', 'refused'].includes(days.stopped ?? '') ? days.missing.length : 0;
+          return Response.json({ ...days, attempted: days.collected + days.missing.length, succeeded: days.collected, failed });
         }
         const result = archive.provider === 'ga4' && archive.report === 'journeys'
           ? await runGa4JourneyDumps(env, { ...options, accessToken: authorization?.accessToken, assets: [asset],

@@ -776,6 +776,21 @@ test('local stability bounds total archives and bytes, recording unavailable inp
   assert.ok(report.families.every((family) => family.latest.comparisonKey === null));
 });
 
+test('a site with more reports than the notes can read keeps a note for every report', async () => {
+  const asset = 'meadow.example';
+  const reports = Array.from({ length: 20 }, (_, index) => `report-${String(index).padStart(2, '0')}`);
+  const manifest = reports.flatMap((report) => [18, 19, 20, 21].map((day) =>
+    ({ integration: 'gsc', report, reportDate: `2026-09-${day}`, objectKey: `${report}/${day}` })));
+  const report = await localStabilityReport('/unused', asset, manifest, async (row) => Buffer.from(JSON.stringify({
+    schemaVersion: 1, asset, ...row, collectedAt: `${row.reportDate}T12:00:00Z`, dataState: 'final', pages: [],
+  })));
+  assert.equal(report.archivesRead, 64);
+  assert.equal(report.families.length, 20);
+  // A file that was not read has no result hash. 64 reads are three files of each report and a fourth of four.
+  const readings = report.families.map(({ latest, comparisons }) => [latest, ...comparisons].filter((row) => row.resultHash !== null).length);
+  assert.deepEqual(readings, reports.map((_, index) => index < 4 ? 4 : 3));
+});
+
 test('panel publication preserves the request roster from a partial SERP archive', async (t) => {
   const { dir, options } = await scratch();
   t.after(() => fs.rm(dir, { recursive: true, force: true }));

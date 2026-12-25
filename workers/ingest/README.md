@@ -2116,7 +2116,7 @@ saved on its Data sources tab, is collected as well. The sign-in authenticates
 it when there is one; otherwise one of the secret's service accounts does, and
 `credential_ref` names that account. With one account entry, that account is
 used. With several, `googleTargets` uses the first account that already
-collects that data source, else the first account, and logs the choice as
+collects that data source, else the first account, and logs the choice once as
 `google_register_account_chosen`. That service account still needs read access
 on the property in Google.
 

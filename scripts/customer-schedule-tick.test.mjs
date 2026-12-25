@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { customerScheduleClock } from './customer-schedule-tick.mjs';
+import { customerScheduleClock, scheduleWarning } from './customer-schedule-tick.mjs';
 
 test('quiet minutes do no database work and the latest due window is fair across workspaces', async () => {
   const hour = Date.parse('2026-11-17T10:00:00Z');
@@ -12,8 +12,8 @@ test('quiet minutes do no database work and the latest due window is fair across
       return binding === 'idle' ? [] : [{ job: 'counters', schedule: { enabled: true, cron: '0 * * * *' },
         assets: binding === 'large' ? ['one', 'two', 'three'] : ['only'] }];
     },
-    async run(call) { runs.push(call); if (call.asset === 'two') throw new Error('provider offline'); },
-    warn: () => errors.push(1),
+    async run(call) { runs.push(call); if (call.asset === 'two') throw new Error('Refused key sk_live_fixture for two.example.com'); },
+    warn: failure => errors.push(failure),
   });
   await clock.tick();
   assert.equal(plans, 3);
@@ -23,7 +23,9 @@ test('quiet minutes do no database work and the latest due window is fair across
   await clock.whenIdle();
   assert.deepEqual(runs.map(call => call.asset), ['one', 'only', 'two', 'three']);
   assert.ok(runs.every(call => call.scheduledAt === '2026-11-17T10:00:00.000Z'));
-  assert.equal(errors.length, 1);
+  // The warning names the step and the job, and nothing from the error itself.
+  assert.deepEqual(errors, [{ step: 'run', job: 'counters' }]);
+  assert.match(scheduleWarning(errors[0]), /job counters did not finish/u);
   const reads = plans;
   for (let minute = 1; minute < 60; minute++) { now = hour + minute * 60_000; await clock.tick(); }
   assert.equal(plans, reads);
@@ -84,7 +86,7 @@ test('discovery retries only the affected workspace and resumes its current targ
       runs.push([binding.workspaceId, job, asset, Date.parse(scheduledAt)]);
       if (asset === 'holding') { startedHolding(); await held; }
     },
-    warn: () => warnings.push(now),
+    warn: ({ step, ...rest }) => warnings.push([step, rest, now]),
   });
   try {
     await clock.tick();
@@ -103,7 +105,8 @@ test('discovery retries only the affected workspace and resumes its current targ
     await clock.tick();
     now = due + 2 * minute;
     await clock.tick();
-    assert.deepEqual(warnings, [due, due + minute]);
+    assert.deepEqual(warnings, [['plan', {}, due], ['plan', {}, due + minute]]);
+    assert.match(scheduleWarning({ step: 'plan' }), /jobs could not be read/u);
     assert.equal(runs.length, 2);
     now = due + 3 * minute;
     await clock.tick();

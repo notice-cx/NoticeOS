@@ -232,6 +232,23 @@ describe("the hero row's measures", () => {
     expect(money.comparison).toMatchObject({ change: 28, against: "vs prior 28 days", comparable: true });
     expect(money.comparison?.percent).toBeCloseTo(25);
     expect(money.usual).toEqual({ value: 4, label: "prior 28 days · $4.00 a day" });
+    expect([money.format(4), money.axis(1200)]).toEqual(["$4.00", "$1.2K"]);
+  });
+
+  it.each([
+    ["EUR", 14_000, "€140", "€5.00", "€1.2K"],
+    // A yen has no smaller unit, so the saved figure is already whole yen.
+    ["JPY", 14_000, "¥14,000", "¥5", "¥1.2K"],
+  ])("states daily revenue in the source's own currency: %s", (currency, minor, total, small, axis) => {
+    const data = overview((body) => {
+      const revenueDays = days(28, () => minor / 28, "2026-07-04").map((point) => ({ date: point.t, amountMinor: point.v }));
+      body.dailyRevenue = { from: revenueDays[0]!.date, to: "2026-07-04", reportedThrough: "2026-07-04", days: revenueDays,
+        bySource: [{ source: "stripe", provider: "stripe", family: "subs", displayName: "Example subscriptions", currency, since: revenueDays[0]!.date,
+          reportedThrough: "2026-07-04", days: revenueDays, clock: { timeZone: "UTC", label: "UTC", readyAfterMinute: 0 } }] };
+    });
+    const money = overviewMeasures(data, 28, NOW)[0]!;
+    expect(money.format(money.value!)).toBe(total);
+    expect([money.format(5), money.axis(1200)]).toEqual([small, axis]);
   });
 
   it("states search clicks as Google and Bing added, and people as a daily mean", () => {

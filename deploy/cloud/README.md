@@ -46,9 +46,10 @@ returns a temporary redirect to `/demo`. It has no volume or database access.
 
 Each release adds an image of about 4 GB, and Docker keeps the old ones.
 `prune-images.sh` deletes the images that no container uses, running or
-stopped, and keeps the newest unused image of each repository so the release
-before the current one can be started again. It also deletes build cache older
-than a week. It never removes containers, volumes or networks.
+stopped, and keeps the newest unused image of each compose service, so each
+project's release before the current one can be started again. It also deletes
+build cache older than a week. It never removes containers, volumes or
+networks.
 
 Save it from a merged commit to a folder of its own on the server, then install
 the daily run (04:17 server time) from the account that runs the app:
@@ -59,7 +60,10 @@ sh prune-images.sh --install
 ```
 
 Each run appends what it removed and the free disk to `prune-images.log` beside
-the script. `crontab -l` shows the scheduled line, and
+the script. It also keeps `prune-images.services` there: the images it saw in
+use and the project and service each ran in, which Docker no longer says once an
+image is unused. An unused image missing from that list, such as one replaced before the
+first run, counts under its repository name instead. `crontab -l` shows the scheduled line, and
 `sh prune-images.sh --uninstall` removes it.
 
 ## Move an existing installation here

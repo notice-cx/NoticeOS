@@ -329,7 +329,10 @@ provider as `request_failed`, each with the error it hit, such as
 - `"event":"worker"`: a warning or error the app wrote, as its event name.
 
 The lines hold no addresses, keys, request or response bodies, email
-addresses or site names. `noticeos update` recreates the container, and the
+addresses or site names. The hash that stands for a site is a plain SHA-256 of
+its asset ID and, for an archive job, the report. Someone who has the log and
+guesses a site can compute the same hash and confirm it, so share the log only
+with people who may know which sites the workspace has. `noticeos update` recreates the container, and the
 new container starts an empty log.
 
 Paid DataForSEO collection requires a separate `paidDataForSeo` entry in the

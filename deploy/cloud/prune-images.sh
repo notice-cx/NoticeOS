@@ -1,7 +1,8 @@
 #!/bin/sh
 # Deletes the Docker images that no container uses, running or stopped. The
-# newest unused image of each repository stays, so the release before the
-# current one can still be started again. Build cache older than a week goes
+# newest unused image of each compose service stays, so each project's release
+# before the current one can still be started again. An image no earlier run saw
+# in use counts under its repository name. Build cache older than a week goes
 # too. Containers, volumes and networks are never touched.
 #
 #   sh prune-images.sh              delete, and print what went
@@ -46,7 +47,7 @@ containers=$(docker ps -aq --no-trunc)
 used=''
 # Container IDs are hex, so word splitting is safe.
 # shellcheck disable=SC2086
-if [ -n "$containers" ]; then used=$(docker inspect --format '{{.Image}}' $containers); fi
+if [ -n "$containers" ]; then used=$(docker inspect --format '{{.Image}} {{index .Config.Labels "com.docker.compose.project"}}/{{index .Config.Labels "com.docker.compose.service"}}' $containers); fi
 
 # One line per image, newest first: when it was made, its ID and repository.
 images=$(docker image ls -a --no-trunc --format '{{.ID}} {{.Repository}}' | awk '!seen[$1]++' |
@@ -54,15 +55,27 @@ images=$(docker image ls -a --no-trunc --format '{{.ID}} {{.Repository}}' | awk 
     created=$(docker image inspect --format '{{.Created}}' "$id" 2>/dev/null) && printf '%s %s %s\n' "$created" "$id" "$repo"
   done | sort -r)
 
+# Docker does not say where an unused image ran, and every image loaded without
+# a tag has the same repository name, <none>. So each run adds the images in use
+# to a list beside the script: "image project/service", one per line.
+list=''
+if [ -f "$0" ]; then list=${0%.sh}.services; fi
+services=$({ printf '%s\n' "$images" | awk 'NF { print "image", $2 }'; printf '%s\n' "$used"; [ ! -f "$list" ] || cat "$list"; } |
+  awk '$1 == "image" { here[$2] = 1; next } NF == 2 && $2 != "/" && here[$1] && !seen[$0]++')
+if [ "$dry" = 0 ] && [ -n "$list" ]; then printf '%s\n' "$services" > "$list.new" && mv "$list.new" "$list"; fi
+
 kept=' '
 while read -r created id repo; do
   [ -n "${id:-}" ] || continue
-  if printf '%s\n' "$used" | grep -qxF "$id"; then continue; fi
-  what="$(short "$id") ($repo, made ${created%%T*})"
-  case "$kept" in
-    *" $repo "*) ;;
-    *) kept="$kept$repo "; echo "  kept $what as the way back"; continue ;;
-  esac
+  if printf '%s\n' "$used" | cut -d' ' -f1 | grep -qxF "$id"; then continue; fi
+  names=$(printf '%s\n' "$services" | awk -v id="$id" '$1 == id { print $2 }')
+  [ -n "$names" ] || names=$repo
+  what="$(short "$id") ($(printf '%s' "$names" | tr '\n' ' '), made ${created%%T*})"
+  back=0
+  for name in $names; do
+    case "$kept" in *" $name "*) ;; *) kept="$kept$name "; back=1 ;; esac
+  done
+  if [ "$back" = 1 ]; then echo "  kept $what as the way back"; continue; fi
   if [ "$dry" = 1 ]; then echo "  would remove $what"
   elif docker image rm "$id" >/dev/null 2>&1; then echo "  removed $what"
   else echo "  could not remove $what"; fi

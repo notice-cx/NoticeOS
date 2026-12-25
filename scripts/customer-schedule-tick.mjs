@@ -57,6 +57,12 @@ const PAST_DAYS_WAIT_MS = 3 * MINUTE;
 const occurrenceOf = ({ asset, archive, scheduledAt, manual }) => (manual ? 'manual/' : '') + scheduledAt + '/'
   + (asset === null ? 'workspace' : createHash('sha256').update(customerJobSubject(asset, archive)).digest('hex'));
 
+/** The step that failed, in fixed words and the job's own ID. The error itself
+ * is left out: its message can hold an address or a key. */
+export const scheduleWarning = ({ step, job }) => step === 'plan'
+  ? "Customer schedule: a workspace's jobs could not be read, so none of them started. The next try is within 15 minutes."
+  : `Customer schedule: job ${job} did not finish. Workflow history shows the run if it had started.`;
+
 const RUN_VERSION = 'customer-v1';
 // Since this version one paid run is one part of a collection, and a later part may go on from it.
 const PAID_RUN_VERSION = 'customer-v2';
@@ -159,7 +165,7 @@ function latest(schedule, at) {
  * `retry: true` when no final outcome was recorded for it. */
 export function customerScheduleClock({ workspaces = [], list, read, run, now = Date.now, resumeSince, backupResumeSince,
   limits = CUSTOMER_SCHEDULE_LIMITS, provider = () => null,
-  warn = () => console.warn('Customer collection could not finish. See workflow history.') }) {
+  warn = failure => console.warn(scheduleWarning(failure)) }) {
   const added = (binding, resumes, load = { running: 0, calls: new Set() }) => ({ binding, declared: false, resumes, jobs: [], planned: false,
     queued: new Map(), load, discovery: -Infinity, retryDelay: MINUTE, initial: true, analysisPending: false });
   const entries = workspaces.map(binding => ({ ...added(binding, true), declared: true }));
@@ -174,7 +180,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
   const inPairs = async (items, apply) => {
     for (let index = 0; index < items.length && !stopped; index += 2) {
       await Promise.all(items.slice(index, index + 2).map(async item => {
-        try { await apply(item); } catch { warn(); }
+        try { await apply(item); } catch { warn({ step: 'plan' }); }
       }));
     }
   };
@@ -260,7 +266,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
         if (state === 'busy' || state === 'unfinished') again(entry, key, call, state === 'unfinished');
         call.answer?.(state);
       }, error => {
-        warn();
+        warn({ step: 'run', job: call.job });
         call.answer?.(undefined);
         if (scheduledAnalysisId(call.job) === null) {
           if (error?.retry === true) again(entry, key, call);
