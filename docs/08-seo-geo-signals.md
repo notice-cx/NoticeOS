@@ -183,8 +183,8 @@ is what keeps total spend within a $25 cap.
 
 **Two cadences, two separate checks.** The read models check whether a
 `report_date` is complete against `DATAFORSEO_BASE_REPORTS`. Six families are
-read every 28 days: these two, the two about competitors and the two AI mention
-families in S3. Each is
+read every 28 days at most: these two, the two about competitors and the two AI
+mention families in S3. Each is
 expected to be absent from three `report_date`s in four, so listing it there
 would mark three weeks in four incomplete. "Was this week complete?" and
 "which families may be requested for this asset?" are separate questions:
@@ -647,10 +647,11 @@ maximum number of rows.
   size, gets no list and costs nothing.
 - **Which terms.** The competitor is on the first results page and the asset does
   not rank. The term has at least 50 and fewer than 500,000 searches a month and a
-  difficulty of 50 or less. The **Search** tab leaves out terms that share no word
-  with what the asset already ranks for. Words of up to three characters and common
-  words such as "best" do not count. If the asset ranks for no other words yet, no
-  term is left out. Pick one term and file a task for its page. Search Console
+  difficulty of 50 or less. The **Search** tab shows up to 15 of them, the most
+  searched first, and leaves out terms that share no word with what the asset
+  already ranks for. Words of up to three characters and common words such as
+  "best" do not count. If the asset ranks for no other words yet, no term is left
+  out for that reason. Pick one term and file a task for its page. Search Console
   clicks and impressions for the term show whether it worked.
 - **Which questions.** Google's AI Overviews or ChatGPT name the competitor as a
   source and not the asset. Questions that ask the same thing in other words are
@@ -660,9 +661,10 @@ maximum number of rows.
   before its 28 days are over is refused, also when the last paid answer could not
   be used. When every answer was paid for but the report could not be stored, a
   request on the same day (UTC) finishes the report from the saved answers and
-  costs nothing. A standalone installation does not save the answer for the
-  questions, so there this holds for the terms only, and the questions wait for
-  the 28 days.
+  costs nothing. That request can still be refused when less than $0.25 is left
+  under the monthly cap. A standalone installation does not save the answer for
+  the questions, so there this holds for the terms only, and the questions wait
+  for the 28 days.
 - **Budget.** $0.25 is reserved before each request, and a request that could cross
   the monthly cap is not sent. The cap is $25 unless the settings hold another one
   (`monthly_caps.data_usd`). For one asset, a run of the terms costs $0.07 and a
