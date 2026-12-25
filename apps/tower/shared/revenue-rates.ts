@@ -1,7 +1,6 @@
 import { minorToMajorUnits } from '@noticeos/contract/money';
-import { operatorRevenueClock, revenueCalendarDate, type DailyRevenueHistory } from './daily-revenue';
-import { calendarDayStart, reportingCalendarTrend } from './reporting-calendar';
-import { revenueExpectedThrough, shiftRevenueDate } from './revenue-projection';
+import { operatorRevenueClock, type DailyRevenueHistory } from './daily-revenue';
+import { onRevenueCalendar, revenueExpectedThrough, shiftRevenueDate } from './revenue-projection';
 import type { SignalTrend, SignalTrendSet } from './wall';
 
 /** The days both rates cover. */
@@ -81,14 +80,6 @@ export function revenueRates(
     perSession: per(visits, 1),
     missingDays: { revenue: revenue.missing, pageViews: views.missing, sessions: visits.missing },
   };
-}
-
-/** A trend on the revenue calendar, unfinished from the day on which the
- * provider's first unfinished day begins. */
-function onRevenueCalendar(reported: SignalTrend, timeZone: string): SignalTrend {
-  const trend = reportingCalendarTrend(reported, timeZone);
-  if (trend === reported || !reported.timeZone || !reported.provisionalFrom) return trend;
-  return { ...trend, provisionalFrom: revenueCalendarDate(new Date(calendarDayStart(reported.provisionalFrom, reported.timeZone)), timeZone) };
 }
 
 function overDays(days: readonly string[], values: ReadonlyMap<string, number>): { total: number; missing: number } {

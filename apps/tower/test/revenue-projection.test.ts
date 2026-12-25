@@ -94,6 +94,19 @@ describe('monthly revenue projection', () => {
     // Yesterday missing outright, with nothing marked provisional, still waits.
     expect(projectRevenue(NOW, ZONE, revenue, { ...traffic, provisionalFrom: null, series: traffic.series.slice(0, -1) }).status).toBe('waiting-traffic');
   });
+  it('does not learn from a revenue day that shares hours with traffic still being counted', () => {
+    // Google Analytics counts UTC days and still counts the 8th, which begins on the Pacific 7th.
+    const counted = (sessions: number) => {
+      const { revenue, traffic } = history();
+      traffic.series.find(day => day.t === '2026-09-08')!.v = sessions;
+      return projectRevenue(NOW, ZONE, revenue, { ...traffic, timeZone: 'UTC', provisionalFrom: '2026-09-08' });
+    };
+    expect(counted(7).status).toBe('ready');
+    expect(counted(7)).toEqual(counted(50_000));
+    // A collector that missed a day still waits.
+    const { revenue, traffic } = history();
+    expect(projectRevenue(NOW, ZONE, revenue, { ...traffic, timeZone: 'UTC', provisionalFrom: '2026-09-07' }).status).toBe('waiting-traffic');
+  });
   it('does not use partial today or future observations as training data', () => {
     const { revenue, traffic } = history();
     const expected = projectRevenue(NOW, ZONE, revenue, traffic);

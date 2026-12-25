@@ -159,7 +159,7 @@ describe('DataForSEO weekly archives', () => {
         asset: 'meadow.example',
         report: 'llm-mentions-google',
         latestReportDate: '2026-07-27',
-        nextDueDate: '2026-08-03',
+        nextDueDate: '2026-08-24',
       });
     } finally {
       log.mockRestore();
