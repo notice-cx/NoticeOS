@@ -1,7 +1,7 @@
 import { Activity, ArrowRight, ArrowUpRight, CircleAlert, CircleHelp } from "lucide-react";
 import { useId } from "react";
 import { Link } from "react-router-dom";
-import { actorIdentity } from "@noticeos/contract/actor-names";
+import { actorIdentity } from "@notice-cx/ntasks-ui/actors";
 import { TASK_BLOCKING_DEPENDENCIES } from "@noticeos/contract/task-gate";
 import { ageMs, formatAge, isAmber } from "@shared/freshness";
 import { WORK_POLL_CADENCE_HOURS, type WorkItem, type WorkPayload } from "@shared/work";

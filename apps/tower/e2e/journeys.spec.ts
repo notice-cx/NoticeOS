@@ -534,30 +534,6 @@ test('ordered journey loss and weekly history retain their dates and planned sta
   await assertNoPageOverflow(page);
 });
 
-test('session exploration preserves branches, common percentages and selected-section history', { tag: [PR_SMOKE, PHONE_NIGHTLY] }, async ({ page, request }, testInfo) => {
-  await addAssetByApi(page);
-  expect((await request.post('/__journey/ordered-journeys')).ok()).toBe(true);
-  expect((await request.post('/__journey/session-exploration')).ok()).toBe(true);
-  await page.goto(`/assets/${JOURNEY_ASSET}/journeys`);
-  const monitor=page.locator('[data-journey-monitor]');
-  await monitor.getByRole('button',{name:/Discover useful pages/}).click();
-  const exploration=monitor.locator('[data-session-exploration]');
-  await expect(exploration.locator('.session-coverage')).toContainText('28 of 28 complete days');
-  await exploration.locator('.session-surface-controls').getByRole('button',{name:/^Tools/}).click();
-  await expect(exploration.getByRole('heading',{name:'Tools over time',exact:true})).toBeVisible();
-  await expect(exploration.getByRole('img',{name:/Tools, weekly percentage of all sessions/})).toBeVisible();
-  const clear=exploration.getByRole('button',{name:'Clear selection'});
-  await clear.focus(); await page.keyboard.press('Enter');
-  await expect(exploration.getByRole('heading',{name:'Explored beyond one section over time'})).toBeVisible();
-  await monitor.getByRole('button',{name:'7 days',exact:true}).click();
-  await expect(exploration.locator('.session-coverage')).toContainText('7 of 7 complete days');
-  await page.emulateMedia({reducedMotion:'reduce'});
-  await expect(page.locator('#boot-splash')).toHaveCount(0);
-  await page.evaluate(() => window.scrollTo(0,0));
-  await assertNoPageOverflow(page);
-  await page.screenshot({path:testInfo.outputPath('session-exploration.png'),fullPage:true});
-});
-
 test('asset order moves in Settings, persists across every list, and supports guarded Undo', { tag: PHONE_NIGHTLY }, async ({ page, request }, testInfo) => {
   expect((await request.post('/__journey/wall-feed')).ok()).toBe(true);
   const wall = await (await request.get('/api/wall')).json();
@@ -1460,7 +1436,9 @@ test.describe(() => {
     const fitCase = variant === "fire" ? "on fire" : `with ${variant} asset${variant === "one" ? "" : "s"}`;
     const tags = variant === "two" || variant === "four" ? [LAYOUT_REVIEW] : [];
     test(`the Wall fits the TV ${fitCase}, cutting off no text`, desktopOnly("the TV's budget; the phone Wall stacks one region per row", ...tags), async ({ page }, testInfo) => {
-      // The source-health reads included: a failing source is read from them (`fire`).
+      // The source-health reads included: a failing source is read from them (`fire`),
+      // and that Wall's feed has lines enough to fill its column.
+      if (variant === "fire") expect((await page.request.post("/__journey/wall-feed")).ok()).toBe(true);
       await wallScene(page, variant);
       // The TV first: the laptop's Wall is compared with it.
       const sizes = ["one", "three", "six", "seven"].includes(variant)
@@ -1482,6 +1460,12 @@ test.describe(() => {
           const ticker = page.locator('[data-wall-attention-ticker] [data-attention-copy="original"]');
           await expect(ticker.locator('[data-needs-row="error"]').filter({ hasText: down!.displayName }).first()).toBeAttached();
           await expect(ticker.locator('[data-needs-row="warn"]').filter({ hasText: silent!.displayName }).first()).toBeAttached();
+          await expect(page.locator("[data-wall-feed] [data-feed-item]").first()).toBeVisible();
+          const empty = await page.locator("[data-wall-feed] ol").evaluate((list) => {
+            const shown = [...list.children].filter((row) => getComputedStyle(row).visibility !== "hidden");
+            return list.getBoundingClientRect().bottom - shown.at(-1)!.getBoundingClientRect().bottom;
+          });
+          expect(empty, "empty height under the feed's last line").toBeLessThanOrEqual(100);
         }
         await page.evaluate(() => document.fonts.ready);
         const measured = await page.evaluate(measureWallFit);
@@ -1500,7 +1484,12 @@ test.describe(() => {
           expect(tiles.length).toBeGreaterThan(0);
           // Each phone grid sizes its rows to its tallest tile, above the 156px floor.
           if (width === 390) expect(Math.min(...tiles)).toBeGreaterThanOrEqual(156);
-          for (const tileHeight of tiles) expect(tileHeight, `${variant}: consistent metric height at ${width}`).toBeCloseTo(width === 390 ? tiles[0]! : 132, 0);
+          for (const tileHeight of tiles) expect(tileHeight, `${variant}: consistent metric height at ${width}`).toBeCloseTo(width === 390 || sites.length < 4 ? tiles[0]! : 132, 0);
+        }
+        // Fewer than four assets share the column's height instead of leaving it empty.
+        if (width > height && sites.length < 4) {
+          expect(Math.min(...rows.flat()), `${variant}: taller tiles at ${width}`).toBeGreaterThan(160);
+          expect(measured.sites.spare, `${variant}: empty height under the assets at ${width}`).toBeLessThanOrEqual(1);
         }
         const list = region.locator(".wall-portfolio-list");
         if (width > height && sites.length > 3) {
@@ -2762,90 +2751,22 @@ test("every Sources row opens on a phone without widening the page, and long ref
   expect(pageErrors).toEqual([]);
 });
 
-// A site's Codebase tab, from reports stored as the ingest stores them, and
-// before its first report the ways to send one, filled in for this site.
-test("the Codebase tab answers how the code changed, and before a first report shows how to send one", { tag: PHONE_NIGHTLY }, async ({ page }, testInfo) => {
+test("two releases recorded on one day share one mark on the visitors chart, and it names both", { tag: PHONE_NIGHTLY }, async ({ page }, testInfo) => {
   await addAssetByApi(page);
-  await page.goto(`/assets/${JOURNEY_ASSET}/codebase`);
-  const answer = page.locator("[data-codebase-answer] h2");
-  await expect(answer).toHaveText("The code has not been measured yet.");
-  const setup = page.locator("[data-codebase-setup]");
-  await expect(setup).toBeVisible();
-  await expect(setup.locator("[data-codebase-workflow]")).toContainText(`asset: "${JOURNEY_ASSET}"`);
-  await expect(setup.locator("[data-codebase-workflow]")).toContainText("ingest-url: ${{ secrets.NOTICEOS_INGEST_URL }}");
-  await expect(setup.getByRole("button", { name: "Central pull · coming later" })).toBeDisabled();
-  await setup.getByRole("button", { name: "Local command", exact: true }).click();
-  await expect(setup.locator("[data-codebase-command]")).toHaveText(`pnpm os:codebase-report -- --asset ${JOURNEY_ASSET} --repo /path/to/your/code`);
-  await assertNoPageOverflow(page);
-  await testInfo.attach("codebase-setup", { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
-
-  const seeded = await page.request.post("/__journey/codebase-report");
+  const seeded = await page.request.post('/__journey/release-history');
   expect(seeded.ok(), await seeded.text()).toBe(true);
-  await page.reload();
-  await expect(answer).toHaveText("The code grew 5.2% in 28 days.");
-  await expect(page.locator("[data-codebase-setup]")).toHaveCount(0);
-  // Five figures about the code, then the three checks the site's own
-  // workflow sends.
-  await expect(page.locator("[data-kpi]")).toHaveCount(8);
-  await expect(page.locator('[data-kpi="Lines of code"]')).toContainText("48,210");
-  await expect(page.locator('[data-kpi="Unused code"]')).toContainText("9 files, 44 shared pieces");
-  await expect(page.locator('[data-kpi="Build"]')).toContainText("Passed");
-  await expect(page.locator('[data-kpi="Tests"]')).toContainText("Passed");
-  await expect(page.locator('[data-kpi="Vulnerable packages"]')).toContainText("0");
-  await expect(page.locator("[data-codebase-chart] [data-hero-chart]")).toHaveCount(1);
-  const findings = page.locator("[data-codebase-findings]");
-  await expect(findings.getByRole("link", { name: /Connect Ntasks/ })).toBeVisible();
-  await expect(findings.getByRole("button", { name: /Make a task/ })).toHaveCount(0);
-  for (const route of ["/__journey/ntasks", "/__journey/task-source"]) {
-    expect((await page.request.post(route)).ok()).toBe(true);
-  }
-  await page.reload();
-  await expect(findings.getByRole("button", { name: "Make a task for src/a.ts and src/b.ts" })).toBeEnabled();
-  await assertNoPageOverflow(page);
-  await testInfo.attach("codebase-report", { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
-  await page.evaluate(() => localStorage.setItem("noticeos:theme", "light"));
-  await page.reload();
-  await expect(page.locator("html")).toHaveClass(/light/);
-  await expect(answer).toHaveText("The code grew 5.2% in 28 days.");
-  await assertNoPageOverflow(page);
-  await testInfo.attach("codebase-report-light", { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
-});
-
-test('release history aligns code, visitors and product behavior with accessible dense markers', async ({ page }, testInfo) => {
-  if (testInfo.project.name === 'desktop') await page.setViewportSize({ width: 1440, height: 1600 });
-  await addAssetByApi(page);
-  const seeded = await page.request.post('/__journey/codebase-report?context=true');
-  expect(seeded.ok(), await seeded.text()).toBe(true);
-  await page.goto(`/assets/${JOURNEY_ASSET}/codebase?range=90`);
-  const chart = page.locator('[data-codebase-chart]');
-  const period = page.getByRole('region', { name: 'Chart period' });
-  await expect(period.getByRole('button', { name: '90d' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(chart).toContainText('UTC');
-  await expect(chart.getByLabel(/lines of code over the last 90 days/).first()).toBeVisible();
-  await chart.getByRole('button', { name: 'Visitors', exact: true }).click();
-  await chart.getByRole('button', { name: 'Product use', exact: true }).click();
-  const plots = chart.locator('[data-hero-chart]');
-  await expect(plots).toHaveCount(3);
-  for (const plot of await plots.all()) await expect(plot.getByRole('button', { name: /2 events on/ })).toBeVisible();
-  const marker = plots.nth(2).getByRole('button', { name: /2 events on/ });
+  await page.goto(`/assets/${JOURNEY_ASSET}/growth?range=90`);
+  const marker = page.locator('[data-hero-chart]').first().getByRole('button', { name: /2 events on/ });
   await marker.scrollIntoViewIfNeeded();
   if (testInfo.project.name === 'mobile') await marker.tap(); else await marker.click();
   const details = page.getByRole('tooltip', { name: /2 events on/ });
   await expect(details).toContainText('Deployment unconfirmed');
-  await expect(details).toContainText('Recorded 11:00 AM UTC');
   await expect(details).toContainText('Release bbbbbbb');
-  await expect(details).not.toContainText('b'.repeat(40));
-  await expect(details).not.toContainText('2026-09-04T');
   await expect(details).toContainText('Pages: 3 added, 2 changed, 1 removed');
-  await expect(details).not.toContainText(`Commit ${'a'.repeat(40)}`);
+  // The record the second one replaced is not a release of its own.
+  await expect(details).not.toContainText('aaaaaaa');
   await assertNoPageOverflow(page);
-  await testInfo.attach('release-context', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
-  await page.screenshot({ path: testInfo.outputPath('release-context.png'), animations: 'disabled' });
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: '28d', exact: true }).click();
-  await expect(period.getByRole('button', { name: '28d' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(chart.getByLabel(/lines of code over the last 28 days/).first()).toBeVisible();
-  await expect(plots).toHaveCount(3);
+  await testInfo.attach('release-marks', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
 });
 
 // Uptime needs no account and no connect step. The OS checks each site's home

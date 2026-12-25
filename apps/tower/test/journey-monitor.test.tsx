@@ -218,7 +218,7 @@ describe("JourneyMonitor", () => {
     expect(screen.getByText("Planned journey")).toBeInTheDocument();
     expect(container.querySelector(".journey-current")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Exploration/ }));
-    expect(screen.getByText("Session paths are not collected")).toBeInTheDocument();
+    expect(screen.getByText("Session paths have no chart")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Selected step history" })).not.toBeInTheDocument();
   });
 
@@ -276,7 +276,7 @@ it("edits first-party exploration without GA4 conditions", async () => {
   const definition: JourneyDefinition = { id: "section-exploration", label: "Section exploration", goal: "First-party session paths between site sections", kind: "exploration", source: "first-party", reportingLagDays: 2, status: "planned", version: 1, steps: [] };
   const onSave = vi.fn().mockResolvedValue({ saved: true });
   render(<JourneyDefinitionEditor definition={definition} definitions={[definition]} eventNames={[]} onSave={onSave} onClose={() => {}} onSelected={() => {}}/>);
-  expect(screen.getByText(/First-party session paths are supplied by asset reports/)).toBeInTheDocument();
+  expect(screen.getByText(/no chart is drawn for them/)).toBeInTheDocument();
   expect(screen.queryByLabelText("GA4 event *")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Add step" })).not.toBeInTheDocument();
   expect(screen.getByLabelText("Measurement")).toBeDisabled();

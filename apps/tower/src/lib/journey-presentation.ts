@@ -13,7 +13,7 @@ export interface JourneyReading {
 /** Ordered completion and reach use distinct, explicitly labelled denominators. */
 export function journeyReading(definition: JourneyDefinition, period: JourneyPeriod | null): JourneyReading {
   const missing = { counts: [], rate: null, largestLoss: null, visitors: null, visitorReason: null, rateBasis: "entrants" as const };
-  if (definition.kind === "exploration") return { ...missing, reason: "Session paths require separate collection." };
+  if (definition.kind === "exploration") return { ...missing, reason: "Session paths have no chart." };
   if (!period) return { ...missing, reason: definition.source === "first-party" ? "The asset has not reported this journey yet." : "No ordered report has been collected for this period." };
   if (!period.complete || period.quality !== "complete") return { ...missing, reason: period.reason ?? (period.quality === "sampled" ? "This report is sampled. Conversion comparisons are unavailable." : "This period has no complete ordered report.") };
   if (period.steps.length !== definition.steps.length || period.steps.some((step, i) => step.id !== definition.steps[i]?.id || step.users === null || step.users < 0 || (i > 0 && step.users > (period.steps[i - 1]?.users ?? -1)))) {

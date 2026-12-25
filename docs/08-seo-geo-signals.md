@@ -79,7 +79,7 @@ The rules that differ from "one family, one call":
 - **A missing AI Overview and an unreadable one are different facts.** Where
   the asynchronous overview does not load, `aio_present` is **unknown** (empty),
   never `false`; only a cleanly parsed page with no overview records `false`. The
-  decision rules treat unknown exactly like an untracked query.
+  `search-striking-distance` rule treats unknown exactly like an untracked query.
 - **`secondPos`, `features[]` and `sitelinksUs` are flattened** as
   `second_rank`/`second_url`, `serp_features` and `sitelinks_us` — no new
   provider spend, because the response was already paid for. `sitelinks_us` is
@@ -93,21 +93,9 @@ The rules that differ from "one family, one call":
   [scripts/README §dataforseo-serp-panel.csv](../scripts/README.md) gives the
   reason for each.
 - **The alert rules below are built but not switched on**: no scheduled job
-  evaluates them, so the panel is still an input to the query **decisions**
-  and the `search-striking-distance` gate, not to the Needs Attention section.
+  evaluates them, so the panel is still an input to the Search tab's tracked
+  terms and the `search-striking-distance` gate, not to the Needs Attention section.
   The alert rules section below gives what each rule reads.
-
-**Effect on query decisions.** The query decisions
-([doc 10](10-control-tower.md)) apply two rules:
-
-- a decision that would have recommended **title or snippet changes** on a
-  query with an AI Overview that does not cite us is demoted from *act* to
-  *investigate*, because the change would add churn without gaining clicks.
-  This is the impression-harvest gate (snippet work gains clicks only where
-  users still click the result), applied automatically;
-- a query the overview **does** cite is classified as *protect* regardless of
-  its position trend, with a next step that recommends keeping the cited
-  content intact.
 
 **Every collection is reviewed by a person.** When a panel collection
 arrives, the runner job in `scripts/os-up.mjs` files a `panel-review` task into
@@ -121,6 +109,12 @@ inventory of the week's other families — is written into the task by
 `scripts/runner/panel-review.mjs`; the triage state is stored in the task
 snapshot as `panelReview` so the Tower can show an asset whose review is
 overdue.
+
+That task also tells the agent to propose new terms with the
+`propose_search_terms` tool when a decision depends on how a few searches rank
+over time. A term can carry a last day (`until`); the collector requests no
+result page for it after that day
+([config/serp-panel.README.md](../config/serp-panel.README.md#proposed-terms)).
 
 **Cost:** each tracked query is one metered call **per device** (~$0.004 each);
 a panel of 25 terms is roughly $0.20 a Monday, under $1/month against the $25
@@ -343,9 +337,9 @@ quota. Full behavior, reporting rules, and the parser's documented limits:
 
   A structural fault is not automatically an *act*. A missing title on a page
   with impressions is worth a morning's work; the same fault on a page nobody
-  reaches is worth nothing. That triage needs traffic evidence, which is in the
-  Tower's page decisions and not in this check
-  ([Page decisions](10-control-tower.md)).
+  reaches is worth nothing. That triage needs traffic evidence, which is not in
+  this check: the MCP `property_report` joins each fault to the page's search
+  numbers ([doc 10](10-control-tower.md)), and no screen lists the faults.
 - The depth, robots and sitemap guards file at **warn**, not the `error` the
   alert-rules line below specifies. `error` is reserved for failures that stop
   revenue, and a hand-written word count that has never fired in production
@@ -547,8 +541,8 @@ finding each encodes:
   machine grounding**: queries like `"1 medium banana" "3/4 cup" food group`
   with zero clicks between them are automated retrieval checks, not people,
   and can be close to a tenth of all captured page/query impressions. They are
-  excluded from the CTR and position rules and from the **query movers** the
-  query decisions read, Google and Bing alike — and **the exclusion is always
+  excluded from the CTR and position rules and from the **query movers**, Google
+  and Bing alike — and **the exclusion is always
   shown**: each affected card, and each movers list, shows the excluded
   impressions and share, including when they are zero. The card is a GEO
   signal from the free GSC data with page-level detail the paid mention

@@ -2,7 +2,7 @@
 // building, what they finished this week, what was proven to work, what is
 // still being watched. Read by Home and the TV; nothing here fetches.
 
-import { actorIdentity } from "@noticeos/contract/actor-names";
+import { actorIdentity } from "@notice-cx/ntasks-ui/actors";
 import type { WatchOutcome } from "@shared/asset-detail";
 import type { AssetCard, CardWatches } from "@shared/wall";
 import { sumWorkWeeks, type WorkPayload } from "@shared/work";

@@ -34,7 +34,8 @@ For a weekly review, start with `get_search_review` and pass the version named
 on the task. For other panel reads or a schema check, use `get_panel`. Its
 `attention` list names every report family whose
 collection is failing, overdue or paused, every family with no report in the
-panel, every family imported by hand and how old it is, and the panel itself
+panel, tracked searches that got no answer on the newest day, every family
+imported by hand and how old it is, and the panel itself
 when it is not the latest version or the daily refresh has not published it
 for more than 36 hours.
 
@@ -362,10 +363,9 @@ of equal length. Sampled, thresholded, incomplete and unavailable results do
 not receive improvement or regression colours. Counts are GA4 active users,
 not visits, attempts or a cross-provider person count.
 
-Planned definitions do not collect reports. Session exploration also requires
-a separate source that records page order within each visit. The Journeys tab
-shows this setup state; independent page totals and ordered user funnels do
-not supply session branches.
+Planned definitions do not collect reports. A saved session exploration stays
+in the Journeys list, where it can be removed or changed to an ordered funnel;
+no chart is drawn for it.
 
 ## The PostHog families: product data
 
@@ -511,6 +511,11 @@ second question, using data the nightly Bing collection already archived.
    rank evidence is suspect. Keep routine backlink and domain mention coverage
    brief and inspect detail when an exception could change a decision. Use
    periodic roster reviews to identify terms that rarely change a decision.
+   When a decision depends on how a few searches rank over time, read
+   `search_terms`, then propose the searches with `propose_search_terms`: the
+   terms, the decision they inform and, when the question has one, an end date.
+   Record the proposal's link and its weekly and monthly cost in the review.
+   The owner accepts or declines it on the asset's Settings tab.
 
 For example, if comparable weeks show a sustained loss on a guide and its
 download events support the same concern, check the query intent before testing
@@ -563,6 +568,11 @@ Use organic rank and competitor domain evidence for ranking decisions only
 when its quality is clear. AI Overview fields keep their three-state meaning.
 If the legacy quality query fails or reaches its limit, `get_panel` adds an
 `organic-quality-unchecked` attention entry.
+
+A tracked search that DataForSEO could not answer keeps its row with an empty
+result, which means *unknown*, not *not ranked*. When the newest report date has
+such rows, `get_panel` adds an `unanswered-searches` attention entry with their
+number and names up to ten of them.
 
 The `top3_reported_domains`, `top3_url_domains` and `top3_google_url_kinds`
 columns preserve corresponding organic slots in order. Empty positions
@@ -772,8 +782,9 @@ displays the panel:
 
 | What | Stored document | What the surface may do |
 |---|---|---|
-| **Tracked queries** — the terms for which the weekly DataForSEO collection buys a live result page | `serp-panel` `/assets/<id>/queries`, seeded from [`config/serp-panel.json`](../config/serp-panel.json) | add, relabel, remove, one changeset each with Undo. The FIRST term creates the asset's whole entry (a JSON-pointer write never creates structure) and the LAST removal deletes it again, because an empty `queries` array is a config error there while absence is a valid state |
+| **Tracked queries** — the terms for which the weekly DataForSEO collection buys a live result page | `serp-panel` `/assets/<id>/queries`, seeded from [`config/serp-panel.json`](../config/serp-panel.json) | add, relabel, set or remove an end date, remove, one changeset each with Undo. The FIRST term creates the asset's whole entry (a JSON-pointer write never creates structure) and the LAST removal deletes it again, because an empty `queries` array is a config error there while absence is a valid state |
 | **Panel refresh** — this roster's own row | `signal-panels` `/assets/<id>`, seeded from [`config/signal-panels.json`](../config/signal-panels.json) | change `enabled`, `reason`, `note`, `since`. Never remove — a row is removed with its asset, through the Settings tab's Delete — and Add only when the row is missing, which repairs the membership invariant rather than growing the roster |
+| **Proposed search terms** — the terms an agent asked to track with `propose_search_terms`, on the **Settings** tab | `serp-panel` `/proposals/<id>` | **Accept**, which adds the terms to the tracked list, or **Decline**, which adds nothing; one changeset each with Undo ([rules](../config/serp-panel.README.md#proposed-terms)) |
 
 Neither file can be written whole: both stay out of the config write path's
 `ALLOWED_FILES`, and the section's edits are permitted by the register

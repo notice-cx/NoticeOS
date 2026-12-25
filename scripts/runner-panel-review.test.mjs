@@ -19,6 +19,7 @@ import {
   runPanelReviewFiler,
   serpPanelLandingsUrl,
 } from './runner/panel-review.mjs';
+import { PROPOSE_SEARCH_TERMS_TOOL } from './search-term-tools.mjs';
 
 // scripts/runner/panel-review.mjs: the panel-review vocabulary and the filer
 // that files review tasks in Ntasks. The filer is driven with a canned door and
@@ -163,6 +164,14 @@ test('a landing with no review files one task, asked of this runner’s own door
   const [create] = ntasks.creates;
   assert.equal(create.metadata.noticeos_panel_version, VERSION);
   assert.ok(create.description.includes(`get_panel asset=shop.example version=${VERSION}`));
+});
+
+test('a review sends new search terms through the proposal tool, whether or not the asset tracks any', async () => {
+  for (const queries of [4, null]) {
+    const { deps, ntasks } = filer({ landings: [{ asset: 'shop.example', panelDate: '2026-09-21', queries }] });
+    await runPanelReviewFiler(UP, deps);
+    assert.ok(ntasks.creates[0].description.includes(PROPOSE_SEARCH_TERMS_TOOL.name), `queries: ${queries}`);
+  }
 });
 
 // The review points at the panel dir, so it waits until the

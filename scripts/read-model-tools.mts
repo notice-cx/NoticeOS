@@ -41,7 +41,20 @@ export const READ_MODEL_TOOLS: readonly ReadModelTool[] = Object.freeze([
   {
     name: "property_report",
     description:
-      "The full read model behind one asset's Tower page: P&L for the period, open flags, signal freshness, the tracked SERP panel with its AI-Overview readings, and the query and page decision lanes (act / investigate / protect / wait). This is the single richest call — prefer it over several narrow ones.",
+      "The full read model behind one asset's Tower page: P&L for the period, open flags, signal freshness, the tracked SERP panel with its AI-Overview readings, the saved findings, the queries and pages whose search numbers moved, ranked keywords, and the page faults the nightly check found. This is the single richest call — prefer it over several narrow ones.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        asset: { type: "string", description: "Asset id, e.g. example.com" },
+      },
+      required: ["asset"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "search_terms",
+    description:
+      "The Google searches tracked weekly for one asset, the ones whose end date has passed, and the proposals waiting for the owner, each with its reason, end date and estimated weekly and monthly cost, the limit and the room left. Call it before propose_search_terms.",
     inputSchema: {
       type: "object",
       properties: {

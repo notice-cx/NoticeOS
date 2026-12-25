@@ -3,7 +3,7 @@
 This folder builds the image that measures one repository and writes the
 codebase report, the envelope `POST /api/codebase-report` accepts
 (`CodebaseReport` in `packages/contract/src/codebase.ts`). The asset's
-**Codebase** tab in the Tower shows the stored reports.
+**Health** tab in the Tower shows the lines of code of the stored reports.
 
 Three commands run the same image:
 

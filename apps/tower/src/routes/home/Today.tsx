@@ -10,6 +10,8 @@ import { shortHeadline } from "@/lib/alerts-board";
 import type { WallIssue } from "@/lib/wall-issues";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ProductCover } from "@/components/ProductCover";
+import { PropertyFavicon } from "@/components/PropertyFavicon";
+import { useSiteIcons } from "@/hooks/useSiteIcons";
 
 export type { WaitingRow } from "@/routes/assets/product-work";
 
@@ -105,6 +107,7 @@ function todayFocus({ work, failed, issues, rows, nowMs, destination, systemId }
 export function Today(props: FocusProps) {
   const [later, setLater] = useState(new Set<string>());
   const location = useLocation();
+  const iconsOf = useSiteIcons();
   const focus = todayFocus(props, later);
   const Icon = focus.urgent ? CircleAlert : focus.to ? Clock3 : CheckCircle2;
   const hold = focus.hold;
@@ -114,7 +117,10 @@ export function Today(props: FocusProps) {
     focus.asset && "@3xl:grid-cols-[minmax(0,1fr)_38%] @5xl:grid-cols-[minmax(0,1fr)_42%]",
   )}>
     {focus.asset && <ProductCover id={focus.asset} name={focus.label}
-      className="h-32 rounded-panel @sm:h-44 data-[website-cover]:aspect-[1.91] data-[website-cover]:h-auto data-[website-cover]:w-full @3xl:col-start-2 @3xl:row-start-1 @3xl:h-auto @3xl:min-h-56" />}
+      className="h-32 rounded-panel @sm:h-44 data-[website-cover]:aspect-[1.91] data-[website-cover]:h-auto data-[website-cover]:w-full @3xl:col-start-2 @3xl:row-start-1 @3xl:h-auto @3xl:min-h-56">
+      <PropertyFavicon domain={focus.asset} icons={iconsOf(focus.asset)} displayName={focus.label}
+        className="relative size-14 rounded-control bg-card text-3xl shadow-raise" />
+    </ProductCover>}
     <div className="flex min-w-0 flex-col items-start justify-center gap-5 @3xl:py-5 @5xl:py-7">
       <div className="min-w-0 max-w-full" aria-live="polite" aria-atomic="true">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm font-semibold">

@@ -144,6 +144,43 @@ test('a failed check at startup repeats until it passes and never hides a failed
   }
 });
 
+test('the readiness check opens Ntasks and Cloudflare credentials in both sealed forms', { timeout: 90_000 }, async t => {
+  // The app reports ready only after this check, so a rollback to a version that cannot open one of them is undone.
+  const root = testFixtureRoot('n-cust-sealed-');
+  let db;
+  try {
+    const home = path.join(root, 'customer');
+    fs.mkdirSync(home, { mode: 0o700 });
+    db = await skipWithoutPostgres(t, async () => openDevelopmentStart(startPlan({ dir: home, port: await availableCustomerPort() }), { profile: 'hosted' }));
+    if (!db) return;
+    const key = randomBytes(32).toString('base64'), ntasksOrigin = 'https://tasks.example.test', ntasksWorkspace = randomUUID();
+    const accountId = 'a'.repeat(32), backupToken = 'ntasks_service.synthetic-backup';
+    const selection = { version: 1, accountId, targets: [{ databaseId: '11111111-1111-4111-8111-111111111111', asset: 'fixture.example' }] };
+    const fetchImpl = async (url, { headers }) => {
+      assert.equal(headers.authorization, `Bearer ${backupToken}`);
+      return Response.json(new URL(url).pathname === '/api/mcp'
+        ? { result: { structuredContent: { workspaces: [{ workspaceId: ntasksWorkspace, status: 'active', access: ['tasks:backup'] }] } } }
+        : { format: new URL(url).searchParams.get('format'), takenAt: '2026-11-17T04:00:00Z', migrations: [], table: 'tasks', rows: [], next: null });
+    };
+    for (const bound of [false, true]) {
+      const workspaceId = randomUUID();
+      db.cluster.run(`INSERT INTO noticeos.workspaces(workspace_id,slug,display_name,status) VALUES ('${workspaceId}','sealed-${bound}','Fixture','active');
+        ${sealedProviderSql(workspaceId, key, 'ntasks', { NTASKS_URL: ntasksOrigin + '/', NTASKS_WORKSPACE_ID: ntasksWorkspace,
+    NTASKS_TOKEN: 'ntasks_service.synthetic-tower', NTASKS_BACKUP_TOKEN: backupToken }, undefined, 1, { bound })}
+        ${sealedProviderSql(workspaceId, key, 'cloudflare', { CLOUDFLARE_ACCOUNT_ID: accountId, CLOUDFLARE_API_TOKEN: 'synthetic-token',
+    CLOUDFLARE_D1_TARGETS: JSON.stringify(selection) }, undefined, 1, { bound })}`);
+      const backup = createCustomerBackup({ address: db.address, workspaceId, credentialsKey: key, ntasksOrigin, client: '/fixture/request', staging: root,
+        fetchImpl, backupStatus: async () => ({ available: true }) });
+      assert.equal(await backup.check(), null, `bound: ${bound}`);
+      assert.equal(backup.healthy(), true);
+      assert.deepEqual(await backup.inventory(), selection);
+    }
+  } finally {
+    db?.close();
+    if (!fs.existsSync(path.join(root, 'customer/.local/customer-postgres/data/postmaster.pid'))) fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('the private D1 backup transport admits only signed downloads and exact exports', async () => {
   const account = 'a'.repeat(32), database = randomUUID(), download = `https://${account}.r2.cloudflarestorage.com/dump?X-Amz-Signature=fixture`;
   const api = `https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${database}/export`;

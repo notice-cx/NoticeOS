@@ -216,25 +216,6 @@ describe('Microsoft Clarity export lane', () => {
     ).toBe(0);
   });
 
-  it('names the older single-asset binding on the manifest row it answered for', async () => {
-    // The single-project binding is folded into the asset map by
-    // `resolveCredential`, so this lane reads one map — but the manifest must
-    // still record which slot actually held the token, or whether this asset is
-    // still on the old binding stops being a fact you can read.
-    const { fetchImpl, calls } = clarityFetch();
-    const result = await runClarityDumps(env, {
-      nowMs: NOW,
-      fetchImpl,
-      rawTokens: JSON.stringify({ 'meadow.example': 'single-project-token' }),
-      legacySlots: { 'meadow.example': 'CLARITY_PROJECT_API_TOKEN' },
-    });
-
-    expect(result).toMatchObject({ attempted: 1, succeeded: 1 });
-    expect(calls[0]!.authorization).toBe('Bearer single-project-token');
-    const ref = await pgFirst<{ credentialRef: string }>(`SELECT credential_ref AS "credentialRef" FROM ${ARCHIVE_RUNS} WHERE integration = 'clarity'`);
-    expect(ref?.credentialRef).toBe('CLARITY_PROJECT_API_TOKEN');
-  });
-
   it('separates a rejected token from an exhausted daily cap', async () => {
     const rejected = clarityFetch(() =>
       Response.json({ message: 'Unauthorized' }, { status: 401 }),

@@ -1,12 +1,12 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runDataForSeoDumps, runDataForSeoRecovery } from '../src/dataforseo-dumps.js';
+import { DATAFORSEO_REPORT_CADENCE_DAYS, runDataForSeoDumps, runDataForSeoRecovery } from '../src/dataforseo-dumps.js';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import { SIGNAL_DUMPS_CRON } from '../src/crons.js';
 import { runCron } from '../src/dispatch.js';
 import constantsFixture from './fixture-config/constants.json';
 import { EGRESS_BEACONS, EgressGate } from '../src/egress.js';
-import { ARCHIVE_RUNS, cutUplink, openEgressFlags, pgCount, emptyTables } from './helpers.js';
+import { ARCHIVE_RUNS, cutUplink, openEgressFlags, pgCount, pgRows, emptyTables } from './helpers.js';
 import {
   NOW,
   LAUNCHED_ASSETS,
@@ -105,6 +105,52 @@ describe('the daily re-collection of what an offline Monday skipped', () => {
     expect(idle.urls).toEqual([]);
   });
 
+  const DAY = 86_400_000;
+  /** Each day reports were archived under, with their number. */
+  const filed = async () => Object.fromEntries((await pgRows(`SELECT report_date::text AS day, count(*)::int AS n FROM ${ARCHIVE_RUNS}
+    WHERE integration = 'dataforseo' AND status IN ('success','unchanged') GROUP BY 1 ORDER BY 1`)).map(({ day, n }) => [day, Number(n)]));
+  /** The weekly reports whose newest day is another one. */
+  const weeklyNotFrom = async (day: string) => (await pgRows<{ asset: string; report: string; day: string }>(
+    `SELECT asset, report, max(report_date)::text AS day FROM ${ARCHIVE_RUNS}
+      WHERE integration = 'dataforseo' AND status IN ('success','unchanged') GROUP BY 1, 2`))
+    .filter((row) => DATAFORSEO_REPORT_CADENCE_DAYS[row.report] === 7 && row.day !== day);
+  const collect = (nowMs: number, options: Partial<Parameters<typeof runDataForSeoDumps>[1]> = {}) =>
+    runDataForSeoDumps(env, { nowMs, ...CREDS, fetchImpl: connectionBack().fetchImpl, ...options });
+
+  it('files what the outage skipped under the missed Monday, so the next Monday buys everything but a person’s own collection', async () => {
+    await offlineMonday();
+    await runDataForSeoRecovery(env, { nowMs: TUESDAY, ...CREDS, fetchImpl: connectionBack().fetchImpl });
+    expect(await filed()).toEqual({ '2026-07-27': SKIPPED_BY_OUTAGE });
+
+    const scope = { asset: 'meadow.example', families: ['ranked-keywords' as const] };
+    expect(await collect(NOW + 2 * DAY, { scope })).toMatchObject({ attempted: 1, succeeded: 1 });
+
+    expect(await collect(NOW + 7 * DAY)).toMatchObject({ failed: 0 });
+    expect(await weeklyNotFrom('2026-08-03')).toEqual([{ asset: scope.asset, report: 'ranked-keywords', day: '2026-07-29' }]);
+  });
+
+  it('files a collection a person asked for during an outage under the day they asked', async () => {
+    const scope = { asset: 'meadow.example', families: ['ranked-keywords' as const] };
+    await collect(NOW);
+    await collect(NOW + 2 * DAY, { scope, fetchImpl: cutUplink(providerFetch().fetchImpl) });
+    await runDataForSeoRecovery(env, { nowMs: NOW + 3 * DAY, ...CREDS, fetchImpl: connectionBack().fetchImpl });
+    expect(await filed()).toEqual({ '2026-07-27': EXPECTED_ATTEMPTS });
+
+    // Nothing had been collected for this site, so the recovery buys it once, and Monday skips it.
+    await emptyTables(['archive_runs']);
+    await collect(NOW + 2 * DAY, { scope, fetchImpl: cutUplink(providerFetch().fetchImpl) });
+    await runDataForSeoRecovery(env, { nowMs: NOW + 3 * DAY, ...CREDS, fetchImpl: connectionBack().fetchImpl });
+    expect(await filed()).toEqual({ '2026-07-29': 1 });
+    expect(await collect(NOW + 7 * DAY)).toMatchObject({ attempted: EXPECTED_ATTEMPTS - 1 });
+  });
+
+  it('counts a recovery a week or more late as the new week’s collection', async () => {
+    await offlineMonday();
+    await runDataForSeoRecovery(env, { nowMs: NOW + 7 * DAY - 30 * 60_000, ...CREDS, fetchImpl: connectionBack().fetchImpl });
+    expect(await filed()).toEqual({ '2026-08-03': SKIPPED_BY_OUTAGE });
+    expect(await collect(NOW + 7 * DAY)).toMatchObject({ attempted: LAUNCHED_ASSETS });
+  });
+
   it('keeps an outage that outlasts the daily pass owed rather than writing it off', async () => {
     await offlineMonday();
 
@@ -121,6 +167,7 @@ describe('the daily re-collection of what an offline Monday skipped', () => {
     const back = connectionBack();
     const wednesday = await runDataForSeoRecovery(env, { nowMs: WEDNESDAY, ...CREDS, fetchImpl: back.fetchImpl });
     expect(wednesday.succeeded).toBe(SKIPPED_BY_OUTAGE);
+    expect(await filed()).toEqual({ '2026-07-27': SKIPPED_BY_OUTAGE });
     expect(reportCalls(back.urls).some((url) => url.endsWith(BACKLINKS_SUMMARY))).toBe(false);
     expect(await openEgressFlags()).toBe(0);
   });

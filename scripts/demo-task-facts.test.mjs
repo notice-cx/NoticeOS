@@ -298,7 +298,7 @@ test('a task is filed only after what it depends on, so no day of the task histo
   }
 });
 
-test('the codebase findings the Codebase tab leads with already have tasks on the assets they name', () => {
+test('the largest codebase findings already have tasks on the assets they name', () => {
   const latest = asset => demoCodebaseReports(scenario).filter(report => report.asset === asset).at(-1).envelope;
   const issues = referenceIssues;
   const taskOn = (prefix, title) => issues.find(issue => issue.id.startsWith(`${prefix}-`) && issue.title === title);
