@@ -107,8 +107,13 @@ function reportAge(inputs: Record<string, unknown> | null | undefined): number |
   return num(inputs?.ageHoursNow) ?? num(inputs?.ageHours);
 }
 
-/** Whole days, as the headline counts them, from a day count with a fraction. */
-const wholeDays = (days: number) => Math.floor(Math.round(days * 24) / 24).toLocaleString("en-US");
+/** A report's age in whole days, as the headline counts them. Less than a day
+ * past the limit it keeps a tenth, so it never reads as the limit itself. */
+function reportDays(days: number, limit: number): string {
+  const whole = Math.floor(Math.round(days * 24) / 24);
+  const shown = days <= limit || whole > limit ? whole : Math.max(Math.floor(days * 10) / 10, limit + 0.1);
+  return shown.toLocaleString("en-US", { maximumFractionDigits: 1 });
+}
 
 /**
  * The reading this alert's rule judged, against the range that rule calls
@@ -182,7 +187,7 @@ export function alertNormal(
         label: "Days since the last nightly report",
         unit: "days",
         bad: "above",
-        format: wholeDays,
+        format: (value) => reportDays(value, days),
         level: { value: days, label: `fires after ${days} ${days === 1 ? "day" : "days"}` },
       };
     }

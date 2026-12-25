@@ -117,10 +117,9 @@ describe("alertNormal — a reading against its rule's own normal", () => {
     const days = late({ ageHours: 60, ageHoursNow: 4_151.4, thresholdHours: 48 });
     expect(days).toMatchObject({ low: 0, high: 2, unit: "days", bad: "above", level: { value: 2, label: "fires after 2 days" } });
     expect([days.format!(days.value), days.format!(days.high!)]).toEqual(["172", "2"]);
-    // Half an hour past the limit rounds to 2 days and is still above it.
-    const justLate = late({ ageHours: 48.4, thresholdHours: 48 });
-    expect(justLate.format!(justLate.value)).toBe("2");
-    expect(justLate.value).toBeGreaterThan(justLate.high!);
+    // Past the limit by less than a day, it never reads as the limit.
+    const shown = (ageHours: number) => { const normal = late({ ageHours, thresholdHours: 48 }); return normal.format!(normal.value); };
+    expect([48, 48.4, 63, 71, 72, 131].map(shown)).toEqual(["2", "2.1", "2.6", "2.9", "3", "5"]);
   });
 
   it("reads quota against its token reserve", () => {
