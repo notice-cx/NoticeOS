@@ -25,10 +25,11 @@ export { hostedTaskView, readHostedTaskConnection, readHostedTaskMapping } from 
 
 /** Reads Ntasks answers across every project the key reaches. A person who
  * reaches fewer projects gets the Area list and the change list kept to theirs,
- * and the rest only for one of their projects. */
+ * and the rest only for one of their projects. The templates name the Areas they
+ * are for and are read for no single project, so that person gets none. */
 const KEPT_TO_PERSON = { '/api/areas': ['areas', 'areaId'], '/api/changes': ['events', 'projectId'] } as const;
-const NEEDS_ONE_PROJECT = new Set(['/api/home', '/api/fields', '/api/tasks', '/api/tasks/search', '/api/tasks/wins',
-  '/api/tasks/burndown', '/api/tasks/agent-stats']);
+const NEEDS_ONE_PROJECT = new Set(['/api/home', '/api/fields', '/api/task-templates', '/api/tasks', '/api/tasks/search',
+  '/api/tasks/wins', '/api/tasks/burndown', '/api/tasks/agent-stats']);
 
 /** The one project a write or decision names, under either name Ntasks gives it. */
 function bodyProject(body: unknown): string | null {
@@ -238,7 +239,9 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
     if (homeReader && code === 200 && isRecord(reply) && (await homeReader)?.answers) return json(homeForPerson(reply, view.prefixes));
     if (pathname === '/api/tasks/capabilities' && code === 200 && isRecord(reply)) {
       const operations = Array.isArray(reply.operations) ? reply.operations : [];
+      const keys = new Set<unknown>(view.catalog.map(project => project.logicalKey));
       return json({ ...reply, writable: canWrite && reply.writable === true,
+        ...(Array.isArray(reply.writableAreas) ? { writableAreas: canWrite ? reply.writableAreas.filter(key => keys.has(key)) : [] } : {}),
         operations: canWrite ? [...operations.filter(operation => operation !== 'deliver'), ...(person ? DECISIONS : [])] : [],
         editableFields: canWrite ? reply.editableFields : [] });
     }

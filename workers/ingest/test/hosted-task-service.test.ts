@@ -310,6 +310,8 @@ it('shows owners every project the key reaches, viewers only the linked ones, an
     if (url.pathname === '/api/areas') return Response.json({ areas: projects.map(({ projectId, prefix, displayName }) =>
       ({ areaId: projectId, key: prefix, prefix, name: displayName })) });
     if (url.pathname === '/api/tasks') return Response.json({ tasks: [], epics: [] });
+    if (url.pathname === '/api/tasks/capabilities') return Response.json({ writable: true, taskTemplates: true,
+      writableAreas: projects.map(({ logicalKey }) => logicalKey) });
     return Response.json({ answered: url.pathname });
   };
   let clock = Date.now();
@@ -354,13 +356,14 @@ it('shows owners every project the key reaches, viewers only the linked ones, an
     // Owners and operators reach every project, as the standalone Tower did.
     expect((await request('owner', '/api/tasks/projects')).body.projects).toMatchObject([{ prefix: 'north' }, { prefix: 'per' }]);
     for (const path of ['/api/tasks?project=personal-id', '/api/tasks/per-one?project=personal-id', '/api/areas/personal-id/overview',
-      '/api/areas/personal-id/projects/per-one', '/api/home', '/api/tasks/search?q=plan', '/api/tasks/agent-stats']) {
+      '/api/areas/personal-id/projects/per-one', '/api/home', '/api/task-templates', '/api/tasks/search?q=plan', '/api/tasks/agent-stats']) {
       const before = sends.length;
       expect((await request('owner', path)).status, path).toBe(200);
       expect(sends.slice(before).at(-1), path).toBe(path);
     }
     expect((await request('owner', '/api/changes?after=0')).body.events).toHaveLength(3);
     expect((await request('owner', '/api/areas')).body.areas).toHaveLength(2);
+    expect((await request('owner', '/api/tasks/capabilities')).body).toMatchObject({ writable: true, taskTemplates: true, writableAreas: ['north', 'per'] });
     // A bounded project named under another Area's address reaches Ntasks for nobody.
     const beforeMismatch = sends.length;
     for (const role of ['owner', 'viewer'] as const) {
@@ -378,7 +381,7 @@ it('shows owners every project the key reaches, viewers only the linked ones, an
     expect((await request('viewer', '/api/tasks/projects')).body.projects).toMatchObject([{ prefix: 'north' }]);
     const beforeRefused = sends.length;
     for (const path of ['/api/tasks?project=personal-id', '/api/tasks/per-one?project=personal-id', '/api/tasks/per-one',
-      '/api/areas/personal-id/overview', '/api/tasks?area=personal-id', '/api/home', '/api/tasks', '/api/tasks/search?q=plan',
+      '/api/areas/personal-id/overview', '/api/tasks?area=personal-id', '/api/home', '/api/task-templates', '/api/tasks', '/api/tasks/search?q=plan',
       '/api/tasks/wins', '/api/tasks/burndown', '/api/tasks/agent-stats']) {
       expect((await request('viewer', path)).status, path).toBe(404);
     }
@@ -389,6 +392,7 @@ it('shows owners every project the key reaches, viewers only the linked ones, an
     }
     expect((await request('viewer', '/api/changes?after=0')).body.events).toEqual([{ seq: 1, projectId: 'north-id', taskId: 'north-one' }]);
     expect((await request('viewer', '/api/areas')).body.areas).toMatchObject([{ areaId: 'north-id' }]);
+    expect((await request('viewer', '/api/tasks/capabilities')).body).toMatchObject({ writable: false, writableAreas: [] });
 
     // Once the key reaches only linked projects, a viewer's view is the whole grant.
     extra = false;
