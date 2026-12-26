@@ -665,8 +665,9 @@ it('restores a panel as incomplete when the paid answer of a term that ended sin
     const run = await reseeded([...terms(2), { query: 'meadow parking', until: '2026-12-21' }]);
     const provider = connected();
     const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
+    // The storage fails from the last answer on, so the archive that would hold it is lost too.
     const unsaved = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, options) =>
-      key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/') && provider.calls.at(-1)?.task.keyword === 'meadow parking' && provider.calls.at(-1)?.task.device === 'desktop'
+      key.includes(`/${CUT}/`) && provider.calls.at(-1)?.task.keyword === 'meadow parking' && provider.calls.at(-1)?.task.device === 'desktop'
         ? Promise.reject(new Error('Synthetic storage failure')) : put(key, value, options));
     try {
       expect((await run('dataforseo', '2026-12-21T12:45:00Z', provider.fetchImpl)).outcomes)
