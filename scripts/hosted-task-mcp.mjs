@@ -7,6 +7,7 @@
  */
 import { HANDOFF_LABEL, TASK_HANDOFF_METADATA_FIELDS, TASK_HANDOFF_METADATA_LIMITS, TASK_HANDOFF_KINDS } from '../packages/contract/src/task-metadata.mjs';
 import { createHash } from 'node:crypto';
+import { agentConnectCommands } from './agent-access.mjs';
 import { GATE_REASON_MAX } from '../packages/contract/src/task-gate.mjs';
 import { TASK_CHOICE_KEYS, TASK_CHOICE_LIMITS } from '../packages/contract/src/task-choices.mjs';
 import { TASK_RESOLUTIONS } from '../packages/contract/src/task-resolution.mjs';
@@ -136,22 +137,22 @@ export function noTasksInstructions(panels, tasks = NO_TASK_SERVICE) {
         `${TASK_GUIDE_TOOL} here returns where the tasks live, at any time; list_workspaces returns its version as guideVersion, `
             + 'so read it again when that changes.'].join('\n');
 }
-/** An address of letters, digits, dots, hyphens and a port: one that a shell
- * command and a Markdown code span carry unchanged. A URL's host may hold `$(`,
- * a backtick or `;`, which a shell runs. */
-const PLAIN_ORIGIN = /^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?$/u;
+/** What an agent with this connection alone says and does when it is asked for task work. */
+const NTASKS_MISSING = 'If you have no Ntasks tools, such as claim_task, that connection is missing. Say so when the person asks for task work';
 /** The guide while the tasks live in Ntasks: where they are, how to connect, and the rules this installation adds to Ntasks's. */
 export function ntasksGuide(origin, panels) {
+    const commands = origin === null ? null : agentConnectCommands('ntasks', origin);
     return versionedGuide('Working with Notice', ['## Start', '', ASSET_START, '', '## Tasks', '', ntasksTaskHome(origin),
-        ...(origin === null || !PLAIN_ORIGIN.test(origin) ? [] : ['', `With Claude Code: \`claude mcp add --scope user --transport http ntasks ${origin}${NTASKS_MCP_PATH}\`. `
-                + 'On first use, a person must allow the agent in Ntasks.']),
+        '', ...(commands === null ? [`${NTASKS_MISSING}.`] : [`${NTASKS_MISSING}, and give them the command to run in a terminal:`, '',
+            `- Claude Code: ${commands.claude.split('\n').map(line => `\`${line}\``).join(', then ')}`, `- Codex: \`${commands.codex}\``, '',
+            'Their browser then opens Ntasks, where they allow you.']),
         '', INSTALLATION_RULES_INTRO, ...INSTALLATION_TASK_RULES,
         ...(panels ? ['', '## Asset data', '', PANEL_RULE] : [])]);
 }
 /** Every session's instructions while the tasks live in Ntasks. */
 export function ntasksInstructions(origin, panels) {
-    return [[ASSET_START, ntasksTaskHome(origin), ...(panels ? [PANEL_RULE] : [])].join(' '),
-        `${TASK_GUIDE_TOOL} here returns where the tasks live and how to connect, at any time; list_workspaces returns its version as guideVersion, `
+    return [[ASSET_START, ntasksTaskHome(origin), `${NTASKS_MISSING}.`, ...(panels ? [PANEL_RULE] : [])].join(' '),
+        `${TASK_GUIDE_TOOL} here returns where the tasks live and the command that connects to them, at any time; list_workspaces returns its version as guideVersion, `
             + 'so read it again when that changes.', '', INSTALLATION_RULES_INTRO, ...INSTALLATION_TASK_RULES].join('\n');
 }
 const PROJECT = { type: 'string', description: 'The projectId from list_projects.' };

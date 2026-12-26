@@ -6,13 +6,19 @@ import { responseFields, responseInstant, responseList, responseNullable, respon
 /** What an agent asks for, as its sign-in page shows it (agent-access.mts). */
 export type AgentRequest = Readonly<{ client: Readonly<{ name: string; uri: string | null }>; scopes: readonly string[] }>;
 
-/** What each scope lets an agent do, in the person's words. */
-export const AGENT_ACCESS_WORDS: Readonly<Record<string, string>> = {
-  'tasks:read': 'Read tasks and their history',
-  'tasks:write': 'Create, claim, update, comment on and close tasks',
-  'evidence:read': 'Read product reports and research',
+/** What each scope lets an agent do in Notice, in the person's words. Agents
+ * also ask for `tasks:*`, which reaches nothing here: tasks live in Ntasks,
+ * where an agent signs in separately. */
+const AGENT_ACCESS_WORDS: Readonly<Record<string, string>> = {
+  'evidence:read': 'Read product reports, including revenue and costs, and research',
   'analysis:review': 'Read saved analysis runs, submit their results and propose search terms to track',
 };
+
+/** What an agent with these scopes may do in Notice. Any signed-in agent can list the workspaces. */
+export function agentAccessWords(scopes: readonly string[]): readonly string[] {
+  const words = scopes.flatMap(scope => AGENT_ACCESS_WORDS[scope] ?? []);
+  return words.length > 0 ? words : ['List your workspaces'];
+}
 
 /** An agent the signed-in person allowed. `lastSeenAt` is its last sign-in or
  * renewal, null for an agent that keeps no renewable access. */

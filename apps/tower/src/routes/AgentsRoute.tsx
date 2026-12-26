@@ -1,5 +1,6 @@
 import { agentOutcome, agentReport, sameDayNote, sameDayOf } from "./agents/agent-report";
 import { Button } from "@/components/ui/button";
+import { CONNECTED_AGENTS_ITEM } from "@/components/nav-items";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { RouteLoading } from "@/components/RouteLoading";
@@ -18,7 +19,7 @@ import { useNeedsNtasks } from "@/hooks/useTaskService";
 import { type AgentStats } from "@noticeos/contract/agent-stats";
 import { Link } from "react-router-dom";
 import { formatInt } from "@/lib/format";
-import { useVerifiedDemoMode } from "@/lib/browser-context";
+import { useHasConnectedAgents, useVerifiedDemoMode } from "@/lib/browser-context";
 import { cn } from "@/lib/utils";
 import { ConnectedAgentWork } from "./agents/ConnectedAgentWork";
 import { PANEL, WorkerRows } from "./agents/agent-panels";
@@ -27,11 +28,15 @@ import { PANEL, WorkerRows } from "./agents/agent-panels";
 export function AgentsRoute() {
   const read = useAgentWork();
   const needsNtasks = useNeedsNtasks();
+  const connects = useHasConnectedAgents();
   return (
     <div className="workspace-page">
-      <PageHeader title="Agents" actions={read.live && !needsNtasks && read.work ? (
-        <Button asChild variant="outline" className="rounded-lg"><Link to="/tasks">Review tasks →</Link></Button>
-      ) : null} />
+      <PageHeader title="Agents" actions={<>
+        {connects ? <Button asChild variant="outline" className="rounded-lg"><Link to={CONNECTED_AGENTS_ITEM.to}>Connect an agent</Link></Button> : null}
+        {read.live && !needsNtasks && read.work ? (
+          <Button asChild variant="outline" className="rounded-lg"><Link to="/tasks">Review tasks →</Link></Button>
+        ) : null}
+      </>} />
       {!read.live ? (
         <div className={PANEL}><EmptyState title="Live task data is unavailable" /></div>
       ) : needsNtasks ? (

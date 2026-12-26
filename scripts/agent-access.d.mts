@@ -63,6 +63,13 @@ export declare const AGENT_DEFAULT_SCOPES: readonly string[];
 export declare const OFFLINE_ACCESS = "offline_access";
 export declare const AGENT_ACCESS_SECONDS = 3600;
 export declare const AGENT_REFRESH_SECONDS: number;
+/** The terminal commands that add a server's MCP endpoint to each client and
+ * open its sign-in, or null for an address no command can carry. Codex signs in
+ * as it adds the server. `name` is what the client calls the connection. */
+export declare function agentConnectCommands(name: 'notice' | 'ntasks', origin: string): Readonly<{
+    claude: string;
+    codex: string;
+}> | null;
 export declare function agentIssuer(origin: string): string;
 export declare function agentResourceUri(origin: string): string;
 /** RFC 8414 path insertion for an issuer with a path. */
