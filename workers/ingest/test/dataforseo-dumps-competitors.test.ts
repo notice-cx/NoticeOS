@@ -226,35 +226,6 @@ describe('the lists about competitors', () => {
     expect(take(QUESTIONS)).toHaveLength(1);
   });
 
-  it.each(['works', 'fails first'] as const)('archives the paid terms of a report with a refused search, when the storage %s in the next collection', async (storage) => {
-    await saveCap();
-    const { fetchImpl, take } = provider({ refuses: 'second.example' });
-    const terms = ['competitor-terms'];
-    await sweep(0, fetchImpl, ['serp-competitors'], HOSTED);
-    expect((await failing('put', (key) => !isSavedAnswer(key), () => sweep(7, fetchImpl, terms, HOSTED))).outcomes).toMatchObject([{ errorCode: 'local_store_failed' }]);
-    if (storage === 'fails first') {
-      expect((await failing('get', isSavedAnswer, () => sweep(14, fetchImpl, terms, HOSTED))).outcomes).toMatchObject([{ errorCode: 'local_store_failed', costUsd: 0 }]);
-    }
-    expect((await sweep(storage === 'works' ? 14 : 21, fetchImpl, terms, HOSTED)).outcomes)
-      .toMatchObject([{ report: 'competitor-terms', reportDate: '2026-08-03', status: 'success', costUsd: 0 }]);
-    const runs = (await pgAll<{ status: string; requests: number; message: string | null }>(`SELECT status, request_count::int AS requests, error_message AS message
-      FROM ${ARCHIVE_RUNS} WHERE report = 'competitor-terms' AND (status <> 'error' OR error_code = 'dataforseo_partial_40501')`)).results;
-    expect(runs).toHaveLength(2);
-    expect(runs).toEqual(expect.arrayContaining([{ status: 'success', requests: 3, message: null },
-      { status: 'error', requests: 0, message: expect.stringMatching(/^1 of 3 calls unanswered · 2 answered/u) as string }]));
-    expect((await sweep(34, fetchImpl, terms, HOSTED)).attempted).toBe(0);
-    expect(take(TERMS)).toHaveLength(3);
-  });
-
-  // A server on its own repairs no past day.
-  it('does not pay again within twenty-eight days for terms it could not store when one search was refused', async () => {
-    const { fetchImpl, take } = provider({ refuses: 'second.example' });
-    await sweep(0, fetchImpl, ['serp-competitors']);
-    await failing('put', (key) => !isSavedAnswer(key), () => sweep(7, fetchImpl, ['competitor-terms']));
-    expect((await sweep(34, fetchImpl, ['competitor-terms'])).attempted).toBe(0);
-    expect(take(TERMS)).toHaveLength(3);
-  });
-
   it.each(['had failed at DataForSEO before', 'was never asked for before'] as const)(
     'keeps an owed list that %s when the competitor report cannot be read, and collects it with the next recovery', async (before) => {
       await saveCap();

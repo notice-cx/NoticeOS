@@ -1384,10 +1384,9 @@ export async function competitorReportsDue(
   return (asset, report) => states.get(planKey(asset, report)) ?? 'due';
 }
 
-/** Whether every request of a report that failed on `date` was paid for, less
- * those DataForSEO refused, which are often free. While that day lasts, a report
- * whose answers are all saved can still be finished from them without paying, so
- * it does not count. */
+/** Whether every request of a report that failed on `date` was paid for. While
+ * that day lasts, a report whose answers are all saved can still be finished
+ * from them without paying, so it does not count. */
 async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: string, today: boolean): Promise<boolean | 'unknown'> {
   const { target, report } = item;
   let requests: PlannedRequest[];
@@ -1404,32 +1403,17 @@ async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: stri
     `SELECT request_key AS key FROM noticeos.dataforseo_request_charges
       WHERE asset_id = $1 AND (provider_completed OR provider_cost_usd > 0) AND request_key = ANY($2::text[])`,
     [target.asset, keys.flat()]))).map(({ key }) => key));
-  const unpaid = requests.filter((_, index) => !keys[index]!.some((key) => paid.has(key)));
-  if (unpaid.length === requests.length || (today && unpaid.length > 0)) return false;
+  if (!keys.every((forms) => forms.some((key) => paid.has(key)))) return false;
+  if (!today) return true;
   const objects = await signalObjectScope(env);
   try {
-    if (!today) {
-      for (const request of unpaid) if (!await refusedSearch(env, objects, item, date, request)) return false;
-      return true;
-    }
-    for (const request of requests) {
-      const saved = await savedAnswer(env, objects, item, date, request);
+    for (const { body, label } of requests) {
+      const saved = await readDataForSeoCheckpoint(env.RAW_SIGNALS, await dataForSeoCheckpointKey(env, target, report, date, body, label),
+        { asset: target.asset, report: report.name, reportDate: date }, objects);
       if (saved === null || saved.taskError !== null) return true;
     }
     return false;
   } catch { return 'unknown'; }
-}
-
-async function savedAnswer(env: IngestEnv, objects: SignalObjectScope, { target, report }: PlannedReport, date: string,
-  { body, label }: PlannedRequest): Promise<DataForSeoRequestCheckpoint | null> {
-  return await readDataForSeoCheckpoint(env.RAW_SIGNALS, await dataForSeoCheckpointKey(env, target, report, date, body, label),
-    { asset: target.asset, report: report.name, reportDate: date }, objects);
-}
-
-/** Whether DataForSEO answered this search with a refusal, which no purchase
- * shows when it was free. */
-async function refusedSearch(env: IngestEnv, objects: SignalObjectScope, item: PlannedReport, date: string, request: PlannedRequest): Promise<boolean> {
-  return ((await savedAnswer(env, objects, item, date, request))?.taskError ?? null) !== null;
 }
 
 /** The report that names a property's competitors. */
@@ -1664,11 +1648,11 @@ async function paidPastReports(
   return paid;
 }
 
-/** The dates among these for which every response a repair needs was paid for or
- * is a refusal, or for which that cannot be told. */
+/** The dates among these for which every response a repair needs was paid for,
+ * or for which that cannot be told. */
 async function repairPaidDates(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, dates: string[], today: string): Promise<string[]> {
   const { target, report } = item;
-  const plans: { date: string; own: { request: RepairRequest; keys: string[] }[] }[] = [];
+  const plans: { date: string; own: { keys: string[]; mayBeMissing: boolean }[] }[] = [];
   const unknown: string[] = [];
   for (const date of dates) {
     let requests: RepairRequest[];
@@ -1679,27 +1663,17 @@ async function repairPaidDates(env: IngestEnv, item: PlannedReport, panel: SerpP
       if (!(error instanceof SignalError)) unknown.push(date);
       continue;
     }
-    plans.push({ date, own: await Promise.all(requests.map(async (request) => {
-      const identity = await dataForSeoRequestIdentity(target.asset, report.name, date, request.body);
+    plans.push({ date, own: await Promise.all(requests.map(async ({ body, mayBeMissing }) => {
+      const identity = await dataForSeoRequestIdentity(target.asset, report.name, date, body);
       // That day's search may have been bought live or through the queue, whatever this run buys with.
       const keys = report.name === 'serp-panel' ? [identity, ...queueRequestKeys(identity)] : [identity];
-      return { request, keys: await Promise.all(keys.map(customerDataForSeoRequestKey)) };
+      return { mayBeMissing, keys: await Promise.all(keys.map(customerDataForSeoRequestKey)) };
     })) });
   }
   const paidKeys = await paidRequestKeys(env.STORE, target.asset, plans.flatMap(({ own }) => own.flatMap(({ keys }) => keys)));
   const paid = ({ keys }: { keys: string[] }) => keys.some((key) => paidKeys.has(key));
-  const objects = await signalObjectScope(env);
-  const complete: string[] = [];
-  for (const { date, own } of plans) {
-    if (!own.some(paid)) continue;
-    let answered = true;
-    for (const { request, keys } of own) {
-      // A storage that cannot be asked may still hold the refusal.
-      answered &&= request.mayBeMissing || paid({ keys }) || await refusedSearch(env, objects, item, date, request).catch(() => true);
-    }
-    if (answered) complete.push(date);
-  }
-  return [...unknown, ...complete];
+  return [...unknown, ...plans.filter(({ own }) => own.some(paid) && own.every((request) => request.mayBeMissing || paid(request)))
+    .map(({ date }) => date)];
 }
 
 /** The reports with a saved response under this date. */
@@ -2096,9 +2070,41 @@ async function collectReport(
       catch { console.warn('dataforseo_checkpoint_cleanup_failed'); }
     }
     if (lastTaskError && failedInAll > 0) {
+      // Partial panels are useful and reviewable, but never silently healthy.
+      // The success row keeps the archive/read path intact; a zero-cost error
+      // marker written immediately after it keeps integration health degraded.
+      // Spend belongs to the archive row only, so the marker cannot double it.
+      const observed = pages.length - failedRequests;
+      const exhausted = failedAttempts >= 3;
+      const taskCode = lastTaskError.code.replace(/^dataforseo_(?:task_)?/, '');
+      const partial = new SignalError(
+        `dataforseo_partial_${taskCode}`,
+        `${failedInAll} of ${pages.length + unanswered} calls unanswered${exhausted ? ' after 3 attempts' : ''} · ` +
+          `${observed} answered · ${unanswered > 0 ? '' : 'DataForSEO: '}${lastTaskError.message}`,
+      );
       budget.lane.assertHeld();
-      await markIncomplete(env.STORE, { monitoring, target, report: spec.name, reportDate, requestedAt },
-        { answered: pages.length - failedRequests, refused: failedRequests, unanswered, attempts: failedAttempts, reason: lastTaskError });
+      await archiveDumpFailure(env.STORE, {
+        monitoring,
+        target,
+        report: spec.name,
+        reportDate,
+        requestedAt,
+        dataState: 'provider-snapshot',
+        error: partial,
+        providerCostUsd: 0,
+        knownZeroCost: true,
+      });
+      console.warn(
+        JSON.stringify({
+          event: 'dataforseo_partial_panel',
+          asset: target.asset,
+          reportDate,
+          observedRequests: observed,
+          failedRequests: failedInAll,
+          failedAttempts,
+          reviewable: true,
+        }),
+      );
     }
     return { ...outcome, costUsd: carriedCostUsd + budget.confirmedUsd, retries: budget.retries };
   } catch (error) {
@@ -2171,40 +2177,6 @@ async function collectReport(
     });
     return { ...outcome, costUsd: spent, retries: budget.retries };
   }
-}
-
-/** Marks a report that was archived without the answer to every search. Partial
- * panels are useful and reviewable, but never silently healthy: the success row
- * keeps the archive/read path intact, and this zero-cost error marker written
- * immediately after it keeps integration health degraded. Spend belongs to the
- * archive row only, so the marker cannot double it. */
-async function markIncomplete(store: WorkspaceStore,
-  report: Pick<Parameters<typeof archiveDumpFailure>[1], 'monitoring' | 'target' | 'report' | 'reportDate' | 'requestedAt'>,
-  searches: { answered: number; refused: number; unanswered: number; attempts: number; reason: SignalError }): Promise<void> {
-  const { answered, refused, unanswered, attempts, reason } = searches;
-  const failed = refused + unanswered;
-  await archiveDumpFailure(store, {
-    ...report,
-    dataState: 'provider-snapshot',
-    error: new SignalError(
-      `dataforseo_partial_${reason.code.replace(/^dataforseo_(?:task_)?/, '')}`,
-      `${failed} of ${answered + failed} calls unanswered${attempts >= 3 ? ' after 3 attempts' : ''} · ` +
-        `${answered} answered · ${unanswered > 0 ? '' : 'DataForSEO: '}${reason.message}`,
-    ),
-    providerCostUsd: 0,
-    knownZeroCost: true,
-  });
-  console.warn(
-    JSON.stringify({
-      event: 'dataforseo_partial_panel',
-      asset: report.target.asset,
-      reportDate: report.reportDate,
-      observedRequests: answered,
-      failedRequests: failed,
-      failedAttempts: attempts,
-      reviewable: true,
-    }),
-  );
 }
 
 /** After this many requests lost in one part it sends no more: the provider is
@@ -2368,7 +2340,6 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
     const keys: string[] = [];
     const pages: DumpPage[] = [];
     let providerRows = 0, bytes = 0, truncated = report.name === 'serp-panel';
-    let refused = 0, attempts = 0, reason: SignalError | null = null;
     try {
       for (const { body, label, mayBeMissing } of await repairRequests(env, item, panel, date, requestedAt.slice(0, 10))) {
         signal?.throwIfAborted();
@@ -2382,24 +2353,13 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
         pages.push(checkpoint.page);
         providerRows += checkpoint.providerRows;
         truncated ||= checkpoint.rankedKeywordsTruncated === true;
-        if (checkpoint.taskError) {
-          refused += 1;
-          attempts += saved.attempts;
-          reason = new SignalError(checkpoint.taskError.code, checkpoint.taskError.message);
-        }
       }
       if (pages.length === 0) throw new SignalError(DATAFORSEO_UNRECOVERABLE_ERROR, 'The original request is unavailable in the current report settings.');
-      if (refused === pages.length) throw new SignalError(DATAFORSEO_UNRECOVERABLE_ERROR, 'DataForSEO refused every search of the original report.');
       lane.assertHeld();
       const outcome = await archiveCollectedDump(env, { beforeManifest: lane.assertHeld, provider: 'dataforseo', target, report: report.name, reportDate: date,
         requestedAt, dataState: 'provider-snapshot', collected: { pages, providerRows, providerTruncated: truncated }, knownZeroCost: true });
       if (!report.independentRequests && outcome.objectKey) {
         await removeRepairedCheckpoints(env, objects, outcome, keys);
-      }
-      if (reason) {
-        lane.assertHeld();
-        await markIncomplete(env.STORE, { target, report: report.name, reportDate: date, requestedAt },
-          { answered: pages.length - refused, refused, unanswered: 0, attempts, reason });
       }
       recovered.push({ ...outcome, costUsd: 0, retries: 0 });
     } catch (error) {
@@ -2442,11 +2402,9 @@ async function removeRepairedCheckpoints(env: IngestEnv, objects: SignalObjectSc
   } catch { console.warn('dataforseo_checkpoint_cleanup_failed'); }
 }
 
-/** A saved response that its purchase confirms, or a saved refusal that the
- * record of its request does. Null for any other. */
 async function confirmedDataForSeoCheckpoint(env: IngestEnv, objects: SignalObjectScope, key: string, target: DataForSeoTarget,
   report: ReportSpec, date: string, body: Record<string, unknown>, label: string | undefined,
-  remainingBytes: number): Promise<{ checkpoint: DataForSeoRequestCheckpoint; bytes: number; attempts: number } | null> {
+  remainingBytes: number): Promise<{ checkpoint: DataForSeoRequestCheckpoint; bytes: number } | null> {
   if (!objects.owns(key)) return null;
   // A failed read proves nothing about the saved response, so the date stays
   // due; only content that was read and fails a check is unconfirmed.
@@ -2462,22 +2420,18 @@ async function confirmedDataForSeoCheckpoint(env: IngestEnv, objects: SignalObje
   try { value = JSON.parse(text) as Partial<DataForSeoRequestCheckpoint>; }
   catch { return null; }
   if (!value || value.schemaVersion !== 1 || value.asset !== target.asset || value.report !== report.name || value.reportDate !== date
-    || value.requestHash !== hash || value.costAccounted !== true || value.priceConfirmed !== true || value.taskError === undefined
+    || value.requestHash !== hash || value.costAccounted !== true || value.priceConfirmed !== true || value.taskError !== null
     || !value.page?.request || value.page.request.label !== label
     || typeof value.page.request.attempts !== 'number' || !Number.isSafeInteger(value.page.request.attempts) || value.page.request.attempts < 1
-    || JSON.stringify(value.page.request.body) !== JSON.stringify(body)) return null;
-  const { attempts } = value.page.request;
-  const status = dataForSeoProviderStatus(value.page.response);
-  if (status === 'ambiguous') return null;
+    || JSON.stringify(value.page.request.body) !== JSON.stringify(body)
+    || dataForSeoProviderStatus(value.page.response) !== 'completed') return null;
   // A search from the queue was billed when it was handed in, so its answer names no bill.
   const queued = report.name === 'serp-panel' && value.page.request.path === DATAFORSEO_QUEUE_PATHS.handIn;
   if (!queued && value.page.request.path !== report.path) return null;
   const billed = queued ? null : billedDataForSeoCost(value.page.response);
   if (!queued && billed === null) return null;
-  let parsed: ParsedProviderResponse;
-  try { parsed = parseProviderResponse(200, value.page.response, report.name, report.independentRequests === true); }
-  catch { return null; }
-  if ((status === 'failed' && !parsed.taskError) || parsed.taskError?.code !== value.taskError?.code || parsed.providerRows !== value.providerRows
+  const parsed = parseProviderResponse(200, value.page.response, report.name, report.independentRequests === true);
+  if (parsed.taskError || parsed.providerRows !== value.providerRows
     || Boolean(parsed.rankedKeywordsTruncated) !== Boolean(value.rankedKeywordsTruncated)) return null;
   const identity = await dataForSeoRequestIdentity(target.asset, report.name, date, body);
   const chargeKeys = await Promise.all((queued ? queueRequestKeys(identity) : [identity]).map(customerDataForSeoRequestKey));
@@ -2486,10 +2440,9 @@ async function confirmedDataForSeoCheckpoint(env: IngestEnv, objects: SignalObje
       count(*) FILTER (WHERE provider_cost_usd IS NULL)::int AS unresolved,
       sum(provider_cost_usd)::text AS cost, max(provider_cost_usd) FILTER (WHERE provider_completed)::text AS billed
     FROM noticeos.dataforseo_request_charges WHERE asset_id=$1 AND request_key=ANY($2::text[])`, [target.asset, chargeKeys]));
-  if (!charge || charge.unresolved || charge.cost === null || Number(charge.cost) !== dataForSeoBillAmount(value.costUsd)) return null;
-  const confirmed = status === 'failed' ? charge.settled === 0
-    : charge.settled > 0 && (queued || charge.settled === 1) && charge.billed !== null && (billed === null || Number(charge.billed) === billed);
-  return confirmed ? { checkpoint: value as DataForSeoRequestCheckpoint, bytes: saved.size, attempts } : null;
+  if (!charge?.settled || (!queued && charge.settled !== 1) || charge.unresolved || charge.cost === null || charge.billed === null
+    || (billed !== null && Number(charge.billed) !== billed) || Number(charge.cost) !== dataForSeoBillAmount(value.costUsd)) return null;
+  return { checkpoint: value as DataForSeoRequestCheckpoint, bytes: saved.size };
 }
 
 async function latestDataForSeoAttempt(
