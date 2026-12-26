@@ -1,10 +1,13 @@
-import { writeFile } from "node:fs/promises";
+import { execFile, execFileSync } from "node:child_process";
+import { mkdir, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { attachDeskSheet, deskIssues, sectionFrames } from "./desk-layout";
 import { mockHostedOwner } from "./hosted-owner";
 import { formatSeriesDate, formatUsd } from "../src/lib/format";
 import type { Locator, Page } from "@playwright/test";
 import { BUILT_APP, test, expect } from "./journey-test";
-import { DESKTOP_ONLY, DEV_SERVER, JOURNEY_ASSET, JOURNEY_FINDING_KEY, JOURNEY_KEY, JOURNEY_NOW, JOURNEY_SITE, JOURNEY_TIME_ZONE, LAYOUT_REVIEW, PHONE_NIGHTLY, PR_SMOKE, journeyFindingSnapshot } from "./fixtures";
+import { DESKTOP_ONLY, DEV_SERVER, JOURNEY_ASSET, JOURNEY_FINDING_KEY, JOURNEY_KEY, JOURNEY_NOW, JOURNEY_SEARCH, JOURNEY_SEARCH_FINDING_KEY, JOURNEY_SITE, JOURNEY_TIME_ZONE, LAYOUT_REVIEW, PHONE_NIGHTLY, PR_SMOKE, journeyFindingSnapshot } from "./fixtures";
 import { measureWallFit, wallFitVerdict } from "../../../scripts/wall-fit-measure.mjs";
 import { WALL_PRESETS, wallLayoutWidgets, type WallConfig, type WallWidgetType } from "../../../scripts/wall-layout.mjs";
 import { WALL_FEED_POLL_MS, WALL_FEED_TV_ROWS, type WallFeedPayload } from "@shared/wall-feed";
@@ -2101,6 +2104,111 @@ test("empty install → saved asset → fake connection and mapping → real met
   await assertNoPageOverflow(page);
 
   expect(pageErrors).toEqual([]);
+});
+
+/** A product's repository with one commit, and the release step it runs after
+ * that commit went live: the file a product copies, in a process of its own,
+ * with the product's own key. Answers what the step printed. */
+async function releaseProduct(directory: string, ingestUrl: string, message: string) {
+  // No setting of this machine's Git reaches the fixture's repository.
+  const env = { PATH: process.env.PATH ?? "", HOME: directory, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_AUTHOR_NAME: "Journey", GIT_AUTHOR_EMAIL: "journey@example.com", GIT_COMMITTER_NAME: "Journey", GIT_COMMITTER_EMAIL: "journey@example.com" };
+  await mkdir(directory, { recursive: true });
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: directory, env, encoding: "utf8" }).trim();
+  git("init", "--quiet");
+  git("commit", "--quiet", "--allow-empty", "--message", message);
+  const { stdout, stderr } = await promisify(execFile)(process.execPath,
+    [fileURLToPath(new URL("../../../deploy/record-deploy/record-deploy.mjs", import.meta.url)), "--asset", JOURNEY_ASSET],
+    { cwd: directory, env: { ...env, NOTICEOS_INGEST_URL: ingestUrl, NOTICEOS_ASSET_TOKEN: JOURNEY_KEY } });
+  expect(stderr).toBe("");
+  return { commit: git("rev-parse", "HEAD"), said: stdout };
+}
+
+test("a finding becomes a scored task, its release opens the outcome check by itself, and the nightly job confirms the result", desktopOnly("follows one finding across screens; its layouts have their own checks", PR_SMOKE), async ({ page, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const post = async (path: string) => {
+    const response = await page.request.post(`/__journey/${path}`);
+    expect(response.ok(), `${path} answered ${response.status()}`).toBe(true);
+    return response.json();
+  };
+  const status = async () => (await (await page.request.get("/__journey/status")).json()) as {
+    tasks: { id: string; title: string; metadata: Record<string, unknown> | null }[];
+    requests: { method: string; path: string }[];
+  };
+  const overview = `/assets/${JOURNEY_ASSET}`;
+  const results = `/assets/${JOURNEY_ASSET}/activity`;
+  await page.clock.setFixedTime(new Date(JOURNEY_NOW));
+  await addAssetByApi(page);
+  await post("revenue-history");
+  await post("ntasks");
+  await post("task-source");
+  await post("finding?about=search");
+
+  // The finding, with the money a month it could add: its estimated visits at
+  // what the site earns from one.
+  await page.goto(overview);
+  const finding = page.locator(`[data-finding-row="${JOURNEY_SEARCH_FINDING_KEY}"]`);
+  await expect(finding).toContainText("$80");
+  await expect(finding).toContainText("a month, estimated");
+
+  // Its task takes that money and is scored in the dialog it is filed from.
+  await finding.getByRole("button", { name: /^File task for Move/ }).click();
+  const composer = page.getByRole("dialog", { name: "File a task" });
+  await expect(composer.locator('[data-composer-linked="query"]')).toBeVisible();
+  // A finding with money opens the scoring fields.
+  const why = composer.locator("[data-composer-why]");
+  await expect(why.getByLabel("Predicted change, a month")).toHaveValue("80");
+  await why.getByLabel("Your minutes to review").fill("10");
+  await why.getByLabel("Likely to pay off").fill("55");
+  await why.getByLabel("Signal in").fill("28");
+  await why.getByLabel("Measured as").selectOption("cohort");
+  await expect(why.getByText(/^Score \d/)).toBeVisible();
+  await composer.locator("[data-composer-submit]").click();
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: /^Filed jt-f/ })).toBeVisible();
+  const task = (await status()).tasks.find((row) => row.metadata?.noticeos_key === JOURNEY_SEARCH)!;
+  expect(task.metadata).toMatchObject({ noticeos_kind: "query", noticeos_rule: JOURNEY_SEARCH_FINDING_KEY,
+    noticeos_card: { valuePerMonth: 80, likelihood: 0.55, reviewMinutes: 10, daysToSignal: 28, measurability: "cohort" } });
+
+  // The product ships it. Its release step records the deploy with the
+  // product's own key, and the record opens the check.
+  const release = await releaseProduct(testInfo.outputPath("product"), `${baseURL}/__journey/ingest`, `Clearer dinner titles\n\nRefs: ${task.id}`);
+  expect(release.said).toBe(`Notice recorded this deploy of ${JOURNEY_ASSET}, commit ${release.commit.slice(0, 12)}. Tasks: ${task.id}. The outcome check for ${task.id} is open.\n`);
+
+  const checks = page.getByRole("region", { name: "Outcome checks" });
+  await page.goto(results);
+  await expect(checks.locator("[data-watch-progress]")).toHaveCount(1);
+  await checks.getByRole("button", { name: JOURNEY_SEARCH }).click();
+  await expect(checks.locator(`[data-handoff-task-id="${task.id}"]`)).toBeVisible();
+  await expect(page.getByText("Deploys with no outcome check")).toHaveCount(0);
+
+  // A week on, the scheduled job reads it once and leaves it open: Overview
+  // lists it and marks its days on the search chart.
+  const week = await post("nightly-check?days=8");
+  await page.clock.setFixedTime(new Date(week.now));
+  await page.goto(overview);
+  await expect(page.locator('[data-bet="open"]')).toContainText(JOURNEY_SEARCH);
+  await page.locator('[data-measure="search"]').click();
+  await expect(page.locator('[data-overview-span="watch"]')).toBeVisible();
+  await page.goto(results);
+  await expect(checks.getByTitle("1 of 3 checks read")).toBeVisible();
+
+  // Four weeks on, the same job closes it, with the figures and the task the
+  // change shipped under.
+  const month = await post("nightly-check?days=29");
+  await page.clock.setFixedTime(new Date(month.now));
+  await page.goto(results);
+  const closed = checks.getByRole("button", { name: JOURNEY_SEARCH });
+  await expect(closed).toContainText("+50%");
+  await expect(closed).toContainText("Goal reached");
+  await closed.click();
+  await expect(checks).toContainText("Improvement confirmed");
+  await expect(checks.getByRole("link", { name: `Readback ${task.id}`, exact: true })).toHaveAttribute("href", new RegExp(`/tasks/${task.id}(\\?|$)`));
+  await page.goto(overview);
+  await expect(page.locator('[data-bet="closed"]')).toContainText("Goal reached");
+  await expect(page.locator('[data-bet="open"]')).toHaveCount(0);
+
+  // Nobody typed the deploy or the check in: no screen wrote either.
+  expect((await status()).requests.filter(({ method, path }) => method !== "GET" && /annotations|watch/.test(path))).toEqual([]);
 });
 
 // Everything inside a Sources row that is drawn past the row's own right edge.

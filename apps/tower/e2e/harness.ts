@@ -11,13 +11,14 @@ import type {
 import type { ConfigWriteMismatch, JsonValue } from "@noticeos/contract/configuration";
 import { savedOsTimeZone } from "@noticeos/contract/time-zone-setting";
 import { gateTitle } from "@noticeos/contract/task-gate";
+import { TASK_METADATA } from "@noticeos/contract/task-metadata";
 import { defaultAssetEntryOps } from "../shared/asset-wizard";
 import { revenueCalendarDate } from "../shared/daily-revenue";
 import type { LaneScope } from "../shared/integrations";
 import { MEDIAVINE_REPORTING_CLOCK } from "../../../packages/mediavine/src/index";
 import { revenueExpectedThrough, shiftRevenueDate } from "../shared/revenue-projection";
 import { bookLedger } from '../test/money';
-import { writeInsightSnapshots } from '../test/provider-reports';
+import { writeArchiveRuns, writeInsightSnapshots } from '../test/provider-reports';
 import { ORDERED_JOURNEY_DEFINITIONS, orderedJourneyFixture } from './ordered-journeys-fixture';
 import type { PortfolioBriefRead } from '@noticeos/contract/portfolio-brief';
 import { importCodebaseHistory } from '../../../workers/ingest/src/codebase-history';
@@ -26,6 +27,7 @@ import { MISSING, applyDocumentOps, configDocumentKey, resolveOps, validateSchem
 import { attachTestCluster, type TestClusterHandle } from "../../../scripts/postgres-test-copies.mjs";
 import { openWorkspaceStore, type WorkspaceStore } from "@noticeos/postgres";
 import worker, { type TowerEnv } from "../worker/index";
+import { handoffEntries } from "../../../scripts/task-snapshot-summary.mjs";
 import { bingAiExportRequest } from "../../../scripts/workspace-operations.mjs";
 import type { BingAiExportRequest } from "@noticeos/contract/bing-ai-export-files";
 import { compiledConfig } from "../worker/compiled-config";
@@ -42,8 +44,8 @@ import {
 } from "./wall-feed-fixture";
 import {
   EVERY_SOURCE_CATALOG, INITIAL_DOCUMENTS, JOURNEY_ARCHIVED_SITE, JOURNEY_ASSET, JOURNEY_COUNTER_CARDS, JOURNEY_CREDENTIALS_KEY, JOURNEY_KEY, JOURNEY_NOW, JOURNEY_STRIPE_ACCOUNT,
-  JOURNEY_FINDING_KEY, JOURNEY_SITE, JOURNEY_TASK_PROJECT, JOURNEY_CORE_PROJECT, JOURNEY_TIME_ZONE, REFUSED_GATE, CHOICE_TASK, JOURNEY_CHOICES, backlogTasks, initialTasks, journeyFindingSnapshot,
-  journeyPosthogSnapshot, journeySerpPanelSnapshot,
+  JOURNEY_SEARCH, JOURNEY_SITE, JOURNEY_TASK_PROJECT, JOURNEY_CORE_PROJECT, JOURNEY_TIME_ZONE, REFUSED_GATE, CHOICE_TASK, JOURNEY_CHOICES, backlogTasks, initialTasks, journeyFindingSnapshot,
+  journeyPosthogSnapshot, journeySearchFindingSnapshot, journeySerpPanelSnapshot,
 } from "./fixtures";
 
 /** The ingest's own environment, as its code reads it here: the fixture store
@@ -66,7 +68,7 @@ export interface JourneyIngestEnv {
  * checkpoint back): the fixture's disposable, in-memory raw-signal store. */
 export interface JourneyBucket {
   put(key: string, value: string | ArrayBuffer | ArrayBufferView, options?: unknown): Promise<{ key: string; size: number }>;
-  get(key: string): Promise<{ size: number; text(): Promise<string>; arrayBuffer(): Promise<ArrayBuffer> } | null>;
+  get(key: string): Promise<{ size: number; body: ReadableStream<Uint8Array>; text(): Promise<string>; arrayBuffer(): Promise<ArrayBuffer> } | null>;
 }
 
 function journeyBucket(): JourneyBucket {
@@ -82,7 +84,7 @@ function journeyBucket(): JourneyBucket {
     async get(key) {
       const bytes = objects.get(key);
       if (!bytes) return null;
-      return { size: bytes.byteLength, text: async () => new TextDecoder().decode(bytes),
+      return { size: bytes.byteLength, body: new Blob([bytes.slice()]).stream(), text: async () => new TextDecoder().decode(bytes),
         arrayBuffer: async () => bytes.slice().buffer as ArrayBuffer };
     },
   };
@@ -186,6 +188,12 @@ export interface JourneyIngest {
     }): Promise<unknown>;
   writeWatchWindow?(env: JourneyIngestEnv, input: Record<string, unknown>, nowMs: number): Promise<{ ok: boolean }>;
   runWatchWindows?(env: JourneyIngestEnv, nowMs: number): Promise<unknown>;
+  /** workers/ingest/src/dispatch.ts: one scheduled fire, as the runner asks
+   * for it, at the server's clock. */
+  runScheduledCron(cron: string, env: JourneyIngestEnv, trigger: "event"): Promise<{ outcome: string; detail: string }>;
+  /** workers/ingest/src/routes/annotations.ts: the ingest's own route, where a
+   * product's release records its deploy with the product's key. */
+  handleAnnotations(request: Request, env: JourneyIngestEnv & { ASSET_TOKENS: string }): Promise<Response>;
   /** workers/ingest/src/pull.ts: the nightly report fetch, run unchanged;
    * only the site's answer is the fixture's. */
   runPullAdapter?(env: JourneyIngestEnv & { ASSET_TOKENS: string }, options: {
@@ -582,7 +590,9 @@ function serializeMismatch(m: Mismatch): ConfigWriteMismatch {
  * The ingest functions (asset creation, the credential store, integration
  * health) are the real ones, injected by server.mjs after Vite loads them.
  */
-export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: TestClusterHandle, installationRoot: string) {
+export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: TestClusterHandle, installationRoot: string,
+  /** Moves the server's clock, which stands at JOURNEY_NOW after every reset. */
+  setNow: (nowMs: number) => void) {
   let bucket = journeyBucket();
   const postgres = journeyPostgres(postgresHandle);
   // A fresh view per call: the ingest code reads it as its call's env.
@@ -878,12 +888,39 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
   };
   const readProjects = () => readSpokes(fixtureRoot, { door: JOURNEY_CONFIG_DOOR, token: JOURNEY_OPERATOR_TOKEN,
     fetchImpl: configDoor });
+  /** Search Console's daily reports as the collector files them: the site's
+   * clicks, and the clicks of the one search a finding is about. */
+  let searchCollectedThrough: string | null = null;
+  async function collectSearchClicks(from: string, through: string, clicks: number) {
+    const env = ingestEnv();
+    const dates: string[] = [];
+    for (let date = from; date <= through; date = shiftRevenueDate(date, 1)) dates.push(date);
+    if (ingestCode.recordSignalSuccess === undefined) throw new Error("server.mjs did not hand the harness recordSignalSuccess");
+    await ingestCode.recordSignalSuccess(env, { asset: JOURNEY_ASSET, integration: "gsc", credentialRef: "journey-google", propertyRef: JOURNEY_SITE },
+      { start: from, end: through }, new Date().toISOString(), { providerRows: dates.length,
+        observations: dates.map((date) => ({ date, metric: "clicks", value: clicks * 10 })), dataState: "final", provisionalFrom: null, timeZone: "UTC" });
+    const runs = await Promise.all(dates.map(async (date) => {
+      const report = JSON.stringify({ schemaVersion: 1, provider: "google", integration: "gsc", report: "query", asset: JOURNEY_ASSET,
+        credentialRef: "journey-google", propertyRef: JOURNEY_SITE, reportDate: date, collectedAt: `${date}T12:15:00.000Z`, dataState: "provider-final",
+        providerRows: 1, providerTruncated: false, pages: [{ request: { startDate: date, endDate: date, dimensions: ["query"], dataState: "final" },
+          response: { rows: [{ keys: [JOURNEY_SEARCH], clicks, impressions: clicks * 20, ctr: 0.05, position: 9 }] } }] });
+      const stored = await new Response(new Blob([report]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+      const object_key = `raw/google/gsc/${JOURNEY_ASSET}/query/${date}/journey.json.gz`;
+      await bucket.put(object_key, stored);
+      return { id: `journey-search-${date}`, asset: JOURNEY_ASSET, integration: "gsc", report: "query", report_date: date, finished_at: `${date}T12:15:00.000Z`,
+        data_state: "provider-final" as const, property_ref: JOURNEY_SITE, provider_rows: 1, request_count: 1, object_key, object_bytes: stored.byteLength };
+    }));
+    await writeArchiveRuns(env.STORE, runs);
+    searchCollectedThrough = through;
+  }
+
   /** A task the Tower filed through the fixture Ntasks, as the board then lists it. */
   function fileTask(fields: Record<string, unknown>): string {
     const id = `${taskProject.prefix}-f${tasks.length + 1}`;
     tasks.push({ ...initialTasks()[0]!, priority: 1, id, title: String(fields.title), labels: Array.isArray(fields.labels) ? fields.labels.map(String) : [],
       description: typeof fields.description === "string" ? fields.description : "", acceptance_criteria: "",
-      metadata: fields.metadata !== null && typeof fields.metadata === "object" ? fields.metadata as Record<string, unknown> : null });
+      metadata: fields.metadata !== null && typeof fields.metadata === "object"
+        ? { ...fields.metadata, ...(fields.card === undefined ? {} : { [TASK_METADATA.card.name]: fields.card }) } : null });
     publishTasks();
     return id;
   }
@@ -930,7 +967,8 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
         counts: { open: open.length, ready: open.filter((t) => t.issue_type === "task").length, inProgress: 0,
           blocked: 0, highPriority: open.length, closedRecent: tasks.length - open.length, deferred: 0, waiting: waiting.length },
         waitingUrgent: waiting.length, priorities: [0, 1, 2, 3, 4].map((band) => open.filter((t) => t.priority === band).length), epics: [],
-        ready: open.filter((t) => t.issue_type === "task").map(toItem), inProgress: [], recentlyClosed: [], deferred: [], waiting: waiting.map(toItem) }] }));
+        ready: open.filter((t) => t.issue_type === "task").map(toItem), inProgress: [], recentlyClosed: [], deferred: [], waiting: waiting.map(toItem),
+        handoffs: handoffEntries(tasks, taskProject.asset) }] }));
   }
 
   async function receiveData(): Promise<Response> {
@@ -1109,7 +1147,7 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
       await postgres.reset(); bucket = journeyBucket(); documents = structuredClone(INITIAL_DOCUMENTS);
       versions = new Map(Object.keys(documents).map((file) => [file, 1]));
       collected = false; failNextSave = false; hostedGoogle = false; posthogQueryDenied = false; googleReportsDenied = false; tasks = initialTasks(); taskProject = JOURNEY_TASK_PROJECT;
-      requests.length = 0; ntasks = null;
+      requests.length = 0; ntasks = null; searchCollectedThrough = null; setNow(Date.parse(JOURNEY_NOW));
       response = Response.json({ reset: true });
     } else if (url.pathname === "/__journey/ntasks" && request.method === "POST") {
       // Tasks live in Ntasks from here, the Tower registered there as a
@@ -1362,12 +1400,31 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
       if (!await siteStored(JOURNEY_ASSET)) {
         response = Response.json({ error: "Create the fixture asset first." }, { status: 409 });
       } else {
-        // On Postgres, where the publisher writes it.
+        // On Postgres, where the publisher writes it. `?about=search`: a finding
+        // about one Google search, with eight weeks of that search's clicks.
+        const snapshot = url.searchParams.get("about") === "search" ? journeySearchFindingSnapshot() : journeyFindingSnapshot();
         await writeInsightSnapshots(postgres.current().store, [{
           id: "journey-finding", asset: JOURNEY_ASSET, generated_at: JOURNEY_NOW, window_start: "2026-08-30",
-          window_end: "2026-09-05", payload: JSON.stringify(journeyFindingSnapshot()),
+          window_end: "2026-09-05", payload: JSON.stringify(snapshot),
         }]);
-        response = Response.json({ seeded: true, key: JOURNEY_FINDING_KEY });
+        if (url.searchParams.get("about") === "search") await collectSearchClicks("2026-07-12", "2026-09-05", 40);
+        response = Response.json({ seeded: true, key: snapshot.items[0]!.key });
+      }
+    } else if (url.pathname === "/__journey/ingest/api/annotations") {
+      // The ingest's address for a product: its own route, with the product's
+      // key in the installation's ASSET_TOKENS.
+      response = await ingestCode.handleAnnotations(request, { ...ingestEnv(), ASSET_TOKENS: JSON.stringify({ [JOURNEY_ASSET]: JOURNEY_KEY }) });
+    } else if (url.pathname === "/__journey/nightly-check" && request.method === "POST") {
+      // `?days=` after JOURNEY_NOW, at 03:30: the search earned half as many
+      // clicks again on each day since, and the scheduled job reads the checks.
+      if (searchCollectedThrough === null) {
+        response = Response.json({ error: "Save the finding about a search first." }, { status: 409 });
+      } else {
+        const night = shiftRevenueDate(JOURNEY_NOW.slice(0, 10), Number(url.searchParams.get("days")));
+        const now = `${night}T03:30:00.000Z`;
+        setNow(Date.parse(now));
+        await collectSearchClicks(shiftRevenueDate(searchCollectedThrough, 1), shiftRevenueDate(night, -1), 60);
+        response = Response.json({ now, run: await ingestCode.runScheduledCron("30 3 * * *", ingestEnv(), "event") });
       }
     } else if (url.pathname === "/__journey/release-history" && request.method === "POST") {
       // Three release records of one day, one replaced by the next, with a

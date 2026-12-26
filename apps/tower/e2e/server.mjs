@@ -3,6 +3,7 @@
 import { createServer } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { createTestViteServer } from "../../../scripts/test-vite-server.mjs";
@@ -90,11 +91,15 @@ syntheticConfig = fixtures.INITIAL_DOCUMENTS;
 Object.assign(globalThis, fixtures.INJECTED);
 // Fixed Date only; timers/performance keep running for real request/animation
 // behavior. This process is fixture-only and never imported by the normal app.
+// It stands at JOURNEY_NOW until a journey moves it (`/__journey/nightly-check`).
 const RealDate = Date;
+let serverNow = RealDate.parse(fixtures.JOURNEY_NOW);
 globalThis.Date = class extends RealDate {
-  constructor(...args) { super(...(args.length ? args : [fixtures.JOURNEY_NOW])); }
-  static now() { return RealDate.parse(fixtures.JOURNEY_NOW); }
+  constructor(...args) { super(...(args.length ? args : [serverNow])); }
+  static now() { return serverNow; }
 };
+// The Workers runtime's own comparison, which the ingest's keys are checked with.
+crypto.subtle.timingSafeEqual ??= (left, right) => timingSafeEqual(new Uint8Array(left), new Uint8Array(right));
 const { createJourneyHarness } = await vite.ssrLoadModule("/e2e/harness.ts");
 // The production ingest functions, unchanged: the harness runs them over its
 // own Postgres copy of the run's throwaway cluster.
@@ -111,7 +116,7 @@ const { putSiteToken, deleteSiteToken } = await ingest("site-tokens.ts");
 const { tryHealthConnection, observeIntegration } = await ingest("integration-health-context.ts");
 const { beginCollection, recordCollectedHealth } = await ingest("collection-attempt.ts");
 const { discoverSites } = await ingest("site-discovery.ts");
-const { runCollectNow } = await ingest("dispatch.ts");
+const { runCollectNow, runScheduledCron } = await ingest("dispatch.ts");
 const { runUptimeChecks, runHygieneChecks } = await ingest("hygiene.ts");
 const { mediavineStatus, syncMediavine, disconnectMediavine } = await ingest("mediavine.ts");
 const { probeCredential, discoverGoogleProperties } = await ingest("credential-probes.ts");
@@ -129,6 +134,8 @@ const { runWatchWindows } = await ingest("watch-windows.ts");
 // The nightly report fetch, whose failures keep their own records.
 const { runPullAdapter } = await ingest("pull.ts");
 const { handleBingAiExports } = await ingest("routes/bing-ai-export.ts");
+// A product's own release, at the ingest's address for it.
+const { handleAnnotations } = await ingest("routes/annotations.ts");
 const postgres = await journeyPostgres();
 // What a failure's words may never carry: this run's database password.
 const secrets = [decodeURIComponent(new URL(postgres.appUrl).password)];
@@ -137,8 +144,8 @@ const harness = createJourneyHarness({ readPortfolioBrief, forgetConfigCache, cr
   discoverSites, runCollectNow, runUptimeChecks, mediavineStatus, syncMediavine, disconnectMediavine, probeCredential,
   beginGoogleOAuth, completeGoogleOAuth, discoverGoogleProperties, GOOGLE_OAUTH_REVOKED_MESSAGE,
   runNotifier, runHygieneChecks, recordGa4Quota, recordTimeZoneChange, recordSignalSuccess, writeWatchWindow, runWatchWindows,
-  runPullAdapter, handleBingAiExports },
-  postgres, installationRoot);
+  runPullAdapter, handleBingAiExports, handleAnnotations, runScheduledCron },
+  postgres, installationRoot, (nowMs) => { serverNow = nowMs; });
 await harness.ready();
 
 // Fail closed for provider/runner fetches. Node's HTTP listener is independent

@@ -244,7 +244,16 @@ Fixture-only HTTP controls are available on **that isolated port**:
   it before creating the asset, so Add a product writes a row for each.
 - `POST /__journey/finding`: save one analysis finding (`journey-sitemap-drop`)
   on the created asset, so its Overview's What matters has a finding to file a
-  task from.
+  task from. `?about=search` saves a finding about one Google search
+  instead (`search-striking-distance`), with eight weeks of that search's daily
+  clicks.
+- `POST /__journey/nightly-check?days=`: move the server's clock to 03:30 that
+  many days after the fixture's date, collect the search's clicks since, half as
+  many again each day, and run the 03:30 scheduled job. It answers with the new
+  time, for the page's own clock. A reset puts the clock back.
+- `/__journey/ingest`: the ingest's address for the created asset, which
+  `deploy/record-deploy/record-deploy.mjs` sends a release to with the synthetic
+  key. Only `POST /api/annotations` is there.
 - `POST /__journey/release-history`: record three releases of one day on the
   created asset, one replaced by the next, with a week of visitors ending that
   day, so its charts have a mark that holds two releases.
