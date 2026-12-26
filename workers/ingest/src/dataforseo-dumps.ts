@@ -67,6 +67,7 @@ import {
 } from './credentials.js';
 import { readDataForSeoAccount, recordDataForSeoBalance } from './dataforseo-balance.js';
 import { canReserveDataForSeo, customerDataForSeoRequestKey, reserveDataForSeo, settleDataForSeo } from './dataforseo-budget.js';
+import { healthFailure } from './integration-health-store.js';
 import { failedOnItsOwn, isTransientResponse, taskMayBeResubmitted } from './dataforseo-status.js';
 import { advanceQueuedSearch, createdTaskId, QUEUE_ANSWER_LIMIT_MS, QUEUE_TICKET_PREFIX, QUEUE_UNFINISHED_ERROR, queueRequestKeys, queueTag, readQueueTicket, ticketIsLate,
   type QueuePass, type QueueStep, type QueueTicket } from './serp-panel-queue.js';
@@ -1082,7 +1083,7 @@ async function collectDueReports(
     ? await paidPastReports(env, due.filter((item) => dueState(item) !== 'unknown'), panel, reportDate, requestedAt.slice(0, 10)) : [];
   const repairDiscovery = repairs === null || awaitingRepair.length > 0 ? { repairDiscoveryFailed: true as const } : {};
   const open = due.filter((item) => !awaitingRepair.includes(item));
-  const left = collection ? await withoutRecordedFailures(env.STORE, open, reportDate, collection.dueAt) : open;
+  const { left, stopped } = collection ? await withoutRecordedFailures(env.STORE, open, reportDate, collection.dueAt) : { left: open, stopped: [] };
   // A report that keeps failing waits for the others instead of ending every
   // part before them.
   const turn = left.length > 0 ? Math.floor((collection?.failedParts ?? 0) / FAILED_PARTS_PER_TURN) % left.length : 0;
@@ -1124,16 +1125,18 @@ async function collectDueReports(
   // repair, or that this part had no time for, was not attempted and stays. So
   // does one whose saved answers could not be read, also when that is recorded
   // as its failure: part of it may be paid for, and only a run under its own date
-  // finds that. For the same reason one that is partly paid for stays when the
-  // cap or the login stops it. After a week a recovery has a new date, so it ends.
+  // finds that. For the same reason one that is partly paid for stays when it was
+  // stopped (`isStopped`), also in an earlier part, which leaves it out of this
+  // one's plan. After a week a recovery has a new date, so it ends.
   let unreached: PlannedReport[] = [];
   let unread = false;
-  const staysOwed = new Set(plan.filter((item) => dueState(item) === 'unknown'));
+  const staysOwed = new Set(open.filter((item) => dueState(item) === 'unknown'));
   const keepIfPartlyPaid = async (item: PlannedReport) => {
     const record = owed ?? await openEgressLaneRecord(env, 'dataforseo');
     if (record?.reportDate && owedFamily(record, item.target.asset, item.report.name)
       && await partlyPaid(env, item, panel, lateReportDate(record.reportDate, requestedAt.slice(0, 10)))) staysOwed.add(item);
   };
+  for (const item of stopped) await keepIfPartlyPaid(item);
   // A search sent into a dead connection may have been billed and is never sent
   // again, so after an outage a part first asks whether the connection is back.
   // It asks through a gate of its own: a good answer kept in the run's gate
@@ -1255,7 +1258,7 @@ async function collectDueReports(
       if (outcome === 'unread') continue;
       finished.add(item);
       if (outcome === 'ended') continue;
-      if (outcome !== 'waiting' && outcome.errorCode === 'budget_exhausted') await keepIfPartlyPaid(item);
+      if (outcome !== 'waiting' && isStopped(outcome.errorCode)) await keepIfPartlyPaid(item);
       // Nothing is recorded for a person's own press while the sweep's searches
       // are still being worked on: the sweep records the report.
       outcomes.push(outcome === 'waiting' ? { asset: target.asset, integration: 'dataforseo', report: report.name, reportDate, status: 'error',
@@ -1578,25 +1581,37 @@ async function lastSeenOffline(store: WorkspaceStore): Promise<boolean> {
   return last?.up === false;
 }
 
-/** Leaves out the reports an earlier part of this collection recorded as failed. */
+/** The failure is not about the report: the cap, the login, the account's credit
+ * or rate limit, or an outage of DataForSEO's own stopped it. */
+function isStopped(code: string | null): boolean {
+  return code !== null && (['access', 'budget', 'configuration', 'rate-limit'].includes(healthFailure(code).failure)
+    || /^dataforseo_(?:http_(?:402|5\d\d)|5\d{4})$/u.test(code));
+}
+
+/** Leaves out the reports an earlier part of this collection recorded as failed.
+ * `stopped` has those of them whose failure is not about the report. */
 async function withoutRecordedFailures(
   store: WorkspaceStore,
   due: PlannedReport[],
   reportDate: string,
   dueAt: string,
-): Promise<PlannedReport[]> {
-  if (due.length === 0) return due;
+): Promise<{ left: PlannedReport[]; stopped: PlannedReport[] }> {
+  if (due.length === 0) return { left: due, stopped: [] };
   const rows = await store.read((tx) =>
-    tx.query<{ asset: string; report: string }>(
-      `SELECT DISTINCT asset_id AS asset, report
+    tx.query<{ asset: string; report: string; code: string }>(
+      `SELECT DISTINCT asset_id AS asset, report, error_code AS code
          FROM noticeos.archive_runs
         WHERE integration = 'dataforseo' AND report_date = $1::date
           AND requested_at >= $2::timestamptz AND status = 'error'`,
       [reportDate, dueAt],
     ),
   );
-  const recorded = new Set(rows.map((row) => planKey(row.asset, row.report)));
-  return due.filter((item) => !recorded.has(planKey(item.target.asset, item.report.name)));
+  const among = (failed: typeof rows) => {
+    const keys = new Set(failed.map((row) => planKey(row.asset, row.report)));
+    return ({ target, report }: PlannedReport) => keys.has(planKey(target.asset, report.name));
+  };
+  const recorded = among(rows);
+  return { left: due.filter((item) => !recorded(item)), stopped: due.filter(among(rows.filter((row) => isStopped(row.code)))) };
 }
 
 /** Whether every request of the report was paid for on `reportDate`, as planned
@@ -1836,7 +1851,7 @@ async function collectReport(
   const resumeCheckpoints = temporaryCheckpoints || spec.independentRequests === true;
   const temporaryKeys: string[] = [];
   // Paid answers that only this run holds.
-  const unsaved: { save: () => Promise<void>; error: unknown }[] = [];
+  const unsaved: { save: (onlyIf: R2Conditional) => Promise<void>; error: unknown }[] = [];
   let needsPanelAllowance = spec.name === 'serp-panel';
   let waiting = 0;
   // Until every saved answer is read, nothing was asked for.
@@ -2019,7 +2034,7 @@ async function collectReport(
       providerRows += parsed.providerRows;
       rankedKeywordsTruncated ||= parsed.rankedKeywordsTruncated === true;
       if (checkpointKey && (spec.independentRequests === true || parsed.taskError === null)) {
-        const save = () => writeDataForSeoCheckpoint(env.RAW_SIGNALS, checkpointKey, {
+        const save = (onlyIf?: R2Conditional) => writeDataForSeoCheckpoint(env.RAW_SIGNALS, checkpointKey, {
           schemaVersion: 1,
           asset: target.asset,
           report: spec.name,
@@ -2034,7 +2049,7 @@ async function collectReport(
           taskError: parsed.taskError
             ? { code: parsed.taskError.code, message: parsed.taskError.message }
             : null,
-        }, objects);
+        }, objects, onlyIf);
         // The report is stored from the answers this run holds, with or without this copy.
         try {
           await save();
@@ -2213,7 +2228,8 @@ async function collectReport(
     return { ...outcome, costUsd: spent, retries: budget.retries };
   } finally {
     // The storage may work again by now. The next run of this date then finds them.
-    for (const { save } of unsaved) await save().catch(() => undefined);
+    // Another run can have taken over and saved its own answer, which stays.
+    for (const { save } of unsaved) await save({ etagDoesNotMatch: '*' }).catch(() => undefined);
   }
 }
 
@@ -2528,10 +2544,12 @@ async function writeDataForSeoCheckpoint(
   key: string,
   checkpoint: DataForSeoRequestCheckpoint,
   objects: SignalObjectScope,
+  onlyIf?: R2Conditional,
 ): Promise<void> {
   if (!objects.owns(key)) throw new Error('Checkpoint owner is unavailable.');
   try {
     await bucket.put(key, JSON.stringify(checkpoint), {
+      ...(onlyIf ? { onlyIf } : {}),
       httpMetadata: { contentType: 'application/json' },
       customMetadata: {
         asset: checkpoint.asset,

@@ -1256,12 +1256,14 @@ A list of competitor terms or AI questions that was paid for in full is not boug
 again before its 28 days are over.
 When an outage stops the daily recovery in the middle of a search panel, a later
 recovery reads the saved answers and buys only the missing searches. A list of
-competitor terms is finished the same way. When the monthly cap or a missing login
+competitor terms is finished the same way. When the monthly cap, a missing or refused
+login, the account's credit or rate limit, or an error of DataForSEO's own servers
 stops that recovery, the report stays owed until a week after the day it was due.
 
-When a paid answer cannot be saved, the collector goes on, stores the report from
-the answers it holds, and tries to save the answer once more at the end. After
-three such answers it buys no more searches for that report.
+When a paid answer cannot be saved, the collector goes on and stores the report from
+the answers it holds. For a search panel or a list of competitor terms it also tries
+to save the answer once more at the end, unless another run has saved one by then.
+After three such answers it buys no more searches for that report.
 
 When the app's own storage cannot be read, the collector cannot tell what was paid
 for, so it buys nothing for that report, and a scheduled run is marked as failed.

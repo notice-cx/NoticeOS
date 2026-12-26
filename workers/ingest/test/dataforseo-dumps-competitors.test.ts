@@ -419,11 +419,25 @@ describe('the lists about competitors', () => {
 
   // A stop before anything is asked for does not make what was paid for worthless.
   const LOGIN = { login: '' }, CAP = { monthlyCapUsd: 0.04 };
+  /** DataForSEO answers every purchase with this and charges nothing. */
+  const refusing = (fetchImpl: typeof fetch, status: number, code: number) => (async (input: RequestInfo | URL, init?: RequestInit) => String(input).endsWith(TERMS)
+    ? Response.json({ status_code: code, status_message: 'Refused.', cost: 0, tasks: null }, { status }) : fetchImpl(input, init)) as typeof fetch;
+  const REFUSALS = [['refuses the login', 401, 40100], ['has no credit for it', 402, 40200], ['takes no more calls', 429, 40202], ['is down', 503, 50301]] as const;
+  /** A recovery that another report made longer than one part. */
+  const inTwoParts = async (fetchImpl: typeof fetch, stop: Partial<DataForSeoDumpsOptions>) => {
+    for (const part of [1, 2]) await recovery(8, fetchImpl, ['competitor-terms'], true, { ...stop,
+      collection: { dueAt: new Date(NOW + 8 * DAY).toISOString(), part, stopAtMs: Infinity, closing: false } });
+  };
   it.each<[stop: string, hosted: boolean, start: (fetchImpl: typeof fetch) => Promise<unknown>]>([
     ['the cap stops the daily recovery', false, (fetchImpl) => recovery(8, fetchImpl, ['competitor-terms'], false, CAP)],
     ['the cap stops the daily recovery', true, (fetchImpl) => recovery(8, fetchImpl, ['competitor-terms'], true, CAP)],
     ['the login is missing in the daily recovery', false, (fetchImpl) => recovery(8, fetchImpl, ['competitor-terms'], false, LOGIN)],
     ['the login is missing in the daily recovery', true, (fetchImpl) => recovery(8, fetchImpl, ['competitor-terms'], true, LOGIN)],
+    ['the cap stops the first of two parts of the daily recovery', true, (fetchImpl) => inTwoParts(fetchImpl, CAP)],
+    ['the login is missing in both parts of the daily recovery', true, (fetchImpl) => inTwoParts(fetchImpl, LOGIN)],
+    ...REFUSALS.flatMap(([reason, status, code]) => [false, true].map((hosted): [string, boolean, (fetchImpl: typeof fetch) => Promise<unknown>] =>
+      [`DataForSEO ${reason} in the daily recovery`, hosted, (fetchImpl) => recovery(8, refusing(fetchImpl, status, code), ['competitor-terms'], hosted)])),
+    ['DataForSEO refuses the login in both parts of the daily recovery', true, (fetchImpl) => inTwoParts(refusing(fetchImpl, 401, 40100), {})],
     ['the cap stops a person', false, (fetchImpl) => sweep(8, fetchImpl, [], { scheduledAssets: undefined, scope: { asset: SITE }, ...CAP })],
     ['the login is missing when a person collects', false, (fetchImpl) => sweep(8, fetchImpl, [], { scheduledAssets: undefined, scope: { asset: SITE }, ...LOGIN })],
   ])('finishes half-bought terms after %s (customer server: %s)', async (_stop, hosted, start) => {
@@ -442,6 +456,34 @@ describe('the lists about competitors', () => {
     expect((await owed())?.[SITE]).toBeUndefined();
     await sweep(14, fetchImpl, terms, mode);
     boughtOnce(take(TERMS));
+  });
+
+  it.each([false, true])('keeps half-bought terms owed until a week after their date, and no longer (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], mode = hosted ? HOSTED : {}, dead = cutUplink(fetchImpl);
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    await sweep(7, ((input, init) => (String(input).endsWith(TERMS) && take(TERMS).length === 0 ? fetchImpl : dead)(input, init)) as typeof fetch, terms, mode);
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    await recovery(13, fetchImpl, terms, hosted, LOGIN);
+    expect((await owed())?.[SITE]).toEqual(terms);
+    await recovery(14, fetchImpl, terms, hosted, LOGIN);
+    expect((await owed())?.[SITE]).toBeUndefined();
+    expect(take(TERMS)).toHaveLength(1);
+  });
+
+  it('leaves what another run saved for a search when its own answer could not be saved', async () => {
+    const { fetchImpl } = provider(), others = 'the answer of the run that took over';
+    await sweep(0, fetchImpl, ['serp-competitors']);
+    const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
+    let taken: string | undefined;
+    const broken = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((async (key: string, value: string, options?: R2PutOptions) => {
+      if (taken !== undefined || !isSavedAnswer(key)) return put(key, value, options);
+      taken = key;
+      await put(key, others);
+      throw new Error('Synthetic storage write failure');
+    }) as never);
+    try { await sweep(7, fetchImpl, ['competitor-terms']); } finally { broken.mockRestore(); }
+    expect(await (await env.RAW_SIGNALS.get(taken!))?.text()).toBe(others);
   });
 
   it('finishes a half-bought search panel after the cap stops the daily recovery', async () => {
