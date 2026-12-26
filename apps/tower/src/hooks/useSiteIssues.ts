@@ -34,6 +34,6 @@ function useDeskIssues(): readonly WallIssue[] {
   return deskIssues({
     assets: data.assets, attention: data.attention, connections, nowMs,
     portfolio: data.portfolio,
-    tasks: { projects: data.operator?.unreadProjects ?? [], capturedAt: data.operator?.capturedAt ?? null },
+    unreadTasks: data.operator?.unreadProjects,
   });
 }

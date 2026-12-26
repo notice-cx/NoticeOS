@@ -20,11 +20,13 @@ export function portfolioIssues({ system, ...inputs }: WallIssueInputs & { syste
 export const unreadProjects = (work: Pick<WorkPayload, "projects" | "refusedProjects">): string[] =>
   [...work.refusedProjects ?? [], ...work.projects.filter((project) => !project.ok || project.counts.waiting === null).map((project) => project.name)];
 
-function taskIssues(projects: readonly string[], since: string | null): WallIssue[] {
+/** With no start: every read dates itself, and none records when a project
+ * stopped answering. */
+function taskIssues(projects: readonly string[]): WallIssue[] {
   if (projects.length === 0) return [];
   return [{
     key: "tasks-unread", severity: "warn", assets: [], site: nameList(projects),
-    line: "Tasks could not be read", mark: "Tasks not read", since, conditions: ["signal-freshness"],
+    line: "Tasks could not be read", mark: "Tasks not read", since: null, conditions: ["signal-freshness"],
   }];
 }
 
@@ -36,18 +38,18 @@ export const unreadSources = (portfolio: UnreadLists | undefined): UnreadRevenue
 
 /** The Wall's problems and every read a desk total is short of, so a figure
  * drawn as a dash always has its source in the list. */
-export function deskIssues({ portfolio, tasks, ...inputs }: WallIssueInputs & {
+export function deskIssues({ portfolio, unreadTasks = [], ...inputs }: WallIssueInputs & {
   system?: SystemBand;
   portfolio?: UnreadLists;
   /** The projects the newest task read could not count. */
-  tasks?: { projects: readonly string[]; capturedAt: string | null };
+  unreadTasks?: readonly string[];
 }): WallIssue[] {
   const { failed } = readRevenue(unreadSources(portfolio), inputs.connections, inputs.nowMs);
   return [
     ...portfolioIssues(inputs),
     ...revenueIssues([...failed, ...failingRevenue(inputs.assets, { failed }, inputs.connections, inputs.nowMs)]),
     ...trafficIssues(inputs.assets, inputs.connections, inputs.nowMs),
-    ...taskIssues(tasks?.projects ?? [], tasks?.capturedAt ?? null),
+    ...taskIssues(unreadTasks),
   ].sort(compareIssues);
 }
 

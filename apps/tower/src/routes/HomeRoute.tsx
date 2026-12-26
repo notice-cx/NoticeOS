@@ -185,7 +185,7 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
   const reading = readRevenue(data.portfolio.unreadRevenue, connections, nowMs);
   const issues = deskIssues({ assets: data.assets, attention: data.attention, connections, system: data.system, nowMs,
     portfolio: data.portfolio,
-    tasks: work.data && { projects: unreadProjects(work.data), capturedAt: work.data.capturedAt } });
+    unreadTasks: work.data && unreadProjects(work.data) });
   const money = homeMoney(data.portfolio, data.assets);
   const yesterday = yesterdayTotal(data.assets, nowMs, data.osTimeZone);
   // The site rows (the sites compared and the day's lanes)

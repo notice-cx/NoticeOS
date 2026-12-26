@@ -25,7 +25,7 @@ Two tabs: **Overview** (`/health`) and **Background operations** (`/health/opera
 - Google Analytics, Google Search Console, Bing or PostHog is overdue, and its last daily read is more than 24 hours old.
 - Mediavine, AdSense or Stripe is overdue, or a Tempo scan is failing or overdue, and a day of revenue is missing from the month Home shows.
 - Mediavine skipped a day of that month, or Google Analytics skipped one of the last 28 days.
-- The last completed read of Ntasks could not open the product's task project, or Ntasks refused every project.
+- The last completed read of Ntasks could not open the product's task project, or Ntasks refused every project. On a hosted workspace, a disconnected Ntasks counts too while a product still links to a project there; remove the links under **Settings** > **Task projects** to clear it.
 
 Any other late source, such as Microsoft Clarity, is marked under **Connections** only. Task counts from an old read keep their number and say **outdated**. A day that only Google Search Console skipped is named on the product's own page, and a day missing from an earlier month on **Money**.
 

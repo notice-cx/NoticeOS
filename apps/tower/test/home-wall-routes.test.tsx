@@ -1406,6 +1406,8 @@ describe("Home — Decide", () => {
     const problem = within(container.querySelector<HTMLElement>("#home-problems")!).getByRole("link", { name: /Tasks could not be read/ });
     expect(problem).toHaveAttribute("href", "/settings/task-projects");
     expect(container.querySelector("#home-problems")!.textContent!.match(/Unread project/g)).toHaveLength(1);
+    // The read is a minute old; the failure can be a week old.
+    expect(container.querySelector("#home-problems")).toHaveTextContent("?");
   });
 
   it("shows a dash and names the projects when Ntasks refused them all", () => {
