@@ -1276,20 +1276,35 @@ when no answer was saved for it, or once an answer is found missing or unusable.
 A list of competitor terms or AI questions that was paid for in full is not bought
 again before its 28 days are over.
 When an outage stops the daily recovery in the middle of a search panel, a later
-recovery reads the saved answers and buys only the missing searches.
+recovery reads the saved answers and buys only the missing searches. A list of
+competitor terms is finished the same way. When the monthly cap, a missing or refused
+login, the account's credit or rate limit, or an error of DataForSEO's own servers
+stops that recovery, or DataForSEO does not answer, the report stays owed until a
+week after the day it was due. A search panel is stored as an incomplete report instead
+when DataForSEO fails on some of its searches, and on a customer server also when some
+get no answer because of the rate limit, a server error or a time-out. A customer
+server never sends a search without an answer again, so after a time-out a list of
+competitor terms is stored without that competitor.
+
+When a paid answer cannot be saved, the collector goes on and stores the report from
+the answers it holds. For a search panel or a list of competitor terms it also tries
+to save the answer once more at the end, unless another run has saved one by then.
+After three such answers it buys no more searches for that report.
 
 When the app's own storage cannot be read, the collector cannot tell what was paid
 for, so it buys nothing for that report, and a scheduled run is marked as failed.
 The next part of a weekly collection tries the report again, and so does the next
 daily recovery for a report that an outage left owed. Any other run records the
-report as failed with the code `local_store_failed`, and a report that was owed
-stays owed.
+report as failed: with the code `local_store_failed`, or with the code of the login
+or the monthly cap when that stopped it. When a person collects the list by its
+name, the answer says that it failed and nothing is recorded. A report that was
+owed stays owed.
 
 A list of competitor terms or AI questions that failed in the last 28 days may
 have been paid for then. While the storage cannot be read, a request to
 `/api/signal-collect` that names the list is answered with
 `503 saved_report_unreadable`. A request that names no report collects the others
-and leaves the list out of its answer.
+and counts the list as failed in its answer, with the code `local_store_failed`.
 
 When DataForSEO completes a request and the collector cannot use the answer, the
 report is recorded as failed and the paid answer is kept in object storage, under
