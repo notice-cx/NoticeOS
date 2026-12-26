@@ -165,6 +165,13 @@ When a customer or a person asks for it, [`delete-customer.sh`](delete-customer.
 deletes one workspace or one account while the server keeps running. Follow
 [Delete a customer's workspace or a person's account](delete-a-customer.md).
 
+## Let a customer's only owner back in
+
+When the only owner of a workspace has lost their mailbox for good,
+[`hand-over-owner.sh`](hand-over-owner.sh) makes their new address the owner. It
+takes a video call, your approval of that one case, and two days of waiting.
+Follow [Let a customer's only owner back in after a lost mailbox](lost-mailbox.md).
+
 ## Renew the yearly collection permission
 
 The scheduled jobs of a workspace run under a permission that ends one year

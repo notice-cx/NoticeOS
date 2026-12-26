@@ -12,7 +12,8 @@ import { openPlatformProvisioning } from '../packages/postgres/src/platform-prov
 import { SHADOW_EVIDENCE_FORMAT } from './customer-shadow-export.mjs';
 import { EMAIL_CODE_PATHS } from './identity-protocol.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { localMailbox, localNtasksOrigin, privateDirectory } from './local-customer.mjs';
+import { localNtasksOrigin, privateDirectory } from './local-customer.mjs';
+import { localMailbox } from './local-identity-mail.mjs';
 import { readLocalCustomerShadowRuntime } from './local-customer-shadow.mjs';
 import { ntasksActivationVerifier } from './ntasks-activation.mjs';
 import { readFrozenMarker } from './postgres-apply.mjs';

@@ -86,9 +86,12 @@ export interface PanelTool {
 }
 
 export interface PanelOperations {
-  /** Runs `work` on the named workspace's panels, after fresh `evidence.read` admission. */
-  read<T>(proof: Request, workspaceId: string, work: (store: ReturnType<typeof createPanelStore>, asOf: string) => Promise<T>): Promise<T>;
+  /** Runs `work` on the named workspace's panels, after fresh `evidence.read`
+   * admission. A query may wait and then run for a while, so its result leaves
+   * only after a second one; `admitted` is that check, for work that queues. */
+  read<T>(proof: Request, workspaceId: string, work: PanelWork<T>): Promise<T>;
 }
+type PanelWork<T> = (store: ReturnType<typeof createPanelStore>, asOf: string, admitted: () => Promise<void>) => Promise<T>;
 export interface PanelOperationsOptions {
   readonly admission: WorkspaceAdmission;
   /** Where a workspace's panels are published. */
@@ -122,20 +125,26 @@ export function createPanelOperations(options: PanelOperationsOptions): PanelOpe
   const now = options.now ?? (() => new Date());
   if (typeof admission?.withAdmission !== 'function' || typeof root !== 'function') throw new Error('Panel configuration refused');
   return Object.freeze({
-    read: <T,>(proof: Request, workspaceId: string, work: (store: ReturnType<typeof createPanelStore>, asOf: string) => Promise<T>) =>
-      admission.withAdmission('evidence.read', { requestedWorkspaceId: workspaceId, correlationId: 'panels' }, proof, async context => {
+    read: <T,>(proof: Request, workspaceId: string, work: PanelWork<T>) => {
+      const selection = { requestedWorkspaceId: workspaceId, correlationId: 'panels' };
+      const admitted = () => admission.withAdmission('evidence.read', selection, proof, async () => {});
+      return admission.withAdmission('evidence.read', selection, proof, async context => {
         admission.assertContext(context, 'evidence.read');
         try {
           const store = createPanelStore(root(context.workspaceId));
           const removed = removedAssets === undefined ? null : await removedAssets(context.workspaceId);
           const listed = removed === null || removed.size === 0 ? store
             : { ...store, sites: async () => (await store.sites()).filter(asset => !removed.has(asset)) };
-          return await work(listed, now().toISOString());
+          return await work(listed, now().toISOString(), admitted);
         } catch (error) {
           if (error instanceof PanelReadError || error instanceof PanelQueryError) throw new McpToolError(error.message);
           throw error;
+        } finally {
+          // A failure can quote the data too, so both answers wait for this.
+          await admitted();
         }
-      }),
+      });
+    },
   });
 }
 
@@ -217,11 +226,11 @@ export const PANEL_MCP_TOOLS: readonly PanelTool[] = Object.freeze([
       if (!Number.isInteger(maxRows) || (maxRows as number) < 1 || (maxRows as number) > PANEL_QUERY_LIMITS.maxRows) {
         refuse(`invalid arguments: max_rows must be a whole number from 1 to ${PANEL_QUERY_LIMITS.maxRows}`);
       }
-      return operations.read(proof, workspaceId, async store => {
+      return operations.read(proof, workspaceId, async (store, _asOf, admitted) => {
         const ref = await store.resolve(asset, version);
         const tables = await store.tables(ref);
         const result = await queryPanel({ folder: ref.folder, sql, maxRows: maxRows as number,
-          tables: tables.map(({ table, stored }) => ({ table, file: stored })) });
+          tables: tables.map(({ table, stored }) => ({ table, file: stored })) }, admitted);
         return { asset, version: ref.version, latest: ref.version === ref.latestVersion, ...result, returned: result.rows.length,
           ...(result.truncated === 'rows' ? { note: `Cut at ${maxRows} rows; more rows match. Aggregate, filter or raise max_rows.` }
             : result.truncated === 'bytes' ? { note: 'Cut to keep the result readable; more rows match. Select fewer columns or aggregate.' } : {}) };

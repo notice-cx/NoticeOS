@@ -4,17 +4,24 @@
 // 28 days, for phones and desktops. Free, keyed by origin, and asked with one
 // API key that identifies only the Google Cloud project its quota counts
 // against. One reading per site per day in `hygiene_checks` (check
-// `crux-vitals`), written through hygiene.ts's `writeReading`. No alert rule
-// reads it yet.
+// `crux-vitals`), written through hygiene.ts's `writeReadingIn`. It also holds
+// the site's most visited pages. The asset's panel lists the readings
+// (page-speed-readings.ts). No alert rule reads them yet.
 
 import type { CredentialSource } from '@noticeos/contract';
+import { javascriptInstant } from '@noticeos/postgres';
+import { holdCondition } from './alert-store.js';
 import { credentialConnected, recordCredentialOutcome, resolveCredential } from './credentials.js';
 import { EGRESS_NOT_ASKED, EgressGate, type EgressRunOutcome, egressExplains, watchTransport } from './egress.js';
-import { eligibleAssets, writeReading, type HygieneAsset } from './hygiene.js';
+import { eligibleAssets, writeReadingIn, type HygieneAsset } from './hygiene.js';
 import { observeIntegration, tryHealthConnection } from './integration-health-context.js';
 import { laneDeclined, type LaneRegister } from './lane-mapping.js';
+import {
+  CRUX_CHECK_ID, CRUX_FORM_FACTORS, type CruxByFormFactor, type CruxFormFactor, type CruxPageReading, type CruxVitals,
+} from './page-speed-readings.js';
+import { asRecord, shiftUtcDay } from './shared.js';
 
-export const CRUX_CHECK_ID = 'crux-vitals';
+export { CRUX_CHECK_ID, CRUX_FORM_FACTORS, type CruxFormFactor, type CruxVitals } from './page-speed-readings.js';
 /** The credential field, and its legacy env binding name. */
 export const CRUX_KEY_FIELD = 'CRUX_API_KEY';
 /** The integration-health capability one site's daily reading is recorded under. */
@@ -22,9 +29,13 @@ export const CRUX_DAILY_CAPABILITY = 'crux-daily';
 
 const API_URL = 'https://chromeuxreport.googleapis.com/v1/records:queryRecord';
 const REQUEST_TIMEOUT_MS = 15_000;
-/** The form factors read for each site, the first one preferred for the headline. */
-export const CRUX_FORM_FACTORS = ['PHONE', 'DESKTOP'] as const;
-export type CruxFormFactor = (typeof CRUX_FORM_FACTORS)[number];
+/** How many of a site's most visited pages are read beside the site itself. */
+export const CRUX_PAGE_LIMIT = 5;
+/** The nightly page check's list may be this many days old. */
+const PAGE_LIST_DAYS = 7;
+/** CrUX answers 150 free calls a minute for each Google Cloud project. A run
+ * stays this far under it, which leaves room for a Collect now press beside it. */
+export const CRUX_CALLS_PER_MINUTE = 120;
 const METRICS = ['largest_contentful_paint', 'interaction_to_next_paint', 'cumulative_layout_shift'] as const;
 
 /**
@@ -34,14 +45,8 @@ const METRICS = ['largest_contentful_paint', 'interaction_to_next_paint', 'cumul
  */
 export const CRUX_KEY_CHECK_ORIGIN = 'https://example.com';
 
-/** One form factor's p75s. LCP and INP in milliseconds; CLS unitless. */
-export interface CruxVitals {
-  lcp: number | null;
-  inp: number | null;
-  cls: number | null;
-  /** The dates CrUX aggregated, `YYYY-MM-DD`. */
-  collectionPeriod: { firstDate: string; lastDate: string } | null;
-}
+/** What a call asks about: a whole site, or one of its pages. */
+export type CruxTarget = { origin: string } | { url: string };
 
 /** What one `records:queryRecord` call answered. Transport failures throw. */
 export type CruxAnswer =
@@ -97,7 +102,7 @@ export function parseCruxRecord(body: unknown): CruxVitals | null {
  */
 export async function queryCrux(
   apiKey: string,
-  origin: string,
+  target: CruxTarget,
   formFactor: CruxFormFactor | null,
   fetchImpl: typeof fetch,
   timeoutMs = REQUEST_TIMEOUT_MS,
@@ -105,11 +110,11 @@ export async function queryCrux(
   const response = await fetchImpl(API_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-    body: JSON.stringify({ origin, ...(formFactor ? { formFactor } : {}), metrics: METRICS }),
+    body: JSON.stringify({ ...target, ...(formFactor ? { formFactor } : {}), metrics: METRICS }),
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (response.status === 404) {
-    // CrUX holds too little traffic for this origin and form factor.
+    // CrUX holds too little traffic for this site or page and form factor.
     await response.body?.cancel();
     return { kind: 'no-data' };
   }
@@ -140,7 +145,7 @@ export async function checkCruxKey(
   timeoutMs: number,
 ): Promise<'accepted' | 'refused' | 'rate-limited' | 'unreachable'> {
   try {
-    const answer = await queryCrux(apiKey, origin, null, fetchImpl, timeoutMs);
+    const answer = await queryCrux(apiKey, { origin }, null, fetchImpl, timeoutMs);
     if (answer.kind === 'record' || answer.kind === 'no-data') return 'accepted';
     if (answer.kind === 'refused') return 'refused';
     return answer.kind === 'rate-limited' ? 'rate-limited' : 'unreachable';
@@ -187,25 +192,105 @@ export interface CruxOptions {
   assets?: readonly string[];
   laneRegister?: LaneRegister;
   egress?: EgressGate;
+  /** Waits until the next call fits the free limit; tests give it their own clock. */
+  pace?: () => Promise<void>;
 }
 
-/** The two form factors of one origin, or the first answer that was not a
- * record or no-data, which then speaks for the site. */
-async function readOrigin(
+/**
+ * Hold a run to `CRUX_CALLS_PER_MINUTE` in any 60 seconds, whatever the calls
+ * ask about. A run with fewer calls than that never waits.
+ */
+export function callPacer(
+  now: () => number = Date.now,
+  wait: (ms: number) => Promise<unknown> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+): () => Promise<void> {
+  const recent: number[] = [];
+  return async () => {
+    const freeAt = recent.length < CRUX_CALLS_PER_MINUTE ? 0 : recent.shift()! + 60_000;
+    const left = freeAt - now();
+    recent.push(Math.max(freeAt, now()));
+    if (left > 0) await wait(left);
+  };
+}
+
+/** The two form factors of one site or page, or the first answer that was not a
+ * record or no-data, which then speaks for it. */
+async function readTarget(
   apiKey: string,
-  origin: string,
+  target: CruxTarget,
   fetchImpl: typeof fetch,
-): Promise<{ kind: 'read'; byFormFactor: Record<CruxFormFactor, CruxVitals | null> } | Exclude<CruxAnswer, { kind: 'record' } | { kind: 'no-data' }>> {
-  const byFormFactor: Record<CruxFormFactor, CruxVitals | null> = { PHONE: null, DESKTOP: null };
+  pace: () => Promise<void>,
+): Promise<{ kind: 'read'; byFormFactor: CruxByFormFactor } | Exclude<CruxAnswer, { kind: 'record' } | { kind: 'no-data' }>> {
+  const byFormFactor: CruxByFormFactor = { PHONE: null, DESKTOP: null };
   for (const formFactor of CRUX_FORM_FACTORS) {
-    const answer = await queryCrux(apiKey, origin, formFactor, fetchImpl);
+    await pace();
+    const answer = await queryCrux(apiKey, target, formFactor, fetchImpl);
     if (answer.kind === 'record') byFormFactor[formFactor] = answer.vitals;
     else if (answer.kind !== 'no-data') return answer;
   }
   return { kind: 'read', byFormFactor };
 }
 
-const hasData = (read: Record<CruxFormFactor, CruxVitals | null>) => CRUX_FORM_FACTORS.some((formFactor) => read[formFactor] !== null);
+const hasData = (read: CruxByFormFactor) => CRUX_FORM_FACTORS.some((formFactor) => read[formFactor] !== null);
+
+/**
+ * The pages the nightly page check chose by visits or search clicks, most
+ * visited first (hygiene.ts). Its list is stored, so choosing them asks nobody.
+ * A list drawn from the sitemap ranks nothing and gives none, and the pages
+ * added at its end only because an alert names them are left out.
+ */
+async function mostVisitedPages(env: IngestEnv, asset: string, today: string): Promise<string[]> {
+  const [row] = await env.STORE.read((tx) =>
+    tx.query<{ detail: string }>(
+      `SELECT detail::text AS detail FROM noticeos.hygiene_checks
+        WHERE asset_id = $1 AND check_id = 'page-structure' AND observed_on >= $2::date
+        ORDER BY observed_on DESC LIMIT 1`,
+      [asset, shiftUtcDay(today, -PAGE_LIST_DAYS)],
+    ),
+  );
+  const detail = row ? asRecord(JSON.parse(row.detail)) : null;
+  if (!detail || (detail.pages_source !== 'ga4' && detail.pages_source !== 'gsc') || !Array.isArray(detail.pages)) return [];
+  const rechecked = typeof detail.pages_rechecked === 'number' ? detail.pages_rechecked : 0;
+  const urls = detail.pages.slice(0, Math.max(0, detail.pages.length - rechecked)).flatMap((page) => {
+    const url = asRecord(page)?.url;
+    // CrUX keys a page without its query string, which may also name a visitor.
+    return typeof url === 'string' && URL.canParse(url) ? [`${new URL(url).origin}${new URL(url).pathname}`] : [];
+  });
+  return [...new Set(urls)].slice(0, CRUX_PAGE_LIMIT);
+}
+
+/**
+ * Save into the day's reading: the site's figures, or the pages read after them.
+ * A page keeps the figures stored that day until CrUX answers for it again. The
+ * lock makes the look and the save one step, so of two runs at once neither puts
+ * back what the other replaced.
+ */
+async function saveReading(
+  env: IngestEnv,
+  asset: string,
+  at: string,
+  read: { site: Record<string, unknown> & { lcp: number | null } } | { pages: CruxPageReading[] },
+): Promise<void> {
+  await env.STORE.write(async (tx) => {
+    await holdCondition(tx, asset, CRUX_CHECK_ID);
+    const [row] = await tx.query<{ observed_at: string; value_num: number | null; detail: string }>(
+      `SELECT observed_at, value_num, detail::text AS detail FROM noticeos.hygiene_checks
+        WHERE asset_id = $1 AND check_id = $2 AND observed_on = $3::date`,
+      [asset, CRUX_CHECK_ID, at.slice(0, 10)],
+    );
+    const stored = row ? asRecord(JSON.parse(row.detail)) : null;
+    const pages = new Map((Array.isArray(stored?.pages) ? (stored.pages as CruxPageReading[]) : []).map((page) => [page.url, page]));
+    if ('site' in read) {
+      const detail = pages.size > 0 ? { ...read.site, pages: [...pages.values()] } : read.site;
+      await writeReadingIn(tx, asset, CRUX_CHECK_ID, at, 'ok', read.site.lcp, detail);
+    } else if (row) {
+      for (const page of read.pages) {
+        if (page.formFactors !== null || !pages.has(page.url)) pages.set(page.url, page);
+      }
+      await writeReadingIn(tx, asset, CRUX_CHECK_ID, javascriptInstant(row.observed_at), 'ok', row.value_num, { ...stored, pages: [...pages.values()] });
+    }
+  });
+}
 
 /**
  * Read each eligible site's page speed and store one reading per site. A site
@@ -243,6 +328,9 @@ export async function runCruxVitals(env: IngestEnv, options: CruxOptions = {}): 
 
   let keyAnswered = false;
   let refused: number | null = null;
+  const pace = options.pace ?? callPacer();
+  /** The sites CrUX has figures for. */
+  const measured: HygieneAsset[] = [];
   for (const site of sites) {
     if (refused !== null) {
       outcomes.push({ asset: site.asset, status: 'failed', lcp: null, errorCode: `crux_http_${refused}` });
@@ -257,10 +345,10 @@ export async function runCruxVitals(env: IngestEnv, options: CruxOptions = {}): 
     }
     try {
       let origin = cruxOrigin(site.domain);
-      let read = await readOrigin(apiKey, origin, transport.fetch);
+      let read = await readTarget(apiKey, { origin }, transport.fetch, pace);
       if (read.kind === 'read' && !hasData(read.byFormFactor) && !site.domain.startsWith('www.')) {
         const www = cruxOrigin(`www.${site.domain}`);
-        const second = await readOrigin(apiKey, www, transport.fetch);
+        const second = await readTarget(apiKey, { origin: www }, transport.fetch, pace);
         if (second.kind !== 'read' || hasData(second.byFormFactor)) {
           origin = www;
           read = second;
@@ -277,7 +365,7 @@ export async function runCruxVitals(env: IngestEnv, options: CruxOptions = {}): 
       keyAnswered = true;
       const headline = CRUX_FORM_FACTORS.find((formFactor) => read.byFormFactor[formFactor] !== null) ?? null;
       const vitals = headline ? read.byFormFactor[headline]! : null;
-      await writeReading(env, site.asset, CRUX_CHECK_ID, at, 'ok', vitals?.lcp ?? null, {
+      const detail = {
         origin,
         lcp: vitals?.lcp ?? null,
         inp: vitals?.inp ?? null,
@@ -286,7 +374,9 @@ export async function runCruxVitals(env: IngestEnv, options: CruxOptions = {}): 
         collectionPeriod: vitals?.collectionPeriod ?? null,
         formFactors: read.byFormFactor,
         ...(headline === null ? { no_data: true } : {}),
-      });
+      };
+      await saveReading(env, site.asset, at, { site: detail });
+      if (headline !== null) measured.push(site);
       outcomes.push({ asset: site.asset, status: headline ? 'measured' : 'no-data', lcp: vitals?.lcp ?? null, errorCode: null });
       await observe(site, true);
     } catch (error) {
@@ -298,6 +388,20 @@ export async function runCruxVitals(env: IngestEnv, options: CruxOptions = {}): 
       outcomes.push({ asset: site.asset, status: 'failed', lcp: null, errorCode: 'request_failed' });
       await observe(site, false, 'network');
     }
+  }
+
+  // Pages come after every site has its own reading, so a call CrUX does not
+  // answer ends the page reads and costs no site its figures. A site CrUX has
+  // too few visits for has no page with enough of them.
+  let pagesAnswered = refused === null;
+  for (const site of measured) {
+    const pages: CruxPageReading[] = [];
+    for (const url of await mostVisitedPages(env, site.asset, at.slice(0, 10))) {
+      const read = apiKey && pagesAnswered ? await readTarget(apiKey, { url }, transport.fetch, pace).catch(() => null) : null;
+      if (read?.kind !== 'read') pagesAnswered = false;
+      pages.push({ url, formFactors: read?.kind === 'read' ? read.byFormFactor : null });
+    }
+    if (pages.length > 0) await saveReading(env, site.asset, at, { pages });
   }
 
   // The key's own verdict: refused, or answered at least once.

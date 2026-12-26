@@ -37,6 +37,15 @@ export async function agentToken(origin, person, scope) {
   return access_token;
 }
 
+/** Presses Disconnect as `person` for the agent that holds `token`, and returns its client id. */
+export async function disconnectAgent(origin, person, token) {
+  const { azp: clientId } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+  const response = await fetch(origin + AGENT_ACCESS_PATHS.disconnect, { method: 'POST', signal: AbortSignal.timeout(15_000),
+    headers: { ...person, 'content-type': 'application/json', origin }, body: JSON.stringify({ clientId }) });
+  assert.equal(response.status, 200);
+  return clientId;
+}
+
 export async function assertAnalysisAssignment({ origin, http, owner, otherOwner, ntasks, cluster }) {
   const base = '/api/analysis-workflows';
   const projects = await http(base + '/assignments', { headers: owner.headers });
@@ -137,4 +146,14 @@ export async function assertAnalysisAssignment({ origin, http, owner, otherOwner
   assert.equal(finished.status, 200);
   assert.deepEqual((await finished.json()).result.structuredContent.run.result, result);
   assert.deepEqual((await (await http(path, { headers: owner.headers })).json()).run.result, result);
+
+  // An agent disconnected between reading a run and submitting its result
+  // leaves the run open.
+  const open = (await (await start('synthetic-analysis-disconnected')).json()).run;
+  const leaving = await agentToken(origin, owner.headers, 'analysis:review');
+  const held = { workflowId: workflow.id, runId: open.id };
+  assert.equal((await mcp(leaving, 'tools/call', { ...read, arguments: held })).status, 200);
+  await disconnectAgent(origin, owner.headers, leaving);
+  assert.equal((await mcp(leaving, 'tools/call', { ...complete, arguments: { ...held, result } })).status, 401);
+  assert.equal((await (await http(`${runs}/${open.id}`, { headers: owner.headers })).json()).run.completedAt, null);
 }

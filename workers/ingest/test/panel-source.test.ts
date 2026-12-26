@@ -6,6 +6,8 @@ import {
   panelSourceCutoff,
   panelSourceWindowDays,
 } from '../src/panel-source.js';
+import { writeReading } from '../src/hygiene.js';
+import { PAGE_SPEED_WINDOW_DAYS, type PanelPageSpeedRow } from '../src/page-speed-readings.js';
 import { OPERATOR_TOKEN } from './fixtures.js';
 import { archiveAsset, call, reset, storeArchiveRun, storeSignalRun } from './helpers.js';
 
@@ -32,6 +34,7 @@ interface SourceBody {
     value: number;
     provisional: number;
   }[];
+  pageSpeed: PanelPageSpeedRow[];
 }
 
 function today(offsetDays = 0): string {
@@ -457,6 +460,47 @@ describe('GET /api/panel-source — the daily trend', () => {
       [today(3), 7],
       [today(2), 5],
     ]);
+  });
+});
+
+describe('GET /api/panel-source — page speed', () => {
+  const period = { firstDate: '2026-06-21', lastDate: '2026-07-18' };
+  const store = (offsetDays: number, detail: Record<string, unknown>, asset = 'northwind.example') =>
+    writeReading(env, asset, 'crux-vitals', `${today(offsetDays)}T04:15:00.000Z`, 'ok', null, detail);
+  const origin = 'https://www.northwind.example';
+  const none = { lcpP75: null, inpP75: null, clsP75: null, periodStart: null, periodEnd: null };
+
+  it('lists the site and each page by day and device, says why a row has no figures, and keeps a measured zero', async () => {
+    await store(2, { origin, formFactors: { PHONE: null, DESKTOP: null }, no_data: true });
+    await store(1, {
+      origin,
+      formFactors: { PHONE: { lcp: 2900, inp: null, cls: 0, collectionPeriod: period }, DESKTOP: null },
+      pages: [
+        { url: `${origin}/soup`, formFactors: { PHONE: null, DESKTOP: { lcp: 1800, inp: 90, cls: 0.03, collectionPeriod: period } } },
+        { url: `${origin}/bread`, formFactors: null },
+      ],
+    });
+    const measured = { state: 'measured', periodStart: period.firstDate, periodEnd: period.lastDate };
+    const few = { ...none, state: 'not-enough-data' };
+    expect((await source()).pageSpeed).toEqual([
+      { reportDate: today(2), scope: 'site', url: origin, device: 'mobile', ...few },
+      { reportDate: today(2), scope: 'site', url: origin, device: 'desktop', ...few },
+      { reportDate: today(1), scope: 'site', url: origin, device: 'mobile', lcpP75: 2900, inpP75: null, clsP75: 0, ...measured },
+      { reportDate: today(1), scope: 'site', url: origin, device: 'desktop', ...few },
+      { reportDate: today(1), scope: 'page', url: `${origin}/soup`, device: 'mobile', ...few },
+      { reportDate: today(1), scope: 'page', url: `${origin}/soup`, device: 'desktop', lcpP75: 1800, inpP75: 90, clsP75: 0.03, ...measured },
+      { reportDate: today(1), scope: 'page', url: `${origin}/bread`, device: 'mobile', ...none, state: 'not-read' },
+      { reportDate: today(1), scope: 'page', url: `${origin}/bread`, device: 'desktop', ...none, state: 'not-read' },
+    ]);
+  });
+
+  it('reaches past the archive window, stops at its own, and leaves out another asset', async () => {
+    const reading = { origin, formFactors: { PHONE: null, DESKTOP: null } };
+    await store(PAGE_SPEED_WINDOW_DAYS - 1, reading);
+    await store(PAGE_SPEED_WINDOW_DAYS + 2, reading);
+    await store(1, reading, 'meadow.example');
+    const { pageSpeed } = await source('?asset=northwind.example&windowDays=7');
+    expect([...new Set(pageSpeed.map((row) => row.reportDate))]).toEqual([today(PAGE_SPEED_WINDOW_DAYS - 1)]);
   });
 });
 
