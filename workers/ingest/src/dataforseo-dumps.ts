@@ -1131,10 +1131,13 @@ async function collectDueReports(
   let unreached: PlannedReport[] = [];
   let unread = false;
   const staysOwed = new Set(open.filter((item) => dueState(item) === 'unknown'));
+  // Under a new date the note would name the old one, and each next day would buy the same again.
+  const owedUnder = (record: typeof owed, { target, report }: PlannedReport) => record?.reportDate
+    && lateReportDate(record.reportDate, requestedAt.slice(0, 10)) === record.reportDate
+    && owedFamily(record, target.asset, report.name) ? record.reportDate : null;
   const keepIfPartlyPaid = async (item: PlannedReport) => {
-    const record = owed ?? await openEgressLaneRecord(env, 'dataforseo');
-    if (record?.reportDate && owedFamily(record, item.target.asset, item.report.name)
-      && await partlyPaid(env, item, panel, lateReportDate(record.reportDate, requestedAt.slice(0, 10)))) staysOwed.add(item);
+    const date = owedUnder(owed ?? await openEgressLaneRecord(env, 'dataforseo'), item);
+    if (date !== null && await partlyPaid(env, item, panel, date)) staysOwed.add(item);
   };
   for (const item of stopped) await keepIfPartlyPaid(item);
   // A search sent into a dead connection may have been billed and is never sent
@@ -1228,7 +1231,7 @@ async function collectDueReports(
       }
       const budget: RetryBudget = { store: env.STORE, backoffMs: retryBackoffMs, monthlyCapUsd, requestClock,
         signal: options.signal, fenceUnsettled: options.fenceUnsettled === true, approvedCredential: approval,
-        authorizePurchase: options.authorizePurchase, lane, osTimeZone, collection, comesBack: collection ? !collection.closing : owed !== null,
+        authorizePurchase: options.authorizePurchase, lane, osTimeZone, collection, comesBack: collection ? !collection.closing : owed !== null, owed: owedUnder(owed, item) !== null,
         maybePaid: dueState(item) === 'unknown', queue, ...(queued ? { queueStartedAtMs } : {}), used: 0, retries: 0, confirmedUsd: 0, costUnconfirmed: false, requestLost: false, sent, offline: false, unread: false };
       const outcome = await collectReport(
         env,
@@ -2009,8 +2012,10 @@ async function collectReport(
             // A search the queue could not answer may be bought again on a person's own press.
             spec.name === 'serp-panel' && !ticket ? { identity, queue: false } : undefined);
         } catch (error) {
-          // One lost search says nothing about the next, so a panel keeps the rest.
+          // One lost search says nothing about the next, so a panel keeps the rest. A list about
+          // competitors would be stored short for 28 days, so one that is owed stays owed instead.
           if (!collection || spec.independentRequests !== true || !budget.requestLost || budget.signal?.aborted
+            || (budget.owed && spec.competitors !== undefined && error instanceof SignalError && isStopped(error.code))
             || await egressExplains(egress.gate, egress.transport, error)) throw error;
           unanswered += 1;
           lastTaskError = normalizeSignalError(error, `DataForSEO ${spec.name} request failed.`);
@@ -2713,7 +2718,12 @@ async function callProvider(
         response.status === 429 ? response.headers.get('retry-after') : null,
         Date.now(),
       );
-      answer = { status: response.status, body: await boundedResponseJson(response, 'DataForSEO', RESPONSE_BYTE_LIMIT), askedForMs };
+      const body = await boundedResponseJson(response, 'DataForSEO', RESPONSE_BYTE_LIMIT).catch((error: unknown) => {
+        // A gateway's own error page is no JSON. The status says what happened.
+        throw response.status >= 500 && error instanceof SignalError
+          ? new SignalError(`dataforseo_http_${response.status}`, `DataForSEO ${spec.name} returned HTTP ${response.status}.`) : error;
+      });
+      answer = { status: response.status, body, askedForMs };
     } catch (error) {
       budget.costUnconfirmed = true;
       // Ask the gate before spending a retry: on a dead uplink a second call
@@ -2864,6 +2874,8 @@ interface RetryBudget {
   /** Whether a later part or recovery goes on with this report under the same
    * date when this run records nothing for it. */
   readonly comesBack: boolean;
+  /** An outage left this report owed under the run's own date. */
+  readonly owed: boolean;
   /** Whether the report may have been paid for already: the storage could not be
    * read when that was looked up. Nothing is then asked for. */
   readonly maybePaid: boolean;
