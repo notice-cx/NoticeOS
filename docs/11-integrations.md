@@ -1275,16 +1275,17 @@ that leaves it out for this reason is marked as failed. The report is bought aga
 when no answer was saved for it, or once an answer is found missing or unusable.
 A list of competitor terms or AI questions that was paid for in full is not bought
 again before its 28 days are over.
-When a search panel or a list of competitor terms is stopped halfway, the daily
-recovery finishes it: it reads the saved answers and buys only the missing searches.
-It does this whether the weekly collection, a collection that a person started or an
-earlier recovery was stopped. An outage, the monthly cap, a missing or refused login,
-the account's credit or rate limit, an error of DataForSEO's own servers, or no answer
-from DataForSEO can stop a report. The recovery tries again each day until a week after
-the day the report was due. It works on the reports of one day at a time and takes the
+When a search panel or a list of competitor terms is stopped halfway, the daily recovery
+finishes it: it reads the saved answers and buys only the missing searches. It does this
+whether the weekly collection, a collection that a person started or an earlier recovery
+was stopped. An outage, the monthly cap, a missing, refused or replaced login, the
+account's credit or rate limit, an error of DataForSEO's own servers, or no answer from
+DataForSEO can stop a report. The recovery tries again each day until a week after the
+day the report was due. It works on the reports of one day at a time and takes the
 oldest day first, also before reports of a later day that an outage left owed. When two
-collections of one report were stopped, it finishes only the newer one. A report for which
-DataForSEO answered no search waits for its next collection, unless an outage left it owed.
+collections of one report were stopped, it finishes only the newer one. A report for
+which DataForSEO answered no search waits for its next collection, unless an outage left
+it owed.
 
 This needs a daily recovery that runs. A standalone installation runs it with the job
 **Traffic and search archives**, and not while that job or **Search rankings and
@@ -1294,16 +1295,23 @@ which needs its own approval and does not run while it is paused.
 On the last day of that week, the recovery stores the report with the answers that it has,
 also when the monthly cap, a refused login, the credit or the rate limit still stops it.
 
-A search panel is stored as an incomplete report earlier when DataForSEO fails on some of
-its searches, and on a customer server also when some get no answer because of the rate
-limit, a server error or a time-out.
+A search panel is stored as an incomplete report earlier when DataForSEO fails on some
+of its searches, and on a customer server also when some get no answer because of a
+server error or a time-out.
 
 A list of competitor terms asks for up to three competitors, one search for each. When
-one search fails, the collector still asks for the others, unless the cap, the login, the
-credit or the rate limit stopped it. The list then shows as failed, and the daily recovery
-asks for each missing competitor once a day. Until the recovery has finished the list, no
-collection of a later day buys it, also one that a person starts, unless an outage stopped
-it. Without a recovery, the list is stored at once with the competitors that it has.
+one search fails, the collector still asks for the others. The list then shows as
+failed, and the daily recovery asks for each missing competitor once a day. Until the
+recovery has finished the list, no collection of a later day buys it, also one that a
+person starts, unless an outage stopped it. Without a recovery, the list is stored at
+once with the competitors that it has. Only when the DataForSEO login was replaced
+during the collection does it stay failed, and the next weekly collection buys it again.
+
+The cap, the login, the credit or the rate limit can also stop a search. Once a panel or
+a list has an answer, such a stop ends the run, and the daily recovery buys the rest.
+While a list has no answer yet, the collector goes on with the next search. A panel does
+so only when DataForSEO names the reason on that one search, or, on a customer server,
+for the rate limit.
 
 DataForSEO may charge for a search that it does not answer, on each day that it is asked.
 A customer server never sends such a search again, so there the list is stored without

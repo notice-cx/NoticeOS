@@ -1035,7 +1035,7 @@ async function collectDueReports(
   const approval = options.approvedCredential;
   const resolved = await resolveCredential(env, 'dataforseo', approval ? 'store-only' : 'legacy-fallback');
   if (approval && (resolved.source !== 'store' || resolved.connectionId !== approval.connectionId || resolved.secretVersion !== approval.secretVersion)) {
-    throw new SignalError('dataforseo_approval_changed', 'Review the stored DataForSEO connection and renew its paid scheduling approval.');
+    throw new SignalError(APPROVAL_CHANGED, 'Review the stored DataForSEO connection and renew its paid scheduling approval.');
   }
   const health = await tryHealthConnection(env, 'dataforseo', resolved);
   const monitoring = beginCollection(env.STORE, health);
@@ -1672,10 +1672,14 @@ function isStopped(code: string | null): boolean {
     || /^dataforseo_(?:http_5\d\d|(?:task_)?(?:5\d{4}|4010[13]))$/u.test(code));
 }
 
-/** The login, the credit or the rate limit: no other search would be answered either. */
+/** The login, the approval for it, the credit or the rate limit: no other search is
+ * likely to be answered now. */
 function refusesAccount(code: string): boolean {
-  return code === 'dataforseo_http_402' || ['access', 'budget', 'rate-limit'].includes(healthFailure(code).failure);
+  return ['dataforseo_http_402', APPROVAL_CHANGED].includes(code) || ['access', 'budget', 'rate-limit'].includes(healthFailure(code).failure);
 }
+
+/** The stored login was replaced after its approval. */
+const APPROVAL_CHANGED = 'dataforseo_approval_changed';
 
 /** Leaves out the reports an earlier part of this collection recorded as failed.
  * `stopped` has those of them whose failure is not about the report. */
@@ -1934,19 +1938,25 @@ async function collectReport(
   const lastDay = lateReportDate(reportDate, reportDateOffset(requestedAt.slice(0, 10), 1)) !== reportDate;
   const waits = budget.finishedLater && !lastDay;
   const leavesOwed = (code: string) => waits && (isList ? isStopped(code) : refusesAccount(code));
-  // Why a list misses a search that a later run can still get an answer for.
+  // Why the report misses a search that a later run can still get an answer for.
   let missed: SignalError | null = null;
   let refused = false;
-  const misses = (failure: SignalError) => {
-    if (isList && isStopped(failure.code)) missed = failure;
-    refused ||= (isList || lastDay) && refusesAccount(failure.code);
-  };
   const pages: DumpPage[] = [];
   let providerRows = 0;
   let rankedKeywordsTruncated = false;
   let carriedCostUsd = 0;
   let carriedAccountedUsd = 0;
   let failedRequests = 0;
+  // Whether something was saved before this run, or answered in it. The daily recovery goes
+  // on only with such a report, so before that no refusal ends it: a rate limit can be over
+  // by the next search.
+  let goesOn = false;
+  const begun = () => goesOn || pages.length > failedRequests;
+  const endsRun = (code: string) => refusesAccount(code) && begun();
+  const misses = (failure: SignalError) => {
+    if (isList ? isStopped(failure.code) : leavesOwed(failure.code)) missed = failure;
+    refused ||= (isList || lastDay) && endsRun(failure.code);
+  };
   let failedAttempts = 0;
   let resumedRequests = 0;
   // Requests with no answer to archive: bought but never confirmed, or not sent.
@@ -2026,7 +2036,7 @@ async function collectReport(
     let handedIn = planned.filter(({ checkpoint, ticket }) => checkpoint !== null || ticket !== null).length;
     let refusal: SignalError | null = null;
     const lastMissing = planned.findLast(({ checkpoint }) => checkpoint === null);
-    const goesOn = planned.some(({ checkpoint }) => checkpoint !== null);
+    goesOn = planned.some(({ checkpoint }) => checkpoint !== null);
     for (const search of planned) {
       const { body, label, until, checkpointKey, checkpoint, found, ticket } = search;
       if (checkpoint) {
@@ -2124,9 +2134,8 @@ async function collectReport(
         call = { ...queueStep, parsed: parseProviderResponse(queueStep.status, queueStep.body, spec.name, true) };
       } else {
         budget.requestLost = false;
-        // The daily recovery goes on only with a list that has an answer. So when a new list
-        // got none before its last search, that one is tried again in this run.
-        budget.oneTry = isList && budget.finishedLater && (goesOn || pages.length > failedRequests || search !== lastMissing);
+        // When a new list got no answer before its last search, that one is tried again in this run.
+        budget.oneTry = isList && budget.finishedLater && (begun() || search !== lastMissing);
         try {
           await allowPanel();
           call = await callProvider(spec, body, target.asset, identity, authorization, egress, budget, until,
@@ -2137,7 +2146,9 @@ async function collectReport(
           // One lost search says nothing about the next, so a panel in parts asks for the rest. So
           // does a list after any failure: the same search could else end it first every week.
           const asksOn = isList || (spec.independentRequests === true && collection !== undefined && budget.requestLost);
+          // Without a recovery, the next collection can still buy the whole list after a change of the login.
           if (!(asksOn || (spec.independentRequests === true && lastDay)) || !(budget.requestLost || error instanceof SignalError)
+            || (failure.code === APPROVAL_CHANGED && !budget.finishedLater)
             || budget.signal?.aborted || await egressExplains(egress.gate, egress.transport, error)) throw error;
           unanswered += 1;
           lastTaskError = failure;
@@ -2150,7 +2161,7 @@ async function collectReport(
       if (call === null) continue;
       const parsed = call.parsed;
       if (parsed.taskError) {
-        if (!isList && !queueStep && leavesOwed(parsed.taskError.code)) throw parsed.taskError;
+        if (!isList && !queueStep && leavesOwed(parsed.taskError.code) && endsRun(parsed.taskError.code)) throw parsed.taskError;
         if (!queueStep) misses(parsed.taskError);
       }
       const page: DumpPage = {
@@ -2810,7 +2821,7 @@ async function callProvider(
     if (reservation.kind !== 'reserved') {
       if (reservation.kind === 'budget_exhausted') throw dataForSeoBudgetExhausted(budget.monthlyCapUsd);
       if (reservation.kind === 'dataforseo_uncertain') budget.costUnconfirmed = true;
-      budget.requestLost = reservation.kind !== 'dataforseo_approval_changed';
+      budget.requestLost = reservation.kind !== APPROVAL_CHANGED;
       const message = reservation.kind === 'dataforseo_uncertain' ? 'DataForSEO may have already billed this request.'
         : reservation.kind === 'dataforseo_already_purchased' ? 'DataForSEO already returned a paid result for this request.'
           : 'Review the stored DataForSEO connection and renew its paid scheduling approval.';

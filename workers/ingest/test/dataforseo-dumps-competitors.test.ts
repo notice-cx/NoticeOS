@@ -920,7 +920,8 @@ describe('the lists about competitors', () => {
     ['the cap', false, { monthlyCapUsd: 0.02 }],
     ...[false, true].flatMap((hosted): [string, boolean, Partial<DataForSeoDumpsOptions>, typeof fetch][] => [
       ['missing credit', hosted, {}, answersAll(40210, false)], ['missing credit, named on each search,', hosted, {}, answersAll(40210, true)],
-      ['the rate limit, named on each search,', hosted, {}, answersAll(40202, true)]]),
+      ['the rate limit, named on each search,', hosted, {}, answersAll(40202, true)],
+      ['the rate limit', hosted, {}, (async () => Response.json({ status_code: 40202, status_message: 'Refused.', cost: 0, tasks: null }, { status: 429 })) as typeof fetch]]),
   ])('finishes a half-bought search panel after %s stops the daily recovery (customer server: %s)', async (_stop, hosted, more, instead) => {
     await saveCap();
     const { fetchImpl, asked } = provider(), panel = ['serp-panel'], live = { serpPanelDelivery: 'live' as const }, dead = cutUplink(fetchImpl);
@@ -935,6 +936,74 @@ describe('the lists about competitors', () => {
     expect(await owed()).toBeNull();
     expect(searches().length).toBeGreaterThan(3);
     expect(new Set(searches()).size).toBe(searches().length);
+  });
+
+  it.each([[false, 200, 40202], [true, 200, 40202], [true, 429, 40202], [false, 200, 40210], [true, 200, 40210]])('asks for the rest of a new search panel when DataForSEO refuses the account on the first search, and buys that one the next day (customer server: %s, HTTP %i, code %i)', async (hosted, status, code) => {
+    await saveCap();
+    const { fetchImpl, asked } = provider(), panel = ['serp-panel'], live = { serpPanelDelivery: 'live' as const };
+    const limited = status === 200 ? answersAll(code, true) : (async () => Response.json({ status_code: code, status_message: 'Refused.', cost: 0, tasks: null }, { status })) as typeof fetch;
+    const searches = () => asked.filter(({ path }) => SERP_PATH.endsWith(path)).map(({ task }) => JSON.stringify(task));
+    let first = true;
+    const briefly = ((input, init) => {
+      const hit = first && String(input).endsWith(SERP_PATH);
+      if (hit) first = false;
+      return (hit ? limited : fetchImpl)(input, init);
+    }) as typeof fetch;
+    const inParts = (days: number) => hosted ? { collection: { dueAt: new Date(NOW + days * DAY).toISOString(), part: 1, stopAtMs: Infinity, closing: false } } : {};
+    expect((await sweep(7, briefly, panel, { ...live, ...(hosted ? HOSTED_AND_DAILY : {}), ...inParts(7) })).outcomes).toMatchObject([{ status: 'error', errorCode: expect.stringMatching(/402[01][02]|429/u) as string }]);
+    const bought = searches().length;
+    expect(bought).toBeGreaterThan(1);
+    expect((await recovery(8, fetchImpl, panel, hosted, { ...live, ...inParts(8) })).outcomes).toMatchObject([{ status: 'success', reportDate: '2026-08-03' }]);
+    expect([searches().length, new Set(searches()).size]).toEqual([bought + 1, bought + 1]);
+  });
+
+  it.each<[status: number, code: number, hosted: boolean, follows: boolean]>([[200, 40202], [429, 40202], [200, 40210]].flatMap(([status, code]) => [false, true].flatMap((hosted) =>
+    [true, false].map((follows): [number, number, boolean, boolean] => [status!, code!, hosted, follows]))))(
+    'asks for the other competitors when DataForSEO refuses the account on the first one (HTTP %i, code %i, customer server: %s, a recovery follows: %s)', async (status, code, hosted, follows) => {
+      await saveCap();
+      const { fetchImpl, take } = provider(), terms = ['competitor-terms'], limited = refusing(fetchImpl, status, code);
+      const briefly = ((input, init) => (String(init?.body).includes('first.example') ? limited : fetchImpl)(input, init)) as typeof fetch;
+      await sweep(0, fetchImpl, ['serp-competitors'], hosted ? HOSTED : {});
+      const { outcomes } = await sweep(7, briefly, terms, { ...(hosted ? HOSTED : {}), recoveryFollows: follows });
+      expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['second.example', 'third.example']);
+      expect(outcomes).toMatchObject([follows ? { status: 'error' } : { status: 'success', providerRows: 2 }]);
+      if (follows) expect((await recovery(8, fetchImpl, terms, hosted)).outcomes).toMatchObject([{ status: 'success', reportDate: '2026-08-03', providerRows: 3 }]);
+      expect(take(TERMS)).toHaveLength(follows ? 3 : 2);
+    });
+
+  it.each([['competitor-terms', TERMS], ['serp-panel', SERP_PATH]])('asks for no more searches of a report (%s) when a rate limit comes after an answer, and buys the rest the next day', async (report, path) => {
+    const { fetchImpl, asked } = provider(), live = { serpPanelDelivery: 'live' as const }, limited = answersAll(40202, true);
+    const bought = () => asked.filter((call) => path.endsWith(call.path)).length;
+    let refused = 0;
+    const halfway = ((input, init) => (String(input).endsWith(path) && bought() === 1 ? (refused += 1, limited) : fetchImpl)(input, init)) as typeof fetch;
+    await sweep(0, fetchImpl, ['serp-competitors']);
+    expect((await sweep(7, halfway, [report], live)).outcomes).toMatchObject([{ status: 'error', errorCode: 'dataforseo_task_40202' }]);
+    expect([bought(), refused]).toEqual([1, 1]);
+    expect((await recovery(8, fetchImpl, [report], false, live)).outcomes).toMatchObject([{ status: 'success', reportDate: '2026-08-03' }]);
+  });
+
+  it.each([true, false])('leaves a list unfinished when the DataForSEO login is replaced halfway, and gets the rest after the new approval (a recovery follows: %s)', async (follows) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], mode = { ...HOSTED, recoveryFollows: follows };
+    const approve = async (password: string) => {
+      expect(await putCredential(env, { provider: 'dataforseo', fields: { DATAFORSEO_LOGIN: 'fixture-login', DATAFORSEO_PASSWORD: password } })).toMatchObject({ ok: true });
+      const { connectionId, secretVersion } = await resolveCredential(env, 'dataforseo', 'store-only');
+      return { approvedCredential: { connectionId: connectionId!, secretVersion: secretVersion! } };
+    };
+    await sweep(0, fetchImpl, ['serp-competitors'], HOSTED);
+    const old = await approve('fixture-password');
+    let renewed = old;
+    const replaced = (async (input, init) => {
+      const answer = await fetchImpl(input, init);
+      if (String(input).endsWith(TERMS)) renewed = await approve('fixture-password-2');
+      return answer;
+    }) as typeof fetch;
+    expect((await sweep(7, replaced, terms, { ...mode, ...old })).outcomes).toMatchObject([{ status: 'error', errorCode: 'dataforseo_approval_changed' }]);
+    expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example']);
+
+    const { outcomes } = follows ? await recovery(8, fetchImpl, terms, true, renewed) : await sweep(14, fetchImpl, terms, { ...mode, ...renewed });
+    expect(outcomes).toContainEqual(expect.objectContaining({ status: 'success', reportDate: follows ? '2026-08-03' : '2026-08-10', providerRows: 3 }));
+    expect(take(TERMS)).toHaveLength(follows ? 3 : 4);
   });
 
   // Only a run that no daily recovery follows saves such a failure.
