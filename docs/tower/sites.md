@@ -69,7 +69,7 @@ When a check has a final reading and a numerical goal, the result shows both per
 
 **Health** uses the same five checks as **Product health** on the TV. Problems appear first. **Missing or incomplete readings** groups the checks that lack enough evidence. A warning above the checks shows when the latest report is late.
 
-![The Health tab of Pinwell in the synthetic demo: Speed, Slow for 1 in 4 visitors; Errors, Some with 125 people who hit an error; Availability, Up; Search and Code, Steady.](../images/tower-site-health.webp)
+![The Health tab of Pinwell in the synthetic demo: Speed, Slow for 1 in 4 visitors; Errors, Some with 125 people who hit an error; Availability, Up; Search and Code, Steady; then the page checks: 605 words on the home page, eight AI crawlers allowed and four addresses in the sitemap.](../images/tower-site-health.webp)
 
 | Button | What it reads | Words |
 |---|---|---|
