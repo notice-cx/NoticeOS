@@ -1202,8 +1202,9 @@ Responses use the same immutable gzip-JSON R2 envelope and append-only Postgres
 manifest as the daily provider archive. Every provider response retains its
 exact cost. The manifest also indexes that compact cost so
 the scheduler can stop before a call could cross the existing $25/month data
-cap; a conservative $0.25 reserve is required before every report, and a
-tracked panel needs room for all of its searches at their planned price. Missing
+cap; a conservative $0.25 reserve is required before every report. A tracked
+panel and the terms competitors rank for need room for all of their searches at
+the planned price instead. Missing
 credentials, budget exhaustion, provider errors, and partial runs are shown
 explicitly as red/degraded in the same asset integration icon. A tracked panel
 costs at most $0.008 per term and device ($0.32 a week for a 20-term panel;
@@ -1346,7 +1347,9 @@ buys the searches already paid for again.
 When a paid answer cannot be saved, the collector goes on and stores the report from
 the answers it holds. For a search panel or a list of competitor terms it also tries
 to save the answer once more at the end, unless another run has saved one by then.
-After three such answers it buys no more searches for that report.
+After three such answers it buys no more searches for that report. When neither an
+answer nor the report could be stored, the recovery of a later day does not buy that
+search again.
 
 When the app's own storage cannot be read, the collector cannot tell what was paid
 for, so it buys nothing for that report, and a scheduled run is marked as failed.
@@ -1402,8 +1405,8 @@ family is marked truncated in the manifest rather than implying complete
 keyword coverage. A response whose row counts disagree with its own totals is
 recorded as a failed run, not as a short result. DataForSEO bills each call
 per task plus per returned row ([pricing](https://dataforseo.com/pricing)); the
-budget gate reserves $0.25 per report family before calling (a tracked panel, the
-planned price of its searches), and each report records the exact cost it was charged.
+budget gate reserves $0.25 per report family before calling (a tracked panel and
+`competitor-terms`, the planned price of their searches), and each report records the exact cost it was charged.
 
 The analysis tool keeps missing rows unknown and outputs provider dimensions and
 metrics without inventing totals. Its `row_grain` column distinguishes the

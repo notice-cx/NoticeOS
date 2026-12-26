@@ -110,6 +110,9 @@ const SERP_COMPETITORS_LIMIT = 20;
 const KEYWORD_IDEAS_VOLUME_CEILING = 500_000;
 /** The most searched rows of each competitor list; the rest is the tail. */
 const COMPETITOR_ROW_LIMIT = 100;
+/** The most one request for a competitor's terms can cost: the published price
+ * of the request, and of each row in its answer. */
+const COMPETITOR_TERMS_CALL_USD = Number((0.012 + COMPETITOR_ROW_LIMIT * 0.00012).toFixed(6));
 /** A competitor's first result page is what a page of ours would replace. */
 const COMPETITOR_TERM_POSITION = 10;
 /** Below this many searches a month a term is not worth a page of its own. */
@@ -213,6 +216,10 @@ interface ReportSpec {
    * not asked. Such a report is never paid for again before its cadence is
    * over, whoever asks and whether or not the answer could be used. */
   competitors?: number;
+  /** The most one request can cost. A report that names it starts only when the
+   * cap has room for every request it still misses, so one that starts can also
+   * finish. Any other report reserves `MAX_REPORT_COST_USD` for each request. */
+  callUsd?(queue: boolean): number;
   /** Whether this family applies to a property at all, without reading config
    * deeply enough to fail: absence of config is not a failed collection, and
    * malformed config is raised from `requests`. Takes the asset id because the
@@ -622,6 +629,7 @@ const REPORTS: ReportSpec[] = [
     path: DATAFORSEO_REPORT_PATHS.domainIntersection,
     cadenceDays: DATAFORSEO_MONTHLY_CADENCE_DAYS,
     competitors: COMPETITOR_TERM_SITES,
+    callUsd: () => COMPETITOR_TERMS_CALL_USD,
     independentRequests: true,
     requests: (target, _reportDate, _panel, _today, competitors) =>
       competitors.map((competitor) => ({
@@ -679,6 +687,7 @@ const REPORTS: ReportSpec[] = [
     path: DATAFORSEO_REPORT_PATHS.panel,
     cadenceDays: DATAFORSEO_WEEKLY_CADENCE_DAYS,
     appliesTo: (asset, panel, today) => searchPanelTracked(serpPanelEntry(panel, asset), today),
+    callUsd: (queue) => serpPanelCallUsd(queue ? 'queue' : 'live'),
     longRunning: true,
     independentRequests: true,
     requests: (target, _reportDate, panel, today) =>
@@ -799,6 +808,7 @@ function panelWithinCostCeiling(
  * whose settings cannot be read is refused by the collection itself. */
 export function dataForSeoReserveUsd(asset: string, report: string, today: string,
   panel: SerpPanelConfig = SERP_PANEL_CONFIG): number {
+  if (report === 'competitor-terms') return Number((COMPETITOR_TERM_SITES * COMPETITOR_TERMS_CALL_USD).toFixed(6));
   if (report !== 'serp-panel') return MAX_REPORT_COST_USD;
   try { return serpPanelReserveUsd(Math.min(Math.max(trackedQueries(panel, asset, today).length, 1), SERP_PANEL_QUERY_LIMIT)); }
   catch { return MAX_REPORT_COST_USD; }
@@ -1300,8 +1310,8 @@ async function collectDueReports(
       lane.assertHeld();
       options.signal?.throwIfAborted();
       if (collection && requestClock() >= collection.stopAtMs) break passes;
-      // A report of several searches is asked about once its saved answers are read.
-      if (!options.fenceUnsettled && !collection?.closing && report.independentRequests !== true
+      // A report that names its price asks for its own room, once its saved answers are read.
+      if (!options.fenceUnsettled && !collection?.closing && !report.callUsd
         && !await canReserveDataForSeo(env.STORE, requestClock(), MAX_REPORT_COST_USD, monthlyCapUsd)) {
         lane.assertHeld();
         const outcome = await archiveDumpFailure(env.STORE, {
@@ -1759,6 +1769,9 @@ async function fullyPaid(env: IngestEnv, item: PlannedReport, panel: SerpPanelCo
   return plans.some((own) => own.length > 0 && own.every((key) => paid.has(key)));
 }
 
+const wasPaidFor = async (store: WorkspaceStore, asset: string, identity: string) =>
+  (await paidRequestKeys(store, asset, [identity, await customerDataForSeoRequestKey(identity)])).size > 0;
+
 async function paidRequestKeys(store: WorkspaceStore, asset: string, keys: string[]): Promise<Set<string>> {
   return new Set((await store.read((tx) => tx.query<{ key: string }>(
     `SELECT request_key AS key FROM noticeos.dataforseo_request_charges
@@ -2021,7 +2034,7 @@ async function collectReport(
       await answer.save(answer.found === null ? { etagDoesNotMatch: '*' } : { etagMatches: answer.found }).catch(() => unsaved.push(answer));
     }
   };
-  let needsPanelAllowance = spec.name === 'serp-panel';
+  let needsAllowance = spec.callUsd !== undefined;
   let waiting = 0;
   // Until every saved answer is read, nothing was asked for.
   let reading = true;
@@ -2050,7 +2063,8 @@ async function collectReport(
     // With no manifest, a killed request's spend has nowhere else to be counted;
     // a prior error manifest already recorded what that attempt paid.
     const checkpointCostsUnaccounted = priorAttempt === null;
-    const planned: { body: Record<string, unknown>; label?: string; until?: string; checkpointKey: string | null; checkpoint: DataForSeoRequestCheckpoint | null; found: string | null; ticket: QueueTicket | null }[] = [];
+    const late = isPanel && reportDate < requestedAt.slice(0, 10);
+    const planned: { body: Record<string, unknown>; label?: string; until?: string; checkpointKey: string | null; checkpoint: DataForSeoRequestCheckpoint | null; found: string | null; ticket: QueueTicket | null; lost: boolean }[] = [];
     for (const { body, label, until } of requests) {
       const checkpointKey = resumeCheckpoints
         ? await dataForSeoCheckpointKey(env, target, spec, reportDate, body, label)
@@ -2066,7 +2080,7 @@ async function collectReport(
       // does every later run of a list, and of a panel from the next day on, unless DataForSEO
       // can still answer that search. A person can ask for a panel again on its own day.
       const kept = checkpoint && (checkpoint.taskError === null || queued
-        || ((isList || reportDate < requestedAt.slice(0, 10)) && !isStopped(checkpoint.taskError.code))
+        || ((isList || late) && !isStopped(checkpoint.taskError.code))
         || (collection !== undefined && collection.part > 1 && !leavesOwed(checkpoint.taskError.code)));
       const ticket = spec.name === 'serp-panel' && !kept && checkpointKey
         ? await readQueueTicket(env.RAW_SIGNALS, objects, { asset: target.asset, reportDate, requestHash: requestHashOf(checkpointKey) }) : null;
@@ -2075,16 +2089,18 @@ async function collectReport(
         carriedCostUsd += ticket.costUsd;
         carriedAccountedUsd += ticket.costUsd;
       }
-      planned.push({ body, label, until, checkpointKey, checkpoint: kept ? checkpoint : null, found, ticket });
+      // An earlier day can have paid for a search whose answer was then lost. It is not bought again.
+      const lost = late && !kept && !ticket && await wasPaidFor(env.STORE, target.asset, await dataForSeoRequestIdentity(target.asset, spec.name, reportDate, body));
+      planned.push({ body, label, until, checkpointKey, checkpoint: kept ? checkpoint : null, found, ticket, lost });
     }
     reading = false;
-    const missing = planned.filter(({ checkpoint, until, ticket }) => checkpoint === null && !(queued && ticket) && !termEnded(budget, until)).length;
+    const missing = planned.filter(({ checkpoint, until, ticket, lost }) => checkpoint === null && !lost && !(queued && ticket) && !termEnded(budget, until)).length;
     let handedIn = planned.filter(({ checkpoint, ticket }) => checkpoint !== null || ticket !== null).length;
     let refusal: SignalError | null = null;
     const lastMissing = planned.findLast(({ checkpoint }) => checkpoint === null);
     goesOn = planned.some(({ checkpoint }) => checkpoint !== null);
     for (const search of planned) {
-      const { body, label, until, checkpointKey, checkpoint, found, ticket } = search;
+      const { body, label, until, checkpointKey, checkpoint, found, ticket, lost } = search;
       if (checkpoint) {
         pages.push(checkpoint.page);
         providerRows += checkpoint.providerRows;
@@ -2111,18 +2127,22 @@ async function collectReport(
         continue;
       }
 
+      if (lost) {
+        unanswered += 1;
+        lastTaskError = new SignalError('dataforseo_already_purchased', 'The answer that was paid for could not be saved.');
+        continue;
+      }
       if (unsaved.length >= UNSAVED_ANSWER_LIMIT) throw unsaved.at(-1)!.error;
 
       const identity = await dataForSeoRequestIdentity(target.asset, spec.name, reportDate, body);
-      // A panel that starts can also finish: the cap must have room for every
-      // search it still misses. Saved answers need none.
-      const allowPanel = async () => {
-        if (!needsPanelAllowance) return;
-        if (!await canReserveDataForSeo(budget.store, budget.requestClock(), missing * serpPanelCallUsd(queued ? 'queue' : 'live'),
+      // The cap must have room for every request still missing. Saved answers need none.
+      const allowRest = async () => {
+        if (!needsAllowance) return;
+        if (!await canReserveDataForSeo(budget.store, budget.requestClock(), Number((missing * spec.callUsd!(queued)).toFixed(6)),
           budget.monthlyCapUsd, budget.fenceUnsettled)) {
           throw dataForSeoBudgetExhausted(budget.monthlyCapUsd);
         }
-        needsPanelAllowance = false;
+        needsAllowance = false;
       };
       let call: { body: unknown; parsed: ParsedProviderResponse; attempts: number; costUsd: number } | null;
       let queueStep: QueueStep | null = null;
@@ -2137,7 +2157,7 @@ async function collectReport(
             handIn: async (requestKey) => {
               if (refusal) throw refusal;
               // Handed in before, it was in that allowance already.
-              if (!ticket) await allowPanel();
+              if (!ticket) await allowRest();
               const answer = await callProvider(spec, body, target.asset, requestKey, authorization, egress, budget, until, { identity, queue: true });
               if (answer === null) return 'ended';
               const id = createdTaskId(answer.body);
@@ -2183,7 +2203,7 @@ async function collectReport(
         // When a new list got no answer before its last search, that one is tried again in this run.
         budget.oneTry = isList && budget.finishedLater && (begun() || search !== lastMissing);
         try {
-          await allowPanel();
+          await allowRest();
           call = await callProvider(spec, body, target.asset, identity, authorization, egress, budget, until,
             // A search the queue could not answer may be bought again on a person's own press.
             spec.name === 'serp-panel' && !ticket ? { identity, queue: false } : undefined);
@@ -2853,7 +2873,7 @@ async function callProvider(
 ): Promise<{ body: unknown; parsed: ParsedProviderResponse; attempts: number; costUsd: number } | null> {
   const queue = search?.queue === true;
   const path = queue ? DATAFORSEO_QUEUE_PATHS.handIn : spec.path;
-  const reserveUsd = spec.name === 'serp-panel' ? serpPanelCallUsd(queue ? 'queue' : 'live') : MAX_REPORT_COST_USD;
+  const reserveUsd = spec.callUsd?.(queue) ?? MAX_REPORT_COST_USD;
   // A search in the queue is looked up before it is sent again, on every profile.
   const fenceUnsettled = budget.fenceUnsettled || queue;
   let costUsd = 0;

@@ -2857,6 +2857,7 @@ misses, so that a panel that starts can also finish. A term costs two calls of
 at most $0.008 (`serpPanelCallUsd`: two result pages, the check for replaced
 results that `SERP_PANEL_RESTORES_REPLACED` turns on, and an AI Overview), so
 the largest panel, `SERP_PANEL_QUERY_LIMIT` = **31 terms**, asks for $0.496.
+`competitor-terms` does the same with $0.024 for each competitor it still misses.
 Those numbers live in
 `packages/contract/src/search-terms.mts` and are re-exported here: the asset's
 Settings tab edits the panel and has to state what a term costs before an

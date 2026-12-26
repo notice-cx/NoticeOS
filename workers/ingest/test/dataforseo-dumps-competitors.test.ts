@@ -120,8 +120,8 @@ describe('the lists about competitors', () => {
   it('does not ask when the answer could cross the monthly cap', async () => {
     const { fetchImpl, take } = provider();
     await sweep(0, fetchImpl, ALL);
-    // One report may cost $0.25, and $0.012 of this cap is spent.
-    const capped = await sweep(4, fetchImpl, ALL, { monthlyCapUsd: 0.26 });
+    // The terms may cost $0.072 and the questions $0.25, and $0.012 of this cap is spent.
+    const capped = await sweep(4, fetchImpl, ALL, { monthlyCapUsd: 0.08 });
     expect(capped.outcomes).toMatchObject([{ errorCode: 'budget_exhausted', costUsd: 0 }, { errorCode: 'budget_exhausted', costUsd: 0 }]);
     expect([take(TERMS), take(QUESTIONS)]).toEqual([[], []]);
 
@@ -420,6 +420,32 @@ describe('the lists about competitors', () => {
     boughtOnce(take(TERMS));
   });
 
+  it.each([[0.05, 0, false], [0.05, 0, true], [0.27, 3, false], [0.27, 3, true]])('starts the terms only when a cap of $%s has room for all of them: %i bought (customer server: %s)', async (monthlyCapUsd, bought, hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), mode = hosted ? HOSTED : {}, terms = ['competitor-terms'];
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    expect((await sweep(7, fetchImpl, terms, { ...mode, monthlyCapUsd })).outcomes)
+      .toMatchObject([{ errorCode: bought ? null : 'budget_exhausted', costUsd: expect.closeTo(bought * 0.024) as number }]);
+    expect(take(TERMS)).toHaveLength(bought);
+    await sweep(14, fetchImpl, terms, mode);
+    boughtOnce(take(TERMS));
+  });
+
+  it.each([[0.071, 0], [0.072, 3]])('starts the terms from a press of Collect now only when a cap of $%s has room for all of them: %i bought', async (data_usd, bought) => {
+    const { fetchImpl, take } = provider();
+    await sweep(0, fetchImpl, ['serp-competitors'], { monthlyCapUsd: 25 });
+    const cap = async (usd: number) => {
+      expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: usd } } },
+        actor: 'config:seed', force: ['config/constants.json'], reason: 'fixture' }, NOW)).ok).toBe(true);
+      forgetConfigCache();
+    };
+    await cap(data_usd);
+    onTestFinished(() => cap(25));
+    expect(await runCollectNow(env, { provider: 'dataforseo', assets: [SITE], families: ['competitor-terms'] }, { fetchImpl, nowMs: NOW + 7 * DAY }))
+      .toMatchObject(bought ? { ok: true, sites: [{ asset: SITE, outcome: 'collected' }] } : { ok: false, error: 'over-cap' });
+    expect(take(TERMS)).toHaveLength(bought);
+  });
+
   // A stop before anything is asked for does not make what was paid for worthless.
   const LOGIN = { login: '' }, CAP = { monthlyCapUsd: 0.04 };
   /** DataForSEO answers every purchase with this, and charges nothing unless told. Without a code it is a gateway's own page.
@@ -470,6 +496,44 @@ describe('the lists about competitors', () => {
     await sweep(14, fetchImpl, terms, mode);
     boughtOnce(take(TERMS));
   });
+
+  it.each([[0.071, 1, false], [0.071, 1, true], [0.072, 3, false], [0.072, 3, true]])('goes on with half-bought terms only when a cap of $%s has room for the two still missing: %i bought (customer server: %s)', async (monthlyCapUsd, bought, hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], limited = refusing(fetchImpl, 429, 40202);
+    await sweep(0, fetchImpl, ['serp-competitors'], hosted ? HOSTED : {});
+    await sweep(7, ((input, init) => (take(TERMS).length < 1 ? fetchImpl : limited)(input, init)) as typeof fetch, terms, hosted ? HOSTED_AND_DAILY : {});
+    // $0.024 is spent in this month.
+    await recovery(8, fetchImpl, terms, hosted, { monthlyCapUsd });
+    expect(take(TERMS)).toHaveLength(bought);
+    await recovery(9, fetchImpl, terms, hosted);
+    await sweep(14, fetchImpl, terms, hosted ? HOSTED_AND_DAILY : {});
+    boughtOnce(take(TERMS));
+  });
+
+  it.each([['fails at DataForSEO', false], ['fails at DataForSEO', true], ['gets no answer', true], ['gets an error page of a gateway', true]] as const)(
+    'buys the other searches of an owed panel when one %s (customer server: %s)', async (fault, hosted) => {
+      await saveCap();
+      const { fetchImpl, asked } = provider(), panel = ['serp-panel'], live = { serpPanelDelivery: 'live' as const }, dead = cutUplink(fetchImpl);
+      const searches = () => asked.filter(({ path }) => SERP_PATH.endsWith(path)).map(({ task }) => JSON.stringify(task));
+      await sweep(0, ((input, init) => (searches().length === 0 ? fetchImpl : dead)(input, init)) as typeof fetch, panel, { ...live, ...(hosted ? HOSTED : {}) });
+      await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+      expect([searches().length, await owed()]).toEqual([1, { [SITE]: panel }]);
+
+      let failed: string | undefined;
+      const oneFails = ((input, init) => {
+        if (!String(input).endsWith(SERP_PATH)) return fetchImpl(input, init);
+        failed ??= String(init?.body);
+        if (failed !== init?.body) return fetchImpl(input, init);
+        return fault === 'gets no answer' ? Promise.reject(new DOMException('The operation timed out.', 'TimeoutError'))
+          : fault === 'gets an error page of a gateway' ? Promise.resolve(new Response('<h1>Bad gateway</h1>', { status: 502 }))
+          : Promise.resolve(Response.json({ status_code: 20000, cost: 0, tasks: [{ status_code: 50401, status_message: 'Timed out.', cost: 0, result: null }] }));
+      }) as typeof fetch;
+      const { outcomes } = await recovery(1, oneFails, panel, hosted, { ...live,
+        ...(hosted ? { collection: { dueAt: new Date(NOW + DAY).toISOString(), part: 1, stopAtMs: Infinity, closing: false } } : {}) });
+      expect(outcomes).toMatchObject([{ report: 'serp-panel', status: 'success' }]);
+      expect(searches()).toHaveLength(panelCallCount(PANEL_QUERIES) - 1);
+      expect(await owed()).toBeNull();
+    });
 
   it('buys a search again in a later part of the daily recovery when DataForSEO had failed on it before the outage', async () => {
     await saveCap();
@@ -1189,6 +1253,26 @@ describe('the lists about competitors', () => {
       expect(paid).toBe(report === 'serp-panel' ? panelCallCount(PANEL_QUERIES) : 3);
       for (const day of [8, 9]) await recovery(day, fetchImpl, [report], hosted, mode);
       expect(searches()).toBe(paid);
+    });
+
+  it.each([['competitor-terms', TERMS], ['serp-panel', SERP_PATH]].flatMap(([report, path]) => [1, 2].flatMap((short) => [[short, report, path, false], [short, report, path, true]] as [number, string, string, boolean][])))(
+    'buys no search again whose answer was lost the day after it was refused for free (%i refused, %s, %s, customer server: %s)', async (short, report, path, hosted) => {
+      await saveCap();
+      const { fetchImpl, asked } = provider(), mode = { serpPanelDelivery: 'live' as const, ...(hosted ? HOSTED_AND_DAILY : {}) };
+      const bought = () => asked.filter((call) => path.endsWith(call.path)).map(({ task }) => JSON.stringify(task));
+      const all = report === 'serp-panel' ? panelCallCount(PANEL_QUERIES) : 3;
+      const refused = (async () => Response.json({ status_code: 20000, cost: 0, tasks: [{ status_code: 40202, status_message: 'Refused.', cost: 0, result: null }] })) as typeof fetch;
+      await sweep(0, fetchImpl, ['serp-competitors'], mode);
+      await sweep(7, upTo(all - short, path, fetchImpl, refused), [report], mode);
+      await failing('put', () => true, () => recovery(8, upTo(1, path, fetchImpl, refused), [report], hosted, mode));
+      expect(bought()).toHaveLength(all - short + 1);
+      await failing('put', () => true, () => recovery(9, refused, [report], hosted, mode));
+      // A cap with room for each search of the list once.
+      const cap = report === 'competitor-terms' ? { monthlyCapUsd: 0.072 } : {};
+      expect((await recovery(10, fetchImpl, [report], hosted, { ...mode, ...cap })).outcomes).toMatchObject([{ report, reportDate: '2026-08-03', status: 'success' }]);
+      expect((await recovery(11, fetchImpl, [report], hosted, mode)).outcomes).toEqual([]);
+      expect(bought()).toHaveLength(all);
+      expect(new Set(bought()).size).toBe(all);
     });
 
   it.each([false, true])('stores a list that is paid for in full without the answer it could not use, the day after it could not be stored (customer server: %s)', async (hosted) => {
