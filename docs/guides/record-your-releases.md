@@ -11,7 +11,7 @@ This page shows how a product tells Notice that a release went live. The release
 
 - The asset's id. Open the asset's **Settings** tab. Under **Identity**, copy the **Product ID**, such as `example.com`.
 - The asset's token, the one its daily report uses. A standalone installation keeps it under `ASSET_TOKENS` in `workers/ingest/.dev.secrets.json`. See [the bootstrap secrets](/operate/secrets-and-credentials#four-bootstrap-secrets-stay-in-the-environment).
-- The ingest address: where the installation receives reports, such as `https://ingest.example.com`. It is not the Tower's address, and the release must be able to reach it. An installation that runs on one computer and is not reachable from the internet has no address that GitHub can reach; run the step on that computer instead, with `http://localhost` and the ingest's port.
+- The ingest address: where the installation receives reports, such as `https://ingest.example.com`. It is not the Tower's address, and the release must be able to reach it. An installation that runs on one computer has no such address, so its products cannot use this step. Record their releases with **Log a change** on the asset's **Results** tab.
 - A standalone installation. A customer workspace accepts daily reports only.
 - Node 20 or newer and Git where the release runs.
 
@@ -57,7 +57,7 @@ One deploy, with the commit, its title and the tasks it names. A release that na
 
 The same commit sent again while it is the newest deploy is one record, so a repeated step does no harm. The first record stays as it is, also when the repeated step names other tasks. Going back to an older commit is a new record.
 
-A release that names one task opens that task's outcome check when the task was filed from a finding about one page or one search of the same asset. A release that names several tasks opens none, because nothing says which of them the numbers belong to: open the right one on the asset's **Results** tab, under **Deploys with no outcome check**.
+A release that names one task opens that task's outcome check when the task was filed from a finding about one page or one search of the same asset. A release that names several tasks opens none, because nothing says which of them the numbers belong to. To measure one of them, choose **Log a change** on the asset's **Results** tab and record a **Deploy** with that task under **Which task**. Its check then opens, and starts from the release that shipped it.
 
 ## Verify
 
@@ -71,7 +71,7 @@ A deploy that cannot be recorded never fails the release. The step ends normally
 - **Notice did not accept the key**: the token belongs to another asset, or it was replaced. Use the exact asset id and its current token.
 - **NOTICEOS_INGEST_URL leads to another page**: a sign-in page stands in front of the address, or the address is not the exact one. The step does not follow it, so the token goes nowhere else.
 - **NOTICEOS_INGEST_URL answered, but not as Notice does**: the address is another site.
-- **That record names other tasks, or none**: Notice already had this commit, for example from a run without `--task-prefix`, or because somebody recorded it by hand. Running the step again does not add the task. Choose **Log a change** on the asset's **Results** tab and record a **Deploy** with the task under **Which task**. Its outcome check then opens.
+- **That record stays as it is**: Notice already had this commit, without every task the step names now. An earlier run may have left out `--task-prefix`, or somebody recorded the commit by hand. Running the step again adds no task. Choose **Log a change** on the asset's **Results** tab and record a **Deploy** with the task under **Which task**. Its outcome check then opens.
 - **No outcome check opened**: the asset has no finding about one page or one search behind that task. Notice gives the same answer for a task of another asset and for an id that does not exist.
 
 ## Replace the key

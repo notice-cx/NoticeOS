@@ -174,16 +174,19 @@ async function send(url, key, deploy, { fetchImpl, waits }) {
   }
 }
 
-/** What came of the outcome check, in the words of the person who reads the log. */
-function checkSentence(check, tasks, asset) {
-  const [task] = tasks;
+const RECORD_BY_HAND = 'choose "Log a change" on the product\'s Results tab and record a deploy of';
+
+/** What came of the outcome check, in the words of the person who reads the log.
+ * `task` is left out for a release Notice already had: the answer is about that
+ * record, and this run may have read other tasks than the one it holds. */
+function checkSentence(check, asset, task) {
   switch (check) {
-    case 'opened': return `The outcome check for ${task} is open.`;
+    case 'opened': return `The outcome check for ${task ?? 'its task'} is open.`;
     case 'exists': return `${task ?? 'Its task'} already has an outcome check.`;
     case 'no_task': return 'It names no task, so no outcome check opened.';
-    case 'several_tasks': return "It names several tasks, so no outcome check opened. Open one on the product's Results tab.";
-    case 'no_finding': return `No outcome check opened: ${asset} has no finding about one page or one search behind ${task}.`;
-    case 'too_old': return `No outcome check opened: ${task} first shipped too long ago.`;
+    case 'several_tasks': return `It names several tasks, so no outcome check opened. To measure one of them, ${RECORD_BY_HAND} that task.`;
+    case 'no_finding': return `No outcome check opened: ${asset} has no finding about one page or one search behind ${task ?? 'its task'}.`;
+    case 'too_old': return `No outcome check opened: ${task ?? 'its task'} first shipped too long ago.`;
     case 'failed': return 'Its outcome check could not be opened. Send the deploy again to retry.';
     default: return '';
   }
@@ -204,9 +207,10 @@ export async function main(argv = process.argv.slice(2), {
     const said = [
       `Notice ${answer.created ? 'recorded' : 'already has'} this deploy of ${chosen.asset}, commit ${release.commit.slice(0, 12)}.`,
       ...(answer.check === 'other_tasks' ? [
-        `That record names other tasks, or none, and stays as it is: ${named} ${release.tasks.length === 1 ? 'was' : 'were'} not added.`,
-        `To open an outcome check, choose "Log a change" on the product's Results tab and record a deploy of ${release.tasks.length === 1 ? named : 'the task it is for'}.`,
-      ] : [named && `Tasks: ${named}.`, checkSentence(answer.check, release.tasks, chosen.asset)]),
+        `That record stays as it is and does not name ${release.tasks.length === 1 ? named : `all of ${named}`}.`,
+        `To open an outcome check, ${RECORD_BY_HAND} ${release.tasks.length === 1 ? named : 'the task it is for'}.`,
+      ] : answer.created ? [named && `Tasks: ${named}.`, checkSentence(answer.check, chosen.asset, release.tasks[0])]
+        : [checkSentence(answer.check, chosen.asset)]),
     ];
     out.write(`${said.filter(Boolean).join(' ')}\n`);
   } catch (error) {

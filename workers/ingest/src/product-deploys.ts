@@ -57,8 +57,6 @@ export async function recordProductDeploy(
   const deploy = { asset, kind: 'deploy' as const, ref, note: `${note ?? 'Deploy'}${sender}` };
   const result = await recordAnnotation(env, deploy, nowMs, null, { byProduct: true });
   if (!result.ok || result.created) return result;
-  const named = deployReferences(deploy).tasks;
   const kept = deployReferences(result.annotation).tasks;
-  const same = named.length === kept.length && named.every((task) => kept.includes(task));
-  return named.length === 0 || same ? result : { ...result, check: 'other_tasks' };
+  return deployReferences(deploy).tasks.every((task) => kept.includes(task)) ? result : { ...result, check: 'other_tasks' };
 }

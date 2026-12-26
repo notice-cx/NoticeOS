@@ -68,13 +68,23 @@ test('the same release sent twice sends the same record and says Notice has it',
   const first = await run(cwd, ['--task-prefix', 'shop'], [recorded]);
   const second = await run(cwd, ['--task-prefix', 'shop'], [[200, { created: false, duplicate: true, check: 'exists' }]]);
   assert.deepEqual(second.sent, first.sent);
-  assert.match(second.out, /already has this deploy.*shop-7gd already has an outcome check/u);
+  assert.match(second.out, /already has this deploy of example\.com, commit [0-9a-f]{12}\. Its task already has an outcome check\.\n$/u);
+});
+
+test('a release that Notice already had is described without the tasks of this run', async (t) => {
+  const { cwd } = product(t, 'Titles');
+  const again = async (check, ...args) => (await run(cwd, args, [[200, { created: false, duplicate: true, check }]])).out;
+  assert.match(await again('no_finding'), /\. No outcome check opened: example\.com has no finding about one page or one search behind its task\.\n$/u);
+  assert.match(await again('too_old'), /\. No outcome check opened: its task first shipped too long ago\.\n$/u);
+  assert.match(await again('opened'), /\. The outcome check for its task is open\.\n$/u);
+  assert.match(await again('several_tasks', '--task', 'shop-2'), /commit [0-9a-f]{12}\. It names several tasks, so no outcome check opened\. To measure one of them, choose "Log a change"/u);
+  assert.match(await again('other_tasks', '--task', 'shop-2', '--task', 'shop-3'), /does not name all of shop-2, shop-3\. To open an outcome check, .* a deploy of the task it is for\.\n$/u);
 });
 
 test('a release that Notice has with other tasks says so, and what the person can do', async (t) => {
   const { cwd } = product(t, 'Titles (shop-7gd)');
   const { out, err } = await run(cwd, ['--task-prefix', 'shop'], [[200, { created: false, duplicate: true, check: 'other_tasks' }]]);
-  assert.match(out, /already has this deploy of example\.com, commit [0-9a-f]{12}\. That record names other tasks, or none, and stays as it is: shop-7gd was not added\. To open an outcome check, choose "Log a change" on the product's Results tab and record a deploy of shop-7gd\.\n$/u);
+  assert.match(out, /already has this deploy of example\.com, commit [0-9a-f]{12}\. That record stays as it is and does not name shop-7gd\. To open an outcome check, choose "Log a change" on the product's Results tab and record a deploy of shop-7gd\.\n$/u);
   assert.equal(err, '');
 });
 

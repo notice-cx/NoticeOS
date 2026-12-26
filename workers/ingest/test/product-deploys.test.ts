@@ -251,4 +251,13 @@ describe('the outcome check of the task a product names', () => {
     expect(await answer({ ref: NEXT, ...refs('md-w1n.2') })).toMatchObject({ created: false, check: 'other_tasks' });
     expect(await answer({ ref: NEXT, ...refs('md-w1n.3') })).toMatchObject({ created: false, check: 'exists' });
   });
+
+  it('answers about the stored release when a repeat names fewer of its tasks, or none', async () => {
+    await tasks({ [MEADOW]: ['md-w1n.2'] });
+    await post(deploy(refs('md-w1n.2, md-w1n.3')));
+    for (const note of ['Meal plan titles\nRefs: md-w1n.3', 'Meal plan titles\nNo task named']) {
+      expect(await answer({ note })).toEqual({ created: false, duplicate: true, check: 'several_tasks' });
+    }
+    expect(await answer(refs('md-w1n.3, md-w1n.4'))).toMatchObject({ created: false, check: 'other_tasks' });
+  });
 });
