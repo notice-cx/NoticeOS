@@ -14,7 +14,7 @@ each case, on a task of its own.
 
 | Situation | What helps |
 | --- | --- |
-| They are still signed in on any browser | They invite the new address as **owner** under **Settings → Members**, join with it, and remove the old one. They must do it at once: a sign-in can end 7 days after they signed in, even if they use Notice every day |
+| They are still signed in on any browser | They invite the new address as **owner** under **Settings → Members**, join with it, and remove the old one. They must do it at once: when they are signed out everywhere, they cannot sign in again without the mailbox |
 | The workspace has another owner | That owner does the same for them |
 | The mailbox is at their own domain | They create the address again at their email provider and sign in |
 | One owner, signed out everywhere, mailbox gone for good | The steps below |
@@ -32,10 +32,10 @@ Send the same answer to everyone, also when no such workspace exists:
 
 > Thank you for writing. These three ways are the quickest. If you are still
 > signed in on any browser, invite your new address as an owner under Settings,
-> Members. Please do it today: a sign-in can end 7 days after you signed in,
-> even if you use Notice every day. If your workspace has another owner, ask
-> them to invite you. If the mailbox is at your own domain, create the address
-> again and sign in.
+> Members. Please do it today: when you are signed out everywhere, you cannot
+> sign in again without your old mailbox. If your workspace has another owner,
+> ask them to invite you. If the mailbox is at your own domain, create the
+> address again and sign in.
 >
 > If none of them works, we need a video call. Please send us the name of the
 > workspace, the address you signed in with, your new address, and two times
@@ -85,8 +85,10 @@ WORKSPACE=<workspace id>
    It lists the products, the connections, the people, whether the owner is
    signed in anywhere or when they last signed in, and earlier handovers. A
    sign-in stays on record for up to 30 days after it ended. The last line says
-   whether `start` is possible. While a handover is running, it says who was
-   told, who was not, and whether the old owner has signed in since.
+   whether `start` is possible. `start` needs the owner signed out everywhere,
+   and a sign-in ends 7 days after Notice was last used in that browser. While a
+   handover is running, `check` says who was told, who was not, and whether the
+   old owner has signed in since.
 
 3. **The owner makes the call** and approves the case on the task, with the
    workspace, the old address and the new one. The approval also covers that the
@@ -126,7 +128,8 @@ WORKSPACE=<workspace id>
    - Everyone who got the message can reply to it or write to the address for
      objections. Both should arrive in the same mailbox.
    - The old owner can also sign in, even if they sign out again. `finish` sees
-     that by itself.
+     that by itself. A sign-in that ended before the messages does not count,
+     however long it was used.
    - Somebody may tell you in another way, such as a call. That counts too.
 
    End it at once:
@@ -161,10 +164,9 @@ WORKSPACE=<workspace id>
    everywhere, and ends the access of every agent they allowed. Then they reload
    the page.
 
-   - **If somebody objects while the command waits,** run `stop` in a second
-     window. Set `WORKSPACE` in that window first: without it, the command
-     answers "Name the workspace by its id" and stops nothing. `finish` then
-     says that the handover was ended and changes nothing more.
+   - **If somebody objects while the command waits,** open a second window, set
+     `WORKSPACE` there as above and run `stop`. `finish` then says that the
+     handover was ended and changes nothing more.
    - **If the person does not join in time,** the link stops working. Run `finish`
      again when they are ready. It sends the same link.
    - **If the command breaks off,** the link works for at most 20 minutes after it
@@ -200,7 +202,7 @@ WORKSPACE=<workspace id>
   the first customers, not for strangers.
 - The command cannot check the approval. It shows what was typed at `start`, and
   this guide asks for the owner's yes on the task before every step.
-- A sign-in counts as an objection from the first message until `finish`. After
-  `finish`, the old owner can only write to you.
+- A new sign-in counts as an objection from the first message until `finish`.
+  After `finish`, the old owner can only write to you.
 - A server restored to a backup from before the handover has the old owner again.
   Run the steps again from `start`.

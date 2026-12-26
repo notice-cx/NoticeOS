@@ -305,6 +305,28 @@ describe('verified tab entry', () => {
       expect(old.guard(() => true)()).toBeUndefined();
     });
   });
+  describe('when the sign-in should end', () => {
+    async function atTheEnd(next: () => ReturnType<typeof snapshot>) {
+      vi.useFakeTimers();
+      let body = snapshot;
+      const value = entry(async (_input, init) => Response.json(body(new Headers(init?.headers).get(WORKSPACE_SELECTION_HEADER))));
+      await value.refresh(); await value.choose(WA);
+      const old = value.snapshot().runtime!;
+      body = next as typeof snapshot;
+      await vi.advanceTimersByTimeAsync(61_000);
+      return { value, old };
+    }
+    it('keeps the view and its drafts when the sign-in was renewed, in this tab or another', async () => {
+      const { value, old } = await atTheEnd(() => snapshot(WA));
+      expect(value.snapshot().runtime).toBe(old);
+      expect(old.guard(() => true)()).toBe(true);
+    });
+    it('asks for a sign-in when it was not', async () => {
+      const { value, old } = await atTheEnd(() => ({ ...snapshot(), session: null, workspaces: [], selectedWorkspace: null }) as unknown as ReturnType<typeof snapshot>);
+      expect(value.snapshot().phase).toBe('signed-out');
+      expect(old.guard(() => true)()).toBeUndefined();
+    });
+  });
   describe('a sign-in screen that becomes visible again', () => {
     const signedOut = { mode: 'hosted', session: null, workspaces: [], selectedWorkspace: null, nextCursor: null };
     async function returningSignIn(next: unknown) {

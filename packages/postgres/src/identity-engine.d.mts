@@ -149,8 +149,6 @@ interface EngineOptions {
     readonly transaction: boolean;
     readonly emailCode?: true;
     readonly validateSchema?: boolean;
-    /** Browser bootstrap is a GET fact read, including expired sessions. */
-    readonly readOnlySession?: true;
     readonly peer?: string;
     readonly eligible?: boolean;
     /** The one thing a code is for: ordinary sign-in, or one enrollment. A code
