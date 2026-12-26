@@ -38,12 +38,15 @@ interface TimelineRow { at: string; kind: string; ref: string | null; note: stri
 /** The imported releases that a deploy recorded on its own stands for: the same
  * commit with no other release or deploy in between. A deploy logged by hand
  * names a task or nothing, so it counts as another one. Going back to an older
- * commit is a deploy of its own, so the imported one keeps its place and date. */
-function recordedImports<T extends TimelineRow>(recorded: readonly T[], imported: readonly { item: T; release: ReleaseRecord }[]): Set<T> {
-  const live = [...recorded.map((item, index) => ({ item, commit: item.ref && /^[a-f0-9]{40}$/u.test(item.ref) ? item.ref : `unnamed ${index}`, own: true })),
-    ...imported.map(({ item, release }) => ({ item, commit: release.commit, own: false }))]
+ * commit is a deploy of its own, so the imported one keeps its place and date.
+ * `unlisted` deploys come in between too, and stand for nothing. */
+function recordedImports<T extends TimelineRow>(recorded: readonly T[], unlisted: readonly TimelineRow[],
+  imported: readonly { item: T; release: ReleaseRecord }[]): Set<TimelineRow> {
+  const live = [...[...recorded, ...unlisted].map((item, index) => ({ item, own: index < recorded.length,
+    commit: item.ref && /^[a-f0-9]{40}$/u.test(item.ref) ? item.ref : `unnamed ${index}` })),
+    ...imported.map(({ item, release }) => ({ item, own: false, commit: release.commit }))]
     .sort((a, b) => Date.parse(a.item.at) - Date.parse(b.item.at) || a.commit.localeCompare(b.commit));
-  const found = new Set<T>();
+  const found = new Set<TimelineRow>();
   for (let from = 0, to = 0; from < live.length; from = to) {
     while (to < live.length && live[to]!.commit === live[from]!.commit) to++;
     const turn = live.slice(from, to);
@@ -52,14 +55,16 @@ function recordedImports<T extends TimelineRow>(recorded: readonly T[], imported
   return found;
 }
 
-export function effectiveReleaseAnnotations<T extends TimelineRow>(items: readonly T[]): T[] {
+/** The rows to show. `unlisted` are the stored deploys a list that is cut short
+ * leaves out: without them an old import looks next to a return to its commit. */
+export function effectiveReleaseAnnotations<T extends TimelineRow>(items: readonly T[], unlisted: readonly TimelineRow[] = []): T[] {
   const releases = items.flatMap(item => {
     const release = releaseFromNote(item.note);
     return release ? [{ item, release }] : [];
   });
   const releaseItems = new Set(releases.map(row => row.item));
   const recorded = items.filter(item => !releaseItems.has(item) && item.kind === 'deploy');
-  const recordedAlready = recordedImports(recorded, releases);
+  const recordedAlready = recordedImports(recorded, unlisted, releases);
   const superseded = new Map<string, number>();
   for (const { release } of releases) for (const commit of release.supersedes) {
     const key = JSON.stringify([release.source, commit]);

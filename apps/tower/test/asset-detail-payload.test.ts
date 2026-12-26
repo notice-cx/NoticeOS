@@ -2573,18 +2573,21 @@ describe("buildAssetDetailPayload", () => {
       ]);
     });
 
-    it("shows an imported deploy and a later return to its commit, each on its own date", async () => {
+    it.each([["", 0], [", also when the deploy in between is off the page", 199]])("shows an imported deploy and a later return to its commit, each on its own date%s", async (_, newer) => {
       const imported = (at: string, sequence: number) => insertAnnotation(ctx, "meadow.example", at, "deploy", String(sequence).repeat(40),
         releaseAnnotationNote({ source: "releases.jsonl", sequence, id: String(sequence).repeat(64), commit: String(sequence).repeat(40),
           recordedAt: at, deployedAt: at, supersedes: [] }));
       const first = await imported("2026-06-01T09:00:00.000Z", 1);
-      const second = await imported("2026-06-08T09:00:00.000Z", 2);
+      const second = await insertAnnotation(ctx, "meadow.example", "2026-06-08T09:00:00.000Z", "deploy", "2".repeat(40), "New menu");
       const note = "Back to the old menu\nRecorded with the key of meadow.example";
       const back = await insertAnnotation(ctx, "meadow.example", "2026-06-20T09:00:00.000Z", "deploy", "1".repeat(40), note);
+      const start = Date.parse("2026-06-21T09:00:00.000Z");
+      if (newer) await storeChanges(ctx.call, Array.from({ length: newer }, (_unused, i) => ({
+        asset: "meadow.example", at: new Date(start + i * 60_000).toISOString(), kind: "config", ref: null, note: `Setting ${i}` })));
 
       const { annotations } = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
-      expect(annotations.items.map(({ id, release }) => [id, release?.deployedAt])).toEqual([
-        [back, undefined], [second, "2026-06-08T09:00:00.000Z"], [first, "2026-06-01T09:00:00.000Z"],
+      expect(annotations.items.slice(newer).map(({ id, release }) => [id, release?.deployedAt])).toEqual([
+        [back, undefined], ...(newer ? [] : [[second, undefined]]), [first, "2026-06-01T09:00:00.000Z"],
       ]);
     });
 
