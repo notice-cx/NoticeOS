@@ -402,6 +402,9 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           // On a cloned server the original can still be writing this copy. Once
           // it has another name, that run fails and never saves what is left as a set.
           const removing = path.join(offsiteBackupDir, `.removing-${id}`);
+          // A sync client can bring back the folder of an earlier removal, and
+          // nothing is renamed onto a folder that holds files.
+          await io.rm(removing, { recursive: true, force: true });
           try { await io.rename(path.join(offsiteBackupDir, `.backup-${id}`), removing); }
           catch (error) { if (error.code !== 'ENOENT') throw error; }
           await io.rm(removing, { recursive: true, force: true });

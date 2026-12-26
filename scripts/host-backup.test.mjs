@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs/promises';
-import { rmSync, writeSync } from 'node:fs';
+import { existsSync, rmSync, writeSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
@@ -1559,7 +1559,7 @@ test('a partial offsite copy that cannot be removed is reported and noted until 
   const f = await fixture(t);
   const kept = base => fs.readdir(base).then(names => names.filter(name => name.startsWith('.')));
   const stuck = { ...fs, cp: async () => { throw new Error('Interrupted handoff'); }, rm: (file, options) => {
-    if (path.dirname(file) === f.offsite) throw new Error('The folder is busy');
+    if (path.dirname(file) === f.offsite && existsSync(file)) throw new Error('The folder is busy');
     return fs.rm(file, options);
   } };
   const first = await f.run({ fs: stuck });
@@ -1577,6 +1577,17 @@ test('a partial offsite copy that cannot be removed is reported and noted until 
   for (const base of [f.offsite, f.backupRoot]) assert.deepEqual(await kept(base), []);
 });
 
+test('a removed copy that a sync client brings back does not stop the next removal', async (t) => {
+  const f = await fixture(t), id = randomUUID(), other = `.removing-${randomUUID()}`;
+  await f.write(path.join(f.backupRoot, `.offsite-copy-${id}.json`), JSON.stringify({ format: 'noticeos-offsite-copy-v1', directory: f.offsite }));
+  for (const name of [`.backup-${id}`, `.removing-${id}`, other]) await f.write(path.join(f.offsite, name, 'partial'), 'half a set');
+  const next = await f.run();
+  assert.equal(next.ok, true, next.detail);
+  // The folder without a note is not this installation's.
+  assert.deepEqual((await fs.readdir(f.offsite)).sort(), [other, DAY]);
+  assert.deepEqual(await fs.readdir(f.backupRoot), [DAY]);
+});
+
 test('a copy that a cloned server removes while it is being finished is never saved as a set', async (t) => {
   const f = await fixture(t), clone = await fixture(t);
   let cloned;
@@ -1588,7 +1599,7 @@ test('a copy that a cloned server removes while it is being finished is never sa
     await fs.copyFile(path.join(f.backupRoot, note), path.join(clone.backupRoot, note));
     const halfway = Promise.withResolvers(), dated = Promise.withResolvers();
     cloned = runBackup({ ...clone.settings, offsiteBackupDir: f.offsite }, { ...clone.adapters, fs: { ...fs, rm: async (file, options) => {
-      if (path.dirname(file) === f.offsite && path.basename(file).includes(note.slice('.offsite-copy-'.length, -'.json'.length))) {
+      if (path.dirname(file) === f.offsite && path.basename(file).includes(note.slice('.offsite-copy-'.length, -'.json'.length)) && existsSync(file)) {
         await fs.rm(path.join(file, 'noticeos-database.dump'));
         halfway.resolve();
         await dated.promise;
