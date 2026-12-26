@@ -20,6 +20,8 @@ import { prepareCustomerReports, prepareReportObjects, verifyCustomerErase, veri
 import { assertCustomerAgents } from './test-fixtures/customer-agents.mjs';
 import { customerArchiveFixture } from './test-fixtures/customer-archive.mjs';
 import { verifyBalancesByRole } from './test-fixtures/customer-balances.mjs';
+import * as ownerHandover from './owner-handover.mjs';
+import { verifyOwnerHandover } from './test-fixtures/customer-handover.mjs';
 import { useCustomerProfileBrowser } from './test-fixtures/customer-profile-browser.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 
@@ -390,9 +392,9 @@ test('local customer Tower uses real invitations, workspace selection and durabl
     assert.equal(warning.mock.calls.filter(call => /report settings/u.test(String(call.arguments[0]))).length, 1);
     assert.equal(cold?.objectReads, reportObjects.length);
     await verifyCustomerReports({ db, app, resources, cold, t });
-    let agent;
+    let agents;
     await t.test('a signed-in agent reads panels and journeys only where its person belongs', async () => {
-      agent = await assertCustomerAgents({ origin, db, east, west, eastOwner: eastHeaders, westOwner: westHeaders, asset: 'fixture-app' });
+      agents = await assertCustomerAgents({ origin, db, east, west, eastOwner: eastHeaders, westOwner: westHeaders, asset: 'fixture-app' });
     });
     const collected = await archive.verify({ db, options: resources, t });
     const property = await http('/api/assets/fixture-app', { headers: eastHeaders });
@@ -429,7 +431,7 @@ test('local customer Tower uses real invitations, workspace selection and durabl
       renamedPerson.displayName = newName;
     }
     await t.test('a viewer is sent no account balance on any route or agent tool', () => verifyBalancesByRole({ origin, db,
-      workspace: west.workspaceId, credentialsKey: resources.credentialsKey, owner: westHeaders, viewer: headers, agent }));
+      workspace: west.workspaceId, credentialsKey: resources.credentialsKey, owner: westHeaders, viewer: headers, agent: agents.agent }));
     const members = await (await member(ownWest, west.workspaceId, { kind: 'list', collection: 'members' })).json();
     const memberId = members.items.find(item => item.email === east.email).id;
     assert.equal((await member(ownWest, west.workspaceId, { kind: 'remove', memberId })).status, 200);
@@ -437,6 +439,8 @@ test('local customer Tower uses real invitations, workspace selection and durabl
     assert.equal((await profile(reader, { displayName: 'Stale browser' })).status, 403);
     assert.deepEqual(await (await profile(eastOwner)).json(), renamedPerson);
     assert.equal((await readSession(ownEast.cookie, east.workspaceId)).status, 200);
+    await t.test('a lost mailbox: the new address joins with its own code, and the old owner has nothing left', () => verifyOwnerHandover({ command: ownerHandover, folder: home, db, outbox: app.outbox,
+      origin, http, readSession, signUp, workspace: west, owner: ownWest, agent: agents.stranger }));
   } finally {
     try { await app?.close(); } finally { db?.close(); }
     assert.equal(existsSync(path.join(home, '.local', 'customer-postgres', 'data', 'postmaster.pid')), false);

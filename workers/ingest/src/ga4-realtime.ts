@@ -404,7 +404,7 @@ async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions, 
     let token: Promise<string> | undefined;
     const accessToken = () => token ??= accessTokenFor(accountTargets[0]!.auth, env.STORE, clock(), fetchImpl, tokenCache);
     const shared = new Map<string, Promise<{ value: LiveWindows; observedAt: string }>>();
-    const sharedDays = new Map<string, Promise<{ value: DayReport; observedAt: string }>>();
+    const sharedDays = new Map<string, ReturnType<typeof cachedGa4Read<DayReport>>>();
     return accountTargets.map(async (target): Promise<Ga4RealtimeAsset> => {
       const propertyScope = () => ga4CacheScope({ auth: target.auth, property: target.propertyRef });
       let read = shared.get(target.propertyRef);
@@ -449,14 +449,15 @@ async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions, 
             const quotaAt = clock();
             return { ...report, quotaAt, quota: confirmGa4Quota({ quota: report.quota, at: quotaAt },
               previous?.quotaAt === undefined ? null : { quota: previous.quota, at: previous.quotaAt }) };
-          }, hostedDayRefreshAt);
+          }, hostedDayRefreshAt, true);
         })();
         sharedDays.set(dayKey, day);
       }
       const [live, today] = await Promise.allSettled([read, day]);
       if (live.status === 'rejected') return errorResult(target.asset, generatedAt, normalizeSignalError(live.reason, 'GA4 realtime request failed.'));
-      // Without Google's day the reading still stands; the Wall shows the
-      // reported daily figure in place of the chart.
+      // A refused refresh leaves the last report read today, which the live
+      // minutes keep filling. Without one the reading still stands, and the
+      // Wall shows the reported daily figure in place of the chart.
       let realtimeDay: Ga4RealtimeDay | undefined;
       if (today.status === 'fulfilled') {
         const report = today.value.value.day;
@@ -465,7 +466,7 @@ async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions, 
           logLiveMinutes('ga4_live_minutes_unread', target.propertyRef, error);
           return [];
         });
-        realtimeDay = liveDay(report, today.value.observedAt, live.value.value, kept);
+        realtimeDay = liveDay(today.value, live.value.value, kept);
       }
       return hostedReading(target.asset, live.value.value, live.value.observedAt, osTimeZone, clock(), realtimeDay);
     });
@@ -513,12 +514,13 @@ function logLiveMinutes(event: string, propertyRef: string, error: unknown): voi
  * this server kept, then the live window now. The minute a read was taken in
  * was still running, so it is left out.
  */
-function liveDay(report: Ga4RealtimeDay, reportObservedAt: string, windows: LiveWindows, kept: readonly LiveMinutes[]): Ga4RealtimeDay {
+function liveDay(read: { value: DayReport; observedAt: string; refused?: string }, windows: LiveWindows, kept: readonly LiveMinutes[]): Ga4RealtimeDay {
+  const report = read.value.day;
   const readings = windows.minutes === null ? kept
     : [...kept, { observedAtMs: windows.minuteAt, minutes: liveMinutes(windows.minutes, windows.minuteAt) }];
   const live = layLiveMinutes(Array<number | null>(report.minutes.length).fill(null), Date.parse(report.startAt), readings);
   const minutes = report.minutes.map((value, index) => value ?? live[index]!);
-  return { ...report, minutes, comparisonObservedAt: reportObservedAt, comparisonError: null };
+  return { ...report, minutes, comparisonObservedAt: read.observedAt, comparisonError: read.refused ?? null };
 }
 
 function hostedReading(asset: string, windows: LiveWindows, observedAt: string, timeZone: string, nowMs: number, realtimeDay?: Ga4RealtimeDay): Ga4RealtimeAsset {

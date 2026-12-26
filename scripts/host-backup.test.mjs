@@ -10,7 +10,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
-import { runBackup, backupRunOutcome, hostBackupFile, readAnalyticalHistoryFolder, readOffsiteBackupDir, assertOffsiteBackupDestination } from './host-backup.mjs';
+import { runBackup, backupRunOutcome, hostBackupFile, readOffsiteBackupDir, assertOffsiteBackupDestination } from './host-backup.mjs';
 import { isBackupRetry, retainedBackupDates } from './backup-retention.mjs';
 import { createCloudflareD1BackupClient } from './cloudflare-d1-backup.mjs';
 import { D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER } from '../packages/contract/src/cloudflare-d1.mjs';
@@ -1184,12 +1184,6 @@ test("the offsite folder is read from the installation's host-backup.json, in th
   );
 });
 
-test("the archived history folder the installation's host-backup.json names lies in the installation", async (t) => {
-  const f = await fixture(t);
-  await f.write(path.join(f.repoRoot, 'installation/host-backup.json'), JSON.stringify({ analyticalHistoryDirectory: 'analytical-history' }));
-  assert.equal(await readAnalyticalHistoryFolder({ repoRoot: f.repoRoot }), path.join(f.repoRoot, 'installation', 'analytical-history'));
-});
-
 test("a fresh clone's default takes no offsite copy, and says so", async (t) => {
   const f = await fixture(t);
   delete f.settings.offsiteBackupDir;
@@ -1203,7 +1197,6 @@ test("a fresh clone's default takes no offsite copy, and says so", async (t) => 
   // No file at all reads the same as the default.
   await fs.rm(path.join(f.repoRoot, 'config/host-backup.json'));
   assert.equal(await readOffsiteBackupDir({ repoRoot: f.repoRoot }), null);
-  assert.equal(await readAnalyticalHistoryFolder({ repoRoot: f.repoRoot }), null);
 });
 
 test('an unreadable host-backup.json fails the handoff by name while local stores are still snapshotted', async (t) => {
@@ -1568,7 +1561,7 @@ test('a partial offsite copy that cannot be removed is reported and noted until 
   const f = await fixture(t);
   const kept = base => fs.readdir(base).then(names => names.filter(name => name.startsWith('.')));
   const stuck = { ...fs, cp: async () => { throw new Error('Interrupted handoff'); }, rm: (file, options) => {
-    if (path.dirname(file) === f.offsite) throw new Error('The folder is busy');
+    if (path.dirname(file) === f.offsite && existsSync(file)) throw new Error('The folder is busy');
     return fs.rm(file, options);
   } };
   const first = await f.run({ fs: stuck });
@@ -1586,6 +1579,17 @@ test('a partial offsite copy that cannot be removed is reported and noted until 
   for (const base of [f.offsite, f.backupRoot]) assert.deepEqual(await kept(base), []);
 });
 
+test('a removed copy that a sync client brings back does not stop the next removal', async (t) => {
+  const f = await fixture(t), id = randomUUID(), other = `.removing-${randomUUID()}`;
+  await f.write(path.join(f.backupRoot, `.offsite-copy-${id}.json`), JSON.stringify({ format: 'noticeos-offsite-copy-v1', directory: f.offsite }));
+  for (const name of [`.backup-${id}`, `.removing-${id}`, other]) await f.write(path.join(f.offsite, name, 'partial'), 'half a set');
+  const next = await f.run();
+  assert.equal(next.ok, true, next.detail);
+  // The folder without a note is not this installation's.
+  assert.deepEqual((await fs.readdir(f.offsite)).sort(), [other, DAY]);
+  assert.deepEqual(await fs.readdir(f.backupRoot), [DAY]);
+});
+
 test('a copy that a cloned server removes while it is being finished is never saved as a set', async (t) => {
   const f = await fixture(t), clone = await fixture(t);
   let cloned;
@@ -1597,7 +1601,7 @@ test('a copy that a cloned server removes while it is being finished is never sa
     await fs.copyFile(path.join(f.backupRoot, note), path.join(clone.backupRoot, note));
     const halfway = Promise.withResolvers(), dated = Promise.withResolvers();
     cloned = runBackup({ ...clone.settings, offsiteBackupDir: f.offsite }, { ...clone.adapters, fs: { ...fs, rm: async (file, options) => {
-      if (path.dirname(file) === f.offsite && path.basename(file).includes(note.slice('.offsite-copy-'.length, -'.json'.length))) {
+      if (path.dirname(file) === f.offsite && path.basename(file).includes(note.slice('.offsite-copy-'.length, -'.json'.length)) && existsSync(file)) {
         await fs.rm(path.join(file, 'noticeos-database.dump'));
         halfway.resolve();
         await dated.promise;

@@ -91,6 +91,23 @@ describe('shared Google read budget', () => {
     const row = await leaseRow('realtime');
     expect(row?.last_error).toBeNull();
   });
+  it('answers a refused refresh with the last completed read only for a caller that asks for it', async () => {
+    const ctx = await context();
+    const until = new Date(NOW + 300_000).toISOString();
+    const refuse = async () => { throw new Ga4ReadError('ga4_comparison_http_429', new Date(NOW + 30_000).toISOString(), until); };
+    const day = (nowMs: number, read: (previous: string | undefined) => Promise<string>, keepLast = true) =>
+      cachedGa4Read(ctx, 'day', nowMs, 30_000, read, undefined, keepLast);
+    await day(NOW, async () => 'noon');
+    const kept = { value: 'noon', observedAt: new Date(NOW).toISOString(), refused: 'ga4_comparison_http_429' };
+    expect(await day(NOW + 30_000, refuse)).toEqual(kept);
+    expect(await day(NOW + 60_000, refuse)).toEqual(kept);
+    // The refusal in the lease row carries no value.
+    expect(JSON.parse(String((await leaseRow('day'))?.last_error))).not.toHaveProperty('last');
+    // A second refusal still has it, and the read that succeeds is handed it.
+    expect(await day(NOW + 300_000, refuse)).toEqual(kept);
+    expect(await day(NOW + 600_000, async previous => `${previous}, one`)).toEqual({ value: 'noon, one', observedAt: new Date(NOW + 600_000).toISOString() });
+    await expect(day(NOW + 630_000, refuse, false)).rejects.toMatchObject({ code: 'ga4_comparison_http_429' });
+  });
   it('keeps realtime, hourly, and unrelated properties independent', async () => {
     const ctx = await context();
     const fail = async () => { throw ga4ReadFailure('ga4_realtime', new Response(null, { status: 429 }), {}, NOW); };

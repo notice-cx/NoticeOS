@@ -185,7 +185,7 @@ interface IdentityEngine {
       id: string; organizationId: string; userId: string; role: string;
     }>;
     getSession(input: { headers: Headers; query: { disableCookieCache: true; disableRefresh: true } }): Promise<{
-      session: { id: string; expiresAt: Date };
+      session: { id: string; createdAt: Date; expiresAt: Date };
       user: { id: string };
     } | null>;
     updateUser(input: { headers: Headers; body: { name: string } }): Promise<{ status: boolean }>;

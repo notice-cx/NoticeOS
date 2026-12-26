@@ -165,12 +165,6 @@ export async function readOffsiteBackupDir(options) {
   return offsiteDirectory(settings, where);
 }
 
-/** The folder these settings name for archived history, or null when they name none. */
-export async function readAnalyticalHistoryFolder(options) {
-  const relative = analyticalHistoryDirectory(await readHostBackupSettings(options));
-  return relative === null ? null : path.join(installationDir({ root: options.repoRoot }), relative);
-}
-
 function offsiteDirectory(settings, where) {
   const dir = settings.offsiteBackupDir;
   if (dir === null || dir === undefined) return null;
@@ -431,6 +425,9 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           // On a cloned server the original can still be writing this copy. Once
           // it has another name, that run fails and never saves what is left as a set.
           const removing = path.join(offsiteBackupDir, `.removing-${id}`);
+          // A sync client can bring back the folder of an earlier removal, and
+          // nothing is renamed onto a folder that holds files.
+          await io.rm(removing, { recursive: true, force: true });
           try { await io.rename(path.join(offsiteBackupDir, `.backup-${id}`), removing); }
           catch (error) { if (error.code !== 'ENOENT') throw error; }
           await io.rm(removing, { recursive: true, force: true });

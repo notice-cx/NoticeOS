@@ -13,7 +13,7 @@ const JOURNEY = { id: 'plan', label: 'Make a plan', goal: 'A finished plan', kin
 
 /** Agents with real tokens against the running server. `east` holds one
  * published panel and one journey; `eastOwner` may also read `west`. Answers
- * that person's agent token. */
+ * the token of an agent of each. */
 export async function assertCustomerAgents({ origin, db, east, west, eastOwner, westOwner, asset }) {
   db.cluster.run(`UPDATE noticeos.config_documents SET body=jsonb_set(body::jsonb,'{assets}',
       jsonb_build_object(:'asset',jsonb_build_object('journeys',:'journeys'::jsonb)))::json
@@ -109,5 +109,5 @@ export async function assertCustomerAgents({ origin, db, east, west, eastOwner, 
     assert.equal((await terms(agent))[1].length, before[1].length + 1);
     setDomain('');
   }
-  return agent;
+  return { agent, stranger };
 }

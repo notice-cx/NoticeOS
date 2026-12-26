@@ -17,7 +17,7 @@ To remove one product of a workspace, use **Settings** on the product instead.
 | Deleted | Products, readings, settings, notes, money entries, history, connections and their keys, members, invitations, job permissions, report files, and what an earlier restore saved of it | The account with its email address, sign-ins, codes, memberships, invitations to the address, saved display choices, and the agents they allowed |
 | Also deleted | The account of each member who is in no other workspace and invited to none | The Google and AdSense connections that are signed in with the address |
 | Canceled at Google | Its Google and AdSense sign-ins, unless another workspace may use the same Google account | The same sign-ins |
-| Stays | The id and the web address, so that nobody else can get it. Its tasks in Ntasks, which is a separate service | The workspaces they were in. An id number in the record of past changes |
+| Stays | The id and the web address, so that nobody else can get it. Its tasks in Ntasks, which is a separate service | The workspaces they were in. An id number in the record of past changes, and their address where a change wrote it down, such as [a handover after a lost mailbox](lost-mailbox.md) |
 
 Backups hold the deleted data until they expire. See
 [When the backups are clean](#when-the-backups-are-clean).
@@ -101,7 +101,8 @@ WORKSPACE=<workspace id>
    ```
 
    Records that somebody wrote the address into, such as a note, stay. The
-   command names them, so that an owner can change them.
+   command names them, so that an owner can change them. Nobody edits the record
+   of past changes, so an address in it stays until the workspace is deleted.
 
 3. Do [After each deletion](#after-each-deletion).
 
@@ -209,7 +210,8 @@ Nobody needs to run anything for these. The app deletes them once an hour:
 
 | Record | Deleted |
 | --- | --- |
-| A sign-in, with its time, browser name and network address | 30 days after it ended. A sign-in ends by itself after 7 days |
+| A sign-in, with its time, browser name and network address | 30 days after it ended. A sign-in ends by itself after 7 days, and connecting an agent can start the 7 days again |
+| A sign-in that the person signed out of. Its browser name and network address go at once, and its time stays | 30 days after the sign-out |
 | An emailed code | One day after it expired |
 | A request counter, with the network address it counted | One day after the last request |
 

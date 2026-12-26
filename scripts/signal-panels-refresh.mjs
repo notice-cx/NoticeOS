@@ -51,6 +51,11 @@ export const REFRESH_DEFAULTS = {
 /** The trend CSV's header — the one file in the panel dir that can be summed. */
 export const TREND_COLUMNS = ['date', 'integration', 'metric', 'value', 'provisional'];
 export const TREND_FILE = 'signal-trend-daily.csv';
+/** Page speed from the store's daily readings, not from an archive: one row per
+ * day, site or page, and device. */
+export const PAGE_SPEED_COLUMNS = ['report_date', 'scope', 'url', 'device', 'lcp_p75', 'inp_p75', 'cls_p75', 'state', 'period_start', 'period_end'];
+export const PAGE_SPEED_FILE = 'crux-page-speed.csv';
+const PAGE_SPEED_FAMILY = Object.freeze({ integration: 'crux', report: 'page-speed' });
 export const FRESHNESS_FILE = PANEL_FRESHNESS_FILE;
 const STABILITY_ARCHIVES = 64;
 const STABILITY_ARCHIVE_BYTES = 8 * 1024 * 1024;
@@ -86,6 +91,13 @@ export const ARCHIVE_MONITORS = Object.freeze({
   'clarity-export': 'clarity',
   'posthog-archive': 'posthog',
 });
+/** The family an integration-health item reports on, or null for one no panel
+ * family comes from. The page-speed job has one item per site. */
+function watchedFamily(item) {
+  if (item?.capability === 'crux-daily') return PAGE_SPEED_FAMILY;
+  const integration = ARCHIVE_MONITORS[item?.capability];
+  return integration && typeof item.report === 'string' ? { integration, report: reportFamily(integration, item.report) } : null;
+}
 /** How many failed report days a family lists, newest first. */
 const FAILED_DAYS_LISTED = 7;
 
@@ -120,9 +132,9 @@ export async function readCollectionHealth({ tower = DEFAULT_TOWER_ORIGIN, fetch
 export function familyCollection(asset, items) {
   const byFamily = new Map();
   for (const item of items) {
-    const integration = ARCHIVE_MONITORS[item?.capability];
-    if (item?.asset !== asset || !integration || typeof item.report !== 'string') continue;
-    const key = `${integration}/${reportFamily(integration, item.report)}`;
+    const watched = item?.asset === asset ? watchedFamily(item) : null;
+    if (watched === null) continue;
+    const key = `${watched.integration}/${watched.report}`;
     if (!byFamily.has(key)) byFamily.set(key, []);
     byFamily.get(key).push(item);
   }
@@ -132,7 +144,7 @@ export function familyCollection(asset, items) {
   for (const [key, family] of byFamily) {
     const newest = [...Map.groupBy([...family].sort(newestFirst), (item) => item.report).values()].map(([first]) => first);
     const latest = newest.find((item) => item.state === 'failing') ?? newest[0];
-    const grouped = (item) => reportFamily(ARCHIVE_MONITORS[item.capability], item.report) !== item.report;
+    const grouped = (item) => typeof item.report === 'string' && watchedFamily(item).report !== item.report;
     const withoutCounts = family.reduce((total, item) => total + (item.withoutCounts ?? 0), 0);
     collection.set(key, {
       state: latest.state,
@@ -304,6 +316,17 @@ export function trendCsv(rows) {
   return `${lines.join('\n')}\n`;
 }
 
+/** The page-speed readings as the store gives them. An empty figure is a value
+ * CrUX did not give; `state` says why where a row has none at all. */
+export function pageSpeedCsv(rows) {
+  const lines = [PAGE_SPEED_COLUMNS.join(',')];
+  for (const row of rows) {
+    lines.push([row.reportDate, row.scope, row.url, row.device, row.lcpP75, row.inpP75, row.clsP75, row.state, row.periodStart, row.periodEnd]
+      .map(csvCell).join(','));
+  }
+  return `${lines.join('\n')}\n`;
+}
+
 /** Whole days between two YYYY-MM-DD dates. */
 export function dayAge(reportDate, nowIso) {
   const then = Date.parse(`${reportDate}T00:00:00.000Z`);
@@ -335,9 +358,10 @@ export function dayAge(reportDate, nowIso) {
  * (scripts/panel-store.mts): each family's newest report day and, from the
  * pass's collection-health read, how its collection stood when the panel was
  * built. Ages are not stored there; a reader measures them when it reads.
+ * Page speed is a family alone: `sources[]` are the integrations with archives.
  */
 export function freshnessReport(input) {
-  const { asset, manifest, maxAgeDays, refreshedAt, collection = null } = input;
+  const { asset, manifest, maxAgeDays, refreshedAt, collection = null, pageSpeedDates = [] } = input;
   const newest = new Map();
   const newestUncollected = new Map();
   const newestReports = new Map();
@@ -387,7 +411,7 @@ export function freshnessReport(input) {
   // collection expects that has no archive yet is listed with no report day.
   const health = collection?.available ? familyCollection(asset, collection.items) : new Map();
   const archived = new Map();
-  for (const row of manifest) {
+  for (const row of [...manifest, ...pageSpeedDates.map((reportDate) => ({ ...PAGE_SPEED_FAMILY, reportDate }))]) {
     const report = reportFamily(row.integration, row.report);
     const key = `${row.integration}/${report}`;
     const held = archived.get(key) ?? { integration: row.integration, report, newestReportDate: null, archives: 0 };
@@ -638,6 +662,8 @@ async function refreshAssetLocked(asset, options, deps, historyDir) {
   }
   const manifestRows = source.manifest;
   const trendRows = source.trend;
+  // Absent from an ingest that does not serve it yet.
+  const pageSpeed = Array.isArray(source.pageSpeed) ? source.pageSpeed : [];
   const manifestFile = path.join(downloadsDir, 'manifest.json');
 
   // Already-on-disk archives are skipped by (objectKey, file exists). The
@@ -704,6 +730,7 @@ async function refreshAssetLocked(asset, options, deps, historyDir) {
     maxAgeDays: freshnessMaxAgeDays,
     refreshedAt,
     collection,
+    pageSpeedDates: [...new Set(pageSpeed.map((row) => row.reportDate))],
   });
   applyProductDataAvailability(freshness, await localProductDataAvailability(options.downloadsRoot, asset, merged, 'metrics-availability', readArchive),
     (await localProductDataAvailability(options.downloadsRoot, asset, merged, 'metrics-collection', readArchive))[0] ?? null);
@@ -719,6 +746,7 @@ async function refreshAssetLocked(asset, options, deps, historyDir) {
     market, limits: options.limits ?? {},
     reportFiles: {
       [TREND_FILE]: trendCsv(trendRows),
+      ...(pageSpeed.length > 0 ? { [PAGE_SPEED_FILE]: pageSpeedCsv(pageSpeed) } : {}),
       [FRESHNESS_FILE]: `${JSON.stringify(freshness, null, 2)}\n`,
     },
   });

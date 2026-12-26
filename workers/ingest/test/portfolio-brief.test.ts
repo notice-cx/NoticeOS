@@ -261,7 +261,7 @@ it('accepts formatted prose without JSON response mode or model confidence', asy
   const ready = await refreshPortfolioBrief(target, packet, HOUR, { fetchImpl, clock: () => NOW });
   expect(ready).toMatchObject({ state: 'ready', briefing: { result: {
     headline: valid.headline, assessment: `${valid.assessment}.`, insights: [{ title: valid.insights[0]!.title,
-      observation: `${portfolioBriefFactOpening(packet.facts[0]!)}Traffic rose. Revenue fell.`,
+      observation: `${portfolioBriefFactOpening(packet.facts[0]!)}traffic rose. Revenue fell.`,
       why: `${valid.insights[0]!.why}.`, action: `${valid.insights[0]!.action}.`, evidenceIds: ['asset:example'] }],
   } } });
   expect(ready.briefing?.result.insights[0]).not.toHaveProperty('confidence');

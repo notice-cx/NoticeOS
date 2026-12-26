@@ -685,7 +685,7 @@ describe('live counts on a customer server', () => {
     expect(processed(fixture.calls)).toBe(6);
   });
 
-  it('keeps the live count and leaves the chart out when Google refuses the day', async () => {
+  it('keeps the live count and leaves the chart out when Google refuses the first report of the day', async () => {
     await connectGoogle(env);
     const original = realtimeFetch();
     const refusing: typeof fetch = async (input, init) => String(input).endsWith(':runReport')
@@ -693,6 +693,38 @@ describe('live counts on a customer server', () => {
     const result = await readGa4Realtime(hosted(), NOW, await options(refusing));
     expect(result.assets[0]).toMatchObject({ status: 'success', activeUsers5m: 7 });
     expect(result.assets[0]).not.toHaveProperty('realtimeDay');
+  });
+
+  it('keeps drawing the last chart while Google refuses a newer report, with the live minutes since', async () => {
+    await connectGoogle(env);
+    const fixture = dayFetch([['202607290800', 6], ['202607291100', 4]], [['202607220800', 9]]);
+    const MINUTE = 60_000;
+    let refuse = false;
+    const reads = await options(async (input, init) => refuse && String(input).endsWith(':runReport')
+      ? Response.json({ error: { message: 'Quota spent' } }, { status: 429 }) : fixture.fetchImpl(input, init));
+    const dayAt = async (nowMs: number) => {
+      const [reading] = (await readGa4Realtime(hosted(), nowMs, reads)).assets;
+      if (reading?.status !== 'success' || !reading.realtimeDay) throw new Error('expected a reading with its day');
+      const day = reading.realtimeDay;
+      return { day, at: (ms: number) => day.minutes[(ms - Date.parse(day.startAt)) / MINUTE] };
+    };
+    await dayAt(NOW);
+    refuse = true;
+    // The refusal itself, then the wait it asks for.
+    for (const minutes of [10, 12]) {
+      const { day, at } = await dayAt(NOW + minutes * MINUTE);
+      expect(day).toMatchObject({ comparisonObservedAt: new Date(NOW).toISOString(), comparisonError: 'ga4_comparison_http_429' });
+      expect(day.sameDayLastWeek).toContain(9);
+      expect(at(Date.parse('2026-07-29T08:00:00Z'))).toBe(6);
+      // A minute since that report, from the live window.
+      expect(at(NOW + (minutes - 1) * MINUTE)).toBe(5);
+    }
+    refuse = false;
+    const asked = processed(fixture.calls);
+    const { day } = await dayAt(NOW + 70 * MINUTE);
+    expect(day).toMatchObject({ comparisonObservedAt: new Date(NOW + 70 * MINUTE).toISOString(), comparisonError: null });
+    // Last week came with the kept report, so each of the two properties asks for today only.
+    expect(processed(fixture.calls)).toBe(asked + 2);
   });
 
   it('holds a refusal for every Wall instead of asking Google again on each read', async () => {
