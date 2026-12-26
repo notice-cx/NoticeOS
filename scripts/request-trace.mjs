@@ -19,16 +19,19 @@ export const requestTraceFolder = (persistState) => path.join(persistState, 'v3'
 /**
  * Delete the record an earlier version left. The other local stores beside it
  * are never touched. A folder that cannot be deleted is reported, not thrown:
- * the server still starts, and the operator learns which folder to delete.
+ * the server still starts, and the operator learns which folder to delete. In a
+ * container that is the folder on their computer (deploy/compose/compose.yaml),
+ * because the path inside the container is not there.
  *
  * @param {string} persistState
- * @param {{ remove?: typeof rmSync, warn?: (line: string) => void }} [io]
+ * @param {{ remove?: typeof rmSync, warn?: (line: string) => void, hostFolder?: string }} [io]
  */
-export function removeRequestTrace(persistState, { remove = rmSync, warn = console.warn } = {}) {
+export function removeRequestTrace(persistState, { remove = rmSync, warn = console.warn, hostFolder = process.env.NOTICEOS_HOST_FOLDER } = {}) {
   const folder = requestTraceFolder(persistState);
   try {
     remove(folder, { recursive: true, force: true });
   } catch (error) {
-    warn(`[request-trace] could not delete ${folder} (${error?.code ?? 'unknown error'}). Delete it by hand: it can hold provider keys in plain text.`);
+    const named = hostFolder ? requestTraceFolder(path.join(hostFolder, 'state', '.wrangler', 'state')) : folder;
+    warn(`[request-trace] could not delete ${named} (${error?.code ?? 'unknown error'}). Delete it by hand: it can hold provider keys in plain text.`);
   }
 }

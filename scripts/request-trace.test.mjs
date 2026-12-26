@@ -44,11 +44,20 @@ test('a link in the record’s place is removed without touching what it points 
 
 test('a record that cannot be deleted is named, and the start goes on', (t) => {
   const { state } = stateFolder(t);
-  const lines = [];
-  removeRequestTrace(state, {
-    remove: () => { throw Object.assign(new Error('refused'), { code: 'EACCES' }); },
-    warn: (line) => lines.push(line),
-  });
-  assert.equal(lines.length, 1);
-  assert.ok(lines[0].includes(requestTraceFolder(state)) && lines[0].includes('EACCES'));
+  const refused = (hostFolder) => {
+    const lines = [];
+    removeRequestTrace(state, {
+      remove: () => { throw Object.assign(new Error('refused'), { code: 'EACCES' }); },
+      warn: (line) => lines.push(line),
+      hostFolder,
+    });
+    assert.equal(lines.length, 1);
+    assert.ok(lines[0].includes('EACCES'));
+    return lines[0];
+  };
+  // Compose passes an empty value when the installation names no folder.
+  assert.ok(refused('').includes(requestTraceFolder(state)));
+  const inContainer = refused('/srv/example-notice');
+  assert.ok(inContainer.includes('/srv/example-notice/state/.wrangler/state/v3/observability'));
+  assert.ok(!inContainer.includes(state), 'a path inside the container means nothing on the computer');
 });
