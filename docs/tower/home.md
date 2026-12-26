@@ -27,7 +27,7 @@ When two products share a color, the chart shows one total per day. A dashed out
 
 **Decisions** lists up to three requests in priority order. When several requests are pending, choose **Review one at a time** to open Focus. **All decisions →** opens **Waiting for you** on Tasks when the list is incomplete or only one request is waiting. **Problems** shows up to three issues, with errors first, and how long each has been open, or **?** when its start is not recorded. Open a row to investigate, or choose **All alerts →**.
 
-**Portfolio** compares the listed assets in the order you choose on [Portfolio](/tower/sites). Each row shows the visitors of the last finished day and the change from the same day a week before. Select a product for its history. With one asset, Home shows its own numbers. The **Home and Portfolio** switch controls which rows appear. Hiding a row leaves its revenue, visitors and problems in the portfolio totals.
+**Portfolio** compares the listed assets in the order you choose on [Portfolio](/tower/sites). Each line of daily visitors ends on the last finished day, beside that day’s visitors and the change from the same day a week before. All lines cover the same dates, shown once above them. Select a product to open its page. With one asset, Home shows its own numbers. The **Home and Portfolio** switch controls which rows appear. Hiding a row leaves its revenue, visitors and problems in the portfolio totals.
 
 ## Recent activity
 

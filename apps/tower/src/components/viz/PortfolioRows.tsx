@@ -1,17 +1,17 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import type { SeriesPointOrGap } from "@shared/surface";
 import type { WorkSummary, SeriesPoint } from "@shared/wall";
 import { DeltaChip, performanceTone } from "@/components/DeltaChip";
 import { eyebrowClass } from "@/components/surface/SectionLabel";
 import { Sparkline } from "@/components/surface/Sparkline";
-import { formatInt, formatPercent, formatSeriesDate } from "@/lib/format";
+import { dateRange, formatInt, formatPercent, formatSeriesDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 // The sites side by side, one full-width row each, every row ruled to the same
 // columns so the eye runs down a column to compare: the site, its people over
 // the last weeks as a line, yesterday's money with its change, and how many of
-// its data sources are live. Home draws the latest people alone, because
-// Portfolio holds the lines. The health word is quiet unless it is a problem.
+// its data sources are live. The health word is quiet unless it is a problem.
 // A squeezed column drops before a name is touched, and a name too long for
 // what is left wraps between its words, never cut.
 
@@ -55,8 +55,9 @@ export interface PortfolioRowsProps {
   /** Portfolio already names the table and reports its count above the filters. */
   showHeader?: boolean;
   action?: { label: string; to: string };
-  /** Off where another page holds the daily lines: each row states its latest day alone. */
-  showVisitorHistory?: boolean;
+  /** Every line over the same days, dated once in the header instead of under
+   * each line. */
+  sharedDates?: boolean;
   /** Off where the same screen already draws each source. */
   showSources?: boolean;
   className?: string;
@@ -67,8 +68,8 @@ export interface PortfolioRowsProps {
 const COLUMNS = {
   work: "grid-cols-[minmax(0,1fr)_auto] @lg:grid-cols-[minmax(8rem,1fr)_minmax(10rem,1.2fr)_7rem] @4xl:grid-cols-[minmax(9rem,1.2fr)_minmax(10rem,1.6fr)_7rem_7rem_7rem]",
   sources: "grid-cols-[minmax(0,1fr)_auto] @lg:grid-cols-[minmax(8rem,1fr)_minmax(10rem,1.2fr)_7rem] @3xl:grid-cols-[minmax(9rem,1.2fr)_minmax(10rem,1.6fr)_7rem_7rem]",
-  history: "grid-cols-[minmax(0,1fr)_auto] @lg:grid-cols-[minmax(8rem,1fr)_minmax(11rem,1.4fr)_7rem]",
-  latest: "grid-cols-[minmax(0,1fr)_auto] @lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]",
+  // A fixed money column keeps the lines equally wide in every row on a phone.
+  plain: "grid-cols-[minmax(0,1fr)_6.5rem] @lg:grid-cols-[minmax(8rem,1fr)_minmax(11rem,1.4fr)_7rem]",
 } as const;
 
 // Working is the quiet default; only a source that needs the operator takes a
@@ -122,9 +123,10 @@ export function sourcesLive(sources: readonly PortfolioSource[]): { live: number
   };
 }
 
-export function PortfolioRows({ rows, formatMoney, title = "Portfolio", showHeader = true, action, showVisitorHistory = true, showSources = true, className, showWork = false }: PortfolioRowsProps) {
+export function PortfolioRows({ rows, formatMoney, title = "Portfolio", showHeader = true, action, sharedDates = false, showSources = true, className, showWork = false }: PortfolioRowsProps) {
   const columns: PortfolioColumn[] = ["people", "revenue", ...(showSources ? ["sources" as const] : []), ...(showWork ? ["work" as const] : [])];
-  const layout = COLUMNS[showWork ? "work" : showSources ? "sources" : showVisitorHistory ? "history" : "latest"];
+  const layout = COLUMNS[showWork ? "work" : showSources ? "sources" : "plain"];
+  const span = sharedDates ? visitorSpan(rows) : null;
   return (
     <section aria-label={title} data-portfolio-rows="" className={cn("@container flex min-w-0 flex-col py-2", className)}>
       {showHeader && <header className="flex items-baseline justify-between gap-3 pb-2">
@@ -140,15 +142,15 @@ export function PortfolioRows({ rows, formatMoney, title = "Portfolio", showHead
       </header>}
       <div role="table" aria-label={title} className={cn("flex flex-col", !showHeader && "pt-4")}>
         <div role="row" className={cn("grid gap-x-4 border-b border-border/60 pb-1.5 text-micro font-medium text-muted-foreground", layout)}>
-          <span role="columnheader">Product</span>
+          <span role="columnheader">Product{span ? <span className="@lg:hidden"> · Daily visitors, {dateRange(span.from, span.to)}</span> : null}</span>
           {columns.map((key) => (
-            <span key={key} role="columnheader" data-portfolio-column={key} className={cn(columnVisibility(key, showWork, true), key === "revenue" && !showVisitorHistory && "@lg:text-start")}>
-              {key === "people" ? showVisitorHistory ? <><span>Daily visitors</span><span className="w-14 text-end">Latest</span></> : "Latest visitors" : key === "revenue" ? "Revenue yesterday" : key === "work" ? "Delivery" : "Sources"}
+            <span key={key} role="columnheader" data-portfolio-column={key} className={columnVisibility(key, showWork, true)}>
+              {key === "people" ? <><span>Daily visitors{span ? <span className="font-normal" data-portfolio-span=""> {dateRange(span.from, span.to)}</span> : null}</span><span className="w-14 text-end">Latest</span></> : key === "revenue" ? "Revenue yesterday" : key === "work" ? "Delivery" : "Sources"}
             </span>
           ))}
         </div>
         {rows.map((row, index) => (
-          <SiteRow key={row.id} row={row} formatMoney={formatMoney} index={index} columns={columns} layout={layout} showVisitorHistory={showVisitorHistory} showSources={showSources} showWork={showWork} />
+          <SiteRow key={row.id} row={row} formatMoney={formatMoney} index={index} columns={columns} layout={layout} span={span} showSources={showSources} showWork={showWork} />
         ))}
       </div>
     </section>
@@ -173,7 +175,33 @@ function WeeklyDelta({ value }: { value: number }) {
   );
 }
 
-function SiteRow({ row, formatMoney, index, columns, layout, showVisitorHistory, showSources, showWork }: { row: PortfolioRow; formatMoney: (value: number) => string; index: number; columns: readonly PortfolioColumn[]; layout: string; showVisitorHistory: boolean; showSources: boolean; showWork: boolean }) {
+/** The days a visitors line draws. It ends on the last finished day: a day
+ * still being counted would draw every product as falling. */
+function finishedDays({ people, peopleProvisionalFrom: open }: PortfolioRow): readonly SeriesPoint[] {
+  return open ? people.filter(({ t }) => t < open) : people;
+}
+
+/** Fewer finished days than this are printed one by one: two points are no line. */
+const LINE_DAYS = 3;
+
+/** The first and the last day any line in the list draws. */
+function visitorSpan(rows: readonly PortfolioRow[]): { from: string; to: string } | null {
+  const days = rows.map(finishedDays).filter((line) => line.length >= LINE_DAYS).flatMap((line) => line.map(({ t }) => t)).sort();
+  return days.length > 0 ? { from: days[0]!, to: days.at(-1)! } : null;
+}
+
+/** One line over the list's days: the days it lacks at either end stay empty,
+ * so a newer product's line starts later and the same day is at the same place
+ * in every row. */
+function overSpan(line: readonly SeriesPoint[], span: { from: string; to: string }): SeriesPointOrGap[] {
+  return [
+    ...(line[0]!.t > span.from ? [{ t: span.from, v: null }] : []),
+    ...line,
+    ...(line.at(-1)!.t < span.to ? [{ t: span.to, v: null }] : []),
+  ];
+}
+
+function SiteRow({ row, formatMoney, index, columns, layout, span, showSources, showWork }: { row: PortfolioRow; formatMoney: (value: number) => string; index: number; columns: readonly PortfolioColumn[]; layout: string; span: { from: string; to: string } | null; showSources: boolean; showWork: boolean }) {
   const { live, owed, failing } = sourcesLive(row.sources);
   const sentence = sourcesSentence(row.sources);
   const missing = sourcesMissing(row.sources);
@@ -201,25 +229,17 @@ function SiteRow({ row, formatMoney, index, columns, layout, showVisitorHistory,
       </span>
     </span>
   );
-  // The line ends on the last finished day: a day still being counted would
-  // draw every product as falling.
-  const open = row.peopleProvisionalFrom;
-  const finished = open ? row.people.filter(({ t }) => t < open) : row.people;
+  const finished = finishedDays(row);
   const first = finished[0]?.t;
   const last = finished.at(-1)?.t;
-  // Every line carries its own dates: a new site's line is shorter than its
-  // neighbours', and a line nobody can place in time answers nothing.
-  const visitors = !showVisitorHistory && row.peopleLatest !== null && row.latestVisitorDate ? (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-2 tabular-nums" data-portfolio-latest="">
-      <span className="text-sm font-semibold text-foreground">{formatInt(row.peopleLatest)}</span>
-      {row.peopleChange != null ? <WeeklyDelta value={row.peopleChange} /> : null}
-      <time className="text-micro text-muted-foreground" dateTime={row.latestVisitorDate}>{formatSeriesDate(row.latestVisitorDate)}</time>
-    </span>
-  ) : finished.length >= 3 && first && last ? (
+  // Without one span for the list, every line carries its own dates: a new
+  // site's line is shorter than its neighbours', and a line nobody can place
+  // in time answers nothing.
+  const visitors = finished.length >= LINE_DAYS && first && last ? (
     <>
       <span className="flex min-w-0 flex-1 flex-col">
         <Sparkline
-          data={finished}
+          data={span ? overSpan(finished, span) : finished}
           tone="traffic"
           area
           average={false}
@@ -227,13 +247,13 @@ function SiteRow({ row, formatMoney, index, columns, layout, showVisitorHistory,
           size="wide"
           className="min-w-0"
         />
-        <span aria-hidden className="flex justify-between gap-2 whitespace-nowrap text-micro tabular-nums text-muted-foreground" data-portfolio-dates="">
+        {span ? null : <span aria-hidden className="flex justify-between gap-2 whitespace-nowrap text-micro tabular-nums text-muted-foreground" data-portfolio-dates="">
           <time dateTime={first}>{formatSeriesDate(first)}</time>
           <time dateTime={last}>{formatSeriesDate(last)}</time>
-        </span>
+        </span>}
       </span>
       <span className="flex w-14 shrink-0 flex-col items-end tabular-nums">
-        {row.latestVisitorDate && row.latestVisitorDate !== last && (
+        {row.latestVisitorDate && row.latestVisitorDate !== (span?.to ?? last) && (
           <time className="text-micro text-muted-foreground" dateTime={row.latestVisitorDate}>{formatSeriesDate(row.latestVisitorDate)}</time>
         )}
         <span className="text-xs text-foreground">{row.peopleLatest === null ? "" : formatInt(row.peopleLatest)}</span>
@@ -257,7 +277,7 @@ function SiteRow({ row, formatMoney, index, columns, layout, showVisitorHistory,
   );
   const people = (
     <span className="flex min-w-0 flex-1 flex-col gap-1">
-      <span className="@lg:hidden text-micro font-medium text-muted-foreground">{showVisitorHistory ? "Daily visitors" : "Latest visitors"}</span>
+      <span className={cn("@lg:hidden", span ? "sr-only" : "text-micro font-medium text-muted-foreground")}>Daily visitors</span>
       <span className="flex min-w-0 items-center gap-2">{visitors}</span>
       {row.signedIn && <span className="flex flex-wrap items-baseline justify-between gap-x-1 text-micro tabular-nums text-accent-text"
         title="Distinct accounts active while signed in during the product’s 24-hour report. Visitors can include the same people.">
@@ -279,7 +299,7 @@ function SiteRow({ row, formatMoney, index, columns, layout, showVisitorHistory,
         people: (<span role="cell" key="people" data-portfolio-column="people" className={columnVisibility("people", showWork)}>
         {people}
       </span>),
-        revenue: (<span role="cell" key="revenue" data-portfolio-column="revenue" className={cn(columnVisibility("revenue", showWork), !showVisitorHistory && "@lg:flex-row @lg:items-center @lg:gap-x-2")}>
+        revenue: (<span role="cell" key="revenue" data-portfolio-column="revenue" className={columnVisibility("revenue", showWork)}>
         {row.revenue === null ? (
           <span className="text-xs text-muted-foreground">Not reported</span>
         ) : (

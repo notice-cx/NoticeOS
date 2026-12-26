@@ -1,6 +1,6 @@
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "./render";
+import { fireEvent, render, screen, within } from "./render";
 import { BarStrip, stripSummary } from "@/components/viz/BarStrip";
 import { ageBuckets, ageLength, DecisionQueue } from "@/components/viz/DecisionQueue";
 import { incidentGroup, IncidentList, rankIncidents } from "@/components/viz/IncidentList";
@@ -284,20 +284,32 @@ describe("PortfolioRows", () => {
     expect(screen.getByRole("link", { name: "Data sources: 1 of 4 live" })).toHaveAttribute("href", "/assets/p/sources");
   });
 
-  it("states the latest day alone where another page holds the lines", () => {
-    const people = Array.from({ length: 28 }, (_, i) => ({ t: new Date(Date.UTC(2026, 7, 26 + i)).toISOString().slice(0, 10), v: 100 + i }));
+  it("draws every line over the list's own days, dated once in the header", () => {
+    const days = (from: number, count: number) => Array.from({ length: count }, (_, i) =>
+      ({ t: new Date(Date.UTC(2026, 7, from + i)).toISOString().slice(0, 10), v: 100 + i }));
+    const row = { health: { word: "On track", tone: "quiet" as const }, peopleChange: 5, revenue: 3.45, sources: [] };
     const { container } = render(
       <MemoryRouter>
         <PortfolioRows
           formatMoney={(n) => formatUsd(n, { cents: true })}
-          showVisitorHistory={false}
+          sharedDates
           showSources={false}
-          rows={[{ id: "p", name: "Lantern Works", health: { word: "On track", tone: "quiet" }, people, peopleLatest: 127, latestVisitorDate: "2026-09-22", peopleChange: 5, revenue: 3.45, sources: [] }]}
+          rows={[
+            { ...row, id: "old", name: "Lantern Works", people: days(26, 28), peopleLatest: 127, latestVisitorDate: "2026-09-22" },
+            // Started two weeks later and last reported two days before the others.
+            { ...row, id: "new", name: "Fern Desk", people: days(40, 12), peopleLatest: 111, latestVisitorDate: "2026-09-20" },
+          ]}
         />
       </MemoryRouter>,
     );
-    expect(container.querySelector('[data-portfolio-column="people"] [data-portfolio-latest]')).toHaveTextContent("1275%Sep 22");
-    expect(screen.queryByRole("img")).toBeNull();
+    expect(container.querySelector('[role="columnheader"][data-portfolio-column="people"]')).toHaveTextContent("Daily visitors Aug 26–Sep 22Latest");
+    expect(container.querySelector("[data-portfolio-dates]")).toBeNull();
+    const cell = (id: string) => container.querySelector<HTMLElement>(`[data-portfolio-row="${id}"] [role="cell"][data-portfolio-column="people"]`)!;
+    // The newer line starts and ends inside the same axis, and its older figure names its day.
+    for (const id of ["old", "new"]) expect(cell(id).querySelector("title")).toHaveTextContent("2026-08-26 to 2026-09-22.");
+    expect(within(cell("new")).getByRole("img", { name: "Fern Desk: daily visitors, Sep 9 to Sep 20" })).toBeTruthy();
+    expect([...cell("old").querySelectorAll("time")]).toHaveLength(0);
+    expect(cell("new").querySelector("time")).toHaveTextContent("Sep 20");
   });
 
   it("ends a visitors line on the last finished day, so an open day never draws a fall", () => {

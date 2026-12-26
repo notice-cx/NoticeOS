@@ -163,7 +163,7 @@ figure may carry a small strip of its own recent days.
 
 | Fact | All products | One product | Other drawings, and the question each answers |
 |---|---|---|---|
-| Traffic | **Portfolio** | **Growth** | None. Home shows the latest visitors and the weekly change, and **Overview** shows one figure. |
+| Traffic | **Portfolio** | **Growth** | Home’s small line for each product, with no axis: which one is moving? It stays because the shape shows a change that the latest figure alone does not. **Overview** shows one figure. |
 | Revenue | **Money** | **Money** tab | Home’s month so far, with its days: is this month normal? Portfolio shows yesterday’s revenue only. |
 | Open alerts | **Alerts** | **Alerts** tab | Home’s **Problems** and **Overview**’s **Open alerts**, three rows each: what should I open first? **Overview** draws a product count while an alert about it is under a week old: how far is it from normal? |
 | Page checks | **System health**, **Product health** | **Health** | None. |

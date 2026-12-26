@@ -280,8 +280,8 @@ function VisitorsLast28Days({ assets }: { assets: readonly AssetCard[] }) {
   );
 }
 
-/** The sites at a glance: health, the latest visitors and yesterday's money.
- * Portfolio compares their daily lines and sources; Money splits the month. */
+/** The sites at a glance: health, daily visitors as a small line and
+ * yesterday's money. Portfolio adds their sources; Money splits the month. */
 function Sites({ assets, issues, nowMs }: { assets: readonly AssetCard[]; issues: readonly WallIssue[]; nowMs: number }) {
   const rows: PortfolioRow[] = assets.map((asset) => {
     const health = siteHealth(asset, issues);
@@ -299,7 +299,7 @@ function Sites({ assets, issues, nowMs }: { assets: readonly AssetCard[]; issues
       sources: [],
     };
   });
-  return <PortfolioRows rows={rows} formatMoney={cents} showVisitorHistory={false} showSources={false}
+  return <PortfolioRows rows={rows} formatMoney={cents} sharedDates showSources={false}
     action={{ label: "All products →", to: "/assets" }}
     className="h-full [&>header]:flex-wrap [&>header]:gap-y-1 [&>header>a]:whitespace-normal" />;
 }
