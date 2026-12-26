@@ -44,7 +44,7 @@ const trail = "trailnotes.example";
 const pinwell = "pinwell.example";
 const request = (path: string) => new URL(path, location.origin);
 
-it("runs the real sample decision page without sending requests or selecting a signed-in task workspace", async () => {
+it("follows a completed comparison to the sample decision without sending requests or selecting a signed-in task workspace", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const network = vi.fn();
   vi.stubGlobal("fetch", network);
@@ -54,11 +54,27 @@ it("runs the real sample decision page without sending requests or selecting a s
   const runtime = createBrowserRuntime({ mode: "demo", workspaceId: crypto.randomUUID(), clientGeneration: 1 },
     { origin: window.location.origin, fetch: network, sendAnswer: async () => {} });
   const view = render(<BrowserRuntimeProvider value={{ runtime, workspaceLabel: "Demo", sampleTasks: work.api }}>
-    <MemoryRouter basename="/demo" initialEntries={["/demo/tasks/tn-map1?project=" + trail]}>
+    <MemoryRouter basename="/demo" initialEntries={["/demo/tasks/tn-done?project=" + trail]}>
       <Routes><Route path="/tasks/*" element={<TasksRoute />} /></Routes>
     </MemoryRouter>
   </BrowserRuntimeProvider>);
   try {
+    const comparison = await screen.findByRole("table");
+    expect(within(comparison).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["8,000", "6,000", "−2,000"]);
+    const detail = await work.api.task("tn-done", trail);
+    expect(detail.task.closedBy).toBe(detail.task.assignee);
+    expect(detail.comments.length).toBeGreaterThan(0);
+    for (const note of detail.comments) {
+      expect(note.createdAt! > detail.task.startedAt! && note.createdAt! < detail.task.closedAt!).toBe(true);
+    }
+    const decision = await work.api.task("tn-map1", trail);
+    const test = await work.api.task("tn-test", trail);
+    for (const { task } of [decision, test]) {
+      expect(task.createdAt! > detail.task.startedAt! && task.createdAt! <= detail.task.closedAt!).toBe(true);
+      expect(detail.task.dependencies).toContainEqual(expect.objectContaining({ id: task.id, type: "related" }));
+    }
+    expect(test.task.status).toBe("blocked");
+    fireEvent.click(await screen.findByRole("link", { name: name => name.includes(decision.task.title) }));
     expect(await screen.findByRole("heading", { name: "Move the map above the directions?" })).toBeVisible();
     const followUp = () => screen.getByRole("link", { name: /Test a map above the directions on Bluff Trail/ });
     await waitFor(() => expect(within(followUp()).getByRole("img", { name: "Blocked" })).toBeVisible());
@@ -78,6 +94,9 @@ it("runs the real sample decision page without sending requests or selecting a s
     await waitFor(() => expect(changed).toHaveBeenCalledOnce());
     expect((await work.api.task("tn-map1", trail)).task.choice?.option).toBe("a");
     await waitFor(() => expect(within(followUp()).getByRole("img", { name: "In progress" })).toBeVisible());
+    expect((await work.api.task("tn-done", trail)).task.dependencies).toContainEqual(
+      expect.objectContaining({ id: "tn-test", status: "in_progress" }),
+    );
     expect(screen.queryByText("Still waiting")).toBeNull();
     expect(network).not.toHaveBeenCalled();
     expect(localStorage.getItem("ntasks.workspace")).toBe("mine");

@@ -121,18 +121,18 @@ function Walkthrough({ step, end, go, checking }: { checking: boolean; step: num
     },
     {
       target: checking ? 'main [data-task-page] [data-task-field="Description"]' : held ? 'main li:has(> a[href^="/demo/tasks/tn-search"])' : 'main li:has(> a[href^="/demo/tasks/tn-test"])',
-      title: search ? 'Why visits fell' : running ? 'Your agent started the test' : held ? 'Other work continues' : 'The test is waiting for you',
-      text: search ? 'The agent can check which searches lost visitors without waiting for a decision about the map.'
-        : running ? 'The agent is testing the map above the directions. The goal is 6,600 visits in 28 days.'
-        : held ? 'The map stays below the directions. Your agent is still checking which searches lost visitors.'
-        : 'The agent is investigating the drop in visits. The map test stays paused until you approve it.',
+      title: search ? 'Which searches brought fewer hikers?' : running ? 'Your agent started the test' : held ? 'Other work continues' : 'The test is waiting for you',
+      text: search ? 'The agent checks which searches brought fewer visitors to Bluff Trail after the redesign and whether other hiking guides saw the same drop.'
+        : running ? 'The agent is showing the map first on the Bluff Trail hiking guide. The goal is to raise visits from 6,000 to 6,600 in 28 days.'
+        : held ? 'The map stays below the directions. Your agent is checking which searches brought fewer hikers to Bluff Trail.'
+        : 'The Bluff Trail guide lost 2,000 visits after a redesign. The agent needs your decision before it can try showing the map first.',
     },
     {
       target: decision,
       title: pinStarted ? 'The repair is underway' : pinHeld ? 'The repair is on hold' : 'Pinwell’s help link is broken',
       text: pinStarted ? 'The agent is replacing the link and checking that the new guide opens. You can follow the repair in Agents.'
         : pinHeld ? 'The link still leads to a missing page. The agent is checking that saved papers reach the library.'
-        : 'New readers can’t reach the guide to saving papers. The agent needs your approval to fix the link.',
+        : 'Pinwell helps researchers save papers. Its welcome page links to a missing guide. Choose whether to replace that link.',
     },
   ];
   const stop = stops[step]!;
