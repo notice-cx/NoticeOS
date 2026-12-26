@@ -30,6 +30,7 @@ import { postgresRequired } from './postgres-test-cluster.mjs';
 import { processTree } from './test-planted-address.mjs';
 import { stripJsonc } from './jsonc.mjs';
 import { statePaths } from './os-runtime.mjs';
+import { requestTraceFolder } from './request-trace.mjs';
 import { CONFIG } from './runner/config.mjs';
 import { DEVELOPMENT_MARK, developmentRefusal } from './start-development.mjs';
 import {
@@ -522,8 +523,11 @@ test('two developer commands seed a real Tower on its own new database, then sto
     }
   };
   let firstAddress;
+  // The runtime creates this folder as it starts whenever it records requests.
+  const requestTrace = requestTraceFolder(plan.state);
   await run(async address => {
     firstAddress = address;
+    assert.equal(existsSync(requestTrace), false, 'a running Tower records no request addresses');
     const seeded = spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts/db-seed.mjs'), '--dir', home], { cwd: REPO_ROOT, env, encoding: 'utf8', timeout: 30_000 });
     assert.equal(seeded.status, 0, seeded.stderr);
     await t.test('after the seed, a real Tower shows the invented rows: the assets and their alerts, a report, the money', async () => {
@@ -565,11 +569,15 @@ test('two developer commands seed a real Tower on its own new database, then sto
   writeFileSync(path.join(home, 'unrelated.txt'), 'fixture');
   assert.match(developmentRefusal(plan), /unrelated/);
   rmSync(path.join(home, 'unrelated.txt'));
+  // What a version that recorded requests left behind.
+  mkdirSync(requestTrace, { recursive: true });
+  writeFileSync(path.join(requestTrace, 'trace.sqlite'), 'https://provider.example/?apikey=invented');
   // The first launch exits normally. Exercise failure cleanup on the restart
   // only after checking the fresh database and the replacement password.
   await t.test('an assertion failure after Vite/workerd acquisition retires every owned process and port', async () => {
     await assert.rejects(run(async address => {
       assert.notEqual(address, firstAddress, 'restart replaces the ephemeral application password');
+      assert.equal(existsSync(requestTrace), false, 'a restart deletes an earlier record of request addresses');
       const response = await fetch(`${plan.url}api/wall`, { signal: AbortSignal.timeout(30_000) });
       assert.deepEqual((await response.json()).assets, [], 'restart deliberately starts a fresh development DB');
     }, { failAfterChecks: true }), { name: 'AssertionError', message: 'injected assertion after development readiness' });

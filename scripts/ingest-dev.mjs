@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_DOOR, doorIsHeld } from './ingest-door.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
+import { REQUEST_TRACE_OFF } from './request-trace.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -39,7 +40,7 @@ function wranglerDev(extraArgs = []) {
         STATE_PERSIST,
         ...extraArgs,
       ],
-      { cwd: REPO_ROOT, env: process.env, stdio: 'inherit' },
+      { cwd: REPO_ROOT, env: { ...process.env, ...REQUEST_TRACE_OFF }, stdio: 'inherit' },
     );
     proc.on('error', (err) => resolve({ code: 1, error: err.message }));
     proc.on('exit', (code) => resolve({ code: code ?? 0 }));
