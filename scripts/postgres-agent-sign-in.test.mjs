@@ -337,7 +337,11 @@ test('an agent registers, its person approves it once, and its token reaches eac
     const listedFirst = await identity.agentWorkspaces(bearer(operator));
     assert.deepEqual([listedFirst.length, listedFirst.some(row => row.workspaceId === viewed)], [100, false]);
     assert.deepEqual((await identity.agentWorkspaces(bearer(operator), viewed)).map(row => [row.workspaceId, row.role]), [[viewed, 'viewer']]);
-    for (const other of [randomUUID(), 'viewed']) assert.deepEqual(await identity.agentWorkspaces(bearer(operator), other), [], 'a workspace the person is not in');
+    const neighbour = await signUp('neighbour@example.test'), theirs = randomUUID();
+    await admin.query("INSERT INTO noticeos.workspaces(workspace_id,slug,display_name,status) VALUES($1,'theirs','theirs','active')", [theirs]);
+    await admin.query("INSERT INTO noticeos_identity.auth_organization(id,name,slug,created_at) VALUES($1,'theirs','theirs',now())", [theirs]);
+    await admin.query("INSERT INTO noticeos_identity.auth_member(id,organization_id,user_id,role,created_at) VALUES(gen_random_uuid(),$1,$2,'owner',now())", [theirs, neighbour.person.id]);
+    for (const other of [theirs, randomUUID(), 'viewed']) assert.deepEqual(await identity.agentWorkspaces(bearer(operator), other), [], 'a workspace the person is not in');
     assert.equal(await identity.agentWorkspaces(new Request(origin + MCP_PATH), viewed), null, 'no token, no answer');
     await admin.query('DELETE FROM noticeos_identity.auth_member WHERE organization_id IN (SELECT id FROM noticeos_identity.auth_organization WHERE slug=ANY($1))', [many]);
 
