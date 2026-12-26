@@ -112,6 +112,20 @@ export function journeyFindingSnapshot() {
   };
 }
 
+/** The same analysis with one finding about one Google search instead: its
+ * estimated visits have a price once the site reports revenue, and its task is
+ * keyed by the search. `/__journey/finding?about=search` saves it. */
+export const JOURNEY_SEARCH_FINDING_KEY = "search-striking-distance";
+export const JOURNEY_SEARCH = "easy weeknight dinners";
+export function journeySearchFindingSnapshot() {
+  const snapshot = journeyFindingSnapshot();
+  return { ...snapshot, items: [{
+    ...snapshot.items[0]!, key: JOURNEY_SEARCH_FINDING_KEY, kind: "recommendation", title: `Move “${JOURNEY_SEARCH}” up from #9`,
+    primary: { value: "#9", label: "Average position" }, evidence: [{ label: "Clicks a day", value: "40" }], sources: ["gsc/query"],
+    scope: { query: JOURNEY_SEARCH }, traffic: { unit: "sessions", perMonth: 4000, basis: "Synthetic fixture estimate." },
+  }] };
+}
+
 /** A saved analysis whose only collected source is PostHog: 35 days of site
  * use ending the day before the fixture's clock, and no finding. Synthetic
  * numbers; no real site. */
