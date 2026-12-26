@@ -775,6 +775,30 @@ describe('the lists about competitors', () => {
     boughtOnce(take(TERMS));
   });
 
+  // Searches paid for on Monday and on Tuesday, what stopped each day, and the day that is finished.
+  it.each<[monday: string, mondayPaid: number, tuesday: string, tuesdayPaid: number, finished: string]>([
+    ['an outage', 3, 'a rate limit', 2, '2026-08-04'], ['an outage', 0, 'a rate limit', 2, '2026-08-04'],
+    ['a rate limit', 3, 'an outage', 2, '2026-08-04'], ['a rate limit', 3, 'an outage', 0, '2026-08-03'],
+  ])('finishes one of two panels of a site when %s stopped Monday\'s after %i searches and %s Tuesday\'s after %i', async (monday, mondayPaid, tuesday, tuesdayPaid, finished) => {
+    const { fetchImpl, asked } = provider(), live = { serpPanelDelivery: 'live' as const }, panel = ['serp-panel'], ranks = ['ranked-keywords'];
+    const searches = () => asked.filter(({ path }) => SERP_PATH.endsWith(path)).length;
+    const limited = (async () => Response.json({ status_code: 40202, status_message: 'Refused.', cost: 0, tasks: null }, { status: 429 })) as typeof fetch;
+    const upTo = (bought: number, then: string) => {
+      const before = searches(), stop = then === 'an outage' ? cutUplink(fetchImpl) : limited;
+      return ((input, init) => (searches() - before < bought && String(input).endsWith(SERP_PATH) ? fetchImpl : stop)(input, init)) as typeof fetch;
+    };
+    await sweep(7, upTo(mondayPaid, monday), panel, live);
+    await sweep(8, upTo(tuesdayPaid, tuesday), [], { ...live, scheduledAssets: undefined, scope: { asset: SITE, families: panel } });
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    // Tuesday's run takes over what Monday's outage left when nothing was paid for then.
+    expect([searches(), await owed()]).toEqual([mondayPaid + tuesdayPaid, mondayPaid === 0 ? null : { [SITE]: panel }]);
+
+    const daily = async (days: number) => (await recovery(days, fetchImpl, [...panel, ...ranks], false, live)).outcomes;
+    expect(await daily(9)).toMatchObject([{ report: 'serp-panel', reportDate: finished, status: 'success' }]);
+    expect([await daily(10), await daily(11), await owed()]).toEqual([[], [], null]);
+    expect(searches()).toBe(panelCallCount(PANEL_QUERIES) + (finished === '2026-08-04' ? mondayPaid : 0));
+  });
+
   it('leaves a list that no recovery finished within its week, and finishes one that was stopped later', async () => {
     const { fetchImpl, take, asked } = provider(), live = { serpPanelDelivery: 'live' as const }, both = ['competitor-terms', 'serp-panel'], limited = refusing(fetchImpl, 429, 40202);
     const searches = () => asked.filter(({ path }) => SERP_PATH.endsWith(path)).length;

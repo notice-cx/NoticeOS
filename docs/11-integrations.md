@@ -1283,9 +1283,9 @@ account's credit or rate limit, an error of DataForSEO's own servers, or no answ
 DataForSEO can stop a report. The recovery tries again each day until a week after the
 day the report was due. It works on the reports of one day at a time and takes the
 oldest day first, also before reports of a later day that an outage left owed. When two
-collections of one report were stopped, it finishes only the newer one. A report for
-which DataForSEO answered no search waits for its next collection, unless an outage left
-it owed.
+collections of one report were stopped after a part was paid for, it finishes only the
+newer one, also when an outage stopped one of them. A report for which DataForSEO
+answered no search waits for its next collection, unless an outage left it owed.
 
 This needs a daily recovery that runs. A standalone installation runs it with the job
 **Traffic and search archives**, and not while that job or **Search rankings and
