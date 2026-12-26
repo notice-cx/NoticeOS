@@ -3,7 +3,7 @@ import { ProductRequest } from "@/routes/assets/PortfolioDecision";
 import { useRecentWork, waitingRows } from "@/routes/assets/product-work";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 
 import type {
   AssetDetailPayload,
@@ -17,7 +17,6 @@ import { reportAgedNow, translateAlert } from "@shared/alert-language";
 import { taskActorLabel } from "@shared/tasks";
 import { assetSetupChecklist } from "@shared/asset-setup";
 import { sourceReadings } from "@shared/connection-status";
-import { revenueCalendarDate } from "@shared/daily-revenue";
 import { compareFindings, hiddenFindings } from "@shared/finding-value";
 import { ageMs, formatAge, isAmber, pulseAmber } from "@shared/freshness";
 import { productReportSummary } from "@shared/product-reports";
@@ -37,6 +36,7 @@ import {
   savedEvidenceLabel,
 } from "@/components/ExecutiveInsightRow";
 import { SectionLabel } from "@/components/surface/SectionLabel";
+import { ReadingColumn } from "@/components/surface/SectionLayout";
 import {
   ListPanel,
   ListRow,
@@ -48,7 +48,7 @@ import {
 import { Sparkline } from "@/components/surface/Sparkline";
 import { StatusBanner } from "@/components/surface/StatusBanner";
 import { FitLabel } from "@/components/viz/FitLabel";
-import { IncidentList, type Incident } from "@/components/viz/IncidentList";
+import { IncidentList, INCIDENTS_SHOWN, type Incident } from "@/components/viz/IncidentList";
 import { watchOutcome } from "@/components/watch-outcome";
 import { isGate } from "@/lib/task-board-read";
 import { TaskStatusMark } from "@/components/TaskStatusMark";
@@ -66,21 +66,15 @@ import {
 } from "@/lib/format";
 import { estimateEvidence, findingEstimate, findingFacts, noFindingsOverFloor } from "@/lib/finding-estimate";
 import { findingEvidenceUrl, taskHandoffPrefill } from "@/lib/task-handoff";
-import { siteHealthRow, sourceColumns } from "@/lib/viz-adapters";
 import { useAssetTabPath } from "@/routes/asset-detail/AssetTabs";
 import {
-  drawnBySourceRow,
   rankedFlags,
-  sourceHistory,
 } from "@/routes/asset-detail/overview-measures";
 import { GoalResult } from "@/components/GoalResult";
 import { ProductGoal } from "./ProductGoal";
 import { reportMetrics, SIGNED_IN_USERS, signedInCaption } from "./report-metrics";
 import { OverviewNumbers, overviewMeasuresForSite } from "./OverviewNumbers";
 import { SiteLead, siteLead } from "@/routes/asset-detail/SiteLead";
-import { SourceHistory } from "@/components/viz/SourceHistory";
-import { showSourceStatus } from "@/components/viz/source-history";
-import { sourceHistoryHeadline, sourceHistoryRowSummary } from "./source-history-presentation";
 import { useRange } from "@/routes/asset-detail/useRange";
 import { ReadbackLink, watchRef } from "@/routes/asset-detail/WatchComposer";
 
@@ -133,28 +127,16 @@ export function OverviewTab({
     nowMs,
   });
 
-  // The site's sources read exactly as Home's grid reads them, so the state
-  // at the end of each row here is the state of its cell there.
-  const visibleSources = new Set(readings.filter(showSourceStatus).map((reading) => reading.id));
-  const card = { id: data.asset.id, displayName: data.asset.displayName,
-    dataSources: data.integrations.sources.filter((source) => visibleSources.has(source.id)) };
-  const sourceRow = siteHealthRow(card, { credentials, items }, nowMs);
-  const history = sourceHistory(data, sourceRow, sourceColumns([card]), revenueCalendarDate(new Date(nowMs), data.osTimeZone));
-
   const measures = overviewMeasuresForSite(data, days, nowMs, { credentials, items });
   // A site with no daily traffic, revenue or product analytics but a rolling
   // session report or a weekly ranking keeps that report beside its numbers.
   const report = siteLead(data, days, nowMs);
 
-  // Each open problem appears once: the product alert on its figure and its
-  // chart, a nightly report that stopped arriving on its source's row.
+  // Each open problem appears once: the alert on the product figure is drawn
+  // there, and every other one is named here.
   const product = measures.find((measure) => measure.key === "product");
-  const drawn = new Set<number>([
-    ...(product?.alert ? [product.alert.flagId] : []),
-    ...(history.rows.some((row) => row.id === "nightly-report") ? data.flags.open.filter(drawnBySourceRow).map((flag) => flag.id) : []),
-  ]);
   const incidents: Incident[] = rankedFlags(data.flags.open)
-    .filter((flag) => !drawn.has(flag.id))
+    .filter((flag) => flag.id !== product?.alert?.flagId)
     .map((flag) => ({
       key: `flag-${flag.id}`,
       severity: flag.severity === "error" ? "error" : "warn",
@@ -163,6 +145,8 @@ export function OverviewTab({
       since: flag.firstFiredAt,
       to: assetTabPath(data.asset.id, "alerts"),
     }));
+
+  const shown = Math.min(incidents.length, INCIDENTS_SHOWN);
 
   return (
     <div className="@container flex flex-col gap-8" data-site-overview="">
@@ -202,30 +186,21 @@ export function OverviewTab({
       ) : null}
       {report.kind === "clarity" || report.kind === "rankings" ? <SiteLead data={data} days={days} nowMs={nowMs} /> : null}
 
-      <div className="grid gap-8 @6xl:grid-cols-12 [&>*]:min-w-0">
-        <SourceHistory
-          rows={history.rows.map((row) => ({ ...row, summary: sourceHistoryRowSummary(row) }))}
-          headline={sourceHistoryHeadline(history.rows, nowMs)}
-          domain={history.domain}
-          nowMs={nowMs}
-          className={incidents.length > 0 ? "@6xl:col-span-8" : "@6xl:col-span-12"}
-          action={<Link to={assetTabPath(data.asset.id, "sources")} className={quietLink} aria-label="Manage data sources">Manage →</Link>}
-        />
-        {incidents.length > 0 ? (
-          <div data-alert-current className="@6xl:col-span-4">
-            <IncidentList
-              items={incidents}
-              nowMs={nowMs}
-              title="Open alerts"
-              // The tab counts every open alert; this list leaves out the ones
-              // drawn on a figure above and the informational ones.
-              note={incidents.length < data.flags.open.length
-                ? `Showing ${formatInt(incidents.length)} of ${formatInt(data.flags.open.length)} open alerts` : undefined}
-              action={{ label: "All alerts →", to: assetTabPath(data.asset.id, "alerts") }}
-            />
-          </div>
-        ) : null}
-      </div>
+      {incidents.length > 0 ? (
+        <ReadingColumn data-alert-current>
+          <IncidentList
+            compact
+            items={incidents}
+            nowMs={nowMs}
+            title="Open alerts"
+            // The tab counts every open alert; the one drawn on a figure above
+            // and the informational ones are not repeated here.
+            note={shown < data.flags.open.length
+              ? `Showing ${formatInt(shown)} of ${formatInt(data.flags.open.length)} open alerts` : undefined}
+            action={{ label: "All alerts →", to: assetTabPath(data.asset.id, "alerts") }}
+          />
+        </ReadingColumn>
+      ) : null}
 
       <div className={cn("grid gap-8 [&>*]:min-w-0", !leadWithRequests && "@4xl:grid-cols-2")}>
         {!leadWithRequests && inbox}
@@ -267,8 +242,6 @@ export function OverviewTab({
     </div>
   );
 }
-
-const quietLink = "whitespace-nowrap rounded-sm text-xs font-medium text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring";
 
 /** Open checks show the scheduled date. Only a closed check has a result. */
 function OutcomeChecks({ watches, handoffs, assetId, nowMs }: {

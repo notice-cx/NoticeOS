@@ -39,13 +39,9 @@ describe("Home revenue contributions", () => {
     expect(money.days[0]).toEqual({ t: "2026-10-01", v: 4, contributions: { "a.example": 1, "b.example": 3 } });
     expect(money.contributors).toEqual(assetContributors(assets));
     expect(money.bySite.map((site) => site.id)).toEqual(["b.example", "a.example"]);
-    const { container, rerender } = render(<MemoryRouter><MoneyHero money={money} yesterday={null} /></MemoryRouter>);
+    const { container } = render(<MemoryRouter><MoneyHero money={money} yesterday={null} /></MemoryRouter>);
     const tone = money.contributors!.find((source) => source.id === "b.example")!.tone;
     expect(container.querySelector('[data-bar="2026-10-01"] [data-contributor="b.example"]')).toHaveStyle({ height: "75%" });
-    expect(container.querySelector('[data-bar="2026-10-01"] [data-contributor="b.example"]')).toHaveClass(tone);
-    expect(container.querySelector('[data-segment="b.example"]')).toHaveClass(tone);
-    rerender(<MemoryRouter><MoneyHero money={money} yesterday={null} assetSharesInTable /></MemoryRouter>);
-    expect(container.querySelector('[data-money-by-site]')).toBeNull();
     expect(container.querySelector('[data-bar="2026-10-01"] [data-contributor="b.example"]')).toHaveClass(tone);
     const swapped = homeMoney(portfolio, [asset("a.example", 300), asset("b.example", 100)])!;
     expect(swapped.contributors).toEqual(money.contributors);
@@ -59,7 +55,7 @@ describe("Home revenue contributions", () => {
       { t: "2026-10-03", v: null },
       { t: "2026-10-04", v: 0, contributions: Object.fromEntries(money.contributors!.map(({ id }) => [id, 0])) },
     ];
-    const { container } = render(<MemoryRouter><MoneyHero money={money} yesterday={null} assetSharesInTable /></MemoryRouter>);
+    const { container } = render(<MemoryRouter><MoneyHero money={money} yesterday={null} /></MemoryRouter>);
     const day = (date: string) => container.querySelector<HTMLElement>(`[data-bar="${date}"]`);
     expect(container.querySelector("[data-bar-legend], [data-contributor]")).toBeNull();
     expect(day("2026-10-01")?.title).toContain("$7.00");

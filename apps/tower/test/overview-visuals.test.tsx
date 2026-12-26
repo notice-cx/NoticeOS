@@ -9,7 +9,6 @@ import { DAILY_MEASURE_DEMO, DAILY_MEASURE_LANDMARKS, SOURCE_HISTORY_DOMAIN, SOU
 const chart = (over: Partial<ComponentProps<typeof DailyMeasureChart>> = {}) => render(
   <MemoryRouter><DailyMeasureChart measure={DAILY_MEASURE_DEMO} landmarks={DAILY_MEASURE_LANDMARKS} tone="text-traffic"
     changes={[{ date: "2026-09-04", label: "Navigation updated", detail: "Synthetic release note" }]}
-    watches={[{ start: "2026-08-30", end: "2026-09-09", label: "Watching navigation" }]}
     alertTo="/alerts" {...over} /></MemoryRouter>,
 );
 const sources = () => render(<SourceHistory rows={SOURCE_HISTORY_ROWS} headline={SOURCE_HISTORY_HEADLINE}
@@ -21,7 +20,6 @@ describe("DailyMeasureChart presentation", () => {
   it("draws caller-supplied evidence with distinct bands, complete-day labels and day states", () => {
     const { container } = chart();
     expect(container.querySelector("[data-overview-normal]")).toHaveStyle({ bottom: "37.5%", height: "25%" });
-    expect(container.querySelector('[data-overview-span="watch"]')).toHaveStyle({ left: "0%", width: `${9 / 14 * 100}%` });
     expect(container.querySelector('[data-overview-span="alert"]')).toHaveClass("text-warn");
     expect(container.querySelector('[data-overview-span="partial"]')).toHaveClass("viz-hatch");
     for (const [date, state] of [["06", "missed"], ["07", "partial"], ["13", "now"], ["14", "counting"]]) {
@@ -56,7 +54,7 @@ describe("DailyMeasureChart presentation", () => {
   it("renders caller selections without selecting a best day itself, and accepts an empty series", () => {
     const { container, rerender } = chart({ landmarks: { best: null, worst: null, newest: null } });
     expect(container.querySelector("[data-overview-landmark]")).toBeNull();
-    rerender(<DailyMeasureChart measure={{ ...DAILY_MEASURE_DEMO, days: [] }} landmarks={DAILY_MEASURE_LANDMARKS} tone="text-traffic" changes={[]} watches={[]} />);
+    rerender(<DailyMeasureChart measure={{ ...DAILY_MEASURE_DEMO, days: [] }} landmarks={DAILY_MEASURE_LANDMARKS} tone="text-traffic" changes={[]} />);
     expect(container).toBeEmptyDOMElement();
   });
 });

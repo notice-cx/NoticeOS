@@ -1,6 +1,6 @@
 import { useId, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import type { SurfaceAnnotation, SurfaceSpan } from "@shared/surface";
+import type { SurfaceAnnotation } from "@shared/surface";
 import { ChartEventMarkers } from "@/components/ChartEventMarkers";
 import { axisLabelWidth } from "@/components/surface/HeroChart";
 import { FitLabel } from "@/components/viz/FitLabel";
@@ -11,21 +11,17 @@ import type { DailyMeasureSeries, DailyMeasureDay, DailyMeasureGap, DailyMeasure
 // One measure's days as bars over a dated range,
 // read against its yardstick (the window before it as a dashed level, or an
 // alert rule's normal as a band), with what happened on the same axis: shipped
-// changes marked above the plot, and the alert, the windows being watched and
-// the days nobody reported shaded in it and named in lanes under the axis. The
+// changes marked above the plot, and the alert and the days nobody reported
+// shaded in it and named in lanes under the axis. The
 // newest complete day wears the measure's ink, the best day is named at its bar
 // and the lowest under it, so the picture reads before any number does.
 
 export interface DailyMeasureChartProps {
   measure: DailyMeasureSeries;
-  /** The selected metric directly above the plot already names its series. */
-  labelledByTile?: boolean;
   landmarks: DailyMeasureLandmarks;
   /** The measure's identity ink: `text-financial-revenue`, `text-traffic`. */
   tone: string;
   changes: readonly SurfaceAnnotation[];
-  /** Windows being watched on this measure. */
-  watches: readonly SurfaceSpan[];
   /** Where the alert drawn on this measure opens. */
   alertTo?: string;
   /** The header's one link out, at its right. */
@@ -57,7 +53,7 @@ function gapWords(gap: DailyMeasureGap): string {
   return `${gap.who ? `${gap.who} not reported` : "Not reported"} · ${dateRange(gap.start, gap.end)}`;
 }
 
-export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, tone, changes, watches, alertTo, action, className }: DailyMeasureChartProps) {
+export function DailyMeasureChart({ measure, landmarks, tone, changes, alertTo, action, className }: DailyMeasureChartProps) {
   const instructions = useId();
   const [active, setActive] = useState<number | null>(null);
   const { days, provisionalFrom, alert, usual, normal, gaps, format, axis } = measure;
@@ -73,10 +69,6 @@ export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, 
   const left = (index: number) => `${(index / n) * 100}%`;
   const width = (from: number, to: number) => `${((to - from + 1) / n) * 100}%`;
   const alertAt = alert ? placed(days, alert.since, days.at(-1)!.t) : null;
-  const watchAt = watches.flatMap((span) => {
-    const at = placed(days, span.start, span.end);
-    return at ? [{ span, at }] : [];
-  });
   const lowest = worst && worst !== newest ? days.indexOf(worst) : -1;
   const middle = Math.floor((n - 1) / 2);
   const gapAt = gaps.flatMap((gap) => {
@@ -139,7 +131,7 @@ export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, 
     <figure data-overview-chart={measure.key} className={cn("@container m-0 flex min-w-0 flex-col gap-3", className)}>
       <figcaption className="flex items-baseline justify-between gap-x-4">
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <span className={labelledByTile ? "sr-only" : "text-sm font-semibold text-foreground"}>{measure.name}</span>
+          <span className="text-sm font-semibold text-foreground">{measure.name}</span>
           <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{formatCalendarRange(days[0]!.t, days.at(-1)!.t)}</span>
           {measure.sources.length > 0 && measure.sources.join(" + ") !== measure.name ? (
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
@@ -204,11 +196,6 @@ export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, 
             <span key={tick} aria-hidden className="absolute inset-x-0 border-t border-viz-grid" style={{ bottom: y(tick) }} />
           ))}
 
-          {watchAt.map(({ span, at }) => (
-            <span key={`watch-${span.start}-${span.label}`} aria-hidden data-overview-span="watch"
-              className={cn("absolute inset-y-0 border-x border-dashed", span.late ? "border-warn/60 bg-warn/10" : "border-muted-foreground/40 bg-foreground/[0.04]")}
-              style={{ left: left(at.from), width: width(at.from, at.to) }} />
-          ))}
           {gapAt.filter(({ gap }) => gap.partial).map(({ gap, at }) => (
             <span key={`gap-${gap.start}`} aria-hidden data-overview-span="partial"
               className="viz-hatch absolute inset-y-0 text-muted-foreground"
@@ -273,10 +260,7 @@ export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, 
               at={x(active)}
               measure={measure}
               counting={provisionalFrom !== null && days[active].t >= provisionalFrom}
-              spans={[
-                ...(alert && alertAt && active >= alertAt.from ? ["Alert open"] : []),
-                ...watchAt.filter(({ at }) => active >= at.from && active <= at.to).map(({ span }) => span.label),
-              ]}
+              spans={alert && alertAt && active >= alertAt.from ? ["Alert open"] : []}
               changes={marks.filter((mark) => mark.index === active).map((mark) => mark.change.label)}
             />
           ) : null}
@@ -310,11 +294,6 @@ export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, 
             ) : alertWords}
           </Lane>
         ) : null}
-        {watchAt.map(({ span, at }) => (
-          <Lane key={`watch-row-${span.start}-${span.label}`} at={[at]} n={n} ink={span.late ? ALERT_INK.warn : "text-muted-foreground"} kind="watch" mark={span.late ? "!" : "◦"}>
-            {span.label}
-          </Lane>
-        ))}
         {gapAt.length > 0 ? (
           <Lane at={gapAt.map(({ at }) => at)} n={n} ink="text-muted-foreground" kind="gap">
             {gapWords([...gapAt].sort((a, b) => b.gap.days - a.gap.days)[0]!.gap)}
@@ -374,7 +353,7 @@ function Lane({ at, n, ink, kind, mark = kind === "alert" ? "△" : undefined, c
   at: readonly { from: number; to: number }[];
   n: number;
   ink: string;
-  kind: "alert" | "watch" | "gap" | "lowest";
+  kind: "alert" | "gap" | "lowest";
   /** Before the name, so a warning is a shape as well as a colour. It stays
    * when the name does not fit. */
   mark?: string;

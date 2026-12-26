@@ -15,6 +15,7 @@ import { AssetLedger } from "./AssetLedger";
 import { ledgerMonth, type LedgerMonth } from "./overview-metrics";
 import { ReportSourceNext } from "./ReportSourceNext";
 import { siteEquation, siteEstimatePace, siteLastMonth, siteMonthDays, type EstimatePace } from "./site-money";
+import { timelineAnnotations } from "./shared";
 import { useRange } from "./useRange";
 
 /**
@@ -54,7 +55,7 @@ export function FinancialsTab({ data, nowMs }: { data: AssetDetailFor<"financial
       )}
       <StripeReport part="current" report={data.stripeSubscriptions} days={days} nowMs={nowMs} />
       <PeriodSection label="Revenue period">
-        <DailyRevenuePanel history={history} range={days} totals={false} splitSources partialDates={history.partialDates?.filter(date => date >= history.from && date <= history.to)}
+        <DailyRevenuePanel history={history} range={days} totals={false} splitSources annotations={timelineAnnotations(data.annotations.items, data.osTimeZone)} partialDates={history.partialDates?.filter(date => date >= history.from && date <= history.to)}
           emptyDetail={<ReportSourceNext report="revenue" assetTab="financials" data={data} nowMs={nowMs} />} />
         <StripeReport part="period" report={data.stripeSubscriptions} history={history} days={days} nowMs={nowMs} />
       </PeriodSection>

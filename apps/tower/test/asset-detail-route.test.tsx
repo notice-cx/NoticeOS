@@ -798,7 +798,7 @@ describe("AssetDetailRoute — material state on the current screens", () => {
     expect(panel).not.toHaveTextContent("All jobs reporting");
   });
 
-  it("shows completed like-for-like growth on Overview with its actual chart", async () => {
+  it("shows completed like-for-like growth on Overview with its own days", async () => {
     const data = payload();
     data.performance.activeUsers = {
       series: Array.from({ length: 14 }, (_, index) => ({
@@ -815,7 +815,7 @@ describe("AssetDetailRoute — material state on the current screens", () => {
     const users = container.querySelector('[data-measure="people"]');
     expect(users).toHaveTextContent("120");
     expect(users).toHaveTextContent("20%");
-    expect(container.querySelector("[data-overview-chart]")).not.toBeNull();
+    expect(users?.querySelectorAll("[data-bar]")).toHaveLength(7);
   });
 
   it("names unavailable comparisons and keeps a first report neutral in the real header", async () => {
@@ -986,7 +986,7 @@ describe("AssetDetailRoute — executive page identity", () => {
     expect(
       numbers.compareDocumentPosition(findings) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(container.querySelector("[data-overview-chart]")).not.toBeNull();
+    expect(container.querySelector("[data-overview-chart]")).toBeNull();
     expect(container.querySelector('section[aria-label="Needs attention"]')).not.toBeNull();
     expect(container.querySelector("details[id]")).toBeNull();
     expect(container.querySelector("#configuration")).toBeNull();
@@ -3145,7 +3145,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
     ).toEqual(["2026-06-16", "2026-06-16"]);
   });
 
-  it("waits for the nightly sweep: the hourly home-page check alone draws no Product health", async () => {
+  it("waits for the nightly sweep: the hourly home-page check alone draws no page checks", async () => {
     const reading = { date: "2026-07-05", observedAt: "2026-07-05T11:00:00.000Z", status: "ok" as const, value: 120 };
     stubFetch(200, payload({ hygiene: {
       windowDays: 90,
@@ -3154,9 +3154,9 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
       sitemap: { check: "sitemap", readings: [], latest: null },
       bots: [],
     } }));
-    const { findAllByText, queryByText } = renderRoute("meadow.example", "", "sources");
-    await findAllByText("Data sources");
-    expect(queryByText("Product health")).toBeNull();
+    const { container, queryByText } = renderRoute("meadow.example", "", "health");
+    await waitFor(() => expect(container.querySelector("[data-health-tab]")).not.toBeNull());
+    expect(queryByText("Page checks")).toBeNull();
   });
 
   describe("Failed fetches — each failed nightly fetch, one line", () => {
@@ -3228,8 +3228,8 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
       sitemap: { check: "sitemap", readings: [], latest: null },
       bots: [],
     } }));
-    const { container, findByText } = renderRoute("meadow.example", "", "sources");
-    await findByText("Product health");
+    const { container, findByText } = renderRoute("meadow.example", "", "health");
+    await findByText("Page checks");
     const card = container.querySelector<HTMLElement>('[data-hygiene-check="html-depth"]')!;
     const chart = within(card).queryByRole("img");
     if (count === 2) {
@@ -3334,8 +3334,8 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
         },
       }),
     );
-    const { container, findByText } = renderRoute("meadow.example", "", "sources");
-    await findByText("Product health");
+    const { container, findByText } = renderRoute("meadow.example", "", "health");
+    await findByText("Page checks");
 
     expect(container.textContent).toContain("88");
     expect(container.textContent).toContain("words of visible text");
@@ -3388,8 +3388,8 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
         },
       }),
     );
-    const { container, findByText } = renderRoute("meadow.example", "", "sources");
-    await findByText("Product health");
+    const { container, findByText } = renderRoute("meadow.example", "", "health");
+    await findByText("Page checks");
 
     const fresh = container.querySelector('[data-hygiene-check="html-depth"]');
     const stale = container.querySelector('[data-hygiene-check="robots-ai-access"]');
@@ -3404,13 +3404,13 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
 
   it("renders no asset-health section before the guard's first night", async () => {
     stubFetch(200, payload({ hygiene: null }));
-    const { container, findByText, queryByRole } = renderRoute("meadow.example", "", "sources");
-    await findByText("Daily metrics");
-    expect(queryByRole("region", { name: "Product health" })).toBeNull();
+    const { container, queryByRole } = renderRoute("meadow.example", "", "health");
+    await waitFor(() => expect(container.querySelector("[data-health-tab]")).not.toBeNull());
+    expect(queryByRole("region", { name: "Page checks" })).toBeNull();
     expect(container.querySelector("[data-hygiene-check]")).toBeNull();
   });
 
-  describe("Product health: security headers and page speed", () => {
+  describe("Page checks: security headers and page speed", () => {
     const at = "2026-07-05T04:00:00.000Z";
     const reading = { date: "2026-07-05", observedAt: at, status: "ok" as const, value: 4 };
     const history = (check: "security-headers" | "crux-vitals", value: number | null) => {
@@ -3438,8 +3438,8 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
         pageSpeedHistory: { check: "crux-vitals", readings: [], latest: null },
         pageSpeed: null,
       } }));
-      const { container, findByText } = renderRoute("meadow.example", "", "sources");
-      await findByText("Product health");
+      const { container, findByText } = renderRoute("meadow.example", "", "health");
+      await findByText("Page checks");
       const tile = container.querySelector<HTMLElement>('[data-hygiene-check="security-headers"]')!;
       expect(tile).toHaveTextContent("Security headers");
       expect(tile).toHaveTextContent("4 of 6");
@@ -3461,8 +3461,8 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
           collectionPeriod: { firstDate: "2026-06-06", lastDate: "2026-07-03" },
         },
       } }));
-      const { container, findByText } = renderRoute("meadow.example", "", "sources");
-      await findByText("Product health");
+      const { container, findByText } = renderRoute("meadow.example", "", "health");
+      await findByText("Page checks");
       const tile = container.querySelector<HTMLElement>('[data-hygiene-check="crux-vitals"]')!;
       const row = (metric: string) => tile.querySelector<HTMLElement>(`[data-hygiene-vital="${metric}"]`)!;
       expect(row("lcp")).toHaveTextContent("3.1 s");
@@ -3481,8 +3481,8 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
         ...base,
         pageSpeed: { observedAt: at, formFactor: null, vitals: null, collectionPeriod: null },
       } }));
-      const { container, findByText } = renderRoute("meadow.example", "", "sources");
-      await findByText("Product health");
+      const { container, findByText } = renderRoute("meadow.example", "", "health");
+      await findByText("Page checks");
       expect(container.querySelector('[data-hygiene-check="crux-vitals"]')).toHaveTextContent("Too few Chrome visits to measure");
     });
   });

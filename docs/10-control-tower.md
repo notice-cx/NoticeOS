@@ -126,7 +126,7 @@ rule as every other surface (`monthRevenue`, `portfolioHeadline`), so Home
 can never show a different month total than the Portfolio page or the Wall; the
 decision rows exist only with a task source connected.
 
-- **With one asset**, Home starts with that asset's own numbers and chart
+- **With one asset**, Home starts with that asset's own numbers
   (`OneSiteLead`, the top section of the Overview) and draws no one-row table.
 - **Home has none of the TV-only panels**: no clock, no countdown, no meetings
   panel. `/wall` renders those, and the countdown editor is on `/settings`,
@@ -832,16 +832,16 @@ no section, such as an old `/codebase` link, opens **Overview**.
 
 | Tab | What it holds |
 |---|---|
-| **Overview** | The data-setup banner with its ring while the asset is being set up, the lead numbers, the financial snapshot, open alerts, *What matters* (top three) and the asset's totals |
+| **Overview** | The data-setup banner with its ring while the asset is being set up, the lead numbers, each opening the tab that draws it in full, the financial snapshot, open alerts, *What matters* (top three) and the asset's totals |
 | **Growth** | Audience and search charts over the range, what else is collected, and product use |
 | **Journeys** | The steps people take through the product and where they stop |
 | **Money** | This asset's ledger and P&L |
 | **Search** | **Queries that moved**, the tracked-panel board and the search context |
-| **Health** | The five facts of Home's Product health (Up, Speed, Errors, Search, Code) as five word buttons, each opening the readings behind it in place; a fact with no reading shows "Not measured yet" with the link that connects it (`HealthTab.tsx`) |
+| **Health** | The five facts of Home's Product health (Up, Speed, Errors, Search, Code) as five word buttons, each opening the readings behind it in place; a fact with no reading shows "Not measured yet" with the link that connects it (`HealthTab.tsx`). The nightly page checks follow (`SiteHealthSection.tsx`) |
 | **Alerts** | Open alerts, those no longer current, and history |
 | **Tasks** | This asset's open and waiting task counts, with links into the Tasks board on its project |
 | **Results** | **Outcome checks**, then **Deploys with no outcome check** (`DeploysWithoutCheck.tsx`), before **Timeline**, with actions to log a change or register a check, and link outreach for products with a campaign |
-| **Data sources** | Data sources, the setup checklist, the scheduled jobs (on NoticeOS's own page only), daily metrics, Product health |
+| **Data sources** | Data sources, the setup checklist, the scheduled jobs (on NoticeOS's own page only), daily metrics, and each source's last 30 days |
 | **Settings** | Asset management — see below, including **Tracked search terms** |
 
 **Why tabs**: grouping sections by question (*"Where is growth moving?"*, *"What

@@ -218,7 +218,7 @@ describe("PortfolioRows", () => {
       <MemoryRouter>
         <PortfolioRows
           formatMoney={(n) => formatUsd(n, { cents: true })}
-          rows={[{ id: "p", name: "Lantern Works", health: { word: "On track", tone: "quiet" }, people: [], peopleLatest: null, revenue: null, share: null, sources: [] }]}
+          rows={[{ id: "p", name: "Lantern Works", health: { word: "On track", tone: "quiet" }, people: [], peopleLatest: null, revenue: null, sources: [] }]}
         />
       </MemoryRouter>,
     );
@@ -226,7 +226,6 @@ describe("PortfolioRows", () => {
     expect(name.className).not.toContain("truncate");
     expect(name.getAttribute("title")).toBe("Lantern Works");
     expect(screen.getByRole("cell", { name: "Not reported" })).toBeTruthy();
-    expect(screen.getByRole("cell", { name: "Unavailable" })).toBeTruthy();
     expect(screen.queryByText("$0.00")).toBeNull();
   });
 
@@ -234,14 +233,14 @@ describe("PortfolioRows", () => {
     const point = { t: "2026-10-09", v: 0 };
     const row = {
       id: "first", name: "First", health: { word: "On track", tone: "quiet" as const },
-      people: [point], peopleLatest: 0, revenue: 0, share: 0, sources: [],
+      people: [point], peopleLatest: 0, revenue: 0, sources: [],
     };
     const { container } = render(
       <MemoryRouter>
         <PortfolioRows
           formatMoney={(n) => formatUsd(n, { cents: true })}
           rows={[row, {
-            ...row, id: "second", name: "Second", revenue: null, share: null,
+            ...row, id: "second", name: "Second", revenue: null,
             people: [point, { t: "2026-10-10", v: 1 }], peopleProvisionalFrom: "2026-10-10",
           }]}
         />
@@ -251,7 +250,6 @@ describe("PortfolioRows", () => {
     expect(first).toHaveTextContent("Oct 9 0 visitors");
     expect(first).not.toHaveTextContent("still counting");
     expect(first).toHaveTextContent("$0.00");
-    expect(first).toHaveTextContent("0%");
     expect(second).toHaveTextContent("Oct 9 0 visitors");
     expect(second).toHaveTextContent("Oct 10 1 visitor (still counting)");
     expect(screen.queryByRole("img")).toBeNull();
@@ -266,8 +264,9 @@ describe("PortfolioRows", () => {
           formatMoney={(n) => formatUsd(n, { cents: true })}
           rows={[{
             id: "p", name: "Lantern Works", health: { word: "At risk", tone: "warn" }, people, peopleLatest: 127, peopleChange: 0,
-            revenue: 3.45, revenueChange: -0.03, share: 0.0003,
-            sources: [{ label: "Bing", state: "failing" }, { label: "GA4", state: "working" }, { label: "Uptime", state: "overdue" }],
+            revenue: 3.45, revenueChange: -0.03,
+            sources: [{ label: "Bing", state: "failing" }, { label: "GA4", state: "working" }, { label: "Uptime", state: "overdue" }, { label: "Clarity", state: "not-connected" }],
+            sourcesTo: "/assets/p/sources",
           }]}
         />
       </MemoryRouter>,
@@ -277,10 +276,28 @@ describe("PortfolioRows", () => {
     expect(screen.getAllByRole("img", { name: "Lantern Works: daily visitors, Aug 26 to Sep 22" }).length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Down less than 0.1% from the same day last week")).toHaveTextContent("<0.1%");
     expect(screen.getAllByLabelText("Unchanged from the same day last week")[0]).toHaveTextContent("0%");
-    expect(screen.getByText("1 of 3 data sources live; Bing failing, Uptime late")).toBeTruthy();
-    // The same in view: the count, then each source behind a mark that is not live.
+    expect(screen.getByText("1 of 4 data sources live; Bing failing, Uptime late")).toBeTruthy();
+    // The same in view: the count and what needs a look. A source nobody
+    // connected is in the count alone; the product's Data sources names it.
     const sources = container.querySelector<HTMLElement>('[data-portfolio-column="sources"][role="cell"]')!;
-    expect([...sources.querySelectorAll(".text-micro")].map((line) => line.textContent)).toEqual(["1 of 3 live", "Bing failing", "Uptime late"]);
+    expect([...sources.querySelectorAll(".text-micro")].map((line) => line.textContent)).toEqual(["1 of 4 live", "Bing failing", "Uptime late"]);
+    expect(screen.getByRole("link", { name: "Data sources: 1 of 4 live" })).toHaveAttribute("href", "/assets/p/sources");
+  });
+
+  it("states the latest day alone where another page holds the lines", () => {
+    const people = Array.from({ length: 28 }, (_, i) => ({ t: new Date(Date.UTC(2026, 7, 26 + i)).toISOString().slice(0, 10), v: 100 + i }));
+    const { container } = render(
+      <MemoryRouter>
+        <PortfolioRows
+          formatMoney={(n) => formatUsd(n, { cents: true })}
+          showVisitorHistory={false}
+          showSources={false}
+          rows={[{ id: "p", name: "Lantern Works", health: { word: "On track", tone: "quiet" }, people, peopleLatest: 127, latestVisitorDate: "2026-09-22", peopleChange: 5, revenue: 3.45, sources: [] }]}
+        />
+      </MemoryRouter>,
+    );
+    expect(container.querySelector('[data-portfolio-column="people"] [data-portfolio-latest]')).toHaveTextContent("1275%Sep 22");
+    expect(screen.queryByRole("img")).toBeNull();
   });
 
   it("ends a visitors line on the last finished day, so an open day never draws a fall", () => {
@@ -289,7 +306,7 @@ describe("PortfolioRows", () => {
       <MemoryRouter>
         <PortfolioRows
           formatMoney={(n) => formatUsd(n, { cents: true })}
-          rows={[{ id: "p", name: "Lantern Works", health: { word: "On track", tone: "quiet" }, people, peopleProvisionalFrom: "2026-10-09", peopleLatest: 100, revenue: null, share: null, sources: [] }]}
+          rows={[{ id: "p", name: "Lantern Works", health: { word: "On track", tone: "quiet" }, people, peopleProvisionalFrom: "2026-10-09", peopleLatest: 100, revenue: null, sources: [] }]}
         />
       </MemoryRouter>,
     );

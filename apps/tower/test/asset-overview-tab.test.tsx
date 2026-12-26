@@ -307,12 +307,12 @@ function LocationProbe() {
   return <span data-testid="url" data-return-to={location.state?.returnTo}>{`${location.pathname}${location.search}`}</span>;
 }
 
-function renderOverview(beside: ReactNode = null) {
+function renderOverview(beside: ReactNode = null, tab = "") {
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <MemoryRouter initialEntries={["/assets/meadow.example"]}>
+      <MemoryRouter initialEntries={[`/assets/meadow.example${tab}`]}>
         <Routes>
           <Route path="/tasks/:id" element={<LocationProbe />} />
           <Route
@@ -418,23 +418,32 @@ async function renderRates(sessions: (date: string) => number | null = () => 200
 }
 const rateText = (container: HTMLElement, key: string) => container.querySelector(`[data-revenue-rate="${key}"]`)?.textContent;
 
-describe("Asset Overview — the asset's numbers over one chart", () => {
-  it("encloses just the changing figures and chart with the period selector", async () => {
+describe("Asset Overview — the asset's numbers, each opening the tab that draws it in full", () => {
+  it("encloses just the changing figures with the period selector", async () => {
     const { container } = renderOverview();
     const period = await screen.findByRole("region", { name: "Traffic period" });
     expect(within(period).getByRole("button", { name: "28d" })).toHaveAttribute("aria-pressed", "true");
-    for (const key of ["people", "search"]) {
-      expect(period).toContainElement(measure(container, key));
-      expect(measure(container, key).querySelector("[data-bar-strip]")).toBeNull();
-    }
+    expect(period).toHaveTextContent("vs prior 28 days");
+    for (const key of ["people", "search"]) expect(period).toContainElement(measure(container, key));
     expect(period).not.toContainElement(measure(container, "money"));
     expect(period).not.toContainElement(measure(container, "product"));
-    fireEvent.click(measure(container, "product"));
-    expect(period).toContainElement(chartOf(container));
-    expect(chartOf(container)).toHaveAttribute("data-overview-chart", "product");
-    // The product tile sits outside the period, so its chart still has a visible title.
-    expect(chartOf(container).querySelector("figcaption span span")).not.toHaveClass("sr-only");
-    expect(period.querySelector("[data-source-history]")).toBeNull();
+  });
+
+  it("draws each figure's own days small and leaves the chart to the tab the figure opens", async () => {
+    stubJsonFetch({ ...payload(), dailyRevenue: revenue() });
+    const { container } = renderOverview();
+    await screen.findByRole("tablist");
+    expect(container.querySelector("[data-overview-chart]")).toBeNull();
+    expect(container.querySelector("[data-source-history]")).toBeNull();
+    for (const [key, tab] of [["money", "financials"], ["people", "growth"], ["search", "search"], ["product", "sources"]] as const) {
+      expect(within(measure(container, key)).getByRole("link")).toHaveAttribute("href", `/assets/meadow.example/${tab}`);
+      expect(measure(container, key).querySelector("[data-bar-strip]")).not.toBeNull();
+    }
+    const people = measure(container, "people");
+    // Jul 5 is still being counted, so Jul 4 is the newest complete day.
+    expect(people.querySelector('[data-bar="2026-07-05"]')).toHaveAttribute("data-state", "provisional");
+    expect(people.querySelector('[data-bar="2026-07-04"]')).toHaveAttribute("data-state", "now");
+    expect(people.querySelector("[data-bar-baseline]")).not.toBeNull();
   });
 
   it("states people as a daily mean and search clicks as Google and Bing added", async () => {
@@ -496,7 +505,7 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     // The figures count to their new readings.
     await waitFor(() => expect(figureOf(measure(container, "people"))).toBe("112"), { timeout: 3000 });
     await waitFor(() => expect(figureOf(measure(container, "search"))).toBe("105"), { timeout: 3000 });
-    expect(chartOf(container).querySelectorAll("[data-overview-day]")).toHaveLength(7);
+    expect(measure(container, "people").querySelectorAll("[data-bar]")).toHaveLength(7);
     expect(figureOf(measure(container, "money"))).toBe(money);
     expect(figureOf(measure(container, "product"))).toBe("59");
     expect(getByTestId("url").textContent).toBe("/assets/meadow.example?range=7");
@@ -533,63 +542,14 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     expect(money).toHaveTextContent(`Leaves out ${shown} of estimated revenue`);
   });
 
-  it("opens the chart on the first measure with days and moves it when another figure is pressed", async () => {
-    const { container } = renderOverview();
-    await screen.findByRole("tablist");
-    expect(chartOf(container)).toHaveAttribute("data-overview-chart", "people");
-    expect(measure(container, "people")).toHaveAttribute("aria-pressed", "true");
-    expect(chartOf(container)).toHaveTextContent("GA4");
-
-    fireEvent.click(measure(container, "search"));
-    expect(chartOf(container)).toHaveAttribute("data-overview-chart", "search");
-    expect(chartOf(container)).toHaveTextContent("Google + Bing");
-    expect(measure(container, "people")).toHaveAttribute("aria-pressed", "false");
-    expect(container.querySelectorAll('[data-measure][aria-pressed="true"]')).toHaveLength(1);
-
-    // The operator's pick survives a range change.
-    fireEvent.click(screen.getByRole("button", { name: "7d" }));
-    await waitFor(() => expect(chartOf(container).querySelectorAll("[data-overview-day]")).toHaveLength(7));
-    expect(chartOf(container)).toHaveAttribute("data-overview-chart", "search");
+  it("marks every shipped change on the tab that draws the revenue, each opening its own note", async () => {
+    stubJsonFetch({ ...payload(), dailyRevenue: revenue() });
+    renderOverview(null, "/financials");
+    const period = await screen.findByRole("region", { name: "Revenue period" });
+    expect(within(period).getByRole("button", { name: "Event on Jul 2, 2026: July title batch" })).toBeInTheDocument();
   });
 
-  it("names the best complete day at its bar and the lowest under the axis, and shows the unfinished day as still counting", async () => {
-    const { container } = renderOverview();
-    await screen.findByRole("tablist");
-    const chart = chartOf(container);
-    // Jul 5 is still being counted, so Jul 4 is both the newest and the best.
-    expect([...chart.querySelectorAll("[data-overview-landmark]")].map((label) => label.textContent)).toEqual([
-      "Best · Jul 4 · 118",
-    ]);
-    expect(chart).toHaveTextContent("Lowest · Jun 8 · 66");
-    expect(chart.querySelector('[data-overview-day="2026-07-05"]')).toHaveAttribute("data-state", "counting");
-    expect(chart.querySelector('[data-overview-day="2026-07-04"]')).toHaveAttribute("data-state", "now");
-    // The yardstick: the 28 days before, a day at a time, as a dashed level.
-    expect(chart.querySelector("[data-overview-usual]")).not.toBeNull();
-    // Its name stands above the plot, where it covers no bar.
-    expect(chart.querySelector("figcaption")).toHaveTextContent("Prior average · 35 a day");
-    expect(screen.getByRole("region", { name: "Traffic period" })).toHaveTextContent("vs prior 28 days");
-  });
-
-  it("marks every shipped change on the axis, each opening its own note", async () => {
-    const { container } = renderOverview();
-    await screen.findByRole("tablist");
-    expect(within(chartOf(container)).getByRole("button", { name: "Event on Jul 2, 2026: July title batch" })).toBeInTheDocument();
-  });
-
-  it("steps through the days from the keyboard with the same readout the pointer shows", async () => {
-    const { container } = renderOverview();
-    await screen.findByRole("tablist");
-    // The chart names the days it covers.
-    const plot = within(chartOf(container)).getByRole("group", { name: "Daily visitors by day, Jun 8 to Jul 5" });
-    fireEvent.focus(plot);
-    expect(within(plot).getByRole("status")).toHaveTextContent("Jul 5120 visitors · still counting");
-    fireEvent.keyDown(plot, { key: "ArrowLeft" });
-    expect(within(plot).getByRole("status")).toHaveTextContent("Jul 4118 visitors");
-    fireEvent.keyDown(plot, { key: "Escape" });
-    expect(within(plot).queryByRole("status")).toBeNull();
-  });
-
-  it("draws a day only one search source reported as partial and a day neither did as missing, and names the hole", async () => {
+  it("draws a day only one search source reported as partial and a day neither did as missing", async () => {
     const body = payload();
     const gone = ["2026-06-29", "2026-06-30", "2026-07-01", "2026-07-02"];
     body.performance.webSearchClicks.google = trend(days(60, () => 10).filter((point) => !gone.includes(point.t)));
@@ -597,31 +557,13 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     stubJsonFetch(body);
     const { container } = renderOverview();
     await screen.findByRole("tablist");
-    fireEvent.click(measure(container, "search"));
-    const chart = chartOf(container);
-    expect(chart.querySelector('[data-overview-day="2026-06-30"]')).toHaveAttribute("data-state", "partial");
-    expect(chart.querySelector('[data-overview-day="2026-07-02"]')).toHaveAttribute("data-state", "missed");
-    expect(chart.querySelector('[data-overview-lane="gap"]')).toHaveTextContent("Google not reported · Jun 29–Jul 1 · 1 more");
-    // A partial or missing day is never the lowest day.
-    expect(chart).not.toHaveTextContent("Lowest · Jun 30");
-  });
-
-  it("shades a window being watched on the measure it watches, named by what changed", async () => {
-    stubJsonFetch(payload({ watches: { open: [{
-      id: "watch-1", metricIntegration: "ga4", metric: "active_users", scope: null, refKind: "annotation", ref: "41",
-      registeredAt: "2026-07-02T12:00:00.000Z", nextCheckDate: "2026-07-10", readings: 0, checks: 3, status: "open",
-      outcome: null, outcomeNote: null, closedAt: null, note: "July title batch",
-    }], closed: [], history: [] } }));
-    const { container } = renderOverview();
-    await screen.findByRole("tablist");
-    expect(chartOf(container).querySelector('[data-overview-span="watch"]')).not.toBeNull();
-    expect(chartOf(container).querySelector('[data-overview-lane="watch"]')).toHaveTextContent("Watching July title batch · check due Jul 10");
-    fireEvent.click(measure(container, "search"));
-    expect(chartOf(container).querySelector('[data-overview-span="watch"]')).toBeNull();
+    const search = measure(container, "search");
+    expect(search.querySelector('[data-bar="2026-06-30"]')).toHaveAttribute("data-state", "partial");
+    expect(search.querySelector('[data-bar="2026-07-02"]')).toHaveAttribute("data-state", "unreported");
   });
 
   describe("open checks: due, overdue interim, overdue final and undated", () => {
-    // Today is Jul 6. The chart's days end Jul 5, so every span is on it.
+    // Today is Jul 6.
     const check = (id: string, registered: string, next: string | null, final: string | null, readings: number, checks = 3) => ({
       id, metricIntegration: "ga4", metric: "active_users", scope: null, refKind: "manual", ref: id,
       registeredAt: `${registered}T12:00:00.000Z`, nextCheckDate: next, finalCheckDate: final, readings, checks, status: "open",
@@ -641,9 +583,9 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
       glyph: item.querySelector("span[aria-hidden]")!.textContent,
     });
 
-    it("tells them apart on Overview: the count, each row, the chart and the Results tab", async () => {
+    it("tells them apart on Overview: the count, each row and the Results tab", async () => {
       stubJsonFetch(payload({ watches: { open: [...OPEN], closed: [], history: [] } }));
-      const { container } = renderOverview();
+      renderOverview();
       await screen.findByRole("tablist");
       const list = screen.getByRole("region", { name: "Outcome checks" });
       // The count is above the rows, so a late check behind "Show 1 more" is still said.
@@ -657,18 +599,6 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
       expect(mark(row(list, "final"))).toEqual({ state: "overdue", warns: true, glyph: "!" });
       expect(row(list, "undated")).toHaveTextContent("No date setcheck pending");
       expect(mark(row(list, "undated"))).toEqual({ state: "undated", warns: false, glyph: "◦" });
-
-      const lanes = [...chartOf(container).querySelectorAll('[data-overview-lane="watch"]')];
-      expect(lanes.map((lane) => [lane.textContent, lane.classList.contains("text-warn")])).toEqual([
-        ["◦ Watching Batch due · check due Jul 6", false],
-        ["! Watching Batch interim · interim check 2 days overdue", true],
-        ["! Watching Batch final · final check 3 days overdue", true],
-        ["◦ Watching Batch undated · no check date", false],
-      ]);
-      // A long note drops the words from the lane; the mark is outside them, so it stays.
-      const words = lanes.map((lane) => lane.querySelector("[data-fit-label]")!.lastElementChild!.textContent);
-      expect(words[2]).toBe("Watching Batch final · final check 3 days overdue");
-      expect(words.filter((text) => /^[!◦]/u.test(text ?? ""))).toEqual([]);
 
       const tab = screen.getByRole("tab", { name: /^Results/ });
       expect(tab).toHaveAttribute("title", `4 open outcome checks — ${OVERDUE}`);
@@ -739,13 +669,13 @@ describe("Asset Overview — an alert drawn on the series it is about", () => {
     expect(container.querySelector("[data-alert-current]")).toBeNull();
   });
 
-  it("keeps a week-old alert on its figure and leaves the chart to the first measure", async () => {
+  it("keeps a week-old alert on its figure and draws no chart for it", async () => {
     const body = payload();
     body.flags = { ...body.flags, open: [signupsAlert("2026-06-20T03:00:00.000Z")], openWarn: 1 };
     stubJsonFetch(body);
     const { container } = renderOverview();
     await screen.findByRole("tablist");
-    expect(chartOf(container)).toHaveAttribute("data-overview-chart", "people");
+    expect(container.querySelector("[data-overview-chart]")).toBeNull();
     expect(measure(container, "product").querySelector("[data-stat]")).toHaveAttribute("data-stat-role", "warning");
     expect(measure(container, "product")).toHaveTextContent("Alert since Jun 20");
   });
@@ -818,10 +748,7 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
     expect(money.querySelector("[data-stat]")).toHaveAttribute("data-stat", "Ad revenue");
     expect(money).toHaveTextContent("$140est.");
     expect(container.querySelector("[data-month-net]")).toHaveTextContent(/July net\s*\+\$436\s*est\./);
-    expect(chartOf(container)).toHaveAttribute("data-overview-chart", "money");
-    const plot = within(chartOf(container));
-    expect(plot.getByText("Ad revenue")).toHaveClass("sr-only");
-    expect(plot.getByRole("group", { name: /^Ad revenue by day/ })).toBeInTheDocument();
+    expect(within(money).getByRole("link")).toHaveAttribute("href", "/assets/meadow.example/financials");
     expect(container.querySelector('[data-measure="people"]')).toBeNull();
     // 7 × $5.00.
     fireEvent.click(screen.getByRole("button", { name: "7d" }));
@@ -947,7 +874,6 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
     await screen.findByRole("tablist");
     expect(measure(container, "people").querySelector("[data-stat]")).toHaveAttribute("data-stat", "Daily visitors");
     expect(figureOf(measure(container, "people"))).toBe("100");
-    expect(chartOf(container)).toHaveTextContent("PostHog");
   });
 
   it("keeps a session report beside the numbers, with its named page and its fixed 72 hours", async () => {
@@ -984,7 +910,7 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
   });
 });
 
-describe("Asset Overview — data sources over thirty days", () => {
+describe("Data sources — thirty days of reports", () => {
   const source = (id: string, label: string, state: "live" | "degraded", observedAt = "2026-07-06T09:00:00.000Z") =>
     ({ id, label, state, observedAt, verification: { kind: "collection-success" as const, laneId: id } });
 
@@ -995,7 +921,7 @@ describe("Asset Overview — data sources over thirty days", () => {
     body.performance.webSearchImpressions.google = trend(days(60, () => 400).filter((point) => !hole.includes(point.t)));
     body.integrations = { ...body.integrations, sources: [source("gsc", "Google Search Console", "live"), source("dataforseo", "DataForSEO", "live")] };
     stubJsonFetch(body);
-    const { container } = renderOverview();
+    const { container } = renderOverview(null, "/sources");
     await screen.findByRole("tablist");
     const strip = container.querySelector<HTMLElement>("[data-source-history]")!;
     expect(strip).toHaveTextContent("Data sources · last 30 days");
@@ -1010,10 +936,9 @@ describe("Asset Overview — data sources over thirty days", () => {
     expect(strip).toHaveTextContent("Jul 6");
     // A weekly source has no day-by-day record here, and keeps its state on one line.
     expect(strip.querySelector('[data-source-undaily] [data-source-row="dataforseo"]')).not.toBeNull();
-    expect(within(strip).getByRole("link", { name: "Manage data sources" })).toHaveAttribute("href", "/assets/meadow.example/sources");
   });
 
-  it("draws a nightly report that stopped arriving where it lives, and does not list its alert again", async () => {
+  it("draws a nightly report that stopped arriving day by day, and Overview names its alert", async () => {
     const body = payload();
     body.metrics = body.metrics.map((metric) => ({ ...metric, series: metric.series.filter((point) => point.t <= "2026-07-02") }));
     body.integrations = { ...body.integrations, sources: [source("nightly-report", "Nightly report", "degraded", "2026-07-02T02:00:00.000Z")] };
@@ -1023,12 +948,15 @@ describe("Asset Overview — data sources over thirty days", () => {
       firstFiredAt: "2026-07-04T02:00:00.000Z",
     }] };
     stubJsonFetch(body);
-    const { container } = renderOverview();
+    const { container, unmount } = renderOverview(null, "/sources");
     await screen.findByRole("tablist");
     const report = container.querySelector<HTMLElement>('[data-source-row="nightly-report"]')!;
     expect(report.querySelector('[data-source-day="2026-07-02"]')).toHaveAttribute("data-state", "reported");
     expect(report.querySelector('[data-source-day="2026-07-05"]')).toHaveAttribute("data-state", "late");
-    expect(container.querySelector("[data-alert-current]")).toBeNull();
+    unmount();
+    const overview = renderOverview();
+    await screen.findByRole("tablist");
+    expect(overview.container.querySelectorAll("[data-alert-current] [data-incident]")).toHaveLength(1);
   });
 });
 
