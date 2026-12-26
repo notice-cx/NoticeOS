@@ -376,13 +376,13 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
 
   /**
    * The offsite folder can hold another installation's sets, and this run's claim
-   * covers only its own backups folder. So an unfinished copy there has a name
+   * covers only its own backups folder. So an unfinished folder there has a name
    * that nobody else has, and a note in the own folder holds that name before
-   * the copy exists. A name without a note here is never this installation's.
+   * the folder exists. A name without a note here is never this installation's.
    */
-  async function freshOffsiteCopy() {
+  async function noteOffsiteFolder(prefix) {
     const id = randomUUID();
-    const dir = path.join(offsiteBackupDir, `.backup-${id}`);
+    const dir = path.join(offsiteBackupDir, `${prefix}${id}`);
     const note = path.join(root, `.offsite-copy-${id}.json`);
     offsiteNotes.set(dir, note);
     const handle = await io.open(note, 'wx', 0o600);
@@ -393,11 +393,29 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     } finally { await handle.close(); }
     // A network share can make the folder and still answer with an error.
     temporary.add(dir);
+    return dir;
+  }
+
+  async function freshOffsiteCopy() {
+    const dir = await noteOffsiteFolder('.backup-');
     await io.mkdir(dir, { mode: 0o700 });
     return dir;
   }
 
-  /** The offsite copies that a run of this installation noted and a crash cut off. Only this run holds the notes now. */
+  /**
+   * Remove a whole set. A removal that is cut off can leave the data and take the
+   * files that tell what the folder was, and then no run would remove the rest.
+   * So the set first gets a name that the next run finishes, whatever is in it.
+   */
+  async function removeSet(base, name) {
+    const removing = base === root ? path.join(root, `.removing-${randomUUID()}`) : await noteOffsiteFolder('.removing-');
+    temporary.add(removing);
+    await io.rename(path.join(base, name), removing);
+    await io.rm(removing, { recursive: true, force: true });
+    temporary.delete(removing);
+  }
+
+  /** The offsite folders that a run of this installation noted and did not finish. Only this run holds the notes now. */
   async function removeCutOffOffsiteCopies() {
     for (const name of await io.readdir(root)) {
       const id = /^\.offsite-copy-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.json$/u.exec(name)?.[1];
@@ -423,10 +441,10 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     }
   }
 
-  /** Partial copies a crash left behind. Only this run uses the folder now, so nothing else is writing them. */
+  /** Partial copies and removals that an earlier run left behind. Only this run uses the folder now, so nothing else is writing them. */
   async function removeCutOffCopies() {
     for (const name of await io.readdir(root)) {
-      if (!/^\.backup-[A-Za-z0-9]{6}$/u.test(name)) continue;
+      if (!/^\.(?:backup-[A-Za-z0-9]{6}|removing-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/u.test(name)) continue;
       try { await io.rm(path.join(root, name), { recursive: true, force: true }); }
       catch (error) { fail(stages.cleanup, path.join(root, name), error); }
     }
@@ -451,7 +469,10 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   async function listOwnSets() {
     const file = path.join(path.dirname(root), OFFSITE_SETS_FILE);
     try {
-      try { for (const mark of JSON.parse(await io.readFile(file, 'utf8')).sets) madeHere.add(mark); }
+      try {
+        const listed = JSON.parse(await io.readFile(file, 'utf8'))?.sets;
+        if (Array.isArray(listed)) for (const mark of listed) madeHere.add(mark);
+      }
       // A damaged list starts again from the local sets.
       catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
       for (const name of await io.readdir(root)) {
@@ -498,7 +519,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       // between that rename and cleanup leaves two good copies, never partial.
       // Verify held coverage before retiring custody left by that interruption.
       await assertAnalyticalHistoryReplacement(previous, target, { io });
-      await io.rm(previous, { recursive: true, force: true });
+      await removeSet(base, name);
     }
   }
 
@@ -552,7 +573,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       throw error;
     }
     temporary.delete(source);
-    if (movedPrevious) await io.rm(previous, { recursive: true, force: true });
+    if (movedPrevious) await removeSet(base, path.basename(previous));
     return target;
   }
 
@@ -569,7 +590,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       const newest = new Set(sets.sort().slice(-SETS_PER_DAY));
       if (newest.size === sets.length) return;
       const keep = await retainedAnalyticalHistoryDates(base, sets, newest, { io });
-      for (const name of sets.filter(name => !keep.has(name))) await io.rm(path.join(base, name), { recursive: true, force: true });
+      for (const name of sets.filter(name => !keep.has(name))) await removeSet(base, name);
     } catch (error) { fail(stages.retention, base, error); }
   }
 
@@ -615,7 +636,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       }
       const keep = await retainedAnalyticalHistoryDates(base, dates, retained, { io });
       for (const name of known.filter((name) => !keep.has(name))) {
-        try { await io.rm(path.join(base, name), { recursive: true, force: true }); }
+        try { await removeSet(base, name); }
         catch (error) { fail(result, name, error); }
       }
       return;
@@ -623,7 +644,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     const keep = await retainedAnalyticalHistoryDates(base, dates,
       new Set(dates.filter(date => dateOf(date) >= now() - retentionDays * 86_400_000)), { io });
     for (const name of dates.filter(name => !keep.has(name))) {
-      try { await io.rm(path.join(base, name), { recursive: true, force: true }); }
+      try { await removeSet(base, name); }
       catch (error) { fail(result, name, error); }
     }
   }

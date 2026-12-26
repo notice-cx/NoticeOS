@@ -120,35 +120,34 @@ WORKSPACE=<workspace id>
 3. Find the copies that no cleanup removes. Delete those older than the
    deletion, with approval:
 
-   - Backup folders you renamed, such as `keep-<date>`, on the server and in the
-     offsite folder.
-   - Sets in the offsite folder that the server does not know as its own. It made
-     them before it was last restored onto another machine, or they had no local
-     copy when the server was updated to the version that keeps a list of its
-     sets. With an offsite folder, this prints them. `OFFSITE` is the folder that
-     `setup --offsite` got, and the sets are in its `backups` folder:
+   - On the server, backup folders you renamed, such as `keep-<date>`.
+   - In the offsite folder, the folders that this prints. `OFFSITE` is the folder
+     that `setup --offsite` got:
 
      ```sh
      OFFSITE=<offsite folder>
-     for file in "$OFFSITE"/backups/*/RESTORE.md; do
-       mark=$(sha256sum < "$file" | cut -c1-64)
-       grep -q "$mark" ~/noticeos/state/.local/backup-offsite-sets.json
-       [ $? -eq 1 ] && dirname "$file"
+     find "$OFFSITE"/backups -mindepth 1 -maxdepth 1 -type d | while read -r set; do
+       if [ -f "$set/RESTORE.md" ] && basename "$set" | grep -Eq '^[0-9]{4}(-[0-9]{2}){2}(-[0-9]{6}|-incomplete-[0-9a-f-]+)?$'; then
+         mark=$(sha256sum < "$set/RESTORE.md" | cut -c1-64)
+         grep -q "$mark" ~/noticeos/state/.local/backup-offsite-sets.json
+         [ $? -eq 1 ] || continue
+       fi
+       echo "$set"
      done
      ```
 
-     Each line is one set, and its name starts with its date. An error means that
-     a file could not be read, and its set is not printed.
-   - Unfinished copies that a backup left in the offsite folder before the server
-     was restored onto another machine. Their names start with `.backup-` or
-     `.removing-`. This prints them with their dates:
+     It prints what the server does not know as one of its sets:
 
-     ```sh
-     find "$OFFSITE"/backups -mindepth 1 -maxdepth 1 -name '.*' -exec ls -ld {} +
-     ```
+     - A set that it made before it was last restored onto another machine, or
+       that had no local copy when the server was updated to the version that
+       keeps a list of its sets. The name starts with the date.
+     - A folder that you or a sync client renamed, such as `keep-<date>`.
+     - The rest of an unfinished copy or removal. Its name starts with `.backup-`
+       or `.removing-`, or it has no `RESTORE.md`. Delete it whatever its date.
 
-   When another installation uses the same offsite folder, its sets and
-   unfinished copies are printed too. Leave those.
+     An error means that a file or the list could not be read. Correct that and
+     run it again. If another installation uses the same folder by mistake, its
+     folders are printed too. Leave those.
 4. Tell the customer that it is done, and the day the backups are clean.
 
 ## When the backups are clean

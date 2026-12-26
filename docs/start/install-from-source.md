@@ -48,7 +48,7 @@ A standalone installation has no login. It listens on `127.0.0.1`, so nothing ou
 | Command | What it does |
 | --- | --- |
 | `pnpm os:setup -- --dir ~/noticeos-test` | Keeps the installation in another folder. The default is `~/noticeos`. |
-| `pnpm os:setup -- --offsite ~/Sync/Backups` | Copies each night's backup into a folder that a sync client copies off the machine. The folder must exist. A different folder for each installation is easier to restore from. |
+| `pnpm os:setup -- --offsite ~/Sync/Backups` | Copies each night's backup into a folder that a sync client copies off the machine. The folder must exist. Use a different folder for each installation. |
 | `pnpm os:setup -- --tower-port 6100` | Serves the Tower on another port. |
 | `pnpm os:setup -- --build` | Builds the app image here instead of fetching the published one. |
 | `pnpm os:setup -- --without-backup` | Sets up without the backup worker. |

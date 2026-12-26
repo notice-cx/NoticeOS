@@ -9,7 +9,7 @@ This page covers the nightly backup and how to rehearse a restore before you nee
 
 ## Before you begin
 
-- An absolute offsite folder that already exists and that a sync client (Google Drive, Dropbox, iCloud Drive, a mounted share) copies off the machine. Installations can share this folder: each one counts and removes only the backups it made. Update all of them first, because an earlier version also removes the backups of the others. A folder for each installation is easier to restore from, because the names in it are only dates.
+- An absolute offsite folder that already exists and that a sync client (Google Drive, Dropbox, iCloud Drive, a mounted share) copies off the machine. Give each installation an offsite folder of its own. Two machines save their backups under the same dates, and a sync client can mix two folders of one name. If two installations share a folder by mistake, each one removes only the backups it made, with two exceptions: an earlier version removes the backups of both, and a clone also removes the ones from before it was cloned.
 - The stack's backup worker (`deploy/compose/backup.compose.yaml`), which `pnpm os:setup` includes unless given `--without-backup`. Its contract is on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/deploy/compose/backup.README.md.
 
 ### What is backed up

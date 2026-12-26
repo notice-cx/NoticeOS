@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs/promises';
-import { rmSync, writeSync } from 'node:fs';
+import { existsSync, rmSync, writeSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
@@ -1674,11 +1674,11 @@ for (const [policy, retention] of [['daily and weekly', { daily: 1, weekly: 1 }]
   });
 }
 
-test('the first run with a list replaces the incomplete set of an earlier version in both folders', async (t) => {
+for (const damaged of ['{"sets":', '{}', 'null']) test(`the first run with a list replaces the incomplete set of an earlier version in both folders, also when the list is ${damaged}`, async (t) => {
   const f = await fixture(t);
   await previousSets(f, [DAY], false);
   // A list that was damaged is made again from the local sets.
-  await f.write(offsiteList(f), '{"sets":');
+  await f.write(offsiteList(f), damaged);
   assert.equal((await f.run()).ok, true);
   assert.equal(JSON.parse(await fs.readFile(offsiteList(f), 'utf8')).sets.length, 2);
   for (const base of [f.backupRoot, f.offsite]) {
@@ -1713,6 +1713,36 @@ test('an installation keeps removing its own old offsite sets after its local co
   assert.equal(result.ok, true, result.detail);
   assert.deepEqual(await fs.readdir(f.offsite), ['2026-09-21']);
 });
+
+for (const [reason, retention, earlier] of [
+  ['the daily and weekly limits', { daily: 1, weekly: 1 }, [at('04:00:00', '2026-09-07')]],
+  ['the age limit', undefined, [at('04:00:00', '2026-08-03')]],
+  ['the limit of one day', undefined, ['01:00:00', '02:00:00', '03:00:00'].map(time => at(time))],
+  ['a complete set in its place', undefined, null],
+]) {
+  for (const folder of ['backupRoot', 'offsite']) test(`a removal for ${reason} that is cut off after RESTORE.md is finished by the next run (${folder})`, async (t) => {
+    const f = await fixture(t), dump = 'noticeos-database.dump', bases = [f.backupRoot, f.offsite];
+    await setRetention(f, retention);
+    for (const when of earlier ?? []) assert.equal((await f.run(when)).ok, true);
+    if (!earlier) {
+      await previousSets(f, [DAY], false);
+      for (const base of bases) await f.write(path.join(base, DAY, dump), 'the data');
+    }
+    // A sync client still has the database file open, so only the other files can be deleted.
+    const cutOff = await f.run({ ...at('04:00:00'), fs: { ...fs, rm: async (file, options) => {
+      if (path.dirname(file) !== f[folder] || !existsSync(path.join(file, dump))) return fs.rm(file, options);
+      for (const name of await fs.readdir(file)) if (name !== dump) await fs.rm(path.join(file, name), { recursive: true });
+      throw new Error('The file is busy');
+    } } });
+    assert.equal(cutOff.ok, false);
+    const next = await f.run(at('05:00:00'));
+    assert.equal(next.ok, true, next.detail);
+    for (const base of bases) {
+      for (const name of await fs.readdir(base)) await fs.access(path.join(base, name, 'RESTORE.md'));
+      assert.equal((await fs.readdir(base)).includes(`${DAY}-050000`), true);
+    }
+  });
+}
 
 test('a complete set never replaces an incomplete one of another installation', async (t) => {
   const f = await fixture(t), other = await neighbour(t, f);
@@ -1873,7 +1903,7 @@ test('retention errors are reported separately from complete copied data', async
   const f = await fixture(t);
   await f.write(path.join(f.backupRoot, '2026-08-01', 'copy'));
   const result = await f.run({ fs: { ...fs, rm: (file, options) => {
-    if (file.endsWith('2026-08-01')) throw new Error('Cannot prune expired set');
+    if (path.dirname(file) === f.backupRoot && path.basename(file).startsWith('.removing-')) throw new Error('Cannot prune expired set');
     return fs.rm(file, options);
   } } });
   assert.equal(result.ok, false);
