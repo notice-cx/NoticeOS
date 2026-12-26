@@ -686,8 +686,8 @@ maximum number of rows.
   be used. When every answer was paid for and saved but the report could not be
   stored, a request on the same day (UTC) finishes the report from the saved
   answers and costs nothing. That request can still be refused when less than
-  $0.25 is left under the monthly cap. When the answer to the questions could not
-  be saved either, they wait for the 28 days.
+  $0.25 is left under the monthly cap. When an answer could not be saved either,
+  the report waits for the 28 days.
 - **Budget.** $0.25 is reserved before each request, and a request that could cross
   the monthly cap is not sent. The cap is $25 unless the settings hold another one
   (`monthly_caps.data_usd`). For one asset, a run of the terms costs $0.07 and a
