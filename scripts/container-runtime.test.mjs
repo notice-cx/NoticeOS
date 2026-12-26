@@ -12,6 +12,7 @@ import { composeArchiveBucket, composeArchiveState, composeBridgePeer, composeCu
 import { containerHealthy } from '../deploy/compose/health.mjs';
 import { BACKUP_APP_ORIGIN } from './container-backup-profile.mjs';
 import { readComposeCustomerOperating } from './local-customer-operating.mjs';
+import { requestTraceFolder } from './request-trace.mjs';
 import { customerWorkerdReady } from './local-customer.mjs';
 import { actionArgs } from './stack-control.mjs';
 import { towerAllowedHosts } from '../apps/tower/vite/allowed-hosts.ts';
@@ -165,7 +166,12 @@ test('the same container explicitly selects one customer clock, exact loopback i
   assert.throws(() => composeArchiveBucket(root), ContainerRefusal);
   const archive = composeArchiveState(root, fs, dir => fs.mkdirSync(dir, { recursive: true, mode: 0o700 }));
   fs.writeFileSync(path.join(archive, 'existing'), 'keep');
+  // What the installation recorded before customer mode was turned on.
+  const requestTrace = requestTraceFolder(path.join(root, '.wrangler/state'));
+  fs.mkdirSync(requestTrace);
+  fs.writeFileSync(path.join(requestTrace, 'trace.sqlite'), 'https://provider.example/?apikey=invented');
   assert.equal(composeArchiveState(root, fs, () => {}), path.join(root, '.wrangler/state/v3'));
+  assert.equal(fs.existsSync(requestTrace), false, 'a customer start deletes an earlier record of request addresses');
   assert.equal(fs.readFileSync(path.join(archive, 'existing'), 'utf8'), 'keep');
   const alternate = path.join(root, 'alternate');
   fs.mkdirSync(alternate);
