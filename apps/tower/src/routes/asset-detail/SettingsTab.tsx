@@ -75,6 +75,7 @@ import { useAssetLifecycle } from "@/hooks/useAssetLifecycle";
 import { NightlyReportScope, declaresNoReport } from "@/routes/asset-detail/NightlyReportSwitch";
 import { WhereItShowsCard } from "@/routes/asset-detail/WhereItShows";
 import { SiteIconsSection } from "@/routes/asset-detail/SiteIcons";
+import { hasJourneys, hasSearch, missesProductFunnels } from "./optional-sections";
 import { SiteReportSetup } from "./SiteReportSetup";
 import { KeepSearchTerm, SearchTermProposals } from "./SearchTermProposals";
 
@@ -174,9 +175,40 @@ export function AssetSettingsPanel({
         portfolio={data.portfolio}
         integrations={data.integrations}
       />
+      {canEdit && !asset.isOs && !isRetired(asset.status) ? <MoreSectionsCard data={data} /> : null}
       <DownloadFigures asset={asset} />
       {canEdit || isRetired(asset.status) ? archive : null}
     </ReadingColumn>
+  );
+}
+
+/** The sections this product does not have yet, each with the one step that
+ * adds it. */
+function MoreSectionsCard({ data }: { data: AssetDetailFor<"settings"> }) {
+  const base = `/assets/${encodeURIComponent(data.asset.id)}`;
+  const missing = [
+    ...(hasJourneys(data) ? [] : [{ label: "Journeys", step: "Create a journey", to: `${base}/journeys` }]),
+    // Tracked search terms, above, asks for the source where nothing is live.
+    ...(hasSearch(data) || asksForSearchSource(data.panelConfig, data.integrations) ? []
+      : [{ label: "Search", step: "Connect a search source", to: `${base}/sources` }]),
+    ...(missesProductFunnels(data) ? [{ label: "Product funnels", step: "Connect PostHog", to: `${base}/sources` }] : []),
+  ];
+  if (missing.length === 0) return null;
+  return (
+    <Panel id="more-sections" title="More sections">
+      {missing.map(({ label, step, to }) => (
+        <KnobRow
+          key={label}
+          label={label}
+          value={
+            <Link to={to} className="inline-flex min-h-11 items-center gap-1 text-foreground underline-offset-4 hover:underline sm:min-h-0">
+              {step}
+              <ArrowRight aria-hidden className="size-3 text-muted-foreground" />
+            </Link>
+          }
+        />
+      ))}
+    </Panel>
   );
 }
 
@@ -634,6 +666,20 @@ function AlertRulesCard({ rules }: { rules: RulesInForce }) {
 /** The sources a panel refresh reads (`SEARCH_LANES`, scripts/config-registers.mts). */
 const SEARCH_LANE_IDS: ReadonlySet<string> = new Set(["gsc", "ga4", "bing-webmaster"]);
 
+/** Nothing saved about search terms: no term, no proposal, no daily refresh. */
+function noTermsYet({ trackedQueries, proposals, roster }: AssetPanelConfig): boolean {
+  const refreshOn = typeof roster === "object" && roster !== null && !Array.isArray(roster) && roster.enabled === true;
+  return (trackedQueries?.length ?? 0) === 0 && proposals.length === 0 && !refreshOn;
+}
+
+/** Nothing to set until there is search: with no live source and nothing
+ * saved, the one next step is the source. */
+function asksForSearchSource(panelConfig: AssetPanelConfig, integrations: AssetIntegrations): boolean {
+  return noTermsYet(panelConfig) &&
+    !integrations.lanes.some((lane) => SEARCH_LANE_IDS.has(lane.catalog.id) && lane.cell.declared === "live");
+}
+
+
 /**
  * Which terms this asset buys, and whether its local directory is kept
  * current. The spend is stated where it is decided: a term is a standing
@@ -664,13 +710,8 @@ function PanelSettings({
     portfolio.knobs.find((knob) => knob.key === "monthly_caps.data_usd")?.value ??
     null;
 
-  // Nothing to set until there is search: with no live search source and
-  // nothing tracked, the one next step is the source.
-  const searchLive = integrations.lanes.some((lane) => SEARCH_LANE_IDS.has(lane.catalog.id) && lane.cell.declared === "live");
-  const refreshOn = typeof panelConfig.roster === "object" && panelConfig.roster !== null && !Array.isArray(panelConfig.roster) && panelConfig.roster.enabled === true;
-  const nothingHere = listed === 0 && proposals.length === 0 && !refreshOn;
-  if (!canEdit && nothingHere) return null;
-  if (!searchLive && nothingHere) {
+  if (!canEdit && noTermsYet(panelConfig)) return null;
+  if (asksForSearchSource(panelConfig, integrations)) {
     return (
       <Panel id="tracked-panels" title="Tracked search terms">
         <p className="text-sm text-muted-foreground">This product has no active search source.</p>
