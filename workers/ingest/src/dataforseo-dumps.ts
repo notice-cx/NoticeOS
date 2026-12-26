@@ -920,7 +920,7 @@ export function lateReportDate(dueOn: string, today: string): string {
 }
 
 /** Daily re-collection of the (property, family) pairs the open
- * `os-egress-down` flag names, and of the reports of the last week that were
+ * `os-egress-down` flag names, and of the reports in {@link stoppedReports} that were
  * stopped halfway, filed under the day of the run that failed. A family that
  * failed at the provider before anything was paid for is on neither list. Free
  * when nothing is owed: both are read before the lane is claimed or anything is
@@ -949,13 +949,15 @@ interface RecoveryRun {
  * run under that day was stopped (`isStopped`). */
 interface StoppedReport { asset: string; report: string; date: string }
 
-/** The stopped reports of the week that ends on `today`, the oldest day first. */
+/** The stopped reports of the week that ends on `today` and of the day before it, the
+ * oldest day first. That one day more is for a recovery that did not run on the last day
+ * of a report's week: on a Monday it runs before the next weekly collection. */
 async function stoppedReports(store: WorkspaceStore, today: string): Promise<StoppedReport[]> {
   const runs = await store.read((tx) => tx.query<{ asset: string; report: string; date: string; code: string }>(
     `SELECT asset, report, date::text AS date, code FROM (
        SELECT DISTINCT ON (asset_id, report, report_date) asset_id AS asset, report, report_date AS date, error_code AS code
          FROM noticeos.archive_runs failed
-        WHERE integration = 'dataforseo' AND report_date > $1::date - $2::int AND report_date <= $1::date AND status = 'error' AND error_code <> $3
+        WHERE integration = 'dataforseo' AND report_date >= $1::date - $2::int AND report_date <= $1::date AND status = 'error' AND error_code <> $3
           AND NOT EXISTS (SELECT FROM noticeos.archive_runs stored WHERE stored.integration = 'dataforseo' AND stored.asset_id = failed.asset_id
             AND stored.report = failed.report AND stored.report_date >= failed.report_date AND stored.status <> 'error')
         ORDER BY asset_id, report, report_date, requested_at DESC, run_seq DESC) last_run
@@ -1938,7 +1940,8 @@ async function collectReport(
   const queued = budget.queue !== undefined && spec.name === 'serp-panel';
   // A report of several searches that is stopped halfway has one week. While a daily
   // recovery still follows, it is recorded as failed. On the last day it is stored with
-  // what there is, or its paid answers would be lost.
+  // what there is, or its paid answers would be lost. The day after is the last chance when
+  // no recovery ran on that day.
   // A list about competitors that is stored short stays so for 28 days, so it waits for
   // each search it misses, which is asked for once a day. Without a recovery, it is stored
   // at once. A panel is due again after that week, so it goes on without a search that
@@ -1947,6 +1950,10 @@ async function collectReport(
   const isList = spec.competitors !== undefined && spec.independentRequests === true;
   const lastDay = lateReportDate(reportDate, reportDateOffset(requestedAt.slice(0, 10), 1)) !== reportDate;
   const waits = budget.finishedLater && !lastDay;
+  // The new week's collection buys the whole panel, so after its week the old one is stored
+  // with what it has.
+  const closes = budget.collection?.closing === true
+    || (spec.name === 'serp-panel' && lateReportDate(reportDate, requestedAt.slice(0, 10)) !== reportDate);
   const leavesOwed = (code: string) => waits && (isList ? isStopped(code) : refusesAccount(code));
   // Why the report misses a search that a later run can still get an answer for.
   let missed: SignalError | null = null;
@@ -1969,7 +1976,7 @@ async function collectReport(
   const lostTheRest = () => lastDay && begun() && budget.sent.lost - lostAtStart >= PART_LOST_LIMIT;
   const misses = (failure: SignalError) => {
     if (isList ? isStopped(failure.code) : leavesOwed(failure.code)) missed = failure;
-    refused ||= (isList || lastDay) && endsRun(failure.code);
+    refused ||= (isList || lastDay || waits) && endsRun(failure.code);
   };
   let failedAttempts = 0;
   let resumedRequests = 0;
@@ -2033,8 +2040,10 @@ async function collectReport(
           }, objects)
         : { checkpoint: null, etag: null };
       // A later part keeps a refusal an earlier one was given: asking again could bill again. So
-      // does every later run of a list, unless DataForSEO can still answer that search.
-      const kept = checkpoint && (checkpoint.taskError === null || queued || (isList && !isStopped(checkpoint.taskError.code))
+      // does every later run of a list, and of a panel from the next day on, unless DataForSEO
+      // can still answer that search. A person can ask for a panel again on its own day.
+      const kept = checkpoint && (checkpoint.taskError === null || queued
+        || ((isList || reportDate < requestedAt.slice(0, 10)) && !isStopped(checkpoint.taskError.code))
         || (collection !== undefined && collection.part > 1 && !leavesOwed(checkpoint.taskError.code)));
       const ticket = spec.name === 'serp-panel' && !kept && checkpointKey
         ? await readQueueTicket(env.RAW_SIGNALS, objects, { asset: target.asset, reportDate, requestHash: requestHashOf(checkpointKey) }) : null;
@@ -2074,7 +2083,7 @@ async function collectReport(
       // No part buys a term that has ended, so its page is not a missing answer.
       // One handed in before its end is paid for, and its result is collected.
       if (termEnded(budget, until) && !queued && !ticket) continue;
-      if ((refused && !ticket) || (collection?.closing && !queued)) {
+      if ((refused && !ticket) || (closes && !queued)) {
         unanswered += 1;
         continue;
       }
@@ -2160,8 +2169,10 @@ async function collectReport(
           // One lost search says nothing about the next, so a panel in parts asks for the rest. So
           // does a list after any failure: the same search could else end it first every week.
           const asksOn = isList || (spec.independentRequests === true && collection !== undefined && budget.requestLost);
+          // An answer that only this run holds would be bought again, so the panel is stored with it.
+          if (!asksOn) await saveAgain();
           // Without a recovery, the next collection can still buy the whole list after a change of the login.
-          if (!(asksOn || (spec.independentRequests === true && lastDay)) || !(budget.requestLost || error instanceof SignalError)
+          if (!(asksOn || unsaved.length > 0 || (spec.independentRequests === true && lastDay)) || !(budget.requestLost || error instanceof SignalError)
             || (failure.code === APPROVAL_CHANGED && !budget.finishedLater)
             || budget.signal?.aborted || await egressExplains(egress.gate, egress.transport, error)) throw error;
           unanswered += 1;
@@ -2175,7 +2186,6 @@ async function collectReport(
       if (call === null) continue;
       const parsed = call.parsed;
       if (parsed.taskError) {
-        if (!isList && !queueStep && leavesOwed(parsed.taskError.code) && endsRun(parsed.taskError.code)) throw parsed.taskError;
         if (!queueStep) misses(parsed.taskError);
       }
       const page: DumpPage = {
@@ -2231,7 +2241,7 @@ async function collectReport(
     }
     // Recorded once DataForSEO is done with it, so that a site has one report.
     if (waiting > 0) return 'waiting';
-    if (collection?.closing && unanswered > 0) {
+    if (closes && unanswered > 0) {
       lastTaskError = collectionInterrupted();
       missed = lastTaskError;
     }

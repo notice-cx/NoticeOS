@@ -1301,6 +1301,11 @@ When DataForSEO's own servers still fail that day, a standalone installation sto
 search panel after the first search without an answer, and a customer server after three.
 A failure that DataForSEO names on one search does not stop the others.
 
+When the recovery did not run on that last day, the one of the next day still stores the
+report. By default that is a Monday, and the recovery runs before the weekly collection.
+It then buys no more searches of an old search panel, because the weekly collection buys
+the whole panel for the new week.
+
 A search panel is stored as an incomplete report earlier when DataForSEO fails on some
 of its searches, and on a customer server also when some get no answer because of a
 server error or a time-out.
@@ -1326,13 +1331,14 @@ A customer server never sends a search again when DataForSEO did not confirm its
 for example after a time-out, so there the list is stored without that competitor. A
 search that failed with a server error and a confirmed price is asked again once a day
 there too, until the last day of that week. A competitor that DataForSEO refuses as
-invalid, or whose answer cannot be used, is not asked for again.
+invalid, or whose answer cannot be used, is not asked for again. Neither is such a search
+of a search panel on a later day.
 
 When DataForSEO answered no search of a list, the list stays failed and the next weekly
 collection starts it again, also when DataForSEO charged for the searches. When the
-recovery does not run on the last day of the week, or has no connection or no login
-then, the report is not stored, and the next collection buys the searches already paid
-for again.
+recovery runs neither on the last day of the week nor on the day after it, or has no
+connection or no login on both days, the report is not stored, and the next collection
+buys the searches already paid for again.
 
 When a paid answer cannot be saved, the collector goes on and stores the report from
 the answers it holds. For a search panel or a list of competitor terms it also tries
