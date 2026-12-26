@@ -50,7 +50,7 @@ On first use, a person must allow the agent in Ntasks. Notice's server keeps its
 
 Findings and alert rows can each become one task in Ntasks. Both ways start from the same title, labels and metadata.
 
-- **File task** opens a draft in the app. A person reviews it and files it.
+- **File task** opens a draft in the app. A person reviews it and files it. A finding estimated in US dollars fills in **Predicted change, a month**.
 - **Copy Markdown** copies the evidence and a **File this task** section for an agent connected to Ntasks. The copied text holds data for the agent's MCP tools and no shell command.
 
 The copied section gives the agent these steps:

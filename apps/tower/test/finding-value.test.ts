@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import type { ExecutiveInsight } from "../shared/asset-detail";
+import { valueFindings } from "../shared/finding-value";
+import type { RevenueRates } from "../shared/revenue-rates";
+
+const RATES: RevenueRates = {
+  from: "2026-08-02", to: "2026-08-29", currency: "USD", perThousandPageViews: 12.5, perSession: 0.04,
+  missingDays: { revenue: 0, pageViews: 0, sessions: 0 },
+};
+
+const finding = (key: string, over: Partial<ExecutiveInsight> = {}): ExecutiveInsight => ({
+  key, kind: "recommendation", title: key, summary: "", whyItMatters: "", primary: { value: "1", label: "Searches" }, confidence: "high",
+  windowStart: "2026-08-02", windowEnd: "2026-08-29", evidence: [], sources: [], caveat: "", ...over,
+});
+const visits = (perMonth: number) => ({ unit: "sessions" as const, perMonth, basis: "How it was reached." });
+const views = (perMonth: number) => ({ unit: "pageViews" as const, perMonth, basis: "How it was reached." });
+const keys = (items: ExecutiveInsight[]) => items.map((item) => item.key);
+
+describe("a finding's estimated money", () => {
+  it("is its visits at revenue per session, or its page views at revenue per 1,000", () => {
+    const [first, second] = valueFindings([finding("search", { traffic: visits(1000) }), finding("landing", { traffic: views(3000) })], RATES);
+    expect(first!.revenue).toEqual({ perMonth: 40, currency: "USD", rate: 0.04 });
+    expect(second!.revenue).toEqual({ perMonth: 38, currency: "USD", rate: 12.5 });
+  });
+
+  it("keeps cents under ten, in the currency's own smallest unit", () => {
+    const small = [finding("small", { traffic: visits(56) })];
+    expect(valueFindings(small, RATES)[0]!.revenue!.perMonth).toBe(2.24);
+    expect(valueFindings(small, { ...RATES, currency: "JPY" })[0]!.revenue!.perMonth).toBe(2);
+  });
+
+  it("orders by that money, then by traffic, then by the most severe kind", () => {
+    const items = [
+      finding("insight", { kind: "insight" }), finding("warning", { kind: "warning" }),
+      finding("ten", { traffic: visits(250) }), finding("forty", { kind: "insight", traffic: visits(1000) }),
+      finding("thirty-eight", { traffic: views(3000) }),
+    ];
+    expect(keys(valueFindings(items, RATES))).toEqual(["forty", "thirty-eight", "ten", "warning", "insight"]);
+  });
+
+  it("is absent without a revenue source, and the order is by traffic", () => {
+    const items = [finding("few", { traffic: visits(250) }), finding("warning", { kind: "warning" }), finding("many", { traffic: visits(1000) })];
+    for (const rates of [null, { ...RATES, currency: null, perSession: null, perThousandPageViews: null }]) {
+      const valued = valueFindings(items, rates);
+      expect(keys(valued)).toEqual(["many", "few", "warning"]);
+      expect(valued.every((item) => item.revenue === undefined)).toBe(true);
+    }
+  });
+
+  it("is absent when refunds outweigh sales, so no opportunity reads as a loss", () => {
+    const items = [finding("few", { traffic: visits(250) }), finding("warning", { kind: "warning" }), finding("many", { traffic: visits(950) }), finding("views", { traffic: views(600) })];
+    for (const rate of [-0.2, 0]) {
+      const valued = valueFindings(items, { ...RATES, perSession: rate, perThousandPageViews: rate * 100 });
+      expect(keys(valued)).toEqual(["many", "views", "few", "warning"]);
+      expect(valued.every((item) => item.revenue === undefined)).toBe(true);
+    }
+  });
+
+  it("follows traffic for the unit whose rate is unknown", () => {
+    const valued = valueFindings([finding("views", { traffic: views(9000) }), finding("visits", { traffic: visits(250) })], { ...RATES, perThousandPageViews: null });
+    expect(valued.map((item) => [item.key, item.revenue?.perMonth])).toEqual([["visits", 10], ["views", undefined]]);
+  });
+});

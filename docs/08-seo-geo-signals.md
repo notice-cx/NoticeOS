@@ -482,16 +482,39 @@ Distinct from the lifecycle flags above: these are deterministic rules over the
 archived report families that emit **cards**, not flags, and never write to the
 Needs Attention list. The full table with the exact family each rule reads is
 in [`scripts/README.md`](../scripts/README.md); the page sorts
-`warning → recommendation → discovery → insight` and shows eight. Each card
-includes its rule id as evidence (`rule: <id>`). Cards after the eighth are
+`warning → recommendation → discovery → insight` and keeps the first eight,
+plus every later card with a traffic estimate (below). Each card
+includes its rule id as evidence (`rule: <id>`). The other cards are
 listed in `suppressedItems` rather than dropped. The cap limits only what is
 displayed in full: a finding past the cap is not shown as a card, but it is
 always listed. The Tower lists them too: below the findings, a small grey
-"N more below the top 8" expander shows their titles. Each entry has only the
+"N more below the top 8" expander (the number is how many cards the page has) shows their titles. Each entry has only the
 kind dot and title, not a rendered finding: no evidence and no
 mark/dismiss controls, because the page cannot offer an action for a card it
 is not showing. The cap stays at **8** until evidence shows eight is the wrong
 number of cards to read in one sitting.
+
+**What a finding could add in a month.** Six rules also estimate traffic:
+half of the difference between the clicks or visits their report counted and
+what the same product already gets elsewhere, scaled to 30 days. One click counts as one session.
+Each conversion is written once, in `packages/contract/src/finding-traffic.mts`,
+and the card carries the figures behind it.
+
+| Finding | Compared with |
+|---|---|
+| `search-striking-distance` | the median click rate of the product's own Google results above position 4 |
+| `bing-search-opportunity` | the median click rate of its own Bing results above position 4, both over the newest four weekly periods |
+| `query-language-drift` | the click rate in its other countries |
+| `device-ctr-gap` | the click rate on the other device |
+| `dataforseo-ranking-opportunity` | DataForSEO's median visits per search for its own results in the top 3 |
+| `dataforseo-ranking-loss` | DataForSEO's estimated visits at the earlier rank |
+
+A median needs at least three results, and the Google and Bing estimates at
+least seven reported days. A card has no estimate when its reports fall short of
+that, when a figure is blank, or when nothing is missing. Every other rule reports a fault, a mix
+or a movement and never has one. The Tower multiplies the traffic by the
+product's own revenue rate and orders the findings by the result
+([doc 10](10-control-tower.md)).
 
 Rules generalized from manual-analysis history
 ([doc 13](13-opportunity-scouting.md) category 6), with the threshold and the

@@ -39,7 +39,8 @@ interface SectionFields {
   journeys: Pick<AssetDetailPayload, "journeys" | "firstPartyFunnels">;
   /** The 90-day provider trends (the heaviest read on the page). */
   performance: Pick<AssetDetailPayload, "performance">;
-  /** The saved analysis and its source attempts. */
+  /** The saved analysis and its source attempts. Its findings carry money only
+   * in a view that also carries `revenueRates`. */
   executive: Pick<AssetDetailPayload, "executive" | "recommendationEvidence">;
   /** Drawn on no tab: the whole page, which agents read, is what carries it. */
   pageFaults: Pick<AssetDetailPayload, "pageFaults">;

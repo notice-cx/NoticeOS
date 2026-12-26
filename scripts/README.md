@@ -1586,8 +1586,8 @@ What an asset repo may conclude from a panel is
 
 The rules live in `scripts/signal-insights.mjs`: each reads named report
 families and emits at most one card, the page sorts `warning →
-recommendation → discovery → insight` and keeps the first eight, and cards
-past the cut are listed in `executive.json`'s `suppressedItems` rather than
+recommendation → discovery → insight` and keeps the first eight and every later
+card with a traffic estimate, and the rest are listed in `executive.json`'s `suppressedItems` rather than
 discarded. Every card names its rule in a `rule: <id>` evidence row; a rule
 whose family is absent emits nothing. Each rule's condition, thresholds and
 what to do about it are stated beside its definition in that file

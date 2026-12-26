@@ -124,7 +124,7 @@ test('every report file matches the frozen retired-analyzer reference over one r
   assert.deepEqual(executiveSnapshot, await readJsonFile(path.join(ws.output, 'executive.json')));
   assert.deepEqual(report.files, 48);
   assert.ok(cost.bytesRead > 0 && cost.peakMb > 0 && cost.secondsTotal > 0);
-  assert.match(describeReport(result, ws.output), /^Generation 1 → .+: 48 files, 345 rows, 8 findings\. Read \d+\.\d MB in \d+\.\d s, peak \d+ MB\.$/);
+  assert.match(describeReport(result, ws.output), /^Generation 1 → .+: 48 files, 345 rows, 9 findings\. Read \d+\.\d MB in \d+\.\d s, peak \d+ MB\.$/);
 });
 
 test('retained Clarity generations preserve empty newest revision provenance without reviving older page counts', async (t) => {
@@ -177,6 +177,8 @@ test('over the archive as delivered, the one difference is a report day delivere
   assert.equal(removed.length, 6);
   expected.archives = expected.archives.filter((archive) => !superseded.has(archive.file));
   expected.archiveCount = expected.archives.length;
+  // The finding that is no longer cut, below.
+  expected.executive.insightCount += 1;
   for (const archive of removed) {
     const family = `${archive.integration}-${archive.report}`;
     if (!resolvesAcrossReportDays(family)) expected.datasets.find((dataset) => dataset.name === family).rows -= archive.flattenedRows;
@@ -193,7 +195,9 @@ test('over the archive as delivered, the one difference is a report day delivere
   // over one reading (the test above).
   const executive = [JSON.parse(ours.get('executive.json')), JSON.parse(theirs.get('executive.json'))];
   const keys = ({ items, suppressedItems }) => [items.map((item) => item.key), suppressedItems.map((item) => item.key)];
-  assert.deepEqual(keys(executive[0]), keys(executive[1]));
+  // A finding with a traffic estimate is never cut, so one the analyzer cut is on the page.
+  const [shown, cut] = keys(executive[1]);
+  assert.deepEqual(keys(executive[0]), [[...shown, 'query-language-drift'], cut.filter((key) => key !== 'query-language-drift')]);
   assert.deepEqual(executive.map((snapshot) => snapshot.sourceArchiveCount), [99, 105]);
 });
 
