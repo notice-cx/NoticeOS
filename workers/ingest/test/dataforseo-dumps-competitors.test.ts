@@ -195,7 +195,7 @@ describe('the lists about competitors', () => {
   const isSavedAnswer = (key: string) => key.includes(`${DATAFORSEO_CHECKPOINT_PREFIX}/`);
   const HOSTED = { fenceUnsettled: true as const, monthlyCapUsd: 25 };
   const saveCap = () => seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: 25 } } }, actor: 'config:seed' }, NOW);
-  const collectNow = (days: number, fetchImpl: typeof fetch, families: string[]) => handleSignalCollect(new Request('https://ingest.example/api/signal-collect', {
+  const collectNow = (days: number, fetchImpl: typeof fetch, families?: string[]) => handleSignalCollect(new Request('https://ingest.example/api/signal-collect', {
     method: 'POST', headers: { authorization: `Bearer ${env.OPERATOR_TOKEN}` }, body: JSON.stringify({ asset: SITE, families }) }),
   env, { nowMs: NOW + days * DAY, fetchImpl, login: 'operator-login', password: 'operator-password' });
 
@@ -329,7 +329,7 @@ describe('the lists about competitors', () => {
     ['its daily recovery', true, (fetchImpl) => recovery(15, fetchImpl, LIST, true), null],
     ['Collect for a site', false, () => person(), 'local_store_failed'],
     ['Collect for the list', false, () => person(LIST), null],
-    ['a request for a site', false, () => request(), null],
+    ['a request for a site', false, () => request(), 'local_store_failed'],
     ['a request for the list', false, () => request(LIST), null],
     ['a run whose login is missing', false, (fetchImpl) => sweep(15, fetchImpl, [], { ...everySite, login: '' }), 'config_missing'],
     ['a run whose monthly cap is used up', false, (fetchImpl) => sweep(15, fetchImpl, [], { ...everySite, monthlyCapUsd: 0.01 }), 'budget_exhausted'],
@@ -385,6 +385,12 @@ describe('the lists about competitors', () => {
     const answer = await unread(() => collectNow(14, fetchImpl, ['competitor-questions']));
     expect([answer.status, await answer.json()]).toMatchObject([503, { error: 'saved_report_unreadable', families: ['competitor-questions'],
       detail: expect.not.stringContaining('28 days') as string }]);
+    // A request for everything the site is due counts the list as failed and collects the rest.
+    const everything = await (await unread(() => collectNow(14, fetchImpl))).json() as { families: string[]; failed: number; succeeded: number; outcomes: { report: string; errorCode: string | null }[] };
+    expect(everything.families).toContain('competitor-questions');
+    expect(everything.outcomes).toContainEqual(expect.objectContaining({ report: 'competitor-questions', errorCode: 'local_store_failed', costUsd: 0 }));
+    expect(everything.failed).toBe(everything.outcomes.filter(({ errorCode }) => errorCode !== null).length);
+    expect(everything.succeeded).toBeGreaterThan(0);
     expect(await unread(() => runCollectNow(env, { provider: 'dataforseo', assets: [SITE], families: ['competitor-questions'] }, { fetchImpl, nowMs: NOW + 14 * DAY })))
       .toMatchObject({ ok: true, sites: [{ asset: SITE, outcome: 'failed', code: 'local_store_failed' }] });
     expect(take(QUESTIONS)).toEqual([]);

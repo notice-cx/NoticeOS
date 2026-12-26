@@ -1268,7 +1268,7 @@ A list of competitor terms or AI questions that failed in the last 28 days may
 have been paid for then. While the storage cannot be read, a request to
 `/api/signal-collect` that names the list is answered with
 `503 saved_report_unreadable`. A request that names no report collects the others
-and leaves the list out of its answer.
+and counts the list as failed in its answer, with the code `local_store_failed`.
 
 When DataForSEO completes a request and the collector cannot use the answer, the
 report is recorded as failed and the paid answer is kept in object storage, under
