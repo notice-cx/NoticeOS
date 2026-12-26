@@ -87,14 +87,16 @@ describe("when a task source is connected", () => {
 
   it("is unavailable, not waiting for a first read, once Ntasks refused the hosted read", async () => {
     await seedSnapshot(ctx, "2026-09-06T11:58:30.000Z", connectedProjects());
-    await ctx.call.write((tx) => tx.execute(
-      `INSERT INTO noticeos.task_snapshots (workspace_id, captured_at, payload) VALUES ($1::uuid, $2::timestamptz, $3::jsonb)`,
-      [tx.workspaceId, CAPTURED, JSON.stringify({ projects: [], ntasks: { mapping: "unavailable", cursor: 0, checkedAt: CAPTURED, boardReadAt: CAPTURED } })],
-    ));
+    await seedSnapshot(ctx, CAPTURED, [], { mapping: "unavailable", cursor: 0, checkedAt: CAPTURED, boardReadAt: CAPTURED });
     const payload = await buildTaskSourcePayload({ store: ctx.call, savedProjects: { snapshots: 2 } });
     expect(payload.connected).toBeNull();
     expect(payload.sources[0]).toMatchObject({ connected: false, unavailable: true });
     expect(taskSourceConnection(payload.sources[0]!, NOW.getTime())).toBe("failing");
+    // The board names what went unread: every linked project, and none once the links are gone.
+    await addSites(ctx, [{ id: "example.com", displayName: "Meadow Board", status: "live" }, { id: "old.example", displayName: "Archived", status: "retired" }]);
+    const projects = [{ asset: "example.com", prefix: "ex" }, { asset: "old.example", prefix: "old" }];
+    expect(await buildTaskBoard({ store: ctx.call, projects }, NOW)).toMatchObject({ projects: [], refusedProjects: ["Meadow Board"] });
+    expect(await buildTaskBoard({ store: ctx.call, projects: [] }, NOW)).not.toHaveProperty("refusedProjects");
   });
 
   it("disconnects when the last project is removed: the runner files an empty snapshot over the old one", async () => {

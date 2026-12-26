@@ -105,6 +105,8 @@ export interface BuildOptions {
   schedules?: ScheduleOverrides | null;
   reportGa4Today?: boolean;
   refreshTaskSnapshot?: TaskSnapshotRefresh;
+  /** The saved task projects, named when Ntasks refuses the whole read. */
+  taskProjects?: readonly { asset: string; prefix: string }[];
   backupPreview?: boolean;
 }
 
@@ -238,6 +240,7 @@ export async function buildWallPayload(
     schedules,
     reportGa4Today = false,
     refreshTaskSnapshot,
+    taskProjects,
     backupPreview,
   }: BuildOptions,
 ): Promise<WallPayload> {
@@ -430,7 +433,7 @@ export async function buildWallPayload(
 
   // One task-hub snapshot feeds every site's work, its panel review and the
   // task source's one reading (`./task-source`).
-  const tasks = snapshotReading(store, await loadLatestTaskSnapshot(store, refreshTaskSnapshot), undefined, osTimeZone, sites);
+  const tasks = snapshotReading(store, await loadLatestTaskSnapshot(store, refreshTaskSnapshot), undefined, osTimeZone, sites, taskProjects);
   const taskSnapshot = tasks.snapshot;
   const workByAsset = cardWorkOf(taskSnapshot, await loadWorkWeeks(store, taskSnapshot, now, osTimeZone));
 
@@ -512,7 +515,7 @@ export async function buildWallPayload(
   const names = new Map(assetRows.map((asset) => [asset.id, asset.displayName]));
   const operator = {
     ...tasks.needsYou(),
-    unreadProjects: (taskSnapshot?.projects ?? []).filter((project) => !project.ok || project.counts.waiting === null)
+    unreadProjects: [...tasks.refused, ...(taskSnapshot?.projects ?? []).filter((project) => !project.ok || project.counts.waiting === null)]
       .map((project) => names.get(project.asset) ?? project.asset),
   };
   const panelReviewByAsset = cardPanelReviewsOf(

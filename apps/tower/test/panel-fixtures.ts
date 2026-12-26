@@ -52,11 +52,13 @@ export async function seedSnapshot(
   of: TestStore | TestStore,
   capturedAt: string,
   projects: unknown[],
+  /** How the hosted reader reached Ntasks, where it filed this one. */
+  ntasks?: Record<string, unknown>,
 ): Promise<void> {
   await (of.call).write((tx) =>
     tx.execute(
       `INSERT INTO noticeos.task_snapshots (workspace_id, captured_at, payload) VALUES ($1::uuid, $2::timestamptz, $3::jsonb)`,
-      [tx.workspaceId, capturedAt, JSON.stringify({ projects })],
+      [tx.workspaceId, capturedAt, JSON.stringify({ projects, ntasks })],
     ),
   );
 }

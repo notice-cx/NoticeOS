@@ -17,8 +17,8 @@ export function portfolioIssues({ system, ...inputs }: WallIssueInputs & { syste
 }
 
 /** The projects whose waiting tasks a task read could not count. */
-export const unreadProjects = (work: Pick<WorkPayload, "projects">): string[] =>
-  work.projects.filter((project) => !project.ok || project.counts.waiting === null).map((project) => project.name);
+export const unreadProjects = (work: Pick<WorkPayload, "projects" | "refusedProjects">): string[] =>
+  [...work.refusedProjects ?? [], ...work.projects.filter((project) => !project.ok || project.counts.waiting === null).map((project) => project.name)];
 
 function taskIssues(projects: readonly string[], since: string | null): WallIssue[] {
   if (projects.length === 0) return [];

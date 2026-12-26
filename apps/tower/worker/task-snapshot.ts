@@ -94,6 +94,8 @@ export function scopeTaskSnapshot(snapshot: TaskSnapshot | null, sites: readonly
   return {
     snapshot: snapshot === null ? null : { ...snapshot, projects: snapshot.projects.filter(project => !archived.has(project.asset)) },
     archivedProjects,
+    // A refused read lists no project, so the linked ones say what went unread.
+    refused: snapshot?.unavailable ? configured.filter(project => !archived.has(project.asset)) : [],
   };
 }
 

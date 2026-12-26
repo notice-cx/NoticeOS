@@ -1408,6 +1408,13 @@ describe("Home — Decide", () => {
     expect(container.querySelector("#home-problems")!.textContent!.match(/Unread project/g)).toHaveLength(1);
   });
 
+  it("shows a dash and names the projects when Ntasks refused them all", () => {
+    workState.data = { ...workPayload([]), refusedProjects: ["Meadow Board", "Northwind"] };
+    const { container } = renderHome();
+    expect(panelFor("Decisions").querySelector("[data-queue-total]")).toHaveTextContent(/^—Total unknown$/);
+    expect(container.querySelector("#home-problems")).toHaveTextContent(/Tasks could not be readMeadow Board and Northwind/);
+  });
+
   it("labels the last update without claiming when the wait started", () => {
     workState.data = workPayload([project("Meadow Board", [waiting({ updatedAt: "2026-07-01T12:05:00.000Z" })])]);
     renderHome();

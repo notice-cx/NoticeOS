@@ -86,6 +86,8 @@ export function snapshotStatus(snapshot: TaskSnapshot | null, savedProjects?: nu
  * off the same photograph by the payloads that show them. */
 export interface SnapshotTaskSourceReading extends TaskSourceReading {
   snapshot: TaskSnapshot | null;
+  /** The linked projects of a read Ntasks refused. */
+  refused: readonly { asset: string }[];
 }
 
 /** The snapshot source's read over a snapshot already in hand. */
@@ -102,6 +104,7 @@ export function snapshotReading(
   const archivedConfigured = scope.archivedProjects.filter(project => projects === undefined || projects.some(configured => configured.prefix === project.prefix)).length;
   return {
     snapshot: active,
+    refused: scope.refused,
     status: { ...snapshotStatus(snapshot, savedProjects),
       projects: savedProjects === undefined ? active?.projects.length ?? 0 : Math.max(0, savedProjects - archivedConfigured),
       failing: (active?.projects ?? []).filter(project => !project.ok).length },

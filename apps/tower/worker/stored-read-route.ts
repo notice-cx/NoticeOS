@@ -157,6 +157,7 @@ export async function handleStoredRead(request: Request, {
         schedules: cfg.schedules,
         reportGa4Today,
         refreshTaskSnapshot,
+        taskProjects: cfg.beads.spokes,
         backupPreview,
       };
       const payload = portfolioSummary

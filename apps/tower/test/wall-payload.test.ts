@@ -2676,6 +2676,12 @@ describe("buildWallPayload — the card's work slice", () => {
     expect((await buildWallPayload(ctx.call, OPTIONS)).operator).toEqual({ ...unknown, capturedAt: "2026-07-05T11:59:30.000Z" });
   });
 
+  it("names every linked project once Ntasks refuses the whole read", async () => {
+    await seedSnapshot(ctx, "2026-07-05T11:59:30.000Z", [], { mapping: "unavailable" });
+    const taskProjects = [{ asset: "northwind.example", prefix: "nw" }, { asset: "ferns.example", prefix: "fn" }];
+    expect((await buildWallPayload(ctx.call, { ...OPTIONS, taskProjects })).operator).toMatchObject({ projectCount: 0, unreadProjects: ["Northwind", "ferns.example"] });
+  });
+
   it("keeps a connected source's partial read a lower bound, never all-clear", async () => {
     await seedSnapshot(ctx, "2026-07-05T11:59:30.000Z", [
       workProject({ asset: "ferns.example", prefix: "fn", ok: false, error: "bd ready exited 1" }),

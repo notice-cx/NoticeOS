@@ -259,6 +259,9 @@ export interface WorkPayload {
   pollCadenceHours: number;
   owner: string;
   projects: WorkProject[];
+  /** The names of the linked projects when Ntasks refused the whole read;
+   * `projects` is then empty. */
+  refusedProjects?: readonly string[];
   /** Archived project identities excluded from rows and live catalog reads. */
   archivedProjects?: readonly { asset: string; prefix: string }[];
   /** How many calendar days the daily rollup holds. */

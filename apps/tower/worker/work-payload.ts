@@ -62,7 +62,7 @@ export async function buildWorkPayload(
 
   const stored = given === undefined ? await loadLatestTaskSnapshot(store) : given;
   const sites = givenSites ?? await readSites(store);
-  const { snapshot, archivedProjects } = scopeTaskSnapshot(stored, sites, configured);
+  const { snapshot, archivedProjects, refused } = scopeTaskSnapshot(stored, sites, configured);
   const history = await loadTaskDailyHistory(store);
 
   if (!snapshot) {
@@ -113,6 +113,7 @@ export async function buildWorkPayload(
     pollCadenceHours: WORK_POLL_CADENCE_HOURS,
     owner: WORK_OWNER,
     projects,
+    ...(refused.length > 0 ? { refusedProjects: refused.map(({ asset }) => names.get(asset) ?? asset) } : {}),
     archivedProjects,
     historyDays: history.days,
   };

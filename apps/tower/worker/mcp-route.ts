@@ -110,6 +110,8 @@ export interface McpDeps {
   noNightlyReport?: readonly string[] | null;
   /** config/constants.json `schedules` as saved, as the runner arms them. */
   schedules?: ScheduleOverrides | null;
+  /** config/beads.json `spokes` as saved. */
+  taskProjects?: readonly { asset: string; prefix: string }[];
   /** The private INGEST Service Binding, or null where it is not bound. */
   ingest: McpIngest | null;
   portfolioSummary?: PortfolioSummaryStore;
@@ -125,7 +127,7 @@ export function mcpDependencies(cfg: TowerConfig, ingest: McpIngest | null, now 
     integrations: cfg.integrations, assetListSaved: cfg.assetListSaved, pullConfig: cfg.pullConfig, dashboard: cfg.dashboard,
     serpPanel: cfg.serpPanel, signalPanels: cfg.signalPanels, valueEvents: cfg.valueEvents,
     ga4EventParams: cfg.ga4EventParams, osTimeZone: cfg.osTimeZone,
-    noNightlyReport: cfg.noNightlyReport, schedules: cfg.schedules, ingest };
+    noNightlyReport: cfg.noNightlyReport, schedules: cfg.schedules, taskProjects: cfg.beads.spokes, ingest };
 }
 
 interface ToolDefinition {
@@ -357,6 +359,7 @@ function wallOptions(deps: McpDeps) {
     noNightlyReport: deps.noNightlyReport,
     counters: deps.counters,
     schedules: deps.schedules,
+    taskProjects: deps.taskProjects,
   };
 }
 
