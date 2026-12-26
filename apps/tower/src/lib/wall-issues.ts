@@ -173,7 +173,6 @@ export function failingSources(
   assets: readonly AssetCard[],
   connections: ConnectionReads,
   nowMs: number,
-  listed: WallIssueInputs["listed"] = [],
 ): Map<string, FailingSource> {
   const failing = new Map<string, FailingSource>();
   const add = (source: string, asset: AssetCard, since: string | null) => {
@@ -184,7 +183,7 @@ export function failingSources(
   };
   for (const asset of assets) {
     for (const reading of sourceReadings(asset.id, asset.dataSources, connections, nowMs)) {
-      if (reading.id === NIGHTLY_SLOT || listed.some((read) => read.asset === asset.id && read.provider === reading.provider)) continue;
+      if (reading.id === NIGHTLY_SLOT) continue;
       const works = reading.site?.works ?? [];
       const comparison = works.find(work => work.capability === GA4_COMPARISON.id && work.latest?.state === "failing");
       if (!comparison) {
@@ -205,8 +204,6 @@ export interface WallIssueInputs {
   /** The credentials and monitoring reads every source status comes from. */
   connections: ConnectionReads;
   calendarState?: CalendarReadState;
-  /** Failed reads the caller lists itself, with the days they left out. */
-  listed?: readonly { asset: string; provider: string }[];
   nowMs: number;
 }
 
@@ -215,7 +212,7 @@ export interface WallIssueInputs {
  * order Needs you shows and a site's mark takes its label from). A problem
  * whose onset is unknown sorts after the dated ones of its severity.
  */
-export function wallIssues({ assets: every, attention, connections, calendarState, listed, nowMs }: WallIssueInputs): WallIssue[] {
+export function wallIssues({ assets: every, attention, connections, calendarState, nowMs }: WallIssueInputs): WallIssue[] {
   // Archived sites contribute no active problem.
   const assets = every.filter((asset) => !isRetired(asset.status));
   const retired = new Set(every.filter((asset) => isRetired(asset.status)).map((asset) => asset.id));
@@ -283,7 +280,7 @@ export function wallIssues({ assets: every, attention, connections, calendarStat
     });
   }
 
-  for (const [source, entry] of failingSources(assets, connections, nowMs, listed)) {
+  for (const [source, entry] of failingSources(assets, connections, nowMs)) {
     const comparison = source === GA4_COMPARISON.id;
     const name = comparison ? GA4_COMPARISON.label : SOURCE_SHORT[source] ?? source;
     issues.push({

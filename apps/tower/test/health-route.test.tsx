@@ -167,6 +167,7 @@ function renderRoute(
 
 it("links measured asset health from System health while keeping source evidence accessible", () => {
   state.assets = [{ id: "meadow.example", displayName: "Meadow Board", status: "live", dataSources: [], pulseReceivedAt: null,
+    activeUsers: { series: [], provisionalFrom: null, collectedAt: null, timeZoneChanges: [] },
     searchClicks: { series: [], provisionalFrom: null, collectedAt: null, timeZoneChanges: [] },
   } as unknown as AssetCard];
   const { container } = renderRoute(matrix({

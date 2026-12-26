@@ -13,10 +13,11 @@ const NOW = Date.parse("2026-09-23T15:00:00.000Z");
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => `2026-09-${String(from + index).padStart(2, "0")}`);
 
 /** One provider's saved credential and its revenue read, in the given state. */
-function connected(provider: string, state: IntegrationHealthItem["state"], ok = "2026-09-20T12:00:00.000Z"): ConnectionReads {
+function connected(provider: string, state: IntegrationHealthItem["state"], ok: string | null = "2026-09-20T12:00:00.000Z"): ConnectionReads {
+  const created = "2026-09-01T12:00:00.000Z";
   const credential: CredentialSummary = {
     provider: "mediavine", source: "store", fields: ["KEY"], assetsHeld: [], missingFields: [], auth: null, metadata: null, keyVersion: 1,
-    createdAt: ok, updatedAt: ok, lastUsedAt: ok, lastOkAt: ok, lastError: null,
+    createdAt: created, updatedAt: created, lastUsedAt: ok, lastOkAt: ok, lastError: null,
   };
   return {
     credentials: new Map([[provider, credential]]),
@@ -71,7 +72,7 @@ describe("whether a revenue total stands", () => {
       const reading = readRevenue([unread()], reads, NOW);
       expect(reading.failed).toEqual([]);
       expect(coverageNote(reading)).toBe("through Sep 20");
-      expect(revenueIssues(reading)).toEqual([]);
+      expect(revenueIssues(reading.failed)).toEqual([]);
     }
   });
 
@@ -80,14 +81,14 @@ describe("whether a revenue total stands", () => {
     expect(reading.failed).toHaveLength(1);
     expect(faultText(reading.failed[0]!)).toBe(`Mediavine ${word} · last day Sep 20`);
     expect(coverageNote(reading)).toBeNull();
-    expect(revenueIssues(reading)).toMatchObject([{ severity, site: "Meadow Board", line: `Mediavine revenue ${word} — last day Sep 20`, assets: ["meadow.example"] }]);
+    expect(revenueIssues(reading.failed)).toMatchObject([{ severity, site: "Meadow Board", line: `Mediavine revenue ${word} — last day Sep 20`, assets: ["meadow.example"] }]);
     expect([missedDay(reading, "2026-09-20"), missedDay(reading, "2026-09-21")]).toEqual([false, true]);
   });
 
   it("leaves the total unknown over a gap, however well the source works now", () => {
     const reading = readRevenue([unread({ through: "2026-09-22", gaps: ["2026-09-10"], late: false })], connected("mediavine", "healthy"), NOW);
     expect(faultText(reading.failed[0]!)).toBe("Mediavine missing for Sep 10");
-    expect(revenueIssues(reading)).toMatchObject([{ severity: "warn", line: "Mediavine revenue missing for Sep 10" }]);
+    expect(revenueIssues(reading.failed)).toMatchObject([{ severity: "warn", line: "Mediavine revenue missing for Sep 10" }]);
     expect(faultText({ ...reading.failed[0]!, gaps: ["2026-09-04", "2026-09-10"] })).toBe("Mediavine missing for 2 days · the first is Sep 4");
   });
 
@@ -125,7 +126,7 @@ describe("whether a revenue total stands", () => {
     const scanned = (scan: UnreadRevenue["scan"]) => readRevenue([unread({ source: "tempo-mpp", provider: "tempo-mpp", scan })], NO_READS, NOW);
     const reading = scanned({ state: "failing", completedAt: "2026-09-22T04:22:00.000Z" });
     expect(reading.failed.map(faultText)).toEqual(["Tempo MPP failing · last day Sep 21"]);
-    expect(issueDestination(revenueIssues(reading)[0]!, [])).toBe("/integrations?provider=tempo-mpp");
+    expect(issueDestination(revenueIssues(reading.failed)[0]!, [])).toBe("/integrations?provider=tempo-mpp");
     expect(scanned({ state: "overdue", completedAt: null }).failed.map(faultText)).toEqual(["Tempo MPP overdue · last day Sep 20"]);
     // Read today before it failed, working, or switched off: no owed day is unread.
     for (const scan of [{ state: "failing", completedAt: "2026-09-23T04:22:00.000Z" }, { state: "working", completedAt: null }, null] as const) {
@@ -138,7 +139,7 @@ describe("whether a revenue total stands", () => {
     expect(coverageNote(waiting)).toBe("waiting for Mediavine");
     const gap = { gaps: ["2026-09-10"], late: false };
     const reading = readRevenue([unread(gap), unread({ ...gap, asset: "second.example", product: "Second" })], connected("mediavine", "healthy"), NOW);
-    expect(revenueIssues(reading)).toMatchObject([{ site: "2 products", assets: ["meadow.example", "second.example"] }]);
+    expect(revenueIssues(reading.failed)).toMatchObject([{ site: "2 products", assets: ["meadow.example", "second.example"] }]);
   });
 
   it("asks a window only for days a source has had time to publish", () => {
@@ -244,13 +245,16 @@ describe("the problems behind a desk total", () => {
     expect(issues([card("meadow.example", range(1, 20)), card("second.example", range(1, 22))], NO_READS)).toEqual([]);
   });
 
-  it("lists a failed revenue source once, with the last day it reported", () => {
-    const adNetwork: CardDataSource = { id: "ad-network", label: "Ad network", state: "live", observedAt: null };
-    const listed = (unreadRevenue: UnreadRevenue[]) => issues([card("meadow.example", [], [adNetwork])], connected("mediavine", "failing"), unreadRevenue).map(({ line }) => line);
-    expect(listed([unread()])).toEqual(["Mediavine revenue failing — last day Sep 20"]);
-    // With every owed day in, the connection is still the problem.
-    expect(listed([])).toHaveLength(1);
-    const overdue = issues([card("meadow.example", [], [adNetwork])], connected("mediavine", "stale", "2026-09-20T10:00:00.000Z"), [unread()]);
-    expect(overdue.map(({ line }) => line)).toEqual(["Mediavine revenue overdue — last day Sep 20"]);
+  it("lists a failing revenue connection once, whether or not it has cost a day", () => {
+    const listed = (provider: string, state: IntegrationHealthItem["state"], lastSuccessAt: string | null, unreadRevenue: UnreadRevenue[], status = "live") =>
+      issues([{ ...card("meadow.example", []), status } as AssetCard], connected(provider, state, lastSuccessAt), unreadRevenue).map(({ line }) => line);
+    expect(listed("mediavine", "failing", "2026-09-20T10:00:00.000Z", [unread()])).toEqual(["Mediavine revenue failing — last day Sep 20"]);
+    expect(listed("mediavine", "failing", "2026-09-23T10:00:00.000Z", [])).toEqual(["Mediavine revenue failing"]);
+    // Refused from its first run, so no revenue names it.
+    expect(listed("stripe", "failing", null, [])).toEqual(["Stripe revenue failing"]);
+    expect(listed("stripe", "failing", null, [], "retired")).toEqual([]);
+    // Late, it is listed once a day it owes is missing.
+    expect(listed("mediavine", "stale", "2026-09-20T10:00:00.000Z", [unread()])).toEqual(["Mediavine revenue overdue — last day Sep 20"]);
+    expect(listed("mediavine", "stale", "2026-09-22T10:00:00.000Z", [])).toEqual([]);
   });
 });

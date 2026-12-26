@@ -5,7 +5,7 @@ import { nameList } from "@shared/site-noun";
 import { TASK_SOURCES_PATH } from "@shared/task-source";
 import type { AssetCard, SystemBand } from "@shared/wall";
 import type { WorkPayload } from "@shared/work";
-import { readRevenue, revenueIssues, sourcesPath } from "./revenue-reading";
+import { failingRevenue, readRevenue, revenueIssues, sourcesPath } from "./revenue-reading";
 import { trafficIssues } from "./traffic-reading";
 import { compareIssues, wallIssues, type WallIssue, type WallIssueInputs } from "./wall-issues";
 import { withSystemIssues } from "./wall-system-state";
@@ -38,8 +38,8 @@ export function deskIssues({ unreadRevenue, tasks, ...inputs }: WallIssueInputs 
 }): WallIssue[] {
   const { failed } = readRevenue(unreadRevenue, inputs.connections, inputs.nowMs);
   return [
-    ...portfolioIssues({ ...inputs, listed: failed.filter((source) => source.fault === "failing") }),
-    ...revenueIssues({ failed }),
+    ...portfolioIssues(inputs),
+    ...revenueIssues([...failed, ...failingRevenue(inputs.assets, { failed }, inputs.connections, inputs.nowMs)]),
     ...trafficIssues(inputs.assets, inputs.connections, inputs.nowMs),
     ...taskIssues(tasks?.projects ?? [], tasks?.capturedAt ?? null),
   ].sort(compareIssues);

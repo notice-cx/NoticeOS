@@ -3,6 +3,7 @@
 // the source is named. Days nobody has published yet leave the total standing,
 // with the last day it covers.
 import { connectionState, integrationProvider } from "@noticeos/contract/integrations";
+import { isRetired } from "@shared/asset-setup";
 import { siteStatus, type ConnectionReads, type SiteStatus } from "@shared/connection-status";
 import { TEMPO_MPP_SOURCE } from "@noticeos/contract/tempo-mpp";
 import { providerName } from "@shared/connect-panel";
@@ -45,7 +46,7 @@ type SourceState = { kind: "failing" | "overdue"; site: SiteStatus | null; readA
 
 /** What the source's own connection, or its saved scan, says about days it has
  * not reported. An unread connection cannot turn a late report into a failure. */
-function sourceState({ asset, provider, scan }: UnreadRevenue, { credentials, items }: ConnectionReads): SourceState {
+function sourceState({ asset, provider, scan }: Pick<UnreadRevenue, "asset" | "provider" | "scan">, { credentials, items }: ConnectionReads): SourceState {
   if (scan === null) return { kind: "unused" };
   if (scan) return scan.state === "working" ? { kind: "publishing" } : { kind: scan.state, site: null, readAt: scan.completedAt };
   if (credentials === undefined || items === null) return { kind: "publishing" };
@@ -156,25 +157,41 @@ export const sourcesPath = (assets: readonly string[], source?: string) =>
   source === TEMPO_MPP_SOURCE ? "/integrations?provider=tempo-mpp"
     : assets.length === 1 ? `/assets/${encodeURIComponent(assets[0]!)}/sources` : "/health#integration-health";
 
-/** The failed sources as problems: one row for each source and fault, whatever
- * number of products it leaves short. */
-export function revenueIssues(reading: Pick<RevenueReading, "failed">): WallIssue[] {
-  const groups = new Map<string, FailedRevenue[]>();
-  for (const failure of reading.failed) {
-    const key = `revenue-${failure.source}-${failure.fault}`;
+type RevenueProblem = Pick<FailedRevenue, "asset" | "product" | "provider" | "fault" | "name" | "gaps" | "began"> & Partial<Pick<FailedRevenue, "through">>;
+
+/** The revenue connections that fail and have cost no total a day, because
+ * every day owed is in or none was ever read. */
+export function failingRevenue(assets: readonly Pick<AssetCard, "id" | "displayName" | "status">[], { failed }: Pick<RevenueReading, "failed">, connections: ConnectionReads, nowMs: number): RevenueProblem[] {
+  const providers = new Set((connections.items ?? []).filter((item) => item.capability === `${item.provider}-revenue`).map((item) => item.provider));
+  return assets.filter((asset) => !isRetired(asset.status)).flatMap(({ id: asset, displayName: product }) => [...providers].flatMap((provider) => {
+    if (failed.some((source) => source.asset === asset && source.provider === provider && source.fault === "failing")) return [];
+    const state = sourceState({ asset, provider }, connections);
+    return state.kind === "failing" ? [{ asset, product, provider, fault: state.kind, name: sourceName(provider), gaps: [],
+      began: failureSince(state.site?.failure, connections, nowMs) ?? state.readAt }] : [];
+  }));
+}
+
+/** The failed sources as problems: one row for each provider and fault,
+ * whatever number of products it leaves short. */
+export function revenueIssues(problems: readonly RevenueProblem[]): WallIssue[] {
+  const groups = new Map<string, RevenueProblem[]>();
+  for (const failure of problems) {
+    const key = `revenue-${failure.provider}-${failure.fault}`;
     groups.set(key, [...(groups.get(key) ?? []), failure]);
   }
   return [...groups].map(([key, failures]): WallIssue => {
     const { fault, name } = failures[0]!;
     const gaps = [...new Set(failures.flatMap((failure) => failure.gaps))].sort();
     // The first product to fall behind is the last day the source is whole for.
-    const through = failures.some((failure) => failure.through === null) ? null : failures.map((failure) => failure.through!).sort()[0]!;
+    const short = failures.flatMap((failure) => failure.through === undefined ? [] : [failure.through]);
+    const through = short.includes(null) ? null : short.sort()[0] ?? null;
+    const products = new Map(failures.map((failure) => [failure.asset, failure.product]));
     const began = failures.flatMap((failure) => failure.began ?? []).sort()[0] ?? null;
     return {
       key,
       severity: fault === "failing" ? "error" : "warn",
-      assets: failures.map((failure) => failure.asset),
-      site: failures.length === 1 ? failures[0]!.product : productCount(failures.length),
+      assets: [...products.keys()],
+      site: products.size === 1 ? failures[0]!.product : productCount(products.size),
       line: fault === "missing" ? `${name} revenue ${missingDays(gaps, " — ")}` : `${name} revenue ${fault}${lastDay(through, " — ")}`,
       mark: `${name} ${fault}`,
       since: began,
