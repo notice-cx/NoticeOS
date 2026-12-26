@@ -4,9 +4,11 @@ import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATAFORSEO_CHECKPOINT_PREFIX, DATAFORSEO_COMPETITOR_REPORTS, runDataForSeoDumps, runDataForSeoRecovery, type DataForSeoDumpsOptions } from '../src/dataforseo-dumps.js';
 import { seedConfigDocuments } from '../src/config-store.js';
+import { runCollectNow } from '../src/dispatch.js';
+import { openEgressLaneRecord } from '../src/egress.js';
 import { handleSignalCollect } from '../src/routes/signal-collect.js';
 import { NOW, providerFetch, resetWithFernsLaunched } from './dataforseo-dumps-fixture';
-import { ARCHIVE_RUNS, pgAll, pgCount } from './helpers.js';
+import { ARCHIVE_RUNS, asOwner, cutUplink, pgAll, pgCount } from './helpers.js';
 
 const DAY = 86_400_000;
 const SITE = 'meadow.example';
@@ -183,24 +185,117 @@ describe('the lists about competitors', () => {
     expect(take(QUESTIONS)).toHaveLength(2);
   });
 
-  it('finishes a paid report the same day from its saved answers', async () => {
+  /** While `work` runs, these keys cannot be read from storage or written to it. */
+  async function failing<T>(operation: 'get' | 'put', matches: (key: string) => boolean, work: () => Promise<T>): Promise<T> {
+    const real = env.RAW_SIGNALS[operation].bind(env.RAW_SIGNALS) as (...args: unknown[]) => unknown;
+    const broken = vi.spyOn(env.RAW_SIGNALS, operation).mockImplementation(((...args: unknown[]) =>
+      matches(args[0] as string) ? Promise.reject(new Error(`Synthetic storage ${operation} failure`)) : real(...args)) as never);
+    try { return await work(); } finally { broken.mockRestore(); }
+  }
+  const isSavedAnswer = (key: string) => key.includes(`${DATAFORSEO_CHECKPOINT_PREFIX}/`);
+  const HOSTED = { fenceUnsettled: true as const, monthlyCapUsd: 25 };
+  const saveCap = () => seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: 25 } } }, actor: 'config:seed' }, NOW);
+  const collectNow = (days: number, fetchImpl: typeof fetch, families: string[]) => handleSignalCollect(new Request('https://ingest.example/api/signal-collect', {
+    method: 'POST', headers: { authorization: `Bearer ${env.OPERATOR_TOKEN}` }, body: JSON.stringify({ asset: SITE, families }) }),
+  env, { nowMs: NOW + days * DAY, fetchImpl, login: 'operator-login', password: 'operator-password' });
+
+  it.each(DATAFORSEO_COMPETITOR_REPORTS.flatMap((report) => [[report, false], [report, true]] as const))(
+    'finishes a paid %s report the same day from its saved answers (customer server: %s)', async (report, hosted) => {
+      await saveCap();
+      const { fetchImpl, take } = provider();
+      const mode = hosted ? HOSTED : {};
+      await sweep(0, fetchImpl, ['serp-competitors'], mode);
+      expect((await failing('put', (key) => !isSavedAnswer(key), () => sweep(7, fetchImpl, [report], mode))).outcomes)
+        .toMatchObject([{ errorCode: 'local_store_failed' }]);
+      const bought = [...take(TERMS), ...take(QUESTIONS)];
+      expect(bought).toHaveLength(report === 'competitor-terms' ? 3 : 1);
+      expect(await failing('get', isSavedAnswer, () => sweep(7, fetchImpl, [report], mode))).toMatchObject({ attempted: 0, costUsd: 0 });
+      if (hosted) expect(await sweep(7, fetchImpl, [report], mode)).toMatchObject({ succeeded: 1, costUsd: 0 });
+      else {
+        const answer = await collectNow(7, fetchImpl, [report]);
+        expect([answer.status, await answer.json()]).toMatchObject([200, { succeeded: 1, costUsd: 0 }]);
+      }
+      expect([...take(TERMS), ...take(QUESTIONS)]).toEqual(bought);
+      expect((await sweep(8, fetchImpl, [report], mode)).attempted).toBe(0);
+    });
+
+  it('stores the questions when the copy of their answer cannot be saved', async () => {
     const { fetchImpl, take } = provider();
     await sweep(0, fetchImpl, ['serp-competitors']);
-    const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
-    const broken = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, settings) => {
-      if (!key.includes(`${DATAFORSEO_CHECKPOINT_PREFIX}/`)) throw new Error('Synthetic archive write failure');
-      return put(key, value, settings);
-    });
-    try {
-      expect((await sweep(7, fetchImpl, ['competitor-terms'])).outcomes).toMatchObject([{ errorCode: 'local_store_failed' }]);
-    } finally { broken.mockRestore(); }
-    const get = env.RAW_SIGNALS.get.bind(env.RAW_SIGNALS);
-    const unreadable = vi.spyOn(env.RAW_SIGNALS, 'get').mockImplementation((key, settings) =>
-      key.includes(`${DATAFORSEO_CHECKPOINT_PREFIX}/`) ? Promise.reject(new Error('Synthetic storage read failure')) : get(key, settings));
-    try { expect(await sweep(7, fetchImpl, ['competitor-terms'])).toMatchObject({ attempted: 0, costUsd: 0 }); }
-    finally { unreadable.mockRestore(); }
-    expect(await sweep(7, fetchImpl, ['competitor-terms'])).toMatchObject({ succeeded: 1, costUsd: 0 });
+    expect(await failing('put', isSavedAnswer, () => sweep(7, fetchImpl, ['competitor-questions']))).toMatchObject({ succeeded: 1, failed: 0 });
+    expect(take(QUESTIONS)).toHaveLength(1);
+  });
+
+  it.each(['works', 'fails first'] as const)('archives the paid terms of a report with a refused search, when the storage %s in the next collection', async (storage) => {
+    await saveCap();
+    const { fetchImpl, take } = provider({ refuses: 'second.example' });
+    const terms = ['competitor-terms'];
+    await sweep(0, fetchImpl, ['serp-competitors'], HOSTED);
+    expect((await failing('put', (key) => !isSavedAnswer(key), () => sweep(7, fetchImpl, terms, HOSTED))).outcomes).toMatchObject([{ errorCode: 'local_store_failed' }]);
+    if (storage === 'fails first') {
+      expect((await failing('get', isSavedAnswer, () => sweep(14, fetchImpl, terms, HOSTED))).outcomes).toMatchObject([{ errorCode: 'local_store_failed', costUsd: 0 }]);
+    }
+    expect((await sweep(storage === 'works' ? 14 : 21, fetchImpl, terms, HOSTED)).outcomes)
+      .toMatchObject([{ report: 'competitor-terms', reportDate: '2026-08-03', status: 'success', costUsd: 0 }]);
+    const runs = (await pgAll<{ status: string; requests: number; message: string | null }>(`SELECT status, request_count::int AS requests, error_message AS message
+      FROM ${ARCHIVE_RUNS} WHERE report = 'competitor-terms' AND (status <> 'error' OR error_code = 'dataforseo_partial_40501')`)).results;
+    expect(runs).toHaveLength(2);
+    expect(runs).toEqual(expect.arrayContaining([{ status: 'success', requests: 3, message: null },
+      { status: 'error', requests: 0, message: expect.stringMatching(/^1 of 3 calls unanswered · 2 answered/u) as string }]));
+    expect((await sweep(34, fetchImpl, terms, HOSTED)).attempted).toBe(0);
     expect(take(TERMS)).toHaveLength(3);
+  });
+
+  // A server on its own repairs no past day.
+  it('does not pay again within twenty-eight days for terms it could not store when one search was refused', async () => {
+    const { fetchImpl, take } = provider({ refuses: 'second.example' });
+    await sweep(0, fetchImpl, ['serp-competitors']);
+    await failing('put', (key) => !isSavedAnswer(key), () => sweep(7, fetchImpl, ['competitor-terms']));
+    expect((await sweep(34, fetchImpl, ['competitor-terms'])).attempted).toBe(0);
+    expect(take(TERMS)).toHaveLength(3);
+  });
+
+  it.each(['had failed at DataForSEO before', 'was never asked for before'] as const)(
+    'keeps an owed list that %s when the competitor report cannot be read, and collects it with the next recovery', async (before) => {
+      await saveCap();
+      const { fetchImpl, take } = provider();
+      const questions = ['competitor-questions'], isCompetitorReport = (key: string) => key.includes('/serp-competitors/');
+      await sweep(0, fetchImpl, ['serp-competitors'], HOSTED);
+      if (before.startsWith('had failed')) {
+        const refusing = (async () => Response.json({ status_code: 40501, status_message: 'Invalid Field: target.', cost: 0, tasks: [] })) as typeof fetch;
+        expect((await sweep(7, refusing, questions, HOSTED)).outcomes).toMatchObject([{ errorCode: 'dataforseo_40501', costUsd: 0 }]);
+      }
+      await sweep(14, cutUplink(fetchImpl), questions, HOSTED);
+      // The connection was gone before the request, so nothing was paid.
+      await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+      const owed = async () => (await openEgressLaneRecord(env, 'dataforseo'))?.parts ?? null;
+      expect(await owed()).toEqual({ [SITE]: questions });
+
+      const connected = cutUplink(fetchImpl, { beaconUp: true, through: () => true });
+      const recovery = (days: number) => runDataForSeoRecovery(env, { nowMs: NOW + days * DAY, fetchImpl: connected, login: 'operator-login',
+        password: 'operator-password', retryBackoffMs: [], scheduledAssets: new Map([[SITE, questions]]), ...HOSTED });
+      expect(await failing('get', isCompetitorReport, () => recovery(15))).toMatchObject({ attempted: 0, repairDiscoveryFailed: true });
+      expect(await owed()).toEqual({ [SITE]: questions });
+      expect(take(QUESTIONS)).toEqual([]);
+
+      expect(await recovery(16)).toMatchObject({ attempted: 1, succeeded: 1, outcomes: [{ report: 'competitor-questions', reportDate: '2026-08-10' }] });
+      expect(take(QUESTIONS)).toHaveLength(1);
+      expect(await owed()).toBeNull();
+    });
+
+  it('says that the competitor report cannot be read, not that the twenty-eight days are not over', async () => {
+    await saveCap();
+    const { fetchImpl, take } = provider();
+    await sweep(0, fetchImpl, ['serp-competitors']);
+    const refusing = (async () => Response.json({ status_code: 40501, status_message: 'Invalid Field: target.', cost: 0, tasks: [] })) as typeof fetch;
+    await sweep(7, refusing, ['competitor-questions']);
+    const unread = <T>(work: () => Promise<T>) => failing('get', (key) => key.includes('/serp-competitors/'), work);
+    const answer = await unread(() => collectNow(14, fetchImpl, ['competitor-questions']));
+    expect([answer.status, await answer.json()]).toMatchObject([503, { error: 'saved_report_unreadable', families: ['competitor-questions'],
+      detail: expect.not.stringContaining('28 days') as string }]);
+    expect(await unread(() => runCollectNow(env, { provider: 'dataforseo', assets: [SITE], families: ['competitor-questions'] }, { fetchImpl, nowMs: NOW + 14 * DAY })))
+      .toMatchObject({ ok: true, sites: [{ asset: SITE, outcome: 'failed', code: 'local_store_failed' }] });
+    expect(take(QUESTIONS)).toEqual([]);
   });
 
   it.each(DATAFORSEO_COMPETITOR_REPORTS.flatMap((report) => [[report, 'recorded nothing', 'works'], [report, 'recorded nothing', 'comes back during it'],
