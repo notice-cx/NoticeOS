@@ -44,7 +44,7 @@ const trail = "trailnotes.example";
 const pinwell = "pinwell.example";
 const request = (path: string) => new URL(path, location.origin);
 
-it("runs the real sample decision page without sending requests or selecting a signed-in task workspace", async () => {
+it("follows a completed comparison to the sample decision without sending requests or selecting a signed-in task workspace", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const network = vi.fn();
   vi.stubGlobal("fetch", network);
@@ -54,11 +54,20 @@ it("runs the real sample decision page without sending requests or selecting a s
   const runtime = createBrowserRuntime({ mode: "demo", workspaceId: crypto.randomUUID(), clientGeneration: 1 },
     { origin: window.location.origin, fetch: network, sendAnswer: async () => {} });
   const view = render(<BrowserRuntimeProvider value={{ runtime, workspaceLabel: "Demo", sampleTasks: work.api }}>
-    <MemoryRouter basename="/demo" initialEntries={["/demo/tasks/tn-map1?project=" + trail]}>
+    <MemoryRouter basename="/demo" initialEntries={["/demo/tasks/tn-done?project=" + trail]}>
       <Routes><Route path="/tasks/*" element={<TasksRoute />} /></Routes>
     </MemoryRouter>
   </BrowserRuntimeProvider>);
   try {
+    const comparison = await screen.findByRole("table");
+    expect(within(comparison).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["8,000", "6,000", "−2,000"]);
+    const detail = await work.api.task("tn-done", trail);
+    expect(detail.task.closedBy).toBe(detail.task.assignee);
+    expect(detail.comments.length).toBeGreaterThan(0);
+    for (const note of detail.comments) {
+      expect(note.createdAt! > detail.task.startedAt! && note.createdAt! < detail.task.closedAt!).toBe(true);
+    }
+    fireEvent.click(await screen.findByRole("link", { name: "tn-map1" }));
     expect(await screen.findByRole("heading", { name: "Move the map above the directions?" })).toBeVisible();
     const followUp = () => screen.getByRole("link", { name: /Test a map above the directions on Bluff Trail/ });
     await waitFor(() => expect(within(followUp()).getByRole("img", { name: "Blocked" })).toBeVisible());

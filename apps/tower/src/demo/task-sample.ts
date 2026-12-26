@@ -29,6 +29,10 @@ export function sampleTasks(now: number): Seed {
       deferUntil: null, closedAt: null, closeReason: null, ...rest,
     };
     if (row.status === "in_progress") row.lastActivityAt = row.updatedAt;
+    if (row.status === "closed") {
+      row.closedBy = row.assignee;
+      row.closedModel = row.assigneeModel;
+    }
     tasks.push(row);
     return row;
   }
@@ -59,22 +63,42 @@ export function sampleTasks(now: number): Seed {
     createdAt: ago(51), startedAt: ago(18), updatedAt: ago(2),
   });
 
-  for (const [product, key, title, hours, minutes, result] of [
-    ["tn", "done", "Compare four weeks of visits to Bluff Trail", 7, 38,
-      "Visits fell from 8,000 before the redesign to 6,000 after it. The figures don’t tell us why."],
-    ["pw", "done", "Check that the replacement guide opens", 26, 12,
-      "The new guide opened on desktop and phone. The welcome page still points to the old address."],
-    ["tn", "phone", "Check where the map appears on a phone", 32, 19,
-      "Hikers have to scroll past the first three stops to see the route."],
-    ["pw", "link", "Reproduce the missing help page", 44, 16,
-      "The welcome page’s link to the browser guide led to a missing page."],
-    ["tn", "route", "Check the stops on the Bluff Trail map", 81, 47,
-      "Every stop in the directions has a matching pin on the map."],
-    ["pw", "guide", "Review the instructions for saving a paper", 121, 24,
-      "The browser guide shows how to choose a collection. The desktop guide covers a different workflow."],
-  ] as const) {
-    task(product, key, title, "", { status: "closed", createdAt: ago(hours * 60 + minutes + 30), startedAt: ago(hours * 60 + minutes),
-      closedAt: ago(hours * 60), updatedAt: ago(hours * 60), resolution: "done", closeReason: result });
+  const comments: Seed["comments"] = new Map();
+  function completed(product: keyof typeof products, key: string, title: string, hours: number, minutes: number,
+    result: string, notes: string[], description = "") {
+    const end = hours * 60;
+    const row = task(product, key, title, description, {
+      status: "closed", createdAt: ago(end + minutes + 30), startedAt: ago(end + minutes),
+      closedAt: ago(end), updatedAt: ago(end), resolution: "done", closeReason: result, comments: notes.length,
+    });
+    comments.set(row.id, notes.map((text, index) => ({
+      id: `${row.id}-${index + 1}`, author: row.assignee!, text,
+      createdAt: ago(end + Math.round(minutes * (notes.length - index) / (notes.length + 1))),
+    })));
   }
-  return { projects, tasks, fields: new Map(), comments: new Map() };
+
+  completed("tn", "done", "Bluff Trail visits fell 25%", 7, 38,
+    "The guide had 2,000 fewer visits. The comparison alone can’t tell us why.",
+    [
+      "I counted visits to the Bluff Trail guide for 28 full days on either side of the redesign. I left out launch day because visitors saw both layouts.",
+      "Daily visits fell from 286 to 214 on average. On a phone, the map sits below the first three stops. I proposed testing the map above the directions in tn-map1.",
+    ],
+    "### Visits in the four weeks before and after the redesign\n\n" +
+    "| Before | After | Change |\n| --- | --- | --- |\n| **8,000** | **6,000** | **−2,000** |");
+  completed("pw", "done", "Check that the replacement guide opens", 26, 12,
+    "The new guide opened on desktop and phone. The welcome page still points to the old address.",
+    ["I followed the link from the help index and checked that the guide covers saving papers from a browser."]);
+  completed("tn", "phone", "Check where the map appears on a phone", 32, 19,
+    "Hikers have to scroll past the first three stops to see the route.",
+    ["I opened Bluff Trail on a phone and counted the stops above the map."]);
+  completed("pw", "link", "Reproduce the missing help page", 44, 16,
+    "The welcome page’s link to the browser guide led to a missing page.",
+    ["I followed the link as a new reader, then checked the help index for the same guide."]);
+  completed("tn", "route", "Check the stops on the Bluff Trail map", 81, 47,
+    "Every stop in the directions has a matching pin on the map.",
+    ["I compared the pin labels with the names in the directions, starting at the trailhead."]);
+  completed("pw", "guide", "Review the instructions for saving a paper", 121, 24,
+    "The browser guide shows how to choose a collection. The desktop guide covers a different workflow.",
+    ["I followed each guide from the point where a reader opens a paper in a browser."]);
+  return { projects, tasks, fields: new Map(), comments };
 }
