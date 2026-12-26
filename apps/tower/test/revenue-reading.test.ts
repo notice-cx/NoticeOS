@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import type { CredentialSummary, IntegrationHealthItem } from "@noticeos/contract";
 import { NO_READS, siteStatus, type ConnectionReads } from "@shared/connection-status";
-import type { DailyRevenueHistory } from "@shared/daily-revenue";
+import type { ArchivedStretch, DailyRevenueHistory } from "@shared/daily-revenue";
+import { reportingCalendarTrend } from "@shared/reporting-calendar";
 import { omitsQuietDays, unreadDays, type UnreadRevenue } from "@shared/revenue-coverage";
 import type { AssetCard, CardDataSource, PortfolioBand, SignalTrend } from "@shared/wall";
 import { deskIssues, issueDestination } from "@/lib/portfolio-issues";
@@ -95,11 +96,11 @@ describe("whether a revenue total stands", () => {
   it("reads yesterday by the days of each source it takes in, whatever month the totals show", () => {
     // Midnight in UTC falls inside the source's day: Sep 21 begins on its Sep 20.
     const at = new Date("2026-09-22T23:30:00.000Z");
-    const day = (days: string[], timeZone = "UTC") => wallYesterdayRevenue({
+    const day = (days: string[], timeZone = "UTC", archived?: ArchivedStretch[]) => wallYesterdayRevenue({
       from: "2026-08-01", to: "2026-09-21", reportedThrough: days.at(-1)!, days: [], partialDates: [],
       bySource: [{ source: "mediavine-journey", provider: "mediavine", family: "ads", displayName: "Mediavine", currency: "USD", since: "2026-08-01",
         clock: { timeZone: "America/Los_Angeles", label: "Pacific", readyAfterMinute: 16 * 60 }, days: days.map((date) => ({ date, amountMinor: 1_300 })), reportedThrough: days.at(-1)! }],
-    }, "2026-09-22", timeZone, at)!;
+    }, "2026-09-22", timeZone, at, archived)!;
     const missed = (days: string[], state: IntegrationHealthItem["state"], status = "live") =>
       missedRevenueDay([{ id: "meadow.example", displayName: "Meadow Board", status, wallDailyRevenue: day(days) }], "2026-09-21", connected("mediavine", state), at.getTime());
     expect(day(range(1, 21))).toMatchObject({ complete: true });
@@ -108,6 +109,9 @@ describe("whether a revenue total stands", () => {
     // Its newest day is missing: still publishing, failed, or read by nobody.
     expect([missed(range(1, 20), "healthy"), missed(range(1, 20), "failing"), missed(range(1, 20), "failing", "retired")]).toEqual([false, true, false]);
     expect(missedRevenueDay([{ id: "meadow.example", displayName: "Meadow Board", status: "live", wallDailyRevenue: day(range(1, 20)) }], "2026-09-22", connected("mediavine", "failing"), NOW)).toBe(false);
+    // Restored since: it owes none of the days it was archived.
+    expect(day(range(1, 9), "UTC", [{ from: "2026-09-10", to: "2026-09-21" }]).unread).toBeUndefined();
+    expect(day(range(1, 9), "UTC", [{ from: "2026-09-10", to: "2026-09-19" }]).unread).toMatchObject([{ due: "2026-09-21", late: true }]);
   });
 
   it("measures nothing against a last month that was short of a day", () => {
@@ -121,6 +125,14 @@ describe("whether a revenue total stands", () => {
     expect(readRevenue([unread()], { credentials: new Map(), items: [] }, NOW)).toEqual(whole);
     expect(readRevenue([unread({ source: "adsense", provider: "adsense" })], connected("adsense", "healthy"), NOW)).toEqual(whole);
     expect(readRevenue([unread({ source: "adsense", provider: "adsense" })], connected("adsense", "failing"), NOW).failed).toHaveLength(1);
+  });
+
+  it("waits for a total older than the read that brought its source back", () => {
+    const quiet = [unread({ source: "adsense", provider: "adsense" })];
+    const at = (state: IntegrationHealthItem["state"], asOf: string) => readRevenue(quiet, connected("adsense", state, "2026-09-23T14:00:00.000Z"), NOW, asOf);
+    expect(at("healthy", "2026-09-23T13:58:00.000Z")).toEqual({ failed: [], through: null, waiting: ["Google AdSense"] });
+    expect(at("failing", "2026-09-23T13:58:00.000Z")).toEqual({ failed: [], through: null, waiting: ["Google AdSense"] });
+    expect(at("healthy", "2026-09-23T14:01:00.000Z")).toEqual({ failed: [], through: null, waiting: [] });
   });
 
   it.each([["failing", "failing"], ["overdue", "stale"]] as const)("asks a source that leaves out quiet days only for days after its last completed read (%s)", (word, state) => {
@@ -192,6 +204,14 @@ describe("whether a traffic figure stands", () => {
     expect(read([{ lane: "gsc", trend: skipped }])).toEqual({ fault: "Search Console missing for Sep 19", note: null });
     expect(read([{ lane: "ga4", trend: skipped }], "mean")).toEqual({ fault: null, note: "6-day average" });
     expect(read([{ lane: "gsc", trend: trend(range(1, 22), { gapDates: ["2026-09-19"] }) }]).fault).toBe("Search Console missing for Sep 19");
+  });
+
+  it.each(["America/New_York", "Europe/Warsaw"])("finds a day skipped just before the newest one, moved to %s", (timeZone) => {
+    const moved = (days: string[]) => reportingCalendarTrend({ ...trend(days), timeZone: "UTC" }, timeZone);
+    expect(read([{ lane: "ga4", trend: moved([...range(1, 20), "2026-09-22"]) }]).fault).toMatch(/^GA4 missing for (?:Sep 21|2 days · the first is Sep 20)$/);
+    // The newest day takes in part of the one after it, which nobody has published.
+    expect(read([{ lane: "ga4", trend: moved(range(1, 22)) }]).fault).toBeNull();
+    expect(read([{ lane: "ga4", trend: moved(range(1, 20)) }]).fault).toBeNull();
   });
 
   it("reads a day Bing left out as a day with nothing in it", () => {
@@ -282,6 +302,15 @@ describe("the problems behind a desk total", () => {
       { key: "traffic-ga4-missing", line: "GA4 visitors missing for Sep 10", about: ["second.example"] },
     ]);
     expect(issues([card("meadow.example", range(1, 20)), card("second.example", range(1, 22))], NO_READS)).toEqual([]);
+  });
+
+  it("names a day Google Search Console skipped, unless nothing reads it", () => {
+    const gsc = (state: CardDataSource["state"]): CardDataSource => ({ id: "gsc", label: "Google Search Console", state, observedAt: null });
+    const short = (id: string, state: CardDataSource["state"] = "live", over: Partial<AssetCard> = {}) => ({ ...card(id, range(1, 22), [gsc(state)]), searchGaps: ["2026-09-10"], ...over }) as AssetCard;
+    expect(issues([short("meadow.example"), short("second.example"), card("third.example", range(1, 22), [gsc("live")])], NO_READS))
+      .toEqual([{ key: "traffic-gsc-missing", line: "Search Console missing for Sep 10", about: ["meadow.example", "second.example"] }]);
+    expect(issues([short("meadow.example", "live", { status: "retired" })], NO_READS)).toEqual([]);
+    expect(issues([short("meadow.example", "skipped")], NO_READS)).toEqual([]);
   });
 
   it("counts an archived product's days, and waits for none of them", () => {

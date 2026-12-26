@@ -515,7 +515,7 @@ function Ledger({ data }: { data: FinancialsPayload }) {
     return <MissingPeriod period={data.period} periods={data.periods} />;
   }
 
-  const reading = readRevenue(shown.unread, connections, now);
+  const reading = readRevenue(shown.unread, connections, now, data.generatedAt);
   const failed = reading.failed.length > 0;
   const unread = unreadMonths(data.months, connections, now);
   const equation = monthEquation(shown, openPeriod, data.costLines.length);
@@ -568,7 +568,7 @@ function Ledger({ data }: { data: FinancialsPayload }) {
               stacked
               series={[
                 ...monthlySourceSeries(upto, trendCurrency, data.recurringCosts, unread),
-                { id: "net", name: "Net", tone: "primary", reference: true, points: monthly(upto.filter(month => !unread.has(month.period)), month => month.total.net) },
+                { id: "net", name: "Net", tone: "primary", reference: true, points: trendCurrency === null ? [] : monthly(upto.filter(month => !unread.has(month.period)), month => month.total.net) },
               ]}
               range={(Number(shown.period.slice(0, 4)) - Number(upto[0]!.period.slice(0, 4))) * 12
                 + Number(shown.period.slice(5)) - Number(upto[0]!.period.slice(5)) + 1}

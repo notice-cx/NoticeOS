@@ -3529,6 +3529,15 @@ describe("buildWallPayload — what the comparison table reads off a card", () =
     expect(card.searchClicks.series.at(-1)).toEqual({ t: "2026-07-05", v: 30 });
   });
 
+  /** The sum of the two still has a value on the day. */
+  it("names the day Google skipped, and none that Bing left out", async () => {
+    await insertSignalSnapshot(ctx, "gsc", "clicks", [20, 30], "2026-07-03");
+    await insertSignalSnapshot(ctx, "gsc", "clicks", [10], "2026-07-01");
+    await insertSignalSnapshot(ctx, "bing-webmaster", "clicks", [1, 2, 3, 4], "2026-07-01");
+    expect((await cardOf("meadow.example")).searchGaps).toEqual(["2026-07-02"]);
+    expect(await cardOf("northwind.example")).not.toHaveProperty("searchGaps");
+  });
+
   /** A day either provider is still filling is provisional for the pair. */
   it("carries Google's provisional boundary when Bing has no provisional tail", async () => {
     await insertSignalSnapshot(ctx, "gsc", "clicks", [10, 20, 30]);

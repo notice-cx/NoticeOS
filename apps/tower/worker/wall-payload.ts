@@ -51,6 +51,7 @@ import type { AnnotationItem, AnnotationKind } from "../shared/annotations";
 import type { IntegrationsConfig } from "../shared/integrations";
 import { assetTypeOf } from "@noticeos/contract/configuration";
 import type { DashboardConfig } from "../shared/dashboard";
+import { lastFourWeeks, skippedDays } from "../shared/traffic-days";
 import {
   AMBER_MULTIPLIER,
   CADENCE_HOURS,
@@ -544,6 +545,9 @@ export async function buildWallPayload(
     const f = flagsByAsset.get(a.id);
     const senseOnly = a.senseOnly === 1;
     const signalTrends = signalTrendsByAsset.get(a.id) ?? emptySignalTrendSet();
+    const { google, bing } = signalTrends.webSearchClicks;
+    const searchWindow = lastFourWeeks([google, bing]);
+    const searchGaps = searchWindow ? skippedDays(google, searchWindow) : [];
     // The marker follows the review, and the review follows the collection —
     // never the panel config: the runner files a review for every asset whose
     // weekly DataForSEO collection lands, panel or no panel. A landing inside
@@ -580,10 +584,8 @@ export async function buildWallPayload(
       reportedGa4Day: reportedGa4Days?.get(a.id),
       ...revenueByAsset.get(a.id)!,
       // Two providers, one measurement, one column; the merge is `shared/wall.ts`'s.
-      searchClicks: mergeSignalTrends([
-        signalTrends.webSearchClicks.google,
-        signalTrends.webSearchClicks.bing,
-      ]),
+      searchClicks: mergeSignalTrends([google, bing]),
+      ...(searchGaps.length > 0 ? { searchGaps } : {}),
       // The asset's own month axis, holes and all: a month it booked nothing
       // in is `null`, so the line breaks there.
       netByMonthCurrency: moneyCurrency((ledgerMonthsByAsset.get(a.id)?.months ?? [])

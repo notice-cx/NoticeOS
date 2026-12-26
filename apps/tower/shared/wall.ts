@@ -703,6 +703,9 @@ export interface AssetCard {
    * asset with neither provider wired.
    */
   searchClicks: SignalTrend;
+  /** The days of its last four weeks Google Search Console skipped, which the
+   * two providers' sum cannot show. Absent when it skipped none. */
+  searchGaps?: string[];
   /**
    * This asset's net, month by month, ascending: revenue minus its direct
    * cost, superseded rows excluded, portfolio overhead allocated to nobody —

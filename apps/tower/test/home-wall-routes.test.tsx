@@ -1429,6 +1429,15 @@ describe("Home — Decide", () => {
     expect(container.querySelector("#home-problems")).toHaveTextContent(/Tasks could not be readMeadow Board and Northwind/);
   });
 
+  it("keeps the projects the last read could not count when the task read itself fails", () => {
+    const operator = payload.operator!;
+    payload.operator = { ...operator, unreadProjects: ["Meadow Board"] };
+    workState.data = undefined;
+    workState.isError = true;
+    try { expect(renderHome().container.querySelector("#home-problems")).toHaveTextContent(/Tasks could not be readMeadow Board/); }
+    finally { payload.operator = operator; workState.isError = false; }
+  });
+
   it("labels the last update without claiming when the wait started", () => {
     workState.data = workPayload([project("Meadow Board", [waiting({ updatedAt: "2026-07-01T12:05:00.000Z" })])]);
     renderHome();

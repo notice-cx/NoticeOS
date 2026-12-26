@@ -7,7 +7,8 @@ import { isUnusedSource, sourceReadings, type ConnectionReads, type SourceReadin
 import { unreadDays } from "@shared/revenue-coverage";
 import { productCount } from "@shared/site-noun";
 import { DEFAULT_RANGE_DAYS, shiftLabel } from "@shared/surface";
-import type { AssetCard, SignalTrend } from "@shared/wall";
+import { finishedDays, lastFourWeeks, reportedDays, type DailyTrend, type DayWindow } from "@shared/traffic-days";
+import type { AssetCard } from "@shared/wall";
 import { formatSeriesDate } from "@/lib/format";
 import { faultsText, faultText, missingDays, type RevenueFault } from "@/lib/revenue-reading";
 import { shortSourceName } from "@/lib/source-name";
@@ -28,7 +29,7 @@ export type TrafficStates = Partial<Record<TrafficLane, TrafficRead>>;
 
 export interface TrafficSource extends TrafficRead {
   lane: TrafficLane;
-  trend: Pick<SignalTrend, "series" | "contextSeries" | "provisionalFrom" | "gapDates">;
+  trend: DailyTrend;
   /** Whose source it is, where one figure adds several products. */
   product?: string;
 }
@@ -65,22 +66,15 @@ export function trafficStates({ status }: { status: string }, readings: readonly
   }));
 }
 
-type DayWindow = { start: string; end: string };
-
 /** Bing leaves out a day with nothing in it; the others state a zero. */
 const statesZero = (lane: TrafficLane) => lane !== "bing-webmaster";
 
-const finishedDays = (trend: TrafficSource["trend"], end?: string) => [...(trend.contextSeries ?? []), ...trend.series].map((point) => point.t)
-  .filter((day) => (end === undefined || day <= end) && (trend.provisionalFrom === null || day < trend.provisionalFrom)).sort();
-
 /** The days one source reported and still owes; null before its first. */
 function trafficDays({ lane, trend }: TrafficSource, { start, end }: DayWindow) {
-  // A day moved to another clock can stand in for one never reported.
-  const days = finishedDays(trend, end).filter((day) => !trend.gapDates?.includes(day));
-  const first = days[0];
-  if (first === undefined) return null;
-  const latest = days.at(-1)!;
-  return { first, latest, unread: unreadDays({ everyDay: statesZero(lane), since: first, days, latest }, start, end) };
+  const read = reportedDays(trend, end);
+  if (!read) return null;
+  const { days, first, latest, past } = read;
+  return { first, latest, unread: unreadDays({ everyDay: statesZero(lane), since: first, days, latest: past }, start, end) };
 }
 
 interface TrafficFault {
@@ -105,14 +99,12 @@ function trafficFaults(sources: readonly TrafficSource[], window: DayWindow): Tr
   });
 }
 
-type VisitorCard = Pick<AssetCard, "id" | "displayName" | "status" | "dataSources" | "activeUsers">;
+type VisitorCard = Pick<AssetCard, "id" | "displayName" | "status" | "dataSources" | "activeUsers" | "searchGaps">;
 
 /** The 28 days a visitor total adds, ending on the newest finished day any
  * product has. */
-export function visitorWindow(assets: readonly Pick<AssetCard, "activeUsers">[]): DayWindow | null {
-  const end = assets.flatMap(({ activeUsers }) => finishedDays(activeUsers).at(-1) ?? []).sort().at(-1);
-  return end === undefined ? null : { start: shiftLabel(end, -(DEFAULT_RANGE_DAYS - 1)), end };
-}
+export const visitorWindow = (assets: readonly Pick<AssetCard, "activeUsers">[]): DayWindow | null =>
+  lastFourWeeks(assets.map(({ activeUsers }) => activeUsers));
 
 /** The sources behind that total. An archived product's days count, and it
  * owes no more of them. */
@@ -135,17 +127,27 @@ export function visitorDayCoverage(assets: readonly VisitorCard[], date: string,
 }
 
 /** The traffic sources that turn a total into a dash and that no failing
- * connection names: one read too long ago, and visitors with a day left out. */
+ * connection names: one read too long ago, and a day of visitors or of Google
+ * searches left out. */
 export function trafficIssues(assets: readonly VisitorCard[], connections: ConnectionReads, nowMs: number): WallIssue[] {
   const issue = (key: string, short: Pick<WallIssue, "line" | "mark" | "since">, cards: readonly VisitorCard[]): WallIssue => ({
     key, severity: "warn", assets: cards.map((card) => card.id),
     site: cards.length === 1 ? cards[0]!.displayName : productCount(cards.length), ...short, conditions: ["signal-freshness"],
   });
+  const skipped = (lane: TrafficLane, name: string, gaps: readonly { asset: VisitorCard; missing: readonly string[] }[]): WallIssue[] => {
+    const days = [...new Set(gaps.flatMap(({ missing }) => missing))].sort();
+    return days.length === 0 ? [] : [issue(`traffic-${lane}-missing`, {
+      line: `${name} ${missingDays(days, " — ")}`, mark: `${shortSourceName(lane, lane)} missing`, since: `${days[0]!}T00:00:00.000Z`,
+    }, gaps.map(({ asset }) => asset))];
+  };
   const overdue = new Map<string, { cards: VisitorCard[]; since: string[] }>();
+  const searches: { asset: VisitorCard; missing: readonly string[] }[] = [];
   const live = assets.filter((asset) => !isRetired(asset.status));
   for (const asset of live) {
     const readings = sourceReadings(asset.id, asset.dataSources, connections, nowMs);
-    for (const [lane, { state }] of Object.entries(trafficStates(asset, readings, nowMs))) {
+    const states = trafficStates(asset, readings, nowMs);
+    if (asset.searchGaps?.length && states.gsc?.state !== "unused") searches.push({ asset, missing: asset.searchGaps });
+    for (const [lane, { state }] of Object.entries(states)) {
       if (state !== "overdue") continue;
       const entry = overdue.get(lane) ?? { cards: [], since: [] };
       const since = readings.find((reading) => reading.id === lane)?.site?.works.find((work) => work.capability === DAILY_READ[lane as TrafficLane])?.lastSuccessAt;
@@ -153,19 +155,17 @@ export function trafficIssues(assets: readonly VisitorCard[], connections: Conne
     }
   }
   const window = visitorWindow(assets);
-  const gaps = window === null ? [] : live.flatMap((asset) => {
+  const visitors = window === null ? [] : live.flatMap((asset) => {
     const missing = trafficFaults(visitorSources([asset], connections, nowMs), window)[0]?.gaps ?? [];
     return missing.length > 0 ? [{ asset, missing }] : [];
   });
-  const days = [...new Set(gaps.flatMap(({ missing }) => missing))].sort();
   return [
     ...[...overdue].map(([lane, { cards, since }]) => {
       const mark = `${shortSourceName(lane, lane)} overdue`;
       return issue(`traffic-${lane}-overdue`, { line: mark, mark, since: since.sort()[0] ?? null }, cards);
     }),
-    ...(days.length === 0 ? [] : [issue("traffic-ga4-missing", {
-      line: `GA4 visitors ${missingDays(days, " — ")}`, mark: "GA4 missing", since: `${days[0]!}T00:00:00.000Z`,
-    }, gaps.map(({ asset }) => asset))]),
+    ...skipped("ga4", "GA4 visitors", visitors),
+    ...skipped("gsc", "Search Console", searches),
   ];
 }
 

@@ -271,7 +271,7 @@ function moneyMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs: 
     const value = inWindow.length > 0 ? total(inWindow) : null;
     const reachable = priorFrom >= history.from && prior.length > 0;
     const priorTotal = total(prior);
-    const reading = readRevenue(unreadWindow(data.asset, window, nowMs), connections, nowMs);
+    const reading = readRevenue(unreadWindow(data.asset, window, nowMs), connections, nowMs, data.generatedAt);
     const unread = reading.failed.length > 0;
     const since = window.bySource?.map((source) => source.since).sort()[0];
     const covers = [since && since > window.from && `since ${formatSeriesDate(since)}`, coverageNote(reading)].filter(Boolean).join(" · ");

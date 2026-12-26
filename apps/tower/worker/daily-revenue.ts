@@ -191,8 +191,9 @@ export function revenueForForecast(history: SiteRevenueHistory, now: Date, days:
 }
 
 /** Sum saved portions of yesterday and track missing source days separately.
- * A provider day that spans two display dates is weighted by elapsed time. */
-export function wallYesterdayRevenue(history: SiteRevenueHistory, today: string, timeZone: string, now: Date): NonNullable<AssetCard['wallDailyRevenue']> | null {
+ * A provider day that spans two display dates is weighted by elapsed time. The
+ * source owes no day of the stretches the site was archived. */
+export function wallYesterdayRevenue(history: SiteRevenueHistory, today: string, timeZone: string, now: Date, archived?: readonly ArchivedStretch[]): NonNullable<AssetCard['wallDailyRevenue']> | null {
   const date = shiftRevenueDate(today, -1);
   const start = calendarDayStart(date, timeZone);
   const end = calendarDayStart(today, timeZone);
@@ -212,7 +213,7 @@ export function wallYesterdayRevenue(history: SiteRevenueHistory, today: string,
     const whole = source.days.map((reading) => reading.date).filter((day) => !source.partialDates?.includes(day));
     const latest = [source.reportedThrough ?? '', ...whole].sort().at(-1) || null;
     const expected = revenueExpectedThrough(now, source.clock);
-    const missing = unreadDays({ everyDay: statesEveryDay(source.source), since: source.since, days: whole, latest }, first, last < expected ? last : expected);
+    const missing = unreadDays({ everyDay: statesEveryDay(source.source), since: source.since, days: whole, latest, archived }, first, last < expected ? last : expected);
     if (missing) unread.push({ source: source.source, provider: source.provider, timeZone: zone,
       ...(source.scan === undefined ? {} : { scan: source.scan }), ...missing, through: missing.through ?? latest });
     const sourceToday = revenueCalendarDate(now, zone);

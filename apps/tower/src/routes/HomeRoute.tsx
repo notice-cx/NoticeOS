@@ -182,10 +182,11 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
     target?.scrollIntoView({ block: "start" });
     target?.focus({ preventScroll: true });
   }, [linkedModule, location.hash, location.key]);
-  const reading = readRevenue(data.portfolio.unreadRevenue, connections, nowMs);
+  const reading = readRevenue(data.portfolio.unreadRevenue, connections, nowMs, data.generatedAt);
   const issues = deskIssues({ assets: data.assets, attention: data.attention, connections, system: data.system, nowMs,
     portfolio: data.portfolio,
-    unreadTasks: work.data && unreadProjects(work.data) });
+    // A failed task read says nothing newer than the last one the page has.
+    unreadTasks: work.data ? unreadProjects(work.data) : data.operator?.unreadProjects });
   const money = homeMoney(comparablePortfolio(data.portfolio, connections, nowMs), data.assets);
   const yesterday = yesterdayTotal(data.assets, nowMs, data.osTimeZone);
   // The site rows (the sites compared and the day's lanes)

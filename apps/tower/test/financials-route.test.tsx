@@ -1805,6 +1805,13 @@ describe("/financials — the month, drawn", () => {
     expect(container.querySelector('[data-money-summary="total"]')).toHaveTextContent(/^Total net—$/);
   });
 
+  it("draws no net without one currency, even when the unread month is the only other one", () => {
+    const euros = (period: string) => { const total = { currency: "EUR", revenue: 50, cost: 0, net: 50 }; return { period, booked: none, estimated: total, total }; };
+    const { container } = renderPage(payload({ months: [{ ...month("2026-06", 77), unread: [unread("meadow.example", "Meadow Board", { through: "2026-06-30", due: "2026-06-30", gaps: ["2026-06-12"] })] },
+      euros("2026-07"), euros("2026-08")] }));
+    expect(container.querySelector("[data-money-months] [data-hero-marker]")).toBeNull();
+  });
+
   it("states no revenue for an earlier month with a gap either, whichever month is shown", () => {
     const { container } = renderPage(payload({ months: [month("2026-06", 40), { ...month("2026-07", 77, 10),
       unread: [unread("meadow.example", "Meadow Board", { through: "2026-07-31", due: "2026-07-31", gaps: ["2026-07-12"] })] }, month("2026-08", 440.94, 200)] }));

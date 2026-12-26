@@ -31,7 +31,8 @@ export interface RevenueReading {
   /** The last day every source still publishing has reported; null when the
    * total covers every day owed. */
   through: string | null;
-  /** The sources that have published nothing in the total's days yet. */
+  /** The sources that have published nothing in the total's days yet, or were
+   * read again since the total was. */
   waiting: string[];
 }
 
@@ -41,7 +42,7 @@ const sourceName = (provider: string) => {
   return known ? providerName(known) : provider;
 };
 
-type SourceState = { kind: "failing" | "overdue"; site: SiteStatus | null; readAt: string | null } | { kind: "publishing" | "unused" };
+type SourceState = { kind: "failing" | "overdue"; site: SiteStatus | null; readAt: string | null } | { kind: "publishing"; readAt?: string | null } | { kind: "unused" };
 
 /** What the source's own connection, or its saved scan, says about days it has
  * not reported. An unread connection cannot turn a late report into a failure.
@@ -57,7 +58,7 @@ function sourceState({ asset, provider, scan }: Pick<UnreadRevenue, "asset" | "p
   if (!site || site.kind === "not-using" || connection === "not-connected") return { kind: "unused" };
   const readAt = site.lastSuccessAt;
   if (site.kind === "failing" || connection === "failing") return { kind: "failing", site, readAt };
-  return site.kind === "overdue" ? { kind: "overdue", site, readAt } : { kind: "publishing" };
+  return site.kind === "overdue" ? { kind: "overdue", site, readAt } : { kind: "publishing", readAt };
 }
 
 /** The newest day the source has been read for. One that leaves out quiet days
@@ -69,7 +70,9 @@ function readThrough({ source, through, timeZone }: UnreadRevenue, readAt: strin
   return through !== null && through > asked ? through : asked;
 }
 
-export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connections: ConnectionReads, nowMs: number): RevenueReading {
+/** `asOf` is when the total was read. The connections are read more often, so
+ * a source can have recovered since, with days the total does not hold yet. */
+export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connections: ConnectionReads, nowMs: number, asOf?: string): RevenueReading {
   const failed: FailedRevenue[] = [];
   const covered: string[] = [];
   const waiting: string[] = [];
@@ -81,12 +84,20 @@ export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connec
     }
     if (!source.late) continue;
     const state = sourceState(source, connections);
-    if (state.kind === "failing" || state.kind === "overdue") {
+    if (state.kind === "unused") continue;
+    const quiet = omitsQuietDays(source.source);
+    // Its days cannot say so: one it left out reads as a day with no earnings.
+    const readSince = quiet && asOf !== undefined && Date.parse(state.readAt ?? "") > Date.parse(asOf);
+    if (state.kind !== "publishing") {
       const through = readThrough(source, state.readAt);
-      if (through !== null && through >= source.due) continue;
+      if (through !== null && through >= source.due) {
+        if (readSince) waiting.push(name);
+        continue;
+      }
       failed.push({ ...source, through, fault: state.kind, name,
         began: failureSince(state.site?.failure, connections, nowMs) ?? state.readAt });
-    } else if (state.kind === "publishing" && !omitsQuietDays(source.source)) {
+    } else if (readSince) waiting.push(name);
+    else if (!quiet) {
       if (source.through === null) waiting.push(name);
       else covered.push(source.through);
     }

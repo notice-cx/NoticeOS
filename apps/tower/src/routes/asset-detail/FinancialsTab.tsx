@@ -35,7 +35,7 @@ export function FinancialsTab({ data, nowMs }: { data: AssetDetailFor<"financial
   const money = ledgerMonth(data.ledger);
   const equation = money ? siteEquation(data.ledger, money, revenueCalendarDate(new Date(nowMs), data.osTimeZone).slice(0, 7)) : null;
   const { credentials, items } = useConnections();
-  const reading = readRevenue(data.ledger.periods[0]?.unread, { credentials, items }, nowMs);
+  const reading = readRevenue(data.ledger.periods[0]?.unread, { credentials, items }, nowMs, data.generatedAt);
   const unread = unreadMonths(data.ledger.periods, { credentials, items }, nowMs);
   // The estimates' month is the reporting clock's, which a ledger month
   // never moves: the newest day the source owes.
