@@ -884,19 +884,42 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
     expect(container.querySelector("[data-revenue-rate]")).toBeNull();
   });
 
-  it("shows daily visitors from PostHog when Google Analytics is missing", async () => {
+  /** A product whose visitors only PostHog counts, for the last 35 days. */
+  function posthogOnly(sampledEvents = 0): AssetDetailPayload {
     const body = noTraffic();
-    const productDays = Array.from({ length: 28 }, (_, index) => ({ date: shiftLabel(LAST_DAY, index - 27), people: 100, pageviews: 500, sessions: 140 }));
+    const productDays = Array.from({ length: 35 }, (_, index) => ({ date: shiftLabel(LAST_DAY, index - 34),
+      people: index < 7 ? 50 : 100, pageviews: 500, sessions: 140, sampledEvents }));
     body.executive = { ...body.executive!, product: {
       source: "posthog", observedAt: LAST_DAY, collectedAt: null, families: [],
       webDaily: { windowStart: productDays[0]!.date, windowEnd: LAST_DAY, reportDate: LAST_DAY, days: productDays },
       funnels: [], vitals: null, exceptions: null, rageClicks: null, onceEvents: [], checks: [], caveat: "",
     } };
-    stubJsonFetch(body);
+    return body;
+  }
+
+  it("opens daily visitors from PostHog in full on Growth when Google Analytics is missing", async () => {
+    stubJsonFetch(posthogOnly());
     const { container } = renderOverview();
     await screen.findByRole("tablist");
-    expect(measure(container, "people").querySelector("[data-stat]")).toHaveAttribute("data-stat", "Daily visitors");
-    expect(figureOf(measure(container, "people"))).toBe("100");
+    const people = measure(container, "people");
+    expect(people.querySelector("[data-stat]")).toHaveAttribute("data-stat", "Daily visitors");
+    expect(figureOf(people)).toBe("100");
+
+    fireEvent.click(within(people).getByRole("link"));
+    await screen.findByText("Audience");
+    const chart = container.querySelector<HTMLElement>('[data-growth-chart="Daily visitors"]')!;
+    expect(chart).toHaveTextContent("100 on average");
+    expect(chart).not.toHaveTextContent("No reports in this window yet");
+    expect(chart.querySelector("[data-hero-chart]")).not.toBeNull();
+  });
+
+  it("names sampled PostHog visitors as observed on Growth, with no comparison", async () => {
+    stubJsonFetch(posthogOnly(20));
+    const { container } = renderOverview(null, "/growth?range=7");
+    await screen.findByText("Audience");
+    const chart = container.querySelector<HTMLElement>('[data-growth-chart="Observed daily visitors"]')!;
+    expect(chart).toHaveTextContent("100 on average");
+    expect(chart.querySelector("[data-growth-delta]")).toBeNull();
   });
 
   it("keeps a session report beside the numbers, with its named page and its fixed 72 hours", async () => {

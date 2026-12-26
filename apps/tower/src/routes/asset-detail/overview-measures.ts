@@ -211,16 +211,25 @@ function productTrend(days: readonly ProductDay[], pick: (day: ProductDay) => nu
   };
 }
 
-function peopleMeasure(data: AssetDetailFor<"overview">, days: RangeDays): Measure | null {
+/** Where a product's daily visitors come from: Google Analytics, or PostHog
+ * where Google Analytics has none. Overview's figure and Growth's chart read
+ * this one choice, so the figure opens the days it was made from. A sampled
+ * PostHog count holds only the people it observed, and compares with nothing. */
+export function dailyVisitors(data: Pick<AssetDetailFor<"growth">, "performance" | "executive">): {
+  name: string; source: "GA4" | "PostHog"; trend: SignalTrend; sampled: boolean;
+} {
   const { activeUsers } = data.performance;
-  if (hasPoints(activeUsers)) {
-    return trafficMeasure({ key: "people", name: "Daily visitors", unit: "visitors", kind: "mean", sources: [{ name: "GA4", trend: activeUsers }], days });
-  }
   const product = data.executive?.product?.webDaily?.days ?? [];
   const people = productTrend(product, (day) => day.people);
-  if (!hasPoints(people)) return null;
+  if (hasPoints(activeUsers) || !hasPoints(people)) return { name: "Daily visitors", source: "GA4", trend: activeUsers, sampled: false };
   const sampled = product.some((day) => (day.sampledEvents ?? 0) > 0);
-  const measure = trafficMeasure({ key: "people", name: sampled ? "Observed daily visitors" : "Daily visitors", unit: "visitors", kind: "mean", sources: [{ name: "PostHog", trend: people }], days });
+  return { name: sampled ? "Observed daily visitors" : "Daily visitors", source: "PostHog", trend: people, sampled };
+}
+
+function peopleMeasure(data: AssetDetailFor<"overview">, days: RangeDays): Measure | null {
+  const { name, source, trend, sampled } = dailyVisitors(data);
+  if (!hasPoints(trend)) return null;
+  const measure = trafficMeasure({ key: "people", name, unit: "visitors", kind: "mean", sources: [{ name: source, trend }], days });
   return sampled ? { ...measure, comparison: null, usual: null } : measure;
 }
 

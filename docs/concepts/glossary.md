@@ -131,7 +131,7 @@ This page defines the words used on Notice screens and in these docs, so other p
 : A comparison you register before the numbers exist: a change, a metric, a scope, a baseline, check days and thresholds. Notice reads it on the check days and closes it with a verdict. See [Attribution and measurement](/concepts/attribution-and-measurement).
 
 **Overview**
-: The first tab on an asset's page: the asset's main figures, a chart of the one you pick, its data sources and what needs your attention.
+: The first tab on an asset's page: the asset's main figures and what needs your attention. Each figure shows its recent days and opens the tab that draws it in full.
 
 **Owner**
 : The person or agent a task is assigned to. An agent claims a task before starting it.
