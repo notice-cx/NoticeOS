@@ -392,7 +392,8 @@ quota. Full behavior, reporting rules, and the parser's documented limits:
   level of `<sitemapindex>`; alert on unreachable, unparseable, or a -50%
   count collapse off a base of ≥50 URLs.
 - **CrUX API** daily: the INP/LCP/CLS 75th percentiles per asset, rated
-  good, needs improvement or poor on the asset's Data sources tab
+  good, needs improvement or poor under **Page checks** on the asset's
+  **Health** tab
   (tiebreaker-level priority, but free to monitor).
 - Scope note: an asset may already prove link-graph/sitemap/canonical
   integrity in its own CI at build time. S5 checks the *served* layer (what a

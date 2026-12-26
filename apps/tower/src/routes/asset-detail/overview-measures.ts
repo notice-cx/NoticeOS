@@ -21,8 +21,8 @@ import { ledgerMonth, metricWindow, type Aggregate } from "@/routes/asset-detail
 /**
  * The Overview's hero row read once from the site's own read: money, people,
  * search and the site's product figure, each over the page's range with its
- * yardstick, the days nobody reported and the alert it is about; and each
- * data source's last thirty days. A day nobody reported stays null, and a
+ * yardstick, the days nobody reported and the alert it is about; and, for Data
+ * sources, each source's last thirty days. A day nobody reported stays null, and a
  * source this read holds no daily record for says so rather than drawing one.
  */
 
@@ -219,16 +219,25 @@ function productTrend(days: readonly ProductDay[], pick: (day: ProductDay) => nu
   };
 }
 
-function peopleMeasure(data: AssetDetailFor<"overview">, days: RangeDays): Measure | null {
+/** Where a product's daily visitors come from: Google Analytics, or PostHog
+ * where Google Analytics has none. Overview's figure and Growth's chart read
+ * this one choice, so the figure opens the days it was made from. A sampled
+ * PostHog count holds only the people it observed, and compares with nothing. */
+export function dailyVisitors(data: Pick<AssetDetailFor<"growth">, "performance" | "executive">): {
+  title: string; source: TrafficInput["sources"][number]; sampled: boolean;
+} {
   const { activeUsers } = data.performance;
-  if (hasPoints(activeUsers)) {
-    return trafficMeasure({ key: "people", name: "Daily visitors", unit: "visitors", kind: "mean", sources: [{ name: "GA4", lane: "ga4", trend: activeUsers }], days });
-  }
   const product = data.executive?.product?.webDaily?.days ?? [];
   const people = productTrend(product, (day) => day.people);
-  if (!hasPoints(people)) return null;
+  if (hasPoints(activeUsers) || !hasPoints(people)) return { title: "Daily visitors", source: { name: "GA4", lane: "ga4", trend: activeUsers }, sampled: false };
   const sampled = product.some((day) => (day.sampledEvents ?? 0) > 0);
-  const measure = trafficMeasure({ key: "people", name: sampled ? "Observed daily visitors" : "Daily visitors", unit: "visitors", kind: "mean", sources: [{ name: "PostHog", lane: "posthog", trend: people }], days });
+  return { title: sampled ? "Observed daily visitors" : "Daily visitors", source: { name: "PostHog", lane: "posthog", trend: people }, sampled };
+}
+
+function peopleMeasure(data: AssetDetailFor<"overview">, days: RangeDays): Measure | null {
+  const { title, source, sampled } = dailyVisitors(data);
+  if (!hasPoints(source.trend)) return null;
+  const measure = trafficMeasure({ key: "people", name: title, unit: "visitors", kind: "mean", sources: [source], days });
   return sampled ? { ...measure, comparison: null, usual: null } : measure;
 }
 
@@ -514,18 +523,13 @@ export function overviewMeasures(
   ].filter((measure): measure is Measure => measure !== null);
 }
 
-/** An alert this old no longer takes the chart by default. */
+/** An alert this old keeps its mark on its figure and no longer draws a chart. */
 const FRESH_ALERT_MS = 7 * 86_400_000;
 
-/** Which measure the chart opens on: the operator's own pick while it has
- * days to draw; otherwise the one a fresh alert is about, else the first with
- * days. A week-old alert keeps its mark on its figure and stops leading. */
-export function chartedMeasure(measures: readonly Measure[], picked: MeasureKey | null, nowMs: number): Measure | null {
-  const drawable = measures.filter((measure) => measure.days.length > 0);
-  return drawable.find((measure) => measure.key === picked)
-    ?? drawable.find((measure) => measure.alert !== null && nowMs - Date.parse(measure.alert.firstFiredAt) < FRESH_ALERT_MS)
-    ?? drawable[0]
-    ?? null;
+/** The measure a fresh alert is about, while it has days to draw. */
+export function alertedMeasure(measures: readonly Measure[], nowMs: number): Measure | null {
+  return measures.find((measure) => measure.days.length > 0 && measure.alert !== null
+    && nowMs - Date.parse(measure.alert.firstFiredAt) < FRESH_ALERT_MS) ?? null;
 }
 
 /** The highest and lowest complete day, and the newest one. A partial,
@@ -553,8 +557,10 @@ export interface SourceDays extends Omit<SourceHistoryRow, "summary"> {
   detail: string | null;
 }
 
+type SourceHistoryData = Pick<AssetDetailFor<"sources">, "performance" | "metrics" | "executive" | "dailyRevenue">;
+
 /** The days each source's own data in this read covers, and its unfinished tail. */
-function sourceDates(data: AssetDetailFor<"overview">, id: string): { dates: Set<string>; provisionalFrom: string | null } | null {
+function sourceDates(data: SourceHistoryData, id: string): { dates: Set<string>; provisionalFrom: string | null } | null {
   const of = (...trends: SignalTrend[]) => ({
     dates: new Set(trends.flatMap((trend) => trend.series.map((point) => point.t))),
     provisionalFrom: trends.find((trend) => trend.series.length > 0)?.provisionalFrom ?? null,
@@ -597,7 +603,7 @@ function dayStates(dates: Set<string>, provisionalFrom: string | null, domain: r
  * source slot of its own, so its row is read from its days alone.
  */
 export function sourceHistory(
-  data: AssetDetailFor<"overview">,
+  data: SourceHistoryData,
   row: HealthRow,
   columns: readonly HealthColumn[],
   today: string,
@@ -640,10 +646,4 @@ export function sourceHistory(
     });
   }
   return { rows, domain };
-}
-
-/** The open alerts a source's row already draws: the nightly report that
- * stopped arriving or could not be fetched. */
-export function drawnBySourceRow(flag: Pick<FlagRecord, "ruleId">): boolean {
-  return flag.ruleId === "ingest-freshness" || flag.ruleId === "asset-pull-failed";
 }

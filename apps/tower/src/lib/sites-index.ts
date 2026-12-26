@@ -1,7 +1,7 @@
 // The Sites index read into the kit's portfolio rows, once: each site's one
 // health word, daily visitors over the last four weeks, yesterday's money
-// against the same weekday a week before, its share of the month so far and
-// its data sources, with the orderings the page offers. Every figure comes
+// against the same weekday a week before and its data sources, with the
+// orderings the page offers. The month by site is Money's. Every figure comes
 // from the derivation Home and the Wall already use; a figure nobody reported
 // stays null, never a zero.
 import { isRetired } from "@shared/asset-setup";
@@ -70,12 +70,8 @@ export function siteLines(
   connections: ConnectionReads,
   nowMs: number,
 ): SiteLine[] {
-  // The share is of the whole portfolio's month, whatever the page narrows to.
   const bySite = homeMoney(portfolio, assets)?.bySite ?? [];
-  // No share of a month that a source is missing from.
   const reading = readRevenue(portfolio.unreadRevenue, connections, nowMs);
-  const known = reading.failed.length === 0;
-  const total = bySite.reduce((sum, site) => sum + site.amount, 0);
   return assets.map((card) => {
     const health = siteHealth(card, issues);
     const earned = bySite.find((site) => site.id === card.id)?.amount ?? null;
@@ -90,8 +86,8 @@ export function siteLines(
         health: { word: health.word, tone: rowTone(health.key) },
         ...portfolioAudience(card),
         ...yesterdayFigures(card, reading, nowMs),
-        share: known && earned !== null && total > 0 ? earned / total : null,
         sources: siteSources(card, connections, nowMs),
+        sourcesTo: `/assets/${encodeURIComponent(card.id)}/sources`,
         work: card.work,
       },
     };

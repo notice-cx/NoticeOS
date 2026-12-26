@@ -50,6 +50,9 @@ export function rankIncidents<T extends Pick<Incident, "severity" | "since">>(it
 
 const GROUP_TITLE: Record<IncidentGroup, string> = { new: "New since you last looked", open: "Still open", "long-standing": "Open for over a week" };
 
+/** How many a compact list names before its page takes over. */
+export const INCIDENTS_SHOWN = 3;
+
 export interface IncidentListProps {
   id?: string;
   tabIndex?: number;
@@ -61,7 +64,7 @@ export interface IncidentListProps {
   action?: { label: string; to: string };
   /** Shown when nothing is open. */
   empty?: ReactNode;
-  /** Home overview: at most three issues, with full details on Alerts. */
+  /** Home and a site's Overview: the most urgent few, with all of them on Alerts. */
   compact?: boolean;
   /** Said under the rows: how many there are when the list holds only some. */
   note?: string;
@@ -77,7 +80,7 @@ export function IncidentList({ id, tabIndex, items, nowMs, marker = null, title 
   }));
   const errors = items.filter((item) => item.severity === "error").length;
   const warnings = items.length - errors;
-  const rest = note ?? (compact && items.length > 3 ? `Showing 3 of ${formatInt(items.length)} problems` : null);
+  const rest = note ?? (compact && items.length > INCIDENTS_SHOWN ? `Showing ${INCIDENTS_SHOWN} of ${formatInt(items.length)} problems` : null);
 
   return (
     <section id={id} tabIndex={tabIndex} aria-label={title} data-incident-list="" className={cn("flex min-w-0 flex-col py-2", className)}>
@@ -102,7 +105,7 @@ export function IncidentList({ id, tabIndex, items, nowMs, marker = null, title 
         <p className="m-0 border-t border-border/60 py-4 text-sm text-muted-foreground">{empty}</p>
       ) : compact ? (
         <ul className="m-0 list-none border-t border-border/60 p-0">
-          {ranked.slice(0, 3).map((row, index) => (
+          {ranked.slice(0, INCIDENTS_SHOWN).map((row, index) => (
             <IncidentRow key={row.key} incident={row} nowMs={nowMs} quiet={false} fresh={incidentGroup(row, nowMs, marker) === "new"} index={index} compact />
           ))}
         </ul>

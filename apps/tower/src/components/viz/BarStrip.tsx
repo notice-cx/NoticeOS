@@ -78,7 +78,9 @@ export function BarStrip({
   }) as CSSProperties;
   const shown = hover === null ? null : data[hover] ?? null;
   const nowPoint = data.find((point) => point.t === now) ?? null;
-  const partialDays = new Set(partial);
+  // A caller may know the partial days of a longer period than the strip draws:
+  // only a drawn day is marked or counted.
+  const partialDays = new Set(partial.filter((day) => data.some((point) => point.t === day)));
   const split = (point: BarStripPoint) => contributors.flatMap((source) => {
     const value = point.contributions?.[source.id];
     return value === undefined ? [] : [`${source.name} ${format(value)}`];

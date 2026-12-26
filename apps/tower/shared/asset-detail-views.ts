@@ -77,17 +77,18 @@ export const ASSET_VIEW_SECTIONS = {
   overview: ["performance", "executive", "metrics", "counters", "ledger", "dailyRevenue", "revenueRates", "decisions", "tasks", "annotations"],
   growth: ["stripe", "performance", "executive", "decisions", "tasks", "annotations"],
   journeys: ["journeys"],
-  financials: ["ledger", "dailyRevenue", "stripe"],
+  financials: ["ledger", "dailyRevenue", "stripe", "annotations"],
   // `performance`: until a site tracks terms, its Search tab leads with its
   // search clicks and impressions.
   search: ["performance", "executive", "decisions", "tasks", "annotations"],
   // The five facts' evidence: the product reading (speed, errors), the lines
-  // of code, and the nightly home-page, sitemap and crawler checks.
+  // of code, and every nightly page check.
   health: ["executive", "codeLines", "hygiene"],
   alerts: [],
   tasks: [],
   activity: ["annotations", "watchHistory", "reclamation", "tasks"],
-  sources: ["metrics", "hygiene", "fetchFailures"],
+  // The daily series each source delivered, for its last 30 days.
+  sources: ["metrics", "performance", "executive", "dailyRevenue", "fetchFailures"],
   settings: ["annotations"],
 } as const satisfies Record<AssetDetailView, readonly AssetDetailSection[]>;
 

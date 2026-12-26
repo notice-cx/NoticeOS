@@ -6,6 +6,7 @@ import { isWorkflowStepDiagnostics } from '../../../scripts/workflow-diagnostics
 import { isWorkflowStepOutput } from '../../../scripts/workflow-output.mjs';
 import { jobRunName, schedulesRefusal, type ScheduleStatus, type ScheduleOverrides } from '../../../scripts/scheduled-jobs.mjs';
 import { assetDisplayName } from '@noticeos/contract/asset-name';
+import { withoutBackupPaths } from '../../../packages/contract/src/backup-evidence.mjs';
 import { JSON_HEADERS } from './http';
 import { jobSubjects } from './job-subjects';
 
@@ -58,7 +59,11 @@ function trace(row: Row, fresh: boolean, sites: ReadonlyMap<string, string>): Wo
     startedAt: String(row.started_at), ...(row.finished_at ? { finishedAt: String(row.finished_at) } : {}),
     state: state(row, fresh), ...(site ? { site } : {}), trigger: String(row.occurrence).startsWith('manual/') ? { kind: 'manual' } : { kind: 'schedule', reference: String(row.occurrence) }, steps: null };
 }
-function steps(value: unknown, attempt: number): WorkflowStepRun[] {
+/** Every member of the workspace can read a run, and no workspace role can open
+ * the server's folders. A backup therefore leaves here without its paths, and
+ * without its diagnostics, whose free text can repeat them. Its journal step has
+ * the job's name, while the page draws the stage that a local backup records. */
+function steps(value: unknown, attempt: number, backup: boolean): WorkflowStepRun[] {
   const parsed: unknown = JSON.parse(String(value));
   if (!object(parsed) || Object.keys(parsed).length > 16) refused();
   return Object.entries(parsed).flatMap(([key, step]) => {
@@ -66,10 +71,11 @@ function steps(value: unknown, attempt: number): WorkflowStepRun[] {
       || typeof step.attempt !== 'number' || !Number.isInteger(step.attempt) || step.attempt < 1 || step.attempt > attempt
       || typeof step.startedAt !== 'string' || typeof step.finishedAt !== 'string'
       || !Number.isFinite(Date.parse(step.startedAt)) || !Number.isFinite(Date.parse(step.finishedAt))) return [];
-    return [{ id: key, attempt: step.attempt, state: step.state as 'succeeded' | 'skipped' | 'failed', startedAt: step.startedAt,
+    return [{ id: backup ? 'execute' : key, attempt: step.attempt, state: step.state as 'succeeded' | 'skipped' | 'failed', startedAt: step.startedAt,
       finishedAt: step.finishedAt, ...(typeof step.summary === 'string' ? { summary: step.summary.slice(0, 500) } : {}),
-      ...(isWorkflowStepOutput(step.output) ? { output: step.output } : {}),
-      ...(isWorkflowStepDiagnostics(step.diagnostics) ? { diagnostics: step.diagnostics } : {}) }];
+      ...(isWorkflowStepOutput(step.output) ? { output: step.output.backup
+        ? { ...step.output, backup: withoutBackupPaths(step.output.backup) } : step.output } : {}),
+      ...(!backup && isWorkflowStepDiagnostics(step.diagnostics) ? { diagnostics: step.diagnostics } : {}) }];
   });
 }
 
@@ -210,8 +216,10 @@ export async function handleHostedWorkflowRead(request: Request, store: Workspac
       const detail = await tx.query(`SELECT steps::text FROM noticeos.hosted_job_occurrences
         WHERE workspace_id=$1::uuid AND lane=$2 AND occurrence=$3 AND attempt=$4`,
       [tx.workspaceId, String(row.lane), String(row.occurrence), Number(row.attempt)]);
-      if (detail[0]) view.selectedRun.steps = steps(detail[0].steps, Number(row.attempt));
+      if (detail[0]) view.selectedRun.steps = steps(detail[0].steps, Number(row.attempt), row.lane === 'backup');
     }
+    const evidence = row?.lane === 'backup' && row.finished_at
+      ? view.selectedRun?.steps?.find(step => step.output?.backup)?.output?.backup : undefined;
     const historyFrom = new Date(now - 30 * 24 * HOUR).toISOString();
     const buckets = await tx.query(`SELECT a.lane,
       min(a.started_at) AS first_run_at,
@@ -264,7 +272,8 @@ export async function handleHostedWorkflowRead(request: Request, store: Workspac
         bucket.runId = String(own.find(row => Number(row.failed) > 0)?.run_id ?? own[0]?.run_id ?? '') || null;
       }
     }
-    return { ...summary, ...view, historyAvailable: true, observationsFresh: fresh, generatedAt: new Date(now).toISOString() };
+    return { ...summary, ...view, ...(evidence ? { backup: { runId: selected!, evidence, source: 'execution', pathsHidden: true } } : {}),
+      historyAvailable: true, observationsFresh: fresh, generatedAt: new Date(now).toISOString() };
   });
   return Response.json(payload, { headers: JSON_HEADERS });
 }

@@ -391,7 +391,7 @@ test("findings reflow to their panel width on desktop and phone", desktopOnly("w
   }
 });
 
-test("the selected trend stays inside its period on desk, tablet and phone", { tag: LAYOUT_REVIEW }, async ({ page }, testInfo) => {
+test("each figure's own days stay inside their period on desk, tablet and phone", { tag: LAYOUT_REVIEW }, async ({ page }, testInfo) => {
   await addAssetByApi(page);
   expect((await page.request.post("/__journey/revenue-history")).ok()).toBe(true);
   const viewports = testInfo.project.name === "mobile"
@@ -399,14 +399,12 @@ test("the selected trend stays inside its period on desk, tablet and phone", { t
     : [{ width: 1440, height: 900 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }];
   await page.goto(`/assets/${JOURNEY_ASSET}`);
   const period = page.getByRole("region", { name: "Traffic period" });
-  const chart = period.locator("[data-overview-chart]");
-  await expect(chart).toBeVisible();
+  const strips = period.locator("[data-stat] [data-bar-strip]");
+  await expect(strips.first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
-    await expect(period.locator("[data-stat] [data-bar-strip]")).toHaveCount(0);
-    await assertContained(chart);
-    for (const point of await chart.locator("[data-overview-day]").all()) await assertContained(point);
+    for (const strip of await strips.all()) await assertContained(strip);
     await assertNoPageOverflow(page);
   }
 });
@@ -2182,13 +2180,11 @@ test("a finding becomes a scored task, its release opens the outcome check by it
   await expect(page.getByText("Deploys with no outcome check")).toHaveCount(0);
 
   // A week on, the scheduled job reads it once and leaves it open: Overview
-  // lists it and marks its days on the search chart.
+  // lists it.
   const week = await post("nightly-check?days=8");
   await page.clock.setFixedTime(new Date(week.now));
   await page.goto(overview);
   await expect(page.locator('[data-bet="open"]')).toContainText(JOURNEY_SEARCH);
-  await page.locator('[data-measure="search"]').click();
-  await expect(page.locator('[data-overview-span="watch"]')).toBeVisible();
   await page.goto(results);
   await expect(checks.getByTitle("1 of 3 checks read")).toBeVisible();
 
@@ -3177,7 +3173,7 @@ test("Home guides a new asset to its first number, then becomes the dashboard", 
   await expect(page.locator('[data-kpi="System"]')).toHaveCount(0);
   await expect(page.getByRole("main")).not.toContainText(/expected to report|fresh\b/);
   await page.goto(`/assets/${JOURNEY_ASSET}`);
-  await expect(page.locator('[data-overview-chart="search"]').filter({ hasText: "Search clicks" })).toBeVisible();
+  await expect(page.locator('[data-measure="search"]').filter({ hasText: "Search clicks" })).toBeVisible();
   await assertNoPageOverflow(page);
   expect(pageErrors).toEqual([]);
 });
@@ -3253,13 +3249,16 @@ test("an asset opens from the portfolio, reads a figure and files a task from a 
   const peopleMeasure = numbers.locator('[data-measure="people"]');
   await expect(moneyMeasure.locator("[data-stat-figure]")).toContainText(/^\$[\d,]+$/);
   await expect(peopleMeasure.locator("[data-stat-figure]")).toContainText(/^[\d,]+$/);
-  await expect(moneyMeasure).toHaveAttribute("aria-pressed", "true");
   // The fixture earns 2¢ a session over four page views a session, every day.
   await expect(numbers.locator('[data-revenue-rate="per-thousand-page-views"] [data-stat-figure]')).toHaveText("$5.00");
   await expect(numbers.locator('[data-revenue-rate="per-session"] [data-stat-figure]')).toHaveText("$0.020");
-  await peopleMeasure.click();
-  await expect(peopleMeasure).toHaveAttribute("aria-pressed", "true");
-  await expect(numbers.locator("[data-surface-hero]")).toBeVisible();
+  // Each figure opens the tab that draws it in full.
+  await expect(moneyMeasure.getByRole("link")).toHaveAttribute("href", /\/financials/);
+  await peopleMeasure.getByRole("link").click();
+  await expect(page).toHaveURL(/\/growth/);
+  await expect(page.locator("[data-growth-chart]").first()).toBeVisible();
+  await page.goBack();
+  await expect(numbers).toBeVisible();
 
   const finding = page.locator(`[data-finding-row="${JOURNEY_FINDING_KEY}"]`);
   await expect(finding).toBeVisible();
@@ -3301,10 +3300,10 @@ test("a one-asset install hides redundant comparisons and filters with one choic
   }
 
   const main = page.locator("main");
-  // Home leads with the one site's own strip and chart, never a comparison
-  // table of one row.
+  // Home leads with the one site's own numbers, never a comparison table of
+  // one row.
   await page.goto("/");
-  await expect(main.locator("[data-one-site-lead] [data-overview-chart]")).toBeVisible();
+  await expect(main.locator("[data-one-site-lead] [data-measure] [data-bar-strip]").first()).toBeVisible();
   await expect(main.locator("table")).toHaveCount(0);
   // Sites is that site's row: nothing to filter, sort or add up.
   await page.goto("/assets");
@@ -3335,12 +3334,12 @@ test("a one-asset install hides redundant comparisons and filters with one choic
 });
 
 // A site whose first source is ad revenue or PostHog opens its Overview on
-// that number, the first figure drawn under the header and the one its chart
-// opens on, never on a row of traffic dashes.
+// that number, the first figure drawn under the header, never on a row of
+// traffic dashes.
 test("a revenue-first and a PostHog-first asset each open on their own number", { tag: PHONE_NIGHTLY }, async ({ page, request, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   const main = page.locator("main");
-  const firstStat = main.locator('[role="tabpanel"] [data-overview-numbers] [data-measure][aria-pressed] [data-stat]').first();
+  const firstStat = main.locator('[role="tabpanel"] [data-overview-numbers] section [data-measure] [data-stat]').first();
   for (const [seed, lead, number] of [
     ["/__journey/revenue-history?traffic=none", "money", "Ad revenue"],
     ["/__journey/posthog", "people", "Daily visitors"],
@@ -3352,7 +3351,7 @@ test("a revenue-first and a PostHog-first asset each open on their own number", 
       pointer: `/assets/${JOURNEY_ASSET}`, value: { "ad-network": { status: "needs-setup", since: "2026-09-06" } } }] } })).ok()).toBe(true);
     expect((await request.post(seed)).ok()).toBe(true);
     await page.goto(`/assets/${JOURNEY_ASSET}`);
-    await expect(main.locator(`[data-overview-chart="${lead}"]`)).toBeVisible();
+    await expect(main.locator(`[data-measure="${lead}"] [data-bar-strip]`)).toBeVisible();
     await expect(firstStat).toHaveAttribute("data-stat", number);
     await expect(firstStat.locator("[data-stat-figure]")).toBeVisible();
     await expect(main.locator('[data-overview-numbers] [data-measure="people"] [data-stat-absent], [data-overview-numbers] [data-measure="search"]')).toHaveCount(0);
@@ -3834,8 +3833,12 @@ test("an asset bookmark opens its selected report with legacy workspace preferen
   await page.goto(`/assets/${JOURNEY_ASSET}/search`);
   const tabs = page.locator('main [role="tablist"]').first();
   await expect(tabs.getByRole("tab", { name: "Search", exact: true })).toHaveAttribute("aria-selected", "true");
-  await tabs.getByRole("tab", { name: "Journeys", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp("/journeys$"));
+  await tabs.getByRole("tab", { name: "Growth", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp("/growth$"));
+  await expect(tabs.getByRole("tab", { name: "Growth", exact: true })).toHaveAttribute("aria-selected", "true");
+  // This product has no journey: the section is out of the tab bar until its address opens it.
+  await expect(tabs.getByRole("tab", { name: "Journeys", exact: true })).toHaveCount(0);
+  await page.goto(`/assets/${JOURNEY_ASSET}/journeys`);
   await expect(tabs.getByRole("tab", { name: "Journeys", exact: true })).toHaveAttribute("aria-selected", "true");
   await assertNoPageOverflow(page);
 });

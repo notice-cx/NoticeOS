@@ -126,7 +126,7 @@ rule as every other surface (`monthRevenue`, `portfolioHeadline`), so Home
 can never show a different month total than the Portfolio page or the Wall; the
 decision rows exist only with a task source connected.
 
-- **With one asset**, Home starts with that asset's own numbers and chart
+- **With one asset**, Home starts with that asset's own numbers
   (`OneSiteLead`, the top section of the Overview) and draws no one-row table.
 - **Home has none of the TV-only panels**: no clock, no countdown, no meetings
   panel. `/wall` renders those, and the countdown editor is on `/settings`,
@@ -820,9 +820,16 @@ in [the Tower's README](../apps/tower/README.md).
 ### The page is tabbed, and each tab has its own URL
 
 `/assets/:id` opens **Overview**. The tab bar always includes **Overview**,
-**Growth**, **Money**, **Tasks** and **Results**. **All sections** lists all
-11 sections. Opening a section from the menu or a direct link also selects
-it in the tab bar. Only the selected panel is mounted.
+**Growth**, **Money**, **Tasks** and **Results**. **All sections** lists
+every section the product has. Opening a section from the menu or a direct link
+also selects it in the tab bar. Only the selected panel is mounted.
+
+**Journeys** is left out until a journey is saved. **Search** is left out until
+a search source is connected or has collected something, or a search term is
+tracked. A failed update hides nothing, and neither does turning off a source
+that already collected. A connected Google Analytics adds neither section
+(`optional-sections.ts`). Both addresses open either way, and the open section
+is listed while it is open.
 
 The other sections use `/growth`, `/journeys`, `/financials`, `/search`,
 `/health`, `/alerts`, `/tasks`, `/activity`, `/sources` and `/settings`
@@ -832,16 +839,16 @@ no section, such as an old `/codebase` link, opens **Overview**.
 
 | Tab | What it holds |
 |---|---|
-| **Overview** | The data-setup banner with its ring while the asset is being set up, the lead numbers, the financial snapshot, open alerts, *What matters* (top three) and the asset's totals |
+| **Overview** | The data-setup banner with its ring while the asset is being set up, the lead numbers, each opening the tab that draws it in full, the financial snapshot, open alerts, *What matters* (top three) and the asset's totals |
 | **Growth** | Audience and search charts over the range, what else is collected, and product use |
 | **Journeys** | The steps people take through the product and where they stop |
 | **Money** | This asset's ledger and P&L |
 | **Search** | **Queries that moved**, the tracked-panel board and the search context |
-| **Health** | The five facts of Home's Product health (Up, Speed, Errors, Search, Code) as five word buttons, each opening the readings behind it in place; a fact with no reading shows "Not measured yet" with the link that connects it (`HealthTab.tsx`) |
+| **Health** | The five facts of Home's Product health (Up, Speed, Errors, Search, Code) as five word buttons, each opening the readings behind it in place; a fact with no reading shows "Not measured yet" with the link that connects it (`HealthTab.tsx`). The nightly page checks follow (`SiteHealthSection.tsx`) |
 | **Alerts** | Open alerts, those no longer current, and history |
 | **Tasks** | This asset's open and waiting task counts, with links into the Tasks board on its project |
 | **Results** | **Outcome checks**, then **Deploys with no outcome check** (`DeploysWithoutCheck.tsx`), before **Timeline**, with actions to log a change or register a check, and link outreach for products with a campaign |
-| **Data sources** | Data sources, the setup checklist, the scheduled jobs (on NoticeOS's own page only), daily metrics, Product health |
+| **Data sources** | Data sources, the setup checklist, the scheduled jobs (on NoticeOS's own page only), daily metrics, and each source's last 30 days |
 | **Settings** | Asset management — see below, including **Tracked search terms** |
 
 **Why tabs**: grouping sections by question (*"Where is growth moving?"*, *"What
@@ -953,7 +960,7 @@ or deploy. Links ending in `#timeline` scroll to **Timeline** on that tab.
 
 ### The Settings tab is asset management
 
-Nine sections — the seven below, plus **Card totals** (`config/counters.json`)
+Ten sections — the eight below, plus **Card totals** (`config/counters.json`)
 and **Tracked search terms** (above) — each field saving in place through the
 config write path with an Undo, and a stale write rejected with a visible message:
 
@@ -991,6 +998,11 @@ config write path with an Undo, and a stale write rejected with a visible messag
   exists to show what a change would have done — which is the reason to change
   these values at all, and the one thing neither this tab nor `/settings` can
   show.
+- **More sections** — one line for each of **Journeys**, **Search** and
+  **Product funnels** the product does not have, with a link to the step that
+  adds it. The card is not drawn when none is missing, for a viewer, or on an
+  archived product. While **Tracked search terms** asks for a search source, the
+  **Search** line is left out.
 - **Figures** — **Download CSV** fetches `GET /api/assets/:id/figures` and saves
   it as `<asset id>-figures-<date>.csv`. The values come from the readers the
   asset's own page uses, over every day the store keeps

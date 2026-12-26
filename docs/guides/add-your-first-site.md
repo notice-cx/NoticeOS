@@ -44,6 +44,7 @@ Each product has its own **Settings** tab. It includes the following sections.
 - **Data collection** shows where Notice gets nightly reports, whether collection is enabled and the last report received.
 - **Alert rules in force** — which anomaly rules apply to this product.
 - **Tracked search terms** — the search queries Notice tracks for this product.
+- **More sections** — the step that adds **Journeys**, **Search** or **Product funnels** to this product.
 
 For portfolio settings, including your time zone, open [Settings](/tower/settings). See [Onboarding a site](../09-onboarding-a-site.md) for deployment details.
 

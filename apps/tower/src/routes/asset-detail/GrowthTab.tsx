@@ -21,6 +21,7 @@ import { formatCalendarRange, formatInt, formatSeriesDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAssetTabPath } from "@/routes/asset-detail/AssetTabs";
 import { growthMoves, type GrowthMove } from "@/routes/asset-detail/growth-moves";
+import { dailyVisitors } from "@/routes/asset-detail/overview-measures";
 import { hasRecordedTrend, ReportSourceNext } from "@/routes/asset-detail/ReportSourceNext";
 import { timelineAnnotations } from "@/routes/asset-detail/shared";
 import {
@@ -60,7 +61,8 @@ export function GrowthTab({
   // Overview labels them — one derivation, so the same day carries the same
   // sentence on whichever tab marks it.
   const timeline = timelineAnnotations(data.annotations.items, data.osTimeZone);
-  const audience = [performance.activeUsers, performance.sessions];
+  const visitors = dailyVisitors(data);
+  const audience = [visitors.source.trend, performance.sessions];
   // The four main charts already carry their totals and comparisons.
   const moves = growthMoves(performance, days, states).filter((move) =>
     !["active-users", "sessions", "clicks", "impressions"].includes(move.key));
@@ -70,7 +72,8 @@ export function GrowthTab({
   return (
     <div id="growth-evidence" className="@container flex scroll-mt-4 flex-col gap-8">
       <StripeReport part="current" report={data.stripeSubscriptions} days={days} nowMs={nowMs} />
-      <PeriodSection label="Traffic period" comparison={moves.some((move) => move.delta) || audience.some(hasRecordedTrend)}>
+      <PeriodSection label="Traffic period" comparison={moves.some((move) => move.delta)
+        || (visitors.sampled ? [performance.sessions] : audience).some(hasRecordedTrend)}>
         <StripeReport part="period" report={data.stripeSubscriptions} days={days} nowMs={nowMs} />
         {moves.length > 0 ? <Moves moves={moves} days={days} /> : null}
 
@@ -86,15 +89,16 @@ export function GrowthTab({
             caption={
               <SectionCaption
                 label="About audience charts"
-                text="Google Analytics counts active visitors with or without a sign-in. The bold line shows the 7-day average."
+                text={`${visitors.source.name === "PostHog" ? "PostHog counts the people it sees each day." : "Google Analytics counts active visitors with or without a sign-in."} The bold line shows the 7-day average.`}
                 caveat={sectionCaveat(audience, days)}
               />
             }
           />
           <div className="grid min-w-0 gap-6 @4xl:grid-cols-2">
             <TrendPanel
-              title="Daily visitors"
-              trends={[{ name: "GA4", lane: "ga4", tone: "primary", trend: performance.activeUsers }]}
+              title={visitors.title}
+              trends={[{ ...visitors.source, tone: "primary" }]}
+              compared={!visitors.sampled}
               days={days}
               aggregate="mean"
               unit="on average"
@@ -114,7 +118,7 @@ export function GrowthTab({
               timeline={timeline}
             />
           </div>
-          {!audience.some(hasRecordedTrend) ? <ReportSourceNext report="audience" assetTab="growth" data={data} nowMs={nowMs} /> : null}
+          {![performance.activeUsers, performance.sessions].some(hasRecordedTrend) ? <ReportSourceNext report="audience" assetTab="growth" data={data} nowMs={nowMs} /> : null}
         </section>
 
         <SearchPair
