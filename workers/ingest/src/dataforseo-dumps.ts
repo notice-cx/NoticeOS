@@ -2110,7 +2110,12 @@ async function collectReport(
     // next part can still finish it.
     if (collection && budget.signal?.aborted) throw error;
     const unread = reading && !(error instanceof SignalError);
-    if (unread && budget.comesBack) return 'unread';
+    if (unread && budget.comesBack) {
+      // The code only: a storage message can name a host or an object.
+      console.warn(JSON.stringify({ event: 'dataforseo_saved_answers_unread', asset: target.asset, report: spec.name, reportDate,
+        code: normalizeSignalError(error, 'The saved answers could not be read.').code }));
+      return 'unread';
+    }
     const spent = carriedCostUsd + budget.confirmedUsd;
     const dataForSeoCostAccountedUsd = carriedAccountedUsd + budget.confirmedUsd;
     // The uplink, not DataForSEO: `callProvider` already asked the gate, so this

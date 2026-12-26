@@ -1241,6 +1241,14 @@ A list of competitor terms or AI questions that was paid for in full is not boug
 again before its 28 days are over.
 When an outage stops the daily recovery in the middle of a search panel, a later
 recovery reads the saved answers and buys only the missing searches.
+A search that DataForSEO refused counts as answered. A panel with one is archived
+with the answers it has and recorded as an incomplete report.
+
+When the app's own storage cannot be read, the collector cannot tell what was paid
+for, so it buys nothing for that report. The run is marked as failed, and a later
+run collects the report. When no later run comes back to it, the report is recorded
+as failed with the code `local_store_failed`. A request for a list of competitor
+terms or AI questions is answered with `503 saved_report_unreadable`.
 
 When DataForSEO completes a request and the collector cannot use the answer, the
 report is recorded as failed and the paid answer is kept in object storage, under
