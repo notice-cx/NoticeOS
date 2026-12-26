@@ -1,16 +1,32 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { AGENT_ACCESS_PATHS } from '../agent-access.mjs';
+import { AGENT_ACCESS_PATHS, AGENT_REVIEW_COMMANDS } from '../agent-access.mjs';
 import { WORKSPACE_SELECTION_HEADER } from '../browser-request-policy.mjs';
 
+/** What the command for Codex asks for. */
+export const CODEX_REVIEW_SCOPES = /--scopes (\S+)/u.exec(AGENT_REVIEW_COMMANDS.codex)[1].replaceAll(',', ' ');
+
 /** Signs an agent in for `person` as its client would, and returns its access token. */
-export async function agentToken(origin, person, scope) {
+export const agentToken = async (origin, person, scope) => (await signIn(origin, person, scope)).access_token;
+
+/** The same, then renews the sign-in as a client does when its access token
+ * has ended, and returns the new access token. */
+export async function renewedAgentToken(origin, person, scope) {
+  const { client_id, refresh_token } = await signIn(origin, person, scope);
+  assert.equal(typeof refresh_token, 'string', `an agent that asks for ${scope} can renew its sign-in`);
+  const renewed = await fetch(origin + '/api/auth/oauth2/token', { method: 'POST', signal: AbortSignal.timeout(15_000),
+    body: new URLSearchParams({ client_id, refresh_token, grant_type: 'refresh_token', resource: origin + '/api/mcp' }) });
+  assert.equal(renewed.status, 200, await renewed.clone().text());
+  return (await renewed.json()).access_token;
+}
+
+async function signIn(origin, person, scope) {
   const redirectUri = 'http://127.0.0.1:49195/oauth-test';
   const call = (path, init) => fetch(origin + path, { ...init, redirect: 'manual', signal: AbortSignal.timeout(15_000) });
   const json = { 'content-type': 'application/json' };
   const registration = await call('/api/auth/oauth2/register', { method: 'POST', headers: json, body: JSON.stringify({
     client_name: 'Saved analysis test reviewer', redirect_uris: [redirectUri], token_endpoint_auth_method: 'none',
-    grant_types: ['authorization_code'], response_types: ['code'], scope,
+    grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], scope,
   }) });
   assert.equal(registration.status, 201);
   const { client_id } = await registration.json();
@@ -32,9 +48,9 @@ export async function agentToken(origin, person, scope) {
     redirect_uri: redirectUri, code_verifier: verifier,
   }) });
   assert.equal(exchanged.status, 200);
-  const { access_token } = await exchanged.json();
-  assert.equal(typeof access_token, 'string');
-  return access_token;
+  const tokens = await exchanged.json();
+  assert.equal(typeof tokens.access_token, 'string');
+  return { client_id, ...tokens };
 }
 
 /** Presses Disconnect as `person` for the agent that holds `token`, and returns its client id. */
@@ -124,25 +140,26 @@ export async function assertAnalysisAssignment({ origin, http, owner, otherOwner
   assert.equal((await reconciled.json()).assignment.taskId, unconfirmed.body.id);
   assert.deepEqual((await ntasks.tool('list_tasks', { query: lost.id })).tasks.map(task => task.id), [unconfirmed.body.id]);
 
-  const mcp = (token, method, params, workspace = owner.headers[WORKSPACE_SELECTION_HEADER]) => http('/api/mcp', {
-    headers: { authorization: `Bearer ${token}`, [WORKSPACE_SELECTION_HEADER]: workspace },
-    body: { jsonrpc: '2.0', id: 1, method, ...(params ? { params } : {}) },
-  });
-  const selection = { workflowId: workflow.id, runId: run.id };
-  const read = { name: 'read_analysis_run', arguments: selection };
+  // An agent connected with the ordinary commands follows the task: it names no
+  // workspace header, and takes the run and the tools from the task's own words.
+  const mcp = (token, name, args) => http('/api/mcp', { headers: { authorization: `Bearer ${token}` },
+    body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } });
+  const steps = found.task.description.slice(found.task.description.indexOf('## Steps for an agent'));
+  const named = JSON.parse(/`(\{.*\})`/u.exec(steps)[1]);
+  assert.deepEqual(named, { workspace: owner.headers[WORKSPACE_SELECTION_HEADER], workflowId: workflow.id, runId: run.id });
+  const [read, complete] = [...steps.matchAll(/`([a-z]+_analysis_run)`/gu)].map(match => match[1]);
+  assert.ok(steps.includes(AGENT_REVIEW_COMMANDS.claude) && steps.includes(AGENT_REVIEW_COMMANDS.codex));
   const evidenceToken = await agentToken(origin, owner.headers, 'evidence:read');
-  assert.equal((await mcp(evidenceToken, 'tools/call', read)).status, 401);
-  const reviewToken = await agentToken(origin, owner.headers, 'analysis:review');
-  const tools = await mcp(reviewToken, 'tools/list');
-  assert.equal(tools.status, 200);
-  assert.deepEqual((await tools.json()).result.tools.map(tool => tool.name), ['propose_search_terms', 'read_analysis_run', 'complete_analysis_run']);
-  assert.equal((await mcp(reviewToken, 'tools/call', read, otherOwner.headers[WORKSPACE_SELECTION_HEADER])).status, 401);
-  const loaded = await mcp(reviewToken, 'tools/call', read);
+  assert.equal((await mcp(evidenceToken, read, named)).status, 403);
+  const reviewToken = await renewedAgentToken(origin, owner.headers, CODEX_REVIEW_SCOPES);
+  const loaded = await mcp(reviewToken, read, named);
   assert.equal(loaded.status, 200);
-  assert.equal((await loaded.json()).result.structuredContent.run.id, run.id);
+  const opened = (await loaded.json()).result.structuredContent.run;
+  // The task names these two fields: what to follow, and whether there is anything left to do.
+  assert.ok(steps.includes('`runbook`') && opened.runbook.steps.length > 0);
+  assert.deepEqual([steps.includes('`result` is not `null`'), opened.id, opened.result], [true, run.id, null]);
   const result = { outcome: 'insufficient-evidence', summary: 'The saved reports do not cover a comparable period.', findings: [] };
-  const complete = { name: 'complete_analysis_run', arguments: { ...selection, result } };
-  const finished = await mcp(reviewToken, 'tools/call', complete);
+  const finished = await mcp(reviewToken, complete, { ...named, result });
   assert.equal(finished.status, 200);
   assert.deepEqual((await finished.json()).result.structuredContent.run.result, result);
   assert.deepEqual((await (await http(path, { headers: owner.headers })).json()).run.result, result);
@@ -150,10 +167,10 @@ export async function assertAnalysisAssignment({ origin, http, owner, otherOwner
   // An agent disconnected between reading a run and submitting its result
   // leaves the run open.
   const open = (await (await start('synthetic-analysis-disconnected')).json()).run;
-  const leaving = await agentToken(origin, owner.headers, 'analysis:review');
-  const held = { workflowId: workflow.id, runId: open.id };
-  assert.equal((await mcp(leaving, 'tools/call', { ...read, arguments: held })).status, 200);
+  const leaving = await agentToken(origin, owner.headers, CODEX_REVIEW_SCOPES);
+  const held = { ...named, runId: open.id };
+  assert.equal((await mcp(leaving, read, held)).status, 200);
   await disconnectAgent(origin, owner.headers, leaving);
-  assert.equal((await mcp(leaving, 'tools/call', { ...complete, arguments: { ...held, result } })).status, 401);
+  assert.equal((await mcp(leaving, complete, { ...held, result })).status, 401);
   assert.equal((await (await http(`${runs}/${open.id}`, { headers: owner.headers })).json()).run.completedAt, null);
 }

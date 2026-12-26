@@ -84,7 +84,8 @@ import {
   handleGoogleOAuthStartRequest,
   handleGooglePropertiesRequest,
 } from "./integrations-oauth-route";
-import { type McpIngest, handleMcpRequest, isAnalysisMcpTool, isJourneyMcpTool, isProposalMcpTool, mcpDependencies } from "./mcp-route";
+import { type McpIngest, handleMcpRequest, isJourneyMcpTool, isProposalMcpTool, mcpDependencies } from "./mcp-route";
+import { isAnalysisRunTool } from "../../../scripts/analysis-run-tools.mjs";
 import { portfolioSummaryStore, type PortfolioSummaryBucket } from './portfolio-summary';
 import { type RuleBacktester, handleRuleBacktestRequest } from "./rule-backtest-route";
 import { type RunnerIngest, handleRunnerRequest } from "./runner-route";
@@ -742,7 +743,7 @@ const towerHandler = {
           if (!research) throw new Error('Stored question unavailable.');
           if (research.method === 'mcp' && isJourneyMcpTool(research.tool) && profile !== 'hosted') throw new Error('Journeys unavailable.');
           return await withWorkspaceEntry(env, proof, async call => {
-            if (research.method === 'mcp' && (research.tool === null || isAnalysisMcpTool(research.tool))) {
+            if (research.method === 'mcp' && (research.tool === null || isAnalysisRunTool(research.tool))) {
               if (research.tool !== null && (profile !== 'hosted' || env.NOTICEOS_CUSTOMER_SHADOW || call.context.principalKind !== 'agent')) {
                 return jsonError('analysis_review_unavailable', 403);
               }
