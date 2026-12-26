@@ -167,16 +167,12 @@
       padding-block: 0;
       &::before { grid-row: 1 / 2; }
       > div:first-child { padding-block: 1.25rem; }
-      /* Keep the board’s status label next to the result at desktop widths too. */
-      > div:first-child > div:has([data-status-mark]) {
-        display: flex;
-        > span:first-child {
-          background: var(--task-tint);
-          color: var(--brand-ink);
-          border-radius: var(--brand-radius-tag);
-          padding: 0.25rem 0.625rem;
-          font-weight: 600;
-        }
+      > div:first-child span:has(> [data-status-mark]) {
+        background: var(--task-tint);
+        color: var(--brand-ink);
+        border-radius: var(--brand-radius-tag);
+        padding: 0.25rem 0.625rem;
+        font-weight: 600;
       }
       &:has([data-task-resolution="done"]) { --task-tint: var(--brand-success-soft); }
     }
