@@ -504,7 +504,9 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const backup = deployment?.backup;
     const workspaceBackup = backup && !backup.serverOnly;
     if (backup && (!startSchedules || serviceWorkspaces.length !== 1)) throw new Error('Customer backup requires one declared workspace.');
-    const scheduleBindings = grantConnectionString && collection ? { NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify(freeCollection) } : {};
+    const backupBinding = workspaceBackup ? { NOTICEOS_BACKUP_WORKSPACE: serviceWorkspaces[0].workspaceId } : {};
+    const scheduleBindings = { ...backupBinding,
+      ...(grantConnectionString && collection ? { NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify(freeCollection) } : {}) };
     const scheduleTransport = grantConnectionString ? { hyperdrives: { NOTICEOS_SCHEDULE_GRANT_DB: grantConnectionString } } : {};
     // Beside the public demo, a page's address starts with the workspace's own (demo-visitor.mjs `cloudDocument`).
     const ingestBindings = { ...bindings, NOTICEOS_EGRESS_PROOF: egressProof, ...(credentialsKey ? { CREDENTIALS_KEY: credentialsKey } : {}),
@@ -529,7 +531,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       telemetry: { enabled: false }, workers: [
         { ...tower, bindings: { ...bindings, ...siteReports, NOTICEOS_IDENTITY_EDGE: edge, NOTICEOS_LOCAL_PEER_PROOF: peerProof,
           ...(shadowAdmission ? { NOTICEOS_CUSTOMER_SHADOW: true } : {}),
-          ...(workspaceBackup ? { NOTICEOS_BACKUP_WORKSPACE: serviceWorkspaces[0].workspaceId } : {}),
+          ...backupBinding,
           ...(membershipMail ? { NOTICEOS_IDENTITY_MAIL_WORKSPACES: workspaces.map(workspace => workspace.workspaceId) } : {}),
           NOTICEOS_IDENTITY_EMAIL_FROM: mailFrom },
           assets: { directory: path.join(artifactRoot, artifact.client), binding: assets.binding, run_worker_first: assets.run_worker_first,
@@ -576,7 +578,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
         }, scheduleTrigger('customer-paid-trigger', 'customer-paid-ingest', paidScheduleProof)] : []),
         ...(workspaceBackup ? [{ ...worker('customer-backup-ingest', artifact.ingest, localD1BackupOutbound({ signal: operating.signal,
           transport: deployment.backupD1Transport })), ...archive, ...scheduleTransport, bindings: { ...ingestBindings,
-          NOTICEOS_BACKUP_WORKSPACE: serviceWorkspaces[0].workspaceId, NOTICEOS_BACKUP_SERVICE: serviceWorkspaces[0].serviceId } },
+          ...backupBinding, NOTICEOS_BACKUP_SERVICE: serviceWorkspaces[0].serviceId } },
         { name: 'customer-backup-trigger', modules: true, compatibilityDate: ingest.compatibilityDate,
           script: `export default {fetch(r,e){return r.headers.get('${BACKUP_HEADER}') === e.PROOF
             ? e.BACKUP.fetch(r) : new Response(null,{status:403})}}`, bindings: { PROOF: backupProof },

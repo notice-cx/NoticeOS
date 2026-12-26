@@ -144,13 +144,13 @@ test('approved sites, revenue notices and alerts run once in their own workspace
     await app.close(); app = undefined; await launch();
     assert.deepEqual(probes, first); assert.equal(messages.length, 1); assert.equal(channel.length, 1);
     await app.close(); app = undefined;
-    // The refused alert is due again, and the hourly check has raised the failed backup.
+    // The refused alert is due again. Neither workspace owns server backups, despite the old failed run.
     refuseAlerts = false;
     db.cluster.run(`UPDATE noticeos.notification_events SET next_attempt_at=now() WHERE state='pending'`);
     clock += 60000; await launch();
-    assert.equal(channel.length, 3);
+    assert.equal(channel.length, 2);
     assert.ok(channel.some(text => text.includes('No orders today')));
-    assert.ok(channel.some(text => text.includes('Ntasks changed during every export attempt. No complete backup recorded')));
+    assert.deepEqual(db.cluster.sql("SELECT flag_number FROM noticeos.current_flags WHERE rule_id='backup-failed'"), []);
     assert.ok(sent(west.workspaceId).every(type => type === 'daily-mediavine-revenue'));
     await app.close(); app = undefined;
     first.splice(0, first.length, ...probes);
@@ -165,7 +165,7 @@ test('approved sites, revenue notices and alerts run once in their own workspace
     clock += 60000; await launch();
     assert.deepEqual(probes, first); assert.equal(messages.length, 1);
     assert.equal(sent(east.workspaceId).filter(type => type === 'daily-mediavine-revenue').length, 1);
-    assert.equal(channel.length, 3, 'each alert is sent once');
+    assert.equal(channel.length, 2, 'each alert is sent once');
     await app.close(); app = undefined;
     config.revenueNotices[0].webhookId = webhookId;
     db.cluster.run(`UPDATE noticeos.config_documents SET body=jsonb_set(body::jsonb,'{discord_mediavine_revenue}','false')::json

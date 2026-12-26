@@ -20,9 +20,10 @@ function outcomeOf(value: string): ScheduledLaneOutcome {
 
 /** The runner-owned record, read with the same SQL constant as ingest's
  * cronRunSuccess derivation. */
-export async function readLatestJobRuns(store: WorkspaceStore): Promise<ScheduledLane[]> {
+export async function readLatestJobRuns(store: WorkspaceStore, hideBackups = false): Promise<ScheduledLane[]> {
   const rows = await store.read((tx) => tx.query<LatestJobRunRow>(LATEST_JOB_RUNS_SQL));
   return rows
+    .filter(row => !hideBackups || row.job !== "backup")
     .map((row) => {
       const backupFailure = readBackupFailureDetail(row.backup_failure_detail);
       return {

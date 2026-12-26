@@ -174,7 +174,8 @@ export function createCustomerBackup({ address, workspaceId, credentialsKey, nta
           revision = taskRevision(source.row);
         } catch { healthy = false; return FAIL_TASKS; }
         const result = await requestBackup(client, { customer: true, signal, ...(source.service ? { tasks: 'ntasks', tasksExport: exported.file } : {}) });
-        healthy = result.ok;
+        // The server clock retries while a previous app's request is still running.
+        if (connections || result.cause !== 'worker_busy') healthy = result.ok;
         const { ok, stage, cause, backup } = result;
         return { ok, ...(stage ? { stage, cause } : {}), ...(backup ? { backup } : {}),
           ...(result.unconfirmed || cause === 'worker_timeout' ? { unconfirmed: true } : {}) };

@@ -32,10 +32,11 @@ export const STORED_READ_PATHS: readonly string[] = Object.freeze([
 const ASSET_PATH = /^\/api\/assets\/[^/]+$/;
 
 export async function handleStoredRead(request: Request, {
-  store, config, compiledTimeZone, balances, reportGa4Today, portfolioSummary, refreshTaskSnapshot, backupPreview, requireSavedCap,
+  store, config, compiledTimeZone, balances, reportGa4Today, portfolioSummary, refreshTaskSnapshot, backupPreview, requireSavedCap, hideBackups,
 }: { store: WorkspaceStore; config: () => Promise<TowerConfig>; compiledTimeZone: string;
   reportGa4Today?: boolean; portfolioSummary?: PortfolioSummaryStore; refreshTaskSnapshot?: TaskSnapshotRefresh; backupPreview?: boolean;
   requireSavedCap?: boolean;
+  hideBackups?: boolean;
   /** The reader holds `balances.read`. Left out, no bank data is read or sent. */
   balances?: boolean }): Promise<Response | null> {
   const url = new URL(request.url);
@@ -137,7 +138,7 @@ export async function handleStoredRead(request: Request, {
   // from `/api/wall`, so a slow union never delays the rest of the TV.
   if (url.pathname === "/api/wall/feed") {
     const cfg = await config();
-    return handleWallFeedRequest(request, url, store, { now: new Date(), osTimeZone: cfg.osTimeZone });
+    return handleWallFeedRequest(request, url, store, { hideBackups, now: new Date(), osTimeZone: cfg.osTimeZone });
   }
 
   if (url.pathname === "/api/wall") {
@@ -155,6 +156,7 @@ export async function handleStoredRead(request: Request, {
         noNightlyReport: cfg.noNightlyReport,
         counters: cfg.counters,
         schedules: cfg.schedules,
+        hideBackups,
         reportGa4Today,
         refreshTaskSnapshot,
         backupPreview,
@@ -267,6 +269,7 @@ export async function handleStoredRead(request: Request, {
         osTimeZone: cfg.osTimeZone,
         noNightlyReport: cfg.noNightlyReport,
         schedules: cfg.schedules,
+        hideBackups,
         savedDocuments: cfg.saved,
         assetListSaved: cfg.assetListSaved,
         recurringCosts: cfg.recurringCosts,

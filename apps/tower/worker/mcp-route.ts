@@ -110,6 +110,7 @@ export interface McpDeps {
   noNightlyReport?: readonly string[] | null;
   /** config/constants.json `schedules` as saved, as the runner arms them. */
   schedules?: ScheduleOverrides | null;
+  hideBackups?: boolean;
   /** The private INGEST Service Binding, or null where it is not bound. */
   ingest: McpIngest | null;
   portfolioSummary?: PortfolioSummaryStore;
@@ -221,6 +222,7 @@ const RUNS: Record<string, ToolDefinition["run"]> = {
       noNightlyReport: deps.noNightlyReport,
       dashboard: deps.dashboard,
       schedules: deps.schedules,
+      hideBackups: deps.hideBackups,
     });
     if (payload === null) {
       throw new McpToolError(
@@ -357,6 +359,7 @@ function wallOptions(deps: McpDeps) {
     noNightlyReport: deps.noNightlyReport,
     counters: deps.counters,
     schedules: deps.schedules,
+    hideBackups: deps.hideBackups,
   };
 }
 

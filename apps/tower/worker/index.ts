@@ -781,6 +781,7 @@ const towerHandler = {
                 if (receiverFailed) throw new Error('Workspace receiver rejected the request.');
                 const deps = mcpDependencies(cfg, ingest);
                 if (profile === 'hosted') {
+                  deps.hideBackups = env.NOTICEOS_BACKUP_WORKSPACE !== call.context.workspaceId;
                   deps.portfolioSummary = portfolioSummaryStore(env.NOTICEOS_PORTFOLIO, call.context.workspaceId);
                   const journeys = saved.find(document => document.file === TOWER_CONFIG_FILES.valueEvents);
                   deps.journeyDocument = journeys && journeys.version !== null ? { version: journeys.version, body: journeys.body } : null;
@@ -904,7 +905,8 @@ const towerHandler = {
           if (pathname === TEMPO_MPP_SETTINGS_PATH) {
             return call.withStore(ctx, store => handleTempoMppSetup(request, store));
           }
-          const readContext = { backupPreview: env.NOTICEOS_CUSTOMER_SHADOW === true, requireSavedCap: profile === 'hosted',
+          const readContext = { hideBackups: profile === 'hosted' && env.NOTICEOS_BACKUP_WORKSPACE !== call.context.workspaceId,
+            backupPreview: env.NOTICEOS_CUSTOMER_SHADOW === true, requireSavedCap: profile === 'hosted',
             balances: call.context.allowedActions.includes('balances.read') };
           const response = storedRead
             ? await call.withStore(ctx, async store =>

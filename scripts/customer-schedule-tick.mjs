@@ -616,22 +616,23 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
   });
   // The temporary replacement has no authority over the server's backup. Its
   // settings, grants, job history and requests are separate from this clock.
+  const serverClosing = new AbortController();
   async function serverBackup(scheduledAt) {
-    const signal = AbortSignal.timeout(effectLimits.backup);
+    const signal = AbortSignal.any([serverClosing.signal, AbortSignal.timeout(effectLimits.backup)]);
     const started = performance.now();
     let result;
     try {
       result = await (scheduledAt ? backup.serverNightly(scheduledAt, signal) : backup.run(signal));
       return result;
     } finally {
-      if (result !== null) log({ event: 'job', job: 'backup', occurrence: scheduledAt ?? 'manual', manual: !scheduledAt,
+      if (result !== null && !serverClosing.signal.aborted && result?.cause !== 'worker_busy') log({ event: 'job', job: 'backup', occurrence: scheduledAt ?? 'manual', manual: !scheduledAt,
         state: result?.ok ? 'succeeded' : 'failed', ms: Math.round(performance.now() - started), ...backupLogFields(result) });
     }
   }
   const serverClock = backup?.serverOnly ? customerScheduleClock({
     workspaces: [{ workspaceId: 'server' }], now, backupResumeSince,
     read: () => [{ job: 'backup', schedule: scheduleFor(manualScheduledJob('backup'), {}), assets: [null] }],
-    run: ({ scheduledAt }) => serverBackup(scheduledAt),
+    run: async ({ scheduledAt }) => (await serverBackup(scheduledAt))?.cause === 'worker_busy' ? 'busy' : undefined,
   }) : null;
   const googleScopes = new Map();
   // Once a day for each workspace, so the server's log also names one whose own Tower has no System row to hold the alert.
@@ -831,5 +832,8 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     manualBackup: serverClock ? () => serverBackup() : backup && workspaces.length === 1 ? () => run({ binding: workspaces[0], job: 'backup',
       asset: null, scheduledAt: new Date(now()).toISOString(), manual: true }) : undefined,
     planFrom: clock.planFrom, personWaiting: clock.personWaiting,
-    async close() { await Promise.all([clock.close(), serverClock?.close(), erasedFiles?.close(), ...Array.from(active, runner => runner.close())]); } };
+    async close() {
+      serverClosing.abort();
+      await Promise.all([clock.close(), serverClock?.close(), erasedFiles?.close(), ...Array.from(active, runner => runner.close())]);
+    } };
 }

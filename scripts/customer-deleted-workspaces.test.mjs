@@ -5,7 +5,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { verifyComposeCustomerWorkspace } from '../deploy/compose/customer-entry.mjs';
 import { createCloudflareD1BackupClient } from './cloudflare-d1-backup.mjs';
-import { createCustomerBackup, customerBackupGateway } from './customer-backup.mjs';
+import { createCustomerSchedules } from './customer-schedule-tick.mjs';
+import { createCustomerBackup, customerBackupGateway, CUSTOMER_BACKUP_EFFECT_MS } from './customer-backup.mjs';
 import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { deleteWorkspace } from './customer-delete.mjs';
 import { DELETED_WORKSPACES, deletedOn, leftOutLine } from './customer-deleted-workspaces.mjs';
@@ -66,8 +67,9 @@ test('a server whose settings file names a workspace without records', { timeout
       assert.match(leftOutLine(used.leftOut, { backup: true }), new RegExp(`still names workspace ${north.id}, whose deletion began on ${day}\\.`, 'u'));
 
       const asked = [];
+      let respond = async () => ({ ok: true });
       const backup = createCustomerBackup({ address: db.address, workspaceId: south.id, credentialsKey: key, ntasksOrigin: 'https://tasks.example', connections: false,
-        client: '/fixture', staging: path.join(root, 'staging'), backupStatus: async () => ({ available: true }), requestBackup: async (_client, { signal, ...request }) => { asked.push(request, await backup.sameTaskRevision()); return { ok: true }; } });
+        client: '/fixture', staging: path.join(root, 'staging'), backupStatus: async () => ({ available: true }), requestBackup: async (_client, { signal, ...request }) => { asked.push(request, await backup.sameTaskRevision()); return respond(signal); } });
       const gateway = customerBackupGateway(backup, { fetch: () => assert.fail('no replacement workspace credentials') });
       const client = createCloudflareD1BackupClient({ repoRoot: '/state', transport: 'container', readBootstrap: () => ({ OPERATOR_TOKEN: 'example' }),
         fetchImpl: (url, init) => gateway(new Request(url, init)) });
@@ -95,6 +97,37 @@ test('a server whose settings file names a workspace without records', { timeout
         await restarted.whenIdle();
         assert.equal(asked.length, 4, 'a restart does not repeat the nightly backup');
       } finally { await restarted.close(); }
+
+      let clock = due + 86_400_000;
+      const nextDay = () => createCustomerSchedules({ workspaces: used.workspaces, connectionString: db.address,
+        grantConnectionString: db.grantConnectionString, backup, now: () => clock, backupResumeSince: clock - 60000,
+        effectLimits: { backup: CUSTOMER_BACKUP_EFFECT_MS }, log: entry => logs.push(entry) });
+      const began = Promise.withResolvers();
+      respond = signal => new Promise(resolve => {
+        signal.addEventListener('abort', () => resolve({ ok: false, stage: 'preparation', cause: 'worker_timeout' }), { once: true });
+        began.resolve(signal);
+      });
+      const stopping = nextDay();
+      await stopping.tick();
+      const waiting = await began.promise;
+      await stopping.close();
+      assert.equal(waiting.aborted, true);
+      assert.equal(await backup.check(), null);
+      let attempts = 0;
+      respond = async () => ++attempts === 1 ? { ok: false, stage: 'preparation', cause: 'worker_busy' } : { ok: true };
+      const retry = nextDay();
+      try {
+        await retry.tick();
+        await retry.whenIdle();
+        assert.equal(attempts, 1);
+        assert.equal(backup.healthy(), true);
+        clock += 60000;
+        await retry.tick();
+        await retry.whenIdle();
+        assert.equal(attempts, 2);
+        assert.equal(backup.healthy(), true);
+        assert.deepEqual(logs.filter(row => row.job === 'backup').map(row => row.state), ['succeeded', 'succeeded', 'succeeded']);
+      } finally { await retry.close(); }
     });
 
     await t.test('without another active customer the app says so and stops', async () => {

@@ -48,6 +48,7 @@ interface ScheduleEnv extends IngestEnv {
   NOTICEOS_WORKSPACE_DATABASE_URL?: string;
   NOTICEOS_SCHEDULE_GRANT_DB?: { connectionString: string };
   NOTICEOS_CUSTOMER_COLLECTION?: string;
+  NOTICEOS_BACKUP_WORKSPACE?: string;
   NOTICEOS_CUSTOMER_PAID_SCHEDULE?: boolean;
   /** Answers whether something a person asked for waits behind this workspace's running job. */
   NOTICEOS_PERSON_WAITING?: { fetch(input: string): Promise<Response> };
@@ -273,6 +274,7 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
       if ((job === 'hygiene' || job === 'freshness') && policy && asset !== null) {
         return Response.json(await runCustomerSiteCheck(env, policy, workspaceId, asset, job, fetchImpl));
       }
+      const hideBackups = this.env.NOTICEOS_BACKUP_WORKSPACE !== workspaceId;
       if (job === 'notifications') {
         const approves = approvedWebhook(policy, workspaceId);
         if (!approves) return denied();
@@ -282,7 +284,7 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
         // channel is due again later, so the passes after it reach the other kinds.
         for (let pass = 0; pass < MESSAGE_PASSES; pass++) {
           signal?.throwIfAborted();
-          const notice = await runNotifier(env, { approves, fetchImpl, recover: pass === 0 });
+          const notice = await runNotifier(env, { approves, fetchImpl, hideBackups, recover: pass === 0 });
           total.found += notice.found;
           total.sent += notice.sent;
           if (notice.skipped === 'nothing-to-say') break;
@@ -316,7 +318,7 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
         // Live minutes older than two days go even once Google is disconnected
         // and the 20-minute read no longer runs.
         await sweepLiveMinutes(store, Date.now()).catch(() => console.warn('customer_live_minutes_unswept'));
-        await store.write(tx => checkBackupAlert(tx, Date.now(), { onlyIfBackedUpBefore: true }));
+        await store.write(tx => checkBackupAlert(tx, Date.now(), { onlyIfBackedUpBefore: true, hideBackups }));
         await store.write(tx => checkCollectionPermission(tx, { serviceId: principalId, expiresAt }, Date.now()));
         await checkSearchTraffic(env, ruleConfigFromConstants(constants));
         if (policy) return Response.json({ outcome: 'ran', history: await recordCustomerHealthHistory(env, Date.now()) });
