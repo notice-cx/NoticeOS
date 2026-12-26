@@ -22,15 +22,15 @@ const pull = (over = {}) => ({ state: 'open', draft: false, base: { ref: 'main' 
 
 /** Runs one job's script against a GitHub that answers `pulls` in order, then repeats the last. */
 async function run(name, { pulls = [pull()], checks = [RATE_LIMITED], reviews = [], eventName = 'pull_request_target', env = {} } = {}) {
-  const calls = { reviews: [], dismissed: [], head: undefined, waits: 0 };
+  const calls = { reviews: [], dismissed: [], steps: [], head: undefined, waits: 0 };
   const next = answers => (answers.length > 1 ? answers.shift() : answers[0]);
   const github = {
     paginate: async () => reviews,
     rest: {
       pulls: {
         get: async () => ({ data: next(pulls) }),
-        createReview: async review => { calls.reviews.push(review); return { data: { id: 7 } }; },
-        dismissReview: async review => { calls.dismissed.push(review); },
+        createReview: async review => { calls.reviews.push(review); calls.steps.push('publish'); return { data: { id: 7 } }; },
+        dismissReview: async review => { calls.dismissed.push(review); calls.steps.push('dismiss'); },
       },
       checks: { listForRef: async () => ({ data: { check_runs: [next(checks)].filter(Boolean) } }) },
     },
@@ -127,6 +127,8 @@ test('a clean change to the review rules clears Claude\'s own change requests, a
   const reviews = [review(1, 'github-actions[bot]'), review(2, 'coderabbitai[bot]'), review(3, 'github-actions[bot]', 'DISMISSED'), review(4, 'github-actions[bot]')];
   const dismissed = async (verdict, files) => (await publish(verdict, { files, reviews })).dismissed.map(call => call.review_id);
   assert.deepEqual(await dismissed({ verdict: 'approve' }, ['src/a.ts', 'AGENTS.md']), [1, 4]);
+  const { steps } = await publish({ verdict: 'approve' }, { files: ['AGENTS.md'], reviews });
+  assert.deepEqual(steps, ['dismiss', 'dismiss', 'publish'], 'the comment never says that nothing blocks while a request still does');
   for (const verdict of [{ verdict: 'changes' }, { verdict: 'incomplete' }, { verdict: 'approve', files: ['src/a.ts'] }, { verdict: 'approve', evidence: '' }]) {
     assert.deepEqual(await dismissed(verdict, ['src/a.ts', 'AGENTS.md']), [], JSON.stringify(verdict));
   }
@@ -161,6 +163,10 @@ test('a file name cannot write a line of its own into the published text, or hid
       }
     }
   }
+  const long = Array.from({ length: 300 }, (_, n) => `${n}${'\t'.repeat(1000)}`);
+  const [many] = (await publish({ verdict: 'changes', evidence: 'The retry charges twice.' }, { files: long })).reviews;
+  assert.match(many.body, /…` and 295 more has a character .* The retry charges twice\./u);
+  assert.ok(many.body.length < 20_000, 'GitHub takes no more than 65,536 characters');
   const [{ body }] = (await publish({ verdict: 'approve' }, { files: ['a`b.ts'] })).reviews;
   assert.match(body, /^### Claude found no blocker, but cannot approve this change · .*\n\nClaude cannot approve a change with the file name below\. A person who did not write the change can\.\n\nThe name of `a<U\+0060>b\.ts` has/u);
 });

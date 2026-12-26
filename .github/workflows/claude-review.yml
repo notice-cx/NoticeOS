@@ -301,7 +301,10 @@ jobs:
             const code = sign => `<U+${sign.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>`;
             const visible = text => text.replace(/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu, code);
             const spelled = file => visible(file).replaceAll('`', code);
-            const named = list => list.map(file => `\`${spelled(file)}\``).join(', ');
+            // GitHub refuses a comment that is too long, and the verdict with it.
+            const named = list => list.slice(0, 5)
+              .map(file => `\`${spelled(file.slice(0, 200))}${file.length > 200 ? '…' : ''}\``).join(', ') +
+              (list.length > 5 ? ` and ${list.length - 5} more` : '');
             const oddlyNamed = [...files, ...carried, ...renamed].filter(file => spelled(file) !== file);
             let evidence = review.evidence?.trim();
             if (evidence && oddlyNamed.length > 0) {
@@ -347,13 +350,9 @@ jobs:
               .replace(/@|#(?=\d)|:(?=\/\/)|www(?=\.)|GH(?=-\d)/gi, '$&\u200b')
               .replace(/(?<![\\`])`[^`|\n]+`(?!`)|[&`<\[]/g, part => names[part] ?? part);
             const link = sha => `[\`${sha.slice(0, 7)}\`](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/commit/${sha})`;
-            core.info(title);
-            const { data: published } = await github.rest.pulls.createReview({
-              ...target, commit_id: head, event,
-              body: `### ${title} · ${link(head)}\n\n${details}\n\nThis review used main at ${link(process.env.MAIN_SHA)}.`,
-            });
             // A comment does not clear Claude's own earlier change request, and
-            // nobody else's approval does either, so it would block for good.
+            // nobody else's approval does either, so it would block for good. It is
+            // cleared first, so no comment says "no blocker" while a request still blocks.
             if (clearsOwnRequests) {
               const reviews = await github.paginate(github.rest.pulls.listReviews, { ...target, per_page: 100 });
               for (const earlier of reviews.filter(({ state, user }) =>
@@ -364,6 +363,11 @@ jobs:
                 });
               }
             }
+            core.info(title);
+            const { data: published } = await github.rest.pulls.createReview({
+              ...target, commit_id: head, event,
+              body: `### ${title} · ${link(head)}\n\n${details}\n\nThis review used main at ${link(process.env.MAIN_SHA)}.`,
+            });
             // GitHub drops an approval when a push arrives after it. This covers a
             // push that arrived while the approval was on its way.
             if (event === 'APPROVE' && !await isCurrent()) {
