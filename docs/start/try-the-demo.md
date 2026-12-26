@@ -11,7 +11,7 @@ In **Welcome to Notice**, select **Start tour** to follow a decision from Trail 
 
 Select **Explore on my own** to go straight to **Home**. Open a decision there. Read the proposal in **Tasks** and choose an answer.
 
-- [Trail Notes](https://cloud.notice.cx/demo/tasks/tn-map1?project=trailnotes.example) is a hiking app with directions and route maps. The agent proposes testing the map above the directions in the Bluff Trail guide.
+- [Trail Notes](https://cloud.notice.cx/demo/tasks/tn-map1?project=trailnotes.example) is a hiking app with directions and route maps. The agent proposes moving the map preview above the directions in the Bluff Trail guide. The test measures the share of guide readers who open the full map over 28 days.
 - [Pinwell](https://cloud.notice.cx/demo/tasks/pw-help?project=pinwell.example) is a personal library for research papers. The link to the guide on saving papers from the web is broken. The agent found a replacement.
 
 Open [Agents](https://cloud.notice.cx/demo/agents) to see which work can proceed and which decisions still block an agent. Explore [both products](https://cloud.notice.cx/demo/assets) to check their reports. Choose **Reset demo** and then **Reset now** to clear this tab’s choices and see the welcome screen again.

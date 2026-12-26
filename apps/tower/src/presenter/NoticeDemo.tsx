@@ -12,7 +12,7 @@ type Snapshot = {
   visit: string; example: { scenario: string; summary: string; next: string } | null;
   revision: string; assets: Product[];
   stage: "ask" | "held" | "running" | "early" | "complete";
-  result: null | { total: number; days: number; change: number; goalPct: number; target: number; verdict: "early" | "met" | "missed" };
+  result: null | { total: number; readers: number; openPct: number; days: number; change: number; goalPct: number; target: number; verdict: "early" | "met" | "missed" };
   fixed: boolean; allowed: boolean; paused: boolean; pinwellPaused: boolean;
   pinwellTask: string | null; trailTask: string | null; model: string | null;
   reviewFirst: boolean; suggestion: "capture" | null; attempts: number;
@@ -131,21 +131,20 @@ export function NoticeDemo() {
   const button = (command: string, label: string, secondary = false, blocked = disabled) =>
     <Button variant={secondary ? "outline" : "default"} disabled={blocked} onClick={() => void act(command)}>{label}</Button>;
   const here = view === "trail" || view === "pinwell";
-  const change = result && (result.change > 0 ? "+" : "") + result.change + "%";
   const outcome = stage === "complete";
   const comparison = outcome && result ? { actualPct: result.change, goalPct: result.goalPct } : undefined;
   const under = result?.verdict === "missed";
   const ask = stage === "ask";
-  const first = ask ? "Move the map above the directions?" : stage === "held" ? "The map change is on hold" :
-    stage === "running" ? "The map is above the directions" : stage === "early" ? "Visits are up. Give it three more weeks." :
-    <>Visits after 28 days {comparison && <span className="mt-2 block"><GoalResult comparison={comparison} /></span>}</>;
-  const why = ask ? "Visits fell from 8,000 to 6,000 after the redesign. Try the old layout for 28 days to see if visits recover to 6,600." :
+  const first = ask ? "Move the map preview above the directions?" : stage === "held" ? "The map change is on hold" :
+    stage === "running" ? "The map preview is above the directions" : stage === "early" ? "More readers are opening the map. Give it three more weeks." :
+    <>Map opens after 28 days {comparison && <span className="mt-2 block"><GoalResult comparison={comparison} /></span>}</>;
+  const why = ask ? "Hikers scroll past the directions to reach the preview. Put it first for 28 days to see if 66% of readers open the full map, up from 60%." :
     stage === "held" ? "Hikers still see directions first. No change has been made." :
-    stage === "running" ? "Hikers now see the route before they read the directions. Notice will check visits after one week and again after four weeks." :
-    stage === "early" ? "The first week brought " + number(result!.total) + " visits, " + change + " against the previous weekly average. It’s too early to judge." :
-    "The test ended with " + number(result!.total) + " visits. " + (under ?
-      "That’s " + number(result!.target - result!.total) + " short of the goal. Check which routes lost visitors before expanding." :
-      "Check similar routes before expanding. The map alone may not explain the difference.");
+    stage === "running" ? "Readers can tap the preview to open the full map. Notice will check how many do after one week and again after four weeks." :
+    stage === "early" ? "In the first week, " + number(result!.total) + " of " + number(result!.readers) + " readers opened the full map (" + result!.openPct + "%). It’s too early to judge." :
+    number(result!.total) + " of " + number(result!.readers) + " readers opened the full map (" + result!.openPct + "%). " + (under ?
+      "That’s " + number(result!.target - result!.total) + " short of the goal. Compare map opens on phones and computers." :
+      "Compare similar guides before expanding. Other changes may have contributed.");
   const controls = !isPresenter ? null : ask ? <>
     {button("approve", "Approve 28-day test", false, disabled || paused)}
     {button("hold", "Hold off", true)}
@@ -162,7 +161,7 @@ export function NoticeDemo() {
     <div className="nd-story-copy">
       <div className="nd-mark"><span>{ask ? "Your decision" : stage === "held" ? "On hold" : outcome ? "28-day result" : stage === "early" ? "Day 7" : "Test started"}</span> Trail Notes</div>
       <h2>{first}</h2><p>{why}</p>
-      {result && <p>Sample visits · Day {result.days} of 28</p>}
+      {result && <p>Sample data · Day {result.days} of 28</p>}
       <div className="nd-actions">{controls}
         {view !== "trail" && <button onClick={() => go("trail")}>{ask ? "See why" : "View details"}<ChevronRight /></button>}
       </div>
@@ -205,7 +204,7 @@ export function NoticeDemo() {
   </section>;
   const portfolio = [
     { to: "trail", photo: trail, name: "Trail Notes", note: "Hiking routes",
-      status: ask ? "Needs your decision" : stage === "held" ? "On hold" : outcome ? "Result ready" : "Measuring visits" },
+      status: ask ? "Needs your decision" : stage === "held" ? "On hold" : outcome ? "Result ready" : "Measuring map opens" },
     { to: "pinwell", photo: pinwell, name: "Pinwell", note: "Research library",
       status: pinStatus },
   ] as const;
@@ -247,13 +246,13 @@ export function NoticeDemo() {
       </>}
       <div className="mt-6" hidden={view !== "today"}>
         <WeeklyReview key={s.visit} nowMs={Date.now()} readOnly={!isPresenter} ideas={[
-          { id: "routes", product: "Trail Notes", title: "Find the routes losing the most visitors",
-            reason: "Compare traffic by route before changing another page.", revisit: "Revisit if the decline continues." },
+          { id: "routes", product: "Trail Notes", title: "Compare map opens on phones and computers",
+            reason: "Check whether the drop in map opens was larger on phones.", revisit: "Revisit if the decline continues." },
           { id: "search", product: "Pinwell", title: "Find searches that return no papers",
             reason: "Check what researchers are trying to find without changing the signup test.", revisit: "Revisit if more researchers report missing papers." },
         ]} results={[
           ...(result ? [{ id: "visits", product: "Trail Notes", verdict: result.verdict === "early" ? "pending" as const : result.verdict,
-            detail: number(result.total) + " sample visits after " + result.days + " days.", goalComparison: comparison }] : []),
+            detail: number(result.total) + " readers opened the full map (" + result.openPct + "%) after " + result.days + " days.", goalComparison: comparison }] : []),
           { id: "signup", product: "Pinwell", verdict: "pending", detail: "One week of signup data is in." },
         ]} />
       </div>
@@ -264,12 +263,12 @@ export function NoticeDemo() {
         <section className="nd-repair">
           {ask || stage === "held" ? <>
             <h3>Why the map?</h3>
-            <p>After the redesign, hikers have to scroll past directions to see the route. Visits fell by a quarter over 28 days. The timing suggests a possible cause, but it doesn’t prove one.</p>
-            <p>Holding off keeps directions first. Approval changes only the example trail page. The goal is 600 more visits over 28 days.</p>
+            <p>Hikers tap the preview in the Bluff Trail guide to open the full map. Of 10,000 readers in each 28-day period, 8,000 opened it before the redesign and 6,000 after.</p>
+            <p>Moving the preview above the directions could make it easier to find. The goal is for 600 more readers to open the map.</p>
           </> : <>
             <h3>{outcome ? "How to read the result" : "What Notice is measuring"}</h3>
-            <p>These routes had 6,000 visits in the 28 days before the map moved{stage === "early" && ", an average of 1,500 a week"}. The goal {outcome ? "was" : "is"} {number(result?.target ?? 6600)} visits in the next 28 days.</p>
-            <p>Comparing visits before and after the move can’t tell us how much of the change the map caused.</p>
+            <p>In the previous 28 days, 6,000 of 10,000 guide readers opened the full map{stage === "early" && ", an average of 1,500 a week"}. The goal {outcome ? "was" : "is"} {number(result?.target ?? 6600)} out of 10,000 readers (66%) in the next 28 days.</p>
+            <p>Each reader counts once. The comparison alone can’t tell us how much the new position helped.</p>
           </>}
           {links}
           {trailWork}

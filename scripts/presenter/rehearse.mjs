@@ -179,6 +179,8 @@ async function rehearse(link, cluster, app, beforeDemo) {
       const sections = await example.locator('section').allTextContents();
       assert.equal(sections.length, 2);
       assert.match(sections[above ? 0 : 1], /Route map/u);
+      await example.getByRole('link', { name: 'Open full map' }).click();
+      await example.getByRole('heading', { name: 'Bluff Trail map' }).waitFor();
       await example.close();
     }
     async function guide(broken) {

@@ -97,7 +97,7 @@ function Welcome({ start, explore }: { start: () => void; explore: () => void })
 
 function Walkthrough({ step, end, go, checking }: { checking: boolean; step: number; end: () => void; go: (index: number) => void }) {
   const { data } = useWork({ watch: false });
-  const search = useLocation().pathname === '/tasks/tn-search';
+  const devices = useLocation().pathname === '/tasks/tn-search';
   const trail = data?.projects.find(p => p.asset === 'trailnotes.example');
   const pinwell = data?.projects.find(p => p.asset === 'pinwell.example');
   const running = trail?.inProgress.some(t => t.id === 'tn-test');
@@ -111,7 +111,7 @@ function Walkthrough({ step, end, go, checking }: { checking: boolean; step: num
       target: answered ? 'main section[aria-labelledby="today-title"]' : 'main a[href^="/demo/tasks/tn-map1"]',
       title: answered ? 'What needs attention now' : 'Trail Notes needs a decision',
       text: answered ? 'Your Trail Notes answer is saved. “Next” takes you back to your choice for Bluff Trail.'
-        : 'Visits to the Bluff Trail guide fell by 25% after a redesign. “Next” opens the agent’s proposal.',
+        : 'After a redesign, 60% of Bluff Trail guide readers opened the full map, down from 80%. “Next” opens the agent’s proposal.',
     },
     {
       target: decision,
@@ -121,11 +121,11 @@ function Walkthrough({ step, end, go, checking }: { checking: boolean; step: num
     },
     {
       target: checking ? 'main [data-task-page] [data-task-field="Description"]' : held ? 'main li:has(> a[href^="/demo/tasks/tn-search"])' : 'main li:has(> a[href^="/demo/tasks/tn-test"])',
-      title: search ? 'Which searches brought fewer hikers?' : running ? 'Your agent started the test' : held ? 'Other work continues' : 'The test is waiting for you',
-      text: search ? 'The agent checks which searches brought fewer visitors to Bluff Trail after the redesign and whether other hiking guides saw the same drop.'
-        : running ? 'The agent is showing the map first on the Bluff Trail hiking guide. The goal is to raise visits from 6,000 to 6,600 in 28 days.'
-        : held ? 'The map stays below the directions. Your agent is checking which searches brought fewer hikers to Bluff Trail.'
-        : 'The Bluff Trail guide lost 2,000 visits after a redesign. The agent needs your decision before it can try showing the map first.',
+      title: devices ? 'Was the drop larger on phones?' : running ? 'Your agent started the test' : held ? 'Other work continues' : 'The test is waiting for you',
+      text: devices ? 'The agent compares how often readers opened the full map before and after the redesign, separately for phones and computers.'
+        : running ? 'The preview now sits above the directions. Over 28 days, the agent will check whether 66% of readers open the full map, up from 60%.'
+        : held ? 'The preview stays below the directions. Your agent is checking whether map opens fell more on phones.'
+        : 'Fewer hikers open the full map since the redesign. Your agent needs your decision before it can try putting the preview first.',
     },
     {
       target: decision,
