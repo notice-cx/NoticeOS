@@ -27,11 +27,14 @@ const sourceLines = list(item => moneyLine(item) && fields(item, {
   kind: oneOf(['revenue', 'cost']), family: string, source: nullable(string), label: nullable(string),
 }));
 
+const unreadRevenue = list(item => fields(item, { asset: string, product: string, source: string, provider: string,
+  through: nullable(day), due: day, gaps: list(day), late: boolean }));
+
 /** Stored provider estimates use signed USD minor units; zero is an observation. */
 export function dailyRevenueHistory(value: unknown): boolean {
   return fields(value, { from: day, to: day, reportedThrough: nullable(day),
     days: list(item => fields(item, { date: day, amountMinor: minor }, { currency: currency => currency === 'USD' })) },
-    { currency: currency => currency === 'USD' })
+    { currency: currency => currency === 'USD', unread: unreadRevenue })
     && typeof value.from === 'string' && typeof value.to === 'string'
     && (value.from <= value.to || Array.isArray(value.days) && value.days.length === 0 && value.reportedThrough === null)
     && Array.isArray(value.days) && unique(value.days, 'date')
@@ -122,7 +125,7 @@ function portfolio(value: unknown): boolean {
     netTrendCurrency: currency, netTrendAllCurrency: currency, trendGranularity: oneOf(['monthly', 'daily']),
     bookedDelta: nullable(item => fields(item, { currency: isSupportedCurrency, value: number, percent: nullable(number), period: month, priorPeriod: month })),
     firstRun: boolean, daysIn: integer,
-  }, { revenueRecorded: item => fields(item, { booked: boolean, forecast: boolean }) })
+  }, { unreadRevenue, revenueRecorded: item => fields(item, { booked: boolean, forecast: boolean }) })
     && trend(value.netTrend, value.netTrendCurrency, value.trendGranularity === 'monthly' ? month : day)
     && trend(value.netTrendAll, value.netTrendAllCurrency, value.trendGranularity === 'monthly' ? month : day);
 }

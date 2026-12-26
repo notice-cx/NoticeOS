@@ -14,10 +14,11 @@ import { formatPercent } from "@/lib/format";
 import { peopleYesterday, visitorsFigure } from "@/lib/home-brief";
 import { homeMoney, siteDays, yesterdayMoney } from "@/lib/home-money";
 import { SITE_HEALTH, siteHealth, type SiteHealth, type SiteHealthKey } from "@/lib/site-health";
+import { missedRevenueDay, readRevenue, type RevenueReading } from "@/lib/revenue-reading";
 import { shortSourceName } from "@/lib/source-name";
 import { siteHealthRow } from "@/lib/viz-adapters";
 import { completeDays } from "@/lib/wall-sites";
-import { hasRevenueSource } from "@/lib/wall-revenue";
+import { hasRevenueSource, yesterdayTotal } from "@/lib/wall-revenue";
 import type { WallIssue } from "@/lib/wall-issues";
 
 /** The orderings the page offers. `seed` is the saved site order, the one the
@@ -71,10 +72,12 @@ export function siteLines(
 ): SiteLine[] {
   // The share is of the whole portfolio's month, whatever the page narrows to.
   const bySite = homeMoney(portfolio, assets)?.bySite ?? [];
+  // No share of a month that a source is missing from.
+  const reading = readRevenue(portfolio.unreadRevenue, connections, nowMs);
+  const known = reading.failed.length === 0;
   const total = bySite.reduce((sum, site) => sum + site.amount, 0);
   return assets.map((card) => {
     const health = siteHealth(card, issues);
-    const yesterday = hasRevenueSource(card) ? yesterdayMoney([card], nowMs, siteDays(card)) : null;
     const earned = bySite.find((site) => site.id === card.id)?.amount ?? null;
     return {
       card,
@@ -86,14 +89,23 @@ export function siteLines(
         to: sitePath(card),
         health: { word: health.word, tone: rowTone(health.key) },
         ...portfolioAudience(card),
-        revenue: yesterday?.amount ?? null,
-        revenueChange: yesterday?.changePercent ?? null,
-        share: earned !== null && total > 0 ? earned / total : null,
+        ...yesterdayFigures(card, reading, nowMs),
+        share: known && earned !== null && total > 0 ? earned / total : null,
         sources: siteSources(card, connections, nowMs),
         work: card.work,
       },
     };
   });
+}
+
+/** A site's revenue yesterday and its change; neither when a failed source
+ * left out part of that day. */
+export function yesterdayFigures(card: AssetCard, reading: Pick<RevenueReading, "failed">, nowMs: number): Pick<PortfolioRow, "revenue" | "revenueChange" | "revenueUnread"> {
+  const date = hasRevenueSource(card) ? yesterdayTotal([card], nowMs)?.basis?.date : undefined;
+  if (date === undefined) return { revenue: null, revenueChange: null };
+  if (missedRevenueDay(reading, [card], date)) return { revenue: null, revenueChange: null, revenueUnread: true };
+  const yesterday = yesterdayMoney([card], nowMs, siteDays(card));
+  return { revenue: yesterday?.amount ?? null, revenueChange: yesterday?.changePercent ?? null };
 }
 
 /** Traffic can include signed-in visitors. Match the report date, never

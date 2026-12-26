@@ -242,7 +242,7 @@ export async function loadDailyRevenue(store: WorkspaceStore, asset: string, opt
 /** Each site's name and the stretches it was archived, on the operator's
  * clock. Revenue it recorded on any day still counts. One statement reads
  * the status and the moves, so both come from the same snapshot. */
-async function readSiteNames(store: WorkspaceStore, operatorTimeZone: string) {
+export async function readSiteNames(store: WorkspaceStore, operatorTimeZone: string) {
   const into = `${LIFECYCLE_REF_PREFIX}%>retired`;
   const out = `${LIFECYCLE_REF_PREFIX}retired>%`;
   const sites = await store.read((tx) => tx.query<{ asset: string; displayName: string; isOs: boolean; archived: boolean; changedOn: string; moves: string | null }>(

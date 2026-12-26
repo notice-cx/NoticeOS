@@ -875,7 +875,7 @@ describe("AssetDetailRoute — material state on the current screens", () => {
     const { container, findByText } = renderRoute("meadow.example");
     await findByText("Needs attention");
     const preview = materialAsset(container, "human-gates");
-    expect(preview).toHaveTextContent("Count unavailable");
+    expect(preview).toHaveTextContent("— waiting");
     expect(preview).toHaveTextContent("Tasks not read yet");
     expect(preview).not.toHaveTextContent("Nothing waiting");
     expect(preview).not.toHaveTextContent("0 urgent");
@@ -3752,6 +3752,31 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
     expect(tile.textContent).not.toContain("inference");
   });
 
+  it.each([false, true])("leaves an estimated month unknown over a gap and keeps a booked one (booked: %s)", async (booked) => {
+    const month = MIXED_LEDGER.periods[0]!;
+    stubFetch(200, payload({
+      ledger: booked ? MIXED_LEDGER : { ...MIXED_LEDGER, periods: [{ ...month,
+        booked: { figure: { currency: "USD", revenue: 0, cost: 0, net: 0 }, revenueByFamily: [], costByFamily: [] } }] },
+      dailyRevenue: { from: "2026-06-01", to: "2026-06-30", reportedThrough: "2026-06-30", days: [], unread: [{
+        asset: "meadow.example", product: "Meadow Board", source: "mediavine-journey", provider: "mediavine",
+        through: "2026-06-30", due: "2026-06-30", gaps: ["2026-06-12"], late: false }] },
+    }));
+    const { container, findByText } = renderRoute("meadow.example", "", "financials");
+    await findByText("Monthly accounting");
+    const hero = container.querySelector<HTMLElement>("[data-site-money-answer]")!;
+    const net = hero.querySelector("[data-money-net] dd")!;
+    if (booked) {
+      expect(net).toHaveTextContent("+$498");
+      expect(hero.querySelector("[data-revenue-failed]")).toBeNull();
+    } else {
+      expect(net).toHaveTextContent(/^—$/);
+      expect(within(hero).getByRole("link", { name: /Mediavine missing for Jun 12$/ })).toHaveAttribute("href", "/assets/meadow.example/sources");
+    }
+    expect(hero.querySelector("[data-site-money-forecast]")).toBeNull();
+    expect(container.querySelector('[data-ledger-month="2026-06"]')).toHaveTextContent("forecast —");
+    expect(container.querySelector('[data-ledger-month="2026-06"]')).not.toHaveTextContent("$146.10");
+  });
+
   it("draws the booked line even with nothing reconciled, so the forecast cannot take its place", async () => {
     stubFetch(
       200,
@@ -6577,16 +6602,15 @@ describe("Growth headline and chart date scopes", () => {
     return data;
   }
 
-  it.each([7, 28, 90])("distinguishes completed totals and raw chart context over %i days with gaps and delayed providers", async (range) => {
+  it.each([7, 28, 90])("states no total over a day Google skipped, and keeps its dates and raw chart context over %i days", async (range) => {
     stubFetch(200, delayedProviders());
     const view = renderPath(`/assets/meadow.example/growth?range=${range}`);
     await view.findByText("Audience");
     const chart = view.container.querySelector<HTMLElement>('[data-growth-chart="Clicks"]')!;
     const scope = chart.querySelector<HTMLElement>("[data-growth-headline-period]")!;
-    const total = (12 * range - 14).toLocaleString("en-US");
-    expect(chart).toHaveTextContent(`${total} from search`);
-    expect(scope).toHaveTextContent(`${dates(range)[0]}`);
-    expect(scope).toHaveTextContent(`${range - 1} of ${range} days reported`);
+    expect(within(chart).getByLabelText("Total unknown")).toHaveTextContent("—");
+    expect(chart).not.toHaveTextContent(/from search|days reported/);
+    expect(scope).toHaveTextContent(`${dates(range)[0]} · Search Console missing for Sep 2`.replace(" · ", "· "));
     expect(scope).toHaveAttribute("data-window-start", day(-range));
     expect(scope).toHaveAttribute("data-window-end", day(-1));
     expect(within(chart).getByText(`Chart · ${dates(range)[1]}`)).toBeVisible();
@@ -6614,7 +6638,9 @@ describe("Growth headline and chart date scopes", () => {
 
     fireEvent.click(view.getByRole("tab", { name: "Overview" }));
     await view.findByText("What matters");
-    expect(view.container.querySelector('[data-measure="search"]')).toHaveTextContent(total);
+    const search = view.container.querySelector<HTMLElement>('[data-measure="search"]')!;
+    expect(search.querySelector("[data-stat-absent]")).toHaveTextContent("—");
+    expect(search).toHaveTextContent("Search Console missing for Sep 2");
   });
 
   it("updates both visible date scopes when the traffic range changes", async () => {
@@ -6626,8 +6652,18 @@ describe("Growth headline and chart date scopes", () => {
       const chart = view.container.querySelector<HTMLElement>('[data-growth-chart="Clicks"]')!;
       expect(chart.querySelector("[data-growth-headline-period]")).toHaveTextContent(dates(range)[0]!);
       expect(within(chart).getByText(`Chart · ${dates(range)[1]}`)).toBeVisible();
-      expect(chart).toHaveTextContent(`${(12 * range - 14).toLocaleString("en-US")} from search`);
     }
+  });
+
+  it("adds up a whole window, and leaves out no days Bing has not published", async () => {
+    const data = delayedProviders();
+    data.performance.webSearchClicks.google.series.splice(-3, 0, { t: day(-3), v: 10 });
+    stubFetch(200, data);
+    const view = renderPath("/assets/meadow.example/growth?range=7");
+    await view.findByText("Audience");
+    const chart = view.container.querySelector<HTMLElement>('[data-growth-chart="Clicks"]')!;
+    expect(chart).toHaveTextContent("80 from search");
+    expect(chart.querySelector("[data-growth-headline-period]")).toHaveTextContent(/^Aug 29–Sep 4, 2026$/);
   });
 
   it("does not add a second date label when the headline and chart periods match", async () => {
@@ -6669,7 +6705,7 @@ describe("Growth headline and chart date scopes", () => {
     const chart = view.container.querySelector<HTMLElement>('[data-growth-chart="Clicks"]')!;
     expect(within(chart).getByLabelText("Not enough completed reports")).toHaveTextContent("—");
     expect(chart.querySelector("[data-growth-headline-period]")).toHaveTextContent("Aug 29–Sep 4, 2026");
-    expect(chart.querySelector("[data-growth-headline-period]")).toHaveTextContent("2 of 7 days reported");
+    expect(chart.querySelector("[data-growth-headline-period]")).toHaveTextContent("since Sep 3");
     expect(within(chart).queryByText("20 from search")).toBeNull();
   });
 

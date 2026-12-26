@@ -37,6 +37,8 @@ export interface PortfolioRow {
   peopleChange?: number | null;
   /** Yesterday's revenue, or null without a report. A measured zero stays zero. */
   revenue: number | null;
+  /** A source failed, so part of yesterday's revenue was never read: a dash. */
+  revenueUnread?: boolean;
   /** Signed percent against the same weekday last week; null when not comparable. */
   revenueChange?: number | null;
   /** This site's share of the month's revenue so far, 0–1; null without a usable total or site reading. */
@@ -270,7 +272,9 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
         {people}
       </span>),
         revenue: (<span role="cell" key="revenue" data-portfolio-column="revenue" className={columnVisibility("revenue", showWork)}>
-        {row.revenue === null ? (
+        {row.revenueUnread ? (
+          <span className="text-sm text-muted-foreground"><span aria-hidden>—</span><span className="sr-only">Unknown</span></span>
+        ) : row.revenue === null ? (
           <span className="text-xs text-muted-foreground">Not reported</span>
         ) : (
           <>
@@ -283,7 +287,7 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
       </span>),
         share: (<span role="cell" key="share" data-portfolio-column="share" className={columnVisibility("share", showWork)}>
         {row.share === null ? (
-          <span className="text-xs text-muted-foreground">Unavailable</span>
+          <span className="text-sm text-muted-foreground"><span aria-hidden>—</span><span className="sr-only">Unavailable</span></span>
         ) : (
           <>
             <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-viz-track">

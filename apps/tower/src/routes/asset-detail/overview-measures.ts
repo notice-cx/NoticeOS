@@ -12,7 +12,10 @@ import type { SeriesPoint, SignalTrend } from "@shared/wall";
 import type { BarStripPoint } from "@/components/viz/BarStrip";
 import type { HealthColumn, HealthRow } from "@/components/viz/health-state";
 import type { StatComparison } from "@/components/viz/StatTile";
-import { formatCompact, formatCompactMoney, formatInt, formatMoney, formatPeriodMonthLong, formatSignedMoney } from "@/lib/format";
+import type { ConnectionReads } from "@shared/connection-status";
+import { formatCompact, formatCompactMoney, formatInt, formatMoney, formatPeriodMonthLong, formatSeriesDate, formatSignedMoney } from "@/lib/format";
+import { coverageNote, faultText, readRevenue, unreadWindow } from "@/lib/revenue-reading";
+import { trafficCoverage, type FailedTraffic, type TrafficLane } from "@/lib/traffic-reading";
 import { ledgerMonth, metricWindow, type Aggregate } from "@/routes/asset-detail/overview-metrics";
 
 /**
@@ -63,8 +66,9 @@ export interface Measure {
   sources: string[];
   /** What one unit is called in a readout: "visitors". */
   unit: string;
-  /** How many of the window's days reported, when fewer than all of them did. */
-  reported: { days: number; of: number } | null;
+  /** What the figure covers, or the source that left it unknown:
+   * "through Dec 21", "GA4 missing for Dec 4". */
+  note: string | null;
   /** The nightly-report metric a product figure states. */
   metric: string | null;
   /** The report date for signed-in accounts or a late source. */
@@ -149,16 +153,20 @@ export interface TrafficInput {
   name: string;
   unit: string;
   kind: Aggregate;
-  sources: { name: string; trend: SignalTrend }[];
+  sources: { name: string; lane: TrafficLane; trend: SignalTrend }[];
   days: RangeDays;
+  failed?: FailedTraffic;
 }
 
 /** People or search over the range, from `metricWindow`, the one derivation
  * the page has for a metric over a window. The usual level is the window
  * before it, a day at a time, so the chart's dashed line is the same
  * comparison the figure's change is made against. */
-export function trafficMeasure({ key, name, unit, kind, sources, days }: TrafficInput): Measure {
+export function trafficMeasure({ key, name, unit, kind, sources, days, failed = {} }: TrafficInput): Measure {
   const window = metricWindow(sources.map((one) => one.trend), days, kind);
+  const { fault, note } = window.completedWindow
+    ? trafficCoverage(sources.map(({ lane, trend }) => ({ lane, trend, fault: failed[lane] })), window.completedWindow, kind)
+    : { fault: null, note: null };
   const end = window.merged.series.at(-1)!.t;
   const { days: drawn, gaps } = measureDays(
     calendarDays(end, days),
@@ -171,12 +179,12 @@ export function trafficMeasure({ key, name, unit, kind, sources, days }: Traffic
     key,
     name,
     window: `${days} days`,
-    value: window.value,
-    absent: window.settled.length === 0 ? "not reported yet" : "too few days yet",
+    value: fault ? null : window.value,
+    absent: fault ? "—" : window.settled.length === 0 ? "not reported yet" : "too few days yet",
     format: count,
     axis: formatCompact,
     estimated: false,
-    comparison: delta
+    comparison: delta && !fault
       ? { percent: delta.percent, change: delta.change, against: `vs prior ${days} days`, comparable: delta.comparable }
       : null,
     days: drawn,
@@ -192,7 +200,7 @@ export function trafficMeasure({ key, name, unit, kind, sources, days }: Traffic
     gaps,
     sources: sources.map((one) => one.name),
     unit,
-    reported: window.settled.length > 0 && window.settled.length < days ? { days: window.settled.length, of: days } : null,
+    note: fault ?? note,
     metric: null,
     asOf: null,
   };
@@ -214,31 +222,31 @@ function productTrend(days: readonly ProductDay[], pick: (day: ProductDay) => nu
 function peopleMeasure(data: AssetDetailFor<"overview">, days: RangeDays): Measure | null {
   const { activeUsers } = data.performance;
   if (hasPoints(activeUsers)) {
-    return trafficMeasure({ key: "people", name: "Daily visitors", unit: "visitors", kind: "mean", sources: [{ name: "GA4", trend: activeUsers }], days });
+    return trafficMeasure({ key: "people", name: "Daily visitors", unit: "visitors", kind: "mean", sources: [{ name: "GA4", lane: "ga4", trend: activeUsers }], days });
   }
   const product = data.executive?.product?.webDaily?.days ?? [];
   const people = productTrend(product, (day) => day.people);
   if (!hasPoints(people)) return null;
   const sampled = product.some((day) => (day.sampledEvents ?? 0) > 0);
-  const measure = trafficMeasure({ key: "people", name: sampled ? "Observed daily visitors" : "Daily visitors", unit: "visitors", kind: "mean", sources: [{ name: "PostHog", trend: people }], days });
+  const measure = trafficMeasure({ key: "people", name: sampled ? "Observed daily visitors" : "Daily visitors", unit: "visitors", kind: "mean", sources: [{ name: "PostHog", lane: "posthog", trend: people }], days });
   return sampled ? { ...measure, comparison: null, usual: null } : measure;
 }
 
-function searchMeasure(data: AssetDetailFor<"overview">, days: RangeDays): Measure | null {
+function searchMeasure(data: AssetDetailFor<"overview">, days: RangeDays, failed: FailedTraffic): Measure | null {
   const { google, bing } = data.performance.webSearchClicks;
   const sources = [
-    ...(hasPoints(google) ? [{ name: "Google", trend: google }] : []),
-    ...(hasPoints(bing) ? [{ name: "Bing", trend: bing }] : []),
+    ...(hasPoints(google) ? [{ name: "Google", lane: "gsc" as const, trend: google }] : []),
+    ...(hasPoints(bing) ? [{ name: "Bing", lane: "bing-webmaster" as const, trend: bing }] : []),
   ];
   if (sources.length === 0) return null;
-  return trafficMeasure({ key: "search", name: "Search clicks", unit: "clicks", kind: "sum", sources, days });
+  return trafficMeasure({ key: "search", name: "Search clicks", unit: "clicks", kind: "sum", sources, days, failed });
 }
 
 /** Daily revenue over the range, ending yesterday on its sources' own clock
  * (the Money tab's window), against the same number of days before it.
  * Estimates, and they say so. With no daily revenue, the accounting month
  * stands in. */
-function moneyMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs: number): Measure | null {
+function moneyMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs: number, connections: ConnectionReads): Measure | null {
   const history = data.dailyRevenue;
   if (history && history.days.length > 0) {
     const window = siteRevenueWindow(history, nowMs, revenueTimeZone(history, data.osTimeZone), days);
@@ -255,16 +263,20 @@ function moneyMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs: 
     const value = inWindow.length > 0 ? total(inWindow) : null;
     const reachable = priorFrom >= history.from && prior.length > 0;
     const priorTotal = total(prior);
+    const reading = readRevenue(unreadWindow(data.asset, window, nowMs), connections, nowMs);
+    const unread = reading.failed.length > 0;
+    const since = window.bySource?.map((source) => source.since).sort()[0];
+    const covers = [since && since > window.from && `since ${formatSeriesDate(since)}`, coverageNote(reading)].filter(Boolean).join(" · ");
     return {
       key: "money",
       name: noun,
       window: `${days} days`,
-      value,
-      absent: "not reported yet",
+      value: unread ? null : value,
+      absent: unread ? "—" : "not reported yet",
       format: money,
       axis: (value) => (value >= 1000 ? formatCompactMoney(value, currency) : formatMoney(value, currency)),
       estimated: true,
-      comparison: value !== null && reachable
+      comparison: value !== null && reachable && !unread
         ? {
             percent: priorTotal === 0 ? null : ((value - priorTotal) / priorTotal) * 100,
             change: value - priorTotal,
@@ -285,21 +297,22 @@ function moneyMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs: 
       gaps,
       sources: [noun],
       unit: "",
-      reported: inWindow.length > 0 && inWindow.length < days ? { days: inWindow.length, of: days } : null,
+      note: unread ? reading.failed.map(faultText).join(" · ") : covers || null,
       metric: null,
       asOf: null,
     };
   }
   const month = ledgerMonth(data.ledger);
   if (!month) return null;
+  const failed = month.booking === "forecast" ? readRevenue(history?.unread, connections, nowMs).failed : [];
   // The accounting month is stated to the cent, in its own currency, signed.
   const net = (value: number) => formatSignedMoney(value, month.currency, { cents: true });
   return {
     key: "money",
     name: "Net",
     window: formatPeriodMonthLong(month.period),
-    value: month.net,
-    absent: "no money recorded",
+    value: failed.length > 0 ? null : month.net,
+    absent: failed.length > 0 ? "—" : "no money recorded",
     format: net,
     axis: net,
     estimated: month.booking === "forecast",
@@ -313,7 +326,7 @@ function moneyMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs: 
     gaps: [],
     sources: [],
     unit: "",
-    reported: null,
+    note: failed.map(faultText).join(" · ") || null,
     metric: null,
     asOf: null,
   };
@@ -470,11 +483,19 @@ function productMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs
     gaps,
     sources: ["Nightly report"],
     unit,
-    reported: null,
+    note: null,
     metric: metric.name,
     asOf: metric.name === SIGNED_IN_USERS ? data.wiring.lastPulseDate : reportLate && today > newest ? newest : null,
   };
 }
+
+/** What the site's connections say about the days its sources left out. */
+export interface MeasureReads {
+  connections: ConnectionReads;
+  failed: FailedTraffic;
+}
+
+const NOTHING_READ: MeasureReads = { connections: { credentials: undefined, items: null }, failed: {} };
 
 /** The hero row, money first, then people, search and the product figure;
  * a measure the site has no number for is left out. */
@@ -483,11 +504,12 @@ export function overviewMeasures(
   days: RangeDays,
   nowMs: number,
   reportLate = false,
+  { connections, failed }: MeasureReads = NOTHING_READ,
 ): Measure[] {
   return [
-    moneyMeasure(data, days, nowMs),
+    moneyMeasure(data, days, nowMs, connections),
     peopleMeasure(data, days),
-    searchMeasure(data, days),
+    searchMeasure(data, days, failed),
     productMeasure(data, days, nowMs, reportLate),
   ].filter((measure): measure is Measure => measure !== null);
 }

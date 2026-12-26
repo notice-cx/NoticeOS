@@ -9,7 +9,8 @@ import { pendingSearchTerms } from "@noticeos/contract/search-terms";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSite, type SiteRecord } from "./asset-registry";
 import { loadWorkspaceGoal } from "./product-goal";
-import { loadDailyRevenue } from "./daily-revenue";
+import { loadDailyRevenue, readSiteNames } from "./daily-revenue";
+import { loadUnreadRevenue } from "./unread-revenue";
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { operatorRevenueClock, revenueCalendarDate } from "../shared/daily-revenue";
 import { readFindingScope } from "../shared/finding-task";
@@ -2138,6 +2139,12 @@ async function assembleAssetDetail(
   const rates = wants("revenueRates")
     ? revenueRates(dailyRevenue, performance?.traffic ?? emptySignalTrendSet(), now, osTimeZone) : null;
 
+  const ledgerMonth = ledgerRead.slice?.periods[0]?.period;
+  const [unread, archived] = dailyRevenue ? await Promise.all([
+    ledgerMonth ? loadUnreadRevenue(store, ledgerMonth, { now, osTimeZone, asset: id }) : [],
+    readSiteNames(store, osTimeZone).then((names) => names.find((name) => name.asset === id)?.stretches ?? []),
+  ]) : [[], []];
+
   // A section the view does not draw leaves its fields out entirely;
   // `viewCovers` is how the page tells that from "empty".
   const payload: AssetDetailResponse = {
@@ -2192,7 +2199,7 @@ async function assembleAssetDetail(
     ...(wants("counters") ? { counters: siteCounters } : {}),
     flags,
     ...(ledgerRead.slice ? { ledger: ledgerRead.slice } : {}),
-    ...(dailyRevenue ? { dailyRevenue } : {}),
+    ...(dailyRevenue ? { dailyRevenue: { ...dailyRevenue, unread, ...(archived.length ? { archived } : {}) } } : {}),
     ...(wants("revenueRates") ? { revenueRates: rates } : {}),
     ...(wants("stripe") ? { stripeSubscriptions } : {}),
     osTimeZone,

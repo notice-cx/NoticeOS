@@ -44,6 +44,9 @@ export const PORTFOLIO_MONEY_ROUTE = "/financials";
  */
 export const INTEGRATIONS_ROUTE = "/integrations";
 
+/** System health, drawn with the mark for a source that cannot be read. */
+export const HEALTH_ROUTE = "/health";
+
 export const TASKS_ROUTE = "/tasks";
 
 /** Who did the work; Tasks links here from its who's-working line. */
@@ -69,7 +72,7 @@ export const DAILY_ITEMS: NavItem[] = [
 export const WORKSPACE_ITEMS: NavItem[] = [
   { to: "/workflows", label: "Workflows", icon: GitBranch, keywords: ["runbooks", "analysis", "automation", "runs", "delivery"] },
   {
-    to: "/health",
+    to: HEALTH_ROUTE,
     label: "System health",
     icon: HeartPulse,
     // Not "integrations": that word belongs to its own page.

@@ -24,6 +24,7 @@ import {
   ASSETS_ROUTE,
   PORTFOLIO_MONEY_ROUTE,
   INTEGRATIONS_ROUTE,
+  HEALTH_ROUTE,
   TV_ITEM,
   DAILY_ITEMS,
   WORKSPACE_ITEMS,
@@ -38,6 +39,8 @@ import { Button } from "@/components/ui/button";
 import { useIntegrationProviders } from "@/hooks/useIntegrationProviders";
 import { useTheme, type Theme } from "@/hooks/useTheme";
 import { useWall } from "@/hooks/useWall";
+import { useUnreadSources } from "@/hooks/useSiteIssues";
+import type { WallIssue } from "@/lib/wall-issues";
 import { cn } from "@/lib/utils";
 import { containDialogTab, SHORTCUT_MODIFIER } from "@/lib/keyboard-shortcuts";
 import { storageKey } from "@/lib/browser-storage";
@@ -199,6 +202,8 @@ export function Sidebar({
         {WORKSPACE_ITEMS.map((item) =>
           item.to === INTEGRATIONS_ROUTE ? (
             <IntegrationsNav key={item.to} item={item} onNavigate={onNavigate} />
+          ) : item.to === HEALTH_ROUTE ? (
+            <HealthNav key={item.to} item={item} onNavigate={onNavigate} />
           ) : (
             <PageNav key={item.to} item={item} onNavigate={onNavigate} />
           ),
@@ -261,6 +266,35 @@ function PageNav({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
       <span data-sidebar-label>{item.label}</span>
     </NavLink>
   );
+}
+
+/** System health is marked while a source it lists cannot be read. */
+function HealthNav({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
+  const mark = unreadMark(useUnreadSources());
+  const intent = useLinkIntent();
+  return (
+    <NavLink
+      to={item.to}
+      end={item.end}
+      onClick={onNavigate}
+      {...intent(item.to)}
+      className={({ isActive }) => cn(ITEM_BASE, isActive ? ITEM_ACTIVE : ITEM_IDLE)}
+    >
+      <item.icon className="size-4" />
+      <span data-sidebar-label>{item.label}</span>
+      {mark ? <SeverityDot {...mark} size="sm" className="ml-auto nav-credential-dot" /> : null}
+    </NavLink>
+  );
+}
+
+/** The mark for the sources not read: the worst one, named when it is alone. */
+function unreadMark(sources: readonly WallIssue[]): { severity: WallIssue["severity"]; title: string } | null {
+  const first = sources[0];
+  if (!first) return null;
+  return {
+    severity: first.severity,
+    title: sources.length === 1 ? `${first.site}: ${first.line}` : `${sources.length} sources need attention`,
+  };
 }
 
 /** Integrations wears a severity dot for a credential about to stop working.
@@ -630,21 +664,23 @@ function PaletteVisibility({ onChange }: { onChange: (visible: boolean) => void 
 }
 
 /**
- * The Integrations entry's expiry dot, on the button that hides the nav below
- * `md`: same rows, same predicate. `pointer-events-none` keeps the whole
- * target the button it sits on. Nothing else earns a badge here; alert and
- * task counts stay on their pages.
+ * The Integrations and System health marks, on the button that hides the nav
+ * below `md`: same rows, same predicates, the worse of the two.
+ * `pointer-events-none` keeps the whole target the button it sits on. Nothing
+ * else earns a badge here; alert and task counts stay on their pages.
  */
 function NavAlarm() {
   const { owner } = useBrowserRuntime();
   const { data } = useIntegrationProviders(owner.mode !== 'hosted');
   const rows = expiringCredentials(data ?? null, Date.now());
-  const severity = expiringCredentialSeverity(rows);
-  if (!severity) return null;
+  const expiring = expiringCredentialSeverity(rows);
+  const unread = unreadMark(useUnreadSources());
+  if (!expiring && !unread) return null;
+  const severity = expiring === "error" || unread?.severity === "error" ? "error" : "warn";
   return (
     <span
       data-nav-alarm={severity}
-      title={expiringCredentialSummary(rows) ?? ""}
+      title={[expiringCredentialSummary(rows), unread?.title].filter(Boolean).join(" · ")}
       className="pointer-events-none absolute right-1 top-1"
     >
       <SeverityDot severity={severity} size="sm" />

@@ -5,7 +5,7 @@
 // recorded", never $0.
 import { minorToMajorUnits, moneyCurrency } from "@noticeos/contract/money";
 import type { BarStripContributor, BarStripPoint } from "@/components/viz/BarStrip";
-import { portfolioPartialDates, sourceCoverage, type PortfolioDailyRevenue } from "@shared/daily-revenue";
+import { portfolioPartialDates, type PortfolioDailyRevenue } from "@shared/daily-revenue";
 import type { FinancialMonth, FinancialProperty, FinancialsPayload } from "@shared/financials";
 import type { RevenueProjection } from "@shared/revenue-projection";
 import type { SeriesPointOrGap } from "@shared/surface";
@@ -24,6 +24,7 @@ export interface MonthEquation {
   open: boolean;
   /** Null when the month mixes currencies: no single total exists. */
   currency: string | null;
+  /** Null when a source behind it could not be read, as the net then is. */
   revenue: number | null;
   cost: number | null;
   net: number | null;
@@ -48,6 +49,9 @@ export function monthEquation(month: FinancialMonth, openPeriod: string, costLin
   };
 }
 
+/** The equation with the revenue it cannot state: a source behind it failed. */
+export const withoutRevenue = (equation: MonthEquation): MonthEquation => ({ ...equation, revenue: null, net: null });
+
 /** Last month's whole revenue from the ledger, the same basis as the shown
  * month's: null when the ledger holds no row for it or its currency differs. */
 export function lastMonthRevenue(months: readonly FinancialMonth[], period: string, currency: string | null): { period: string; revenue: number | null } {
@@ -68,8 +72,6 @@ export interface MonthDays {
   partial: string[];
   /** The mean of the complete days, or null with fewer than three. */
   usualDay: number | null;
-  /** Each source that missed days of the window, with how many it reported. */
-  short: { asset: string; name: string; reported: number; owed: number }[];
 }
 
 export function monthDays(history: PortfolioDailyRevenue, currency = "USD"): MonthDays {
@@ -79,15 +81,10 @@ export function monthDays(history: PortfolioDailyRevenue, currency = "USD"): Mon
     ? history.coverage.map((day) => ({ t: day.date, v: amounts.get(day.date) ?? null }))
     : [...amounts].map(([t, v]) => ({ t, v }));
   const complete = days.filter((day) => day.v !== null && !partial.includes(day.t)).map((day) => day.v!);
-  const short = history.sources.flatMap((source) => {
-    const { owed, reported } = sourceCoverage(history, source);
-    return owed > 0 && reported < owed ? [{ asset: source.asset, name: source.displayName, reported, owed }] : [];
-  });
   return {
     days,
     partial,
     usualDay: complete.length >= 3 ? complete.reduce((sum, value) => sum + value, 0) / complete.length : null,
-    short,
   };
 }
 
@@ -124,6 +121,8 @@ export interface SiteMoneyRow {
    * comparable revenue to divide. */
   share: number | null;
   change: SiteChange | null;
+  /** A source of its revenue could not be read: its revenue and net are unknown. */
+  unread: boolean;
 }
 
 /**
@@ -131,7 +130,8 @@ export interface SiteMoneyRow {
  * reported after them by net. A closed month's change is its revenue against
  * the month before it; an open month's is where the site is heading against
  * last month, from the same projection Home and the TV read, because a month
- * to date against a whole month is always short.
+ * to date against a whole month is always short. `unread` names the sites
+ * whose revenue could not be read: they keep their place and state neither.
  */
 export function siteMoneyRows(
   properties: readonly FinancialProperty[],
@@ -140,6 +140,7 @@ export function siteMoneyRows(
   monthRevenue: number | null,
   currency: string | null,
   projections: ReadonlyMap<string, RevenueProjection | undefined>,
+  unread: ReadonlySet<string> = new Set(),
 ): SiteMoneyRow[] {
   const before = previousPeriod(period);
   const earned = (property: FinancialProperty) =>
@@ -152,7 +153,8 @@ export function siteMoneyRows(
       const share = revenue !== null && revenue > 0 && currency !== null && property.figure.currency === currency && monthRevenue !== null && monthRevenue > 0
         ? revenue / monthRevenue
         : null;
-      return { property, share, change: siteChange(property, revenue, before, open, projections.get(property.asset)) };
+      return unread.has(property.asset) ? { property, share: null, change: null, unread: true }
+        : { property, share, change: siteChange(property, revenue, before, open, projections.get(property.asset)), unread: false };
     })
     .sort((a, b) => rank(b.property) - rank(a.property) || (b.property.figure.net ?? 0) - (a.property.figure.net ?? 0));
 }

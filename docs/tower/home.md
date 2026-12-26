@@ -21,11 +21,11 @@ Choose **Put first** to preview what moves later for a week. **Wait a week** bri
 
 The draft stays in this browser for this sign-in. It leaves the shared Ntasks order and maintenance unchanged. Extra spending and releases need their own approval. You can leave the plan alone when nothing needs to change.
 
-**Money** shows revenue for the month so far and **Yesterday** when a revenue source is available. **est.** marks an estimate. A partial total tells you how many assets reported. **mixed report days · no total** means the reports cover different dates.
+**Money** shows revenue for the month so far and **Yesterday** when a revenue source is available. **est.** marks an estimate. When a source has not published its newest days yet, the total stays and names the last day it covers, such as **through Dec 23**. When a source fails, or skipped a day it has since reported past, the total is a dash with **See the problem**, and **Problems** names the source. A month counted from confirmed payments keeps its total. **Yesterday** follows the same rule, and a total still being published tells you how many products reported.
 
 When two products share a color, the chart shows one total per day. A dashed outline marks a day when only some products reported. See **Portfolio** for each product’s revenue and share of the month.
 
-**Decisions** lists up to three requests in priority order. When several requests are pending, choose **Review one at a time** to open Focus. **All decisions →** opens **Waiting for you** on Tasks when the list is incomplete or only one request is waiting. **Problems** shows up to three issues, with errors first, and how long each has been open, or **?** when its start is not recorded. Open a row to investigate, or choose **All alerts →**.
+**Decisions** lists up to three requests in priority order. When the tasks of one project could not be read, the count is a dash, the requests that were read still list, and **Problems** shows **Tasks could not be read** with the project's name. When several requests are pending, choose **Review one at a time** to open Focus. **All decisions →** opens **Waiting for you** on Tasks when the list is incomplete or only one request is waiting. **Problems** shows up to three issues, with errors first, and how long each has been open, or **?** when its start is not recorded. Open a row to investigate, or choose **All alerts →**.
 
 **Portfolio** compares the listed assets in the order you choose on [Portfolio](/tower/sites). Each line of daily visitors ends on the last finished day. With one asset, Home shows its own numbers and chart. The **Home and Portfolio** switch controls which rows appear. Hiding a row leaves its revenue, visitors and problems in the portfolio totals.
 

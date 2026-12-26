@@ -67,6 +67,7 @@ export function SiteMoneyRows({
   // "Sites, direct" is the total less the overhead; with no overhead it is the
   // total again, so it comes with the overhead row.
   const subtotal = several && overheadExists;
+  const unread = rows.some((row) => row.unread);
   const direct = sumMoneyFigures(owned.map((property) => property.figure));
   const portfolio = sumMoneyFigures([...owned.map((property) => property.figure), overhead]);
 
@@ -87,7 +88,7 @@ export function SiteMoneyRows({
         {rows.map((row, index) => (
           <SiteRow key={row.property.asset} row={row} index={index} period={period} openPeriod={openPeriod} />
         ))}
-        {subtotal ? <SummaryRow label="Products, direct" figure={direct} mark="direct" strong /> : null}
+        {subtotal ? <SummaryRow label="Products, direct" figure={direct} mark="direct" unread={unread} strong /> : null}
         {overheadExists ? (
           <SummaryRow
             label="Overhead"
@@ -98,16 +99,18 @@ export function SiteMoneyRows({
             ruled={!subtotal}
           />
         ) : null}
-        {overheadExists ? <SummaryRow label="Total net" figure={portfolio} mark="total" strong large ruled /> : null}
+        {overheadExists ? <SummaryRow label="Total net" figure={portfolio} mark="total" unread={unread} strong large ruled /> : null}
       </div>
     </section>
   );
 }
 
 function SiteRow({ row, index, period, openPeriod }: { row: SiteMoneyRow; index: number; period: string; openPeriod: string }) {
-  const { property, share, change } = row;
+  const { property, share, change, unread } = row;
   const { figure } = property;
-  const margin = financialMargin(row);
+  const revenue = unread ? null : figure.revenue;
+  const net = unread ? null : figure.net;
+  const margin = unread ? null : financialMargin(row);
   const iconsOf = useSiteIcons();
   return (
     <div
@@ -129,11 +132,11 @@ function SiteRow({ row, index, period, openPeriod }: { row: SiteMoneyRow; index:
       </span>
       <span role="cell" className="hidden min-w-0 flex-col gap-1 @3xl:flex">
         {margin === null ? null : <span className="text-micro tabular-nums text-muted-foreground">{formatPercent(margin)}% margin</span>}
-        <NetTrend property={property} period={period} openPeriod={openPeriod} />
+        <NetTrend property={property} period={period} openPeriod={openPeriod} unread={unread} />
       </span>
       <span role="cell" className="flex flex-col items-end gap-0.5 tabular-nums">
-        {property.revenueReported ? (
-          <span className="text-sm font-semibold whitespace-nowrap text-foreground">{formatMoney(figure.revenue, figure.currency, CENTS)}</span>
+        {unread || property.revenueReported ? (
+          <span className={cn("text-sm font-semibold whitespace-nowrap", revenue === null ? "text-muted-foreground" : "text-foreground")}>{formatMoney(revenue, figure.currency, CENTS)}</span>
         ) : (
           <span className="text-xs whitespace-nowrap text-muted-foreground" data-revenue-unreported={property.asset}>
             none reported
@@ -141,8 +144,8 @@ function SiteRow({ row, index, period, openPeriod }: { row: SiteMoneyRow; index:
         )}
         {change ? <Change change={change} /> : null}
         {share !== null ? <span className="text-micro text-muted-foreground @5xl:hidden">{formatPercent(share * 100)}% of month’s revenue</span> : null}
-        <span className={cn("text-micro whitespace-nowrap @lg:hidden", netClass(figure.net))}>
-          net {formatSignedMoney(figure.net, figure.currency, CENTS)}
+        <span className={cn("text-micro whitespace-nowrap @lg:hidden", netClass(net))}>
+          net {formatSignedMoney(net, figure.currency, CENTS)}
         </span>
       </span>
       <span role="cell" className="hidden min-w-0 items-center gap-2 @5xl:flex">
@@ -151,8 +154,8 @@ function SiteRow({ row, index, period, openPeriod }: { row: SiteMoneyRow; index:
       <span role="cell" className="hidden text-end text-sm whitespace-nowrap tabular-nums text-muted-foreground @2xl:block">
         {formatMoney(figure.cost, figure.currency, CENTS)}
       </span>
-      <span role="cell" className={cn("hidden text-end text-base font-semibold whitespace-nowrap tabular-nums @lg:block", netClass(figure.net))}>
-        {formatSignedMoney(figure.net, figure.currency, CENTS)}
+      <span role="cell" className={cn("hidden text-end text-base font-semibold whitespace-nowrap tabular-nums @lg:block", netClass(net))}>
+        {formatSignedMoney(net, figure.currency, CENTS)}
       </span>
     </div>
   );
@@ -213,8 +216,9 @@ export function TooShortForATrend() {
 
 /** One site's net month by month, stopping at the month the row describes.
  * Muted: net's movement is not a verdict. */
-function NetTrend({ property, period, openPeriod }: { property: FinancialProperty; period: string; openPeriod: string }) {
-  const { series, currency } = siteNetSeries(property, period);
+function NetTrend({ property, period, openPeriod, unread }: { property: FinancialProperty; period: string; openPeriod: string; unread: boolean }) {
+  const { series: months, currency } = siteNetSeries(property, period);
+  const series = unread ? months.filter((month) => month.t !== period) : months;
   if (series.filter((point) => point.v !== null).length < MIN_TREND_MONTHS) return <TooShortForATrend />;
   return (
     <span className="flex w-24 min-w-0 flex-col" data-property-trend={property.asset}>
@@ -255,6 +259,7 @@ function SummaryRow({
   strong = false,
   large = false,
   ruled = false,
+  unread = false,
 }: {
   label: string;
   caption?: ReactNode;
@@ -264,7 +269,10 @@ function SummaryRow({
   strong?: boolean;
   large?: boolean;
   ruled?: boolean;
+  /** A product it adds up could not be read, so its net is unknown. */
+  unread?: boolean;
 }) {
+  const net = unread ? null : figure.net;
   return (
     <div
       role="row"
@@ -286,10 +294,10 @@ function SummaryRow({
           "col-[-2/-1] text-end whitespace-nowrap tabular-nums",
           large ? "text-figure-sm" : "text-sm",
           strong && "font-semibold",
-          netClass(figure.net),
+          netClass(net),
         )}
       >
-        {formatSignedMoney(figure.net, figure.currency, CENTS)}
+        {formatSignedMoney(net, figure.currency, CENTS)}
       </span>
     </div>
   );

@@ -49,8 +49,7 @@ const monthEnd = (period: string) => shiftRevenueDate(`${shiftRevenueDate(`${per
 /**
  * The month's days of saved ad revenue, through the newest day the source
  * owes, as the Money page reads a portfolio's: a day the site did not report
- * after its first report is a gap, never a zero. One site has no other source
- * to blame a gap on, so nothing is named short.
+ * after its first report is a gap, never a zero.
  */
 export function siteMonthDays(history: DailyRevenueHistory | undefined, period: string, through: string, asset: string, name: string): MonthDays | null {
   if (!history || history.days.length === 0) return null;
@@ -81,7 +80,6 @@ export function siteMonthDays(history: DailyRevenueHistory | undefined, period: 
     days: strip.days.map(point => ({ ...point, contributions: amounts.get(point.t) })),
     contributors: sources,
     currency,
-    short: [],
   };
 }
 

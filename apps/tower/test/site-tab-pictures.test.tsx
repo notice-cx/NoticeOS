@@ -124,7 +124,6 @@ describe("Money's month", () => {
     const days = siteMonthDays(history, "2026-07", "2026-07-04", "meadow.example", "Meadow Board")!;
     expect(days.days.map((point) => point.v)).toEqual([12, 13, null, 11]);
     expect(days.usualDay).toBeCloseTo(12);
-    expect(days.short).toEqual([]);
   });
 
   it("states no month so far over a missing day, and last month only when every day of it reported", () => {

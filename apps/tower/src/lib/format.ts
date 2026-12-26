@@ -182,8 +182,11 @@ export function direction(n: number): Direction {
 }
 
 
-/** Ledger amounts always carry their own currency. Null is unavailable, never USD zero. */
+/** Ledger amounts always carry their own currency. Without one there is no
+ * amount to state: unavailable, never USD zero. A null amount in a known
+ * currency was not fully read: a dash. */
 export function formatMoney(amount: number | null, currency: string | null, opts?: { cents?: boolean }): string {
+  if (currency !== null && amount === null) return '—';
   if (currency === null || amount === null || !Number.isFinite(amount)) return 'Unavailable';
   const digits = currencyMinorDigits(currency);
   if (digits === null) return 'Unavailable';
@@ -207,7 +210,7 @@ export function formatCompactMoney(amount: number, currency: string): string {
 }
 
 export function formatSignedMoney(amount: number | null, currency: string | null, opts?: { cents?: boolean }): string {
-  if (amount === null) return 'Unavailable';
+  if (amount === null) return formatMoney(null, currency);
   return `${amount > 0 ? '+' : amount < 0 ? '−' : ''}${formatMoney(Math.abs(amount), currency, opts)}`;
 }
 

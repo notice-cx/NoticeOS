@@ -1262,7 +1262,7 @@ describe("Asset Overview — the two lists", () => {
     await screen.findByRole("tablist");
 
     const needs = within(container.querySelector<HTMLElement>('section[aria-label="Needs attention"]')!);
-    expect(needs.getByText("Count unavailable")).toBeVisible();
+    expect(needs.getByText("— waiting")).toBeVisible();
     expect(needs.getByText("Tasks not read yet")).toBeVisible();
     expect(needs.queryByText("Nothing waiting")).toBeNull();
     expect(screen.getByRole("tab", { name: /^Tasks/ })).toBeInTheDocument();

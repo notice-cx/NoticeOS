@@ -4,6 +4,7 @@ import { BarStrip } from "@/components/viz/BarStrip";
 import { PaceBar } from "@/components/viz/PaceBar";
 import { formatPercent, formatPeriodMonth, formatPeriodMonthLong, formatPeriodMonthYear, formatSeriesDate, formatUsd } from "@/lib/format";
 import type { HomeMoney } from "@/lib/home-money";
+import { coverageNote, type RevenueReading } from "@/lib/revenue-reading";
 import type { YesterdayTotal } from "@/lib/wall-revenue";
 import { cn } from "@/lib/utils";
 
@@ -19,10 +20,18 @@ export const SHARE_FILL = ["bg-financial-revenue", "bg-financial-revenue/65", "b
  * usual day dashed, and which sites earned it. Raised, because it is the one
  * region the screen leads with.
  */
-export function MoneyHero({ money, yesterday, className, assetSharesInTable = false }: { money: HomeMoney; yesterday: YesterdayTotal | null; className?: string; assetSharesInTable?: boolean }) {
+export function MoneyHero({ money, reading, yesterday, yesterdayUnread = false, className, assetSharesInTable = false }: {
+  money: HomeMoney; reading: RevenueReading; yesterday: YesterdayTotal | null;
+  /** A failed source left out part of yesterday. */
+  yesterdayUnread?: boolean; className?: string; assetSharesInTable?: boolean;
+}) {
   const month = formatPeriodMonthLong(money.period);
   const label = money.periodIsCurrent ? `Revenue, ${month} so far` : `Revenue, ${formatPeriodMonthYear(money.period)}`;
   const { excludedRevenue } = money;
+  const failed = reading.failed.length > 0;
+  // A confirmed month is counted from its bookings, whatever a daily report misses.
+  const unread = failed && money.estimated;
+  const coverage = money.estimated ? coverageNote(reading) : null;
   const mixed = excludedRevenue !== null && excludedRevenue !== 0;
   const contributors = money.contributors ?? [];
   // Colours follow product identity, so even a subset can reuse a colour.
@@ -42,25 +51,30 @@ export function MoneyHero({ money, yesterday, className, assetSharesInTable = fa
         money.days.length >= 3 && "@3xl/money:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
         <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
           <span className="text-sm font-medium text-secondary-foreground">{label}</span>
-          {money.soFar === null ? (
+          {unread ? (
+            <span className="flex flex-wrap items-baseline gap-x-3" data-money-figure="unread">
+              <span className="text-display text-muted-foreground"><span aria-hidden>—</span><span className="sr-only">Total unknown</span></span>
+              <Link to="#home-problems" className="text-sm font-medium text-accent-text underline-offset-4 hover:underline max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">See the problem</Link>
+            </span>
+          ) : money.soFar === null ? (
             <span className="text-figure-sm text-muted-foreground" data-money-figure="">not reported yet</span>
           ) : (
             <span className="flex flex-wrap items-baseline gap-x-2" data-money-figure="">
               <span className="text-display tabular-nums text-foreground">{usd(money.soFar)}</span>
-              <span className="text-sm font-medium text-muted-foreground">{money.estimated ? "estimated" : "confirmed"}</span>
+              <span className="text-sm font-medium text-muted-foreground">{money.estimated ? "estimated" : "confirmed"}{coverage ? ` · ${coverage}` : null}</span>
             </span>
           )}
-          {mixed && money.periodIsCurrent && money.projected !== null ? (
+          {mixed && !unread && money.periodIsCurrent && money.projected !== null ? (
             <span className="text-sm text-muted-foreground">Projected for {month} <b className="font-semibold tabular-nums text-foreground">{usd(money.projected)}</b></span>
           ) : null}
           {mixed ? (
             <Link to={`/financials?period=${money.period}`} className="text-sm text-secondary-foreground underline underline-offset-4 hover:text-foreground">
-              Excludes {Math.abs(excludedRevenue) < 1 ? cents(excludedRevenue) : usd(excludedRevenue)} in {money.estimated ? "confirmed" : "estimated"} revenue
+              {unread ? null : "Excludes "}{failed && !money.estimated ? null : <>{Math.abs(excludedRevenue) < 1 ? cents(excludedRevenue) : usd(excludedRevenue)} in </>}{money.estimated ? "confirmed" : "estimated"} revenue
             </Link>
           ) : null}
-          <YesterdayRevenue total={yesterday} />
-          {money.projected === null && money.waiting ? <span className="text-xs text-muted-foreground">{money.waiting}</span> : null}
-          {!mixed && money.soFar !== null && (money.projected !== null || money.previousTotal !== null) ? (
+          <YesterdayRevenue total={yesterday} unread={yesterdayUnread} />
+          {!unread && money.projected === null && money.waiting ? <span className="text-xs text-muted-foreground">{money.waiting}</span> : null}
+          {!mixed && !unread && money.soFar !== null && (money.projected !== null || money.previousTotal !== null) ? (
             <PaceBar
               value={money.soFar}
               label={label}
@@ -90,7 +104,7 @@ export function MoneyHero({ money, yesterday, className, assetSharesInTable = fa
           </div>
         ) : null}
       </div>
-      {!assetSharesInTable && money.bySite.length >= 2 && total > 0 ? (
+      {!failed && !assetSharesInTable && money.bySite.length >= 2 && total > 0 ? (
         <div className="flex flex-col gap-2" data-money-by-site="">
           <span className="text-xs font-medium text-muted-foreground">Where {month} came from</span>
           <SegmentBar
@@ -112,12 +126,12 @@ export function MoneyHero({ money, yesterday, className, assetSharesInTable = fa
   );
 }
 
-function YesterdayRevenue({ total }: { total: YesterdayTotal | null }) {
+function YesterdayRevenue({ total, unread }: { total: YesterdayTotal | null; unread: boolean }) {
   const basis = total?.basis;
   const title = basis ? `${formatSeriesDate(basis.date)} · ${basis.label ?? basis.timeZone}` : undefined;
   return (
     <Link to="/financials" title={title} className="text-sm tabular-nums text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" data-home-yesterday="">
-      Yesterday {total?.amount != null ? (
+      Yesterday {unread ? <b className="font-semibold">—</b> : total?.amount != null ? (
         <>
           <b className="font-semibold text-foreground">{cents(total.amount)}</b> est.
           {total.reported < total.sites ? ` · ${total.reported} of ${total.sites} products` : null}

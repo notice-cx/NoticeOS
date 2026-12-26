@@ -2639,6 +2639,7 @@ describe("buildWallPayload — the card's work slice", () => {
       measuredProjects: 2,
       urgentMeasuredProjects: 2,
       projectCount: 2,
+      unreadProjects: [],
       capturedAt: "2026-07-05T11:59:30.000Z",
     });
   });
@@ -2663,12 +2664,13 @@ describe("buildWallPayload — the card's work slice", () => {
       measuredProjects: 1,
       urgentMeasuredProjects: 1,
       projectCount: 3,
+      unreadProjects: ["Northwind", "ferns.example"],
       capturedAt: "2026-07-05T11:59:30.000Z",
     });
   });
 
   it("keeps the core inbox explicitly unmeasured before any project has been read", async () => {
-    const unknown = { waiting: 0, urgent: 0, measuredProjects: 0, urgentMeasuredProjects: 0, projectCount: 0, capturedAt: null };
+    const unknown = { waiting: 0, urgent: 0, measuredProjects: 0, urgentMeasuredProjects: 0, projectCount: 0, unreadProjects: [], capturedAt: null };
     expect((await buildWallPayload(ctx.call, OPTIONS)).operator).toEqual(unknown);
     await seedSnapshot(ctx, "2026-07-05T11:59:30.000Z", []);
     expect((await buildWallPayload(ctx.call, OPTIONS)).operator).toEqual({ ...unknown, capturedAt: "2026-07-05T11:59:30.000Z" });
@@ -2684,6 +2686,7 @@ describe("buildWallPayload — the card's work slice", () => {
       measuredProjects: 0,
       urgentMeasuredProjects: 0,
       projectCount: 1,
+      unreadProjects: ["ferns.example"],
       capturedAt: "2026-07-05T11:59:30.000Z",
     });
   });

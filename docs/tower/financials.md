@@ -13,9 +13,11 @@ Open **Portfolio → Money** to see this month's net, revenue and costs. The tab
 
 The page starts with the month as one equation: **Revenue − Cost = Net**, with the net as the largest figure. Under it, **Projected** the month's projected revenue and the days left while the month is open, and how much of the month is **confirmed**: backed by a reconciled payment or receipt, the rest estimated. A **Month to date** chip marks an open month. **Accounting period** picks another month.
 
+Beside the month, **through Dec 23** is the last day every source has published. When a source fails, or skipped a day it has since reported past, **Revenue** and **Net** are a dash and the line under them names the product and source, such as **Northwind Mediavine missing for Dec 4**. Select it to open that product's data sources. Confirmed amounts stay.
+
 Beside the equation:
 
-- **The month's days** as bars, the newest in the revenue colour, with the usual day as a dashed line. A day no source reported is hatched, never a zero. A source that missed days is named under the bars with its count, such as **Northwind 20/21 days**.
+- **The month's days** as bars, the newest in the revenue colour, with the usual day as a dashed line. A day no source reported is hatched, never a zero.
 - **The month against last month**: the month's revenue as a filled bar on a track that ends at last month's whole total, with an open month's projected total as a dashed line past the fill.
 - **Where the month came from** shows how much each product earned and its share of the total.
 

@@ -1,6 +1,7 @@
 import { moneyFigure, minorToMajorUnits, type MinorMoneyFigure } from '@noticeos/contract/money';
 import { revenueCalendarDate } from "../shared/daily-revenue";
 import { loadPortfolioDailyRevenue } from "./daily-revenue";
+import { loadUnreadRevenue } from "./unread-revenue";
 // The /financials read model. Money is summed in minor units and divided once
 // on the way out, so every figure adds up to the cent. Every money query reads
 // the view of current entries only (`./ledger-history`), so a restated figure
@@ -235,7 +236,10 @@ export async function buildFinancialsPayload(
     periods,
     periodIsCurrent,
     currentPeriod,
-    dailyRevenue: await loadPortfolioDailyRevenue(store, period, now, osTimeZone),
+    dailyRevenue: {
+      ...await loadPortfolioDailyRevenue(store, period, now, osTimeZone),
+      unread: await loadUnreadRevenue(store, period, { now, osTimeZone }),
+    },
     months,
     properties,
     overhead,

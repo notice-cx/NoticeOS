@@ -114,8 +114,8 @@ const SURFACES: readonly [string, () => ReactNode][] = [
   ["a Money row", () => (
     <SiteMoneyRows
       rows={[
-        { property: property(SITE, "Meadow Board", 120), share: 0.6, change: null },
-        { property: property(OTHER, "Northwind", 80), share: 0.4, change: null },
+        { property: property(SITE, "Meadow Board", 120), share: 0.6, change: null, unread: false },
+        { property: property(OTHER, "Northwind", 80), share: 0.4, change: null, unread: false },
       ]}
       overhead={{ currency: "USD", revenue: 0, cost: 0, net: 0 }}
       period="2026-07"

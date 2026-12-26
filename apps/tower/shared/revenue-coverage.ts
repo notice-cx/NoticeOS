@@ -1,0 +1,66 @@
+import { MEDIAVINE_REVENUE_SOURCE, STRIPE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
+import { archivedOn, type ArchivedStretch } from './daily-revenue';
+import { shiftRevenueDate } from './revenue-projection';
+
+/** The days of a stretch a revenue source owes and has not reported. */
+export interface UnreadDays {
+  /** The newest owed day it reported; null when it reported none. */
+  through: string | null;
+  /** The newest day it owes. */
+  due: string;
+  /** Owed days it skipped: it has reported a later one. */
+  gaps: string[];
+  /** Whether owed days are missing after everything it has reported. */
+  late: boolean;
+}
+
+/** A source behind a month's revenue total that has not reported all of it. */
+export interface UnreadRevenue extends UnreadDays {
+  asset: string;
+  /** The product's name. */
+  product: string;
+  source: string;
+  /** The connected provider that reports it. */
+  provider: string;
+}
+
+/** What a source has reported, of revenue or of traffic. */
+export interface ReportedDays {
+  /** Whether it states every day, zero included: a day it left out was then
+   * never read. Another source leaves out a day with nothing in it, or is read
+   * in order, so a hole in its days is not a missed report. */
+  everyDay: boolean;
+  /** Its first reported day: it owes none before it. */
+  since: string;
+  /** The days it reported, in any order. */
+  days: Iterable<string>;
+  /** The newest day it has reported, when `days` can stop earlier. */
+  latest: string | null;
+  archived?: readonly ArchivedStretch[];
+}
+
+/** The one revenue source that states a day with no earnings. */
+export const statesEveryDay = (source: string) => source === MEDIAVINE_REVENUE_SOURCE;
+
+/** Whether its newest days can be days with no earnings: its connection, not
+ * its days, says when it was last read. */
+export const omitsQuietDays = (source: string) => !statesEveryDay(source) && source !== STRIPE_REVENUE_SOURCE;
+
+/** What a source owes from `from` through `due` and has not reported, or null
+ * when nothing is missing. */
+export function unreadDays(source: ReportedDays, from: string, due: string): UnreadDays | null {
+  const { latest } = source;
+  const reported = new Set(source.days);
+  const read = (date: string) => reported.has(date) || (!source.everyDay && latest !== null && date <= latest);
+  const owed: string[] = [];
+  for (let date = source.since > from ? source.since : from; date <= due; date = shiftRevenueDate(date, 1)) {
+    if (!archivedOn(source.archived, date)) owed.push(date);
+  }
+  const missing = owed.filter(date => !read(date));
+  if (missing.length === 0) return null;
+  const skipped = (date: string) => latest !== null && date < latest;
+  return {
+    through: owed.filter(read).at(-1) ?? null, due: owed.at(-1)!,
+    gaps: missing.filter(skipped), late: !missing.every(skipped),
+  };
+}

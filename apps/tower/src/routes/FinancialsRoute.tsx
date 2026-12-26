@@ -43,8 +43,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useConnections } from "@/hooks/useConnections";
 import { useFinancials } from "@/hooks/useFinancials";
 import { useIntegrations } from "@/hooks/useIntegrations";
+import { useNow } from "@/hooks/useNow";
 import { useSiteIcons } from "@/hooks/useSiteIcons";
 import { useWall } from "@/hooks/useWall";
 import { FinancialsPeriodError } from "@/lib/api";
@@ -58,7 +60,8 @@ import {
   formatTimestamp,
   formatUsd,
 } from "@/lib/format";
-import { lastMonthRevenue, monthDays, monthEquation, monthsThrough, siteMoneyRows } from "@/lib/money-page";
+import { lastMonthRevenue, monthDays, monthEquation, monthsThrough, siteMoneyRows, withoutRevenue } from "@/lib/money-page";
+import { readRevenue } from "@/lib/revenue-reading";
 import { cn } from "@/lib/utils";
 import { monthRevenue } from "@/lib/wall-revenue";
 import { PortfolioPage } from "@/routes/assets/PortfolioPage";
@@ -491,6 +494,8 @@ function Ledger({ data }: { data: FinancialsPayload }) {
   // in the cache, so a month in which only one of several sites earned keeps
   // its by-site rows. Null until that read answers.
   const wall = useWall().data;
+  const connections = useConnections();
+  const now = useNow();
   const sites = wall?.assets.length ?? null;
   /* The open month is the calendar month the store is standing in, as the
      Worker worked it out on the operator's saved clock, not off `period`:
@@ -507,22 +512,33 @@ function Ledger({ data }: { data: FinancialsPayload }) {
     return <MissingPeriod period={data.period} periods={data.periods} />;
   }
 
+  const reading = readRevenue(data.dailyRevenue?.unread, connections, now);
+  const failed = reading.failed.length > 0;
+  // The months whose revenue is unknown: the shown one, and the open month
+  // while another is shown.
+  const unreadMonths = new Set([
+    ...(failed ? [shown.period] : []),
+    ...(wall?.portfolio?.wallRevenueUsd?.period && readRevenue(wall.portfolio.unreadRevenue, connections, now).failed.length > 0
+      ? [wall.portfolio.wallRevenueUsd.period] : []),
+  ]);
   const equation = monthEquation(shown, openPeriod, data.costLines.length);
   // Home and TV project a single revenue subtotal. A mixed or refreshed
   // ledger can have a different basis even in the same month.
   const model = equation.open && wall && equation.currency === "USD" ? monthRevenue(wall.portfolio, wall.assets) : null;
-  const pace = model?.period === shown.period && model.periodIsCurrent && model.revenue !== null &&
+  const pace = !failed && model?.period === shown.period && model.periodIsCurrent && model.revenue !== null &&
     model.revenue === equation.revenue && !model.excludedRevenue &&
     shown[model.state === "forecast" ? "booked" : "estimated"].revenue === 0 ? model.pace : null;
   const projections = new Map((wall?.assets ?? []).map((asset) => [asset.id, asset.revenueProjection]));
-  const rows = siteMoneyRows(data.properties, data.period, equation.open, equation.revenue, equation.currency, projections);
+  const rows = siteMoneyRows(data.properties, data.period, equation.open, failed ? null : equation.revenue, equation.currency, projections,
+    new Set(reading.failed.map((failure) => failure.asset)));
   const trendCurrency = moneyCurrency(upto.map((month) => month.total));
 
   return (
     <div className="@container flex flex-col gap-5" data-money-ledger="">
       <div className="flex min-w-0 flex-col gap-8">
         <MonthHero
-          equation={equation}
+          equation={failed ? withoutRevenue(equation) : equation}
+          reading={reading}
           days={data.dailyRevenue ? monthDays(data.dailyRevenue) : null}
           lastMonth={lastMonthRevenue(data.months, shown.period, equation.currency)}
           pace={pace}
@@ -540,7 +556,7 @@ function Ledger({ data }: { data: FinancialsPayload }) {
         />
         <SectionPair>
           {data.revenueLines && data.revenueLines.length > 0 ? (
-            <RevenueComposition lines={data.revenueLines} period={data.period} />
+            <RevenueComposition lines={data.revenueLines} period={data.period} unread={reading.failed.map((failure) => failure.source)} />
           ) : null}
           {data.costLines.length > 0 ? (
             <CostComposition lines={data.costLines} recurringCosts={data.recurringCosts} period={data.period} />
@@ -554,7 +570,7 @@ function Ledger({ data }: { data: FinancialsPayload }) {
               stacked
               series={[
                 ...monthlySourceSeries(upto, trendCurrency, data.recurringCosts),
-                { id: "net", name: "Net", tone: "primary", reference: true, points: monthly(upto, month => month.total.net) },
+                { id: "net", name: "Net", tone: "primary", reference: true, points: monthly(upto.filter(month => !unreadMonths.has(month.period)), month => month.total.net) },
               ]}
               range={(Number(shown.period.slice(0, 4)) - Number(upto[0]!.period.slice(0, 4))) * 12
                 + Number(shown.period.slice(5)) - Number(upto[0]!.period.slice(5)) + 1}
@@ -583,7 +599,7 @@ function Ledger({ data }: { data: FinancialsPayload }) {
       ) : null}
 
       <Panel title="Every month" count={`${data.months.length} months`} mark="months">
-        <MonthlyTable months={data.months} openPeriod={openPeriod} />
+        <MonthlyTable months={data.months} openPeriod={openPeriod} unread={unreadMonths} />
       </Panel>
 
       {/* The two registers are deliberately on a view page, which is what
@@ -611,11 +627,15 @@ function Ledger({ data }: { data: FinancialsPayload }) {
 function MonthlyTable({
   months,
   openPeriod,
+  unread,
 }: {
   months: FinancialMonth[];
   openPeriod: string;
+  /** The months whose revenue could not be read. */
+  unread: ReadonlySet<string>;
 }) {
-  const net = monthly(months, (month) => month.total.net);
+  const net = monthly(months.filter((month) => !unread.has(month.period)), (month) => month.total.net);
+  const netOf = (month: FinancialMonth) => unread.has(month.period) ? null : month.total.net;
 
   return (
     <div className="flex flex-col gap-3">
@@ -650,16 +670,16 @@ function MonthlyTable({
                 ) : null}
               </TableCell>
               <TableCell label="Revenue" className="text-right tabular-nums">
-                {formatMoney(month.total.revenue, month.total.currency, CENTS)}
+                {formatMoney(unread.has(month.period) ? null : month.total.revenue, month.total.currency, CENTS)}
               </TableCell>
               <TableCell label="Cost" className="text-right tabular-nums">
                 {formatMoney(month.total.cost, month.total.currency, CENTS)}
               </TableCell>
               <TableCell
                 label="Net"
-                className={cn("text-right font-semibold tabular-nums", netClass(month.total.net))}
+                className={cn("text-right font-semibold tabular-nums", netClass(netOf(month)))}
               >
-                {formatSignedMoney(month.total.net, month.total.currency, CENTS)}
+                {formatSignedMoney(netOf(month), month.total.currency, CENTS)}
               </TableCell>
               {/* Booked and estimated are never added into `net` above — the
                   column states how much of that figure has actually settled. */}
@@ -680,7 +700,7 @@ function MonthlyTable({
                 ) : (
                   <span className="ms-auto flex w-24 flex-col">
                     <Sparkline
-                      data={net.slice(0, index + 1)}
+                      data={net.filter((point) => point.t <= month.period)}
                       size="cell"
                       average={false}
                       readout

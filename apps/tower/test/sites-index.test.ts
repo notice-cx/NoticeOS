@@ -101,6 +101,19 @@ describe("the Assets rows", () => {
     expect(none!.earned).toBeNull();
   });
 
+  it("states no money for a day a failed source left short, and no share of its month", () => {
+    const gap = { asset: "short.example", product: "Short", source: "mediavine-journey", provider: "mediavine",
+      through: "2026-08-09", due: "2026-08-09", gaps: ["2026-08-08"], late: false };
+    const day = { date: "2026-08-09", timeZone: "UTC", amountMinor: 1_200, estimated: true };
+    const [short, whole] = siteLines([
+      card({ id: "short.example", ...earning(3000), wallDailyRevenue: { ...day, complete: false } }),
+      card({ id: "whole.example", ...earning(1000), wallDailyRevenue: { ...day, complete: true } }),
+    ], { ...PORTFOLIO, unreadRevenue: [gap] }, [], NO_READS, NOW);
+    expect(short!.row).toMatchObject({ revenue: null, revenueUnread: true, revenueChange: null, share: null });
+    expect(whole!.row).toMatchObject({ revenue: 12, share: null });
+    expect(whole!.row.revenueUnread).toBeUndefined();
+  });
+
   it("opens the Overview for historical collection even with no current chart or source", () => {
     const [line] = siteLines([card({ id: "history.example", hasCollectedData: true, pulseReceivedAt: null })], PORTFOLIO, [], NO_READS, NOW);
     expect(line!.row.to).toBe("/assets/history.example");

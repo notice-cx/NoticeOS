@@ -9,6 +9,7 @@ import type { AssetCard, WallPayload } from "@shared/wall";
 const state = vi.hoisted(() => ({
   assets: undefined as AssetCard[] | undefined,
   credentials: undefined as unknown,
+  wall: {} as Partial<WallPayload>,
 }));
 
 const paletteLoad = vi.hoisted(() => {
@@ -36,7 +37,7 @@ vi.mock("@/hooks/useWall", () => ({
     data:
       state.assets === undefined
         ? undefined
-        : ({ assets: state.assets } as unknown as WallPayload),
+        : ({ ...state.wall, assets: state.assets } as unknown as WallPayload),
     isPending: state.assets === undefined,
     isError: false,
   }),
@@ -51,6 +52,13 @@ vi.mock("@/hooks/useIntegrationProviders", () => ({
     isPending: state.credentials === undefined,
     isError: false,
   }),
+}));
+
+// System health wears a dot while a source is not read, which the monitoring
+// read decides.
+vi.mock("@/hooks/useIntegrationHealth", () => ({
+  INTEGRATION_HEALTH_KEY: ["integration-health"],
+  useIntegrationHealth: () => ({ data: undefined, isError: false, status: { items: [] } }),
 }));
 
 import { AppShell, NAV_ASSETS_KEY, NAV_ITEMS, Sidebar } from "@/components/AppShell";
@@ -100,6 +108,7 @@ const ASSETS: AssetCard[] = [
 beforeEach(() => {
   state.assets = ASSETS;
   state.credentials = undefined;
+  state.wall = {};
   resetTaskSourceMock();
   window.localStorage.clear();
 });
@@ -697,6 +706,21 @@ describe("the small-screen bar carries the nav's own mark", () => {
     expect(
       container.querySelector("[data-nav-alarm]")?.getAttribute("data-nav-alarm"),
     ).toBe("error");
+  });
+
+  it("marks System health while a total is missing a source, and only then", () => {
+    const marks = (container: HTMLElement) => [...container.querySelectorAll('[data-app-sidebar] a[href="/health"] .nav-credential-dot')];
+    state.wall = { attention: [], operator: { unreadProjects: [], capturedAt: null } as unknown as WallPayload["operator"] };
+    const whole = renderShell("/");
+    expect(marks(whole.container)).toHaveLength(0);
+    expect(whole.container.querySelector("[data-nav-alarm]")).toBeNull();
+    whole.unmount();
+
+    state.wall = { attention: [], operator: { unreadProjects: ["Meadow Board"], capturedAt: null } as unknown as WallPayload["operator"] };
+    const short = renderShell("/");
+    expect(marks(short.container)).toHaveLength(1);
+    expect(marks(short.container)[0]).toHaveAttribute("title", "Meadow Board: Tasks could not be read");
+    expect(short.container.querySelector("[data-nav-alarm]")).toHaveAttribute("data-nav-alarm", "warn");
   });
 
   it("adds no second control — the button under it is still the whole target", () => {

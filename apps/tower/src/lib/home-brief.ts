@@ -4,6 +4,7 @@ import type { AnswerFigure } from "@/components/surface/PageAnswer";
 import { formatInt, formatPercent, formatSeriesDate, formatUsd } from "@/lib/format";
 import type { BarStripPoint } from "@/components/viz/BarStrip";
 import { assetContributors } from "@/lib/asset-contributors";
+import { coverageNote, faultText, type RevenueReading } from "@/lib/revenue-reading";
 import { monthRevenue } from "@/lib/wall-revenue";
 
 // The portfolio's readings that are not Home's money hero: yesterday's
@@ -98,11 +99,16 @@ export function greeting(nowMs: number): string {
 
 /** The month's money as one figure, the same derivation Home's hero and the
  * Wall use: the pace while there is one, else the month so far, else nothing.
- * "October heading for $1,310 ↑ 16%". */
-export function monthFigure(portfolio: PortfolioBand, assets: readonly AssetCard[]): AnswerFigure | null {
+ * "October heading for $1,310 ↑ 16%". An estimate a source is missing from is
+ * a dash that names the source; one still being published names its last day. */
+export function monthFigure(portfolio: PortfolioBand, assets: readonly AssetCard[], reading: RevenueReading): AnswerFigure | null {
   const money = monthRevenue(portfolio, assets);
   if (!money) return null;
   const month = formatSeriesDate(`${money.period}-01`).replace(/\s\d+$/, "");
+  const failure = money.state === "forecast" ? reading.failed[0] : undefined;
+  if (failure) return { label: `${month} so far`, value: "—", note: faultText(failure), tone: "text-muted-foreground", mark: "month-figure" };
+  const coverage = money.state === "forecast" ? coverageNote(reading) : null;
+  const notes = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ") || undefined;
   const { excludedRevenue } = money;
   const exclusion = excludedRevenue !== null && excludedRevenue !== 0
     ? `Excludes ${formatUsd(excludedRevenue, { cents: Math.abs(excludedRevenue) < 1 })} ${money.state === "forecast" ? "confirmed" : "estimated"}`
@@ -112,14 +118,14 @@ export function monthFigure(portfolio: PortfolioBand, assets: readonly AssetCard
     return {
       label: exclusion ? `${month} projected subtotal` : `${month} projected`,
       value: formatUsd(money.pace.projected),
-      note: exclusion ?? (change === null ? undefined : `${change >= 0 ? "↑" : "↓"} ${formatPercent(Math.abs(change))}%`),
+      note: notes(exclusion ?? (change === null ? null : `${change >= 0 ? "↑" : "↓"} ${formatPercent(Math.abs(change))}%`), coverage),
       mark: "month-figure",
     };
   }
   return money.revenue === null ? null : {
     label: exclusion ? `${month} ${money.state === "forecast" ? "estimated" : "confirmed"} subtotal` : `${month} so far`,
     value: formatUsd(money.revenue),
-    note: exclusion,
+    note: notes(exclusion, coverage),
     mark: "month-figure",
   };
 }

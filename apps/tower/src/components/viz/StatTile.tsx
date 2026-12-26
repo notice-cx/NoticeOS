@@ -48,7 +48,8 @@ export interface StatTileProps {
   /** The figure as a number, so it can count to a new reading; null names an absence. */
   value: number | null;
   format: (value: number) => string;
-  /** Why there is no figure, in the operator's words: "not reported yet". */
+  /** Why there is no figure, in the operator's words: "not reported yet"; a
+   * dash stands in the figure's place, with the reason in `context`. */
   absent?: string;
   /** A qualifier set a step lighter after the figure: "est.", "of 38". */
   note?: ReactNode;
@@ -83,7 +84,7 @@ export function StatTile({
       <span className="text-xs font-medium leading-snug text-muted-foreground">{label}</span>
       <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         {value === null ? (
-          <span className="text-sm font-medium text-muted-foreground" data-stat-absent="">
+          <span className={cn("text-muted-foreground", absent === "—" ? "text-figure" : "text-sm font-medium")} data-stat-absent="">
             {absent}
           </span>
         ) : (

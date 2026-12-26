@@ -39,6 +39,7 @@ import { countersCadenceHours, readCounterReadings, readLatestCounterTotals, res
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { revenueCalendarDate } from '../shared/daily-revenue';
 import { loadWallLedger, previousLedgerPeriod } from './wall-ledger';
+import { loadUnreadRevenue } from './unread-revenue';
 import { loadWallAssetRevenue } from './wall-asset-revenue';
 import {
   releasedFreshnessFlag,
@@ -385,6 +386,7 @@ export async function buildWallPayload(
       forecast: ledgerRows.some(row => row.bookingState === 'estimated' && row.revenueRecorded),
     },
     ...(previousRevenueMinor !== null ? { previousRevenue: { period: previousPeriod, amount: minorToMajorUnits(previousRevenueMinor, 'USD'), currency: 'USD' } } : {}),
+    unreadRevenue: await loadUnreadRevenue(store, wallPeriod, { now, osTimeZone, currency: 'USD' }),
     netTrend,
     netTrendCurrency,
     netTrendAll,
@@ -505,7 +507,12 @@ export async function buildWallPayload(
     : null;
   // From the same snapshot as each site's work above. An unread hub produces
   // unknown counts, never an exact zero.
-  const operator = tasks.needsYou();
+  const names = new Map(assetRows.map((asset) => [asset.id, asset.displayName]));
+  const operator = {
+    ...tasks.needsYou(),
+    unreadProjects: (taskSnapshot?.projects ?? []).filter((project) => !project.ok || project.counts.waiting === null)
+      .map((project) => names.get(project.asset) ?? project.asset),
+  };
   const panelReviewByAsset = cardPanelReviewsOf(
     taskSnapshot,
     panelAssetIds,

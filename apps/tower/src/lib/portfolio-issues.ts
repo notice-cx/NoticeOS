@@ -1,6 +1,11 @@
 import { sitePath } from "@shared/first-run";
+import type { UnreadRevenue } from "@shared/revenue-coverage";
+import { nameList } from "@shared/site-noun";
+import { TASK_SOURCES_PATH } from "@shared/task-source";
 import type { AssetCard, SystemBand } from "@shared/wall";
-import { wallIssues, type WallIssue, type WallIssueInputs } from "./wall-issues";
+import type { WorkPayload } from "@shared/work";
+import { readRevenue, revenueIssues, sourcesPath } from "./revenue-reading";
+import { compareIssues, wallIssues, type WallIssue, type WallIssueInputs } from "./wall-issues";
 import { withSystemIssues } from "./wall-system-state";
 import { taskPath } from "./task-path";
 
@@ -9,9 +14,40 @@ export function portfolioIssues({ system, ...inputs }: WallIssueInputs & { syste
   return withSystemIssues(wallIssues(inputs), system, inputs.nowMs);
 }
 
+/** The projects whose waiting tasks a task read could not count. */
+export const unreadProjects = (work: Pick<WorkPayload, "projects">): string[] =>
+  work.projects.filter((project) => !project.ok || project.counts.waiting === null).map((project) => project.name);
+
+function taskIssues(projects: readonly string[], since: string | null): WallIssue[] {
+  if (projects.length === 0) return [];
+  return [{
+    key: "tasks-unread", severity: "warn", assets: [], site: nameList(projects),
+    line: "Tasks could not be read", mark: "Tasks not read", since, conditions: ["signal-freshness"],
+  }];
+}
+
+/** The Wall's problems and every read a desk total is short of, so a figure
+ * drawn as a dash always has its source in the list. */
+export function deskIssues({ unreadRevenue, tasks, ...inputs }: WallIssueInputs & {
+  system?: SystemBand;
+  unreadRevenue?: readonly UnreadRevenue[];
+  /** The projects the newest task read could not count. */
+  tasks?: { projects: readonly string[]; capturedAt: string | null };
+}): WallIssue[] {
+  return [
+    ...portfolioIssues(inputs),
+    ...revenueIssues(readRevenue(unreadRevenue, inputs.connections, inputs.nowMs)),
+    ...taskIssues(tasks?.projects ?? [], tasks?.capturedAt ?? null),
+  ].sort(compareIssues);
+}
+
+/** A problem that is a source not read, which System health explains. */
+export const isUnreadSource = (issue: Pick<WallIssue, "key">) => /^(?:source|revenue|tasks)-/.test(issue.key);
+
 export function issueDestination(issue: WallIssue, assets: readonly AssetCard[]): string {
   if (issue.task) return taskPath(issue.task, issue.assets.length === 1 ? issue.assets[0] : undefined);
+  if (issue.key.startsWith("tasks-")) return TASK_SOURCES_PATH;
   const asset = issue.assets.length === 1 ? assets.find(candidate => candidate.id === issue.assets[0]) : undefined;
-  if (asset) return issue.key.startsWith("source-") ? `/assets/${encodeURIComponent(asset.id)}/sources` : sitePath(asset);
-  return issue.key.startsWith("system-") || issue.key.startsWith("source-") ? "/health" : "/alerts";
+  if (asset) return isUnreadSource(issue) ? sourcesPath([asset.id]) : sitePath(asset);
+  return issue.key.startsWith("system-") || isUnreadSource(issue) ? "/health" : "/alerts";
 }

@@ -36,8 +36,12 @@ function accountingBar(period: LedgerPeriod, kind: "revenue" | "cost", currency:
 
 export function AssetLedger({
   ledger,
+  unread = null,
 }: {
   ledger: LedgerSlice;
+  /** The month whose daily revenue could not be fully read: its forecast is
+   * unknown. */
+  unread?: string | null;
   /** Unused: the ledger's age is System health's to say. */
   ledgerRecordedAt?: string | null;
   nowMs?: number;
@@ -88,7 +92,7 @@ export function AssetLedger({
           <ul className="m-0 flex list-none flex-col p-0" aria-label="Accounting months">
             {months.map((period, index) => {
               const month = bars[index]!;
-              return <MonthRow key={period.period} period={period} index={index} bars={ledger.currency === null ? null : <>
+              return <MonthRow key={period.period} period={period} index={index} unread={period.period === unread} bars={ledger.currency === null ? null : <>
                 <Bar kind="Revenue" currency={ledger.currency} segments={month.revenue} sourceById={sourceById} at={at} />
                 <Bar kind="Cost" currency={ledger.currency} segments={month.cost} sourceById={sourceById} at={at} />
               </>} />;
@@ -160,7 +164,7 @@ export function AssetLedger({
  * be read as part of the net. `figureHasMoney` is the same rule the Wall
  * uses, because three zeroes are not a figure.
  */
-function MonthRow({ period, bars, index }: { period: LedgerPeriod; bars: React.ReactNode; index: number }) {
+function MonthRow({ period, bars, index, unread }: { period: LedgerPeriod; bars: React.ReactNode; index: number; unread: boolean }) {
   const booked = period.booked.figure;
   const forecast = period.forecast.figure;
   const hasBooked = figureHasMoney(booked);
@@ -192,7 +196,7 @@ function MonthRow({ period, bars, index }: { period: LedgerPeriod; bars: React.R
           {hasForecast ? (
             <span title="Estimated for this month. Not booked, and not in the net above.">
               {hasBooked ? " · " : ""}forecast{" "}
-              {formatMoney(forecast.net, forecast.currency, { cents: true })}
+              {formatMoney(unread ? null : forecast.net, forecast.currency, { cents: true })}
             </span>
           ) : null}
           {!hasBooked && !hasForecast ? "nothing booked" : null}

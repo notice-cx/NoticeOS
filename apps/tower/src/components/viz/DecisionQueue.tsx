@@ -4,7 +4,6 @@ import { formatAge } from "@shared/freshness";
 import { eyebrowClass } from "@/components/surface/SectionLabel";
 import { TaskStatusMark } from "@/components/TaskStatusMark";
 import { formatInt } from "@/lib/format";
-import { countLabel } from "@/lib/count-label";
 import { cn } from "@/lib/utils";
 
 // A queue drawn as a queue: how many are waiting, how old the wait is (the
@@ -68,11 +67,10 @@ export function ageLength(days: number): number {
 
 export interface DecisionQueueProps {
   items: QueueItem[];
-  /** The whole queue's size when only part of it was read into `items`. */
+  /** The whole queue's size when only part of it was read into `items`; null
+   * when a project was not read, so nobody knows it. */
   total?: number | null;
-  /** Some projects were unread, so the count is a lower bound. */
-  partial?: boolean;
-  /** What qualifies that count: "partial read", "outdated". */
+  /** What qualifies that count: "outdated". */
   totalNote?: string;
   /** Rows shown before "Show all". */
   limit?: number;
@@ -93,9 +91,9 @@ export interface DecisionQueueProps {
   className?: string;
 }
 
-export function DecisionQueue({ items, total = null, partial = false, totalNote, limit = 4, title = "Decide", action, headerAction, toolbar, empty = "Nothing to decide.", children, compact = false, className }: DecisionQueueProps) {
+export function DecisionQueue({ items, total = items.length, totalNote, limit = 4, title = "Decide", action, headerAction, toolbar, empty = "Nothing to decide.", children, compact = false, className }: DecisionQueueProps) {
   const [open, setOpen] = useState(false);
-  const count = total ?? items.length;
+  const figure = total === null ? <><span aria-hidden>—</span><span className="sr-only">Total unknown</span></> : formatInt(total);
   const buckets = ageBuckets(items);
   const known = buckets.reduce((sum, bucket) => sum + bucket.count, 0);
   const oldest = items.reduce<number | null>((max, item) => (item.ageDays === null ? max : Math.max(max ?? 0, item.ageDays)), null);
@@ -108,9 +106,9 @@ export function DecisionQueue({ items, total = null, partial = false, totalNote,
         <div className={cn("flex flex-wrap items-center gap-x-5 gap-y-2", compact && "min-h-10")}>
           <div className="flex flex-wrap items-baseline gap-x-2">
             <h2 className={cn("m-0", eyebrowClass)}>{title}</h2>
-            {compact && count > 0 ? (
-              <span className="text-sm tabular-nums text-muted-foreground">
-                {countLabel(count, partial)}{totalNote ? ` · ${totalNote}` : null}
+            {compact && total !== 0 ? (
+              <span className="text-sm tabular-nums text-muted-foreground" data-queue-total="">
+                {figure}{totalNote ? ` · ${totalNote}` : null}
               </span>
             ) : null}
           </div>
@@ -120,9 +118,9 @@ export function DecisionQueue({ items, total = null, partial = false, totalNote,
             </Link>
           ) : null)}
         </div>
-        {!compact && count > 0 ? (
+        {!compact && total !== 0 ? (
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="text-figure tabular-nums text-foreground">{countLabel(count, partial)}</span>
+            <span className="text-figure tabular-nums text-foreground">{figure}</span>
             <span className="text-sm text-muted-foreground">
               for you to decide{oldest !== null ? <> · oldest <b className="font-semibold text-task-wait-text">{ageLabel(oldest)}</b></> : null}
               {totalNote ? ` · ${totalNote}` : null}
@@ -163,7 +161,7 @@ export function DecisionQueue({ items, total = null, partial = false, totalNote,
           {shown}
         </ul>
       )}
-      {compact && headerAction && count > shown.length && action ? (
+      {compact && headerAction && (total === null || total > shown.length) && action ? (
         <Link to={action.to} className="border-t border-border/60 py-2.5 text-xs text-muted-foreground hover:text-foreground hover:underline">
           {action.label}
         </Link>

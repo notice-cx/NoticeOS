@@ -21,6 +21,7 @@ import type { GoalComparison, OpenCheckDates } from "./watch-windows";
 import type { SeriesPointOrGap } from "./surface";
 import type { RevenueProjection } from './revenue-projection';
 import type { DailyRevenueSummary } from './daily-revenue';
+import type { UnreadRevenue } from './revenue-coverage';
 import type { WorkItem, WorkWeeks } from './work';
 
 /** How often a visible hosted Wall or Home reads again. Each read rebuilds the
@@ -103,6 +104,9 @@ export interface PortfolioBand {
   revenueRecorded?: { booked: boolean; forecast: boolean };
   /** USD revenue for the Wall, independent of the currencies of other ledger rows. */
   wallRevenueUsd?: { booked: number | null; forecast: number | null; period?: string; periodIsCurrent?: boolean };
+  /** The sources behind `wallRevenueUsd` that have not reported every day of
+   * its month they owe. Absent in older payloads. */
+  unreadRevenue?: UnreadRevenue[];
   /** Revenue on record for the preceding ledger month, across assets. */
   previousRevenue?: { period: string; amount: number; currency: string };
   /** Net per period over reconciled current rows (chronological) — the booked
@@ -1001,6 +1005,8 @@ export interface OperatorPosture {
   projectCount: number;
   /** When the local runner photographed the task hub, not payload render time. */
   capturedAt: string | null;
+  /** The names of the projects that read could not count. */
+  unreadProjects?: string[];
 }
 
 /** The core inbox before a hub reading; zero coverage proves no count. */
