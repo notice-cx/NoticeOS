@@ -622,10 +622,10 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     const started = performance.now();
     let result;
     try {
-      result = await (scheduledAt ? backup.serverNightly(scheduledAt, signal) : backup.run(signal));
+      result = await (scheduledAt ? backup.serverNightly(scheduledAt, signal, now) : backup.run(signal));
       return result;
     } finally {
-      if (result !== null && !serverClosing.signal.aborted && result?.cause !== 'worker_busy') log({ event: 'job', job: 'backup', occurrence: scheduledAt ?? 'manual', manual: !scheduledAt,
+      if (result !== null && !serverClosing.signal.aborted && !result?.waiting) log({ event: 'job', job: 'backup', occurrence: scheduledAt ?? 'manual', manual: !scheduledAt,
         state: result?.ok ? 'succeeded' : 'failed', ms: Math.round(performance.now() - started), ...backupLogFields(result) });
     }
   }

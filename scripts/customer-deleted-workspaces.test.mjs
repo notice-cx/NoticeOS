@@ -128,6 +128,27 @@ test('a server whose settings file names a workspace without records', { timeout
         assert.equal(backup.healthy(), true);
         assert.deepEqual(logs.filter(row => row.job === 'backup').map(row => row.state), ['succeeded', 'succeeded', 'succeeded']);
       } finally { await retry.close(); }
+
+      clock = due + 2 * 86_400_000;
+      respond = async () => ({ ok: false, stage: 'preparation', cause: 'worker_busy' });
+      const blocked = nextDay();
+      const advance = async ms => { clock += ms; await blocked.tick(); await blocked.whenIdle(); };
+      const failures = () => logs.filter(row => row.job === 'backup' && !row.ok);
+      try {
+        await advance(0);
+        assert.equal(backup.healthy(), true);
+        assert.deepEqual(failures(), []);
+        await advance(CUSTOMER_BACKUP_EFFECT_MS);
+        assert.equal(backup.healthy(), false);
+        assert.deepEqual(failures().map(row => [row.state, row.cause]), [['failed', 'worker_busy']]);
+        await advance(CUSTOMER_BACKUP_EFFECT_MS);
+        assert.equal(backup.healthy(), false);
+        assert.equal(failures().length, 1);
+        respond = async () => ({ ok: true });
+        await advance(CUSTOMER_BACKUP_EFFECT_MS);
+        assert.equal(backup.healthy(), true);
+        assert.equal(logs.filter(row => row.job === 'backup').at(-1).ok, true);
+      } finally { await blocked.close(); }
     });
 
     await t.test('without another active customer the app says so and stops', async () => {

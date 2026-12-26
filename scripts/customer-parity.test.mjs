@@ -32,6 +32,10 @@ import { startThrowawayTower } from './tower-verify.mjs';
 export const PAGE_DIFFERENCES = Object.freeze([
   { route: '/api/wall', at: ['assets', '*', 'reportedGa4Day'], on: 'customer',
     why: "The Wall's Today count comes from the server's periodic Google check; customer servers keep no minute-by-minute visitor history." },
+  { route: '/api/wall', at: ['system', 'backupLastGoodAt'], on: 'home', when: value => value === null,
+    why: 'This customer is not assigned server backups. Only the standalone installation reports a last copy.' },
+  { route: '/api/wall', at: ['system', 'backupSchedule'], on: 'home',
+    why: 'The customer has no server backup schedule. The standalone installation has its own.' },
   { route: '/api/wall', at: ['portfolioSummary'], on: 'customer',
     why: 'The Wall names the version and date of the portfolio summary a customer server keeps for agents.' },
   { route: '/api/integrations/health', at: ['items', '*'], on: 'home', when: item => ['ga4-realtime', 'ga4-comparison'].includes(item.capability),
