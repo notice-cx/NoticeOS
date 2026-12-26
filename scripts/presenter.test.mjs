@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { rehearsal, Conflict } from './presenter/session.mjs';
-import { evaluate, mapOpens } from './presenter/observations.mjs';
+import { evaluate, mapOpens } from './trail-notes-observations.mjs';
 import { visitorLimit } from './demo-visitor.mjs';
 
 test('public demo bursts spare customers, the presenter and other rehearsal instances', () => {

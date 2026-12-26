@@ -1,4 +1,4 @@
-import { evaluate, mapOpens } from "../../../../scripts/presenter/observations.mjs";
+import { evaluate, mapOpens } from "../../../../scripts/trail-notes-observations.mjs";
 import type { Row, Seed } from "./task-sample";
 
 export const trail = "trailnotes.example";

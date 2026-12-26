@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { evaluate, mapOpens } from './observations.mjs';
+import { evaluate, mapOpens } from '../trail-notes-observations.mjs';
 import { rehearseImpact } from '../trail-notes-impact.mjs';
 import { products, guides } from './products.mjs';
 

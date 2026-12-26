@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { ProductCover } from "@/components/ProductCover";
 import { AgentMark } from "@/components/AgentMark";
 import { taskPath } from "@/lib/task-path";
-import { mapOpens } from "../../../../scripts/presenter/observations.mjs";
+import { mapOpens } from "../../../../scripts/trail-notes-observations.mjs";
 import type { createSampleWork } from "./work";
 import { buttonDecision, handoff, mapDecision, mapTest, reading, trail, type ReadingDay } from "./trail-test";
 import map from "./route-map.svg?no-inline";
