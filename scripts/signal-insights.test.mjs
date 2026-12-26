@@ -2395,6 +2395,26 @@ test('a DataForSEO keyword is held to its usual visits for the product’s top-3
   assert.equal(gain.traffic, undefined, 'a rank already gained has nothing left to estimate');
 });
 
+test('a finding names the one Google search or page its fix is for, and one about several names none', () => {
+  const scope = (family, rows, key) => cardFor(new Map([[family, rows]]), key).scope;
+  const ranked = (rows, key) => scope('dataforseo-ranked-keywords', rows, key);
+  const week = (rows) => reportedDates(7).flatMap((report_date) => rows.map((row) => ({ report_date, ...row })));
+  const search = { query: 'weekly meal plan' };
+
+  assert.deepEqual(scope('gsc-page-query', weekOf('/meal-plan', 'Weekly meal plan ', 100, 1, 6), 'search-striking-distance'), search);
+  assert.deepEqual(ranked([rankedRow('weekly meal plan', 9, 2000, 20)], 'dataforseo-ranking-opportunity'), search);
+  const moved = (before, now) => [rankedRow('weekly meal plan', before, 2000, 20, '2026-07-21'), rankedRow('weekly meal plan', now, 2000, 20)];
+  assert.deepEqual(ranked(moved(3, 9), 'dataforseo-ranking-loss'), search);
+  assert.equal(ranked(moved(9, 3), 'dataforseo-ranking-gain'), undefined, 'a gain asks for work on other searches');
+  assert.deepEqual(scope('gsc-page-query', [...weekOf('/a', 'weekly meal plan', 100, 5, 4), ...weekOf('/b', 'weekly meal plan', 40, 1, 9)], 'query-cannibalization'), search,
+    'several pages, but one search that all of them answer');
+  assert.deepEqual(ranked([rankedRow('water intake', 40, 22_200, 1), { ...rankedRow('daily water', 45, 12_100, 1), url: 'https://meadow.example/water-intake' }],
+    'distant-demand-cluster/water-intake'), { page: 'https://meadow.example/water-intake' }, 'several searches, but one page that answers all of them');
+
+  assert.equal(scope('bing-webmaster-queries', bingWeeks('weekly meal plan', 100, 2, 8, 50), 'bing-search-opportunity'), undefined, 'Google clicks cannot judge a Bing result');
+  assert.equal(scope('gsc-device', week([{ device: 'MOBILE', impressions: 4000, clicks: 20 }, { device: 'DESKTOP', impressions: 1000, clicks: 20 }]), 'device-ctr-gap'), undefined);
+});
+
 // ---------------------------------------------------------------------------
 // Guards found wrong on real archive rows. Each one is pinned firing, silent on
 // the artifact it recognizes, and silent when its family is absent.

@@ -48,6 +48,18 @@ it("rechecks the goal, available evidence, prior decisions and freshness of exis
   expect(pick()).toBeNull();
 });
 
+it("finds the task filed for the search a finding names, and not one filed for another search", () => {
+  const { data, finding, assess } = input();
+  data.flags.open = [];
+  finding.scope = { query: "weekly meal plan" };
+  const filed = (key: string) => {
+    data.handoffTasks = [{ kind: "query", key, taskId: "ex-3", status: "open", closedAt: null }];
+    return nextProductWork(data, goal, now, assess);
+  };
+  expect(filed("weekly meal plan")).toMatchObject({ source: { kind: "finding", key: finding.key }, task: { taskId: "ex-3" } });
+  expect(filed("soup recipes")).toMatchObject({ source: { kind: "finding", key: finding.key }, task: null });
+});
+
 it("keeps a comparison intact and checks an adverse result before suggesting another test", () => {
   const { data, finding, assess } = input();
   const pick = () => nextProductWork(data, goal, now, assess);

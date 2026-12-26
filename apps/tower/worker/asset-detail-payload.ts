@@ -12,6 +12,7 @@ import { loadWorkspaceGoal } from "./product-goal";
 import { loadDailyRevenue } from "./daily-revenue";
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { operatorRevenueClock, revenueCalendarDate } from "../shared/daily-revenue";
+import { readFindingScope } from "../shared/finding-task";
 import { valueFindings } from "../shared/finding-value";
 import { revenueRates } from "../shared/revenue-rates";
 // AssetDetail payload assembly — the one read behind GET /api/assets/:id.
@@ -229,11 +230,12 @@ function isExecutiveInsight(value: unknown): value is ExecutiveInsight {
   );
 }
 
-/** The finding as the page reads it. An estimate written wrong is left out and
- * the finding stays. Its money is worked out here, never read from a snapshot. */
-function readInsight({ key, kind, title, summary, whyItMatters, primary, confidence, windowStart, windowEnd, evidence, sources, caveat, traffic: saved }: ExecutiveInsight): ExecutiveInsight {
+/** The finding as the page reads it. An estimate or a scope written wrong is
+ * left out and the finding stays. Its money is worked out here, never read from a snapshot. */
+function readInsight({ key, kind, title, summary, whyItMatters, primary, confidence, windowStart, windowEnd, evidence, sources, caveat, traffic: saved, scope: savedScope }: ExecutiveInsight): ExecutiveInsight {
   const traffic = readFindingTraffic(saved);
-  return { key, kind, title, summary, whyItMatters, primary, confidence, windowStart, windowEnd, evidence, sources, caveat, ...(traffic ? { traffic } : {}) };
+  const scope = readFindingScope(savedScope);
+  return { key, kind, title, summary, whyItMatters, primary, confidence, windowStart, windowEnd, evidence, sources, caveat, ...(traffic ? { traffic } : {}), ...(scope ? { scope } : {}) };
 }
 
 /** A suppressed card is three strings and nothing else. A row carrying less

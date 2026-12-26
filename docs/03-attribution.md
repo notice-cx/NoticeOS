@@ -134,7 +134,8 @@ as change-filtered.
 
 A `deploy` annotation that names a task registers the task's check without a
 form when the task was filed about one page or one search query
-(`workers/ingest/src/deploy-checks.ts`). The page or query is the finding key the
+(`workers/ingest/src/deploy-checks.ts`). [Doc 08](08-seo-geo-signals.md) lists
+the findings that name one. The page or query is the finding key the
 newest task snapshot holds for that task on that asset, so no request goes to
 Ntasks. The check is the one the form proposes for a change on that day:
 

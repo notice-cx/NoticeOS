@@ -161,7 +161,7 @@ export interface AssetDecision {
  * Nothing in the OS creates these tasks; a finding with no task simply has none.
  *
  * `key` is the rendered row's own stable key — the normalized query for kind
- * `query`, the card key for `finding`, the absolute URL for `page`, the flag id
+ * `query`, the card key for `finding`, the URL or path for `page`, the flag id
  * for `alert` — so every surface matches by key alone.
  */
 export interface HandoffTask {
@@ -805,6 +805,10 @@ export interface ExecutiveInsight {
   /** What that traffic is worth at the product's own revenue rate. Absent on
    * a product with no revenue source, or whose rate is unknown. */
   revenue?: FindingRevenue;
+  /** The one Google search or page whose clicks the fix should raise. Absent
+   * on a finding about several of them, or one that Google clicks cannot
+   * judge. A task filed from the finding carries it (`findingTaskKey`). */
+  scope?: WatchScopeInput;
 }
 
 /** A finding the display cut dropped: enough to name it, and deliberately not

@@ -38,6 +38,16 @@ describe("recommendation applicability is an evidence review, never a current ve
       expect(recommendationHandoffCaveat(result)).toContain("bing-webmaster/queries: analyzed 2026-07-25–2026-07-31; latest report unavailable.");
     }
   });
+  it("links the work filed for the finding's one search, or for the finding before it named one", () => {
+    const named = { ...subject, scope: { query: "weekly meal plan" } };
+    const task = (kind: "query" | "page" | "finding", key: string, taskId: string) => ({ kind, key, taskId, status: "open" as const, closedAt: null });
+    const linked = (of: RecommendationSubject) => recommendationValidity(of, context({ handoffs: [
+      task("query", "weekly meal plan", "ex-1"), task("finding", subject.key, "ex-2"),
+      task("query", "soup recipes", "ex-3"), task("page", "weekly meal plan", "ex-4"), task("query", subject.key, "ex-5"),
+    ] }), NOW).tasks.linked.map(({ taskId }) => taskId);
+    expect(linked(named)).toEqual(["ex-1", "ex-2"]);
+    expect(linked(subject)).toEqual(["ex-2"]);
+  });
   it("does not count a recollected unchanged export predating analysis as a new report", () => {
     const result = recommendationValidity(subject, withReport({ reportDate: "2026-08-04", status: "unchanged" }), NOW);
     expect(result.state).toBe("unverified");

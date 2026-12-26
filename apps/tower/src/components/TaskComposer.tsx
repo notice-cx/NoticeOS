@@ -73,8 +73,8 @@ const TASK_TYPES = ["task", "bug", "feature", "chore"] as const;
  * the one thing about it the operator can check. */
 const LINKED_NOUN: Record<TaskHandoffKind, string> = {
   finding: "a finding",
-  query: "a query decision",
-  page: "a page decision",
+  query: "a search",
+  page: "a page",
   alert: "an alert",
 };
 

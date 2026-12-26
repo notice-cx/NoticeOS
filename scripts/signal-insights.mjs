@@ -1015,6 +1015,7 @@ function card({
   sources,
   caveat,
   traffic = null,
+  scope = null,
 }) {
   return {
     key,
@@ -1031,7 +1032,17 @@ function card({
     caveat,
     // Absent where the reports cannot say, which is not an estimate of zero.
     ...(traffic ? { traffic } : {}),
+    ...(scope ? { scope } : {}),
   };
+}
+
+/** `scope` of a card about one Google search: the task filed from it is keyed
+ * by that search, and the task's deploy opens a check on the search's clicks.
+ * A card about several searches or pages carries none, because a check on one
+ * of them would judge the whole fix by a part of it. Neither does a card whose
+ * fix Google clicks cannot judge: Bing results, errors, page speed. */
+function searchScope(query) {
+  return { query: text(query).trim().toLocaleLowerCase('en-US') };
 }
 
 /** The usual click rate of the results placed above position 4, from the ones
@@ -1399,6 +1410,7 @@ function strikingDistanceInsight(families) {
       rate: usualTopClickRate(results, threshold),
       days: window.days,
     }),
+    scope: searchScope(best.query),
   });
 }
 
@@ -2709,6 +2721,8 @@ function cannibalizationInsight(families) {
     caveat:
       'GSC page/query exports are top rows, so a page below the export cut-off is unknown rather than absent from the query. Confirm intent overlap before consolidating two pages that serve different jobs. ' +
       'Queries whose pages report near-identical impressions at near-identical positions, or no clicks at all, are set aside rather than recommended: that signature is one SERP block (an AI Overview or a sitelink group) crediting several of the product’s URLs at the block’s position, and consolidating those pages would remove reach without recovering a click.',
+    // One search, whichever of the pages ends up answering it.
+    scope: searchScope(best.query),
   });
 }
 
@@ -3623,6 +3637,7 @@ function dataForSeoOpportunityInsight(families, market) {
           visits: best.etv,
           rate: usualTopVisitRate(input),
         }),
+    scope: searchScope(best.keyword),
   });
 }
 
@@ -3702,6 +3717,8 @@ function dataForSeoRankChangeInsight(families, market) {
     traffic: gained || best.visitsBefore === null || best.visits === null
       ? null
       : FINDING_TRAFFIC['dataforseo-ranking-loss'](best),
+    // A gain asks for work on nearby searches, not on this one.
+    scope: gained ? null : searchScope(best.row.keyword),
   });
 }
 
@@ -4369,7 +4386,7 @@ function distantDemandClusterInsights(families, market) {
     const key = pagePath(page);
     const cluster = clusters.get(key) ?? { page: key, volume: 0, keywords: [] };
     cluster.volume += volume;
-    cluster.keywords.push({ keyword, volume, difficulty, position });
+    cluster.keywords.push({ keyword, volume, difficulty, position, url: text(row.url) });
     clusters.set(key, cluster);
   }
   const ranked = [...clusters.values()]
@@ -4435,6 +4452,8 @@ function distantDemandClusterInsights(families, market) {
       caveat:
         `Volume, difficulty, and position are DataForSEO estimates for ${marketPhrase(market)} from one weekly snapshot, and a distant position is the least stable thing a SERP reports. ` +
         'The provider inventory is a top-200-by-volume read, so a cluster below that cut-off is unknown rather than absent, and nothing here says the page can rank — only that the demand exists and the page does too.',
+      // Several searches, all answered by one page.
+      scope: { page: best.url || cluster.page },
     });
   });
 }

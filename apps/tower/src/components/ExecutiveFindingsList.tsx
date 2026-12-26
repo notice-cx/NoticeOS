@@ -19,6 +19,7 @@ import {
 } from "@/components/ExecutiveInsightRow";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { isFindingTask } from "@shared/finding-task";
 import { compareFindings } from "@shared/finding-value";
 import type { WatchSeed } from "@shared/watch-windows";
 import { useOwnerPreferences } from '@/lib/browser-context';
@@ -123,14 +124,11 @@ export function ExecutiveFindingsList({
   const decisionOf = (key: string): FindingDecision | null =>
     key in local ? (local[key] ?? null) : (stored.get(key) ?? null);
 
-  // Filtered to `finding`: a query decision's key is a normalized search
-  // query, and a rule id equal to one would otherwise borrow its task.
-  const filed = new Map(
-    (handoffTasks ?? [])
-      .filter((entry) => entry.kind === "finding")
-      .map((entry) => [entry.key, entry]),
-  );
-  const taskOf = (key: string): HandoffTask | null => filed.get(key) ?? null;
+  // Work still open says more than work already closed.
+  const taskOf = (insight: ExecutiveInsight): HandoffTask | null => {
+    const filed = (handoffTasks ?? []).filter((task) => isFindingTask(task, insight));
+    return filed.find((task) => task.status === "open") ?? filed[0] ?? null;
+  };
 
   // Lifts browser-stored decisions into the OS once, only when the OS holds
   // nothing for this asset, so a synced device never overwrites shared state.
@@ -234,7 +232,7 @@ export function ExecutiveFindingsList({
               insight={insight}
               asset={snapshot.asset}
               rank={rank}
-              handoff={taskOf(insight.key)}
+              handoff={taskOf(insight)}
               marked={decisionOf(insight.key) === "marked"}
               grouped={grouped}
               initiallyExpanded={rank === 1}
@@ -257,7 +255,7 @@ export function ExecutiveFindingsList({
                 key={insight.key}
                 insight={insight}
                 asset={snapshot.asset}
-                handoff={taskOf(insight.key)}
+                handoff={taskOf(insight)}
                 dismissed
                 initiallyExpanded={index === 0}
                 disclosureGroup={`dismissed-findings-${snapshot.asset}`}

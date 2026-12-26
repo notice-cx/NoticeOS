@@ -44,7 +44,7 @@ Notice and Ntasks use the same task ID to link a finding to the work and its res
 3. **The work happens** and every commit names the task id.
 4. **The task closes** with evidence such as a commit. Confirm the release separately in the product's deployment service.
 5. **Log the change** on the product’s **Results** tab. Select the same task under **Which task**.
-6. **An outcome check is registered** against that change, naming the task. When the task was filed from a page or a query, logging the change as a **Deploy** registers the check for you. Otherwise **Results** lists the deploy under **Deploys with no outcome check**; choose **Watch the outcome** to open the form with the deploy, its date and the task filled in.
+6. **An outcome check is registered** against that change, naming the task. When the finding is about one page or one search, such as the query that lost its ranking, logging the change as a **Deploy** registers the check for you. Otherwise **Results** lists the deploy under **Deploys with no outcome check**; choose **Watch the outcome** to open the form with the deploy, its date and the task filled in.
 7. **The result returns to the task** when Ntasks is connected and the check names the task. Review it before deciding whether to keep or reverse the change.
 
 A task without the key is still a task; it is just not linked to a finding. The chain is never faked: no change is logged for a ship that did not happen, and no verdict is read off a chart instead of a check. The full rule is in [doc 05, Execution and accountability](../05-execution-and-accountability.md).

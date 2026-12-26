@@ -1547,6 +1547,23 @@ describe("buildAssetDetailPayload", () => {
     ]);
   });
 
+  it("reads the one search or page a finding names, and drops one no task could carry", async () => {
+    const [item] = executiveSnapshot().items;
+    const named: Record<string, unknown> = {
+      search: { query: "weekly meal plan" }, page: { page: "/meal-plan" },
+      both: { query: "weekly meal plan", page: "/meal-plan" }, blank: { query: " " }, text: "weekly meal plan",
+      // One key past the snapshot's limit would cost every project its board.
+      long: { query: "a".repeat(513) }, hidden: { query: "meal\u200bplan" },
+    };
+    await insertSnapshot(ctx, "snapshot-scopes", {
+      ...executiveSnapshot(), items: Object.entries(named).map(([key, scope]) => ({ ...item, key, scope })),
+    });
+    const items = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!.executive!.items;
+    expect(Object.fromEntries(items.map(({ key, scope }) => [key, scope]))).toEqual({
+      search: named.search, page: named.page, both: undefined, blank: undefined, text: undefined, long: undefined, hidden: undefined,
+    });
+  });
+
   // The cut's own record degrades the way every other late-arriving block
   // does, never at the cost of the cards that survived the cut.
   it("normalizes the suppressed list an older snapshot never carried", async () => {

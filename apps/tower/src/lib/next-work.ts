@@ -2,6 +2,7 @@ import { selectNextWork, type WorkLink, type WorkSignal } from "@noticeos/contra
 import { translateAlert } from "@shared/alert-language";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { isAmber, pulseAmber } from "@shared/freshness";
+import { isFindingTask } from "@shared/finding-task";
 import { findingBasis, type RecommendationSubject, type RecommendationValidity } from "@shared/recommendation-validity";
 import { evidenceInstant } from "@shared/signal-liveness";
 import { isTaskId } from "@shared/tasks";
@@ -60,8 +61,13 @@ export function nextProductWork(
   }
   const captured = evidenceInstant(data.operator.capturedAt, nowMs);
   const tasks: WorkLink[] | null = captured && !isAmber(nowMs, captured, WORK_POLL_CADENCE_HOURS) && data.handoffTasks
-    ? data.handoffTasks.flatMap(({ kind, key, taskId, status }) =>
-      (kind === "finding" || kind === "alert") && isTaskId(taskId) ? [{ kind, key, taskId, status }] : [])
+    ? data.handoffTasks.flatMap((task): WorkLink[] => {
+      const { kind, taskId, status } = task;
+      if (!isTaskId(taskId)) return [];
+      if (kind === "alert") return [{ kind, key: task.key, taskId, status }];
+      return (snapshot?.items ?? []).filter(finding => isFindingTask(task, finding))
+        .map(({ key }) => ({ kind: "finding", key, taskId, status }));
+    })
     : null;
   const selected = selectNextWork({
     productId, goal, signals, tasks,
