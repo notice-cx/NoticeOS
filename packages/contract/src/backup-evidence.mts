@@ -35,6 +35,10 @@ export interface BackupRunEvidence {
   /** Only when there are any. */
   offsiteLeftovers?: OffsiteLeftovers;
 }
+/** The same results and counts for a reader who cannot open the server's folders. */
+export function withoutBackupPaths(evidence: BackupRunEvidence): BackupRunEvidence {
+  return { ...evidence, local: { ...evidence.local, path: null }, offsite: { ...evidence.offsite, path: null } };
+}
 type Row = Record<string, unknown>;
 const row = (value: unknown): Row | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Row : null;
 const only = (value: Row, keys: readonly string[]) => Object.keys(value).every(key => keys.includes(key));

@@ -38,6 +38,7 @@ const workerSteps = {
 // What a local job's one stage does, where a hosted service runs it too and
 // "this machine" would not be true.
 const localSteps = {
+    backup: 'Copies the stored data into a new backup set.',
     'beads-snapshot': 'Reads each project’s task board and keeps its summary.',
     'watch-readbacks': 'Posts each closed outcome’s verdict on the task that owns its reading.',
 };
