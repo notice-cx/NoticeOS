@@ -5,6 +5,7 @@
 // workspace mounts the same page, so its task list must allow each one too.
 import { afterEach, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
@@ -146,4 +147,37 @@ it("opens an area from the Tasks page, then its goal and its project, reading on
     expect(page.refused).toEqual([]);
     expect(page.cloudRefuses()).toEqual([]);
   } finally { page.close(); }
+});
+
+it("offers Ntasks's task templates to a person who may file tasks in a Cloud workspace", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const id = "11111111-1111-4111-8111-111111111111", refused: string[] = [];
+  const answers: Readonly<Record<string, unknown>> = { ...ANSWERS,
+    "/api/workspaces": { workspaces: [{ workspaceId: id, name: "Task workspace", role: "member" }] },
+    "/api/tasks/capabilities": { ...ANSWERS["/api/tasks/capabilities"] as object, writable: true, writableAreas: ["tn"], taskTemplates: true, operations: ["create"] },
+    "/api/tasks/projects": { projects: [{ projectId: AREA.areaId, logicalKey: "tn", displayName: "Trail Notes", prefix: "tn" }] },
+    "/api/task-templates": { templates: ["tn", "other"].map(area => ({ name: `${area}_check`, areas: [area],
+      task: { type: "task", title: "", labels: [], description: "What to check.", acceptance: "", fields: {} } })) } };
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(new URL(String(input), location.origin), init), { pathname } = new URL(request.url);
+    if (!hostedTaskRequest(request)) {
+      refused.push(pathname);
+      return Response.json({ error: "workspace_entry_unavailable" }, { status: 403 });
+    }
+    return Response.json(answers[pathname] ?? { error: "not_found" }, { status: answers[pathname] ? 200 : 404 });
+  });
+  const runtime = createBrowserRuntime({ mode: "hosted", workspaceId: id, principalId: id, sessionId: id, clientGeneration: 1 },
+    { origin: location.origin, sendAnswer: async () => {},
+      fetch: async () => Response.json({ connected: true, writable: true, origin: "https://ntasks.example.com", projects: [], app: null }) });
+  const view = render(<BrowserRuntimeProvider value={{ runtime, workspaceLabel: "Trail workspace", workspaceRole: "owner" }}>
+    <QueryClientProvider client={runtime.queries}><MemoryRouter initialEntries={["/tasks/areas/tn"]}>
+      <Routes><Route path="/tasks/*" element={<TasksRoute />} /></Routes>
+    </MemoryRouter></QueryClientProvider>
+  </BrowserRuntimeProvider>);
+  try {
+    fireEvent.click(await screen.findByRole("link", { name: "New task" }));
+    const choice = await screen.findByLabelText("Template");
+    expect([...choice.querySelectorAll("option")].map(option => option.textContent)).toEqual(["None", "Tn check"]);
+    expect(refused).toEqual([]);
+  } finally { view.unmount(); runtime.retire(); }
 });

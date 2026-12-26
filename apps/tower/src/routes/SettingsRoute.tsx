@@ -67,8 +67,9 @@ import { useWall } from "@/hooks/useWall";
 import { ScheduleRows } from "@/routes/workflows/ScheduleEditor";
 import { backupStatus, lastGoodCopy } from "@/lib/backups";
 import { cn } from "@/lib/utils";
-import { useCanManageMembers, useBrowserContext } from "@/lib/browser-context";
+import { useCanManageMembers, useBrowserContext, useHasConnectedAgents } from "@/lib/browser-context";
 import { MembersSection } from "@/routes/settings/MembersSection";
+import { ConnectedAgentsSection } from "@/routes/settings/ConnectedAgentsSection";
 import { PanelLock, SettingsPanel } from "@/routes/settings/SettingsPanel";
 import { WallLayoutPanel } from "@/routes/settings/WallLayoutPanel";
 import { NtasksConnection, ntasksProjectColumn } from "@/routes/settings/TaskServicePanel";
@@ -109,10 +110,11 @@ export function SettingsRoute() {
   const context = useBrowserContext();
   const { runtime, workspaceLabel } = context;
   const managesMembers = useCanManageMembers();
+  const hasAgents = useHasConnectedAgents();
   // Only a standalone installation has a folder, ports and versions of its own to show.
   const showsInstallation = runtime.owner.mode === 'standalone';
   const shown = SETTINGS_TABS.filter(
-    (key) => (key !== 'members' || managesMembers) && (key !== 'installation' || showsInstallation),
+    (key) => (key !== 'members' || managesMembers) && (key !== 'agents' || hasAgents) && (key !== 'installation' || showsInstallation),
   );
   const { tab: tabParam } = useParams();
   const { hash, search } = useLocation();
@@ -127,12 +129,14 @@ export function SettingsRoute() {
     return <Navigate to={`${settingsPath(tab)}${search}${hash}`} replace />;
   }
 
-  // Members and Installation read their own data; every other tab is drawn
+  // Members, Connected agents and Installation read their own data; every other tab is drawn
   // from the settings read, and a failed first read is the desk's one failure
   // state, never a sentence of this page's own.
   const body =
     tab === 'members' ? (
       <MembersSection />
+    ) : tab === 'agents' ? (
+      <ConnectedAgentsSection />
     ) : tab === 'installation' ? (
       <InstallationSection />
     ) : !data ? (

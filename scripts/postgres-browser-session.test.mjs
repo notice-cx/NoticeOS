@@ -7,11 +7,12 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createServer } from 'node:net';
-import { readBrowserSession, WORKSPACE_CHOICES_PAGE_SIZE } from '../packages/postgres/src/browser-session.mjs';
+import { readBrowserSession, renewSignIn, WORKSPACE_CHOICES_PAGE_SIZE } from '../packages/postgres/src/browser-session.mjs';
 import { openEmailCodeLogin, EMAIL_CODE_PATHS } from '../packages/postgres/src/email-code.mjs';
 import { IdentityRefused } from '../packages/postgres/src/identity.mjs';
 import { PRODUCT_ENV } from './product-env.mjs';
 import { WORKSPACE_SELECTION_HEADER } from './workspace-entry.mjs';
+import { WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
 import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
 import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
@@ -86,7 +87,7 @@ test('browser bootstrap reads fresh choices through native identity and the ordi
     const driver = `export default {async fetch(request, env) {
       const asked = await request.json();
       const response = await env[asked.target].fetch(new Request(asked.url, asked.init));
-      return Response.json({status:response.status,headers:[...response.headers],body:await response.json()});
+      return Response.json({status:response.status,headers:[...response.headers],body:response.status===204?null:await response.json()});
     }};`;
     const worker = (name, bindings) => ({ name, ...tower, bindings,
       serviceBindings: { INGEST: async () => { operational++; throw new Error('No operational store in session fixture'); } },
@@ -211,6 +212,78 @@ test('browser bootstrap reads fresh choices through native identity and the ordi
         const result = await request(person); assert.equal(result.status, 200); assert.deepEqual(result.body, signedOut);
       }
       assert.equal((await admin.query('SELECT count(*)::int n FROM noticeos_identity.auth_session WHERE id=$1', [expired.sessionId])).rows[0].n, 1);
+    });
+    await t.test('using Notice renews a sign-in for 7 days, and reading it does not', async t => {
+      const newcomer = async email => { const who = await person(email); await clients.at(-1).close(); return who; };
+      const someone = await newcomer('uses-notice@example.test');
+      const join = (id, workspace) => admin.query("INSERT INTO noticeos_identity.auth_member(id,organization_id,user_id,role,created_at) VALUES(gen_random_uuid(),$1,$2,'viewer',now())", [workspace, id]);
+      await join(someone.principalId, first);
+      /** The sign-in as it is `age` after its last use. */
+      const age = (who, age) => admin.query("UPDATE noticeos_identity.auth_session SET created_at=now()-interval '90 days', updated_at=now()-$2::interval, expires_at=now()+interval '7 days'-$2::interval WHERE id=$1", [who.sessionId, age]);
+      const hours = async who => {
+        const { rows: [row] } = await admin.query("SELECT extract(epoch FROM expires_at-now())/3600 AS left, extract(epoch FROM now()-created_at)/86400 AS days FROM noticeos_identity.auth_session WHERE id=$1", [who.sessionId]);
+        return row && [Math.round(row.left), Math.round(row.days)];
+      };
+      const renew = (who, workspace = first, session = who.sessionId) => renewSignIn(options, new Headers({ cookie: who.cookie }), session, workspace);
+      const use = async (who, headers = {}) => {
+        const response = await runtime.dispatchFetch('https://fixture-driver/', { method: 'POST', body: JSON.stringify({ target: 'HOSTED',
+          url: `${origin}/api/session`, init: { method: 'POST', headers: { origin, cookie: who.cookie, [WORKSPACE_SESSION_HEADER]: who.sessionId, ...headers } } }) });
+        return response.json();
+      };
+
+      await age(someone, '6 days 23 hours');
+      await read(someone, first); await request(someone, first);
+      assert.deepEqual(await hours(someone), [1, 90], 'a page that only reads leaves the sign-in as it is');
+      const used = await use(someone, { [WORKSPACE_SELECTION_HEADER]: first });
+      assert.equal(used.status, 204);
+      const [cookie, ...others] = used.headers.filter(([name]) => name === 'set-cookie').map(([, value]) => value);
+      assert.deepEqual([cookie.split(';')[0], others], [someone.cookie, []], 'the browser keeps the same sign-in');
+      assert.match(cookie, /; Max-Age=604800;.*HttpOnly/u);
+      assert.match(cookie, /; Secure/u);
+      assert.deepEqual(await hours(someone), [168, 90], 'only the end moves, however old the sign-in is');
+
+      assert.deepEqual(await renew(someone), [], 'use is saved at most once an hour');
+      await age(someone, '61 minutes');
+      assert.equal((await renew(someone, null)).length, 1, 'a page without a workspace counts too');
+
+      await t.test('never one that is over, or whose person is gone', async () => {
+        const unchanged = async (who, ...asked) => {
+          const before = await hours(who);
+          assert.deepEqual(await renew(who, ...asked), []);
+          assert.deepEqual(await hours(who), before);
+        };
+        await age(someone, '2 days');
+        await unchanged(someone, foreignId);
+        await unchanged(someone, first, personA.sessionId);
+        await age(someone, '7 days 1 second');
+        await unchanged(someone);
+        // Removed from the workspace, with and without another one.
+        await age(someone, '2 days');
+        await admin.query('DELETE FROM noticeos_identity.auth_member WHERE user_id=$1', [someone.principalId]);
+        await unchanged(someone); await unchanged(someone, null);
+        await join(someone.principalId, foreignId);
+        await unchanged(someone);
+        assert.equal((await renew(someone, foreignId)).length, 1);
+        // Ended at the same moment: the renewal waits and then finds nothing.
+        await age(someone, '2 days');
+        await admin.query('BEGIN');
+        await admin.query('DELETE FROM noticeos_identity.auth_session WHERE id=$1', [someone.sessionId]);
+        const meanwhile = renew(someone, foreignId);
+        await new Promise(resolve => setTimeout(resolve, 300));
+        await admin.query('COMMIT');
+        assert.deepEqual([await meanwhile, await hours(someone)], [[], undefined]);
+        const deleted = await newcomer('deleted@example.test');
+        await join(deleted.principalId, first);
+        await admin.query('DELETE FROM noticeos_identity.auth_user WHERE id=$1', [deleted.principalId]);
+        assert.deepEqual(await renew(deleted), []);
+      });
+      await t.test('only for a request from the page itself, and never in the demo or without sign-in', async () => {
+        for (const headers of [{ origin: 'https://elsewhere.example.test' }, { 'sec-fetch-site': 'cross-site' }, { [WORKSPACE_SESSION_HEADER]: '' },
+          { [WORKSPACE_SELECTION_HEADER]: 'not-a-workspace' }, { authorization: 'Bearer anything' }]) {
+          const refused = await use(personB, headers);
+          assert.deepEqual([refused.status, refused.headers.some(([name]) => name === 'set-cookie')], [403, false]);
+        }
+      });
     });
     await t.test('demo ignores customer identity and standalone never opens identity or operational storage', async () => {
       for (const person of [personA, personB, null]) {

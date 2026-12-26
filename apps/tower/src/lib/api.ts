@@ -11,6 +11,7 @@ import { responseJson } from './response-value';
 import { decodeWallMoney, decodeAssetMoney, decodeFinancials, bankingValue } from './money-response';
 import { DEMO_PRESENTATION_PATH, decodeDemoPresentation, type DemoPresentation } from '@shared/demo-presentation';
 import { fetchMembershipsRequest, manageMembershipRequest } from './membership-client';
+import { disconnectAgentRequest, fetchConnectedAgentsRequest } from './agent-access';
 import { ANALYSIS_WORKFLOWS_PATH, type AnalysisAssignment, type AnalysisAssignmentProject, type AnalysisWorkflow, type AnalysisRun, type AnalysisResult, type AnalysisWorkflowResponse, type AnalysisWorkflowsResponse, type CreateAnalysisWorkflow } from '@shared/analysis-workflows';
 import { PERSONAL_PROFILE_PATH, type PersonalProfile } from '../../../../scripts/identity-protocol.mjs';
 import {
@@ -1813,6 +1814,8 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     fetchMembers: bind((fetch: ApiTransport, after?: string, signal?: AbortSignal) => fetchMembershipsRequest(fetch, 'members', after, signal)),
     fetchInvitations: bind((fetch: ApiTransport, after?: string, signal?: AbortSignal) => fetchMembershipsRequest(fetch, 'invitations', after, signal)),
     manageMembership: bind(manageMembershipRequest),
+    fetchConnectedAgents: bind(fetchConnectedAgentsRequest),
+    disconnectAgent: bind(disconnectAgentRequest),
     beginGoogleOAuth: bind((fetch: ApiTransport, signal?: AbortSignal, provider: GoogleOAuthProvider = 'google', report?: ReportReturn) => beginGoogleOAuthRequest(fetch, entryOrigin, signal, provider, report)),
     fetchMediavineStatus: bind(fetchMediavineStatusRequest),
     syncMediavine: bind(syncMediavineRequest),
@@ -1923,6 +1926,8 @@ export const {
   savePersonalDisplayName,
   fetchInvitations,
   manageMembership,
+  fetchConnectedAgents,
+  disconnectAgent,
   beginGoogleOAuth,
   fetchMediavineStatus,
   syncMediavine,

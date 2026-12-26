@@ -780,7 +780,7 @@ function checkedLimits(limits) {
  *
  * `generation` pins the generation read (default: the newest). `limits`
  * overrides DEFAULT_LIMITS. `now` fixes the analysis clock.
- * `reportFiles` includes the refresh's trend/freshness text in the same bounded
+ * `reportFiles` includes the refresh's trend, page-speed and freshness text in the same bounded
  * staging and atomic publication as the analytical reports.
  * `deps.onStage(stage)` sees each stage — reading, writing, publishing — and
  * may return 'kill' to kill the job there (the tests' interruption).
@@ -808,10 +808,10 @@ export async function analyzeSignalHistory({
   }
   const bounds = checkedLimits(limits);
   // Companion files share the report's staging, disk limit and atomic swap.
-  // Only these two panel artifacts may be added; no report file is replaced.
+  // Only these panel artifacts may be added; no report file is replaced.
   for (const [name, text] of Object.entries(reportFiles)) {
-    if (!['signal-trend-daily.csv', 'freshness.json'].includes(name) || typeof text !== 'string') {
-      throw new Error('reportFiles may contain only text for signal-trend-daily.csv and freshness.json.');
+    if (!['signal-trend-daily.csv', 'crux-page-speed.csv', 'freshness.json'].includes(name) || typeof text !== 'string') {
+      throw new Error('reportFiles may contain only text for signal-trend-daily.csv, crux-page-speed.csv and freshness.json.');
     }
   }
   const from = path.resolve(history);

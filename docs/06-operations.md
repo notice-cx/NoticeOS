@@ -319,7 +319,7 @@ measurement-history collection. An open Home/Wall requests data from the Tower
 every 30 seconds; Tower calls ingest over a private Service Binding, and
 ingest concurrently makes two `runRealtimeReport` requests/property — both
 trailing 30- and 5-minute ranges, and the per-minute rows for the Wall's
-per-minute bar chart (`MinutePulse`) — shared by every display for one minute,
+per-minute bar chart — shared by every display for one minute,
 plus one bounded Core hourly report for today and seven days ago. It reuses a
 short-lived read-only Google access token but stores nothing.
 The current-day line stops after GA4's newest reported hour; unreported future

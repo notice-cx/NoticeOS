@@ -3,6 +3,7 @@
 // provider reports and carries its own date window, evidence and limitations.
 // Missing rows never imply zero and never produce a deprecation recommendation.
 
+import { ESTIMATE_DAYS, FINDING_TRAFFIC, usualRate } from '../packages/contract/src/finding-traffic.mjs';
 import { readJourneyDefinitions, readJourneyPeriod, readJourneySnapshot, journeyDefinitionId } from '../packages/contract/src/journeys.mjs';
 import { posthogFunnelDefinitionId } from '../packages/contract/src/posthog-families.mjs';
 import { readProductUseStages } from '../packages/contract/src/product-use.mjs';
@@ -1013,6 +1014,7 @@ function card({
   evidence: evidenceRows,
   sources,
   caveat,
+  traffic = null,
 }) {
   return {
     key,
@@ -1027,7 +1029,17 @@ function card({
     evidence: evidenceRows,
     sources,
     caveat,
+    // Absent where the reports cannot say, which is not an estimate of zero.
+    ...(traffic ? { traffic } : {}),
   };
+}
+
+/** The usual click rate of the results placed above position 4, from the ones
+ * seen often enough to have a rate at all. */
+function usualTopClickRate(results, minImpressions) {
+  return usualRate(results
+    .filter((result) => result.position >= 1 && result.position < 4 && result.impressions >= minImpressions)
+    .map((result) => result.clicks / result.impressions));
 }
 
 // ---------------------------------------------------------------------------
@@ -1298,14 +1310,14 @@ function strikingDistanceInsight(families) {
     grouped.set(key, current);
   }
   const threshold = Math.max(100, window.days * 25);
-  const scored = [...grouped.values()]
-    .map((value) => ({
-      ...value,
-      position:
-        value.impressions > 0 ? value.weightedPosition / value.impressions : 0,
-      ctr: value.impressions > 0 ? value.clicks / value.impressions : 0,
-      aiOverview: trackedAiOverviewStates(panel, value.query),
-    }))
+  const results = [...grouped.values()].map((value) => ({
+    ...value,
+    position:
+      value.impressions > 0 ? value.weightedPosition / value.impressions : 0,
+    ctr: value.impressions > 0 ? value.clicks / value.impressions : 0,
+    aiOverview: trackedAiOverviewStates(panel, value.query),
+  }));
+  const scored = results
     .filter(
       (value) =>
         value.impressions >= threshold &&
@@ -1381,6 +1393,12 @@ function strikingDistanceInsight(families) {
       'recommended: the click is consumed inside that block, so moving the page cannot recover it, and a clear result page on the other ' +
       'surface does not give it back. A term outside the panel, or one whose overview did not load, is unknown rather than clear — it is ' +
       'still offered, and the card says which it is.',
+    traffic: FINDING_TRAFFIC['search-striking-distance']({
+      impressions: best.impressions,
+      clicks: best.clicks,
+      rate: usualTopClickRate(results, threshold),
+      days: window.days,
+    }),
   });
 }
 
@@ -1629,6 +1647,35 @@ const BING_INTENT_MISMATCH_MIN_PERIODS = 8;
 // names the candidate it declined.
 const BING_JOIN_MIN_GSC_IMPRESSIONS = 10;
 
+const BING_MIN_IMPRESSIONS = 50;
+// Each Bing row covers one week and is dated by its last day. The estimate reads
+// the newest four, because a year-old peak is not next month's demand.
+const BING_PERIOD_DAYS = 7;
+const BING_ESTIMATE_PERIODS = 4;
+
+/** The snapshot's newest weeks: a query and the results it is held to are read
+ * over the same ones. */
+function recentBingPeriods(input) {
+  return [...new Set(input.map((row) => text(row.provider_date)).filter(Boolean))]
+    .sort()
+    .slice(-BING_ESTIMATE_PERIODS);
+}
+
+/** What Bing reported for one query in those weeks. A week the export leaves
+ * the query out of adds nothing. */
+function recentBingDemand(periods, queryRows) {
+  const recent = queryRows.filter((row) => periods.includes(text(row.provider_date)));
+  const impressions = recent.reduce((sum, row) => sum + number(row.impressions), 0);
+  return {
+    impressions,
+    clicks: recent.reduce((sum, row) => sum + number(row.clicks), 0),
+    position: impressions > 0
+      ? recent.reduce((sum, row) => sum + number(row.avg_impression_position) * number(row.impressions), 0) / impressions
+      : 0,
+    days: periods.length * BING_PERIOD_DAYS,
+  };
+}
+
 function bingSearchOpportunityInsight(families) {
   const input = latestSnapshotRows(families, 'bing-webmaster-queries');
   if (input.length === 0) return null;
@@ -1655,16 +1702,16 @@ function bingSearchOpportunityInsight(families) {
     current.rows.push(row);
     grouped.set(query, current);
   }
-  const candidates = [...grouped.values()]
-    .map((value) => ({
-      ...value,
-      position:
-        value.impressions > 0 ? value.weightedPosition / value.impressions : 0,
-      ctr: value.impressions > 0 ? value.clicks / value.impressions : 0,
-    }))
+  const results = [...grouped.values()].map((value) => ({
+    ...value,
+    position:
+      value.impressions > 0 ? value.weightedPosition / value.impressions : 0,
+    ctr: value.impressions > 0 ? value.clicks / value.impressions : 0,
+  }));
+  const candidates = results
     .filter(
       (value) =>
-        value.impressions >= 50 &&
+        value.impressions >= BING_MIN_IMPRESSIONS &&
         value.position >= 4 &&
         value.position <= 20 &&
         value.ctr < 0.15,
@@ -1676,6 +1723,7 @@ function bingSearchOpportunityInsight(families) {
     );
   const best = candidates[0];
   if (!best) return null;
+  const estimatePeriods = recentBingPeriods(input);
   // The window is this query's own reported periods, not the snapshot's.
   const window = providerDateWindow(best.rows);
   if (!window) return null;
@@ -1797,6 +1845,13 @@ function bingSearchOpportunityInsight(families) {
       'Bing top-query data updates weekly and is not a complete export; GSC and Bing windows differ, so the join identifies a page but does not compare raw volume. ' +
       'Pages under a locale subtree are never joined: Bing reports no locale for a query, so a localized page matching by string is a coincidence, not evidence. ' +
       `A page is named only when the product's own Google series carries this query on it at least ${formatInt(BING_JOIN_MIN_GSC_IMPRESSIONS)} times — GSC exports are top rows, so a page caught once is a coincidence too, and the card names the candidate it declined rather than dropping it silently.`,
+    // A better place brings no clicks to a query that means something else.
+    traffic: intentMismatch
+      ? null
+      : FINDING_TRAFFIC['bing-search-opportunity']({
+          ...recentBingDemand(estimatePeriods, best.rows),
+          rate: usualTopClickRate(results.map((result) => recentBingDemand(estimatePeriods, result.rows)), BING_MIN_IMPRESSIONS),
+        }),
   });
 }
 
@@ -3290,6 +3345,12 @@ function queryLanguageDriftInsight(families) {
     ],
     caveat:
       'GSC country rows are top-row exports and country is where the search happened, not the searcher’s language. Confirm the served locale and the query language before rewriting copy.',
+    traffic: FINDING_TRAFFIC['query-language-drift']({
+      impressions: worst.impressions,
+      clicks: worst.clicks,
+      rate: worst.restCtr,
+      days: window.days,
+    }),
   });
 }
 
@@ -3404,6 +3465,12 @@ function deviceCtrGapInsight(families) {
     caveat:
       'Device CTR is not adjusted for the position mix each device sees; a ranking gap on one device produces the same shape. Compare average positions before concluding the snippet is at fault. ' +
       'No archived family carries query × device, so the grounding exclusion is charged entirely to the weaker surface as a worst case rather than measured there.',
+    traffic: FINDING_TRAFFIC['device-ctr-gap']({
+      impressions: correctedImpressions,
+      clicks: worse.clicks,
+      rate: better.ctr,
+      days: window.days,
+    }),
   });
 }
 
@@ -3473,6 +3540,18 @@ function pruneCandidatesInsight(families) {
   });
 }
 
+/** DataForSEO's usual visits per search for this property's own results in the
+ * top 3. A row without an estimate of visits is left out, never read as zero. */
+function usualTopVisitRate(input) {
+  return usualRate(input.flatMap((row) => {
+    const visits = nullableNumber(row.etv);
+    const searches = number(row.search_volume);
+    const rank = number(row.rank_group);
+    return text(row.result_type) === 'organic' && rank >= 1 && rank <= 3 && searches >= 20 && visits !== null
+      ? [visits / searches] : [];
+  }));
+}
+
 function dataForSeoOpportunityInsight(families, market) {
   const input = latestSnapshotRows(families, 'dataforseo-ranked-keywords');
   const window = dateWindow(input);
@@ -3537,6 +3616,13 @@ function dataForSeoOpportunityInsight(families, market) {
     sources: [source('dataforseo', 'ranked-keywords')],
     caveat:
       `Search volume, difficulty, CPC, and estimated visits are provider-modelled estimates for ${marketPhrase(market)}. They prioritize review; they do not predict causal traffic or revenue.`,
+    traffic: nullableNumber(best.row.etv) === null
+      ? null
+      : FINDING_TRAFFIC['dataforseo-ranking-opportunity']({
+          searches: best.volume,
+          visits: best.etv,
+          rate: usualTopVisitRate(input),
+        }),
   });
 }
 
@@ -3572,7 +3658,8 @@ function dataForSeoRankChangeInsight(families, market) {
       }
       const improvement = previousRank - currentRank;
       return Math.abs(improvement) >= 3
-        ? [{ row, previousRank, currentRank, improvement, volume }]
+        ? [{ row, previousRank, currentRank, improvement, volume,
+            visitsBefore: nullableNumber(prior.etv), visits: nullableNumber(row.etv) }]
         : [];
     })
     .sort(
@@ -3612,6 +3699,9 @@ function dataForSeoRankChangeInsight(families, market) {
     sources: [source('dataforseo', 'ranked-keywords')],
     caveat:
       'This compares two locally stored weekly provider snapshots. SERPs vary by time and location, so confirm the change in GSC before attributing impact.',
+    traffic: gained || best.visitsBefore === null || best.visits === null
+      ? null
+      : FINDING_TRAFFIC['dataforseo-ranking-loss'](best),
   });
 }
 
@@ -5678,9 +5768,11 @@ const KIND_ORDER = {
 
 /** A screen an operator reads in one sitting. Sorting by kind before the cut
  * means the cards that survive are the most severe, and `Array#sort` is
- * stable, so within one kind the rule list order below decides. The cut is a
- * display decision, not a judgment that the dropped cards are false, so what
- * it drops is listed in `suppressedItems` rather than discarded. */
+ * stable, so within one kind the rule list order below decides. A card with a
+ * traffic estimate is never cut: the Tower orders findings by what they are
+ * worth, and a cut by kind could drop the largest. The cut is a display
+ * decision, not a judgment that the dropped cards are false, so what it drops
+ * is listed in `suppressedItems` rather than discarded. */
 const INSIGHT_CARD_LIMIT = 8;
 
 /** Display one retained Clarity observation, not a daily series or a finding.
@@ -5833,9 +5925,10 @@ export function buildExecutiveSnapshot({
     .flat()
     .filter(Boolean)
     .sort((left, right) => KIND_ORDER[left.kind] - KIND_ORDER[right.kind]);
-  const items = ranked.slice(0, INSIGHT_CARD_LIMIT);
+  const shown = (item, index) => index < INSIGHT_CARD_LIMIT || item.traffic !== undefined;
+  const items = ranked.filter(shown);
   const suppressedItems = ranked
-    .slice(INSIGHT_CARD_LIMIT)
+    .filter((item, index) => !shown(item, index))
     .map(({ key, kind, title }) => ({ key, kind, title }));
   const allRows = [...families.values()].flat();
   const window = dateWindow(allRows);
@@ -5889,7 +5982,8 @@ export function buildExecutiveSnapshot({
     'Where two observers rank the same problem — Clarity’s sampled trailing 72-hour script errors and GA4’s js_error events over completed dates — a disagreement about the worst page is reported as its own finding, with each observer’s page, unit, and window stated separately. The units are not convertible, so the OS never merges, averages, or ranks the two observers against each other.',
       'JavaScript error messages are ranked as masked buckets rather than raw text, which carries each occurrence’s URL, build hash, and line number. GA4 answers for that parameter only after an operator registered it and backfills nothing, so events reported earlier carry no message, are counted in their own row rather than ranked, and can never be triaged. A product whose message dimension is unregistered has no such rows at all, and its error card claims exactly what it claimed before the triage family existed.',
       'PostHog product findings read each family’s newest archive over its own window: rage clicks against the page’s visitors (over 5% of at least 200), exceptions with one message holding half the volume and no source file set aside as probable third-party noise, events named first_* or *_created that fire over 10% more often than people, 75th-percentile LCP and INP against Google’s 2,500 ms and 200 ms lines on top-page segments with at least 500 measurements, and each funnel’s largest step-to-step loss against the read ending seven days earlier. A rule below its floor reports not enough data rather than firing.',
-      'The page keeps the eight most severe cards. Every card the cut drops is listed in suppressedItems with its rule id and title — a finding the system decides not to show is still a finding it may not decide not to mention.',
+      `Where the reports can say, a finding estimates how much a fix could add in ${ESTIMATE_DAYS} days: half of the difference between what was counted and what this product already gets elsewhere. Each estimate states its figures. A finding without one makes no claim about traffic.`,
+      'The page keeps the eight most severe cards, and every card with a traffic estimate. Every card the cut drops is listed in suppressedItems with its rule id and title — a finding the system decides not to show is still a finding it may not decide not to mention.',
       'Missing provider rows remain unknown and never justify a deprecation recommendation.',
       'Recommendations are directional evidence, not causal claims; deploy annotations and outcome watch still decide whether a change worked.',
     ],

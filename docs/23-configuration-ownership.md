@@ -90,6 +90,21 @@ does not expire the shared browser cookie, because a delayed response could
 otherwise erase a newer login from another tab. The revoked cookie grants no
 access and a successful sign-in replaces it.
 
+**A sign-in ends 7 days after the person last used Notice in that browser.**
+There is no upper limit. The page reports use with a `POST` to `/api/session`,
+at most once an hour: when a person opens Notice or comes back to its tab, and
+when they click, tap, type or scroll. It never reports a use that is more than an
+hour old. Nothing else renews a sign-in. Reading it does not, so a page that
+refreshes itself, a reload and a connected agent keep nobody signed in. The TV
+dashboard and the page that connects an agent can open with nobody there, so on
+those two only a person's action counts.
+
+The server renews only the sign-in that the tab names, while it is still open
+and its person is still a member of the workspace on the page. A sign-in that was
+ended or has run out is never renewed. The answer sets the same cookie with a
+later end. The page waits at most ten seconds for that answer and drops it when
+the person signs out, to keep it from replacing a newer login in another tab.
+
 The Cloudflare HTTP adapter requires a server-declared Cloudflare edge profile,
 Cloudflare request metadata and a valid `CF-Connecting-IP`; it rejects Worker
 subrequests and ignores arbitrary forwarded-address headers. This follows
@@ -163,6 +178,18 @@ why.
 | Demo reader | An anonymous reader bound by the server to the configured demo workspace and the narrower public-demo policy below. |
 | Workspace service principal | Explicit named actions for a particular job or integration; no implicit owner role. |
 | Platform maintenance | Deployment provisioning, physical stores, backup and recovery. Not granted by owning a workspace. |
+
+A person's agents hold no role of their own. Each call is checked against the
+permission the person gave the agent and the person's current role in the
+workspace the call names. **Settings** > **Connected agents** lists a person's
+own agents and ends one: its permission, its stored tokens and any unused
+sign-in code are deleted together, for every workspace. A person's removal, a
+lower role and a disconnected agent all apply from the next check. A panel query
+is checked when it is asked, when its turn comes and before its answer leaves,
+so a waiting or running query answers nobody who lost access meanwhile. An
+access token from before a disconnect stays refused after the person allows the
+agent again. The owner handover above ends agent access with the same
+statements (`scripts/end-agent-access.mts`).
 
 Account balances (`balances.read`) are what a bank account holds, the payments
 in and out of it, and the prepaid credit left with a data provider. The address
@@ -427,8 +454,9 @@ including projects no site maps by task prefix. Viewers read only the mapped
 projects: a request that names an unmapped project or one of its tasks is
 refused. While the credential reaches an unmapped project, a viewer's
 workspace-wide reads are refused unless they name a mapped project: Home,
-search, wins, the burndown and model statistics. The Area list and the change
-list leave the unmapped projects out. A mapped task's links and history leave
+search, wins, the burndown and model statistics. The task templates are refused
+even then, because they name the Areas they are for. The Area list and the
+change list leave the unmapped projects out. A mapped task's links and history leave
 out the tasks of unmapped projects, and the ID a task had before it moved to an
 unmapped project is refused. The saved task summary is one copy for the whole
 workspace, so it leaves out those links for owners and operators too.

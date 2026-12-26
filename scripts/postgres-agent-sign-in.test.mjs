@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { AGENT_NAMES, IDENTITY_NAMES, agentPlugins } from '../packages/postgres/src/identity.mjs';
 import { openAgentSignIn } from '../packages/postgres/src/agent-sign-in.mjs';
 import { openIdentity } from '../packages/postgres/src/identity.mjs';
@@ -13,6 +14,8 @@ import { createWorkspaceAdmission } from './workspace-admission.mjs';
 import { createHostedMcp, MCP_PATH } from './hosted-mcp.mjs';
 import { AGENT_ACCESS_PATHS, AUTHORIZATION_SERVER_METADATA_PATH, PROTECTED_RESOURCE_METADATA_PATH } from './agent-access.mjs';
 import { WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
+import { createPanelOperations } from './panel-mcp.mjs';
+import { PANEL_QUERY_LIMITS, queryPanel } from './panel-query.mjs';
 import { findPostgres, LOOPBACK_HBA, migrationsFrom } from './postgres-dev.mjs';
 import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
@@ -85,12 +88,15 @@ test('an agent registers, its person approves it once, and its token reaches eac
       session: { ...IDENTITY_NAMES.session, cookieCache: { enabled: false } },
       plugins: [organization({ allowUserToCreateOrganization: false, schema: IDENTITY_NAMES.organization })],
     });
-    const signup = await fixture.handler(new Request(`${origin}/api/auth/sign-up/email`, { method: 'POST', headers: { origin, 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'Agent owner', email: 'person@example.test', password: randomBytes(24).toString('base64url') }) }));
-    assert.equal(signup.status, 200);
-    const person = (await signup.json()).user;
-    const cookie = signup.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
-    const [{ id: sessionId }] = (await enginePool.query('SELECT id FROM noticeos_identity.auth_session WHERE user_id=$1', [person.id])).rows;
+    const signUp = async email => {
+      const signup = await fixture.handler(new Request(`${origin}/api/auth/sign-up/email`, { method: 'POST', headers: { origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Agent owner', email, password: randomBytes(24).toString('base64url') }) }));
+      assert.equal(signup.status, 200);
+      const person = (await signup.json()).user;
+      const [{ id: sessionId }] = (await enginePool.query('SELECT id FROM noticeos_identity.auth_session WHERE user_id=$1', [person.id])).rows;
+      return { person, sessionId, cookie: signup.headers.getSetCookie().map(value => value.split(';')[0]).join('; ') };
+    };
+    const { person, sessionId, cookie } = await signUp('person@example.test');
     const [operated, viewed] = [randomUUID(), randomUUID()];
     for (const [id, slug, role] of [[operated, 'operated', 'operator'], [viewed, 'viewed', 'viewer']]) {
       await admin.query("INSERT INTO noticeos.workspaces(workspace_id,slug,display_name,status) VALUES($1,$2,$2,'active')", [id, slug]);
@@ -146,6 +152,10 @@ test('an agent registers, its person approves it once, and its token reaches eac
     assert.equal(new URL(anonymous.headers.get('location'), origin).pathname, '/agent-access');
 
     // Signed in, the person is asked once: no workspace to choose.
+    // An agent can open this page with nobody there, so opening it renews no sign-in.
+    const ends = async () => (await enginePool.query('SELECT expires_at FROM noticeos_identity.auth_session WHERE id=$1', [sessionId])).rows[0].expires_at;
+    await enginePool.query("UPDATE noticeos_identity.auth_session SET expires_at=now()+interval '2 days' WHERE id=$1", [sessionId]);
+    const lasts = await ends();
     const first = await authorize();
     assert.equal(first.location.pathname, '/agent-access', 'a new agent is asked about, never skipped');
     const query = first.location.search.slice(1);
@@ -171,6 +181,7 @@ test('an agent registers, its person approves it once, and its token reaches eac
     const tokens = await (await exchange(next.searchParams.get('code'), first.verifier)).json();
     assert.equal(tokens.token_type.toLowerCase(), 'bearer', JSON.stringify(tokens));
     assert.ok(tokens.refresh_token);
+    assert.deepEqual(await ends(), lasts, 'connecting an agent and its token leave the sign-in as it was');
     const access = claims(tokens.access_token);
     assert.equal(access.iss, `${origin}/api/auth`);
     assert.deepEqual([access.aud].flat(), [mcpUri]);
@@ -310,6 +321,82 @@ test('an agent registers, its person approves it once, and its token reaches eac
     assert.equal(forwarded.length, 0);
     await rpc(authorized, 'list_properties', { workspace: viewed });
     assert.deepEqual([forwarded[0].headers.get('authorization'), forwarded[0].headers.get('x-noticeos-workspace-id')], [`Bearer ${operator}`, viewed]);
+
+    // Settings lists a person's own agents, to the tab that holds their session.
+    const own = { [WORKSPACE_SESSION_HEADER]: sessionId };
+    const listAgents = async (headers = own) => (await (await page(AGENT_ACCESS_PATHS.connected, {}, headers)).json()).agents;
+    const disconnect = (clientId, headers = own) => page(AGENT_ACCESS_PATHS.disconnect, { clientId }, headers);
+    const agents = await listAgents();
+    assert.deepEqual(agents.map(({ name, scopes }) => [name, scopes]).sort(), [['Example agent', ['tasks:read', 'tasks:write', 'evidence:read']],
+      ['Saved analysis reviewer', ['analysis:review']]]);
+    const example = agents.find(agent => agent.clientId === client.client_id);
+    assert.equal(Date.parse(example.lastSeenAt), claims(operator).iat * 1000, 'seen when it last signed in or renewed');
+    assert.equal(agents.find(agent => agent.clientId === reviewClient.client_id).lastSeenAt, null, 'an agent with no renewable access has no such record');
+    for (const headers of [{}, { [WORKSPACE_SESSION_HEADER]: randomUUID() }, { ...own, cookie: '' }]) {
+      assert.equal((await page(AGENT_ACCESS_PATHS.connected, {}, headers)).status, 403);
+      assert.equal((await disconnect(client.client_id, headers)).status, 403);
+    }
+    await assert.rejects(disconnect(client.client_id, { ...own, origin: 'https://elsewhere.example.test' }), 'another site’s page disconnects nothing');
+    const stranger = await signUp('stranger@example.test');
+    const asStranger = { [WORKSPACE_SESSION_HEADER]: stranger.sessionId, cookie: stranger.cookie };
+    assert.deepEqual(await listAgents(asStranger), []);
+    assert.equal((await disconnect(client.client_id, asStranger)).status, 200);
+    assert.ok(await identity.agentToken(bearer(operator)), 'nobody disconnects another person’s agent');
+
+    // A panel query is admitted, then waits its turn. What happens to the
+    // agent meanwhile decides whether it is answered.
+    const panels = createPanelOperations({ admission, root: () => path.join(root, 'panels') });
+    const one = { folder: root, tables: [], sql: 'SELECT 1 AS n', maxRows: 1 };
+    const whileQueued = async (token, workspace, change) => {
+      const held = Promise.withResolvers(), queued = Promise.withResolvers();
+      const running = Array.from({ length: PANEL_QUERY_LIMITS.concurrent }, () => queryPanel(one, () => held.promise));
+      const waiting = panels.read(bearer(token), workspace, (_store, _asOf, admitted) => {
+        const answer = queryPanel(one, admitted); queued.resolve(); return answer;
+      });
+      const settled = Promise.allSettled([waiting, ...running]);
+      try { await Promise.race([queued.promise, waiting]); await change(); } finally { held.resolve(); }
+      return (await settled)[0].status === 'fulfilled';
+    };
+    const setRole = role => enginePool.query('UPDATE noticeos_identity.auth_member SET role=$1 WHERE organization_id=$2 AND user_id=$3', [role, operated, person.id]);
+    assert.equal(await whileQueued(operator, operated, async () => {}), true);
+    assert.equal(await whileQueued(operator, operated, () => setRole('viewer')), true, 'a viewer still reads');
+    await assert.rejects(admitted('analysis.complete', operated, reviewer.access_token), 'and no longer submits');
+    await setRole('operator');
+    assert.equal(await whileQueued(operator, operated, () => enginePool.query('DELETE FROM noticeos_identity.auth_member WHERE organization_id=$1 AND user_id=$2',
+      [operated, person.id])), false, 'a removed person’s queued query is refused');
+    assert.equal(await whileQueued(operator, viewed, async () => {}), true, 'in that workspace only');
+    await enginePool.query("INSERT INTO noticeos_identity.auth_member(id,organization_id,user_id,role,created_at) VALUES($1,$2,$3,'operator',now())", [randomUUID(), operated, person.id]);
+
+    // Disconnecting ends everything the agent holds, in every workspace.
+    const unused = await authorize();
+    assert.equal(await whileQueued(operator, operated, async () => {
+      assert.deepEqual(await (await disconnect(client.client_id)).json(), { ok: true });
+    }), false, 'a disconnected agent’s queued query is refused');
+    assert.equal(await identity.agentToken(bearer(operator)), null);
+    for (const workspace of [operated, viewed]) await assert.rejects(admitted('tasks.read', workspace));
+    assert.equal((await rpc(authorized, 'list_workspaces')).status, 401);
+    assert.equal((await refresh(live.refresh_token)).status, 400);
+    assert.equal((await exchange(unused.location.searchParams.get('code'), unused.verifier)).status, 400, 'a code it had not used yet');
+    assert.deepEqual((await listAgents()).map(agent => agent.clientId), [reviewClient.client_id]);
+    assert.equal((await admitted('analysis.complete', operated, reviewer.access_token)).workspaceId, operated, 'the person’s other agent keeps working');
+
+    // Allowing it again gives a new permission: nothing from before comes back.
+    // A refresh token stored while the agent was being disconnected is one such,
+    // and one stored at the moment the new permission is written is another.
+    await admin.query(`CREATE FUNCTION public.renew_meanwhile() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+        INSERT INTO noticeos_identity.auth_oauth_refresh_token(token,client_id,user_id,scopes,created_at,expires_at)
+        VALUES('renewed-meanwhile',NEW.client_id,NEW.user_id,'["tasks:read"]',now(),now()+interval '30 days'); RETURN NEW; END $$;
+      CREATE TRIGGER renew_meanwhile AFTER INSERT ON noticeos_identity.auth_oauth_consent FOR EACH ROW EXECUTE FUNCTION public.renew_meanwhile()`);
+    await admin.query(`INSERT INTO noticeos_identity.auth_oauth_refresh_token(token,client_id,user_id,scopes,created_at,expires_at)
+      VALUES('left-behind',$1,$2,'["tasks:read"]',now(),now()+interval '30 days')`, [client.client_id, person.id]);
+    while (Math.floor(Date.now() / 1000) <= claims(operator).iat) await setTimeout(50);
+    const anew = await authorize();
+    assert.equal(anew.location.pathname, '/agent-access', 'a disconnected agent is asked about again');
+    const allowed = new URL((await (await approve(anew.location.search.slice(1), true)).json()).url);
+    assert.deepEqual((await admin.query('SELECT token FROM noticeos_identity.auth_oauth_refresh_token WHERE client_id=$1', [client.client_id])).rows, []);
+    const renewed = await (await exchange(allowed.searchParams.get('code'), anew.verifier)).json();
+    assert.ok(await identity.agentToken(bearer(renewed.access_token)));
+    assert.equal(await identity.agentToken(bearer(operator)), null, 'the old token stays refused');
   } catch (error) { primaryError = error; throw error; } finally {
     const failures = [];
     for (const cleanup of [() => signIn?.close(), () => identity?.close(), () => enginePool?.end(), () => admin?.end(), () => owner?.close()]) {

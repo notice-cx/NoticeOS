@@ -225,6 +225,12 @@ test('anything that is not new refuses before a file, volume or container is mad
   await refused(sandbox(t), { args: ['--offsite', '/no/such/sync/folder'] }, fakeDocker(), /does not exist/u);
 });
 
+test('a Tower port that browsers refuse to open is refused, and the message says so', () => {
+  assert.throws(() => parseOptions(['--tower-port', '6000']), /browsers refuse to open port 6000; choose another/u);
+  assert.equal(parseOptions(['--tower-port', '6100']).towerPort, 6100);
+  assert.equal(parseOptions([]).towerPort, null);
+});
+
 test('the folder is its own: never inside the checkout', () => {
   assert.match(folderRefusal(path.join(ROOT, '.local', 'noticeos'), ROOT), /inside this checkout/u);
   assert.equal(folderRefusal(path.join(os.tmpdir(), 'nos-setup-absent-folder'), ROOT), null);

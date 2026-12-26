@@ -11,7 +11,7 @@ const TASK_DECIDE = new RegExp(`^/api/(?:tasks/${TASK}/(?:respond|choose|dismiss
 // the credential's grant. The ingest forwards them unchanged only to a person
 // who reaches that whole grant.
 const BOARD_READS = new Set(['/api/workspaces', '/api/access/me', '/api/home', '/api/areas', '/api/fields', '/api/changes', '/api/tasks',
-    '/api/tasks/projects', '/api/tasks/capabilities', '/api/tasks/search', '/api/tasks/wins', '/api/tasks/burndown', '/api/tasks/agent-stats']);
+    '/api/task-templates', '/api/tasks/projects', '/api/tasks/capabilities', '/api/tasks/search', '/api/tasks/wins', '/api/tasks/burndown', '/api/tasks/agent-stats']);
 // The board reads a page may also make with its own workspace and session headers.
 const PAGE_READS = new Set(['/api/tasks/capabilities', '/api/tasks/agent-stats']);
 // One Area's reads: its overview, one of its goals, its project list, one
