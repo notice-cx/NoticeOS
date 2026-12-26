@@ -14,7 +14,7 @@ import { BrowserRuntimeProvider, type BrowserContextValue } from '@/lib/browser-
 import { captureBrowserLanding, createBrowserEntry, type BrowserEntry as Entry } from '@/lib/browser-entry';
 import { demoVisitBase } from '@/lib/demo-visit';
 import { reportUse } from '@/lib/sign-in-use';
-import { usesWorkspacePaths } from '@/lib/workspace-path';
+import { isTvDashboard, usesWorkspacePaths } from '@/lib/workspace-path';
 import { demoViewer } from '@shared/demo-viewer';
 import { createTowerRouter } from '@/App';
 import { StatusBanner } from '@/components/surface/StatusBanner';
@@ -97,7 +97,7 @@ export function AppUpdateNotice({ release, reload = reloadPage, onReadRecovery }
       return;
     }
     recoveryNotified.current = false;
-    if (state === 'current' || !/^\/(?:[a-z0-9-]+\/)?wall$/u.test(window.location.pathname)) return;
+    if (state === 'current' || !isTvDashboard(window.location.pathname)) return;
     let controller: AbortController | null = null;
     let closed = false;
     let checking = false;
@@ -128,7 +128,7 @@ function EntryView({ entry }: { entry: Entry }) {
   const state = useSyncExternalStore(entry.subscribe, entry.snapshot, entry.snapshot);
   const release = useSyncExternalStore(entry.appRelease.subscribe, entry.appRelease.snapshot, entry.appRelease.snapshot);
   useEffect(() => {
-    if (state.phase === 'ready' && release === 'current' && /^\/(?:[a-z0-9-]+\/)?wall$/u.test(window.location.pathname)) {
+    if (state.phase === 'ready' && release === 'current' && isTvDashboard(window.location.pathname)) {
       try { window.sessionStorage.removeItem(DISPLAY_RELOAD_KEY); } catch { /* The display can work without storage. */ }
     }
   }, [state.phase, release]);

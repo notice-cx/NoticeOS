@@ -14,7 +14,7 @@ each case, on a task of its own.
 
 | Situation | What helps |
 | --- | --- |
-| They are still signed in on any browser | They invite the new address as **owner** under **Settings → Members**, join with it, and remove the old one. They should do it soon: a sign-in ends 7 days after they last used Notice in that browser |
+| They are still signed in on any browser | They invite the new address as **owner** under **Settings → Members**, join with it, and remove the old one. They must do it at once: when they are signed out everywhere, they cannot sign in again without the mailbox |
 | The workspace has another owner | That owner does the same for them |
 | The mailbox is at their own domain | They create the address again at their email provider and sign in |
 | One owner, signed out everywhere, mailbox gone for good | The steps below |
@@ -32,9 +32,10 @@ Send the same answer to everyone, also when no such workspace exists:
 
 > Thank you for writing. These three ways are the quickest. If you are still
 > signed in on any browser, invite your new address as an owner under Settings,
-> Members. Please do it soon: a sign-in ends 7 days after you last used Notice
-> in that browser. If your workspace has another owner, ask them to invite you.
-> If the mailbox is at your own domain, create the address again and sign in.
+> Members. Please do it today: when you are signed out everywhere, you cannot
+> sign in again without your old mailbox. If your workspace has another owner,
+> ask them to invite you. If the mailbox is at your own domain, create the
+> address again and sign in.
 >
 > If none of them works, we need a video call. Please send us the name of the
 > workspace, the address you signed in with, your new address, and two times

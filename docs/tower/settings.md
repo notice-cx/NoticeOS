@@ -65,7 +65,7 @@ Owners can open **Members** in a customer workspace. Enter an email address, cho
 
 | Your situation | What to do |
 |---|---|
-| You are still signed in on any browser | Invite your new address as an owner, join with it, and remove the old one. Do it soon: a sign-in ends 7 days after you last used Notice in that browser. |
+| You are still signed in on any browser | Invite your new address as an owner, join with it, and remove the old one. Do it at once: when you are signed out everywhere, you cannot sign in again without your email. |
 | The workspace has another owner | They invite your new address as an owner and remove the old one. |
 | The address is at your own domain | Create the address again at your email provider and sign in. |
 | You are the only owner and signed out everywhere | Write to the people who run Notice. They decide after a video call with you, and they can say no. If they say yes, they write to the old address and to everyone in the workspace and wait at least two days. One objection ends it. |

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reportUse } from '@/lib/sign-in-use';
 import type { BrowserEntry, BrowserEntryState } from '@/lib/browser-entry';
 import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
@@ -64,6 +64,7 @@ it('leaves a page in the background alone until the person comes back to it', as
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 it.each([['the TV dashboard', { path: '/wall' }], ['the TV dashboard of a workspace', { path: '/east/wall' }],
+  ['the TV dashboard with a slash at the end', { path: '/east/wall/' }], ['the TV dashboard in capital letters', { path: '/Wall' }],
   ['the page that connects an agent', { path: '/agent-access', agentQuery: 'signed' }]])('counts only a person\'s action on %s', async (_name, options) => {
   const { fetch, look, act } = open(options);
   await look('hidden'); await look('visible');
@@ -86,6 +87,39 @@ it('tries again a minute after a failure, when the person does something', async
   expect(fetch).toHaveBeenCalledTimes(1);
   await vi.advanceTimersByTimeAsync(60_000); await act('keydown');
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+describe('a use that was not reported in time', () => {
+  /** Days later the display goes off and on, and the page asks the server again because the sign-in should end. */
+  async function daysLater({ look, become }: ReturnType<typeof open>) {
+    await vi.advanceTimersByTimeAsync(6 * 86_400_000);
+    await look('hidden'); await look('visible');
+    await become(signedIn(SESSION));
+  }
+  it('is never reported later, after a second click within the hour', async () => {
+    const page = open({ path: '/east/wall' });
+    await page.act('pointerdown');
+    await vi.advanceTimersByTimeAsync(300_000);
+    await page.act('pointerdown');
+    await daysLater(page);
+    expect(page.fetch).toHaveBeenCalledTimes(1);
+  });
+  it('is never reported later, after a failure', async () => {
+    const page = open({ path: '/east/wall', answer: async () => new Response(null, { status: 503 }) });
+    await page.act('pointerdown');
+    await daysLater(page);
+    expect(page.fetch).toHaveBeenCalledTimes(1);
+  });
+  it('is still reported within the hour', async () => {
+    let status = 503;
+    const { fetch, become, settle } = open({ answer: async () => new Response(null, { status }) });
+    await settle(); status = 204;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await become(signedIn(SESSION));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    await become(signedIn(SESSION));
+    expect(fetch, 'and once is enough').toHaveBeenCalledTimes(2);
+  });
 });
 it('drops an answer that would arrive after the person signed out', async () => {
   const signals: AbortSignal[] = [];
