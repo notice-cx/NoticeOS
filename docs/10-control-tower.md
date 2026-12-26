@@ -825,9 +825,11 @@ every section the product has. Opening a section from the menu or a direct link
 also selects it in the tab bar. Only the selected panel is mounted.
 
 **Journeys** is left out until a journey is saved. **Search** is left out until
-a search source is live or has reported, or a search term is tracked. A
-connected Google Analytics adds neither (`optional-sections.ts`). Both addresses
-open either way, and the open section is listed while it is open.
+a search source is connected or has collected something, or a search term is
+tracked. A failed update hides nothing, and neither does turning off a source
+that already collected. A connected Google Analytics adds neither section
+(`optional-sections.ts`). Both addresses open either way, and the open section
+is listed while it is open.
 
 The other sections use `/growth`, `/journeys`, `/financials`, `/search`,
 `/health`, `/alerts`, `/tasks`, `/activity`, `/sources` and `/settings`

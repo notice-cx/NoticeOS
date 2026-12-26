@@ -12,12 +12,14 @@ export function hasJourneys(data: Pick<AssetDetailCore, "ga4Config">): boolean {
   return (data.ga4Config.journeys?.length ?? 0) > 0;
 }
 
-/** A search source in use, one that reported before it was turned off, or a
- * tracked term. */
+/** A search source that collected something, one connected here and still in
+ * use, or a tracked term. A failed update takes nothing away: what was
+ * collected before it is still drawn. */
 export function hasSearch(data: Pick<AssetDetailCore, "integrations" | "panelConfig">): boolean {
   return (data.panelConfig.trackedQueries?.length ?? 0) > 0 || data.integrations.lanes.some(({ catalog, cell }) =>
     SEARCH_LANE_IDS.has(catalog.id) &&
-    (cell.declared === "live" || cell.evidence.some((evidence) => evidence.verification?.kind === "collection-success")));
+    (cell.collected === true || (cell.declared !== "skipped" && cell.declared !== "not-applicable" &&
+      (cell.declared === "live" || cell.mapped === true))));
 }
 
 /** Product analytics can be connected here and is not: neither connected and

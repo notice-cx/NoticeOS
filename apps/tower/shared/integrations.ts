@@ -345,6 +345,9 @@ export interface IntegrationCellBase {
   /** This asset holds its own mapping for the source (a `LANE_MAPPING` field
    * set), which the collector asks for on its next run. Absent otherwise. */
   mapped?: boolean;
+  /** The store holds data this source collected for this asset, whatever its
+   * newest attempt says. Read for one asset's page; absent everywhere else. */
+  collected?: boolean;
 }
 
 export interface IntegrationCell extends IntegrationCellBase {

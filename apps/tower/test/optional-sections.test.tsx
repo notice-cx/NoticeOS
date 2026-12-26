@@ -99,15 +99,25 @@ describe("a product's own sections", () => {
 });
 
 describe("what counts as having a section", () => {
-  it("counts a search source in use, one that reported before it was turned off, and a tracked term", () => {
-    const reported = lane("gsc", { declared: "skipped", effective: "skipped", evidence: [{
-      polarity: "supporting", source: "Search Console succeeded", detail: "28 daily rows", at: "2026-07-05T02:00:00.000Z",
-      verification: { kind: "collection-success", laneId: "gsc" },
-    }] });
-    expect(hasSearch(contentSite())).toBe(false);
-    expect(hasSearch(contentSite(live("gsc")))).toBe(true);
-    expect(hasSearch(contentSite(live("bing-webmaster")))).toBe(true);
-    expect(hasSearch(contentSite(reported))).toBe(true);
+  // The newest attempt is the only one a cell's evidence describes.
+  const failed: Partial<Lane["cell"]> = { effective: "degraded", evidence: [{
+    polarity: "against", source: "Search Console failed", detail: "HTTP 403", at: "2026-07-05T02:00:00.000Z",
+  }] };
+  const off: Partial<Lane["cell"]> = { declared: "skipped", effective: "skipped" };
+  it.each<[string, boolean, Lane]>([
+    ["never connected", false, lane("gsc")],
+    ["live", true, live("bing-webmaster")],
+    ["connected and waiting for its first numbers", true, lane("gsc", { mapped: true })],
+    ["connected, its newest update failed", true, lane("gsc", { ...failed, mapped: true })],
+    ["with numbers, its newest update failed", true, lane("gsc", { ...failed, collected: true })],
+    ["turned off before it collected anything", false, lane("gsc", { ...off, mapped: true })],
+    ["turned off after a failed update, with numbers from before", true, lane("gsc", { ...failed, ...off, collected: true })],
+    ["of another kind, with numbers", false, lane("ga4", { ...live("ga4").cell, collected: true })],
+  ])("reads a source %s as search: %s", (_, expected, source) => {
+    expect(hasSearch(contentSite(source))).toBe(expected);
+  });
+
+  it("counts a tracked term with no source", () => {
     expect(hasSearch(withEverySection(contentSite()))).toBe(true);
   });
 
