@@ -103,6 +103,54 @@ test('cutover leaves old plain analysis intact and publishes equivalent report, 
   }
 });
 
+test('stored page speed becomes a table by day and device, and a family with its collection state', async (t) => {
+  const f = await fixture(t);
+  const url = 'https://meadow.example', period = { periodStart: '2026-08-22', periodEnd: '2026-09-18' };
+  const none = { lcpP75: null, inpP75: null, clsP75: null, periodStart: null, periodEnd: null, state: 'not-enough-data' };
+  const pageSpeed = [
+    { reportDate: '2026-09-20', scope: 'site', url, device: 'mobile', ...none },
+    { reportDate: '2026-09-21', scope: 'site', url, device: 'mobile', lcpP75: 2900, inpP75: 240, clsP75: 0, state: 'measured', ...period },
+    { reportDate: '2026-09-21', scope: 'site', url, device: 'desktop', lcpP75: 1800, inpP75: 90, clsP75: 0.03, state: 'measured', ...period },
+    { reportDate: '2026-09-21', scope: 'page', url: `${url}/soup,cold`, device: 'mobile', ...none, state: 'not-read' },
+  ];
+  const item = { asset: ASSET, provider: 'crux', capability: 'crux-daily', report: null, reportDate: null, failure: null, code: null };
+  const refresh = (rows, health) => refreshAsset(ASSET, f.options, { ...f.deps,
+    collection: { readAt: NOW, available: true, items: health },
+    get: async (request) => new URL(request).pathname === '/api/panel-source'
+      ? Response.json({ asset: ASSET, manifest: [SOURCE_ROW], trend: TREND, pageSpeed: rows }) : f.deps.get(request) });
+  const store = createPanelStore(f.options.analysisRoot);
+  const read = async () => {
+    const panel = await store.describe(await store.resolve(ASSET), NOW);
+    return { panel, family: panel.families.find((entry) => entry.family === 'crux-page-speed'),
+      table: panel.tables.find((entry) => entry.table === 'crux_page_speed') };
+  };
+
+  await refresh(pageSpeed, [{ ...item, state: 'healthy', lastSuccessAt: '2026-09-21T04:15:00.000Z' }]);
+  const { family, table } = await read();
+  assert.deepEqual([family.table, family.status, family.newestReportDate, family.ageDays], ['crux_page_speed', 'ok', '2026-09-21', 1]);
+  const { rows } = await queryPanel({ folder: (await store.resolve(ASSET)).folder, tables: [{ table: table.table, file: table.stored }], maxRows: 10,
+    sql: 'SELECT CAST(report_date AS VARCHAR), scope, url, device, lcp_p75, inp_p75, cls_p75, state FROM crux_page_speed' });
+  assert.deepEqual(rows.map((row) => row.map((cell) => cell === null ? null : typeof cell === 'object' ? String(cell) : cell)), [
+    ['2026-09-20', 'site', url, 'mobile', null, null, null, 'not-enough-data'],
+    ['2026-09-21', 'site', url, 'mobile', 2900, 240, 0, 'measured'],
+    ['2026-09-21', 'site', url, 'desktop', 1800, 90, 0.03, 'measured'],
+    ['2026-09-21', 'page', `${url}/soup,cold`, 'mobile', null, null, null, 'not-read'],
+  ]);
+  // Page speed has no archive, so it is no source: the panel's own `fresh` stays about the archives.
+  const freshness = JSON.parse(await fs.readFile(path.join(f.output, 'freshness.json'), 'utf8'));
+  assert.deepEqual(freshness.sources.map((source) => source.key), ['gsc']);
+
+  // Expected and never read: the family says so, and no table stands in for it.
+  await refresh([], [{ ...item, state: 'failing', failure: 'access', code: 'access', lastSuccessAt: null }]);
+  const missing = await read();
+  assert.deepEqual([missing.family.table, missing.family.status, missing.table], [null, 'missing', undefined]);
+  assert.match(missing.panel.attention.find((entry) => entry.family === 'crux-page-speed').detail, /collection is failing/u);
+
+  // Not connected: nothing expects page speed and nothing is listed.
+  await refresh([], []);
+  assert.equal((await read()).family, undefined);
+});
+
 test('interruption at each stage and exhausted staging/time limits preserve the complete report and previous store snapshot', async (t) => {
   const f = await fixture(t);
   await refreshAsset(ASSET, f.options, f.deps);
