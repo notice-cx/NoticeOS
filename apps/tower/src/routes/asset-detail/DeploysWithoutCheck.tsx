@@ -1,5 +1,5 @@
 import { Timer } from "lucide-react";
-import type { AnnotationTimeline } from "@shared/annotations";
+import type { AnnotationItem, UncheckedDeploy } from "@shared/annotations";
 import type { HandoffTask } from "@shared/asset-detail";
 import type { AssetIntegrationLane } from "@shared/integrations";
 import type { WatchSeed } from "@shared/watch-windows";
@@ -19,19 +19,22 @@ import { defaultWatchSeries } from "@/routes/asset-detail/WatchComposer";
  * register one and the rows only state the fact.
  */
 export function DeploysWithoutCheck({
-  timeline,
+  unchecked,
+  changes,
   handoffs,
   lanes,
   onWatch,
 }: {
-  timeline: AnnotationTimeline;
+  unchecked: readonly UncheckedDeploy[] | undefined;
+  /** Holds every deploy `unchecked` names. */
+  changes: readonly AnnotationItem[];
   handoffs: HandoffTask[] | null;
   lanes: AssetIntegrationLane[];
   onWatch: ((seed: WatchSeed) => void) | null;
 }) {
-  const changes = new Map(timeline.items.map((item) => [item.id, item]));
-  const deploys = (timeline.unchecked ?? []).flatMap(({ changeId, taskId }) => {
-    const change = changes.get(changeId);
+  const byId = new Map(changes.map((item) => [item.id, item]));
+  const deploys = (unchecked ?? []).flatMap(({ changeId, taskId }) => {
+    const change = byId.get(changeId);
     return change ? [{ change, taskId }] : [];
   });
   if (deploys.length === 0) return null;

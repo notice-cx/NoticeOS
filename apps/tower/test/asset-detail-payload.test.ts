@@ -2614,6 +2614,27 @@ describe("buildAssetDetailPayload", () => {
         expect(await unchecked()).toBeUndefined();
       });
 
+      it("reaches back 90 days however many newer deploys there are, and leaves the timeline its own length", async () => {
+        const at = (day: string) => `${day}T09:00:00.000Z`;
+        const before = await insertAnnotation(ctx, "meadow.example", at("2026-04-05"), "deploy", "md-old", "91 days ago");
+        const last = await insertAnnotation(ctx, "meadow.example", at("2026-04-07"), "deploy", SHA, "89 days ago\nRefs: md-1w2, md-4kq");
+        const start = Date.parse(at("2026-06-10"));
+        await storeChanges(ctx.call, Array.from({ length: 201 }, (_, i) => ({
+          asset: "meadow.example", at: new Date(start + i * 3_600_000).toISOString(), kind: "deploy", ref: `release-${i}`, note: `Release ${i}`,
+        })));
+        await insertAnnotation(ctx, "meadow.example", at("2026-07-01"), "deploy", "md-1w2", "Titles again");
+        await insertAnnotation(ctx, "meadow.example", at("2026-07-01"), "deploy", "md-old", "Again, and still from before");
+
+        const { annotations } = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
+        expect(annotations.unchecked).toEqual([{ taskId: "md-1w2", changeId: last }]);
+        expect(annotations.olderUnchecked).toEqual([
+          { id: last, at: at("2026-04-07"), kind: "deploy", ref: SHA, note: "89 days ago\nRefs: md-1w2, md-4kq" },
+        ]);
+        expect(annotations.items).toHaveLength(200);
+        expect(annotations.items.map((item) => item.id)).not.toContain(before);
+        expect(annotations.olderCount).toBe(5);
+      });
+
       it.each<[string, (deploy: number) => Partial<WatchWindowSpec>]>([
         ["on the deploy", (deploy) => ({ ref_kind: "annotation", ref: String(deploy) })],
         ["on the task", () => ({ ref: "md-1w2" })],
