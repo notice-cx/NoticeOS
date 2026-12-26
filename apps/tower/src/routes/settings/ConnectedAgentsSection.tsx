@@ -5,12 +5,15 @@ import { Button } from '@/components/ui/button';
 import { agentAccessWords, type ConnectedAgent } from '@/lib/agent-access';
 import { useBrowserRuntime, useHasConnectedAgents, useOwnerMutation } from '@/lib/browser-context';
 import { useNow } from '@/hooks/useNow';
+import { useTaskService } from '@/hooks/useTaskService';
 import { formatTimestamp } from '@/lib/format';
 import { ConnectAgent } from '@/routes/settings/ConnectAgent';
 import { SettingsPanel } from '@/routes/settings/SettingsPanel';
 import { formatAge } from '@shared/freshness';
 
 const QUERY = ['connected-agents'];
+/** Where Ntasks lists the agents a person allowed there, each with **End access**. */
+const NTASKS_AGENTS_PATH = '/tasks/settings/agents';
 /** The button that was pressed leaves with its row, so its result takes the focus. */
 const takeFocus = (element: HTMLElement | null) => element?.focus();
 
@@ -23,6 +26,8 @@ export function ConnectedAgentsSection() {
 function OwnAgents() {
   const { api, queries } = useBrowserRuntime();
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
+  const tasks = useTaskService().data;
+  const ntasks = tasks?.connected && tasks.origin ? tasks.origin + NTASKS_AGENTS_PATH : null;
   // A person comes back to this page from the agent they just connected.
   const read = useQuery({ queryKey: QUERY, queryFn: ({ signal }) => api.fetchConnectedAgents(signal), refetchOnWindowFocus: true });
   const disconnect = useOwnerMutation({
@@ -35,12 +40,15 @@ function OwnAgents() {
     },
     onError: (_error, agent) => setNotice({ error: true, text: `Couldn't disconnect ${agent.name}. Try again.` }),
   });
+  // An agent may be allowed in Ntasks alone, so the way there shows without a list too.
+  const unlisted = ntasks ? <NtasksSignIn href={ntasks} /> : null;
   if (!read.data) {
     return read.isError ? <><ReadFailed title="Couldn't load your agents" subject="read:agents" error={read.error}
-      retrying={read.isFetching} onRetry={() => void read.refetch()} /><ConnectAgent /></>
+      retrying={read.isFetching} onRetry={() => void read.refetch()} /><ConnectAgent />{unlisted}</>
       : <div role="status" data-status-for="read:agents" className="text-sm text-muted-foreground">Loading agents…</div>;
   }
-  return <>{read.data.length > 0 || notice ? <SettingsPanel title="Connected agents">
+  const listed = read.data.length > 0 || notice !== null;
+  return <>{listed ? <SettingsPanel title="Connected agents">
     {notice ? <p ref={takeFocus} tabIndex={-1} role="status" data-status-for="agents:disconnect"
       className={`mb-3 text-sm wrap-anywhere outline-none ${notice.error ? 'text-error' : 'text-muted-foreground'}`}>{notice.text}</p> : null}
     {read.data.length === 0 ? null : <>
@@ -53,8 +61,15 @@ function OwnAgents() {
         Notice sees an agent when it signs in, then about once an hour while it works.
       </p>
     </>}
-    <p className="mt-3 max-w-prose text-xs text-muted-foreground">An agent signs in to Ntasks separately, and you end that sign-in in Ntasks.</p>
-  </SettingsPanel> : null}<ConnectAgent /></>;
+    <NtasksSignIn href={ntasks} />
+  </SettingsPanel> : null}<ConnectAgent />{listed ? null : unlisted}</>;
+}
+
+/** Disconnect ends nothing in Ntasks, where an agent signs in on its own. */
+function NtasksSignIn({ href }: { href: string | null }) {
+  return <p className="mt-3 max-w-prose text-xs text-muted-foreground">An agent signs in to Ntasks separately, and you {href
+    ? <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-4">end that sign-in in Ntasks</a>
+    : 'end that sign-in in Ntasks'}.</p>;
 }
 
 function Ago({ at }: { at: string }) {

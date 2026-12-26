@@ -7,6 +7,7 @@ import { createBrowserRuntime } from '@/lib/browser-runtime';
 import { MemoryRouter } from 'react-router-dom';
 import type { ApiTransport } from '@/lib/api';
 import type { ConnectedAgent } from '@/lib/agent-access';
+import { TASK_SERVICE_STATUS_PATH } from '@shared/tasks';
 import { AGENT_ACCESS_PATHS } from '../../../scripts/agent-access.mjs';
 import { WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
 
@@ -17,10 +18,11 @@ const reviewer: ConnectedAgent = { clientId: 'reviewer-1', name: 'Example review
 const owned: ReturnType<typeof createBrowserRuntime>[] = [];
 afterEach(() => { owned.splice(0).forEach(value => value.retire()); vi.restoreAllMocks(); });
 
-/** The server's two calls over `agents`; `refuse` answers a disconnect with 403. */
-function server(agents: ConnectedAgent[], refuse = false) {
+/** The server's two calls over `agents`; `refuse` answers a disconnect with 403, and `ntasks` is the connected Ntasks. */
+function server(agents: ConnectedAgent[], refuse = false, ntasks: string | null = null) {
   return vi.fn<ApiTransport>(async (input, init) => {
     const path = new URL(String(input)).pathname;
+    if (path === TASK_SERVICE_STATUS_PATH && ntasks) return Response.json({ connected: true, origin: ntasks, projects: null });
     // What the connect steps below the list read: connect-agent.test.tsx covers them.
     if (init?.method !== 'POST') return Response.json({}, { status: 503 });
     const body = JSON.parse(String(init.body));
@@ -49,10 +51,18 @@ it('shows a viewer which agents they allowed, what each may do in Notice and whe
   const first = (await screen.findByText('Example agent')).closest('li')!;
   expect(within(first).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Read product reports, including revenue and costs, and research']);
   expect(screen.getByText(/signs in to Ntasks separately/u)).toBeTruthy();
+  expect(screen.queryByRole('link')).toBeNull();
   expect(first.textContent).toContain('Connected 3d ago · Last seen 3h ago');
   const second = screen.getByText('Example reviewer').closest('li')!;
   expect(second.textContent).toContain('Connected 5h ago');
   expect(second.textContent).not.toContain('Last seen');
+});
+
+it.each([['with agents in Notice', [reader]], ['with none', []]])('links once to the page that ends an agent in the connected Ntasks, %s', async (_case, agents) => {
+  mount(server([...agents], false, 'https://ntasks.example.com'));
+  const link = await screen.findByRole('link', { name: 'end that sign-in in Ntasks' });
+  expect(link.getAttribute('href')).toBe('https://ntasks.example.com/tasks/settings/agents');
+  expect(screen.queryByText('Example agent') !== null).toBe(agents.length > 0);
 });
 
 it('disconnects one agent after a second press, says so and keeps the others', async () => {
