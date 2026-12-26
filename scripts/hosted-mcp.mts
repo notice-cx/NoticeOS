@@ -62,10 +62,12 @@ export interface HostedMcpOptions {
    * Ntasks, whose tools take these names and arguments, as a visitor who may only read. */
   readonly taskTools?: (name: string, args: Readonly<Record<string, unknown>>) => Promise<unknown>;
   /** Hosted only, and required there: the request's verified token, and its
-   * person's workspaces. Admission verifies again, per workspace, per call. */
+   * person's workspaces, or the one a call names. The full list is cut short, so
+   * it cannot say that a workspace is not theirs. Admission verifies again, per
+   * workspace, per call. */
   readonly agents?: {
     verify(request: Request): Promise<{ readonly scopes: readonly string[] } | null>;
-    workspaces(request: Request): Promise<readonly HostedMcpWorkspace[] | null>;
+    workspaces(request: Request, workspaceId?: string): Promise<readonly HostedMcpWorkspace[] | null>;
   };
   /** Sends one read-model MCP call to the Tower Worker. Without it, only the
    * task tools are offered. */
@@ -164,10 +166,10 @@ export function createHostedMcp(options: HostedMcpOptions): (original: Request) 
   const invalid = (message: string) => Response.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message } },
     { status: 400, headers: { 'cache-control': 'no-store' } });
   const refused = () => new McpToolError(REFUSED);
-  /** Why admission refused a call, when the caller's own workspace list
-   * shows it: never more than list_workspaces tells them. Null otherwise. */
+  /** Why admission refused a call, when the caller's own membership shows it:
+   * never more than list_workspaces tells about a workspace. Null otherwise. */
   async function accessRefusal(original: Request, workspaceId: string, name: string, scopes: readonly string[]): Promise<McpToolError | null> {
-    const workspaces = await agents!.workspaces(original).catch(() => null);
+    const workspaces = await agents!.workspaces(original, workspaceId).catch(() => null);
     if (!workspaces) return null;
     const found = workspaces.find(entry => entry.workspaceId === workspaceId);
     if (!found) return new McpToolError(`refused: workspace ${workspaceId} is not one of yours; list_workspaces lists yours.`);
