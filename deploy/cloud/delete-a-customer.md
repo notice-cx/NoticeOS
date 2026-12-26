@@ -124,11 +124,11 @@ WORKSPACE=<workspace id>
    - On the server, in `~/noticeos/state/.local/backups`, folders you renamed, such
      as `keep-<date>`, and folders with a date that have no `RESTORE.md`.
    - On the server and in the offsite folder, sets whose `backup.json` is damaged,
-     missing or not recognized. They can still hold the deleted data, and no cleanup
-     removes them. While a `backup.json` is damaged, the backup in step 2 fails on
-     **Retention** and prints no list of the offsite folders that stay. The report
-     names the damaged set. Delete that folder here, do not rename it. Then make the
-     backup again.
+     missing or not recognized, or whose archived history can't be checked. They can
+     still hold the deleted data, and no cleanup removes them. While a set is damaged,
+     the backup in step 2 fails on **Retention** and prints no list of the offsite
+     folders that stay. The report names the damaged set. Delete that folder here, do
+     not rename it. Then make the backup again.
    - When the server has an offsite folder, the folders there that no cleanup
      removes. When the backup in step 2 succeeded, it printed how many there are
      and their oldest known date, or nothing when there are none. The report

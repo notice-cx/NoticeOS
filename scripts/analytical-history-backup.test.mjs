@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { analyticalHistoryDirectory, backupAnalyticalHistory, verifyAnalyticalHistoryBackup,
-  retainedAnalyticalHistoryDates, assertAnalyticalHistoryReplacement } from './analytical-history-backup.mjs';
+  DamagedSetError, heldCoverage, coversAnalyticalHistory, retainedAnalyticalHistoryDates } from './analytical-history-backup.mjs';
 import { contentOf, publishManifest, readCurrentGeneration, sha256 } from './history-files.mjs';
 import { heldHistory, heldRows } from './test-fixtures/analytical-history.mjs';
 
@@ -15,6 +15,13 @@ async function fixture(t) {
   const output = path.join(installation, 'backup');
   return { installation, history, output,
     capture: (io = fs) => backupAnalyticalHistory({ installation, relative: history.relative, output, io }) };
+}
+
+/** The sets that stay beside the `retained` ones, as the backup asks for it. */
+async function keptSets(base, names, retained, options) {
+  const coverage = new Map();
+  for (const name of names) coverage.set(name, await heldCoverage(path.join(base, name), options));
+  return [...retainedAnalyticalHistoryDates(coverage, retained)].sort();
 }
 
 test('all published generations and held rows restore without the original directory', async t => {
@@ -131,19 +138,15 @@ test('rotation keeps the newest verified coverage for held table files after dis
   };
   await writeSet('2026-08-01');
   await writeSet('2026-09-01', null, null);
-  assert.deepEqual([...await retainedAnalyticalHistoryDates(base, ['2026-08-01', '2026-09-01'], new Set(['2026-09-01']))].sort(),
-    ['2026-08-01', '2026-09-01']);
+  assert.deepEqual(await keptSets(base, ['2026-08-01', '2026-09-01'], ['2026-09-01']), ['2026-08-01', '2026-09-01']);
   await fs.unlink(path.join(f.history.output, 'generations/00000002.json'));
   const smaller = path.join(f.installation, 'smaller');
   const smallerCustody = await backupAnalyticalHistory({ installation: f.installation, relative: f.history.relative, output: smaller });
   await writeSet('2026-09-02', smaller, smallerCustody);
-  assert.deepEqual([...await retainedAnalyticalHistoryDates(base, ['2026-08-01', '2026-09-01', '2026-09-02'], new Set(['2026-09-02']))].sort(),
-    ['2026-08-01', '2026-09-02']);
-  await assert.rejects(assertAnalyticalHistoryReplacement(path.join(base, '2026-08-01'), path.join(base, '2026-09-02')), /discard retained/u);
+  assert.deepEqual(await keptSets(base, ['2026-08-01', '2026-09-01', '2026-09-02'], ['2026-09-02']), ['2026-08-01', '2026-09-02']);
+  assert.equal(await coversAnalyticalHistory(path.join(base, '2026-08-01'), path.join(base, '2026-09-02')), false);
   await writeSet('2026-09-03');
-  assert.deepEqual([...await retainedAnalyticalHistoryDates(base, ['2026-08-01', '2026-09-02', '2026-09-03'], new Set(['2026-09-03']))], ['2026-09-03']);
-  await fs.writeFile(path.join(base, '2026-09-03/history', f.history.files[0].path), 'damaged retained copy');
-  await assert.rejects(retainedAnalyticalHistoryDates(base, ['2026-08-01', '2026-09-03'], new Set(['2026-09-03'])), /Parquet bytes/u);
+  assert.deepEqual(await keptSets(base, ['2026-08-01', '2026-09-02', '2026-09-03'], ['2026-09-03']), ['2026-09-03']);
 });
 
 test('coverage is derived once per candidate and a same-day replacement needs the entire held closure', async t => {
@@ -157,31 +160,58 @@ test('coverage is derived once per candidate and a same-day replacement needs th
   }
   const opened = [];
   const io = { ...fs, open: async (...args) => { opened.push(args[0]); return fs.open(...args); } };
-  assert.deepEqual([...await retainedAnalyticalHistoryDates(base, ['2026-08-01', '2026-09-01'], new Set(['2026-09-01']), { io })], ['2026-09-01']);
+  assert.deepEqual(await keptSets(base, ['2026-08-01', '2026-09-01'], ['2026-09-01'], { io }), ['2026-09-01']);
   for (const date of ['2026-08-01', '2026-09-01']) for (const file of custody.files) {
     assert.equal(opened.filter(name => name === path.join(base, date, 'history', file.path)).length, 1);
   }
-  await assertAnalyticalHistoryReplacement(path.join(base, '2026-08-01'), path.join(base, '2026-09-01'));
-  await fs.writeFile(path.join(base, '2026-09-01/backup.json'), JSON.stringify({ format: 'noticeos-backup-v1', complete: false, analyticalHistory: custody }));
-  await assert.rejects(retainedAnalyticalHistoryDates(base, ['2026-08-01', '2026-09-01'], new Set(['2026-09-01'])), /Incomplete history custody/u);
+  assert.equal(await coversAnalyticalHistory(path.join(base, '2026-08-01'), path.join(base, '2026-09-01')), true);
 });
 
-for (const damage of ['missing-marker', 'unknown-format', 'missing-history-metadata']) {
-  test(`${damage} cannot hide retained held rows from rotation or replacement`, async t => {
+const cutInHalf = async file => { const bytes = await fs.readFile(file); await fs.writeFile(file, bytes.subarray(0, bytes.length >> 1)); };
+const record = change => async set => {
+  const file = path.join(set, 'backup.json');
+  await fs.writeFile(file, JSON.stringify({ ...JSON.parse(await fs.readFile(file, 'utf8')), ...change }));
+};
+for (const [damage, apply, message] of [
+  ['a cut-off custody record', set => cutInHalf(path.join(set, 'history/custody.json')), /archived history of the set 2026-08-01 can't be checked \(/u],
+  ['a missing custody record', set => fs.rm(path.join(set, 'history/custody.json')), /can't be checked \(history\/custody\.json is missing\)/u],
+  ['a custody record that holds null', set => fs.writeFile(path.join(set, 'history/custody.json'), 'null'), /can't be checked/u],
+  ['a cut-off generation', set => cutInHalf(path.join(set, 'history/generations/00000001.json')), /can't be checked/u],
+  ['a changed table file', (set, f) => fs.writeFile(path.join(set, 'history', f.history.files[0].path), 'changed'), /Parquet bytes do not match their generation manifest\)/u],
+  ['a missing table file', (set, f) => fs.rm(path.join(set, 'history', f.history.files[0].path)), /\.parquet is missing\)/u],
+  ['no history folder', set => fs.rm(path.join(set, 'history'), { recursive: true }), /\(history\/?.* is missing\)/u],
+  ['a cut-off backup.json', set => cutInHalf(path.join(set, 'backup.json')), /^The backup\.json of the set 2026-08-01 is damaged\.$/u],
+  ['no backup.json', set => fs.rm(path.join(set, 'backup.json')), /\(backup\.json is missing\)/u],
+  ['a backup.json of an unknown format', record({ format: 'other' }), /its backup\.json does not describe it/u],
+  ['a backup.json that does not name the history', record({ analyticalHistory: undefined }), /its backup\.json does not describe it/u],
+  ['a backup.json that calls the set incomplete without a reason', record({ complete: false }), /its backup\.json calls it incomplete/u],
+]) {
+  test(`a set with ${damage} is damaged, and neither gives way nor replaces another`, async t => {
     const f = await fixture(t);
     const custody = await f.capture();
-    const base = path.join(f.installation, 'dated');
-    const previous = path.join(base, '2026-08-01');
-    const next = path.join(base, '2026-09-01');
-    await fs.mkdir(previous, { recursive: true }); await fs.mkdir(next);
-    await fs.cp(f.output, path.join(previous, 'history'), { recursive: true });
-    const marker = { format: 'noticeos-backup-v1', complete: true, analyticalHistory: custody };
-    if (damage === 'unknown-format') marker.format = 'damaged-format';
-    if (damage === 'missing-history-metadata') delete marker.analyticalHistory;
-    if (damage !== 'missing-marker') await fs.writeFile(path.join(previous, 'backup.json'), JSON.stringify(marker));
-    await fs.writeFile(path.join(next, 'backup.json'), JSON.stringify({ format: 'noticeos-backup-v1', complete: true }));
-    await assert.rejects(retainedAnalyticalHistoryDates(base, ['2026-08-01', '2026-09-01'], new Set(['2026-09-01'])));
-    await assert.rejects(assertAnalyticalHistoryReplacement(previous, next));
-    assert.deepEqual(await verifyAnalyticalHistoryBackup(path.join(previous, 'history')), custody);
+    const sets = ['2026-08-01', '2026-09-01'].map(date => path.join(f.installation, 'dated', date));
+    for (const set of sets) {
+      await fs.cp(f.output, path.join(set, 'history'), { recursive: true });
+      await fs.writeFile(path.join(set, 'backup.json'), JSON.stringify({ format: 'noticeos-backup-v1', complete: true, analyticalHistory: custody }));
+    }
+    await apply(sets[0], f);
+    const damaged = error => error instanceof DamagedSetError && error.directory === sets[0] && message.test(error.message);
+    await assert.rejects(heldCoverage(sets[0]), damaged);
+    await assert.rejects(coversAnalyticalHistory(sets[0], sets[1]), damaged);
+    await assert.rejects(coversAnalyticalHistory(sets[1], sets[0]), damaged);
+  });
+}
+
+for (const code of ['EIO', 'EACCES']) for (const call of ['open', 'lstat']) {
+  test(`${code} on ${call} of a history file is no damage`, async t => {
+    const f = await fixture(t);
+    const set = path.join(f.installation, '2026-08-01');
+    const custody = await f.capture();
+    await fs.cp(f.output, path.join(set, 'history'), { recursive: true });
+    await fs.writeFile(path.join(set, 'backup.json'), JSON.stringify({ format: 'noticeos-backup-v1', complete: true, analyticalHistory: custody }));
+    const io = { ...fs, [call]: (file, ...rest) => file.endsWith('custody.json')
+      ? Promise.reject(Object.assign(new Error('Synthetic disk failure'), { code })) : fs[call](file, ...rest) };
+    await assert.rejects(heldCoverage(set, { io }), error => !(error instanceof DamagedSetError) && error.code === code
+      && error.directory === set && error.message === '2026-08-01: Synthetic disk failure');
   });
 }
