@@ -42,8 +42,8 @@ export interface AnnotationRow {
  *   exist get this same answer, so it tells nothing about either.
  * - `too_old`: the task's first deploy is past the age a check opens for.
  * - `failed`: the check could not be registered; the deploy is recorded.
- * - `other_tasks`: a product sent a deploy that is there already, and the stored
- *   one names other tasks, or none. It stays as it is.
+ * - `other_tasks`: a product sent a deploy that is there already and names a task
+ *   the stored one does not. It stays as it is.
  */
 export type DeployCheckAnswer =
   | 'opened' | 'exists' | 'no_task' | 'several_tasks' | 'no_finding' | 'too_old' | 'failed' | 'other_tasks';

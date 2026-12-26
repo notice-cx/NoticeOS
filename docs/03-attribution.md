@@ -165,7 +165,9 @@ Nothing is registered when the task is not in the newest snapshot for that
 asset, belongs to another asset, or was filed from an alert or a finding card,
 whose key names a rule and not a page, a query or a metric. For 90 days, the
 asset's **Results** tab lists each deploy that names one of the asset's own tasks
-and has no check, under **Deploys with no outcome check**. A check that cannot be stored never prevents the annotation; sending the
+and has no check, under **Deploys with no outcome check**. A task that only
+shipped together with others is listed once a deploy names it alone. A check that
+cannot be stored never prevents the annotation; sending the
 same annotation again tries the registration again.
 
 ### Closing a window
