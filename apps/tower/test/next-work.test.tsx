@@ -109,7 +109,13 @@ it("keeps a comparison intact and checks an adverse result before suggesting ano
   expect(pick()?.mode).toBe("wait");
   data.watches.closed.push({ ...data.watches.open.pop()!, refKind: "annotation", ref: "ex-2",
     status: "closed", outcome: "kill_confirmed", closedAt: data.generatedAt });
-  expect(nextProductWork(data, "Improve bookings", now, assess)).toMatchObject({ mode: "check", mayPublish: false });
+  const previous = data.watches.closed.at(-1)!;
+  previous.readbackTaskId = "ex-2.1";
+  for (const refKind of ["annotation", "decision"] as const) {
+    previous.refKind = refKind;
+    expect(nextProductWork(data, "Improve bookings", now, assess)).toMatchObject({ mode: "check", mayPublish: false });
+    expect(pick()?.mode).toBe("check");
+  }
 });
 
 it("holds the measured search, offers inspection elsewhere and remembers the outcome by task", () => {
@@ -138,10 +144,18 @@ it("holds the measured search, offers inspection elsewhere and remembers the out
   expect(pick()?.mode).toBe("wait");
   finding.scope = { page: "/salad" };
   expect(pick()?.mode).toBe("check");
+  data.annotations.items.unshift({ id: 123, at: watch.registeredAt, kind: "deploy", ref: "abcdef0", note: "Refs: ex-2" });
+  expect(pick()?.mode).toBe("wait");
+  data.annotations.items.shift();
   watch.readbackTaskId = "ex-2";
   expect(pick()?.mode).toBe("wait");
   data.watches.closed.unshift({ ...data.watches.open.pop()!, status: "closed", outcome: "kill_confirmed", closedAt: data.generatedAt });
-  expect(nextProductWork(data, "Improve bookings", now, assess)).toMatchObject({ mode: "check", mayPublish: false });
+  const after = () => nextProductWork(data, "Improve bookings", now, assess);
+  expect(after()).toMatchObject({ mode: "check", mayPublish: false });
+  data.watches.closed[0]!.readbackTaskId = "ex-2.1";
+  expect(after()).toBeNull();
+  data.annotations.items.unshift({ id: 123, at: watch.registeredAt, kind: "deploy", ref: "ex-2", note: null });
+  expect(after()).toMatchObject({ mode: "check", mayPublish: false });
 });
 
 it("moves from a saved goal to one linked task, changing focus as the issue clears, without requesting a release", () => {

@@ -1,3 +1,4 @@
+import { deployReferences } from "@noticeos/contract/deploy-references";
 import { selectNextWork, type NextWork, type WorkLink, type WorkSignal, type WorkSource } from "@noticeos/contract/work-selection";
 import type { WatchScopeInput } from "@noticeos/contract/create-watch-window";
 import { translateAlert } from "@shared/alert-language";
@@ -63,6 +64,9 @@ export function nextProductWork(
   }
   const snapshot = data.executive?.asset === productId ? data.executive : null;
   if (snapshot) {
+    // A result can be delivered to a new review task after the original closes.
+    // Keep the change that opened the check as an independent link.
+    const changes = new Map(data.annotations.items.map(change => [String(change.id), change]));
     const hidden = new Set(hiddenFindings(snapshot, data.decisions));
     for (const finding of snapshot.items) {
       if (hidden.has(finding)) continue;
@@ -74,13 +78,20 @@ export function nextProductWork(
           source.window?.end === source.latest.reportDate) &&
         !pulseAmber(nowMs, validity.generatedAt) && !pulseAmber(nowMs, validity.evidenceThrough);
       const topic = topics.some(pattern => pattern.test(goal) && pattern.test(finding.primary.label));
+      const matchesTask = (w: typeof data.watches.open[number]) => {
+        if (w.refKind === "manual") return false;
+        const change = w.refKind === "annotation" ? changes.get(w.ref) : undefined;
+        const original = change && deployReferences(change).task;
+        return validity.tasks.linked.some(({ taskId }) =>
+          taskId === w.ref || taskId === w.readbackTaskId || taskId === original);
+      };
       if (data.watches.open.some(w => w.refKind === "annotation" && w.scope &&
-        (!separateSeries(w.scope, finding.scope) || validity.tasks.linked.some(t => t.taskId === w.readbackTaskId)))) {
+        (!separateSeries(w.scope, finding.scope) || matchesTask(w)))) {
         measured.add(finding.key);
       }
       const previous = data.watches.closed.find(w =>
         (w.refKind === "decision" && w.ref === finding.key) ||
-        (w.refKind !== "manual" && validity.tasks.linked.some(t => t.taskId === (w.readbackTaskId ?? w.ref))));
+        matchesTask(w));
       signals.push({
         kind: "finding", key: finding.key, productId, title: finding.summary,
         evidence: `${finding.primary.value} ${finding.primary.label} · ${finding.windowEnd}. ${finding.caveat}`.trim(),
