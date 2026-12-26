@@ -26,6 +26,7 @@ import {
   type CollectorConfigs,
   type ConfigSourceMap,
   readCollectorConfigs,
+  schedulePaused,
 } from './config-store.js';
 import {
   type DataForSeoCollection,
@@ -102,15 +103,10 @@ interface RunConfig {
   configSources: ConfigSourceMap;
 }
 
-/** Is `job` saved as paused in the stored schedules? Anything unreadable is not
- * paused: the runner applies the same saved document, so an absent entry runs. */
-export function schedulePaused(constants: unknown, job: string): boolean {
-  if (typeof constants !== 'object' || constants === null) return false;
-  const schedules = (constants as { schedules?: unknown }).schedules;
-  if (typeof schedules !== 'object' || schedules === null) return false;
-  const entry = (schedules as Record<string, unknown>)[job];
-  return typeof entry === 'object' && entry !== null && (entry as { enabled?: unknown }).enabled === false;
-}
+/** Whether the daily tick goes on with a search report that is stopped halfway:
+ * it runs with the archives, and honours a pause of DataForSEO. */
+export const searchRecoveryRuns = (constants: unknown): boolean =>
+  !schedulePaused(constants, 'dataforseo') && !schedulePaused(constants, 'signal-dumps');
 
 /** The cast happens once, against documents `readCollectorConfigs` has already
  * shape-checked. */
@@ -157,6 +153,7 @@ function searchLane(env: IngestEnv, cfg: RunConfig, narrow: LaneNarrowing & {
     osTimeZone: cfg.osTimeZone,
     configSources: cfg.configSources,
     monthlyCapUsd: cfg.dataForSeoMonthlyCapUsd,
+    recoveryFollows: searchRecoveryRuns(cfg.constants),
     ...narrow,
   });
 }

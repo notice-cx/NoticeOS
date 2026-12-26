@@ -664,3 +664,13 @@ export function configSourceLine(
   }
   return Object.keys(named).length === 0 ? {} : { configSource: named };
 }
+
+/** Is `job` saved as paused in the stored schedules? Anything unreadable is not
+ * paused: the runner applies the same saved document, so an absent entry runs. */
+export function schedulePaused(constants: unknown, job: string): boolean {
+  if (typeof constants !== 'object' || constants === null) return false;
+  const schedules = (constants as { schedules?: unknown }).schedules;
+  if (typeof schedules !== 'object' || schedules === null) return false;
+  const entry = (schedules as Record<string, unknown>)[job];
+  return typeof entry === 'object' && entry !== null && (entry as { enabled?: unknown }).enabled === false;
+}

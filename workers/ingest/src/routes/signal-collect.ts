@@ -29,8 +29,8 @@ import {
   type PosthogWindow,
 } from '../posthog-dumps.js';
 import { collectGa4PastDays, type Ga4PastDaysOptions } from '../signal-dumps.js';
-import { schedulePaused } from '../dispatch.js';
-import { readCollectorConfigs } from '../config-store.js';
+import { searchRecoveryRuns } from '../dispatch.js';
+import { readCollectorConfigs, schedulePaused } from '../config-store.js';
 import { type LaneRegister, laneDeclined } from '../lane-mapping.js';
 import { json } from '../responses.js';
 import { dateInTimeZone } from '../time-zone.js';
@@ -165,6 +165,7 @@ export async function handleSignalCollect(
     osTimeZone,
     configSources: dataForSeoOptions.configSources ?? configs?.sources,
     monthlyCapUsd: dataForSeoOptions.monthlyCapUsd ?? dataForSeoMonthlyCap(configs?.storedConstants),
+    recoveryFollows: searchRecoveryRuns(configs?.documents['config/constants.json']),
     scope: { asset, families: collected },
   });
 
