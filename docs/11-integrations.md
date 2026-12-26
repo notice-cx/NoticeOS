@@ -1297,6 +1297,9 @@ which needs its own approval and does not run while it is paused.
 
 On the last day of that week, the recovery stores the report with the answers that it has,
 also when the monthly cap, a refused login, the credit or the rate limit still stops it.
+When DataForSEO's own servers still fail that day, a standalone installation stores a
+search panel after the first search without an answer, and a customer server after three.
+A failure that DataForSEO names on one search does not stop the others.
 
 A search panel is stored as an incomplete report earlier when DataForSEO fails on some
 of its searches, and on a customer server also when some get no answer because of a

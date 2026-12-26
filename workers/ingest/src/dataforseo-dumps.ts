@@ -1963,6 +1963,10 @@ async function collectReport(
   let goesOn = false;
   const begun = () => goesOn || pages.length > failedRequests;
   const endsRun = (code: string) => refusesAccount(code) && begun();
+  // Searches that are lost for free are asked for again by each part of a collection, and
+  // would end each one before the report is stored. After the last day no run stores it.
+  const lostAtStart = budget.sent.lost;
+  const lostTheRest = () => lastDay && begun() && budget.sent.lost - lostAtStart >= PART_LOST_LIMIT;
   const misses = (failure: SignalError) => {
     if (isList ? isStopped(failure.code) : leavesOwed(failure.code)) missed = failure;
     refused ||= (isList || lastDay) && endsRun(failure.code);
@@ -2164,7 +2168,7 @@ async function collectReport(
           lastTaskError = failure;
           // A customer's server never sends a request without an answer again.
           if (error instanceof SignalError || !budget.fenceUnsettled) misses(failure);
-          refused ||= !asksOn;
+          refused ||= !asksOn || lostTheRest();
           continue;
         }
       }
