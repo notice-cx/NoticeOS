@@ -35,7 +35,7 @@ RUN case "$TARGETARCH" in \
     && echo "$compose  /usr/local/libexec/docker/cli-plugins/docker-compose" | sha256sum --check - \
     && chmod 755 /usr/local/libexec/docker/cli-plugins/docker-compose \
     && docker --version && docker compose version
-RUN npm install --global pnpm@12.8.1
+RUN npm install --global pnpm@12.30.1
 WORKDIR /opt/noticeos
 COPY . .
 # The sample stage mounts only /opt/noticeos, and the runtime user cannot read /root.

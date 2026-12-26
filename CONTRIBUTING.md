@@ -45,7 +45,7 @@ frozen migrations are immutable, and corrections use a new migration.
 Use the source prerequisites in the [README](README.md#run-from-source).
 Install the locked dependencies with `pnpm install --frozen-lockfile`.
 The CI reference is [`.github/workflows/ci.yml`](.github/workflows/ci.yml),
-using the Node version in [`.node-version`](.node-version), pnpm 12.8.1 and
+using the Node version in [`.node-version`](.node-version), pnpm 12.30.1 and
 PostgreSQL 18 server binaries.
 Put PostgreSQL's `initdb`, `pg_ctl` and `psql` on `PATH` for database tests.
 
