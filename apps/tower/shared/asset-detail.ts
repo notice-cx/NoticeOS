@@ -1293,6 +1293,9 @@ export interface ExecutiveSnapshot {
   windowEnd: string | null;
   sourceArchiveCount: number;
   items: ExecutiveInsight[];
+  /** The least a finding is worth, in US dollars a month, to be listed. The
+   * findings under it stay in `items`; `hiddenFindings` says which they are. */
+  floorUsd?: number;
   /** The cards the eight-card display cut dropped, named rather than discarded
    * (`scripts/signal-insights.mjs`, INSIGHT_CARD_LIMIT). Identity only, never
    * evidence, so a suppressed card cannot be mistaken for a rendered one. Older

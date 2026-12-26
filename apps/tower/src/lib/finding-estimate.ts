@@ -1,7 +1,7 @@
 import { ESTIMATE_DAYS } from "@noticeos/contract/finding-traffic";
 import type { ExecutiveEvidence, ExecutiveInsight } from "@shared/asset-detail";
 import { RATE_DAYS } from "@shared/revenue-rates";
-import { formatInt, formatMoney, formatMoneyRate } from "./format";
+import { formatInt, formatMoney, formatMoneyRate, formatUsd } from "./format";
 
 const TRAFFIC = { sessions: "visits", pageViews: "page views" } as const;
 const RATE = { sessions: "session", pageViews: "1,000 page views" } as const;
@@ -31,4 +31,14 @@ export function findingFacts(insight: ExecutiveInsight): ExecutiveEvidence[] {
   if (!insight.traffic) return insight.evidence;
   const rows = [...estimateEvidence(insight), insight.primary, ...insight.evidence];
   return rows.filter((row, index) => rows.findIndex((other) => other.label === row.label && other.value === row.value) === index);
+}
+
+/** The workspace's floor as the lines about it print it. */
+export function findingFloor(floorUsd: number): string {
+  return `${formatUsd(floorUsd, { cents: !Number.isInteger(floorUsd) })} a month`;
+}
+
+/** What an empty list says when the floor, not a dismissal, emptied it. */
+export function noFindingsOverFloor(floorUsd: number): string {
+  return `No open findings at ${findingFloor(floorUsd)} or more`;
 }

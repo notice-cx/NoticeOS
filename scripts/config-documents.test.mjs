@@ -737,6 +737,7 @@ test('a saved declared document is still guarded: "not saved yet" is stale once 
 const BUILT_IN_CONSTANTS = {
   os_time_zone: 'UTC',
   operator_rate_usd_per_min: 2,
+  finding_floor_usd_per_month: 25,
   monthly_caps: { data_usd: 25 },
   flag_defaults: { alpha: 0.01, max_window_days: 14 },
 };
@@ -783,6 +784,10 @@ test('a setting shown from the built-in copy saves: a missing flag_defaults key,
   const rate = await saveOnto(lacksContainer, [setOp('/operator_rate_usd_per_min', 2, 3)]);
   assert.deepEqual(rate.mismatches, []);
   assert.equal(rate.saved.operator_rate_usd_per_min, 3);
+
+  const floor = await saveOnto(lacksContainer, [setOp('/finding_floor_usd_per_month', 25, 0)]);
+  assert.deepEqual(floor.mismatches, []);
+  assert.equal(floor.saved.finding_floor_usd_per_month, 0);
 });
 
 test('a key the built-in copy does not hold is still refused, and so is a guard that is not the built-in value', async () => {

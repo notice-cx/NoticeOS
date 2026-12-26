@@ -1,4 +1,4 @@
-import { useBackupPreview, useDemoReadonly, useOwnerToast } from "@/lib/browser-context";
+import { useBackupPreview, useDemoReadonly } from "@/lib/browser-context";
 import { ProductRequest } from "@/routes/assets/PortfolioDecision";
 import { useRecentWork, waitingRows } from "@/routes/assets/product-work";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
@@ -18,7 +18,7 @@ import { taskActorLabel } from "@shared/tasks";
 import { assetSetupChecklist } from "@shared/asset-setup";
 import { sourceReadings } from "@shared/connection-status";
 import { revenueCalendarDate } from "@shared/daily-revenue";
-import { compareFindings } from "@shared/finding-value";
+import { compareFindings, hiddenFindings } from "@shared/finding-value";
 import { ageMs, formatAge, isAmber, pulseAmber } from "@shared/freshness";
 import { productReportSummary } from "@shared/product-reports";
 import { countOpenChecks, openCheckTiming, overdueChecksText, watchScopeText, watchSeriesForSources, watchSeriesLabel, watchVerdictFigures, type WatchSeed } from "@shared/watch-windows";
@@ -27,7 +27,7 @@ import { WORK_POLL_CADENCE_HOURS } from "@shared/work";
 import { AgeBadge } from "@/components/AgeBadge";
 import { OverdueMark } from "@/components/OverdueMark";
 import { CheckLabel, openCheck } from "@/routes/asset-detail/shared";
-import { ExecutiveFindingsList } from "@/components/ExecutiveFindingsList";
+import { ExecutiveFindingsList, FindingsDisclosure, HiddenFindings, useFindingDecisions, type FindingDecisions } from "@/components/ExecutiveFindingsList";
 import { AnalysisEvidence, RecommendationReview, useRecommendationAssessor, useRecommendationValidity } from "@/components/AnalysisEvidence";
 import { findingBasis } from "@shared/recommendation-validity";
 import { InfoTooltip } from "@/components/InfoTooltip";
@@ -64,7 +64,7 @@ import {
   formatInt,
   formatSeriesDate,
 } from "@/lib/format";
-import { estimateEvidence, findingEstimate, findingFacts } from "@/lib/finding-estimate";
+import { estimateEvidence, findingEstimate, findingFacts, noFindingsOverFloor } from "@/lib/finding-estimate";
 import { findingEvidenceUrl, taskHandoffPrefill } from "@/lib/task-handoff";
 import { siteHealthRow, sourceColumns } from "@/lib/viz-adapters";
 import { useAssetTabPath } from "@/routes/asset-detail/AssetTabs";
@@ -104,6 +104,7 @@ export function OverviewTab({
   const { days } = useRange();
   const assetTabPath = useAssetTabPath();
   const [allFindings, setAllFindings] = useState(false);
+  const decisions = useFindingDecisions(data.decisions, useDecisionWriters(data.asset.id).decideFinding);
   const { credentials, items } = useConnections();
   // A task board can be connected after this product's first report. Its
   // preview has no urgent total, so it supplies individual requests only.
@@ -232,6 +233,7 @@ export function OverviewTab({
         <div id="insights" className="min-w-0 scroll-mt-4">
           <WhatMatters
             data={data}
+            decisions={decisions}
             nowMs={nowMs}
             onWatch={onWatch}
           />
@@ -239,29 +241,12 @@ export function OverviewTab({
       </div>
 
       {data.executive && data.executive.items.length > 0 ? (
-        <details
-          open={allFindings}
-          onToggle={(event) => setAllFindings(event.currentTarget.open)}
-          data-all-findings
-          className="group text-xs text-muted-foreground"
-        >
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 outline-none hover:text-foreground max-sm:min-h-11 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-            <span aria-hidden className="group-open:rotate-90 motion-safe:transition-transform">
-              ›
-            </span>
-            All findings
-          </summary>
-          {/* Mounted only once it is opened. A closed `<details>` still holds
-              its subtree, and this one is the whole ranked list with its
-              evidence, its methodology and its limitations — two thousand
-              pixels of prose the operator did not ask for, in the DOM of a page
-              whose entire subject is what to read first. */}
-          {allFindings ? (
-            <div className="mt-2">
-              <FullFindings data={data} onWatch={onWatch} />
-            </div>
-          ) : null}
-        </details>
+        <div className="flex flex-col gap-3 max-sm:gap-0">
+          <FindingsDisclosure label="All findings" open={allFindings} onOpenChange={setAllFindings} data-all-findings>
+            <ExecutiveFindingsList snapshot={data.executive} decisions={decisions} handoffTasks={data.handoffTasks} onWatch={onWatch} />
+          </FindingsDisclosure>
+          <HiddenFindings snapshot={data.executive} decisions={decisions} handoffTasks={data.handoffTasks} onWatch={onWatch} />
+        </div>
       ) : null}
 
       <div className="grid gap-8 @3xl:grid-cols-2 [&>*]:min-w-0">
@@ -471,36 +456,22 @@ export function NeedsYou({
 // --- what matters ----------------------------------------------------------
 function WhatMatters({
   data,
+  decisions,
   nowMs,
   onWatch,
 }: {
   data: AssetDetailFor<"overview">;
+  decisions: FindingDecisions;
   nowMs: number;
   onWatch: (seed: WatchSeed) => void;
 }) {
   const demoReadonly = useDemoReadonly();
-  const toast = useOwnerToast();
   const snapshot = data.executive;
   const assess = useRecommendationAssessor();
-  const { decideFinding } = useDecisionWriters(data.asset.id);
-  const [dismissed, setDismissed] = useState<string[]>([]);
-  const stored = new Set(
-    data.decisions
-      .filter((item) => item.kind === "finding" && item.status === "dismissed")
-      .map((item) => item.key),
-  );
+  const hidden = new Set(snapshot ? hiddenFindings(snapshot, decisions.current) : []);
   const items = (snapshot?.items ?? [])
-    .filter((item) => !stored.has(item.key) && !dismissed.includes(item.key))
+    .filter((item) => !hidden.has(item) && decisions.decisionOf(item.key) !== "dismissed")
     .sort(compareFindings);
-
-  function dismiss(key: string) {
-    if (demoReadonly) return;
-    setDismissed((current) => [...current, key]);
-    decideFinding(key, "dismissed").catch(() => {
-      setDismissed((current) => current.filter((one) => one !== key));
-      toast.error("Not saved — this finding is unchanged");
-    });
-  }
 
   return (
     <ListPanel
@@ -517,7 +488,9 @@ function WhatMatters({
           ? "No findings yet"
           : snapshot.items.length === 0
             ? "Nothing found"
-            : "All findings dismissed"
+            : hidden.size > 0 && snapshot.floorUsd !== undefined
+              ? noFindingsOverFloor(snapshot.floorUsd)
+              : "All findings dismissed"
       }
     >
       {items.slice(0, 3).map((insight, index) => {
@@ -547,7 +520,7 @@ function WhatMatters({
               <FindingActions
                 insight={insight}
                 onWatch={onWatch}
-                onDismiss={() => dismiss(insight.key)}
+                onDismiss={() => decisions.dismiss(insight.key)}
               />
             }
           >
@@ -657,28 +630,6 @@ function FindingActions({
         Dismiss
       </Button>
     </>
-  );
-}
-
-/** The whole ranked list, one disclosure below the panel: evidence, sources,
- * limitations, the suppressed-card mention, the marks and the restore. */
-function FullFindings({
-  data,
-  onWatch,
-}: {
-  data: AssetDetailFor<"overview">;
-  onWatch: (seed: WatchSeed) => void;
-}) {
-  const { decideFinding } = useDecisionWriters(data.asset.id);
-  if (!data.executive) return null;
-  return (
-    <ExecutiveFindingsList
-      snapshot={data.executive}
-      recordedDecisions={data.decisions}
-      handoffTasks={data.handoffTasks}
-      onDecide={decideFinding}
-      onWatch={onWatch}
-    />
   );
 }
 

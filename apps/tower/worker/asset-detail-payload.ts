@@ -145,6 +145,8 @@ export interface AssetDetailDeps {
   monthlyCaps: { dataUsd: number };
   /** config/constants.json `operator_rate_usd_per_min`. */
   operatorRateUsdPerMin: number;
+  /** config/constants.json `finding_floor_usd_per_month`. Absent hides nothing. */
+  findingFloorUsd?: number;
   /** config/integrations.json, verbatim (per-asset scope/setup posture). */
   integrations: IntegrationsConfig;
   /** config/counters.json, verbatim: whether the asset has an entry in that
@@ -1747,6 +1749,7 @@ async function assembleAssetDetail(
     pullConfig,
     monthlyCaps,
     operatorRateUsdPerMin,
+    findingFloorUsd,
     integrations,
     counters,
     serpPanel,
@@ -2161,7 +2164,7 @@ async function assembleAssetDetail(
     portfolio,
     ...(performance ? { performance: performance.charted } : {}),
     ...(executiveRead ? executiveRead : {}),
-    ...(executiveRead?.executive ? { executive: { ...executiveRead.executive, items: valueFindings(executiveRead.executive.items, rates) } } : {}),
+    ...(executiveRead?.executive ? { executive: { ...executiveRead.executive, items: valueFindings(executiveRead.executive.items, rates), ...(findingFloorUsd === undefined ? {} : { floorUsd: findingFloorUsd }) } } : {}),
     ...(wants("metrics") ? {
       metrics,
       productGoal,

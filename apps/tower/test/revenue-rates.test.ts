@@ -3,6 +3,7 @@
 // what leaves them unknown, and the figures the Overview reads from a store.
 import { describe, expect, it } from 'vitest';
 import type { DailyRevenueHistory, RevenueSourceHistory } from '../shared/daily-revenue';
+import { hiddenFindings } from '../shared/finding-value';
 import { shiftRevenueDate } from '../shared/revenue-projection';
 import { revenueRates } from '../shared/revenue-rates';
 import type { SignalTrend } from '../shared/wall';
@@ -239,8 +240,8 @@ describe('the Overview', () => {
       }
       await writeInsightSnapshots(store, [earning, bare].map(analysis));
       const shared = { now, osTimeZone: 'UTC', integrations: { catalog: [], assets: {} }, pullConfig: [], serpPanel: { assets: {} } };
-      const overview = (id: string) => buildAssetDetailView(store, id, { ...shared, flagDefaults: { alpha: 0.01, max_window_days: 14 },
-        monthlyCaps: { dataUsd: 25 }, operatorRateUsdPerMin: 2, counters: { assets: {} }, signalPanels: { assets: {} },
+      const overview = (id: string, findingFloorUsd?: number) => buildAssetDetailView(store, id, { ...shared, flagDefaults: { alpha: 0.01, max_window_days: 14 },
+        monthlyCaps: { dataUsd: 25 }, operatorRateUsdPerMin: 2, findingFloorUsd, counters: { assets: {} }, signalPanels: { assets: {} },
         valueEvents: { assets: {} }, ga4EventParams: { assets: {} } } as unknown as Parameters<typeof buildAssetDetailView>[2], 'overview');
       const read = (await overview(earning))!.revenueRates!;
       // $12.00 over 720 page views and 240 sessions, every day.
@@ -255,6 +256,18 @@ describe('the Overview', () => {
       const findings = async (id: string) => (await overview(id))!.executive!.items.map(({ key, revenue: worth }) => [key, worth?.perMonth]);
       expect(await findings(earning)).toEqual([['many', 40], ['few', 10], ['errors', undefined]]);
       expect(await findings(bare)).toEqual([['many', undefined], ['few', undefined], ['errors', undefined]]);
+
+      // The saved floor decides which of them the list leaves out; every finding stays in the answer.
+      const hidden = async (id: string, floor?: number) => {
+        const { executive } = (await overview(id, floor))!;
+        expect(executive!.items).toHaveLength(3);
+        return hiddenFindings(executive!, []).map(({ key }) => key);
+      };
+      expect(await hidden(earning, 25)).toEqual(['few']);
+      expect(await hidden(earning, 5)).toEqual([]);
+      expect(await hidden(earning, 100)).toEqual(['many', 'few']);
+      expect(await hidden(earning)).toEqual([]);
+      expect(await hidden(bare, 25)).toEqual([]);
     } finally { await ctx.close(); }
   });
 });

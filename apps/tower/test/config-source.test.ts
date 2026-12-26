@@ -9,7 +9,7 @@ const privateRow = { asset: "example.test", prefix: "ex", database: "ex", repo: 
 const logicalRow = { asset: "example.test", prefix: "ex", database: "ex" };
 function fallback(local = false): TowerConfigFallbacks {
   return {
-    monthlyCaps: { dataUsd: 25 }, flagDefaults: {}, operatorRateUsdPerMin: 2, osTimeZone: "Etc/UTC",
+    monthlyCaps: { dataUsd: 25 }, flagDefaults: {}, operatorRateUsdPerMin: 2, findingFloorUsd: 25, osTimeZone: "Etc/UTC",
     pullConfig: [], integrations: { catalog: [], assets: {} }, counters: { assets: {} }, dashboard: {}, serpPanel: { assets: {} },
     signalPanels: { assets: {} }, valueEvents: { assets: {} }, ga4EventParams: { assets: {} }, domainOrders: [], recurringCosts: [], entities: [],
     beads: { spokes: [privateRow], local },
@@ -188,5 +188,12 @@ describe("settings a saved constants document lacks", () => {
     expect(config.flagDefaults).toEqual(compiled);
     expect(config.monthlyCaps).toEqual({ dataUsd: 25 });
     expect(config.operatorRateUsdPerMin).toBe(2);
+    expect(config.findingFloorUsd).toBe(25);
+  });
+  it("reads the smallest finding to show from its own workspace's document, and the compiled one for an unusable amount", async () => {
+    const floor = async (saved: unknown) => (await resolveTowerConfig(constantsReader({ finding_floor_usd_per_month: saved }), fallback())).findingFloorUsd;
+    expect(await floor(5)).toBe(5);
+    expect(await floor(0)).toBe(0);
+    for (const unusable of ["5", -1, null]) expect(await floor(unusable)).toBe(25);
   });
 });

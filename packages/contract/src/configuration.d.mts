@@ -169,6 +169,11 @@ export declare const PORTFOLIO_REVIEW_POINTER = "/portfolio_brief/asset_ids";
 /** Stored under this key so existing installations retain their preference. */
 export declare const DISCORD_REVENUE_KEY = "discord_mediavine_revenue";
 export declare function discordRevenueEnabled(constants: unknown): boolean;
+/** The least a priced finding is worth, in US dollars a month, to be listed. */
+export declare const FINDING_FLOOR_KEY = "finding_floor_usd_per_month";
+/** Null where the document holds no usable amount, so its reader falls back to
+ * the built-in one. Zero is an amount: it lists every finding. */
+export declare function findingFloorUsd(constants: unknown): number | null;
 export interface PortfolioReviewConfig {
     assetIds: string[] | null;
 }

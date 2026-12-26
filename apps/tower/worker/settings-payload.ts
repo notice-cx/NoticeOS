@@ -9,7 +9,7 @@
 
 import type { PullConfigEntry } from "./asset-config";
 import { assetDisplayName } from '@noticeos/contract/asset-name';
-import { buildPortfolio, buildRules } from "./portfolio-settings";
+import { buildPortfolio, findingFloorKnob, buildRules } from "./portfolio-settings";
 import { OWNER } from "../shared/asset-detail";
 import { resolvePointer, type JsonValue } from "../shared/changeset";
 import { knobEntries } from "../shared/config-registers";
@@ -46,6 +46,8 @@ export interface SettingsDeps {
   monthlyCaps: { dataUsd: number };
   /** config/constants.json `operator_rate_usd_per_min`. */
   operatorRateUsdPerMin: number;
+  /** config/constants.json `finding_floor_usd_per_month`. */
+  findingFloorUsd: number;
   /** config/constants.json `flag_defaults`, verbatim (snake_case keys). */
   flagDefaults: Record<string, number | string>;
   /** config/signal-panels.json — read here only for the `/refresh` block, whose
@@ -86,7 +88,7 @@ export function buildSettingsPayload(deps: SettingsDeps): SettingsPayload {
     dashboard: deps.dashboard,
     budget: {
       owner: portfolio.owner,
-      knobs: portfolio.knobs,
+      knobs: [...portfolio.knobs, findingFloorKnob(deps.findingFloorUsd)],
     },
     alertRules: {
       owner: rules.knobs[0]?.owner ?? "config/constants.json",
