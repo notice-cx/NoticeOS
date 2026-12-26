@@ -30,10 +30,11 @@ import {
 import {
   type DataForSeoCollection,
   type DataForSeoCollectScope,
+  type DataForSeoDumpsResult,
   type SerpPanelConfig,
   DATAFORSEO_REPORTS,
   dataForSeoCandidates,
-  competitorReportsNotDue,
+  competitorReportsDue,
   dataForSeoFamiliesFor,
   dataForSeoMonthlyCap,
   dataForSeoReserveUsd,
@@ -160,6 +161,11 @@ function searchLane(env: IngestEnv, cfg: RunConfig, narrow: LaneNarrowing & {
   });
 }
 
+/** A run that left a report out because this server's storage could not be read
+ * counts as failed, although no report of it is recorded as failed. */
+const unreadFails = (result: DataForSeoDumpsResult): DataForSeoDumpsResult & { ok?: false } =>
+  result.repairDiscoveryFailed ? { ...result, ok: false } : result;
+
 /** The start of the weekly search collection's newest run that paid for
  * anything. The purchase records cannot give it: they hold what a person
  * collected for one site as well. */
@@ -279,7 +285,7 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
               osTimeZone: cfg.osTimeZone,
               configSources: cfg.configSources,
               monthlyCapUsd: cfg.dataForSeoMonthlyCapUsd,
-            }),
+            }).then(unreadFails),
     },
   },
   posthog: {
@@ -294,7 +300,7 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
         if (result.refused?.recovery) {
           throw new Error('Weekly DataForSEO collection could not start while outage recovery was running');
         }
-        return result;
+        return unreadFails(result);
       },
     },
   },
@@ -500,8 +506,13 @@ export async function runCollectNow(
       const [candidate] = await dataForSeoCandidates(env.STORE, asset);
       if (!candidate || laneDeclined(asset, 'dataforseo', cfg.laneRegister)) continue;
       if (families) {
-        const notDue = await competitorReportsNotDue(env, [dataForSeoTarget(candidate, undefined, cfg.laneRegister)], startedAt.slice(0, 10));
-        if (!families.every((family) => dataForSeoFamiliesFor(asset, today, cfg.serpPanelConfig).includes(family) && !notDue(asset, family))) continue;
+        const due = await competitorReportsDue(env, [dataForSeoTarget(candidate, undefined, cfg.laneRegister)], startedAt.slice(0, 10));
+        const owned = dataForSeoFamiliesFor(asset, today, cfg.serpPanelConfig);
+        if (!families.every((family) => owned.includes(family) && due(asset, family) !== 'not-due')) continue;
+        if (families.some((family) => due(asset, family) === 'unknown')) {
+          sites.push({ asset, outcome: 'failed', code: LOCAL_STORE_FAILED });
+          continue;
+        }
       }
       eligible.push(asset);
     }
