@@ -31,12 +31,12 @@ export const BRIEFING_TICK: string = SCHEDULED_JOBS.find((job) => job.id === 'po
 
 /** What a briefing reads: the selected sites' Wall, work, revenue and readings
  * as of `at`, packed to the model's budget, or why there is nothing to read. */
-export async function portfolioBriefEvidence(store: WorkspaceStore, cfg: TowerConfig, at: Date): Promise<{ evidence: PortfolioBriefEvidence } | { skipped: string }> {
+export async function portfolioBriefEvidence(store: WorkspaceStore, cfg: TowerConfig, at: Date, hideBackups = false): Promise<{ evidence: PortfolioBriefEvidence } | { skipped: string }> {
   const reviewAssetIds = cfg.portfolioReviewAssetIds ?? null;
   if (reviewAssetIds?.length === 0) return { skipped: 'No products are selected for AI portfolio review' };
   const selected = reviewAssetIds === null ? null : new Set(reviewAssetIds);
   const [wall, work, inventory] = await Promise.all([
-    buildWallPayload(store, { now: at, constants: cfg.monthlyCaps, integrations: cfg.integrations, assetListSaved: cfg.assetListSaved, pullConfig: cfg.pullConfig,
+    buildWallPayload(store, { now: at, hideBackups, constants: cfg.monthlyCaps, integrations: cfg.integrations, assetListSaved: cfg.assetListSaved, pullConfig: cfg.pullConfig,
       dashboard: cfg.dashboard, serpPanel: cfg.serpPanel, osTimeZone: cfg.osTimeZone, noNightlyReport: cfg.noNightlyReport, counters: cfg.counters, schedules: cfg.schedules }),
     buildWorkPayload(store, { now: at, projects: cfg.beads.spokes.filter(project => selected === null || selected.has(project.asset)), timeZone: cfg.osTimeZone }),
     listedAssets(store, cfg, 'asset_id'),

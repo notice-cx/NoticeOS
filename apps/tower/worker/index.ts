@@ -127,6 +127,7 @@ export interface TowerEnv extends WorkspaceEntryBindings, AuthEntryBindings, Dem
   POSTGRES?: StoreBinding;
   NOTICEOS_PORTFOLIO?: PortfolioSummaryBucket;
   NOTICEOS_CUSTOMER_SHADOW?: boolean;
+  NOTICEOS_BACKUP_WORKSPACE?: string;
   NOTICEOS_GOOGLE_SETUP_REQUIRED?: boolean;
   NOTICEOS_CUSTOMER_SCHEDULES?: { fetch(request: Request): Promise<Response> };
   INGEST: AnnotationWriter & PortfolioBriefIngest & ModelDiscoveryReader & ModelBudgetWriter &
@@ -780,6 +781,7 @@ const towerHandler = {
                 if (receiverFailed) throw new Error('Workspace receiver rejected the request.');
                 const deps = mcpDependencies(cfg, ingest);
                 if (profile === 'hosted') {
+                  deps.hideBackups = env.NOTICEOS_BACKUP_WORKSPACE !== call.context.workspaceId;
                   deps.portfolioSummary = portfolioSummaryStore(env.NOTICEOS_PORTFOLIO, call.context.workspaceId);
                   const journeys = saved.find(document => document.file === TOWER_CONFIG_FILES.valueEvents);
                   deps.journeyDocument = journeys && journeys.version !== null ? { version: journeys.version, body: journeys.body } : null;
@@ -841,7 +843,7 @@ const towerHandler = {
       }
       const started = profile === 'hosted' ? await handleHostedWorkflowRun(request, env, (ask, call) => call.withStore(ctx, async store => {
         const config = towerConfigResolver({ getConfigDocuments: files => ask(proof => env.INGEST.getConfigDocuments(files, proof)) }, compiledConfig());
-        return portfolioBriefEvidence(store, await config(), new Date());
+        return portfolioBriefEvidence(store, await config(), new Date(), env.NOTICEOS_BACKUP_WORKSPACE !== call.context.workspaceId);
       })) : null;
       if (started !== null) return started;
       const mutation = await handleHostedAssetMutation(request, env, ctx);
@@ -903,12 +905,14 @@ const towerHandler = {
           if (pathname === TEMPO_MPP_SETTINGS_PATH) {
             return call.withStore(ctx, store => handleTempoMppSetup(request, store));
           }
-          const readContext = { backupPreview: env.NOTICEOS_CUSTOMER_SHADOW === true, requireSavedCap: profile === 'hosted',
+          const readContext = { hideBackups: profile === 'hosted' && env.NOTICEOS_BACKUP_WORKSPACE !== call.context.workspaceId,
+            backupPreview: env.NOTICEOS_CUSTOMER_SHADOW === true, requireSavedCap: profile === 'hosted',
             balances: call.context.allowedActions.includes('balances.read') };
           const response = storedRead
             ? await call.withStore(ctx, async store =>
                 await handleDemoPresentationRead(request, store, env)
-                ?? await handleHostedWorkflowRead(request, store, Date.now(), profile === 'hosted' ? env.NOTICEOS_CUSTOMER_SCHEDULES : undefined)
+                ?? await handleHostedWorkflowRead(request, store, Date.now(), profile === 'hosted' ? env.NOTICEOS_CUSTOMER_SCHEDULES : undefined,
+                  env.NOTICEOS_BACKUP_WORKSPACE)
                 ?? await handleIntegrationSummaryRead(request, { store, config, ingest, now: new Date(), ...readContext })
                 ?? handleStoredRead(request, { store, config, compiledTimeZone: fallbacks.osTimeZone, reportGa4Today: profile === 'hosted', refreshTaskSnapshot,
                   ...readContext,

@@ -4,7 +4,10 @@ import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { verifyComposeCustomerWorkspace } from '../deploy/compose/customer-entry.mjs';
-import { createCustomerBackup } from './customer-backup.mjs';
+import { createCloudflareD1BackupClient } from './cloudflare-d1-backup.mjs';
+import { createCustomerSchedules } from './customer-schedule-tick.mjs';
+import { createCustomerBackup, customerBackupGateway, CUSTOMER_BACKUP_EFFECT_MS } from './customer-backup.mjs';
+import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { deleteWorkspace } from './customer-delete.mjs';
 import { DELETED_WORKSPACES, deletedOn, leftOutLine } from './customer-deleted-workspaces.mjs';
 import { withoutDeletedWorkspace } from './local-customer-operating.mjs';
@@ -64,10 +67,88 @@ test('a server whose settings file names a workspace without records', { timeout
       assert.match(leftOutLine(used.leftOut, { backup: true }), new RegExp(`still names workspace ${north.id}, whose deletion began on ${day}\\.`, 'u'));
 
       const asked = [];
+      let respond = async () => ({ ok: true });
       const backup = createCustomerBackup({ address: db.address, workspaceId: south.id, credentialsKey: key, ntasksOrigin: 'https://tasks.example', connections: false,
-        client: '/fixture', staging: root, backupStatus: async () => ({ available: true }), requestBackup: async (_client, { signal, ...request }) => { asked.push(request, await backup.sameTaskRevision()); return { ok: true }; } });
+        client: '/fixture', staging: path.join(root, 'staging'), backupStatus: async () => ({ available: true }), requestBackup: async (_client, { signal, ...request }) => { asked.push(request, await backup.sameTaskRevision()); return respond(signal); } });
+      const gateway = customerBackupGateway(backup, { fetch: () => assert.fail('no replacement workspace credentials') });
+      const client = createCloudflareD1BackupClient({ repoRoot: '/state', transport: 'container', readBootstrap: () => ({ OPERATOR_TOKEN: 'example' }),
+        fetchImpl: (url, init) => gateway(new Request(url, init)) });
+      assert.equal(await client.inventory(), null);
+      assert.equal((await gateway(new Request('https://backup.internal/', { method: 'POST' }))).status, 403);
+      assert.equal((await gateway(new Request('https://backup.internal/?id=1'))).status, 403);
       assert.deepEqual([await backup.check(), await backup.inventory()], [null, null]);
-      assert.deepEqual([await backup.run(AbortSignal.timeout(5000)), asked], [{ ok: true }, [{ customer: true }, true]]);
+      live.run(`INSERT INTO noticeos.config_documents(workspace_id,document_key,version,body,updated_at,updated_by)
+        VALUES ('${south.id}','constants',1,'{"schedules":{"backup":{"enabled":false,"cron":"0 8 * * *"}}}',now(),'fixture')`);
+      const logs = [], due = Date.parse('2026-12-24T04:00:00Z');
+      const scheduled = () => startLocalCustomerSchedules({ workspaces: used.workspaces, connectionString: db.address,
+        grantConnectionString: db.grantConnectionString, backup, now: () => due, backupResumeSince: due - 60000, log: entry => logs.push(entry) });
+      const scheduler = await scheduled();
+      try {
+        await scheduler.whenIdle();
+        assert.deepEqual(asked, [{ customer: true }, true]);
+        assert.equal(scheduler.status(south.id).registeredJobs.includes('backup'), false);
+        assert.deepEqual(await scheduler.manualBackup(), { ok: true });
+        assert.deepEqual(asked, [{ customer: true }, true, { customer: true }, true]);
+        assert.deepEqual(logs.filter(row => row.job === 'backup').map(row => [row.manual, row.ok]), [[false, true], [true, true]]);
+        assert.deepEqual(live.sql(`SELECT lane FROM noticeos.hosted_job_occurrences WHERE workspace_id='${south.id}' AND lane='backup'`), []);
+      } finally { await scheduler.close(); }
+      const restarted = await scheduled();
+      try {
+        await restarted.whenIdle();
+        assert.equal(asked.length, 4, 'a restart does not repeat the nightly backup');
+      } finally { await restarted.close(); }
+
+      let clock = due + 86_400_000;
+      const nextDay = () => createCustomerSchedules({ workspaces: used.workspaces, connectionString: db.address,
+        grantConnectionString: db.grantConnectionString, backup, now: () => clock, backupResumeSince: clock - 60000,
+        effectLimits: { backup: CUSTOMER_BACKUP_EFFECT_MS }, log: entry => logs.push(entry) });
+      const began = Promise.withResolvers();
+      respond = signal => new Promise(resolve => {
+        signal.addEventListener('abort', () => resolve({ ok: false, stage: 'preparation', cause: 'worker_timeout' }), { once: true });
+        began.resolve(signal);
+      });
+      const stopping = nextDay();
+      await stopping.tick();
+      const waiting = await began.promise;
+      await stopping.close();
+      assert.equal(waiting.aborted, true);
+      assert.equal(await backup.check(), null);
+      let attempts = 0;
+      respond = async () => ++attempts === 1 ? { ok: false, stage: 'preparation', cause: 'worker_busy' } : { ok: true };
+      const retry = nextDay();
+      try {
+        await retry.tick();
+        await retry.whenIdle();
+        assert.equal(attempts, 1);
+        assert.equal(backup.healthy(), true);
+        clock += 60000;
+        await retry.tick();
+        await retry.whenIdle();
+        assert.equal(attempts, 2);
+        assert.equal(backup.healthy(), true);
+        assert.deepEqual(logs.filter(row => row.job === 'backup').map(row => row.state), ['succeeded', 'succeeded', 'succeeded']);
+      } finally { await retry.close(); }
+
+      clock = due + 2 * 86_400_000;
+      respond = async () => ({ ok: false, stage: 'preparation', cause: 'worker_busy' });
+      const blocked = nextDay();
+      const advance = async ms => { clock += ms; await blocked.tick(); await blocked.whenIdle(); };
+      const failures = () => logs.filter(row => row.job === 'backup' && !row.ok);
+      try {
+        await advance(0);
+        assert.equal(backup.healthy(), true);
+        assert.deepEqual(failures(), []);
+        await advance(CUSTOMER_BACKUP_EFFECT_MS);
+        assert.equal(backup.healthy(), false);
+        assert.deepEqual(failures().map(row => [row.state, row.cause]), [['failed', 'worker_busy']]);
+        await advance(CUSTOMER_BACKUP_EFFECT_MS);
+        assert.equal(backup.healthy(), false);
+        assert.equal(failures().length, 1);
+        respond = async () => ({ ok: true });
+        await advance(CUSTOMER_BACKUP_EFFECT_MS);
+        assert.equal(backup.healthy(), true);
+        assert.equal(logs.filter(row => row.job === 'backup').at(-1).ok, true);
+      } finally { await blocked.close(); }
     });
 
     await t.test('without another active customer the app says so and stops', async () => {

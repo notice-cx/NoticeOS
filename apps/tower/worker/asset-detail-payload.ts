@@ -176,6 +176,7 @@ export interface AssetDetailDeps {
    * read from the same schedule the runner arms. Absent or null is every job
    * on its default. */
   schedules?: ScheduleOverrides | null;
+  hideBackups?: boolean;
   /** Each settings document the store holds, as saved, by repo path: what the
    * asset's removal deletes, entry by entry. An empty map is a store with no
    * saved document; absent, the reader gave none and the payload carries no
@@ -1775,6 +1776,7 @@ async function assembleAssetDetail(
     osTimeZone,
     noNightlyReport,
     schedules,
+    hideBackups,
     savedDocuments,
     assetListSaved = true,
     recurringCosts,
@@ -1838,7 +1840,7 @@ async function assembleAssetDetail(
           ORDER BY CASE severity WHEN 'error' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END,
                    fired_at DESC, flag_id DESC`,
         [id, nowIso],
-      ))).map(flagDbRow)
+      ))).map(flagDbRow).filter(row => !hideBackups || row.ruleId !== "backup-failed")
         .filter((row) => !releasedFreshnessFlag({ ruleId: row.ruleId, asset: id }, declaredNoReport));
       const reviewed = await reviewAlertConditions(store, rows.map((row) => ({ ...row, asset: id })), nowMs);
       return { rows, reviewed };
@@ -1879,10 +1881,10 @@ async function assembleAssetDetail(
           [id, nowIso],
         ),
       }));
-      const parkedRows = parked.map(flagDbRow)
+      const parkedRows = parked.map(flagDbRow).filter(row => !hideBackups || row.ruleId !== "backup-failed")
         .filter((row) => !releasedFreshnessFlag({ ruleId: row.ruleId, asset: id }, declaredNoReport));
       const parkedReviewed = await reviewAlertConditions(store, parkedRows.map((row) => ({ ...row, asset: id })), nowMs);
-      return { historyRows: settled.map(flagDbRow), snoozedRows: parkedRows, snoozedReviewed: parkedReviewed };
+      return { historyRows: settled.map(flagDbRow).filter(row => !hideBackups || row.ruleId !== "backup-failed"), snoozedRows: parkedRows, snoozedReviewed: parkedReviewed };
     })(),
     // Read on every view: the data-source section in the header needs the
     // recent revenue rows, and the ledger's age rides with them.
@@ -1952,7 +1954,7 @@ async function assembleAssetDetail(
         tx.query<{ ts: string | null }>(`SELECT max(at) AS ts FROM noticeos.annotations WHERE asset_id = $1`, [id]),
       )
       .then(([row]) => ({ ts: row?.ts == null ? null : javascriptInstant(row.ts) })),
-    asset.isOs === 1 ? readLatestJobRuns(store) : null,
+    asset.isOs === 1 ? readLatestJobRuns(store, hideBackups) : null,
     // Ninety days ending yesterday on the site's revenue sources' own clock.
     wants("dailyRevenue") ? loadDailyRevenue(store, id, { now, days: 90, fallback: operatorRevenueClock(osTimeZone) }) : null,
     wants("stripe") && !integrations.stripeProducts ? loadStripeReport(store, id, integrations.assets?.[id]?.subscriptions?.stripeAccountId, now) : null,

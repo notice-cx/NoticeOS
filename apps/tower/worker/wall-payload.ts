@@ -102,6 +102,7 @@ export interface BuildOptions {
   noNightlyReport?: readonly string[] | null;
   counters?: CountersConfig;
   schedules?: ScheduleOverrides | null;
+  hideBackups?: boolean;
   reportGa4Today?: boolean;
   refreshTaskSnapshot?: TaskSnapshotRefresh;
   backupPreview?: boolean;
@@ -235,6 +236,7 @@ export async function buildWallPayload(
     noNightlyReport,
     counters,
     schedules,
+    hideBackups,
     reportGa4Today = false,
     refreshTaskSnapshot,
     backupPreview,
@@ -448,9 +450,11 @@ export async function buildWallPayload(
     spendTodayUsd,
     dailyCapUsd,
     ingest,
-    scheduledLanes: await readLatestJobRuns(store),
-    backupLastGoodAt: await readBackupLastGoodAt(store),
-    backupSchedule: scheduleFor(SCHEDULED_JOBS.find((job) => job.id === "backup")!, schedules ?? {}),
+    scheduledLanes: await readLatestJobRuns(store, hideBackups),
+    ...(!hideBackups && {
+      backupLastGoodAt: await readBackupLastGoodAt(store),
+      backupSchedule: scheduleFor(SCHEDULED_JOBS.find((job) => job.id === "backup")!, schedules ?? {}),
+    }),
   };
 
   // One evidence-reviewed selection owns both card counts and attention rows.
@@ -467,7 +471,8 @@ export async function buildWallPayload(
         [nowIso],
       ),
     )
-  ).map(flagDbRow).filter((row) => !releasedFreshnessFlag(row, declaredNoReport)).map(namedFlagRow);
+  ).map(flagDbRow).filter(row => !hideBackups || row.ruleId !== "backup-failed")
+    .filter((row) => !releasedFreshnessFlag(row, declaredNoReport)).map(namedFlagRow);
   // ^ A freshness flag on an asset that now declares no report is about a
   // report nobody owes: the next freshness run resolves it, and until then it
   // is neither an alert nor a card's error count.
@@ -648,7 +653,8 @@ export async function buildWallPayload(
         [nowIso],
       ),
     )
-  ).map(flagDbRow).filter((row) => !releasedFreshnessFlag(row, declaredNoReport)).map(namedFlagRow);
+  ).map(flagDbRow).filter(row => !hideBackups || row.ruleId !== "backup-failed")
+    .filter((row) => !releasedFreshnessFlag(row, declaredNoReport)).map(namedFlagRow);
 
   const snoozedConditions = await reviewAlertConditions(store, snoozedRows, nowMs);
   const snoozedReadings = await readFlagReadings(store, snoozedConditions.map(({ latest }) => latest.id));

@@ -531,6 +531,8 @@ needsPostgres("buildWallFeed", () => {
       "03:00 change Medley · Checkout outage",
       "02:40 deployed System · New version abc1234def is live",
     ]);
+    const restricted = await buildWallFeed(pg.call, { ...DEPS, hideBackups: true });
+    expect(restricted.items).toEqual(feed.items.filter(item => item.kind !== "job-failed"));
     expect(new Set(feed.items.map((item) => item.kind))).toEqual(new Set(WALL_FEED_KINDS));
     const times = feed.items.map((item) => Date.parse(item.at));
     expect(times).toEqual([...times].sort((a, b) => b - a));

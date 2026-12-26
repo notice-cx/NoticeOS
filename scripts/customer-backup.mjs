@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { rm } from 'node:fs/promises';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { cloudflareAccountId, storedD1Selection, CLOUDFLARE_D1_TARGETS } from '../packages/contract/src/cloudflare-d1.mjs';
 import { containerBackupStatus, requestContainerBackup } from './container-backup-channel.mjs';
@@ -37,11 +37,24 @@ export function customerBackupBearer(header, token) {
   return actual.length === wanted.length && timingSafeEqual(actual, wanted);
 }
 
+/** Only a designated workspace has a D1 Worker. The backup service still
+ * asks twice for inventory when it is copying the server alone. */
+export function customerBackupGateway(backup, trigger, header, proof) {
+  if (backup.serverOnly) return request => request.method === 'GET' && !new URL(request.url).search
+    ? Response.json({ error: 'not_connected' }, { status: 409 })
+    : new Response(null, { status: 403 });
+  return request => {
+    request.headers.set(header, proof);
+    return trigger.fetch(request);
+  };
+}
+
 /** `connections` is false when the workspace only stands in for a deleted one:
  * its tasks and databases were never part of this server's backup. */
 export function createCustomerBackup({ address, workspaceId, credentialsKey, ntasksOrigin, client, staging, connections = true,
   fetchImpl = fetch, requestBackup = requestContainerBackup, backupStatus = containerBackupStatus, wait = delay }) {
   let active = false, healthy = false, runs = 0;
+  let busySince, reportedBusyAt;
   let revision;
 
   const connection = async provider => connections ? readCustomerConnection({ address, workspaceId }, provider) : null;
@@ -106,6 +119,34 @@ export function createCustomerBackup({ address, workspaceId, credentialsKey, nta
   }
 
   return {
+    // Without a designated workspace the server has no customer journal to use for
+    // restart catch-up. Keep only the last completed nightly occurrence beside staging.
+    serverOnly: !connections,
+    async serverNightly(scheduledAt, signal, now = Date.now) {
+      const last = staging + '.last-nightly';
+      try {
+        if ((await readFile(last, 'utf8')) === scheduledAt) return null;
+      } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      const result = await this.run(signal);
+      if (result.cause === 'worker_busy') {
+        // An interrupted app can leave the worker finishing its copy. A stale
+        // request can also block it indefinitely. Report that once per night.
+        const at = now();
+        busySince ??= at;
+        if (at - busySince < CUSTOMER_BACKUP_EFFECT_MS || reportedBusyAt === scheduledAt) {
+          return { ...result, waiting: true };
+        }
+        healthy = false;
+        reportedBusyAt = scheduledAt;
+        return result;
+      }
+      busySince = reportedBusyAt = undefined;
+      if (result.ok) {
+        await writeFile(last + '.next', scheduledAt, { mode: 0o600 });
+        await rename(last + '.next', last);
+      }
+      return result;
+    },
     healthy: () => healthy,
     check,
     /** The worker or Ntasks can be away for a moment while the app starts, so
@@ -147,7 +188,9 @@ export function createCustomerBackup({ address, workspaceId, credentialsKey, nta
           revision = taskRevision(source.row);
         } catch { healthy = false; return FAIL_TASKS; }
         const result = await requestBackup(client, { customer: true, signal, ...(source.service ? { tasks: 'ntasks', tasksExport: exported.file } : {}) });
-        healthy = result.ok;
+        // The server clock retries while a previous app's request is still running.
+        if (connections || result.cause !== 'worker_busy') healthy = result.ok;
+        if (result.ok) busySince = reportedBusyAt = undefined;
         const { ok, stage, cause, backup } = result;
         return { ok, ...(stage ? { stage, cause } : {}), ...(backup ? { backup } : {}),
           ...(result.unconfirmed || cause === 'worker_timeout' ? { unconfirmed: true } : {}) };
