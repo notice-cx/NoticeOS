@@ -217,8 +217,9 @@ interface ReportSpec {
    * over, whoever asks and whether or not the answer could be used. */
   competitors?: number;
   /** The most one request can cost. A report that names it starts only when the
-   * cap has room for every request it still misses, so one that starts can also
-   * finish. Any other report reserves `MAX_REPORT_COST_USD` for each request. */
+   * cap has room for every request it still misses. Nothing is held for the later
+   * ones: a lower cap or another cost in between stops the report halfway. Any
+   * other report reserves `MAX_REPORT_COST_USD` for each request. */
   callUsd?(queue: boolean): number;
   /** Whether this family applies to a property at all, without reading config
    * deeply enough to fail: absence of config is not a failed collection, and

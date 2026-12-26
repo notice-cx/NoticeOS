@@ -717,10 +717,12 @@ maximum number of rows.
   be saved either, the report waits for the 28 days.
 - **Budget.** The terms start only when the monthly cap has room for every
   competitor that is still to be asked: $0.024 each, $0.072 for three. That is the
-  published price of a request with 100 terms, so a list that starts can also
-  finish. $0.25 has to be free before the questions start. The cap is $25 unless
-  the settings hold another one (`monthly_caps.data_usd`). For one asset, a run of
-  the terms costs at most $0.072 and a run of the questions $0.20.
+  published price of a request with 100 terms. When the cap is lowered or another
+  cost uses the room before the last competitor is asked, the daily recovery buys the
+  rest once there is room again within a week. $0.25 has to be free before the
+  questions start. The cap is $25 unless the settings hold another one
+  (`monthly_caps.data_usd`). For one asset, a run of the terms costs at most $0.072
+  and a run of the questions $0.20.
 - **Hosted servers.** A server that lists the paid reports of each site in
   `paidDataForSeo.assets[].families` collects only the ones named there. Add
   `competitor-terms` and `competitor-questions` to that list after the update that
