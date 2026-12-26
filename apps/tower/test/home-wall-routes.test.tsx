@@ -1,5 +1,7 @@
 import { SAVED_COLUMN_LAYOUT } from "./saved-wall-layout";
 import { monthFigure } from "@/lib/home-brief";
+import { readRevenue } from "@/lib/revenue-reading";
+import { NO_READS } from "@shared/connection-status";
 import type { WallLayout } from "@shared/wall-layout";
 import { integrationStatus } from '@shared/integration-status';
 import { INTEGRATION_PROVIDERS } from "@noticeos/contract";
@@ -986,6 +988,16 @@ describe("Home — the answer, the money and what is broken", () => {
       const mixed = hero(renderHome().container);
       expect(mixed.querySelector("[data-money-figure]")).toHaveTextContent("—Total unknown");
       expect(within(mixed).getByRole("link", { name: "$12 in confirmed revenue" })).toHaveAttribute("href", "/financials?period=2026-07");
+    });
+
+    it("names every product and source the month waits for beside Portfolio's dash", () => {
+      const note = (...unread: UnreadRevenue[]) => monthFigure(estimates, [], readRevenue(unread, NO_READS, Date.parse("2026-07-29T12:05:00.000Z")));
+      const second = { asset: "northwind.example", product: "Northwind" };
+      expect(note(short(GAP))).toMatchObject({ value: "—", note: "Meadow Board · Mediavine missing for Jul 10" });
+      expect(note(short(GAP), short({ ...GAP, ...second }))).toMatchObject({ value: "—", note: "Meadow Board and Northwind · Mediavine missing for Jul 10" });
+      expect(note(short(GAP), short({ ...GAP, ...second, gaps: ["2026-07-12"] })))
+        .toMatchObject({ value: "—", note: "Meadow Board · Mediavine missing for Jul 10; Northwind · Mediavine missing for Jul 12" });
+      expect(note(short(GAP), short({ ...GAP, source: "mediavine-second" }))).toMatchObject({ note: "Meadow Board · Mediavine missing for Jul 10" });
     });
 
     it("changes nothing on the TV", () => {

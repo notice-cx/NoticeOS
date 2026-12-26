@@ -4,7 +4,7 @@ import type { AnswerFigure } from "@/components/surface/PageAnswer";
 import { formatPercent, formatSeriesDate, formatUsd } from "@/lib/format";
 import type { BarStripPoint } from "@/components/viz/BarStrip";
 import { assetContributors } from "@/lib/asset-contributors";
-import { coverageNote, faultText, type RevenueReading } from "@/lib/revenue-reading";
+import { coverageNote, faultsText, faultText, type RevenueReading } from "@/lib/revenue-reading";
 import { visitorWindow } from "@/lib/traffic-reading";
 import { monthRevenue } from "@/lib/wall-revenue";
 
@@ -101,13 +101,14 @@ export function greeting(nowMs: number): string {
 /** The month's money as one figure, the same derivation Home's hero and the
  * Wall use: the pace while there is one, else the month so far, else nothing.
  * "October heading for $1,310 ↑ 16%". An estimate a source is missing from is
- * a dash that names the source; one still being published names its last day. */
+ * a dash that names the product and source; one still being published names its
+ * last day. */
 export function monthFigure(portfolio: PortfolioBand, assets: readonly AssetCard[], reading: RevenueReading): AnswerFigure | null {
   const money = monthRevenue(portfolio, assets);
   if (!money) return null;
   const month = formatSeriesDate(`${money.period}-01`).replace(/\s\d+$/, "");
-  const failure = money.state === "forecast" ? reading.failed[0] : undefined;
-  if (failure) return { label: `${month} so far`, value: "—", note: faultText(failure), tone: "text-muted-foreground", mark: "month-figure" };
+  const failed = money.state === "forecast" ? reading.failed.map((failure) => ({ product: failure.product, words: faultText(failure) })) : [];
+  if (failed.length > 0) return { label: `${month} so far`, value: "—", note: faultsText(failed), tone: "text-muted-foreground", mark: "month-figure" };
   const coverage = money.state === "forecast" ? coverageNote(reading) : null;
   const notes = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ") || undefined;
   const { excludedRevenue } = money;

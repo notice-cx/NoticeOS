@@ -9,7 +9,7 @@ import { productCount } from "@shared/site-noun";
 import { DEFAULT_RANGE_DAYS, shiftLabel } from "@shared/surface";
 import type { AssetCard, SignalTrend } from "@shared/wall";
 import { formatSeriesDate } from "@/lib/format";
-import { faultText, missingDays, type RevenueFault } from "@/lib/revenue-reading";
+import { faultsText, faultText, missingDays, type RevenueFault } from "@/lib/revenue-reading";
 import { shortSourceName } from "@/lib/source-name";
 import type { WallIssue } from "@/lib/wall-issues";
 
@@ -172,10 +172,8 @@ export function trafficIssues(assets: readonly VisitorCard[], connections: Conne
 /** What a window of daily figures, ending on the newest finished day any of
  * the sources has, is made of. */
 export function trafficCoverage(sources: readonly TrafficSource[], { start, end }: DayWindow, kind: "sum" | "mean"): TrafficCoverage {
-  const faults = trafficFaults(sources, { start, end }).map(({ product, ...failure }) => {
-    const words = faultText({ ...failure, name: shortSourceName(failure.lane, failure.lane) });
-    return product ? `${product} · ${words}` : words;
-  });
+  const faults = trafficFaults(sources, { start, end }).map(({ product, ...failure }) =>
+    ({ product, words: faultText({ ...failure, name: shortSourceName(failure.lane, failure.lane) }) }));
   const behind: string[] = [];
   const firsts: string[] = [];
   const reported = new Set<string>();
@@ -193,7 +191,7 @@ export function trafficCoverage(sources: readonly TrafficSource[], { start, end 
     const length = Math.round((Date.parse(end) - Date.parse(start)) / DAY_MS) + 1;
     return { fault: null, note: reported.size > 0 && reported.size < length ? `${reported.size}-day average` : null };
   }
-  if (faults.length > 0) return { fault: faults.join(" · "), note: null };
+  if (faults.length > 0) return { fault: faultsText(faults), note: null };
   return {
     fault: null,
     note: [since && since > start && `since ${formatSeriesDate(since)}`, through && `through ${formatSeriesDate(through)}`]

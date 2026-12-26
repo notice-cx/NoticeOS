@@ -205,6 +205,7 @@ describe("whether a traffic figure stands", () => {
     const second = { lane: "ga4" as const, trend: trend(range(1, 20)), product: "Second" };
     expect(read([first, second])).toEqual({ fault: null, note: "through Sep 20" });
     expect(read([first, { ...second, state: "overdue" }])).toEqual({ fault: "Second · GA4 overdue · last day Sep 20", note: null });
+    expect(read([first, { ...second, state: "overdue" }, { ...second, product: "Third", state: "overdue" }]).fault).toBe("Second and Third · GA4 overdue · last day Sep 20");
   });
 
   it("counts a source that only just failed once its provider has a newer day for another product", () => {

@@ -10,7 +10,7 @@ import { providerName } from "@shared/connect-panel";
 import { archivedNow, calendarDateIn, type DailyRevenueHistory } from "@shared/daily-revenue";
 import { omitsQuietDays, statesEveryDay, unreadDays, type UnreadRevenue } from "@shared/revenue-coverage";
 import { revenueExpectedThrough, shiftRevenueDate } from "@shared/revenue-projection";
-import { productCount } from "@shared/site-noun";
+import { nameList, productCount } from "@shared/site-noun";
 import type { AssetCard, PortfolioBand } from "@shared/wall";
 import { formatSeriesDate } from "@/lib/format";
 import { compareIssues, failureSince, type WallIssue } from "@/lib/wall-issues";
@@ -156,6 +156,17 @@ export function missingDays(gaps: readonly string[], joint: string): string {
 /** What failed, beside the dash it explains: "Mediavine failing · last day Dec 23". */
 export function faultText({ fault, name, gaps, through }: Pick<FailedRevenue, "fault" | "name" | "gaps" | "through">): string {
   return fault === "missing" ? `${name} ${missingDays(gaps, " · ")}` : `${name} ${fault}${lastDay(through, " · ")}`;
+}
+
+/** Several failures on one line, each with its products; those that share one
+ * are named together: "Northwind and Meadow Board · Mediavine failing". */
+export function faultsText(failures: readonly { product?: string; words: string }[]): string {
+  const products = new Map<string, Set<string>>();
+  for (const { product, words } of failures) {
+    const names = products.get(words) ?? new Set();
+    products.set(words, product ? names.add(product) : names);
+  }
+  return [...products].map(([words, names]) => names.size > 0 ? `${nameList([...names])} · ${words}` : words).join("; ");
 }
 
 /** Where a product's connections are read, or everybody's. Tempo is read for
