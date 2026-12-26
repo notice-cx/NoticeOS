@@ -41,7 +41,7 @@ it('asks a signed-in person to allow the agent once, and sends the browser on', 
   const fetch: ApiTransport = async (input, init) => {
     const url = String(input), headers = new Headers(init?.headers);
     calls.push({ url, headers, body: init?.body ? JSON.parse(String(init.body)) : null });
-    if (url.endsWith(AGENT_ACCESS_PATHS.request)) return Response.json({ client: { name: 'Example agent', uri: null }, scopes: ['tasks:read', 'tasks:write'] });
+    if (url.endsWith(AGENT_ACCESS_PATHS.request)) return Response.json({ client: { name: 'Example agent', uri: null }, scopes: ['tasks:read', 'tasks:write', 'evidence:read'] });
     if (url.endsWith(AGENT_ACCESS_PATHS.approve)) return Response.json({ url: 'http://127.0.0.1:33418/callback?code=c&state=s' });
     return Response.json(session());
   };
@@ -50,7 +50,7 @@ it('asks a signed-in person to allow the agent once, and sends the browser on', 
   const landing = captureBrowserLanding(window), agent = parseAgentAccessLanding(window.location.href);
   render(<BrowserEntry createEntry={() => createBrowserEntry({ origin: window.location.origin, page: window, fetch, landing, agent })} />);
   expect(await screen.findByRole('heading', { name: 'Connect Example agent' })).toBeTruthy();
-  expect(screen.getByText('Create, claim, update, comment on and close tasks')).toBeTruthy();
+  expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Read product reports and research']);
   expect(screen.getByText('Your role in each workspace limits what the agent can do.')).toBeTruthy();
   expect(screen.queryByText('Operated')).toBeNull();
   fireEvent.click(screen.getByText('Allow'));
@@ -61,18 +61,16 @@ it('asks a signed-in person to allow the agent once, and sends the browser on', 
 });
 
 it.each([
-  { asks: 'review access', scopes: ['analysis:review'], told: true },
-  { asks: 'task access alone', scopes: ['tasks:read', 'tasks:write'], told: false },
-])('says an agent may propose search terms when it asks for $asks: $told', async ({ scopes, told }) => {
+  { asks: 'review access', scopes: ['analysis:review'], says: /propose search terms/u },
+  { asks: 'task access alone, which reaches nothing in Notice', scopes: ['tasks:read', 'tasks:write'], says: /^List your workspaces$/u },
+])('says what an agent may do when it asks for $asks', async ({ scopes, says }) => {
   window.history.replaceState(null, '', `/agent-access?${query}`);
   const fetch: ApiTransport = async (input) => Response.json(String(input).endsWith(AGENT_ACCESS_PATHS.request)
     ? { client: { name: 'Example agent', uri: null }, scopes } : session());
   const landing = captureBrowserLanding(window), agent = parseAgentAccessLanding(window.location.href);
   render(<BrowserEntry createEntry={() => createBrowserEntry({ origin: window.location.origin, page: window, fetch, landing, agent })} />);
   await screen.findByRole('heading', { name: 'Connect Example agent' });
-  const access = screen.getAllByRole('listitem').map(item => item.textContent);
-  expect(access).toHaveLength(scopes.length);
-  expect(access.some(line => /propose search terms/u.test(line ?? ''))).toBe(told);
+  expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual([expect.stringMatching(says)]);
 });
 
 it('signs a person in first when the agent finds them signed out', async () => {

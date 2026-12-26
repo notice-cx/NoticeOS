@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/EmptyState';
-import { AGENT_ACCESS_WORDS, describeAgent, decideAgent, type AgentRequest } from '@/lib/agent-access';
+import { agentAccessWords, describeAgent, decideAgent, type AgentRequest } from '@/lib/agent-access';
 import type { BrowserEntry, BrowserEntryState } from '@/lib/browser-entry';
 
 /** Agent sign-in: the one decision a person makes for an
@@ -42,7 +42,7 @@ export function AgentAccessRoute({ entry, state }: { entry: BrowserEntry; state:
     <div className="space-y-1">
       <h2 className="text-sm font-medium">Requested access in all your workspaces</h2>
       <ul className="list-disc space-y-1 pl-5 text-sm">
-        {request.scopes.filter(scope => AGENT_ACCESS_WORDS[scope]).map(scope => <li key={scope}>{AGENT_ACCESS_WORDS[scope]}</li>)}
+        {agentAccessWords(request.scopes).map(word => <li key={word}>{word}</li>)}
       </ul>
       <p className="text-sm text-muted-foreground">Your role in each workspace limits what the agent can do.</p>
     </div>

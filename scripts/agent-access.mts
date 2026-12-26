@@ -75,6 +75,20 @@ export const OFFLINE_ACCESS = 'offline_access';
 export const AGENT_ACCESS_SECONDS = 3600;
 export const AGENT_REFRESH_SECONDS = 30 * 86_400;
 
+/** An address of letters, digits, dots, hyphens and a port: one that a shell
+ * command and a Markdown code span carry unchanged. A URL's host may hold `$(`,
+ * a backtick or `;`, which a shell runs. */
+const PLAIN_ORIGIN = /^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?$/u;
+/** The terminal commands that add a server's MCP endpoint to each client and
+ * open its sign-in, or null for an address no command can carry. Codex signs in
+ * as it adds the server. `name` is what the client calls the connection. */
+export function agentConnectCommands(name: 'notice' | 'ntasks', origin: string): Readonly<{ claude: string; codex: string }> | null {
+  if (!PLAIN_ORIGIN.test(origin)) return null;
+  const endpoint = origin + AGENT_RESOURCE_PATH;
+  return Object.freeze({ claude: `claude mcp add --scope user --transport http ${name} ${endpoint}\nclaude mcp login ${name}`,
+    codex: `codex mcp add ${name} --url ${endpoint}` });
+}
+
 export function agentIssuer(origin: string): string { return origin + AGENT_AUTH_BASE; }
 export function agentResourceUri(origin: string): string { return origin + AGENT_RESOURCE_PATH; }
 /** RFC 8414 path insertion for an issuer with a path. */

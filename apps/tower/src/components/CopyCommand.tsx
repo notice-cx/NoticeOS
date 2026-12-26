@@ -7,13 +7,15 @@ import { cn } from "@/lib/utils";
 /**
  * One command, verbatim, with Copy beside it: the press that clears a state
  * only the operator's own terminal can clear. `block` keeps the text's own
- * lines, for a file the operator pastes whole, with Copy above it. `mark` is
- * the data attribute a test finds it by.
+ * lines, for a file the operator pastes whole, with Copy above it; `wrap` also
+ * breaks long lines, for words to paste into an agent. `mark` is the data
+ * attribute a test finds it by.
  */
-export function CopyCommand({ command, mark, block = false, label }: {
+export function CopyCommand({ command, mark, block = false, wrap = false, label }: {
   command: string;
   mark: Record<`data-${string}`, string>;
   block?: boolean;
+  wrap?: boolean;
   /** Names a block's text, for Copy's accessible name: "the workflow file". */
   label?: string;
 }) {
@@ -39,7 +41,8 @@ export function CopyCommand({ command, mark, block = false, label }: {
         <pre
           className={cn(
             "m-0 min-w-0 overflow-x-auto rounded-md border border-border bg-background px-3 py-2",
-            "font-mono text-xs leading-relaxed whitespace-pre text-foreground",
+            "font-mono text-xs leading-relaxed text-foreground",
+            wrap ? "whitespace-pre-wrap wrap-anywhere" : "whitespace-pre",
           )}
           {...mark}
         >

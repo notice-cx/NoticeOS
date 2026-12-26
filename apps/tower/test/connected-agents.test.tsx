@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ConnectedAgentsSection } from '@/routes/settings/ConnectedAgentsSection';
 import { BrowserRuntimeProvider } from '@/lib/browser-context';
 import { createBrowserRuntime } from '@/lib/browser-runtime';
+import { MemoryRouter } from 'react-router-dom';
 import type { ApiTransport } from '@/lib/api';
 import type { ConnectedAgent } from '@/lib/agent-access';
 import { AGENT_ACCESS_PATHS } from '../../../scripts/agent-access.mjs';
@@ -19,7 +20,10 @@ afterEach(() => { owned.splice(0).forEach(value => value.retire()); vi.restoreAl
 /** The server's two calls over `agents`; `refuse` answers a disconnect with 403. */
 function server(agents: ConnectedAgent[], refuse = false) {
   return vi.fn<ApiTransport>(async (input, init) => {
-    const path = new URL(String(input)).pathname, body = JSON.parse(String(init?.body));
+    const path = new URL(String(input)).pathname;
+    // What the connect steps below the list read: connect-agent.test.tsx covers them.
+    if (init?.method !== 'POST') return Response.json({}, { status: 503 });
+    const body = JSON.parse(String(init.body));
     expect(new Headers(init?.headers).get(WORKSPACE_SESSION_HEADER)).toBe(id);
     if (path === AGENT_ACCESS_PATHS.connected) return Response.json({ agents });
     expect(path).toBe(AGENT_ACCESS_PATHS.disconnect);
@@ -34,7 +38,7 @@ function mount(fetch: ApiTransport, mode: 'hosted' | 'standalone' | 'demo' = 'ho
   const runtime = createBrowserRuntime(owner, { origin: window.location.origin, fetch, sendAnswer: async () => {} });
   owned.push(runtime);
   return render(<BrowserRuntimeProvider value={{ runtime, workspaceLabel: 'Example workspace', workspaceRole: 'viewer', backupPreview }}>
-    <QueryClientProvider client={runtime.queries}><ConnectedAgentsSection /></QueryClientProvider>
+    <QueryClientProvider client={runtime.queries}><MemoryRouter><ConnectedAgentsSection /></MemoryRouter></QueryClientProvider>
   </BrowserRuntimeProvider>);
 }
 const disconnects = (fetch: ReturnType<typeof server>) =>

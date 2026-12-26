@@ -78,6 +78,8 @@ Shown to everyone in a customer workspace. It lists the agents you allowed, such
 
 Select **Disconnect** and **Confirm disconnect** to end an agent's access to Notice. It ends at once in every workspace you belong to. A panel query that is still waiting or running gets no answer, and a saved analysis run it had not submitted stays open. Your other agents keep working. An agent signs in to Ntasks separately, and you [end that sign-in in Ntasks](https://github.com/notice-cx/Ntasks/blob/main/docs/sign-in.md#cutting-a-caller-off). To let the agent back in, sign in from it again and select **Allow**.
 
+**Connect an agent**, below the list, has the steps for **Claude Code** and **Codex**: the command that connects Notice, a first question to paste, and the command that connects Ntasks. A viewer gets the same steps, without **Add a product** and **Set up Ntasks**. [Connect an agent](/guides/connect-an-agent#a-hosted-workspace) lists what works on each.
+
 ## What you can do
 
 - **Time zone**: picking a zone saves it, with **Saved · Undo** beside the field.
@@ -86,7 +88,7 @@ Select **Disconnect** and **Confirm disconnect** to end an agent's access to Not
 - **Data collection**: each row is one pick (**Paused**, **Every few minutes**, **Hourly**, **Daily**, **Weekly**, then a time) saved with **Undo** beside it.
 - **What the TV shows** changes the TV's layout, with **Undo** beside it; **Set a countdown** adds the top strip's countdown.
 - **Legal entities**: add, edit or remove an entity. Removing one moves its assets to the unowned line and deletes nothing else.
-- **Connected agents**: end the access of an agent you allowed.
+- **Connected agents**: connect Claude Code or Codex, and end the access of an agent you allowed.
 - **Task projects**: **Add** maps an asset to a prefix and a database and opens the checklist.
 - **Installation**: copy the folder, the status command, and the update command when a newer version is published. Nothing here changes the installation.
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createTaskService, mapTaskProjects, TaskServiceAppRefused, TaskServiceToolRefused, TaskServiceUnavailable } from './task-service.mjs';
 import { openStandaloneMcp } from './standalone-mcp.mjs';
-import { INSTALLATION_TASK_RULES, ntasksGuide, TASK_MCP_TOOLS } from './hosted-task-mcp.mjs';
+import { INSTALLATION_TASK_RULES, ntasksGuide, ntasksInstructions, TASK_MCP_TOOLS } from './hosted-task-mcp.mjs';
 import { backupTaskHub } from './runner/task-service-poll.mjs';
 
 // scripts/task-service.mts and the standalone MCP's task service. The ingest
@@ -203,11 +203,14 @@ test('a task tool waits for the ingest\'s current answer, and is refused once it
   assert.ok(answer.result.content[0].text.includes(ENDPOINT));
 });
 
-test('the guide gives the Claude Code command only for an address a shell runs unchanged', () => {
-  assert.ok(ntasksGuide('https://ntasks.example.com', false).guide.includes(`ntasks ${ENDPOINT}\``));
+test('the guide gives each client’s command only for an address a shell runs unchanged, and says what is missing without it', () => {
+  const { guide } = ntasksGuide('https://ntasks.example.com', false);
+  assert.ok(guide.includes(`\`claude mcp add --scope user --transport http ntasks ${ENDPOINT}\`, then \`claude mcp login ntasks\``));
+  assert.ok(guide.includes(`\`codex mcp add ntasks --url ${ENDPOINT}\``));
   const odd = ntasksGuide('https://$(id).example', false).guide;
   assert.ok(odd.includes('https://$(id).example/api/mcp'), 'the address is still named');
-  assert.equal(odd.includes('claude mcp add'), false);
+  assert.equal(/(?:claude|codex) mcp/u.test(odd), false);
+  for (const said of [guide, odd, ntasksInstructions('https://ntasks.example.com', false)]) assert.match(said, /no Ntasks tools, such as claim_task, that connection is missing/u);
 });
 
 test('before the ingest has ever said where the tasks live, the endpoint lists no task tools and a task tool answers unavailable', async t => {

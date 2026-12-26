@@ -1,5 +1,6 @@
 import { AnalysisAssignmentRefused, linkAnalysisAssignment, readAnalysisAssignment, readAnalysisAssignmentInput,
   reserveAnalysisAssignment, startAnalysisAssignmentDelivery, validAnalysisTaskId, type AnalysisAssignment } from '@noticeos/postgres/analysis-assignment';
+import { agentResourceUri } from '../../../../scripts/agent-access.mjs';
 import { analysisAssignmentRequest, analysisId } from '../../../../scripts/analysis-workflow-request.mjs';
 import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
 import type { WorkspaceContext } from '../../../../scripts/workspace-admission.mjs';
@@ -93,6 +94,7 @@ export async function handleAnalysisAssignment(request: Request, env: IngestEnv,
       `Notice workspace ${context.workspaceId}. Runbook ${input.template} version ${input.version}. Saved inputs through ${input.asOf}.`,
       input.output,
       'Submit the sourced result in Notice. This task tracks the handoff.',
+      `An agent needs its own connection to Notice for this, at ${agentResourceUri(workspaceEntryOrigin(env))}. Without Notice tools such as read_analysis_run, that connection is missing: a person sets it up in Notice under Settings > Connected agents.`,
     ].join('\n\n');
     const delivery = await startAnalysisAssignmentDelivery(store, workflowId, runId, projectId);
     if (!delivery) return assignmentReply((await readAnalysisAssignment(store, workflowId, runId)) ?? assignment);

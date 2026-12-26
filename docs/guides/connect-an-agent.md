@@ -133,9 +133,13 @@ You run the agent in your own tool. Your repository and deployment service contr
 
 ## A hosted workspace
 
-Add the address you open the hosted Tower at, followed by `/api/mcp`, then sign in. Each agent opens a page in your browser that shows the access it asks for, with **Allow** and **Don't allow**.
+Open **Settings** > [**Connected agents**](/tower/settings#connected-agents), or select **Connect an agent** on the [Agents](/tower/agents) page. Under **Connect an agent**, pick **Claude Code** or **Codex**. The steps give you the commands with your own address filled in:
 
-For Claude Code:
+1. **Connect Notice** adds Notice to the agent. The agent opens a page in your browser that shows the access it asks for, with **Allow** and **Don't allow**.
+2. **Ask a first question** gives you a question about your products to paste into a new session. A workspace without products shows **Add a product** here instead.
+3. **Connect Ntasks** adds your tasks. Ntasks has its own sign-in, where you also pick the Areas the agent may use. **Set up Ntasks** shows here until the workspace is connected to Ntasks.
+
+The Notice commands, for Claude Code:
 
 ```sh
 claude mcp add --scope user --transport http notice https://notice.example.com/api/mcp
@@ -149,6 +153,16 @@ codex mcp add notice --url https://notice.example.com/api/mcp
 ```
 
 To sign Codex in again later, run `codex mcp login notice`.
+
+What works on each:
+
+| | Claude Code | Codex |
+| --- | --- | --- |
+| Read product reports and data | With Notice connected | With Notice connected |
+| Find, claim and close tasks | With Ntasks connected | With Ntasks connected |
+| Submit a saved analysis run or propose search terms | Only with `analysis:review`, which it does not ask for when it first signs in | Only with `analysis:review`, which it does not ask for when it first signs in |
+
+An agent with one connection still does that connection's work. Asked for tasks with Notice alone, it reads in Notice's guide that Ntasks is missing, and which command adds it.
 
 The agent gets the same tools as on a standalone installation, except `save_journey`. `propose_search_terms` works only when the agent asked for `analysis:review` at sign-in and you allowed it. One sign-in covers every workspace you belong to: `list_workspaces` lists them, every other tool names one, and your current role there is checked on each call. `get_task_guide` names the Ntasks address the server uses. To end an agent's access to Notice, open **Settings** > [**Connected agents**](/tower/settings#connected-agents) and select **Disconnect**. An agent signs in to Ntasks separately, and you [end that sign-in in Ntasks](https://github.com/notice-cx/Ntasks/blob/main/docs/sign-in.md#cutting-a-caller-off). [Tasks and agents](/concepts/tasks-and-agents#what-ai-agents-do-in-noticeos-today) explains how release permission works.
 
