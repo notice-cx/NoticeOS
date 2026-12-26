@@ -26,10 +26,11 @@ type StartAnalysisRun = { source: "manual"; key: string; retryOf?: string } | { 
 export interface AnalysisActor { principalId: string; clientId?: string }
 
 export class AnalysisWorkflowRefused extends Error {
-  constructor(readonly status: 400 | 404 | 409, readonly code: string) { super(code); }
+  /** `rule`: what the caller's input broke, in words it can act on. It never quotes the input. */
+  constructor(readonly status: 400 | 404 | 409, readonly code: string, readonly rule?: string) { super(code); }
 }
-const refuse = (status: AnalysisWorkflowRefused["status"], code: string): never => {
-  throw new AnalysisWorkflowRefused(status, code);
+const refuse = (status: AnalysisWorkflowRefused["status"], code: string, rule?: string): never => {
+  throw new AnalysisWorkflowRefused(status, code, rule);
 };
 
 function workflowFrom(row: WorkflowRow): AnalysisWorkflow {
@@ -188,21 +189,35 @@ function resultText(input: unknown, max: number): input is string {
     && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ud800-\udfff]/u.test(input);
 }
 
+const OUTCOMES: readonly unknown[] = ["findings", "no-action", "insufficient-evidence", "failed"] satisfies AnalysisResult["outcome"][];
+const isOutcome = (input: unknown): input is AnalysisResult["outcome"] => OUTCOMES.includes(input);
+const hasOnly = (input: unknown, fields: readonly string[]): input is Record<string, unknown> =>
+  record(input) && Object.keys(input).length === fields.length && fields.every(field => Object.hasOwn(input, field));
+
 function resultFrom(input: unknown, known: ReadonlySet<string>): AnalysisResult {
-  const invalid = () => refuse(400, "invalid_analysis_result");
-  if (!record(input) || Object.keys(input).length !== 3 || !resultText(input.summary, 2_000) || !Array.isArray(input.findings)
-    || (input.outcome !== "findings" && input.outcome !== "no-action" && input.outcome !== "insufficient-evidence" && input.outcome !== "failed")) return invalid();
-  const findings = input.findings;
-  if (findings.length > 20 || (input.outcome === "findings") !== (findings.length > 0)) return invalid();
+  const invalid = (rule: string) => refuse(400, "invalid_analysis_result", rule);
+  const text = (max: number) => `must be 1 to ${max.toLocaleString("en-US")} characters of valid Unicode text, without control characters`;
+  if (!hasOnly(input, ["outcome", "summary", "findings"])) return invalid("The result must have exactly outcome, summary and findings.");
+  const { outcome, summary, findings } = input;
+  if (!isOutcome(outcome)) return invalid("outcome must be findings, no-action, insufficient-evidence or failed.");
+  if (!resultText(summary, 2_000)) return invalid(`summary ${text(2_000)}.`);
+  if (!Array.isArray(findings) || findings.length > 20) return invalid("findings must be a list of at most 20.");
+  if (outcome === "findings" && findings.length === 0) return invalid("The outcome findings needs at least one finding.");
+  if (outcome !== "findings" && findings.length > 0) return invalid(`The outcome ${outcome} takes an empty findings list.`);
   return {
-    outcome: input.outcome,
-    summary: input.summary.trim(),
-    findings: findings.map((finding: unknown) => {
-      if (!record(finding) || Object.keys(finding).length !== 3 || !resultText(finding.title, 160)
-        || !resultText(finding.detail, 1_000) || !Array.isArray(finding.citationIds) || finding.citationIds.length < 1
-        || finding.citationIds.length > 12 || new Set(finding.citationIds).size !== finding.citationIds.length
-        || !finding.citationIds.every(id => typeof id === "string" && known.has(id))) return invalid();
-      return { title: finding.title.trim(), detail: finding.detail.trim(), citationIds: finding.citationIds };
+    outcome,
+    summary: summary.trim(),
+    findings: findings.map((finding: unknown, index) => {
+      const at = `findings[${index}]`;
+      if (!hasOnly(finding, ["title", "detail", "citationIds"])) return invalid(`${at} must have exactly title, detail and citationIds.`);
+      const { title, detail, citationIds } = finding;
+      if (!resultText(title, 160)) return invalid(`${at}.title ${text(160)}.`);
+      if (!resultText(detail, 1_000)) return invalid(`${at}.detail ${text(1_000)}.`);
+      if (!Array.isArray(citationIds) || citationIds.length < 1 || citationIds.length > 12) return invalid(`${at}.citationIds must be a list of 1 to 12.`);
+      if (new Set(citationIds).size !== citationIds.length) return invalid(`${at}.citationIds names one citation twice.`);
+      const unknown = citationIds.findIndex(id => typeof id !== "string" || !known.has(id));
+      if (unknown >= 0) return invalid(`${at}.citationIds[${unknown}] is not a citation of this run. Use the IDs in evidence.citations.`);
+      return { title: title.trim(), detail: detail.trim(), citationIds: citationIds as string[] };
     }),
   };
 }

@@ -15,22 +15,38 @@ const assignmentReply = (assignment: AnalysisAssignment, status = assignment.tas
 type Connection = NonNullable<Awaited<ReturnType<typeof readHostedTaskConnection>>>;
 type AssignmentRoute = Extract<NonNullable<ReturnType<typeof analysisAssignmentRequest>>, { workflowId: string }>;
 
-function runLink(origin: string, route: AssignmentRoute): string {
-  const url = new URL('/workflows', origin);
-  url.searchParams.set('workflow', route.workflowId);
-  url.searchParams.set('run', route.runId);
-  return url.href;
+declare global {
+  interface IngestEnv {
+    /** '1' on a server whose addresses start with the workspace's own, such as Notice Cloud. */
+    NOTICEOS_WORKSPACE_ADDRESSES?: string;
+  }
+}
+
+/** The run's page: `filed` goes into a new task, and `known` holds every line a
+ * task may have been filed with. Where addresses name the workspace, one that
+ * does not opens the workspace's home page. A workspace's address never changes. */
+async function runLinks(env: IngestEnv, route: AssignmentRoute): Promise<{ filed: string; known: readonly string[] }> {
+  const [workspace] = await env.STORE.read(tx => tx.query<{ slug: string }>(
+    'SELECT slug FROM noticeos.workspaces WHERE workspace_id = $1::uuid', [tx.workspaceId]));
+  const link = (path: string) => {
+    const url = new URL(path, workspaceEntryOrigin(env));
+    url.searchParams.set('workflow', route.workflowId);
+    url.searchParams.set('run', route.runId);
+    return url.href;
+  };
+  const plain = link('/workflows'), named = link(`/${workspace!.slug}/workflows`);
+  return { filed: env.NOTICEOS_WORKSPACE_ADDRESSES === '1' ? named : plain, known: [plain, named] };
 }
 
 /** Read back the reference through the same current project. This path never
  * posts a second task, even if the original response was lost. */
 async function findExistingTask(connection: Connection, project: Connection['catalog'][number],
-  route: AssignmentRoute, url: string, taskId: unknown, fetchImpl: typeof fetch): Promise<string | null> {
+  route: AssignmentRoute, links: readonly string[], taskId: unknown, fetchImpl: typeof fetch): Promise<string | null> {
   const get = (path: string) => callNtasks(connection.credential.fields,
     { method: 'GET', path, workspaceId: connection.workspaceId }, fetchImpl);
   let id = taskId;
   const mentionsRun = (task: Record<string, unknown>) => typeof task.description === 'string'
-    && task.description.split('\n').some(line => line === url);
+    && task.description.split('\n').some(line => links.includes(line));
   if (id === undefined) {
     const found = await get('/api/tasks/search?' + new URLSearchParams({ q: route.runId, limit: '10' }));
     if (found.status !== 200 || !isRecord(found.body) || !Array.isArray(found.body.tasks)) return null;
@@ -66,7 +82,7 @@ export async function handleAnalysisAssignment(request: Request, env: IngestEnv,
     if (!isRecord(body)) return json({ error: 'invalid_analysis_assignment' }, 400);
     const store = env.STORE;
     const { workflowId, runId } = route;
-    const url = runLink(workspaceEntryOrigin(env), route);
+    const links = await runLinks(env, route);
     if (route.kind === 'reconcile') {
       if (Object.keys(body).some(key => key !== 'taskId') || (body.taskId !== undefined && !validAnalysisTaskId(body.taskId)))
         return json({ error: 'invalid_analysis_assignment' }, 400);
@@ -75,7 +91,7 @@ export async function handleAnalysisAssignment(request: Request, env: IngestEnv,
       const project = projects.find(entry => entry.projectId === assignment.projectId);
       if (!connection || !project) return json({ error: 'assignment_project_unavailable' }, 403);
       if (assignment.taskId || !assignment.deliveryStartedAt) return assignmentReply(assignment);
-      const taskId = await findExistingTask(connection, project, route, url, body.taskId, fetchImpl);
+      const taskId = await findExistingTask(connection, project, route, links.known, body.taskId, fetchImpl);
       return assignmentReply(taskId
         ? await linkAnalysisAssignment(store, workflowId, runId, project.projectId, taskId)
         : assignment);
@@ -89,7 +105,7 @@ export async function handleAnalysisAssignment(request: Request, env: IngestEnv,
     if (assignment.deliveryStartedAt || !await connection.stillCurrent()) return assignmentReply(assignment);
     const description = [
       'Open the saved analysis run in Notice.',
-      url,
+      links.filed,
       `Review ${input.title} for ${input.assetIds.join(', ')}.`,
       `Notice workspace ${context.workspaceId}. Runbook ${input.template} version ${input.version}. Saved inputs through ${input.asOf}.`,
       input.output,

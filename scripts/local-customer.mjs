@@ -505,7 +505,9 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     if (backup && (!startSchedules || serviceWorkspaces.length !== 1)) throw new Error('Customer backup requires one declared workspace.');
     const scheduleBindings = grantConnectionString && collection ? { NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify(freeCollection) } : {};
     const scheduleTransport = grantConnectionString ? { hyperdrives: { NOTICEOS_SCHEDULE_GRANT_DB: grantConnectionString } } : {};
-    const ingestBindings = { ...bindings, NOTICEOS_EGRESS_PROOF: egressProof, ...(credentialsKey ? { CREDENTIALS_KEY: credentialsKey } : {}) };
+    // Beside the public demo, a page's address starts with the workspace's own (demo-visitor.mjs `cloudDocument`).
+    const ingestBindings = { ...bindings, NOTICEOS_EGRESS_PROOF: egressProof, ...(credentialsKey ? { CREDENTIALS_KEY: credentialsKey } : {}),
+      ...(visitor ? { NOTICEOS_WORKSPACE_ADDRESSES: '1' } : {}) };
     // Only the Workers that start, complete or use a workspace's Google and
     // AdSense sign-ins hold the host's Google client.
     const googleClient = hostGoogleClient ? { GOOGLE_OAUTH_CLIENT_ID: hostGoogleClient.clientId,
