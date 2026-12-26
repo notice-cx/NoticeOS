@@ -2,9 +2,10 @@
 //
 // Cloudflare's local runtime can write every request a Worker makes, with its
 // full address, to SQLite files beside the local stores. Bing Webmaster takes
-// its API key in the address, and a private calendar feed's address is itself
-// the credential, so that record would hold both unencrypted. The runtime
-// records unless told not to, and never deletes what it wrote.
+// its API key in the address, and the address of a private calendar feed or of
+// a Slack or Discord webhook is itself the credential, so that record would
+// hold all of them unencrypted. wrangler and the Vite plugin turn it on unless
+// told not to, and nothing deletes what it wrote.
 
 import { rmSync } from 'node:fs';
 import path from 'node:path';
