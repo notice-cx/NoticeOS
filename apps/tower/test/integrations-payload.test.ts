@@ -445,7 +445,7 @@ describe("mergeLane — observed health with file-backed setup/applicability", (
   });
 
   it("shows a failure saved with Bing's address without the key, and keeps another provider's link", () => {
-    const failed = (integration: string, errorMessage: string) => mergeLane("live", integration, {
+    const failed = (integration: "bing-webmaster" | "gsc", errorMessage: string) => mergeLane("live", integration, {
       revenueRows: [],
       signalRuns: [{ ...GSC_SUCCESS, integration, status: "error", errorCode: "request_failed", errorMessage }],
       nowMs: NOW_MS,
