@@ -61,7 +61,7 @@ import {
   formatUsd,
 } from "@/lib/format";
 import { lastMonthRevenue, monthDays, monthEquation, monthsThrough, siteMoneyRows, withoutRevenue } from "@/lib/money-page";
-import { readRevenue, unreadMonths } from "@/lib/revenue-reading";
+import { readRevenue, unreadMonths, unreadProductMonths } from "@/lib/revenue-reading";
 import { cn } from "@/lib/utils";
 import { monthRevenue } from "@/lib/wall-revenue";
 import { PortfolioPage } from "@/routes/assets/PortfolioPage";
@@ -527,7 +527,7 @@ function Ledger({ data }: { data: FinancialsPayload }) {
     shown[model.state === "forecast" ? "booked" : "estimated"].revenue === 0 ? model.pace : null;
   const projections = new Map((wall?.assets ?? []).map((asset) => [asset.id, asset.revenueProjection]));
   const rows = siteMoneyRows(data.properties, data.period, equation.open, failed ? null : equation.revenue, equation.currency, projections,
-    new Set(reading.failed.map((failure) => failure.asset)));
+    unreadProductMonths(data.months, connections, now));
   const trendCurrency = moneyCurrency(upto.map((month) => month.total));
 
   return (

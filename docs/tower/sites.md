@@ -30,7 +30,7 @@ With two or more products listed, the summary shows how many need attention. The
 
 On a phone, visitor history and any available work figures appear below the product name. Yesterday’s revenue stays on the right.
 
-The summary and filters cover products with **Home and Portfolio** turned on. **6 shown · 2 hidden** means two products are left out. Monthly revenue and yesterday’s visitors cover the whole portfolio.
+The summary and filters cover products with **Home and Portfolio** turned on. **6 shown · 2 hidden** means two products are left out. Monthly revenue and yesterday’s visitors cover the whole portfolio. When a source failed, the figure is a dash and the line beside it names the product and the source. **1 of 2 products** beside yesterday’s visitors means the other product has not reported that day yet.
 
 **A product's page** shows its name, domain and current status. The tab bar always includes **Overview**, **Growth**, **Money**, **Tasks** and **Results**. Open alerts and late or failed data sources bring their tabs into view.
 
@@ -42,7 +42,7 @@ A product with a source that reports revenue by day also shows **Revenue per 1,0
 
 Beside them, **Ad revenue change** compares the same 28 days with the 28 days before. It is an estimate too. A bar splits the change into two parts that add up to it: **Visits**, the revenue gained or lost because there were more or fewer sessions, and **Per visit**, the revenue gained or lost because each session earned more or less. When one part is a gain and the other a loss, the loss runs left from a middle line and the gain runs right. It is named **Revenue change** when a source other than ads reports revenue. A dash means a day of revenue or sessions is missing from either period, the sources report in different currencies, or a period had no sessions; the line under the dash says which. When a revenue source first reported inside those 56 days, a line under the bar names it and its first day, because its revenue otherwise reads as each session earning more.
 
-The totals over the selected period, such as **Ad revenue** and **Search clicks**, are a dash when a source failed or skipped a day, and the line under the dash names the source and the day. **through Dec 23** is the last day of a total whose newest days are not published yet, and **since Dec 10** the first day of a new source. **Daily visitors** is an average, so it stays and says how many days it covers, such as **27-day average**.
+The totals over the selected period, such as **Ad revenue** and **Search clicks**, are a dash when a source failed or skipped a day, and the line under the dash names the source and the day. **through Dec 23** is the last day of a total whose newest days are not published yet, and **since Dec 10** the first day of a new source. **Search clicks** adds Google alone for a product that the connected Bing account does not list; **Bing collection failing** stays in the product's problems. **Daily visitors** is an average, so it stays and says how many days it covers, such as **27-day average**.
 
 **Open alerts** lists up to three alerts, the most serious first, and says how many more are open, such as **Showing 3 of 5 open alerts**. **All alerts** opens the **Alerts** tab.
 

@@ -18,12 +18,17 @@ export type TrafficLane = "ga4" | "gsc" | "bing-webmaster" | "posthog";
  * unread, it failed within a day of a full read, or nothing reads it any more,
  * so it owes none. */
 export type TrafficState = "failing" | "overdue" | "just-failed" | "unused";
-export type TrafficStates = Partial<Record<TrafficLane, TrafficState>>;
+interface TrafficRead {
+  state?: TrafficState;
+  /** Nothing shows the product was ever there to read. Until a day of it is
+   * reported, a total owes this source nothing. */
+  neverRead?: boolean;
+}
+export type TrafficStates = Partial<Record<TrafficLane, TrafficRead>>;
 
-export interface TrafficSource {
+export interface TrafficSource extends TrafficRead {
   lane: TrafficLane;
   trend: Pick<SignalTrend, "series" | "contextSeries" | "provisionalFrom" | "gapDates">;
-  state?: TrafficState;
   /** Whose source it is, where one figure adds several products. */
   product?: string;
 }
@@ -44,17 +49,19 @@ const DAILY_READ: Record<TrafficLane, string> = {
 };
 
 /** The sources that report no newer days. Nothing reads the sources of an
- * archived product. */
+ * archived product. Bing is asked for every product, in its account or not, and
+ * a refused connection fails the products it was never matched to. */
 export function trafficStates({ status }: { status: string }, readings: readonly Pick<SourceReading, "id" | "kind" | "site">[], nowMs: number): TrafficStates {
-  return Object.fromEntries(readings.flatMap(({ id, kind, site }): [string, TrafficState][] => {
+  return Object.fromEntries(readings.flatMap(({ id, kind, site }): [string, TrafficRead][] => {
     if (!(id in DAILY_READ)) return [];
-    if (isRetired(status) || isUnusedSource(kind)) return [[id, "unused"]];
+    if (isRetired(status) || isUnusedSource(kind)) return [[id, { state: "unused" }]];
     const daily = site?.works.filter((work) => work.capability === DAILY_READ[id as TrafficLane]) ?? [];
     const state = (["failing", "overdue"] as const).find((fault) => daily.length > 0 ? daily.some((work) => work.kind === fault) : kind === fault);
     if (!state) return [];
     const read = daily.length > 0 ? daily.flatMap((work) => work.lastSuccessAt ?? []).sort().at(-1) : site?.lastSuccessAt;
-    if (!read || nowMs - Date.parse(read) >= DAY_MS) return [[id, state]];
-    return state === "failing" ? [[id, "just-failed"]] : [];
+    if (!read) return [[id, { state, ...(site === null || id === "bing-webmaster" ? { neverRead: true } : {}) }]];
+    if (nowMs - Date.parse(read) >= DAY_MS) return [[id, { state }]];
+    return state === "failing" ? [[id, { state: "just-failed" }]] : [];
   }));
 }
 
@@ -88,9 +95,9 @@ interface TrafficFault {
  * failed does once the same provider has a newer day for another product. */
 function trafficFaults(sources: readonly TrafficSource[], window: DayWindow): TrafficFault[] {
   const read = sources.map((source) => trafficDays(source, window));
-  return sources.flatMap(({ lane, product, state }, index) => {
-    if (state === "unused") return [];
+  return sources.flatMap(({ lane, product, state, neverRead }, index) => {
     const own = read[index];
+    if (state === "unused" || (neverRead && !own)) return [];
     const behind = () => sources.some((other, at) => other.lane === lane && (read[at]?.latest ?? "") > (own?.latest ?? ""));
     const gaps = own?.unread?.gaps ?? [];
     const fault = gaps.length > 0 ? "missing" as const : state !== "just-failed" ? state : behind() ? "failing" as const : undefined;
@@ -112,8 +119,20 @@ export function visitorWindow(assets: readonly Pick<AssetCard, "activeUsers">[])
 export const visitorSources = (assets: readonly VisitorCard[], connections: ConnectionReads, nowMs: number): TrafficSource[] =>
   assets.map((asset) => ({
     lane: "ga4", trend: asset.activeUsers, product: asset.displayName,
-    state: isRetired(asset.status) ? "unused" : trafficStates(asset, sourceReadings(asset.id, asset.dataSources, connections, nowMs), nowMs).ga4,
+    ...(isRetired(asset.status) ? { state: "unused" } : trafficStates(asset, sourceReadings(asset.id, asset.dataSources, connections, nowMs), nowMs).ga4),
   }));
+
+/** The same for one day's visitors: a product that is only late leaves the
+ * number standing over the others. */
+export function visitorDayCoverage(assets: readonly VisitorCard[], date: string, connections: ConnectionReads, nowMs: number): TrafficCoverage {
+  const day = { start: date, end: date };
+  const sources = visitorSources(assets, connections, nowMs);
+  const { fault } = trafficCoverage(sources, day, "sum");
+  const since = shiftLabel(date, -(DEFAULT_RANGE_DAYS - 1));
+  const due = sources.filter(({ state }) => state !== "unused").flatMap((source) => trafficDays(source, day)?.latest ?? []).filter((latest) => latest >= since);
+  const reported = due.filter((latest) => latest === date).length;
+  return { fault, note: fault === null && reported < due.length ? `${reported} of ${productCount(due.length)}` : null };
+}
 
 /** The traffic sources that turn a total into a dash and that no failing
  * connection names: one read too long ago, and visitors with a day left out. */
@@ -126,7 +145,7 @@ export function trafficIssues(assets: readonly VisitorCard[], connections: Conne
   const live = assets.filter((asset) => !isRetired(asset.status));
   for (const asset of live) {
     const readings = sourceReadings(asset.id, asset.dataSources, connections, nowMs);
-    for (const [lane, state] of Object.entries(trafficStates(asset, readings, nowMs))) {
+    for (const [lane, { state }] of Object.entries(trafficStates(asset, readings, nowMs))) {
       if (state !== "overdue") continue;
       const entry = overdue.get(lane) ?? { cards: [], since: [] };
       const since = readings.find((reading) => reading.id === lane)?.site?.works.find((work) => work.capability === DAILY_READ[lane as TrafficLane])?.lastSuccessAt;

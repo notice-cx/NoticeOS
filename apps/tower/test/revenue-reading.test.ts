@@ -7,7 +7,7 @@ import { omitsQuietDays, unreadDays, type UnreadRevenue } from "@shared/revenue-
 import type { AssetCard, CardDataSource, PortfolioBand, SignalTrend } from "@shared/wall";
 import { deskIssues, issueDestination } from "@/lib/portfolio-issues";
 import { comparablePortfolio, coverageNote, faultText, missedRevenueDay, readRevenue, revenueIssues, unreadWindow } from "@/lib/revenue-reading";
-import { trafficStates, trafficCoverage, visitorSources, type TrafficSource } from "@/lib/traffic-reading";
+import { trafficStates, trafficCoverage, visitorSources, type TrafficLane, type TrafficSource } from "@/lib/traffic-reading";
 import { wallYesterdayRevenue } from "../worker/daily-revenue";
 
 const NOW = Date.parse("2026-09-23T15:00:00.000Z");
@@ -227,15 +227,32 @@ describe("whether a traffic figure stands", () => {
 
   it("leaves a total unknown when a failed source has no day at all", () => {
     const google = { lane: "gsc" as const, trend: trend(range(1, 22)) };
+    // Bing was read once and had nothing to count: the days it failed can hold some.
     expect(read([google, { lane: "bing-webmaster", trend: trend([]), state: "failing" }]).fault).toBe("Bing failing");
     for (const state of ["unused", undefined] as const) expect(read([google, { lane: "bing-webmaster", trend: trend([]), state }]).fault).toBeNull();
+  });
+
+  it("waits for no source the product was never there to read, until a day of it is reported", () => {
+    const states = (id: TrafficLane, items: IntegrationHealthItem[], kind: "failing" | "overdue" = "failing") =>
+      trafficStates({ status: "live" }, [{ id, kind, site: items.length > 0 ? siteStatus("meadow.example", items) : null }], NOW)[id];
+    const total = (lane: TrafficLane, state: ReturnType<typeof states>, days: string[] = []) =>
+      read([{ lane: lane === "gsc" ? "bing-webmaster" : "gsc", trend: trend(range(1, 22)) }, { lane, trend: trend(days), ...state }]).fault;
+    // Bing is asked for every product and refuses the ones its account does not list.
+    const unlisted = states("bing-webmaster", [analytics("bing-daily", "failing", null)]);
+    expect(total("bing-webmaster", unlisted)).toBeNull();
+    expect(total("bing-webmaster", unlisted, range(1, 18))).toBe("Bing failing · last day Sep 18");
+    expect(total("bing-webmaster", states("bing-webmaster", [analytics("bing-daily", "stale", null)], "overdue"))).toBeNull();
+    expect(total("bing-webmaster", states("bing-webmaster", [analytics("bing-daily", "failing", "2026-09-19T12:00:00.000Z")]))).toBe("Bing failing");
+    // A refused key fails every product; Google is asked only for the ones matched to it.
+    for (const lane of ["bing-webmaster", "gsc"] as const) expect(total(lane, states(lane, []))).toBeNull();
+    expect(total("gsc", states("gsc", [analytics("gsc-daily", "failing", null)]))).toBe("Search Console failing");
   });
 
   it("counts a failure once it has cost a day", () => {
     const ga4 = (kind: "failing" | "working" | "not-using" | "not-connected", lastSuccessAt: string | null, status = "live") =>
       trafficStates({ status }, [{ id: "ga4", kind, site: siteStatus("meadow.example", [
         analytics("ga4-daily", kind === "failing" ? "failing" : "healthy", lastSuccessAt), analytics("ga4-realtime", "healthy", "2026-09-23T14:59:00.000Z"),
-      ]) }], NOW).ga4;
+      ]) }], NOW).ga4?.state;
     expect(ga4("failing", "2026-09-23T12:00:00.000Z")).toBe("just-failed");
     expect(ga4("failing", "2026-09-21T12:00:00.000Z")).toBe("failing");
     expect(ga4("working", "2026-09-01T12:00:00.000Z")).toBeUndefined();
@@ -289,6 +306,13 @@ describe("the problems behind a desk total", () => {
     expect(issues([earned], connected("mediavine", "healthy"))).toEqual([]);
     // In the month shown it is one problem, not two.
     expect(issues([earned], connected("mediavine", "failing"), [unread()])).toHaveLength(1);
+  });
+
+  it("still lists Bing for a product its account does not list", () => {
+    const { credentials } = connected("bing-webmaster", "healthy");
+    const items = [{ ...analytics("bing-daily", "failing", null), provider: "bing-webmaster" }];
+    expect(issues([card("meadow.example", range(1, 22), [{ id: "bing-webmaster", label: "Bing", state: "live", observedAt: null }])], { credentials, items }))
+      .toMatchObject([{ line: "Bing collection failing", about: ["meadow.example"] }]);
   });
 
   it("names a source no dollar total adds", () => {

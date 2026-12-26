@@ -6643,6 +6643,32 @@ describe("Growth headline and chart date scopes", () => {
     expect(search).toHaveTextContent("Search Console missing for Sep 2");
   });
 
+  it.each([
+    ["keeps the search total of a product the connected Bing account does not list", null, "280"],
+    ["states no search total once Bing has read the product and fails", 3, "Bing failing"],
+  ] as const)("%s", async (_case, daysSinceRead, shown) => {
+    const data = delayedProviders();
+    data.performance.webSearchClicks.google.series.splice(-3, 0, { t: day(-3), v: 10 });
+    data.performance.webSearchClicks.bing.series = [];
+    data.integrations = { ...data.integrations, sources: [{ id: "bing-webmaster", label: "Bing Webmaster Tools", state: "live", observedAt: null }] };
+    googleAnswers([{ capability: "bing-daily", state: "failing" }]);
+    connections.credentials = new Map([["bing-webmaster", connections.credentials!.get("google")]]);
+    connections.items = connections.items!.map((item) => ({ ...(item as object), provider: "bing-webmaster",
+      lastSuccessAt: daysSinceRead === null ? null : new Date(Date.now() - daysSinceRead * 86_400_000).toISOString() }));
+    stubFetch(200, data);
+    const view = renderPath("/assets/meadow.example/growth?range=28");
+    await view.findByText("Audience");
+    const other = shown === "280" ? "Bing failing" : "280";
+    const clicks = view.container.querySelector('[data-growth-chart="Clicks"]')!;
+    expect(clicks).toHaveTextContent(shown);
+    expect(clicks).not.toHaveTextContent(other);
+    fireEvent.click(view.getByRole("tab", { name: "Overview" }));
+    await view.findByText("What matters");
+    const search = view.container.querySelector<HTMLElement>('[data-measure="search"]')!;
+    expect(search).toHaveTextContent(shown);
+    expect(search).not.toHaveTextContent(other);
+  });
+
   it("updates both visible date scopes when the traffic range changes", async () => {
     stubFetch(200, delayedProviders());
     const view = renderPath("/assets/meadow.example/growth?range=28");

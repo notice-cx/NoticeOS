@@ -123,6 +123,8 @@ export interface SiteMoneyRow {
   change: SiteChange | null;
   /** A source of its revenue could not be read: its revenue and net are unknown. */
   unread: boolean;
+  /** Every month that is so for, the shown one included. */
+  unreadMonths?: ReadonlySet<string>;
 }
 
 /**
@@ -130,8 +132,10 @@ export interface SiteMoneyRow {
  * reported after them by net. A closed month's change is its revenue against
  * the month before it; an open month's is where the site is heading against
  * last month, from the same projection Home and the TV read, because a month
- * to date against a whole month is always short. `unread` names the sites
- * whose revenue could not be read: they keep their place and state neither.
+ * to date against a whole month is always short. `unread` holds the
+ * months each site's revenue could not be read for: a site short of the shown
+ * month keeps its place and states neither, and no month is measured against a
+ * short one.
  */
 export function siteMoneyRows(
   properties: readonly FinancialProperty[],
@@ -140,7 +144,7 @@ export function siteMoneyRows(
   monthRevenue: number | null,
   currency: string | null,
   projections: ReadonlyMap<string, RevenueProjection | undefined>,
-  unread: ReadonlySet<string> = new Set(),
+  unread: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
 ): SiteMoneyRow[] {
   const before = previousPeriod(period);
   const earned = (property: FinancialProperty) =>
@@ -153,8 +157,10 @@ export function siteMoneyRows(
       const share = revenue !== null && revenue > 0 && currency !== null && property.figure.currency === currency && monthRevenue !== null && monthRevenue > 0
         ? revenue / monthRevenue
         : null;
-      return unread.has(property.asset) ? { property, share: null, change: null, unread: true }
-        : { property, share, change: siteChange(property, revenue, before, open, projections.get(property.asset)), unread: false };
+      const unreadMonths = unread.get(property.asset);
+      if (unreadMonths?.has(period)) return { property, share: null, change: null, unread: true, unreadMonths };
+      const change = unreadMonths?.has(before) ? null : siteChange(property, revenue, before, open, projections.get(property.asset));
+      return { property, share, change, unread: false, unreadMonths };
     })
     .sort((a, b) => rank(b.property) - rank(a.property) || (b.property.figure.net ?? 0) - (a.property.figure.net ?? 0));
 }
@@ -172,14 +178,15 @@ function siteChange(property: FinancialProperty, revenue: number | null, before:
 }
 
 /** A site's net month by month up to the shown month, holes kept: a month it
- * booked nothing in is null and the line breaks over it. */
-export function siteNetSeries(property: FinancialProperty, period: string): { series: SeriesPointOrGap[]; currency: string | null } {
+ * booked nothing in, or whose revenue could not be read, is null and the line
+ * breaks over it. */
+export function siteNetSeries(property: FinancialProperty, period: string, unreadMonths?: ReadonlySet<string>): { series: SeriesPointOrGap[]; currency: string | null } {
   const currency = moneyCurrency(property.months.flatMap((month) => (month.figure === null ? [] : [month.figure])));
   return {
     currency,
     series: property.months
       .filter((month) => month.period <= period)
-      .map((month) => ({ t: month.period, v: currency === null || month.figure?.currency !== currency ? null : month.figure.net })),
+      .map((month) => ({ t: month.period, v: currency === null || month.figure?.currency !== currency || unreadMonths?.has(month.period) ? null : month.figure.net })),
   };
 }
 

@@ -98,6 +98,15 @@ export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connec
 export const unreadMonths = (months: readonly { period: string; unread?: UnreadRevenue[] }[], connections: ConnectionReads, nowMs: number): ReadonlySet<string> =>
   new Set(months.filter(({ unread }) => readRevenue(unread, connections, nowMs).failed.length > 0).map(({ period }) => period));
 
+/** The same months for each product a source left short. */
+export function unreadProductMonths(months: readonly { period: string; unread?: UnreadRevenue[] }[], connections: ConnectionReads, nowMs: number): ReadonlyMap<string, ReadonlySet<string>> {
+  const byProduct = new Map<string, Set<string>>();
+  for (const { period, unread } of months) {
+    for (const { asset } of readRevenue(unread, connections, nowMs).failed) byProduct.set(asset, (byProduct.get(asset) ?? new Set()).add(period));
+  }
+  return byProduct;
+}
+
 /** The portfolio without last month's total while a failed source left that
  * short: nothing can be measured against it. */
 export const comparablePortfolio = (portfolio: PortfolioBand, connections: ConnectionReads, nowMs: number): PortfolioBand =>

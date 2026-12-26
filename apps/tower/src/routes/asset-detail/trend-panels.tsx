@@ -194,7 +194,7 @@ export function TrendPanel({
     aggregate,
   );
   const { fault, note } = completedWindow
-    ? trafficCoverage(read.map(({ lane, trend }) => ({ lane, trend, state: states[lane] })), completedWindow, aggregate)
+    ? trafficCoverage(read.map(({ lane, trend }) => ({ lane, trend, ...states[lane] })), completedWindow, aggregate)
     : { fault: null, note: null };
   const visible = new Set(windowSeries(merged.series, days).map((point) => point.t));
   const series: HeroSeries[] = trends.flatMap((one): HeroSeries[] => {

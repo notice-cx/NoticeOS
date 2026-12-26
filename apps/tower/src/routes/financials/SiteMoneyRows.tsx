@@ -135,7 +135,7 @@ function SiteRow({ row, index, period, openPeriod }: { row: SiteMoneyRow; index:
       </span>
       <span role="cell" className="hidden min-w-0 flex-col gap-1 @3xl:flex">
         {margin === null ? null : <span className="text-micro tabular-nums text-muted-foreground">{formatPercent(margin)}% margin</span>}
-        <NetTrend property={property} period={period} openPeriod={openPeriod} unread={unread} />
+        <NetTrend property={property} period={period} openPeriod={openPeriod} unreadMonths={row.unreadMonths} />
       </span>
       <span role="cell" className="flex flex-col items-end gap-0.5 tabular-nums">
         {unread || property.revenueReported ? (
@@ -219,9 +219,9 @@ export function TooShortForATrend() {
 
 /** One site's net month by month, stopping at the month the row describes.
  * Muted: net's movement is not a verdict. */
-function NetTrend({ property, period, openPeriod, unread }: { property: FinancialProperty; period: string; openPeriod: string; unread: boolean }) {
-  const { series: months, currency } = siteNetSeries(property, period);
-  const series = unread ? months.filter((month) => month.t !== period) : months;
+function NetTrend({ property, period, openPeriod, unreadMonths }: { property: FinancialProperty; period: string; openPeriod: string; unreadMonths?: ReadonlySet<string> }) {
+  const { series: months, currency } = siteNetSeries(property, period, unreadMonths);
+  const series = unreadMonths?.has(period) ? months.filter((month) => month.t !== period) : months;
   if (series.filter((point) => point.v !== null).length < MIN_TREND_MONTHS) return <TooShortForATrend />;
   return (
     <span className="flex w-24 min-w-0 flex-col" data-property-trend={property.asset}>

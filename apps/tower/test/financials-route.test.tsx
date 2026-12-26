@@ -1810,8 +1810,11 @@ describe("/financials — the month, drawn", () => {
       unread: [unread("meadow.example", "Meadow Board", { through: "2026-07-31", due: "2026-07-31", gaps: ["2026-07-12"] })] }, month("2026-08", 440.94, 200)] }));
     const hero = container.querySelector<HTMLElement>("[data-money-answer]")!;
     expect(hero.querySelector("[data-money-revenue] dd")).toHaveTextContent("$441");
-    // Nothing is measured against it.
+    // Nothing is measured against it, and the product's line leaves it out.
     expect(hero.querySelector("[data-pace-bar]")).toBeNull();
+    const product = container.querySelector('[data-money-site="meadow.example"]')!;
+    expect(product).toHaveTextContent("$440.94");
+    expect(product.querySelector("[data-money-change], [data-property-trend]")).toBeNull();
     const drawn = [...container.querySelectorAll("[data-money-months] [data-hero-bar], [data-money-months] [data-hero-marker]")]
       .map((mark) => `${mark.getAttribute("data-hero-bar") ?? mark.getAttribute("data-hero-marker")} ${mark.getAttribute("data-date")}`);
     expect(drawn.filter((mark) => mark.endsWith("2026-07"))).toEqual(["Cost 2026-07"]);

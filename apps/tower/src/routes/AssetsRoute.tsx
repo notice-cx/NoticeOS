@@ -139,7 +139,7 @@ export function AssetsRoute() {
   const answer = sitesAnswer(lines);
   const decision = !readOnly && !backupPreview && !lines.some(line => line.health.key === "off-track")
     ? <PortfolioDecision next={data?.next} lines={visible} work={work} now={now} /> : null;
-  const figures = data ? [monthFigure(comparablePortfolio(data.portfolio, connections, now), all, readRevenue(data.portfolio.unreadRevenue, connections, now)), visitorsAnswerFigure(all)].filter((figure) => figure !== null) : [];
+  const figures = data ? [monthFigure(comparablePortfolio(data.portfolio, connections, now), all, readRevenue(data.portfolio.unreadRevenue, connections, now)), visitorsAnswerFigure(all, connections, now)].filter((figure) => figure !== null) : [];
   const hasChannels = assets.some((asset) => asset.channels != null);
   const sourcesAsset = hasChannels ? undefined : assets.find((asset) => asset.status !== "retired");
   const showChannels = hasChannels || sourcesAsset || assets.some((asset) => asset.product?.funnel?.largestDrop);

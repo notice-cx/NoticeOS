@@ -10,12 +10,13 @@ import { sitePath } from "@shared/first-run";
 import type { AssetCard, PortfolioBand, SeriesPoint } from "@shared/wall";
 import type { AnswerFigure } from "@/components/surface/PageAnswer";
 import { sourcesLive, type PortfolioRow, type PortfolioSource } from "@/components/viz/PortfolioRows";
-import { formatPercent } from "@/lib/format";
-import { peopleYesterday, visitorsFigure } from "@/lib/home-brief";
+import { formatInt, formatPercent } from "@/lib/format";
+import { peopleYesterday } from "@/lib/home-brief";
 import { homeMoney, siteDays, yesterdayMoney } from "@/lib/home-money";
 import { SITE_HEALTH, siteHealth, type SiteHealth, type SiteHealthKey } from "@/lib/site-health";
 import { missedRevenueDay } from "@/lib/revenue-reading";
 import { shortSourceName } from "@/lib/source-name";
+import { visitorDayCoverage } from "@/lib/traffic-reading";
 import { siteHealthRow } from "@/lib/viz-adapters";
 import { completeDays } from "@/lib/wall-sites";
 import { hasRevenueSource, yesterdayTotal } from "@/lib/wall-revenue";
@@ -178,10 +179,17 @@ export function watchedLines(lines: readonly SiteLine[]): SiteLine[] {
 }
 
 /** Yesterday's visitors across the sites, with the change on the same weekday
- * a week before when both days were reported. */
-export function visitorsAnswerFigure(assets: readonly AssetCard[]): AnswerFigure | null {
-  const figure = visitorsFigure(assets);
-  const change = peopleYesterday(assets)?.changePercent ?? null;
-  if (!figure || change === null) return figure;
-  return { ...figure, note: `${change >= 0 ? "↑" : "↓"} ${formatPercent(Math.abs(change))}%` };
+ * a week before when both days were reported, and how many products it counts
+ * while one is late. A dash that names the source when one failed. */
+export function visitorsAnswerFigure(assets: readonly AssetCard[], connections: ConnectionReads, nowMs: number): AnswerFigure | null {
+  const people = peopleYesterday(assets);
+  if (!people) return null;
+  const figure = { label: "Visitors yesterday", mark: "visitors-figure" };
+  const { fault, note } = visitorDayCoverage(assets, people.date, connections, nowMs);
+  if (fault) return { ...figure, value: "—", note: fault, tone: "text-muted-foreground" };
+  const change = people.changePercent;
+  return {
+    ...figure, value: formatInt(people.total),
+    note: [change === null ? null : `${change >= 0 ? "↑" : "↓"} ${formatPercent(Math.abs(change))}%`, note].filter(Boolean).join(" · ") || undefined,
+  };
 }

@@ -167,7 +167,7 @@ export function trafficMeasure({ key, name, unit, kind, sources: read, days, sta
   const sources = read.filter((one) => hasPoints(one.trend));
   const window = metricWindow(sources.map((one) => one.trend), days, kind);
   const { fault, note } = window.completedWindow
-    ? trafficCoverage(read.map(({ lane, trend }) => ({ lane, trend, state: states[lane] })), window.completedWindow, kind)
+    ? trafficCoverage(read.map(({ lane, trend }) => ({ lane, trend, ...states[lane] })), window.completedWindow, kind)
     : { fault: null, note: null };
   const end = window.merged.series.at(-1)!.t;
   const { days: drawn, gaps } = measureDays(

@@ -1,7 +1,7 @@
 import { DEFAULT_RANGE_DAYS, shiftLabel } from "@shared/surface";
 import type { AssetCard, PortfolioBand, SeriesPoint } from "@shared/wall";
 import type { AnswerFigure } from "@/components/surface/PageAnswer";
-import { formatInt, formatPercent, formatSeriesDate, formatUsd } from "@/lib/format";
+import { formatPercent, formatSeriesDate, formatUsd } from "@/lib/format";
 import type { BarStripPoint } from "@/components/viz/BarStrip";
 import { assetContributors } from "@/lib/asset-contributors";
 import { coverageNote, faultText, type RevenueReading } from "@/lib/revenue-reading";
@@ -129,10 +129,4 @@ export function monthFigure(portfolio: PortfolioBand, assets: readonly AssetCard
     note: notes(exclusion, coverage),
     mark: "month-figure",
   };
-}
-
-/** Yesterday's visitors across the sites as one figure, or nothing. */
-export function visitorsFigure(assets: readonly AssetCard[]): AnswerFigure | null {
-  const people = peopleYesterday(assets);
-  return people ? { label: "Visitors yesterday", value: formatInt(people.total), mark: "visitors-figure" } : null;
 }
