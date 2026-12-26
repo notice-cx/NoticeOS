@@ -66,17 +66,25 @@ async function deleteHistory(folder, asset) {
   } finally { await release(); }
 }
 
+/** Whether a folder, or one below it, holds archived tables. A history folder is
+ * not searched further: its data can be thousands of files. */
+async function tablesBelow(folder) {
+  if ((await readCurrentGeneration(folder))?.tables || await hasTableFiles(folder)) return true;
+  const entries = await fs.readdir(folder, { withFileTypes: true });
+  if (entries.some((entry) => entry.name === 'generations')) return false;
+  for (const entry of entries) if (entry.isDirectory() && await tablesBelow(path.join(folder, entry.name))) return true;
+  return false;
+}
+
 /** Whether archived tables, which hold rows of every asset, stay in any history
- * folder or in the one the backup settings name. What cannot be read may hold
- * them. */
-async function holdsTables(history, archive) {
+ * folder or in the installation's own folder. What cannot be read may hold them. */
+async function holdsTables(history, installation) {
   try {
-    const entries = await found(history) ? await fs.readdir(history, { withFileTypes: true }) : [];
-    const named = await archive();
-    for (const folder of [...entries.filter((entry) => entry.isDirectory()).map((entry) => path.join(history, entry.name)), ...(named ? [named] : [])]) {
-      if ((await readCurrentGeneration(folder))?.tables || await hasTableFiles(folder)) return true;
+    for (const entry of await found(history) ? await fs.readdir(history, { withFileTypes: true }) : []) {
+      const folder = path.join(history, entry.name);
+      if (entry.isDirectory() && ((await readCurrentGeneration(folder))?.tables || await hasTableFiles(folder))) return true;
     }
-    return false;
+    return Boolean(installation && await found(installation)) && await tablesBelow(installation);
   } catch { return true; }
 }
 
@@ -85,12 +93,12 @@ async function holdsTables(history, archive) {
  * report and, beside it, the folder of every kept version; `history` holds its
  * Parquet files and the lock a panel refresh takes, which this takes too, so no
  * refresh writes a folder while it goes. `others` are the roots with one plain
- * folder an asset. A link is deleted, never followed. `archive` answers the
- * folder the backup settings name for archived tables, which can lie elsewhere,
- * or null. Answers whether archived tables, which can hold rows of this asset,
- * stay.
+ * folder an asset. A link is deleted, never followed. `installation` is the
+ * installation's own folder: archived tables can lie in any folder inside it,
+ * and only the backup's settings, which the app cannot always read, name which.
+ * Answers whether archived tables, which can hold rows of this asset, stay.
  */
-export async function deleteAssetFolders(asset, { reports, history, others = [], archive = async () => null }) {
+export async function deleteAssetFolders(asset, { reports, history, others = [], installation = null }) {
   // An id with any other character never had a folder (signal-panel-paths.mts).
   if (typeof asset !== 'string' || !/^[a-z0-9.-]+$/u.test(asset) || asset === '.' || asset === '..') return false;
   const release = await found(history)
@@ -104,6 +112,6 @@ export async function deleteAssetFolders(asset, { reports, history, others = [],
     if ((await found(versions))?.isDirectory()) await fs.rm(versions, { recursive: true, force: true });
     for (const root of others) await fs.rm(path.join(root, asset), { recursive: true, force: true });
     await deleteHistory(path.join(history, asset), asset);
-    return await holdsTables(history, archive);
+    return await holdsTables(history, installation);
   } finally { await release?.(); }
 }

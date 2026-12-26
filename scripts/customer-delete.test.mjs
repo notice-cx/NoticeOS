@@ -190,12 +190,16 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       live.run(`UPDATE noticeos.annotations SET note='A note'; UPDATE noticeos.integration_connections SET account='${south.email}' WHERE provider='google';`);
       assert.deepEqual(await everything(), before);
 
-      // A connection to something other than Google is shown and stays.
-      live.run(`INSERT INTO noticeos.integration_connections (workspace_id,provider,scope,created_at,updated_at,account) VALUES ('${south.id}','example','shared',now(),now(),'${agency.email}');`);
+      // A connection to something other than Google, and a past change, are shown and stay.
+      live.run(`INSERT INTO noticeos.integration_connections (workspace_id,provider,scope,created_at,updated_at,account) VALUES ('${south.id}','example','shared',now(),now(),'${agency.email}');
+        UPDATE noticeos.config_changes SET reason='${agency.email}' WHERE workspace_id='${south.id}';`);
       cancelled.length = 0;
       await person(agency.email);
       assert.deepEqual(cancelled.map(([, token]) => token), ['adsense of south']);
-      assert.match(said.join('\n'), /Stays: 1 row of noticeos\.integration_connections in South & Co with this address in it/u);
+      assert.match(said.join('\n'), /Stays: 1 row of noticeos\.integration_connections in South & Co with this address in it\. Ask an owner there to change it\./u);
+      assert.match(said.join('\n'), /Stays: 1 row of noticeos\.config_changes in South & Co with this address in it\. That is the record of past changes, which nobody edits\./u);
+      assert.equal(live.sql('SELECT reason FROM noticeos.config_changes')[0].reason, agency.email);
+      live.run("UPDATE noticeos.config_changes SET reason='A reason'");
       assert.deepEqual(live.sql(`DELETE FROM noticeos.integration_connections WHERE provider = 'example' RETURNING account`), [{ account: agency.email }]);
       const now = await everything(), theirs = line => line.includes(agency.id) || line.includes(agency.email);
       assert.deepEqual(now.rows.filter(theirs), []);

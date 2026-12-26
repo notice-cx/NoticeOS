@@ -64,6 +64,27 @@ it('owner shows required email and safe last-owner controls, while Invite carrie
   expect(new Headers(init?.headers).get(WORKSPACE_SELECTION_HEADER)).toBe(id);
   expect(new Headers(init?.headers).get(WORKSPACE_SESSION_HEADER)).toBe(id);
 });
+it('asks for a second owner until there is one or one is invited', async () => {
+  const colleague = { id: other, name: 'Generated colleague', email: 'colleague@example.test', role: 'owner' };
+  const operator = { ...colleague, role: 'operator' };
+  let members = [member, operator], invitations: typeof invitation[] = [invitation];
+  const fetch = vi.fn<ApiTransport>(async (_input, init) => {
+    const { collection } = JSON.parse(String(init?.body));
+    return Response.json({ ok: true, collection, items: collection === 'members' ? members : invitations, nextCursor: null });
+  });
+  const value = runtime(fetch); mount(value);
+  expect(await screen.findByText('Add a second owner.')).toBeVisible();
+  const owner = { ...invitation, role: 'owner', expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
+  invitations = [owner];
+  await act(() => value.queries.invalidateQueries({ queryKey: ['workspace-members'] }));
+  await vi.waitFor(() => expect(screen.queryByText('Add a second owner.')).toBeNull());
+  invitations = [{ ...owner, expiresAt: new Date(Date.now() - 1000).toISOString() }];
+  await act(() => value.queries.invalidateQueries({ queryKey: ['workspace-members'] }));
+  expect(await screen.findByText('Add a second owner.')).toBeVisible();
+  members = [member, colleague];
+  await act(() => value.queries.invalidateQueries({ queryKey: ['workspace-members'] }));
+  await vi.waitFor(() => expect(screen.queryByText('Add a second owner.')).toBeNull());
+});
 it("another member's role change rechecks access without rebuilding the page", async () => {
   const colleague = { id: other, name: 'Generated operator', email: 'operator@example.test', role: 'operator' };
   const fetch = vi.fn<ApiTransport>(async (input, init) => {

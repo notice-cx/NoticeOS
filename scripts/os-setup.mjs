@@ -57,6 +57,12 @@ const CRASH_RESTARTS = 3;
 const CRASH_CHECK_MS = 3000;
 const SERVICE_NAMES = { noticeos: 'the app', backup: 'the backup worker', postgres: 'Postgres' };
 
+/** Ports that no browser opens, whatever answers there: https://fetch.spec.whatwg.org/#port-blocking */
+const BROWSER_BLOCKED = new Set([0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104,
+  109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548,
+  554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667,
+  6668, 6669, 6679, 6697, 10080]);
+
 class SetupRefused extends Error {}
 const refuse = (line) => { throw new SetupRefused(line); };
 const ownEnv = (env) => Object.fromEntries(['PATH', 'HOME', 'DOCKER_CONFIG', 'XDG_CONFIG_HOME', 'TMPDIR', 'LANG']
@@ -78,11 +84,13 @@ export function parseOptions(argv) {
     return resolved;
   };
   if (values.build && values.image !== undefined) refuse('--build or --image, not both.');
+  const towerPort = values['tower-port'] === undefined ? null : Number(values['tower-port']);
+  if (BROWSER_BLOCKED.has(towerPort)) refuse(`browsers refuse to open port ${towerPort}; choose another, such as 6100.`);
   return {
     help: values.help === true,
     dir: absolute(values.dir) ?? path.join(os.homedir(), 'noticeos'),
     offsite: absolute(values.offsite) ?? null,
-    towerPort: values['tower-port'] === undefined ? null : Number(values['tower-port']),
+    towerPort,
     project: values.project ?? DEFAULTS.project,
     image: values.image ?? null,
     build: values.build === true,

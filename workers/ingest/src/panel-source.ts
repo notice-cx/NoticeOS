@@ -17,6 +17,7 @@ import { GA4_VISITOR_REPORTS } from '@noticeos/contract/signal-families';
 import { javascriptInstant, type Transaction } from '@noticeos/postgres';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { legacyArchiveThrough, matchesLegacyArchiveCopy } from './legacy-archive.js';
+import { PAGE_SPEED_WINDOW_DAYS, type PanelPageSpeedRow, readPageSpeedRows } from './page-speed-readings.js';
 import { signalObjectScope } from './signal-objects.js';
 export { ASSET_ID_RE } from '@noticeos/contract/configuration';
 export const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -54,6 +55,9 @@ export interface PanelSourceResult {
   windowDays: number;
   manifest: PanelSourceManifestRow[];
   trend: PanelSourceTrendRow[];
+  /** The stored page-speed readings of the last {@link PAGE_SPEED_WINDOW_DAYS}
+   * days, or of the whole window when it is wider. */
+  pageSpeed: PanelPageSpeedRow[];
 }
 
 /** The oldest report date a window of `windowDays` reaches. */
@@ -275,11 +279,13 @@ export async function readPanelSource(
   access = panelArchiveAccess(env),
 ): Promise<PanelSourceResult> {
   const from = panelSourceCutoff(nowMs, windowDays);
-  const [manifest, trend] = await Promise.all([
+  const pageSpeedFrom = panelSourceCutoff(nowMs, Math.max(windowDays, PAGE_SPEED_WINDOW_DAYS));
+  const [manifest, trend, pageSpeed] = await Promise.all([
     readPanelManifest(env, asset, { from, pastDaysOf: GA4_VISITOR_REPORTS }, access),
     readPanelTrend(env, asset, from),
+    env.STORE.read((tx) => readPageSpeedRows(tx, asset, pageSpeedFrom)),
   ]);
-  return { asset, from, windowDays, manifest, trend };
+  return { asset, from, windowDays, manifest, trend, pageSpeed };
 }
 
 /**

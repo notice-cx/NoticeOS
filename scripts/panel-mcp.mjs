@@ -100,21 +100,29 @@ export function createPanelOperations(options) {
     if (typeof admission?.withAdmission !== 'function' || typeof root !== 'function')
         throw new Error('Panel configuration refused');
     return Object.freeze({
-        read: (proof, workspaceId, work) => admission.withAdmission('evidence.read', { requestedWorkspaceId: workspaceId, correlationId: 'panels' }, proof, async (context) => {
-            admission.assertContext(context, 'evidence.read');
-            try {
-                const store = createPanelStore(root(context.workspaceId));
-                const removed = removedAssets === undefined ? null : await removedAssets(context.workspaceId);
-                const listed = removed === null || removed.size === 0 ? store
-                    : { ...store, sites: async () => (await store.sites()).filter(asset => !removed.has(asset)) };
-                return await work(listed, now().toISOString());
-            }
-            catch (error) {
-                if (error instanceof PanelReadError || error instanceof PanelQueryError)
-                    throw new McpToolError(error.message);
-                throw error;
-            }
-        }),
+        read: (proof, workspaceId, work) => {
+            const selection = { requestedWorkspaceId: workspaceId, correlationId: 'panels' };
+            const admitted = () => admission.withAdmission('evidence.read', selection, proof, async () => { });
+            return admission.withAdmission('evidence.read', selection, proof, async (context) => {
+                admission.assertContext(context, 'evidence.read');
+                try {
+                    const store = createPanelStore(root(context.workspaceId));
+                    const removed = removedAssets === undefined ? null : await removedAssets(context.workspaceId);
+                    const listed = removed === null || removed.size === 0 ? store
+                        : { ...store, sites: async () => (await store.sites()).filter(asset => !removed.has(asset)) };
+                    return await work(listed, now().toISOString(), admitted);
+                }
+                catch (error) {
+                    if (error instanceof PanelReadError || error instanceof PanelQueryError)
+                        throw new McpToolError(error.message);
+                    throw error;
+                }
+                finally {
+                    // A failure can quote the data too, so both answers wait for this.
+                    await admitted();
+                }
+            });
+        },
     });
 }
 async function versionsOf(store, ref) {
@@ -194,11 +202,11 @@ export const PANEL_MCP_TOOLS = Object.freeze([
             if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > PANEL_QUERY_LIMITS.maxRows) {
                 refuse(`invalid arguments: max_rows must be a whole number from 1 to ${PANEL_QUERY_LIMITS.maxRows}`);
             }
-            return operations.read(proof, workspaceId, async (store) => {
+            return operations.read(proof, workspaceId, async (store, _asOf, admitted) => {
                 const ref = await store.resolve(asset, version);
                 const tables = await store.tables(ref);
                 const result = await queryPanel({ folder: ref.folder, sql, maxRows: maxRows,
-                    tables: tables.map(({ table, stored }) => ({ table, file: stored })) });
+                    tables: tables.map(({ table, stored }) => ({ table, file: stored })) }, admitted);
                 return { asset, version: ref.version, latest: ref.version === ref.latestVersion, ...result, returned: result.rows.length,
                     ...(result.truncated === 'rows' ? { note: `Cut at ${maxRows} rows; more rows match. Aggregate, filter or raise max_rows.` }
                         : result.truncated === 'bytes' ? { note: 'Cut to keep the result readable; more rows match. Select fewer columns or aggregate.' } : {}) };

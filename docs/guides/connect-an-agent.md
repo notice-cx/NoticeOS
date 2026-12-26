@@ -150,7 +150,7 @@ codex mcp add notice --url https://notice.example.com/api/mcp
 
 To sign Codex in again later, run `codex mcp login notice`.
 
-The agent gets the same tools as on a standalone installation, except `save_journey`. `propose_search_terms` works only when the agent asked for `analysis:review` at sign-in and you allowed it. One sign-in covers every workspace you belong to: `list_workspaces` lists them, every other tool names one, and your current role there is checked on each call. `get_task_guide` names the Ntasks address the server uses. [Tasks and agents](/concepts/tasks-and-agents#what-ai-agents-do-in-noticeos-today) explains how release permission works.
+The agent gets the same tools as on a standalone installation, except `save_journey`. `propose_search_terms` works only when the agent asked for `analysis:review` at sign-in and you allowed it. One sign-in covers every workspace you belong to: `list_workspaces` lists them, every other tool names one, and your current role there is checked on each call. `get_task_guide` names the Ntasks address the server uses. To end an agent's access to Notice, open **Settings** > [**Connected agents**](/tower/settings#connected-agents) and select **Disconnect**. An agent signs in to Ntasks separately, and you [end that sign-in in Ntasks](https://github.com/notice-cx/Ntasks/blob/main/docs/sign-in.md#cutting-a-caller-off). [Tasks and agents](/concepts/tasks-and-agents#what-ai-agents-do-in-noticeos-today) explains how release permission works.
 
 ## Verify
 

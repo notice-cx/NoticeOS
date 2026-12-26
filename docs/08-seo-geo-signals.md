@@ -367,7 +367,8 @@ quota. Full behavior, reporting rules, and the parser's documented limits:
   it is sent again. The check reads headers and changes none.
 - **CrUX** page speed is its own daily job at 04:15 UTC, keyed by the
   Chrome UX Report connection: the 75th percentile of LCP, INP and CLS for
-  phones and desktops, one `crux-vitals` reading per asset per day
+  phones and desktops, for the asset and its five most visited pages, one
+  `crux-vitals` reading per asset per day
   ([doc 11](11-integrations.md#chrome-ux-report)). No alert rule reads it yet.
 - TLS certificate expiry is not checked: the Worker's `fetch` does not expose
   the peer certificate.

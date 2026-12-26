@@ -121,6 +121,9 @@ export const SITES_ARRANGE_ITEM: NavItem = {
 export const MEMBERS_ITEM: NavItem = {
   to: "/settings/members", label: "Members", icon: UsersRound, keywords: ["invite", "people", "team", "roles", "permissions"],
 };
+export const CONNECTED_AGENTS_ITEM: NavItem = {
+  to: "/settings/agents", label: "Connected agents", icon: Bot, keywords: ["claude", "codex", "mcp", "disconnect", "revoke", "access"],
+};
 const OPERATIONS_ITEM: NavItem = {
   to: "/health/operations", label: "Background operations", icon: Activity, keywords: ["jobs", "schedules", "collection", "sync history"],
 };

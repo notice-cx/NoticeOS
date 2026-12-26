@@ -14,7 +14,7 @@ function fixture(t) {
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const repo = path.join(base, 'checkout with spaces');
   fs.mkdirSync(repo);
-  fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'noticeos', engines: { node: '>=24.0.0' }, packageManager: 'pnpm@12.8.1' }));
+  fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'noticeos', engines: { node: '>=24.0.0' }, packageManager: 'pnpm@12.30.1' }));
   fs.writeFileSync(path.join(repo, '.node-version'), '24.21.0\n');
   fs.writeFileSync(path.join(repo, 'pnpm-lock.yaml'), 'lockfileVersion: 9\n');
   fs.writeFileSync(path.join(repo, 'pnpm-workspace.yaml'), 'verifyDepsBeforeRun: error\n');
@@ -36,7 +36,7 @@ test('cloud setup derives pins and invalidates dependencies on actual checkout i
   const { repo, env } = fixture(t);
   const before = requirements(env);
   assert.equal(before.node, '24.21.0');
-  assert.equal(before.pnpm, '12.8.1');
+  assert.equal(before.pnpm, '12.30.1');
   const other = fixture(t);
   assert.equal(requirements(other.env).dependencies, before.dependencies, 'moving a checkout does not invalidate equivalent inputs');
   fs.appendFileSync(path.join(repo, 'pnpm-lock.yaml'), '# changed revision\n');
@@ -180,7 +180,7 @@ test('default cloud preparation reconciles dependencies and fetches no browser, 
   if (!(free >= 12 * 1024 * 1024)) { t.skip('preparation requires 12 GiB free'); return; }
   // The stub toolchain is this Node, so the fixture pins it.
   fs.writeFileSync(path.join(repo, '.node-version'), `${process.versions.node}\n`);
-  fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'noticeos', engines: { node: `>=${process.versions.node}` }, packageManager: 'pnpm@12.8.1' }));
+  fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'noticeos', engines: { node: `>=${process.versions.node}` }, packageManager: 'pnpm@12.30.1' }));
   for (const args of [['init', '-q'], ['add', '-A'], ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.com', 'commit', '-qm', 'fixture']]) {
     assert.equal(spawnSync('git', ['-C', repo, ...args]).status, 0);
   }

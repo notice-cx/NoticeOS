@@ -138,6 +138,23 @@ and standalone requests. Invitation mail uses the same configured delivery
 adapter after commit; delivery failure returns the saved invitation ID for
 resending. Membership responses never replace session cookies.
 
+**A lost mailbox gives nobody access by itself.** An owner who is still signed
+in, or a second owner, invites the new address. For an only owner who is signed
+out everywhere, the server's operator decides after a video call and approves
+that one case. A request, an email from any address, an invoice or an ID scan
+never grants access, and the person who asks is not told whether a workspace
+exists.
+[`hand-over-owner.sh`](../deploy/cloud/lost-mailbox.md) writes to the old address
+and every member and waits two days. An objection ends it, and so does any
+sign-in of the old owner after the message, also one they signed out of again.
+Six days after the message it can no longer be finished. The new address joins
+as a viewer through its own emailed code. One step then makes it the owner,
+takes the old owner out of the workspace, signs them out everywhere and ends the
+access of the agents they allowed. When the handover ends without that step, the
+new address is out again, with everything it gave to others. Each step is a
+record in the workspace's configuration history with who decided it, when and
+why.
+
 | Authority | Allowed scope |
 | --- | --- |
 | Owner | Ordinary workspace operation, measurement settings, plus membership and role administration and the download of a product's figures (`figures.export`). Cannot give away the last owner or administer another workspace. |
@@ -146,6 +163,18 @@ resending. Membership responses never replace session cookies.
 | Demo reader | An anonymous reader bound by the server to the configured demo workspace and the narrower public-demo policy below. |
 | Workspace service principal | Explicit named actions for a particular job or integration; no implicit owner role. |
 | Platform maintenance | Deployment provisioning, physical stores, backup and recovery. Not granted by owning a workspace. |
+
+A person's agents hold no role of their own. Each call is checked against the
+permission the person gave the agent and the person's current role in the
+workspace the call names. **Settings** > **Connected agents** lists a person's
+own agents and ends one: its permission, its stored tokens and any unused
+sign-in code are deleted together, for every workspace. A person's removal, a
+lower role and a disconnected agent all apply from the next check. A panel query
+is checked when it is asked, when its turn comes and before its answer leaves,
+so a waiting or running query answers nobody who lost access meanwhile. An
+access token from before a disconnect stays refused after the person allows the
+agent again. The owner handover above ends agent access with the same
+statements (`scripts/end-agent-access.mts`).
 
 Account balances (`balances.read`) are what a bank account holds, the payments
 in and out of it, and the prepaid credit left with a data provider. The address
@@ -410,8 +439,9 @@ including projects no site maps by task prefix. Viewers read only the mapped
 projects: a request that names an unmapped project or one of its tasks is
 refused. While the credential reaches an unmapped project, a viewer's
 workspace-wide reads are refused unless they name a mapped project: Home,
-search, wins, the burndown and model statistics. The Area list and the change
-list leave the unmapped projects out. A mapped task's links and history leave
+search, wins, the burndown and model statistics. The task templates are refused
+even then, because they name the Areas they are for. The Area list and the
+change list leave the unmapped projects out. A mapped task's links and history leave
 out the tasks of unmapped projects, and the ID a task had before it moved to an
 unmapped project is refused. The saved task summary is one copy for the whole
 workspace, so it leaves out those links for owners and operators too.

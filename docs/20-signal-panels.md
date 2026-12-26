@@ -245,7 +245,8 @@ was built:
   `status` from these. `ga4-journeys` is one row for all of the asset's active
   journeys: it is failing while any of them is, each failing day names its
   journey, and `withoutCounts` is how many of the newest reports Google answered
-  without usable counts.
+  without usable counts. `crux/page-speed` comes from stored daily readings, not
+  archives, so it has a row here, none in `sources[]`, and no part in `fresh`.
 - **`freshness.json` missing means the refresh has never run for this asset.**
   Check the asset's row in the stored `signal-panels` roster: the asset
   may be deliberately off the roster, and the entry records why. The operator can
@@ -259,7 +260,7 @@ three-week-old panel and labeled as this week's is worse than no conclusion.
 ## What is in the directory
 
 One CSV per provider report family, named `<integration>-<report>.csv`, plus
-three files that are not raw families:
+four files that are not raw families:
 
 | File | The question it covers |
 |---|---|
@@ -290,6 +291,7 @@ three files that are not raw families:
 | `posthog-rageclicks.csv` | **Which controls frustrate people?** One row per page + element (`path`, `tag`, `text`, `attr`): `clicks`, `people`, clicks by device, and `page_people` — the people who viewed that page in the window, the denominator. Top 100 by people, trailing 14 days. |
 | `posthog-web-vitals.csv` | **How fast is the asset for real visitors?** One row per page + `device` + `os`: 75th-percentile `lcp_p75`, `inp_p75`, `fcp_p75` (ms) and `cls_p75`, plus `measurements`. The 20 most-measured pages, trailing 14 days. |
 | `posthog-inp-targets.csv` | **Which control makes a tap slow, and where does the time go?** One row per page + `device` + `os` + `target` (the CSS selector of the element behind each page view's slowest interaction) + `interaction_type` (`pointer` or `keyboard`): `measurements` (page views), `inp_p75` and its parts `input_delay_p75`, `processing_p75`, `presentation_delay_p75` (ms). The same 20 pages as `posthog-web-vitals.csv`, trailing 14 days. An empty `target` means the event carried no element: unknown. |
+| `crux-page-speed.csv` | **Is the asset getting faster or slower for real Chrome visitors?** One row per `report_date`, address and `device` (`mobile`, `desktop`): 75th-percentile `lcp_p75`, `inp_p75` (ms) and `cls_p75`. `scope` is `site` for the whole asset or `page` for one of its five most visited pages. Each reading covers the 28 days from `period_start` to `period_end`, so neighboring days share most of their visits. `state` is `measured`, `not-enough-data` (Chrome holds too few visits) or `not-read` (no answer that day); the last two leave the figures empty, never zero. The last 90 days, from the store's daily readings ([doc 11](11-integrations.md#chrome-ux-report)). A day with no reading has no row, and the file is missing until the first reading. |
 | `posthog-funnels.csv` | **Where do people drop out of a journey?** One row per configured funnel step: `funnel_id`, `name`, `step`, `event`, `path`, `people`, ordered-step conversion inside a trailing 7-day window. `definition_id` is what the row measured, as JSON: the counting rule, the window's length in days and the ordered steps. It is empty in archives written before it was kept. Each read is kept beside the one before it for the week-over-week comparison. |
 | `executive.json` | A **deterministic** reading of the above by fixed rules — findings with source, evidence window, exact facts, confidence, and limitation. Not an LLM summary. |
 | `summary.json` | Row counts per family, the archive manifest behind them, and the collection caveats. |
@@ -778,7 +780,8 @@ add a collector here.
   roster, fetches only
   archives this machine does not already hold, publishes Parquet history and
   analyzes that exact generation in a bounded DuckDB child. Reports,
-  `signal-trend-daily.csv` and `freshness.json` become visible together at
+  `signal-trend-daily.csv`, `crux-page-speed.csv` and `freshness.json` become
+  visible together at
   `reports/<asset>/`. The previous completed generation remains available if
   analysis fails. Earlier plain `analysis/<asset>/` folders remain untouched.
   Before the first asset, the pass reads the installation's collection health
