@@ -3758,7 +3758,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
       ledger: booked ? MIXED_LEDGER : { ...MIXED_LEDGER, periods: [{ ...month,
         booked: { figure: { currency: "USD", revenue: 0, cost: 0, net: 0 }, revenueByFamily: [], costByFamily: [] } }] },
       dailyRevenue: { from: "2026-06-01", to: "2026-06-30", reportedThrough: "2026-06-30", days: [], unread: [{
-        asset: "meadow.example", product: "Meadow Board", source: "mediavine-journey", provider: "mediavine",
+        asset: "meadow.example", product: "Meadow Board", source: "mediavine-journey", provider: "mediavine", clock: { timeZone: "UTC", readyAfterMinute: 0 },
         through: "2026-06-30", due: "2026-06-30", gaps: ["2026-06-12"], late: false }] },
     }));
     const { container, findByText } = renderRoute("meadow.example", "", "financials");

@@ -3,7 +3,7 @@
 // past, leaves a total unknown. An average is taken over the days there are,
 // so it stands and says how many.
 import { isRetired } from "@shared/asset-setup";
-import type { SourceReading } from "@shared/connection-status";
+import { isUnusedSource, type SourceReading } from "@shared/connection-status";
 import { unreadDays } from "@shared/revenue-coverage";
 import type { SignalTrend } from "@shared/wall";
 import { formatSeriesDate } from "@/lib/format";
@@ -11,13 +11,15 @@ import { faultText } from "@/lib/revenue-reading";
 import { shortSourceName } from "@/lib/source-name";
 
 export type TrafficLane = "ga4" | "gsc" | "bing-webmaster" | "posthog";
-export type FailedTraffic = Partial<Record<TrafficLane, "failing" | "overdue">>;
+/** Why a source reports no newer days: its connection failed and left them
+ * unread, or nothing reads it any more, so it owes none. */
+export type TrafficState = "failing" | "overdue" | "unused";
+export type TrafficStates = Partial<Record<TrafficLane, TrafficState>>;
 
 export interface TrafficSource {
   lane: TrafficLane;
   trend: Pick<SignalTrend, "series" | "contextSeries" | "provisionalFrom" | "gapDates">;
-  /** Its connection failed and its newest days are unread. */
-  fault?: "failing" | "overdue";
+  state?: TrafficState;
   /** Whose source it is, where one figure adds several products. */
   product?: string;
 }
@@ -31,12 +33,12 @@ export interface TrafficCoverage {
 
 const DAY_MS = 86_400_000;
 
-/** The sources whose connection failed long enough ago to have missed a day.
- * One that fails an hour after a full read has left nothing out yet, and
- * nothing reads the sources of an archived product. */
-export function failedTraffic({ status }: { status: string }, readings: readonly Pick<SourceReading, "id" | "kind" | "site">[], nowMs: number): FailedTraffic {
-  if (isRetired(status)) return {};
-  return Object.fromEntries(readings.flatMap(({ id, kind, site }) => {
+/** The sources that report no newer days. One that fails an hour after a full
+ * read has left nothing out yet, and nothing reads the sources of an archived
+ * product. */
+export function trafficStates({ status }: { status: string }, readings: readonly Pick<SourceReading, "id" | "kind" | "site">[], nowMs: number): TrafficStates {
+  return Object.fromEntries(readings.flatMap(({ id, kind, site }): [string, TrafficState][] => {
+    if (isRetired(status) || isUnusedSource(kind)) return [[id, "unused"]];
     if (kind !== "failing" && kind !== "overdue") return [];
     const read = site?.lastSuccessAt ?? null;
     return read !== null && nowMs - Date.parse(read) < DAY_MS ? [] : [[id, kind]];
@@ -50,7 +52,8 @@ export function trafficCoverage(sources: readonly TrafficSource[], { start, end 
   const behind: string[] = [];
   const firsts: string[] = [];
   const reported = new Set<string>();
-  for (const { lane, trend, fault, product } of sources) {
+  for (const { lane, trend, state, product } of sources) {
+    const fault = state === "unused" ? undefined : state;
     const drawn = [...(trend.contextSeries ?? []), ...trend.series].map((point) => point.t)
       .filter((day) => day <= end && (trend.provisionalFrom === null || day < trend.provisionalFrom)).sort();
     for (const day of drawn) if (day >= start) reported.add(day);
@@ -68,7 +71,8 @@ export function trafficCoverage(sources: readonly TrafficSource[], { start, end 
       const words = faultText({ fault: gaps.length > 0 ? "missing" : fault!, name: shortSourceName(lane, lane), gaps, through: latest });
       faults.push(product ? `${product} · ${words}` : words);
     }
-    if (unread?.late && (everyDay || fault)) behind.push(latest);
+    // A figure that stands cannot end before the days it adds begin.
+    if (unread?.late && everyDay && state !== "unused" && latest >= start) behind.push(latest);
   }
   const since = firsts.sort()[0];
   const through = behind.sort()[0];

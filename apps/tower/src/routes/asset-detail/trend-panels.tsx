@@ -20,7 +20,7 @@ import { HeroChart, type HeroSeries } from "@/components/surface/HeroChart";
 import { SectionLabel, type SectionLabelAction } from "@/components/surface/SectionLabel";
 import type { SeriesTone } from "@/components/surface/Sparkline";
 import { formatCalendarRange, formatCompact, formatInt } from "@/lib/format";
-import { trafficCoverage, type FailedTraffic, type TrafficLane } from "@/lib/traffic-reading";
+import { trafficCoverage, type TrafficLane, type TrafficStates } from "@/lib/traffic-reading";
 import { cn } from "@/lib/utils";
 import { metricWindow, type Aggregate } from "@/routes/asset-detail/overview-metrics";
 
@@ -34,14 +34,14 @@ import { metricWindow, type Aggregate } from "@/routes/asset-detail/overview-met
  * each. */
 export function SearchPair({
   performance,
-  failed,
+  states,
   days,
   asset,
   timeline,
   action,
 }: {
   performance: AssetDetailPayload["performance"];
-  failed: FailedTraffic;
+  states: TrafficStates;
   days: RangeDays;
   /** The site's name, for each chart's accessible name. */
   asset: string;
@@ -72,7 +72,7 @@ export function SearchPair({
         <TrendPanel
           title="Clicks"
           trends={searchTrends(performance.webSearchClicks)}
-          failed={failed}
+          states={states}
           days={days}
           aggregate="sum"
           unit="from search"
@@ -83,7 +83,7 @@ export function SearchPair({
         <TrendPanel
           title="Impressions"
           trends={searchTrends(performance.webSearchImpressions)}
-          failed={failed}
+          states={states}
           days={days}
           aggregate="sum"
           unit="appearances"
@@ -167,7 +167,7 @@ export function chartAnnotations(
 export function TrendPanel({
   title,
   trends,
-  failed = {},
+  states = {},
   days,
   aggregate,
   unit,
@@ -177,7 +177,7 @@ export function TrendPanel({
 }: {
   title: string;
   trends: TrendInput[];
-  failed?: FailedTraffic;
+  states?: TrafficStates;
   days: RangeDays;
   aggregate: Aggregate;
   unit: string;
@@ -191,7 +191,7 @@ export function TrendPanel({
     aggregate,
   );
   const { fault, note } = completedWindow
-    ? trafficCoverage(trends.map(({ lane, trend }) => ({ lane, trend, fault: failed[lane] })), completedWindow, aggregate)
+    ? trafficCoverage(trends.map(({ lane, trend }) => ({ lane, trend, state: states[lane] })), completedWindow, aggregate)
     : { fault: null, note: null };
   const visible = new Set(windowSeries(merged.series, days).map((point) => point.t));
   const series: HeroSeries[] = trends.flatMap((one): HeroSeries[] => {

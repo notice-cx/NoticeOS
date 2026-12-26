@@ -30,7 +30,7 @@ import {
   TrendPanel,
   sectionCaveat,
 } from "@/routes/asset-detail/trend-panels";
-import { useFailedTraffic } from "@/routes/asset-detail/useFailedTraffic";
+import { useTrafficStates } from "@/routes/asset-detail/useTrafficStates";
 import { useRange } from "@/routes/asset-detail/useRange";
 
 /**
@@ -54,7 +54,7 @@ export function GrowthTab({
   const { days } = useRange();
   const assetTabPath = useAssetTabPath();
   const { performance } = data;
-  const failed = useFailedTraffic(data, nowMs);
+  const states = useTrafficStates(data, nowMs);
   const searchTab = assetTabPath(data.asset.id, "search");
   // The asset's recorded deploys and config changes, labelled the way the
   // Overview labels them — one derivation, so the same day carries the same
@@ -62,7 +62,7 @@ export function GrowthTab({
   const timeline = timelineAnnotations(data.annotations.items, data.osTimeZone);
   const audience = [performance.activeUsers, performance.sessions];
   // The four main charts already carry their totals and comparisons.
-  const moves = growthMoves(performance, days, failed).filter((move) =>
+  const moves = growthMoves(performance, days, states).filter((move) =>
     !["active-users", "sessions", "clicks", "impressions"].includes(move.key));
   const connection = productConnection(data.integrations.lanes);
   const product = data.executive?.product;
@@ -105,7 +105,7 @@ export function GrowthTab({
             <TrendPanel
               title="Sessions"
               trends={[{ name: "GA4", lane: "ga4", tone: "primary", trend: performance.sessions }]}
-              failed={failed}
+              states={states}
               days={days}
               aggregate="sum"
               unit="visits"
@@ -119,7 +119,7 @@ export function GrowthTab({
 
         <SearchPair
           performance={performance}
-          failed={failed}
+          states={states}
           days={days}
           asset={data.asset.displayName}
           timeline={timeline}

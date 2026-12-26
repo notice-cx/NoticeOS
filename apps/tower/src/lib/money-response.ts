@@ -28,6 +28,7 @@ const sourceLines = list(item => moneyLine(item) && fields(item, {
 }));
 
 const unreadRevenue = list(item => fields(item, { asset: string, product: string, source: string, provider: string,
+  clock: item => fields(item, { timeZone: zone, readyAfterMinute: integer }),
   through: nullable(day), due: day, gaps: list(day), late: boolean }));
 
 /** Stored provider estimates use signed USD minor units; zero is an observation. */

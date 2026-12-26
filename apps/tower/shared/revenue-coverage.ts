@@ -1,6 +1,6 @@
 import { MEDIAVINE_REVENUE_SOURCE, STRIPE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
 import { archivedOn, type ArchivedStretch } from './daily-revenue';
-import { shiftRevenueDate } from './revenue-projection';
+import { shiftRevenueDate, type RevenueReportingClock } from './revenue-projection';
 
 /** The days of a stretch a revenue source owes and has not reported. */
 export interface UnreadDays {
@@ -22,6 +22,8 @@ export interface UnreadRevenue extends UnreadDays {
   source: string;
   /** The connected provider that reports it. */
   provider: string;
+  /** When its days are due: what a read had time to cover. */
+  clock: RevenueReportingClock;
 }
 
 /** What a source has reported, of revenue or of traffic. */

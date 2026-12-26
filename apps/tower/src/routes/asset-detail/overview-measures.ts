@@ -15,7 +15,7 @@ import type { StatComparison } from "@/components/viz/StatTile";
 import type { ConnectionReads } from "@shared/connection-status";
 import { formatCompact, formatCompactMoney, formatInt, formatMoney, formatPeriodMonthLong, formatSeriesDate, formatSignedMoney } from "@/lib/format";
 import { coverageNote, faultText, readRevenue, unreadWindow } from "@/lib/revenue-reading";
-import { trafficCoverage, type FailedTraffic, type TrafficLane } from "@/lib/traffic-reading";
+import { trafficCoverage, type TrafficLane, type TrafficStates } from "@/lib/traffic-reading";
 import { ledgerMonth, metricWindow, type Aggregate } from "@/routes/asset-detail/overview-metrics";
 
 /**
@@ -155,17 +155,17 @@ export interface TrafficInput {
   kind: Aggregate;
   sources: { name: string; lane: TrafficLane; trend: SignalTrend }[];
   days: RangeDays;
-  failed?: FailedTraffic;
+  states?: TrafficStates;
 }
 
 /** People or search over the range, from `metricWindow`, the one derivation
  * the page has for a metric over a window. The usual level is the window
  * before it, a day at a time, so the chart's dashed line is the same
  * comparison the figure's change is made against. */
-export function trafficMeasure({ key, name, unit, kind, sources, days, failed = {} }: TrafficInput): Measure {
+export function trafficMeasure({ key, name, unit, kind, sources, days, states = {} }: TrafficInput): Measure {
   const window = metricWindow(sources.map((one) => one.trend), days, kind);
   const { fault, note } = window.completedWindow
-    ? trafficCoverage(sources.map(({ lane, trend }) => ({ lane, trend, fault: failed[lane] })), window.completedWindow, kind)
+    ? trafficCoverage(sources.map(({ lane, trend }) => ({ lane, trend, state: states[lane] })), window.completedWindow, kind)
     : { fault: null, note: null };
   const end = window.merged.series.at(-1)!.t;
   const { days: drawn, gaps } = measureDays(
@@ -232,14 +232,14 @@ function peopleMeasure(data: AssetDetailFor<"overview">, days: RangeDays): Measu
   return sampled ? { ...measure, comparison: null, usual: null } : measure;
 }
 
-function searchMeasure(data: AssetDetailFor<"overview">, days: RangeDays, failed: FailedTraffic): Measure | null {
+function searchMeasure(data: AssetDetailFor<"overview">, days: RangeDays, states: TrafficStates): Measure | null {
   const { google, bing } = data.performance.webSearchClicks;
   const sources = [
     ...(hasPoints(google) ? [{ name: "Google", lane: "gsc" as const, trend: google }] : []),
     ...(hasPoints(bing) ? [{ name: "Bing", lane: "bing-webmaster" as const, trend: bing }] : []),
   ];
   if (sources.length === 0) return null;
-  return trafficMeasure({ key: "search", name: "Search clicks", unit: "clicks", kind: "sum", sources, days, failed });
+  return trafficMeasure({ key: "search", name: "Search clicks", unit: "clicks", kind: "sum", sources, days, states });
 }
 
 /** Daily revenue over the range, ending yesterday on its sources' own clock
@@ -492,10 +492,10 @@ function productMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs
 /** What the site's connections say about the days its sources left out. */
 export interface MeasureReads {
   connections: ConnectionReads;
-  failed: FailedTraffic;
+  states: TrafficStates;
 }
 
-const NOTHING_READ: MeasureReads = { connections: { credentials: undefined, items: null }, failed: {} };
+const NOTHING_READ: MeasureReads = { connections: { credentials: undefined, items: null }, states: {} };
 
 /** The hero row, money first, then people, search and the product figure;
  * a measure the site has no number for is left out. */
@@ -504,12 +504,12 @@ export function overviewMeasures(
   days: RangeDays,
   nowMs: number,
   reportLate = false,
-  { connections, failed }: MeasureReads = NOTHING_READ,
+  { connections, states }: MeasureReads = NOTHING_READ,
 ): Measure[] {
   return [
     moneyMeasure(data, days, nowMs, connections),
     peopleMeasure(data, days),
-    searchMeasure(data, days, failed),
+    searchMeasure(data, days, states),
     productMeasure(data, days, nowMs, reportLate),
   ].filter((measure): measure is Measure => measure !== null);
 }

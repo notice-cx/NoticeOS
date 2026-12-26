@@ -31,7 +31,7 @@ describe("the revenue sources a month's total is missing", () => {
   it("tells a skipped day from the newest days", async () => {
     expect(await unread([...days(1, 9), ...days(11, 20)])).toEqual([{
       asset: ASSET, product: "Meadow Board", source: "mediavine-journey", provider: "mediavine",
-      through: "2026-09-20", due: "2026-09-22", gaps: ["2026-09-10"], late: true,
+      clock: { timeZone: "America/Los_Angeles", readyAfterMinute: 370 }, through: "2026-09-20", due: "2026-09-22", gaps: ["2026-09-10"], late: true,
     }]);
   });
 

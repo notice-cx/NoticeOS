@@ -935,7 +935,7 @@ describe("Home — the answer, the money and what is broken", () => {
   describe("a month whose revenue was only partly read", () => {
     const estimates = { ...POPULATED_PORTFOLIO, booked: { currency: "USD", revenue: 0, cost: 0, net: 0 }, wallRevenueUsd: { forecast: 45, booked: 0 } };
     const short = (over: Partial<UnreadRevenue> = {}): UnreadRevenue => ({
-      asset: "meadow.example", product: "Meadow Board", source: "mediavine-journey", provider: "mediavine",
+      asset: "meadow.example", product: "Meadow Board", source: "mediavine-journey", provider: "mediavine", clock: { timeZone: "UTC", readyAfterMinute: 0 },
       through: "2026-07-26", due: "2026-07-28", gaps: [], late: true, ...over,
     });
     const GAP = { through: "2026-07-28", gaps: ["2026-07-10"], late: false };
@@ -1149,6 +1149,18 @@ describe("Home — the answer, the money and what is broken", () => {
     const tile = container.querySelector<HTMLElement>('[data-stat="Visitors in the last 28 days"]')!;
     expect(tile.querySelector("[data-stat-figure]")).toHaveTextContent("470");
     expect(tile).toHaveTextContent(/Daily counts added through Jul 28$/);
+  });
+
+  it("waits for no more days of a product that stopped using Google Analytics", () => {
+    const users = (count: number) => ({ provisionalFrom: null, collectedAt: null, timeZoneChanges: [],
+      series: Array.from({ length: count }, (_, index) => ({ t: new Date(Date.UTC(2026, 6, index + 1)).toISOString().slice(0, 10), v: 10 })) });
+    payload.assets = [
+      { ...SEEDED_ASSETS[0]!, activeUsers: users(28) },
+      { ...SEEDED_ASSETS[0]!, id: "second.example", displayName: "Second Site", activeUsers: users(20),
+        dataSources: [{ id: "ga4", label: "Google Analytics", state: "skipped", observedAt: null }] },
+    ];
+    const { container } = renderHome("/#home-timeline");
+    expect(container.querySelector('[data-stat="Visitors in the last 28 days"]')).toHaveTextContent(/480.*Daily counts added through Jul 28$/);
   });
 
   it("gives every asset one row with its health word, in seed order, that opens its page", () => {

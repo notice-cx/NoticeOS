@@ -21,7 +21,7 @@ import { useAssetTabPath } from "@/routes/asset-detail/AssetTabs";
 import { timelineAnnotations } from "@/routes/asset-detail/shared";
 import { hasRecordedTrend, ReportSourceNext } from "@/routes/asset-detail/ReportSourceNext";
 import { SearchPair } from "@/routes/asset-detail/trend-panels";
-import { useFailedTraffic } from "@/routes/asset-detail/useFailedTraffic";
+import { useTrafficStates } from "@/routes/asset-detail/useTrafficStates";
 import { useRange } from "@/routes/asset-detail/useRange";
 import { PeriodSection } from "./PeriodSection";
 
@@ -193,7 +193,7 @@ function SearchStart({ data, nowMs }: { data: AssetDetailFor<"search">; nowMs: n
   const pathFor = useAssetTabPath();
   const id = data.asset.id;
   const { performance } = data;
-  const failed = useFailedTraffic(data, nowMs);
+  const states = useTrafficStates(data, nowMs);
   const searched = [
     performance.webSearchClicks.google,
     performance.webSearchClicks.bing,
@@ -208,7 +208,7 @@ function SearchStart({ data, nowMs }: { data: AssetDetailFor<"search">; nowMs: n
           <PeriodSection label="Search period">
             <SearchPair
               performance={performance}
-              failed={failed}
+              states={states}
               days={days}
               asset={data.asset.displayName}
               timeline={timelineAnnotations(data.annotations.items, data.osTimeZone)}

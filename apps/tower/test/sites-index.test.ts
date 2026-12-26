@@ -102,7 +102,7 @@ describe("the Assets rows", () => {
   });
 
   it("states no money for a day a failed source left short, and no share of its month", () => {
-    const gap = { asset: "short.example", product: "Short", source: "mediavine-journey", provider: "mediavine",
+    const gap = { asset: "short.example", product: "Short", source: "mediavine-journey", provider: "mediavine", clock: { timeZone: "UTC", readyAfterMinute: 0 },
       through: "2026-08-09", due: "2026-08-09", gaps: ["2026-08-08"], late: false };
     const day = { date: "2026-08-09", timeZone: "UTC", amountMinor: 1_200, estimated: true };
     const [short, whole] = siteLines([

@@ -53,6 +53,15 @@ function sourceState({ asset, provider }: UnreadRevenue, { credentials, items }:
   return site.kind === "overdue" ? { kind: "overdue", site } : { kind: "publishing" };
 }
 
+/** The newest day the source has been read for. One that leaves out quiet days
+ * was read past its last earnings, as far as its last completed read reached. */
+function readThrough({ source, through, clock }: UnreadRevenue, site: SiteStatus | null): string | null {
+  const read = site?.lastSuccessAt;
+  if (!read || !omitsQuietDays(source)) return through;
+  const reached = revenueExpectedThrough(new Date(read), clock);
+  return through !== null && through > reached ? through : reached;
+}
+
 export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connections: ConnectionReads, nowMs: number): RevenueReading {
   const failed: FailedRevenue[] = [];
   const covered: string[] = [];
@@ -66,7 +75,9 @@ export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connec
     if (!source.late) continue;
     const state = sourceState(source, connections);
     if (state.kind === "failing" || state.kind === "overdue") {
-      failed.push({ ...source, fault: state.kind, name,
+      const through = readThrough(source, state.site);
+      if (through !== null && through >= source.due) continue;
+      failed.push({ ...source, through, fault: state.kind, name,
         began: failureSince(state.site?.failure, connections, nowMs) ?? state.site?.lastSuccessAt ?? null });
     } else if (state.kind === "publishing" && !omitsQuietDays(source.source)) {
       if (source.through === null) waiting.push(name);
@@ -84,7 +95,8 @@ export function unreadWindow({ id, displayName }: { id: string; displayName: str
     const expected = revenueExpectedThrough(new Date(nowMs), clock);
     const unread = unreadDays({ everyDay: statesEveryDay(source), since, days: days.map((day) => day.date), latest: reportedThrough, archived },
       from, expected < to ? expected : to);
-    return unread ? [{ asset: id, product: displayName, source, provider, ...unread }] : [];
+    return unread ? [{ asset: id, product: displayName, source, provider,
+      clock: { timeZone: clock.timeZone, readyAfterMinute: clock.readyAfterMinute }, ...unread }] : [];
   });
 }
 

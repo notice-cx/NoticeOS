@@ -48,12 +48,11 @@ export async function loadUnreadRevenue(
       ORDER BY r.asset_id COLLATE "C", r.source COLLATE "C"`,
     [from, end, STRIPE_REVENUE_SOURCE, osTimeZone, now.toISOString(), asset ?? null]));
   const owing = sources.flatMap(row => {
-    const expected = revenueExpectedThrough(now, {
-      timeZone: row.source === STRIPE_REVENUE_SOURCE ? osTimeZone : row.timeZone, readyAfterMinute: Number(row.readyAfterMinute),
-    });
+    const clock = { timeZone: row.source === STRIPE_REVENUE_SOURCE ? osTimeZone : row.timeZone, readyAfterMinute: Number(row.readyAfterMinute) };
+    const expected = revenueExpectedThrough(now, clock);
     const due = expected < end ? expected : end;
     const reported = { everyDay: statesEveryDay(row.source), since: row.since, days: row.days ?? [], latest: row.latest };
-    return unreadDays(reported, from, due) ? [{ row, reported, due }] : [];
+    return unreadDays(reported, from, due) ? [{ row, reported, due, clock }] : [];
   });
   if (owing.length === 0) return [];
   const [ledger, names] = await Promise.all([
@@ -63,7 +62,7 @@ export async function loadUnreadRevenue(
     readSiteNames(store, osTimeZone),
   ]);
   const site = new Map(names.map(row => [row.asset, row]));
-  return owing.flatMap(({ row, reported, due }) => {
+  return owing.flatMap(({ row, reported, due, clock }) => {
     const own = ledger.filter(entry => entry.asset === row.asset);
     const counted = own.filter(entry => entry.daily && entry.source === row.source);
     const inTotal = counted.length > 0
@@ -76,7 +75,7 @@ export async function loadUnreadRevenue(
     const unread = unreadDays({ ...reported, archived: named?.stretches }, from, due);
     return unread ? [{
       asset: row.asset, product: named ? assetDisplayName(named.isOs, named.displayName) : row.asset,
-      source: row.source, provider: row.provider, ...unread,
+      source: row.source, provider: row.provider, clock, ...unread,
     }] : [];
   });
 }

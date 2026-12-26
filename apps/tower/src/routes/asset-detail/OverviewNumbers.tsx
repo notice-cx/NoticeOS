@@ -15,7 +15,7 @@ import { StatTile, type StatRole } from "@/components/viz/StatTile";
 import { dateRange, formatInt, formatMoney, formatMoneyRate, formatPercent, formatPeriodMonthLong, formatSignedMoney, formatSeriesDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { faultText, readRevenue } from "@/lib/revenue-reading";
-import { failedTraffic } from "@/lib/traffic-reading";
+import { trafficStates } from "@/lib/traffic-reading";
 import { siteHealthRow } from "@/lib/viz-adapters";
 import { PeriodSection } from "./PeriodSection";
 import { useAssetTabPath } from "./AssetTabs";
@@ -33,7 +33,7 @@ export function overviewMeasuresForSite(data: AssetDetailFor<"overview">, days: 
   const report = row.cells.find((cell) => cell.column === "nightly-report");
   const reportLate = report?.state === "failing" || report?.state === "overdue";
   const readings = sourceReadings(data.asset.id, data.integrations.sources, connections, nowMs);
-  return overviewMeasures(data, days, nowMs, reportLate, { connections, failed: failedTraffic(data.asset, readings, nowMs) });
+  return overviewMeasures(data, days, nowMs, reportLate, { connections, states: trafficStates(data.asset, readings, nowMs) });
 }
 
 // --- the site's numbers ------------------------------------------------------
