@@ -376,7 +376,12 @@ test('an agent registers, its person approves it once, and its token reaches eac
     assert.equal((await admitted('analysis.complete', operated, reviewer.access_token)).workspaceId, operated, 'the person’s other agent keeps working');
 
     // Allowing it again gives a new permission: nothing from before comes back.
-    // A refresh token stored while the agent was being disconnected is one such.
+    // A refresh token stored while the agent was being disconnected is one such,
+    // and one stored at the moment the new permission is written is another.
+    await admin.query(`CREATE FUNCTION public.renew_meanwhile() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+        INSERT INTO noticeos_identity.auth_oauth_refresh_token(token,client_id,user_id,scopes,created_at,expires_at)
+        VALUES('renewed-meanwhile',NEW.client_id,NEW.user_id,'["tasks:read"]',now(),now()+interval '30 days'); RETURN NEW; END $$;
+      CREATE TRIGGER renew_meanwhile AFTER INSERT ON noticeos_identity.auth_oauth_consent FOR EACH ROW EXECUTE FUNCTION public.renew_meanwhile()`);
     await admin.query(`INSERT INTO noticeos_identity.auth_oauth_refresh_token(token,client_id,user_id,scopes,created_at,expires_at)
       VALUES('left-behind',$1,$2,'["tasks:read"]',now(),now()+interval '30 days')`, [client.client_id, person.id]);
     while (Math.floor(Date.now() / 1000) <= claims(operator).iat) await setTimeout(50);

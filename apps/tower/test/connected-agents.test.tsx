@@ -40,10 +40,11 @@ function mount(fetch: ApiTransport, mode: 'hosted' | 'standalone' | 'demo' = 'ho
 const disconnects = (fetch: ReturnType<typeof server>) =>
   fetch.mock.calls.filter(([input]) => String(input).endsWith(AGENT_ACCESS_PATHS.disconnect)).map(([, init]) => JSON.parse(String(init?.body)));
 
-it('shows a viewer which agents they allowed, what each may do and when it was last seen, when that is known', async () => {
+it('shows a viewer which agents they allowed, what each may do in Notice and when it was last seen, when that is known', async () => {
   mount(server([reader, reviewer]));
   const first = (await screen.findByText('Example agent')).closest('li')!;
-  expect(within(first).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Read tasks and their history', 'Read product reports and research']);
+  expect(within(first).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Read product reports and research']);
+  expect(screen.getByText(/signs in to Ntasks separately/u)).toBeTruthy();
   expect(first.textContent).toContain('Connected 3d ago · Last seen 3h ago');
   const second = screen.getByText('Example reviewer').closest('li')!;
   expect(second.textContent).toContain('Connected 5h ago');

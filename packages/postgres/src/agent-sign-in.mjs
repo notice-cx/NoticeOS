@@ -197,8 +197,9 @@ export function openAgentSignIn(input) {
             refuse();
         // An agent renewing its token while it was disconnected can leave a refresh
         // token behind. A new permission must not bring that one back to life.
-        if (body.accept && (await sql `SELECT 1 FROM noticeos_identity.auth_oauth_consent
-      WHERE user_id=${person}::uuid AND client_id=${clientId}`.execute(db)).rows.length === 0)
+        const anew = body.accept && (await sql `SELECT 1 FROM noticeos_identity.auth_oauth_consent
+      WHERE user_id=${person}::uuid AND client_id=${clientId}`.execute(db)).rows.length === 0;
+        if (anew)
             await endAccess(db, person, clientId);
         const response = await engine.handler(forwarded(new Request(request.url, { method: 'POST', headers: new Headers({
                 accept: 'application/json', 'content-type': 'application/json', cookie: request.headers.get('cookie') ?? '', origin
@@ -207,6 +208,11 @@ export function openAgentSignIn(input) {
         const next = result && typeof result === 'object' && 'url' in result ? result.url : undefined;
         if (typeof next !== 'string')
             refuse();
+        // A renewal may have stored one more since. Nobody has this permission's
+        // code yet, so every refresh token there is now is an older one.
+        if (anew)
+            await sql `DELETE FROM noticeos_identity.auth_oauth_refresh_token
+      WHERE user_id=${person}::uuid AND client_id=${clientId}`.execute(db);
         return json({ url: next });
     }
     /** The agents this person allowed. A refresh token is stored at sign-in and

@@ -74,9 +74,9 @@ A viewer reads the workspace's pages, with its revenue and costs, and changes no
 
 ### Connected agents
 
-Shown to everyone in a customer workspace. It lists the agents you allowed, such as Claude Code or Codex, and nobody else's. Each row shows the name the agent gave, what it may do, when you connected it and when Notice last saw it. Notice sees an agent when it signs in, then about once an hour while it works; an agent that never renews its sign-in has no **Last seen**.
+Shown to everyone in a customer workspace. It lists the agents you allowed, such as Claude Code or Codex, and nobody else's. Each row shows the name the agent gave, what it may do in Notice, when you connected it and when Notice last saw it. Notice sees an agent when it signs in, then about once an hour while it works; an agent that never renews its sign-in has no **Last seen**.
 
-Select **Disconnect** and **Confirm disconnect** to end an agent's access. It ends at once in every workspace you belong to. A panel query that is still waiting or running gets no answer, and a saved analysis run it had not submitted stays open. Your other agents keep working. To let the agent back in, sign in from it again and select **Allow**.
+Select **Disconnect** and **Confirm disconnect** to end an agent's access to Notice. It ends at once in every workspace you belong to. A panel query that is still waiting or running gets no answer, and a saved analysis run it had not submitted stays open. Your other agents keep working. An agent signs in to Ntasks separately, and you [end that sign-in in Ntasks](https://github.com/notice-cx/Ntasks/blob/main/docs/sign-in.md#cutting-a-caller-off). To let the agent back in, sign in from it again and select **Allow**.
 
 ## What you can do
 

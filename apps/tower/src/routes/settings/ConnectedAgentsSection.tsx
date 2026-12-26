@@ -53,6 +53,7 @@ function OwnAgents() {
         Notice sees an agent when it signs in, then about once an hour while it works.
       </p>
     </>}
+    <p className="mt-3 max-w-prose text-xs text-muted-foreground">An agent signs in to Ntasks separately, and you end that sign-in in Ntasks.</p>
   </SettingsPanel>;
 }
 
@@ -63,12 +64,14 @@ function Ago({ at }: { at: string }) {
 
 function AgentRow({ agent, busy, onDisconnect }: { agent: ConnectedAgent; busy: boolean; onDisconnect: () => void }) {
   const [confirming, setConfirming] = useState(false);
+  // Tasks live in Ntasks, so a task scope reaches nothing here and Disconnect ends nothing there.
+  const may = agent.scopes.filter(scope => !scope.startsWith('tasks:') && AGENT_ACCESS_WORDS[scope]);
   return <li className="flex flex-wrap items-start gap-3 py-3 first:pt-1 last:pb-0">
     <div className="min-w-0 flex-1 basis-60 space-y-1">
       <div className="text-sm font-medium wrap-anywhere"><bdi>{agent.name}</bdi></div>
-      <ul className="list-disc space-y-0.5 pl-4 text-sm">
-        {agent.scopes.filter(scope => AGENT_ACCESS_WORDS[scope]).map(scope => <li key={scope}>{AGENT_ACCESS_WORDS[scope]}</li>)}
-      </ul>
+      {may.length > 0 ? <ul className="list-disc space-y-0.5 pl-4 text-sm">
+        {may.map(scope => <li key={scope}>{AGENT_ACCESS_WORDS[scope]}</li>)}
+      </ul> : null}
       <div className="text-xs text-muted-foreground tabular-nums">
         Connected <Ago at={agent.connectedAt} />{agent.lastSeenAt ? <> · Last seen <Ago at={agent.lastSeenAt} /></> : null}
       </div>
