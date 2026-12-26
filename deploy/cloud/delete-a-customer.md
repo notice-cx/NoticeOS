@@ -128,9 +128,9 @@ WORKSPACE=<workspace id>
      and their oldest known date, or nothing when there are none. The report
      `~/noticeos/state/.local/backup-report.json` names them under
      `offsiteLeftovers`, also the sets that the server made but cannot remove, for
-     example because their `backup.json` is damaged. This prints the paths of the
-     others. Compare the two lists. `OFFSITE` is the folder that `setup --offsite`
-     got:
+     example because their `backup.json` is missing or not recognized. This prints
+     the paths of the others. Compare the two lists. `OFFSITE` is the folder that
+     `setup --offsite` got:
 
      ```sh
      OFFSITE=<offsite folder>

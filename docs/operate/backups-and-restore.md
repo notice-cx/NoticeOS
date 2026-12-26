@@ -168,14 +168,14 @@ A backup removes from the offsite folder only the sets that this installation ma
 - a set of another installation, or one that this server made before it was restored onto another machine;
 - an older set without a copy in the local backups folder, from before the update to the version that lists its sets;
 - a set that you or a sync client renamed, such as `keep-<YYYY-MM-DD>`;
-- a set of this installation that the cleanup does not recognize, because its `backup.json` is missing or damaged or its date is still to come;
+- a set of this installation that the cleanup does not recognize, because its `backup.json` is missing or not recognized, or because its date is still to come;
 - the rest of an unfinished copy or removal, whose name starts with `.backup-` or `.removing-`;
 - a folder that the backup was not allowed to read. The backup can still succeed, and it does not know what that folder holds.
 
 When there are any, the page of the backup run shows how many, their oldest known date and how many could not be read, for example **2 folders stay in the sync folder until you delete them**. The backup command prints the same. On a customer server the page does not show it: read it there in the output of the backup command or in the backup report. A run whose offsite copy or cleanup failed does not count them.
 
 1. Read the names in the backup report, `state/.local/backup-report.json` in the installation folder, under `offsiteLeftovers`. The ones it could not read are also under `unreadableNames`: correct their permissions, and the next backup reads them. The folders are in the sync folder that the page shows under **Sync-folder copy**, without the last part of that path.
-2. Look at the date and the contents of each folder. Recent dates that you cannot explain usually mean that another installation still saves here. Do not delete those, and give each installation its own folder. If you can open the other installation's report: a set that only your report names was made by the other one. Leave any folder you are not sure about.
+2. Look at the date and the contents of each folder. Recent dates that you cannot explain usually mean that another installation still saves here. Do not delete those. Leave the older dated folders too until you know whose they are: the other installation keeps older sets as well. Give each installation its own folder. If you can open the other installation's report: a set that only your report names was made by the other one. Leave any folder you are not sure about.
 3. Delete the folders you no longer need. A set holds the data of its day, also what you erased or deleted in Notice since then.
 
 Folders that a sync client or the file system keeps there, such as `.tmp.drivedownload`, `@eaDir` or `lost+found`, are not counted. Files, links and other hidden folders are not counted either. They can hold old backups too, such as `2026-08-01.zip` or the folder in which a sync client keeps what was deleted.
