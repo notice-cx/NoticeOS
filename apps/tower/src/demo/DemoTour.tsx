@@ -7,7 +7,7 @@ import { useWork } from '@/hooks/useWork';
 import wordmark from '../notice-wordmark.svg';
 import { DemoProducts } from './DemoProducts';
 import { Jump, useTrial } from './Trial';
-import { buttonTest, reading, type Stage } from './trail-test';
+import { buttonTest, mapDecision, mapTest, reading, type Stage } from './trail-test';
 import { TourTip } from './TourTip';
 
 const visits = {
@@ -123,23 +123,29 @@ function Walkthrough({ stop, steps, stage, end, go, checking }: {
   const pinwell = data?.projects.find(p => p.asset === 'pinwell.example');
   const running = stage === 0 || stage === 7;
   const held = stage === 'held';
-  const answered = stage !== 'waiting';
-  const followUp = trail?.inProgress.some(t => t.id === buttonTest) || trail?.blocked?.some(t => t.id === buttonTest);
-  const assignment = stage === 28 && followUp ? buttonTest : running || !answered ? 'tn-test' : 'tn-search';
+  // The work can be closed independently of the question that authorized it.
+  const closed = trail?.recentlyClosed.find(t => t.id === mapDecision);
+  const assigned = (id: string) => trail?.inProgress.some(t => t.id === id) || trail?.blocked?.some(t => t.id === id);
+  const assignment = [buttonTest, mapTest, 'tn-search'].find(assigned);
   const pinStarted = pinwell?.inProgress.some(t => t.id === 'pw-test');
   const pinHeld = pinwell?.deferred.some(t => t.id === 'pw-test');
   const decision = 'main [data-task-decision], main [data-task-choice]';
   const stops = {
     home: {
-      target: answered ? 'main section[aria-labelledby="today-title"]' : 'main a[href^="/demo/tasks/tn-map1"]',
-      title: answered ? 'What needs attention now' : 'Trail Notes needs a decision',
-      text: answered ? 'Your Trail Notes answer is saved. “Next” takes you back to your choice for Bluff Trail.'
+      target: closed ? 'main section[aria-labelledby="today-title"]' : 'main a[href^="/demo/tasks/tn-map1"]',
+      title: closed ? 'What needs attention now' : 'Trail Notes needs a decision',
+      text: closed?.choice ? 'Your Trail Notes answer is saved. “Next” takes you back to your choice for Bluff Trail.'
+        : closed ? 'The Trail Notes decision is closed. “Next” takes you back to the question.'
         : 'After a redesign, 60% of Bluff Trail guide readers opened the full map, down from 80%. “Next” opens the agent’s proposal.',
     },
     decision: {
-      target: decision,
-      title: stage === 'stopped' ? 'The test was closed' : stage === 28 ? 'The test is complete' : running ? 'The map test is underway' : held ? 'The map test is on hold' : 'The Bluff Trail map test',
-      text: answered ? 'Your choice is saved. The next step shows how it changed the agent’s work.'
+      target: closed && !closed.choice ? 'main [data-task-page] header h1' : decision,
+      title: !closed ? 'The Bluff Trail map decision' : stage === 'stopped' ? 'The test was closed'
+        : stage === 28 ? 'The test is complete' : running ? 'The map test is underway' : 'The map test is on hold',
+      text: stage === 'stopped' ? (closed ? 'The decision and the test are both closed. “Next” shows current work.'
+        : 'The test task was closed before you answered. You can still record your choice here.')
+        : closed?.choice ? 'Your choice is saved. The next step shows how it changed the agent’s work.'
+        : closed ? 'The decision is closed. “Next” shows what your agents are working on.'
         : 'Your answer starts the test or puts it on hold. “Next” leaves the decision open.',
     },
     test: {
@@ -150,7 +156,8 @@ function Walkthrough({ stop, steps, stage, end, go, checking }: {
         : 'Check the updated guide, then jump to day 7 to see how many readers opened the full map.',
     },
     agents: {
-      target: checking ? 'main [data-task-page] [data-task-field="Description"]' : `main li:has(> a[href^="/demo/tasks/${assignment}"])`,
+      target: checking ? 'main [data-task-page] [data-task-field="Description"]'
+        : assignment ? `main li:has(> a[href^="/demo/tasks/${assignment}"])` : 'main section[aria-label="Connected agents"]',
       title: devices ? 'Was the drop larger on phones?' : stage === 28 ? 'The map test is complete'
         : stage === 'stopped' ? 'The test was closed' : running ? 'Your agent started the test' : held ? 'Other work continues' : 'The test is waiting for you',
       text: devices ? 'The agent compares how often readers opened the full map before and after the redesign, separately for phones and computers.'
