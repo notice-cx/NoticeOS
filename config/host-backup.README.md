@@ -85,7 +85,9 @@ copies of older dates. Additional sets stay when they hold table files that no
 normally retained, verified set covers; damaged or incomplete history custody
 blocks rotation. Local sets share unchanged report files as hard links, so
 removing a set frees only the files that no kept set holds. Unrecognized
-folders, future dates and manual folders are untouched.
+folders, future dates and manual folders are untouched. So is a set whose
+`backup.json` is cut off or no JSON: it never counts as complete, the other sets
+rotate without it, and the run fails on Retention and names it.
 New sets carry a `backup.json` completeness manifest; older sets are
 identified by their generated `RESTORE.md`. The earliest count-only reports
 omitted blob-copy failures, so they stay unverified and never qualify as

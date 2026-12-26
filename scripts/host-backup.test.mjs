@@ -1859,6 +1859,95 @@ test('an offsite set that cannot be read stays, is counted as unknown and does n
   assert.deepEqual(await leftovers(f), { folders: 1, unreadable: 0, oldest: DAY, names: [DAY] });
 });
 
+for (const [limits, retention, kept] of [['daily and weekly', { daily: 2, weekly: 1 }, ['2026-09-07']], ['age', null, ['2026-09-07']]]) {
+  test(`the ${limits} limits go past a set with a cut-off record, keep it and name it`, async (t) => {
+    const f = await fixture(t), old = retention ? ['2026-08-31', '2026-09-01'] : ['2026-07-01', '2026-07-03'];
+    if (retention) await setRetention(f, retention);
+    const damaged = [retention ? '2026-09-10' : '2026-07-02', `${DAY}-010000`, '2026-07-02-incomplete-0b0e7ab4-5a37-4c4e-9d0a-3f1f6f0c2a11'];
+    await previousSets(f, [...old, ...kept, ...damaged]);
+    for (const base of [f.backupRoot, f.offsite]) for (const [index, name] of damaged.entries()) {
+      await f.write(path.join(base, name, 'backup.json'), ['{"format":"noticeos-backup-v1","comp', '', 'not a record'][index]);
+    }
+    for (const run of [1, 2]) {
+      const result = await f.run(at(`0${3 + run}:00:00`));
+      assert.deepEqual([result.ok, result.backupSet.complete, result.stages.retention.status, result.stages.offsite.status], [false, true, 'failed', 'completed']);
+      assert.deepEqual(result.stages.retention.errors.map(({ item }) => item).sort(),
+        [f.backupRoot, f.offsite].flatMap(base => damaged.map(name => path.join(base, name))).sort());
+      for (const { item, detail } of result.stages.retention.errors) assert.ok(detail.includes(path.basename(item)), detail);
+      assert.match(result.detail, /Retention: failed — .*backup\.json/u);
+      for (const base of [f.backupRoot, f.offsite]) {
+        assert.deepEqual((await fs.readdir(base)).filter(name => !name.startsWith(DAY) || damaged.includes(name)).sort(), [...kept, ...damaged].sort());
+      }
+    }
+    // Deleted, or renamed so that its name does not start with the date, it no longer counts.
+    for (const base of [f.backupRoot, f.offsite]) {
+      await fs.rename(path.join(base, damaged[0]), path.join(base, `keep-${damaged[0]}`));
+      for (const name of damaged.slice(1)) await fs.rm(path.join(base, name), { recursive: true });
+    }
+    const repaired = await f.run(at('06:00:00'));
+    assert.equal(repaired.ok, true, repaired.detail);
+  });
+}
+
+test('a set with a cut-off record never takes the place of a complete one', async (t) => {
+  const f = await fixture(t);
+  await setRetention(f, { daily: 2, weekly: 1 });
+  await previousSets(f, ['2026-09-07', '2026-09-10', '2026-09-12', '2026-09-13']);
+  for (const base of [f.backupRoot, f.offsite]) await f.write(path.join(base, '2026-09-13', 'backup.json'), '{');
+  assert.equal((await f.run()).ok, false);
+  // The two latest days with a complete set are 12 and 14 September.
+  for (const base of [f.backupRoot, f.offsite]) assert.deepEqual((await fs.readdir(base)).sort(), ['2026-09-12', '2026-09-13', DAY]);
+});
+
+test('a backup on a day whose first set has a cut-off record is saved beside it', async (t) => {
+  const f = await fixture(t);
+  await previousSets(f, [DAY]);
+  for (const base of [f.backupRoot, f.offsite]) await f.write(path.join(base, DAY, 'backup.json'), '{"complete":fal');
+  const result = await f.run(at('05:00:00'));
+  assert.deepEqual([result.backupSet.complete, result.stages.publication.status, result.stages.offsite.status, result.stages.retention.status], [true, 'completed', 'completed', 'failed']);
+  for (const base of [f.backupRoot, f.offsite]) {
+    assert.deepEqual((await fs.readdir(base)).sort(), [DAY, `${DAY}-050000`]);
+    assert.equal(await fs.readFile(path.join(base, DAY, 'backup.json'), 'utf8'), '{"complete":fal');
+  }
+});
+
+for (const retention of [{ daily: 1, weekly: 1 }, null]) {
+  test(`an incomplete run counts its own offsite set with a cut-off record among the folders that stay (${retention ? 'daily and weekly limits' : 'age limit'})`, async (t) => {
+    const f = await fixture(t);
+    if (retention) await setRetention(f, retention);
+    for (const day of ['2026-09-07', '2026-09-08']) assert.equal((await f.run(at('04:00:00', day))).ok, true);
+    await f.write(path.join(f.offsite, '2026-09-08', 'backup.json'), '{"format":');
+    f.control.fail = ({ binary }) => binary === 'docker';
+    const result = await f.run();
+    assert.deepEqual([result.backupSet.complete, result.stages.offsite.status, result.stages.retention.status], [false, 'completed', 'blocked']);
+    assert.deepEqual(await leftovers(f), { folders: 1, unreadable: 0, oldest: '2026-09-08', names: ['2026-09-08'] });
+  });
+}
+
+test("another installation's set with a cut-off record does not fail this one's backup", async (t) => {
+  const f = await fixture(t), other = await neighbour(t, f);
+  await setRetention(f, { daily: 1, weekly: 1 });
+  assert.equal((await other.run(at('04:00:00', '2026-09-08'))).ok, true);
+  assert.equal((await other.run(at('04:00:00'))).ok, true);
+  for (const name of ['2026-09-08', DAY]) await f.write(path.join(f.offsite, name, 'backup.json'), '{"format":');
+  const result = await f.run(at('05:00:00'));
+  assert.equal(result.ok, true, result.detail);
+  assert.deepEqual((await leftovers(f)).names, ['2026-09-08', DAY]);
+});
+
+for (const code of ['EIO', 'EACCES']) {
+  test(`a record that cannot be read because of ${code} still stops the cleanup of its folder`, async (t) => {
+    const f = await fixture(t);
+    await setRetention(f, { daily: 1, weekly: 1 });
+    await previousSets(f, ['2026-08-31', '2026-09-07', '2026-09-08']);
+    const result = await f.run({ fs: { ...fs, readFile: (file, options) => file === path.join(f.backupRoot, '2026-09-08', 'backup.json')
+      ? Promise.reject(Object.assign(new Error('Synthetic read failure'), { code })) : fs.readFile(file, options) } });
+    assert.equal(result.stages.retention.status, 'failed');
+    assert.deepEqual(result.stages.retention.errors, [{ item: f.backupRoot, detail: 'Synthetic read failure' }]);
+    assert.deepEqual((await fs.readdir(f.backupRoot)).sort(), ['2026-08-31', '2026-09-07', '2026-09-08', DAY]);
+  });
+}
+
 test('failed claim cleanup is reported and does not permanently block the same runner', async (t) => {
   const f = await fixture(t);
   const first = await f.run({ fs: { ...fs, rm: (file, options) => {

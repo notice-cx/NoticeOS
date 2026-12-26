@@ -168,7 +168,7 @@ A backup removes from the offsite folder only the sets that this installation ma
 - a set of another installation, or one that this server made before it was restored onto another machine;
 - an older set without a copy in the local backups folder, from before the update to the version that lists its sets;
 - a set that you or a sync client renamed, such as `keep-<YYYY-MM-DD>`;
-- a set of this installation that the cleanup does not recognize, because its `backup.json` is missing or not recognized, or because its date is still to come;
+- a set of this installation that the cleanup does not recognize, because its `backup.json` is missing, damaged or not recognized, or because its date is still to come;
 - the rest of an unfinished copy or removal, whose name starts with `.backup-` or `.removing-`;
 - a folder that the backup was not allowed to read. The backup can still succeed, and it does not know what that folder holds.
 
@@ -185,6 +185,9 @@ Folders that a sync client or the file system keeps there, such as `.tmp.drivedo
 - Start with the backup report, `state/.local/backup-report.json` in the installation folder. It lists each part's result and the reason a part failed. Every run replaces it; it is readable only by the installation's owner and is never copied into a backup set.
 - A failed run's page shows the reason the run recorded. For an asset database export that Cloudflare answered with an error, the reason includes Cloudflare's HTTP status and, when Cloudflare returned a numeric error code, that code. The Cloudflare connection on **Integrations** shows the same values on that database until its next export. A backup worker older than the app records neither value; when it names no reason, the run records the part that failed.
 - The backup failed on **Offsite handoff**: the folder in `host-backup.json` has no existing parent; usually the sync mount is missing. Fix the mount. The local set is kept.
+- The backup failed on **Retention**, and the backup report names a set whose `backup.json` is damaged: the file is cut off or is no JSON, for example because a sync client stopped halfway through it. Today's set is saved. Notice keeps the damaged set, does not count it as a complete one and still removes the other sets that are past their time. Every backup fails on **Retention** until you do one of these:
+  - Delete the folder of the damaged set, when the copy of that day in the other backup folder is whole or you no longer need that day.
+  - Rename the folder so that its name does not start with the date, for example `keep-<YYYY-MM-DD>`. Notice then leaves it alone. Its other files can still be good: check each one before you use it.
 - The backup failed on **Task hub**: Ntasks gave no export. The backup's record names why ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)).
 - A concurrent attempt fails before copying: a backup does not run while another is in progress. Wait for it to finish.
 
