@@ -504,7 +504,7 @@ export async function runCollectNow(
       const [candidate] = await dataForSeoCandidates(env.STORE, asset);
       if (!candidate || laneDeclined(asset, 'dataforseo', cfg.laneRegister)) continue;
       if (families) {
-        const due = await competitorReportsDue(env, [dataForSeoTarget(candidate, undefined, cfg.laneRegister)], startedAt.slice(0, 10));
+        const due = await competitorReportsDue(env, [dataForSeoTarget(candidate, undefined, cfg.laneRegister)], startedAt.slice(0, 10), searchRecoveryRuns(cfg.constants));
         const owned = dataForSeoFamiliesFor(asset, today, cfg.serpPanelConfig);
         if (!families.every((family) => owned.includes(family) && due(asset, family) !== 'not-due')) continue;
         if (families.some((family) => due(asset, family) === 'unknown')) {

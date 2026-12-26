@@ -679,6 +679,48 @@ describe('the lists about competitors', () => {
     expect(take(TERMS).map(({ target1 }) => target1)).toEqual([...begun, 'second.example']);
   });
 
+  it.each([['an outage', 'was paused before', 'a person'], ['an outage', 'was paused before', 'the weekly run'], ['a rate limit', 'is paused afterwards', 'a person'],
+    ['a rate limit', 'is paused afterwards', 'a press of Collect now'], ['a rate limit', 'is paused afterwards', 'the weekly run']])(
+    'collects a list again that %s stopped halfway when the daily recovery %s and %s asks for it', async (stop, paused, who) => {
+      const pause = async () => {
+        expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: 25 }, flag_defaults: {}, schedules: { 'signal-dumps': { enabled: false, cron: '15 12 * * *' } } } },
+          actor: 'config:seed', force: ['config/constants.json'], reason: 'fixture' }, NOW)).ok).toBe(true);
+        forgetConfigCache();
+      };
+      const { fetchImpl, take } = provider(), terms = ['competitor-terms'], then = stop === 'an outage' ? cutUplink(fetchImpl) : refusing(fetchImpl, 429, 40202);
+      const halfway = ((input, init) => (take(TERMS).length < 1 ? fetchImpl : then)(input, init)) as typeof fetch;
+      await sweep(0, fetchImpl, ['serp-competitors']);
+      if (paused === 'was paused before') await pause();
+      await sweep(9, halfway, [], { scheduledAssets: undefined, scope: { asset: SITE, families: terms }, recoveryFollows: paused !== 'was paused before' });
+      await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+      expect(take(TERMS)).toHaveLength(1);
+
+      if (paused === 'is paused afterwards') await pause();
+      if (who === 'a person') expect((await collectNow(10, fetchImpl, terms)).status).toBe(200);
+      else if (who === 'a press of Collect now') expect(await runCollectNow(env, { provider: 'dataforseo', assets: [SITE], families: terms }, { fetchImpl, nowMs: NOW + 10 * DAY }))
+        .toMatchObject({ ok: true, sites: [{ asset: SITE, outcome: 'collected' }] });
+      else expect((await sweep(14, fetchImpl, terms, { recoveryFollows: false })).succeeded).toBe(1);
+      expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example', 'first.example', 'second.example', 'third.example']);
+      const refusal = await collectNow(15, fetchImpl, terms);
+      expect([refusal.status, await refusal.text()]).toEqual([422, expect.not.stringContaining('daily recovery')]);
+      // Once it is on again, the recovery buys nothing for the run that the new list took over from.
+      await recovery(15, fetchImpl, terms, false);
+      expect(take(TERMS)).toHaveLength(4);
+    });
+
+  it('collects a list again on a customer server when the daily recovery that would finish it is paused', async () => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], limited = refusing(fetchImpl, 429, 40202);
+    await sweep(0, fetchImpl, ['serp-competitors'], HOSTED);
+    await sweep(9, ((input, init) => (take(TERMS).length < 1 ? fetchImpl : limited)(input, init)) as typeof fetch, terms, { ...HOSTED, recoveryFollows: true });
+    expect(take(TERMS)).toHaveLength(1);
+    expect(await sweep(14, fetchImpl, terms, { ...HOSTED, recoveryFollows: true })).toMatchObject({ attempted: 0 });
+
+    const later = await sweep(14, fetchImpl, terms, { ...HOSTED, recoveryFollows: false });
+    expect(later.outcomes.map(({ reportDate, errorCode }) => [reportDate, errorCode])).toEqual([['2026-08-05', 'dataforseo_checkpoint_incomplete'], ['2026-08-10', null]]);
+    expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example', 'first.example', 'second.example', 'third.example']);
+  });
+
   it('leaves a half-bought list to the daily recovery when a second whole collection of the week repairs what it finds (customer server)', async () => {
     await saveCap();
     const { fetchImpl, take } = provider(), terms = ['competitor-terms'], failing = refusing(fetchImpl, 200, 50401);

@@ -1307,8 +1307,10 @@ one search fails, the collector still asks for the others. The list then shows a
 failed, and the daily recovery asks for each missing competitor once a day. Until the
 recovery has finished the list, no collection of a later day buys it, also one that a
 person starts. Without a recovery, the list is stored at once with the competitors that
-it has. Only when the DataForSEO login was replaced during the collection does it stay
-failed, and the next weekly collection buys it again.
+it has. It stays failed when it has none, when the DataForSEO login was replaced during
+the collection, or when an outage stopped it on a standalone installation. The next
+collection of a later day then buys the whole list again. The same happens when the
+recovery is paused before it has finished a list.
 
 The cap, the login, the credit or the rate limit can also stop a search. Once a panel or
 a list has an answer, such a stop ends the run, and the daily recovery buys the rest.
@@ -1317,9 +1319,11 @@ so only when DataForSEO names the reason on that one search, or, on a customer s
 for the rate limit.
 
 DataForSEO may charge for a search that it does not answer, on each day that it is asked.
-A customer server never sends such a search again, so there the list is stored without
-that competitor. A competitor that DataForSEO refuses as invalid, or whose answer cannot
-be used, is not asked for again.
+A customer server never sends a search again when DataForSEO did not confirm its price,
+for example after a time-out, so there the list is stored without that competitor. A
+search that failed with a server error and a confirmed price is asked again once a day
+there too, until the last day of that week. A competitor that DataForSEO refuses as
+invalid, or whose answer cannot be used, is not asked for again.
 
 When DataForSEO answered no search of a list, the list stays failed and the next weekly
 collection starts it again, also when DataForSEO charged for the searches. When the

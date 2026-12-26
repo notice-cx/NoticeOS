@@ -1085,6 +1085,8 @@ async function collectDueReports(
   const unsure: StoppedReport[] = [];
   // A collection's own repairs leave alone what the recovery goes on with.
   const stoppedRuns = recoveryRun?.stopped ?? (repairCheckpoints && options.recoveryFollows ? await stoppedReports(env.STORE, requestedAt.slice(0, 10)) : []);
+  // Whether a daily recovery goes on with what this run leaves half bought.
+  const finishedLater = recovery || (options.recoveryFollows ?? options.fenceUnsettled !== true);
   const everyReport = stoppedRuns.length ? sweepPlan(targets, panel, today, familiesFor) : [];
   const ownDay = (collection?.dueAt ?? options.dueAt ?? requestedAt).slice(0, 10);
   for (const stopped of stoppedRuns) {
@@ -1092,7 +1094,7 @@ async function collectDueReports(
     if (!item) continue;
     try {
       if (await paidShare(env, item, panel, stopped.date) === 'part'
-        && (await competitorReportsDue(env, [item.target], stopped.date))(stopped.asset, stopped.report) !== 'not-due') begun.push(stopped);
+        && (await competitorReportsDue(env, [item.target], stopped.date, finishedLater))(stopped.asset, stopped.report) !== 'not-due') begun.push(stopped);
     } catch { unsure.push(stopped); }
   }
   // Of one report that two runs began, only the newer is finished: both would cost twice.
@@ -1114,7 +1116,7 @@ async function collectDueReports(
   const owedNext = owedDay === reportDate ? owed : null;
   // A recovery with nothing to buy only repairs.
   const onlyRepairs = recovery && owed === null && halfBought.length === 0;
-  const competitorsDue = await competitorReportsDue(env, onlyRepairs ? [] : targets, reportDate);
+  const competitorsDue = await competitorReportsDue(env, onlyRepairs ? [] : targets, reportDate, finishedLater);
   const dueState = ({ target, report }: PlannedReport) => competitorsDue(target.asset, report.name);
   const sweep = sweepPlan(targets, panel, today, familiesFor).filter((item) => dueState(item) !== 'not-due');
   // The daily re-collection narrows the sweep to what the outage skipped and what
@@ -1302,7 +1304,7 @@ async function collectDueReports(
       const budget: RetryBudget = { store: env.STORE, backoffMs: retryBackoffMs, monthlyCapUsd, requestClock,
         signal: options.signal, fenceUnsettled: options.fenceUnsettled === true, approvedCredential: approval,
         authorizePurchase: options.authorizePurchase, lane, osTimeZone, collection, comesBack: collection ? !collection.closing : recovery,
-        finishedLater: recovery || (options.recoveryFollows ?? options.fenceUnsettled !== true),
+        finishedLater,
         maybePaid: dueState(item) === 'unknown', queue, ...(queued ? { queueStartedAtMs } : {}), used: 0, retries: 0, confirmedUsd: 0, costUnconfirmed: false, requestLost: false, sent, offline: false, unread: false };
       const outcome = await collectReport(
         env,
@@ -1440,12 +1442,14 @@ export type ReportDue = 'due' | 'not-due' | 'unknown';
  * `reportDate`. One is not due while a property has no competitor report from an
  * earlier day to take the competitors from, or already paid for the report and
  * its cadence is not over. For a week one that was stopped halfway is not due
- * either: the daily recovery finishes it under its own day, and a new day would
- * pay for its first searches again. Every other report counts as due here. */
+ * either when a daily recovery follows (`recoveryFollows`): it finishes the report
+ * under its own day, and a new day would pay for its first searches again. Without
+ * a recovery nothing else would collect it. Every other report counts as due here. */
 export async function competitorReportsDue(
   env: IngestEnv,
   targets: readonly DataForSeoTarget[],
   reportDate: string,
+  recoveryFollows: boolean,
 ): Promise<(asset: string, report: string) => ReportDue> {
   const runs = await env.STORE.read((tx) => tx.query<{ asset: string; property: string; report: string; date: string; stored: boolean; codes: string[] | null }>(
     `SELECT asset_id AS asset, property_ref AS property, report, report_date::text AS date, bool_or(status <> 'error') AS stored,
@@ -1466,7 +1470,7 @@ export async function competitorReportsDue(
       let state: ReportDue = !named || recent.some(({ stored }) => stored) ? 'not-due' : 'due';
       for (const { date, codes } of recent) {
         if (state === 'not-due') break;
-        const begun = date < reportDate && isStopped(codes?.[0] ?? null) && lateReportDate(date, reportDate) === date;
+        const begun = recoveryFollows && date < reportDate && isStopped(codes?.[0] ?? null) && lateReportDate(date, reportDate) === date;
         const answersOnly = report.independentRequests === true && codes?.some(isStopped) === true;
         const paid = await paidWithoutReport(env, { target, report }, date, date === reportDate, begun, answersOnly);
         if (paid === 'unknown') state = 'unknown';
