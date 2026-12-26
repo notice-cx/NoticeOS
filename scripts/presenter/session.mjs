@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { evaluate, visits } from './observations.mjs';
+import { evaluate, mapOpens } from './observations.mjs';
 import { rehearseImpact } from '../trail-notes-impact.mjs';
 import { products, guides } from './products.mjs';
 
@@ -71,21 +71,21 @@ export function rehearsal(root, workspace, agent, changed = () => {}) {
       return record(state.pinwellTask, 'Replaced the broken help link. The original returned 404. The new guide returned 200 and describes saving papers from the browser. No signup pages changed.', true);
     }
     if (action === 'approve') {
-      state.trailTask ??= await workspace.start('tn', 'Put the map above the directions',
-        'Owner approved a local map test. Visits fell from 8,000 to 6,000. Compare the next 28 days with the previous 28.',
-        'Check map order, then compare observed visits with the goal of 6,600.');
+      state.trailTask ??= await workspace.start('tn', 'Put the Bluff Trail map preview above the directions',
+        'Hikers scroll past the directions to reach the map. Of 10,000 readers, 6,000 opened the full map, down from 8,000 before the redesign.',
+        'Check the preview opens the full map. After 28 days, did 66% of readers open it, up from 60%? Count each reader once.');
       check();
       copies.moveMap();
       state.stage = 'running';
-      return record(state.trailTask, 'Moved the map above the directions on the local trail page. Checked the rendered order. The 28-day test has started.', false);
+      return record(state.trailTask, 'Moved the map preview above the directions on the local trail page and checked the order. The 28-day test has started.', false);
     }
-    const result = evaluate(action === 'week' ? visits.slice(0, 7) : visits);
+    const result = evaluate(action === 'week' ? mapOpens.slice(0, 7) : mapOpens);
     state.result = result;
     const verdict = result.verdict === 'early' ? 'Too soon to decide. Wait for all 28 days.'
       : result.verdict === 'met' ? 'Goal met. Check comparable routes before expanding.'
-      : 'Goal missed. Inspect routes still losing visits before another change.';
+      : 'Goal missed. Compare map opens on phones and computers.';
     state.stage = result.verdict === 'early' ? 'early' : 'complete';
-    return record(state.trailTask, `Day ${result.days} · ${result.total.toLocaleString('en-US')} sample visits (${result.change}% change). ${verdict} A before-and-after comparison alone cannot prove the effect of the map.`, state.stage === 'complete');
+    return record(state.trailTask, `Day ${result.days} · ${result.total.toLocaleString('en-US')} of ${result.readers.toLocaleString('en-US')} readers opened the full map (${result.openPct}%). The goal is 66%. ${verdict} The comparison alone cannot tell us how much the move helped.`, state.stage === 'complete');
   }
 
   function act(action, version) {

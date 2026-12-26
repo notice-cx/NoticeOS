@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { rehearsal, Conflict } from './presenter/session.mjs';
-import { evaluate, visits } from './presenter/observations.mjs';
+import { evaluate, mapOpens } from './presenter/observations.mjs';
 import { visitorLimit } from './demo-visitor.mjs';
 
 test('public demo bursts spare customers, the presenter and other rehearsal instances', () => {
@@ -88,11 +88,15 @@ function fixture(t, choose, overrides = {}) {
 }
 
 test('insufficient evidence cannot trigger a rollout or turn a week into a result', () => {
-  for (const sample of [[], visits.slice(1), Array(28), [-1, ...visits.slice(1)]]) {
+  for (const sample of [[], mapOpens.slice(1), Array(28), [-1, ...mapOpens.slice(1)]]) {
     assert.throws(() => evaluate(sample));
   }
-  assert.equal(evaluate(Array(7).fill(900)).verdict, 'early');
-  assert.equal(evaluate(visits).verdict, 'missed');
+  assert.throws(() => evaluate(Array(7).fill(900)));
+  const early = evaluate(mapOpens.slice(0, 7));
+  assert.equal(early.verdict, 'early');
+  assert.equal(early.readers, 2500);
+  assert.equal(early.openPct, 63.6);
+  assert.equal(evaluate(mapOpens).verdict, 'missed');
   assert.equal(evaluate(Array(28).fill(240)).verdict, 'met');
 });
 
@@ -243,6 +247,8 @@ test('the map waits for approval and stops if paused during task creation', asyn
   assert.equal(a.state.result.verdict, 'early');
   await a.run('finish');
   assert.equal(a.state.result.total, 6240);
+  assert.equal(a.state.result.readers, 10000);
+  assert.equal(a.state.result.openPct, 62.4);
   assert.equal(a.state.result.change, 4);
   assert.equal(a.outcomes.length, 3);
 });

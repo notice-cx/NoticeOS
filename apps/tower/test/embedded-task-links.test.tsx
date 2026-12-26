@@ -75,8 +75,8 @@ it("follows a completed comparison to the sample decision without sending reques
     }
     expect(test.task.status).toBe("blocked");
     fireEvent.click(await screen.findByRole("link", { name: name => name.includes(decision.task.title) }));
-    expect(await screen.findByRole("heading", { name: "Move the map above the directions?" })).toBeVisible();
-    const followUp = () => screen.getByRole("link", { name: /Test a map above the directions on Bluff Trail/ });
+    expect(await screen.findByRole("heading", { name: "Move the map preview above the directions?" })).toBeVisible();
+    const followUp = () => screen.getByRole("link", { name: /Test the map preview above the Bluff Trail directions/ });
     await waitFor(() => expect(within(followUp()).getByRole("img", { name: "Blocked" })).toBeVisible());
     fireEvent.click(await screen.findByRole("radio", { name: /Keep directions first/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Answer/ }));

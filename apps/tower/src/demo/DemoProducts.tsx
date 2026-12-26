@@ -17,6 +17,7 @@ function TrailGuide() {
       {[[11, 41], [92, 32], [169, 17]].map(([cx, cy]) =>
         <circle key={cx} cx={cx} cy={cy} r="4" stroke="white" strokeWidth="2" fill="#126545" />)}
     </svg>
+    <span className="font-medium text-accent-text">Open full map</span>
   </div>;
 }
 
@@ -34,8 +35,8 @@ export function DemoProducts() {
   return <div className="my-4 grid gap-4 @lg/intro:my-6 @lg/intro:grid-cols-2 @lg/intro:gap-x-6 @lg/intro:gap-y-0">
     {([
       ['trailnotes.example', 'Trail Notes', TrailGuide,
-        'This hiking app pairs step-by-step directions with a map of each trail.',
-        'Hikers scroll past three stops to find the Bluff Trail map. Would showing it first help?'],
+        'Hikers tap a preview in each trail guide to open the full map.',
+        'The Bluff Trail preview sits below three stops. Would more hikers open the map if they saw the preview first?'],
       ['pinwell.example', 'Pinwell', ReaderGuide,
         'Readers save research papers they find online in a personal library.',
         'The link to the guide on saving papers is broken. The agent found a replacement.'],
