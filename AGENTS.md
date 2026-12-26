@@ -108,7 +108,7 @@ without asking the owner. Full PR, CodeRabbit and CI workflow: [agent workflow](
 
 ## State
 
-- **Toolchain:** Node 26.15.1 (`.node-version`), pnpm 12.8.1.
+- **Toolchain:** Node 26.15.1 (`.node-version`) and the pnpm version in `package.json`'s `packageManager`.
 - **CI:** `pr` and `full` `lane`s; PostgreSQL 18 only (`NOTICEOS_REQUIRE_POSTGRES=1`).
 - **Installations:** `pnpm os:setup`, image launcher, `pnpm os:convert-legacy`, and [demo profile](deploy/demo/README.md); customer hosting is outside preview ([release policy](docs/reference/release-policy.md)).
 - **Outcomes:** Passing CI and tests do not establish doc 07 business outcomes.
