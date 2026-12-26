@@ -2349,6 +2349,21 @@ test('a near-top Google result is held to the usual click rate of the product’
   assert.equal(traffic(near), undefined, 'a product with no top results has no usual rate, so the finding states no estimate');
 });
 
+test('the search with the largest estimated gain leads even when another ranks higher', () => {
+  const alpha = weekOf('/alpha', 'alpha', 2000, 190, 4);
+  const beta = weekOf('/beta', 'beta', 1800, 0, 6);
+  const top = ['a', 'b', 'c'].flatMap(query => weekOf('/' + query, query, 1000, 100, 2));
+  const pick = rows => cardFor(new Map([['gsc-page-query', rows]]), 'search-striking-distance');
+  const best = pick([...top, ...alpha, ...beta]);
+  assert.deepEqual(best.scope, { query: 'beta' });
+  assert.equal(best.traffic.perMonth, 2700);
+  assert.equal(best.evidence.find(row => row.label === 'Next candidate').value, '“alpha”');
+  assert.equal(pick([...top, ...alpha]).traffic.perMonth, 150);
+  const fallback = pick([...alpha, ...beta]);
+  assert.deepEqual(fallback.scope, { query: 'alpha' });
+  assert.equal(fallback.traffic, undefined);
+});
+
 test('a Bing result is estimated from the newest four weeks, not from an older peak', () => {
   const near = bingWeeks('weekly meal plan', 100, 2, 8, 50);
   const top = [bingWeeks('soup', 100, 10, 1), bingWeeks('stew', 100, 10, 2), bingWeeks('bread', 100, 10, 3)].flat();
@@ -4521,11 +4536,23 @@ test('a busy landing page whose visits view few pages is held to the product’s
   assert.deepEqual(item.sources, ['ga4/landing-pages']);
 });
 
-test('a page with few visits, or close to the usual depth, is no finding', () => {
+test('a small shortfall on a busy page still reaches the value filter', () => {
+  const item = depthOf(landingRows(7, { '/busy': [15000, 28500], '/a': [1000, 2000], '/b': [1000, 2000], '/c': [1000, 2000] }));
+  assert.deepEqual([item.traffic.unit, item.traffic.perMonth], ['pageViews', 22500]);
+  const slight = views => depthOf(landingRows(28, {
+    '/busy': [100, views], '/a': [10000, 19001], '/b': [10000, 19001], '/c': [10000, 19001],
+  }));
+  assert.equal(slight(190), undefined, 'a gain rounding to zero is not an unknown estimate');
+  const small = slight(189);
+  assert.equal(small.traffic.perMonth, 15);
+  assert.equal(small.evidence[1].value, '5,320');
+});
+
+test('a page with few visits, or already at the usual depth, is no finding', () => {
   // 71 a day is 497 a week; 72 is 504.
   assert.equal(depthOf(landingRows(28, { ...SHALLOW, '/planner': [71, 85] })), undefined);
   assert.equal(depthOf(landingRows(28, { ...SHALLOW, '/planner': [72, 86] })).evidence[0].value, '504');
-  assert.equal(depthOf(landingRows(28, { ...SHALLOW, '/planner': [300, 690] })), undefined, '2.3 pages is within a tenth of 2.5');
+  assert.equal(depthOf(landingRows(28, { ...SHALLOW, '/planner': [300, 750] })), undefined, '2.5 pages is the median');
   assert.equal(depthOf(landingRows(28, { '/planner': [300, 360], '/recipes': [100, 250] })), undefined, 'two pages have no usual depth');
   assert.equal(depthOf(landingRows(28, { '/planner': [300, 360], '/recipes': [100, 250], '/a': [1, 9], '/b': [1, 9] })), undefined, 'a page seen 28 times does not set the usual depth');
   assert.equal(depthOf(landingRows(28, { ...SHALLOW, '/planner': [60, 150], '(not set)': [900, 900], '(other)': [900, 900] })), undefined, 'neither is a page');

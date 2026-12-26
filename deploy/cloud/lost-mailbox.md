@@ -175,7 +175,9 @@ WORKSPACE=<workspace id>
      have joined.
    - **If the old owner has signed in since the message,** `finish` ends the
      handover instead, also when they signed out again.
-   - **After the sixth day,** `finish` ends the handover too. Begin again with
+   - **At the six-day deadline,** the invitation expires even if the command
+     is still waiting. `finish` ends the handover, including when the deadline
+     passes during confirmation or the ownership change. Begin again with
      `start`, which writes to everyone again.
 
 8. **Write on the task** what the command prints. Tell the new owner to:

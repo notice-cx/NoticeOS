@@ -34,6 +34,7 @@ export interface PortfolioSummaryStore {
 interface Snapshot {
   schema: typeof SCHEMA;
   workspaceId: string;
+  hideBackups?: boolean;
   version: PortfolioSummaryVersion;
   wall: WallPayload;
   propertyHistory: [string, ReturnType<typeof summarizePropertyHistory>][];
@@ -48,7 +49,7 @@ export function portfolioSummaryStore(bucket: PortfolioSummaryBucket | undefined
   return bucket ? { bucket, workspaceId, readOnly } : undefined;
 }
 
-async function readStored(bucket: PortfolioSummaryStore['bucket'], key: string, workspaceId: string): Promise<Stored | null> {
+async function readStored(bucket: PortfolioSummaryStore['bucket'], key: string, workspaceId: string, hideBackups = false): Promise<Stored | null> {
   const object = await bucket.get(key);
   if (!object) return null;
   if (object.size > MAX_BYTES) {
@@ -58,6 +59,7 @@ async function readStored(bucket: PortfolioSummaryStore['bucket'], key: string, 
   let snapshot: Partial<Snapshot> | null;
   try { snapshot = JSON.parse(await object.text()) as Partial<Snapshot> | null; } catch { snapshot = null; }
   const valid = snapshot?.schema === SCHEMA && snapshot.workspaceId === workspaceId
+    && (snapshot.hideBackups ?? false) === hideBackups
     && snapshot.version && VERSION.test(snapshot.version.version) && DATE.test(snapshot.version.reportingDate)
     && typeof snapshot.wall?.generatedAt === 'string' && Number.isFinite(Date.parse(snapshot.wall.generatedAt))
     && Array.isArray(snapshot.wall.assets) && Array.isArray(snapshot.wall.attention)
@@ -81,7 +83,7 @@ export async function readPortfolioSummary(store: WorkspaceStore, saved: Portfol
   const key = `workspaces/${workspaceId}/portfolio/summary-v1.json`;
   // Undefined means the bucket was unavailable. A failed read is insufficient
   // evidence to overwrite an object, even when the source data is readable.
-  let current = await readStored(bucket, key, workspaceId).catch(() => undefined);
+  let current = await readStored(bucket, key, workspaceId, options.hideBackups).catch(() => undefined);
   let candidate: Snapshot;
   let body: string;
   try {
@@ -103,7 +105,7 @@ export async function readPortfolioSummary(store: WorkspaceStore, saved: Portfol
     const { generatedAt: _generatedAt, ...content } = wall;
     const sha = await crypto.subtle.digest('SHA-256', encode.encode(JSON.stringify([reportingDate, content, histories])));
     const version = Array.from(new Uint8Array(sha), byte => byte.toString(16).padStart(2, '0')).join('');
-    candidate = { schema: SCHEMA, workspaceId, version: { version, reportingDate, retained: false }, wall, propertyHistory: histories };
+    candidate = { schema: SCHEMA, workspaceId, hideBackups: options.hideBackups, version: { version, reportingDate, retained: false }, wall, propertyHistory: histories };
     body = JSON.stringify(candidate);
   } catch (error) {
     if (current?.snapshot) return result(current.snapshot, true);
@@ -122,7 +124,7 @@ export async function readPortfolioSummary(store: WorkspaceStore, saved: Portfol
         httpMetadata: { contentType: 'application/json' },
       });
       if (stored) return result(candidate);
-      current = await readStored(bucket, key, workspaceId);
+      current = await readStored(bucket, key, workspaceId, options.hideBackups);
     } catch {
       return result(candidate);
     }

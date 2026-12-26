@@ -94,7 +94,7 @@ async function planInputs(store: WorkspaceStore): Promise<string> {
 /** Stored evidence only. The caller has already admitted workflows.read and
  * bound this store; no file, service secret or executable registry is read. */
 export async function handleHostedWorkflowRead(request: Request, store: WorkspaceStore, now = Date.now(),
-  localClock?: { fetch(request: Request): Promise<Response> }): Promise<Response | null> {
+  localClock?: { fetch(request: Request): Promise<Response> }, backupWorkspace?: string): Promise<Response | null> {
   const url = new URL(request.url);
   if (!['/api/workflows', '/api/scheduled-jobs'].includes(url.pathname)) return null;
   const selected = url.searchParams.get('run') ?? undefined;
@@ -126,6 +126,17 @@ export async function handleHostedWorkflowRead(request: Request, store: Workspac
       const saved: unknown = settings?.schedules ? JSON.parse(settings.schedules) : null;
       overrides = saved && !schedulesRefusal(saved) ? saved as ScheduleOverrides : null;
     }
+    // A previous start may have recorded server backups in a substitute workspace.
+    // Exclude them before reading history, including a direct request for a run id.
+    const showBackup = tx.workspaceId === backupWorkspace;
+    const visible = showBackup ? WORKFLOW_DEFINITIONS : WORKFLOW_DEFINITIONS.filter(job => job.id !== 'backup');
+    if (!showBackup && runtime) {
+      runtime.jobs = runtime.jobs.filter(job => job.id !== 'backup');
+      runtime.registeredJobs = runtime.registeredJobs?.filter(job => job !== 'backup');
+      if (runtime.manualJobs) runtime.manualJobs = runtime.manualJobs.filter(job => job !== 'backup');
+    }
+    // Keep the workspace's saved settings intact. The editor compares the whole
+    // schedules object on save, even for jobs this server no longer runs.
     const summary = { overrides, runtime, runtimeFresh: fresh };
     if (url.pathname === '/api/scheduled-jobs') return summary;
     // A manual collection can exist before any scheduler is configured. Keep
@@ -136,8 +147,8 @@ export async function handleHostedWorkflowRead(request: Request, store: Workspac
       FROM noticeos.job_runs WHERE workspace_id=$1::uuid AND detail=$2 AND job=ANY($3::text[])
         AND started_at>=$4::timestamptz AND started_at<=$5::timestamptz AND finished_at>=started_at)
       SELECT job_run_id::text,job,started_at,finished_at,outcome FROM ranked WHERE position<=30 OR ($6::text IS NOT NULL AND job_run_id::text=$6) ORDER BY started_at DESC,job_run_id DESC`,
-    [tx.workspaceId, MANUAL_RUN_DETAIL, WORKFLOW_DEFINITIONS.map(jobRunName), ...bounds, selected?.split('@manual/')[1] ?? null]);
-    const lanes = WORKFLOW_DEFINITIONS.map(definition => definition.id);
+    [tx.workspaceId, MANUAL_RUN_DETAIL, visible.map(jobRunName), ...bounds, selected?.split('@manual/')[1] ?? null]);
+    const lanes = visible.map(definition => definition.id);
     // Bound rich detail separately from complete hourly counts. No arbitrary
     // job payload or all-history JSON is transferred to the Worker/browser.
     const rows = await tx.query(`WITH ranked AS (
@@ -186,7 +197,7 @@ export async function handleHostedWorkflowRead(request: Request, store: Workspac
       const names = new Map(assets.map(asset => [asset.id, assetDisplayName(false, asset.name)]));
       for (const [hash, subject] of jobSubjects([...names.keys()])) sites.set(hash, names.get(subject.asset)!);
     }
-    const definitions = WORKFLOW_DEFINITIONS.filter(definition => runtime?.registeredJobs?.includes(definition.id)
+    const definitions = visible.filter(definition => runtime?.registeredJobs?.includes(definition.id)
       || rows.some(row => row.lane === definition.id) || manual.some(row => row.job === jobRunName(definition)));
     const manualRuns: WorkflowRun[] = manual.map(row => {
       const workflowId = definitions.find(definition => jobRunName(definition) === row.job)!.id;

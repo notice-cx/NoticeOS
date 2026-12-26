@@ -104,19 +104,25 @@ function obstacle({ status, owners, signIns, invitations }) {
 
 /** One transaction, refused when anything the decision rests on has changed.
  * Its locks are taken in the order sign-in and membership changes take them. */
-function change(live, workspaceId, { seen, email, statements = [], step: { by, reason, ...step } }) {
+function change(live, workspaceId, { seen, email, statements = [], deadline, step: { by, reason, ...step } }) {
+  // now() is fixed when the transaction starts, even if the locks take it past the deadline.
+  const withinTime = deadline ? [`DO $$ BEGIN IF clock_timestamp() >= ${literal(new Date(deadline.closes).toISOString())}::timestamptz
+    THEN RAISE EXCEPTION 'handover expired'; END IF; END $$;`] : [];
   try {
     live.run(['BEGIN;', "SET LOCAL lock_timeout = '15s';",
       `DO $$ BEGIN PERFORM pg_advisory_xact_lock(hashtextextended(convert_from(decode('${Buffer.from(email).toString('hex')}', 'hex'), 'UTF8'), 7349));
   PERFORM FROM noticeos_identity.auth_organization WHERE id = '${workspaceId}' FOR UPDATE;
   PERFORM FROM noticeos.workspaces WHERE workspace_id = '${workspaceId}' FOR UPDATE;
   IF (SELECT md5(facts) FROM (${factsOf(workspaceId)}) f) IS DISTINCT FROM '${seen}' THEN RAISE EXCEPTION 'handover facts changed'; END IF; END $$;`,
+      ...withinTime,
       ...statements,
       `INSERT INTO noticeos.config_changes (workspace_id, document_key, ops, reason, actor, version_before, version_after, changed_at)
         SELECT '${workspaceId}', '${HANDOVER_RECORD}', ${literal(JSON.stringify([step]))}::jsonb, ${literal(reason)}, ${literal(by)}, n, n + 1, clock_timestamp()
           FROM (SELECT coalesce(max(version_after), 0) AS n FROM noticeos.config_changes WHERE workspace_id = '${workspaceId}' AND document_key = '${HANDOVER_RECORD}') last;`,
+      ...withinTime,
       'COMMIT;'].join('\n'));
   } catch (error) {
+    if (deadline && error instanceof PsqlError && /handover expired/u.test(error.message)) expireCurrent(live, workspaceId, deadline);
     if (error instanceof PsqlError && /handover facts changed|lock timeout/u.test(error.message)) refuse('The workspace changed at the same moment. Nothing was changed by this step. Run the same command again.');
     throw error;
   }
@@ -295,6 +301,12 @@ function runOut(live, workspaceId, facts, handover) {
   refuse(`The last day to finish was ${moment(handover.closes)}. ${end(live, workspaceId, facts, handover, { by: COMMAND, reason: 'Nobody finished it in time.' })} To try again, run start. Everyone gets a new message.`);
 }
 
+function expireCurrent(live, workspaceId, handover) {
+  const latest = read(live, workspaceId);
+  if (runningHandover(latest.steps)?.at !== handover.at) refuse('The handover changed. Run check again.');
+  runOut(live, workspaceId, latest, handover);
+}
+
 async function stop({ live, workspaceId, ask, say }) {
   const facts = read(live, workspaceId), handover = runningHandover(facts.steps);
   if (!handover) refuse('No handover is running. Nothing was changed.');
@@ -332,29 +344,33 @@ async function finish({ live, workspaceId, mail, ask, say, waitMinutes = 15, pau
   say([...standing(live, facts, handover), ...(others.length ? [`${waitingLine(others)} Ask ${to} afterwards whether they should stay.`] : []),
     `Before you go on, look for an objection in the mailbox ${contact}, and for a message that came back in the mail service's list.`].join('\n'));
   if (clean(await ask(`Go on only when nobody objected. Type the workspace's name to hand it to ${to}: `)) !== facts.name) refuse('That is something else. Nothing was changed.');
+  if (clock(live) >= handover.closes) expireCurrent(live, workspaceId, handover);
   if (!member) {
     // A repeated finish sends the same link again. It works only while this command waits, so nobody joins unseen.
     handover.invitation ??= randomUUID();
-    change(live, workspaceId, { seen: facts.seen, email: from.email, step: { step: 'invite', by, reason, to, invitation: handover.invitation }, statements: [
+    change(live, workspaceId, { seen: facts.seen, email: from.email, deadline: handover, step: { step: 'invite', by, reason, to, invitation: handover.invitation }, statements: [
       `INSERT INTO noticeos_identity.auth_invitation (id, organization_id, email, role, status, expires_at, inviter_id)
-        VALUES (${literal(handover.invitation)}, '${workspaceId}', ${literal(to)}, 'viewer', 'pending', now() + interval '${waitMinutes + 5} minutes', ${literal(from.person)})
+        VALUES (${literal(handover.invitation)}, '${workspaceId}', ${literal(to)}, 'viewer', 'pending', least(now() + interval '${waitMinutes + 5} minutes', ${literal(new Date(handover.closes).toISOString())}::timestamptz), ${literal(from.person)})
         ON CONFLICT (id) DO UPDATE SET expires_at = excluded.expires_at;`] });
+    if (clock(live) >= handover.closes) expireCurrent(live, workspaceId, handover);
     try {
       await mail.deliver({ from: mail.from, to, subject: 'Join your Notice workspace', text: `Join your workspace: ${emailEnrollmentUrl(mail.origin, { kind: 'invitation', id: handover.invitation })}` });
     } catch { refuse('The mail service did not accept the invitation. Nobody has new access. Run finish again.'); }
     say(`Sent the invitation to ${to}. Waiting up to ${waitMinutes} minutes for them to join with the code from their email. The link works only while this command waits.`);
     const until = Date.now() + waitMinutes * 60_000;
     for (facts = read(live, workspaceId); !(member = joined()); facts = read(live, workspaceId)) {
+      const remaining = handover.closes - clock(live);
+      if (remaining <= 0) runOut(live, workspaceId, facts, handover);
       if (Date.now() >= until) {
         change(live, workspaceId, { seen: facts.seen, email: from.email, step: { step: 'close', by: COMMAND, reason, to }, statements: [
           `UPDATE noticeos_identity.auth_invitation SET expires_at = now() WHERE id = ${literal(handover.invitation)} AND status = 'pending';`] });
         say(`${to} has not joined, and the link has stopped working. ${from.email} is still the owner. Run finish again when they have their mailbox open, until ${moment(handover.closes)}. It sends the same link.`);
         return { joined: false };
       }
-      await new Promise(resolve => setTimeout(resolve, pause));
+      await new Promise(resolve => setTimeout(resolve, Math.min(remaining, pause)));
     }
   }
-  change(live, workspaceId, { seen: facts.seen, email: from.email, step: { step: 'finish', by, reason, task, to, from }, statements: [
+  change(live, workspaceId, { seen: facts.seen, email: from.email, deadline: handover, step: { step: 'finish', by, reason, task, to, from }, statements: [
     `UPDATE noticeos_identity.auth_member SET role = 'owner' WHERE id = ${literal(member.id)};`, ...removal(workspaceId, from)] });
   say([`${look(live, workspaceId, handover).sentences.join(' ')} ${from.email} is out of the workspace and signed out everywhere, and the agents they allowed have no access.`,
     `Ask ${to} to reload the page. Write this on task ${task}: handed over ${moment(clock(live))}.`].join('\n'));

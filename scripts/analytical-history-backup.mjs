@@ -149,51 +149,69 @@ export async function verifyAnalyticalHistoryBackup(root, { io = fs, expected } 
   return actual;
 }
 
-/** The held files that a set's history covers. An error names the set. */
-async function heldCoverage(directory, io) {
+/** A set whose own files are cut off, changed or missing, so that nobody can tell which
+ * archived table files it holds. `directory` is the set. A disk or permission error is not this. */
+export class DamagedSetError extends Error {
+  constructor(directory, message, options) {
+    super(message, options);
+    this.directory = directory;
+  }
+}
+
+/** The archived table files that a set holds, each checked. An error names the set. */
+export async function heldCoverage(directory, { io = fs } = {}) {
+  const name = path.basename(directory);
   try { return await readHeldCoverage(directory, io); }
-  catch (error) { throw Object.assign(new Error(`${path.basename(directory)}: ${error.message}`, { cause: error }), { code: error.code }); }
+  catch (error) {
+    if (error instanceof DamagedSetError) throw error;
+    // A missing file is damage too. Any other code tells that the disk did not answer.
+    if (!error.code || ['ENOENT', 'ENOTDIR'].includes(error.code)) {
+      const reason = error.path ? `${path.relative(directory, error.path)} is missing` : error.message.replace(/\.$/u, '');
+      throw new DamagedSetError(directory, `The archived history of the set ${name} can't be checked (${reason}).`, { cause: error });
+    }
+    throw Object.assign(new Error(`${name}: ${error.message}`, { cause: error }), { code: error.code, directory });
+  }
 }
 
 async function readHeldCoverage(directory, io) {
   let historyExists = false;
   try { await io.lstat(path.join(directory, 'history')); historyExists = true; }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
-  let marker;
-  try { marker = JSON.parse(await io.readFile(path.join(directory, 'backup.json'), 'utf8')); }
+  let record;
+  try { record = await io.readFile(path.join(directory, 'backup.json'), 'utf8'); }
   catch (error) { if (error.code === 'ENOENT' && !historyExists) return []; throw error; }
+  let marker;
+  try { marker = JSON.parse(record); }
+  catch (error) { throw new DamagedSetError(directory, `The backup.json of the set ${path.basename(directory)} is damaged.`, { cause: error }); }
   if (marker?.format !== 'noticeos-backup-v1' || marker.analyticalHistory === undefined) {
-    if (historyExists) throw new Error('History custody metadata is missing or unrecognized; rotation was refused.');
+    if (historyExists) throw new Error('its backup.json does not describe it');
     return [];
   }
   // A different store may have failed. Only verified history can cover held files.
   const otherFailure = marker.complete === false && Array.isArray(marker.failed)
     && marker.failed.length > 0 && !marker.failed.includes('history');
-  if (marker.complete !== true && !otherFailure) throw new Error('Incomplete history custody cannot justify backup rotation.');
+  if (marker.complete !== true && !otherFailure) throw new Error('its backup.json calls it incomplete');
   const verified = await verifyAnalyticalHistoryBackup(path.join(directory, 'history'), { io, expected: marker.analyticalHistory });
   return verified.heldFiles.map(heldKey);
 }
 
-/** A same-day replacement cannot discard the only captured held rows. */
-export async function assertAnalyticalHistoryReplacement(previous, next, { io = fs } = {}) {
-  const required = await heldCoverage(previous, io);
-  if (!required.length) return;
-  const replacement = new Set(await heldCoverage(next, io));
-  if (required.some(key => !replacement.has(key))) throw new Error('Replacement would discard retained held-table history; the previous set was preserved.');
+/** Whether `next` holds every archived table file of `previous`, so that `previous` can go. */
+export async function coversAnalyticalHistory(previous, next, { io = fs } = {}) {
+  const required = await heldCoverage(previous, { io });
+  const replacement = new Set(await heldCoverage(next, { io }));
+  return required.every(key => replacement.has(key));
 }
 
 /** Dated rotation can remove redundant custody, never the last verified copy
- * of a held-table file. Derive requirements once from published manifests,
- * then prefer the newest verified backup covering any still-uncovered file. */
-export async function retainedAnalyticalHistoryDates(base, dates, retained, { io = fs } = {}) {
+ * of a held-table file. `coverage` has what each set holds (`heldCoverage`) by the
+ * set's name. The newest set covering any still-uncovered file stays. */
+export function retainedAnalyticalHistoryDates(coverage, retained) {
   const keep = new Set(retained);
-  const coverage = new Map();
-  for (const date of [...dates].sort()) coverage.set(date, await heldCoverage(path.join(base, date), io));
-  const covered = new Set([...keep].flatMap(date => coverage.get(date) ?? []));
-  for (const date of [...dates].sort().reverse()) {
-    const keys = coverage.get(date);
+  const covered = new Set([...keep].flatMap(name => coverage.get(name) ?? []));
+  for (const name of [...coverage.keys()].sort().reverse()) {
+    const keys = coverage.get(name);
     if (keys.some(key => !covered.has(key))) {
-      keep.add(date);
+      keep.add(name);
       for (const key of keys) covered.add(key);
     }
   }

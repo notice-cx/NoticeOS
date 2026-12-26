@@ -614,6 +614,26 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     store: openWorkspaceStore(connectionString, { workspaceId, maxConnections: 1 }),
     grant: openWorkspaceServiceGrant({ connectionString: grantConnectionString, workspaceId, principalId: serviceId }),
   });
+  // The temporary replacement has no authority over the server's backup. Its
+  // settings, grants, job history and requests are separate from this clock.
+  const serverClosing = new AbortController();
+  async function serverBackup(scheduledAt) {
+    const signal = AbortSignal.any([serverClosing.signal, AbortSignal.timeout(effectLimits.backup)]);
+    const started = performance.now();
+    let result;
+    try {
+      result = await (scheduledAt ? backup.serverNightly(scheduledAt, signal, now) : backup.run(signal));
+      return result;
+    } finally {
+      if (result !== null && !serverClosing.signal.aborted && !result?.waiting) log({ event: 'job', job: 'backup', occurrence: scheduledAt ?? 'manual', manual: !scheduledAt,
+        state: result?.ok ? 'succeeded' : 'failed', ms: Math.round(performance.now() - started), ...backupLogFields(result) });
+    }
+  }
+  const serverClock = backup?.serverOnly ? customerScheduleClock({
+    workspaces: [{ workspaceId: 'server' }], now, backupResumeSince,
+    read: () => [{ job: 'backup', schedule: scheduleFor(manualScheduledJob('backup'), {}), assets: [null] }],
+    run: async ({ scheduledAt }) => (await serverBackup(scheduledAt))?.cause === 'worker_busy' ? 'busy' : undefined,
+  }) : null;
   const googleScopes = new Map();
   // Once a day for each workspace, so the server's log also names one whose own Tower has no System row to hold the alert.
   const permissionSaid = new Map();
@@ -660,7 +680,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
               // schedule was already approved then.
               item.availableFrom = found.length ? Date.parse(found.at(-1).scheduledAt) : Infinity;
             }
-            if (backup && ids.has(binding.workspaceId)) {
+            if (backup && !serverClock && ids.has(binding.workspaceId)) {
               scheduled.push({ job: 'backup', schedule: await readBackupSchedule(store), assets: [null] });
             }
             if (reports) {
@@ -798,8 +818,8 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     } finally { active.delete(runner); await runner.close(); }
   }
   const erasedFiles = reports?.deleteFolders && customerErasedFiles({ worker, bindings: clock.bindings, deleteFolders: reports.deleteFolders, log, now });
-  return { async tick() { await clock.tick(); erasedFiles?.tick(); }, status: clock.status, start: clock.start,
-    async whenIdle() { await clock.whenIdle(); await erasedFiles?.whenIdle(); },
+  return { async tick() { await Promise.all([clock.tick(), serverClock?.tick()]); erasedFiles?.tick(); }, status: clock.status, start: clock.start,
+    async whenIdle() { await Promise.all([clock.whenIdle(), serverClock?.whenIdle()]); await erasedFiles?.whenIdle(); },
     ...(reports ? { rebuildPanels: clock.rebuildPanels, panelRebuilds: clock.panelRebuilds } : {}),
     pastDays: workspaces.length === 1 ? async input => {
       const { asset, families: [report, ...others] = [], start, end, ...rest } = input ?? {};
@@ -809,8 +829,11 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       const answer = await clock.pastDays(workspaces[0].workspaceId, { asset, report, start, end });
       return answer.missing ? answer : { error: answer.error ?? 'site_not_collected', detail: PAST_DAYS_REFUSALS[answer.error] ?? PAST_DAYS_REFUSALS.site_not_collected };
     } : undefined,
-    manualBackup: backup && workspaces.length === 1 ? () => run({ binding: workspaces[0], job: 'backup',
+    manualBackup: serverClock ? () => serverBackup() : backup && workspaces.length === 1 ? () => run({ binding: workspaces[0], job: 'backup',
       asset: null, scheduledAt: new Date(now()).toISOString(), manual: true }) : undefined,
     planFrom: clock.planFrom, personWaiting: clock.personWaiting,
-    async close() { await Promise.all([clock.close(), erasedFiles?.close(), ...Array.from(active, runner => runner.close())]); } };
+    async close() {
+      serverClosing.abort();
+      await Promise.all([clock.close(), serverClock?.close(), erasedFiles?.close(), ...Array.from(active, runner => runner.close())]);
+    } };
 }

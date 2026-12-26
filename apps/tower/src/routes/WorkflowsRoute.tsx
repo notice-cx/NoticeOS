@@ -243,7 +243,7 @@ function WorkflowDetail({ id, surface }: { id: string; surface: WorkflowSurface 
   const archiveOutput = id === 'signal-dumps' && failed ? selected?.steps?.findLast(step => step.id === 'archives' && step.state === 'failed')?.output : undefined;
   const failedArchives = archiveOutput?.items.filter(item => item.state === 'failed') ?? [];
   const failedArchiveCount = archiveOutput?.metrics.find(metric => metric.key === 'failed')?.value;
-  const failureLabel = definition?.stages.find(stage => stage.id === failedStep?.id)?.label ?? (id === 'portfolio-brief' ? 'Briefing generation failed' : 'Execution failed');
+  const failureLabel = definition?.stages.find(stage => stage.id === failedStep?.id && stage.id !== 'execute')?.label ?? (id === 'portfolio-brief' ? 'Briefing generation failed' : 'Execution failed');
   const ExecutionContainer = id === 'backup' || failed ? BackupExecutionDetails : Fragment;
   if (!definition || definition.customerOnly && data && !installedWorkflows(data).some(workflow => workflow.id === id)) {
     return <div className="p-6"><PageHeader title="Workflow not found" breadcrumb={breadcrumb} /></div>;

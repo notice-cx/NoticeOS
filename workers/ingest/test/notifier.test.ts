@@ -215,6 +215,13 @@ describe('backup alerts', () => {
     await writeJobRuns(env, { runs: [run(39, 'ran')] }, NOW);
     await env.STORE.write(tx => checkBackupAlert(tx, NOW, { onlyIfBackedUpBefore: true }));
     expect(await open()).toHaveLength(1);
+    const discord = discordFetch();
+    await runNotifier(env, { nowMs: NOW, fetchImpl: discord.fetchImpl, hideBackups: true, recover: true });
+    expect(discord.posts).toHaveLength(0);
+    await env.STORE.write(tx => checkBackupAlert(tx, NOW + HOUR, { onlyIfBackedUpBefore: true, hideBackups: true }));
+    expect(await open()).toHaveLength(0);
+    await env.STORE.write(tx => checkBackupAlert(tx, NOW + 24 * HOUR, { onlyIfBackedUpBefore: true, hideBackups: true }));
+    expect(await open()).toHaveLength(0);
   });
 });
 

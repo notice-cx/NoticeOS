@@ -856,6 +856,14 @@ describe("buildWallPayload — populated store", () => {
       },
     ]);
     expect(systemPage?.scheduledLanes).toEqual(wall.system.scheduledLanes);
+    const hidden = await buildWallPayload(ctx.call, { ...OPTIONS, hideBackups: true });
+    const restrictedPage = await buildAssetDetailPayload(ctx.call, "root-os", { ...DETAIL_DEPS, hideBackups: true });
+    expect(hidden.system.backupSchedule).toBeUndefined();
+    expect(hidden.system.backupLastGoodAt).toBeUndefined();
+    expect(hidden.system.scheduledLanes).toEqual(wall.system.scheduledLanes.slice(1));
+    expect(restrictedPage?.scheduledLanes).toEqual(hidden.system.scheduledLanes);
+    expect(backupStatus(hidden.system.scheduledLanes, NOW_MS + 3 * 86_400_000, hidden.system.backupSchedule,
+      hidden.system.backupLastGoodAt).state).toBe("none");
     expect(ordinaryPage?.scheduledLanes).toBeNull();
   });
 

@@ -48,7 +48,7 @@ describe.skipIf(postgresUnavailable() !== null)("a backup run on a customer serv
         [tx.workspaceId, job, STARTED, lease, state, STARTED, state === "running" ? null : FINISHED]);
     });
     const id = encodeURIComponent(`${job}@${STARTED}/1`);
-    const response = await handleHostedWorkflowRead(new Request(`https://fixture.example.com/api/workflows?run=${id}`), pg.call, NOW);
+    const response = await handleHostedWorkflowRead(new Request(`https://fixture.example.com/api/workflows?run=${id}`), pg.call, NOW, undefined, await pg.call.workspaceId());
     const text = await response!.text();
     return { ...JSON.parse(text) as WorkflowsPayload, text };
   }
@@ -64,6 +64,19 @@ describe.skipIf(postgresUnavailable() !== null)("a backup run on a customer serv
     expect(backup?.evidence.parts.map((part) => [part.id, part.status, part.copied])).toEqual(BACKUP_PARTS.map((id) => [id, "completed", 1]));
     expect(backup?.pathsHidden).toBe(true);
     expect(selectedRun?.steps?.map((step) => step.id)).toEqual([WORKFLOW_DEFINITIONS.find((job) => job.id === "backup")!.stages[0]!.id]);
+  });
+
+  it("hides earlier runs from a replacement customer in the list and by id", async () => {
+    const { selectedRun } = await run("succeeded", { state: "succeeded", output: stored() });
+    const id = selectedRun!.id;
+    for (const query of ["", `?run=${encodeURIComponent(id)}`]) {
+      const response = await handleHostedWorkflowRead(new Request("https://fixture.example.com/api/workflows" + query), pg.call, NOW);
+      const view = await response!.json() as WorkflowsPayload;
+      expect(view.workflows.some(item => item.id === "backup")).toBe(false);
+      expect(view.selectedRun).toBeFalsy();
+      expect(view.backup).toBeUndefined();
+      expect(JSON.stringify(view)).not.toContain(id);
+    }
   });
 
   it("sends no folder name and no path, in the contents, the captured output or a diagnostic", async () => {

@@ -32,10 +32,11 @@ export const STORED_READ_PATHS: readonly string[] = Object.freeze([
 const ASSET_PATH = /^\/api\/assets\/[^/]+$/;
 
 export async function handleStoredRead(request: Request, {
-  store, config, compiledTimeZone, balances, reportGa4Today, portfolioSummary, refreshTaskSnapshot, backupPreview, requireSavedCap,
+  store, config, compiledTimeZone, balances, reportGa4Today, portfolioSummary, refreshTaskSnapshot, backupPreview, requireSavedCap, hideBackups,
 }: { store: WorkspaceStore; config: () => Promise<TowerConfig>; compiledTimeZone: string;
   reportGa4Today?: boolean; portfolioSummary?: PortfolioSummaryStore; refreshTaskSnapshot?: TaskSnapshotRefresh; backupPreview?: boolean;
   requireSavedCap?: boolean;
+  hideBackups?: boolean;
   /** The reader holds `balances.read`. Left out, no bank data is read or sent. */
   balances?: boolean }): Promise<Response | null> {
   const url = new URL(request.url);
@@ -47,12 +48,12 @@ export async function handleStoredRead(request: Request, {
   // What already closed, across the portfolio: a paged archive, kept out of
   // the Wall's 60-second poll.
   if (url.pathname === "/api/alerts/history") {
-    return handleAlertHistoryRequest(request, url, store, { now: new Date() });
+    return handleAlertHistoryRequest(request, url, store, { now: new Date(), hideBackups });
   }
 
   // What each rule has cost over the last quarter (alert-rules.ts).
   if (url.pathname === "/api/alerts/rules") {
-    return handleAlertRuleStatsRequest(request, store, { now: new Date() });
+    return handleAlertRuleStatsRequest(request, store, { now: new Date(), hideBackups });
   }
 
   // The portfolio's accounting, in full; the Wall's ROI card links here.
@@ -137,7 +138,7 @@ export async function handleStoredRead(request: Request, {
   // from `/api/wall`, so a slow union never delays the rest of the TV.
   if (url.pathname === "/api/wall/feed") {
     const cfg = await config();
-    return handleWallFeedRequest(request, url, store, { now: new Date(), osTimeZone: cfg.osTimeZone });
+    return handleWallFeedRequest(request, url, store, { hideBackups, now: new Date(), osTimeZone: cfg.osTimeZone });
   }
 
   if (url.pathname === "/api/wall") {
@@ -155,6 +156,7 @@ export async function handleStoredRead(request: Request, {
         noNightlyReport: cfg.noNightlyReport,
         counters: cfg.counters,
         schedules: cfg.schedules,
+        hideBackups,
         reportGa4Today,
         refreshTaskSnapshot,
         taskProjects: cfg.beads.spokes,
@@ -268,6 +270,7 @@ export async function handleStoredRead(request: Request, {
         osTimeZone: cfg.osTimeZone,
         noNightlyReport: cfg.noNightlyReport,
         schedules: cfg.schedules,
+        hideBackups,
         savedDocuments: cfg.saved,
         assetListSaved: cfg.assetListSaved,
         recurringCosts: cfg.recurringCosts,

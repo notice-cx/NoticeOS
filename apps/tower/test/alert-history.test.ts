@@ -8,6 +8,7 @@ import {
   alertOpenMs,
   parseAlertHistoryQuery,
 } from "../shared/alert-history";
+import { buildAlertRuleStatsPayload } from "../worker/alert-rules";
 import {
   buildAlertHistoryPayload,
   handleAlertHistoryRequest,
@@ -97,6 +98,16 @@ const query = (over: Partial<Parameters<typeof buildAlertHistoryPayload>[1]> = {
 
 describe("the settled-alert read", () => {
   beforeEach(prepareStore);
+
+  it("excludes old backup incidents before counting and paging history in other workspaces", async () => {
+    await insertFlag(test, { asset: "root-os", ruleId: "backup-failed", firedAt: at(3), resolvedAt: at(1) });
+    await insertFlag(test, { asset: "meadow.example", firedAt: at(4), resolvedAt: at(2) });
+    const deps = { now: NOW, hideBackups: true };
+    expect((await buildAlertHistoryPayload(test.call, query(), { now: NOW })).total).toBe(2);
+    const history = await buildAlertHistoryPayload(test.call, query({ limit: 1 }), deps);
+    expect(history).toMatchObject({ total: 1, hasMore: false, rows: [{ flag: { ruleId: "volume-anomaly" } }] });
+    expect((await buildAlertRuleStatsPayload(test.call, deps)).rules.map(row => row.ruleId)).toEqual(["volume-anomaly"]);
+  });
 
   it("shows the first successful delivery time and omits a cancelled delivery", async () => {
     const sent = await insertFlag(test, { asset: "meadow.example", firedAt: at(5), resolvedAt: at(2) });

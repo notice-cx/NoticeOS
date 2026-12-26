@@ -41,10 +41,15 @@ async function wasDue(tx: Transaction, due: Date): Promise<boolean> {
  * restart, and an older failure must never reopen a recovered incident.
  * On a server that backs up only some workspaces, `onlyIfBackedUpBefore` infers
  * no missed backup for a workspace that has no recorded one. */
-export async function checkBackupAlert(tx: Transaction, nowMs: number, options: { onlyIfBackedUpBefore?: boolean } = {}): Promise<void> {
+export async function checkBackupAlert(tx: Transaction, nowMs: number, options: { onlyIfBackedUpBefore?: boolean; hideBackups?: boolean } = {}): Promise<void> {
   const asset = await osAssetIn(tx);
   if (!asset) return;
   await holdCondition(tx, asset, RULE);
+  if (options.hideBackups) {
+    // This workspace no longer owns the schedule. No more runs will arrive to clear an old incident.
+    await resolveOpen(tx, asset, RULE, new Date(nowMs).toISOString());
+    return;
+  }
   const [saved] = await tx.query<{ overrides: string }>(
     `SELECT COALESCE(body->'schedules','{}'::json)::text AS overrides
        FROM noticeos.config_documents WHERE document_key='constants'`);

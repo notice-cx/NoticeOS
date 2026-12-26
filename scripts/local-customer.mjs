@@ -27,7 +27,7 @@ import { v4Miniflare } from './miniflare-v4.mjs';
 import { releasedDefaultDocuments } from './released-defaults.mjs';
 import { isPrivateTowerOrigin } from './browser-request-policy.mjs';
 import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled } from './workspace-operations.mjs';
-import { CUSTOMER_BACKUP_PATH, customerBackupBearer } from './customer-backup.mjs';
+import { CUSTOMER_BACKUP_PATH, customerBackupBearer, customerBackupGateway } from './customer-backup.mjs';
 import { CUSTOMER_CAPACITY_PATH, CUSTOMER_COLLECT_PATH } from './customer-collection.mjs';
 import { readCustomerCapacity } from './customer-capacity.mjs';
 import { CLOUDFLARE_D1_BACKUP_PATH } from '../packages/contract/src/cloudflare-d1.mjs';
@@ -480,7 +480,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const { paidDataForSeo = [], calendars = [], ...freeCollection } = collection ?? {};
     // A person's own press reaches what the host approved for collection, and the sign-in and
     // connection checks beside it. A site's stored token stays with the scheduled Worker.
-    const connections = collection && customerConnections(collection, { googleSignIn, cloudflareD1: Boolean(deployment?.backup) });
+    const connections = collection && customerConnections(collection, { googleSignIn, cloudflareD1: Boolean(deployment?.backup && !deployment.backup.serverOnly) });
     const interactiveOutbound = localCustomerOutbound({ ...freeCollection, sitePulls: [], ntasksOrigin, calendars, googleSetup: googleSignIn,
       connections: connections?.connect, calendarTransport: operating?.calendarTransport, googleSetupTransport: operating?.googleSetupTransport,
       collectorTransport: operating?.collectorTransport, signal: operating?.signal });
@@ -502,8 +502,11 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const serviceWorkspaces = grantConnectionString
       ? workspaces.map(({ workspaceId, serviceId }) => ({ workspaceId, serviceId })) : [];
     const backup = deployment?.backup;
+    const workspaceBackup = backup && !backup.serverOnly;
     if (backup && (!startSchedules || serviceWorkspaces.length !== 1)) throw new Error('Customer backup requires one declared workspace.');
-    const scheduleBindings = grantConnectionString && collection ? { NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify(freeCollection) } : {};
+    const backupBinding = workspaceBackup ? { NOTICEOS_BACKUP_WORKSPACE: serviceWorkspaces[0].workspaceId } : {};
+    const scheduleBindings = { ...backupBinding,
+      ...(grantConnectionString && collection ? { NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify(freeCollection) } : {}) };
     const scheduleTransport = grantConnectionString ? { hyperdrives: { NOTICEOS_SCHEDULE_GRANT_DB: grantConnectionString } } : {};
     // Beside the public demo, a page's address starts with the workspace's own (demo-visitor.mjs `cloudDocument`).
     const ingestBindings = { ...bindings, NOTICEOS_EGRESS_PROOF: egressProof, ...(credentialsKey ? { CREDENTIALS_KEY: credentialsKey } : {}),
@@ -528,6 +531,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       telemetry: { enabled: false }, workers: [
         { ...tower, bindings: { ...bindings, ...siteReports, NOTICEOS_IDENTITY_EDGE: edge, NOTICEOS_LOCAL_PEER_PROOF: peerProof,
           ...(shadowAdmission ? { NOTICEOS_CUSTOMER_SHADOW: true } : {}),
+          ...backupBinding,
           ...(membershipMail ? { NOTICEOS_IDENTITY_MAIL_WORKSPACES: workspaces.map(workspace => workspace.workspaceId) } : {}),
           NOTICEOS_IDENTITY_EMAIL_FROM: mailFrom },
           assets: { directory: path.join(artifactRoot, artifact.client), binding: assets.binding, run_worker_first: assets.run_worker_first,
@@ -572,9 +576,9 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
           serviceBindings: { NOTICEOS_PERSON_WAITING: request =>
             Response.json({ waiting: schedules?.personWaiting?.(new URL(request.url).pathname.slice(1)) === true }) },
         }, scheduleTrigger('customer-paid-trigger', 'customer-paid-ingest', paidScheduleProof)] : []),
-        ...(backup ? [{ ...worker('customer-backup-ingest', artifact.ingest, localD1BackupOutbound({ signal: operating.signal,
+        ...(workspaceBackup ? [{ ...worker('customer-backup-ingest', artifact.ingest, localD1BackupOutbound({ signal: operating.signal,
           transport: deployment.backupD1Transport })), ...archive, ...scheduleTransport, bindings: { ...ingestBindings,
-          NOTICEOS_BACKUP_WORKSPACE: serviceWorkspaces[0].workspaceId, NOTICEOS_BACKUP_SERVICE: serviceWorkspaces[0].serviceId } },
+          ...backupBinding, NOTICEOS_BACKUP_SERVICE: serviceWorkspaces[0].serviceId } },
         { name: 'customer-backup-trigger', modules: true, compatibilityDate: ingest.compatibilityDate,
           script: `export default {fetch(r,e){return r.headers.get('${BACKUP_HEADER}') === e.PROOF
             ? e.BACKUP.fetch(r) : new Response(null,{status:403})}}`, bindings: { PROOF: backupProof },
@@ -590,7 +594,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       && serviceWorkspaces.every(({ workspaceId }) => schedules?.status(workspaceId)?.error === null);
     // The private trigger runs in the same Workerd process as both Workers.
     const ready = deployment && (() => customerWorkerdReady(() => schedulerReady() && (!backup || backup.healthy()), probe));
-    const backupTrigger = backup ? await runtime.getWorker('customer-backup-trigger') : undefined;
+    const backupTrigger = workspaceBackup ? await runtime.getWorker('customer-backup-trigger') : undefined;
     const reports = path.join(customer, 'reports');
     // A read-only shadow and presenter mode admit no agent.
     if (!shadowAdmission && !demo) {
@@ -608,10 +612,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
           capacity: deployment?.operatorToken && { operatorToken: deployment.operatorToken,
             read: () => { if (!measure) throw new Error('The app is still starting.'); return measure(); } },
           backup: backup && { ...backup, manual: () => schedules?.manualBackup?.() ?? { ok: false, stage: 'preparation', cause: 'worker_unavailable' },
-            cloudflare(request) {
-              request.headers.set(BACKUP_HEADER, backupProof);
-              return backupTrigger.fetch(request);
-            } } });
+            cloudflare: customerBackupGateway(backup, backupTrigger, BACKUP_HEADER, backupProof) } });
       await listenCustomer(server, plan, deployment);
     };
     if (backup) await listen(); // A backup due at startup may need the sidecar's gateway immediately.

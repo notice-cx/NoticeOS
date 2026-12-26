@@ -124,11 +124,11 @@ WORKSPACE=<workspace id>
    - On the server, in `~/noticeos/state/.local/backups`, folders you renamed, such
      as `keep-<date>`, and folders with a date that have no `RESTORE.md`.
    - On the server and in the offsite folder, sets whose `backup.json` is damaged,
-     missing or not recognized. They can still hold the deleted data, and no cleanup
-     removes them. While a `backup.json` is damaged, the backup in step 2 fails on
-     **Retention** and prints no list of the offsite folders that stay. The report
-     names the damaged set. Delete that folder here, do not rename it. Then make the
-     backup again.
+     missing or not recognized, or whose archived history can't be checked. They can
+     still hold the deleted data, and no cleanup removes them. While a set is damaged,
+     the backup in step 2 fails on **Retention** and prints no list of the offsite
+     folders that stay. The report names the damaged set. Delete that folder here, do
+     not rename it. Then make the backup again.
    - When the server has an offsite folder, the folders there that no cleanup
      removes. When the backup in step 2 succeeded, it printed how many there are
      and their oldest known date, or nothing when there are none. The report
@@ -210,6 +210,14 @@ Then restart the app and check it:
 out and puts another active customer in its place. `~/noticeos/noticeos status`
 says so until you change the file. Until then, backups hold the database and the
 report files, without the copies of Ntasks tasks and Cloudflare databases.
+
+The server runs its nightly backup at 04:00 UTC and still backs up before an
+update. The replacement customer's schedule has no effect on those backups.
+If the backup worker is still busy after 15 minutes, the app reports a failed
+backup and stays unready until a copy succeeds. It keeps retrying.
+Check the app's container log for `"job":"backup"` and the result in `ok`.
+Until you name a workspace and restart, customers see no backup runs, including
+earlier ones. Afterwards only the workspace you named shows them.
 
 **The app still does not start** in these cases:
 

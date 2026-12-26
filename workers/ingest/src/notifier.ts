@@ -31,6 +31,7 @@ export interface NotifierResult {
 }
 export interface NotifierOptions {
   nowMs?: number; fetchImpl?: typeof fetch; recover?: boolean;
+  hideBackups?: boolean;
   /** Use only the workspace's own connection, and leave messages routed to any other address unsent. */
   approves?: (address: string) => boolean;
 }
@@ -40,6 +41,7 @@ export interface NotifierOptions {
 // An archived site raises no notice: its open alerts stay recorded, unsent.
 const ELIGIBLE = `(q.notification_type = 'open-error' AND EXISTS (
   SELECT 1 FROM noticeos.current_flags f WHERE f.flag_number::text = q.source_ref
+    AND (NOT $3::boolean OR f.rule_id <> 'backup-failed')
     AND f.severity = 'error' AND f.disposition IS NULL AND f.resolved_at IS NULL
     AND NOT ${archivedAssetSql('f.asset_id')}
 )) OR (q.notification_type = 'source-failing' AND EXISTS (
@@ -52,7 +54,7 @@ const ELIGIBLE = `(q.notification_type = 'open-error' AND EXISTS (
 const NOTIFICATION_EVENTS = `channel = '${NOTIFICATION_CHANNEL}'
   AND notification_type IN ('open-error', 'source-failing', '${DAILY_REVENUE}')`;
 
-async function claim(env: IngestEnv, now: string, lease: string): Promise<Candidate[]> {
+async function claim(env: IngestEnv, now: string, lease: string, hideBackups: boolean): Promise<Candidate[]> {
   const cutoff = new Date(Date.parse(now) - NOTIFY_WINDOW_HOURS * 3_600_000).toISOString();
   return env.STORE.write(async tx => {
     // Two consumers must not divide the rows of one response between messages.
@@ -64,7 +66,7 @@ async function claim(env: IngestEnv, now: string, lease: string): Promise<Candid
         AND (NOT (${ELIGIBLE}) OR (q.occurred_at < $2::timestamptz AND NOT EXISTS (
           SELECT 1 FROM noticeos.current_flags f WHERE q.notification_type = 'open-error'
             AND f.flag_number::text = q.source_ref AND f.rule_id = 'backup-failed'
-        )))`, [now, cutoff]);
+        )))`, [now, cutoff, hideBackups]);
     const rows = await tx.query<{
       eventId: string; type: NotifiedCondition; sourceRef: string; occurrence: string; attempts: number;
       collectedAt: string; revenueMinor: bigint | null; previousRevenueMinor: bigint | null;
@@ -159,7 +161,7 @@ export async function runNotifier(env: IngestEnv, options: NotifierOptions = {})
   let candidates: Candidate[];
   try {
     if (options.recover) await recoverIntents(env, now);
-    candidates = await claim(env, now, lease);
+    candidates = await claim(env, now, lease, options.hideBackups === true);
     if (candidates.some(candidate => candidate.type === 'source-failing')) {
       const carded = new Set(integrationProviderCards().map(provider => provider.id));
       const summaries = await listCredentialSummaries(env);
@@ -211,7 +213,7 @@ export async function runNotifier(env: IngestEnv, options: NotifierOptions = {})
     const held = await env.STORE.write(async tx => {
       await tx.execute(`UPDATE noticeos.notification_events q SET state = 'cancelled',
         finished_at = $2::timestamptz, lease_id = NULL, lease_until = NULL
-        WHERE q.lease_id = $1::uuid AND NOT (${ELIGIBLE})`, [lease, sendingAt]);
+        WHERE q.lease_id = $1::uuid AND NOT (${ELIGIBLE})`, [lease, sendingAt, options.hideBackups === true]);
       return tx.query<{ id: string }>(`UPDATE noticeos.notification_events SET
         lease_until = $2::timestamptz + interval '2 minutes'
         WHERE lease_id = $1::uuid AND state = 'pending' AND lease_until > $2::timestamptz

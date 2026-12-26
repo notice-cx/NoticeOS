@@ -112,6 +112,7 @@ export interface McpDeps {
   schedules?: ScheduleOverrides | null;
   /** config/beads.json `spokes` as saved. */
   taskProjects?: readonly { asset: string; prefix: string }[];
+  hideBackups?: boolean;
   /** The private INGEST Service Binding, or null where it is not bound. */
   ingest: McpIngest | null;
   portfolioSummary?: PortfolioSummaryStore;
@@ -223,6 +224,7 @@ const RUNS: Record<string, ToolDefinition["run"]> = {
       noNightlyReport: deps.noNightlyReport,
       dashboard: deps.dashboard,
       schedules: deps.schedules,
+      hideBackups: deps.hideBackups,
     });
     if (payload === null) {
       throw new McpToolError(
@@ -360,6 +362,7 @@ function wallOptions(deps: McpDeps) {
     counters: deps.counters,
     schedules: deps.schedules,
     taskProjects: deps.taskProjects,
+    hideBackups: deps.hideBackups,
   };
 }
 

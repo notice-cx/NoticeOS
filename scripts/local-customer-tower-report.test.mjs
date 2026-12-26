@@ -50,6 +50,7 @@ test('customer Tower reports and rolls up alerts once per scheduled occurrence i
     UPDATE noticeos.config_documents SET body=jsonb_set(body::jsonb,'{schedules}',:'schedules'::jsonb)::json
     WHERE workspace_id=:'workspace'::uuid AND document_key='constants';`, { vars: { workspace, schedules: JSON.stringify({
     'asset-zero': { enabled, cron: '5 3 * * *' },
+    backup: { enabled: false, cron: '0 8 * * *' },
     'panel-refresh': { enabled: false, cron: '10 13 * * *' },
     freshness: { enabled: false, cron: '0 * * * *' },
   }) } });
@@ -126,7 +127,7 @@ test('customer Tower reports and rolls up alerts once per scheduled occurrence i
       const item = payload.workflows.find(row => row.id === 'asset-zero');
       assert.ok(job && item);
       assert.ok(payload.runtimeFresh);
-      assert.ok(!payload.workflows.some(row => ['stripe', 'counters'].includes(row.id)));
+      assert.ok(!payload.workflows.some(row => ['stripe', 'counters', 'backup'].includes(row.id)));
       return { saved: payload.overrides, job, item };
     };
     const save = async ({ saved }, enabled) => {
@@ -160,6 +161,8 @@ test('customer Tower reports and rolls up alerts once per scheduled occurrence i
     assert.deepEqual(inWorkspace(journal(), west).map(row => row.outcome), ['ran']);
     const resumed = await workflows();
     assert.equal(resumed.job.enabled, true);
+    // The editor guards the whole saved document, including settings this server does not run.
+    assert.deepEqual(resumed.saved.backup, { enabled: false, cron: '0 8 * * *' });
     assert.equal(resumed.item.runs.length, 1);
     await save(resumed, false);
     clockTime = now + 86_400_000;

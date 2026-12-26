@@ -788,6 +788,7 @@ function fold(events: readonly FeedEvent[], sites: ReadonlyMap<string, Site>): W
 // ─── the read ───────────────────────────────────────────────────────────────
 
 export interface WallFeedDeps {
+  hideBackups?: boolean;
   now: Date;
   /** The saved `os_time_zone` — the window opens at 6 PM yesterday there. */
   osTimeZone: string;
@@ -861,13 +862,15 @@ async function taskRows(store: WorkspaceStore, since: string, now: string, cap: 
 
 /** Scheduled jobs that failed since `since`, and when each last ran well,
  * from the store's job-run record. */
-async function jobRows(store: WorkspaceStore, runStart: string, since: string, cap: number): Promise<{ failed: FailedRun[]; ran: JobSuccess[] }> {
+async function jobRows(store: WorkspaceStore, runStart: string, since: string, cap: number, hideBackups = false): Promise<{ failed: FailedRun[]; ran: JobSuccess[] }> {
   const names = ALL_SCHEDULED_JOBS.map(jobRunName);
   const ids = ALL_SCHEDULED_JOBS.map((job) => job.id);
   return store.read(async (tx) => ({
     failed: (await tx.query<JobRow>(FEED_JOBS_SQL, [runStart, since, names, ids, cap]))
+      .filter(row => !hideBackups || row.job !== "backup")
       .map(({ startedAt, at, ...row }) => ({ ...row, startedMs: ms(javascriptInstant(startedAt)), atMs: ms(javascriptInstant(at)) })),
     ran: (await tx.query<JobSuccessRow>(FEED_JOB_SUCCESSES_SQL, [runStart, since, names, ids, MANUAL_RUN_DETAIL, cap]))
+      .filter(row => !hideBackups || row.job !== "backup")
       .map(({ at, ...row }) => ({ ...row, startedMs: ms(javascriptInstant(at)) })),
   }));
 }
@@ -958,7 +961,7 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
     storeRows<PulseRow>(store, FEED_PULSES_SQL, since, cap),
     storeRows<AnnotationRow>(store, FEED_ANNOTATIONS_SQL, since, cap),
     configRows(store, since, cap),
-    jobRows(store, runStart, since, cap),
+    jobRows(store, runStart, since, cap, deps.hideBackups),
     taskRows(store, since, nowIso, cap),
     workRows(store, since, cap),
   ]);
@@ -978,6 +981,7 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
 
   // Alerts that fired, and alerts that resolved.
   for (const row of active(fired)) {
+    if (deps.hideBackups && row.ruleId === "backup-failed") continue;
     add({
       id: `flag:${row.id}`,
       atMs: ms(row.at),
@@ -990,6 +994,7 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
     });
   }
   for (const row of active(resolved)) {
+    if (deps.hideBackups && row.ruleId === "backup-failed") continue;
     add({
       id: `flag-resolved:${row.id}`,
       atMs: ms(row.at),

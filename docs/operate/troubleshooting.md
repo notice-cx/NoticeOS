@@ -318,7 +318,7 @@ A browser running code from before the update prompt existed needs one manual re
 The folder in `host-backup.json` has no existing parent; usually the sync mount is missing. Fix the mount. The local set is kept.
 
 **The backup failed on "Retention".**
-Read the reason in the backup report, `state/.local/backup-report.json` in the installation folder. When it names a set whose `backup.json` is damaged, delete or rename the folder of that set ([what to check first](/operate/backups-and-restore#if-it-didn-t-work)).
+Read the reason in the backup report, `state/.local/backup-report.json` in the installation folder. When it names a set that is damaged or whose archived history can't be checked, delete or rename the folder of that set ([what to check first](/operate/backups-and-restore#if-it-didn-t-work)).
 
 **The backup failed on "Task hub".**
 Ntasks gave no export; the backup's record names why ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)). Run `pnpm os:backup` again once it answers.

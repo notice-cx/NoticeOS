@@ -572,7 +572,7 @@ finding each encodes:
   toward its own CTR, so comparing against the overall number would hide a
   locale gap, because the country is part of the number it is compared with.
 - **`landing-page-depth`** (recommendation) — a landing page with at least 500
-  visits a week whose visits view at least 10% fewer pages than the median of
+  visits a week whose visits view fewer pages than the median of
   the product's landing pages, over the last 28 days GA4 reported. A page
   counts towards the median from 100 visits. The card names the page with the
   most page views missing, lists up to three others, and shows Clarity's dead
@@ -608,7 +608,9 @@ finding each encodes:
   classifier covers the quoted pattern only — unquoted queries that
   look like homework questions stay in the series, so the number is a lower bound for the behavior
   rather than a full measure of it.
-- **`search-striking-distance`** withholds a term where the panel observed an
+- **`search-striking-distance`** ranks eligible terms by estimated additional
+  visits per month. Position, impressions and click rate decide ties and the
+  order when no estimate is available. It withholds a term where the panel observed an
   AI Overview that does not cite this asset. Several of the asset's URLs
   at position 1.0–1.3 with byte-identical impression counts and no clicks is
   *one block* — an AI Overview or a sitelink group — crediting them at the

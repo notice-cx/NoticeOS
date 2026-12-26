@@ -19,7 +19,7 @@ its **Settings** tab brings it back.
 | As they were in the backup | Products, settings, reports, readings, alerts, notes, revenue and cost entries |
 | As they are now | Whether the workspace is open, members, invitations, sign-ins, permissions, connections, collection schedules, spending limits, tasks |
 | Kept from both | What ran, what was bought, which messages were sent, who changed what |
-| Put back when missing | Report files. A file that is still whole is not touched |
+| Put back when missing or damaged | Report files. The command checks each existing file against its own recorded digest and keeps a valid newer copy |
 | Left erased | The history and files of every product that someone erased with **Erase history** |
 
 So these hold after a restore:
@@ -84,7 +84,8 @@ BACKUP=~/noticeos/state/.local/backups/keep-<date>
 
    **Check** the date of the backup, the number of rows before and after, and
    the connections it lists. Tell the customer what they entered since that date
-   and will have to enter again.
+   and will have to enter again. A check leaves an interrupted restore and
+   its files alone. Use `apply`, `undo` or `open` to finish recovery.
 
 2. Restore it:
 
@@ -103,7 +104,10 @@ BACKUP=~/noticeos/state/.local/backups/keep-<date>
    **Stop** if it prints an error. The workspace's rows are then as they were.
    When it was closed already, run the same command again, or go to step 3 to
    open it unchanged. If the command stopped after its change was saved, the next
-   run says so, and `undo` still works.
+   `apply`, `undo` or `open` says so, and `undo` still works.
+
+   If an erasure changed while the command prepared the restore, the workspace
+   stays closed. Run `check` again and review which products stay erased.
 
 3. Open it when the numbers are right:
 
