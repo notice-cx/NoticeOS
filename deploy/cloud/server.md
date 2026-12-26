@@ -149,9 +149,10 @@ turn sign-in on again. People keep their accounts, and the demo stays at
    public address, and check that a private window sees the demo and is sent to
    **Sign in** at a workspace link.
 7. When the server has an offsite folder, the sets that the old machine made stay
-   in its `backups` folder: the new one removes only its own. With approval,
-   delete them once the new machine has the backups you want to keep, and at the
-   latest 7 days after the last deletion that you confirmed to a customer.
+   in its `backups` folder: the new one removes only its own. The command in step 3
+   of [After each deletion](delete-a-customer.md#after-each-deletion) prints them.
+   With approval, delete them once the new machine has the backups you want to keep,
+   and each one at the latest when it is 7 days old.
 
 **Undo** with [Try again](owner-move.md#try-again). Keep the old machine stopped
 while the new one runs: two copies of one database would both collect and send

@@ -121,13 +121,15 @@ WORKSPACE=<workspace id>
 3. Find the copies that no cleanup removes. Delete those older than the
    deletion, with approval:
 
-   - On the server, backup folders you renamed, such as `keep-<date>`.
-   - In the offsite folder, the folders that this prints. `OFFSITE` is the folder
-     that `setup --offsite` got:
+   - On the server, in `~/noticeos/state/.local/backups`, folders you renamed, such
+     as `keep-<date>`, and folders with a date that have no `RESTORE.md`.
+   - When the server has an offsite folder, the folders that this prints. `OFFSITE`
+     is the folder that `setup --offsite` got:
 
      ```sh
      OFFSITE=<offsite folder>
      find "$OFFSITE"/backups -mindepth 1 -maxdepth 1 -type d | while read -r set; do
+       ls "$set/." > /dev/null || continue
        if [ -f "$set/RESTORE.md" ] && basename "$set" | grep -Eq '^[0-9]{4}(-[0-9]{2}){2}(-[0-9]{6}|-incomplete-[0-9a-f-]+)?$'; then
          mark=$(sha256sum < "$set/RESTORE.md" | cut -c1-64)
          grep -q "$mark" ~/noticeos/state/.local/backup-offsite-sets.json
@@ -146,9 +148,11 @@ WORKSPACE=<workspace id>
      - The rest of an unfinished copy or removal. Its name starts with `.backup-`
        or `.removing-`, or it has no `RESTORE.md`. Delete it whatever its date.
 
-     An error means that a file or the list could not be read. Correct that and
-     run it again. If another installation uses the same folder by mistake, its
-     folders are printed too. Leave those.
+     An error means that a folder, a file or the list could not be read. Correct
+     that and run it again. If another installation uses the same folder by mistake,
+     its folders are printed too. Leave those. When you are not sure whose it is,
+     leave it and ask.
+   - If the server no longer uses an offsite folder, delete its sets by hand.
 4. Tell the customer that it is done, and the day the backups are clean.
 
 ## When the backups are clean
