@@ -66,8 +66,7 @@ export async function handleAnalysisAssignment(request: Request, env: IngestEnv,
     if (!isRecord(body)) return json({ error: 'invalid_analysis_assignment' }, 400);
     const store = env.STORE;
     const { workflowId, runId } = route;
-    const origin = workspaceEntryOrigin(env);
-    const url = runLink(origin, route);
+    const url = runLink(workspaceEntryOrigin(env), route);
     if (route.kind === 'reconcile') {
       if (Object.keys(body).some(key => key !== 'taskId') || (body.taskId !== undefined && !validAnalysisTaskId(body.taskId)))
         return json({ error: 'invalid_analysis_assignment' }, 400);
@@ -95,7 +94,7 @@ export async function handleAnalysisAssignment(request: Request, env: IngestEnv,
       `Notice workspace ${context.workspaceId}. Runbook ${input.template} version ${input.version}. Saved inputs through ${input.asOf}.`,
       input.output,
       'Submit the sourced result in Notice. Closing this task does not submit it.',
-      analysisRunSteps({ workspaceId: context.workspaceId, workflowId, runId }, origin),
+      analysisRunSteps({ workspaceId: context.workspaceId, workflowId, runId }),
     ].join('\n\n');
     const delivery = await startAnalysisAssignmentDelivery(store, workflowId, runId, projectId);
     if (!delivery) return assignmentReply((await readAnalysisAssignment(store, workflowId, runId)) ?? assignment);

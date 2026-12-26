@@ -138,7 +138,7 @@ export async function assertCustomerAgents({ origin, db, east, west, eastOwner, 
     for (const [name, args] of steps) {
       // Reading evidence is not enough.
       assert.equal((await post(agent, 'tools/call', { name, arguments: { ...here, ...args } })).status, 403, name);
-      assert.match((await call(reviewer, name, { ...there, ...args })).refused, /needs analysis:review .* where you have evidence:read/u, name);
+      assert.match((await call(reviewer, name, { ...there, ...args })).refused, /is a viewer in workspace .* needs an owner or operator/u, name);
     }
     for (const [name, args] of steps) assert.match((await call(stranger, name, { ...here, ...args })).refused, /is not one of yours/u, name);
     assert.match((await call(stranger, 'read_analysis_run', { ...there, ...selection })).refused, /not_found/u, 'a run is found in its own workspace only');
@@ -147,7 +147,7 @@ export async function assertCustomerAgents({ origin, db, east, west, eastOwner, 
     assert.deepEqual((await call(reviewer, read, { ...here, ...opened })).run.result, null);
     // Its person's role goes down between reading the run and submitting it.
     setRole('viewer');
-    try { assert.match((await call(reviewer, complete, { ...here, ...finished })).refused, /^refused: this call needs analysis:review/u); }
+    try { assert.match((await call(reviewer, complete, { ...here, ...finished })).refused, /^refused: the person you work for is a viewer/u); }
     finally { setRole('owner'); }
     assert.deepEqual((await call(reviewer, read, { ...here, ...opened })).run.result, null);
     assert.deepEqual((await call(reviewer, complete, { ...here, ...finished })).run.result, result);

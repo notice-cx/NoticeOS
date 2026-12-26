@@ -148,7 +148,7 @@ test('a saved run is opened and submitted only with the review access, in a work
     const narrow = await call(f, name, { workspace: A, ...args }, { status: 403 });
     assert.match(narrow.headers.get('www-authenticate'), /error="insufficient_scope".*scope="analysis:review"$/u, name);
     assert.match((await call(f, name, { workspace: B, ...args }, { bearer: REVIEWER })).content[0].text,
-      /^refused: this call needs analysis:review in workspace .* \(Viewed\), where you have evidence:read;/u, name);
+      /^refused: the person you work for is a viewer in workspace .* \(Viewed\), and this call needs an owner or operator there\./u, name);
     assert.match((await call(f, name, { workspace: DEMO, ...args }, { bearer: REVIEWER })).content[0].text, /is not one of yours/u, name);
     assert.deepEqual(f.forwarded, [], name);
     await call(f, name, { workspace: A, ...args }, { bearer: REVIEWER });

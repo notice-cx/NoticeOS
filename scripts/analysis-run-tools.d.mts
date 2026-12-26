@@ -10,9 +10,11 @@ export declare const COMPLETE_ANALYSIS_RUN = "complete_analysis_run";
 export declare const ANALYSIS_RUN_TOOLS: readonly McpTool[];
 export declare const isAnalysisRunTool: (name: unknown) => boolean;
 /** How an agent opens and submits one run, as the task that assigns it says.
- * `origin` is the server's own address, where a person connects an agent. */
+ * The filed task keeps this text, and its reader may act for a viewer. A run
+ * holds words that strangers wrote, such as searches, so only its runbook is
+ * there to be followed. */
 export declare function analysisRunSteps(run: {
     readonly workspaceId: string;
     readonly workflowId: string;
     readonly runId: string;
-}, origin: string): string;
+}): string;
