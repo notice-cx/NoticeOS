@@ -1643,6 +1643,20 @@ test('the limit of one day counts only the sets of this installation in a shared
   assert.deepEqual(await setsOf('second', f.offsite), ['060000', '070000', '080000'].map(time => `${DAY}-${time}`));
 });
 
+test('an unfinished copy of another installation in a shared offsite folder is neither read nor removed', async (t) => {
+  const f = await fixture(t), id = randomUUID();
+  const unfinished = [`.backup-${id}`, `.removing-${id}`].map(name => path.join(f.offsite, name));
+  // Another account made them, so this one cannot look inside.
+  for (const folder of unfinished) {
+    await f.write(path.join(folder, 'RESTORE.md'), 'half a set');
+    await fs.chmod(folder, 0o000);
+  }
+  const result = await f.run();
+  for (const folder of unfinished) await fs.chmod(folder, 0o700);
+  assert.equal(result.ok, true, result.detail);
+  for (const folder of unfinished) assert.deepEqual(await fs.readdir(folder), ['RESTORE.md']);
+});
+
 for (const [policy, retention] of [['daily and weekly', { daily: 1, weekly: 1 }], ['age', undefined]]) {
   test(`the ${policy} limits remove only the sets of this installation from a shared offsite folder`, async (t) => {
     const f = await fixture(t), other = await neighbour(t, f);

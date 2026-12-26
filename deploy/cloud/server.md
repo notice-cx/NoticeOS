@@ -58,7 +58,8 @@ runs. Incomplete sets have `-incomplete-` in their name, or
 
 To keep a copy off the server, give `setup` an `--offsite <folder>` that a sync
 client or a mounted network share carries off the machine, and set
-`offsiteBackupDir` in `host-backup.json` to it
+`offsiteBackupDir` in `host-backup.json` to `/backup-offsite/backups`, which is
+the `backups` folder in it
 ([Offsite copy](../../config/host-backup.README.md#offsite-copy)). The offsite
 copy leaves out `recovery/`. Keep the newest `recovery/` folder in a password
 manager or another private place, and copy it again after a change to the
@@ -148,8 +149,8 @@ turn sign-in on again. People keep their accounts, and the demo stays at
    public address, and check that a private window sees the demo and is sent to
    **Sign in** at a workspace link.
 7. When the server has an offsite folder, the sets that the old machine made stay
-   there: the new one removes only its own. With approval, delete them once the
-   new machine has the backups you want to keep.
+   in its `backups` folder: the new one removes only its own. With approval,
+   delete them once the new machine has the backups you want to keep.
 
 **Undo** with [Try again](owner-move.md#try-again). Keep the old machine stopped
 while the new one runs: two copies of one database would both collect and send
@@ -229,7 +230,7 @@ that folder. On an installation that runs from a checkout, use
    - You went back to an earlier version after that set was made.
 
    When you rename it and the server has an offsite folder, rename today's `<date>`
-   folder there too: such a version replaces that copy as well.
+   folder in its `backups` folder too: such a version replaces that copy as well.
 
    Take a backup, and keep it until the update is checked:
 

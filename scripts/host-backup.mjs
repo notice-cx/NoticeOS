@@ -465,12 +465,16 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   /** Whether this installation may count, replace or remove a set: every local one, and the offsite ones it made. */
   const isOwnSet = async (base, name) => base === root || madeHere.has(await setMark(path.join(base, name)));
 
-  async function ownFolders(base) {
-    const folders = [];
+  /** The sets in a folder that are this installation's. An unfinished offsite copy
+   * is not a set: only its note says whose it is (`freshOffsiteCopy`), and
+   * another installation's can be unreadable here. */
+  async function ownSets(base) {
+    const sets = [];
     for (const entry of await io.readdir(base, { withFileTypes: true })) {
-      if (entry.isDirectory() && await isOwnSet(base, entry.name)) folders.push(entry);
+      if (!entry.isDirectory() || (backupSetDay(entry.name) === null && !isBackupRetry(entry.name))) continue;
+      if (await isOwnSet(base, entry.name)) sets.push(entry);
     }
-    return folders;
+    return sets;
   }
 
   async function recoverPrevious(base) {
@@ -559,7 +563,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   async function limitSameDaySets(base) {
     try {
       const sets = [];
-      for (const { name } of (await ownFolders(base)).filter(entry => backupSetDay(entry.name) === day)) {
+      for (const { name } of (await ownSets(base)).filter(entry => backupSetDay(entry.name) === day)) {
         if (await setComplete(path.join(base, name)) === true) sets.push(name);
       }
       const newest = new Set(sets.sort().slice(-SETS_PER_DAY));
@@ -570,7 +574,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   }
 
   async function prune(base, result) {
-    const entries = await ownFolders(base);
+    const entries = await ownSets(base);
     const dates = entries.filter(entry => backupDate(entry.name) !== null
       && backupDate(entry.name) <= Date.parse(`${day}T00:00:00Z`)).map(entry => entry.name);
     // A day's later sets rotate with it, never as days of their own.

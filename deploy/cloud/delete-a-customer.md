@@ -125,18 +125,30 @@ WORKSPACE=<workspace id>
    - Sets in the offsite folder that the server does not know as its own. It made
      them before it was last restored onto another machine, or they had no local
      copy when the server was updated to the version that keeps a list of its
-     sets. This prints them:
+     sets. With an offsite folder, this prints them. `OFFSITE` is the folder that
+     `setup --offsite` got, and the sets are in its `backups` folder:
 
      ```sh
      OFFSITE=<offsite folder>
-     for set in "$OFFSITE"/*/; do
-       mark=$(sha256sum < "${set}RESTORE.md" | cut -c1-64)
-       grep -q "${mark:-none}" ~/noticeos/state/.local/backup-offsite-sets.json || echo "$set"
+     for file in "$OFFSITE"/backups/*/RESTORE.md; do
+       mark=$(sha256sum < "$file" | cut -c1-64)
+       grep -q "$mark" ~/noticeos/state/.local/backup-offsite-sets.json
+       [ $? -eq 1 ] && dirname "$file"
      done
      ```
 
-     When another installation uses the same folder, its sets are printed too.
-     Leave those.
+     Each line is one set, and its name starts with its date. An error means that
+     a file could not be read, and its set is not printed.
+   - Unfinished copies that a backup left in the offsite folder before the server
+     was restored onto another machine. Their names start with `.backup-` or
+     `.removing-`. This prints them with their dates:
+
+     ```sh
+     find "$OFFSITE"/backups -mindepth 1 -maxdepth 1 -name '.*' -exec ls -ld {} +
+     ```
+
+   When another installation uses the same offsite folder, its sets and
+   unfinished copies are printed too. Leave those.
 4. Tell the customer that it is done, and the day the backups are clean.
 
 ## When the backups are clean
