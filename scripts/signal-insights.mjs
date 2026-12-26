@@ -3544,10 +3544,16 @@ function landingPageDepthInsight(families) {
     .sort((left, right) => (right.visits * usual - right.views) - (left.visits * usual - left.views) || left.path.localeCompare(right.path));
   const [worst, ...others] = shallow;
   if (!worst) return null;
+  const traffic = FINDING_TRAFFIC['landing-page-depth']({ sessions: worst.visits, pageViews: worst.views, rate: usual, days: window.days });
+  // Even the largest gap can round to zero views. An unpriced card would bypass the floor.
+  if (!traffic) return null;
+  const sameRoundedDepth = formatDecimal(worst.depth) === formatDecimal(usual);
   return card({
     key: 'landing-page-depth',
     kind: 'recommendation',
-    title: `Visits starting on ${worst.path} view ${formatDecimal(worst.depth)} pages, where ${formatDecimal(usual)} is usual`,
+    title: sameRoundedDepth
+      ? `Visits starting on ${worst.path} view fewer pages than usual`
+      : `Visits starting on ${worst.path} view ${formatDecimal(worst.depth)} pages, where ${formatDecimal(usual)} is usual`,
     summary:
       `${formatInt(worst.visits)} visits started on ${worst.path} in ${formatInt(window.days)} reported dates and viewed ${formatInt(worst.views)} pages. ` +
       'Link the related pages a reader would want next, inside the text and where it ends, then compare the same figure after the change.',
@@ -3558,8 +3564,10 @@ function landingPageDepthInsight(families) {
     window,
     evidence: [
       evidence('Visits a week', formatInt((worst.visits * 7) / window.days)),
-      evidence('Usual pages per visit', formatDecimal(usual),
-        `the middle of ${formatInt(rated.length)} landing pages with at least ${formatInt(DEPTH_MIN_RATED_VISITS)} visits`),
+      sameRoundedDepth
+        ? evidence('Page views at the usual rate', formatInt(usual * worst.visits), `${formatInt(worst.views)} recorded`)
+        : evidence('Usual pages per visit', formatDecimal(usual),
+            `the middle of ${formatInt(rated.length)} landing pages with at least ${formatInt(DEPTH_MIN_RATED_VISITS)} visits`),
       ...deadClickEvidence(families, worst.path),
       ...(others.length > 0
         ? [evidence('Other busy pages under it', formatInt(others.length),
@@ -3570,7 +3578,7 @@ function landingPageDepthInsight(families) {
     sources: [source('ga4', 'landing-pages')],
     caveat:
       'A page that answers the whole question in one view can be doing its job. Every landing page is compared with one middle figure whatever its purpose, and the report does not say why a visit ended.',
-    traffic: FINDING_TRAFFIC['landing-page-depth']({ sessions: worst.visits, pageViews: worst.views, rate: usual, days: window.days }),
+    traffic,
   });
 }
 

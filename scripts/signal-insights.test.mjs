@@ -4539,6 +4539,13 @@ test('a busy landing page whose visits view few pages is held to the product’s
 test('a small shortfall on a busy page still reaches the value filter', () => {
   const item = depthOf(landingRows(7, { '/busy': [15000, 28500], '/a': [1000, 2000], '/b': [1000, 2000], '/c': [1000, 2000] }));
   assert.deepEqual([item.traffic.unit, item.traffic.perMonth], ['pageViews', 22500]);
+  const slight = views => depthOf(landingRows(28, {
+    '/busy': [100, views], '/a': [10000, 19001], '/b': [10000, 19001], '/c': [10000, 19001],
+  }));
+  assert.equal(slight(190), undefined, 'a gain rounding to zero is not an unknown estimate');
+  const small = slight(189);
+  assert.equal(small.traffic.perMonth, 15);
+  assert.equal(small.evidence[1].value, '5,320');
 });
 
 test('a page with few visits, or already at the usual depth, is no finding', () => {
