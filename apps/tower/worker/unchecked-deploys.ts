@@ -1,11 +1,20 @@
 import { replacedCheckSql } from "@noticeos/contract/deploy-checks";
 import { deployReferences } from "@noticeos/contract/deploy-references";
+import { releaseDetail } from "@noticeos/contract/release-annotations";
 import { WATCH_VERDICT_DAYS } from "@noticeos/contract/watch-proposal";
 import type { WorkspaceStore } from "@noticeos/postgres";
 import type { AnnotationItem, UncheckedDeploy } from "../shared/annotations";
 
 /** The longest check the form offers: an older deploy's is over either way. */
 const REACH_MS = WATCH_VERDICT_DAYS[WATCH_VERDICT_DAYS.length - 1]! * 86_400_000;
+
+/** The tasks a timeline row names. An imported release names none, but its row
+ * holds the sentence the page draws instead of the stored note, branch name
+ * included, so `deployReferences` cannot tell by itself that it was imported. */
+function references(item: AnnotationItem, prefix: string) {
+  const imported = item.release !== undefined && item.note === releaseDetail(item.release);
+  return deployReferences(imported ? { ...item, note: null } : item, prefix);
+}
 
 /**
  * The recent deploys that name one of this asset's tasks while the task has no
@@ -29,7 +38,7 @@ export async function readUncheckedDeploys(
   const shipped = new Set<string>();
   const firstDeploy = new Map<string, AnnotationItem>();
   for (const item of items) {
-    const { task, tasks } = deployReferences(item, prefix);
+    const { task, tasks } = references(item, prefix);
     if (task?.startsWith(`${prefix}-`)) shipped.add(task);
     // Newest first, so the last one kept is the first deploy.
     for (const named of tasks) firstDeploy.set(named, item);
@@ -51,7 +60,7 @@ export async function readUncheckedDeploys(
   // check on another change that names the task counts as the task's.
   const checked = new Set([
     ...checks.flatMap((check) => [check.ref, check.task]),
-    ...items.filter((item) => watched.has(String(item.id))).flatMap((item) => [item.ref, deployReferences(item, prefix).task]),
+    ...items.filter((item) => watched.has(String(item.id))).flatMap((item) => [item.ref, references(item, prefix).task]),
   ]);
   return [...firstDeploy].filter(([task]) => !checked.has(task)).map(([taskId, first]) => ({ taskId, changeId: first.id }));
 }

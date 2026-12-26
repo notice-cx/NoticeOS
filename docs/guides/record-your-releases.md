@@ -76,13 +76,13 @@ A deploy that cannot be recorded never fails the release. The step ends normally
 
 ## Replace the key
 
-For its one asset, the token sends the daily report, the codebase report and its history, records deploys, reports a sale made to a paying agent, and reads the metrics endpoint. It cannot read Notice, change or remove a deploy, or do anything for another asset. Only the imported history can carry past dates, and it names no tasks. Somebody who has it can add false reports, sales and deploys for that asset, and a false deploy can open the outcome check of one of its tasks too early. Replace it as soon as it may have leaked:
+For its one asset, the token sends the daily report, the codebase report and its history, records deploys, reports a sale made to a paying agent, and reads the metrics endpoint. It cannot read Notice, change or remove a deploy, or do anything for another asset. Somebody who has it can add false reports, sales and deploys for that asset. A deploy sent the way this page describes is dated when it arrives, and a false one can open the outcome check of one of its tasks too early. A release sent as codebase history can have any past date, but it names no task, so it opens, moves and closes no check. Replace the token as soon as it may have leaked:
 
 1. Make a new token with `openssl rand -hex 32`.
 2. Put it under the asset's id in `ASSET_TOKENS`, then run `pnpm os:restart`. From then on the old token is refused.
 3. Put the same token in every place the product uses it: `NOTICEOS_ASSET_TOKEN` where the release and the codebase report run, and `ASSET_TOKEN` on the product's own server.
 4. Run the step again and read its line.
-5. On the asset's **Results** tab, read the deploys that say **Recorded with the key of example.com**. Notice keeps its history, so a false one stays; record an event beside it that says so.
+5. On the asset's **Results** tab, read the deploys on the timeline that say **Recorded with the key of example.com**, and those with a **Source** and a commit you did not import, at any date. Notice keeps its history, so a false one stays; record an event beside it that says so.
 
 The reason for one key per asset is in [doc 11](../11-integrations.md#credential-naming-—-the-asset-token-convention). How a deploy opens a check: [doc 03](../03-attribution.md#a-check-registered-from-a-deploy).
 

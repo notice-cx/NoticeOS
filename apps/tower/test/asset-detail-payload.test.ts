@@ -2,6 +2,7 @@
 import { PulseEnvelope } from "@noticeos/contract";
 import { SYSTEM_NAME } from "@noticeos/contract/asset-name";
 import { ERASED_FILES_OWNER, erasedFilesKey, readErasedFiles } from "@noticeos/contract/erased-history";
+import { releaseAnnotationNote } from "@noticeos/contract/release-annotations";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { recordMutation } from "@noticeos/postgres/mutation-audit";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -2595,6 +2596,17 @@ describe("buildAssetDetailPayload", () => {
         await insertAnnotation(ctx, "meadow.example", "2026-03-01T09:00:00.000Z", "deploy", "md-1w2", "Titles");
         await insertAnnotation(ctx, "meadow.example", "2026-06-28T09:00:00.000Z", "deploy", "md-1w2", "Titles again");
         expect(await unchecked()).toBeUndefined();
+      });
+
+      it("reads no task from the branch name of an imported release", async () => {
+        const release = (at: string, sequence: number) => insertAnnotation(ctx, "meadow.example", at, "deploy", String(sequence).repeat(40),
+          releaseAnnotationNote({ source: "releases.jsonl", sequence, id: String(sequence).repeat(64), commit: String(sequence).repeat(40),
+            recordedAt: at, deployedAt: at, branch: "Refs: md-1w2 x", supersedes: [] }));
+        await release("2026-03-01T09:00:00.000Z", 1);
+        await release("2026-06-10T09:00:00.000Z", 2);
+        expect(await unchecked()).toBeUndefined();
+        const real = await insertAnnotation(ctx, "meadow.example", "2026-06-20T09:00:00.000Z", "deploy", SHA, "Titles\nRefs: md-1w2");
+        expect(await unchecked()).toEqual([{ taskId: "md-1w2", changeId: real }]);
       });
 
       it.each<[string, (deploy: number) => Partial<WatchWindowSpec>]>([

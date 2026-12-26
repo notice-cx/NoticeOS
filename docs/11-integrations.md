@@ -581,15 +581,18 @@ as well as read its counts-grade metrics. That
 risk is accepted — the possible damage is limited to one asset's counts,
 one asset's ledger of daily numbers, both re-derivable from the asset
 itself, and one asset's deploys. The flags a forged report could raise are visible
-to the operator on the Wall. A false deploy is dated when it arrives, never
-earlier, so it changes, closes and removes nothing that is there. It does count as
+to the operator on the Wall. A false deploy sent to that last route is dated when
+it arrives, never earlier, so it changes, closes and removes nothing that is there. It does count as
 a release of the task it names. It can open that task's outcome check too early.
 If it opened none and the real release comes more than 28 days later, the check
 does not open by itself, and a person opens it on the asset's **Results** tab. A
 false deploy can also take the released commit first and name no task. The real
 release then adds nothing: no check opens, **Deploys with no outcome check** does
 not list the task, and only the release's own log says so. The
-note of every such deploy says that the asset's key recorded it. [Replacing the
+note of every such deploy says that the asset's key recorded it. The codebase
+history is the one way to add a release with a past date. Such a release names no
+task, so it opens, moves and closes no check, and **Results** shows it with the
+**Source** it was sent with. [Replacing the
 key](guides/record-your-releases.md#replace-the-key) ends all of it. Splitting the directions again to limit that damage would bring
 back exactly the second map this scheme deleted, with two secrets per asset
 that must be rotated together and that get out of sync without any error when
