@@ -409,8 +409,8 @@ importers:
         specifier: 8.19.2
         version: 8.19.2
       mppx:
-        specifier: 0.23.7
-        version: 0.23.7(typescript@6.0.3)(viem@2.57.19)
+        specifier: 0.23.8
+        version: 0.23.8(typescript@6.0.3)(viem@2.57.19)
       parse5:
         specifier: 8.1.1
         version: 8.1.1
@@ -3868,8 +3868,8 @@ packages:
   moment@2.31.0:
     resolution: {integrity: sha512-0acOTfMiWOheYS4eoWb80yYMb/JLvVv9SHbs2PehaDzfUG0Bw855SKyk0IKTnPGa5+U2bmi3W68l1+sGLX/pvw==}
 
-  mppx@0.23.7:
-    resolution: {integrity: sha512-i2B3XVu+OdLsetvz6qWW+5BSartm6Vcs1xm2lt4a9An+Y4GfnCCKDCECjDRSj835S9XY4lNpX2NNC8uYmEVAZg==}
+  mppx@0.23.8:
+    resolution: {integrity: sha512-zeZXRrdk7AnyCwwS2z71ZDo2O4ujSdQD4fZyBFsOrrlpyPCSIOXUcXDG057/X8seA/PL8rgrfyPCPQ3wU+RpLQ==}
     hasBin: true
     peerDependencies:
       '@modelcontextprotocol/sdk': '>=1.25.0'
@@ -8048,11 +8048,11 @@ snapshots:
 
   moment@2.31.0: {}
 
-  mppx@0.23.7(typescript@6.0.3)(viem@2.57.19):
+  mppx@0.23.8(typescript@6.0.3)(viem@2.57.19):
     dependencies:
       ox: 0.14.65(typescript@6.0.3)(zod@4.6.7)
       structured-headers: 2.1.1
-      viem: 2.57.19(mppx@0.23.7)(typescript@6.0.3)(zod@4.6.7)
+      viem: 2.57.19(mppx@0.23.8)(typescript@6.0.3)(zod@4.6.7)
       zod: 4.6.7
     transitivePeerDependencies:
       - typescript
@@ -8726,7 +8726,7 @@ snapshots:
       '@types/unist': 3.0.3
       vfile-message: 4.0.3
 
-  viem@2.57.19(mppx@0.23.7)(typescript@6.0.3)(zod@4.6.7):
+  viem@2.57.19(mppx@0.23.8)(typescript@6.0.3)(zod@4.6.7):
     dependencies:
       '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0
@@ -8737,7 +8737,7 @@ snapshots:
       ox: 0.14.65(typescript@6.0.3)(zod@4.6.7)
       ws: 8.23.1
     optionalDependencies:
-      mppx: 0.23.7(typescript@6.0.3)(viem@2.57.19)
+      mppx: 0.23.8(typescript@6.0.3)(viem@2.57.19)
       typescript: 6.0.3
     transitivePeerDependencies:
       - bufferutil
