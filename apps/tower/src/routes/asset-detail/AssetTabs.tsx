@@ -10,6 +10,7 @@ import { SeverityDot } from "@/components/SeverityDot";
 import { isTabActive, Tabs, type TabSpec } from "@/components/Tabs";
 import { useConnections } from "@/hooks/useConnections";
 import { useWork } from "@/hooks/useWork";
+import { hasJourneys, hasSearch } from "./optional-sections";
 import { DEFAULT_RANGE, rangeFromParam } from "./useRange";
 
 // --- the tabs --------------------------------------------------------------
@@ -217,8 +218,14 @@ export function AssetTabs({
     return base;
   }
 
-  const groups = SECTIONS.map(({ title, keys }) => ({ title, tabs: keys.map(tabFor) }));
-  // A deep link must still have a selected tab labelling the panel.
+  // A section with nothing to show for this product is left out until its
+  // address opens it: a deep link must still have a selected tab labelling the
+  // panel.
+  const empty = new Set<string>([...(hasJourneys(data) ? [] : ["journeys"]), ...(hasSearch(data) ? [] : ["search"])]);
+  const groups = SECTIONS.map(({ title, keys }) => ({
+    title,
+    tabs: keys.map(tabFor).filter(tab => !empty.has(tab.key) || isTabActive(pathname, tab.to, tab.end)),
+  }));
   const all = groups.flatMap(group => group.tabs);
   const selected = all.find(tab => isTabActive(pathname, tab.to, tab.end));
   const daily = ["overview", "growth", "financials", "tasks", "activity"];

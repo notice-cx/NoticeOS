@@ -1,4 +1,4 @@
-import { everyTabPayload } from "./asset-detail-fixture";
+import { everyTabPayload, withEverySection } from "./asset-detail-fixture";
 import { wallMoneyResponse, settingsResponse } from "./critical-response-fixtures";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "./render";
@@ -1113,7 +1113,7 @@ describe("AssetDetailRoute — executive page identity", () => {
   });
 
   it("offers all sections in the jump menu and carries only the selected range", async () => {
-    stubFetch(200, payload());
+    stubFetch(200, withEverySection(payload()));
     const view = renderPath("/assets/meadow.example?range=7&status=open");
     fireEvent.click(await screen.findByRole("button", { name: "All sections" }));
     const menu = within(screen.getByRole("dialog", { name: "All product sections" }));
@@ -1159,7 +1159,7 @@ describe("AssetDetailRoute — executive page identity", () => {
   });
 
   it("keeps the chosen range between tabs and only shows it where it changes the data", async () => {
-    stubFetch(200, payload());
+    stubFetch(200, withEverySection(payload()));
     const view = renderPath("/assets/meadow.example?range=7");
     await view.findByRole("tab", { name: "Overview" });
     expect(await view.findByText("Traffic period")).toBeVisible();

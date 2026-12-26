@@ -583,6 +583,19 @@ export function everyTabPayload(): AssetDetailPayload {
   };
 }
 
+/** The payload of a product that also has a saved journey and a tracked search
+ * term, so Journeys and Search are among its sections. */
+export function withEverySection(payload: AssetDetailPayload): AssetDetailPayload {
+  return {
+    ...payload,
+    ga4Config: { ...payload.ga4Config, journeys: [{
+      id: "signup", label: "Sign up", goal: "Create an account", kind: "funnel", status: "active", version: 1,
+      steps: ["visit", "signup"].map((id) => ({ id, label: id, alternatives: [{ eventName: id }] })),
+    }] },
+    panelConfig: { ...payload.panelConfig, trackedQueries: ["meadow board"] },
+  };
+}
+
 /**
  * What `GET /api/assets/:id?view=<tab>` answers for this payload's asset: the
  * core and that tab's own sections, every other section absent.

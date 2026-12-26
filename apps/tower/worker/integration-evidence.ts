@@ -152,6 +152,8 @@ export interface LaneEvidence {
   signalRuns?: LatestSignalRun[];
   /** Same convention for the nightly archive manifests (the report runs). */
   archiveRuns?: ArchiveLaneRun[];
+  /** The sources with collected data in the store, when the caller read them. */
+  collected?: ReadonlySet<string>;
   nowMs?: number;
 }
 
@@ -676,6 +678,7 @@ export function buildCells(
     return {
       assetId, laneId: lane.id, declared, effective, evidence, note, ref, since,
       ...(laneMapped(lane.id, laneConfig[lane.id]) ? { mapped: true } : {}),
+      ...(ev.collected?.has(lane.id) ? { collected: true } : {}),
     };
   });
 }
@@ -959,6 +962,26 @@ export async function loadLatestSignalRuns(
     map.set(row.asset, list);
   }
   return map;
+}
+
+/** The sources that ever collected something for one asset: a daily value
+ * (`measurement_series` is named by its first one) or a stored report. No time
+ * floor, and a failed newest attempt changes nothing: what was collected is
+ * still there to read. */
+export async function loadCollectedSources(store: WorkspaceStore, assetId: string): Promise<Set<string>> {
+  const rows = await store.read((tx) => tx.query<{ integration: string }>(
+    `SELECT source.integration
+       FROM noticeos.assets a
+      CROSS JOIN (VALUES ('ga4'), ('gsc'), ('bing-webmaster'), ('dataforseo'), ('posthog'), ('clarity')) AS source(integration)
+      WHERE a.asset_id = $1
+        AND (EXISTS (SELECT 1 FROM noticeos.measurement_series s
+                      WHERE s.workspace_id = a.workspace_id AND s.asset_id = a.asset_id AND s.integration = source.integration)
+          OR EXISTS (SELECT 1 FROM noticeos.archive_runs r
+                      WHERE r.workspace_id = a.workspace_id AND r.asset_id = a.asset_id AND r.integration = source.integration
+                        AND r.status <> 'error'))`,
+    [assetId],
+  ));
+  return new Set(rows.map((row) => row.integration));
 }
 
 /** Latest archive attempt per asset + provider, for the lanes the nightly
@@ -1426,9 +1449,10 @@ export async function loadIntegrationEvidence(store: WorkspaceStore, request: Co
     },
   };
   if (request.presentation === 'compact') return compact;
-  const [revenueRows, mediavineRuns, archiveRuns] = await Promise.all([
+  const [revenueRows, mediavineRuns, archiveRuns, collected] = await Promise.all([
     request.reuse?.revenueRows ?? loadRecentRevenue(store, recentSincePeriod(now)),
     loadMediavineRuns(store), loadLatestArchiveRuns(store, now.getTime(), assetId),
+    assetId === undefined ? undefined : loadCollectedSources(store, assetId),
   ]);
   const evidence = (id: string): LaneEvidence => {
     assertScope(id);
@@ -1436,6 +1460,7 @@ export async function loadIntegrationEvidence(store: WorkspaceStore, request: Co
     revenueRows: revenueRows.get(id) ?? [],
     mediavineRun: mediavineRuns.get(id) ?? null, signalRuns: signalRuns.get(id) ?? [],
     archiveRuns: archiveRuns.get(id) ?? [], homeCheck: homeChecks.get(id) ?? null, nowMs: now.getTime(),
+    ...(collected ? { collected } : {}),
     };
   };
   const catalog = buildCatalog(integrations.catalog);
