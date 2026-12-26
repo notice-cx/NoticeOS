@@ -42,6 +42,7 @@ export * from './workflows.js';
 export * from './dataforseo.js';
 export * from './search-terms.mjs';
 export * from './metered-spend.js';
+export * from './failure-text.js';
 export * from './flag-open.js';
 export * from './intended-change.js';
 export * from './page-path.js';

@@ -11,7 +11,7 @@ import { persistCollectionAttempt, type CollectionMonitoring } from './collectio
 // reporting-day definition (`time_zone`). `credential_ref` is deliberately not
 // part of the series: rotating the credential does not change what is measured.
 
-import type { Ga4PropertyQuota } from '@noticeos/contract';
+import { type Ga4PropertyQuota, withoutAddress } from '@noticeos/contract';
 import { shiftUtcDay, utcDay, utcDayStartMs } from './shared.js';
 
 export type SignalIntegration = 'ga4' | 'gsc' | 'bing-webmaster';
@@ -254,6 +254,9 @@ export async function recordSignalFailure(
   );
 }
 
+/** A failed request as it is saved, logged and shown: never the address it was
+ * for, which for Bing holds the key (`withoutAddress`). The address is dropped
+ * before the text is cut, so no part of one is left. */
 export function normalizeSignalError(
   error: unknown,
   fallbackMessage: string,
@@ -263,7 +266,7 @@ export function normalizeSignalError(
     const timeout = error.name === 'TimeoutError' || error.name === 'AbortError';
     return new SignalError(
       timeout ? 'request_timeout' : 'request_failed',
-      error.message.slice(0, 500),
+      withoutAddress(error.message, fallbackMessage).slice(0, 500),
     );
   }
   return new SignalError('request_failed', fallbackMessage);
