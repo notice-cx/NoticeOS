@@ -18,6 +18,7 @@ import { everyTabPayload } from "./asset-detail-fixture";
 import { stubJsonFetch } from "./stub-fetch";
 
 vi.mock("@/hooks/useTaskSource", () => import("./task-source-mock"));
+vi.mock("@/hooks/useIntegrationHealth", () => import("./integration-health-mock"));
 
 // Every tab module and the palette module is mocked with a pass-through factory.
 // Vitest runs a factory the first time something imports the module, and the

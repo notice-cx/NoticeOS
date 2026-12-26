@@ -31,6 +31,7 @@ vi.mock("@/components/CommandPalette", async () => {
 // Tasks is listed once a task source is connected. Mocked for the same reason
 // `useWall` is.
 vi.mock("@/hooks/useTaskSource", () => import("./task-source-mock"));
+vi.mock("@/hooks/useIntegrationHealth", () => import("./integration-health-mock"));
 
 vi.mock("@/hooks/useWall", () => ({
   useWall: () => ({
@@ -52,13 +53,6 @@ vi.mock("@/hooks/useIntegrationProviders", () => ({
     isPending: state.credentials === undefined,
     isError: false,
   }),
-}));
-
-// System health wears a dot while a source is not read, which the monitoring
-// read decides.
-vi.mock("@/hooks/useIntegrationHealth", () => ({
-  INTEGRATION_HEALTH_KEY: ["integration-health"],
-  useIntegrationHealth: () => ({ data: undefined, isError: false, status: { items: [] } }),
 }));
 
 import { AppShell, NAV_ASSETS_KEY, NAV_ITEMS, Sidebar } from "@/components/AppShell";

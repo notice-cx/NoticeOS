@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // developer page.
 
 vi.mock("@/hooks/useTaskSource", () => import("./task-source-mock"));
+vi.mock("@/hooks/useIntegrationHealth", () => import("./integration-health-mock"));
 vi.mock("@/hooks/useWall", () => ({
   useWall: () => ({ data: undefined, isPending: true, isError: false }),
 }));
