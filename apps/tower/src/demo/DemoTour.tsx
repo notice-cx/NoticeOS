@@ -67,11 +67,16 @@ export function DemoTour({ paused }: { paused: boolean }) {
   }
 
   if (active) return <Walkthrough checking={checking} stage={stage} steps={steps} stop={step} end={end} go={go} />;
-  if (pathname === '/tasks/tn-test' && (stage === 0 || stage === 7)) return <Jump />;
   if (offer) return <Welcome start={() => go('home')} explore={end} />;
-  return <Button ref={launch} size="sm" variant="outline" onClick={() => visit === 'new' ? setShowIntro(true) : go(resume ? visit : 'home')}>
-    <Route aria-hidden />{resume ? 'Resume tour' : 'Take a tour'}
-  </Button>;
+  const jump = pathname === '/tasks/tn-test' && (stage === 0 || stage === 7);
+  const label = resume ? 'Resume tour' : 'Take a tour';
+  return <>
+    {jump && <Jump />}
+    <Button ref={launch} size="sm" variant="outline" title={label} className={jump ? 'max-sm:size-11 max-sm:px-0' : undefined}
+      onClick={() => visit === 'new' ? setShowIntro(true) : go(resume ? visit : 'home')}>
+      <Route aria-hidden /><span className={jump ? 'max-sm:sr-only' : undefined}>{label}</span>
+    </Button>
+  </>;
 }
 
 function Welcome({ start, explore }: { start: () => void; explore: () => void }) {

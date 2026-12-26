@@ -252,6 +252,32 @@ it("keeps agent work, decisions and the embedded board together across a refresh
   } finally { work.reset(); }
 });
 
+it("restores an earlier approval with its handoff and keeps visitor comments across reloads", async () => {
+  const work = createSampleWork(vi.fn(), now);
+  try {
+    const key = "notice:demo:tasks:1";
+    await work.api.comment("tn-test", trail, "Check the guide on my phone");
+    const saved = JSON.parse(sessionStorage.getItem(key)!);
+    const row = (id: string) => saved.tasks.find((task: { id: string }) => task.id === id);
+    const at = new Date(now).toISOString();
+    Object.assign(row("tn-map1"), { status: "closed", closedAt: at, choice: { option: "a", label: "Test the map first", by: "visitor", at } });
+    Object.assign(row("tn-test"), { status: "in_progress", startedAt: at });
+    delete saved.followUp;
+    sessionStorage.setItem(key, JSON.stringify(saved));
+
+    const resumed = createSampleWork(vi.fn(), now);
+    expect(resumed.stage()).toBe(0);
+    expect((await resumed.api.task("tn-test", trail)).task.assignee).toBe("agent:Claude");
+    await resumed.advance(7);
+    const next = createSampleWork(vi.fn(), now);
+    const { comments } = await next.api.task("tn-test", trail);
+    expect(comments.filter(c => c.id.startsWith("trail-"))).toHaveLength(3);
+    expect(comments.some(c => c.text === "Check the guide on my phone")).toBe(true);
+    await next.advance(28);
+    expect((await next.api.task("tn-test", trail)).task.closedBy).toBe("agent:Claude");
+  } finally { work.reset(); }
+});
+
 it("carries one approved map test through both readings to a new decision, including after reload", async () => {
   const work = createSampleWork(vi.fn(), now);
   try {
@@ -279,9 +305,17 @@ it("carries one approved map test through both readings to a new decision, inclu
     const next = (await final.api.task("tn-button", trail)).task;
     expect(next.choices?.options).toHaveLength(2);
     await final.api.choose(next.id, trail, "a", undefined, { proposalVersion: next.proposalVersion });
-    expect((await final.api.task("tn-tap", trail)).task.status).toBe("in_progress");
+    expect((await final.api.task("tn-taps", trail)).task.status).toBe("in_progress");
     const added = await final.api.createTask({ project: trail, title: "Inspect a route" });
-    expect(added.id).toBeTruthy();
+    // Earlier releases replay every new root in tasks as a visitor creation.
+    const key = "notice:demo:tasks:1";
+    const saved = JSON.parse(sessionStorage.getItem(key)!);
+    expect(saved.tasks.filter((row: { id: string }) => ["tn-button", "tn-taps"].includes(row.id))).toEqual([]);
+    delete saved.followUp;
+    sessionStorage.setItem(key, JSON.stringify(saved));
+    const previous = createSampleWork(vi.fn(), now);
+    expect((await previous.api.task(added.id, trail)).task.title).toBe("Inspect a route");
+    expect((await previous.api.createTask({ project: pinwell, title: "Check a guide" })).id).toBeTruthy();
     final.reset();
     expect(final.stage()).toBe("waiting");
     expect((await final.api.board(trail)).tasks.some(t => t.id === next.id)).toBe(false);

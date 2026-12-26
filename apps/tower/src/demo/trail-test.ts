@@ -5,7 +5,7 @@ export const trail = "trailnotes.example";
 export const mapDecision = "tn-map1";
 export const mapTest = "tn-test";
 export const buttonDecision = "tn-button";
-export const buttonTest = "tn-tap";
+export const buttonTest = "tn-taps";
 export type ReadingDay = 7 | 28;
 export type Stage = "waiting" | "held" | "stopped" | 0 | ReadingDay;
 export function reading(day: ReadingDay) {
@@ -22,6 +22,7 @@ export function stage(seed: Seed): Stage {
 
 function note(seed: Seed, task: Row, id: string, author: string, text: string, createdAt: string) {
   const notes = seed.comments.get(task.id) ?? [];
+  if (notes.some(entry => entry.id === id)) return;
   notes.push({ id, author, text, createdAt });
   seed.comments.set(task.id, notes);
   task.comments = notes.length;
