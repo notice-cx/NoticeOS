@@ -616,6 +616,33 @@ describe('the lists about competitors', () => {
     expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example', 'third.example', 'second.example']);
   });
 
+  it.each([false, true])('stores a half-bought list on the last day of its week before the reports that a later outage left owed, and collects those the next day (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], ranks = ['ranked-keywords'], mode = hosted ? HOSTED_AND_DAILY : {}, failing = refusing(fetchImpl, 200, 50401);
+    const never = ((input, init) => (String(init?.body).includes('second.example') ? failing : fetchImpl)(input, init)) as typeof fetch;
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    await sweep(9, never, terms, mode);
+    await sweep(14, cutUplink(fetchImpl), ranks, mode);
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+
+    expect((await recovery(15, never, [...terms, ...ranks], hosted)).outcomes).toMatchObject([{ report: terms[0], status: 'success', reportDate: '2026-08-05', providerRows: 2 }]);
+    expect(await owed()).toEqual({ [SITE]: ranks });
+    expect((await recovery(16, never, [...terms, ...ranks], hosted)).outcomes).toMatchObject([{ report: ranks[0], status: 'success', reportDate: '2026-08-10' }]);
+    expect(await owed()).toBeNull();
+    expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example', 'third.example']);
+  });
+
+  it('finishes a half-bought list while an outage left reports owed for a site that is no longer approved', async () => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], limited = refusing(fetchImpl, 429, 40202);
+    await sweep(0, fetchImpl, ['serp-competitors'], HOSTED_AND_DAILY);
+    await sweep(7, cutUplink(fetchImpl), [], { ...HOSTED_AND_DAILY, scheduledAssets: new Map([['ferns.example', ['ranked-keywords']]]) });
+    await sweep(9, ((input, init) => (take(TERMS).length < 1 ? fetchImpl : limited)(input, init)) as typeof fetch, terms, HOSTED_AND_DAILY);
+    expect((await recovery(10, fetchImpl, terms, true)).outcomes).toMatchObject([{ status: 'success', reportDate: '2026-08-05', providerRows: 3 }]);
+    expect(await owed()).toEqual({ 'ferns.example': ['ranked-keywords'] });
+    boughtOnce(take(TERMS));
+  });
+
   it.each<[stop: string, hosted: boolean, more: Partial<DataForSeoDumpsOptions>, status: number, code: number]>([false, true].flatMap((hosted) => [
     ['missing credit, named on each search,', hosted, {}, 200, 40210], ['a rate limit', hosted, {}, 429, 40202], ['a server error', hosted, {}, 503, 50301], ['the cap', hosted, { monthlyCapUsd: 0.02 }, 200, 40210]]))(
     'stores the paid part of a search panel that %s stops all week on the last day of its week (customer server: %s)', async (_stop, hosted, more, status, code) => {
