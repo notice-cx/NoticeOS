@@ -88,6 +88,12 @@ backup_sets() {
     # Stage names and their outcome; the errors can hold private paths.
     row 'Last run by part' "$(awk '/^    "[A-Za-z0-9]+": \{/ { split($0, part, "\""); name = part[2] }
       /^      "status":/ { split($0, part, "\""); printf "%s%s %s", separator, name, part[4]; separator = ", " }' "$report")"
+    # The report has this part only when there are such folders. Their names stay out.
+    left() { sed -n "/^  \"offsiteLeftovers\"/,/^  }/s/^    \"$1\": \"\{0,1\}\([0-9-]*\).*/\1/p" "$report"; }
+    oldest=$(left oldest)
+    if [ -n "$(left folders)" ]; then
+      row 'Offsite folders that no cleanup removes' "$(left folders), $(left unreadable) of them not readable, oldest date ${oldest:-unknown}"
+    fi
   else row 'Last run' 'no record'; fi
   profile="$1/backup/profile"
   if [ -f "$profile/host-backup.json" ]; then

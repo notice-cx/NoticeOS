@@ -2,8 +2,10 @@ import { ArrowDown, ArrowRight, Check, CircleHelp, CircleX, Folder } from 'lucid
 import type { ReactNode } from 'react';
 import type { WorkflowRun, WorkflowsPayload } from '@shared/workflows';
 import { formatNextRun, utcRunReference } from '@shared/scheduled-jobs';
-import type { BackupLocation, BackupPart, BackupStatus } from '../../../../../packages/contract/src/backup-evidence.mjs';
+import { OFFSITE_LEFTOVERS_GUIDE, type BackupLocation, type BackupPart, type BackupStatus, type OffsiteLeftovers } from '../../../../../packages/contract/src/backup-evidence.mjs';
+import { StatusBanner } from '@/components/surface/StatusBanner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { formatCalendarDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 interface PartFace { name: string; unit: string; folder: string | null }
@@ -38,6 +40,14 @@ function Destination({ name, location }: { name: string; location: BackupLocatio
     {location.path && <p className="text-xs text-muted-foreground">{location.context === 'host' ? 'Folder on the host machine' : location.context === 'backup-worker' ? 'Path inside the backup worker; the host path was not recorded' : 'Recorded path; host mapping was not recorded'}</p>}
   </div>;
 }
+function Leftovers({ folders, unreadable, oldest }: OffsiteLeftovers) {
+  const one = folders === 1;
+  return <StatusBanner severity="warn" subject="backup:leftovers" lead={`${folders.toLocaleString()} ${one ? 'folder stays' : 'folders stay'} in the sync folder until you delete ${one ? 'it' : 'them'}`}>
+    {oldest ? <>Oldest date: <time dateTime={oldest}>{formatCalendarDate(oldest)}</time>. </> : null}
+    {unreadable > 0 ? `This backup could not read ${one ? 'it' : `${unreadable.toLocaleString()} of them`}. ` : null}
+    <a className="font-medium text-foreground underline underline-offset-4" href={OFFSITE_LEFTOVERS_GUIDE}>How to check and delete {one ? 'it' : 'them'}</a>
+  </StatusBanner>;
+}
 export function BackupExecutionDetails({ children }: { children: ReactNode }) {
   return <details className="border-t border-border pt-4"><summary className="cursor-pointer text-sm font-medium">Execution details</summary><div className="mt-4">{children}</div></details>;
 }
@@ -60,6 +70,7 @@ export function BackupRunDetails({ run, captured, pending }: { run: WorkflowRun 
       <span className="flex items-center justify-center px-2"><ArrowRight className="hidden size-5 text-muted-foreground md:block" aria-hidden /><ArrowDown className="size-4 text-muted-foreground md:hidden" aria-hidden /></span>
       <Destination name="Sync-folder copy" location={evidence.offsite} />
     </div>
+    {evidence.offsiteLeftovers ? <Leftovers {...evidence.offsiteLeftovers} /> : null}
     <Table stacked aria-label="Captured backup contents"><TableHeader><TableRow><TableHead>Contents</TableHead><TableHead>Captured</TableHead><TableHead>Local set</TableHead><TableHead>Sync folder</TableHead></TableRow></TableHeader>
       <TableBody>{evidence.parts.map(part => { const face = partFace(part); return <TableRow key={part.id}>
         <TableCell label="Contents"><span className="font-medium">{face.name}</span>{face.folder === null ? null : <code className="mt-1 block text-xs text-muted-foreground">{face.folder}</code>}

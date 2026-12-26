@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { backupEvidenceFromReport, backupFolder, backupRunOutcome } from '../packages/contract/src/backup-evidence.mjs';
+import { backupEvidenceFromReport, backupFolder, backupRunOutcome, offsiteLeftoversLine } from '../packages/contract/src/backup-evidence.mjs';
 export { backupRunOutcome };
 import { claimBackup, BACKUP_OWNER_FAILURE } from './backup-claim.mjs';
 import { redactLogText } from './os-log.mjs';
@@ -91,6 +91,8 @@ export const BACKUP_REPORT_FILE = 'backup-report.json';
 const OFFSITE_COPY_NOTE = 'noticeos-offsite-copy-v1';
 /** The sets this installation made, beside its report. The offsite folder can hold those of another. */
 const OFFSITE_SETS_FILE = 'backup-offsite-sets.json';
+/** Folder names the report lists at most, so that the Tower can still read it. */
+const LEFTOVER_NAMES = 200;
 
 /** Write a new file. `owner` is given it through its descriptor: a sync client
  * may already have linked it, so nothing is changed by path afterwards. */
@@ -283,6 +285,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   const offsiteNotes = new Map();
   /** The marks of the sets this installation made (`setMark`). */
   const madeHere = new Set();
+  let offsiteLeftovers = null;
 
   async function claimRun() {
     try { claim = await claimBackup(root, { fs: io, namespace: adapters.claimNamespace }); }
@@ -480,8 +483,43 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     } catch (error) { fail(stages.retention, file, error); }
   }
 
-  /** Whether this installation may count, replace or remove a set: every local one, and the offsite ones it made. */
-  const isOwnSet = async (base, name) => base === root || madeHere.has(await setMark(path.join(base, name)));
+  /** Whether this installation may count, replace or remove a set: every local one,
+   * and the offsite ones it made. One that it is not allowed to read is unknown, so it stays. */
+  async function isOwnSet(base, name) {
+    if (base === root) return true;
+    try { return madeHere.has(await setMark(path.join(base, name))); }
+    catch (error) { if (['EACCES', 'EPERM'].includes(error.code)) return false; throw error; }
+  }
+
+  /**
+   * The offsite folders that no cleanup of this installation removes: every one
+   * that is not a set it made under a set's name. Only the report uses this, and
+   * nothing is kept or removed because of it. So a folder that cannot be read,
+   * for any reason, is counted and never an error. Null when there are none.
+   */
+  async function findOffsiteLeftovers() {
+    const names = [], unreadableNames = [], dates = [];
+    for (const entry of await io.readdir(offsiteBackupDir, { withFileTypes: true })) {
+      const { name } = entry;
+      if (!entry.isDirectory()) continue;
+      // What a sync client, a network drive or the file system keeps there for itself.
+      if (name === 'lost+found' || (/^[.@]/u.test(name) && !/^\.(?:backup|removing)-/u.test(name))) continue;
+      const directory = path.join(offsiteBackupDir, name);
+      let title = '';
+      try {
+        const mark = await setMark(directory);
+        if (madeHere.has(mark) && (backupSetDay(name) !== null || isBackupRetry(name))) continue;
+        if (mark) [title] = (await io.readFile(path.join(directory, 'RESTORE.md'), 'utf8')).split('\n', 1);
+      } catch { unreadableNames.push(name); }
+      names.push(name);
+      const date = [name, title].map(text => /\d{4}-\d{2}-\d{2}/u.exec(text)?.[0]).find(found => found && backupDate(found) !== null);
+      if (date) dates.push(date);
+    }
+    if (!names.length) return null;
+    return { folders: names.length, unreadable: unreadableNames.length, oldest: dates.sort()[0] ?? null,
+      names: names.sort().slice(0, LEFTOVER_NAMES),
+      ...(unreadableNames.length ? { unreadableNames: unreadableNames.sort().slice(0, LEFTOVER_NAMES) } : {}) };
+  }
 
   /** The sets in a folder that are this installation's. An unfinished offsite copy
    * is not a set: only its note says whose it is (`freshOffsiteCopy`), and
@@ -539,7 +577,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     // A complete set replaces only an incomplete one of this installation. `<date>` is the
     // oldest of its day by name, so it is never given to a set that has older neighbours.
     if (name !== day || sameDay.some(entry => entry !== day)
-      || (sameDay.length && (await setComplete(target) !== false || !await isOwnSet(base, day)))) {
+      || (sameDay.length && (!await isOwnSet(base, day) || await setComplete(target) !== false))) {
       return publishAs(laterSetName(name !== day ? name : `${day}-${startedAt.slice(11, 19).replaceAll(':', '')}`, sameDay));
     }
     // Moving a set aside here would move one that another installation saved
@@ -884,6 +922,11 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       try { await io.rm(note, { force: true }); }
       catch (error) { fail(stages.cleanup, note, error); }
     }
+    // After a failed cleanup the next backup still removes some of what is there.
+    if (offsiteBackupDir && stages.offsite.status === 'completed' && ![stages.retention, stages.cleanup].some(({ status }) => status === 'failed')) {
+      try { offsiteLeftovers = await findOffsiteLeftovers(); }
+      catch (error) { fail(stages.retention, offsiteBackupDir, error); }
+    }
   } finally {
     if (claim) {
       try { await claim.release(); }
@@ -905,6 +948,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       local: { path: published ? hostFolder ? path.join(hostFolder, 'state/.local/backups', folder) : destination : null, context: hostFolder || !containerMode ? 'host' : 'backup-worker' },
       offsite: { path: offsiteBackupDir ? path.join(hostOffsite ?? offsiteBackupDir, ...(hostOffsite ? ['backups', offsiteFolder] : [offsiteFolder])) : null, context: hostOffsite || !containerMode ? 'host' : 'backup-worker' },
     },
+    ...(offsiteLeftovers ? { offsiteLeftovers } : {}),
     stages: Object.fromEntries(Object.entries(stages).map(([key, result]) => [key, { label: LABELS[key], ...result }])),
   };
   const backup = backupEvidenceFromReport(report);
@@ -917,7 +961,8 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     ok,
     // Container jobs return only a bounded verdict to the Tower. Full stage
     // diagnostics are in the operator's private backup report.
-    detail: containerMode ? containerSummary(stages, firstFailed, claimIssue, reported) : summary(stages), day, startedAt, finishedAt,
+    detail: [containerMode ? containerSummary(stages, firstFailed, claimIssue, reported) : summary(stages),
+      ...(offsiteLeftovers ? [offsiteLeftoversLine(offsiteLeftovers)] : [])].join(' '), day, startedAt, finishedAt,
     ...(firstFailed ? { stage: firstFailed[0], cause: firstFailed[1].cause, ...(firstFailed[1].provider ? { provider: firstFailed[1].provider } : {}) } : {}),
     ...(backup ? { backup } : {}),
     backupSet,

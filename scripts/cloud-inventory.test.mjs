@@ -97,6 +97,19 @@ test('the move inventory only reads, keeps secrets out and judges each saved add
     assert.equal(verdicts.length, 4 + RESERVED_ADDRESSES.size);
     for (const [, slug, verdict] of verdicts) assert.equal(verdict === 'usable', customerAddress(slug), slug);
 
+    // The last run's report counts the offsite folders that stay, and names them.
+    const lastRun = left => {
+      writeFileSync(path.join(folder, 'state/.local/backup-report.json'), JSON.stringify({ finishedAt: '2026-01-03T04:01:00.000Z', ok: true,
+        ...(left ? { offsiteLeftovers: { ...left, names: ['secret-name'] } } : {}), stages: { postgres: { label: 'Postgres', status: 'completed' } } }, null, 2));
+      const { stdout } = run(docker.bin, ['installation', folder]);
+      assert.doesNotMatch(stdout, /secret-/u);
+      assert.match(stdout, /Last run by part +postgres completed\n/u);
+      return /Offsite folders that no cleanup removes +(.*)\n/u.exec(stdout)?.[1];
+    };
+    assert.equal(lastRun({ folders: 2, unreadable: 1, oldest: '2025-12-01' }), '2, 1 of them not readable, oldest date 2025-12-01');
+    assert.equal(lastRun({ folders: 1, unreadable: 0, oldest: null }), '1, 0 of them not readable, oldest date unknown');
+    assert.equal(lastRun(), undefined);
+
     for (const args of [['server'], ['tables', folder]]) {
       const result = run(docker.bin, args);
       assert.equal(result.status, 0, result.stderr);
