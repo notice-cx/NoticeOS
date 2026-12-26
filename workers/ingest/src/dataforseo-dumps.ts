@@ -1426,7 +1426,7 @@ async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: stri
   const objects = await signalObjectScope(env);
   try {
     for (const { body, label } of requests) {
-      const saved = await readDataForSeoCheckpoint(env.RAW_SIGNALS, await dataForSeoCheckpointKey(env, target, report, date, body, label),
+      const { checkpoint: saved } = await readDataForSeoCheckpoint(env.RAW_SIGNALS, await dataForSeoCheckpointKey(env, target, report, date, body, label),
         { asset: target.asset, report: report.name, reportDate: date }, objects);
       if (saved === null || saved.taskError !== null) return true;
     }
@@ -1588,8 +1588,13 @@ async function lastSeenOffline(store: WorkspaceStore): Promise<boolean> {
  * rate limit, no answer from DataForSEO, or an error of its own, on the whole answer
  * or on the task in it, stopped the report. */
 function isStopped(code: string | null): boolean {
-  return code !== null && (['access', 'budget', 'configuration', 'network', 'rate-limit'].includes(healthFailure(code).failure)
+  return code !== null && (refusesAccount(code) || ['configuration', 'network'].includes(healthFailure(code).failure)
     || /^dataforseo_(?:http_(?:402|5\d\d)|(?:task_)?(?:5\d{4}|4010[13]))$/u.test(code));
+}
+
+/** The login, the credit or the rate limit: no other search would be answered either. */
+function refusesAccount(code: string): boolean {
+  return ['access', 'budget', 'rate-limit'].includes(healthFailure(code).failure);
 }
 
 /** Leaves out the reports an earlier part of this collection recorded as failed.
@@ -1837,9 +1842,12 @@ async function collectReport(
 ): Promise<DataForSeoDumpOutcome | 'ended' | 'waiting' | 'unread' | null> {
   const { collection } = budget;
   const queued = budget.queue !== undefined && spec.name === 'serp-panel';
-  // A list about competitors that is stored short stays so for 28 days. An owed one
-  // that is stopped is recorded as failed instead, and stays owed.
-  const leavesOwed = (code: string) => budget.owed && spec.competitors !== undefined && isStopped(code);
+  // A report that is stored short stays so until its next regular date, a list about
+  // competitors for 28 days. An owed one is recorded as failed instead, and stays owed:
+  // a list after every stop, a panel when DataForSEO refuses the account on a task. One
+  // search that got no answer says nothing about the panel's others.
+  const leavesOwed = (code: string) => budget.owed
+    && (spec.competitors !== undefined ? isStopped(code) : code.startsWith('dataforseo_task_') && refusesAccount(code));
   const pages: DumpPage[] = [];
   let providerRows = 0;
   let rankedKeywordsTruncated = false;
@@ -1858,7 +1866,7 @@ async function collectReport(
   const resumeCheckpoints = temporaryCheckpoints || spec.independentRequests === true;
   const temporaryKeys: string[] = [];
   // Paid answers that only this run holds.
-  const unsaved: { save: (onlyIf: R2Conditional) => Promise<void>; error: unknown }[] = [];
+  const unsaved: { save: (onlyIf: R2Conditional) => Promise<void>; found: string | null; error: unknown }[] = [];
   let needsPanelAllowance = spec.name === 'serp-panel';
   let waiting = 0;
   // Until every saved answer is read, nothing was asked for.
@@ -1888,18 +1896,18 @@ async function collectReport(
     // With no manifest, a killed request's spend has nowhere else to be counted;
     // a prior error manifest already recorded what that attempt paid.
     const checkpointCostsUnaccounted = priorAttempt === null;
-    const planned: { body: Record<string, unknown>; label?: string; until?: string; checkpointKey: string | null; checkpoint: DataForSeoRequestCheckpoint | null; ticket: QueueTicket | null }[] = [];
+    const planned: { body: Record<string, unknown>; label?: string; until?: string; checkpointKey: string | null; checkpoint: DataForSeoRequestCheckpoint | null; found: string | null; ticket: QueueTicket | null }[] = [];
     for (const { body, label, until } of requests) {
       const checkpointKey = resumeCheckpoints
         ? await dataForSeoCheckpointKey(env, target, spec, reportDate, body, label)
         : null;
-      const checkpoint = checkpointKey
+      const { checkpoint, etag: found } = checkpointKey
         ? await readDataForSeoCheckpoint(env.RAW_SIGNALS, checkpointKey, {
             asset: target.asset,
             report: spec.name,
             reportDate,
           }, objects)
-        : null;
+        : { checkpoint: null, etag: null };
       // A later part keeps a refusal an earlier one was given: asking again could bill again.
       const kept = checkpoint && (checkpoint.taskError === null || queued
         || (collection !== undefined && collection.part > 1 && !leavesOwed(checkpoint.taskError.code)));
@@ -1910,13 +1918,13 @@ async function collectReport(
         carriedCostUsd += ticket.costUsd;
         carriedAccountedUsd += ticket.costUsd;
       }
-      planned.push({ body, label, until, checkpointKey, checkpoint: kept ? checkpoint : null, ticket });
+      planned.push({ body, label, until, checkpointKey, checkpoint: kept ? checkpoint : null, found, ticket });
     }
     reading = false;
     const missing = planned.filter(({ checkpoint, until, ticket }) => checkpoint === null && !(queued && ticket) && !termEnded(budget, until)).length;
     let handedIn = planned.filter(({ checkpoint, ticket }) => checkpoint !== null || ticket !== null).length;
     let refusal: SignalError | null = null;
-    for (const { body, label, until, checkpointKey, checkpoint, ticket } of planned) {
+    for (const { body, label, until, checkpointKey, checkpoint, found, ticket } of planned) {
       if (checkpoint) {
         pages.push(checkpoint.page);
         providerRows += checkpoint.providerRows;
@@ -2028,7 +2036,7 @@ async function collectReport(
       }
       if (call === null) continue;
       const parsed = call.parsed;
-      if (parsed.taskError && leavesOwed(parsed.taskError.code)) throw parsed.taskError;
+      if (!queueStep && parsed.taskError && leavesOwed(parsed.taskError.code)) throw parsed.taskError;
       const page: DumpPage = {
         request: {
           path: queueStep ? DATAFORSEO_QUEUE_PATHS.handIn : spec.path,
@@ -2066,7 +2074,7 @@ async function collectReport(
           if (temporaryCheckpoints) temporaryKeys.push(checkpointKey);
         } catch (error) {
           console.warn(JSON.stringify({ event: 'dataforseo_checkpoint_not_kept', asset: target.asset, report: spec.name, reportDate }));
-          if (!temporaryCheckpoints) unsaved.push({ save, error });
+          if (!temporaryCheckpoints) unsaved.push({ save, found, error });
         }
       }
       // Archived verbatim either way: a task the provider could not answer is
@@ -2238,8 +2246,9 @@ async function collectReport(
     return { ...outcome, costUsd: spent, retries: budget.retries };
   } finally {
     // The storage may work again by now. The next run of this date then finds them.
-    // Another run can have taken over and saved its own answer, which stays.
-    for (const { save } of unsaved) await save({ etagDoesNotMatch: '*' }).catch(() => undefined);
+    // Another run can have taken over and saved its own answer, which stays. The
+    // failure that this run found and asked about again does not.
+    for (const { save, found } of unsaved) await save(found === null ? { etagDoesNotMatch: '*' } : { etagMatches: found }).catch(() => undefined);
   }
 }
 
@@ -2575,19 +2584,22 @@ async function writeDataForSeoCheckpoint(
   }
 }
 
+/** The saved answer of a request, or null when there is none that can be used.
+ * `etag` names what is stored under its key, whether it can be used or not. */
 async function readDataForSeoCheckpoint(
   bucket: R2Bucket,
   key: string,
   expected: Pick<DataForSeoRequestCheckpoint, 'asset' | 'report' | 'reportDate'>,
   objects: SignalObjectScope,
-): Promise<DataForSeoRequestCheckpoint | null> {
+): Promise<{ checkpoint: DataForSeoRequestCheckpoint | null; etag: string | null }> {
   if (!objects.owns(key)) throw new Error('Checkpoint owner is unavailable.');
   let object = await bucket.get(key);
+  const etag = object?.etag ?? null;
   if (!object) {
     const legacy = await objects.legacyCheckpoint(key);
     if (legacy !== null) object = await bucket.get(legacy);
   }
-  if (!object) return null;
+  if (!object) return { checkpoint: null, etag };
   // A failed read is not a broken answer: that one is bought again.
   const text = await object.text();
   try {
@@ -2605,7 +2617,7 @@ async function readDataForSeoCheckpoint(
     ) {
       throw new Error('checkpoint shape does not match its key');
     }
-    return value as DataForSeoRequestCheckpoint;
+    return { checkpoint: value as DataForSeoRequestCheckpoint, etag };
   } catch (error) {
     console.warn(
       JSON.stringify({
@@ -2614,7 +2626,7 @@ async function readDataForSeoCheckpoint(
         reason: error instanceof Error ? error.message : String(error),
       }),
     );
-    return null;
+    return { checkpoint: null, etag };
   }
 }
 

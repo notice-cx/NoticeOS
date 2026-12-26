@@ -550,18 +550,46 @@ describe('the lists about competitors', () => {
     expect(await (await env.RAW_SIGNALS.get(taken!))?.text()).toBe(others);
   });
 
-  it('finishes a half-bought search panel after the cap stops the daily recovery', async () => {
+  /** Every search gets this answer, on the one task in it or on the whole. */
+  const answersAll = (code: number, onTask: boolean) => (async () => Response.json(onTask
+    ? { status_code: 20000, cost: 0, tasks: [{ status_code: code, status_message: 'Refused.', cost: 0, result: null }] }
+    : { status_code: code, status_message: 'Refused.', cost: 0, tasks: null })) as typeof fetch;
+  it.each<[stop: string, hosted: boolean, more: Partial<DataForSeoDumpsOptions>, instead?: typeof fetch]>([
+    ['the cap', false, { monthlyCapUsd: 0.02 }],
+    ...[false, true].flatMap((hosted): [string, boolean, Partial<DataForSeoDumpsOptions>, typeof fetch][] => [
+      ['missing credit', hosted, {}, answersAll(40210, false)], ['missing credit, named on each search,', hosted, {}, answersAll(40210, true)],
+      ['the rate limit, named on each search,', hosted, {}, answersAll(40202, true)]]),
+  ])('finishes a half-bought search panel after %s stops the daily recovery (customer server: %s)', async (_stop, hosted, more, instead) => {
     await saveCap();
     const { fetchImpl, asked } = provider(), panel = ['serp-panel'], live = { serpPanelDelivery: 'live' as const }, dead = cutUplink(fetchImpl);
     const searches = () => asked.filter(({ path }) => SERP_PATH.endsWith(path)).map(({ task }) => JSON.stringify(task));
-    await sweep(7, ((input, init) => (searches().length < 3 ? fetchImpl : dead)(input, init)) as typeof fetch, panel, live);
+    await sweep(7, ((input, init) => (searches().length < 3 ? fetchImpl : dead)(input, init)) as typeof fetch, panel, { ...live, ...(hosted ? HOSTED : {}) });
     await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
-    expect((await recovery(8, fetchImpl, panel, false, { ...live, monthlyCapUsd: 0.02 })).outcomes).toMatchObject([{ errorCode: 'budget_exhausted' }]);
+    const daily = (days: number, answers: typeof fetch, part: number, options: Partial<DataForSeoDumpsOptions>) => recovery(days, answers, panel, hosted, { ...live, ...options,
+      ...(hosted ? { collection: { dueAt: new Date(NOW + days * DAY).toISOString(), part, stopAtMs: Infinity, closing: false } } : {}) });
+    for (const part of hosted ? [1, 2] : [1]) await daily(8, instead ?? fetchImpl, part, more);
     expect([searches().length, (await owed())?.[SITE]]).toEqual([3, panel]);
-    expect((await recovery(9, fetchImpl, panel, false, live)).outcomes).toMatchObject([{ status: 'success' }]);
+    expect((await daily(9, fetchImpl, 1, {})).outcomes).toMatchObject([{ status: 'success' }]);
     expect(await owed()).toBeNull();
     expect(searches().length).toBeGreaterThan(3);
     expect(new Set(searches()).size).toBe(searches().length);
+  });
+
+  it.each([false, true])('saves an answer once more in place of the failure that the run began with (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], dead = cutUplink(fetchImpl);
+    const inTurn = (...answers: (typeof fetch)[]) => ((input, init) => (String(input).endsWith(TERMS) ? answers.shift() ?? dead : fetchImpl)(input, init)) as typeof fetch;
+    await sweep(0, fetchImpl, ['serp-competitors'], hosted ? HOSTED : {});
+    const first = inTurn(fetchImpl, refusing(fetchImpl, 200, 50401));
+    await sweep(7, ((input, init) => (String(input).endsWith(TERMS) ? first : dead)(input, init)) as typeof fetch, terms, hosted ? HOSTED : {});
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    expect((await owed())?.[SITE]).toEqual(terms);
+
+    let refused = 0;
+    await failing('put', (key) => isSavedAnswer(key) && refused++ === 0, () => recovery(8, inTurn(fetchImpl, refusing(fetchImpl, 429, 40202)), terms, hosted));
+    expect(refused).toBe(2);
+    expect((await recovery(9, fetchImpl, terms, hosted)).outcomes).toMatchObject([{ status: 'success' }]);
+    boughtOnce(take(TERMS));
   });
 
   it.each([LOGIN, CAP])('leaves a list that nothing was paid for to the next weekly run after a stop (%o)', async (stop) => {
