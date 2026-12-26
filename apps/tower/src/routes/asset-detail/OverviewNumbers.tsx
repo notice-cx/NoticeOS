@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { minorToMajorUnits } from "@noticeos/contract/money";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
-import type { ConnectionReads } from "@shared/connection-status";
+import { sourceReadings, type ConnectionReads } from "@shared/connection-status";
 import { revenueNoun } from "@shared/daily-revenue";
 import { RATE_DAYS, type RevenueChange, type RevenueRates } from "@shared/revenue-rates";
 import type { RangeDays } from "@shared/surface";
@@ -14,6 +14,8 @@ import { DailyMeasureChart } from "@/components/viz/DailyMeasureChart";
 import { StatTile, type StatRole } from "@/components/viz/StatTile";
 import { dateRange, formatInt, formatMoney, formatMoneyRate, formatPercent, formatPeriodMonthLong, formatSignedMoney, formatSeriesDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { faultText, readRevenue } from "@/lib/revenue-reading";
+import { trafficStates } from "@/lib/traffic-reading";
 import { siteHealthRow } from "@/lib/viz-adapters";
 import { PeriodSection } from "./PeriodSection";
 import { useAssetTabPath } from "./AssetTabs";
@@ -29,7 +31,8 @@ export function overviewMeasuresForSite(data: AssetDetailFor<"overview">, days: 
   const row = siteHealthRow({ id: data.asset.id, displayName: data.asset.displayName, dataSources: data.integrations.sources }, connections, nowMs);
   const report = row.cells.find((cell) => cell.column === "nightly-report");
   const reportLate = report?.state === "failing" || report?.state === "overdue";
-  return overviewMeasures(data, days, nowMs, reportLate);
+  const readings = sourceReadings(data.asset.id, data.integrations.sources, connections, nowMs);
+  return overviewMeasures(data, days, nowMs, reportLate, { connections, states: trafficStates(data.asset, readings, nowMs) });
 }
 
 // --- the site's numbers ------------------------------------------------------
@@ -56,8 +59,9 @@ const SERIES_INK: Record<MeasureKey, string> = {
 /** The site's numbers, each with its own recent days and opening the tab that
  * draws them in full. The one chart here is the product count a fresh alert is
  * about, read against that alert's own normal. */
-export function OverviewNumbers({ data, measures, rates, days, nowMs, selectable = false }: {
+export function OverviewNumbers({ data, measures, connections, rates, days, nowMs, selectable = false }: {
   data: AssetDetailFor<"overview">;
+  connections: ConnectionReads;
   selectable?: boolean;
   measures: readonly Measure[];
   /** Revenue against traffic over its own 28 days, whatever range is selected. */
@@ -87,6 +91,10 @@ export function OverviewNumbers({ data, measures, rates, days, nowMs, selectable
   const daily = measures.filter((measure) => measure.key !== "product" && measure.days.length > 0);
   const fixed = measures.filter((measure) => !daily.includes(measure));
   const showNet = !!month?.period && daily.some((measure) => measure.key === "money");
+  const failed = readRevenue(data.ledger.periods[0]?.unread, connections, nowMs).failed;
+  const netUnread = month?.booking === "forecast" && failed.length > 0;
+  // The daily figure beside it already names a source that left both unknown.
+  const named = measures.some((measure) => measure.key === "money" && measure.value === null && measure.note !== null);
 
   function tile(measure: Measure) {
     const grouped = daily.includes(measure);
@@ -112,7 +120,7 @@ export function OverviewNumbers({ data, measures, rates, days, nowMs, selectable
               className={grouped ? "h-20" : "h-14"}
             />
           ) : undefined}
-          context={measureContext(measure, data, days)}
+          context={measureContext(measure, data, failed.length > 0)}
           role={role}
           to={full[measure.key]}
           className={cn("h-full gap-2 [overflow-wrap:anywhere]", SERIES_INK[measure.key], !measure.alert && "before:hidden")}
@@ -145,9 +153,11 @@ export function OverviewNumbers({ data, measures, rates, days, nowMs, selectable
           {showNet && month && (
             <div data-month-net="">
               <StatTile label={`${formatPeriodMonthLong(month.period)} ${month.booking === "booked" ? "booked net so far" : "net"}`}
-                to={full.money} value={month.net} format={(value) => formatSignedMoney(value, month.currency)}
+                to={full.money} value={netUnread ? null : month.net} absent={netUnread ? "—" : undefined}
+                format={(value) => formatSignedMoney(value, month.currency)}
                 note={month.booking === "forecast" ? "est." : undefined}
-                context={month.booking === "booked" ? estimateLeftOut(data, month.period) : undefined}
+                context={month.booking === "booked" ? estimateLeftOut(data, month.period, failed.length > 0)
+                  : netUnread && !named ? failed.map(faultText).join(" · ") : undefined}
                 className="h-full gap-2 before:hidden" />
             </div>
           )}
@@ -287,17 +297,17 @@ function OpposedBar({ loss, gain, ariaLabel }: { loss: BarPart; gain: BarPart; a
 
 /** What a booked net leaves out, in words: Money counts the month's estimates
  * too, so its figure for the same month is another one. */
-function estimateLeftOut(data: AssetDetailFor<"overview">, period: string): ReactNode {
+function estimateLeftOut(data: AssetDetailFor<"overview">, period: string, revenueUnread: boolean): ReactNode {
   const figure = data.ledger.periods.find((candidate) => candidate.period === period)?.forecast.figure;
   if (!figure || figure.currency === null) return undefined;
-  const parts = ([["revenue", figure.revenue], ["cost", figure.cost]] as const).filter(([, amount]) => amount);
+  const parts = ([["revenue", figure.revenue], ["cost", figure.cost]] as const).filter(([kind, amount]) => amount && !(kind === "revenue" && revenueUnread));
   return parts.length ? <>Leaves out {parts.map(([kind, amount], index) => <span key={kind}>{index ? " and " : ""}<b>{formatMoney(amount, figure.currency, { cents: Math.abs(amount) < 1 })}</b> of estimated {kind}</span>)}</> : undefined;
 }
 
-function measureContext(measure: Measure, data: AssetDetailFor<"overview">, days: RangeDays): ReactNode {
-  if (measure.key === "money" && !measure.days.length) {
+function measureContext(measure: Measure, data: AssetDetailFor<"overview">, revenueUnread: boolean): ReactNode {
+  if (measure.key === "money" && !measure.days.length && !measure.note) {
     const month = ledgerMonth(data.ledger);
-    const leftOut = month?.booking === "booked" ? estimateLeftOut(data, month.period) : null;
+    const leftOut = month?.booking === "booked" ? estimateLeftOut(data, month.period, revenueUnread) : null;
     return month && (month.composition || leftOut) ? <>{month.composition}{month.composition && leftOut ? <br /> : null}{leftOut}</> : null;
   }
   if (measure.key === "product") {
@@ -309,5 +319,5 @@ function measureContext(measure: Measure, data: AssetDetailFor<"overview">, days
     if (asOf) return asOf;
     return measure.usual ? null : "No earlier reports to compare";
   }
-  return measure.reported ? <><b>{measure.reported.days}</b> of {days} days reported</> : null;
+  return measure.note;
 }

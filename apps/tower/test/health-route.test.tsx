@@ -11,9 +11,10 @@ import type {
 } from "@shared/integrations";
 import { emptyIntegrationsHistory, summarize } from "@shared/integrations";
 import type { AssetCard } from '@shared/wall';
-import { integrationProvider } from "@noticeos/contract";
+import type { IntegrationHealthResponse } from "@shared/connection-status";
+import { integrationProvider, type IntegrationHealthItem } from "@noticeos/contract";
 
-afterEach(() => { window.localStorage.clear(); state.assets = []; });
+afterEach(() => { window.localStorage.clear(); state.assets = []; state.health = undefined; });
 
 // /health opens on what to unblock next; the matrix is the audit view
 // underneath, and it reads in layers: the OS's own connection, then provider
@@ -26,6 +27,7 @@ const state = vi.hoisted(() => ({
   /** The credential summaries this page also reads, so it can say which
    * providers are still on the environment file. */
   providers: null as { providers: { provider: unknown; credential: Record<string, unknown> }[] } | null,
+  health: undefined as IntegrationHealthResponse | undefined,
 }));
 
 vi.mock('@/hooks/useWorkflows', () => ({ useWorkflows: () => ({ data: undefined, isError: false }) }));
@@ -167,6 +169,7 @@ function renderRoute(
 
 it("links measured asset health from System health while keeping source evidence accessible", () => {
   state.assets = [{ id: "meadow.example", displayName: "Meadow Board", status: "live", dataSources: [], pulseReceivedAt: null,
+    activeUsers: { series: [], provisionalFrom: null, collectedAt: null, timeZoneChanges: [] },
     searchClicks: { series: [], provisionalFrom: null, collectedAt: null, timeZoneChanges: [] },
   } as unknown as AssetCard];
   const { container } = renderRoute(matrix({
@@ -177,6 +180,35 @@ it("links measured asset health from System health while keeping source evidence
   expect(audit).toHaveTextContent("Uptime");
   expect(audit).toHaveTextContent("Search Console");
   expect(container.querySelector("[data-site-health-row='meadow.example']")).toHaveAttribute("data-tech-health", "unknown");
+});
+
+it("names a late daily read that Connections counts as working, for each product it is late for", () => {
+  const products = [["meadow.example", "Meadow Board"], ["northwind.example", "Northwind"]] as const;
+  const read = (asset: string, capability: string, reads: "healthy" | "stale", lastSuccessAt: string): IntegrationHealthItem => ({
+    id: `${asset}-${capability}`, provider: "google", capability, label: capability, asset, detail: null, report: null, reportDate: null, state: reads,
+    lastAttemptAt: lastSuccessAt, lastSuccessAt, nextAttemptAt: null, failure: null, code: null, action: "Review.", coverage: "monitored",
+  });
+  const show = (count: number) => {
+    const late = products.slice(0, count);
+    state.assets = late.map(([id, displayName]) => ({ id, displayName, status: "live", noNightlyReport: true, pulseReceivedAt: null,
+      dataSources: [{ id: "ga4", label: "Google Analytics", state: "live", observedAt: null }],
+      activeUsers: { series: [], provisionalFrom: null, collectedAt: null, timeZoneChanges: [] },
+      searchClicks: { series: [], provisionalFrom: null, collectedAt: null, timeZoneChanges: [] },
+    }) as unknown as AssetCard);
+    state.health = { generatedAt: "2026-08-04T12:00:00.000Z", available: true, events: [], items: late.flatMap(([id]) => [
+      read(id, "ga4-daily", "stale", "2026-08-01T06:00:00.000Z"), read(id, "ga4-realtime", "healthy", "2026-08-04T11:59:00.000Z"),
+    ]) };
+    return renderRoute(matrix(Object.fromEntries(late.map(([id]) => [id, []]))), [["google", "store"]]);
+  };
+  const row = () => within(screen.getByRole("group", { name: "Sources not read" })).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]);
+
+  const both = show(2);
+  expect(both.container.querySelector("[data-connections]")).toHaveTextContent("Needs attention · 0");
+  expect(screen.getByRole("region", { name: "System status" })).toHaveTextContent(/^GA4 overdue/);
+  expect(row()).toEqual([["GA4 overdue · 2 products", "/integrations?provider=google"]]);
+  both.unmount();
+  show(1);
+  expect(row()).toEqual([["GA4 overdue · Meadow Board", "/assets/meadow.example/sources"]]);
 });
 
 /**
@@ -723,4 +755,4 @@ describe("freshness by source", () => {
   });
 });
 
-vi.mock('@/hooks/useIntegrationHealth', () => ({ INTEGRATION_HEALTH_KEY: ['integration-health'], useIntegrationHealth: () => ({ data: undefined, isError: false, status: integrationStatus(undefined, false, Date.now()) }) }));
+vi.mock('@/hooks/useIntegrationHealth', () => ({ INTEGRATION_HEALTH_KEY: ['integration-health'], useIntegrationHealth: () => ({ data: state.health, isError: false, status: integrationStatus(state.health, false, Date.parse("2026-08-04T12:00:00.000Z")) }) }));

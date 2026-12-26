@@ -27,6 +27,10 @@ const sourceLines = list(item => moneyLine(item) && fields(item, {
   kind: oneOf(['revenue', 'cost']), family: string, source: nullable(string), label: nullable(string),
 }));
 
+const unreadRevenue = list(item => fields(item, { asset: string, product: string, source: string, provider: string,
+  timeZone: zone, through: nullable(day), due: day, gaps: list(day), late: boolean },
+  { scan: nullable(scan => fields(scan, { state: oneOf(['working', 'failing', 'overdue']), completedAt: nullable(instant) })) }));
+
 /** Stored provider estimates use signed USD minor units; zero is an observation. */
 export function dailyRevenueHistory(value: unknown): boolean {
   return fields(value, { from: day, to: day, reportedThrough: nullable(day),
@@ -98,7 +102,7 @@ export function decodeFinancials(value: unknown, requestedPeriod?: string | null
   const periodFigure = (item: unknown) => fields(item, { period: month, figure: nullable(moneyFigureValue) });
   if (!fields(value, {
     generatedAt: instant, period: month, periods: list(month), periodIsCurrent: boolean, currentPeriod: month, empty: boolean,
-    months: list(item => fields(item, { period: month, booked: moneyFigureValue, estimated: moneyFigureValue, total: moneyFigureValue }, { sourceLines })),
+    months: list(item => fields(item, { period: month, booked: moneyFigureValue, estimated: moneyFigureValue, total: moneyFigureValue }, { sourceLines, unread: unreadRevenue })),
     properties: list(item => fields(item, { asset: string, displayName: string, isOs: boolean, figure: moneyFigureValue,
       months: list(periodFigure), revenueReported: boolean })),
     overhead: moneyFigureValue,
@@ -122,7 +126,7 @@ function portfolio(value: unknown): boolean {
     netTrendCurrency: currency, netTrendAllCurrency: currency, trendGranularity: oneOf(['monthly', 'daily']),
     bookedDelta: nullable(item => fields(item, { currency: isSupportedCurrency, value: number, percent: nullable(number), period: month, priorPeriod: month })),
     firstRun: boolean, daysIn: integer,
-  }, { revenueRecorded: item => fields(item, { booked: boolean, forecast: boolean }) })
+  }, { unreadRevenue, unreadOtherRevenue: unreadRevenue, unreadPreviousRevenue: unreadRevenue, revenueRecorded: item => fields(item, { booked: boolean, forecast: boolean }) })
     && trend(value.netTrend, value.netTrendCurrency, value.trendGranularity === 'monthly' ? month : day)
     && trend(value.netTrendAll, value.netTrendAllCurrency, value.trendGranularity === 'monthly' ? month : day);
 }
@@ -149,7 +153,7 @@ function ledger(value: unknown): boolean {
     costByFamily: list(line => moneyLine(line) && fields(line, { family: string })),
   }, { sourceLines });
   return fields(value, { currency, empty: boolean,
-    periods: list(item => fields(item, { period: month, booked: rollup, forecast: rollup })),
+    periods: list(item => fields(item, { period: month, booked: rollup, forecast: rollup }, { unread: unreadRevenue })),
     recentRows: list(item => moneyLine(item) && fields(item, { id: id => minor(id) && id !== 0,
       kind: oneOf(['revenue', 'cost']), period: month, family: string, bookingState: oneOf(['estimated', 'reconciled']),
       source: nullable(string), ref: nullable(string), note: nullable(string), recordedAt: instant })),

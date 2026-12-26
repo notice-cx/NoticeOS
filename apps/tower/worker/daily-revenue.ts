@@ -1,17 +1,20 @@
 import { STRIPE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
 import { assetDisplayName } from '@noticeos/contract/asset-name';
 import { LIFECYCLE_ANNOTATION_KIND, LIFECYCLE_REF_PREFIX } from '@noticeos/contract/configuration';
+import { TEMPO_MPP_SOURCE } from '@noticeos/contract/tempo-mpp';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import {
   archivedOn, commonRevenueClock, operatorRevenueClock, revenueCalendarDate,
   type ArchivedStretch, type PortfolioDailyRevenue, type RevenueClock, type RevenueSource, type RevenueSourceHistory, type SiteRevenueHistory,
 } from '../shared/daily-revenue';
+import { statesEveryDay, unreadDays } from '../shared/revenue-coverage';
 import { revenueExpectedThrough, shiftRevenueDate } from '../shared/revenue-projection';
 import type { RevenueDay } from '../shared/revenue-projection';
 import { calendarDayStart } from '../shared/reporting-calendar';
 import type { AssetCard } from '../shared/wall';
 import { cents } from './ledger-history';
 import { loadStripeCalendar, stripeCalendarKey } from './stripe-calendar';
+import { loadTempoScan } from './tempo-scan';
 
 // Daily revenue from the revenue ledger (`noticeos.current_revenue`). Stripe
 // receipts have timestamps and follow the operator's selected day.
@@ -130,8 +133,9 @@ export async function loadRevenueHistories(store: WorkspaceStore, options: Reven
   const fromDates = plans.map((plan) => plan.window.from);
   const stripeWindow = windowOn(fallback, now, days);
   const stripeAssets = [...new Set(pairs.filter(pair => pair.source === STRIPE_REVENUE_SOURCE).map(pair => pair.asset))];
-  const [stripe, { dayRows, throughRows }] = await Promise.all([
+  const [stripe, tempoScan, { dayRows, throughRows }] = await Promise.all([
     loadStripeCalendar(store, fallback.timeZone, stripeWindow.from, stripeWindow.to, stripeAssets),
+    pairs.some(({ source }) => source === TEMPO_MPP_SOURCE) ? loadTempoScan(store, now) : null,
     store.read(async (tx) => ({
       dayRows: await tx.query<{ asset: string; source: string; currency: string; date: string; amountMinor: bigint; salesMinor: bigint | null; refundsMinor: bigint | null; feesMinor: bigint | null; payments: number | null; refunds: number | null }>(
         `SELECT r.asset_id AS asset, r.source, r.currency, r.revenue_date::text AS date, SUM(r.amount_minor)::bigint AS "amountMinor",
@@ -171,7 +175,8 @@ export async function loadRevenueHistories(store: WorkspaceStore, options: Reven
         reportedThrough: calendar?.reportedThrough ?? null, partialDates: calendar?.partialDates };
     }
     return { ...source, currency: pair.currency, since: pair.since,
-      days: daysOf.get(key(pair)) ?? [], reportedThrough: throughOf.get(key(pair)) ?? null };
+      days: daysOf.get(key(pair)) ?? [], reportedThrough: throughOf.get(key(pair)) ?? null,
+      ...(tempoScan && pair.source === TEMPO_MPP_SOURCE ? { scan: tempoScan(pair.asset) } : {}) };
   }))]));
 }
 
@@ -186,8 +191,9 @@ export function revenueForForecast(history: SiteRevenueHistory, now: Date, days:
 }
 
 /** Sum saved portions of yesterday and track missing source days separately.
- * A provider day that spans two display dates is weighted by elapsed time. */
-export function wallYesterdayRevenue(history: SiteRevenueHistory, today: string, timeZone: string, now: Date): NonNullable<AssetCard['wallDailyRevenue']> | null {
+ * A provider day that spans two display dates is weighted by elapsed time. The
+ * source owes no day of the stretches the site was archived. */
+export function wallYesterdayRevenue(history: SiteRevenueHistory, today: string, timeZone: string, now: Date, archived?: readonly ArchivedStretch[]): NonNullable<AssetCard['wallDailyRevenue']> | null {
   const date = shiftRevenueDate(today, -1);
   const start = calendarDayStart(date, timeZone);
   const end = calendarDayStart(today, timeZone);
@@ -196,6 +202,7 @@ export function wallYesterdayRevenue(history: SiteRevenueHistory, today: string,
   let due = false;
   let complete = true;
   let estimated = false;
+  const unread: NonNullable<NonNullable<AssetCard['wallDailyRevenue']>['unread']> = [];
   for (const source of history.bySource) {
     if (source.currency !== 'USD') continue;
     const zone = source.clock.timeZone;
@@ -203,6 +210,12 @@ export function wallYesterdayRevenue(history: SiteRevenueHistory, today: string,
     const last = revenueCalendarDate(new Date(end - 1), zone);
     if (source.since > last) continue;
     due = true;
+    const whole = source.days.map((reading) => reading.date).filter((day) => !source.partialDates?.includes(day));
+    const latest = [source.reportedThrough ?? '', ...whole].sort().at(-1) || null;
+    const expected = revenueExpectedThrough(now, source.clock);
+    const missing = unreadDays({ everyDay: statesEveryDay(source.source), since: source.since, days: whole, latest, archived }, first, last < expected ? last : expected);
+    if (missing) unread.push({ source: source.source, provider: source.provider, timeZone: zone,
+      ...(source.scan === undefined ? {} : { scan: source.scan }), ...missing, through: missing.through ?? latest });
     const sourceToday = revenueCalendarDate(now, zone);
     const latestComplete = last < sourceToday ? last : shiftRevenueDate(sourceToday, -1);
     // An older boundary slice cannot stand in for this source's missing report.
@@ -225,7 +238,7 @@ export function wallYesterdayRevenue(history: SiteRevenueHistory, today: string,
       estimated ||= overlap !== through - from;
     }
   }
-  return due ? { date, timeZone, amountMinor: observed ? Math.round(amount) : null, complete, estimated } : null;
+  return due ? { date, timeZone, amountMinor: observed ? Math.round(amount) : null, complete, estimated, ...(unread.length > 0 ? { unread } : {}) } : null;
 }
 
 /** A site with no revenue source: its empty window on the fallback clock. */
@@ -242,7 +255,7 @@ export async function loadDailyRevenue(store: WorkspaceStore, asset: string, opt
 /** Each site's name and the stretches it was archived, on the operator's
  * clock. Revenue it recorded on any day still counts. One statement reads
  * the status and the moves, so both come from the same snapshot. */
-async function readSiteNames(store: WorkspaceStore, operatorTimeZone: string) {
+export async function readSiteNames(store: WorkspaceStore, operatorTimeZone: string) {
   const into = `${LIFECYCLE_REF_PREFIX}%>retired`;
   const out = `${LIFECYCLE_REF_PREFIX}retired>%`;
   const sites = await store.read((tx) => tx.query<{ asset: string; displayName: string; isOs: boolean; archived: boolean; changedOn: string; moves: string | null }>(

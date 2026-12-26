@@ -38,6 +38,8 @@ export interface PortfolioRow {
   peopleChange?: number | null;
   /** Yesterday's revenue, or null without a report. A measured zero stays zero. */
   revenue: number | null;
+  /** A source failed, so part of yesterday's revenue was never read: a dash. */
+  revenueUnread?: boolean;
   /** Signed percent against the same weekday last week; null when not comparable. */
   revenueChange?: number | null;
   sources: readonly PortfolioSource[];
@@ -301,7 +303,9 @@ function SiteRow({ row, formatMoney, index, columns, layout, span, showSources, 
         {people}
       </span>),
         revenue: (<span role="cell" key="revenue" data-portfolio-column="revenue" className={columnVisibility("revenue", showWork)}>
-        {row.revenue === null ? (
+        {row.revenueUnread ? (
+          <span className="text-end text-sm text-muted-foreground"><span aria-hidden>—</span><span className="sr-only">Unknown</span></span>
+        ) : row.revenue === null ? (
           <span className="text-end text-xs text-muted-foreground">Not reported</span>
         ) : (
           <>

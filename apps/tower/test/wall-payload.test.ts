@@ -2647,6 +2647,7 @@ describe("buildWallPayload — the card's work slice", () => {
       measuredProjects: 2,
       urgentMeasuredProjects: 2,
       projectCount: 2,
+      unreadProjects: [],
       capturedAt: "2026-07-05T11:59:30.000Z",
     });
   });
@@ -2671,15 +2672,22 @@ describe("buildWallPayload — the card's work slice", () => {
       measuredProjects: 1,
       urgentMeasuredProjects: 1,
       projectCount: 3,
+      unreadProjects: ["Northwind", "ferns.example"],
       capturedAt: "2026-07-05T11:59:30.000Z",
     });
   });
 
   it("keeps the core inbox explicitly unmeasured before any project has been read", async () => {
-    const unknown = { waiting: 0, urgent: 0, measuredProjects: 0, urgentMeasuredProjects: 0, projectCount: 0, capturedAt: null };
+    const unknown = { waiting: 0, urgent: 0, measuredProjects: 0, urgentMeasuredProjects: 0, projectCount: 0, unreadProjects: [], capturedAt: null };
     expect((await buildWallPayload(ctx.call, OPTIONS)).operator).toEqual(unknown);
     await seedSnapshot(ctx, "2026-07-05T11:59:30.000Z", []);
     expect((await buildWallPayload(ctx.call, OPTIONS)).operator).toEqual({ ...unknown, capturedAt: "2026-07-05T11:59:30.000Z" });
+  });
+
+  it("names every linked project once Ntasks refuses the whole read", async () => {
+    await seedSnapshot(ctx, "2026-07-05T11:59:30.000Z", [], { mapping: "unavailable" });
+    const taskProjects = [{ asset: "northwind.example", prefix: "nw" }, { asset: "ferns.example", prefix: "fn" }];
+    expect((await buildWallPayload(ctx.call, { ...OPTIONS, taskProjects })).operator).toMatchObject({ projectCount: 0, unreadProjects: ["Northwind", "ferns.example"] });
   });
 
   it("keeps a connected source's partial read a lower bound, never all-clear", async () => {
@@ -2692,6 +2700,7 @@ describe("buildWallPayload — the card's work slice", () => {
       measuredProjects: 0,
       urgentMeasuredProjects: 0,
       projectCount: 1,
+      unreadProjects: ["ferns.example"],
       capturedAt: "2026-07-05T11:59:30.000Z",
     });
   });
@@ -3518,6 +3527,15 @@ describe("buildWallPayload — what the comparison table reads off a card", () =
 
     const card = await cardOf("meadow.example");
     expect(card.searchClicks.series.at(-1)).toEqual({ t: "2026-07-05", v: 30 });
+  });
+
+  /** The sum of the two still has a value on the day. */
+  it("names the day Google skipped, and none that Bing left out", async () => {
+    await insertSignalSnapshot(ctx, "gsc", "clicks", [20, 30], "2026-07-03");
+    await insertSignalSnapshot(ctx, "gsc", "clicks", [10], "2026-07-01");
+    await insertSignalSnapshot(ctx, "bing-webmaster", "clicks", [1, 2, 3, 4], "2026-07-01");
+    expect((await cardOf("meadow.example")).searchGaps).toEqual(["2026-07-02"]);
+    expect(await cardOf("northwind.example")).not.toHaveProperty("searchGaps");
   });
 
   /** A day either provider is still filling is provisional for the pair. */

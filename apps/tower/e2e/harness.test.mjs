@@ -145,7 +145,7 @@ test("real handlers support an isolated fresh-install journey and exact task/gat
   // Publishing the fixture project makes its recorded tasks available.
   assert.deepEqual((await request("/api/task-source")).body,
     { connected: null, sources: [{ id: "snapshots", connected: false, projects: 0, readAt: null, failing: 0 }] });
-  assert.deepEqual((await request("/api/wall")).body.operator, { waiting: 0, urgent: 0, measuredProjects: 0, urgentMeasuredProjects: 0, projectCount: 0, capturedAt: "2026-09-06T12:00:00.000Z" });
+  assert.deepEqual((await request("/api/wall")).body.operator, { waiting: 0, urgent: 0, measuredProjects: 0, urgentMeasuredProjects: 0, projectCount: 0, capturedAt: "2026-09-06T12:00:00.000Z", unreadProjects: [] });
   assert.deepEqual((await request("/api/work")).body.projects, []);
   assert.equal((await request("/__journey/task-source", "POST")).status, 200);
   assert.deepEqual((await request("/api/task-source")).body,

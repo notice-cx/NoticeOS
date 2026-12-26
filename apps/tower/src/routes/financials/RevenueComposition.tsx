@@ -20,10 +20,14 @@ export function revenueFamilyLabel(family: string): string {
 export function RevenueComposition({
   lines,
   period,
+  unread = [],
   className,
 }: {
   lines: readonly FinancialRevenueLine[];
   period: string;
+  /** The sources that could not be read: their amounts, and every share of
+   * the total, are unknown. */
+  unread?: readonly string[];
   className?: string;
 }) {
   const id = useId();
@@ -35,13 +39,15 @@ export function RevenueComposition({
         id={id}
         className="[&_h2]:text-base"
         title="By source"
-        caption={<span className="tabular-nums">{formatMoney(total.revenue, total.currency, { cents: true })} in {formatPeriodMonthLong(period)}</span>}
+        caption={unread.length > 0 ? formatPeriodMonthLong(period)
+          : <span className="tabular-nums">{formatMoney(total.revenue, total.currency, { cents: true })} in {formatPeriodMonthLong(period)}</span>}
       />
       <ul className="m-0 grid list-none gap-x-10 gap-y-3.5 p-0 @2xl:grid-cols-2">
         {ranked.map((line, index) => {
-          const share = total.currency !== null && total.currency === line.currency && total.revenue > 0 ? Math.max(0, line.amount) / total.revenue : null;
+          const share = unread.length === 0 && total.currency !== null && total.currency === line.currency && total.revenue > 0 ? Math.max(0, line.amount) / total.revenue : null;
           const family = revenueFamilyLabel(line.family);
           const stripe = line.source === STRIPE_REVENUE_SOURCE;
+          const failed = line.source !== null && unread.includes(line.source);
           const label = stripe ? "Stripe revenue" : line.label ?? line.source ?? family;
           return (
             <li key={`${line.family}:${line.source ?? "none"}:${line.currency}`} className="flex min-w-0 flex-col gap-1.5" data-revenue-line={line.source ?? ""}>
@@ -50,7 +56,7 @@ export function RevenueComposition({
                   {label}
                   {line.rows > 1 ? <span className="ms-1.5 text-xs font-normal tabular-nums text-muted-foreground">×{line.rows}</span> : null}
                 </span>
-                <span className="min-w-0 text-sm font-semibold wrap-anywhere tabular-nums text-foreground">{formatMoney(line.amount, line.currency, { cents: true })}</span>
+                <span className={cn("min-w-0 text-sm font-semibold wrap-anywhere tabular-nums", failed ? "text-muted-foreground" : "text-foreground")}>{formatMoney(failed ? null : line.amount, line.currency, { cents: true })}</span>
               </div>
               {stripe || label === family ? null : <span className="text-xs wrap-anywhere text-muted-foreground" data-revenue-family={line.family}>{family}</span>}
               {share !== null && <span aria-hidden className="h-2 overflow-hidden rounded-tag bg-viz-track">

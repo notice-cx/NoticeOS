@@ -8,6 +8,7 @@ import {
   type FinancialsPayload,
   type RecurringCost,
 } from "@shared/financials";
+import type { UnreadRevenue } from "@shared/revenue-coverage";
 
 // The month is a URL, the page opens on the latest one holding rows, and the
 // header says so when that is not this month.
@@ -1760,7 +1761,7 @@ describe("/financials — the month, drawn", () => {
     ],
   });
 
-  it("draws the month's days with a hole for a day nobody reported, and names a source that missed days under them", () => {
+  it("draws the month's days with a hole for a day nobody reported and an outline for one a source missed", () => {
     const { container } = renderPage(payload({ dailyRevenue: {
       from: "2026-08-28", to: "2026-08-31", reportedThrough: "2026-08-31",
       days: [{ date: "2026-08-28", amountMinor: 1000 }, { date: "2026-08-30", amountMinor: 900 }, { date: "2026-08-31", amountMinor: 2100 }],
@@ -1780,10 +1781,63 @@ describe("/financials — the month, drawn", () => {
     expect(days.querySelector('[data-bar="2026-08-28"]')).not.toHaveAttribute("data-state", "partial");
     // Two complete days are not a usual day yet.
     expect(days.querySelector("[data-bar-baseline]")).toBeNull();
-    const short = days.querySelector<HTMLElement>("[data-money-short-sources]")!;
-    expect(short).toHaveTextContent(/Meadow Board\s*3\/4 days/);
-    expect(short).toHaveTextContent(/Northwind\s*1\/3 days/);
-    expect(within(short).getByRole("link", { name: /Northwind/ })).toHaveAttribute("href", "/assets/northwind.example/financials");
+  });
+
+  const unread = (asset: string, product: string, over: Partial<UnreadRevenue> = {}): UnreadRevenue => ({
+    asset, product, source: "mediavine-journey", provider: "mediavine", timeZone: "UTC",
+    through: "2026-08-31", due: "2026-08-31", gaps: ["2026-08-12"], late: false, ...over });
+
+  it("states no revenue or net over a gap, and names the product and source once", () => {
+    const { container } = renderPage(payload({ months: [{ ...month("2026-08", 440.94, 200), unread: [unread("meadow.example", "Meadow Board")] }] }));
+    const hero = container.querySelector<HTMLElement>("[data-money-answer]")!;
+    expect(hero.querySelector("[data-money-revenue] dd")).toHaveTextContent(/^—$/);
+    expect(hero.querySelector("[data-money-net] dd")).toHaveTextContent(/^—$/);
+    expect(hero.querySelector("[data-money-cost] dd")).toHaveTextContent("$200");
+    expect(within(hero).getByRole("link", { name: /Meadow Board Mediavine missing for Aug 12$/ })).toHaveAttribute("href", "/assets/meadow.example/sources");
+    expect(container.textContent).not.toContain("440.94");
+    expect(container.textContent!.match(/Mediavine/g)).toHaveLength(1);
+  });
+
+  it("states no total under the products when the one that failed has no row", () => {
+    const { container } = renderPage(payload({ months: [{ ...month("2026-08", 440.94, 200), unread: [unread("northwind.example", "Northwind")] }] }));
+    expect(container.querySelector('[data-money-site="northwind.example"]')).toBeNull();
+    expect(container.querySelector('[data-money-site="meadow.example"]')).toHaveTextContent("$440.94");
+    expect(container.querySelector('[data-money-summary="total"]')).toHaveTextContent(/^Total net—$/);
+  });
+
+  it("draws no net without one currency, even when the unread month is the only other one", () => {
+    const euros = (period: string) => { const total = { currency: "EUR", revenue: 50, cost: 0, net: 50 }; return { period, booked: none, estimated: total, total }; };
+    const { container } = renderPage(payload({ months: [{ ...month("2026-06", 77), unread: [unread("meadow.example", "Meadow Board", { through: "2026-06-30", due: "2026-06-30", gaps: ["2026-06-12"] })] },
+      euros("2026-07"), euros("2026-08")] }));
+    expect(container.querySelector("[data-money-months] [data-hero-marker]")).toBeNull();
+  });
+
+  it("states no revenue for an earlier month with a gap either, whichever month is shown", () => {
+    const { container } = renderPage(payload({ months: [month("2026-06", 40), { ...month("2026-07", 77, 10),
+      unread: [unread("meadow.example", "Meadow Board", { through: "2026-07-31", due: "2026-07-31", gaps: ["2026-07-12"] })] }, month("2026-08", 440.94, 200)] }));
+    const hero = container.querySelector<HTMLElement>("[data-money-answer]")!;
+    expect(hero.querySelector("[data-money-revenue] dd")).toHaveTextContent("$441");
+    // Nothing is measured against it, and the product's line leaves it out.
+    expect(hero.querySelector("[data-pace-bar]")).toBeNull();
+    const product = container.querySelector('[data-money-site="meadow.example"]')!;
+    expect(product).toHaveTextContent("$440.94");
+    expect(product.querySelector("[data-money-change], [data-property-trend]")).toBeNull();
+    const drawn = [...container.querySelectorAll("[data-money-months] [data-hero-bar], [data-money-months] [data-hero-marker]")]
+      .map((mark) => `${mark.getAttribute("data-hero-bar") ?? mark.getAttribute("data-hero-marker")} ${mark.getAttribute("data-date")}`);
+    expect(drawn.filter((mark) => mark.endsWith("2026-07"))).toEqual(["Cost 2026-07"]);
+    expect(drawn).toEqual(expect.arrayContaining(["Revenue 2026-06", "Net 2026-06", "Revenue 2026-08", "Net 2026-08"]));
+    fireEvent.click(within(container.querySelector<HTMLElement>('[data-panel="months"]')!).getByRole("button", { name: /Every month/ }));
+    const july = [...container.querySelectorAll('[data-panel="months"] tbody tr')].find((row) => row.textContent!.startsWith("2026-07"))!;
+    expect(july).toHaveTextContent("$10.00");
+    expect(july).not.toHaveTextContent(/77|67/);
+  });
+
+  it("names the last day of a month still being published", () => {
+    const { container } = renderPage(payload({ months: [{ ...month("2026-08", 440.94, 200), unread: [unread("meadow.example", "Meadow Board", { through: "2026-08-29", gaps: [], late: true })] }] }));
+    const hero = container.querySelector<HTMLElement>("[data-money-answer]")!;
+    expect(hero.querySelector("[data-money-revenue] dd")).toHaveTextContent("$441");
+    expect(hero.querySelector("[data-revenue-coverage]")).toHaveTextContent("· through Aug 29");
+    expect(hero.querySelector("[data-revenue-failed]")).toBeNull();
   });
 
   it("measures a closed month against last month's whole total, with nothing projected", () => {

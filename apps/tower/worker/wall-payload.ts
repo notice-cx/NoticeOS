@@ -39,6 +39,7 @@ import { countersCadenceHours, readCounterReadings, readLatestCounterTotals, res
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { revenueCalendarDate } from '../shared/daily-revenue';
 import { loadWallLedger, previousLedgerPeriod } from './wall-ledger';
+import { loadRevenueCoverage } from './unread-revenue';
 import { loadWallAssetRevenue } from './wall-asset-revenue';
 import {
   releasedFreshnessFlag,
@@ -50,6 +51,7 @@ import type { AnnotationItem, AnnotationKind } from "../shared/annotations";
 import type { IntegrationsConfig } from "../shared/integrations";
 import { assetTypeOf } from "@noticeos/contract/configuration";
 import type { DashboardConfig } from "../shared/dashboard";
+import { lastFourWeeks, skippedDays } from "../shared/traffic-days";
 import {
   AMBER_MULTIPLIER,
   CADENCE_HOURS,
@@ -105,6 +107,8 @@ export interface BuildOptions {
   hideBackups?: boolean;
   reportGa4Today?: boolean;
   refreshTaskSnapshot?: TaskSnapshotRefresh;
+  /** The saved task projects, named when Ntasks refuses the whole read. */
+  taskProjects?: readonly { asset: string; prefix: string }[];
   backupPreview?: boolean;
 }
 
@@ -239,6 +243,7 @@ export async function buildWallPayload(
     hideBackups,
     reportGa4Today = false,
     refreshTaskSnapshot,
+    taskProjects,
     backupPreview,
   }: BuildOptions,
 ): Promise<WallPayload> {
@@ -275,6 +280,7 @@ export async function buildWallPayload(
     (a) => a.isOs !== 1 && !assetRemoved(a.status, a.id, integrations, assetListSaved),
   );
 
+  const revenueCoverage = await loadRevenueCoverage(store, { now, osTimeZone });
   const wallLedger = await loadWallLedger(store, currentPeriod, osTimeZone);
   const { ledgerRows, stripeShift, portfolio: ledgerPortfolio } = wallLedger;
   const { period, booked, forecast, wallRevenueUsd: { period: wallPeriod } } = ledgerPortfolio;
@@ -380,6 +386,8 @@ export async function buildWallPayload(
     ? 0
     : Math.max(0, Math.floor((nowMs - earliestMs) / MS_PER_DAY));
 
+  const unread = revenueCoverage(wallPeriod);
+  const unreadPrevious = previousRevenueMinor === null ? [] : revenueCoverage(previousPeriod).usd;
   const portfolio: PortfolioBand = {
     ...ledgerPortfolio,
     revenueRecorded: {
@@ -387,6 +395,9 @@ export async function buildWallPayload(
       forecast: ledgerRows.some(row => row.bookingState === 'estimated' && row.revenueRecorded),
     },
     ...(previousRevenueMinor !== null ? { previousRevenue: { period: previousPeriod, amount: minorToMajorUnits(previousRevenueMinor, 'USD'), currency: 'USD' } } : {}),
+    ...(unreadPrevious.length > 0 ? { unreadPreviousRevenue: unreadPrevious } : {}),
+    unreadRevenue: unread.usd,
+    ...(unread.other.length > 0 ? { unreadOtherRevenue: unread.other } : {}),
     netTrend,
     netTrendCurrency,
     netTrendAll,
@@ -428,7 +439,7 @@ export async function buildWallPayload(
 
   // One task-hub snapshot feeds every site's work, its panel review and the
   // task source's one reading (`./task-source`).
-  const tasks = snapshotReading(store, await loadLatestTaskSnapshot(store, refreshTaskSnapshot), undefined, osTimeZone, sites);
+  const tasks = snapshotReading(store, await loadLatestTaskSnapshot(store, refreshTaskSnapshot), undefined, osTimeZone, sites, taskProjects);
   const taskSnapshot = tasks.snapshot;
   const workByAsset = cardWorkOf(taskSnapshot, await loadWorkWeeks(store, taskSnapshot, now, osTimeZone));
 
@@ -510,7 +521,12 @@ export async function buildWallPayload(
     : null;
   // From the same snapshot as each site's work above. An unread hub produces
   // unknown counts, never an exact zero.
-  const operator = tasks.needsYou();
+  const names = new Map(assetRows.map((asset) => [asset.id, asset.displayName]));
+  const operator = {
+    ...tasks.needsYou(),
+    unreadProjects: [...tasks.refused, ...(taskSnapshot?.projects ?? []).filter((project) => !project.ok || project.counts.waiting === null)]
+      .map((project) => names.get(project.asset) ?? project.asset),
+  };
   const panelReviewByAsset = cardPanelReviewsOf(
     taskSnapshot,
     panelAssetIds,
@@ -529,6 +545,9 @@ export async function buildWallPayload(
     const f = flagsByAsset.get(a.id);
     const senseOnly = a.senseOnly === 1;
     const signalTrends = signalTrendsByAsset.get(a.id) ?? emptySignalTrendSet();
+    const { google, bing } = signalTrends.webSearchClicks;
+    const searchWindow = lastFourWeeks([google, bing]);
+    const searchGaps = searchWindow ? skippedDays(google, searchWindow) : [];
     // The marker follows the review, and the review follows the collection —
     // never the panel config: the runner files a review for every asset whose
     // weekly DataForSEO collection lands, panel or no panel. A landing inside
@@ -565,10 +584,8 @@ export async function buildWallPayload(
       reportedGa4Day: reportedGa4Days?.get(a.id),
       ...revenueByAsset.get(a.id)!,
       // Two providers, one measurement, one column; the merge is `shared/wall.ts`'s.
-      searchClicks: mergeSignalTrends([
-        signalTrends.webSearchClicks.google,
-        signalTrends.webSearchClicks.bing,
-      ]),
+      searchClicks: mergeSignalTrends([google, bing]),
+      ...(searchGaps.length > 0 ? { searchGaps } : {}),
       // The asset's own month axis, holes and all: a month it booked nothing
       // in is `null`, so the line breaks there.
       netByMonthCurrency: moneyCurrency((ledgerMonthsByAsset.get(a.id)?.months ?? [])

@@ -50,16 +50,18 @@ import { AGENTS_ROUTE, INTEGRATIONS_ROUTE } from "@/components/nav-items";
 import { useBrowserRuntime, useCanEditWorkspace, useWorkspaceReadOnlyReason } from "@/lib/browser-context";
 import deskArt from "../pinwell.webp";
 import { peopleInLast28Days } from "@/lib/home-brief";
-import { homeMoney, siteDays, yesterdayMoney } from "@/lib/home-money";
+import { homeMoney } from "@/lib/home-money";
 import { openAlertsLabel } from "@/lib/severity";
 import { siteHealth } from "@/lib/site-health";
 import { taskPath } from "@/lib/task-path";
 import { cn } from "@/lib/utils";
 import { incidentsFromIssues, timelineFromWall } from "@/lib/viz-adapters";
-import { portfolioAudience } from "@/lib/sites-index";
+import { portfolioAudience, yesterdayFigures } from "@/lib/sites-index";
 import { type WallIssue } from "@/lib/wall-issues";
-import { hasRevenueSource, yesterdayTotal } from "@/lib/wall-revenue";
-import { portfolioIssues, issueDestination } from "@/lib/portfolio-issues";
+import { yesterdayTotal } from "@/lib/wall-revenue";
+import { deskIssues, issueDestination, unreadProjects } from "@/lib/portfolio-issues";
+import { comparablePortfolio, missedRevenueDay, readRevenue } from "@/lib/revenue-reading";
+import { trafficCoverage, visitorSources } from "@/lib/traffic-reading";
 import { OverviewNumbers, overviewMeasuresForSite } from "@/routes/asset-detail/OverviewNumbers";
 import { SiteLead, siteLead } from "@/routes/asset-detail/SiteLead";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
@@ -180,8 +182,13 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
     target?.scrollIntoView({ block: "start" });
     target?.focus({ preventScroll: true });
   }, [linkedModule, location.hash, location.key]);
-  const issues = portfolioIssues({ assets: data.assets, attention: data.attention, connections, system: data.system, nowMs });
-  const money = homeMoney(data.portfolio, data.assets);
+  const reading = readRevenue(data.portfolio.unreadRevenue, connections, nowMs, data.generatedAt);
+  const issues = deskIssues({ assets: data.assets, attention: data.attention, connections, system: data.system, nowMs,
+    portfolio: data.portfolio,
+    // A failed task read says nothing newer than the last one the page has.
+    unreadTasks: work.data ? unreadProjects(work.data) : data.operator?.unreadProjects });
+  const money = homeMoney(comparablePortfolio(data.portfolio, connections, nowMs), data.assets);
+  const yesterday = yesterdayTotal(data.assets, nowMs, data.osTimeZone);
   // The site rows (the sites compared and the day's lanes)
   // draw the sites whose Home and Sites list switch is on. A hidden site's
   // problems are still counted and listed; the money stays the portfolio's.
@@ -216,13 +223,14 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
       <div className="grid gap-8 @3xl:grid-cols-2 @6xl:grid-cols-12 [&>*]:min-w-0">
         {money ? (
           <div className="@3xl:col-span-2 @6xl:col-span-12" data-surface-hero="">
-            <MoneyHero money={money} yesterday={yesterdayTotal(data.assets, nowMs, data.osTimeZone)} />
+            <MoneyHero money={money} reading={reading} yesterday={yesterday}
+              yesterdayUnread={yesterday?.basis ? missedRevenueDay(data.assets, yesterday.basis.date, connections, nowMs) : false} />
           </div>
         ) : null}
         <div id="home-activity" tabIndex={-1} className={cn("grid scroll-mt-6 content-start items-start gap-7 @3xl:gap-10 empty:hidden @3xl:col-span-2 @6xl:col-span-12 [&>*]:min-w-0",
           (issues.length > 0 || linkedModule) && "@5xl:grid-cols-2")} data-home-overview="">
           {timeline && <>
-            <div className="min-w-0" data-home-visitors=""><VisitorsLast28Days assets={data.assets} /></div>
+            <div className="min-w-0" data-home-visitors=""><VisitorsLast28Days assets={data.assets} connections={connections} nowMs={nowMs} /></div>
             <AgentsLine work={work.data} failed={work.isError} nowMs={nowMs} />
           </>}
           <DecidePanel work={work.data} failed={work.isError} nowMs={nowMs} />
@@ -240,7 +248,7 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
         </div>
         <div className="@3xl:col-span-2 @6xl:col-span-12" data-home-sites="">
           {oneSite ? <OneSiteLead site={oneSite} connections={connections} nowMs={nowMs} watch={watch} />
-            : <Sites assets={listed} issues={issues} nowMs={nowMs} />}
+            : <Sites assets={listed} issues={issues} connections={connections} nowMs={nowMs} />}
         </div>
         {timeline && <section id="home-timeline" tabIndex={-1} aria-labelledby="home-timeline-title" className="flex scroll-mt-6 flex-col gap-4 outline-none @3xl:col-span-2 @6xl:col-span-12" data-home-timeline="">
           <SectionLabel id="home-timeline-title" title="Problems and activity" caption="Last 24 hours" />
@@ -259,15 +267,18 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
   );
 }
 
-function VisitorsLast28Days({ assets }: { assets: readonly AssetCard[] }) {
+function VisitorsLast28Days({ assets, connections, nowMs }: { assets: readonly AssetCard[]; connections: ConnectionReads; nowMs: number }) {
   const people = peopleInLast28Days(assets);
+  const { fault, note } = people
+    ? trafficCoverage(visitorSources(assets, connections, nowMs), { start: people.series[0]!.t, end: people.date }, "sum")
+    : { fault: null, note: null };
   const reported = people?.series.filter((point) => point.v !== null) ?? [];
   const usual = reported.length >= 3 ? reported.reduce((sum, day) => sum + (day.v ?? 0), 0) / reported.length : null;
   return (
     <StatTile
       label="Visitors in the last 28 days"
-      value={people?.total ?? null}
-      absent="nothing reported yet"
+      value={fault ? null : people?.total ?? null}
+      absent={fault ? "—" : "nothing reported yet"}
       format={formatInt}
       role="people"
       size="figure"
@@ -275,18 +286,18 @@ function VisitorsLast28Days({ assets }: { assets: readonly AssetCard[] }) {
       history={people && people.series.length >= 3 ? (
         <BarStrip contributors={people.contributors} partial={people.partial} data={people.series} tone="text-traffic" baseline={usual !== null ? { value: usual, label: `usual ${formatInt(usual)}` } : null} ariaLabel="Daily visitors, last 28 days" className="h-20" />
       ) : null}
-      context={people ? <>Daily counts added through <b>{formatSeriesDate(people.date)}</b>{reported.length < DEFAULT_RANGE_DAYS ? ` · ${reported.length} of ${DEFAULT_RANGE_DAYS} days reported` : people.partial.length > 0 ? " · some products have missing days" : null}</> : null}
+      context={fault ?? (people ? <>Daily counts added {note ?? `through ${formatSeriesDate(people.date)}`}</> : null)}
     />
   );
 }
 
 /** The sites at a glance: health, daily visitors as a small line and
  * yesterday's money. Portfolio adds their sources; Money splits the month. */
-function Sites({ assets, issues, nowMs }: { assets: readonly AssetCard[]; issues: readonly WallIssue[]; nowMs: number }) {
+function Sites({ assets, issues, connections, nowMs }: {
+  assets: readonly AssetCard[]; issues: readonly WallIssue[]; connections: ConnectionReads; nowMs: number;
+}) {
   const rows: PortfolioRow[] = assets.map((asset) => {
     const health = siteHealth(asset, issues);
-    const days = siteDays(asset);
-    const yesterday = hasRevenueSource(asset) ? yesterdayMoney([asset], nowMs, days) : null;
     return {
       id: asset.id,
       name: asset.displayName,
@@ -294,8 +305,7 @@ function Sites({ assets, issues, nowMs }: { assets: readonly AssetCard[]; issues
       to: sitePath(asset),
       health: { word: health.word, tone: health.key === "off-track" ? "error" : health.key === "at-risk" ? "warn" : "quiet" },
       ...portfolioAudience(asset),
-      revenue: yesterday?.amount ?? null,
-      revenueChange: yesterday?.changePercent ?? null,
+      ...yesterdayFigures(asset, connections, nowMs),
       sources: [],
     };
   });
@@ -339,10 +349,12 @@ export function AgentsLine({ work, failed = false, nowMs = Date.now() }: { work:
   }
   const agents = [...totals.values()].filter((entry) => entry.models.size > 0).sort((a, b) => b.closed - a.closed || a.name.localeCompare(b.name));
   const hasSnapshot = work?.capturedAt != null;
-  const complete = projects.length > 0 && projects.every((project) => project.ok && project.workers !== undefined);
-  const note = failed || !complete ? "partial read" : hasSnapshot && isAmber(nowMs, work.capturedAt, WORK_POLL_CADENCE_HOURS) ? "outdated" : undefined;
+  // A project that names no agents had none at work.
+  const complete = projects.length > 0 && projects.every((project) => project.ok);
+  const outdated = complete && (failed || (hasSnapshot && isAmber(nowMs, work.capturedAt, WORK_POLL_CADENCE_HOURS)));
   const closed = agents.reduce((sum, entry) => sum + entry.closed, 0);
   const active = agents.reduce((sum, entry) => sum + entry.active, 0);
+  const figure = (count: number) => complete ? formatInt(count) : "—";
   const empty = failed ? "Could not read agent activity." : work === undefined ? "Reading agent activity…" : !hasSnapshot ? "No agent activity read yet." : !complete ? "Agent activity not fully read." : "No agent activity reported.";
   return (
     <section aria-label="Agents" className="flex min-w-0 flex-col gap-4" data-home-agents="">
@@ -350,17 +362,17 @@ export function AgentsLine({ work, failed = false, nowMs = Date.now() }: { work:
       {!hasSnapshot || agents.length === 0 ? <p className="m-0 text-sm text-muted-foreground">{empty}</p> : (
         <>
           <div className="grid grid-cols-2 gap-4">
-            <div><span className="block text-figure tabular-nums" data-agents-closed="">{formatInt(closed)}</span><span className="text-xs text-muted-foreground">Closed in 7 days</span></div>
-            <div><span className="block text-figure tabular-nums" data-agents-active="">{formatInt(active)}</span><span className="text-xs text-muted-foreground">In progress</span></div>
+            <div><span className="block text-figure tabular-nums" data-agents-closed="">{figure(closed)}</span><span className="text-xs text-muted-foreground">Closed in 7 days</span></div>
+            <div><span className="block text-figure tabular-nums" data-agents-active="">{figure(active)}</span><span className="text-xs text-muted-foreground">In progress</span></div>
           </div>
-          {note ? <span className="text-xs text-muted-foreground">{note}</span> : null}
+          {outdated ? <span className="text-xs text-muted-foreground">outdated</span> : null}
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {agents.slice(0, 3).map((entry) => (
-              <li key={entry.key} className="flex min-w-0 items-center gap-2 text-xs" aria-label={`${entry.name}: ${formatInt(entry.closed)} closed, ${formatInt(entry.active)} in progress`}>
+              <li key={entry.key} className="flex min-w-0 items-center gap-2 text-xs" aria-label={`${entry.name}: ${figure(entry.closed)} closed, ${figure(entry.active)} in progress`}>
                 <AgentMark name={entry.name} models={[...entry.models]} size="small" />
                 <span className="min-w-0 flex-1 wrap-anywhere text-muted-foreground">{entry.name}</span>
-                <span aria-hidden className="h-1.5 w-16 overflow-hidden rounded-full bg-viz-track"><span className="block h-full rounded-full bg-muted-foreground/60" style={{ width: `${closed > 0 ? entry.closed / closed * 100 : 0}%` }} /></span>
-                <span className="w-10 text-end tabular-nums">{formatInt(entry.closed)}</span>
+                {complete ? <span aria-hidden className="h-1.5 w-16 overflow-hidden rounded-full bg-viz-track"><span className="block h-full rounded-full bg-muted-foreground/60" style={{ width: `${closed > 0 ? entry.closed / closed * 100 : 0}%` }} /></span> : null}
+                <span className="w-10 text-end tabular-nums">{figure(entry.closed)}</span>
               </li>
             ))}
           </ul>
@@ -390,13 +402,12 @@ export function DecidePanel({ work, failed, nowMs }: { work: WorkPayload | undef
   const location = useLocation();
   const projects = work?.projects ?? [];
   const ordered = waitingRows(work);
-  const measured = projects.filter((project) => project.ok && project.counts.waiting !== null);
-  const complete = projects.length > 0 && measured.length === projects.length;
-  const total = measured.reduce((sum, project) => sum + project.counts.waiting!, 0);
+  const unread = work ? unreadProjects(work).length : 0;
+  const complete = projects.length > 0 && unread === 0;
+  const total = projects.reduce((sum, project) => sum + (project.counts.waiting ?? 0), 0);
   const hasSnapshot = work !== undefined && work.capturedAt !== null;
   const stale = hasSnapshot && isAmber(nowMs, work.capturedAt, WORK_POLL_CADENCE_HOURS);
   if (!failed && hasSnapshot && !stale && complete && !total && !ordered.length) return null;
-  const note = !hasSnapshot ? undefined : complete ? (stale ? "outdated" : undefined) : total > 0 ? "partial read" : "count unknown";
   const empty =
     failed && !hasSnapshot
       ? "Could not read your tasks."
@@ -414,9 +425,8 @@ export function DecidePanel({ work, failed, nowMs }: { work: WorkPayload | undef
   return (
     <DecisionQueue
       items={items}
-      total={hasSnapshot && total > 0 ? total : null}
-      partial={!complete}
-      totalNote={note}
+      total={!hasSnapshot ? 0 : unread > 0 ? null : total || items.length}
+      totalNote={stale && complete ? "outdated" : undefined}
       title="Decisions"
       compact
       action={{ label: "All decisions →", to: "/tasks?view=waiting" }}
@@ -481,7 +491,7 @@ function OneSiteNumbers({ data, connections, nowMs }: {
   const report = siteLead(data, DEFAULT_RANGE_DAYS, nowMs);
   const usesStandaloneChart = report.kind === "clarity" || report.kind === "rankings";
   return <>
-    {measures.length > 0 || !usesStandaloneChart ? <OverviewNumbers data={data} measures={measures} days={DEFAULT_RANGE_DAYS} nowMs={nowMs} /> : null}
+    {measures.length > 0 || !usesStandaloneChart ? <OverviewNumbers data={data} measures={measures} connections={connections} days={DEFAULT_RANGE_DAYS} nowMs={nowMs} /> : null}
     {usesStandaloneChart ? <SiteLead data={data} days={DEFAULT_RANGE_DAYS} nowMs={nowMs} /> : null}
   </>;
 }

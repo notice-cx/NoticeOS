@@ -33,14 +33,15 @@ export function siteEquation(ledger: LedgerSlice, month: LedgerMonth, openPeriod
 }
 
 /** The month before on the ledger, on the side that has money for it, in the
- * equation's currency; null revenue when there is nothing to measure against. */
-export function siteLastMonth(ledger: LedgerSlice, equation: MonthEquation): { period: string; revenue: number | null } {
+ * equation's currency; null revenue when there is nothing to measure against,
+ * or its estimates are short of a day (`unread`). */
+export function siteLastMonth(ledger: LedgerSlice, equation: MonthEquation, unread: ReadonlySet<string>): { period: string; revenue: number | null } {
   const period = previousPeriod(equation.period);
   const before = ledger.periods.find((candidate) => candidate.period === period);
   const side = before ? (figureHasMoney(before.booked.figure) ? before.booked : before.forecast) : null;
   return {
     period,
-    revenue: side && figureHasMoney(side.figure) && side.figure.currency === equation.currency ? side.figure.revenue : null,
+    revenue: side && !(side === before!.forecast && unread.has(period)) && figureHasMoney(side.figure) && side.figure.currency === equation.currency ? side.figure.revenue : null,
   };
 }
 
@@ -49,8 +50,7 @@ const monthEnd = (period: string) => shiftRevenueDate(`${shiftRevenueDate(`${per
 /**
  * The month's days of saved ad revenue, through the newest day the source
  * owes, as the Money page reads a portfolio's: a day the site did not report
- * after its first report is a gap, never a zero. One site has no other source
- * to blame a gap on, so nothing is named short.
+ * after its first report is a gap, never a zero.
  */
 export function siteMonthDays(history: DailyRevenueHistory | undefined, period: string, through: string, asset: string, name: string): MonthDays | null {
   if (!history || history.days.length === 0) return null;
@@ -81,7 +81,6 @@ export function siteMonthDays(history: DailyRevenueHistory | undefined, period: 
     days: strip.days.map(point => ({ ...point, contributions: amounts.get(point.t) })),
     contributors: sources,
     currency,
-    short: [],
   };
 }
 

@@ -12,9 +12,11 @@ import { withSystemIssues } from '@/lib/wall-system-state';
 import { cn } from '@/lib/utils';
 import '../../../public/brand/workspace.css';
 
-export function ServiceOverview({ dataCurrent, degraded, unverified, setup, integrations, source }: {
+export function ServiceOverview({ dataCurrent, degraded, unverified, setup, integrations, source, unread = [] }: {
   dataCurrent: boolean; degraded: number; unverified: number; setup: number; integrations: IntegrationStatus;
   source?: { label: string; to: string } | null;
+  /** Each source a total elsewhere is a dash for, and where it is explained. */
+  unread?: readonly { key: string; line: string; site: string; to: string }[];
 }) {
   const query = useWorkflows();
   const now = useNow(5_000);
@@ -41,9 +43,9 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
   const paused = operations.some((item) => item.state === 'paused');
   const integrationsConfirmed = integrations.available && integrations.unconfirmed === 0;
   const confirmed = covered && scheduler && observations && history && dataCurrent && integrationsConfirmed && !payload?.runtime?.error;
-  const issues = (dataCurrent ? degraded : 0) + failures.length + integrations.attention + systemIssues.length;
+  const issues = (dataCurrent ? degraded : 0) + failures.length + integrations.attention + systemIssues.length + unread.length;
   const sourcesFailing = `${degraded} ${degraded === 1 ? 'source is' : 'sources are'} not working`;
-  const titled = !integrations.attention && !failures.length && !systemIssues.length && !(scheduler && payload?.runtime?.error);
+  const titled = !integrations.attention && !failures.length && !systemIssues.length && !unread.length && !(scheduler && payload?.runtime?.error);
   function statusTitle() {
     if (scheduler && payload?.runtime?.error) return 'Schedule settings need attention';
     if (systemIssues[0]) return systemIssues[0].line;
@@ -52,6 +54,7 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
     // Connections counts its own failures under this heading, so a problem that
     // is not a connection's is named instead.
     if (integrations.attention) return 'Needs attention';
+    if (unread[0]) return unread[0].line;
     if (issues) return source?.label ?? sourcesFailing;
     if (!confirmed) return 'Current health is unconfirmed';
     if (noRuns) return 'Some operations have not run yet';
@@ -99,6 +102,7 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
       <div className="flex items-center gap-2 text-xs text-muted-foreground"><item.icon className="size-3.5" aria-hidden />{item.label}</div>
       <p className={cn('text-sm font-medium', item.failed ? 'text-error' : 'text-foreground')}>{item.text}</p>{item.detail ? <p className="text-xs text-muted-foreground">{item.detail}</p> : null}
     </div>)}</div> : null}
+    {unread.length > 0 && <div className="space-y-1 border-t border-border py-3" aria-label="Sources not read" role="group">{unread.map(({ key, line, site, to }) => <Link key={key} to={to} className="flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"><span className="min-w-0 wrap-anywhere"><span className="font-medium">{line}</span><span className="text-muted-foreground"> · {site}</span></span><ArrowUpRight className="size-4" aria-hidden /></Link>)}</div>}
     {failures.length > 0 && <div className="space-y-1 border-t border-border py-3" aria-label="Failed background operations">{failures.slice(0, 3).map((item) => ({ ...item, run: decidingRun(item.summary) })).map(({ definition, summary, run }) => <Link key={definition.id} to={`/health/operations/${definition.id}${run ? `?run=${encodeURIComponent(run.id)}` : ''}`} className="flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"><span className="min-w-0 wrap-anywhere"><span className="font-medium">{definition.label}</span>{failingSiteNames(summary) && <span className="text-muted-foreground"> · {failingSiteNames(summary)}</span>}</span><span className="flex items-center gap-4"><WorkflowStateLabel state="failed" />{run && <time dateTime={run.startedAt} title={utcRunReference(run.startedAt)} className="text-xs text-muted-foreground">{workflowRunAge(run.startedAt, now)}</time>}<ArrowUpRight className="size-4" aria-hidden /></span></Link>)}</div>}
     {integrations.attention > 0 || operationsLink ? (
       <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-border py-2 text-xs text-muted-foreground">

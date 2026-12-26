@@ -13,6 +13,8 @@ import { useWall } from "@/hooks/useWall";
 import { formatSeriesDate, formatInt, formatPercent } from "@/lib/format";
 import { techHealth, type TechFact, type TechFactKey } from "@/lib/tech-health";
 import { cn } from "@/lib/utils";
+import { faultText } from "@/lib/revenue-reading";
+import { shortSourceName } from "@/lib/source-name";
 import { fourWeeks } from "@/lib/wall-sites";
 import { FACT_LABEL } from "@/routes/home/HealthModule";
 import { tabPath } from "./AssetTabs";
@@ -45,7 +47,8 @@ export function HealthTab({ data, nowMs }: { data: AssetDetailFor<"health">; now
   const priority = { bad: 0, warn: 1, ok: 2, unknown: 3 };
   const measured = health.facts.filter(fact => fact.state !== 'unknown').sort((a, b) => priority[a.state] - priority[b.state]);
   const missing = health.facts.filter(fact => fact.state === 'unknown');
-  const render = (fact: TechFact) => <FactCard key={fact.key} fact={fact} card={card} data={data} />;
+  const searchGaps = issues.some(issue => issue.key === "traffic-gsc-missing" && issue.assets.includes(card.id)) ? card.searchGaps ?? [] : [];
+  const render = (fact: TechFact) => <FactCard key={fact.key} fact={fact} card={card} data={data} searchGaps={searchGaps} />;
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-5" data-health-tab={health.key} data-surface-hero="">
@@ -63,7 +66,9 @@ export function HealthTab({ data, nowMs }: { data: AssetDetailFor<"health">; now
   );
 }
 
-function FactCard({ fact, card, data }: { fact: TechFact; card: AssetCard; data: AssetDetailFor<"health"> }) {
+interface FactProps { fact: TechFact; card: AssetCard; data: AssetDetailFor<"health">; searchGaps: string[] }
+
+function FactCard({ fact, card, data, searchGaps }: FactProps) {
   const [expanded, setExpanded] = useState(false);
   const evidenceId = useId();
   const observed = asOf(fact.key, card);
@@ -79,7 +84,7 @@ function FactCard({ fact, card, data }: { fact: TechFact; card: AssetCard; data:
       {observed ? <span className="text-xs text-muted-foreground">as of {observed}</span> : null}
     </button>
     <div id={evidenceId} hidden={!expanded} data-health-evidence={expanded ? fact.key : undefined} className="border-t border-border/60 py-3">
-      {expanded ? <Evidence fact={fact} card={card} data={data} /> : null}
+      {expanded ? <Evidence fact={fact} card={card} data={data} searchGaps={searchGaps} /> : null}
     </div>
   </section>;
 }
@@ -152,7 +157,7 @@ function heldDaily(reports: readonly CodeLinesReport[]): { t: string; v: number 
 
 const SPEED_WORD = { good: "fast", "needs-improvement": "OK", poor: "slow" } as const;
 
-function Evidence({ fact, card, data }: { fact: TechFact; card: AssetCard; data: AssetDetailFor<"health"> }) {
+function Evidence({ fact, card, data, searchGaps }: FactProps) {
   const sources = tabPath(card.id, "sources");
   const connect = <NotMeasured to={sources} action="Review data sources →" />;
   const hygiene = data.hygiene;
@@ -211,7 +216,7 @@ function Evidence({ fact, card, data }: { fact: TechFact; card: AssetCard; data:
       const allowed = hygiene?.bots.filter((bot) => bot.allowed).length ?? 0;
       const blocked = hygiene?.bots.filter((bot) => !bot.allowed).map((bot) => bot.bot) ?? [];
       if (!weeks && !sitemap) return connect;
-      const now = weeks?.days.every(day => day.value !== null) ? weeks.days.reduce((sum, day) => sum + day.value!, 0) : null;
+      const now = searchGaps.length === 0 && weeks?.days.every(day => day.value !== null) ? weeks.days.reduce((sum, day) => sum + day.value!, 0) : null;
       const before = weeks?.hasPrior ? weeks.days.reduce((sum, day) => sum + (day.prior ?? 0), 0) : null;
       const usual = weeks && before !== null ? before / weeks.days.length : null;
       return (
@@ -228,6 +233,7 @@ function Evidence({ fact, card, data }: { fact: TechFact; card: AssetCard; data:
             lines={[
               now !== null
                 ? `${formatInt(now)} visits from search in the last 4 weeks${before !== null ? `, ${formatInt(before)} the 4 before` : ""}${weeks?.change ? ` (${weeks.change.percent >= 0 ? "+" : "−"}${formatPercent(Math.abs(weeks.change.percent))}%)` : ""}`
+                : searchGaps.length > 0 ? `Visits from search in the last 4 weeks: — · ${faultText({ fault: "missing", name: shortSourceName("gsc", "gsc"), gaps: searchGaps, through: null })}`
                 : weeks ? `Search visits reported on ${weeks.days.filter(day => day.value !== null).length} of 28 days` : null,
               sitemap
                 ? `${checkLine(sitemap, "Sitemap")}${sitemap.value !== null ? ` · ${formatInt(sitemap.value)} addresses listed` : ""}`

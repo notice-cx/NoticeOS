@@ -12,6 +12,7 @@ function row(asset: string, revenue: number | null, cost: number | null, reporte
     property: { asset, displayName: asset, isOs: false, revenueReported: reported, months: [], figure },
     share: null,
     change: change === null ? null : { percent: change, kind: "month", against: "2026-07" },
+    unread: false,
   };
 }
 

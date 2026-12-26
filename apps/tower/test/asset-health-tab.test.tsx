@@ -124,6 +124,21 @@ describe("the Health tab", () => {
     expect(chart.compareDocumentPosition(within(search as HTMLElement).getByText(/visits from search in the last 4 weeks/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("states no search total over a day Google skipped, and names it", () => {
+    const start = Date.parse("2026-06-07T00:00:00.000Z");
+    const series = Array.from({ length: 28 }, (_, index) => ({ t: new Date(start + index * 86_400_000).toISOString().slice(0, 10), v: 10 }));
+    const search = (gsc: "live" | "skipped") => {
+      state.assets = [siteCard({ searchClicks: { ...NO_TREND, series }, searchGaps: ["2026-06-20"], dataSources: [{ id: "gsc", label: "Google Search Console", state: gsc }] })];
+      const tab = renderTab();
+      const text = openEvidence(tab.container, 'search').textContent;
+      tab.unmount();
+      return text;
+    };
+    expect(search("live")).toContain("Visits from search in the last 4 weeks: — · Search Console missing for Jun 20");
+    // Nothing reads it any more, so the days there are stand.
+    expect(search("skipped")).toContain("280 visits from search in the last 4 weeks");
+  });
+
   it("draws the code's size as one line through weekly reports", () => {
     // The fixture's history is thirteen weekly reports ending on the clock's day.
     state.assets = [siteCard({ codebase: { date: "2026-07-05", commit: "abc1234", codeLines: 48_210, growthPercent30d: 2, comparedDays: 30 } })];

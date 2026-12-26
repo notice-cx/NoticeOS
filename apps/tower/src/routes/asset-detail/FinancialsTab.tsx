@@ -9,8 +9,10 @@ import { PageAnswer } from "@/components/surface/PageAnswer";
 import { BarStrip } from "@/components/viz/BarStrip";
 import { PaceBar } from "@/components/viz/PaceBar";
 import { formatMoney, formatPeriodMonth, formatPeriodMonthLong, formatPeriodMonthYear, formatSignedMoney } from "@/lib/format";
-import type { MonthDays, MonthEquation } from "@/lib/money-page";
-import { Equation } from "@/routes/financials/MonthHero";
+import { useConnections } from "@/hooks/useConnections";
+import { withoutRevenue, type MonthDays, type MonthEquation } from "@/lib/money-page";
+import { readRevenue, unreadMonths, type RevenueReading } from "@/lib/revenue-reading";
+import { Coverage, Equation, FailedSources } from "@/routes/financials/MonthHero";
 import { AssetLedger } from "./AssetLedger";
 import { ledgerMonth, type LedgerMonth } from "./overview-metrics";
 import { ReportSourceNext } from "./ReportSourceNext";
@@ -32,6 +34,9 @@ export function FinancialsTab({ data, nowMs }: { data: AssetDetailFor<"financial
   // has booked rows, its estimates otherwise.
   const money = ledgerMonth(data.ledger);
   const equation = money ? siteEquation(data.ledger, money, revenueCalendarDate(new Date(nowMs), data.osTimeZone).slice(0, 7)) : null;
+  const { credentials, items } = useConnections();
+  const reading = readRevenue(data.ledger.periods[0]?.unread, { credentials, items }, nowMs, data.generatedAt);
+  const unread = unreadMonths(data.ledger.periods, { credentials, items }, nowMs);
   // The estimates' month is the reporting clock's, which a ledger month
   // never moves: the newest day the source owes.
   const estimateMonth = history.to.slice(0, 7);
@@ -44,11 +49,13 @@ export function FinancialsTab({ data, nowMs }: { data: AssetDetailFor<"financial
         <SiteMonth
           money={money}
           equation={equation}
-          forecast={forecastBeside(data, money)}
+          forecast={reading.failed.length > 0 ? null : forecastBeside(data, money)}
+          reading={reading}
+          unreadMonths={unread}
           days={siteMonthDays(data.dailyRevenue, estimateMonth, history.to, data.asset.id, data.asset.displayName)}
           pace={siteEstimatePace(data.dailyRevenue, estimateMonth, history.to)}
           noun={revenueNoun(data.dailyRevenue?.bySource)}
-          lastMonth={siteLastMonth(data.ledger, equation)}
+          lastMonth={siteLastMonth(data.ledger, equation, unread)}
         />
       ) : (
         <PageAnswer answer="No money recorded yet" marks={{ "data-surface-hero": "", "data-site-money-answer": "none" }} />
@@ -61,7 +68,7 @@ export function FinancialsTab({ data, nowMs }: { data: AssetDetailFor<"financial
       </PeriodSection>
       {hasMediavine ? <MediavineSettings asset={data.asset.id} /> : null}
       <div id="pnl"><div id="ledger">
-        <AssetLedger ledger={data.ledger} ledgerRecordedAt={data.freshness.ledgerRecordedAt} nowMs={nowMs} />
+        <AssetLedger ledger={data.ledger} unread={unread} ledgerRecordedAt={data.freshness.ledgerRecordedAt} nowMs={nowMs} />
       </div></div>
     </div>
   );
@@ -86,7 +93,9 @@ function forecastBeside(data: AssetDetailFor<"financials">, money: LedgerMonth):
  */
 function SiteMonth({
   money,
-  equation,
+  equation: recorded,
+  reading,
+  unreadMonths,
   forecast,
   days,
   pace,
@@ -95,6 +104,10 @@ function SiteMonth({
 }: {
   money: LedgerMonth;
   equation: MonthEquation;
+  /** What the month's revenue sources have reported. */
+  reading: RevenueReading;
+  /** The months whose estimates are short of a day. */
+  unreadMonths: ReadonlySet<string>;
   forecast: { net: number; currency: string } | null;
   days: MonthDays | null;
   pace: EstimatePace | null;
@@ -104,11 +117,16 @@ function SiteMonth({
 }) {
   const id = useId();
   const reported = days?.days.filter((day) => day.v !== null).length ?? 0;
+  // A booked month is counted from its payouts: a missing report leaves only
+  // its estimates unknown.
+  const booked = money.booking === "booked";
+  const unread = reading.failed.length > 0;
+  const equation = unread && !booked ? withoutRevenue(recorded) : recorded;
   const dollars = (value: number) => formatMoney(value, "USD");
   const dailyAmount = (value: number) => formatMoney(value, days?.currency ?? "USD", { cents: true });
   const ledger = (value: number) => formatMoney(value, equation.currency);
-  const estimates = pace !== null && (pace.previousTotal !== null || pace.previousAtSameDay !== null);
-  const months = money.series.slice(-6);
+  const estimates = pace !== null && !unread && (pace.previousTotal !== null || pace.previousAtSameDay !== null);
+  const months = money.series.slice(-6).map((point) => !booked && unreadMonths.has(point.t) ? { ...point, v: null } : point);
   return (
     <section
       aria-labelledby={id}
@@ -121,9 +139,11 @@ function SiteMonth({
           <h2 id={id} className="m-0 text-xs font-medium text-muted-foreground">
             <span className="whitespace-nowrap">{formatPeriodMonthYear(equation.period)}{equation.open ? " so far" : ""}</span>
             {" · "}
-            <span className="whitespace-nowrap">{money.booking === "booked" ? "booked" : "estimated, nothing booked yet"}</span>
+            <span className="whitespace-nowrap">{booked ? "booked" : "estimated, nothing booked yet"}</span>
+            {booked ? null : <Coverage reading={reading} />}
           </h2>
           <Equation equation={equation} />
+          {booked ? null : <FailedSources reading={reading} />}
           {forecast ? (
             <p className="m-0 text-sm text-muted-foreground" data-site-money-forecast="">
               <span className="whitespace-nowrap">

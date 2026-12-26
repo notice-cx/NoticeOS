@@ -1,10 +1,13 @@
 import { useId, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BarStrip } from "@/components/viz/BarStrip";
+import { SeverityDot } from "@/components/SeverityDot";
 import { PaceBar } from "@/components/viz/PaceBar";
 import { formatMoney, formatPeriodMonth, formatPeriodMonthLong, formatPeriodMonthYear, formatSeriesDate, formatSignedMoney } from "@/lib/format";
 import type { MonthDays, MonthEquation } from "@/lib/money-page";
+import { coverageNote, faultText, sourcesPath, type RevenueReading } from "@/lib/revenue-reading";
 import { cn } from "@/lib/utils";
+
 export interface MonthHeroProps {
   equation: MonthEquation;
   /** The month's days as reported, or null when no daily source covers it. */
@@ -12,6 +15,9 @@ export interface MonthHeroProps {
   lastMonth: { period: string; revenue: number | null };
   /** Where an open month is heading, the number Home and the TV state. */
   pace: { projected: number; daysLeft: number } | null;
+  /** What its revenue sources have reported: `equation` states no revenue
+   * while one failed. */
+  reading: RevenueReading;
   className?: string;
 }
 
@@ -21,7 +27,7 @@ export interface MonthHeroProps {
  * day; the month against last month's whole total (and, while it is open,
  * where it is heading).
  */
-export function MonthHero({ equation, days, lastMonth, pace, className }: MonthHeroProps) {
+export function MonthHero({ equation, days, lastMonth, pace, reading, className }: MonthHeroProps) {
   const id = useId();
   const { currency, open, breakdown } = equation;
   const whole = (value: number) => formatMoney(value, currency);
@@ -33,6 +39,7 @@ export function MonthHero({ equation, days, lastMonth, pace, className }: MonthH
     (["booked", "estimated"] as const).flatMap(state => {
       const amount = breakdown[state][kind];
       if (amount === null || amount === 0 || breakdown[state].currency !== currency) return [];
+      if (reading.failed.length > 0 && kind === "revenue" && state === "estimated") return [];
       const value = Math.abs(amount) < 1 ? cents(amount) : whole(amount);
       return [<li key={kind + state}><b>{value}</b> {state === "booked" ? "confirmed" : "estimated"} {kind}</li>];
     })) : [];
@@ -49,8 +56,10 @@ export function MonthHero({ equation, days, lastMonth, pace, className }: MonthH
           <h2 id={id} className="m-0 text-base font-semibold tracking-tight">
             {formatPeriodMonthYear(equation.period)}
             {open ? " so far" : ""}
+            <Coverage reading={reading} />
           </h2>
           <Equation equation={equation} />
+          <FailedSources reading={reading} products />
           {parts.length > 0 ? (
             <ul data-money-confirmed="" className="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-sm text-muted-foreground [&_b]:font-semibold [&_b]:tabular-nums [&_b]:text-foreground">
               {parts}
@@ -70,7 +79,6 @@ export function MonthHero({ equation, days, lastMonth, pace, className }: MonthH
               ariaLabel={`Revenue a day, ${month}`}
               className="h-24 [&_.text-spark]:text-financial-revenue/70"
             />
-            {days.short.length > 0 ? <ShortSources short={days.short} /> : null}
           </div>
         ) : null}
       </div>
@@ -102,7 +110,7 @@ export function Equation({ equation }: { equation: MonthEquation }) {
   return (
     <dl className="m-0 flex flex-col gap-y-1 tabular-nums @xl:flex-row @xl:flex-wrap @xl:items-end @xl:gap-x-4" data-money-equation="">
       <Term mark="money-revenue" label="Revenue">
-        <span className="text-figure-sm text-financial-revenue @xl:text-figure">{formatMoney(equation.revenue, currency)}</span>
+        <span className={cn("text-figure-sm @xl:text-figure", equation.revenue === null ? "text-muted-foreground" : "text-financial-revenue")}>{formatMoney(equation.revenue, currency)}</span>
       </Term>
       <Operator>−</Operator>
       <Term mark="money-cost" label="Cost">
@@ -114,10 +122,10 @@ export function Equation({ equation }: { equation: MonthEquation }) {
       </Term>
       <Operator>=</Operator>
       <Term mark="money-net" label="Net">
-        <span className={cn("text-4xl font-semibold tracking-tight @xl:text-5xl", equation.net !== null && equation.net < 0 ? "text-muted-foreground" : "text-foreground")}>
+        <span className={cn("text-4xl font-semibold tracking-tight @xl:text-5xl", equation.net === null || equation.net < 0 ? "text-muted-foreground" : "text-foreground")}>
           {formatSignedMoney(equation.net, currency)}
         </span>
-        {equation.costRecorded ? null : <span className="ms-2 text-sm font-medium text-muted-foreground">revenue only</span>}
+        {equation.costRecorded || equation.net === null ? null : <span className="ms-2 text-sm font-medium text-muted-foreground">revenue only</span>}
       </Term>
     </dl>
   );
@@ -145,21 +153,24 @@ function Operator({ children }: { children: ReactNode }) {
   );
 }
 
-/** Which source missed the outlined days, and how many it reported: each a
- * door to that site's own money. */
-function ShortSources({ short }: { short: MonthDays["short"] }) {
+/** The last day a month covers while its newest days are not published yet. */
+export function Coverage({ reading }: { reading: RevenueReading }) {
+  const note = coverageNote(reading);
+  return note ? <span className="font-normal whitespace-nowrap text-muted-foreground" data-revenue-coverage=""> · {note}</span> : null;
+}
+
+/** The sources a dash stands for, each a door to its connection. `products`
+ * names whose source it is, where the page is about more than one. */
+export function FailedSources({ reading, products = false }: { reading: RevenueReading; products?: boolean }) {
+  if (reading.failed.length === 0) return null;
   return (
-    <ul className="m-0 flex list-none flex-wrap gap-x-3 gap-y-0.5 p-0 text-micro text-muted-foreground" data-money-short-sources="">
-      {short.map((source) => (
-        <li key={source.asset}>
-          <Link
-            to={`/assets/${encodeURIComponent(source.asset)}/financials`}
-            className="inline-flex items-baseline gap-1 whitespace-nowrap hover:text-foreground max-sm:min-h-11 max-sm:items-center"
-          >
-            {source.name}
-            <span className="font-medium tabular-nums text-warn">
-              {source.reported}/{source.owed} days
-            </span>
+    <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-sm" data-revenue-failed="">
+      {reading.failed.map((failure) => (
+        <li key={`${failure.asset}:${failure.source}`} className="min-w-0">
+          <Link to={sourcesPath([failure.asset], failure.source)}
+            className="inline-flex min-w-0 items-center gap-1.5 text-secondary-foreground underline-offset-4 wrap-anywhere hover:text-foreground hover:underline max-sm:min-h-11">
+            <SeverityDot severity={failure.fault === "failing" ? "error" : "warn"} size="sm" />
+            <span>{products ? <><b className="font-semibold">{failure.product}</b> </> : null}{faultText(failure)}</span>
           </Link>
         </li>
       ))}

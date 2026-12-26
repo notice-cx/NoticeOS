@@ -256,6 +256,19 @@ describe("the hero row's measures", () => {
     expect([money.format(5), money.axis(1200)]).toEqual([small, axis]);
   });
 
+  it("states no revenue over a day the source skipped, and the last day of one still being published", () => {
+    const money = (skip: (date: string) => boolean) => overviewMeasures(overview((body) => {
+      const revenueDays = days(56, () => 500, "2026-07-04").map((point) => ({ date: point.t, amountMinor: point.v })).filter((day) => !skip(day.date));
+      const through = revenueDays.at(-1)!.date;
+      body.dailyRevenue = { from: "2026-05-10", to: "2026-07-04", reportedThrough: through, days: revenueDays,
+        bySource: [{ source: "mediavine-journey", provider: "mediavine", family: "ads", displayName: "Mediavine", currency: "USD", since: "2026-05-10",
+          reportedThrough: through, days: revenueDays, clock: { timeZone: "UTC", label: "UTC", readyAfterMinute: 0 } }] };
+    }), 28, NOW)[0]!;
+    expect(money(() => false)).toMatchObject({ value: 140, note: null });
+    expect(money((date) => date === "2026-06-20")).toMatchObject({ value: null, absent: "—", comparison: null, note: "Mediavine missing for Jun 20" });
+    expect(money((date) => date >= "2026-07-03")).toMatchObject({ value: 130, note: "through Jul 2" });
+  });
+
   it("states search clicks as Google and Bing added, and people as a daily mean", () => {
     const data = overview((body) => {
       body.performance.activeUsers = trend(days(56, (index) => (index < 28 ? 100 : 120)));

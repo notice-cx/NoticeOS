@@ -31,6 +31,7 @@ import {
   TrendPanel,
   sectionCaveat,
 } from "@/routes/asset-detail/trend-panels";
+import { useTrafficStates } from "@/routes/asset-detail/useTrafficStates";
 import { useRange } from "@/routes/asset-detail/useRange";
 
 /**
@@ -54,6 +55,7 @@ export function GrowthTab({
   const { days } = useRange();
   const assetTabPath = useAssetTabPath();
   const { performance } = data;
+  const states = useTrafficStates(data, nowMs);
   const searchTab = assetTabPath(data.asset.id, "search");
   // The asset's recorded deploys and config changes, labelled the way the
   // Overview labels them — one derivation, so the same day carries the same
@@ -62,7 +64,7 @@ export function GrowthTab({
   const visitors = dailyVisitors(data);
   const audience = [visitors.source.trend, performance.sessions];
   // The four main charts already carry their totals and comparisons.
-  const moves = growthMoves(performance, days).filter((move) =>
+  const moves = growthMoves(performance, days, states).filter((move) =>
     !["active-users", "sessions", "clicks", "impressions"].includes(move.key));
   const connection = productConnection(data.integrations.lanes);
   const product = data.executive?.product;
@@ -106,7 +108,8 @@ export function GrowthTab({
             />
             <TrendPanel
               title="Sessions"
-              trends={[{ name: "GA4", tone: "primary", trend: performance.sessions }]}
+              trends={[{ name: "GA4", lane: "ga4", tone: "primary", trend: performance.sessions }]}
+              states={states}
               days={days}
               aggregate="sum"
               unit="visits"
@@ -120,6 +123,7 @@ export function GrowthTab({
 
         <SearchPair
           performance={performance}
+          states={states}
           days={days}
           asset={data.asset.displayName}
           timeline={timeline}
@@ -200,14 +204,14 @@ function moveRow(move: GrowthMove, days: RangeDays): ChangeRow {
   };
 }
 
-/** The move in words beside its bar, withheld where the windows cannot be
- * compared; a series with no earlier window says so rather than drawing a
+/** The move in words beside its bar, withheld where the figure is unknown or
+ * the windows cannot be compared; a series with no earlier window says so rather than drawing a
  * level line. */
 function MoveChange({ move, days }: { move: GrowthMove; days: RangeDays }) {
   const { delta } = move;
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap" data-collected-delta={move.key}>
-      {delta === null ? (
+      {move.value === null ? null : delta === null ? (
         <span className="text-muted-foreground">no earlier {days} days</span>
       ) : delta.comparable && delta.percent === null ? (
         <span className="text-muted-foreground">up from none</span>

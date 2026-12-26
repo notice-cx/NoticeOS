@@ -159,6 +159,7 @@ export async function handleStoredRead(request: Request, {
         hideBackups,
         reportGa4Today,
         refreshTaskSnapshot,
+        taskProjects: cfg.beads.spokes,
         backupPreview,
       };
       const payload = portfolioSummary

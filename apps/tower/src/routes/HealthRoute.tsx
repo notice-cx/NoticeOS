@@ -53,7 +53,8 @@ import { shortSourceName } from "@/lib/source-name";
 import { cn } from "@/lib/utils";
 import { connectionUrgency } from "@/routes/operating-views";
 import { HealthModule } from "@/routes/home/HealthModule";
-import { useSiteIssues } from "@/hooks/useSiteIssues";
+import { useSiteIssues, useUnreadSources } from "@/hooks/useSiteIssues";
+import { issueDestination } from "@/lib/portfolio-issues";
 import { useWall } from "@/hooks/useWall";
 
 function FreshnessChart({
@@ -136,6 +137,9 @@ export function HealthRoute() {
   const { data, isPending, isError, refetch } = useIntegrations();
   const { data: wall } = useWall();
   const issues = useSiteIssues();
+  // A failing connection is the Connections panel's to list.
+  const unread = useUnreadSources().filter((issue) => !issue.key.startsWith("source-"))
+    .map((issue) => ({ key: issue.key, line: issue.line, site: issue.site, to: issueDestination(issue, wall?.assets ?? []) }));
   const { providers, monitoring, credentials, items } = useConnections();
   const onEnv = legacyEnvProviders(providers.data, useBrowserRuntime().owner.mode === 'standalone');
   const now = useNow(5_000);
@@ -153,7 +157,7 @@ export function HealthRoute() {
       </PageHeader>
       <TabPanel idBase="health-view" id="health-view-panel" activeKey="overview" className="gap-5">
         <ServiceOverview dataCurrent={current} degraded={wiring?.failing ?? 0} unverified={wiring?.unchecked ?? 0}
-          source={current && wiring?.failing === 1 ? wiring.source : null} setup={wiring?.setup ?? 0} integrations={monitoring.status} />
+          source={current && wiring?.failing === 1 ? wiring.source : null} setup={wiring?.setup ?? 0} integrations={monitoring.status} unread={unread} />
         {data && !current ? (
           <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-s-2 border-warn ps-4 py-1 text-sm" data-status-for="snapshot:health">
             <StateChip tone="caution" label="Last recorded snapshot" subject="snapshot:health" />

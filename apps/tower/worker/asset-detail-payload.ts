@@ -9,7 +9,8 @@ import { pendingSearchTerms } from "@noticeos/contract/search-terms";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSite, type SiteRecord } from "./asset-registry";
 import { loadWorkspaceGoal } from "./product-goal";
-import { loadDailyRevenue } from "./daily-revenue";
+import { loadDailyRevenue, readSiteNames } from "./daily-revenue";
+import { loadRevenueCoverage } from "./unread-revenue";
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { operatorRevenueClock, revenueCalendarDate } from "../shared/daily-revenue";
 import { readFindingScope } from "../shared/finding-task";
@@ -1802,6 +1803,8 @@ async function assembleAssetDetail(
   const declaredNoReport = new Set(noNightlyReport ?? []);
   const declared = declaredNoReport.has(id);
 
+  const revenueCoverage = wants("ledger") ? await loadRevenueCoverage(store, { now, osTimeZone, asset: id }) : null;
+
   // Every read that needs only the asset row, issued together. A section the
   // view does not draw is not read at all.
   const [
@@ -2140,6 +2143,9 @@ async function assembleAssetDetail(
   const rates = wants("revenueRates")
     ? revenueRates(dailyRevenue, performance?.traffic ?? emptySignalTrendSet(), now, osTimeZone) : null;
 
+  const archived = dailyRevenue
+    ? (await readSiteNames(store, osTimeZone)).find((name) => name.asset === id)?.stretches ?? [] : [];
+
   // A section the view does not draw leaves its fields out entirely;
   // `viewCovers` is how the page tells that from "empty".
   const payload: AssetDetailResponse = {
@@ -2193,8 +2199,9 @@ async function assembleAssetDetail(
     } : {}),
     ...(wants("counters") ? { counters: siteCounters } : {}),
     flags,
-    ...(ledgerRead.slice ? { ledger: ledgerRead.slice } : {}),
-    ...(dailyRevenue ? { dailyRevenue } : {}),
+    ...(ledgerRead.slice ? { ledger: { ...ledgerRead.slice, periods: ledgerRead.slice.periods.map((month) =>
+      ({ ...month, unread: Object.values(revenueCoverage!(month.period)).flat() })) } } : {}),
+    ...(dailyRevenue ? { dailyRevenue: { ...dailyRevenue, ...(archived.length ? { archived } : {}) } } : {}),
     ...(wants("revenueRates") ? { revenueRates: rates } : {}),
     ...(wants("stripe") ? { stripeSubscriptions } : {}),
     osTimeZone,

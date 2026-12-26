@@ -32,6 +32,14 @@ describe('System Health status evidence', () => {
     expect(document.querySelector('a[href="/health/operations"]')).toBeNull();
     expect(document.querySelector('a[href*="/notifications"]')).toBeNull();
   });
+  it('leads with a source a total is missing when nothing else is wrong, and links to where it is fixed', () => {
+    mock.data!.workflows = [];
+    const integrations = integrationStatus({ generatedAt: '2026-09-09T12:00:00Z', available: true, items: [], events: [] }, false, Date.parse('2026-09-09T12:00:00Z'));
+    render(<MemoryRouter><ServiceOverview dataCurrent degraded={0} unverified={0} setup={0} integrations={integrations}
+      unread={[{ key: 'revenue-mediavine-journey-missing', line: 'Mediavine revenue missing for Sep 4', site: 'Meadow Board', to: '/assets/meadow.example/sources' }]} /></MemoryRouter>);
+    expect(screen.getByRole('heading', { name: 'Mediavine revenue missing for Sep 4' })).toBeVisible();
+    expect(screen.getByRole('link', { name: /Mediavine revenue missing for Sep 4\s*· Meadow Board/ })).toHaveAttribute('href', '/assets/meadow.example/sources');
+  });
   it('does not infer a healthy service from stale cached success', () => {
     mock.data!.generatedAt = '2026-09-09T11:58:00Z';
     mount();

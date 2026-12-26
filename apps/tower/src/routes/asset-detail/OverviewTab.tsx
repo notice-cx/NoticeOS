@@ -179,6 +179,7 @@ export function OverviewTab({
           selectable
           data={data}
           measures={measures}
+          connections={{ credentials, items }}
           rates={data.revenueRates}
           days={days}
           nowMs={nowMs}
@@ -371,9 +372,7 @@ export function NeedsYou({
   const age = ageMs(nowMs, operator.capturedAt);
   const count = measured
     ? `${stale ? "Last known: " : ""}${operator.urgent} urgent · ${operator.waiting} waiting`
-    : rows.length > 0
-      ? `${stale ? "Last known: at least" : "At least"} ${rows.length} waiting · total unavailable`
-      : "Count unavailable";
+    : <><span aria-hidden>— waiting</span><span className="sr-only">Total unknown</span></>;
   // The state, once. The count is in the header and "All tasks →" beside it is
   // the way to the live queue, so an empty panel names what it could not show
   // and never repeats the count or the link as an instruction.

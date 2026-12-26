@@ -1,9 +1,11 @@
 import { DEFAULT_RANGE_DAYS, shiftLabel } from "@shared/surface";
 import type { AssetCard, PortfolioBand, SeriesPoint } from "@shared/wall";
 import type { AnswerFigure } from "@/components/surface/PageAnswer";
-import { formatInt, formatPercent, formatSeriesDate, formatUsd } from "@/lib/format";
+import { formatPercent, formatSeriesDate, formatUsd } from "@/lib/format";
 import type { BarStripPoint } from "@/components/viz/BarStrip";
 import { assetContributors } from "@/lib/asset-contributors";
+import { coverageNote, faultsText, faultText, type RevenueReading } from "@/lib/revenue-reading";
+import { visitorWindow } from "@/lib/traffic-reading";
 import { monthRevenue } from "@/lib/wall-revenue";
 
 // The portfolio's readings that are not Home's money hero: yesterday's
@@ -68,9 +70,9 @@ export function peopleInLast28Days(assets: readonly Pick<AssetCard, "id" | "disp
       .filter((point) => asset.activeUsers.provisionalFrom === null || point.t < asset.activeUsers.provisionalFrom)
       .map((point) => [point.t, point.v])),
   }));
-  const date = sources.flatMap((source) => [...source.days.keys()]).sort().at(-1);
-  if (!date) return null;
-  const start = shiftLabel(date, -(DEFAULT_RANGE_DAYS - 1));
+  const window = visitorWindow(assets);
+  if (!window) return null;
+  const { start, end: date } = window;
   const reporting = sources.filter((source) => [...source.days.keys()].some((day) => day >= start));
   const series: BarStripPoint[] = Array.from({ length: DEFAULT_RANGE_DAYS }, (_, index) => {
     const t = shiftLabel(start, index);
@@ -98,11 +100,17 @@ export function greeting(nowMs: number): string {
 
 /** The month's money as one figure, the same derivation Home's hero and the
  * Wall use: the pace while there is one, else the month so far, else nothing.
- * "October heading for $1,310 ↑ 16%". */
-export function monthFigure(portfolio: PortfolioBand, assets: readonly AssetCard[]): AnswerFigure | null {
+ * "October heading for $1,310 ↑ 16%". An estimate a source is missing from is
+ * a dash that names the product and source; one still being published names its
+ * last day. */
+export function monthFigure(portfolio: PortfolioBand, assets: readonly AssetCard[], reading: RevenueReading): AnswerFigure | null {
   const money = monthRevenue(portfolio, assets);
   if (!money) return null;
   const month = formatSeriesDate(`${money.period}-01`).replace(/\s\d+$/, "");
+  const failed = money.state === "forecast" ? reading.failed.map((failure) => ({ product: failure.product, words: faultText(failure) })) : [];
+  if (failed.length > 0) return { label: `${month} so far`, value: "—", note: faultsText(failed), tone: "text-muted-foreground", mark: "month-figure" };
+  const coverage = money.state === "forecast" ? coverageNote(reading) : null;
+  const notes = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ") || undefined;
   const { excludedRevenue } = money;
   const exclusion = excludedRevenue !== null && excludedRevenue !== 0
     ? `Excludes ${formatUsd(excludedRevenue, { cents: Math.abs(excludedRevenue) < 1 })} ${money.state === "forecast" ? "confirmed" : "estimated"}`
@@ -112,20 +120,14 @@ export function monthFigure(portfolio: PortfolioBand, assets: readonly AssetCard
     return {
       label: exclusion ? `${month} projected subtotal` : `${month} projected`,
       value: formatUsd(money.pace.projected),
-      note: exclusion ?? (change === null ? undefined : `${change >= 0 ? "↑" : "↓"} ${formatPercent(Math.abs(change))}%`),
+      note: notes(exclusion ?? (change === null ? null : `${change >= 0 ? "↑" : "↓"} ${formatPercent(Math.abs(change))}%`), coverage),
       mark: "month-figure",
     };
   }
   return money.revenue === null ? null : {
     label: exclusion ? `${month} ${money.state === "forecast" ? "estimated" : "confirmed"} subtotal` : `${month} so far`,
     value: formatUsd(money.revenue),
-    note: exclusion,
+    note: notes(exclusion, coverage),
     mark: "month-figure",
   };
-}
-
-/** Yesterday's visitors across the sites as one figure, or nothing. */
-export function visitorsFigure(assets: readonly AssetCard[]): AnswerFigure | null {
-  const people = peopleYesterday(assets);
-  return people ? { label: "Visitors yesterday", value: formatInt(people.total), mark: "visitors-figure" } : null;
 }

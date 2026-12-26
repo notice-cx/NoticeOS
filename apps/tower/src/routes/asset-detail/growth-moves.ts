@@ -3,6 +3,7 @@ import type { PeriodDelta, RangeDays } from "@shared/surface";
 import type { SignalTrend } from "@shared/wall";
 import type { BarStripPoint } from "@/components/viz/BarStrip";
 import { formatCompact, formatInt } from "@/lib/format";
+import type { TrafficLane, TrafficStates } from "@/lib/traffic-reading";
 import { MIN_POINTS, metricWindow, weightedMetricWindow, type Aggregate } from "@/routes/asset-detail/overview-metrics";
 import { partialDays, trafficMeasure } from "@/routes/asset-detail/overview-measures";
 
@@ -46,7 +47,7 @@ interface CountSpec {
   label: string;
   unit: string;
   kind: Aggregate;
-  sources: { name: string; trend: SignalTrend }[];
+  sources: { name: string; lane: TrafficLane; trend: SignalTrend }[];
   format: (value: number) => string;
 }
 
@@ -80,22 +81,24 @@ function improvementOf(delta: PeriodDelta | null, lowerIsBetter = false): number
 /** A count: its figure and change from `metricWindow`, its days and the
  * earlier window's daily level from `trafficMeasure`, which reads the same
  * window. */
-function countMove(spec: CountSpec, days: RangeDays): GrowthMove | null {
+function countMove(spec: CountSpec, days: RangeDays, states: TrafficStates): GrowthMove | null {
   const sources = spec.sources.filter((source) => reported(source.trend));
   if (!sources.some((source) => enough(source.trend))) return null;
   const window = metricWindow(sources.map((source) => source.trend), days, spec.kind);
-  const measure = trafficMeasure({ key: "people", name: spec.label, unit: spec.unit, kind: spec.kind, sources, days });
+  const measure = trafficMeasure({ key: "people", name: spec.label, unit: spec.unit, kind: spec.kind, sources: spec.sources, days, states });
+  // A total nobody can state has no change either.
+  const delta = measure.value === null ? null : window.delta;
   return {
     key: spec.key,
     group: spec.group,
     label: spec.label,
     unit: spec.unit,
-    value: window.value,
+    value: measure.value,
     absent: measure.absent,
     format: spec.format,
     stripFormat: spec.format,
-    delta: window.delta,
-    improvement: improvementOf(window.delta),
+    delta,
+    improvement: improvementOf(delta),
     days: measure.history,
     provisionalFrom: measure.provisionalFrom,
     partial: partialDays(measure),
@@ -135,17 +138,17 @@ function rateMove(spec: RateSpec, days: RangeDays): GrowthMove | null {
  * The board's rows, audience first. Impressions keep the compact format the
  * chart below prints, so "10K" is one number on both.
  */
-export function growthMoves(performance: AssetDetailPayload["performance"], days: RangeDays): GrowthMove[] {
+export function growthMoves(performance: AssetDetailPayload["performance"], days: RangeDays, states: TrafficStates = {}): GrowthMove[] {
   const { google: clicksGoogle, bing: clicksBing } = performance.webSearchClicks;
   const { google: viewsGoogle, bing: viewsBing } = performance.webSearchImpressions;
   const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
   const moves = [
-    countMove({ key: "active-users", group: "audience", label: "Daily visitors", unit: "on average", kind: "mean", sources: [{ name: "GA4", trend: performance.activeUsers }], format: formatInt }, days),
-    countMove({ key: "sessions", group: "audience", label: "Sessions", unit: "visits", kind: "sum", sources: [{ name: "GA4", trend: performance.sessions }], format: formatInt }, days),
-    countMove({ key: "page-views", group: "audience", label: "Page views", unit: "pages opened", kind: "sum", sources: [{ name: "GA4", trend: performance.pageViews }], format: formatInt }, days),
-    countMove({ key: "events", group: "audience", label: "Events", unit: "tracked actions", kind: "sum", sources: [{ name: "GA4", trend: performance.events }], format: formatInt }, days),
-    countMove({ key: "clicks", group: "search", label: "Clicks", unit: "from search", kind: "sum", sources: [{ name: "Google", trend: clicksGoogle }, { name: "Bing", trend: clicksBing }], format: formatInt }, days),
-    countMove({ key: "impressions", group: "search", label: "Impressions", unit: "appearances", kind: "sum", sources: [{ name: "Google", trend: viewsGoogle }, { name: "Bing", trend: viewsBing }], format: formatCompact }, days),
+    countMove({ key: "active-users", group: "audience", label: "Daily visitors", unit: "on average", kind: "mean", sources: [{ name: "GA4", lane: "ga4", trend: performance.activeUsers }], format: formatInt }, days, states),
+    countMove({ key: "sessions", group: "audience", label: "Sessions", unit: "visits", kind: "sum", sources: [{ name: "GA4", lane: "ga4", trend: performance.sessions }], format: formatInt }, days, states),
+    countMove({ key: "page-views", group: "audience", label: "Page views", unit: "pages opened", kind: "sum", sources: [{ name: "GA4", lane: "ga4", trend: performance.pageViews }], format: formatInt }, days, states),
+    countMove({ key: "events", group: "audience", label: "Events", unit: "tracked actions", kind: "sum", sources: [{ name: "GA4", lane: "ga4", trend: performance.events }], format: formatInt }, days, states),
+    countMove({ key: "clicks", group: "search", label: "Clicks", unit: "from search", kind: "sum", sources: [{ name: "Google", lane: "gsc", trend: clicksGoogle }, { name: "Bing", lane: "bing-webmaster", trend: clicksBing }], format: formatInt }, days, states),
+    countMove({ key: "impressions", group: "search", label: "Impressions", unit: "appearances", kind: "sum", sources: [{ name: "Google", lane: "gsc", trend: viewsGoogle }, { name: "Bing", lane: "bing-webmaster", trend: viewsBing }], format: formatCompact }, days, states),
     rateMove({ key: "search-ctr", group: "search", label: "Click rate", unit: "clicks ÷ impressions", trend: performance.searchCtr, values: clicksGoogle, weights: viewsGoogle, kind: "ratio", format: percent }, days),
     rateMove({ key: "search-position", group: "search", label: "Average position", unit: "weighted by impressions", trend: performance.searchPosition, values: performance.searchPosition, weights: viewsGoogle, kind: "weighted-mean", format: (value) => value.toFixed(1), lowerIsBetter: true }, days),
   ];

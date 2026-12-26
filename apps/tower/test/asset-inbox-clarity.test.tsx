@@ -21,7 +21,8 @@ describe("asset operator inbox evidence", () => {
   });
   it("never presents an unknown inbox as nothing needing the operator", () => {
     view({ waiting: null, urgent: null });
-    expect(screen.getByText("Count unavailable")).toBeVisible();
+    expect(screen.getByText("— waiting")).toBeVisible();
+    expect(screen.getByText("Total unknown")).toBeInTheDocument();
     expect(screen.getByText(/Tasks not read yet/)).toBeVisible();
     expect(screen.queryByText(/Nothing waiting/)).toBeNull();
   });
@@ -57,17 +58,17 @@ describe("asset operator inbox evidence", () => {
       issueType: "task", assignee: null, updatedAt: "2026-08-06T00:00:00Z",
       closedAt: null, parent: null, deferUntil: null,
     }] });
-    expect(screen.getByText("At least 1 waiting · total unavailable")).toBeVisible();
+    expect(screen.getByText("— waiting")).toBeVisible();
     expect(screen.getByRole("link", { name: /Approve the proposed change/ })).toBeVisible();
     expect(screen.queryByText(/Nothing waiting/)).toBeNull();
   });
-  it("marks retained partial requests as last known when outdated", () => {
+  it("says an unread total is also outdated", () => {
     view({ waiting: null, urgent: null, capturedAt: "2026-09-05T23:00:00Z", items: [{
       id: "md-known", title: "Approve the proposed change", priority: 1, status: "open",
       issueType: "task", assignee: null, updatedAt: "2026-08-06T00:00:00Z",
       closedAt: null, parent: null, deferUntil: null,
     }] });
-    expect(screen.getByText("Last known: at least 1 waiting · total unavailable")).toBeVisible();
+    expect(screen.getByText("— waiting")).toBeVisible();
     expect(screen.getByText("Outdated")).toBeVisible();
   });
 });

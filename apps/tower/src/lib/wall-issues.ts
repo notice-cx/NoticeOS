@@ -142,7 +142,7 @@ export function sourceProblemSince(reading: SourceReading, connections: Connecti
   return reading.kind === "failing" ? failureSince(reading.site?.failure, connections, nowMs) : null;
 }
 
-function failureSince(failure: IntegrationHealthItem | null | undefined, connections: ConnectionReads, nowMs: number): string | null {
+export function failureSince(failure: IntegrationHealthItem | null | undefined, connections: ConnectionReads, nowMs: number): string | null {
   if (!failure) return null;
   const events = (connections.events ?? []).filter(event => event.itemId === failure.id
     && Number.isFinite(Date.parse(event.at)) && Date.parse(event.at) <= nowMs);

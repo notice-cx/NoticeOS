@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({ assets: [] as AssetCard[] }));
 
 // Tasks, and a typed task id, are offered once a task source is connected.
 vi.mock("@/hooks/useTaskSource", () => import("./task-source-mock"));
+vi.mock("@/hooks/useIntegrationHealth", () => import("./integration-health-mock"));
 
 vi.mock("@/hooks/useWall", () => ({
   useWall: () => ({

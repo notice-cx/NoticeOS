@@ -3,7 +3,7 @@ import type { WorkspaceStore } from '@noticeos/postgres';
 import { operatorRevenueClock, revenueCalendarDate, yesterdayRevenue, type SiteRevenueHistory } from '../shared/daily-revenue';
 import type { IntegrationsConfig } from '../shared/integrations';
 import { projectRevenue, REVENUE_HISTORY_DAYS } from '../shared/revenue-projection';
-import { emptyRevenueHistory, loadRevenueHistories, revenueForForecast, wallYesterdayRevenue } from './daily-revenue';
+import { emptyRevenueHistory, loadRevenueHistories, readSiteNames, revenueForForecast, wallYesterdayRevenue } from './daily-revenue';
 import { revenueHolidays } from './revenue-holidays';
 import { emptySignalTrendSet, loadSignalTrendsWithTraffic } from './signal-trends';
 import type { loadWallLedger } from './wall-ledger';
@@ -40,6 +40,7 @@ export async function loadWallAssetRevenue(
   // history, and read it only for the assets that have: `projectRevenue`
   // answers "no revenue" before it looks at traffic.
   const revenueTraffic = revenueHistories.size ? (await loadSignalTrendsWithTraffic(store, REVENUE_HISTORY_DAYS, { includeWebSearch: false, includeSessions: true, assets: [...revenueHistories.keys()], nowMs: now.getTime(), timeZone: osTimeZone })).traffic : null;
+  const stretches = new Map(revenueHistories.size ? (await readSiteNames(store, osTimeZone)).map(site => [site.asset, site.stretches]) : []);
   return new Map(assets.map(asset => {
     const history = revenueHistories.get(asset) ?? emptyRevenueHistory(now, REVENUE_HISTORY_DAYS + 1, revenueClockFallback);
     const revenueClock = history.clock ?? revenueClockFallback;
@@ -52,7 +53,7 @@ export async function loadWallAssetRevenue(
         revenueHolidays(integrations.assets[asset]?.['ad-network']?.revenueHolidayCalendar,
           Number(revenueCalendarDate(now, forecastClock.timeZone).slice(0, 4))));
     const observed = new Set(projection.points.filter(point => !point.projected).map(point => point.date));
-    const wallDailyRevenue = history.bySource.length ? wallYesterdayRevenue(history, operatorToday, osTimeZone, now) : undefined;
+    const wallDailyRevenue = history.bySource.length ? wallYesterdayRevenue(history, operatorToday, osTimeZone, now, stretches.get(asset)) : undefined;
     const revenueProjectionSources = history.bySource.flatMap(source => {
       if (source.currency !== "USD") return [];
       // The financial ledger resolves overlap with imported monthly entries.

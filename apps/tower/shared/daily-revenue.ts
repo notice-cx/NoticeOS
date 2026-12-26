@@ -1,6 +1,7 @@
 import type { SalesBreakdown } from '@noticeos/contract/stripe-report';
 import type { RevenueDay, RevenueReportingClock } from './revenue-projection';
 import { revenueExpectedThrough, shiftRevenueDate } from './revenue-projection';
+import type { SourceScan } from './revenue-coverage';
 
 /** The clock a revenue source counts its days on, as the store's revenue
  * source vocabulary (`noticeos_ref.revenue_sources`) states it, with the name
@@ -30,6 +31,7 @@ export interface RevenueSourceHistory extends RevenueSource {
   reportedThrough: string | null;
   /** Collected amounts on days whose full interval is still pending. */
   partialDates?: string[];
+  scan?: SourceScan | null;
 }
 
 /** The clock a site with no revenue source dates its empty window on: the
@@ -93,6 +95,8 @@ export interface DailyRevenueHistory {
   /** Days a source the site owes did not report: `days` holds only what the
    * others did. Absent on an older payload. */
   partialDates?: string[];
+  /** The stretches one site was archived: its sources owed no day then. */
+  archived?: ArchivedStretch[];
 }
 
 /** A site's history as the Worker reads it now: its sources and partial days
@@ -107,6 +111,11 @@ export interface ArchivedStretch { from: string; to?: string }
 export function archivedOn(stretches: readonly ArchivedStretch[] | undefined, date: string): boolean {
   return stretches?.some((stretch) => stretch.from <= date && (stretch.to === undefined || date <= stretch.to)) ?? false;
 }
+
+/** Whether the asset is archived now. Nothing reads its sources any more, so a
+ * day they left out can no longer arrive. */
+export const archivedNow = (stretches: readonly ArchivedStretch[] | undefined): boolean =>
+  stretches?.some((stretch) => stretch.to === undefined) ?? false;
 
 export interface PortfolioDailyRevenue extends DailyRevenueHistory {
   /** Each source owed at least one day of the window. `since` is its first

@@ -7,7 +7,7 @@ import { seedRevenueHistory } from './revenue-fixture';
 import { mapMediavineSite, writeMediavine, writeRevenue } from './money';
 import { storeChanges } from './change-rows';
 import { loadDailyRevenue, loadPortfolioDailyRevenue, loadRevenueHistories } from '../worker/daily-revenue';
-import { operatorRevenueClock, revenueWindowDays } from '../shared/daily-revenue';
+import { operatorRevenueClock, revenueWindowDays, sourceCoverage } from '../shared/daily-revenue';
 import { monthDays } from '../src/lib/money-page';
 import { portfolioDailyRevenue } from '../src/lib/money-response';
 import { MEDIAVINE_REPORTING_CLOCK } from '../../../packages/mediavine/src/index';
@@ -219,9 +219,8 @@ describe('saved daily earnings', () => {
       expect(september.coverage.find(day => day.date === '2026-09-14')).toEqual({ date: '2026-09-14', reported: 2, missingAssets: [] });
       expect(portfolioDailyRevenue(september)).toBe(true);
       // Money counts Meadow's days without the four it was archived.
-      expect(monthDays(september).short).toEqual([
-        { asset: 'meadow.example', name: 'Meadow Board', reported: 16, owed: 17 },
-        { asset: 'northwind.example', name: 'Northwind', reported: 20, owed: 21 },
+      expect(september.sources.map(source => sourceCoverage(september, source))).toEqual([
+        { reported: 16, owed: 17 }, { reported: 20, owed: 21 },
       ]);
       // A month the stretch does not meet lists no stretch.
       const october = await loadPortfolioDailyRevenue(store, '2026-10', new Date('2026-10-05T12:00:00Z'), 'UTC');
@@ -301,14 +300,15 @@ describe('saved daily earnings', () => {
       expect(portfolioDailyRevenue(waiting)).toBe(true);
       expect(waiting.days.at(-1)).toEqual({ date: '2026-11-15', amountMinor: 2_500 });
       expect(waiting.coverage.at(-1)).toEqual({ date: '2026-11-15', reported: 0, missingAssets: [], pendingAssets: [asset] });
-      expect(monthDays(waiting)).toMatchObject({ partial: ['2026-11-15'], short: [] });
+      expect(monthDays(waiting).partial).toEqual(['2026-11-15']);
+      expect(sourceCoverage(waiting, waiting.sources[0]!)).toEqual({ reported: 1, owed: 1 });
       const site = await loadDailyRevenue(ctx.call, asset, { now, days: 2, fallback: operatorRevenueClock(zone) });
       expect(site.days.at(-1)).toEqual({ date: '2026-11-15', amountMinor: 2_500 });
       expect(site.partialDates).toEqual(['2026-11-15']);
 
       const late = await loadPortfolioDailyRevenue(ctx.call, '2026-11', new Date('2026-11-16T14:15:00Z'), zone);
       expect(late.coverage.at(-1)).toEqual({ date: '2026-11-15', reported: 0, missingAssets: [asset] });
-      expect(monthDays(late).short).toEqual([{ asset, name: 'Sample', reported: 1, owed: 2 }]);
+      expect(sourceCoverage(late, late.sources[0]!)).toEqual({ reported: 1, owed: 2 });
     } finally { await ctx.close(); }
   });
 

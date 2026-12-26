@@ -53,6 +53,21 @@ describe('critical money payloads', () => {
     expect(await api.fetchAssetDetail('site.example')).toEqual(detail);
     expect(transport.mock.calls.map(([path]) => path)).toEqual(['/api/financials?period=2026-09', '/api/wall', '/api/assets/site.example']);
   });
+  it('reads which revenue sources a total is missing, and how Tempo was last scanned', () => {
+    const source = { asset: 'site.example', product: 'Asset', source: 'tempo-mpp', provider: 'tempo-mpp', timeZone: 'UTC',
+      through: null, due: '2026-09-30', gaps: [], late: true };
+    const value = (unread: object, list = 'unreadRevenue') => { const { portfolio, ...rest } = wall(); return { ...rest, portfolio: { ...portfolio, unreadRevenue: [], [list]: [unread] } }; };
+    for (const scan of [null, { state: 'overdue', completedAt: null }, { state: 'failing', completedAt: now.toISOString() }]) {
+      expect(() => decodeWallMoney(value({ ...source, scan }))).not.toThrow();
+    }
+    expect(() => decodeWallMoney(value(source))).not.toThrow();
+    expect(() => decodeWallMoney(value({ ...source, scan: { state: 'lost', completedAt: null } }))).toThrow('invalid response');
+    expect(() => decodeWallMoney(value({ ...source, timeZone: 'Nowhere' }))).toThrow('invalid response');
+    for (const list of ['unreadOtherRevenue', 'unreadPreviousRevenue']) {
+      expect(() => decodeWallMoney(value(source, list))).not.toThrow();
+      expect(() => decodeWallMoney(value({ ...source, due: null }, list))).toThrow('invalid response');
+    }
+  });
   it('refuses malformed wire money and asset identity before exposing a result', async () => {
     const malformed = createApi(async () => Response.json({ ...financials(), overhead: { revenue: 0, cost: 0, net: 0 } }));
     await expect(malformed.fetchFinancials()).rejects.toThrow('invalid response');

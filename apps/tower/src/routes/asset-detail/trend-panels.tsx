@@ -20,6 +20,7 @@ import { HeroChart, type HeroSeries } from "@/components/surface/HeroChart";
 import { SectionLabel, type SectionLabelAction } from "@/components/surface/SectionLabel";
 import type { SeriesTone } from "@/components/surface/Sparkline";
 import { formatCalendarRange, formatCompact, formatInt } from "@/lib/format";
+import { trafficCoverage, type TrafficLane, type TrafficStates } from "@/lib/traffic-reading";
 import { cn } from "@/lib/utils";
 import { metricWindow, type Aggregate } from "@/routes/asset-detail/overview-metrics";
 
@@ -33,12 +34,14 @@ import { metricWindow, type Aggregate } from "@/routes/asset-detail/overview-met
  * each. */
 export function SearchPair({
   performance,
+  states,
   days,
   asset,
   timeline,
   action,
 }: {
   performance: AssetDetailPayload["performance"];
+  states: TrafficStates;
   days: RangeDays;
   /** The site's name, for each chart's accessible name. */
   asset: string;
@@ -69,6 +72,7 @@ export function SearchPair({
         <TrendPanel
           title="Clicks"
           trends={searchTrends(performance.webSearchClicks)}
+          states={states}
           days={days}
           aggregate="sum"
           unit="from search"
@@ -79,6 +83,7 @@ export function SearchPair({
         <TrendPanel
           title="Impressions"
           trends={searchTrends(performance.webSearchImpressions)}
+          states={states}
           days={days}
           aggregate="sum"
           unit="appearances"
@@ -95,19 +100,18 @@ export function SearchPair({
 }
 
 /** One chart's providers, in the order the legend reads them. Google leads
- * because every decision on the Search tab is about Google organic; Bing joins
- * only where it has reported something. */
+ * because every decision on the Search tab is about Google organic; the chart
+ * draws Bing only where it has reported something. */
 export function searchTrends(trends: WebSearchTrends): TrendInput[] {
   return [
-    { name: "Google", tone: "primary", trend: trends.google },
-    ...(trends.bing.series.length > 0
-      ? [{ name: "Bing", tone: "bing" as const, trend: trends.bing }]
-      : []),
+    { name: "Google", lane: "gsc", tone: "primary", trend: trends.google },
+    { name: "Bing", lane: "bing-webmaster", tone: "bing", trend: trends.bing },
   ];
 }
 
 export interface TrendInput {
   name: string;
+  lane: TrafficLane;
   tone: SeriesTone;
   trend: SignalTrend;
 }
@@ -160,7 +164,8 @@ export function chartAnnotations(
  */
 export function TrendPanel({
   title,
-  trends,
+  trends: read,
+  states = {},
   days,
   aggregate,
   unit,
@@ -171,6 +176,7 @@ export function TrendPanel({
 }: {
   title: string;
   trends: TrendInput[];
+  states?: TrafficStates;
   days: RangeDays;
   aggregate: Aggregate;
   unit: string;
@@ -180,11 +186,16 @@ export function TrendPanel({
   /** False where one window cannot be read against the one before it. */
   compared?: boolean;
 }) {
-  const { merged, settled, value, delta, completedWindow, reportedWindow } = metricWindow(
+  // A source with nothing to draw can still be the failed one.
+  const trends = read.filter((one, index) => index === 0 || one.trend.series.length > 0);
+  const { merged, value, delta, completedWindow, reportedWindow } = metricWindow(
     trends.map((one) => one.trend),
     days,
     aggregate,
   );
+  const { fault, note } = completedWindow
+    ? trafficCoverage(read.map(({ lane, trend }) => ({ lane, trend, ...states[lane] })), completedWindow, aggregate)
+    : { fault: null, note: null };
   const visible = new Set(windowSeries(merged.series, days).map((point) => point.t));
   const series: HeroSeries[] = trends.flatMap((one): HeroSeries[] => {
     if (!one.trend.series.some((point) => visible.has(point.t))) return [];
@@ -210,14 +221,14 @@ export function TrendPanel({
       <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
         <h3 className="text-[13px] font-semibold">{title}</h3>
         <span className="ml-auto inline-flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
-          {value === null ? (
-            <span aria-label="Not enough completed reports">—</span>
+          {fault !== null || value === null ? (
+            <span aria-label={fault === null ? "Not enough completed reports" : "Total unknown"}>—</span>
           ) : (
             <span className="text-foreground">
               {format(value)} {unit}
             </span>
           )}
-          {compared ? <Movement delta={delta} /> : null}
+          {compared ? <Movement delta={fault === null ? delta : null} /> : null}
         </span>
       </div>
       <div className="mt-1 flex flex-wrap gap-x-1 text-xs tabular-nums text-muted-foreground"
@@ -226,7 +237,7 @@ export function TrendPanel({
         data-window-end={completedWindow?.end}>
         {completedWindow ? <>
           <span>{formatCalendarRange(completedWindow.start, completedWindow.end)}</span>
-          {settled.length < days ? <span>· {settled.length} of {days} days reported</span> : null}
+          {fault ?? note ? <span>· {fault ?? note}</span> : null}
         </> : <span>No completed reports</span>}
       </div>
       <HeroChart

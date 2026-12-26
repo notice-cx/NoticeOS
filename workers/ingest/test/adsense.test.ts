@@ -109,7 +109,14 @@ it('collects only the mapped site, refreshes changed earnings and keeps one curr
   expect(await run()).toMatchObject({ ok: true, sites: [{ asset: ASSET, outcome: 'collected' }] });
   expect(await pgCount("SELECT COUNT(*) AS n FROM noticeos.revenue_observations WHERE source = 'adsense'")).toBe(3);
   reports.length = 0;
+  options.nowMs += 3_600_000;
   expect(await run()).toMatchObject({ ok: true, sites: [{ asset: ASSET, outcome: 'skipped', code: 'unpublished' }] });
+  // A report with no earnings is still a completed read, so the source is not overdue.
+  expect(await pgRows(
+    `SELECT s.outcome, s.last_success_finished_at = $1::timestamptz AS current
+       FROM noticeos.integration_capability_state s JOIN noticeos.capability_targets t USING (workspace_id, target_seq)
+      WHERE t.capability = 'adsense-revenue'`, [new Date(options.nowMs).toISOString()],
+  )).toEqual([{ outcome: 'success', current: true }]);
 
   expect(await pgRows(
     `SELECT asset_id, revenue_date::text AS day, amount_minor::text AS amount, currency

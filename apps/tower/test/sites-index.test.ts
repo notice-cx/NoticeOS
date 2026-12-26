@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import type { CredentialSummary, IntegrationHealthItem } from "@noticeos/contract";
 import type { RevenueProjection } from "@shared/revenue-projection";
 import type { AssetCard, PortfolioBand } from "@shared/wall";
 import { healthSplit, orderSites, siteLines, visitorsAnswerFigure, watchedLines, weekOnWeek } from "@/lib/sites-index";
@@ -99,6 +100,19 @@ describe("the Assets rows", () => {
     // With no number yet its Overview is empty, so its row opens its Data sources.
     expect(none!.row.to).toBe("/assets/none.example/sources");
     expect(none!.earned).toBeNull();
+  });
+
+  it("states no money for a day a failed source left short", () => {
+    const gap = { source: "mediavine-journey", provider: "mediavine", timeZone: "America/Los_Angeles",
+      through: "2026-08-09", due: "2026-08-09", gaps: ["2026-08-08"], late: false };
+    const day = { date: "2026-08-09", timeZone: "UTC", amountMinor: 1_200, estimated: true };
+    const [short, whole] = siteLines([
+      card({ id: "short.example", ...earning(3000), wallDailyRevenue: { ...day, complete: false, unread: [gap] } }),
+      card({ id: "whole.example", ...earning(1000), wallDailyRevenue: { ...day, complete: true } }),
+    ], PORTFOLIO, [], NO_READS, NOW);
+    expect(short!.row).toMatchObject({ revenue: null, revenueUnread: true, revenueChange: null });
+    expect(whole!.row).toMatchObject({ revenue: 12 });
+    expect(whole!.row.revenueUnread).toBeUndefined();
   });
 
   it("opens the Overview for historical collection even with no current chart or source", () => {
@@ -234,10 +248,31 @@ describe("the Assets answer's visitors", () => {
       series: Array.from({ length: 8 }, (_, index) => ({ t: `2026-08-0${index + 1}`, v: v(index) })),
       provisionalFrom: null, collectedAt: null, timeZoneChanges: [],
     });
-    expect(visitorsAnswerFigure([card({ id: "a.example", activeUsers: week((index) => (index === 7 ? 120 : 100)) })]))
+    const figure = (assets: AssetCard[]) => visitorsAnswerFigure(assets, NO_READS, NOW);
+    expect(figure([card({ id: "a.example", activeUsers: week((index) => (index === 7 ? 120 : 100)) })]))
       .toMatchObject({ value: "120", note: "↑ 20%" });
-    expect(visitorsAnswerFigure([card({ id: "a.example", activeUsers: people(3, 50) })])?.note).toBeUndefined();
-    expect(visitorsAnswerFigure([card({ id: "a.example" })])).toBeNull();
+    expect(figure([card({ id: "a.example", activeUsers: people(3, 50) })])?.note).toBeUndefined();
+    expect(figure([card({ id: "a.example" })])).toBeNull();
+  });
+
+  it("is a dash when a product's source failed, and counts the products when one is late", () => {
+    const ga4 = { id: "ga4", label: "Google Analytics", state: "live" as const, observedAt: null };
+    const through = (id: string, last: number, v: number) => card({ id, dataSources: [ga4], activeUsers: {
+      series: Array.from({ length: last }, (_, index) => ({ t: `2026-08-0${index + 1}`, v })), provisionalFrom: null, collectedAt: null, timeZoneChanges: [] } });
+    const read = (asset: string, state: IntegrationHealthItem["state"], lastSuccessAt: string): IntegrationHealthItem => ({
+      id: asset, provider: "google", capability: "ga4-daily", label: "Daily visitors", asset, detail: null, report: null, reportDate: null, state,
+      lastAttemptAt: "2026-08-10T11:00:00.000Z", lastSuccessAt, nextAttemptAt: null, failure: state === "failing" ? "network" : null, code: null, action: "", coverage: "monitored" });
+    const created = "2026-08-01T00:00:00.000Z";
+    const google: CredentialSummary = { provider: "google", source: "store", fields: ["KEY"], assetsHeld: [], missingFields: [], auth: null, metadata: null, keyVersion: 1,
+      createdAt: created, updatedAt: created, lastUsedAt: created, lastOkAt: created, lastError: null };
+    const figure = (big: AssetCard, state: IntegrationHealthItem["state"], lastSuccessAt: string) => visitorsAnswerFigure([through("small.example", 9, 1_000), big],
+      { credentials: new Map([["google", google]]), items: [read("small.example", "healthy", "2026-08-10T11:00:00.000Z"), read("big.example", state, lastSuccessAt)] }, NOW);
+    expect(figure(through("big.example", 6, 4_000), "failing", "2026-08-07T11:00:00.000Z"))
+      .toMatchObject({ value: "—", note: "big.example · GA4 failing · last day Aug 6" });
+    expect(figure(through("big.example", 8, 4_000), "healthy", "2026-08-10T11:00:00.000Z")).toMatchObject({ value: "1,000", note: "↑ 0% · 1 of 2 products" });
+    expect(figure(through("big.example", 9, 4_000), "healthy", "2026-08-10T11:00:00.000Z")).toMatchObject({ value: "5,000", note: "↑ 0%" });
+    // Nobody waits for an archived product.
+    expect(figure({ ...through("big.example", 6, 4_000), status: "retired" }, "failing", "2026-08-07T11:00:00.000Z")).toMatchObject({ value: "1,000", note: "↑ 0%" });
   });
 });
 

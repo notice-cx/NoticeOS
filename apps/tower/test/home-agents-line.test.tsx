@@ -74,7 +74,8 @@ describe("AgentsLine", () => {
     [undefined, true, "Could not read agent activity."],
     [{ ...work([{ workers: [] }]), capturedAt: null }, false, "No agent activity read yet."],
     [work([{ workers: [] }]), false, "No agent activity reported."],
-    [work([{}]), false, "Agent activity not fully read."],
+    [work([{}]), false, "No agent activity reported."],
+    [work([{ ok: false }]), false, "Agent activity not fully read."],
   ] as const)("keeps unknown, failed and measured-empty states distinct", (payload, failed, message) => {
     const { container } = render(<MemoryRouter><AgentsLine nowMs={NOW} work={payload} failed={failed} /></MemoryRouter>);
     expect(screen.getByText(message)).toBeInTheDocument();
@@ -82,15 +83,21 @@ describe("AgentsLine", () => {
     expect(screen.getByRole("link", { name: "Agents →" })).toHaveAttribute("href", "/agents");
   });
 
-  it("qualifies a partial total and excludes workers from a failed project", () => {
+  it("states no total while a project was not read, and keeps the agents it did read", () => {
     const { container } = render(<MemoryRouter><AgentsLine nowMs={NOW} work={work([
       { workers: [agent("agent-a", 3, 2)] },
       { ok: false, workers: [agent("agent-b", 900, 800)] },
     ])} /></MemoryRouter>);
+    expect(container.querySelector("[data-agents-closed]")).toHaveTextContent(/^—$/);
+    expect(container.querySelector("[data-agents-active]")).toHaveTextContent(/^—$/);
+    expect(screen.getByRole("listitem")).toHaveTextContent(/agent-a—$/);
+    expect(screen.queryByText("partial read")).not.toBeInTheDocument();
+  });
+
+  it("keeps the total when a project that was read had no agents at work", () => {
+    const { container } = render(<MemoryRouter><AgentsLine nowMs={NOW} work={work([{ workers: [agent("agent-a", 3, 2)] }, {}])} /></MemoryRouter>);
     expect(container.querySelector("[data-agents-closed]")).toHaveTextContent(/^3$/);
     expect(container.querySelector("[data-agents-active]")).toHaveTextContent(/^2$/);
-    expect(screen.getByText("partial read")).toBeInTheDocument();
-    expect(screen.queryByText("agent-b")).not.toBeInTheDocument();
   });
 
   it("keeps a stale reading visible and names its age qualification", () => {

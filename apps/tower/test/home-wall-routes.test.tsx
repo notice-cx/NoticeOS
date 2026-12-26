@@ -1,5 +1,7 @@
 import { SAVED_COLUMN_LAYOUT } from "./saved-wall-layout";
 import { monthFigure } from "@/lib/home-brief";
+import { readRevenue } from "@/lib/revenue-reading";
+import { NO_READS } from "@shared/connection-status";
 import type { WallLayout } from "@shared/wall-layout";
 import { integrationStatus } from '@shared/integration-status';
 import { INTEGRATION_PROVIDERS } from "@noticeos/contract";
@@ -7,6 +9,7 @@ import { fireEvent, render, screen, waitFor, within } from "./render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { UnreadRevenue } from "@shared/revenue-coverage";
 import type { AttentionItem, CardDataSource, PortfolioBand, WallPayload } from "@shared/wall";
 import { emptyWorkHistory, type WorkItem, type WorkPayload, type WorkProject } from "@shared/work";
 
@@ -923,7 +926,92 @@ describe("Home — the answer, the money and what is broken", () => {
     const tv = renderWall().container.querySelector("[data-wall-revenue]");
     expect(tv).toHaveAccessibleName("August 2026 estimated revenue");
     expect(tv).toHaveTextContent("Excludes $12 confirmed");
-    expect(monthFigure(payload.portfolio, [])).toMatchObject({ value: "$45", note: "Excludes $12 confirmed" });
+    expect(monthFigure(payload.portfolio, [], { failed: [], through: null, waiting: [] })).toMatchObject({ value: "$45", note: "Excludes $12 confirmed" });
+  });
+
+  describe("a month whose revenue was only partly read", () => {
+    const estimates = { ...POPULATED_PORTFOLIO, booked: { currency: "USD", revenue: 0, cost: 0, net: 0 }, wallRevenueUsd: { forecast: 45, booked: 0 } };
+    const short = (over: Partial<UnreadRevenue> = {}): UnreadRevenue => ({
+      asset: "meadow.example", product: "Meadow Board", source: "mediavine-journey", provider: "mediavine", timeZone: "UTC",
+      through: "2026-07-26", due: "2026-07-28", gaps: [], late: true, ...over,
+    });
+    const GAP = { through: "2026-07-28", gaps: ["2026-07-10"], late: false };
+    function mediavineAnswers(state: "healthy" | "failing") {
+      const at = "2026-07-27T12:00:00.000Z";
+      reads.providers = { generatedAt: at, keyPresent: true, keyReason: null, blockers: [], providers: [{
+        provider: INTEGRATION_PROVIDERS.find((entry) => entry.id === "mediavine")!, assets: [],
+        credential: { provider: "mediavine", source: "store", fields: [], assetsHeld: [], missingFields: [], auth: null, metadata: null,
+          keyVersion: 1, createdAt: at, updatedAt: at, lastUsedAt: at, lastOkAt: at, lastError: null },
+      }] };
+      reads.health = { generatedAt: "2026-07-29T12:05:00.000Z", available: true, events: [], items: [{
+        id: "mediavine", provider: "mediavine", capability: "mediavine-revenue", label: "Daily revenue", asset: "meadow.example", detail: null,
+        report: null, reportDate: null, state, lastAttemptAt: "2026-07-29T12:00:00.000Z", lastSuccessAt: at, nextAttemptAt: null,
+        failure: state === "failing" ? "network" : null, code: state === "failing" ? "network" : null, action: "Review.", coverage: "monitored",
+      }] };
+    }
+    const hero = (container: HTMLElement) => container.querySelector<HTMLElement>("[data-money-hero]")!;
+    const problems = (container: HTMLElement) => container.querySelector<HTMLElement>("#home-problems")!;
+
+    it("shows a dash over a gap and names the source once, in the problem list", () => {
+      payload.portfolio = { ...estimates, unreadRevenue: [short(GAP)] };
+      mediavineAnswers("healthy");
+      const { container } = renderHome();
+      expect(hero(container).querySelector("[data-money-figure]")).toHaveTextContent("—Total unknown");
+      expect(hero(container)).not.toHaveTextContent(/\$45|Mediavine/);
+      expect(within(hero(container)).getByRole("link", { name: "See the problem" })).toHaveAttribute("href", "/#home-problems");
+      expect(within(problems(container)).getByRole("link", { name: /Mediavine revenue missing for Jul 10/ })).toHaveAttribute("href", "/assets/meadow.example/sources");
+      expect(container.textContent!.match(/Mediavine/g)).toHaveLength(1);
+    });
+
+    it("keeps the total through its last day while the newest days are not published yet", () => {
+      payload.portfolio = { ...estimates, unreadRevenue: [short()] };
+      mediavineAnswers("healthy");
+      const { container } = renderHome();
+      expect(hero(container).querySelector("[data-money-figure]")).toHaveTextContent("$45estimated · through Jul 26");
+      expect(problems(container)).toBeNull();
+    });
+
+    it("shows a dash when the newest days are missing because the source fails", () => {
+      payload.portfolio = { ...estimates, unreadRevenue: [short()] };
+      mediavineAnswers("failing");
+      const { container } = renderHome();
+      expect(hero(container).querySelector("[data-money-figure]")).toHaveTextContent("—Total unknown");
+      expect(problems(container)).toHaveTextContent(/Mediavine revenue failing — last day Jul 26/);
+    });
+
+    it("keeps the confirmed total of a booked month, and the confirmed part of an estimated one", () => {
+      payload.portfolio = { ...POPULATED_PORTFOLIO, wallRevenueUsd: { forecast: null, booked: 100 }, unreadRevenue: [short(GAP)] };
+      const booked = renderHome();
+      expect(hero(booked.container).querySelector("[data-money-figure]")).toHaveTextContent("$100confirmed");
+      booked.unmount();
+      payload.portfolio = { ...estimates, wallRevenueUsd: { forecast: 45, booked: 12 }, unreadRevenue: [short(GAP)] };
+      const mixed = hero(renderHome().container);
+      expect(mixed.querySelector("[data-money-figure]")).toHaveTextContent("—Total unknown");
+      expect(within(mixed).getByRole("link", { name: "$12 in confirmed revenue" })).toHaveAttribute("href", "/financials?period=2026-07");
+    });
+
+    it("names every product and source the month waits for beside Portfolio's dash", () => {
+      const note = (...unread: UnreadRevenue[]) => monthFigure(estimates, [], readRevenue(unread, NO_READS, Date.parse("2026-07-29T12:05:00.000Z")));
+      const second = { asset: "northwind.example", product: "Northwind" };
+      expect(note(short(GAP))).toMatchObject({ value: "—", note: "Meadow Board · Mediavine missing for Jul 10" });
+      expect(note(short(GAP), short({ ...GAP, ...second }))).toMatchObject({ value: "—", note: "Meadow Board and Northwind · Mediavine missing for Jul 10" });
+      expect(note(short(GAP), short({ ...GAP, ...second, gaps: ["2026-07-12"] })))
+        .toMatchObject({ value: "—", note: "Meadow Board · Mediavine missing for Jul 10; Northwind · Mediavine missing for Jul 12" });
+      expect(note(short(GAP), short({ ...GAP, source: "mediavine-second" }))).toMatchObject({ note: "Meadow Board · Mediavine missing for Jul 10" });
+    });
+
+    it("changes nothing on the TV", () => {
+      mediavineAnswers("failing");
+      payload.portfolio = estimates;
+      const before = renderWall();
+      const drawn = before.container.innerHTML;
+      before.unmount();
+      payload.portfolio = { ...estimates, unreadRevenue: [short(GAP)] };
+      const operator = payload.operator!;
+      payload.operator = { ...operator, unreadProjects: ["Meadow Board"] };
+      try { expect(renderWall().container.innerHTML).toBe(drawn); }
+      finally { payload.operator = operator; }
+    });
   });
 
   it("carries no clock, countdown, meeting, asset card or attention table", () => {
@@ -1052,9 +1140,34 @@ describe("Home — the answer, the money and what is broken", () => {
     expect(tile.querySelector('[data-bar="2026-07-29"]')).toHaveAttribute("data-state", "partial");
     expect(tile.querySelectorAll('[data-bar="2026-07-28"] [data-contributor]')).toHaveLength(2);
     expect(tile.querySelector("[data-bar-legend]")).toHaveTextContent("Second Site");
-    expect(tile).toHaveTextContent(/Daily counts added through Jul 29/);
-    expect(tile).toHaveTextContent("some products have missing days");
+    // One site's newest day is not in yet: the sum stands through the last day both have.
+    expect(tile).toHaveTextContent(/Daily counts added through Jul 28$/);
     expect(tile).not.toHaveTextContent("vs a week before");
+  });
+
+  it("adds an archived product's visitors and waits for no more of them", () => {
+    const days = (count: number) => Array.from({ length: count }, (_, index) => ({ t: new Date(Date.UTC(2026, 6, index + 1)).toISOString().slice(0, 10), v: 10 }));
+    const users = (series: { t: string; v: number }[]) => ({ series, provisionalFrom: null, collectedAt: null, timeZoneChanges: [] });
+    payload.assets = [
+      { ...SEEDED_ASSETS[0]!, activeUsers: users(days(28)) },
+      { ...SEEDED_ASSETS[0]!, id: "second.example", displayName: "Second Site", status: "retired", activeUsers: users(days(20).filter((day) => day.t !== "2026-07-10")) },
+    ];
+    const { container } = renderHome("/#home-timeline");
+    const tile = container.querySelector<HTMLElement>('[data-stat="Visitors in the last 28 days"]')!;
+    expect(tile.querySelector("[data-stat-figure]")).toHaveTextContent("470");
+    expect(tile).toHaveTextContent(/Daily counts added through Jul 28$/);
+  });
+
+  it("waits for no more days of a product that stopped using Google Analytics", () => {
+    const users = (count: number) => ({ provisionalFrom: null, collectedAt: null, timeZoneChanges: [],
+      series: Array.from({ length: count }, (_, index) => ({ t: new Date(Date.UTC(2026, 6, index + 1)).toISOString().slice(0, 10), v: 10 })) });
+    payload.assets = [
+      { ...SEEDED_ASSETS[0]!, activeUsers: users(28) },
+      { ...SEEDED_ASSETS[0]!, id: "second.example", displayName: "Second Site", activeUsers: users(20),
+        dataSources: [{ id: "ga4", label: "Google Analytics", state: "skipped", observedAt: null }] },
+    ];
+    const { container } = renderHome("/#home-timeline");
+    expect(container.querySelector('[data-stat="Visitors in the last 28 days"]')).toHaveTextContent(/480.*Daily counts added through Jul 28$/);
   });
 
   it("gives every asset one row with its health word, in seed order, that opens its page", () => {
@@ -1292,16 +1405,37 @@ describe("Home — Decide", () => {
     expect(within(panel).getByRole("link", { name: "All decisions →" })).toHaveAttribute("href", "/tasks?view=waiting");
   });
 
-  it("labels Home's decision count as a lower bound when another project is unread", () => {
+  it("shows a dash for the decision total when a project is unread, lists the rows it read and names the project once", () => {
     const unread = project("Unread project", []);
     unread.ok = false;
     unread.counts.waiting = null;
     workState.data = workPayload([project("Meadow Board", [waiting()]), unread]);
-    renderHome();
+    const { container } = renderHome();
     const panel = panelFor("Decisions");
-    expect(panel).toHaveTextContent("at least 1 · partial read");
-    expect(panel).toHaveTextContent("partial read");
-    expect(panel).not.toHaveTextContent("Nothing to decide.");
+    expect(panel.querySelector("[data-queue-total]")).toHaveTextContent(/^—Total unknown$/);
+    expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
+    expect(panel).not.toHaveTextContent(/at least|partial read|count unknown|Nothing to decide/);
+    const problem = within(container.querySelector<HTMLElement>("#home-problems")!).getByRole("link", { name: /Tasks could not be read/ });
+    expect(problem).toHaveAttribute("href", "/settings/task-projects");
+    expect(container.querySelector("#home-problems")!.textContent!.match(/Unread project/g)).toHaveLength(1);
+    // The read is a minute old; the failure can be a week old.
+    expect(container.querySelector("#home-problems")).toHaveTextContent("?");
+  });
+
+  it("shows a dash and names the projects when Ntasks refused them all", () => {
+    workState.data = { ...workPayload([]), refusedProjects: ["Meadow Board", "Northwind"] };
+    const { container } = renderHome();
+    expect(panelFor("Decisions").querySelector("[data-queue-total]")).toHaveTextContent(/^—Total unknown$/);
+    expect(container.querySelector("#home-problems")).toHaveTextContent(/Tasks could not be readMeadow Board and Northwind/);
+  });
+
+  it("keeps the projects the last read could not count when the task read itself fails", () => {
+    const operator = payload.operator!;
+    payload.operator = { ...operator, unreadProjects: ["Meadow Board"] };
+    workState.data = undefined;
+    workState.isError = true;
+    try { expect(renderHome().container.querySelector("#home-problems")).toHaveTextContent(/Tasks could not be readMeadow Board/); }
+    finally { payload.operator = operator; workState.isError = false; }
   });
 
   it("labels the last update without claiming when the wait started", () => {
@@ -1338,7 +1472,7 @@ describe("Home — Decide", () => {
     expect(panel.textContent!.match(/outdated/g)).toHaveLength(1);
   });
 
-  it("states known totals as a lower bound when one project is unreadable", () => {
+  it("adds nothing up when one project is unreadable", () => {
     const known = project("Meadow Board", [waiting()]);
     known.counts.waiting = 12;
     const failed = project("System", []);
@@ -1347,8 +1481,8 @@ describe("Home — Decide", () => {
     workState.data = workPayload([known, failed]);
     renderHome();
     const panel = panelFor("Decisions");
-    expect(panel).toHaveTextContent("at least 12 · partial read");
-    expect(panel).not.toHaveTextContent("111");
+    expect(panel.querySelector("[data-queue-total]")).toHaveTextContent(/^—Total unknown$/);
+    expect(panel).not.toHaveTextContent(/12|111/);
   });
 
   it("keeps an authoritative nonzero queue visible even when no rows were captured", () => {

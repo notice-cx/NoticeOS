@@ -1,6 +1,7 @@
 import { moneyFigure, minorToMajorUnits, type MinorMoneyFigure } from '@noticeos/contract/money';
 import { revenueCalendarDate } from "../shared/daily-revenue";
 import { loadPortfolioDailyRevenue } from "./daily-revenue";
+import { loadRevenueCoverage } from "./unread-revenue";
 // The /financials read model. Money is summed in minor units and divided once
 // on the way out, so every figure adds up to the cent. Every money query reads
 // the view of current entries only (`./ledger-history`), so a restated figure
@@ -86,6 +87,7 @@ export async function buildFinancialsPayload(
     amountMinor: bigint;
     rows: number;
   };
+  const revenueCoverage = await loadRevenueCoverage(store, { now, osTimeZone });
   const monthRows = await store.read((tx) => tx.query<SourceRow>(
     `SELECT to_char(l.period_month, 'YYYY-MM') AS period,
             l.booking_state AS state, l.kind, l.family, l.source,
@@ -125,6 +127,7 @@ export async function buildFinancialsPayload(
       sourceLines: [...entry.sources.values()].map(({ amountMinor, rows: _rows, ...line }) => ({
         ...line, amount: minorToMajorUnits(amountMinor, line.currency),
       })),
+      unread: Object.values(revenueCoverage(period)).flat(),
     }));
 
   // --- which period the breakdowns describe ---------------------------------

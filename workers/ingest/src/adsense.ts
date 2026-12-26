@@ -273,8 +273,11 @@ export async function runAdSenseRevenue(env: IngestEnv, options: Options): Promi
       outcome = 'failed';
       code = error instanceof SignalError ? error.code : 'adsense_unreachable';
     }
-    if (outcome !== 'skipped') await observeIntegration(env, health, {
-      capability: ADSENSE_REVENUE_CAPABILITY, asset, target: site, observedAt: at, ok: outcome === 'collected', code,
+    // A valid answer with no rows is a completed read of a site that earned
+    // nothing: without it the working connection would turn overdue.
+    const read = outcome === 'collected' || code === 'unpublished';
+    if (read || outcome === 'failed') await observeIntegration(env, health, {
+      capability: ADSENSE_REVENUE_CAPABILITY, asset, target: site, observedAt: at, ok: read, code: read ? null : code,
     });
     sites.push({ asset, outcome, code });
   }
