@@ -930,24 +930,22 @@ export async function runDataForSeoRecovery(
   options: Omit<DataForSeoDumpsOptions, 'scope'> = {},
 ): Promise<DataForSeoDumpsResult> {
   const owed = await openEgressLaneRecord(env, 'dataforseo');
-  const stopped = await stoppedReports(env.STORE, new Date(options.nowMs ?? Date.now()).toISOString().slice(0, 10));
   const repairCheckpoints = startsRepairs(options);
-  if (owed === null && stopped.length === 0 && !repairCheckpoints) {
+  if (owed === null && !repairCheckpoints && (await stoppedReports(env.STORE, new Date(options.nowMs ?? Date.now()).toISOString().slice(0, 10))).length === 0) {
     return { attempted: 0, succeeded: 0, unchanged: 0, failed: 0, costUsd: 0, outcomes: [] };
   }
-  return await runCollector(env, { ...options, scope: null }, { owed, stopped }, repairCheckpoints);
+  return await runCollector(env, { ...options, scope: null }, { owed }, repairCheckpoints);
 }
 
-/** What a daily recovery has to go on with. */
+/** What a daily recovery has to go on with, beside the stopped reports. */
 interface RecoveryRun {
   /** What an outage left unmeasured, by the open `os-egress-down` flag. */
   owed: EgressLaneRecord | null;
-  stopped: StoppedReport[];
 }
 
-/** A report that no run stored since the day it was filed under, and whose last
- * run under that day was stopped (`isStopped`). */
-interface StoppedReport { asset: string; report: string; date: string }
+/** A report that no run stored since the day it was filed under. Its last run under that
+ * day was stopped (`isStopped`), or every run failed only to store it (`unstored`). */
+interface StoppedReport { asset: string; report: string; date: string; unstored: boolean }
 
 /** The stopped reports of the week that ends on `today` and of the day before it, the
  * oldest day first. That one day more is for a recovery that did not run on the last day
@@ -957,13 +955,14 @@ async function stoppedReports(store: WorkspaceStore, today: string): Promise<Sto
     `SELECT asset, report, date::text AS date, code FROM (
        SELECT DISTINCT ON (asset_id, report, report_date) asset_id AS asset, report, report_date AS date, error_code AS code
          FROM noticeos.archive_runs failed
-        WHERE integration = 'dataforseo' AND report_date >= $1::date - $2::int AND report_date <= $1::date AND status = 'error' AND error_code <> $3
+        WHERE integration = 'dataforseo' AND report_date >= $1::date - $2::int AND report_date <= $1::date AND status = 'error'
           AND NOT EXISTS (SELECT FROM noticeos.archive_runs stored WHERE stored.integration = 'dataforseo' AND stored.asset_id = failed.asset_id
             AND stored.report = failed.report AND stored.report_date >= failed.report_date AND stored.status <> 'error')
-        ORDER BY asset_id, report, report_date, requested_at DESC, run_seq DESC) last_run
+        ORDER BY asset_id, report, report_date, error_code = $3, requested_at DESC, run_seq DESC) last_run
       ORDER BY date, asset, report`,
     [today, DATAFORSEO_WEEKLY_CADENCE_DAYS, LOCAL_STORE_FAILED]));
-  return runs.filter(({ code }) => isStopped(code)).map(({ asset, report, date }) => ({ asset, report, date }));
+  return runs.map(({ code, ...run }) => ({ ...run, unstored: code === LOCAL_STORE_FAILED, stopped: isStopped(code) }))
+    .filter(({ unstored, stopped }) => unstored || stopped);
 }
 
 async function runCollector(
@@ -1085,8 +1084,9 @@ async function collectDueReports(
   const begun: (StoppedReport & { goesOn: boolean })[] = [];
   // What was paid for these could not be read. They wait, and no repair ends them.
   const unsure: StoppedReport[] = [];
-  // A collection's own repairs leave alone what the recovery goes on with.
-  const stoppedRuns = recoveryRun?.stopped ?? (repairCheckpoints && options.recoveryFollows ? await stoppedReports(env.STORE, requestedAt.slice(0, 10)) : []);
+  // A collection's own repairs leave alone what the recovery goes on with. Read while the lane
+  // is held, so that no other run can still add to it.
+  const stoppedRuns = recovery || (repairCheckpoints && options.recoveryFollows) ? await stoppedReports(env.STORE, requestedAt.slice(0, 10)) : [];
   // Whether a daily recovery goes on with what this run leaves half bought.
   const finishedLater = recovery || (options.recoveryFollows ?? options.fenceUnsettled !== true);
   const planned = sweepPlan(targets, panel, today, familiesFor);
@@ -1095,13 +1095,15 @@ async function collectDueReports(
   const ownDay = (collection?.dueAt ?? options.dueAt ?? requestedAt).slice(0, 10);
   for (const stopped of stoppedRuns) {
     const item = everyReport.find(({ target, report }) => target.asset === stopped.asset && report.name === stopped.report);
-    if (!item) continue;
+    // A customer server's repairs store what only could not be stored.
+    if (!item || (stopped.unstored && options.fenceUnsettled)) continue;
     try {
       const share = await paidShare(env, item, panel, stopped.date);
-      if (share === 'nothing') continue;
-      // One that is paid for in full is stored by the repairs, or here on a server without them.
-      begun.push({ ...stopped, goesOn: (share === 'part' || (!repairCheckpoints && item.report.independentRequests === true))
-        && (await competitorReportsDue(env, [item.target], stopped.date, false))(stopped.asset, stopped.report) !== 'not-due' });
+      // One that is paid for in full is stored from its saved answers, also without one that can't be used.
+      const saved = share === 'saved' && item.report.independentRequests === true;
+      if (share === 'nothing' || (stopped.unstored && !saved)) continue;
+      begun.push({ ...stopped, goesOn: saved || (share === 'part'
+        && (await competitorReportsDue(env, [item.target], stopped.date, false))(stopped.asset, stopped.report) !== 'not-due') });
     } catch {
       unsure.push(stopped);
       begun.push({ ...stopped, goesOn: false });
@@ -1535,9 +1537,9 @@ async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: stri
 }
 
 /** How many of a report's requests were paid for on `date`, live or through the queue.
- * `all` when each was bought live. One bought through the queue can still have its
- * answer there. */
-async function paidShare(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, date: string): Promise<'nothing' | 'part' | 'all'> {
+ * `all` when each was bought live, and `saved` when every answer is saved too. One bought
+ * through the queue can still have its answer there. */
+async function paidShare(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, date: string): Promise<'nothing' | 'part' | 'all' | 'saved'> {
   const { target, report } = item;
   let requests: PlannedRequest[];
   // Requests that cannot be built were not sent.
@@ -1549,7 +1551,14 @@ async function paidShare(env: IngestEnv, item: PlannedReport, panel: SerpPanelCo
   }));
   const paid = await paidRequestKeys(env.STORE, target.asset, keys.flatMap(({ live, queue }) => [...live, ...queue]));
   if (paid.size === 0) return 'nothing';
-  return keys.every(({ live }) => live.some((key) => paid.has(key))) ? 'all' : 'part';
+  if (!keys.every(({ live }) => live.some((key) => paid.has(key)))) return 'part';
+  const objects = await signalObjectScope(env);
+  for (const { body, label } of requests) {
+    const { checkpoint } = await readDataForSeoCheckpoint(env.RAW_SIGNALS, await dataForSeoCheckpointKey(env, target, report, date, body, label),
+      { asset: target.asset, report: report.name, reportDate: date }, objects);
+    if (checkpoint === null) return 'all';
+  }
+  return 'saved';
 }
 
 /** The report that names a property's competitors. */

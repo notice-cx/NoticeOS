@@ -711,7 +711,8 @@ maximum number of rows.
   before its 28 days are over is refused, also when the last paid answer could not
   be used. When every answer was paid for and saved but the report could not be
   stored, a request on the same day (UTC) finishes the report from the saved
-  answers and costs nothing. That request can still be refused when less than
+  answers and costs nothing. The daily recovery stores the terms that way for a
+  week. The request can still be refused when less than
   $0.25 is left under the monthly cap. When an answer could not be saved either,
   the report waits for the 28 days.
 - **Budget.** $0.25 is reserved before each request, and a request that could cross

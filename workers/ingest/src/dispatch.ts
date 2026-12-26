@@ -99,9 +99,10 @@ interface RunConfig {
   /** Whether the daily recovery of search reports runs (`searchRecoveryRuns`). */
   recoveryFollows: boolean;
   dataForSeoMonthlyCapUsd: number;
-  /** The stored settings document, for the saved schedules a collect-now
-   * press honours (`jobPaused`). */
   constants: unknown;
+  /** The settings as saved, for the pauses: the scheduler honours those also when the
+   * document lacks what `USABLE` asks for. */
+  storedConstants: unknown;
   configSources: ConfigSourceMap;
 }
 
@@ -123,11 +124,11 @@ function runConfig({ documents, sources, storedConstants }: CollectorConfigs): R
       | undefined,
     serpPanelConfig: documents['config/serp-panel.json'] as SerpPanelConfig | undefined,
     osTimeZone: savedOsTimeZone(documents['config/constants.json'], OS_TIME_ZONE),
-    // The scheduler reads the saved document, also one that lacks what `USABLE` asks for.
     dataForSeoPaused: schedulePaused(storedConstants, 'dataforseo'),
     recoveryFollows: searchRecoveryRuns(storedConstants),
     dataForSeoMonthlyCapUsd: dataForSeoMonthlyCap(storedConstants),
     constants: documents['config/constants.json'],
+    storedConstants,
     configSources: sources,
   };
 }
@@ -236,7 +237,7 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
     'search-traffic': (env, cfg) => checkSearchTraffic(env, ruleConfigFromConstants(cfg.constants)),
   } },
   notifications: { steps: { notify: async (env, cfg) => {
-    const result = schedulePaused(cfg.constants, 'notifications')
+    const result = schedulePaused(cfg.storedConstants, 'notifications')
       ? { found: 0, fresh: 0, sent: 0, skipped: 'paused' as const }
       : await runNotifier(env, { recover: cfg.notificationRecovery });
     const failed = result.skipped === 'delivery-failed' || result.skipped === 'store-unavailable';
@@ -307,7 +308,7 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
     },
   },
   'ga4-realtime': { steps: { traffic: async (env, cfg) => {
-    if (schedulePaused(cfg.constants, 'ga4-realtime')) return { outcome: 'skipped', detail: 'Realtime traffic is paused' };
+    if (schedulePaused(cfg.storedConstants, 'ga4-realtime')) return { outcome: 'skipped', detail: 'Realtime traffic is paused' };
     const result = await runGa4Realtime(env);
     // Recorded asset failures have their own incident evidence. Keep the
     // failed firing when monitoring could not account for an asset.
@@ -355,7 +356,7 @@ export async function runCron(cron: string, env: IngestEnv, trace?: WorkflowReco
     return configs;
   }, undefined, { cron, trigger, operation: 'config' }) : await readCollectorConfigs(env);
   const cfg = { ...runConfig(loaded), notificationRecovery: trigger !== 'event', scheduled: trigger !== 'manual', dueAt };
-  if (trigger === 'manual' && job && !job.manualOnly && schedulePaused(cfg.constants, job.id)) return { outcome: 'skipped', detail: 'Workflow is paused' };
+  if (trigger === 'manual' && job && !job.manualOnly && schedulePaused(cfg.storedConstants, job.id)) return { outcome: 'skipped', detail: 'Workflow is paused' };
   const answers: Record<string, unknown> = {};
   await settleWorkflowSteps(Object.entries(lanes.steps).map(([id, lane]) =>
     trace ? trace.run(id, async () => (answers[id] = await lane(env, cfg)), undefined, { cron, trigger, operation: id, configSources: cfg.configSources })
@@ -429,7 +430,7 @@ export async function runScheduledCron(cron: string, env: IngestEnv, trigger: 'e
 
 /** Is `job` saved as paused? The same reading the runner makes. */
 function jobPaused(cfg: RunConfig, job: string): boolean {
-  return schedulePaused(cfg.constants, job);
+  return schedulePaused(cfg.storedConstants, job);
 }
 
 /** Run `input.provider`'s collect-now step for `input.assets`. Never throws for

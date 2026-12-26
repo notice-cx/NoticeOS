@@ -107,8 +107,9 @@ describe('collect now runs the job step for the confirmed assets', () => {
     expect((await storedHealthStates()).filter((row) => row.provider === 'bing-webmaster' && row.asset === 'meadow.example' && row.outcome === 'success')).toHaveLength(1);
   });
 
-  it('refuses before any provider call while the job is paused on its schedule', async () => {
-    await seed({ paused: 'pull' });
+  // With a cap only, the saved settings have no alert rules.
+  it.each([undefined, 25])('refuses before any provider call while the job is paused on its schedule (saved cap: %s)', async (dataCapUsd) => {
+    await seed({ paused: 'pull', dataCapUsd });
     const provider = bing();
     const result = await runCollectNow(env, { provider: 'bing-webmaster', assets: ['meadow.example'] }, { fetchImpl: provider.fetchImpl, nowMs: NOW });
     expect(result).toEqual({ ok: false, provider: 'bing-webmaster', error: 'paused', job: 'pull' });
