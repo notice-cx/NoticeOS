@@ -82,6 +82,11 @@ function options(argv) {
 /** Text on one line without control characters, cut between whole characters. */
 const line = (text, max) => [...text.replace(/[\p{Cc}\p{Bidi_Control}\s]+/gu, ' ').trim()].slice(0, max).join('').trim();
 
+/** A commit message's first line, for the note. Notice reads tasks after `Refs:`
+ * anywhere in a note, so the word loses its colon here: only the line with the
+ * chosen tasks names any. */
+const titleOf = (message) => line(message.trimStart().split('\n', 1)[0], TITLE_MAX).replace(/\brefs:+/gi, 'Refs');
+
 /** The task ids one commit message names: `Refs:` lines, and ids with the
  * project's prefix in the title. A title's other words never count. */
 export function tasksIn(message, prefix) {
@@ -121,7 +126,7 @@ export function readRelease({ commit, since, prefix, tasks }, { env = process.en
     try { read = [own, ...messages(`${resolve(since)}..${released}`)]; } catch { missed = true; }
   }
   const named = tasks.length > 0 ? tasks : read.flatMap((message) => tasksIn(message, prefix));
-  return { commit: released, title: line(own, TITLE_MAX) || 'Deploy', tasks: [...new Set(named)], missed };
+  return { commit: released, title: titleOf(own) || 'Deploy', tasks: [...new Set(named)], missed };
 }
 
 /** The note the deploy is stored with: what shipped, then its tasks. */

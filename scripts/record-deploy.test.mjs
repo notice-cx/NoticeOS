@@ -88,6 +88,19 @@ test('tasks are read from every commit since the last release, or from the relea
   assert.deepEqual(read({ since: 'f'.repeat(40) }), { commit: commits[3], title: 'shop-2 again', tasks: ['shop-2'], missed: true });
 });
 
+test('the note holds the title alone and names the chosen tasks only', async (t) => {
+  const note = async (message, args) => (await run(product(t, message).cwd, args, [recorded])).sent[0].body.note;
+  const body = 'Clearer titles\n\nMore about them.\n\nRefs: shop-1';
+  assert.equal(await note(body, []), 'Clearer titles\nRefs: shop-1');
+  assert.equal(await note(body, ['--task', 'shop-2']), 'Clearer titles\nRefs: shop-2');
+  assert.equal(await note(body, ['--task-prefix', 'other']), 'Clearer titles\nNo task named');
+  // Cut to 200 characters as one text, this message would end in "Refs: shop-a1".
+  assert.equal(await note(`Clearer titles\n\n${'x'.repeat(171)}\nRefs: shop-a1b`, []), 'Clearer titles\nRefs: shop-a1b');
+  for (const title of ['Refs: shop-1 titles', 'Titles (refs:: shop-1)']) {
+    assert.equal(await note(title, ['--task', 'shop-2']), `${title.replace(/refs:+/i, 'Refs')}\nRefs: shop-2`);
+  }
+});
+
 test('only a task id counts as one', () => {
   assert.deepEqual(tasksIn('Fix non-shop-2x and shop-window-3, close shop-a1b.2.', 'shop'), ['shop-a1b.2']);
   assert.deepEqual(tasksIn('A follow-up to well-known pages', undefined), []);
