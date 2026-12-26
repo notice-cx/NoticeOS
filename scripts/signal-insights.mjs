@@ -1343,9 +1343,18 @@ function strikingDistanceInsight(families) {
       return score(right) - score(left);
     });
   const withheld = scored.filter((value) => withholdsForAiOverview(value.aiOverview));
-  const candidates = scored.filter(
-    (value) => !withholdsForAiOverview(value.aiOverview),
-  );
+  // Every candidate uses this product's same per-session rate. Rank the gains
+  // before the Tower prices the card, keeping the old order for ties or missing estimates.
+  const rate = usualTopClickRate(results, threshold);
+  const candidates = scored
+    .filter((value) => !withholdsForAiOverview(value.aiOverview))
+    .map((value) => ({
+      ...value,
+      traffic: FINDING_TRAFFIC['search-striking-distance']({
+        impressions: value.impressions, clicks: value.clicks, rate, days: window.days,
+      }),
+    }))
+    .sort((left, right) => (right.traffic?.perMonth ?? -1) - (left.traffic?.perMonth ?? -1));
   const best = candidates[0];
   if (!best) return null;
   const runnerUp = candidates[1];
@@ -1404,12 +1413,7 @@ function strikingDistanceInsight(families) {
       'recommended: the click is consumed inside that block, so moving the page cannot recover it, and a clear result page on the other ' +
       'surface does not give it back. A term outside the panel, or one whose overview did not load, is unknown rather than clear — it is ' +
       'still offered, and the card says which it is.',
-    traffic: FINDING_TRAFFIC['search-striking-distance']({
-      impressions: best.impressions,
-      clicks: best.clicks,
-      rate: usualTopClickRate(results, threshold),
-      days: window.days,
-    }),
+    traffic: best.traffic,
     scope: searchScope(best.query),
   });
 }
@@ -3500,9 +3504,6 @@ const DEPTH_MIN_DAYS = 7;
 const DEPTH_MIN_WEEKLY_VISITS = 500;
 // Fewer visits than this in the window and a page's rate is a few people's.
 const DEPTH_MIN_RATED_VISITS = 100;
-// Half of any product's pages sit under their own middle. A page within a tenth
-// of it is ordinary, not a finding.
-const DEPTH_MAX_OF_USUAL = 0.9;
 const DEPTH_EXAMPLE_LIMIT = 3;
 const CLARITY_DEAD_CLICK_METRIC = 'DeadClickCount';
 
@@ -3539,14 +3540,20 @@ function landingPageDepthInsight(families) {
   const usual = usualRate(rated.map((page) => page.depth));
   if (usual === null) return null;
   const shallow = rated
-    .filter((page) => (page.visits * 7) / window.days >= DEPTH_MIN_WEEKLY_VISITS && page.depth <= usual * DEPTH_MAX_OF_USUAL)
+    .filter((page) => (page.visits * 7) / window.days >= DEPTH_MIN_WEEKLY_VISITS && page.depth < usual)
     .sort((left, right) => (right.visits * usual - right.views) - (left.visits * usual - left.views) || left.path.localeCompare(right.path));
   const [worst, ...others] = shallow;
   if (!worst) return null;
+  const traffic = FINDING_TRAFFIC['landing-page-depth']({ sessions: worst.visits, pageViews: worst.views, rate: usual, days: window.days });
+  // Even the largest gap can round to zero views. An unpriced card would bypass the floor.
+  if (!traffic) return null;
+  const sameRoundedDepth = formatDecimal(worst.depth) === formatDecimal(usual);
   return card({
     key: 'landing-page-depth',
     kind: 'recommendation',
-    title: `Visits starting on ${worst.path} view ${formatDecimal(worst.depth)} pages, where ${formatDecimal(usual)} is usual`,
+    title: sameRoundedDepth
+      ? `Visits starting on ${worst.path} view fewer pages than usual`
+      : `Visits starting on ${worst.path} view ${formatDecimal(worst.depth)} pages, where ${formatDecimal(usual)} is usual`,
     summary:
       `${formatInt(worst.visits)} visits started on ${worst.path} in ${formatInt(window.days)} reported dates and viewed ${formatInt(worst.views)} pages. ` +
       'Link the related pages a reader would want next, inside the text and where it ends, then compare the same figure after the change.',
@@ -3557,8 +3564,10 @@ function landingPageDepthInsight(families) {
     window,
     evidence: [
       evidence('Visits a week', formatInt((worst.visits * 7) / window.days)),
-      evidence('Usual pages per visit', formatDecimal(usual),
-        `the middle of ${formatInt(rated.length)} landing pages with at least ${formatInt(DEPTH_MIN_RATED_VISITS)} visits`),
+      sameRoundedDepth
+        ? evidence('Page views at the usual rate', formatInt(usual * worst.visits), `${formatInt(worst.views)} recorded`)
+        : evidence('Usual pages per visit', formatDecimal(usual),
+            `the middle of ${formatInt(rated.length)} landing pages with at least ${formatInt(DEPTH_MIN_RATED_VISITS)} visits`),
       ...deadClickEvidence(families, worst.path),
       ...(others.length > 0
         ? [evidence('Other busy pages under it', formatInt(others.length),
@@ -3569,7 +3578,7 @@ function landingPageDepthInsight(families) {
     sources: [source('ga4', 'landing-pages')],
     caveat:
       'A page that answers the whole question in one view can be doing its job. Every landing page is compared with one middle figure whatever its purpose, and the report does not say why a visit ended.',
-    traffic: FINDING_TRAFFIC['landing-page-depth']({ sessions: worst.visits, pageViews: worst.views, rate: usual, days: window.days }),
+    traffic,
   });
 }
 

@@ -1,4 +1,6 @@
-import { selectNextWork, type WorkLink, type WorkSignal } from "@noticeos/contract/work-selection";
+import { deployReferences } from "@noticeos/contract/deploy-references";
+import { selectNextWork, type NextWork, type WorkLink, type WorkSignal, type WorkSource } from "@noticeos/contract/work-selection";
+import type { WatchScopeInput } from "@noticeos/contract/create-watch-window";
 import { translateAlert } from "@shared/alert-language";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { hiddenFindings } from "@shared/finding-value";
@@ -17,12 +19,37 @@ const topics = [
   /\bclicks?\b/iu, /\bvisits?\b/iu, /\bimpressions?\b/iu, /\bretention\b/iu,
 ];
 
+export type ProductSuggestion = NextWork & { separateInspection?: true };
+
+// Two searches can lead to one page. A different series permits reading its
+// reports, never a change to the experience while the comparison is open.
+function separateSeries(a: WatchScopeInput, b: WatchScopeInput | undefined): boolean {
+  if (!b) return false;
+  if ("query" in a && "query" in b) {
+    const normalized = (query: string) => query.trim().replace(/\s+/gu, " ").toLowerCase();
+    return normalized(a.query) !== normalized(b.query);
+  }
+  if ("page" in a && "page" in b) {
+    const path = (page: string) => {
+      if (!/^(?:https?:\/\/|\/)/iu.test(page)) return null;
+      const url = new URL(page, "https://example.com");
+      return decodeURIComponent(url.pathname).toLowerCase().replace(/\/+$/, "");
+    };
+    try {
+      const left = path(a.page), right = path(b.page);
+      return left !== null && right !== null && left !== right;
+    } catch { return false; }
+  }
+  return false;
+}
+
 export function nextProductWork(
   data: AssetDetailFor<"overview">, goal: string, nowMs: number,
   assess: (subject: RecommendationSubject) => RecommendationValidity,
-) {
+): ProductSuggestion | null {
   const productId = data.asset.id;
   const signals: WorkSignal[] = [];
+  const measured = new Set<string>();
   for (const flag of data.flags.open) {
     if (flag.kind !== "anomaly" || flag.severity === "info") continue;
     const live = flag.liveness.state === "live";
@@ -37,6 +64,9 @@ export function nextProductWork(
   }
   const snapshot = data.executive?.asset === productId ? data.executive : null;
   if (snapshot) {
+    // A result can be delivered to a new review task after the original closes.
+    // Keep the change that opened the check as an independent link.
+    const changes = new Map(data.annotations.items.map(change => [String(change.id), change]));
     const hidden = new Set(hiddenFindings(snapshot, data.decisions));
     for (const finding of snapshot.items) {
       if (hidden.has(finding)) continue;
@@ -48,9 +78,20 @@ export function nextProductWork(
           source.window?.end === source.latest.reportDate) &&
         !pulseAmber(nowMs, validity.generatedAt) && !pulseAmber(nowMs, validity.evidenceThrough);
       const topic = topics.some(pattern => pattern.test(goal) && pattern.test(finding.primary.label));
+      const matchesTask = (w: typeof data.watches.open[number]) => {
+        if (w.refKind === "manual") return false;
+        const change = w.refKind === "annotation" ? changes.get(w.ref) : undefined;
+        const original = change && deployReferences(change).task;
+        return validity.tasks.linked.some(({ taskId }) =>
+          taskId === w.ref || taskId === w.readbackTaskId || taskId === original);
+      };
+      if (data.watches.open.some(w => w.refKind === "annotation" && w.scope &&
+        (!separateSeries(w.scope, finding.scope) || matchesTask(w)))) {
+        measured.add(finding.key);
+      }
       const previous = data.watches.closed.find(w =>
         (w.refKind === "decision" && w.ref === finding.key) ||
-        (w.refKind !== "manual" && validity.tasks.linked.some(t => t.taskId === w.ref)));
+        matchesTask(w));
       signals.push({
         kind: "finding", key: finding.key, productId, title: finding.summary,
         evidence: `${finding.primary.value} ${finding.primary.label} · ${finding.windowEnd}. ${finding.caveat}`.trim(),
@@ -70,20 +111,34 @@ export function nextProductWork(
         .map(({ taskId, status }): WorkLink => ({ kind: "finding", key: finding.key, taskId, status }))),
     ].filter(({ taskId }) => isTaskId(taskId))
     : null;
+  const measuring: (WorkSource | null)[] = [];
+  for (const watch of data.watches.open) {
+    if (watch.refKind === "decision" && snapshot?.items.some(item => item.key === watch.ref)) {
+      measuring.push({ kind: "finding", key: watch.ref });
+    } else if (watch.refKind !== "annotation" || !watch.scope) {
+      measuring.push(null);
+    }
+  }
+  const scopedDeploy = data.watches.open.some(w => w.refKind === "annotation" && w.scope);
+  if (scopedDeploy) measuring.push(...signals.filter(s => s.kind === "alert" || measured.has(s.key)));
   const selected = selectNextWork({
     productId, goal, signals, tasks,
     stopped: data.decisions.flatMap(d => d.kind === "finding" && d.status === "dismissed"
       ? [{ kind: "finding" as const, key: d.key }] : []),
-    // A saved watch can identify a finding. When it cannot, nothing in
-    // this overview proves that the proposed work would avoid the test.
-    measuring: data.watches.open.map(w => w.refKind === "decision" && snapshot?.items.some(item => item.key === w.ref)
-      ? { kind: "finding" as const, key: w.ref } : null),
+    measuring,
   });
   // Keep the initial inspection of direct feedback or failures ahead of
   // improvements. A current problem still interrupts a running comparison.
   if (selected?.source.kind === "finding" &&
     data.metrics.some(m => /^(?:negative_feedback|complaints|tests_failed|failed_builds)$/.test(m.name) && (m.last24h ?? 0) > 0)) {
     return null;
+  }
+  if (scopedDeploy && selected?.source.kind === "finding" && (selected.mode === "prepare" || selected.mode === "check")) {
+    return {
+      ...selected, mode: "check", separateInspection: true,
+      success: selected.mode === "prepare" ? "Inspect the reports for this finding." : selected.success,
+      stop: "Leave the product unchanged while the other result is being measured.",
+    };
   }
   return selected;
 }
