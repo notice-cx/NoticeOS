@@ -78,10 +78,9 @@ repeated rows with a fine rule when needed. This applies to phone layouts too.
 
 Use a single frame when a shared control changes several widgets. Put the
 control and all affected widgets inside it. On **Overview**, the **Traffic
-period** selector groups the traffic readings and chart. Monthly net and the
-fixed reporting history stay outside. Keep individual readings inside the
-group unframed and mark the selected reading. Expanding a list or a single
-row does not add a frame.
+period** selector groups the figures it changes. Monthly net and the latest
+report stay outside. Keep individual readings inside the group unframed.
+Expanding a list or a single row does not add a frame.
 
 Images can have rounded corners. Keep their captions on the page. Inputs,
 buttons, focus outlines, selected options, and floating menus keep visible
@@ -142,8 +141,9 @@ the fonts load. Include new screens and tabs in its route list.
   `components/` (`SegmentBar`, `JourneyMonitor`). Search
   `apps/tower/src/components/` before adding a component; replace an inferior
   component rather than keeping both.
-- **One place per fact.** Each operational or business fact is drawn in full in
-  one primary location rather than duplicated across sidebar pages and cards.
+- **One place per fact.** Each operational or business fact is drawn in full on
+  one page for all products and in one tab for one product. The
+  [table below](#where-each-fact-is-drawn-in-full) names them.
 - **Materiality and silence when healthy.** Rank by severity, freshness and
   money at stake; healthy assets render in neutral ink. `apps/tower/shared/materiality.ts`
   maps material conditions (`open-flags`, `signal-freshness`, `os-runner-health`,
@@ -154,6 +154,21 @@ the fonts load. Include new screens and tabs in its route list.
 - **Tabs divide multi-subject views.** `Tabs` renders 16 px semibold labels, an
   accent underline, keyboard navigation (`Arrow`, `Home`, `End`) and >=44 px
   targets, with each tab mapped to a stable URL.
+
+### Where each fact is drawn in full
+
+A fact is drawn in full by the chart, list or table that has its own axis or
+rows. Every other page shows one figure or a count that opens that page. A
+figure may carry a small strip of its own recent days.
+
+| Fact | All products | One product | Other drawings, and the question each answers |
+|---|---|---|---|
+| Traffic | **Portfolio** | **Growth** | Home’s small line for each product, with no axis: which one is moving? It stays because the shape shows a change that the latest figure alone does not. **Overview** shows one figure. |
+| Revenue | **Money** | **Money** tab | Home’s month so far, with its days: is this month normal? Portfolio shows yesterday’s revenue only. |
+| Open alerts | **Alerts** | **Alerts** tab | Home’s **Problems** and **Overview**’s **Open alerts**, three rows each: what should I open first? **Overview** draws a product count while an alert about it is under a week old: how far is it from normal? |
+| Page checks | **System health**, **Product health** | **Health** | None. |
+| Source connections | **System health**, **Connections** | **Data sources** | **Integrations**: which service can I connect? Portfolio shows how many of a product’s sources are live. |
+| Tasks | **Tasks** | **Tasks** tab | Home’s **Decisions** and the request on **Overview**: what waits for me? Portfolio’s **Delivery** shows counts. |
 
 ### Screen composition
 

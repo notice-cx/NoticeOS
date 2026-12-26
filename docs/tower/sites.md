@@ -10,7 +10,7 @@ The **Products** tab in **Portfolio** compares the websites and apps you added t
 Choose a **Product type** when adding a product. Notice supports **Website (marketing/landing)**, **Web app (SaaS)** and **Mobile app**. The default is **Website (marketing/landing)**. Each type requires a domain. To change the type later, open **Settings** → **Identity**.
 
 
-![A product's own page in the synthetic demo: Weeknight Pantry's Overview, with an approval that waits, the month's booked net, revenue per 1,000 page views and per session, the change in ad revenue with its two parts, recipe saves, and 28 days of ad revenue, visitors and search clicks with a logged change marked on the ad revenue chart.](../images/tower-site.webp)
+![A product's own page in the synthetic demo: Weeknight Pantry's Overview, with an approval that waits, the month's booked net, revenue per 1,000 page views and per session, the change in ad revenue with its two parts, recipe saves, and 28 days of ad revenue, visitors and search clicks, each with its own days.](../images/tower-site.webp)
 
 ## What you see
 
@@ -23,13 +23,12 @@ With two or more products listed, the summary shows how many need attention. The
 | **Product** | Its name and current health. Select the name to open its page. |
 | **Daily visitors** | The latest finished day's count and up to four weeks of history, ending on the last finished day. With only one or two readings, the row shows each date and count. **still counting** marks an unfinished day. |
 | **Revenue yesterday** | Yesterday's revenue and its change from the same day a week before. |
-| **Share of month** | The product’s share of this month’s revenue to date. |
-| **Sources** | A mark for each data source the product uses, how many are live, and the names of the others with **late**, **failing** or **not connected**. **None** means no sources are listed for use. |
+| **Sources** | A mark for each data source the product uses, how many are live, and the names of any that are **late** or **failing**. Select it to open the product’s **Data sources**. **None** means no sources are listed for use. |
 | **Delivery** | Work in progress, any blocked tasks and the tasks finished since Monday (**done this week**), when a task report is available. Without a weekly count it shows the last seven days (**done in 7 days**). |
 
 **Daily visitors** counts visitors whether or not they signed in. **Signed-in users** counts distinct accounts active while signed in during the product’s 24-hour report. These counts can overlap. When a product reports both, the row pairs the latest finished visitor day with the matching report date. A missing count stays blank and a measured zero appears as **0**.
 
-On a phone, visitor history and any available share and work figures appear below the product name. Yesterday’s revenue stays on the right.
+On a phone, visitor history and any available work figures appear below the product name. Yesterday’s revenue stays on the right.
 
 The summary and filters cover products with **Home and Portfolio** turned on. **6 shown · 2 hidden** means two products are left out. Monthly revenue and yesterday’s visitors cover the whole portfolio.
 
@@ -37,19 +36,19 @@ The summary and filters cover products with **Home and Portfolio** turned on. **
 
 Choose **All sections** (**All** on a phone) to see every section, grouped under **Performance**, **Operations** and **Setup**. **Journeys** joins them when the product has a journey, and **Search** when it has a search source or a tracked term. Each section has its own address. The period selector applies to the figures and charts inside its outline. The selection carries over between tabs that use it.
 
-**Overview** summarizes the product’s performance and the decisions that need you. Select a figure to see its history, earlier values and recorded changes. Monthly net and the latest report keep their own dates. The **booked net so far** counts confirmed amounts only and states the estimated revenue and cost it leaves out; **Money** in Portfolio includes both.
+**Overview** summarizes the product’s performance and the decisions that need you. Each figure carries its own recent days. Select it to open the tab that draws it in full: **Money** for revenue, **Growth** for visitors and search clicks and **Data sources** for the product’s own counts. When an alert about one of those counts is less than a week old, Overview draws its days against the normal range. Monthly net and the latest report keep their own dates. The **booked net so far** counts confirmed amounts only and states the estimated revenue and cost it leaves out; **Money** in Portfolio includes both.
 
 A product with a source that reports revenue by day also shows **Revenue per 1,000 page views** and **Revenue per session**. Both are estimates: the revenue its sources reported over 28 days, divided by the Google Analytics page views or sessions of the same days. The period is printed under each figure and ends on the newest day whose revenue report is due and whose traffic Google Analytics has finished counting, so today and usually yesterday are left out. The period selector doesn’t change it. A dash means a day of revenue or traffic is missing, the sources report in different currencies, or the period had no page views or sessions; the line under the dash says which. Reported revenue of zero shows as **$0.00**. A product with no such source shows neither figure.
 
 Beside them, **Ad revenue change** compares the same 28 days with the 28 days before. It is an estimate too. A bar splits the change into two parts that add up to it: **Visits**, the revenue gained or lost because there were more or fewer sessions, and **Per visit**, the revenue gained or lost because each session earned more or less. When one part is a gain and the other a loss, the loss runs left from a middle line and the gain runs right. It is named **Revenue change** when a source other than ads reports revenue. A dash means a day of revenue or sessions is missing from either period, the sources report in different currencies, or a period had no sessions; the line under the dash says which. When a revenue source first reported inside those 56 days, a line under the bar names it and its first day, because its revenue otherwise reads as each session earning more.
 
-**Data sources** shows the last 30 days of reporting for connected sources. Choose **Manage** to review setup. **Open alerts** lists issues the charts and source history haven’t covered, and says how many of the product’s open alerts it shows, such as **Showing 1 of 3 open alerts**.
+**Open alerts** lists up to three alerts, the most serious first, and says how many more are open, such as **Showing 3 of 5 open alerts**. **All alerts** opens the **Alerts** tab.
 
 **What matters** lists the findings in the product’s saved reports, the largest estimated change first. A search finding whose reports allow it shows what a fix could add in a month: half of the difference between the visits it brings now and what the product already gets elsewhere, times **Revenue per session**. It reads **≈ $38 a month, estimated**; expand the row for the visits and the rate behind it. A busy landing page whose visits view fewer pages than this product’s usual landing page is valued the same way, in page views times **Revenue per 1,000 page views**. A product with no revenue source, or whose 28 days of revenue come to zero or less after refunds, shows the visits or page views instead, and the order is by those. A finding with no estimate keeps its own figure and follows the others. **All findings** opens the whole list with the evidence.
 
 A finding estimated under the amount in **Settings** > **General** > **Smallest finding to show** is left out of both lists. One line below them, such as **2 findings under $25 a month**, says how many there are and opens them. A finding you marked stays listed, and so does every finding with no estimate in US dollars, so a product with no revenue source hides none. Open alerts, including outages and failed page checks, are always shown.
 
-**Outcome checks** lists open checks first. Each shows its next check date and how many days away it is, or **No date set**. A check whose date passed without a reading has an amber **!** and says how late it is, such as **final check 3 days overdue**; the count beside the heading and the period on the chart say the same. The **Results** tab carries an amber triangle while a check is overdue. Checks on an archived product are not read and say **not read while archived**. Expand a row to see what the check measures and any linked tasks. Choose **Results** to review progress and verdicts.
+**Outcome checks** lists open checks first. Each shows its next check date and how many days away it is, or **No date set**. A check whose date passed without a reading has an amber **!** and says how late it is, such as **final check 3 days overdue**; the count beside the heading says the same. The **Results** tab carries an amber triangle while a check is overdue. Checks on an archived product are not read and say **not read while archived**. Expand a row to see what the check measures and any linked tasks. Choose **Results** to review progress and verdicts.
 
 When a check has a final reading and a numerical goal, the result shows both percentages. Green means the change reached the goal. Amber means it moved toward the goal but fell short, such as +4% against a +10% goal. Red means it moved the other way. Zero change stays neutral. For a goal of −10%, a decrease of 4% is partial progress. The comparison describes what changed. The evidence in the expanded row helps you judge why.
 
@@ -57,20 +56,20 @@ When a check has a final reading and a numerical goal, the result shows both per
 
 - **Growth** compares audience, search and engagement with the preceding period. Tracked searches and product use each show their own reporting dates.
 - **Journeys** shows how many people reach each step and where they leave. Select a step for weekly history. The chart identifies whether percentages use all visitors or only people who entered the journey.
-- **Money** separates the current month’s revenue, cost and net from the daily chart. Change **Revenue period** to adjust the chart. Estimates stay separate from booked amounts.
+- **Money** separates the current month’s revenue, cost and net from the daily chart. Change **Revenue period** to adjust the chart. A mark on the chart shows each recorded change. Estimates stay separate from booked amounts.
 - **Search**: **Queries that moved**, each drawn at its position on the results page now and before; the tracked terms, each with its rank over time; then **Search context**: links, AI mentions, competitors and opportunities. **Terms competitors rank for** and **Questions where AI names a competitor** show what to write next, six lines each. The tables below them hold up to 15 each, and the asset’s data panel holds every row. The terms leave out those that share no word with what the asset already ranks for; short and common words do not count. If the asset ranks for no other words yet, no term is left out for that reason. AI mentions, competitors and opportunities are read every four weeks, and these two lists [every four weeks at most](/08-seo-geo-signals#paid-reports-about-competitors). Each shows the date of its reading and how many days ago it was.
-- **Health** puts problems first. Expand a check to see the readings behind it. See [The Health tab](#the-health-tab).
+- **Health** puts problems first. Expand a check to see the readings behind it. **Page checks** follows, with the nightly checks of the home page and sitemap. See [The Health tab](#the-health-tab).
 - **Alerts**: the last 30 days as a timeline, one row per condition, then **Open** with each reading against its normal range, **Snoozed**, **No longer current** and **History**.
 - **Tasks** groups work under **Waiting for you**, **In progress**, **Blocked** and **Ready**. Select a task to open it or choose **Open in Tasks** for the project. See [Tasks](/tower/tasks).
 - **Results** highlights overdue checks before pending ones. When none are pending, it shows the latest verdict if available. **Outcome checks** appears above **Timeline** when a check has been registered. Open checks show progress and the next scheduled date when available. Late checks are marked overdue. Closed checks show the verdict. **Deploys with no outcome check** lists the last 90 days' deploys that name one of the product's tasks when that task has no check, each task once. **Watch the outcome** opens the form with the deploy, its date and the task filled in. The chart appears when there are at least two events in the last 90 days. It shows changes, check registrations and verdicts. Select a mark with a linked task to open it. Existing `/activity` links open **Results**, and `#timeline` takes you to the recorded changes.
-- **Data sources** groups working connections and lists setup actions and problems separately. Open a source’s info button for reporting gaps and check times. Expand **Sources turned off** to see recorded reasons.
+- **Data sources** groups working connections and lists setup actions and problems separately. The last 30 days of reporting follow, one row per source. Open a source’s info button for reporting gaps and check times. Expand **Sources turned off** to see recorded reasons.
 - **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **More sections**, **Figures**, **Archive** and **Remove**. **More sections** lists the sections the product does not have yet, each with the step that adds it. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Product type** and **Product ID**. Eligible products also show [cover choices](#product-covers) and previews of the **Light icon** and **Dark icon** on white and black backgrounds. Each icon has a field for a custom address. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange products**, which opens Arrange.
 
 ## The Health tab
 
 **Health** uses the same five checks as **Product health** on the TV. Problems appear first. **Missing or incomplete readings** groups the checks that lack enough evidence. A warning above the checks shows when the latest report is late.
 
-![The Health tab of Pinwell in the synthetic demo: Speed, Slow for 1 in 4 visitors; Errors, Some with 125 people who hit an error; Availability, Up; Search and Code, Steady.](../images/tower-site-health.webp)
+![The Health tab of Pinwell in the synthetic demo: Speed, Slow for 1 in 4 visitors; Errors, Some with 125 people who hit an error; Availability, Up; Search and Code, Steady; then the page checks: 605 words on the home page, eight AI crawlers allowed and four addresses in the sitemap.](../images/tower-site-health.webp)
 
 | Button | What it reads | Words |
 |---|---|---|
@@ -98,8 +97,8 @@ If a reading is missing, expand it and choose **Review data sources →**. For *
 - **Arrange** shows every product in your saved order, including hidden ones. Drag a product by its handle or use its up and down arrows. Its switches control where it appears. Changes save immediately with an **Undo** option. **Done** returns to the filtered list. You can also open **Arrange** from the hidden count.
 - **Clear** removes search and filters and keeps your sort order. Copy the address to share the same view.
 - Select a product name for its reports. Select the domain on that page to visit the product.
-- Press a figure on the Overview to draw it on the chart; arrow keys step through its days.
-- Hover, focus or tap a mark on the Overview chart to read the change or outcome check behind it.
+- Select a figure on **Overview** to open the tab that draws it in full. Arrow keys step through the days of a chart there.
+- Hover, focus or tap a mark on a **Growth** or **Money** chart to read the change behind it.
 - On **Results**, select **Log a change** in **Timeline**. Choose **Something happened** to record a change or **Watch an outcome** to register an outcome check.
 - On **Health**, press one of the five buttons to show its readings; press it again to hide them.
 - On **Data sources**, **Connect** opens the connect panel and **Not using** records a reason for skipping a source.
@@ -178,7 +177,7 @@ Costs are kept by month, so the file has no daily cost. Do not add daily revenue
 
 ## States and labels
 
-- **no visitors reported** means the visitor history is empty. **Not reported** means yesterday’s revenue is missing. A reported zero appears as **$0.00**. The **Share of month** column shows **Unavailable** when there is no share to calculate.
+- **no visitors reported** means the visitor history is empty. **Not reported** means yesterday’s revenue is missing. A reported zero appears as **$0.00**.
 - With no products the page shows **No products yet**. A single product has its own row without comparison filters.
 - **Every product is hidden** means the list has no visible products. Use **Arrange** to check which products are shown.
 - An asset with no numbers yet opens on **Data sources** instead of an empty Overview.

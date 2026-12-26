@@ -86,16 +86,16 @@ const issue = (asset: string, severity: "error" | "warn"): WallIssue => ({
 });
 
 describe("the Assets rows", () => {
-  it("reads yesterday's money, its week-ago change and the share of the whole month", () => {
+  it("reads yesterday's money and its week-ago change, and where the product and its sources open", () => {
     const [big, small, none] = siteLines(
       [card({ id: "big.example", ...earning(3000) }), card({ id: "small.example", ...earning(1000) }), card({ id: "none.example", pulseReceivedAt: null })],
       PORTFOLIO, [], NO_READS, NOW,
     );
-    expect(big!.row).toMatchObject({ revenue: 30, revenueChange: 0, share: 0.75, to: "/assets/big.example" });
+    expect(big!.row).toMatchObject({ revenue: 30, revenueChange: 0, to: "/assets/big.example", sourcesTo: "/assets/big.example/sources" });
     expect(big!.earned).toBe(270);
-    expect(small!.row.share).toBe(0.25);
+    expect(small!.earned).toBe(90);
     // A site with no revenue source states no money at all, never a $0.
-    expect(none!.row).toMatchObject({ revenue: null, revenueChange: null, share: null });
+    expect(none!.row).toMatchObject({ revenue: null, revenueChange: null });
     // With no number yet its Overview is empty, so its row opens its Data sources.
     expect(none!.row.to).toBe("/assets/none.example/sources");
     expect(none!.earned).toBeNull();

@@ -820,8 +820,8 @@ Cumulative Layout Shift. When CrUX has no data for the bare domain, the `www.`
 host is asked once. The run stores one reading per asset per day in
 `hygiene_checks` (check `crux-vitals`): `value_num` is the phone LCP, or the
 desktop LCP where CrUX has no phone data, and `detail` holds both form factors
-and the dates CrUX aggregated. **Page speed** on the asset's **Data sources**
-tab shows the newest reading.
+and the dates CrUX aggregated. **Page speed**, under **Page checks** on the
+asset's **Health** tab, shows the newest reading.
 
 After every asset has its reading, the job asks the same two questions about
 each asset's five most visited pages, and adds the answers to `detail.pages`.

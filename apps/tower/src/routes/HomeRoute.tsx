@@ -50,7 +50,7 @@ import { AGENTS_ROUTE, INTEGRATIONS_ROUTE } from "@/components/nav-items";
 import { useBrowserRuntime, useCanEditWorkspace, useWorkspaceReadOnlyReason } from "@/lib/browser-context";
 import deskArt from "../pinwell.webp";
 import { peopleInLast28Days } from "@/lib/home-brief";
-import { homeMoney, siteDays, yesterdayMoney, type HomeMoney } from "@/lib/home-money";
+import { homeMoney, siteDays, yesterdayMoney } from "@/lib/home-money";
 import { openAlertsLabel } from "@/lib/severity";
 import { siteHealth } from "@/lib/site-health";
 import { taskPath } from "@/lib/task-path";
@@ -216,8 +216,7 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
       <div className="grid gap-8 @3xl:grid-cols-2 @6xl:grid-cols-12 [&>*]:min-w-0">
         {money ? (
           <div className="@3xl:col-span-2 @6xl:col-span-12" data-surface-hero="">
-            <MoneyHero money={money} yesterday={yesterdayTotal(data.assets, nowMs, data.osTimeZone)}
-              assetSharesInTable={money.bySite.every(site => listed.some(asset => asset.id === site.id))} />
+            <MoneyHero money={money} yesterday={yesterdayTotal(data.assets, nowMs, data.osTimeZone)} />
           </div>
         ) : null}
         <div id="home-activity" tabIndex={-1} className={cn("grid scroll-mt-6 content-start items-start gap-7 @3xl:gap-10 empty:hidden @3xl:col-span-2 @6xl:col-span-12 [&>*]:min-w-0",
@@ -241,7 +240,7 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
         </div>
         <div className="@3xl:col-span-2 @6xl:col-span-12" data-home-sites="">
           {oneSite ? <OneSiteLead site={oneSite} connections={connections} nowMs={nowMs} watch={watch} />
-            : <Sites assets={listed} issues={issues} money={money} nowMs={nowMs} />}
+            : <Sites assets={listed} issues={issues} nowMs={nowMs} />}
         </div>
         {timeline && <section id="home-timeline" tabIndex={-1} aria-labelledby="home-timeline-title" className="flex scroll-mt-6 flex-col gap-4 outline-none @3xl:col-span-2 @6xl:col-span-12" data-home-timeline="">
           <SectionLabel id="home-timeline-title" title="Problems and activity" caption="Last 24 hours" />
@@ -281,15 +280,13 @@ function VisitorsLast28Days({ assets }: { assets: readonly AssetCard[] }) {
   );
 }
 
-/** The sites compared: health, daily visitors, yesterday's money and its
- * change and share of the month. */
-function Sites({ assets, issues, money, nowMs }: { assets: readonly AssetCard[]; issues: readonly WallIssue[]; money: HomeMoney | null; nowMs: number }) {
-  const total = money?.bySite.reduce((sum, site) => sum + site.amount, 0) ?? 0;
+/** The sites at a glance: health, daily visitors as a small line and
+ * yesterday's money. Portfolio adds their sources; Money splits the month. */
+function Sites({ assets, issues, nowMs }: { assets: readonly AssetCard[]; issues: readonly WallIssue[]; nowMs: number }) {
   const rows: PortfolioRow[] = assets.map((asset) => {
     const health = siteHealth(asset, issues);
     const days = siteDays(asset);
     const yesterday = hasRevenueSource(asset) ? yesterdayMoney([asset], nowMs, days) : null;
-    const earned = money?.bySite.find((site) => site.id === asset.id)?.amount ?? null;
     return {
       id: asset.id,
       name: asset.displayName,
@@ -299,11 +296,10 @@ function Sites({ assets, issues, money, nowMs }: { assets: readonly AssetCard[];
       ...portfolioAudience(asset),
       revenue: yesterday?.amount ?? null,
       revenueChange: yesterday?.changePercent ?? null,
-      share: earned !== null && total > 0 ? earned / total : null,
       sources: [],
     };
   });
-  return <PortfolioRows rows={rows} formatMoney={cents} showSources={false}
+  return <PortfolioRows rows={rows} formatMoney={cents} sharedDates showSources={false}
     action={{ label: "All products →", to: "/assets" }}
     className="h-full [&>header]:flex-wrap [&>header]:gap-y-1 [&>header>a]:whitespace-normal" />;
 }

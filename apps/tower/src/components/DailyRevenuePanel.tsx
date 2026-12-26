@@ -2,6 +2,7 @@ import { minorToMajorUnits } from "@noticeos/contract/money";
 import { dailyChartSources } from "@/lib/money-chart";
 import { useId, type ReactNode } from 'react';
 import type { DailyRevenueHistory } from '@shared/daily-revenue';
+import type { SurfaceAnnotation } from '@shared/surface';
 import { revenueNoun } from '@shared/daily-revenue';
 import { HeroChart } from '@/components/surface/HeroChart';
 import { Kpi, KpiStrip } from '@/components/surface/KpiStrip';
@@ -14,7 +15,7 @@ import { formatCalendarDate, formatMoney } from '@/lib/format';
  * A partial day is an outlined bar. The caller can provide a next step for
  * an empty history.
  */
-export function DailyRevenuePanel({ history, range, title = 'Daily revenue', context, notesByDate, partialDates = [], emptyDetail, aside, totals = true, splitSources = false }: {
+export function DailyRevenuePanel({ history, range, title = 'Daily revenue', context, notesByDate, partialDates = [], emptyDetail, aside, totals = true, splitSources = false, annotations }: {
   history: DailyRevenueHistory;
   range: number;
   title?: string;
@@ -30,6 +31,8 @@ export function DailyRevenuePanel({ history, range, title = 'Daily revenue', con
    * passes false, so no total appears twice. */
   totals?: boolean;
   splitSources?: boolean;
+  /** Recorded changes, marked on their days. */
+  annotations?: readonly SurfaceAnnotation[];
 }) {
   const id = useId();
   const chartId = `${id}-chart`;
@@ -59,7 +62,7 @@ export function DailyRevenuePanel({ history, range, title = 'Daily revenue', con
           stacked={sources.length > 0}
           series={sources.length ? sources.map(source => ({ id: source.id, name: source.name, colorClass: source.tone, points: source.points }))
             : [{ name: estimate, tone: 'revenue', points: history.days.map(day => ({ t: day.date, v: day.amountMinor / 100 })) }]}
-          notesByDate={notesByDate} partialDates={partialDates}
+          notesByDate={notesByDate} partialDates={partialDates} annotations={annotations}
           format={value => formatMoney(value, chartCurrency)} formatValue={currency} ariaLabel={`${title} by day`}
           footnote={<>Saved estimates may be revised. Missing dates are gaps, not $0.</>} />
       </div>

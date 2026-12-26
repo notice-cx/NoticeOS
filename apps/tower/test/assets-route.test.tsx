@@ -217,10 +217,11 @@ describe("/assets — which asset needs attention, and how each is doing", () =>
     expect(row(container, "meadow.example")).toHaveTextContent("Off track");
     expect(row(container, "northwind.example")).toHaveTextContent("At risk");
     expect(row(container, "acorn.example")).toHaveTextContent("On track");
-    expect(within(row(container, "meadow.example")).getByRole("link")).toHaveAttribute("href", "/assets/meadow.example");
+    expect(within(row(container, "meadow.example")).getByRole("link", { name: /^Meadow Board/ })).toHaveAttribute("href", "/assets/meadow.example");
+    expect(within(row(container, "meadow.example")).getByRole("link", { name: "Data sources: 0 of 1 live" })).toHaveAttribute("href", "/assets/meadow.example/sources");
     // A site with no number yet has an empty Overview, so its row opens its Data sources.
     expect(within(row(container, "ferns.example")).getByRole("link")).toHaveAttribute("href", "/assets/ferns.example/sources");
-    fireEvent.click(within(row(container, "meadow.example")).getByRole("link"));
+    fireEvent.click(within(row(container, "meadow.example")).getByRole("link", { name: /^Meadow Board/ }));
     expect(screen.getByText("Asset page")).toBeVisible();
   });
 
@@ -654,7 +655,7 @@ describe("Portfolio reports", () => {
     const work = { open: 4, highPriority: null, inProgress: 2, blocked: 3, closedRecent: 5, priorities: null, capturedAt: "2026-08-01T11:00:00Z" };
     const { container } = renderAssets("/assets", [ASSETS[2]!, { ...ASSETS[0]!, work }], undefined, true);
     expect(shown(container)).toEqual(["acorn.example", "meadow.example"]);
-    expect(comparisonColumns(container)).toEqual(["people", "revenue", "share", "sources", "work"]);
+    expect(comparisonColumns(container)).toEqual(["people", "revenue", "sources", "work"]);
     expect(row(container, "meadow.example")).toHaveTextContent("2 in progress");
     expect(row(container, "meadow.example")).toHaveTextContent(/3 blocked\s*5 done in 7 days/);
     expect(row(container, "acorn.example")).toHaveTextContent("not measured");

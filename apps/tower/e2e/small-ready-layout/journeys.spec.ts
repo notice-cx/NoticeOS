@@ -25,8 +25,7 @@ for (const width of [390, 1440]) {
     const figures = await numbers.locator("[data-stat]").evaluateAll(elements => elements.map(element => ({
       label: element.getAttribute("data-stat"), figure: element.querySelector("[data-stat-figure]")?.textContent,
     })));
-    await numbers.locator('[data-measure="people"]').click();
-    await expect(numbers.locator('[data-overview-chart="people"]')).toBeVisible();
+    await expect(numbers.locator('[data-measure="people"] [data-bar-strip]')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await info.attach(`home-numbers-${width}`, { body: await numbers.screenshot({ path: info.outputPath(`home-numbers-${width}.png`), animations: "disabled" }), contentType: "image/png" });
     await page.goto(`/assets/${body.asset.id}`);
@@ -35,8 +34,7 @@ for (const width of [390, 1440]) {
     expect(await numbers.locator("[data-stat]").evaluateAll(elements => elements.map(element => ({
       label: element.getAttribute("data-stat"), figure: element.querySelector("[data-stat-figure]")?.textContent,
     })))).toEqual(figures);
-    await numbers.locator('[data-measure="people"]').click();
-    await expect(numbers.locator('[data-overview-chart="people"]')).toBeVisible();
+    await expect(numbers.locator('[data-measure="people"] [data-bar-strip]')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await info.attach(`overview-numbers-${width}`, { body: await numbers.screenshot({ path: info.outputPath(`overview-numbers-${width}.png`), animations: "disabled" }), contentType: "image/png" });
   });

@@ -17,20 +17,27 @@ import { fourWeeks } from "@/lib/wall-sites";
 import { FACT_LABEL } from "@/routes/home/HealthModule";
 import { tabPath } from "./AssetTabs";
 import { Hero } from "./shared";
+import { SiteHealthSection } from "./SiteHealthSection";
 
-/** Each health fact owns its status and expandable readings in one disclosure. */
+/** Each health fact owns its status and expandable readings in one disclosure;
+ * the nightly page checks follow with their history. */
 export function HealthTab({ data, nowMs }: { data: AssetDetailFor<"health">; nowMs: number }) {
   const wall = useWall();
   const issues = useSiteIssues();
   const card = wall.data?.assets.find((candidate) => candidate.id === data.asset.id) ?? null;
 
+  const pageChecks = <SiteHealthSection hygiene={data.hygiene} nowMs={nowMs} />;
+
   if (!card) {
     return (
-      <Hero>
-        <p className="m-0 text-sm text-muted-foreground" data-health-tab="reading">
-          {wall.isError ? "Health reports couldn’t load" : wall.data ? "Not measured yet" : "Reading…"}
-        </p>
-      </Hero>
+      <div className="flex flex-col gap-8">
+        <Hero>
+          <p className="m-0 text-sm text-muted-foreground" data-health-tab="reading">
+            {wall.isError ? "Health reports couldn’t load" : wall.data ? "Not measured yet" : "Reading…"}
+          </p>
+        </Hero>
+        {pageChecks}
+      </div>
     );
   }
 
@@ -40,15 +47,18 @@ export function HealthTab({ data, nowMs }: { data: AssetDetailFor<"health">; now
   const missing = health.facts.filter(fact => fact.state === 'unknown');
   const render = (fact: TechFact) => <FactCard key={fact.key} fact={fact} card={card} data={data} />;
   return (
-    <div className="flex flex-col gap-5" data-health-tab={health.key} data-surface-hero="">
-      {health.report ? <p className="m-0 text-sm text-warn">
-        {health.report.note} · the readings below may be older
-      </p> : null}
-      {measured.length > 0 && <div className="grid gap-x-8 gap-y-2 sm:grid-cols-2">{measured.map(render)}</div>}
-      {missing.length > 0 && <section className="divide-y divide-border">
-        <h2 className="m-0 py-3 text-sm font-semibold">Missing or incomplete readings</h2>
-        {missing.map(render)}
-      </section>}
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-5" data-health-tab={health.key} data-surface-hero="">
+        {health.report ? <p className="m-0 text-sm text-warn">
+          {health.report.note} · the readings below may be older
+        </p> : null}
+        {measured.length > 0 && <div className="grid gap-x-8 gap-y-2 sm:grid-cols-2">{measured.map(render)}</div>}
+        {missing.length > 0 && <section className="divide-y divide-border">
+          <h2 className="m-0 py-3 text-sm font-semibold">Missing or incomplete readings</h2>
+          {missing.map(render)}
+        </section>}
+      </div>
+      {pageChecks}
     </div>
   );
 }

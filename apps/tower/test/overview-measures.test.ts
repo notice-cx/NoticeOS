@@ -9,7 +9,7 @@ import { shiftLabel } from "@shared/surface";
 import type { HealthColumn, HealthRow } from "@/components/viz/health-state";
 import {
   calendarDays,
-  chartedMeasure,
+  alertedMeasure,
   dateRange,
   landmarks,
   measureDays,
@@ -154,23 +154,20 @@ describe("the product figure when its report is late", () => {
   });
 });
 
-describe("which measure the chart opens on", () => {
+describe("the measure the Overview charts", () => {
   const measure = (key: Measure["key"], over: Partial<Measure> = {}) =>
     ({ key, days: [{ t: LAST, v: 1, missing: [] }], alert: null, ...over }) as Measure;
   const alert = (firstFiredAt: string) => ({ flagId: 1, severity: "warn" as const, since: LAST, onset: LAST, firstFiredAt, headline: "x" });
 
-  it("opens on the operator's pick, else a fresh alert's measure, else the first with days", () => {
-    const measures = [measure("money", { days: [] }), measure("people"), measure("product", { alert: alert("2026-07-04T00:00:00.000Z") })];
-    expect(chartedMeasure(measures, null, NOW)?.key).toBe("product");
-    expect(chartedMeasure(measures, "people", NOW)?.key).toBe("people");
-    // A measure with no days cannot be picked onto the chart.
-    expect(chartedMeasure(measures, "money", NOW)?.key).toBe("product");
+  it("is the one a fresh alert is about, while it has days to draw", () => {
+    const fresh = alert("2026-07-04T00:00:00.000Z");
+    expect(alertedMeasure([measure("people"), measure("product", { alert: fresh })], NOW)?.key).toBe("product");
+    expect(alertedMeasure([measure("people"), measure("product", { alert: fresh, days: [] })], NOW)).toBeNull();
   });
 
-  it("leaves a week-old alert on its figure and the chart to the first measure", () => {
-    const measures = [measure("people"), measure("product", { alert: alert("2026-06-20T00:00:00.000Z") })];
-    expect(chartedMeasure(measures, null, NOW)?.key).toBe("people");
-    expect(chartedMeasure([], null, NOW)).toBeNull();
+  it("is none without an alert, or once the alert is a week old", () => {
+    expect(alertedMeasure([measure("people"), measure("product", { alert: alert("2026-06-20T00:00:00.000Z") })], NOW)).toBeNull();
+    expect(alertedMeasure([measure("people")], NOW)).toBeNull();
   });
 
   it("names the best, the lowest and the newest complete day, never a partial or unfinished one", () => {

@@ -167,6 +167,7 @@ export function TrendPanel({
   format,
   asset,
   timeline,
+  compared = true,
 }: {
   title: string;
   trends: TrendInput[];
@@ -176,6 +177,8 @@ export function TrendPanel({
   format: (value: number) => string;
   asset: string;
   timeline: readonly SurfaceAnnotation[];
+  /** False where one window cannot be read against the one before it. */
+  compared?: boolean;
 }) {
   const { merged, settled, value, delta, completedWindow, reportedWindow } = metricWindow(
     trends.map((one) => one.trend),
@@ -214,7 +217,7 @@ export function TrendPanel({
               {format(value)} {unit}
             </span>
           )}
-          <Movement delta={delta} />
+          {compared ? <Movement delta={delta} /> : null}
         </span>
       </div>
       <div className="mt-1 flex flex-wrap gap-x-1 text-xs tabular-nums text-muted-foreground"

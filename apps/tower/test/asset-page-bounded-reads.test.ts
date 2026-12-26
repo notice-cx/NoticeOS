@@ -135,18 +135,18 @@ describe("asset-health history reads only its ninety days", () => {
     const read = (sql: string, id: string) => store.read((tx) => tx.query(sql, [id, since]));
     for (const id of ["a.example", "b.example", "c.example", "d.example"]) {
       expect(await read(HYGIENE_HISTORY_SQL, id), id).toEqual(await read(HYGIENE_SPEC, id));
-      const shipped = await buildAssetDetailView(store, id, DEPS, "sources");
-      const before = await buildAssetDetailView(rewritingStore(store, HYGIENE_HISTORY_SQL, HYGIENE_SPEC), id, DEPS, "sources");
+      const shipped = await buildAssetDetailView(store, id, DEPS, "health");
+      const before = await buildAssetDetailView(rewritingStore(store, HYGIENE_HISTORY_SQL, HYGIENE_SPEC), id, DEPS, "health");
       expect(shipped, id).toEqual(before);
     }
     // The edges are really in the fixture.
-    const a = (await buildAssetDetailView(ctx.call, "a.example", DEPS, "sources"))!.hygiene!;
+    const a = (await buildAssetDetailView(ctx.call, "a.example", DEPS, "health"))!.hygiene!;
     expect(a.htmlDepth.readings[0]!.date).toBe(since);
     expect(a.htmlDepth.readings).toHaveLength(90);
     expect(a.bots).toEqual([{ bot: "GPTBot", allowed: true }, { bot: "ClaudeBot", allowed: true }]); // night 4's map
-    expect((await buildAssetDetailView(ctx.call, "b.example", DEPS, "sources"))!.hygiene).not.toBeNull();
-    expect((await buildAssetDetailView(ctx.call, "c.example", DEPS, "sources"))!.hygiene).toBeNull();
-    expect((await buildAssetDetailView(ctx.call, "d.example", DEPS, "sources"))!.hygiene).toBeNull();
+    expect((await buildAssetDetailView(ctx.call, "b.example", DEPS, "health"))!.hygiene).not.toBeNull();
+    expect((await buildAssetDetailView(ctx.call, "c.example", DEPS, "health"))!.hygiene).toBeNull();
+    expect((await buildAssetDetailView(ctx.call, "d.example", DEPS, "health"))!.hygiene).toBeNull();
   });
 
   it("names every check the store's vocabulary lists, so no stored row is left out", async () => {

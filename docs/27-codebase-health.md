@@ -140,7 +140,7 @@ carry reconstruction metadata.
 Release registry records use the existing append-only annotation store. Readers
 collapse superseded attempts and retries, retain existing confirmed deployments,
 and distinguish a pre-push `recordedAt` from a confirmed `deployedAt`. Growth and
-Overview draw the releases on their own reporting calendar, and **Timeline** keeps
+Money draw the releases on their own reporting calendar, and **Timeline** keeps
 the exact source times, commit and available change counts.
 
 ## The comparison

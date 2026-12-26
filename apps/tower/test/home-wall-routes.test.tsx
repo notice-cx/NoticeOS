@@ -769,9 +769,9 @@ describe("Home and the Wall with an unread core task hub", () => {
 });
 
 /** With one site the portfolio is that site, so Home draws the site's own
- * strip and chart under the money, never a site list of one row. */
+ * figures under the money, never a site list of one row. */
 describe("Home — one asset leads with its own numbers", () => {
-  it("draws the asset's own strip and chart under the money, and no one-row asset list", () => {
+  it("draws the asset's own figures under the money, and no one-row asset list", () => {
     detail.data = viewOf(everyTabPayload(), "overview");
     const { container } = renderHome();
 
@@ -781,12 +781,8 @@ describe("Home — one asset leads with its own numbers", () => {
     const lead = container.querySelector<HTMLElement>('[data-one-site-lead="meadow.example"]')!;
     expect(hero.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     const numbers = within(lead).getByRole("region", { name: "Product metrics · last 28 days" });
-    fireEvent.click(numbers.querySelector<HTMLButtonElement>('[data-measure="people"]')!);
-    expect(numbers.querySelector('[data-measure="people"]')).toHaveAttribute("aria-pressed", "true");
-    expect(numbers.querySelector('[data-overview-chart="people"]')).not.toBeNull();
-    fireEvent.click(numbers.querySelector<HTMLButtonElement>('[data-measure="search"]')!);
-    expect(numbers.querySelector('[data-measure="search"]')).toHaveAttribute("aria-pressed", "true");
-    expect(numbers.querySelector('[data-overview-chart="search"]')).not.toBeNull();
+    expect(numbers.querySelector('[data-measure="people"] a')).toHaveAttribute("href", "/assets/meadow.example/growth");
+    expect(numbers.querySelector('[data-measure="search"] a')).toHaveAttribute("href", "/assets/meadow.example/growth#search-performance");
     expect(within(lead).getByRole("link", { name: "Meadow Board →" })).toHaveAttribute("href", "/assets/meadow.example");
 
     expect(container.querySelector("table")).toBeNull();
@@ -809,8 +805,7 @@ describe("Home — one asset leads with its own numbers", () => {
     const lead = container.querySelector<HTMLElement>('[data-one-site-lead="meadow.example"]')!;
     const revenue = lead.querySelector<HTMLElement>('[data-measure="money"]')!;
     expect(revenue.querySelector("[data-stat-figure]")).toHaveTextContent("$10.00");
-    fireEvent.click(revenue);
-    expect(lead.querySelector('[data-overview-chart="money"]')).not.toBeNull();
+    expect(revenue.querySelector("a")).toHaveAttribute("href", "/assets/meadow.example/financials");
     expect(within(lead).getByRole("link", { name: "Meadow Board →" })).toHaveAttribute("href", "/assets/meadow.example");
   });
 

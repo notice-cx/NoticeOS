@@ -1,8 +1,7 @@
 import { Link } from "react-router-dom";
-import { SegmentBar } from "@/components/SegmentBar";
 import { BarStrip } from "@/components/viz/BarStrip";
 import { PaceBar } from "@/components/viz/PaceBar";
-import { formatPercent, formatPeriodMonth, formatPeriodMonthLong, formatPeriodMonthYear, formatSeriesDate, formatUsd } from "@/lib/format";
+import { formatPeriodMonth, formatPeriodMonthLong, formatPeriodMonthYear, formatSeriesDate, formatUsd } from "@/lib/format";
 import type { HomeMoney } from "@/lib/home-money";
 import type { YesterdayTotal } from "@/lib/wall-revenue";
 import { cn } from "@/lib/utils";
@@ -10,16 +9,13 @@ import { cn } from "@/lib/utils";
 const usd = (value: number) => formatUsd(value);
 const cents = (value: number) => formatUsd(value, { cents: true });
 
-/** The month's split by site, largest first: one revenue ink stepping down. */
-export const SHARE_FILL = ["bg-financial-revenue", "bg-financial-revenue/65", "bg-financial-revenue/40", "bg-financial-revenue/25"] as const;
-
 /**
  * Home's lead: the month so far as the largest figure on the screen, where it
- * is heading against last month's total, the month's days as bars with the
- * usual day dashed, and which sites earned it. Raised, because it is the one
- * region the screen leads with.
+ * is heading against last month's total, and the month's days as bars with the
+ * usual day dashed. Money splits the month by site. Raised, because it is the
+ * one region the screen leads with.
  */
-export function MoneyHero({ money, yesterday, className, assetSharesInTable = false }: { money: HomeMoney; yesterday: YesterdayTotal | null; className?: string; assetSharesInTable?: boolean }) {
+export function MoneyHero({ money, yesterday, className }: { money: HomeMoney; yesterday: YesterdayTotal | null; className?: string }) {
   const month = formatPeriodMonthLong(money.period);
   const label = money.periodIsCurrent ? `Revenue, ${month} so far` : `Revenue, ${formatPeriodMonthYear(money.period)}`;
   const { excludedRevenue } = money;
@@ -30,8 +26,6 @@ export function MoneyHero({ money, yesterday, className, assetSharesInTable = fa
   const partialDays = money.days
     .filter(({ v, contributions }) => v !== null && contributions && contributors.some(({ id }) => contributions[id] === undefined))
     .map(day => day.t);
-  const total = money.bySite.reduce((sum, site) => sum + site.amount, 0);
-  const shareFill = (id: string, index: number) => money.contributors?.find((source) => source.id === id)?.tone ?? SHARE_FILL[Math.min(index, SHARE_FILL.length - 1)]!;
   return (
     <section
       aria-label={label}
@@ -90,24 +84,6 @@ export function MoneyHero({ money, yesterday, className, assetSharesInTable = fa
           </div>
         ) : null}
       </div>
-      {!assetSharesInTable && money.bySite.length >= 2 && total > 0 ? (
-        <div className="flex flex-col gap-2" data-money-by-site="">
-          <span className="text-xs font-medium text-muted-foreground">Where {month} came from</span>
-          <SegmentBar
-            ariaLabel={`${month} revenue by product: ${money.bySite.map((site) => `${site.name} ${usd(site.amount)}`).join(", ")}`}
-            className="h-2"
-            segments={money.bySite.map((site, index) => ({ name: site.id, value: site.amount, fill: cn("bg-current", shareFill(site.id, index)) }))}
-          />
-          <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs tabular-nums text-muted-foreground">
-            {money.bySite.map((site, index) => (
-              <span key={site.id} className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5 [overflow-wrap:anywhere]">
-                <span className={cn("size-2 rounded-full bg-current", shareFill(site.id, index))} />
-                {site.name} <b className="font-semibold text-foreground">{usd(site.amount)}</b> · {formatPercent((site.amount / total) * 100)}%
-              </span>
-            ))}
-          </div>
-        </div>
-      ) : null}
     </section>
   );
 }

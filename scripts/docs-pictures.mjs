@@ -246,7 +246,7 @@ export const PICTURES = {
   'tower-health': { page: '/health', size: desk(1000) },
   'health-flow': { page: '/health', part: '[data-system-map]' },
   'tower-site': { page: '/assets/weeknightpantry.example', size: desk(1245) },
-  'tower-site-health': { page: '/assets/pinwell.example/health' },
+  'tower-site-health': { page: '/assets/pinwell.example/health', size: desk(910) },
 };
 
 const image = (bytes, style) => `<img src="data:image/png;base64,${bytes.toString('base64')}" style="display:block;${style}">`;
