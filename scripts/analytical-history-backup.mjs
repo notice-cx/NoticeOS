@@ -149,14 +149,20 @@ export async function verifyAnalyticalHistoryBackup(root, { io = fs, expected } 
   return actual;
 }
 
+/** The held files that a set's history covers. An error names the set. */
 async function heldCoverage(directory, io) {
+  try { return await readHeldCoverage(directory, io); }
+  catch (error) { throw Object.assign(new Error(`${path.basename(directory)}: ${error.message}`, { cause: error }), { code: error.code }); }
+}
+
+async function readHeldCoverage(directory, io) {
   let historyExists = false;
   try { await io.lstat(path.join(directory, 'history')); historyExists = true; }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   let marker;
   try { marker = JSON.parse(await io.readFile(path.join(directory, 'backup.json'), 'utf8')); }
   catch (error) { if (error.code === 'ENOENT' && !historyExists) return []; throw error; }
-  if (marker.format !== 'noticeos-backup-v1' || marker.analyticalHistory === undefined) {
+  if (marker?.format !== 'noticeos-backup-v1' || marker.analyticalHistory === undefined) {
     if (historyExists) throw new Error('History custody metadata is missing or unrecognized; rotation was refused.');
     return [];
   }

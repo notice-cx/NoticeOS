@@ -672,8 +672,9 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
         const date = backupDate(entry.name);
         if (date === null || date > Date.parse(`${day}T00:00:00Z`)) continue;
         const verdict = await setComplete(path.join(base, entry.name));
-        // Never delete unrelated or unrecognized directories in a sync folder.
-        if (verdict === null) continue;
+        // Never delete unrelated or unrecognized directories in a sync folder. A
+        // sync client can cut a record off after the first read of it.
+        if (verdict === null || verdict === DAMAGED_SET) continue;
         if (verdict === 'legacy_unverified') unverified.push(entry.name);
         else known.push(entry.name);
         if (verdict === true) complete.push(entry.name);

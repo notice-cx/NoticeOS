@@ -1924,6 +1924,34 @@ for (const retention of [{ daily: 1, weekly: 1 }, null]) {
   });
 }
 
+test('a record that is cut off between two reads of it keeps its set', async (t) => {
+  const f = await fixture(t), rewritten = path.join(f.backupRoot, '2026-09-07', 'backup.json');
+  await setRetention(f, { daily: 1, weekly: 2 });
+  await previousSets(f, ['2026-08-31', '2026-09-07']);
+  // Read once for the report files and three times by the cleanup.
+  let reads = 0;
+  const result = await f.run({ fs: { ...fs, readFile: (file, options) => file === rewritten && ++reads === 3 ? Promise.resolve('{"format":') : fs.readFile(file, options) } });
+  assert.equal(reads, 4);
+  assert.deepEqual(result.stages.retention.errors.map(({ item }) => item), [path.dirname(rewritten)]);
+  assert.deepEqual((await fs.readdir(f.backupRoot)).sort(), ['2026-08-31', '2026-09-07', DAY]);
+  assert.deepEqual((await fs.readdir(f.offsite)).sort(), ['2026-09-07', DAY]);
+});
+
+test('a set whose record holds only null stays and does not stop the cleanup, unless it holds history', async (t) => {
+  const f = await fixture(t);
+  await setRetention(f, { daily: 1, weekly: 1 });
+  await previousSets(f, ['2026-09-07', '2026-09-08', '2026-09-10']);
+  for (const base of [f.backupRoot, f.offsite]) await f.write(path.join(base, '2026-09-08', 'backup.json'), 'null');
+  const result = await f.run();
+  assert.equal(result.ok, true, result.detail);
+  for (const base of [f.backupRoot, f.offsite]) assert.deepEqual((await fs.readdir(base)).sort(), ['2026-09-08', DAY]);
+
+  // Table files that no other set may hold: nobody can tell from this record.
+  await f.write(path.join(f.backupRoot, '2026-09-08', 'history', 'part.parquet'), 'rows');
+  const refused = await f.run(at('05:00:00'));
+  assert.deepEqual(refused.stages.retention.errors, [{ item: f.backupRoot, detail: '2026-09-08: History custody metadata is missing or unrecognized; rotation was refused.' }]);
+});
+
 test("another installation's set with a cut-off record does not fail this one's backup", async (t) => {
   const f = await fixture(t), other = await neighbour(t, f);
   await setRetention(f, { daily: 1, weekly: 1 });
