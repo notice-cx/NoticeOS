@@ -130,15 +130,13 @@ export async function handleHostedWorkflowRead(request: Request, store: Workspac
     // Exclude them before reading history, including a direct request for a run id.
     const showBackup = tx.workspaceId === backupWorkspace;
     const visible = showBackup ? WORKFLOW_DEFINITIONS : WORKFLOW_DEFINITIONS.filter(job => job.id !== 'backup');
-    if (!showBackup) {
-      if (runtime) {
-        runtime.jobs = runtime.jobs.filter(job => job.id !== 'backup');
-        runtime.registeredJobs = runtime.registeredJobs?.filter(job => job !== 'backup');
-        if (runtime.manualJobs) runtime.manualJobs = runtime.manualJobs.filter(job => job !== 'backup');
-        if (runtime.overrides) delete runtime.overrides.backup;
-      }
-      if (overrides) delete overrides.backup;
+    if (!showBackup && runtime) {
+      runtime.jobs = runtime.jobs.filter(job => job.id !== 'backup');
+      runtime.registeredJobs = runtime.registeredJobs?.filter(job => job !== 'backup');
+      if (runtime.manualJobs) runtime.manualJobs = runtime.manualJobs.filter(job => job !== 'backup');
     }
+    // Keep the workspace's saved settings intact. The editor compares the whole
+    // schedules object on save, even for jobs this server no longer runs.
     const summary = { overrides, runtime, runtimeFresh: fresh };
     if (url.pathname === '/api/scheduled-jobs') return summary;
     // A manual collection can exist before any scheduler is configured. Keep
