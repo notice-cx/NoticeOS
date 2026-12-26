@@ -8,7 +8,7 @@ import { PANEL_MCP_TOOL_NAMES } from '../panel-mcp.mjs';
 import { READ_MODEL_TOOL_NAMES } from '../read-model-tools.mjs';
 import { ANALYSIS_RUN_TOOLS } from '../analysis-run-tools.mjs';
 import { PROPOSE_SEARCH_TERMS } from '../search-term-tools.mjs';
-import { agentToken, disconnectAgent } from './customer-analysis-assignment.mjs';
+import { agentToken, CODEX_REVIEW_SCOPES, disconnectAgent, renewedAgentToken } from './customer-analysis-assignment.mjs';
 
 const JOURNEY = { id: 'plan', label: 'Make a plan', goal: 'A finished plan', kind: 'funnel', status: 'active', version: 1, steps: [
   { id: 'start', label: 'Start', alternatives: [{ eventName: 'plan_started' }] },
@@ -89,7 +89,7 @@ export async function assertCustomerAgents({ origin, db, east, west, eastOwner, 
     const before = await terms(agent);
     // Reading evidence is not enough to propose.
     assert.equal((await post(agent, 'tools/call', { name: PROPOSE_SEARCH_TERMS, arguments: { ...here, ...proposal } })).status, 403);
-    const reviewer = await agentToken(origin, eastOwner, 'evidence:read analysis:review');
+    const reviewer = await renewedAgentToken(origin, eastOwner, CODEX_REVIEW_SCOPES);
     // An asset with no domain has no search results to track.
     assert.match((await call(reviewer, PROPOSE_SEARCH_TERMS, { ...here, ...proposal })).refused, /has no domain/u);
     const setDomain = domain => db.cluster.run(`UPDATE noticeos.assets SET domain=NULLIF(:'domain','')

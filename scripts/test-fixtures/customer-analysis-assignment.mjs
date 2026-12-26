@@ -3,14 +3,30 @@ import { createHash, randomBytes } from 'node:crypto';
 import { AGENT_ACCESS_PATHS, AGENT_REVIEW_COMMANDS } from '../agent-access.mjs';
 import { WORKSPACE_SELECTION_HEADER } from '../browser-request-policy.mjs';
 
+/** What the command for Codex asks for. */
+export const CODEX_REVIEW_SCOPES = /--scopes (\S+)/u.exec(AGENT_REVIEW_COMMANDS.codex)[1].replaceAll(',', ' ');
+
 /** Signs an agent in for `person` as its client would, and returns its access token. */
-export async function agentToken(origin, person, scope) {
+export const agentToken = async (origin, person, scope) => (await signIn(origin, person, scope)).access_token;
+
+/** The same, then renews the sign-in as a client does when its access token
+ * has ended, and returns the new access token. */
+export async function renewedAgentToken(origin, person, scope) {
+  const { client_id, refresh_token } = await signIn(origin, person, scope);
+  assert.equal(typeof refresh_token, 'string', `an agent that asks for ${scope} can renew its sign-in`);
+  const renewed = await fetch(origin + '/api/auth/oauth2/token', { method: 'POST', signal: AbortSignal.timeout(15_000),
+    body: new URLSearchParams({ client_id, refresh_token, grant_type: 'refresh_token', resource: origin + '/api/mcp' }) });
+  assert.equal(renewed.status, 200, await renewed.clone().text());
+  return (await renewed.json()).access_token;
+}
+
+async function signIn(origin, person, scope) {
   const redirectUri = 'http://127.0.0.1:49195/oauth-test';
   const call = (path, init) => fetch(origin + path, { ...init, redirect: 'manual', signal: AbortSignal.timeout(15_000) });
   const json = { 'content-type': 'application/json' };
   const registration = await call('/api/auth/oauth2/register', { method: 'POST', headers: json, body: JSON.stringify({
     client_name: 'Saved analysis test reviewer', redirect_uris: [redirectUri], token_endpoint_auth_method: 'none',
-    grant_types: ['authorization_code'], response_types: ['code'], scope,
+    grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], scope,
   }) });
   assert.equal(registration.status, 201);
   const { client_id } = await registration.json();
@@ -32,9 +48,9 @@ export async function agentToken(origin, person, scope) {
     redirect_uri: redirectUri, code_verifier: verifier,
   }) });
   assert.equal(exchanged.status, 200);
-  const { access_token } = await exchanged.json();
-  assert.equal(typeof access_token, 'string');
-  return access_token;
+  const tokens = await exchanged.json();
+  assert.equal(typeof tokens.access_token, 'string');
+  return { client_id, ...tokens };
 }
 
 /** Presses Disconnect as `person` for the agent that holds `token`, and returns its client id. */
@@ -135,9 +151,7 @@ export async function assertAnalysisAssignment({ origin, http, owner, otherOwner
   assert.ok(steps.includes(AGENT_REVIEW_COMMANDS.claude) && steps.includes(AGENT_REVIEW_COMMANDS.codex));
   const evidenceToken = await agentToken(origin, owner.headers, 'evidence:read');
   assert.equal((await mcp(evidenceToken, read, named)).status, 403);
-  // The scopes Codex's command names.
-  const reviewScopes = /--scopes (\S+)/u.exec(AGENT_REVIEW_COMMANDS.codex)[1].replaceAll(',', ' ');
-  const reviewToken = await agentToken(origin, owner.headers, reviewScopes);
+  const reviewToken = await renewedAgentToken(origin, owner.headers, CODEX_REVIEW_SCOPES);
   const loaded = await mcp(reviewToken, read, named);
   assert.equal(loaded.status, 200);
   const opened = (await loaded.json()).result.structuredContent.run;
@@ -153,7 +167,7 @@ export async function assertAnalysisAssignment({ origin, http, owner, otherOwner
   // An agent disconnected between reading a run and submitting its result
   // leaves the run open.
   const open = (await (await start('synthetic-analysis-disconnected')).json()).run;
-  const leaving = await agentToken(origin, owner.headers, reviewScopes);
+  const leaving = await agentToken(origin, owner.headers, CODEX_REVIEW_SCOPES);
   const held = { ...named, runId: open.id };
   assert.equal((await mcp(leaving, read, held)).status, 200);
   await disconnectAgent(origin, owner.headers, leaving);

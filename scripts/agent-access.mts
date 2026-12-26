@@ -90,10 +90,11 @@ export function agentConnectCommands(name: 'notice' | 'ntasks', origin: string):
 }
 
 /** What signs an already connected agent in again with the access to review:
- * Claude Code adds the access its last call was refused for, and Codex asks for
- * exactly what `--scopes` names. */
+ * Claude Code adds the access its last call was refused for. Codex asks for
+ * what `--scopes` names. That includes the scope for renewing the sign-in, so
+ * that renewal does not depend on the client adding it. */
 export const AGENT_REVIEW_COMMANDS = Object.freeze({ claude: 'claude mcp login notice',
-  codex: `codex mcp login notice --scopes evidence:read,${ANALYSIS_REVIEW_SCOPE}` });
+  codex: `codex mcp login notice --scopes evidence:read,${ANALYSIS_REVIEW_SCOPE},${OFFLINE_ACCESS}` });
 
 export function agentIssuer(origin: string): string { return origin + AGENT_AUTH_BASE; }
 export function agentResourceUri(origin: string): string { return origin + AGENT_RESOURCE_PATH; }

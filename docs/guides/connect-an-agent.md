@@ -185,8 +185,10 @@ claude mcp login notice
 For Codex:
 
 ```sh
-codex mcp login notice --scopes evidence:read,analysis:review
+codex mcp login notice --scopes evidence:read,analysis:review,offline_access
 ```
+
+`offline_access` lets Codex renew its sign-in by itself.
 
 Both commands use `notice`, the name from the steps above. If your connection has another name, use that one.
 
