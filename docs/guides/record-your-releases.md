@@ -5,7 +5,7 @@ description: "Add one step to a product's release so that Notice records what we
 
 # Record your releases
 
-This page shows how a product tells Notice that a release went live. The release then shows on the product's charts and timeline. When it ships a task that was filed from a page or a search, Notice also opens that task's outcome check, and you type nothing.
+This page shows how a product tells Notice that a release went live. The release then shows on the product's charts and timeline. When it ships a task that Google clicks for one page or one search can judge, Notice also opens that task's outcome check, and you type nothing.
 
 ## Before you begin
 
@@ -57,7 +57,7 @@ One deploy, with the commit, its title and the tasks it names. A release that na
 
 The same commit sent again while it is the newest deploy is one record, so a repeated step does no harm. The first record stays as it is, also when the repeated step names other tasks. Going back to an older commit is a new record.
 
-A release that names one task opens that task's outcome check when the task was filed from a finding about one page or one search of the same asset. A release that names several tasks opens none, because nothing says which of them the numbers belong to. To measure one of them, choose **Log a change** on the asset's **Results** tab and record a **Deploy** with that task under **Which task**. Its check then opens, and starts from the release that shipped it.
+A release that names one task opens that task's outcome check when Google clicks for one page or one search can judge the finding behind it. [Doc 03](../03-attribution.md#a-check-registered-from-a-deploy) has the rule. Other tasks, such as a fix for a Bing, page error or page speed finding, are listed on the asset's **Results** tab under **Deploys with no outcome check**, where **Watch the outcome** opens the form. A release that names several tasks opens none, because nothing says which of them the numbers belong to. To measure one of them, choose **Log a change** on the asset's **Results** tab and record a **Deploy** with that task under **Which task**. Its check then opens, and starts from the release that shipped it.
 
 ## Verify
 
@@ -72,7 +72,7 @@ A deploy that cannot be recorded never fails the release. The step ends normally
 - **NOTICEOS_INGEST_URL leads to another page**: a sign-in page stands in front of the address, or the address is not the exact one. The step does not follow it, so the token goes nowhere else.
 - **NOTICEOS_INGEST_URL answered, but not as Notice does**: the address is another site.
 - **That record stays as it is**: Notice already had this commit, without every task the step names now. An earlier run may have left out `--task-prefix`, or somebody recorded the commit by hand. Running the step again adds no task. Choose **Log a change** on the asset's **Results** tab and record a **Deploy** with the task under **Which task**. Its outcome check then opens.
-- **No outcome check opened**: the asset has no finding about one page or one search behind that task. Notice gives the same answer for a task of another asset and for an id that does not exist.
+- **No outcome check opened**: the asset has no finding behind that task that Google clicks for one page or one search can judge. If the task is about something else, such as Bing or page speed, open its check on the asset's **Results** tab with **Watch the outcome**. Notice gives the same answer for a task of another asset and for an id that does not exist.
 
 ## Replace the key
 

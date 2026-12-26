@@ -74,7 +74,7 @@ test('the same release sent twice sends the same record and says Notice has it',
 test('a release that Notice already had is described without the tasks of this run', async (t) => {
   const { cwd } = product(t, 'Titles');
   const again = async (check, ...args) => (await run(cwd, args, [[200, { created: false, duplicate: true, check }]])).out;
-  assert.match(await again('no_finding'), /\. No outcome check opened: example\.com has no finding about one page or one search behind its task\.\n$/u);
+  assert.match(await again('no_finding'), /\. No outcome check opened: example\.com has no finding behind its task that Google clicks for one page or one search can judge\.\n$/u);
   assert.match(await again('too_old'), /\. No outcome check opened: its task first shipped too long ago\.\n$/u);
   assert.match(await again('opened'), /\. The outcome check for its task is open\.\n$/u);
   assert.match(await again('several_tasks', '--task', 'shop-2'), /commit [0-9a-f]{12}\. It names several tasks, so no outcome check opened\. To measure one of them, choose "Log a change"/u);

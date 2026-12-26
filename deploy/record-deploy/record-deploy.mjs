@@ -185,7 +185,7 @@ function checkSentence(check, asset, task) {
     case 'exists': return `${task ?? 'Its task'} already has an outcome check.`;
     case 'no_task': return 'It names no task, so no outcome check opened.';
     case 'several_tasks': return `It names several tasks, so no outcome check opened. To measure one of them, ${RECORD_BY_HAND} that task.`;
-    case 'no_finding': return `No outcome check opened: ${asset} has no finding about one page or one search behind ${task ?? 'its task'}.`;
+    case 'no_finding': return `No outcome check opened: ${asset} has no finding behind ${task ?? 'its task'} that Google clicks for one page or one search can judge.`;
     case 'too_old': return `No outcome check opened: ${task ?? 'its task'} first shipped too long ago.`;
     case 'failed': return 'Its outcome check could not be opened. Send the deploy again to retry.';
     default: return '';
