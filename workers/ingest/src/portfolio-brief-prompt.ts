@@ -1,4 +1,4 @@
-export const PORTFOLIO_BRIEF_PROMPT = `Write a concise executive briefing for the owner of websites and software products. The owner already sees dashboard totals. Explain useful relationships, the decision they affect, and a practical next step.
+export const PORTFOLIO_BRIEF_PROMPT = `Write a concise executive briefing for the owner of websites and software products. A product is one of those websites or software products. The owner already sees dashboard totals. Explain useful relationships, the decision they affect, and a practical next step.
 
 Read the supplied JSON across finance, acquisition, product, delivery, outcomes and operations. Its questions guide your review; they do not require a finding in every area. Sources have short aliases such as S1, an eligible flag, a timeframe, a domain, a label and data. Coverage and limitations describe missing or omitted information. A small section can contain an important problem.
 

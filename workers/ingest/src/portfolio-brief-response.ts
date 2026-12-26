@@ -70,6 +70,17 @@ function sourceOpening(facts: PortfolioBriefFact[], eligible: Set<string>): stri
   return portfolioBriefFactOpening(anchors[0]!);
 }
 
+// The words that start an ordinary sentence or a figure's name. Any other word
+// may be a name and keeps its capital, and so does a figure's word before a
+// capital, as in "Search Console".
+const sentenceWords = /^(?:Across|After|All|An?|As|At|Before|Both|By|During|Each|Fewer|For|From|In|Its|More|Most|No|On|One|Only|The|These|This|Three|Two|When|While|With)\b/;
+const figureWords = /^(?:Active|Ad|Alerts?|Average|Clicks?|Conversions?|Costs?|Daily|Impressions?|Monthly|Orders?|Profit|Recorded|Reported|Revenue|Search|Sessions?|Spending|Tasks?|Total|Traffic|Users?|Visitors?|Visits?|Weekly)\b(?!\s+[A-Z])/;
+
+/** The model starts a sentence; the card puts the period before it. */
+function afterOpening(body: string): string {
+  return sentenceWords.test(body) || figureWords.test(body) ? body[0]!.toLowerCase() + body.slice(1) : body;
+}
+
 function observationWithPeriod(observation: string, opening: string): string {
   // Only the exact source opening establishes a reporting period. Other explicit
   // period claims cannot be verified from prose, even after a correct opening.
@@ -78,7 +89,7 @@ function observationWithPeriod(observation: string, opening: string): string {
   const month = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
   const periodClaim = new RegExp(`\\b(?:currently|today|yesterday|(?:last|this|next|previous|prior)\\s+(?:week|month|quarter|year)|(?:over|during|in|for|across|throughout)\\s+(?:(?:the|a)\\s+)?(?:(?:last|latest|past|previous|prior|next)\\s+)?\\d+\\s+(?:days?|weeks?|months?|quarters?|years?)|(?:in|during|for|since|from|through|until|on|as of)\\s+${month}\\b|(?:from|since|through|until|on|as of)\\s+\\d{4}-\\d{2}-\\d{2}|(?:in|during|for)\\s+\\d{4}\\b|(?:in|during|for)\\s+Q[1-4]\\b)`, 'i');
   if (periodClaim.test(body)) return fail('briefing-periods');
-  return sentence(suppliedOpening ? observation : `${opening}${observation}`);
+  return sentence(`${opening}${afterOpening(body)}`);
 }
 
 /** Parse presentation only. Source selection and timeframe checks stay application-owned. */

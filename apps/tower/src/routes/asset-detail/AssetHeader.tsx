@@ -38,7 +38,12 @@ export function Header({
 }) {
   const demoReadonly = useDemoReadonly();
   const { credentials, items } = useConnections();
-  const sources = showSources ? sourceReadings(asset.id, integrations.sources, { credentials, items }, nowMs) : [];
+  // Before both reads answer, every provider's source is Unknown. One that
+  // nobody set up gets no mark then: on a phone the mark has a line of its own,
+  // and the page would move up under a finger when the answer takes it away.
+  const answered = credentials !== undefined && items !== null;
+  const drawn = integrations.sources.filter((source) => answered || source.mapped === true || source.state !== "needs-setup");
+  const sources = showSources ? sourceReadings(asset.id, drawn, { credentials, items }, nowMs) : [];
   const verdict = siteHealth(asset, useSiteIssues());
   const iconsOf = useSiteIcons();
   // The identity row is the heading: the page header renders it inside its
