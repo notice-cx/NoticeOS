@@ -9,7 +9,6 @@ import type {
   AssetDetailPayload,
   ExecutiveEvidence,
   ExecutiveInsight,
-  ExecutiveInsightKind,
   PulseMetric,
   SearchQueryTrends,
   SiteCounters,
@@ -19,6 +18,7 @@ import { taskActorLabel } from "@shared/tasks";
 import { assetSetupChecklist } from "@shared/asset-setup";
 import { sourceReadings } from "@shared/connection-status";
 import { revenueCalendarDate } from "@shared/daily-revenue";
+import { compareFindings } from "@shared/finding-value";
 import { ageMs, formatAge, isAmber, pulseAmber } from "@shared/freshness";
 import { productReportSummary } from "@shared/product-reports";
 import { countOpenChecks, openCheckTiming, overdueChecksText, watchScopeText, watchSeriesForSources, watchSeriesLabel, watchVerdictFigures, type WatchSeed } from "@shared/watch-windows";
@@ -64,6 +64,7 @@ import {
   formatInt,
   formatSeriesDate,
 } from "@/lib/format";
+import { estimateEvidence, findingEstimate, findingFacts } from "@/lib/finding-estimate";
 import { findingEvidenceUrl, taskHandoffPrefill } from "@/lib/task-handoff";
 import { siteHealthRow, sourceColumns } from "@/lib/viz-adapters";
 import { useAssetTabPath } from "@/routes/asset-detail/AssetTabs";
@@ -468,13 +469,6 @@ export function NeedsYou({
 }
 
 // --- what matters ----------------------------------------------------------
-const FINDING_RANK: Record<ExecutiveInsightKind, number> = {
-  warning: 0,
-  recommendation: 1,
-  discovery: 2,
-  insight: 3,
-};
-
 function WhatMatters({
   data,
   nowMs,
@@ -497,7 +491,7 @@ function WhatMatters({
   );
   const items = (snapshot?.items ?? [])
     .filter((item) => !stored.has(item.key) && !dismissed.includes(item.key))
-    .sort((left, right) => FINDING_RANK[left.kind] - FINDING_RANK[right.kind]);
+    .sort(compareFindings);
 
   function dismiss(key: string) {
     if (demoReadonly) return;
@@ -578,8 +572,11 @@ function WhatMatters({
   );
 }
 
-/** Prefer new evidence to repeating the headline's percentage or rank. */
-export function findingFigure(insight: ExecutiveInsight) {
+/** The estimated change where there is one. Otherwise the finding's own
+ * figure, or new evidence in place of a percentage or rank its title states. */
+export function findingFigure(insight: ExecutiveInsight): { value: string; label: string } | undefined {
+  const estimate = findingEstimate(insight);
+  if (estimate) return estimate;
   const primary = insight.primary;
   const value = primary.value.trim();
   // Match the entire number so #1 stays distinct from #10, and 8% from 88%.
@@ -598,8 +595,11 @@ const IDENTIFIER = /^[a-z0-9]+(-[a-z0-9]+)+$/;
 
 export function findingEvidence(insight: ExecutiveInsight): ExecutiveEvidence[] {
   const figure = findingFigure(insight) ?? insight.primary;
-  return insight.evidence
+  // Without money the row already leads with the estimated traffic.
+  const stated = insight.revenue ? undefined : estimateEvidence(insight)[0]?.label;
+  return findingFacts(insight)
     .filter((row) => {
+      if (row.label === stated) return false;
       const value = row.value.trim();
       if (IDENTIFIER.test(value)) return false;
       if (value === insight.key) return false;

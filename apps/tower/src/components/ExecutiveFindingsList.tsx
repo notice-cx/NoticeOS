@@ -19,6 +19,7 @@ import {
 } from "@/components/ExecutiveInsightRow";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { compareFindings } from "@shared/finding-value";
 import type { WatchSeed } from "@shared/watch-windows";
 import { useOwnerPreferences } from '@/lib/browser-context';
 
@@ -36,13 +37,6 @@ interface FindingPreferences {
   marked: string[];
   dismissed: string[];
 }
-
-const FINDING_KIND_RANK = {
-  warning: 0,
-  recommendation: 1,
-  discovery: 2,
-  insight: 3,
-} as const;
 
 /** The stored name of one asset's finding choices (lib/browser-storage). */
 function findingPreferenceName(asset: string): string {
@@ -168,17 +162,13 @@ export function ExecutiveFindingsList({
     // Mount-only: the browser copy is read once, and only when the OS is empty.
   }, []);
 
-  const originalRank = new Map(
-    snapshot.items.map((item, index) => [item.key, index]),
-  );
   const activeItems = snapshot.items
     .filter((item) => decisionOf(item.key) !== "dismissed")
     .sort(
       (left, right) =>
         Number(decisionOf(right.key) === "marked") -
           Number(decisionOf(left.key) === "marked") ||
-        FINDING_KIND_RANK[left.kind] - FINDING_KIND_RANK[right.kind] ||
-        (originalRank.get(left.key) ?? 0) - (originalRank.get(right.key) ?? 0),
+        compareFindings(left, right),
     );
   const dismissedItems = snapshot.items.filter(
     (item) => decisionOf(item.key) === "dismissed",
@@ -295,7 +285,7 @@ export function ExecutiveFindingsList({
   );
 }
 
-/** What the eight-card cut dropped, from the producer's `suppressedItems`: the
+/** What the producer's cut dropped, from its `suppressedItems`: the
  * OS may decide not to show a finding but never not to mention it. A count and
  * a reveal of titles only, since these are mentions, not a second list. */
 function SuppressedFindings({
@@ -339,8 +329,9 @@ function SuppressedFindings({
 }
 
 /**
- * The ranked list grouped by kind (marked first, then kind, then rank); the
- * headings carry each kind's count. The rank runs unbroken across groups.
+ * The ranked list in groups: marked first, then every finding with an estimate
+ * in one group by what it is worth, then the rest by kind. The headings carry
+ * each group's count. The rank runs unbroken across groups.
  */
 function FindingGroups({
   items,
@@ -351,9 +342,9 @@ function FindingGroups({
   marked: (key: string) => boolean;
   render: (insight: ExecutiveInsight, rank: number, grouped: boolean) => ReactNode;
 }) {
-  const groups: Array<{ key: "marked" | ExecutiveInsightKind; items: Array<{ insight: ExecutiveInsight; rank: number }> }> = [];
+  const groups: Array<{ key: "marked" | "estimated" | ExecutiveInsightKind; items: Array<{ insight: ExecutiveInsight; rank: number }> }> = [];
   items.forEach((insight, index) => {
-    const key = marked(insight.key) ? "marked" : insight.kind;
+    const key = marked(insight.key) ? "marked" : insight.traffic ? "estimated" : insight.kind;
     const last = groups.at(-1);
     if (last?.key === key) last.items.push({ insight, rank: index + 1 });
     else groups.push({ key, items: [{ insight, rank: index + 1 }] });
@@ -364,7 +355,9 @@ function FindingGroups({
         const label =
           group.key === "marked"
             ? "Marked"
-            : findingCountLabel(group.key, group.items.length);
+            : group.key === "estimated"
+              ? "Largest estimated change first"
+              : findingCountLabel(group.key, group.items.length);
         return (
           <section
             key={group.key}
@@ -374,7 +367,7 @@ function FindingGroups({
             <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
               {group.key === "marked" ? (
                 <Bookmark className="size-3 fill-current" aria-hidden />
-              ) : (
+              ) : group.key === "estimated" ? null : (
                 <span
                   className={cn(
                     "size-1.5 rounded-full",
@@ -389,7 +382,7 @@ function FindingGroups({
               </span>
             </h3>
             <div className="mt-1.5 divide-y divide-border border-y border-border">
-              {group.items.map(({ insight, rank }) => render(insight, rank, true))}
+              {group.items.map(({ insight, rank }) => render(insight, rank, group.key !== "estimated"))}
             </div>
           </section>
         );

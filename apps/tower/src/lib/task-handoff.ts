@@ -41,6 +41,8 @@ export interface TaskHandoff {
   evidenceUrl?: string;
   /** Priority, 0 (highest) to 4. */
   priority: number;
+  /** The estimated change in US dollars a month, where the finding has one. */
+  valuePerMonth?: number;
 }
 
 export type { TaskHandoffMetadata } from "@noticeos/contract/task-metadata";
@@ -66,6 +68,8 @@ export interface TaskHandoffPrefill {
    * without reaching into a `Record<string, unknown>`. */
   kind: TaskHandoffKind;
   key: string;
+  /** Where the form's predicted monthly change starts. */
+  valuePerMonth?: number;
 }
 
 /** The task this handoff would file, or `null` when it cannot name one. The
@@ -109,6 +113,7 @@ export function taskHandoffPrefill(
     metadata,
     kind: handoff.kind,
     key,
+    ...(handoff.valuePerMonth === undefined ? {} : { valuePerMonth: handoff.valuePerMonth }),
   };
 }
 
@@ -116,7 +121,9 @@ export function taskHandoffPrefill(
 export function taskHandoffSection(handoff: TaskHandoff | null): string[] {
   const prefill = taskHandoffPrefill(handoff);
   if (!prefill) return [];
-  const { project: asset, kind: _kind, key: _key, ...task } = prefill;
+  // `create_task` takes money only as part of a whole card. The description
+  // already states the estimate.
+  const { project: asset, kind: _kind, key: _key, valuePerMonth: _value, ...task } = prefill;
   const payload = JSON.stringify(task, null, 2);
   const fence = fenceFor(payload);
 

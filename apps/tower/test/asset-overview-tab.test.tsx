@@ -1319,6 +1319,52 @@ describe("Asset Overview — the two lists", () => {
     ).toBeTruthy();
   });
 
+  describe("a finding with an estimate", () => {
+    /** Three findings as the Worker sends them: the largest estimate first. */
+    async function renderFindings(currency: "USD" | null) {
+      const body = payload();
+      const [first] = body.executive!.items;
+      const finding = (key: string, over: object) => ({ ...first!, key, title: `${key} finding`, kind: "recommendation" as const,
+        primary: { value: "700", label: "Captured impressions" }, evidence: [{ label: "Average position", value: "6.0" }], ...over });
+      const visits = (perMonth: number) => ({ traffic: { unit: "sessions" as const, perMonth, basis: "700 impressions brought 7 clicks." },
+        ...(currency ? { revenue: { perMonth: perMonth * 0.04, currency, rate: 0.04 } } : {}) });
+      body.executive!.items = [finding("large", visits(950)), finding("small", visits(250)), finding("unpriced", { kind: "warning" })];
+      stubJsonFetch(body);
+      const view = renderOverview();
+      await screen.findByRole("tablist");
+      const matters = view.container.querySelector<HTMLElement>('section[aria-label="What matters"]')!;
+      return { ...view, rows: [...matters.querySelectorAll<HTMLElement>("[data-finding-row]")] };
+    }
+
+    it("leads with dollars a month, called an estimate, and shows how they were reached", async () => {
+      const { container, rows } = await renderFindings("USD");
+      expect(rows.map((row) => row.dataset.findingRow)).toEqual(["large", "small", "unpriced"]);
+      expect(rows[0]!.textContent).toContain("≈ $38a month, estimated");
+      expect(rows[1]!.textContent).toContain("≈ $10a month, estimated");
+      expect(rows[2]!.textContent).not.toMatch(/\$|estimated/);
+      const facts = [...rows[0]!.querySelectorAll("dl > div")].map((row) => row.textContent);
+      expect(facts).toEqual(["Extra visits in 30 days, estimated950", "Revenue per session, 28 days$0.040", "Captured impressions700", "Average position6.0"]);
+
+      fireEvent.click(screen.getByText("All findings"));
+      const groups = await waitFor(() => {
+        const found = [...container.querySelectorAll<HTMLElement>("[data-finding-group]")];
+        expect(found).toHaveLength(2);
+        return found;
+      });
+      expect(groups[0]!.querySelector("h3")!.textContent).toBe("Largest estimated change first2");
+      expect(groups[0]!.textContent).toContain("700 impressions brought 7 clicks.");
+      expect(groups[1]!.dataset.findingGroup).toBe("warning");
+    });
+
+    it("shows visits and no money on a product with no revenue source", async () => {
+      const { rows } = await renderFindings(null);
+      expect(rows.map((row) => row.dataset.findingRow)).toEqual(["large", "small", "unpriced"]);
+      expect(rows[0]!.textContent).toContain("≈ 950visits a month, estimated");
+      expect([...rows[0]!.querySelectorAll("dl > div")].map((row) => row.textContent)).toEqual(["Captured impressions700", "Average position6.0"]);
+      expect(rows.map((row) => row.textContent).join()).not.toContain("$");
+    });
+  });
+
   // An empty What matters is a state in the panel's own noun, never a
   // sentence about an internal job.
   it.each([

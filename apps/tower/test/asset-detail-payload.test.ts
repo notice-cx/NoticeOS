@@ -1530,6 +1530,23 @@ describe("buildAssetDetailPayload", () => {
     expect(p.executive?.methodology).toEqual(["Missing rows remain unknown."]);
   });
 
+  it("keeps a finding whose saved estimate is malformed, and works its money out here", async () => {
+    const traffic = { unit: "sessions", perMonth: 950, basis: "How it was reached." };
+    const [item] = executiveSnapshot().items;
+    await insertSnapshot(ctx, "snapshot-estimates", {
+      ...executiveSnapshot(),
+      items: [
+        { ...item, key: "wrong", traffic: { ...traffic, perMonth: "950" } },
+        { ...item, key: "right", traffic, revenue: { perMonth: 9_000, currency: "USD", rate: 9 } },
+      ],
+    });
+    const items = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!.executive!.items;
+    // This site has no revenue source, so no money is stated, whatever the snapshot says.
+    expect(items.map(({ key, traffic: read, revenue }) => ({ key, read, revenue }))).toEqual([
+      { key: "right", read: traffic, revenue: undefined }, { key: "wrong", read: undefined, revenue: undefined },
+    ]);
+  });
+
   // The cut's own record degrades the way every other late-arriving block
   // does, never at the cost of the cards that survived the cut.
   it("normalizes the suppressed list an older snapshot never carried", async () => {
