@@ -24,10 +24,12 @@ function printed(amount: number, currency: string): number {
   return Number(amount.toFixed(digits));
 }
 
-/** Null where the product's own rate for that traffic is unknown. */
+/** Null where the product's own rate for that traffic is unknown, or not above
+ * zero: a month whose refunds outweigh its sales says nothing about what more
+ * visits would earn, and would turn every opportunity into a loss. */
 function priceTraffic(traffic: FindingTraffic, rates: RevenueRates | null): FindingRevenue | null {
   const rate = traffic.unit === 'sessions' ? rates?.perSession : rates?.perThousandPageViews;
-  if (rates === null || rates.currency === null || rate === null || rate === undefined) return null;
+  if (rates === null || rates.currency === null || rate === null || rate === undefined || rate <= 0) return null;
   return { perMonth: printed((traffic.perMonth / UNITS_PER_RATE[traffic.unit]) * rate, rates.currency), currency: rates.currency, rate };
 }
 
