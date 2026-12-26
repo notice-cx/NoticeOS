@@ -44,7 +44,9 @@ it('uses separate project grants for the same Tower and saves only complete obse
   const cursors: number[] = [], registered: string[] = [];
   let registers = false, registerFailure = 404;
   const sends: { ntasks: string; token: string; path: string; method: string; key: string | null }[] = [];
-  const start = Date.now();
+  // Tomorrow's midday: the minutes stepped through here never cross into another
+  // day's summary, and the sign-in, checked against the real clock, has not expired.
+  const start = new Date().setUTCHours(36, 0, 0, 0);
   let clock = start;
   const fixtureFetch: typeof fetch = async (input, init) => {
     const url = new URL(String(input));

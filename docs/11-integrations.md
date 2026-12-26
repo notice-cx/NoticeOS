@@ -807,11 +807,11 @@ each asset's five most visited pages, and adds the answers to `detail.pages`.
 The pages come from the nightly page check's stored list, ranked by visits or
 search clicks, so choosing them calls no provider. A list taken from the sitemap
 ranks nothing and is not used, and an asset without data for the whole site is
-not asked about its pages. The job waits half a second before each page call to
-stay under the free limit of 150 calls a minute. The first page call without an
-answer ends the page calls for that run; the pages left are stored as not read.
-When the job runs again the same day, a page keeps the figures already stored
-that day until CrUX answers for it again.
+not asked about its pages. A run makes at most 120 calls in any minute, site and
+page calls together, to stay under the free limit of 150. The first page call
+without an answer ends the page calls for that run; the pages left are stored as
+not read. When the job runs again the same day, or two runs overlap, a page
+keeps the figures already stored that day until CrUX answers for it again.
 
 The asset's panel lists these readings by day, address and device as
 `crux_page_speed`
