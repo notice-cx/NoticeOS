@@ -2114,7 +2114,7 @@ async function assembleAssetDetail(
   const unchecked = annotations && wants("watchHistory")
     ? await readUncheckedDeploys(store, id, annotations.items,
       taskSnapshot?.projects.find((project) => project.asset === id)?.prefix ?? null, nowMs)
-    : [];
+    : {};
 
   const rates = wants("revenueRates")
     ? revenueRates(dailyRevenue, performance?.traffic ?? emptySignalTrendSet(), now, osTimeZone) : null;
@@ -2185,7 +2185,7 @@ async function assembleAssetDetail(
           operator: snapshotInbox(taskSnapshot, id),
         }
       : {}),
-    ...(annotations ? { annotations: unchecked.length > 0 ? { ...annotations, unchecked } : annotations } : {}),
+    ...(annotations ? { annotations: { ...annotations, ...unchecked } } : {}),
     watches: watchHistory ? { ...watchList, history: watchHistory } : { open: watchList.open, closed: watchList.closed },
     ...(wants("reclamation") ? { reclamation } : {}),
     ...(wants("hygiene") ? { hygiene } : {}),
