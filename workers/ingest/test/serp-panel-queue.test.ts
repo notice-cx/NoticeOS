@@ -103,10 +103,10 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
     wait(ms: number) { now += ms; },
     connect(up: boolean) { online = up; },
     /** One part of a customer server's collection. The process ends after it. */
-    async part({ closing = false, stopAtMs = Infinity, signal, personWaiting, delivery, dueAt = DUE }: { closing?: boolean; stopAtMs?: number; signal?: AbortSignal;
+    async part({ closing = false, stopAtMs = Infinity, signal, personWaiting, delivery, dueAt = DUE, recoveryFollows }: { recoveryFollows?: boolean; closing?: boolean; stopAtMs?: number; signal?: AbortSignal;
       personWaiting?: () => Promise<boolean>; delivery?: 'live' | 'queue'; dueAt?: number } = {}) {
       forgetIsolateState();
-      return runDataForSeoDumps(env, { ...options(delivery), signal,
+      return runDataForSeoDumps(env, { ...options(delivery), signal, recoveryFollows,
         collection: { dueAt: new Date(dueAt).toISOString(), part: ++part, stopAtMs, closing, personWaiting } });
     },
     /** A whole sweep of the standalone app. */
@@ -266,6 +266,21 @@ it('collects for free what is ready when the time for the whole collection is ov
   expect(monday.bodies).toHaveLength(3);
   expect(await archives()).toMatchObject([{ site: SITES[0], status: 'success', rows: 6, date: '2026-08-03', cost: 3 * PRICE },
     { site: SITES[0], status: 'error', code: 'dataforseo_partial_collection_incomplete' }, { site: SITES[1], status: 'error', code: 'dataforseo_collection_incomplete', date: '2026-08-03' }]);
+});
+
+it('leaves a panel that ran out of time to a daily recovery that follows, which hands in only the rest', async () => {
+  const monday = await weekly({ sites: [SITES[0]!] });
+  await monday.part({ stopAtMs: DUE + 2_500, recoveryFollows: true });
+  monday.wait(23 * HOUR);
+  expect(await monday.part({ closing: true, recoveryFollows: true })).toMatchObject({ unfinished: 0, attempted: 1 });
+  expect(await archives()).toMatchObject([{ status: 'error', code: 'dataforseo_collection_incomplete', date: '2026-08-03' }]);
+  monday.wait(12 * HOUR);
+  const dueAt = monday.now;
+  expect(await monday.recover(dueAt, 1)).toMatchObject({ unfinished: 1, waiting: true });
+  monday.wait(5 * MINUTE);
+  expect(await monday.recover(dueAt, 2)).toMatchObject({ succeeded: 1, unfinished: 0 });
+  expect((await archives()).at(-1)).toMatchObject({ status: 'success', rows: 8, date: '2026-08-03' });
+  expect(monday.handedIn.toSorted()).toEqual(SEARCHES.filter(search => search.startsWith(SITES[0]!)));
 });
 
 it('hands nothing in when the month has no room for the whole panel', async () => {

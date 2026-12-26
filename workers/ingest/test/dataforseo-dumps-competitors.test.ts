@@ -452,7 +452,7 @@ describe('the lists about competitors', () => {
       String(input).endsWith(TERMS) ? Promise.reject(new DOMException('The operation timed out.', 'TimeoutError')) : fetchImpl(input, init)) as typeof fetch, ['competitor-terms'], false)],
     ['the cap stops a person', false, (fetchImpl) => sweep(8, fetchImpl, [], { scheduledAssets: undefined, scope: { asset: SITE }, ...CAP })],
     ['the login is missing when a person collects', false, (fetchImpl) => sweep(8, fetchImpl, [], { scheduledAssets: undefined, scope: { asset: SITE }, ...LOGIN })],
-  ])('finishes half-bought terms after %s (customer server: %s)', async (_stop, hosted, start) => {
+  ])('finishes half-bought terms after %s (customer server: %s)', async (stop, hosted, start) => {
     await saveCap();
     const { fetchImpl, take } = provider(), terms = ['competitor-terms'], mode = hosted ? HOSTED : {}, dead = cutUplink(fetchImpl);
     await sweep(0, fetchImpl, ['serp-competitors'], mode);
@@ -462,7 +462,8 @@ describe('the lists about competitors', () => {
 
     await start(cutUplink(fetchImpl, { beaconUp: true, through: () => true }));
     expect(take(TERMS)).toHaveLength(1);
-    expect((await owed())?.[SITE]).toEqual(terms);
+    // A person's collection leaves the list to the recovery, which finds it by its own record.
+    expect((await owed())?.[SITE]).toEqual(stop.includes('person') ? undefined : terms);
 
     expect((await recovery(9, fetchImpl, terms, hosted)).outcomes).toContainEqual(expect.objectContaining({ report: 'competitor-terms', status: 'success' }));
     expect((await owed())?.[SITE]).toBeUndefined();
@@ -798,6 +799,51 @@ describe('the lists about competitors', () => {
     expect([await daily(10), await daily(11), await owed()]).toEqual([[], [], null]);
     expect(searches()).toBe(panelCallCount(PANEL_QUERIES) + (finished === '2026-08-04' ? mondayPaid : 0));
   });
+
+  /** Answers this many more purchases on a path, and then something else. */
+  const upTo = (more: number, path: string, answers: typeof fetch, then: typeof fetch) => {
+    let left = more;
+    return ((input, init) => (String(input).endsWith(path) && left-- > 0 ? answers : then)(input, init)) as typeof fetch;
+  };
+  it.each([['competitor-terms', TERMS, 'a rate limit'], ['competitor-terms', TERMS, 'an outage'], ['serp-panel', SERP_PATH, 'a rate limit'], ['serp-panel', SERP_PATH, 'an outage']])(
+    'keeps the day of a half-bought report (%s, %s, stopped by %s) when a later outage leaves other reports owed and the recovery loses the connection too', async (report, path, stop) => {
+      const { fetchImpl, asked } = provider(), live = { serpPanelDelivery: 'live' as const }, ranks = ['ranked-keywords'], dead = cutUplink(fetchImpl);
+      const online = cutUplink(fetchImpl, { beaconUp: true, through: () => true });
+      const bought = () => asked.filter((call) => path.endsWith(call.path)).map(({ task }) => JSON.stringify(task));
+      const settle = () => asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+      const daily = async (days: number, answers: typeof fetch) => (await runDataForSeoRecovery(env, { nowMs: NOW + days * DAY, fetchImpl: answers, login: 'operator-login', password: 'operator-password', retryBackoffMs: [],
+        ...live, scheduledAssets: new Map([[SITE, [report, ...ranks]]]) })).outcomes;
+      await sweep(0, fetchImpl, ['serp-competitors']);
+      await sweep(7, upTo(1, path, online, stop === 'an outage' ? dead : answersAll(40202, true)), [report], live);
+      await settle();
+      await sweep(8, dead, ranks, live);
+      await daily(9, upTo(1, path, online, dead));
+      await settle();
+      expect(bought()).toHaveLength(2);
+
+      expect(await daily(10, online)).toMatchObject([{ report, reportDate: '2026-08-03', status: 'success' }]);
+      expect(await daily(11, online)).toMatchObject([{ report: ranks[0], reportDate: '2026-08-04', status: 'success' }]);
+      expect([await daily(12, online), await owed()]).toEqual([[], null]);
+      expect([bought().length, new Set(bought()).size]).toEqual(Array(2).fill(report === 'serp-panel' ? panelCallCount(PANEL_QUERIES) : 3));
+    });
+
+  it.each(['an outage', 'a rate limit'].flatMap((stop) => [['competitor-terms', TERMS, stop, true], ['serp-panel', SERP_PATH, stop, true], ['competitor-terms', TERMS, stop, false]] as const))(
+    'leaves a half-bought report (%s, %s) that %s stops until the collection closes to the daily recovery, or stores it when none follows (a recovery follows: %s)', async (report, path, stop, follows) => {
+      await saveCap();
+      const { fetchImpl, asked } = provider(), mode = { ...HOSTED, recoveryFollows: follows, serpPanelDelivery: 'live' as const }, dueAt = new Date(NOW + 7 * DAY).toISOString();
+      const bought = () => asked.filter((call) => path.endsWith(call.path)).map(({ task }) => JSON.stringify(task));
+      const online = cutUplink(fetchImpl, { beaconUp: true, through: () => true }), stopped = stop === 'an outage' ? cutUplink(fetchImpl) : answersAll(40202, true);
+      await sweep(0, fetchImpl, ['serp-competitors'], HOSTED);
+      await sweep(7, upTo(1, path, online, stopped), [report], { ...mode, collection: { dueAt, part: 1, stopAtMs: Infinity, closing: false } });
+      await sweep(7 + 23 / 24, stopped, [report], { ...mode, collection: { dueAt, part: 2, stopAtMs: Infinity, closing: true } });
+      await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+      const stored = () => pgAll(`SELECT 1 FROM noticeos.archive_runs WHERE report = '${report}' AND status <> 'error'`).then(({ results }) => results.length);
+      expect([bought().length, await stored()]).toEqual([1, follows ? 0 : 1]);
+
+      const { outcomes } = await recovery(9, fetchImpl, [report], true, { serpPanelDelivery: 'live' });
+      expect([outcomes.map(({ status, reportDate }) => [status, reportDate]), await owed()]).toEqual([follows ? [['success', '2026-08-03']] : [], null]);
+      expect([bought().length, new Set(bought()).size]).toEqual(Array(2).fill(!follows ? 1 : report === 'serp-panel' ? panelCallCount(PANEL_QUERIES) : 3));
+    });
 
   it('leaves a list that no recovery finished within its week, and finishes one that was stopped later', async () => {
     const { fetchImpl, take, asked } = provider(), live = { serpPanelDelivery: 'live' as const }, both = ['competitor-terms', 'serp-panel'], limited = refusing(fetchImpl, 429, 40202);

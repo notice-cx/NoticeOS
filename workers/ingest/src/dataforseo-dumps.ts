@@ -1087,22 +1087,19 @@ async function collectDueReports(
   const stoppedRuns = recoveryRun?.stopped ?? (repairCheckpoints && options.recoveryFollows ? await stoppedReports(env.STORE, requestedAt.slice(0, 10)) : []);
   const everyReport = stoppedRuns.length ? sweepPlan(targets, panel, today, familiesFor) : [];
   const ownDay = (collection?.dueAt ?? options.dueAt ?? requestedAt).slice(0, 10);
-  // The day that what an outage left owed is collected under.
-  const owedOn = owed?.reportDate ? lateReportDate(owed.reportDate, requestedAt.slice(0, 10)) : ownDay;
-  // Of one report that two runs began, only the newer is finished: both would cost twice.
-  // An outage can have stopped either of them. When nothing was paid for in the newer one,
-  // the older one is finished.
   for (const stopped of stoppedRuns) {
     const item = everyReport.find(({ target, report }) => target.asset === stopped.asset && report.name === stopped.report);
     if (!item) continue;
     try {
       if (await paidShare(env, item, panel, stopped.date) === 'part'
-        && (await competitorReportsDue(env, [item.target], stopped.date))(stopped.asset, stopped.report) !== 'not-due'
-        && !(owed !== null && owedOn > stopped.date && owedFamily(owed, stopped.asset, stopped.report)
-          && await paidShare(env, item, panel, owedOn) !== 'nothing')) begun.push(stopped);
+        && (await competitorReportsDue(env, [item.target], stopped.date))(stopped.asset, stopped.report) !== 'not-due') begun.push(stopped);
     } catch { unsure.push(stopped); }
   }
+  // Of one report that two runs began, only the newer is finished: both would cost twice.
   const halfBought = begun.filter((one, index) => !begun.slice(index + 1).some(({ asset, report }) => asset === one.asset && report === one.report));
+  // The day that what an outage left owed is collected under. A newer half-bought run of the
+  // same report takes its place.
+  const owedOn = owed?.reportDate ? lateReportDate(owed.reportDate, requestedAt.slice(0, 10)) : ownDay;
   const isOwed = ({ target, report }: PlannedReport) => owed !== null && owedFamily(owed, target.asset, report.name)
     && !halfBought.some((one) => one.asset === target.asset && one.report === report.name && one.date > owedOn);
   const isAmong = (reports: StoppedReport[], { target, report }: PlannedReport, date: string) =>
@@ -1517,7 +1514,9 @@ async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: stri
   } catch { return 'unknown'; }
 }
 
-/** How many of a report's requests were paid for on `date`, live or through the queue. */
+/** How many of a report's requests were paid for on `date`, live or through the queue.
+ * `all` when each was bought live. One bought through the queue can still have its
+ * answer there. */
 async function paidShare(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, date: string): Promise<'nothing' | 'part' | 'all'> {
   const { target, report } = item;
   let requests: PlannedRequest[];
@@ -1525,12 +1524,12 @@ async function paidShare(env: IngestEnv, item: PlannedReport, panel: SerpPanelCo
   try { requests = await reportRequests(env, item, date, panel, date); }
   catch (error) { return error instanceof SignalError ? 'nothing' : 'part'; }
   const keys = await Promise.all(requests.map(async ({ body }) => {
-    const own = await dataForSeoRequestIdentity(target.asset, report.name, date, body);
-    return [own, ...await Promise.all([own, ...queueRequestKeys(own)].map(customerDataForSeoRequestKey))];
+    const own = await dataForSeoRequestIdentity(target.asset, report.name, date, body), queue = queueRequestKeys(own);
+    return { live: [own, await customerDataForSeoRequestKey(own)], queue: [...queue, ...await Promise.all(queue.map(customerDataForSeoRequestKey))] };
   }));
-  const paid = await paidRequestKeys(env.STORE, target.asset, keys.flat());
+  const paid = await paidRequestKeys(env.STORE, target.asset, keys.flatMap(({ live, queue }) => [...live, ...queue]));
   if (paid.size === 0) return 'nothing';
-  return keys.every((forms) => forms.some((key) => paid.has(key))) ? 'all' : 'part';
+  return keys.every(({ live }) => live.some((key) => paid.has(key))) ? 'all' : 'part';
 }
 
 /** The report that names a property's competitors. */
@@ -1671,11 +1670,11 @@ async function lastSeenOffline(store: WorkspaceStore): Promise<boolean> {
   return last?.up === false;
 }
 
-/** The failure is not about the report: the cap, the login, the account's credit or
- * rate limit, no answer from DataForSEO, or an error of its own, on the whole answer
- * or on the task in it, stopped the report. */
+/** The failure is not about the report: an outage, the end of a collection's time, the
+ * cap, the login, the account's credit or rate limit, no answer from DataForSEO, or an
+ * error of its own, on the whole answer or on the task in it, stopped the report. */
 function isStopped(code: string | null): boolean {
-  return code !== null && (refusesAccount(code) || ['configuration', 'network'].includes(healthFailure(code).failure)
+  return code !== null && (refusesAccount(code) || [EGRESS_DOWN_CODE, COLLECTION_INTERRUPTED].includes(code) || ['configuration', 'network'].includes(healthFailure(code).failure)
     || /^dataforseo_(?:http_5\d\d|(?:task_)?(?:5\d{4}|4010[13]))$/u.test(code));
 }
 
@@ -2224,12 +2223,15 @@ async function collectReport(
     }
     // Recorded once DataForSEO is done with it, so that a site has one report.
     if (waiting > 0) return 'waiting';
+    if (collection?.closing && unanswered > 0) {
+      lastTaskError = collectionInterrupted();
+      missed = lastTaskError;
+    }
     if (missed && waits) {
       // A later run goes on from the saved answers. One that only this run holds would be bought again.
       await saveAgain();
       if (unsaved.length === 0) throw missed;
     }
-    if (collection?.closing && unanswered > 0) lastTaskError = collectionInterrupted();
     if (resumedRequests > 0) {
       console.log(
         JSON.stringify({
@@ -2436,7 +2438,8 @@ async function keepRefusedAnswer(env: IngestEnv, refused: RefusedAnswer,
   }
 }
 
-const collectionInterrupted = () => new SignalError('dataforseo_collection_incomplete',
+const COLLECTION_INTERRUPTED = 'dataforseo_collection_incomplete';
+const collectionInterrupted = () => new SignalError(COLLECTION_INTERRUPTED,
   'This collection was interrupted, and its time ran out before the rest was collected.');
 
 const CHECKPOINT_REPAIR_LIMIT = 12;

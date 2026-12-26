@@ -1252,10 +1252,12 @@ the one before it has ended.
 Every part files its reports under the day the collection was due, and
 **Workflows** shows each part with the number of reports **Still to collect**. The
 last part also counts the reports that earlier parts recorded as failed.
-Twenty-three hours after the due time the collection ends: each report still
-missing is recorded as failed, with the interruption as its reason. If the app is
-down at that time, its next start records them. A run that an app version without
-parts left unfinished is not continued.
+Twenty-three hours after the due time the collection ends: each report still missing is
+recorded as failed, with the interruption as its reason. A search panel or a list of
+competitor terms that is half bought by then is recorded so too when a daily recovery
+follows, which finishes it. Without one, it is stored with the answers that it has. If
+the app is down at that time, its next start records them. A run that an app version
+without parts left unfinished is not continued.
 
 On a standalone installation the collection is one run. If the app stops or
 crashes during it, the next start runs it again. On the same day (UTC) that run
@@ -1278,14 +1280,15 @@ again before its 28 days are over.
 When a search panel or a list of competitor terms is stopped halfway, the daily recovery
 finishes it: it reads the saved answers and buys only the missing searches. It does this
 whether the weekly collection, a collection that a person started or an earlier recovery
-was stopped. An outage, the monthly cap, a missing, refused or replaced login, the
-account's credit or rate limit, an error of DataForSEO's own servers, or no answer from
-DataForSEO can stop a report. The recovery tries again each day until a week after the
-day the report was due. It works on the reports of one day at a time and takes the
-oldest day first, also before reports of a later day that an outage left owed. When two
-collections of one report were stopped after a part was paid for, it finishes only the
-newer one, also when an outage stopped one of them. A report for which DataForSEO
-answered no search waits for its next collection, unless an outage left it owed.
+was stopped. An outage, the end of a collection's time, the monthly cap, a missing,
+refused or replaced login, the account's credit or rate limit, an error of DataForSEO's
+own servers, or no answer from DataForSEO can stop a report. The recovery tries again
+each day until a week after the day the report was due. It works on the reports of one
+day at a time and takes the oldest day first, also before reports of a later day that an
+outage left owed. When two collections of one report were stopped after a part was paid
+for, it finishes only the newer one, also when an outage stopped one of them. A report
+for which DataForSEO answered no search waits for its next collection, unless an outage
+left it owed.
 
 This needs a daily recovery that runs. A standalone installation runs it with the job
 **Traffic and search archives**, and not while that job or **Search rankings and
@@ -1303,9 +1306,9 @@ A list of competitor terms asks for up to three competitors, one search for each
 one search fails, the collector still asks for the others. The list then shows as
 failed, and the daily recovery asks for each missing competitor once a day. Until the
 recovery has finished the list, no collection of a later day buys it, also one that a
-person starts, unless an outage stopped it. Without a recovery, the list is stored at
-once with the competitors that it has. Only when the DataForSEO login was replaced
-during the collection does it stay failed, and the next weekly collection buys it again.
+person starts. Without a recovery, the list is stored at once with the competitors that
+it has. Only when the DataForSEO login was replaced during the collection does it stay
+failed, and the next weekly collection buys it again.
 
 The cap, the login, the credit or the rate limit can also stop a search. Once a panel or
 a list has an answer, such a stop ends the run, and the daily recovery buys the rest.
