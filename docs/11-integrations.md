@@ -1252,10 +1252,12 @@ the one before it has ended.
 Every part files its reports under the day the collection was due, and
 **Workflows** shows each part with the number of reports **Still to collect**. The
 last part also counts the reports that earlier parts recorded as failed.
-Twenty-three hours after the due time the collection ends: each report still
-missing is recorded as failed, with the interruption as its reason. If the app is
-down at that time, its next start records them. A run that an app version without
-parts left unfinished is not continued.
+Twenty-three hours after the due time the collection ends: each report still missing is
+recorded as failed, with the interruption as its reason. A search panel or a list of
+competitor terms that is half bought by then is recorded so too when a daily recovery
+follows, which finishes it. Without one, it is stored with the answers that it has. If
+the app is down at that time, its next start records them. A run that an app version
+without parts left unfinished is not continued.
 
 On a standalone installation the collection is one run. If the app stops or
 crashes during it, the next start runs it again. On the same day (UTC) that run
@@ -1275,16 +1277,71 @@ that leaves it out for this reason is marked as failed. The report is bought aga
 when no answer was saved for it, or once an answer is found missing or unusable.
 A list of competitor terms or AI questions that was paid for in full is not bought
 again before its 28 days are over.
-When an outage stops the daily recovery in the middle of a search panel, a later
-recovery reads the saved answers and buys only the missing searches. A list of
-competitor terms is finished the same way. When the monthly cap, a missing or refused
-login, the account's credit or rate limit, or an error of DataForSEO's own servers
-stops that recovery, or DataForSEO does not answer, the report stays owed until a
-week after the day it was due. A search panel is stored as an incomplete report instead
-when DataForSEO fails on some of its searches, and on a customer server also when some
-get no answer because of the rate limit, a server error or a time-out. A customer
-server never sends a search without an answer again, so after a time-out a list of
-competitor terms is stored without that competitor.
+When a search panel or a list of competitor terms is stopped halfway, the daily recovery
+finishes it: it reads the saved answers and buys only the missing searches. It does this
+whether the weekly collection, a collection that a person started or an earlier recovery
+was stopped. An outage, the end of a collection's time, the monthly cap, a missing,
+refused or replaced login, the account's credit or rate limit, an error of DataForSEO's
+own servers, or no answer from DataForSEO can stop a report. The recovery tries again
+each day until a week after the day the report was due. It works on the reports of one
+day at a time and takes the oldest day first, also before reports of a later day that an
+outage left owed. When two collections of one report were stopped after something was
+paid for, it finishes only the newer one, also when an outage stopped one of them. When
+every search was paid for but the report could not be stored, it stores the report from
+the saved answers. Search terms that have ended since are not bought. When the purchase
+records of a report cannot be read, the report waits for the next recovery. A report for
+which DataForSEO answered no search waits for its next collection, unless an outage left
+it owed.
+
+This needs a daily recovery that runs. A standalone installation runs it with the job
+**Traffic and search archives**, and not while that job or **Search rankings and
+backlinks** is paused. On a customer server it is the job **Missed search reports**,
+which needs its own approval and does not run while it is paused.
+
+On the last day of that week, the recovery stores the report with the answers that it has,
+also when the monthly cap, a refused login, the credit or the rate limit still stops it.
+When DataForSEO's own servers still fail that day, a standalone installation stores a
+search panel after the first search without an answer, and a customer server after three.
+A failure that DataForSEO names on one search does not stop the others.
+
+When the recovery did not run on that last day, the one of the next day still stores the
+report. By default that is a Monday, and the recovery runs before the weekly collection.
+It then buys no more searches of an old search panel, because the weekly collection buys
+the whole panel for the new week.
+
+A search panel is stored as an incomplete report earlier when DataForSEO fails on some
+of its searches, and on a customer server also when some get no answer because of a
+server error or a time-out.
+
+A list of competitor terms asks for up to three competitors, one search for each. When
+one search fails, the collector still asks for the others. The list then shows as
+failed, and the daily recovery asks for each missing competitor once a day. Until the
+recovery has finished the list, no collection of a later day buys it, also one that a
+person starts. Without a recovery, the list is stored at once with the competitors that
+it has. It stays failed when it has none, when the DataForSEO login was replaced during
+the collection, or when an outage stopped it on a standalone installation. The next
+collection of a later day then buys the whole list again. The same happens when the
+recovery is paused before it has finished a list.
+
+The cap, the login, the credit or the rate limit can also stop a search. Once a panel or
+a list has an answer, such a stop ends the run, and the daily recovery buys the rest.
+While a list has no answer yet, the collector goes on with the next search. A panel does
+so only when DataForSEO names the reason on that one search, or, on a customer server,
+for the rate limit.
+
+DataForSEO may charge for a search that it does not answer, on each day that it is asked.
+A customer server never sends a search again when DataForSEO did not confirm its price,
+for example after a time-out, so there the list is stored without that competitor. A
+search that failed with a server error and a confirmed price is asked again once a day
+there too, until the last day of that week. A competitor that DataForSEO refuses as
+invalid, or whose answer cannot be used, is not asked for again. Neither is such a search
+of a search panel on a later day.
+
+When DataForSEO answered no search of a list, the list stays failed and the next weekly
+collection starts it again, also when DataForSEO charged for the searches. When the
+recovery runs neither on the last day of the week nor on the day after it, or has no
+connection or no login on both days, the report is not stored, and the next collection
+buys the searches already paid for again.
 
 When a paid answer cannot be saved, the collector goes on and stores the report from
 the answers it holds. For a search panel or a list of competitor terms it also tries
@@ -1294,7 +1351,7 @@ After three such answers it buys no more searches for that report.
 When the app's own storage cannot be read, the collector cannot tell what was paid
 for, so it buys nothing for that report, and a scheduled run is marked as failed.
 The next part of a weekly collection tries the report again, and so does the next
-daily recovery for a report that an outage left owed. Any other run records the
+daily recovery for a report that it still has to finish. Any other run records the
 report as failed: with the code `local_store_failed`, or with the code of the login
 or the monthly cap when that stopped it. When a person collects the list by its
 name, the answer says that it failed and nothing is recorded. A report that was

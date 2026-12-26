@@ -29,8 +29,8 @@ import {
   type PosthogWindow,
 } from '../posthog-dumps.js';
 import { collectGa4PastDays, type Ga4PastDaysOptions } from '../signal-dumps.js';
-import { schedulePaused } from '../dispatch.js';
-import { readCollectorConfigs } from '../config-store.js';
+import { searchRecoveryRuns } from '../dispatch.js';
+import { readCollectorConfigs, schedulePaused } from '../config-store.js';
 import { type LaneRegister, laneDeclined } from '../lane-mapping.js';
 import { json } from '../responses.js';
 import { dateInTimeZone } from '../time-zone.js';
@@ -118,7 +118,8 @@ export async function handleSignalCollect(
   // Every family the property is due: the set an unscoped run would collect.
   const osTimeZone = dataForSeoOptions.osTimeZone ?? savedOsTimeZone(configs?.documents['config/constants.json'], OS_TIME_ZONE);
   const nowMs = dataForSeoOptions.nowMs ?? Date.now();
-  const dueState = await competitorReportsDue(env, [dataForSeoTarget(candidate, undefined, laneRegister)], new Date(nowMs).toISOString().slice(0, 10));
+  const recoveryFollows = searchRecoveryRuns(configs?.storedConstants);
+  const dueState = await competitorReportsDue(env, [dataForSeoTarget(candidate, undefined, laneRegister)], new Date(nowMs).toISOString().slice(0, 10), recoveryFollows);
   const unread = (families ?? []).filter((family) => dueState(asset, family) === 'unknown');
   if (unread.length > 0) {
     return json(
@@ -146,6 +147,7 @@ export async function handleSignalCollect(
           'whose end date has not passed in config/serp-panel.json; add one first. ' +
           'Competitor terms and questions need a competitor report from an earlier day ' +
           `and are collected once every ${DATAFORSEO_MONTHLY_CADENCE_DAYS} days. ` +
+          (recoveryFollows ? 'The daily recovery finishes competitor terms that were stopped halfway. ' : '') +
           `Available for ${asset}: ${due.join(', ')}.`,
         asset,
         families: missing,
@@ -165,6 +167,7 @@ export async function handleSignalCollect(
     osTimeZone,
     configSources: dataForSeoOptions.configSources ?? configs?.sources,
     monthlyCapUsd: dataForSeoOptions.monthlyCapUsd ?? dataForSeoMonthlyCap(configs?.storedConstants),
+    recoveryFollows,
     scope: { asset, families: collected },
   });
 
