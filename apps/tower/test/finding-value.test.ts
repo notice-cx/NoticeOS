@@ -48,6 +48,15 @@ describe("a finding's estimated money", () => {
     }
   });
 
+  it("is absent when refunds outweigh sales, so no opportunity reads as a loss", () => {
+    const items = [finding("few", { traffic: visits(250) }), finding("warning", { kind: "warning" }), finding("many", { traffic: visits(950) }), finding("views", { traffic: views(600) })];
+    for (const rate of [-0.2, 0]) {
+      const valued = valueFindings(items, { ...RATES, perSession: rate, perThousandPageViews: rate * 100 });
+      expect(keys(valued)).toEqual(["many", "views", "few", "warning"]);
+      expect(valued.every((item) => item.revenue === undefined)).toBe(true);
+    }
+  });
+
   it("follows traffic for the unit whose rate is unknown", () => {
     const valued = valueFindings([finding("views", { traffic: views(9000) }), finding("visits", { traffic: visits(250) })], { ...RATES, perThousandPageViews: null });
     expect(valued.map((item) => [item.key, item.revenue?.perMonth])).toEqual([["visits", 10], ["views", undefined]]);

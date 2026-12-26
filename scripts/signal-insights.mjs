@@ -1653,16 +1653,25 @@ const BING_MIN_IMPRESSIONS = 50;
 const BING_PERIOD_DAYS = 7;
 const BING_ESTIMATE_PERIODS = 4;
 
-/** What Bing reported for one query in the snapshot's newest weeks. A week the
- * export leaves the query out of adds nothing. */
-function recentBingDemand(input, queryRows) {
-  const periods = [...new Set(input.map((row) => text(row.provider_date)).filter(Boolean))]
+/** The snapshot's newest weeks: a query and the results it is held to are read
+ * over the same ones. */
+function recentBingPeriods(input) {
+  return [...new Set(input.map((row) => text(row.provider_date)).filter(Boolean))]
     .sort()
     .slice(-BING_ESTIMATE_PERIODS);
+}
+
+/** What Bing reported for one query in those weeks. A week the export leaves
+ * the query out of adds nothing. */
+function recentBingDemand(periods, queryRows) {
   const recent = queryRows.filter((row) => periods.includes(text(row.provider_date)));
+  const impressions = recent.reduce((sum, row) => sum + number(row.impressions), 0);
   return {
-    impressions: recent.reduce((sum, row) => sum + number(row.impressions), 0),
+    impressions,
     clicks: recent.reduce((sum, row) => sum + number(row.clicks), 0),
+    position: impressions > 0
+      ? recent.reduce((sum, row) => sum + number(row.avg_impression_position) * number(row.impressions), 0) / impressions
+      : 0,
     days: periods.length * BING_PERIOD_DAYS,
   };
 }
@@ -1714,6 +1723,7 @@ function bingSearchOpportunityInsight(families) {
     );
   const best = candidates[0];
   if (!best) return null;
+  const estimatePeriods = recentBingPeriods(input);
   // The window is this query's own reported periods, not the snapshot's.
   const window = providerDateWindow(best.rows);
   if (!window) return null;
@@ -1839,8 +1849,8 @@ function bingSearchOpportunityInsight(families) {
     traffic: intentMismatch
       ? null
       : FINDING_TRAFFIC['bing-search-opportunity']({
-          ...recentBingDemand(input, best.rows),
-          rate: usualTopClickRate(results, BING_MIN_IMPRESSIONS),
+          ...recentBingDemand(estimatePeriods, best.rows),
+          rate: usualTopClickRate(results.map((result) => recentBingDemand(estimatePeriods, result.rows)), BING_MIN_IMPRESSIONS),
         }),
   });
 }

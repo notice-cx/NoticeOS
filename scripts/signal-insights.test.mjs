@@ -2358,6 +2358,18 @@ test('a Bing result is estimated from the newest four weeks, not from an older p
   assert.equal(traffic([...near, ...top].map(({ provider_date: _date, ...row }) => row)), undefined, 'rows that name no week cover an unknown time');
 });
 
+test('a Bing result is held to what the top results got in the same four weeks, not in earlier ones', () => {
+  // Top results got 10% of clicks for twenty weeks and 2% in the newest four, as the lower result does.
+  const weeks = Array.from({ length: 24 }, (_, week) => new Date(Date.UTC(2026, 1, 6 + week * 7)).toISOString().slice(0, 10));
+  const query = (name, avg_impression_position, clicksIn) => weeks.map((provider_date, week) => (
+    { report_date: '2026-07-28', provider_date, query: name, impressions: 100, clicks: clicksIn(week), avg_impression_position }));
+  const near = query('weekly meal plan', 8, () => 2);
+  const traffic = (clicksIn) => cardFor(new Map([['bing-webmaster-queries',
+    [...near, ...['soup', 'stew', 'bread'].flatMap((name, index) => query(name, index + 1, clicksIn))]]]), 'bing-search-opportunity').traffic;
+  assert.equal(traffic((week) => (week < 20 ? 10 : 2)), undefined);
+  assert.match(traffic((week) => (week < 20 ? 2 : 10)).basis, /At 10\.0%/);
+});
+
 test('a country and a device are held to the rate of the rest', () => {
   const week = (rows) => reportedDates(7).flatMap((report_date) => rows.map((row) => ({ report_date, ...row })));
   const country = cardFor(new Map([['gsc-country', week([{ country: 'usa', impressions: 2000, clicks: 40 }, { country: 'kor', impressions: 1000, clicks: 2 }])]]), 'query-language-drift');
