@@ -582,8 +582,10 @@ risk is accepted — the possible damage is limited to one asset's counts,
 one asset's ledger of daily numbers, both re-derivable from the asset
 itself, and one asset's deploys. The flags a forged report could raise are visible
 to the operator on the Wall. A false deploy sent to that last route is dated when
-it arrives, never earlier, so it changes, closes and removes nothing that is there. It does count as
-a release of the task it names. It can open that task's outcome check too early.
+it arrives, never earlier, so it changes, closes and removes nothing that is
+there. When the newest release was imported without a deployment time, a deploy of
+its commit shows as that deployment. It does count as a release of the task it
+names. It can open that task's outcome check too early.
 If it opened none and the real release comes more than 28 days later, the check
 does not open by itself, and a person opens it on the asset's **Results** tab. A
 false deploy can also take the released commit first and name no task. The real

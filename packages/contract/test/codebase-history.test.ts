@@ -34,15 +34,18 @@ describe('history import contract', () => {
     expect(releaseDetail(a)).not.toContain('Replaces');
   });
 
-  it('keeps an imported deploy on its date when its commit goes live again after another one', () => {
-    const imported = (commit: string, sequence: number, at: string) =>
-      ({ at, kind: 'deploy', ref: commit, note: releaseAnnotationNote(release(commit, sequence, { deployedAt: at })) });
-    const recorded = (commit: string, at: string) => ({ at, kind: 'deploy', ref: commit, note: 'Recorded with the key of example.com' });
+  it.each([['with', true], ['without', false]])('keeps an imported release %s a deployment time on its date when its commit goes live again after another one', (_, confirmed) => {
+    const imported = (commit: string, sequence: number, at: string) => ({ at, kind: confirmed ? 'deploy' : 'external', ref: commit,
+      note: releaseAnnotationNote(release(commit, sequence, confirmed ? { deployedAt: at } : { recordedAt: at })) });
+    const recorded = (ref: string | null, at: string) => ({ at, kind: 'deploy', ref, note: 'Recorded with the key of example.com' });
     const [x, y] = ['a'.repeat(40), 'b'.repeat(40)];
     const first = imported(x, 1, '2026-10-01T12:00:00Z');
     const second = imported(y, 2, '2026-10-08T12:00:00Z');
     const back = recorded(x, '2026-10-20T12:00:00Z');
-    expect(effectiveReleaseAnnotations([back, second, first])).toEqual([back, second, first]);
+    // A deploy logged by hand names a task or nothing, never its commit.
+    for (const between of [second, recorded(y, second.at), recorded('md-1w2', second.at), recorded(null, second.at)]) {
+      expect(effectiveReleaseAnnotations([back, between, first])).toEqual([back, between, first]);
+    }
     // The same release recorded both ways is one deploy, whichever clock is ahead.
     for (const at of ['2026-10-01T11:59:00Z', '2026-10-01T12:05:00Z']) {
       expect(effectiveReleaseAnnotations([second, recorded(x, at), first])).toEqual([second, recorded(x, at)]);

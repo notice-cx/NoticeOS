@@ -197,8 +197,8 @@ the push; it does not confirm a deployment. `deployedAt`, when supplied by a
 confirmed deployment record, uses the confirmed time. Superseded attempts and
 same-commit retries collapse on read, and an entry lists the commits it replaced.
 Existing deploy annotations remain visible. One of the same commit stands for the
-imported deploy, unless another commit went live in between: going back to an
-older commit is a deploy of its own, and both keep their dates.
+imported release, unless another release or deploy came in between: going back to
+an older commit is a deploy of its own, and both keep their dates.
 The release marks show on the Overview and Growth charts and in the asset's
 **Timeline**; releases on one day share a mark that names each. The charts support inspection of timing
 associations; they do not measure a causal effect.
