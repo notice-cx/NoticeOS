@@ -68,8 +68,9 @@ export interface PortfolioRowsProps {
 const COLUMNS = {
   work: "grid-cols-[minmax(0,1fr)_auto] @lg:grid-cols-[minmax(8rem,1fr)_minmax(10rem,1.2fr)_7rem] @4xl:grid-cols-[minmax(9rem,1.2fr)_minmax(10rem,1.6fr)_7rem_7rem_7rem]",
   sources: "grid-cols-[minmax(0,1fr)_auto] @lg:grid-cols-[minmax(8rem,1fr)_minmax(10rem,1.2fr)_7rem] @3xl:grid-cols-[minmax(9rem,1.2fr)_minmax(10rem,1.6fr)_7rem_7rem]",
-  // A fixed money column keeps the lines equally wide in every row on a phone.
-  plain: "grid-cols-[minmax(0,1fr)_6.5rem] @lg:grid-cols-[minmax(8rem,1fr)_minmax(11rem,1.4fr)_7rem]",
+  // One money width keeps the lines equally wide in every row on a phone, and
+  // leaves them room when the text is enlarged.
+  plain: "grid-cols-[minmax(0,1fr)_min(6.5rem,36cqw)] @lg:grid-cols-[minmax(8rem,1fr)_minmax(11rem,1.4fr)_7rem]",
 } as const;
 
 // Working is the quiet default; only a source that needs the operator takes a
