@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { SamplePanels } from "@/lib/browser-context";
+import { useContext, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowRight, CheckCircle2, CircleAlert, Clock3, RotateCcw } from "lucide-react";
 import { taskPath } from "@/lib/task-path";
@@ -112,6 +113,10 @@ export function Today(props: FocusProps) {
   const Icon = focus.urgent ? CircleAlert : focus.to ? Clock3 : CheckCircle2;
   const hold = focus.hold;
   const recommended = hold && focus.detail;
+  const panels = useContext(SamplePanels);
+  if (panels && hold && focus.to === panels.decisionPath) {
+    return <panels.Decision href={focus.to} later={() => setLater(old => new Set(old).add(hold))} />;
+  }
   return <section aria-labelledby="today-title" className={cn(
     "grid min-w-0 gap-5 @3xl:gap-10 [overflow-wrap:anywhere]",
     focus.asset && "@3xl:grid-cols-[minmax(0,1fr)_38%] @5xl:grid-cols-[minmax(0,1fr)_42%]",

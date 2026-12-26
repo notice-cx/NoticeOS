@@ -75,8 +75,8 @@ it("follows a completed comparison to the sample decision without sending reques
     }
     expect(test.task.status).toBe("blocked");
     fireEvent.click(await screen.findByRole("link", { name: name => name.includes(decision.task.title) }));
-    expect(await screen.findByRole("heading", { name: "Move the map preview above the directions?" })).toBeVisible();
-    const followUp = () => screen.getByRole("link", { name: /Test the map preview above the Bluff Trail directions/ });
+    expect(await screen.findByRole("heading", { name: decision.task.choices!.question })).toBeVisible();
+    const followUp = () => document.querySelector<HTMLAnchorElement>(`a[href^="/demo/tasks/${test.task.id}"]`)!;
     await waitFor(() => expect(within(followUp()).getByRole("img", { name: "Blocked" })).toBeVisible());
     fireEvent.click(await screen.findByRole("radio", { name: /Keep directions first/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Answer/ }));
@@ -249,5 +249,41 @@ it("keeps agent work, decisions and the embedded board together across a refresh
     expect((await home()).inProgress).toEqual([expect.objectContaining({ id: "tn-search" })]);
     expect((await home()).deferred[0].id).toBe("tn-test");
     expect(await work.request(request("/api/session"))).toBeUndefined();
+  } finally { work.reset(); }
+});
+
+it("carries one approved map test through both readings to a new decision, including after reload", async () => {
+  const work = createSampleWork(vi.fn(), now);
+  try {
+    expect(await work.advance(7)).toBe(false);
+    const { task } = await work.api.task("tn-map1", trail);
+    await work.api.choose(task.id, trail, "a", undefined, { proposalVersion: task.proposalVersion });
+    expect(work.stage()).toBe(0);
+    expect((await work.api.task("tn-test", trail)).comments.map(c => c.author).sort())
+      .toEqual(["agent:Claude", "agent:Codex"]);
+    expect(await work.advance(28)).toBe(false);
+    expect(await work.advance(7)).toBe(true);
+    expect(await work.advance(7)).toBe(false);
+    const week = createSampleWork(vi.fn(), now);
+    expect(week.stage()).toBe(7);
+    expect((await week.api.task("tn-test", trail)).task).toMatchObject({
+      status: "in_progress", description: expect.stringContaining("63.6%"),
+    });
+    expect(await week.advance(28)).toBe(true);
+    expect(await week.advance(28)).toBe(false);
+    const final = createSampleWork(vi.fn(), now);
+    expect(final.stage()).toBe(28);
+    expect((await final.api.task("tn-test", trail)).task).toMatchObject({
+      status: "closed", closeReason: expect.stringContaining("62.4%"),
+    });
+    const next = (await final.api.task("tn-button", trail)).task;
+    expect(next.choices?.options).toHaveLength(2);
+    await final.api.choose(next.id, trail, "a", undefined, { proposalVersion: next.proposalVersion });
+    expect((await final.api.task("tn-tap", trail)).task.status).toBe("in_progress");
+    const added = await final.api.createTask({ project: trail, title: "Inspect a route" });
+    expect(added.id).toBeTruthy();
+    final.reset();
+    expect(final.stage()).toBe("waiting");
+    expect((await final.api.board(trail)).tasks.some(t => t.id === next.id)).toBe(false);
   } finally { work.reset(); }
 });

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { useWork } from '@/hooks/useWork';
 import wordmark from '../notice-wordmark.svg';
 import { DemoProducts } from './DemoProducts';
+import { Jump, useTrial } from './Trial';
 import { TourTip } from './TourTip';
 
 const visits = ['/', '/tasks/tn-map1?project=trailnotes.example', '/agents', '/tasks/pw-help?project=pinwell.example'];
@@ -28,6 +29,7 @@ export function clearTour() {
 export function DemoTour({ paused }: { paused: boolean }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const { stage } = useTrial();
   const [visit, setVisit] = useState<Visit>(restore);
   const launch = useRef<HTMLButtonElement>(null);
   const [showIntro, setShowIntro] = useState(false);
@@ -45,15 +47,23 @@ export function DemoTour({ paused }: { paused: boolean }) {
   if (paused || pathname === '/wall') return null;
   function go(index: number) {
     setVisit(index);
-    if (index !== step) void navigate(visits[index]!);
+    if (index === 2 && step === 1 && typeof stage === 'number') {
+      void navigate('/tasks/tn-test?project=trailnotes.example');
+    } else if (index !== step) void navigate(visits[index]!);
   }
   function end() {
     setVisit('off');
     requestAnimationFrame(() => launch.current?.focus({ preventScroll: true }));
   }
 
+  if (pathname === '/tasks/tn-test' && typeof stage === 'number' && (stage !== 28 || active)) {
+    return <>
+      {stage !== 28 && <Jump />}
+      {active && <Button size="sm" variant="ghost" onClick={end}>End tour</Button>}
+    </>;
+  }
   if (active) return <Walkthrough checking={checking} step={step} end={end} go={go} />;
-  const resume = typeof visit === 'number';
+  const resume = typeof visit === 'number' && !(pathname === '/tasks/tn-button' && stage === 28);
   if (offer) return <Welcome start={() => go(0)} explore={end} />;
   return <Button ref={launch} size="sm" variant="outline" onClick={() => visit === 'new' ? setShowIntro(true) : go(resume ? visit : 0)}>
     <Route aria-hidden />{resume ? 'Resume tour' : 'Take a tour'}
@@ -102,7 +112,7 @@ function Walkthrough({ step, end, go, checking }: { checking: boolean; step: num
   const pinwell = data?.projects.find(p => p.asset === 'pinwell.example');
   const running = trail?.inProgress.some(t => t.id === 'tn-test');
   const held = trail?.deferred.some(t => t.id === 'tn-test');
-  const answered = running || held;
+  const answered = running || held || trail?.recentlyClosed.some(t => t.id === 'tn-test');
   const pinStarted = pinwell?.inProgress.some(t => t.id === 'pw-test');
   const pinHeld = pinwell?.deferred.some(t => t.id === 'pw-test');
   const decision = 'main [data-task-decision], main [data-task-choice]';
@@ -115,7 +125,7 @@ function Walkthrough({ step, end, go, checking }: { checking: boolean; step: num
     },
     {
       target: decision,
-      title: running ? 'The map test is underway' : held ? 'The map test is on hold' : 'The Bluff Trail map test',
+      title: answered && !held && !running ? 'The test is complete' : running ? 'The map test is underway' : held ? 'The map test is on hold' : 'The Bluff Trail map test',
       text: answered ? 'Your choice is saved. The next step shows how it changed the agent’s work.'
         : 'Your answer starts the test or puts it on hold. “Next” leaves the decision open.',
     },

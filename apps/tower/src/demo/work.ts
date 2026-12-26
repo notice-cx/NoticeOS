@@ -5,6 +5,7 @@ import { taskChoiceOf, taskChoicesOf } from "@noticeos/contract/task-choices";
 import { waitsOnPerson } from "@noticeos/contract/task-gate";
 import { emptyWorkHistory, WORK_OWNER, WORK_POLL_CADENCE_HOURS, type WorkEvent, type WorkPayload, type WorkProject } from "@shared/work";
 import { SAMPLE_BOARD_DAYS, sampleTasks, type Row, type Seed } from "./task-sample";
+import { advanceTrailTest, buttonDecision, buttonTest, mapTest, stage, startTrailTest, type ReadingDay } from "./trail-test";
 
 type Api = NonNullable<NtasksAppProps["api"]>;
 type Project = Seed["projects"][number];
@@ -35,6 +36,8 @@ function restore(seed: Seed, now: number, fixture: Api) {
     // top-level creates append synchronously and advance a private counter.
     // Replay those in order, then replace the copies with the saved rows.
     // Child IDs already count the restored siblings under each parent.
+    originals.add(buttonDecision);
+    originals.add(buttonTest);
     const roots = tasks.filter(row => !row.parent && !originals.has(row.id));
     const replay = Promise.all(roots.map(({ project, title }) => fixture.createTask({ project, title })));
     seed.tasks = tasks;
@@ -93,12 +96,18 @@ function followDecisions(seed: Seed) {
     if (task.status === "in_progress") {
       task.startedAt = decision.closedAt;
       task.lastActivityAt = decision.closedAt;
+      if (task.id === mapTest && decision.closedAt) startTrailTest(seed, task, decision.closedAt);
     }
   }
 }
 
 export function createSampleWork(changed: () => void, nowMs: number) {
   const readAt = new Date(nowMs).toISOString();
+  const listeners = new Set<() => void>();
+  function notify() {
+    changed();
+    for (const listener of listeners) listener();
+  }
   let generation = 0;
   function open(resume: boolean) {
     const version = ++generation;
@@ -118,7 +127,7 @@ export function createSampleWork(changed: () => void, nowMs: number) {
       followDecisions(seed);
       try { sessionStorage.setItem(key, JSON.stringify({ now: nowMs, tasks: seed.tasks, comments: [...seed.comments] })); }
       catch { /* This visit still works in memory. */ }
-      changed();
+      notify();
       return result;
     }
     function answer(id: string, project: string, shown: string | null | undefined, perform: () => Promise<void>) {
@@ -200,17 +209,27 @@ export function createSampleWork(changed: () => void, nowMs: number) {
         return json({ ok: true });
       } catch { return bad(); }
     }
-    return { api, request, projects };
+    return {
+      api, request, projects,
+      stage: () => stage(seed),
+      advance: (day: ReadingDay) => write(async () => advanceTrailTest(seed, day, readAt)),
+    };
   }
   let active = open(true);
   return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    stage: () => active.stage(),
+    advance: (day: ReadingDay) => active.advance(day),
     get api() { return active.api; },
     projects: () => active.projects(),
     request: (url: URL, init?: RequestInit) => active.request(url, init),
     reset() {
       try { sessionStorage.removeItem(key); } catch { /* This visit only used memory. */ }
       active = open(false);
-      changed();
+      notify();
     },
   };
 }

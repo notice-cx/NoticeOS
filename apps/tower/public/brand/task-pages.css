@@ -217,6 +217,15 @@
       border-radius: var(--brand-radius-tag);
       padding: 0.25rem 0.5rem;
     }
+    /* Keep visual evidence attached to the Ntasks description. In Notice,
+       a comparison should be visible before the owner answers. */
+    > div:has(> [data-task-decision]) > [data-task-field="Description"]:has([data-markdown] :is(img, table)) {
+      order: -1;
+      [data-markdown] { max-width: none; }
+      [data-markdown] table { width: 100%; font-variant-numeric: tabular-nums; }
+      [data-markdown] td:has(img) { vertical-align: top; }
+      [data-markdown] img { margin-inline: auto; max-height: 24rem; object-fit: contain; }
+    }
     [data-task-decision] { gap: 1rem; }
     [data-task-decision] > h2 {
       font-size: clamp(1.25rem, 1.8vw, 1.5rem);
