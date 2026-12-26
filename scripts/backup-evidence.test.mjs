@@ -33,6 +33,17 @@ test('legacy report omissions stay unknown instead of inventing destinations or 
   assert.equal(evidence.local.context, 'recorded');
   assert.equal(evidence.parts.find(p => p.id === 'recovery').status, 'unrecorded');
 });
+test('the folders that no cleanup removes leave the report as a number and a date, never as names', () => {
+  const left = { folders: 2, unreadable: 1, oldest: '2026-08-03' };
+  const evidence = backupEvidenceFromReport({ ...report(), offsiteLeftovers: { ...left, names: ['private'], unreadableNames: ['private'] } });
+  assert.deepEqual(evidence.offsiteLeftovers, left);
+  assert.ok(!JSON.stringify(evidence).includes('private'));
+  assert.deepEqual(captureWorkflowOutput({ backup: evidence }).backup, evidence);
+  for (const wrong of [{ ...left, folders: 0 }, { ...left, unreadable: 3 }, { ...left, oldest: 'private' }, { ...left, names: ['private'] }, null]) {
+    assert.equal(isBackupRunEvidence({ ...evidence, offsiteLeftovers: wrong }), false);
+  }
+  assert.equal('offsiteLeftovers' in backupEvidenceFromReport(report()), false);
+});
 test('failed handoff remains distinct from a complete local set and incomplete capture', () => {
   const source = report(); source.stages.offsite.status = 'failed';
   const evidence = backupEvidenceFromReport(source);

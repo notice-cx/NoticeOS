@@ -16,6 +16,14 @@ export interface BackupLocation {
     context: 'host' | 'backup-worker' | 'recorded';
     status: BackupStatus;
 }
+/** Folders in the offsite folder that no cleanup of this installation removes. */
+export interface OffsiteLeftovers {
+    folders: number;
+    /** How many of them the backup could not read. */
+    unreadable: number;
+    /** The oldest `YYYY-MM-DD` in their names or restore instructions. */
+    oldest: string | null;
+}
 export interface BackupRunEvidence {
     version: 1;
     startedAt: string;
@@ -31,6 +39,8 @@ export interface BackupRunEvidence {
         targets: string[];
         totalTargets: number;
     }[];
+    /** Only when there are any. */
+    offsiteLeftovers?: OffsiteLeftovers;
 }
 export declare function isBackupFailure(value: unknown): value is BackupFailure;
 /** Store a bounded reason in the existing scheduled job detail field. */
@@ -50,6 +60,9 @@ export declare function backupRunOutcome(value: unknown): {
 /** The recorded reason as the Tower's pages show it. */
 export declare function backupFailureLabel({ stage, cause, provider }: BackupFailure): string;
 export declare function backupFolder(value: unknown): string | null;
+export declare const OFFSITE_LEFTOVERS_GUIDE = "https://docs.notice.cx/operate/backups-and-restore#folders-that-no-cleanup-removes";
+/** The line a command prints under a backup's result. */
+export declare function offsiteLeftoversLine({ folders, unreadable, oldest }: OffsiteLeftovers): string;
 export declare function isBackupRunEvidence(value: unknown): value is BackupRunEvidence;
 /** Project only known fields; error text, SQL and credential custody stay private. */
 export declare function backupEvidenceFromReport(value: unknown): BackupRunEvidence | null;

@@ -859,6 +859,48 @@ describe("ExecutiveFindingsList decisions live in the OS", () => {
       expect(container.querySelector("[data-handoff-task]")).toBeNull();
     });
 
+    it("shows each of two findings about one search its own task", () => {
+      const scope = { query: "weekly meal plan" };
+      const items = snapshot.items.map((item) => ({ ...item, scope }));
+      const task = (rule: string, taskId: string) => filed({ kind: "query", key: scope.query, rule, taskId });
+      const { container } = render(
+        <ExecutiveFindingsList
+          snapshot={{ ...snapshot, items }}
+          handoffTasks={items.map((item, index) => task(item.key, `md-${index}`))}
+        />,
+        { wrapper: MemoryRouter },
+      );
+
+      for (const [index, item] of items.entries()) {
+        const row = [...container.querySelectorAll("article")].find((article) => article.textContent?.includes(item.title))!;
+        expect([...row.querySelectorAll("[data-handoff-task]")].map((marker) => marker.textContent)).toEqual([expect.stringContaining(`md-${index}`)]);
+      }
+    });
+
+    it("shows the task closed last, also when an older one is keyed by the finding", () => {
+      const scope = { query: "weekly meal plan" };
+      const newer = { kind: "query" as const, key: scope.query, rule: "traffic-warning", taskId: "md-2" };
+      const shown = (tasks: HandoffTask[]) => {
+        const { container, unmount } = render(
+          <ExecutiveFindingsList
+            snapshot={{ ...snapshot, items: snapshot.items.map((item) => item.key === "traffic-warning" ? { ...item, scope } : item) }}
+            handoffTasks={tasks}
+          />,
+          { wrapper: MemoryRouter },
+        );
+        const markers = [...container.querySelectorAll("[data-handoff-task]")].map((marker) => marker.textContent);
+        unmount();
+        return markers;
+      };
+      const older = filed({ taskId: "md-1", status: "closed", closedAt: "2026-07-20T09:00:00.000Z" });
+
+      expect(shown([older, filed({ ...newer, status: "closed", closedAt: "2026-07-28T09:00:00.000Z" })])).toEqual([expect.stringContaining("md-2")]);
+      expect(shown([older, filed(newer)])).toEqual([expect.stringContaining("md-2")]);
+      // Open work says more than a newer close.
+      expect(shown([{ ...older, status: "open", closedAt: null }, filed({ ...newer, status: "closed", closedAt: "2026-07-28T09:00:00.000Z" })]))
+        .toEqual([expect.stringContaining("md-1")]);
+    });
+
     it("never borrows a query decision's task for a finding that shares its key", () => {
       const { container } = render(
         <ExecutiveFindingsList

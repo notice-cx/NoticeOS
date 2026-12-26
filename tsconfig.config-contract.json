@@ -60,6 +60,7 @@
     "scripts/end-agent-access.mts",
     "scripts/read-model-tools.mts",
     "scripts/search-term-tools.mts",
+    "scripts/analysis-run-tools.mts",
     "scripts/identity-protocol.mts",
     "scripts/analysis-workflow-request.mts",
     "scripts/workspace-operations.mts",

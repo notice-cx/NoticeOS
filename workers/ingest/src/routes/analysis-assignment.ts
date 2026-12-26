@@ -1,5 +1,6 @@
 import { AnalysisAssignmentRefused, linkAnalysisAssignment, readAnalysisAssignment, readAnalysisAssignmentInput,
   reserveAnalysisAssignment, startAnalysisAssignmentDelivery, validAnalysisTaskId, type AnalysisAssignment } from '@noticeos/postgres/analysis-assignment';
+import { analysisRunSteps } from '../../../../scripts/analysis-run-tools.mjs';
 import { analysisAssignmentRequest, analysisId } from '../../../../scripts/analysis-workflow-request.mjs';
 import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
 import type { WorkspaceContext } from '../../../../scripts/workspace-admission.mjs';
@@ -92,7 +93,8 @@ export async function handleAnalysisAssignment(request: Request, env: IngestEnv,
       `Review ${input.title} for ${input.assetIds.join(', ')}.`,
       `Notice workspace ${context.workspaceId}. Runbook ${input.template} version ${input.version}. Saved inputs through ${input.asOf}.`,
       input.output,
-      'Submit the sourced result in Notice. This task tracks the handoff.',
+      'Submit the sourced result in Notice. Closing this task does not submit it.',
+      analysisRunSteps({ workspaceId: context.workspaceId, workflowId, runId }),
     ].join('\n\n');
     const delivery = await startAnalysisAssignmentDelivery(store, workflowId, runId, projectId);
     if (!delivery) return assignmentReply((await readAnalysisAssignment(store, workflowId, runId)) ?? assignment);

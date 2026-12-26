@@ -7,7 +7,7 @@ import { seedConfigDocuments } from '../src/config-store.js';
 import { runCollectNow } from '../src/dispatch.js';
 import { openEgressLaneRecord } from '../src/egress.js';
 import { handleSignalCollect } from '../src/routes/signal-collect.js';
-import { NOW, providerFetch, resetWithFernsLaunched } from './dataforseo-dumps-fixture';
+import { NOW, providerFetch, resetWithFernsLaunched, SERP_PATH } from './dataforseo-dumps-fixture';
 import { ARCHIVE_RUNS, asOwner, cutUplink, pgAll, pgCount } from './helpers.js';
 
 const DAY = 86_400_000;
@@ -195,7 +195,7 @@ describe('the lists about competitors', () => {
   const isSavedAnswer = (key: string) => key.includes(`${DATAFORSEO_CHECKPOINT_PREFIX}/`);
   const HOSTED = { fenceUnsettled: true as const, monthlyCapUsd: 25 };
   const saveCap = () => seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: 25 } } }, actor: 'config:seed' }, NOW);
-  const collectNow = (days: number, fetchImpl: typeof fetch, families: string[]) => handleSignalCollect(new Request('https://ingest.example/api/signal-collect', {
+  const collectNow = (days: number, fetchImpl: typeof fetch, families?: string[]) => handleSignalCollect(new Request('https://ingest.example/api/signal-collect', {
     method: 'POST', headers: { authorization: `Bearer ${env.OPERATOR_TOKEN}` }, body: JSON.stringify({ asset: SITE, families }) }),
   env, { nowMs: NOW + days * DAY, fetchImpl, login: 'operator-login', password: 'operator-password' });
 
@@ -229,9 +229,9 @@ describe('the lists about competitors', () => {
 
   const owed = async () => (await openEgressLaneRecord(env, 'dataforseo'))?.parts ?? null;
   /** A daily recovery with the connection back. A server on its own passes no list of approved reports. */
-  const recovery = (days: number, fetchImpl: typeof fetch, reports: string[], hosted: boolean) => runDataForSeoRecovery(env, { nowMs: NOW + days * DAY,
+  const recovery = (days: number, fetchImpl: typeof fetch, reports: string[], hosted: boolean, more: Partial<DataForSeoDumpsOptions> = {}) => runDataForSeoRecovery(env, { nowMs: NOW + days * DAY,
     fetchImpl: cutUplink(fetchImpl, { beaconUp: true, through: () => true }), login: 'operator-login', password: 'operator-password', retryBackoffMs: [],
-    ...(hosted ? { scheduledAssets: new Map([[SITE, reports]]), ...HOSTED } : {}) });
+    ...(hosted ? { scheduledAssets: new Map([[SITE, reports]]), ...HOSTED } : {}), ...more });
 
   it.each(['had failed at DataForSEO before', 'was never asked for before'].flatMap((before) => [[before, false], [before, true]] as const))(
     'keeps an owed list that %s when the competitor report cannot be read, and collects it with the next recovery (customer server: %s)', async (before, hosted) => {
@@ -329,7 +329,7 @@ describe('the lists about competitors', () => {
     ['its daily recovery', true, (fetchImpl) => recovery(15, fetchImpl, LIST, true), null],
     ['Collect for a site', false, () => person(), 'local_store_failed'],
     ['Collect for the list', false, () => person(LIST), null],
-    ['a request for a site', false, () => request(), null],
+    ['a request for a site', false, () => request(), 'local_store_failed'],
     ['a request for the list', false, () => request(LIST), null],
     ['a run whose login is missing', false, (fetchImpl) => sweep(15, fetchImpl, [], { ...everySite, login: '' }), 'config_missing'],
     ['a run whose monthly cap is used up', false, (fetchImpl) => sweep(15, fetchImpl, [], { ...everySite, monthlyCapUsd: 0.01 }), 'budget_exhausted'],
@@ -375,6 +375,236 @@ describe('the lists about competitors', () => {
     expect(await owed()).toBeNull();
   });
 
+  /** While `work` runs, the answer to the second search cannot be saved. `also` names what else cannot be written. */
+  const losingSecondAnswer = <T>(work: () => Promise<T>, also: (key: string) => boolean = () => false) => {
+    const saved: string[] = [];
+    return failing('put', (key) => {
+      if (isSavedAnswer(key) && !saved.includes(key)) saved.push(key);
+      return key === saved[1] || also(key);
+    }, work);
+  };
+  const boughtOnce = (tasks: Task[]) => expect(tasks.map(({ target1 }) => target1)).toEqual(['first.example', 'second.example', 'third.example']);
+
+  it.each([false, true])('stores the terms when one paid answer cannot be saved, and pays for none twice (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), mode = hosted ? HOSTED : {}, terms = ['competitor-terms'];
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    expect((await losingSecondAnswer(() => sweep(7, fetchImpl, terms, mode))).outcomes).toMatchObject([{ status: 'success', costUsd: expect.closeTo(0.072) as number }]);
+    expect((await collectNow(7, fetchImpl, terms)).status).toBe(422);
+    for (const days of [8, 14]) expect((await sweep(days, fetchImpl, terms, mode)).attempted).toBe(0);
+    boughtOnce(take(TERMS));
+  });
+
+  it.each([false, true])('pays for no terms twice when neither an answer nor the report can be stored (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), mode = hosted ? HOSTED : {}, terms = ['competitor-terms'];
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    expect((await losingSecondAnswer(() => sweep(7, fetchImpl, terms, mode), (key) => !isSavedAnswer(key))).outcomes).toMatchObject([{ errorCode: 'local_store_failed', costUsd: expect.closeTo(0.072) as number }]);
+    expect((await collectNow(7, fetchImpl, terms)).status).toBe(422);
+    for (const days of [8, 14, 21]) await sweep(days, fetchImpl, terms, mode);
+    boughtOnce(take(TERMS));
+  });
+
+  it.each([false, true])('finishes the terms at no cost when the storage works again by the end of the run (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), mode = hosted ? HOSTED : {}, terms = ['competitor-terms'];
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    let refused = 0;
+    expect((await failing('put', (key) => !isSavedAnswer(key) || refused++ === 1, () => sweep(7, fetchImpl, terms, mode))).outcomes)
+      .toMatchObject([{ errorCode: 'local_store_failed' }]);
+    const finished = await sweep(hosted ? 14 : 7, fetchImpl, terms, mode);
+    expect(finished).toMatchObject({ succeeded: 1, costUsd: 0 });
+    boughtOnce(take(TERMS));
+  });
+
+  // A stop before anything is asked for does not make what was paid for worthless.
+  const LOGIN = { login: '' }, CAP = { monthlyCapUsd: 0.04 };
+  /** DataForSEO answers every purchase with this and charges nothing. Without a code it is a gateway's own page.
+   * With HTTP 200 the code is on the one task in the answer. */
+  const refusing = (fetchImpl: typeof fetch, status: number, code?: number) => (async (input: RequestInfo | URL, init?: RequestInit) => !String(input).endsWith(TERMS)
+    ? fetchImpl(input, init) : code === undefined ? new Response('<h1>Bad gateway</h1>', { status })
+      : Response.json({ status_code: status === 200 ? 20000 : code, status_message: 'Refused.', cost: 0,
+        tasks: status === 200 ? [{ status_code: code, status_message: 'Refused.', cost: 0, result: null }] : null }, { status })) as typeof fetch;
+  const REFUSALS = [['refuses the login', 401, 40100], ['has no credit for it', 402, 40200], ['takes no more calls', 429, 40202], ['is down', 503, 50301],
+    ['runs out of time on one search', 200, 50401], ['has no credit for one search', 200, 40210], ['asks to submit one search again', 200, 40103]] as const;
+  /** A recovery that another report made longer than one part. */
+  const inTwoParts = async (fetchImpl: typeof fetch, stop: Partial<DataForSeoDumpsOptions>, days = 8) => {
+    for (const part of [1, 2]) await recovery(days, fetchImpl, ['competitor-terms'], true, { ...stop,
+      collection: { dueAt: new Date(NOW + days * DAY).toISOString(), part, stopAtMs: Infinity, closing: false } });
+  };
+  it.each<[stop: string, hosted: boolean, start: (fetchImpl: typeof fetch) => Promise<unknown>]>([
+    ['the cap stops the daily recovery', false, (fetchImpl) => recovery(8, fetchImpl, ['competitor-terms'], false, CAP)],
+    ['the cap stops the daily recovery', true, (fetchImpl) => recovery(8, fetchImpl, ['competitor-terms'], true, CAP)],
+    ['the login is missing in the daily recovery', false, (fetchImpl) => recovery(8, fetchImpl, ['competitor-terms'], false, LOGIN)],
+    ['the login is missing in the daily recovery', true, (fetchImpl) => recovery(8, fetchImpl, ['competitor-terms'], true, LOGIN)],
+    ['the cap stops the first of two parts of the daily recovery', true, (fetchImpl) => inTwoParts(fetchImpl, CAP)],
+    ['the login is missing in both parts of the daily recovery', true, (fetchImpl) => inTwoParts(fetchImpl, LOGIN)],
+    ...REFUSALS.flatMap(([reason, status, code]) => [false, true].map((hosted): [string, boolean, (fetchImpl: typeof fetch) => Promise<unknown>] =>
+      [`DataForSEO ${reason} in the daily recovery`, hosted, (fetchImpl) => recovery(8, refusing(fetchImpl, status, code), ['competitor-terms'], hosted)])),
+    ...REFUSALS.map(([reason, status, code]): [string, boolean, (fetchImpl: typeof fetch) => Promise<unknown>] =>
+      [`DataForSEO ${reason} in both parts of the daily recovery`, true, (fetchImpl) => inTwoParts(refusing(fetchImpl, status, code), {})]),
+    ...[401, 402, 403, 429, 502].map((status): [string, boolean, (fetchImpl: typeof fetch) => Promise<unknown>] =>
+      [`a gateway answers ${status} for DataForSEO in the daily recovery`, false, (fetchImpl) => recovery(8, refusing(fetchImpl, status), ['competitor-terms'], false)]),
+    ['DataForSEO does not answer in the daily recovery', false, (fetchImpl) => recovery(8, ((input, init) =>
+      String(input).endsWith(TERMS) ? Promise.reject(new DOMException('The operation timed out.', 'TimeoutError')) : fetchImpl(input, init)) as typeof fetch, ['competitor-terms'], false)],
+    ['the cap stops a person', false, (fetchImpl) => sweep(8, fetchImpl, [], { scheduledAssets: undefined, scope: { asset: SITE }, ...CAP })],
+    ['the login is missing when a person collects', false, (fetchImpl) => sweep(8, fetchImpl, [], { scheduledAssets: undefined, scope: { asset: SITE }, ...LOGIN })],
+  ])('finishes half-bought terms after %s (customer server: %s)', async (_stop, hosted, start) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], mode = hosted ? HOSTED : {}, dead = cutUplink(fetchImpl);
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    await sweep(7, ((input, init) => (String(input).endsWith(TERMS) && take(TERMS).length === 0 ? fetchImpl : dead)(input, init)) as typeof fetch, terms, mode);
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    expect(take(TERMS)).toHaveLength(1);
+
+    await start(cutUplink(fetchImpl, { beaconUp: true, through: () => true }));
+    expect(take(TERMS)).toHaveLength(1);
+    expect((await owed())?.[SITE]).toEqual(terms);
+
+    expect((await recovery(9, fetchImpl, terms, hosted)).outcomes).toContainEqual(expect.objectContaining({ report: 'competitor-terms', status: 'success' }));
+    expect((await owed())?.[SITE]).toBeUndefined();
+    await sweep(14, fetchImpl, terms, mode);
+    boughtOnce(take(TERMS));
+  });
+
+  it('buys a search again in a later part of the daily recovery when DataForSEO had failed on it before the outage', async () => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], dead = cutUplink(fetchImpl), failing = refusing(fetchImpl, 200, 50401);
+    await sweep(0, fetchImpl, ['serp-competitors'], HOSTED);
+    let asked = 0;
+    await sweep(7, ((input, init) => (!String(input).endsWith(TERMS) ? dead : [fetchImpl, failing][asked++] ?? dead)(input, init)) as typeof fetch, terms, HOSTED);
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    expect([take(TERMS).length, (await owed())?.[SITE]]).toEqual([1, terms]);
+    expect((await recovery(8, fetchImpl, terms, true, { collection: { dueAt: new Date(NOW + 8 * DAY).toISOString(), part: 2, stopAtMs: Infinity, closing: false } })).outcomes)
+      .toMatchObject([{ status: 'success' }]);
+    boughtOnce(take(TERMS));
+  });
+
+  it.each([false, true])('stores owed terms without a competitor that DataForSEO refuses, and buys nothing again (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider({ refuses: 'second.example' }), terms = ['competitor-terms'], mode = hosted ? HOSTED : {}, dead = cutUplink(fetchImpl);
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    await sweep(7, ((input, init) => (String(input).endsWith(TERMS) && take(TERMS).length === 0 ? fetchImpl : dead)(input, init)) as typeof fetch, terms, mode);
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    expect((await recovery(8, fetchImpl, terms, hosted)).outcomes).toMatchObject([{ status: 'success' }]);
+    expect((await owed())?.[SITE]).toBeUndefined();
+    await sweep(14, fetchImpl, terms, mode);
+    boughtOnce(take(TERMS));
+  });
+
+  it.each([false, true])('keeps half-bought terms owed until a week after their date, and no longer (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], mode = hosted ? HOSTED : {}, dead = cutUplink(fetchImpl);
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    await sweep(7, ((input, init) => (String(input).endsWith(TERMS) && take(TERMS).length === 0 ? fetchImpl : dead)(input, init)) as typeof fetch, terms, mode);
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    await recovery(13, fetchImpl, terms, hosted, LOGIN);
+    expect((await owed())?.[SITE]).toEqual(terms);
+    await recovery(14, fetchImpl, terms, hosted, LOGIN);
+    expect((await owed())?.[SITE]).toBeUndefined();
+    expect(take(TERMS)).toHaveLength(1);
+  });
+
+  it('stores a list short when a rate limit stops the weekly run in parts, and buys nothing of it again', async () => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], limited = refusing(fetchImpl, 429, 40202);
+    await sweep(0, fetchImpl, ['serp-competitors'], HOSTED);
+    for (const part of [1, 2]) await sweep(7, ((input, init) => (take(TERMS).length < 1 ? fetchImpl : limited)(input, init)) as typeof fetch, terms,
+      { ...HOSTED, collection: { dueAt: new Date(NOW + 7 * DAY).toISOString(), part, stopAtMs: Infinity, closing: false } });
+    await sweep(14, fetchImpl, terms, HOSTED);
+    expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example']);
+  });
+
+  it.each([[401, 40100, false, false], [401, 40100, true, false], [401, 40100, true, true], [429, 40202, true, true]])(
+    'buys nothing again after a list begun under a new date is refused with %i too (code %i, customer server: %s, in parts: %s)', async (status, code, hosted, parts) => {
+      await saveCap();
+      const { fetchImpl, take } = provider(), terms = ['competitor-terms'], mode = hosted ? HOSTED : {};
+      /** DataForSEO answers until this many searches are paid for, and then does something else. */
+      const until = (bought: number, then: typeof fetch) =>
+        ((input, init) => (String(input).endsWith(TERMS) && take(TERMS).length < bought ? fetchImpl : then)(input, init)) as typeof fetch;
+      const daily = (days: number, answers: typeof fetch) => parts ? inTwoParts(answers, {}, days) : recovery(days, answers, terms, hosted);
+      await sweep(0, fetchImpl, ['serp-competitors'], mode);
+      await sweep(7, until(1, cutUplink(fetchImpl)), terms, mode);
+      await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+      expect((await owed())?.[SITE]).toEqual(terms);
+
+      // The week is over: the first search is bought again under the new date, and only once.
+      await daily(14, until(2, refusing(fetchImpl, status, code)));
+      expect((await owed())?.[SITE]).toBeUndefined();
+      await daily(15, fetchImpl);
+      expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example', 'first.example']);
+    });
+
+  it('leaves what another run saved for a search when its own answer could not be saved', async () => {
+    const { fetchImpl } = provider(), others = 'the answer of the run that took over';
+    await sweep(0, fetchImpl, ['serp-competitors']);
+    const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
+    let taken: string | undefined;
+    const broken = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((async (key: string, value: string, options?: R2PutOptions) => {
+      if (taken !== undefined || !isSavedAnswer(key)) return put(key, value, options);
+      taken = key;
+      await put(key, others);
+      throw new Error('Synthetic storage write failure');
+    }) as never);
+    try { await sweep(7, fetchImpl, ['competitor-terms']); } finally { broken.mockRestore(); }
+    expect(await (await env.RAW_SIGNALS.get(taken!))?.text()).toBe(others);
+  });
+
+  /** Every search gets this answer, on the one task in it or on the whole. */
+  const answersAll = (code: number, onTask: boolean) => (async () => Response.json(onTask
+    ? { status_code: 20000, cost: 0, tasks: [{ status_code: code, status_message: 'Refused.', cost: 0, result: null }] }
+    : { status_code: code, status_message: 'Refused.', cost: 0, tasks: null })) as typeof fetch;
+  it.each<[stop: string, hosted: boolean, more: Partial<DataForSeoDumpsOptions>, instead?: typeof fetch]>([
+    ['the cap', false, { monthlyCapUsd: 0.02 }],
+    ...[false, true].flatMap((hosted): [string, boolean, Partial<DataForSeoDumpsOptions>, typeof fetch][] => [
+      ['missing credit', hosted, {}, answersAll(40210, false)], ['missing credit, named on each search,', hosted, {}, answersAll(40210, true)],
+      ['the rate limit, named on each search,', hosted, {}, answersAll(40202, true)]]),
+  ])('finishes a half-bought search panel after %s stops the daily recovery (customer server: %s)', async (_stop, hosted, more, instead) => {
+    await saveCap();
+    const { fetchImpl, asked } = provider(), panel = ['serp-panel'], live = { serpPanelDelivery: 'live' as const }, dead = cutUplink(fetchImpl);
+    const searches = () => asked.filter(({ path }) => SERP_PATH.endsWith(path)).map(({ task }) => JSON.stringify(task));
+    await sweep(7, ((input, init) => (searches().length < 3 ? fetchImpl : dead)(input, init)) as typeof fetch, panel, { ...live, ...(hosted ? HOSTED : {}) });
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    const daily = (days: number, answers: typeof fetch, part: number, options: Partial<DataForSeoDumpsOptions>) => recovery(days, answers, panel, hosted, { ...live, ...options,
+      ...(hosted ? { collection: { dueAt: new Date(NOW + days * DAY).toISOString(), part, stopAtMs: Infinity, closing: false } } : {}) });
+    for (const part of hosted ? [1, 2] : [1]) await daily(8, instead ?? fetchImpl, part, more);
+    expect([searches().length, (await owed())?.[SITE]]).toEqual([3, panel]);
+    expect((await daily(9, fetchImpl, 1, {})).outcomes).toMatchObject([{ status: 'success' }]);
+    expect(await owed()).toBeNull();
+    expect(searches().length).toBeGreaterThan(3);
+    expect(new Set(searches()).size).toBe(searches().length);
+  });
+
+  it.each([false, true])('saves an answer once more in place of the failure that the run began with (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], dead = cutUplink(fetchImpl);
+    const inTurn = (...answers: (typeof fetch)[]) => ((input, init) => (String(input).endsWith(TERMS) ? answers.shift() ?? dead : fetchImpl)(input, init)) as typeof fetch;
+    await sweep(0, fetchImpl, ['serp-competitors'], hosted ? HOSTED : {});
+    const first = inTurn(fetchImpl, refusing(fetchImpl, 200, 50401));
+    await sweep(7, ((input, init) => (String(input).endsWith(TERMS) ? first : dead)(input, init)) as typeof fetch, terms, hosted ? HOSTED : {});
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    expect((await owed())?.[SITE]).toEqual(terms);
+
+    let refused = 0;
+    await failing('put', (key) => isSavedAnswer(key) && refused++ === 0, () => recovery(8, inTurn(fetchImpl, refusing(fetchImpl, 429, 40202)), terms, hosted));
+    expect(refused).toBe(2);
+    expect((await recovery(9, fetchImpl, terms, hosted)).outcomes).toMatchObject([{ status: 'success' }]);
+    boughtOnce(take(TERMS));
+  });
+
+  it.each([LOGIN, CAP])('leaves a list that nothing was paid for to the next weekly run after a stop (%o)', async (stop) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'];
+    await sweep(0, fetchImpl, ['serp-competitors']);
+    await sweep(7, cutUplink(fetchImpl), terms);
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    expect((await owed())?.[SITE]).toEqual(terms);
+    await recovery(8, cutUplink(fetchImpl, { beaconUp: true, through: () => true }), terms, false, stop);
+    expect(await owed()).toBeNull();
+    expect((await sweep(14, fetchImpl, terms)).succeeded).toBe(1);
+    boughtOnce(take(TERMS));
+  });
+
   it('says that the competitor report cannot be read, not that the twenty-eight days are not over', async () => {
     await saveCap();
     const { fetchImpl, take } = provider();
@@ -385,6 +615,12 @@ describe('the lists about competitors', () => {
     const answer = await unread(() => collectNow(14, fetchImpl, ['competitor-questions']));
     expect([answer.status, await answer.json()]).toMatchObject([503, { error: 'saved_report_unreadable', families: ['competitor-questions'],
       detail: expect.not.stringContaining('28 days') as string }]);
+    // A request for everything the site is due counts the list as failed and collects the rest.
+    const everything = await (await unread(() => collectNow(14, fetchImpl))).json() as { families: string[]; failed: number; succeeded: number; outcomes: { report: string; errorCode: string | null }[] };
+    expect(everything.families).toContain('competitor-questions');
+    expect(everything.outcomes).toContainEqual(expect.objectContaining({ report: 'competitor-questions', errorCode: 'local_store_failed', costUsd: 0 }));
+    expect(everything.failed).toBe(everything.outcomes.filter(({ errorCode }) => errorCode !== null).length);
+    expect(everything.succeeded).toBeGreaterThan(0);
     expect(await unread(() => runCollectNow(env, { provider: 'dataforseo', assets: [SITE], families: ['competitor-questions'] }, { fetchImpl, nowMs: NOW + 14 * DAY })))
       .toMatchObject({ ok: true, sites: [{ asset: SITE, outcome: 'failed', code: 'local_store_failed' }] });
     expect(take(QUESTIONS)).toEqual([]);

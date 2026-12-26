@@ -1330,7 +1330,7 @@ describe("Asset Overview — the two lists", () => {
         primary: { value: "700", label: "Captured impressions" }, evidence: [{ label: "Average position", value: "6.0" }], ...over });
       const visits = (perMonth: number) => ({ traffic: { unit: "sessions" as const, perMonth, basis: "700 impressions brought 7 clicks." },
         ...(currency ? { revenue: { perMonth: perMonth * 0.04, currency, rate: 0.04 } } : {}) });
-      body.executive!.items = [finding("large", visits(950)), finding("small", visits(250)), finding("unpriced", { kind: "warning" })];
+      body.executive!.items = [finding("large", visits(950)), finding("small", { ...visits(250), scope: { query: "small search" } }), finding("unpriced", { kind: "warning" })];
       if (floorUsd !== undefined) body.executive!.floorUsd = floorUsd;
       // The decisions the page writes are in its next read, as in the store.
       vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
@@ -1395,6 +1395,13 @@ describe("Asset Overview — the two lists", () => {
       expect(hidden!.textContent).toContain("≈ $10");
       expect(hidden!.textContent).not.toContain("large finding");
       expect(within(hidden!).getByRole("link", { name: "Change the smallest finding to show" })).toHaveAttribute("href", "/settings#budget");
+    });
+
+    it("shows the task filed for the search of a finding under the floor", async () => {
+      const { hidden } = await renderFindings("USD", { floorUsd: 25,
+        handoffTasks: [{ kind: "query", key: "small search", rule: "small", taskId: "md-7", status: "open", closedAt: null }] });
+      fireEvent.click(within(hidden!).getByText("1 finding under $25 a month"));
+      await waitFor(() => expect(hidden!.querySelector("[data-handoff-task]")?.textContent).toContain("md-7"));
     });
 
     it("draws an outage, a failed page check and a finding with no estimate whatever the floor", async () => {

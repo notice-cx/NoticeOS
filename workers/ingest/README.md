@@ -11,7 +11,7 @@ The pulse-ingest and ledger Worker, its collectors and its scheduled lanes
 | `POST /api/pulse` | Bearer, per-asset (`env.ASSET_TOKENS`) | Ingest one asset pulse: validate the envelope, write the `(asset,date)` row, explode envelope flags, evaluate the central volume-aware rules. |
 | `POST /api/codebase-report` | Bearer, per-asset (`env.ASSET_TOKENS`) | Ingest one codebase report: validate the `CodebaseReport` envelope, append it as the `(asset,date)` row's next revision in `noticeos.codebase_reports`. See [Codebase reports](#codebase-reports). |
 | `POST /api/revenue` | Bearer, operator (`env.OPERATOR_TOKEN`) | Ledger lane: accept CSV or JSON ledger rows, validate against the CHECK constraints, append-only insert keyed on a stable `external_id`, per-row results. Re-uploading the same export books the money once — see [Revenue idempotency](#revenue-idempotency--the-same-export-books-once). |
-| `POST /api/annotations` | Bearer, operator | Timeline events: `{asset, kind, at?, ref?, note?}`. Backdating allowed, future `at` rejected; an identical `(asset, at, kind, ref)` re-post returns the existing row instead of duplicating it. |
+| `POST /api/annotations` | Bearer, operator; or per-asset (`env.ASSET_TOKENS`) for that asset's deploys only | Timeline events: `{asset, kind, at?, ref?, note?}`. Backdating allowed, future `at` rejected; an identical `(asset, at, kind, ref)` re-post returns the existing row instead of duplicating it. See [A release that records itself](#a-release-that-records-itself). |
 | `POST /api/watch-windows` | Bearer, operator | Register a pre-registered outcome check — see [Watch windows](#watch-windows-pre-registered-outcome-checks). |
 | `POST /api/reclamation-targets` | Bearer, operator | A link-outreach campaign's target list, from `pnpm reclamation:import` ([scripts/README](../../scripts/README.md#reclamation-importmjs--load-an-outreach-campaign-into-the-store)): `{asset, targets}`, stored in one transaction. Each page is inserted once, a status only moves forward and a verification stamp only moves forward, so importing the same list twice changes nothing. |
 | `GET /api/reclamation-targets?asset=&open=1` | Bearer, operator | An asset's open targets (not won, skipped or dead), in the order they were stored, for `pnpm reclamation:open-targets`, which writes the reclamation-match rule's input: `{ok, asset, targets: [{domain, referringPage, replaceWith, status}]}`. `422` for an unknown asset; `409` when the asset holds more than one list may carry (5,000), never a partial answer. |
@@ -56,7 +56,8 @@ only by the Control Tower.
   The naming scheme and why one token serves both directions is
   [docs/11 §Credential naming](../../docs/11-integrations.md#credential-naming--the-asset_token-convention).
 - **Revenue, annotations, watch windows** — a single operator bearer token,
-  `env.OPERATOR_TOKEN`.
+  `env.OPERATOR_TOKEN`. `POST /api/annotations` also takes an asset's own token
+  from `env.ASSET_TOKENS`, for a deploy of that asset and nothing else.
 - **Provider credentials** resolve **store-first, env-fallback**: a credential
   entered on the Tower's Integrations page has a connection in
   `noticeos.integration_connections` and an AES-GCM-encrypted secret version in
@@ -399,11 +400,39 @@ which the Tower's timeline, alert correlation and freshness read.
   task is recorded afterwards and nothing has read the check yet, the check is
   closed as replaced and one opens from the earlier deploy, unless that deploy is
   too old for one. A replaced check owes its task no result and no page lists it.
-  A check with a reading, or one somebody registered, never changes. The answer
-  describes the annotation only; a check that is refused or cannot be stored is
-  logged as `deploy_check_refused` or `deploy_check_failed`, and an identical
-  re-post tries again. See
+  A check with a reading, or one somebody registered, never changes. A check that
+  is refused or cannot be stored is logged as `deploy_check_refused` or
+  `deploy_check_failed`, and an identical re-post tries again. See
   [attribution](../../docs/03-attribution.md#a-check-registered-from-a-deploy).
+- **For a deploy, the answer's `check` says what came of the check**
+  (`DeployCheckAnswer` in `packages/contract/src/create-annotation.ts`): `opened`,
+  `exists`, `no_task`, `several_tasks`, `no_finding`, `too_old`, `failed` or, for a
+  release that records itself, `other_tasks`.
+
+### A release that records itself
+
+An asset's own token (`env.ASSET_TOKENS`) records a deploy of that asset on the
+same route (`src/product-deploys.ts`).
+[`deploy/record-deploy/record-deploy.mjs`](../../deploy/record-deploy/record-deploy.mjs)
+is the sender ([guide](../../docs/guides/record-your-releases.md)). The token's
+lane is narrower than the operator's:
+
+- `asset` must be the token's own. Any other asset, known or not, gets the same
+  `401` as a wrong token, and a `kind` other than `deploy` gets `403`.
+- `ref` is required and must be the whole commit, 40 lowercase hex digits. The body
+  caps at 16 KiB, and the note at 1000 characters with the line below. A note with
+  control characters or invisible direction marks is refused.
+- `at` is refused: the deploy is dated when it arrives. A task's check starts from
+  its first recorded deploy, so a date in the past could move that start and get
+  the check closed by the task's next deploy.
+- The stored note ends with `Recorded with the key of <asset>`.
+- The commit that is already the asset's newest deploy is that deploy sent again:
+  `created: false`, and nothing is written. When the stored deploy names other tasks
+  than the one sent, or none, `check` is `other_tasks`.
+- It never changes or replaces a check that is there.
+- The answer is `{created, duplicate, check}` without the stored row. `no_finding`
+  is one answer for a task without a page or query finding, a task of another asset
+  and an id that does not exist.
 
 ### `createAnnotation()` — the same write over a Service Binding
 
@@ -423,7 +452,7 @@ differs — RPC returns plain data rather than a status code
 (`packages/contract/src/create-annotation.ts`):
 
 ```ts
-{ ok: true,  created: boolean, annotation: AnnotationRow }   // created:false = the re-post
+{ ok: true,  created: boolean, annotation: AnnotationRow, check? }   // created:false = the re-post
 { ok: false, error: 'validation', issues: [{ path, code, message }] }
 { ok: false, error: 'unknown_asset', asset: string }
 ```

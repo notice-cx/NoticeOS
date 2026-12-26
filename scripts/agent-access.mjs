@@ -91,17 +91,25 @@ export function agentConnectCommands(name, origin) {
     return Object.freeze({ claude: `claude mcp add --scope user --transport http ${name} ${endpoint}\nclaude mcp login ${name}`,
         codex: `codex mcp add ${name} --url ${endpoint}` });
 }
+/** What signs an already connected agent in again with the access to review:
+ * Claude Code adds the access its last call was refused for. Codex asks for
+ * what `--scopes` names. That includes the scope for renewing the sign-in, so
+ * that renewal does not depend on the client adding it. */
+export const AGENT_REVIEW_COMMANDS = Object.freeze({ claude: 'claude mcp login notice',
+    codex: `codex mcp login notice --scopes evidence:read,${ANALYSIS_REVIEW_SCOPE},${OFFLINE_ACCESS}` });
 export function agentIssuer(origin) { return origin + AGENT_AUTH_BASE; }
 export function agentResourceUri(origin) { return origin + AGENT_RESOURCE_PATH; }
 /** RFC 8414 path insertion for an issuer with a path. */
 export const AUTHORIZATION_SERVER_METADATA_PATH = `/.well-known/oauth-authorization-server${AGENT_AUTH_BASE}`;
 /** RFC 9728 path insertion for the protected resource. */
 export const PROTECTED_RESOURCE_METADATA_PATH = `/.well-known/oauth-protected-resource${AGENT_RESOURCE_PATH}`;
+/** `scopes_supported` is what a client asks for before any call was refused, so
+ * it leaves out the review scope; a refused call names that one. */
 export function protectedResourceMetadata(origin) {
     return {
         resource: agentResourceUri(origin),
         authorization_servers: [agentIssuer(origin)],
-        scopes_supported: Object.keys(AGENT_SCOPES),
+        scopes_supported: AGENT_DEFAULT_SCOPES,
         bearer_methods_supported: ['header'],
         resource_name: AGENT_RESOURCE_NAME,
     };

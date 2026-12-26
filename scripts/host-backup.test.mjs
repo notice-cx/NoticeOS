@@ -1572,6 +1572,7 @@ test('a partial offsite copy that cannot be removed is reported and noted until 
   const second = await f.run({ ...at('05:00:00'), fs: { ...stuck, cp: fs.cp } });
   assert.equal(second.stages.offsite.status, 'completed', 'an old leftover does not stop the new copy');
   assert.equal(second.stages.cleanup.status, 'failed');
+  assert.equal(await leftovers(f), undefined, 'the next backup still removes this one');
   // As after a crash between the two steps of a removal: the copy has its other name, and its note.
   assert.deepEqual(await kept(f.offsite), [left.replace('.backup-', '.removing-')]);
   assert.deepEqual(await kept(f.backupRoot), [left.replace('.backup-', '.offsite-copy-') + '.json']);
@@ -1787,6 +1788,75 @@ test('a set moved aside by another installation is left to it, and this one\'s o
   const mine = await setsOf('first', f.offsite);
   assert.deepEqual([mine.length, mine[0], isBackupRetry(mine[1])], [2, `${DAY}-060000`, true]);
   assert.deepEqual(await setsOf('second', f.offsite), [DAY]);
+});
+
+/** What the private report says about the offsite folders that no cleanup removes. */
+const leftovers = async f => JSON.parse(await fs.readFile(path.join(f.repoRoot, '.local/backup-report.json'), 'utf8')).offsiteLeftovers;
+
+test('a complete run names the offsite folders that no cleanup removes, and gives their number and oldest date', async (t) => {
+  const f = await fixture(t), other = await neighbour(t, f);
+  assert.equal((await other.run(at('04:00:00', '2026-08-20'))).ok, true);
+  // This installation's own set, which a person renamed there and moved away here.
+  assert.equal((await f.run(at('04:00:00', '2026-08-03'))).ok, true);
+  await fs.rename(path.join(f.offsite, '2026-08-03'), path.join(f.offsite, 'before the move'));
+  const result = await f.run();
+  assert.equal(result.ok, true, result.detail);
+  assert.deepEqual(await leftovers(f), { folders: 2, unreadable: 0, oldest: '2026-08-03', names: ['2026-08-20', 'before the move'] });
+  assert.deepEqual(result.backup.offsiteLeftovers, { folders: 2, unreadable: 0, oldest: '2026-08-03' });
+  assert.match(result.detail, /\w\. 2 folders stay in the offsite folder until you delete them\. Oldest known date: 2026-08-03\./u);
+  assert.deepEqual((await fs.readdir(f.offsite)).sort(), ['2026-08-20', DAY, 'before the move']);
+});
+
+test('sets of its own that the cleanup passes over are counted, and the others are not', async (t) => {
+  const f = await fixture(t), offsite = (...name) => path.join(f.offsite, ...name);
+  for (const when of [at('04:00:00', '2026-08-01'), at('05:00:00', '2026-08-01'), at('04:00:00', '2026-08-02'),
+    at('04:00:00', '2026-08-03'), at('04:00:00', '2026-08-04')]) assert.equal((await f.run(when)).ok, true);
+  await fs.rm(offsite('2026-08-01-050000', 'backup.json'));
+  await f.write(offsite('2026-08-02', 'backup.json'), '{}');
+  // Without daily and weekly limits, age alone removes the set of 2026-08-02.
+  assert.equal((await f.run(at('04:00:00', '2026-08-05'))).ok, true);
+  assert.deepEqual((await leftovers(f)).names, ['2026-08-01-050000']);
+
+  const complete = '2026-08-03-incomplete-0b0e7ab4-5a37-4c4e-9d0a-3f1f6f0c2a11';
+  await fs.rename(offsite('2026-08-03'), offsite(complete));
+  await fs.rename(offsite('2026-08-04'), offsite('2026-12-01'));
+  await setRetention(f, { daily: 1, weekly: 1 });
+  for (const day of ['2026-09-07', '2026-09-08', DAY]) {
+    const result = await f.run(at('04:00:00', day));
+    assert.equal(result.ok, true, result.detail);
+    assert.deepEqual(await leftovers(f), { folders: 4, unreadable: 0, oldest: '2026-08-01', names: ['2026-08-01-050000', '2026-08-02', complete, '2026-12-01'] });
+  }
+  assert.deepEqual((await fs.readdir(f.offsite)).filter(name => !['2026-08-01-050000', '2026-08-02', complete, '2026-12-01'].includes(name)), [DAY]);
+});
+
+test('a run with only its own offsite sets says nothing about folders that stay', async (t) => {
+  const f = await fixture(t);
+  assert.equal((await f.run(at('04:00:00', '2026-09-08'))).ok, true);
+  for (const name of ['.tmp.drivedownload', '@eaDir', 'lost+found']) await fs.mkdir(path.join(f.offsite, name));
+  const result = await f.run();
+  assert.equal(result.ok, true, result.detail);
+  assert.equal(await leftovers(f), undefined);
+  assert.equal('offsiteLeftovers' in result.backup, false);
+  assert.doesNotMatch(result.detail, /stay/u);
+});
+
+test('an offsite set that cannot be read stays, is counted as unknown and does not stop the other limits', async (t) => {
+  const f = await fixture(t), other = await neighbour(t, f);
+  await setRetention(f, { daily: 1, weekly: 1 });
+  for (const day of ['2026-09-07', '2026-09-08']) assert.equal((await f.run(at('04:00:00', day))).ok, true);
+  assert.equal((await other.run()).ok, true);
+  // Another account made the first one. The second is this installation's own.
+  const locked = [DAY, '2026-09-07'].map(name => path.join(f.offsite, name));
+  for (const folder of locked) await fs.chmod(folder, 0o000);
+  const result = await f.run(at('05:00:00'));
+  for (const folder of locked) await fs.chmod(folder, 0o700);
+  assert.equal(result.ok, true, result.detail);
+  assert.deepEqual(await leftovers(f), { folders: 2, unreadable: 2, oldest: '2026-09-07', names: ['2026-09-07', DAY], unreadableNames: ['2026-09-07', DAY] });
+  assert.match(result.detail, /This run could not read 2 of them\./u);
+  assert.deepEqual([await setsOf('first', f.offsite), await setsOf('second', f.offsite)], [['2026-09-07', `${DAY}-050000`], [DAY]]);
+  // Readable again, its own old set goes with the next run.
+  assert.equal((await f.run(at('06:00:00'))).ok, true);
+  assert.deepEqual(await leftovers(f), { folders: 1, unreadable: 0, oldest: DAY, names: [DAY] });
 });
 
 test('failed claim cleanup is reported and does not permanently block the same runner', async (t) => {

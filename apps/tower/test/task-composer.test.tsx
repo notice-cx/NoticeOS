@@ -234,6 +234,21 @@ describe("a finding with an estimate", () => {
   });
 });
 
+describe("a finding about one search or one page", () => {
+  const finding: ExecutiveInsight = {
+    key: "search-striking-distance", kind: "recommendation", title: "Move “weekly meal plan” into the top results",
+    summary: "", whyItMatters: "", primary: { value: "700", label: "Captured impressions" }, confidence: "high",
+    windowStart: "2026-07-01", windowEnd: "2026-07-28", evidence: [], sources: ["gsc/page-query"], caveat: "",
+  };
+  const filed = (scope?: ExecutiveInsight["scope"]) => taskHandoffPrefill(findingTaskHandoff({ ...finding, ...(scope ? { scope } : {}) }, "meadow.example"))!.metadata;
+
+  it.each([
+    [{ query: "weekly meal plan" }, "query", "weekly meal plan"], [{ page: "/meal-plan" }, "page", "/meal-plan"], [undefined, "finding", finding.key],
+  ] as const)("files %j as a %s task and keeps its rule", (scope, kind, key) => {
+    expect(filed(scope)).toMatchObject({ noticeos_kind: kind, noticeos_key: key, noticeos_rule: finding.key });
+  });
+});
+
 describe("the composer's prefill is the copied MCP task", () => {
   const cases = [
     {

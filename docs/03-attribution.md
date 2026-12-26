@@ -133,8 +133,9 @@ as change-filtered.
 ### A check registered from a deploy
 
 A `deploy` annotation that names a task registers the task's check without a
-form when the task was filed about one page or one search query
-(`workers/ingest/src/deploy-checks.ts`). The page or query is the finding key the
+form when the task is keyed by one page or one Google search
+(`workers/ingest/src/deploy-checks.ts`). [Doc 08](08-seo-geo-signals.md) lists
+the findings whose tasks are. The page or query is the finding key the
 newest task snapshot holds for that task on that asset, so no request goes to
 Ntasks. The check is the one the form proposes for a change on that day:
 
@@ -145,7 +146,7 @@ Ntasks. The check is the one the form proposes for a change on that day:
   query, the calibrated number above, or 10% without enough history
 
 The check's `ref` is the annotation, its `readback_bead` is the task, and its note
-carries the annotation's note and commit. A task has one such check: a later
+carries the first line of the annotation's note and the commit. A task has one such check: a later
 deploy of the same task registers nothing, and neither does a deploy whose task
 already has a check that somebody registered by hand.
 
@@ -156,13 +157,19 @@ stays on the list described below, where a person can register its check.
 When an earlier deploy of the task is recorded afterwards, a check that has no
 reading yet is closed as replaced, and a new one opens from the earlier deploy.
 When that deploy is more than 28 days old, the check is closed and none opens. A
-check that has a reading, or that somebody registered by hand, stays as it is.
+check that has a reading, or that somebody registered by hand, stays as it is. A
+deploy that an asset records with its own key replaces no check at all. It is
+dated when it arrives, never earlier, so it cannot move the start of a check
+either.
 
 Nothing is registered when the task is not in the newest snapshot for that
-asset, belongs to another asset, or was filed from an alert or a finding card,
-whose key names a rule and not a page, a query or a metric. For 90 days, the
+asset, belongs to another asset, or was filed from an alert or from a finding
+that Google clicks for one search or page cannot judge: one about several of
+them, or about Bing, page errors or page speed. For 90 days, the
 asset's **Results** tab lists each deploy that names one of the asset's own tasks
-and has no check, under **Deploys with no outcome check**. A check that cannot be stored never prevents the annotation; sending the
+and has no check, under **Deploys with no outcome check**. A task that only
+shipped together with others is listed once a deploy names it alone. A check that
+cannot be stored never prevents the annotation; sending the
 same annotation again tries the registration again.
 
 ### Closing a window

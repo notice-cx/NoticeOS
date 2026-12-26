@@ -913,6 +913,13 @@ describe('POST /api/task-snapshot — handoff tasks', () => {
     expect((stored.handoffs as { key: string }[])[0]!.key).toBe(key);
   });
 
+  it('keeps the finding each of two tasks about one search came from', async () => {
+    const about = { ...HANDOFF, kind: 'query', key: 'quick dinner' };
+    const handoffs = [{ ...about, rule: 'dataforseo-ranking-loss' }, { ...about, beadId: 'md-7' }];
+    const stored = await storedProject({ projects: [project({ handoffs })] });
+    expect(stored.handoffs).toEqual(handoffs);
+  });
+
   it('stores a closed task with the instant the work shipped', async () => {
     const stored = await storedProject({
       projects: [

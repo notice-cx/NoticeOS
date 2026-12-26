@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { readBackupClient, readBackupRequest, validateBackupRequest, finishBackupRequest, requestContainerBackup, containerBackupStatus, tasksExportFile } from './container-backup-channel.mjs';
+import { atomicJson, completedBackupRequest, readBackupClient, readBackupRequest, validateBackupRequest, finishBackupRequest, requestContainerBackup, containerBackupStatus, tasksExportFile } from './container-backup-channel.mjs';
 import { serviceBackupRequest } from './container-backup-worker.mjs';
 import { BACKUP_PARTS } from '../packages/contract/src/backup-evidence.mjs';
 import { captureWorkflowOutput } from './workflow-output.mjs';
@@ -99,6 +99,29 @@ test('the channel refuses unknown fields inside evidence, without accepting a pa
   await assert.rejects(finishBackupRequest(f.profile, request, { ok: true, detail: 'Done', backup: { token: 'private' } }), /unavailable/u);
   await finishBackupRequest(f.profile, request, { ok: false, detail: 'Metadata unavailable' });
   assert.equal((await waiting).ok, false);
+});
+
+test('an app from before the count of leftover folders accepts the record of a run that found some', async t => {
+  const f = await fixture(t);
+  const record = { version: 1, startedAt: '2026-09-09T04:00:00.000Z', finishedAt: '2026-09-09T04:00:25.000Z', complete: true,
+    local: { path: '/state/.local/backups/2026-09-09', context: 'backup-worker', status: 'completed' },
+    offsite: { path: '/backup-offsite/backups/2026-09-09', context: 'backup-worker', status: 'completed' },
+    parts: BACKUP_PARTS.map(id => ({ id, status: 'completed', copied: 1, expected: 1, targets: [], totalTargets: 0 })) };
+  const offsiteLeftovers = { folders: 2, unreadable: 1, oldest: '2026-08-02' };
+  // Nobody waits any more, so the finished answer stays there to be read.
+  const lost = requestContainerBackup(f.file, { timeoutMs: 30, intervalMs: 5 });
+  const { id } = await requested(f.profile);
+  assert.equal((await lost).cause, 'worker_timeout');
+  await serviceBackupRequest(f.profile, async () => ({ ok: true, detail: 'Backup complete.', backup: { ...record, offsiteLeftovers } }));
+  const sent = JSON.parse(await fs.readFile(path.join(f.profile.transportDir, 'request.lock', 'response.json'), 'utf8'));
+
+  // That app refuses any other key in `backup`, and ignores a key beside it.
+  assert.deepEqual(Object.keys(sent.result.backup), ['version', 'startedAt', 'finishedAt', 'complete', 'local', 'offsite', 'parts']);
+  assert.deepEqual(sent.result.offsiteLeftovers, offsiteLeftovers);
+  assert.deepEqual(await completedBackupRequest(f.profile, id), { ok: true, detail: 'Backup complete.', backup: { ...record, offsiteLeftovers } });
+
+  await atomicJson(f.profile, 'response.json', { ...sent, result: { ...sent.result, offsiteLeftovers: { folders: 'many' } } }, fs);
+  assert.deepEqual(await completedBackupRequest(f.profile, id), { ok: true, detail: 'Backup complete.', backup: record });
 });
 
 test('simultaneous requests and a lost worker never remove the in-flight claim', async t => {

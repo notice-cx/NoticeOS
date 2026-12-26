@@ -133,7 +133,8 @@ export async function handleSignalCollect(
       503,
     );
   }
-  const due = dataForSeoFamiliesFor(asset, dateInTimeZone(nowMs, osTimeZone), serpPanelConfig).filter((family) => dueState(asset, family) === 'due');
+  const planned = dataForSeoFamiliesFor(asset, dateInTimeZone(nowMs, osTimeZone), serpPanelConfig).filter((family) => dueState(asset, family) !== 'not-due');
+  const due = planned.filter((family) => dueState(asset, family) === 'due');
   const missing = (families ?? []).filter((family) => !due.includes(family));
   if (missing.length > 0) {
     return json(
@@ -154,7 +155,9 @@ export async function handleSignalCollect(
     );
   }
 
-  const collected = families ?? due;
+  // One that could not be checked stays in: the collector buys nothing for it
+  // and records it as failed, so the answer does not read as complete.
+  const collected = families ?? planned;
   const result = await runDataForSeoDumps(env, {
     ...dataForSeoOptions,
     laneRegister,

@@ -517,6 +517,23 @@ or a movement and never has one. The Tower multiplies the traffic by the
 product's own revenue rate and orders the findings by the result
 ([doc 10](10-control-tower.md)).
 
+**The search or page a finding is about.** Five rules name exactly one, and the
+card carries it as `scope`. A task filed from such a finding is keyed by it, so
+the deploy of that task registers a check on its Google clicks
+([doc 03](03-attribution.md#a-check-registered-from-a-deploy)).
+
+| Finding | `scope` |
+|---|---|
+| `search-striking-distance` | the search |
+| `query-cannibalization` | the search that several pages compete for |
+| `dataforseo-ranking-opportunity` | the search |
+| `dataforseo-ranking-loss` | the search |
+| `distant-demand-cluster` | the page that all its searches lead to |
+
+Every other finding has no `scope`. It covers several searches or pages, so a
+check on one of them would judge the whole fix by a part of it, or Google clicks
+cannot judge its fix: a Bing result, errors on a page, page speed.
+
 Rules generalized from manual-analysis history
 ([doc 13](13-opportunity-scouting.md) category 6), with the threshold and the
 finding each encodes:
@@ -695,8 +712,8 @@ maximum number of rows.
   be used. When every answer was paid for and saved but the report could not be
   stored, a request on the same day (UTC) finishes the report from the saved
   answers and costs nothing. That request can still be refused when less than
-  $0.25 is left under the monthly cap. When the answer to the questions could not
-  be saved either, they wait for the 28 days.
+  $0.25 is left under the monthly cap. When an answer could not be saved either,
+  the report waits for the 28 days.
 - **Budget.** $0.25 is reserved before each request, and a request that could cross
   the monthly cap is not sent. The cap is $25 unless the settings hold another one
   (`monthly_caps.data_usd`). For one asset, a run of the terms costs $0.07 and a

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { AGENT_ACCESS_PATHS } from '../agent-access.mjs';
+import { ANALYSIS_WORKFLOWS_PATH } from '../analysis-workflow-request.mjs';
 import { WORKSPACE_SELECTION_HEADER } from '../browser-request-policy.mjs';
 import { JOURNEY_READ_TOOL } from '../journey-mcp.mjs';
 import { PANEL_MCP_TOOL_NAMES } from '../panel-mcp.mjs';
 import { READ_MODEL_TOOL_NAMES } from '../read-model-tools.mjs';
+import { ANALYSIS_RUN_TOOLS } from '../analysis-run-tools.mjs';
 import { PROPOSE_SEARCH_TERMS } from '../search-term-tools.mjs';
-import { agentToken, disconnectAgent } from './customer-analysis-assignment.mjs';
+import { agentToken, CODEX_REVIEW_SCOPES, disconnectAgent, renewedAgentToken } from './customer-analysis-assignment.mjs';
 
 const JOURNEY = { id: 'plan', label: 'Make a plan', goal: 'A finished plan', kind: 'funnel', status: 'active', version: 1, steps: [
   { id: 'start', label: 'Start', alternatives: [{ eventName: 'plan_started' }] },
@@ -30,11 +32,12 @@ export async function assertCustomerAgents({ origin, db, east, west, eastOwner, 
     return result.isError ? { refused: result.content[0].text } : result.structuredContent;
   };
   const agent = await agentToken(origin, eastOwner, 'evidence:read');
-  const stranger = await agentToken(origin, westOwner, 'evidence:read');
+  const stranger = await agentToken(origin, westOwner, 'evidence:read analysis:review');
   const here = { workspace: east.workspaceId }, there = { workspace: west.workspaceId };
 
   const { tools } = (await (await post(agent, 'tools/list')).json()).result;
-  assert.deepEqual(tools.map(tool => tool.name), ['list_workspaces', 'get_task_guide', ...READ_MODEL_TOOL_NAMES, ...PANEL_MCP_TOOL_NAMES, PROPOSE_SEARCH_TERMS, JOURNEY_READ_TOOL.name]);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_workspaces', 'get_task_guide', ...READ_MODEL_TOOL_NAMES, ...PANEL_MCP_TOOL_NAMES, PROPOSE_SEARCH_TERMS,
+    ...ANALYSIS_RUN_TOOLS.map(tool => tool.name), JOURNEY_READ_TOOL.name]);
   assert.deepEqual((await call(agent, 'list_workspaces')).workspaces.map(row => [row.workspaceId, row.role, row.access]).sort(),
     [[east.workspaceId, 'owner', ['evidence:read']], [west.workspaceId, 'viewer', ['evidence:read']]].sort());
 
@@ -71,7 +74,9 @@ export async function assertCustomerAgents({ origin, db, east, west, eastOwner, 
   }
   const tasksOnly = await agentToken(origin, eastOwner, 'tasks:read');
   assert.equal((await post(tasksOnly, 'tools/call', { name: 'list_panels', arguments: here })).status, 403);
-  await assertDisconnected(await assertProposedSearchTerms());
+  const reviewer = await assertProposedSearchTerms();
+  await assertSavedRun(reviewer);
+  await assertDisconnected(reviewer);
 
   /** An agent that may submit a review proposes search terms in one workspace;
    * no token of its answers a proposal. Returns that agent's token. */
@@ -84,7 +89,7 @@ export async function assertCustomerAgents({ origin, db, east, west, eastOwner, 
     const before = await terms(agent);
     // Reading evidence is not enough to propose.
     assert.equal((await post(agent, 'tools/call', { name: PROPOSE_SEARCH_TERMS, arguments: { ...here, ...proposal } })).status, 403);
-    const reviewer = await agentToken(origin, eastOwner, 'evidence:read analysis:review');
+    const reviewer = await renewedAgentToken(origin, eastOwner, CODEX_REVIEW_SCOPES);
     // An asset with no domain has no search results to track.
     assert.match((await call(reviewer, PROPOSE_SEARCH_TERMS, { ...here, ...proposal })).refused, /has no domain/u);
     const setDomain = domain => db.cluster.run(`UPDATE noticeos.assets SET domain=NULLIF(:'domain','')
@@ -110,6 +115,43 @@ export async function assertCustomerAgents({ origin, db, east, west, eastOwner, 
     assert.equal((await terms(agent))[1].length, before[1].length + 1);
     setDomain('');
     return reviewer;
+  }
+
+  /** An agent that may submit a review opens a saved run and records its
+   * result, while its person may change the workspace that holds the run. */
+  async function assertSavedRun(reviewer) {
+    const person = { ...eastOwner, 'content-type': 'application/json', origin, [WORKSPACE_SELECTION_HEADER]: east.workspaceId };
+    const save = async (route, body) => {
+      const response = await fetch(origin + route, { method: 'POST', signal: AbortSignal.timeout(60_000), body: JSON.stringify(body),
+        headers: { ...person, 'idempotency-key': 'agent-review' } });
+      assert.equal(response.status, 201, await response.clone().text());
+      return response.json();
+    };
+    const { workflow } = await save(ANALYSIS_WORKFLOWS_PATH, { name: 'Saved search review', template: 'weekly-search-review', assetIds: [asset], trigger: { kind: 'manual' } });
+    const { run } = await save(`${ANALYSIS_WORKFLOWS_PATH}/${workflow.id}/runs`, {});
+    const selection = { workflowId: workflow.id, runId: run.id };
+    const result = { outcome: 'insufficient-evidence', summary: 'The saved reports do not cover a comparable period.', findings: [] };
+    const steps = [['read_analysis_run', selection], ['complete_analysis_run', { ...selection, result }]];
+    const setRole = role => db.cluster.run(`UPDATE noticeos_identity.auth_member SET role=:'role'
+      WHERE organization_id=:'workspace'::uuid AND user_id=(SELECT user_id FROM noticeos_identity.auth_member
+        WHERE organization_id=:'other'::uuid AND role='viewer');`, { vars: { role, workspace: east.workspaceId, other: west.workspaceId } });
+    for (const [name, args] of steps) {
+      // Reading evidence is not enough.
+      assert.equal((await post(agent, 'tools/call', { name, arguments: { ...here, ...args } })).status, 403, name);
+      assert.match((await call(reviewer, name, { ...there, ...args })).refused, /is a viewer in workspace .* needs an owner or operator/u, name);
+    }
+    for (const [name, args] of steps) assert.match((await call(stranger, name, { ...here, ...args })).refused, /is not one of yours/u, name);
+    assert.match((await call(stranger, 'read_analysis_run', { ...there, ...selection })).refused, /not_found/u, 'a run is found in its own workspace only');
+
+    const [[read, opened], [complete, finished]] = steps;
+    assert.deepEqual((await call(reviewer, read, { ...here, ...opened })).run.result, null);
+    // Its person's role goes down between reading the run and submitting it.
+    setRole('viewer');
+    try { assert.match((await call(reviewer, complete, { ...here, ...finished })).refused, /^refused: the person you work for is a viewer/u); }
+    finally { setRole('owner'); }
+    assert.deepEqual((await call(reviewer, read, { ...here, ...opened })).run.result, null);
+    assert.deepEqual((await call(reviewer, complete, { ...here, ...finished })).run.result, result);
+    assert.match((await call(reviewer, complete, { ...here, ...finished, result: { ...result, outcome: 'no-action' } })).refused, /already_recorded/u);
   }
 
   /** Its person disconnects one agent in Settings: it is out of every

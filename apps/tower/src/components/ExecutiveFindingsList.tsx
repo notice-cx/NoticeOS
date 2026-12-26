@@ -21,6 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { findingFloor, noFindingsOverFloor } from "@/lib/finding-estimate";
+import { findingTasks } from "@shared/finding-task";
 import { compareFindings, hiddenFindings, underFloor } from "@shared/finding-value";
 import type { WatchSeed } from "@shared/watch-windows";
 import { useOwnerPreferences } from '@/lib/browser-context';
@@ -138,17 +139,6 @@ export function useFindingDecisions(recorded: AssetDecision[], onDecide: Finding
 
 export type FindingDecisions = ReturnType<typeof useFindingDecisions>;
 
-/** The task filed from each finding. Filtered to `finding`: a query decision's
- * key is a normalized search query, and a rule id equal to one would otherwise
- * borrow its task. */
-function findingTasks(handoffTasks: HandoffTask[] | null): Map<string, HandoffTask> {
-  return new Map(
-    (handoffTasks ?? [])
-      .filter((entry) => entry.kind === "finding")
-      .map((entry) => [entry.key, entry]),
-  );
-}
-
 /** Ranked archive findings plus the operator's reversible decisions about them,
  * stored in the OS. This list never mutates provider evidence. */
 export function ExecutiveFindingsList({
@@ -171,7 +161,6 @@ export function ExecutiveFindingsList({
   const { decisionOf, anyStored, adopt, toggleMarked, dismiss, restore } = decisions;
   const [showDismissed, setShowDismissed] = useState(false);
   const migrated = useRef(false);
-  const filed = findingTasks(handoffTasks);
 
   // Lifts browser-stored decisions into the OS once, only when the OS holds
   // nothing for this asset, so a synced device never overwrites shared state.
@@ -250,7 +239,7 @@ export function ExecutiveFindingsList({
               insight={insight}
               asset={snapshot.asset}
               rank={rank}
-              handoff={filed.get(insight.key)}
+              handoff={findingTasks(handoffTasks, insight)[0]}
               marked={decisionOf(insight.key) === "marked"}
               grouped={grouped}
               initiallyExpanded={rank === 1}
@@ -273,7 +262,7 @@ export function ExecutiveFindingsList({
                 key={insight.key}
                 insight={insight}
                 asset={snapshot.asset}
-                handoff={filed.get(insight.key)}
+                handoff={findingTasks(handoffTasks, insight)[0]}
                 dismissed
                 initiallyExpanded={index === 0}
                 disclosureGroup={`dismissed-findings-${snapshot.asset}`}
@@ -318,7 +307,6 @@ export function HiddenFindings({
   const { asset, floorUsd } = snapshot;
   const hidden = hiddenFindings(snapshot, decisions.current);
   if (floorUsd === undefined || hidden.length === 0) return null;
-  const filed = findingTasks(handoffTasks);
   return (
     <FindingsDisclosure
       label={`${hidden.length} ${hidden.length === 1 ? "finding" : "findings"} under ${findingFloor(floorUsd)}`}
@@ -335,7 +323,7 @@ export function HiddenFindings({
             key={insight.key}
             insight={insight}
             asset={asset}
-            handoff={filed.get(insight.key)}
+            handoff={findingTasks(handoffTasks, insight)[0]}
             disclosureGroup={`hidden-findings-${asset}`}
             onToggleMarked={() => decisions.toggleMarked(insight.key)}
             onDismiss={() => decisions.dismiss(insight.key)}

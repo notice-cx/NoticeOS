@@ -155,7 +155,15 @@ recognizes the offsite sets that still have a local copy, also one in a folder y
 renamed, and a lost or damaged list is made again from the local sets.
 Any other set there stays until you remove it: one of another installation, one
 from before this installation was restored, or one without a local copy at the
-update.
+update. A set that the worker may not read stays too, and the backup still
+completes.
+
+`offsiteLeftovers` in the report counts every folder there that no cleanup
+removes. `folders` is their number, `unreadable` how many of them the worker
+could not read, `oldest` the oldest date in a name or a `RESTORE.md`, and `names`
+and `unreadableNames` list up to 200 each. The report has it only when there are
+such folders, the offsite copy worked and no cleanup failed. The application
+records the two numbers and the date with the job result, never the names.
 
 Two cases are not protected. A version without this list counts and removes every
 set in the folder. A clone has the original's list, so it counts the sets from

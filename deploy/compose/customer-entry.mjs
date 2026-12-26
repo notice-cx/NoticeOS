@@ -9,6 +9,7 @@ import { isTunnelOrigin } from '../../scripts/customer-tunnel.mjs';
 import { NEW_INSTALL_NAMES, readResourceNames } from '../../scripts/resource-names.mjs';
 import { ContainerRefusal } from './development.mjs';
 import { CUSTOMER_BACKUP_CLIENT, CUSTOMER_BACKUP_EFFECT_MS, CUSTOMER_BACKUP_PATH } from '../../scripts/customer-backup.mjs';
+import { offsiteLeftoversLine } from '../../packages/contract/src/backup-evidence.mjs';
 import { D1_FAILURE_LABELS } from '../../packages/contract/src/cloudflare-d1.mjs';
 import { removeRequestTrace } from '../../scripts/request-trace.mjs';
 import { customerDataForSeoFacts } from '../../scripts/customer-collection-policy.mjs';
@@ -401,6 +402,7 @@ if (!isMainThread && workerData?.composeCustomer === true) {
     try {
       const result = await runCustomerBackupCommand();
       process.stdout.write(JSON.stringify(result) + '\n');
+      if (result.backup?.offsiteLeftovers) process.stderr.write(`${offsiteLeftoversLine(result.backup.offsiteLeftovers)}\n`);
       if (!result.ok) {
         const d1 = result.stage === 'assets' && result.cause?.startsWith('d1_') ? D1_FAILURE_LABELS[result.cause.slice(3)] : undefined;
         const action = result.stage === 'taskHub' ? 'Check the saved Ntasks workspace and its backup-only credential.'

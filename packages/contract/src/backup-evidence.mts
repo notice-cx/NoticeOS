@@ -16,6 +16,14 @@ export interface BackupLocation {
   context: 'host' | 'backup-worker' | 'recorded';
   status: BackupStatus;
 }
+/** Folders in the offsite folder that no cleanup of this installation removes. */
+export interface OffsiteLeftovers {
+  folders: number;
+  /** How many of them the backup could not read. */
+  unreadable: number;
+  /** The oldest `YYYY-MM-DD` in their names or restore instructions. */
+  oldest: string | null;
+}
 export interface BackupRunEvidence {
   version: 1;
   startedAt: string;
@@ -24,6 +32,8 @@ export interface BackupRunEvidence {
   local: BackupLocation;
   offsite: BackupLocation;
   parts: { id: BackupPart; status: BackupStatus; copied: number; expected: number | null; targets: string[]; totalTargets: number }[];
+  /** Only when there are any. */
+  offsiteLeftovers?: OffsiteLeftovers;
 }
 type Row = Record<string, unknown>;
 const row = (value: unknown): Row | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Row : null;
@@ -129,11 +139,27 @@ function location(value: unknown): value is BackupLocation {
   return Boolean(r && only(r, ['path', 'context', 'status']) && (r.path === null || backupFolder(r.path))
     && ['host', 'backup-worker', 'recorded'].includes(r.context as string) && status(r.status));
 }
+function leftovers(value: unknown): value is OffsiteLeftovers {
+  const r = row(value);
+  return Boolean(r && only(r, ['folders', 'unreadable', 'oldest']) && count(r.folders) && r.folders > 0
+    && count(r.unreadable) && r.unreadable <= r.folders
+    && (r.oldest === null || typeof r.oldest === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(r.oldest)));
+}
+
+export const OFFSITE_LEFTOVERS_GUIDE = 'https://docs.notice.cx/operate/backups-and-restore#folders-that-no-cleanup-removes';
+/** The line a command prints under a backup's result. */
+export function offsiteLeftoversLine({ folders, unreadable, oldest }: OffsiteLeftovers): string {
+  const one = folders === 1;
+  return [`${folders} ${one ? 'folder stays' : 'folders stay'} in the offsite folder until you delete ${one ? 'it' : 'them'}.`,
+    ...(oldest ? [`Oldest known date: ${oldest}.`] : []),
+    ...(unreadable ? [`This run could not read ${one ? 'it' : `${unreadable} of them`}.`] : []),
+    `How to check and delete: ${OFFSITE_LEFTOVERS_GUIDE}`].join(' ');
+}
 export function isBackupRunEvidence(value: unknown): value is BackupRunEvidence {
   const r = row(value);
-  if (!r || !only(r, ['version', 'startedAt', 'finishedAt', 'complete', 'local', 'offsite', 'parts']) || r.version !== 1
+  if (!r || !only(r, ['version', 'startedAt', 'finishedAt', 'complete', 'local', 'offsite', 'parts', 'offsiteLeftovers']) || r.version !== 1
     || !date(r.startedAt) || !date(r.finishedAt) || r.finishedAt < r.startedAt || typeof r.complete !== 'boolean'
-    || !location(r.local) || !location(r.offsite) || !Array.isArray(r.parts) || r.parts.length !== BACKUP_PARTS.length) return false;
+    || !location(r.local) || !location(r.offsite) || r.offsiteLeftovers !== undefined && !leftovers(r.offsiteLeftovers) || !Array.isArray(r.parts) || r.parts.length !== BACKUP_PARTS.length) return false;
   return r.parts.every((value, index) => {
     const p = row(value);
     return p && only(p, ['id', 'status', 'copied', 'expected', 'targets', 'totalTargets']) && p.id === BACKUP_PARTS[index]
@@ -160,11 +186,15 @@ export function backupEvidenceFromReport(value: unknown): BackupRunEvidence | nu
       copied: count(p?.copied) ? p.copied : 0, expected: count(p?.expected) ? p.expected : null,
       targets: names.slice(0, 32), totalTargets: names.length };
   });
+  // The folders' names stay in the private report.
+  const left = row(r.offsiteLeftovers);
+  const offsiteLeftovers = left && { folders: left.folders, unreadable: left.unreadable, oldest: left.oldest };
   const evidence: BackupRunEvidence = { version: 1, startedAt: r.startedAt, finishedAt: r.finishedAt,
     complete: set.complete === true,
     local: { path: backupFolder(row(paths?.local)?.path) ?? backupFolder(set.path),
       context: row(paths?.local)?.context === 'host' ? 'host' : context, status: localStatus },
     offsite: { path: backupFolder(row(paths?.offsite)?.path),
-      context: row(paths?.offsite)?.context === 'host' ? 'host' : context, status: offsiteStatus }, parts };
+      context: row(paths?.offsite)?.context === 'host' ? 'host' : context, status: offsiteStatus }, parts,
+    ...(leftovers(offsiteLeftovers) ? { offsiteLeftovers } : {}) };
   return isBackupRunEvidence(evidence) ? evidence : null;
 }

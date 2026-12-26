@@ -1,5 +1,6 @@
 import { replacedCheckSql } from "@noticeos/contract/deploy-checks";
 import { deployReferences } from "@noticeos/contract/deploy-references";
+import { releaseDetail } from "@noticeos/contract/release-annotations";
 import { WATCH_VERDICT_DAYS } from "@noticeos/contract/watch-proposal";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import type { AnnotationItem, AnnotationTimeline } from "../shared/annotations";
@@ -17,6 +18,14 @@ const deploysSql = (side: ">=" | "<") => `SELECT annotation_number::int AS id, a
      AND EXISTS (SELECT 1 FROM unnest($3::text[]) AS named(id)
                   WHERE strpos(concat_ws(' ', ref, note), named.id) > 0)
    ORDER BY at DESC, annotation_number DESC`;
+
+/** The task a row of the page's timeline names. An imported release names none,
+ * but its row there holds the sentence the page draws instead of the stored
+ * note, branch name included, so `deployReferences` cannot tell that by itself. */
+function timelineTask(item: AnnotationItem, prefix: string): string | null {
+  const imported = item.release !== undefined && item.note === releaseDetail(item.release);
+  return imported ? null : deployReferences(item, prefix).task;
+}
 
 /**
  * The deploys of the last 90 days that name one of this asset's tasks while the
@@ -63,7 +72,7 @@ export async function readUncheckedDeploys(
   // check on another change that names the task counts as the task's.
   const settled = new Set([
     ...checks.flatMap((check) => [check.ref, check.task]),
-    ...timeline.filter((item) => watched.has(String(item.id))).flatMap((item) => [item.ref, deployReferences(item, prefix).task]),
+    ...timeline.filter((item) => watched.has(String(item.id))).flatMap((item) => [item.ref, timelineTask(item, prefix)]),
     ...earlier.flatMap((item) => deployReferences(item, prefix).tasks),
   ]);
   const deploys = [...firstDeploy].filter(([task]) => !settled.has(task));
