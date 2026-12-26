@@ -70,12 +70,21 @@ export declare function agentConnectCommands(name: 'notice' | 'ntasks', origin: 
     claude: string;
     codex: string;
 }> | null;
+/** What signs an already connected agent in again with the access to review:
+ * Claude Code adds the access its last call was refused for, and Codex asks for
+ * exactly what `--scopes` names. */
+export declare const AGENT_REVIEW_COMMANDS: Readonly<{
+    claude: "claude mcp login notice";
+    codex: "codex mcp login notice --scopes evidence:read,analysis:review";
+}>;
 export declare function agentIssuer(origin: string): string;
 export declare function agentResourceUri(origin: string): string;
 /** RFC 8414 path insertion for an issuer with a path. */
 export declare const AUTHORIZATION_SERVER_METADATA_PATH = "/.well-known/oauth-authorization-server/api/auth";
 /** RFC 9728 path insertion for the protected resource. */
 export declare const PROTECTED_RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource/api/mcp";
+/** `scopes_supported` is what a client asks for before any call was refused, so
+ * it leaves out the review scope; a refused call names that one. */
 export declare function protectedResourceMetadata(origin: string): Record<string, unknown>;
 /** The bearer credential a request carries: none, one token, or a malformed
  * Authorization header (refused, never ignored). */

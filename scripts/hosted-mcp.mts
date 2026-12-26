@@ -21,7 +21,8 @@
  * Agents may save journeys only on a standalone installation; a hosted
  * endpoint offers get_journeys, which the Worker answers like a read model.
  * Everywhere but the demo an agent may propose search terms to track, which
- * the Worker files for a person to accept or decline.
+ * the Worker files for a person to accept or decline. Hosted only, an agent
+ * may read a saved analysis run and submit its result (analysis-run-tools.mts).
  */
 import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { ACTOR_HEADER, McpToolError, serveMcp, type McpMessage, type McpServer, type McpTool } from './mcp-protocol.mjs';
@@ -29,6 +30,7 @@ import { AGENT_RESOURCE_PATH, AGENT_SCOPES, ANALYSIS_REVIEW_SCOPE, AGENT_SERVER_
 import { noTasksGuide, noTasksInstructions, NO_TASK_SERVICE, ntasksGuide, ntasksInstructions, ntasksTaskHome, TASK_GUIDE_TOOL, TASK_HOME_UNKNOWN, TASK_MCP_TOOLS,
   taskGuide, taskInstructions } from './hosted-task-mcp.mjs';
 import { READ_MODEL_TOOLS } from './read-model-tools.mjs';
+import { ANALYSIS_RUN_TOOLS, isAnalysisRunTool } from './analysis-run-tools.mjs';
 import { PROPOSE_SEARCH_TERMS, PROPOSE_SEARCH_TERMS_TOOL } from './search-term-tools.mjs';
 import { PANEL_MCP_TOOLS, type PanelOperations } from './panel-mcp.mjs';
 import { JOURNEY_MCP_TOOLS, JOURNEY_READ_TOOL } from './journey-mcp.mjs';
@@ -120,12 +122,13 @@ const PANEL_TOOLS = PANEL_MCP_TOOLS.map(inWorkspace);
 const JOURNEY_TOOLS = JOURNEY_MCP_TOOLS.map(inWorkspace);
 const HOSTED_JOURNEY_TOOLS = [inWorkspace(JOURNEY_READ_TOOL)];
 const PROPOSAL_TOOLS = [inWorkspace(PROPOSE_SEARCH_TERMS_TOOL)];
+const REVIEW_TOOLS = ANALYSIS_RUN_TOOLS.map(inWorkspace);
 /** The scopes a call needs; list_workspaces needs only a valid token. */
 function scopesFor(name: string): readonly string[] {
   const task = TASK_MCP_TOOLS.find(tool => tool.name === name);
   if (task) return [task.annotations.readOnlyHint === false ? 'tasks:write' : 'tasks:read'];
   // The scope an agent submits its review of the evidence under.
-  if (name === PROPOSE_SEARCH_TERMS) return [ANALYSIS_REVIEW_SCOPE];
+  if (name === PROPOSE_SEARCH_TERMS || isAnalysisRunTool(name)) return [ANALYSIS_REVIEW_SCOPE];
   return [...READ_MODEL_TOOLS, ...PANEL_MCP_TOOLS, JOURNEY_READ_TOOL].some(tool => tool.name === name) ? ['evidence:read'] : [];
 }
 /** What a token may do in a workspace: its scopes, bounded by the role. */
@@ -152,7 +155,7 @@ export function createHostedMcp(options: HostedMcpOptions): (original: Request) 
     || profile === 'hosted' && (options.demoWorkspaceId !== undefined || options.standaloneWorkspaceId !== undefined || !agents
       || typeof agents.verify !== 'function' || typeof agents.workspaces !== 'function')) throw new Error('MCP configuration refused');
   const evidence: readonly McpTool[] = [...(readModels ? READ_TOOLS : []), ...(panels ? PANEL_TOOLS : []),
-    ...(readModels && profile !== 'demo' ? PROPOSAL_TOOLS : []),
+    ...(readModels && profile !== 'demo' ? PROPOSAL_TOOLS : []), ...(readModels && profile === 'hosted' ? REVIEW_TOOLS : []),
     ...(journeys ? JOURNEY_TOOLS : profile === 'hosted' && readModels ? HOSTED_JOURNEY_TOOLS : [])];
   // Elsewhere than the demo the task tools are callable but not listed, so a
   // client that listed them before the tasks moved to Ntasks learns where they are.
@@ -256,6 +259,13 @@ export function createHostedMcp(options: HostedMcpOptions): (original: Request) 
         if (current.kind === 'ntasks') throw new McpToolError(`refused: ${ntasksTaskHome(current.origin)} Nothing was read or changed.`);
         if (current.kind === 'none') throw new McpToolError(`refused: ${NO_TASK_SERVICE} Nothing was read or changed.`);
         throw new McpToolError('unavailable: The installation\'s ingest did not answer, so it is unknown whether its tasks live in Ntasks; nothing was read or changed.');
+      }
+      // The Worker lets a viewer's agent read a run, as the viewer may in the
+      // Tower. This access is to review one, which a viewer cannot, so the tools
+      // answer what list_workspaces shows: this person has no such access there.
+      if (agents && isAnalysisRunTool(name)) {
+        const refusal = await accessRefusal(original, workspace, name, scopes!);
+        if (refusal) throw refusal;
       }
       try {
         if (task) return await taskTools!(name, { workspace, ...rest });
