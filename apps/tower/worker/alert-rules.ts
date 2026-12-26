@@ -64,6 +64,7 @@ type CountsRow = {
 };
 
 export interface AlertRuleStatsDeps {
+  hideBackups?: boolean;
   now: Date;
 }
 
@@ -88,7 +89,7 @@ export async function buildAlertRuleStatsPayload(
     // The store hands back whatever the SUMs produced; the contract says
     // integers, and a NULL from an empty group would render as an empty cell
     // rather than the zero it means.
-    rules: rows.map(
+    rules: rows.filter(row => !deps.hideBackups || row.ruleId !== "backup-failed").map(
       (row): AlertRuleStat => ({
         ruleId: row.ruleId,
         fired: count(row.fired),

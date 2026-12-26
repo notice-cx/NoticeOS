@@ -53,13 +53,15 @@ interface AnnotationDbRow extends Record<string, unknown> {
 }
 
 export interface AlertHistoryDeps {
+  hideBackups?: boolean;
   now: Date;
 }
 
 /** The filter clause and its bound values, built from the parsed query alone —
  * every operator-supplied value is a placeholder, never interpolated. */
-function filters(query: AlertHistoryQuery): { sql: string; args: string[] } {
+function filters(query: AlertHistoryQuery, hideBackups = false): { sql: string; args: string[] } {
   const clauses = [SETTLED, unarchivedAssetSql("current_flags.asset_id", "current_flags.workspace_id")];
+  if (hideBackups) clauses.push("rule_id <> 'backup-failed'");
   const args: string[] = [];
   if (query.asset !== null) {
     args.push(query.asset);
@@ -77,7 +79,7 @@ export async function buildAlertHistoryPayload(
   query: AlertHistoryQuery,
   deps: AlertHistoryDeps,
 ): Promise<AlertHistoryPayload> {
-  const { sql, args } = filters(query);
+  const { sql, args } = filters(query, deps.hideBackups);
 
   // Every alert as its newest reading states it, known by its workspace
   // number, never one a same-day report retry replaced.

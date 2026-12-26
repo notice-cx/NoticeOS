@@ -48,12 +48,12 @@ export async function handleStoredRead(request: Request, {
   // What already closed, across the portfolio: a paged archive, kept out of
   // the Wall's 60-second poll.
   if (url.pathname === "/api/alerts/history") {
-    return handleAlertHistoryRequest(request, url, store, { now: new Date() });
+    return handleAlertHistoryRequest(request, url, store, { now: new Date(), hideBackups });
   }
 
   // What each rule has cost over the last quarter (alert-rules.ts).
   if (url.pathname === "/api/alerts/rules") {
-    return handleAlertRuleStatsRequest(request, store, { now: new Date() });
+    return handleAlertRuleStatsRequest(request, store, { now: new Date(), hideBackups });
   }
 
   // The portfolio's accounting, in full; the Wall's ROI card links here.
