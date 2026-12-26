@@ -172,10 +172,10 @@ export function createHostedMcp(options: HostedMcpOptions): (original: Request) 
     const found = workspaces.find(entry => entry.workspaceId === workspaceId);
     if (!found) return new McpToolError(`refused: workspace ${workspaceId} is not one of yours; list_workspaces lists yours.`);
     if (found.status !== 'active') return new McpToolError(`refused: workspace ${workspaceId} (${found.displayName}) is ${found.status}; its tasks cannot be read or changed now.`);
-    const needed = scopesFor(name);
-    if (!scopesSatisfy(access(scopes, found), needed)) {
-      return new McpToolError(`refused: this call needs ${needed.join(', ')} in workspace ${workspaceId} (${found.displayName}), `
-        + `where you have ${access(scopes, found).join(', ') || 'no access'}; list_workspaces shows what you may do in each.`);
+    // The token's own scopes were checked before the call, so what is missing here is the role.
+    if (!scopesSatisfy(access(scopes, found), scopesFor(name))) {
+      return new McpToolError(`refused: the person you work for is a ${found.role} in workspace ${workspaceId} (${found.displayName}), `
+        + 'and this call needs an owner or operator there. Signing in again does not change that.');
     }
     return null;
   }

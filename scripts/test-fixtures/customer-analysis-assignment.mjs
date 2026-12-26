@@ -132,7 +132,7 @@ export async function assertAnalysisAssignment({ origin, http, owner, otherOwner
   const named = JSON.parse(/`(\{.*\})`/u.exec(steps)[1]);
   assert.deepEqual(named, { workspace: owner.headers[WORKSPACE_SELECTION_HEADER], workflowId: workflow.id, runId: run.id });
   const [read, complete] = [...steps.matchAll(/`([a-z]+_analysis_run)`/gu)].map(match => match[1]);
-  assert.ok(steps.includes(AGENT_REVIEW_COMMANDS.claude) && steps.includes(AGENT_REVIEW_COMMANDS.codex) && steps.includes(origin + '/settings/agents'));
+  assert.ok(steps.includes(AGENT_REVIEW_COMMANDS.claude) && steps.includes(AGENT_REVIEW_COMMANDS.codex));
   const evidenceToken = await agentToken(origin, owner.headers, 'evidence:read');
   assert.equal((await mcp(evidenceToken, read, named)).status, 403);
   // The scopes Codex's command names.
@@ -140,7 +140,10 @@ export async function assertAnalysisAssignment({ origin, http, owner, otherOwner
   const reviewToken = await agentToken(origin, owner.headers, reviewScopes);
   const loaded = await mcp(reviewToken, read, named);
   assert.equal(loaded.status, 200);
-  assert.equal((await loaded.json()).result.structuredContent.run.id, run.id);
+  const opened = (await loaded.json()).result.structuredContent.run;
+  // The task names these two fields: what to follow, and whether there is anything left to do.
+  assert.ok(steps.includes('`runbook`') && opened.runbook.steps.length > 0);
+  assert.deepEqual([steps.includes('`result` is not `null`'), opened.id, opened.result], [true, run.id, null]);
   const result = { outcome: 'insufficient-evidence', summary: 'The saved reports do not cover a comparable period.', findings: [] };
   const finished = await mcp(reviewToken, complete, { ...named, result });
   assert.equal(finished.status, 200);

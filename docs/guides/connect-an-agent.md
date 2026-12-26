@@ -87,7 +87,7 @@ The task records the model beside the agent's name, the Wall's **Live feed** sho
 | `list_properties`, `property_report`, `property_history`, `research_lookup` | Read asset reports and stored research. `list_properties` gives each asset's last 28 days in totals: daily revenue per source, each source named with its provider and family, and traffic per provider and metric. `property_history` gives the days behind them for one asset or every asset (`days`, up to 365), and revenue per accounting month by source and booking state (`months`, up to 120) |
 | `list_panels`, `get_panel`, `get_search_review`, `query_panel`, `read_panel_document` | Read each asset's published data panel. `get_panel` lists the reports and their freshness. `get_search_review` compares complete weeks and shows tracked-search coverage. `query_panel` runs one read-only SQL `SELECT` against a pinned version. Each version stays readable for 14 days. See [Signal panels](../20-signal-panels.md#how-an-agent-reads-a-panel). |
 | `search_terms`, `propose_search_terms` | `search_terms` lists an asset's tracked, ended and proposed Google searches, with their estimated weekly and monthly cost and the room left. `propose_search_terms` asks to track more: the terms, the reason and an optional last day. It returns the estimated cost and tracks nothing until you accept it ([Tracked search terms](/tower/sites#tracked-search-terms)). In a hosted workspace, proposing needs [the access to review](#let-an-agent-review-a-saved-run). The demo has only `search_terms` |
-| `read_analysis_run`, `complete_analysis_run` | Hosted workspaces only. `read_analysis_run` returns one saved analysis run: its instructions, its saved evidence with citation IDs, and its result once there is one. `complete_analysis_run` records that result, which cannot be changed afterwards. Both need [the access to review](#let-an-agent-review-a-saved-run) |
+| `read_analysis_run`, `complete_analysis_run` | Hosted workspaces only. `read_analysis_run` returns one saved analysis run: the runbook to follow, its saved evidence with citation IDs, and its result once there is one. `complete_analysis_run` records that result, which cannot be changed afterwards. Both need [the access to review](#let-an-agent-review-a-saved-run) |
 | `get_journeys`, `save_journey` | Read and save an asset's Journey definitions. Saving preserves the other journeys and settings. Active funnels join the existing daily GA4 collection; planned journeys are saved without collection. These tools do not fetch provider data. A hosted workspace has only `get_journeys` |
 
 ### Set up journeys by asking the agent
@@ -174,7 +174,7 @@ The agent gets the same tools as on a standalone installation, except `save_jour
 
 ### Let an agent review a saved run
 
-[**Assign analysis**](/tower/workflows#saved-analysis-workflows) creates a task that names the run and the two tools that open and submit it. Those tools need one more access than an agent asks for at its first sign-in, `analysis:review`. Only owners and operators can use it, since a viewer cannot record a result.
+[**Assign analysis**](/tower/workflows#saved-analysis-workflows) creates a task that names the run and the two tools that open and submit it. Those tools need one more access than an agent asks for at its first sign-in, `analysis:review`. Only owners and operators can use it: a viewer cannot record a result, and signing in again does not change that.
 
 Give the task to your agent. When Notice refuses the call for `analysis:review`, sign the agent in again. For Claude Code, which adds the access Notice last refused it for:
 
@@ -188,9 +188,13 @@ For Codex:
 codex mcp login notice --scopes evidence:read,analysis:review
 ```
 
+Both commands use `notice`, the name from the steps above. If your connection has another name, use that one.
+
 Your browser shows **Read saved analysis runs, submit their results and propose search terms to track**. Select **Allow**, then start a new session and give the agent the task again.
 
 Codex signs in as a new agent each time, so [**Connected agents**](/tower/settings#connected-agents) then lists it twice. You can disconnect the older one.
+
+Another program can get this access only if it asks for `analysis:review` after Notice refuses a call, or lets you name the access it asks for.
 
 ## Verify
 
