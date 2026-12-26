@@ -659,7 +659,7 @@ The five reports every launched asset gets each week cost at most about $0.24
 per asset. The two AI mention reports add about $0.20 per asset every 28 days.
 [What today's reports cost and decide](#what-todays-reports-cost-and-decide) has
 the monthly figures; together they stay below the $25/month data cap. Exact cost is indexed per report; the scheduler reserves $0.25 before
-each call and fails closed rather than crossing the cap. S2/S5/GA4 remain free.
+each call for these reports and fails closed rather than crossing the cap. S2/S5/GA4 remain free.
 
 The S1b panel is planned at $0.008 per (tracked query, **device**) and costs
 nothing for the assets without one. That is the most one search can cost since
@@ -712,13 +712,17 @@ maximum number of rows.
   be used. When every answer was paid for and saved but the report could not be
   stored, a request on the same day (UTC) finishes the report from the saved
   answers and costs nothing. The daily recovery stores the terms that way for a
-  week. The request can still be refused when less than
-  $0.25 is left under the monthly cap. When an answer could not be saved either,
-  the report waits for the 28 days.
-- **Budget.** $0.25 is reserved before each request, and a request that could cross
-  the monthly cap is not sent. The cap is $25 unless the settings hold another one
-  (`monthly_caps.data_usd`). For one asset, a run of the terms costs $0.07 and a
-  run of the questions $0.20.
+  week. The request can still be refused when the cap has no room for a whole
+  report: $0.072 for the terms, $0.25 for the questions. When an answer could not
+  be saved either, the report waits for the 28 days.
+- **Budget.** The terms start only when the monthly cap has room for every
+  competitor that is still to be asked: $0.024 each, $0.072 for three. That is the
+  published price of a request with 100 terms. When the cap is lowered or another
+  cost uses the room before the last competitor is asked, the daily recovery buys the
+  rest once there is room again within a week. $0.25 has to be free before the
+  questions start. The cap is $25 unless the settings hold another one
+  (`monthly_caps.data_usd`). For one asset, a run of the terms costs at most $0.072
+  and a run of the questions $0.20.
 - **Hosted servers.** A server that lists the paid reports of each site in
   `paidDataForSeo.assets[].families` collects only the ones named there. Add
   `competitor-terms` and `competitor-questions` to that list after the update that
