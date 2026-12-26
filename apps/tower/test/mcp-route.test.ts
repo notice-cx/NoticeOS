@@ -544,6 +544,52 @@ describe("the MCP surface — proposed search terms", () => {
   });
 });
 
+describe("the MCP surface — a saved analysis run", () => {
+  const [WORKFLOW, RUN, PERSON] = [1, 2, 3].map((n) => `00000000-0000-4000-8000-00000000000${n}`) as [string, string, string];
+  const reviewer = { principalKind: "agent", principalId: PERSON, agentClientId: "client-1", entryProfile: "hosted",
+    allowedActions: ["analysis.read", "analysis.complete"] } as unknown as WorkspaceContext;
+  const submit = async (result: unknown) => {
+    const response = await handleMcpRequest(rpc("tools/call", { name: "complete_analysis_run", arguments: { workflowId: WORKFLOW, runId: RUN, result } }),
+      ctx.call, deps(), null, reviewer);
+    return ((await response.json()) as { result: { isError?: boolean; content: { text: string }[]; structuredContent?: { run: { result: unknown } } } }).result;
+  };
+  const finding = { title: "Fewer clicks", detail: "Clicks fell while impressions held.", citationIds: ["meadow.example:gsc"] };
+  const result = { outcome: "findings", summary: "One page lost clicks.", findings: [finding] };
+  const withFinding = (change: object) => ({ ...result, findings: [finding, { ...finding, ...change }] });
+
+  it("names the rule a wrong result broke, and records only a right one", async () => {
+    await ctx.call.write(async (tx) => {
+      await tx.execute(`INSERT INTO noticeos.analysis_workflows(workspace_id,workflow_id,create_key,name,template,asset_ids,trigger_config,created_by)
+        VALUES ($1::uuid,$2::uuid,'synthetic-review','Weekly review','weekly-search-review',ARRAY['meadow.example'],'{"kind":"manual"}',$3::uuid)`, [tx.workspaceId, WORKFLOW, PERSON]);
+      await tx.execute(`INSERT INTO noticeos.analysis_workflow_runs(workspace_id,workflow_id,run_id,request_key,source,input,created_by)
+        VALUES ($1::uuid,$2::uuid,$3::uuid,'synthetic-run','manual',$4::jsonb,$5::uuid)`,
+      [tx.workspaceId, WORKFLOW, RUN, JSON.stringify({ evidence: { asOf: NOW.toISOString(), coverage: [], citations: [{ id: "meadow.example:gsc" }] } }), PERSON]);
+    });
+    const { findings: _none, ...incomplete } = result;
+    for (const [wrong, rule] of [
+      [null, "exactly outcome, summary and findings"], [incomplete, "exactly outcome, summary and findings"],
+      [{ ...result, note: "x" }, "exactly outcome, summary and findings"],
+      [{ ...result, outcome: "done" }, "outcome must be findings, no-action, insufficient-evidence or failed"],
+      [{ ...result, summary: " " }, "summary must be 1 to 2,000 characters"], [{ ...result, summary: "a".repeat(2_001) }, "summary must be 1 to 2,000 characters"],
+      [{ ...result, findings: Array(21).fill(finding) }, "a list of at most 20"],
+      [{ ...result, findings: [] }, "The outcome findings needs at least one finding"],
+      [{ ...result, outcome: "no-action" }, "The outcome no-action takes an empty findings list"],
+      [withFinding({ severity: "high" }), "findings[1] must have exactly title, detail and citationIds"],
+      [withFinding({ title: "a".repeat(161) }), "findings[1].title must be 1 to 160 characters"],
+      [withFinding({ detail: "bell\u0007" }), "findings[1].detail must be 1 to 1,000 characters"],
+      [withFinding({ citationIds: [] }), "findings[1].citationIds must be a list of 1 to 12"],
+      [withFinding({ citationIds: ["meadow.example:gsc", "meadow.example:gsc"] }), "names one citation twice"],
+      [withFinding({ citationIds: ["meadow.example:gsc", "made-up"] }), "findings[1].citationIds[1] is not a citation of this run"],
+    ] as const) {
+      const answer = await submit(wrong);
+      expect(answer.isError, rule).toBe(true);
+      expect(answer.content[0]!.text).toMatch(/^invalid_analysis_result: .*\. Nothing was recorded\.$/);
+      expect(answer.content[0]!.text).toContain(rule);
+    }
+    expect((await submit(result)).structuredContent?.run.result).toEqual(result);
+  });
+});
+
 /** Collection spends real money behind a lane lock and a budget gate;
  * nothing here may reach it. */
 describe("the MCP surface collects nothing and changes no setting", () => {

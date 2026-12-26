@@ -405,7 +405,7 @@ export async function handleMcpRequest(
           });
         return { run };
       } catch (error) {
-        if (error instanceof AnalysisWorkflowRefused) throw new McpToolError(error.code);
+        if (error instanceof AnalysisWorkflowRefused) throw new McpToolError(error.rule ? `${error.code}: ${error.rule} Nothing was recorded.` : error.code);
         throw error;
       }
     },
