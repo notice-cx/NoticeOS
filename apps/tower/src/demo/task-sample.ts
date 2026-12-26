@@ -38,28 +38,29 @@ export function sampleTasks(now: number): Seed {
   }
   function decision(product: keyof typeof products, key: string, title: string, question: string, context: string,
     detail: string, holdDetail: string,
-    approve: string, hold: string, followUp: string, priority: number) {
+    approve: string, hold: string, followUp: string, priority: number, createdAt: string) {
     const ask = task(product, key, title, context, {
-      issueType: "decision", status: "open", labels: ["human"], ready: true, priority,
+      issueType: "decision", createdAt, status: "open", labels: ["human"], ready: true, priority,
       assignee: null, assigneeModel: null, metadata: null, startedAt: null, proposalVersion: key + "-1",
       choices: { question, options: [{ key: "a", label: approve, detail, recommended: true }, { key: "b", label: hold, detail: holdDetail }] },
     });
-    task(product, "test", followUp, detail, { status: "blocked", startedAt: null, priority,
+    const test = task(product, "test", followUp, detail, { createdAt, status: "blocked", startedAt: null, priority,
       dependencies: [{ id: ask.id, type: "blocks", title: ask.title, status: "open" }] });
+    return [ask, test].map(({ id, title, status }) => ({ id, title, status, type: "related" }));
   }
 
-  decision("tn", "map1", "Fewer visits to Bluff Trail", "Move the map above the directions?",
-    "Trail Notes pairs hiking directions with a route map. On the Bluff Trail guide, hikers scroll past three stops to see the map. Visits fell from **8,000 to 6,000** after the redesign.",
-    "The agent will show the map first for 28 days and check whether visits reach 6,600.", "The guide stays as it is. The agent will hold the test.",
-    "Test the map first", "Keep directions first", "Test a map above the directions on Bluff Trail", 0);
-  decision("pw", "help", "Pinwell’s missing guide for new readers", "Replace the broken link to the guide on saving papers?",
+  const mapTasks = decision("tn", "map1", "Review the Bluff Trail map test", "Move the map above the directions?",
+    "Trail Notes publishes hiking guides. The Bluff Trail guide had **8,000 visits** in the four weeks before the redesign and **6,000** in the four weeks after. The drop alone doesn’t tell us why.",
+    "Hikers scroll past three stops to find the map. Show it first on the Bluff Trail guide for 28 days and see if visits rise from 6,000 to 6,600.", "Leave the map below the directions. The agent will keep checking which searches brought fewer hikers to the guide.",
+    "Test the map first", "Keep directions first", "Test a map above the directions on Bluff Trail", 0, ago(7 * 60 + 5));
+  const guideTasks = decision("pw", "help", "Review a fix for the broken link on Pinwell’s welcome page", "Replace the broken link to the guide on saving papers?",
     "Pinwell helps readers organize research papers. The welcome page links to a missing guide on saving papers from a browser. The agent found a replacement and confirmed it opens.",
-    "The agent will update the link and check that the guide opens from the welcome page.", "The repair stays on hold. Readers will still see a missing page.",
-    "Use the new guide", "Keep the current link", "Repair the welcome page link and check the guide", 1);
-  task("tn", "search", "Find which searches lost visitors", "Compare the searches that brought hikers to Bluff Trail before and after the redesign. Check whether other trail guides saw the same drop.", {
+    "Pinwell’s welcome page sends new readers to a missing page. Link to the working guide and check that it opens on a phone and a computer.", "Leave the link as it is. New readers will still see “Page not found” when they open the guide.",
+    "Use the new guide", "Keep the current link", "Fix the welcome page link to the guide on saving papers", 1, ago(26 * 60 + 2));
+  task("tn", "search", "Find which searches brought fewer hikers to Bluff Trail", "Compare the searches that brought hikers to Bluff Trail before and after the redesign. Check whether other trail guides saw the same drop.", {
     createdAt: ago(67), startedAt: ago(34), updatedAt: ago(3),
   });
-  task("pw", "saves", "Check that saved papers reach the library", "Save a paper from the browser, reopen the library on a phone and check that the paper is in the right collection.", {
+  task("pw", "saves", "Check that saved papers reach the library", "Save a research paper to a collection in Pinwell on a computer. Open the same collection on a phone and check that the paper appears.", {
     createdAt: ago(51), startedAt: ago(18), updatedAt: ago(2),
   });
 
@@ -75,30 +76,33 @@ export function sampleTasks(now: number): Seed {
       id: `${row.id}-${index + 1}`, author: row.assignee!, text,
       createdAt: ago(end + Math.round(minutes * (notes.length - index) / (notes.length + 1))),
     })));
+    return row;
   }
 
-  completed("tn", "done", "Bluff Trail visits fell 25%", 7, 38,
-    "The guide had 2,000 fewer visits. The comparison alone can’t tell us why.",
+  const plan = completed("tn", "done", "Plan a test to increase visits to the Bluff Trail guide", 7, 38,
+    "Hikers scroll past three stops to find the map. I proposed showing it first for 28 days and asked you to review the test. The goal is 6,600 visits, up from 6,000.",
     [
-      "I counted visits to the Bluff Trail guide for 28 full days on either side of the redesign. I left out launch day because visitors saw both layouts.",
-      "Daily visits fell from 286 to 214 on average. On a phone, the map sits below the first three stops. I proposed testing the map above the directions in tn-map1.",
+      "I compared 28 full days on each side of the redesign. I left out launch day because hikers saw both layouts.",
+      "The numbers don’t tell us why visits fell. I designed the test to move only the map and keep the directions unchanged.",
     ],
-    "### Visits in the four weeks before and after the redesign\n\n" +
-    "| Before | After | Change |\n| --- | --- | --- |\n| **8,000** | **6,000** | **−2,000** |");
-  completed("pw", "done", "Check that the replacement guide opens", 26, 12,
-    "The new guide opened on desktop and phone. The welcome page still points to the old address.",
+    "### Visits fell 25% after the redesign\n\n" +
+    "| 4 weeks before | 4 weeks after | Change |\n| --- | --- | --- |\n| **8,000** | **6,000** | **−2,000** |");
+  plan.dependencies = mapTasks;
+  const guideCheck = completed("pw", "done", "Check the new guide to saving research papers", 26, 12,
+    "I opened the new guide on a phone and a computer. I sent the working link for review before changing Pinwell’s welcome page.",
     ["I followed the link from the help index and checked that the guide covers saving papers from a browser."]);
-  completed("tn", "phone", "Check where the map appears on a phone", 32, 19,
-    "Hikers have to scroll past the first three stops to see the route.",
-    ["I opened Bluff Trail on a phone and counted the stops above the map."]);
-  completed("pw", "link", "Reproduce the missing help page", 44, 16,
-    "The welcome page’s link to the browser guide led to a missing page.",
+  guideCheck.dependencies = guideTasks;
+  completed("tn", "phone", "Check how far hikers scroll to see the Bluff Trail map", 32, 19,
+    "On a phone, the map sits below the first three stops. I recorded where it appears so we can compare a layout with the map first.",
+    ["I opened the hiking guide on a phone and followed the directions from the trailhead."]);
+  completed("pw", "link", "Check the broken link on Pinwell’s welcome page", 44, 16,
+    "I confirmed that “Save from the web” opens a missing page and found a working guide in the help index.",
     ["I followed the link as a new reader, then checked the help index for the same guide."]);
   completed("tn", "route", "Check the stops on the Bluff Trail map", 81, 47,
-    "Every stop in the directions has a matching pin on the map.",
+    "I matched every stop in the hiking directions to a pin on the map. No pins were missing.",
     ["I compared the pin labels with the names in the directions, starting at the trailhead."]);
   completed("pw", "guide", "Review the instructions for saving a paper", 121, 24,
-    "The browser guide shows how to choose a collection. The desktop guide covers a different workflow.",
+    "I picked the browser guide for new readers. It shows how to save a paper from a web page and choose a collection in Pinwell.",
     ["I followed each guide from the point where a reader opens a paper in a browser."]);
   return { projects, tasks, fields: new Map(), comments };
 }

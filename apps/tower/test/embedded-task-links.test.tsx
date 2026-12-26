@@ -67,7 +67,14 @@ it("follows a completed comparison to the sample decision without sending reques
     for (const note of detail.comments) {
       expect(note.createdAt! > detail.task.startedAt! && note.createdAt! < detail.task.closedAt!).toBe(true);
     }
-    fireEvent.click(await screen.findByRole("link", { name: "tn-map1" }));
+    const decision = await work.api.task("tn-map1", trail);
+    const test = await work.api.task("tn-test", trail);
+    for (const { task } of [decision, test]) {
+      expect(task.createdAt! > detail.task.startedAt! && task.createdAt! <= detail.task.closedAt!).toBe(true);
+      expect(detail.task.dependencies).toContainEqual(expect.objectContaining({ id: task.id, type: "related" }));
+    }
+    expect(test.task.status).toBe("blocked");
+    fireEvent.click(await screen.findByRole("link", { name: name => name.includes(decision.task.title) }));
     expect(await screen.findByRole("heading", { name: "Move the map above the directions?" })).toBeVisible();
     const followUp = () => screen.getByRole("link", { name: /Test a map above the directions on Bluff Trail/ });
     await waitFor(() => expect(within(followUp()).getByRole("img", { name: "Blocked" })).toBeVisible());
@@ -87,6 +94,9 @@ it("follows a completed comparison to the sample decision without sending reques
     await waitFor(() => expect(changed).toHaveBeenCalledOnce());
     expect((await work.api.task("tn-map1", trail)).task.choice?.option).toBe("a");
     await waitFor(() => expect(within(followUp()).getByRole("img", { name: "In progress" })).toBeVisible());
+    expect((await work.api.task("tn-done", trail)).task.dependencies).toContainEqual(
+      expect.objectContaining({ id: "tn-test", status: "in_progress" }),
+    );
     expect(screen.queryByText("Still waiting")).toBeNull();
     expect(network).not.toHaveBeenCalled();
     expect(localStorage.getItem("ntasks.workspace")).toBe("mine");
