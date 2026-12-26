@@ -429,6 +429,17 @@ export function cutUplink(
   }) as typeof fetch;
 }
 
+/** A lane's fetch fake whose requests to addresses matching `loops` are
+ * redirected to themselves until the runtime gives up. The error is the
+ * runtime's own, and its text quotes the address. */
+export function redirectLoop(fetchImpl: typeof fetch, loops: (url: string) => boolean): typeof fetch {
+  const { REDIRECT_LOOP } = env as typeof env & { REDIRECT_LOOP: Fetcher };
+  return (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    return loops(url) ? REDIRECT_LOOP.fetch(url, init) : fetchImpl(input, init);
+  }) as typeof fetch;
+}
+
 /** Probe rounds the egress gate has stored (on Postgres). */
 export async function storedEgressChecks(): Promise<number> {
   const [row] = await env.STORE.read((tx) => tx.query<{ n: number }>('SELECT count(*)::int AS n FROM noticeos.egress_checks'));

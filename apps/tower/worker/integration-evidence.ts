@@ -2,7 +2,7 @@ import { moneyFigure } from '@noticeos/contract/money';
 // Integration evidence: stored observations, scope, and their current meaning.
 import { javascriptInstant, type WorkspaceStore } from '@noticeos/postgres';
 import { cents } from './ledger-history';
-import { DATAFORSEO_CHECKPOINT_UNREADABLE, DATAFORSEO_UNRECOVERABLE_ERROR, dataForSeoReportsFor, mediavineSyncOn } from '@noticeos/contract';
+import { DATAFORSEO_CHECKPOINT_UNREADABLE, DATAFORSEO_UNRECOVERABLE_ERROR, dataForSeoReportsFor, mediavineSyncOn, savedFailureText } from '@noticeos/contract';
 import { showsNightlyReport } from '@noticeos/contract/reporting';
 import { searchPanels, type SearchPanels } from '@noticeos/contract/search-terms';
 import type { PullConfigEntry } from './asset-config';
@@ -380,12 +380,13 @@ const PROVIDER_SUCCESS_PHRASES = new Set([
   "task handed",
 ]);
 
-/** The stored message, or — when it reads as a success phrase and so cannot be
- * why the run failed — the run's own error code, stated plainly. */
+/** The stored message without an address that holds a key, or — when it reads
+ * as a success phrase and so cannot be why the run failed — the run's own error
+ * code, stated plainly. */
 function storedFailureDetail(message: string | null, fallback: string): string {
   if (message === null) return fallback;
   const normalized = message.trim().replace(/[.!]+$/, "").toLowerCase();
-  return PROVIDER_SUCCESS_PHRASES.has(normalized) ? fallback : message;
+  return PROVIDER_SUCCESS_PHRASES.has(normalized) ? fallback : savedFailureText(message);
 }
 
 function signalRunEvidence(

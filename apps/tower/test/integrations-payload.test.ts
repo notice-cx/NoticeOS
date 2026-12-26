@@ -444,6 +444,18 @@ describe("mergeLane — observed health with file-backed setup/applicability", (
     expect(r.evidence[0]!.detail).toBe("Internal Error.");
   });
 
+  it("shows a failure saved with Bing's address without the key, and keeps another provider's link", () => {
+    const failed = (integration: string, errorMessage: string) => mergeLane("live", integration, {
+      revenueRows: [],
+      signalRuns: [{ ...GSC_SUCCESS, integration, status: "error", errorCode: "request_failed", errorMessage }],
+      nowMs: NOW_MS,
+    }).evidence[0]!.detail;
+    expect(failed("bing-webmaster", "Too many redirects.https://ssl.bing.com/webmaster/api.svc/json/GetUserSites?apikey=invented-key, https://ssl.b"))
+      .toBe("Too many redirects.");
+    const google = "The API is not enabled. Enable it at https://console.example.com/apis and try again.";
+    expect(failed("gsc", google)).toBe(google);
+  });
+
   it("names the code when the nightly archive stored a success phrase too", () => {
     const r = mergeLane("live", "gsc", {
       revenueRows: [],

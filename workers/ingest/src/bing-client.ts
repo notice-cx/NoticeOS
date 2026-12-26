@@ -3,7 +3,8 @@
 // Both the live chart collector and the analysis archive use this module so
 // site discovery, response limits, error normalization, and date parsing
 // cannot drift. API keys are added only to the outbound URL and are never
-// returned to callers or written into an archive request descriptor.
+// returned to callers, quoted in an error or written into an archive request
+// descriptor.
 
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { SITE_ORDER, siteHost } from '@noticeos/contract';
@@ -144,7 +145,7 @@ export async function bingRequest(
   // A refusal's text page is recorded by its status, not as an unreadable answer.
   const body = await boundedResponseJson(response, 'Bing Webmaster', RESPONSE_BYTE_LIMIT, { refusalMayBeText: true });
   if (!response.ok || hasProviderError(body)) {
-    throw bingProviderError(response.status, body);
+    throw bingProviderError(response.status, body, apiKey);
   }
   return body;
 }
@@ -193,7 +194,9 @@ function hasProviderError(body: unknown): boolean {
   );
 }
 
-function bingProviderError(status: number, body: unknown): SignalError {
+/** Bing's own words, without the key: an answer can quote the address or the
+ * key it was asked with. */
+function bingProviderError(status: number, body: unknown, apiKey: string): SignalError {
   const record = asRecord(body);
   const nested = asRecord(record?.error);
   const message =
@@ -202,5 +205,7 @@ function bingProviderError(status: number, body: unknown): SignalError {
     stringField(nested, 'Message') ??
     stringField(nested, 'message') ??
     `Bing Webmaster request failed with HTTP ${status}.`;
-  return new SignalError(`bwt_http_${status}`, message.slice(0, 500));
+  const shown = [apiKey, encodeURIComponent(apiKey)].filter(Boolean)
+    .reduce((text, key) => text.replaceAll(key, '[key]'), message);
+  return new SignalError(`bwt_http_${status}`, shown.slice(0, 500));
 }
