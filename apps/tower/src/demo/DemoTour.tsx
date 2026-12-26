@@ -122,7 +122,7 @@ function Walkthrough({ step, end, go, checking }: { checking: boolean; step: num
     {
       target: checking ? 'main [data-task-page] [data-task-field="Description"]' : held ? 'main li:has(> a[href^="/demo/tasks/tn-search"])' : 'main li:has(> a[href^="/demo/tasks/tn-test"])',
       title: search ? 'Which searches brought fewer hikers?' : running ? 'Your agent started the test' : held ? 'Other work continues' : 'The test is waiting for you',
-      text: search ? 'The agent is comparing searches before and after the Bluff Trail redesign. This check can continue while you decide where to put the map.'
+      text: search ? 'The agent checks which searches brought fewer visitors to Bluff Trail after the redesign and whether other hiking guides saw the same drop.'
         : running ? 'The agent is showing the map first on the Bluff Trail hiking guide. The goal is to raise visits from 6,000 to 6,600 in 28 days.'
         : held ? 'The map stays below the directions. Your agent is checking which searches brought fewer hikers to Bluff Trail.'
         : 'The Bluff Trail guide lost 2,000 visits after a redesign. The agent needs your decision before it can try showing the map first.',
