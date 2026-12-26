@@ -255,12 +255,16 @@ async function start({ live, workspaceId, mail, ask, say }) {
   return { handover: begun, refused };
 }
 
-/** Takes a person out of the workspace, signs them out and ends the access of the agents they allowed. */
+/** Takes a person out of the workspace, signs them out and ends the access of the agents they allowed.
+ * Their sign-ins stay on record, ended and without token, network address and browser, as signing out leaves
+ * them (packages/postgres/src/email-code.mts): one can be an objection to a handover of another workspace. */
 const removal = (workspaceId, { person, email }, when = 'true') => [
   `DELETE FROM noticeos_identity.auth_member WHERE organization_id = '${workspaceId}' AND user_id = ${literal(person)};`,
   // A code is stored under a name that ends in the address, a waiting sign-in with the person's id in its value.
   `DELETE FROM noticeos_identity.auth_verification WHERE (right(lower(identifier), length(${literal(email)}) + 12) = 'sign-in-otp-' || ${literal(email)} OR strpos(value, ${literal(person)}) > 0) AND ${when};`,
-  ...['auth_session', 'auth_oauth_access_token', 'auth_oauth_refresh_token', 'auth_oauth_consent'].map(table => `DELETE FROM noticeos_identity.${table} WHERE user_id = ${literal(person)} AND ${when};`),
+  `UPDATE noticeos_identity.auth_session SET expires_at = least(expires_at, now()), token = gen_random_uuid()::text, ip_address = NULL, user_agent = NULL,
+    active_organization_id = NULL, updated_at = now() WHERE user_id = ${literal(person)} AND ${when};`,
+  ...['auth_oauth_access_token', 'auth_oauth_refresh_token', 'auth_oauth_consent'].map(table => `DELETE FROM noticeos_identity.${table} WHERE user_id = ${literal(person)} AND ${when};`),
 ];
 
 /** Ends a running handover and answers what that ended and who is in the
