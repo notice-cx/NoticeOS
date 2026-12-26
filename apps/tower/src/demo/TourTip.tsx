@@ -57,6 +57,7 @@ export function TourTip({ target, description, children, end }: {
     }
     let clipped = false;
     let pending = 0;
+    let disposed = false;
     let shown = false;
     function position() {
       pending = 0;
@@ -95,7 +96,7 @@ export function TourTip({ target, description, children, end }: {
       card.style.top = top + 'px';
     }
     function schedule() {
-      if (!pending) pending = requestAnimationFrame(position);
+      if (!disposed && !pending) pending = requestAnimationFrame(position);
     }
     const resize = new ResizeObserver(schedule);
     resize.observe(card);
@@ -150,11 +151,15 @@ export function TourTip({ target, description, children, end }: {
     const changes = new MutationObserver(find);
     changes.observe(main ?? document.body, { subtree: true, childList: true });
     find();
+    // The first lookup schedules a frame. Paint immediately without
+    // leaving a second callback behind when the visitor leaves this stop.
+    cancelAnimationFrame(pending);
     position();
     window.addEventListener('scroll', schedule, true);
     window.addEventListener('resize', schedule);
     window.addEventListener('keydown', onKey);
     return () => {
+      disposed = true;
       cancelAnimationFrame(pending);
       changes.disconnect();
       resize.disconnect();

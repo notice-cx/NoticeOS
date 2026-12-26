@@ -3,13 +3,13 @@ import { API_VERSION, NtasksApp, type NtasksAppProps, type TokenSource } from "@
 import "@notice-cx/ntasks-ui/styles.css";
 import "../../public/brand/tasks.css";
 import "../../public/brand/task-pages.css";
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useContext, useCallback, useMemo, type ReactNode } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { ConnectNtasks, TaskHubUnavailable } from "@/components/TaskSourceSection";
 import { useNtasksSignIn, type NtasksSignIn } from "@/hooks/useNtasksSignIn";
 import { needsNtasks, useTaskService } from "@/hooks/useTaskService";
 import { useAppliedTheme } from "@/hooks/useTheme";
-import { useBrowserContext, useBrowserRuntime, useDemoReadonly, useVerifiedDemoMode } from "@/lib/browser-context";
+import { SamplePanels, useBrowserContext, useBrowserRuntime, useDemoReadonly, useVerifiedDemoMode } from "@/lib/browser-context";
 import { documentTitle } from "@/lib/document-title";
 import { SignInToAnswer, SignInToNtasks, useBeginNtasksSignIn } from "@/routes/tasks/ntasks-sign-in";
 import { demoViewer } from "@shared/demo-viewer";
@@ -90,7 +90,11 @@ export function TasksRoute() {
   // The Tower has a Home of its own, so the front page here is called Tasks.
   const app = { basePath: BASE_PATH, theme, onTitle, sidebar: "sheet", homeName: "Tasks" } as const;
 
-  if (verifiedDemo && sampleTasks) return <NtasksApp {...app} api={sampleTasks} />;
+  const panels = useContext(SamplePanels);
+  if (verifiedDemo && sampleTasks) {
+    const tasks = <NtasksApp {...app} api={sampleTasks} />;
+    return panels ? <panels.Tasks>{tasks}</panels.Tasks> : tasks;
+  }
   return verifiedDemo && demoViewer() === null ? <NtasksApp {...app} /> : <ConnectedTasks app={app} />;
 }
 

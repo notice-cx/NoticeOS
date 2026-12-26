@@ -1,3 +1,4 @@
+import map from "./route-map.svg?no-inline";
 import type { createFixtureTasksApi } from "@notice-cx/ntasks-ui/fixture";
 
 export type Seed = ReturnType<typeof createFixtureTasksApi>["state"];
@@ -49,9 +50,11 @@ export function sampleTasks(now: number): Seed {
     return [ask, test].map(({ id, title, status }) => ({ id, title, status, type: "related" }));
   }
 
-  const mapTasks = decision("tn", "map1", "Review the Bluff Trail map test", "Move the map preview above the directions?",
-    "Hikers tap the preview in the Bluff Trail guide to open the full map. Of **10,000 readers** in each four-week period, **8,000** opened it before the redesign and **6,000** after.",
-    "Hikers scroll past three stops to find the Bluff Trail map. Show the preview first for 28 days. The goal is for 66% of readers to open the full map, up from 60%.", "Leave the preview below the directions. The agent will check whether the drop in map opens was larger on phones.",
+  const mapTasks = decision("tn", "map1", "Bluff Trail map decision", "Put the Bluff Trail map above the directions?",
+    "The share of readers who opened the map fell from **80%** to **60%** after the redesign. Can we reach **66%** by putting the map first?\n\n" +
+    "| Test the map first | Keep directions first |\n| --- | --- |\n" +
+    `| ![Route map](${map}) | Beach → Bluff → Overlook |\n| Beach → Bluff → Overlook | ![Route map](${map}) |`,
+    "Move the preview above the directions for 28 days.", "Leave the guide alone and compare phones with computers.",
     "Test the map first", "Keep directions first", "Test the map preview above the Bluff Trail directions", 0, ago(7 * 60 + 5));
   const guideTasks = decision("pw", "help", "Review a fix for the broken link on Pinwell’s welcome page", "Replace the broken link to the guide on saving papers?",
     "Pinwell helps readers organize research papers. The welcome page links to a missing guide on saving papers from a browser. The agent found a replacement and confirmed it opens.",

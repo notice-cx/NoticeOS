@@ -40,6 +40,11 @@ export function useBrowserContext(): BrowserContextValue {
 }
 export function useBrowserRuntime() { return useBrowserContext().runtime; }
 /** Presentation facts only: each reads as absent outside an entry context. */
+export const SamplePanels = createContext<{
+  decisionPath: string;
+  Tasks: ComponentType<{ children: ReactNode }>;
+  Decision: ComponentType<{ href: string; later: () => void }>;
+} | null>(null);
 export const SampleTour = createContext<ComponentType<{ paused: boolean }> | null>(null);
 export function useSampleReset() { return useContext(BrowserContext)?.resetSample; }
 export function useVerifiedDemoMode() { return useContext(BrowserContext)?.runtime.owner.mode === 'demo'; }
