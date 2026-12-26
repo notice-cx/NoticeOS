@@ -679,7 +679,6 @@ function asksForSearchSource(panelConfig: AssetPanelConfig, integrations: AssetI
     !integrations.lanes.some((lane) => SEARCH_LANE_IDS.has(lane.catalog.id) && lane.cell.declared === "live");
 }
 
-
 /**
  * Which terms this asset buys, and whether its local directory is kept
  * current. The spend is stated where it is decided: a term is a standing
