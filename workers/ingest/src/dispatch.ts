@@ -276,16 +276,16 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
           configSources: cfg.configSources,
           scheduled: cfg.scheduled,
         }),
-      'search-recovery': async (env, cfg) =>
+      'search-recovery': (env, cfg) =>
         cfg.dataForSeoPaused
-          ? null
-          : unreadFails(await runDataForSeoRecovery(env, {
+          ? Promise.resolve(null)
+          : runDataForSeoRecovery(env, {
               laneRegister: cfg.laneRegister,
               serpPanelConfig: cfg.serpPanelConfig,
               osTimeZone: cfg.osTimeZone,
               configSources: cfg.configSources,
               monthlyCapUsd: cfg.dataForSeoMonthlyCapUsd,
-            })),
+            }).then(unreadFails),
     },
   },
   posthog: {

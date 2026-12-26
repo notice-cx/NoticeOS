@@ -1245,8 +1245,12 @@ recovery reads the saved answers and buys only the missing searches.
 When the app's own storage cannot be read, the collector cannot tell what was paid
 for, so it buys nothing for that report. The run is marked as failed, and a later
 run collects the report. When no later run comes back to it, the report is recorded
-as failed with the code `local_store_failed`. A request for a list of competitor
-terms or AI questions is answered with `503 saved_report_unreadable`.
+as failed with the code `local_store_failed`.
+
+A request that names a list of competitor terms or AI questions is answered with
+`503 saved_report_unreadable` when that list failed in the last 28 days, because
+it may have been paid for then. Any other request is answered as usual, and the
+report is counted as failed in the answer.
 
 When DataForSEO completes a request and the collector cannot use the answer, the
 report is recorded as failed and the paid answer is kept in object storage, under

@@ -258,8 +258,8 @@ export interface DataForSeoDumpsResult {
   /** Reports earlier parts of this collection recorded as failed. */
   failedBefore?: number;
   /** The past dates to repair could not be found, or this run left a report
-   * unbought that still waits for its repair, or for a storage that can be read
-   * again. No tally above counts that. */
+   * unbought that still waits for its repair, or whose saved answers it could not
+   * read. Only one that nothing comes back to is in the tallies above. */
   repairDiscoveryFailed?: true;
 }
 
@@ -1077,11 +1077,9 @@ async function collectDueReports(
       : { due: fullPlan, skippedFresh: [] };
   const due = scope === null && !options.fenceUnsettled
     ? await withoutRefusedToday(env, owedNow, panel, reportDate, osTimeZone, collection ? today : null) : owedNow;
-  // A repair would make these fresh, and none has worked yet, or nobody can tell
-  // whether they were paid for. They stay owed.
-  const unknown = due.filter((item) => dueState(item) === 'unknown');
+  // A repair would make these fresh, and none has worked yet. They stay owed.
   const awaitingRepair = options.fenceUnsettled && scope === null
-    ? [...unknown, ...await paidPastReports(env, due.filter((item) => !unknown.includes(item)), panel, reportDate, requestedAt.slice(0, 10))] : unknown;
+    ? await paidPastReports(env, due.filter((item) => dueState(item) !== 'unknown'), panel, reportDate, requestedAt.slice(0, 10)) : [];
   const repairDiscovery = repairs === null || awaitingRepair.length > 0 ? { repairDiscoveryFailed: true as const } : {};
   const open = due.filter((item) => !awaitingRepair.includes(item));
   const left = collection ? await withoutRecordedFailures(env.STORE, open, reportDate, collection.dueAt) : open;
@@ -1133,14 +1131,14 @@ async function collectDueReports(
   // would explain away the next failure.
   let offline = collection !== undefined && !collection.closing && plan.length > 0 && await lastSeenOffline(env.STORE)
     && await new EgressGate(env, { lane: 'dataforseo', fetchImpl, at: requestedAt }).isDown() && await egress.gate.isDown();
-  const egressCoverage = scope || approved ? {
+  const egressCoverage = {
     covers: (asset: string, family: string | null) => {
       const families = familiesFor(asset);
       return (scope === null || asset === scope.asset) && (!approved || approved.has(asset))
         && (!families || (family !== null && families.includes(family)))
         && ![...unreached, ...awaitingRepair].some(({ target, report }) => target.asset === asset && (family === null || report.name === family));
     },
-  } : {};
+  };
 
   if (!login || !password) {
     const error = new SignalError(
@@ -1216,7 +1214,7 @@ async function collectDueReports(
       const budget: RetryBudget = { store: env.STORE, backoffMs: retryBackoffMs, monthlyCapUsd, requestClock,
         signal: options.signal, fenceUnsettled: options.fenceUnsettled === true, approvedCredential: approval,
         authorizePurchase: options.authorizePurchase, lane, osTimeZone, collection, comesBack: collection ? !collection.closing : owed !== null,
-        queue, ...(queued ? { queueStartedAtMs } : {}), used: 0, retries: 0, confirmedUsd: 0, costUnconfirmed: false, requestLost: false, sent, offline: false };
+        maybePaid: dueState(item) === 'unknown', queue, ...(queued ? { queueStartedAtMs } : {}), used: 0, retries: 0, confirmedUsd: 0, costUnconfirmed: false, requestLost: false, sent, offline: false, unread: false };
       const outcome = await collectReport(
         env,
         target,
@@ -1229,6 +1227,7 @@ async function collectDueReports(
         budget,
         monitoring,
       );
+      unread ||= budget.unread;
       if (outcome === null) {
         offline = budget.offline;
         break passes;
@@ -1238,10 +1237,7 @@ async function collectDueReports(
         continue;
       }
       waiting.delete(item);
-      if (outcome === 'unread') {
-        unread = true;
-        continue;
-      }
+      if (outcome === 'unread') continue;
       finished.add(item);
       if (outcome === 'ended') continue;
       // Nothing is recorded for a person's own press while the sweep's searches
@@ -1814,6 +1810,7 @@ async function collectReport(
   // Until every saved answer is read, nothing was asked for.
   let reading = true;
   try {
+    if (budget.maybePaid) throw new Error('The storage did not say whether this report was paid for already.');
     const objects = await signalObjectScope(env);
     // Built inside the boundary so a malformed panel is archived as this
     // property's `config_invalid` attempt rather than aborting the sweep.
@@ -2115,8 +2112,8 @@ async function collectReport(
     // Cut off, not failed: a record here would end the report's turn, and the
     // next part can still finish it.
     if (collection && budget.signal?.aborted) throw error;
-    const unread = reading && !(error instanceof SignalError);
-    if (unread && budget.comesBack) {
+    budget.unread = reading && !(error instanceof SignalError);
+    if (budget.unread && budget.comesBack) {
       // The code only: a storage message can name a host or an object.
       console.warn(JSON.stringify({ event: 'dataforseo_saved_answers_unread', asset: target.asset, report: spec.name, reportDate,
         code: normalizeSignalError(error, 'The saved answers could not be read.').code }));
@@ -2159,7 +2156,7 @@ async function collectReport(
       return { ...outcome, egressDown: true, costUsd: spent, retries: budget.retries };
     }
     // The storage's failure, not DataForSEO's.
-    const normalized = unread ? new SignalError(LOCAL_STORE_FAILED, 'What was saved for this report could not be read, so nothing was asked for.')
+    const normalized = budget.unread ? new SignalError(LOCAL_STORE_FAILED, 'What was saved for this report could not be read, so nothing was asked for.')
       : normalizeSignalError(error, `DataForSEO ${spec.name} request failed.`);
     if (error instanceof RefusedAnswer) await keepRefusedAnswer(env, error, { asset: target.asset, report: spec.name, reportDate });
     budget.lane.assertHeld();
@@ -2804,6 +2801,11 @@ interface RetryBudget {
   /** Whether a later part or recovery goes on with this report under the same
    * date when this run records nothing for it. */
   readonly comesBack: boolean;
+  /** Whether the report may have been paid for already: the storage could not be
+   * read when that was looked up. Nothing is then asked for. */
+  readonly maybePaid: boolean;
+  /** Set when what was saved for the report could not be read. */
+  unread: boolean;
   confirmedUsd: number;
   costUnconfirmed: boolean;
   /** The last request ended with no answer, for a reason of its own rather than
