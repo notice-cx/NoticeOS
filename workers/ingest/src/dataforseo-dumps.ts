@@ -2017,6 +2017,15 @@ async function collectReport(
       // still retain every paid response, but no archive is promoted.
       throw lastTaskError;
     }
+    const observed = pages.length - failedRequests;
+    // Partial panels are useful and reviewable, but never silently healthy: the
+    // archive keeps the read path intact, and this keeps integration health degraded.
+    // Spend belongs to the archive row only, so this cannot double it.
+    const partial = lastTaskError && failedInAll > 0 ? new SignalError(
+      `dataforseo_partial_${lastTaskError.code.replace(/^dataforseo_(?:task_)?/, '')}`,
+      `${failedInAll} of ${pages.length + unanswered} calls unanswered${failedAttempts >= 3 ? ' after 3 attempts' : ''} · ` +
+        `${observed} answered · ${unanswered > 0 ? '' : 'DataForSEO: '}${lastTaskError.message}`,
+    ) : undefined;
     budget.lane.assertHeld();
     const outcome = await archiveCollectedDump(env, {
       beforeManifest: budget.lane.assertHeld,
@@ -2035,37 +2044,14 @@ async function collectReport(
       providerCostUsd: carriedCostUsd + budget.confirmedUsd,
       dataForSeoCostAccountedUsd: carriedAccountedUsd + budget.confirmedUsd,
       knownZeroCost: nobodyToAsk || (priceConfirmed && !budget.costUnconfirmed && carriedCostUsd + budget.confirmedUsd === 0) ? true : undefined,
+      partial,
     });
     // The committed manifest now points to the durable raw object.
     if (temporaryKeys.length) {
       try { await env.RAW_SIGNALS.delete(temporaryKeys); }
       catch { console.warn('dataforseo_checkpoint_cleanup_failed'); }
     }
-    if (lastTaskError && failedInAll > 0) {
-      // Partial panels are useful and reviewable, but never silently healthy.
-      // The success row keeps the archive/read path intact; a zero-cost error
-      // marker written immediately after it keeps integration health degraded.
-      // Spend belongs to the archive row only, so the marker cannot double it.
-      const observed = pages.length - failedRequests;
-      const exhausted = failedAttempts >= 3;
-      const taskCode = lastTaskError.code.replace(/^dataforseo_(?:task_)?/, '');
-      const partial = new SignalError(
-        `dataforseo_partial_${taskCode}`,
-        `${failedInAll} of ${pages.length + unanswered} calls unanswered${exhausted ? ' after 3 attempts' : ''} · ` +
-          `${observed} answered · ${unanswered > 0 ? '' : 'DataForSEO: '}${lastTaskError.message}`,
-      );
-      budget.lane.assertHeld();
-      await archiveDumpFailure(env.STORE, {
-        monitoring,
-        target,
-        report: spec.name,
-        reportDate,
-        requestedAt,
-        dataState: 'provider-snapshot',
-        error: partial,
-        providerCostUsd: 0,
-        knownZeroCost: true,
-      });
+    if (partial) {
       console.warn(
         JSON.stringify({
           event: 'dataforseo_partial_panel',
@@ -2327,16 +2313,12 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
       if (pages.length === 0) throw new SignalError(DATAFORSEO_UNRECOVERABLE_ERROR, 'The original request is unavailable in the current report settings.');
       lane.assertHeld();
       const outcome = await archiveCollectedDump(env, { beforeManifest: lane.assertHeld, provider: 'dataforseo', target, report: report.name, reportDate: date,
-        requestedAt, dataState: 'provider-snapshot', collected: { pages, providerRows, providerTruncated: truncated }, knownZeroCost: true });
+        requestedAt, dataState: 'provider-snapshot', collected: { pages, providerRows, providerTruncated: truncated }, knownZeroCost: true,
+        // No later repair can find a lost answer. The others are worth keeping, marked as a collection marks a partial panel.
+        partial: unsaved > 0 ? new SignalError('dataforseo_partial_checkpoint_incomplete',
+          `${unsaved} of ${pages.length + unsaved} calls unanswered · ${pages.length} answered · A paid answer was not saved.`) : undefined });
       if (!report.independentRequests && outcome.objectKey) {
         await removeRepairedCheckpoints(env, objects, outcome, keys);
-      }
-      // No later repair can find a lost answer. The others are worth keeping, marked as a collection marks a partial panel.
-      if (unsaved > 0) {
-        await archiveDumpFailure(env.STORE, { target, report: report.name, reportDate: date, requestedAt, dataState: 'provider-snapshot',
-          error: new SignalError('dataforseo_partial_checkpoint_incomplete',
-            `${unsaved} of ${pages.length + unsaved} calls unanswered · ${pages.length} answered · A paid answer was not saved.`),
-          providerCostUsd: 0, knownZeroCost: true });
       }
       recovered.push({ ...outcome, costUsd: 0, retries: 0 });
     } catch (error) {

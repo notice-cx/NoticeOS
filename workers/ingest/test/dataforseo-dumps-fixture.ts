@@ -2,6 +2,8 @@
 // and a fake provider. The suite is several files (dataforseo-dumps*.test.ts)
 // because Vitest runs each file on one worker, and its sweeps are slow.
 import { DATAFORSEO_BASE_REPORTS, DATAFORSEO_PERIODIC_REPORTS, SERP_PANEL_DEVICES } from '@noticeos/contract';
+import type { WorkspaceStore } from '@noticeos/postgres';
+import { env } from 'cloudflare:test';
 import { DATAFORSEO_COMPETITOR_REPORTS, dataForSeoFamiliesFor, type SerpPanelQuery } from '../src/dataforseo-dumps.js';
 import serpPanelConfig from './fixture-config/serp-panel.json';
 import { reset } from './helpers.js';
@@ -333,6 +335,12 @@ export function providerFetch({
 
 /** The free account read, which states the prepaid credit and bills nothing. */
 export const ACCOUNT_PATH = '/appendix/user_data';
+
+/** The store of a server that cannot record that a report is incomplete. */
+export const refusingMarks = (): WorkspaceStore => ({ ...env.STORE, write: (work) => env.STORE.write((tx) => work({
+  workspaceId: tx.workspaceId, query: (sql, params) => tx.query(sql, params),
+  execute: (sql, params) => params?.some((value) => String(value).startsWith('dataforseo_partial_'))
+    ? Promise.reject(new Error('Synthetic database failure')) : tx.execute(sql, params) })) });
 
 /** Each test's start: an empty store, with ferns.example launched (`LAUNCHED`). */
 export async function resetWithFernsLaunched(): Promise<void> {

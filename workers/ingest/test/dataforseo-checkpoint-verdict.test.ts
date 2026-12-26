@@ -15,7 +15,7 @@ import { putCredential, resolveCredential } from '../src/credentials.js';
 import { EGRESS_BEACONS, openEgressLaneRecord } from '../src/egress.js';
 import { LOCAL_STORE_FAILED } from '../src/signal-dumps.js';
 import { asOwner, cutUplink, emptyTables, pgRows } from './helpers.js';
-import { providerFetch, resetWithFernsLaunched, SERP_PATH } from './dataforseo-dumps-fixture';
+import { providerFetch, refusingMarks, resetWithFernsLaunched, SERP_PATH } from './dataforseo-dumps-fixture';
 
 /** Its Dec 21 panel was cut off on the standalone OS before the move. */
 const CUT = 'meadow.example';
@@ -674,12 +674,16 @@ it('restores a panel as incomplete when the paid answer of a term that ended sin
     } finally { unsaved.mockRestore(); }
     const searches = provider.calls.length;
 
-    expect(await run('dataforseo-recovery', '2026-12-22T12:15:00Z', provider.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1, costUsd: 0,
+    // A report that cannot be marked is not restored yet: it would read as complete.
+    expect(await run('dataforseo-recovery', '2026-12-22T12:15:00Z', provider.fetchImpl, refusingMarks())).toMatchObject({ attempted: 1, failed: 1, costUsd: 0,
+      outcomes: [{ asset: CUT, reportDate: '2026-12-21', errorCode: LOCAL_STORE_FAILED }] });
+    expect(await run('dataforseo-recovery', '2026-12-23T12:15:00Z', provider.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1, costUsd: 0,
       outcomes: [{ asset: CUT, reportDate: '2026-12-21', status: 'success' }] });
     expect(await pgRows(`SELECT status, error_code AS code, request_count::int AS searches, cost_usd::float AS cost FROM noticeos.archive_runs
-      WHERE asset_id=$1 AND report='serp-panel' AND requested_at >= '2026-12-22' ORDER BY run_seq`, [CUT])).toEqual([
+      WHERE asset_id=$1 AND report='serp-panel' AND requested_at >= '2026-12-22' ORDER BY finished_at`, [CUT])).toEqual([
+      { status: 'error', code: LOCAL_STORE_FAILED, searches: 0, cost: 0 },
       { status: 'success', code: null, searches: 5, cost: 0 }, { status: 'error', code: 'dataforseo_partial_checkpoint_incomplete', searches: 0, cost: 0 }]);
-    expect(await run('dataforseo-recovery', '2026-12-23T12:15:00Z', provider.fetchImpl)).toMatchObject(nothingToDo);
+    expect(await run('dataforseo-recovery', '2026-12-24T12:15:00Z', provider.fetchImpl)).toMatchObject(nothingToDo);
     expect(provider.calls).toHaveLength(searches);
     expect(network).not.toHaveBeenCalled();
   } finally { network.mockRestore(); }
