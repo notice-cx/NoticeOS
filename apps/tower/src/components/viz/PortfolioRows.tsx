@@ -302,7 +302,7 @@ function SiteRow({ row, formatMoney, index, columns, layout, span, showSources, 
       </span>),
         revenue: (<span role="cell" key="revenue" data-portfolio-column="revenue" className={columnVisibility("revenue", showWork)}>
         {row.revenue === null ? (
-          <span className="text-xs text-muted-foreground">Not reported</span>
+          <span className="text-end text-xs text-muted-foreground">Not reported</span>
         ) : (
           <>
             <span className="text-sm font-semibold text-foreground">{formatMoney(row.revenue)}</span>
