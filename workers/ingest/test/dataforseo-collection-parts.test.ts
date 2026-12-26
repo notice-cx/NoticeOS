@@ -97,6 +97,36 @@ it('finishes every site in parts, across midnight, and buys no search twice', as
   expect((await loadMeteredDataSpend(env.STORE, new Date(monday.now))).spentUsd).toBeCloseTo(0.064);
 });
 
+it('goes on with a panel that a rate limit stops every day after its week, and buys no search of the new week twice', async () => {
+  const DAY = 86_400_000, paid: string[] = [];
+  let left = Infinity;
+  const monday = await collection({ terms: 8, answer: (search) => {
+    if (left-- <= 0) return Response.json({ status_code: 40202, cost: 0, tasks: null }, { status: 429 });
+    paid.push(search);
+    return undefined;
+  } });
+  await monday.run({ calls: 3 });
+  monday.connect(false);
+  await monday.run();
+  const reportDate = async () => (await openEgressLaneRecord(env, 'dataforseo'))?.reportDate;
+  expect([paid.length, await reportDate()]).toEqual([3, '2026-08-03']);
+
+  // The week is over, so the panels are bought for a new one: none on the first day, then four searches a day.
+  monday.connect(true);
+  monday.wait(7 * DAY);
+  paid.length = 0;
+  for (const day of [0, 1, 2, 3]) {
+    left = day === 0 ? 0 : 4;
+    await monday.recover();
+    expect([paid.length, new Set(paid).size, await reportDate()]).toEqual([4 * day, 4 * day, '2026-08-10']);
+    monday.wait(DAY);
+  }
+  left = Infinity;
+  await monday.recover();
+  expect([paid.length, new Set(paid).size, await reportDate()]).toEqual([32, 32, undefined]);
+  expect((await archives()).filter(({ status }) => status === 'success')).toMatchObject(SITES.map(site => ({ site, rows: 16, date: '2026-08-10' })));
+});
+
 it('keeps a panel whose search was lost, marks it partial, and never sends that search again', async () => {
   const lost = `${SITES[0]} 2 desktop`;
   const monday = await collection({ answer: search => search === lost ? new TypeError('fixture connection lost') : undefined });

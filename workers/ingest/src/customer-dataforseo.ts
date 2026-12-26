@@ -26,7 +26,7 @@ export async function runCustomerDataForSeo(env: IngestEnv, input: {
   if (!Number.isFinite(saved) || saved <= 0) throw new Error('Save a positive monthly data cap before scheduling paid DataForSEO.');
   const options = {
     fetchImpl, nowMs, signal, scheduledAssets: new Map(assets.map(({ asset, families }) => [asset, families])),
-    approvedCredential: approval, authorizePurchase: input.authorizePurchase, fenceUnsettled: true as const, collection: input.collection,
+    approvedCredential: approval, authorizePurchase: input.authorizePurchase, fenceUnsettled: true as const, recoveryFollows: approval.recovery, collection: input.collection,
     monthlyCapUsd: Math.min(approvedMonthlyCapUsd, saved), configSources: sources,
     laneRegister: documents['config/integrations.json'] as LaneRegister | undefined,
     serpPanelConfig: documents['config/serp-panel.json'] as SerpPanelConfig | undefined,

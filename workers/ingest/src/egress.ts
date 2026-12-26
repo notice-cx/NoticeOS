@@ -186,6 +186,9 @@ export interface EgressFinalizeOptions {
    * for. Omitted means all of them; a scoped run passes the slice it covered.
    * `part` is null for an entry that named the whole property. */
   covers?: (asset: string, part: string | null) => boolean;
+  /** The day that what stays owed is collected for from now on, given the day it
+   * was owed for. Omitted, that day stays. */
+  owedFor?: (reportDate: string) => string;
 }
 
 /**
@@ -297,7 +300,7 @@ export class EgressGate {
     };
     // A run that never asked has nothing to say: no measurement is not a verdict.
     if (verdict === null) return { ...base, fired: 0, refreshed: 0, resolved: 0 };
-    return { ...base, ...(await this.settle(verdict, options.covers ?? (() => true))) };
+    return { ...base, ...(await this.settle(verdict, options.covers ?? (() => true), options.owedFor)) };
   }
 
   /**
@@ -345,6 +348,7 @@ export class EgressGate {
   private async settle(
     verdict: EgressVerdict,
     covers: (asset: string, part: string | null) => boolean,
+    owedFor: EgressFinalizeOptions['owedFor'],
   ): Promise<ConditionChange> {
     const asset = await readOsAssetId(this.env);
     if (asset === null) return { fired: 0, refreshed: 0, resolved: 0 };
@@ -352,7 +356,7 @@ export class EgressGate {
     return observeCondition(this.env, egressDown(asset), this.at, (stored) => {
       const prior = readPriorInputs(stored);
       const lanes = { ...prior.lanes };
-      const entry = nextLaneRecord(prior.lanes[this.lane], this.unmeasured, covers, this.at, this.reportDate);
+      const entry = nextLaneRecord(prior.lanes[this.lane], this.unmeasured, covers, this.at, this.reportDate, owedFor);
       if (entry === null) delete lanes[this.lane];
       else lanes[this.lane] = entry;
       const owed = Object.keys(lanes).length > 0;
@@ -426,6 +430,7 @@ function nextLaneRecord(
   covers: (asset: string, part: string | null) => boolean,
   at: string,
   reportDate: string | undefined,
+  owedFor: (reportDate: string) => string = (day) => day,
 ): EgressLaneRecord | null {
   const owed = new Map<string, Set<string> | null>();
   for (const asset of prior?.unmeasuredAssets ?? []) {
@@ -438,7 +443,8 @@ function nextLaneRecord(
     if (kept.length > 0) owed.set(asset, new Set(kept));
   }
   // The days of the runs that what is still owed comes from.
-  const days = [...(owed.size > 0 ? [prior?.reportDate] : []), ...(run.size > 0 ? [reportDate] : [])];
+  const owedDay = prior?.reportDate === undefined ? undefined : owedFor(prior.reportDate);
+  const days = [...(owed.size > 0 ? [owedDay] : []), ...(run.size > 0 ? [reportDate] : [])];
   for (const [asset, parts] of run) {
     if (!owed.has(asset)) {
       owed.set(asset, parts === null ? null : new Set(parts));

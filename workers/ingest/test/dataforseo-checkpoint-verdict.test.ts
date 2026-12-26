@@ -53,7 +53,8 @@ async function standaloneHistory() {
   const provider = providerFetch();
   const cutOff = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const [task] = typeof init?.body === 'string' ? JSON.parse(init.body) as { keyword?: string }[] : [];
-    if (task?.keyword === 'meadow meal plan') throw new TypeError('connection lost in a restart');
+    // About the search itself, so that no daily recovery goes on with the panel.
+    if (task?.keyword === 'meadow meal plan') return Response.json({ status_code: 40501, status_message: 'Invalid Field: keyword.', cost: 0, tasks: [] });
     return provider.fetchImpl(input, init);
   }) as typeof fetch;
   expect(await runDataForSeoDumps(env, { ...standalone, nowMs: at('2026-12-21T12:45:00Z'), fetchImpl: cutOff,

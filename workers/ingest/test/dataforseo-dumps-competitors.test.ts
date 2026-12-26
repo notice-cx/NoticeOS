@@ -515,8 +515,56 @@ describe('the lists about competitors', () => {
     expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example']);
   });
 
+  it.each<[stop: string, hosted: boolean, stopped: (fetchImpl: typeof fetch) => typeof fetch]>([false, true].flatMap((hosted) => [
+    ['a rate limit', hosted, (fetchImpl) => refusing(fetchImpl, 429, 40202)],
+    ['an error on one search', hosted, (fetchImpl) => refusing(fetchImpl, 200, 50401)]]))(
+    'finishes a list that %s stops in the middle of the weekly run the next day, and pays for no search twice (customer server: %s)', async (_stop, hosted, stopped) => {
+      await saveCap();
+      const { fetchImpl, take } = provider(), terms = ['competitor-terms'], mode = hosted ? { ...HOSTED, recoveryFollows: true } : {};
+      const halfway = ((input, init) => (take(TERMS).length < 1 ? fetchImpl : stopped(fetchImpl))(input, init)) as typeof fetch;
+      await sweep(0, fetchImpl, ['serp-competitors'], mode);
+      for (const part of hosted ? [1, 2] : [1]) await sweep(7, halfway, terms,
+        { ...mode, ...(hosted ? { collection: { dueAt: new Date(NOW + 7 * DAY).toISOString(), part, stopAtMs: Infinity, closing: false } } : {}) });
+      expect([take(TERMS).length, await owed()]).toEqual([1, null]);
+
+      expect((await recovery(8, fetchImpl, terms, hosted)).outcomes).toMatchObject([{ status: 'success', reportDate: '2026-08-03' }]);
+      expect((await recovery(9, fetchImpl, terms, hosted)).attempted).toBe(0);
+      await sweep(14, fetchImpl, terms, mode);
+      boughtOnce(take(TERMS));
+    });
+
+  it('stores a list without the one competitor that DataForSEO still fails on at the end of the week', async () => {
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], failing = refusing(fetchImpl, 200, 50401);
+    const never = ((input, init) => (String(init?.body).includes('second.example') ? failing : fetchImpl)(input, init)) as typeof fetch;
+    await sweep(0, fetchImpl, ['serp-competitors']);
+    await sweep(7, never, terms);
+    for (const day of [8, 9, 10, 11, 12]) expect((await recovery(day, never, terms, false)).outcomes).toMatchObject([{ errorCode: 'dataforseo_task_50401' }]);
+    expect((await recovery(13, never, terms, false)).outcomes).toMatchObject([{ status: 'success', reportDate: '2026-08-03' }]);
+    await sweep(14, never, terms);
+    expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example', 'third.example']);
+  });
+
+  it.each([false, true])('finishes half-bought reports of two days one after the other (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, asked, take } = provider(), live = { serpPanelDelivery: 'live' as const }, mode = { ...live, ...(hosted ? { ...HOSTED, recoveryFollows: true } : {}) };
+    const searches = () => asked.filter(({ path }) => SERP_PATH.endsWith(path)).map(({ task }) => JSON.stringify(task));
+    const limited = (async () => Response.json({ status_code: 40202, status_message: 'Refused.', cost: 0, tasks: null }, { status: 429 })) as typeof fetch;
+    const daily = async (days: number) => (await recovery(days, fetchImpl, ['competitor-terms', 'serp-panel'], hosted, live)).outcomes;
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    await sweep(7, ((input, init) => (take(TERMS).length < 1 ? fetchImpl : limited)(input, init)) as typeof fetch, ['competitor-terms'], mode);
+    await sweep(8, ((input, init) => (searches().length < 3 ? fetchImpl : limited)(input, init)) as typeof fetch, ['serp-panel'], mode);
+    expect([take(TERMS).length, searches().length]).toEqual([1, 3]);
+
+    expect(await daily(9)).toMatchObject([{ report: 'competitor-terms', reportDate: '2026-08-03', status: 'success' }]);
+    expect(await daily(10)).toMatchObject([{ report: 'serp-panel', reportDate: '2026-08-04', status: 'success' }]);
+    expect(await daily(11)).toEqual([]);
+    boughtOnce(take(TERMS));
+    expect(searches().length).toBeGreaterThan(3);
+    expect(new Set(searches()).size).toBe(searches().length);
+  });
+
   it.each([[401, 40100, false, false], [401, 40100, true, false], [401, 40100, true, true], [429, 40202, true, true]])(
-    'buys nothing again after a list begun under a new date is refused with %i too (code %i, customer server: %s, in parts: %s)', async (status, code, hosted, parts) => {
+    'goes on the next day with a list that is refused with %i halfway in its new week (code %i, customer server: %s, in parts: %s)', async (status, code, hosted, parts) => {
       await saveCap();
       const { fetchImpl, take } = provider(), terms = ['competitor-terms'], mode = hosted ? HOSTED : {};
       /** DataForSEO answers until this many searches are paid for, and then does something else. */
@@ -529,10 +577,14 @@ describe('the lists about competitors', () => {
       expect((await owed())?.[SITE]).toEqual(terms);
 
       // The week is over: the first search is bought again under the new date, and only once.
-      await daily(14, until(2, refusing(fetchImpl, status, code)));
+      for (const days of [14, 15, 16]) {
+        await daily(days, until(2, refusing(fetchImpl, status, code)));
+        expect([take(TERMS).length, (await owed())?.[SITE]]).toEqual([2, terms]);
+      }
+      await daily(17, fetchImpl);
       expect((await owed())?.[SITE]).toBeUndefined();
-      await daily(15, fetchImpl);
-      expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example', 'first.example']);
+      await sweep(21, fetchImpl, terms, mode);
+      expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example', 'first.example', 'second.example', 'third.example']);
     });
 
   it('leaves what another run saved for a search when its own answer could not be saved', async () => {
@@ -575,20 +627,21 @@ describe('the lists about competitors', () => {
     expect(new Set(searches()).size).toBe(searches().length);
   });
 
-  it.each([false, true])('saves an answer once more in place of the failure that the run began with (customer server: %s)', async (hosted) => {
+  // Only a run that no daily recovery follows saves such a failure.
+  it('saves an answer once more in place of the failure that the run began with', async () => {
     await saveCap();
     const { fetchImpl, take } = provider(), terms = ['competitor-terms'], dead = cutUplink(fetchImpl);
     const inTurn = (...answers: (typeof fetch)[]) => ((input, init) => (String(input).endsWith(TERMS) ? answers.shift() ?? dead : fetchImpl)(input, init)) as typeof fetch;
-    await sweep(0, fetchImpl, ['serp-competitors'], hosted ? HOSTED : {});
+    await sweep(0, fetchImpl, ['serp-competitors'], HOSTED);
     const first = inTurn(fetchImpl, refusing(fetchImpl, 200, 50401));
-    await sweep(7, ((input, init) => (String(input).endsWith(TERMS) ? first : dead)(input, init)) as typeof fetch, terms, hosted ? HOSTED : {});
+    await sweep(7, ((input, init) => (String(input).endsWith(TERMS) ? first : dead)(input, init)) as typeof fetch, terms, HOSTED);
     await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
     expect((await owed())?.[SITE]).toEqual(terms);
 
     let refused = 0;
-    await failing('put', (key) => isSavedAnswer(key) && refused++ === 0, () => recovery(8, inTurn(fetchImpl, refusing(fetchImpl, 429, 40202)), terms, hosted));
+    await failing('put', (key) => isSavedAnswer(key) && refused++ === 0, () => recovery(8, inTurn(fetchImpl, refusing(fetchImpl, 429, 40202)), terms, true));
     expect(refused).toBe(2);
-    expect((await recovery(9, fetchImpl, terms, hosted)).outcomes).toMatchObject([{ status: 'success' }]);
+    expect((await recovery(9, fetchImpl, terms, true)).outcomes).toMatchObject([{ status: 'success' }]);
     boughtOnce(take(TERMS));
   });
 

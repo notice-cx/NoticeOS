@@ -429,6 +429,9 @@ export interface DataForSeoDumpsOptions {
   signal?: AbortSignal;
   /** The customer schedule requires a saved cap and stops on an unconfirmed bill. */
   fenceUnsettled?: true;
+  /** The customer schedule's daily recovery is approved too, so it finishes what
+   * this run leaves half bought. A server on its own always has one. */
+  recoveryFollows?: boolean;
   /** When a late run was due, if its reports are filed under that day. */
   dueAt?: string;
   collection?: DataForSeoCollection;
@@ -917,26 +920,55 @@ export function lateReportDate(dueOn: string, today: string): string {
 }
 
 /** Daily re-collection of the (property, family) pairs the open
- * `os-egress-down` flag names, filed under the day of the run that failed. A
- * family that failed at the provider is never on that list. Free when nothing is
- * owed: the flag is read before the lane is claimed or anything is logged. */
+ * `os-egress-down` flag names, and of the reports of the last week that were
+ * stopped halfway, filed under the day of the run that failed. A family that
+ * failed at the provider before anything was paid for is on neither list. Free
+ * when nothing is owed: both are read before the lane is claimed or anything is
+ * logged. */
 export async function runDataForSeoRecovery(
   env: IngestEnv,
   options: Omit<DataForSeoDumpsOptions, 'scope'> = {},
 ): Promise<DataForSeoDumpsResult> {
   const owed = await openEgressLaneRecord(env, 'dataforseo');
+  const stopped = await stoppedReports(env.STORE, new Date(options.nowMs ?? Date.now()).toISOString().slice(0, 10));
   const repairCheckpoints = startsRepairs(options);
-  if (owed === null && !repairCheckpoints) {
+  if (owed === null && stopped.length === 0 && !repairCheckpoints) {
     return { attempted: 0, succeeded: 0, unchanged: 0, failed: 0, costUsd: 0, outcomes: [] };
   }
-  return await runCollector(env, { ...options, scope: null }, { owed }, repairCheckpoints);
+  return await runCollector(env, { ...options, scope: null }, { owed, stopped }, repairCheckpoints);
+}
+
+/** What a daily recovery has to go on with. */
+interface RecoveryRun {
+  /** What an outage left unmeasured, by the open `os-egress-down` flag. */
+  owed: EgressLaneRecord | null;
+  stopped: StoppedReport[];
+}
+
+/** A report that no run stored since the day it was filed under, and whose last
+ * run under that day was stopped (`isStopped`). */
+interface StoppedReport { asset: string; report: string; date: string }
+
+/** The stopped reports of the week that ends on `today`, the oldest day first. */
+async function stoppedReports(store: WorkspaceStore, today: string): Promise<StoppedReport[]> {
+  const runs = await store.read((tx) => tx.query<{ asset: string; report: string; date: string; code: string }>(
+    `SELECT asset, report, date::text AS date, code FROM (
+       SELECT DISTINCT ON (asset_id, report, report_date) asset_id AS asset, report, report_date AS date, error_code AS code
+         FROM noticeos.archive_runs failed
+        WHERE integration = 'dataforseo' AND report_date > $1::date - $2::int AND report_date <= $1::date AND status = 'error' AND error_code <> $3
+          AND NOT EXISTS (SELECT FROM noticeos.archive_runs stored WHERE stored.integration = 'dataforseo' AND stored.asset_id = failed.asset_id
+            AND stored.report = failed.report AND stored.report_date >= failed.report_date AND stored.status <> 'error')
+        ORDER BY asset_id, report, report_date, requested_at DESC, run_seq DESC) last_run
+      ORDER BY date, asset, report`,
+    [today, DATAFORSEO_WEEKLY_CADENCE_DAYS, LOCAL_STORE_FAILED]));
+  return runs.filter(({ code }) => isStopped(code)).map(({ asset, report, date }) => ({ asset, report, date }));
 }
 
 async function runCollector(
   env: IngestEnv,
   options: DataForSeoDumpsOptions,
-  /** The daily recovery and what an outage left it, or null for a collection. */
-  recoveryRun: { owed: EgressLaneRecord | null } | null,
+  /** The daily recovery and what it goes on with, or null for a collection. */
+  recoveryRun: RecoveryRun | null,
   repairCheckpoints: boolean,
 ): Promise<DataForSeoDumpsResult> {
   const nowMs = options.nowMs ?? Date.now();
@@ -991,15 +1023,13 @@ async function collectDueReports(
   env: IngestEnv,
   options: DataForSeoDumpsOptions,
   nowMs: number,
-  recoveryRun: { owed: EgressLaneRecord | null } | null,
+  recoveryRun: RecoveryRun | null,
   repairCheckpoints: boolean,
   lane: LaneHold,
 ): Promise<DataForSeoDumpsResult> {
   const recovery = recoveryRun !== null, owed = recoveryRun?.owed ?? null;
   const requestedAt = new Date(nowMs).toISOString();
   const { collection } = options;
-  const reportDate = owed?.reportDate ? lateReportDate(owed.reportDate, requestedAt.slice(0, 10))
-    : (collection?.dueAt ?? options.dueAt ?? requestedAt).slice(0, 10);
   const fetchImpl = options.fetchImpl ?? fetch;
   // A caller that handed us a login is a test, so the source is `env` by definition.
   const approval = options.approvedCredential;
@@ -1047,26 +1077,40 @@ async function collectDueReports(
     ),
   );
   const familiesFor = (asset: string) => scope?.families ?? approved?.get(asset);
+  // The searches paid for before a stop are saved under that run's day. A report
+  // that nothing was paid for waits for its next collection.
+  const halfBought: { asset: string; report: string; date: string }[] = [];
+  const everyReport = recoveryRun?.stopped.length ? sweepPlan(targets, panel, today, familiesFor) : [];
+  for (const { asset, report, date } of recoveryRun?.stopped ?? []) {
+    const item = everyReport.find((planned) => planned.target.asset === asset && planned.report.name === report);
+    if (item && await partlyPaid(env, item, panel, date)) halfBought.push({ asset, report, date });
+  }
+  const isHalfBought = ({ target, report }: PlannedReport, date: string) =>
+    halfBought.some((half) => half.asset === target.asset && half.report === report.name && half.date === date);
+  // One run files everything under one day. A half-bought report of another day has its turn on a later one.
+  const owedDay = owed === null ? halfBought[0]?.date : owed.reportDate;
+  const reportDate = owedDay ? lateReportDate(owedDay, requestedAt.slice(0, 10))
+    : (collection?.dueAt ?? options.dueAt ?? requestedAt).slice(0, 10);
   const competitorsDue = await competitorReportsDue(env, targets, reportDate);
   const dueState = ({ target, report }: PlannedReport) => competitorsDue(target.asset, report.name);
   const sweep = sweepPlan(targets, panel, today, familiesFor).filter((item) => dueState(item) !== 'not-due');
-  // The daily re-collection narrows the sweep to what the outage skipped; the
-  // due check below still applies, so a family collected since is not re-bought.
-  const fullPlan =
-    owed === null
-      ? sweep
-      : sweep.filter(({ target, report }) => owedFamily(owed, target.asset, report.name));
+  // The daily re-collection narrows the sweep to what the outage skipped and what
+  // was stopped halfway; the due check below still applies, so a family collected
+  // since is not re-bought.
+  const fullPlan = recovery
+    ? sweep.filter((item) => (owed !== null && owedFamily(owed, item.target.asset, item.report.name)) || isHalfBought(item, reportDate))
+    : sweep;
   // What a run collects under its own date is no repair: it resumes from the
-  // saved responses and buys only the missing ones.
-  const resumes = (item: PlannedReport, date: string) => (owed !== null || !recovery) && date === reportDate
-    && fullPlan.some(({ target, report }) => target.asset === item.target.asset && report === item.report);
+  // saved responses and buys only the missing ones. So does a later recovery.
+  const resumes = (item: PlannedReport, date: string) => isHalfBought(item, date) || (date === reportDate
+    && fullPlan.some(({ target, report }) => target.asset === item.target.asset && report === item.report));
   // A past date is repaired from responses already paid for, so a panel whose
   // terms have all ended since still has its dates repaired.
   const repairable = repairCheckpoints ? sweepPlan(targets, panel, BEFORE_ANY_END, familiesFor) : [];
   const repairs = repairable.length
     ? await recoverDataForSeoCheckpoints(env, repairable, panel, requestedAt, lane, resumes, options.signal) : [];
   const recovered = repairs ?? [];
-  if (recovery && owed === null) {
+  if (recovery && owed === null && halfBought.length === 0) {
     return { ...dumpResult(recovered), ...(repairs === null ? { repairDiscoveryFailed: true as const } : {}) };
   }
   // A named operator collection is an intentional baseline/repair and may force
@@ -1127,17 +1171,18 @@ async function collectDueReports(
   // as its failure: part of it may be paid for, and only a run under its own date
   // finds that. For the same reason one that is partly paid for stays when it was
   // stopped (`isStopped`), also in an earlier part, which leaves it out of this
-  // one's plan. After a week a recovery has a new date, so it ends.
+  // one's plan. After a week a recovery has a new date, so one that it buys
+  // nothing of ends there.
   let unreached: PlannedReport[] = [];
   let unread = false;
   const staysOwed = new Set(open.filter((item) => dueState(item) === 'unknown'));
-  // Under a new date the note would name the old one, and each next day would buy the same again.
-  const owedUnder = (record: typeof owed, { target, report }: PlannedReport) => record?.reportDate
-    && lateReportDate(record.reportDate, requestedAt.slice(0, 10)) === record.reportDate
-    && owedFamily(record, target.asset, report.name) ? record.reportDate : null;
+  // After its week an owed report is collected under this run's date. What stays owed then
+  // keeps that date, so that the next run goes on from the answers this one paid for.
+  const owedFor = (date: string) => lateReportDate(date, reportDate);
   const keepIfPartlyPaid = async (item: PlannedReport) => {
-    const date = owedUnder(owed ?? await openEgressLaneRecord(env, 'dataforseo'), item);
-    if (date !== null && await partlyPaid(env, item, panel, date)) staysOwed.add(item);
+    const record = owed ?? await openEgressLaneRecord(env, 'dataforseo');
+    if (record?.reportDate && owedFamily(record, item.target.asset, item.report.name)
+      && await partlyPaid(env, item, panel, owedFor(record.reportDate))) staysOwed.add(item);
   };
   for (const item of stopped) await keepIfPartlyPaid(item);
   // A search sent into a dead connection may have been billed and is never sent
@@ -1147,6 +1192,7 @@ async function collectDueReports(
   let offline = collection !== undefined && !collection.closing && plan.length > 0 && await lastSeenOffline(env.STORE)
     && await new EgressGate(env, { lane: 'dataforseo', fetchImpl, at: requestedAt }).isDown() && await egress.gate.isDown();
   const egressCoverage = {
+    owedFor,
     covers: (asset: string, family: string | null) => {
       const families = familiesFor(asset);
       return (scope === null || asset === scope.asset) && (!approved || approved.has(asset))
@@ -1231,7 +1277,8 @@ async function collectDueReports(
       }
       const budget: RetryBudget = { store: env.STORE, backoffMs: retryBackoffMs, monthlyCapUsd, requestClock,
         signal: options.signal, fenceUnsettled: options.fenceUnsettled === true, approvedCredential: approval,
-        authorizePurchase: options.authorizePurchase, lane, osTimeZone, collection, comesBack: collection ? !collection.closing : owed !== null, owed: owedUnder(owed, item) !== null,
+        authorizePurchase: options.authorizePurchase, lane, osTimeZone, collection, comesBack: collection ? !collection.closing : recovery,
+        finishedLater: recovery || options.fenceUnsettled !== true || options.recoveryFollows === true,
         maybePaid: dueState(item) === 'unknown', queue, ...(queued ? { queueStartedAtMs } : {}), used: 0, retries: 0, confirmedUsd: 0, costUnconfirmed: false, requestLost: false, sent, offline: false, unread: false };
       const outcome = await collectReport(
         env,
@@ -1843,11 +1890,14 @@ async function collectReport(
   const { collection } = budget;
   const queued = budget.queue !== undefined && spec.name === 'serp-panel';
   // A report that is stored short stays so until its next regular date, a list about
-  // competitors for 28 days. An owed one is recorded as failed instead, and stays owed:
-  // a list after every stop, a panel when DataForSEO refuses the account on a task. One
-  // search that got no answer says nothing about the panel's others.
-  const leavesOwed = (code: string) => budget.owed
-    && (spec.competitors !== undefined ? isStopped(code) : code.startsWith('dataforseo_task_') && refusesAccount(code));
+  // competitors for 28 days. One that a daily recovery goes on with is recorded as failed
+  // instead: a list after every stop, a panel when DataForSEO refuses the account on a task.
+  // One search that got no answer says nothing about the panel's others. A list is stored
+  // without a search that DataForSEO still fails on by itself on the last day of its week.
+  const lastDay = lateReportDate(reportDate, reportDateOffset(requestedAt.slice(0, 10), 1)) !== reportDate;
+  const leavesOwed = (code: string) => budget.finishedLater && (spec.competitors !== undefined
+    ? isStopped(code) && !(lastDay && /^dataforseo_task_(?:5\d{4}|4010[13])$/u.test(code))
+    : code.startsWith('dataforseo_task_') && refusesAccount(code));
   const pages: DumpPage[] = [];
   let providerRows = 0;
   let rankedKeywordsTruncated = false;
@@ -2891,8 +2941,8 @@ interface RetryBudget {
   /** Whether a later part or recovery goes on with this report under the same
    * date when this run records nothing for it. */
   readonly comesBack: boolean;
-  /** An outage left this report owed under the run's own date. */
-  readonly owed: boolean;
+  /** Whether a daily recovery goes on with this report when it is stopped. */
+  readonly finishedLater: boolean;
   /** Whether the report may have been paid for already: the storage could not be
    * read when that was looked up. Nothing is then asked for. */
   readonly maybePaid: boolean;

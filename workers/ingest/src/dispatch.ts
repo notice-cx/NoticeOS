@@ -263,7 +263,8 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
   clarity: { steps: { clarity: (env, cfg) => runClarityDumps(env, { laneRegister: cfg.laneRegister }) } },
   crux: { steps: { crux: (env, cfg) => runCruxVitals(env, { laneRegister: cfg.laneRegister }) } },
   // The daily tick also re-collects the DataForSEO families an offline weekly
-  // sweep skipped, 30 minutes clear of the sweep it shares a lane lock with.
+  // sweep skipped and finishes the ones stopped halfway, 30 minutes clear of the
+  // sweep it shares a lane lock with.
   // A skipped step (null) when the operator paused DataForSEO.
   'signal-dumps': {
     steps: {
