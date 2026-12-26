@@ -453,6 +453,16 @@ describe('a deploy that names a task', () => {
     expect(await pgCount(`SELECT COUNT(*) AS n FROM noticeos.annotations`)).toBe(1);
   });
 
+  it('opens a check for each of two tasks about the same search', async () => {
+    const about: BeadsHandoffInput = { ...pageTask, kind: 'query', key: 'quick dinner', rule: 'dataforseo-ranking-loss' };
+    await snapshot({ 'meadow.example': [about, { ...about, beadId: 'md-w1n.3', rule: 'dataforseo-ranking-opportunity' }] });
+    await record({ ref: COMMIT, note: 'Refs: md-w1n.2' });
+    await record({ at: daysAgo(4), ref: COMMIT, note: 'Refs: md-w1n.3' });
+    const opened = await checks();
+    expect(opened.map((check) => check.readback_bead).sort()).toEqual(['md-w1n.2', 'md-w1n.3']);
+    expect(opened.map((check) => JSON.parse(String(check.scope)))).toEqual([{ query: 'quick dinner' }, { query: 'quick dinner' }]);
+  });
+
   it('opens no second check for later deploys of the same task', async () => {
     await snapshot({ 'meadow.example': [pageTask] });
     const first = await record();

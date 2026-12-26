@@ -25,6 +25,7 @@ import { WATCH_SERIES } from "@noticeos/contract/create-watch-window";
 import { watchSeriesForSources, type WatchSeed } from "@shared/watch-windows";
 import { HandoffTaskBadge } from "@/components/HandoffTaskBadge";
 import { RecommendationReview, useRecommendationValidity } from "@/components/AnalysisEvidence";
+import { findingTaskKey } from "@shared/finding-task";
 import { findingBasis, recommendationHandoffCaveat, type RecommendationValidity } from "@shared/recommendation-validity";
 import { FileTaskButton } from "@/components/TaskComposer";
 import { Badge } from "@/components/ui/badge";
@@ -527,10 +528,9 @@ export function findingTaskHandoff(
     .map((row) => `${savedEvidenceLabel(row.label)}: ${row.value}`);
   return {
     asset,
-    kind: "finding",
+    ...findingTaskKey(insight),
     // A finding's card key is both its rule id and its decision key —
     // `decisions.key` for kind `finding` is this exact string.
-    key: insight.key,
     rule: insight.key,
     title: insight.title,
     summary: `${EXECUTIVE_INSIGHT_META[insight.kind].label} on ${asset}. ${measured.join(". ")}.`,

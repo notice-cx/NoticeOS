@@ -48,6 +48,29 @@ it("rechecks the goal, available evidence, prior decisions and freshness of exis
   expect(pick()).toBeNull();
 });
 
+it("finds the task filed for the search a finding names, and not one filed for another search", () => {
+  const { data, finding, assess } = input();
+  data.flags.open = [];
+  finding.scope = { query: "weekly meal plan" };
+  const filed = (key: string) => {
+    data.handoffTasks = [{ kind: "query", key, taskId: "ex-3", status: "open", closedAt: null }];
+    return nextProductWork(data, goal, now, assess);
+  };
+  expect(filed("weekly meal plan")).toMatchObject({ source: { kind: "finding", key: finding.key }, task: { taskId: "ex-3" } });
+  expect(filed("soup recipes")).toMatchObject({ source: { kind: "finding", key: finding.key }, task: null });
+});
+
+it("names the task closed last, also when an older one is keyed by the finding", () => {
+  const { data, finding, assess } = input();
+  data.flags.open = [];
+  finding.scope = { query: "weekly meal plan" };
+  data.handoffTasks = [
+    { kind: "finding", key: finding.key, taskId: "ex-1", status: "closed", closedAt: "2026-07-20T09:00:00.000Z" },
+    { kind: "query", key: "weekly meal plan", rule: finding.key, taskId: "ex-2", status: "closed", closedAt: "2026-07-28T09:00:00.000Z" },
+  ];
+  expect(nextProductWork(data, goal, now, assess)).toMatchObject({ task: { taskId: "ex-2" } });
+});
+
 it("suggests no finding the floor hides, and still leaves the one being measured alone", () => {
   const { data, finding, assess } = input();
   const pick = () => nextProductWork(data, goal, now, assess);

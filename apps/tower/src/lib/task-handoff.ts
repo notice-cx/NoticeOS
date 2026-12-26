@@ -11,8 +11,8 @@ const ASSET_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 
 /**
  * Which Tower surface produced a handoff: the `noticeos_kind` metadata field
- * the poller joins on. `finding` and `alert` are written here; `query` and
- * `page` are read from tasks filed on a query or a page. `alert` is the one
+ * the poller joins on. A finding about one search or one page files as `query`
+ * or `page`, any other as `finding` (`findingTaskKey`). `alert` is the one
  * kind whose key is a database id, a flag's `flags.id`, the only value that
  * distinguishes two firings of one rule on one asset.
  */
@@ -23,8 +23,8 @@ export interface TaskHandoff {
   asset: string;
   /** Which Tower surface produced this. */
   kind: TaskHandoffKind;
-  /** The finding's card key (`decisions.key`) or the flag id. The join key
-   * between the task and its row. */
+  /** The finding's one search or page, its card key (`decisions.key`) or the
+   * flag id. The join key between the task and its row. */
   key: string;
   /** The rule that produced it: the card key for a finding, the flag's
    * `rule_id` for an alert. */
