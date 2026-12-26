@@ -359,6 +359,34 @@ async function rehearse(link, cluster, app, beforeDemo) {
     assert.equal(await decision(other).getAttribute('href'), '/demo/tasks/tn-map1?project=trailnotes.example');
     await publicPage.reload();
     await started(publicPage).waitFor();
+    // Return to an approved test. Its time controls must leave the tour
+    // navigable all the way to the second product.
+    const tip = publicPage.getByRole('region', { name: 'Demo tour', exact: true });
+    const advance = name => tip.getByRole('button', { name, exact: true }).click();
+    await publicPage.getByRole('button', { name: 'Take a tour', exact: true }).click();
+    await publicPage.waitForURL(home);
+    await advance('Next');
+    await publicPage.locator('[data-task-choice]').waitFor();
+    await advance('Next');
+    await advance('Jump to day 7');
+    await advance('Jump to day 28');
+    await publicPage.locator('.trial-next').click();
+    await publicPage.getByRole('button', { name: 'Resume tour', exact: true }).click();
+    await publicPage.locator('.trial-next').waitFor();
+    await advance('Next');
+    await publicPage.waitForURL(home + '/agents');
+    const followUp = publicPage.locator('main li > a[href^="/demo/tasks/tn-tap"]');
+    await followUp.waitFor();
+    assert.match(await tip.textContent(), /62\.4%/u);
+    await checkSpotlight(publicPage, followUp);
+    await advance('Next');
+    await publicPage.getByRole('radio', { name: /Use the new guide/u }).waitFor();
+    await advance('Back');
+    await followUp.waitFor();
+    await advance('Back');
+    await publicPage.locator('.trial-next').waitFor();
+    await publicPage.keyboard.press('Escape');
+    await tip.waitFor({ state: 'hidden' });
     assert.deepEqual(escaped, []);
     assert.deepEqual(await publicState(), initial);
     console.log('Guided tour, alternative decisions, agent handoff and isolated reset verified.');
