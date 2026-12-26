@@ -1276,6 +1276,8 @@ this, and so does the weekly collection when it starts. Until it has worked, no
 scheduled collection buys the report again before its next regular date, and a run
 that leaves it out for this reason is marked as failed. The report is bought again
 when no answer was saved for it, or once an answer is found missing or unusable.
+A search panel that lacks only answers for terms that have ended since is archived
+without them, and recorded as an incomplete report if one of them was paid for.
 A list of competitor terms or AI questions that was paid for in full is not bought
 again before its 28 days are over.
 When a search panel or a list of competitor terms is stopped halfway, the daily recovery
@@ -1308,7 +1310,8 @@ A failure that DataForSEO names on one search does not stop the others.
 When the recovery did not run on that last day, the one of the next day still stores the
 report. By default that is a Monday, and the recovery runs before the weekly collection.
 It then buys no more searches of an old search panel, because the weekly collection buys
-the whole panel for the new week.
+the whole panel for the new week. A recovery on a customer server that was due on the
+last day and goes on after midnight (UTC) still buys the missing searches.
 
 A search panel is stored as an incomplete report earlier when DataForSEO fails on some
 of its searches, and on a customer server also when some get no answer because of a

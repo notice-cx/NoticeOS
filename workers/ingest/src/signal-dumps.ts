@@ -1,5 +1,5 @@
 import { tryHealthConnection } from './integration-health-context.js';
-import { beginCollection, persistCollectionAttempt, collectionMonitoring, type CollectionMonitoring } from './collection-attempt.js';
+import { beginCollection, persistCollectionAttempt, collectionMonitoring, recordCollectedHealth, type CollectionMonitoring } from './collection-attempt.js';
 // Analysis-grade GA4, Search Console and Bing Webmaster archives, separate
 // from the 15-minute chart aggregates: a short completed-day revision window,
 // bounded raw provider responses as gzip JSON in private R2, and append-only
@@ -7,7 +7,7 @@ import { beginCollection, persistCollectionAttempt, collectionMonitoring, type C
 // Credentials and access tokens never enter either store.
 
 import { depthBoundedReports, storedProviderCost, type Ga4PropertyQuota } from '@noticeos/contract';
-import type { WorkspaceStore } from '@noticeos/postgres';
+import type { Transaction, WorkspaceStore } from '@noticeos/postgres';
 import { signalObjectScope } from './signal-objects.js';
 import {
   googleCredentialResolver,
@@ -546,6 +546,7 @@ interface ManifestSuccess {
   providerCostUsd?: number;
   dataForSeoCostAccountedUsd?: number;
   knownZeroCost?: true;
+  partial?: SignalError;
 }
 
 interface ManifestFailure {
@@ -1429,6 +1430,9 @@ interface ArchiveInput {
   providerCostUsd?: number;
   dataForSeoCostAccountedUsd?: number;
   knownZeroCost?: true;
+  /** What the report lacks. Recorded with the archive as a failed attempt at no
+   * cost, so that an archive never reads as complete because a second write failed. */
+  partial?: SignalError;
 }
 
 async function storeCollectedDump(
@@ -1511,6 +1515,7 @@ async function storeCollectedDump(
       providerCostUsd,
       dataForSeoCostAccountedUsd: input.dataForSeoCostAccountedUsd,
       knownZeroCost: input.knownZeroCost,
+      partial: input.partial,
     });
     return {
       asset: target.asset,
@@ -1575,6 +1580,7 @@ async function storeCollectedDump(
     providerCostUsd,
     dataForSeoCostAccountedUsd: input.dataForSeoCostAccountedUsd,
     knownZeroCost: input.knownZeroCost,
+    partial: input.partial,
   });
   return {
     asset: target.asset,
@@ -1984,6 +1990,9 @@ async function recordDumpSuccess(store: WorkspaceStore, manifest: ManifestSucces
     ? { usd: 0, state: 'reported' as const }
     : storedProviderCost(manifest.target.integration, manifest.providerCostUsd ?? 0);
   const incomplete = manifest.providerTruncated && !depthBoundedReports(manifest.target.integration).includes(manifest.report);
+  // Readers take the latest attempt by its time, so this one ends a moment after the archive.
+  const partial = manifest.partial && failedRun({ ...manifest, error: manifest.partial,
+    providerCostUsd: 0, dataForSeoCostAccountedUsd: 0, knownZeroCost: true }, new Date(Date.parse(finishedAt) + 1).toISOString());
   await persistCollectionAttempt({
     target: manifest.target,
     monitoring: manifest.monitoring,
@@ -1993,7 +2002,7 @@ async function recordDumpSuccess(store: WorkspaceStore, manifest: ManifestSucces
       report: manifest.report, reportDate: manifest.reportDate,
     },
   }, () =>
-    // One transaction: the object recorded (or found), then the run naming it.
+    // One transaction: the object recorded (or found), then the run naming it, then what it lacks.
     store.write(async (tx) => {
       const [object] = await tx.query<{ object_seq: bigint }>(RECORD_OBJECT_SQL, [
         tx.workspaceId, manifest.objectKey, manifest.contentSha256, manifest.objectBytes, finishedAt,
@@ -2008,34 +2017,41 @@ async function recordDumpSuccess(store: WorkspaceStore, manifest: ManifestSucces
         manifest.providerRows, manifest.requestCount, manifest.providerTruncated, object.object_seq,
         null, null, cost.usd, cost.state, manifest.dataForSeoCostAccountedUsd ?? 0,
       ]);
+      await partial?.insert(tx);
     }),
   );
+  if (partial) await recordCollectedHealth(partial.collected);
 }
 
 async function recordDumpFailure(store: WorkspaceStore, manifest: ManifestFailure): Promise<void> {
+  const run = failedRun(manifest, new Date().toISOString());
+  await persistCollectionAttempt(run.collected, () => store.write(run.insert));
+}
+
+/** A failed attempt: the row that records it, and what monitoring is told. */
+function failedRun(manifest: ManifestFailure, finishedAt: string) {
   const id = crypto.randomUUID();
-  const finishedAt = new Date().toISOString();
   const cost = manifest.knownZeroCost && (manifest.providerCostUsd === undefined || manifest.providerCostUsd === 0)
     ? { usd: 0, state: 'reported' as const }
     : storedProviderCost(manifest.target.integration, manifest.providerCostUsd ?? 0);
-  await persistCollectionAttempt({
-    target: manifest.target,
-    monitoring: manifest.monitoring,
-    attempt: {
-      id, startedAt: manifest.requestedAt, finishedAt,
-      source: 'signal_dump_runs', ok: false, code: manifest.error.code,
-      report: manifest.report, reportDate: manifest.reportDate,
+  return {
+    collected: {
+      target: manifest.target,
+      monitoring: manifest.monitoring,
+      attempt: {
+        id, startedAt: manifest.requestedAt, finishedAt,
+        source: 'signal_dump_runs' as const, ok: false, code: manifest.error.code,
+        report: manifest.report, reportDate: manifest.reportDate,
+      },
     },
-  }, () =>
-    store.write((tx) =>
+    insert: (tx: Transaction) =>
       tx.execute(INSERT_RUN_SQL, [
         tx.workspaceId, id, manifest.target.asset, manifest.target.integration, manifest.report,
         manifest.target.credentialRef, manifest.target.propertyRef, manifest.reportDate,
         manifest.requestedAt, finishedAt, 'error', manifest.dataState, SCHEMA_VERSION,
         0, 0, false, null, manifest.error.code, manifest.error.message.slice(0, 500), cost.usd, cost.state, manifest.dataForSeoCostAccountedUsd ?? 0,
       ]),
-    ),
-  );
+  };
 }
 
 /** The families this (property, integration) is due. A GA4 family that reads
