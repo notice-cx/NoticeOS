@@ -60,6 +60,17 @@ it("finds the task filed for the search a finding names, and not one filed for a
   expect(filed("soup recipes")).toMatchObject({ source: { kind: "finding", key: finding.key }, task: null });
 });
 
+it("names the task closed last, also when an older one is keyed by the finding", () => {
+  const { data, finding, assess } = input();
+  data.flags.open = [];
+  finding.scope = { query: "weekly meal plan" };
+  data.handoffTasks = [
+    { kind: "finding", key: finding.key, taskId: "ex-1", status: "closed", closedAt: "2026-07-20T09:00:00.000Z" },
+    { kind: "query", key: "weekly meal plan", rule: finding.key, taskId: "ex-2", status: "closed", closedAt: "2026-07-28T09:00:00.000Z" },
+  ];
+  expect(nextProductWork(data, goal, now, assess)).toMatchObject({ task: { taskId: "ex-2" } });
+});
+
 it("keeps a comparison intact and checks an adverse result before suggesting another test", () => {
   const { data, finding, assess } = input();
   const pick = () => nextProductWork(data, goal, now, assess);

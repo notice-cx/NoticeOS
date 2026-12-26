@@ -19,7 +19,7 @@ import {
 } from "@/components/ExecutiveInsightRow";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { isFindingTask } from "@shared/finding-task";
+import { findingTasks } from "@shared/finding-task";
 import { compareFindings } from "@shared/finding-value";
 import type { WatchSeed } from "@shared/watch-windows";
 import { useOwnerPreferences } from '@/lib/browser-context';
@@ -124,11 +124,7 @@ export function ExecutiveFindingsList({
   const decisionOf = (key: string): FindingDecision | null =>
     key in local ? (local[key] ?? null) : (stored.get(key) ?? null);
 
-  // Work still open says more than work already closed.
-  const taskOf = (insight: ExecutiveInsight): HandoffTask | null => {
-    const filed = (handoffTasks ?? []).filter((task) => isFindingTask(task, insight));
-    return filed.find((task) => task.status === "open") ?? filed[0] ?? null;
-  };
+  const taskOf = (insight: ExecutiveInsight): HandoffTask | null => findingTasks(handoffTasks ?? [], insight)[0] ?? null;
 
   // Lifts browser-stored decisions into the OS once, only when the OS holds
   // nothing for this asset, so a synced device never overwrites shared state.

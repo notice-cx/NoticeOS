@@ -2,7 +2,7 @@ import { selectNextWork, type WorkLink, type WorkSignal } from "@noticeos/contra
 import { translateAlert } from "@shared/alert-language";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { isAmber, pulseAmber } from "@shared/freshness";
-import { isFindingTask } from "@shared/finding-task";
+import { findingTasks } from "@shared/finding-task";
 import { findingBasis, type RecommendationSubject, type RecommendationValidity } from "@shared/recommendation-validity";
 import { evidenceInstant } from "@shared/signal-liveness";
 import { isTaskId } from "@shared/tasks";
@@ -61,13 +61,11 @@ export function nextProductWork(
   }
   const captured = evidenceInstant(data.operator.capturedAt, nowMs);
   const tasks: WorkLink[] | null = captured && !isAmber(nowMs, captured, WORK_POLL_CADENCE_HOURS) && data.handoffTasks
-    ? data.handoffTasks.flatMap((task): WorkLink[] => {
-      const { kind, taskId, status } = task;
-      if (!isTaskId(taskId)) return [];
-      if (kind === "alert") return [{ kind, key: task.key, taskId, status }];
-      return (snapshot?.items ?? []).filter(finding => isFindingTask(task, finding))
-        .map(({ key }) => ({ kind: "finding", key, taskId, status }));
-    })
+    ? [
+      ...data.handoffTasks.flatMap(({ kind, key, taskId, status }): WorkLink[] => kind === "alert" ? [{ kind, key, taskId, status }] : []),
+      ...(snapshot?.items ?? []).flatMap(finding => findingTasks(data.handoffTasks!, finding)
+        .map(({ taskId, status }): WorkLink => ({ kind: "finding", key: finding.key, taskId, status }))),
+    ].filter(({ taskId }) => isTaskId(taskId))
     : null;
   const selected = selectNextWork({
     productId, goal, signals, tasks,
