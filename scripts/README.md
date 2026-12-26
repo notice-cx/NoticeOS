@@ -641,7 +641,8 @@ distinguishes a set, the run, the handoff and restore verification.
   that set's instead, so the complete sets of a day sort by age;
   `backup.json` keeps the start time. After `235959` the names count on from
   `235960` to `235999`. A day keeps its three newest complete sets. A complete set replaces an incomplete `<date>`, which is kept at
-  `.backup-previous-<date>` until the replacement succeeds; an incomplete set
+  `.backup-previous-<date>` until the replacement succeeds. It is saved beside one
+  that is damaged or that holds archived table files it lacks. An incomplete set
   replaces nothing.
 - **Offsite:** the finished dir is copied into
   `<offsiteBackupDir>`, the folder named in the installation's `host-backup.json`
