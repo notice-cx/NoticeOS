@@ -103,6 +103,7 @@ jobs:
       conflict: ${{ steps.change.outputs.conflict }}
       files: ${{ steps.change.outputs.files }}
       carried: ${{ steps.change.outputs.carried }}
+      moved: ${{ steps.change.outputs.moved }}
       unreadable: ${{ steps.change.outputs.unreadable }}
     steps:
       # main is the working folder, with the pull request in a folder of its own.
@@ -140,7 +141,7 @@ jobs:
           status=0
           tree=$(git merge-tree --write-tree --no-messages "$main" "$HEAD_SHA") || status=$?
           if [ "$status" -eq 1 ]; then
-            printf 'conflict=true\nfiles=[]\ncarried=[]\nunreadable=[]\n' >> "$GITHUB_OUTPUT"
+            printf 'conflict=true\nfiles=[]\ncarried=[]\nmoved=[]\nunreadable=[]\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           [ "$status" -eq 0 ]
@@ -154,7 +155,13 @@ jobs:
           # What the branch changed since it left main. A change that main has taken is not
           # in files.json, but the merge brings it back when main has undone it by then.
           carried=$(git diff --ignore-submodules=none --no-renames --name-only -z "$main...$HEAD_SHA" | jq -Rsc 'split("\u0000") | map(select(length > 0))')
-          printf 'files=%s\ncarried=%s\nunreadable=%s\n' "$(< "$RUNNER_TEMP/review/files.json")" "$carried" "$unreadable" >> "$GITHUB_OUTPUT"
+          # Those of them that main does not have under this name. They are new in the branch
+          # and in files.json, or main has renamed them, maybe to a rule file's name. Then
+          # the change is in files.json under the new name, or main has taken it. The lists
+          # do not tell which, so both wait until main is merged into the branch.
+          moved=$(git diff --ignore-submodules=none --no-renames --diff-filter=D --name-only -z "$HEAD_SHA" "$main" |
+            jq -Rsc --argjson carried "$carried" 'split("\u0000") | map(select(IN($carried[])))')
+          printf 'files=%s\ncarried=%s\nmoved=%s\nunreadable=%s\n' "$(< "$RUNNER_TEMP/review/files.json")" "$carried" "$moved" "$unreadable" >> "$GITHUB_OUTPUT"
       - name: Review this commit
         id: review
         if: steps.change.outputs.conflict != 'true'
@@ -234,8 +241,9 @@ jobs:
           # Keep --setting-sources user. Without it, a CLAUDE.md or .claude/ of the pull
           # request becomes an instruction to Claude, and a hook or an .mcp.json in the
           # working folder runs a command that can read the credential.
+          # Keep --effort too. Without it, newer versions of Claude Code think less.
           claude_args: >-
-            --model claude-opus-5-6
+            --model claude-opus-5-6 --effort high
             --tools "Read,Grep,Glob" --permission-mode dontAsk
             --setting-sources user --strict-mcp-config --disallowedTools "mcp__*"
             --add-dir "${{ runner.temp }}/review"
@@ -258,6 +266,7 @@ jobs:
           CONFLICT: ${{ needs.review.outputs.conflict }}
           FILES: ${{ needs.review.outputs.files }}
           CARRIED: ${{ needs.review.outputs.carried }}
+          MOVED: ${{ needs.review.outputs.moved }}
           UNREADABLE: ${{ needs.review.outputs.unreadable }}
           REVIEW: ${{ needs.review.outputs.review }}
         with:
@@ -275,13 +284,32 @@ jobs:
             const complete = files.length > 0 && Array.isArray(review.files) &&
               JSON.stringify(review.files.sort()) === JSON.stringify(files);
             // What reviewers and agents follow, what can reach the credential and what
-            // can hide a later change. scripts/review-gaps.mjs has the same pattern.
+            // can hide a later change. Git lists a link or a submodule without a slash
+            // at its end. scripts/review-gaps.mjs has the same pattern.
             const isRule = file =>
-              /^\.github\/|^\.coderabbit\.yaml$|^docs\/reference\/agent-workflow\.md$|(^|\/)\.claude\/|(^|\/)(AGENTS\.md|CLAUDE\.md|\.gitattributes|\.gitmodules|\.mcp\.json)$/i.test(file);
+              /^\.github(\/|$)|^\.coderabbit\.yaml$|^docs\/reference\/agent-workflow\.md$|(^|\/)\.claude(\/|$)|(^|\/)(AGENTS(\.override)?\.md|CLAUDE(\.local)?\.md|\.gitattributes|\.gitmodules|\.mcp\.json)$/i.test(file);
             const rules = files.filter(isRule);
-            const carried = JSON.parse(process.env.CARRIED).filter(file => isRule(file) && !files.includes(file));
+            const moved = JSON.parse(process.env.MOVED);
+            const unlisted = JSON.parse(process.env.CARRIED).filter(file => !files.includes(file));
+            const renamed = unlisted.filter(file => moved.includes(file));
+            const carried = unlisted.filter(file => isRule(file) && !renamed.includes(file));
             const unreadable = JSON.parse(process.env.UNREADABLE);
+            // A line break in a file name could write a heading such as "Claude approved"
+            // into this comment, also where Claude's own text quotes the name. So names are
+            // spelled out, and with such a name Claude's text stays on the line of a sentence
+            // from here. Its verdict and its findings are never left out.
+            const code = sign => `<U+${sign.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>`;
+            const visible = text => text.replace(/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu, code);
+            const spelled = file => visible(file).replaceAll('`', code);
+            // GitHub refuses a comment that is too long, and the verdict with it.
+            const named = list => list.slice(0, 5)
+              .map(file => `\`${spelled(file.slice(0, 200))}${file.length > 200 ? '…' : ''}\``).join(', ') +
+              (list.length > 5 ? ` and ${list.length - 5} more` : '');
+            const oddlyNamed = [...files, ...carried, ...renamed].filter(file => spelled(file) !== file);
             let evidence = review.evidence?.trim();
+            if (evidence && oddlyNamed.length > 0) {
+              evidence = `The name of ${named(oddlyNamed)} has a character that this comment cannot show, such as a line break. Rename the file and push. The review then starts again. What Claude wrote, on one line: ${visible(evidence.replace(/\s+/g, ' '))}`;
+            }
             let event = 'COMMENT';
             let title = 'Claude review incomplete';
             let clearsOwnRequests = false;
@@ -294,14 +322,16 @@ jobs:
               title = 'Claude requested changes';
             } else if (review.verdict === 'approve' && !complete) {
               evidence = 'Claude could not confirm it reviewed every changed file. Run the review again before relying on the findings below.\n\n' + evidence;
-            } else if (review.verdict === 'approve' && (rules.length > 0 || unreadable.length > 0 || carried.length > 0)) {
+            } else if (review.verdict === 'approve' && [rules, unreadable, carried, renamed, oddlyNamed].some(list => list.length > 0)) {
               title = 'Claude found no blocker, but cannot approve this change';
               clearsOwnRequests = true;
-              const named = list => list.map(file => `\`${file}\``).join(', ');
               const needsPerson = 'so it needs an approval from CodeRabbit or from a person who did not write it.';
+              const waits = carried.length > 0 ? `still holds a change to ${named(carried)}, which main already has`
+                : `changes ${named(renamed)}, which main has renamed since`;
               const reason = unreadable.length > 0 ? `Git shows no content for ${named(unreadable)}, ${needsPerson}`
                 : rules.length > 0 ? `It changes rules that reviewers and agents follow, ${needsPerson}`
-                : `Its branch still holds a change to ${named(carried)}, which main already has. Merge main into the branch and push. The review then starts again.`;
+                : carried.length > 0 || renamed.length > 0 ? `Its branch ${waits}. Merge main into the branch and push. The review then starts again.`
+                : 'Claude cannot approve a change with the file name below. A person who did not write the change can.';
               evidence = `${reason}\n\n${evidence}`;
             } else if (review.verdict === 'approve') {
               event = 'APPROVE';
@@ -320,13 +350,9 @@ jobs:
               .replace(/@|#(?=\d)|:(?=\/\/)|www(?=\.)|GH(?=-\d)/gi, '$&\u200b')
               .replace(/(?<![\\`])`[^`|\n]+`(?!`)|[&`<\[]/g, part => names[part] ?? part);
             const link = sha => `[\`${sha.slice(0, 7)}\`](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/commit/${sha})`;
-            core.info(title);
-            const { data: published } = await github.rest.pulls.createReview({
-              ...target, commit_id: head, event,
-              body: `### ${title} · ${link(head)}\n\n${details}\n\nThis review used main at ${link(process.env.MAIN_SHA)}.`,
-            });
             // A comment does not clear Claude's own earlier change request, and
-            // nobody else's approval does either, so it would block for good.
+            // nobody else's approval does either, so it would block for good. It is
+            // cleared first, so no comment says "no blocker" while a request still blocks.
             if (clearsOwnRequests) {
               const reviews = await github.paginate(github.rest.pulls.listReviews, { ...target, per_page: 100 });
               for (const earlier of reviews.filter(({ state, user }) =>
@@ -337,6 +363,11 @@ jobs:
                 });
               }
             }
+            core.info(title);
+            const { data: published } = await github.rest.pulls.createReview({
+              ...target, commit_id: head, event,
+              body: `### ${title} · ${link(head)}\n\n${details}\n\nThis review used main at ${link(process.env.MAIN_SHA)}.`,
+            });
             // GitHub drops an approval when a push arrives after it. This covers a
             // push that arrived while the approval was on its way.
             if (event === 'APPROVE' && !await isCurrent()) {

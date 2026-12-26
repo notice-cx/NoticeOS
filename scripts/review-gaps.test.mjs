@@ -39,7 +39,9 @@ test('a Claude review counts once it gives a verdict, not when it could not appr
   const reviews = [review('github-actions', HEAD, undefined, { state: 'APPROVED' })];
   assert.equal(reviewGap(pull({ reviews })), null);
   // Claude never approves these, so another workflow gave that approval.
-  assert.notEqual(reviewGap(pull({ reviews, files: { totalCount: 1, nodes: [{ path: '.github/workflows/ci.yml' }] } })), null);
+  for (const path of ['.github/workflows/ci.yml', 'app/.claude', 'docs/CLAUDE.local.md', 'AGENTS.override.md']) {
+    assert.notEqual(reviewGap(pull({ reviews, files: { totalCount: 1, nodes: [{ path }] } })), null, path);
+  }
   assert.notEqual(reviewGap(pull({ reviews, files: { totalCount: 101, nodes: [{ path: 'src/a.ts' }] } })), null, 'the file list is cut short');
 });
 

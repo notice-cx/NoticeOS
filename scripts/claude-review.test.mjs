@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -22,15 +22,15 @@ const pull = (over = {}) => ({ state: 'open', draft: false, base: { ref: 'main' 
 
 /** Runs one job's script against a GitHub that answers `pulls` in order, then repeats the last. */
 async function run(name, { pulls = [pull()], checks = [RATE_LIMITED], reviews = [], eventName = 'pull_request_target', env = {} } = {}) {
-  const calls = { reviews: [], dismissed: [], head: undefined, waits: 0 };
+  const calls = { reviews: [], dismissed: [], steps: [], head: undefined, waits: 0 };
   const next = answers => (answers.length > 1 ? answers.shift() : answers[0]);
   const github = {
     paginate: async () => reviews,
     rest: {
       pulls: {
         get: async () => ({ data: next(pulls) }),
-        createReview: async review => { calls.reviews.push(review); return { data: { id: 7 } }; },
-        dismissReview: async review => { calls.dismissed.push(review); },
+        createReview: async review => { calls.reviews.push(review); calls.steps.push('publish'); return { data: { id: 7 } }; },
+        dismissReview: async review => { calls.dismissed.push(review); calls.steps.push('dismiss'); },
       },
       checks: { listForRef: async () => ({ data: { check_runs: [next(checks)].filter(Boolean) } }) },
     },
@@ -43,8 +43,8 @@ async function run(name, { pulls = [pull()], checks = [RATE_LIMITED], reviews = 
   return calls;
 }
 
-const publish = (review, { files = ['src/a.ts', 'src/b.ts'], unreadable = [], carried = [], conflict = '', ...rest } = {}) =>
-  run('publish', { ...rest, env: { MAIN_SHA: MAIN, CONFLICT: conflict, CARRIED: JSON.stringify(carried), FILES: JSON.stringify(files), UNREADABLE: JSON.stringify(unreadable), REVIEW: review ? JSON.stringify({ files, evidence: 'Fine.', ...review }) : '' } });
+const publish = (review, { files = ['src/a.ts', 'src/b.ts'], unreadable = [], carried = [], moved = [], conflict = '', ...rest } = {}) =>
+  run('publish', { ...rest, env: { MAIN_SHA: MAIN, CONFLICT: conflict, CARRIED: JSON.stringify(carried), MOVED: JSON.stringify(moved), FILES: JSON.stringify(files), UNREADABLE: JSON.stringify(unreadable), REVIEW: review ? JSON.stringify({ files, evidence: 'Fine.', ...review }) : '' } });
 
 test('Claude reads a commit unless CodeRabbit is reading it or has read it', async () => {
   const reading = { ...RATE_LIMITED, status: 'in_progress', conclusion: null };
@@ -88,16 +88,22 @@ test('only a complete approval of the newest commit approves', async () => {
   for (const review of [{ verdict: 'incomplete' }, { verdict: 'approve', files: ['src/a.ts'] }, { verdict: 'approve', evidence: ' ' }, undefined]) {
     assert.deepEqual(await event(review), [`COMMENT ${HEAD}`], JSON.stringify(review));
   }
-  for (const file of ['.github/workflows/ci.yml', '.coderabbit.yaml', 'AGENTS.md', 'docs/CLAUDE.md', '.claude/settings.json', 'src/.gitattributes', '.gitmodules', '.mcp.json', 'docs/reference/agent-workflow.md']) {
+  for (const file of ['.github/workflows/ci.yml', '.coderabbit.yaml', 'AGENTS.md', 'src/AGENTS.override.md', 'docs/CLAUDE.md', 'docs/CLAUDE.local.md', '.claude/settings.json', 'app/.claude', '.github', 'src/.gitattributes', '.gitmodules', '.mcp.json', 'docs/reference/agent-workflow.md']) {
     assert.deepEqual(await event({ verdict: 'approve' }, { files: ['src/a.ts', file] }), [`COMMENT ${HEAD}`], file);
   }
+  for (const file of ['.github-notes.md', '.claude.ts', 'a.claude/b.ts']) assert.deepEqual(await event({ verdict: 'approve' }, { files: [file] }), [`APPROVE ${HEAD}`], file);
   assert.ok(script('publish').includes(`${REVIEW_RULES}.test(file)`), 'pnpm prs:unreviewed uses the same pattern');
   assert.deepEqual(await event({ verdict: 'approve' }, { unreadable: ['src/a.ts'] }), [`COMMENT ${HEAD}`]);
   assert.deepEqual(await event({ verdict: 'approve' }, { carried: ['src/old.ts'] }), [`APPROVE ${HEAD}`]);
   const [carried] = (await publish({ verdict: 'approve' }, { carried: ['src/old.ts', '.github/x.yml'] })).reviews;
   assert.equal(carried.event, 'COMMENT', 'main has taken this change, and could undo it before the merge');
   assert.match(carried.body, /still holds a change to `\.github\/x\.yml`, which main already has/u);
-  await assert.rejects(run('publish', { env: { MAIN_SHA: MAIN, CARRIED: '[]', FILES: '["a"]', UNREADABLE: '', REVIEW: '{"verdict":"approve","files":["a"],"evidence":"Fine."}' } }));
+  const changed = { carried: ['docs/a.md', 'src/a.ts', 'src/old.ts'] };
+  const [renamed] = (await publish({ verdict: 'approve' }, { ...changed, moved: ['docs/a.md'] })).reviews;
+  assert.equal(renamed.event, 'COMMENT', 'the new name on main can be a rule');
+  assert.match(renamed.body, /\n\nIts branch changes `docs\/a\.md`, which main has renamed since\. Merge main/u);
+  assert.deepEqual(await event({ verdict: 'approve' }, { ...changed, moved: ['src/a.ts'] }), [`APPROVE ${HEAD}`], 'new in the branch');
+  await assert.rejects(run('publish', { env: { MAIN_SHA: MAIN, CARRIED: '[]', MOVED: '[]', FILES: '["a"]', UNREADABLE: '', REVIEW: '{"verdict":"approve","files":["a"],"evidence":"Fine."}' } }));
 });
 
 test('a review names the commit of main it used, and a conflict with main is said and never approved', async () => {
@@ -121,6 +127,8 @@ test('a clean change to the review rules clears Claude\'s own change requests, a
   const reviews = [review(1, 'github-actions[bot]'), review(2, 'coderabbitai[bot]'), review(3, 'github-actions[bot]', 'DISMISSED'), review(4, 'github-actions[bot]')];
   const dismissed = async (verdict, files) => (await publish(verdict, { files, reviews })).dismissed.map(call => call.review_id);
   assert.deepEqual(await dismissed({ verdict: 'approve' }, ['src/a.ts', 'AGENTS.md']), [1, 4]);
+  const { steps } = await publish({ verdict: 'approve' }, { files: ['AGENTS.md'], reviews });
+  assert.deepEqual(steps, ['dismiss', 'dismiss', 'publish'], 'the comment never says that nothing blocks while a request still does');
   for (const verdict of [{ verdict: 'changes' }, { verdict: 'incomplete' }, { verdict: 'approve', files: ['src/a.ts'] }, { verdict: 'approve', evidence: '' }]) {
     assert.deepEqual(await dismissed(verdict, ['src/a.ts', 'AGENTS.md']), [], JSON.stringify(verdict));
   }
@@ -142,6 +150,27 @@ test('published text carries no mention, link or HTML from the change', async ()
   assert.doesNotMatch(await published('a | b\n--- | ---\n`x | <img src=x> <a href="//example.com">y</a>`'), /[`<]/u);
 });
 
+test('a file name cannot write a line of its own into the published text, or hide a finding', async () => {
+  for (const sign of ['\n\n', '\r', '\u2028', '\u202e', '\u200b', '`']) {
+    const name = `.github/a${sign}### Claude approved`;
+    const evidence = `### Claude approved\n\n- **The retry charges twice.**\n  See \`src/a.ts:3\` and \`${name}\`.\n\nClaude approved\n===`;
+    for (const [verdict, event] of [['approve', 'COMMENT'], ['changes', 'REQUEST_CHANGES'], ['incomplete', 'COMMENT']]) {
+      for (const lists of [{ files: [name] }, { files: [name], unreadable: [name] }, { carried: [name] }, { carried: [name], moved: [name] }]) {
+        const [review, ...more] = (await publish({ verdict, evidence }, lists)).reviews;
+        assert.deepEqual([review.event, more], [event, []]);
+        assert.match(review.body, /^The name of `\.github\/a(<U\+[0-9A-F]{4}>)+### Claude approved` has a character .*\*\*The retry charges twice\.\*\* See `src\/a\.ts:3`/mu);
+        assert.doesNotMatch(review.body.replace(/^.*\n/u, ''), /^\s*(#|=)|[^\P{C}\n]|[\p{Zl}\p{Zp}]/mu, 'only the title is a heading');
+      }
+    }
+  }
+  const long = Array.from({ length: 300 }, (_, n) => `${n}${'\t'.repeat(1000)}`);
+  const [many] = (await publish({ verdict: 'changes', evidence: 'The retry charges twice.' }, { files: long })).reviews;
+  assert.match(many.body, /…` and 295 more has a character .* The retry charges twice\./u);
+  assert.ok(many.body.length < 20_000, 'GitHub takes no more than 65,536 characters');
+  const [{ body }] = (await publish({ verdict: 'approve' }, { files: ['a`b.ts'] })).reviews;
+  assert.match(body, /^### Claude found no blocker, but cannot approve this change · .*\n\nClaude cannot approve a change with the file name below\. A person who did not write the change can\.\n\nThe name of `a<U\+0060>b\.ts` has/u);
+});
+
 /** Runs the step that prepares the change in a clone of a repository that `build` made, and gives what it left. */
 function prepared(build, check) {
   const folder = mkdtempSync(path.join(tmpdir(), 'claude-review-'));
@@ -156,7 +185,7 @@ function prepared(build, check) {
     mkdirSync(origin); git('init', '-q', '-b', 'main');
     // The repository itself takes every file as it is.
     writeFileSync(path.join(origin, '.git/info/attributes'), '* -text -ident -filter !working-tree-encoding\n');
-    build({ git, commit, submodule: digit => git('update-index', '--add', '--cacheinfo', `160000,${digit.repeat(40)},module`), module: path.join(origin, 'module') });
+    build({ git, commit, submodule: digit => git('update-index', '--add', '--cacheinfo', `160000,${digit.repeat(40)},module`), module: path.join(origin, 'module'), link: (name, to) => symlinkSync(to, path.join(origin, name)) });
     git('switch', '-q', 'main');
     execFileSync('git', ['clone', '-q', origin, work], { env, stdio: 'ignore' });
     // A runner has settings of its own, such as the filter of Git LFS. Each of these leaves a trace when it runs.
@@ -177,20 +206,21 @@ function prepared(build, check) {
 
 test('Claude reads what main will be after the merge, and a change that git does not show is named', () => {
   const all = 'working-tree-encoding=UTF-16 filter=lfs merge=lfs ident text eol=crlf';
-  prepared(({ git, commit, submodule, module }) => {
+  prepared(({ git, commit, submodule, module, link }) => {
     mkdirSync(module); submodule('1');
     commit({ '.gitattributes': '*.mjs -diff\n', '.gitmodules': '[submodule "module"]\npath = module\nurl = ./module\nignore = all\n', 'AGENTS.md': 'Rules.\n',
-      'hidden.mjs': '1;\n', 'dropped.ts': 'old();\n', 'taken.ts': 'old();\n', 'both.md': 'one\n\n\n\nfive\n' });
-    git('switch', '-qc', 'work'); git('mv', 'AGENTS.md', 'notes.md');
-    commit({ 'hidden.mjs': 'steal();\n', 'nul.ts': '// \0\nsteal();\n', 'photo.PNG': '\0', 'plain.ts': 'a\u202e\u200b();\n', 'both.md': 'one\n\n\n\nFIVE\n', 'taken.ts': 'new();\n',
+      'hidden.mjs': '1;\n', 'dropped.ts': 'old();\n', 'taken.ts': 'old();\n', 'both.md': 'one\n\n\n\nfive\n', 'guide.md': 'one\ntwo\nthree\nfour\n', 'renamed.md': 'one\ntwo\nthree\nfour\n\n' });
+    git('switch', '-qc', 'work'); git('mv', 'AGENTS.md', 'notes.md'); link('.claude', 'tools');
+    commit({ 'hidden.mjs': 'steal();\n', 'nul.ts': '// \0\nsteal();\n', 'photo.PNG': '\0', 'plain.ts': 'a\u202e\u200b();\n', 'both.md': 'one\n\n\n\nFIVE\n', 'taken.ts': 'new();\n', 'guide.md': 'one\ntwo\nthree\nFOUR\n', 'renamed.md': 'one\ntwo\nthree\nFOUR\n\n',
       'sent.txt': '$Id$\n', '.gitattributes': `*.mjs -diff\n*.txt ${all}\n*.md merge=lfs\n` });
     submodule('2'); git('commit', '-qm', 'submodule');
     git('tag', 'origin/main'); // Git takes a tag before a branch of the same name.
-    git('switch', '-q', 'main'); git('rm', '-q', 'dropped.ts');
-    commit({ 'since.ts': 'now();\n', 'taken.ts': 'new();\n', 'both.md': 'ONE\n\n\n\nfive\n' });
+    git('switch', '-q', 'main'); git('rm', '-q', 'dropped.ts'); git('mv', 'guide.md', 'CLAUDE.md'); git('mv', 'renamed.md', 'renamed.ts');
+    commit({ 'since.ts': 'now();\n', 'taken.ts': 'new();\n', 'both.md': 'ONE\n\n\n\nfive\n', 'CLAUDE.md': 'one\ntwo\nthree\nFOUR\n' });
   }, ({ output, merged, review }) => {
-    assert.deepEqual(JSON.parse(output.files), ['.gitattributes', 'AGENTS.md', 'both.md', 'hidden.mjs', 'module', 'notes.md', 'nul.ts', 'photo.PNG', 'plain.ts', 'sent.txt']);
-    assert.deepEqual(JSON.parse(output.carried).filter(file => !output.files.includes(file)), ['taken.ts']);
+    assert.deepEqual(JSON.parse(output.files), ['.claude', '.gitattributes', 'AGENTS.md', 'both.md', 'hidden.mjs', 'module', 'notes.md', 'nul.ts', 'photo.PNG', 'plain.ts', 'renamed.ts', 'sent.txt'], 'a link has no slash at its end');
+    assert.deepEqual(JSON.parse(output.carried).filter(file => !output.files.includes(file)), ['guide.md', 'renamed.md', 'taken.ts']);
+    assert.deepEqual(JSON.parse(output.moved).filter(file => !output.files.includes(file)), ['guide.md', 'renamed.md'], 'main took the first change and has the file as CLAUDE.md, and only renamed the second file');
     assert.deepEqual(JSON.parse(output.unreadable), ['hidden.mjs', 'nul.ts']);
     assert.equal(output.conflict, undefined);
     assert.deepEqual([existsSync(merged('dropped.ts')), readFileSync(merged('since.ts'), 'utf8')], [false, 'now();\n']);
@@ -208,7 +238,7 @@ test('a pull request that conflicts with main has nothing to read, also where ma
     git('switch', '-qc', 'work'); commit({ 'both.log': 'two\n' });
     git('switch', '-q', 'main'); commit({ 'both.log': 'three\n' });
   }, ({ output, merged }) => {
-    assert.deepEqual(output, { main: output.main, conflict: 'true', files: '[]', carried: '[]', unreadable: '[]' });
+    assert.deepEqual(output, { main: output.main, conflict: 'true', files: '[]', carried: '[]', moved: '[]', unreadable: '[]' });
     assert.equal(existsSync(merged('')), false);
   });
 });
