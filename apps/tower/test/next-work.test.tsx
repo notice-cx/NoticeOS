@@ -71,6 +71,29 @@ it("names the task closed last, also when an older one is keyed by the finding",
   expect(nextProductWork(data, goal, now, assess)).toMatchObject({ task: { taskId: "ex-2" } });
 });
 
+it("suggests no finding the floor hides, and still leaves the one being measured alone", () => {
+  const { data, finding, assess } = input();
+  const pick = () => nextProductWork(data, goal, now, assess);
+  data.flags.open = [];
+  finding.revenue = { perMonth: 10, currency: "USD", rate: 0.04 };
+  data.executive!.floorUsd = 5;
+  expect(pick()).toMatchObject({ source: { kind: "finding", key: finding.key } });
+  data.executive!.floorUsd = 25;
+  expect(pick()).toBeNull();
+
+  // A check on the hidden finding is known, so it holds back no other work.
+  data.executive!.items.push({ ...finding, key: "another", revenue: { ...finding.revenue, perMonth: 40 } });
+  const other = pick();
+  expect(other).toMatchObject({ source: { kind: "finding", key: "another" } });
+  data.watches.open.push({
+    id: "trial", metricIntegration: "gsc", metric: "impressions", scope: null,
+    refKind: "decision", ref: finding.key, registeredAt: "2026-06-01T00:00:00Z",
+    nextCheckDate: "2026-07-06", readings: 0, checks: 1, status: "open",
+    outcome: null, outcomeNote: null, closedAt: null, note: null,
+  });
+  expect(pick()).toEqual(other);
+});
+
 it("keeps a comparison intact and checks an adverse result before suggesting another test", () => {
   const { data, finding, assess } = input();
   const pick = () => nextProductWork(data, goal, now, assess);

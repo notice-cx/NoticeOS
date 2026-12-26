@@ -10,7 +10,7 @@
 
 import {
   DATAFORSEO_REPORTS,
-  competitorReportsNotDue,
+  competitorReportsDue,
   dataForSeoCandidates,
   dataForSeoFamiliesFor,
   dataForSeoTarget,
@@ -118,8 +118,22 @@ export async function handleSignalCollect(
   // Every family the property is due: the set an unscoped run would collect.
   const osTimeZone = dataForSeoOptions.osTimeZone ?? savedOsTimeZone(configs?.documents['config/constants.json'], OS_TIME_ZONE);
   const nowMs = dataForSeoOptions.nowMs ?? Date.now();
-  const notDue = await competitorReportsNotDue(env, [dataForSeoTarget(candidate, undefined, laneRegister)], new Date(nowMs).toISOString().slice(0, 10));
-  const due = dataForSeoFamiliesFor(asset, dateInTimeZone(nowMs, osTimeZone), serpPanelConfig).filter((family) => !notDue(asset, family));
+  const dueState = await competitorReportsDue(env, [dataForSeoTarget(candidate, undefined, laneRegister)], new Date(nowMs).toISOString().slice(0, 10));
+  const unread = (families ?? []).filter((family) => dueState(asset, family) === 'unknown');
+  if (unread.length > 0) {
+    return json(
+      {
+        error: 'saved_report_unreadable',
+        detail:
+          `Notice could not read what it saved for ${asset}, so it cannot tell whether ${unread.join(' and ')} ` +
+          'was paid for already. Nothing was collected and nothing was billed. Check the storage, then ask again.',
+        asset,
+        families: unread,
+      },
+      503,
+    );
+  }
+  const due = dataForSeoFamiliesFor(asset, dateInTimeZone(nowMs, osTimeZone), serpPanelConfig).filter((family) => dueState(asset, family) === 'due');
   const missing = (families ?? []).filter((family) => !due.includes(family));
   if (missing.length > 0) {
     return json(

@@ -15,11 +15,13 @@ Settings opens on **General**. Choose a section under **Workspace**, **Monitorin
 
 **Time zone.** Every daily figure is calculated in one zone, including which date is yesterday's revenue and which month is current. Your device's zone is first in the list, marked **· this device**. The preview shows **Now**, **Yesterday's revenue** and **Current month** in the chosen zone.
 
-Open **Data costs and review time** to adjust how Notice values review time or limits spending.
+Open **Data costs, review time and findings** to limit spending, set what your review time is worth and choose the smallest finding to show.
 
 **Monthly data cap** is the spending limit for metered collection across all products. The meter shows this month’s spending against the cap. It counts scheduled DataForSEO collection and one-off research on the same account. The product ships with $25.
 
 **Value of your time** sets a dollar amount per minute for ranking work by its expected return. The hourly equivalent appears beside it.
+
+**Smallest finding to show** is an amount in US dollars a month. A product’s **Overview** hides the findings whose estimate is under it, behind one line that counts them and opens them. It applies to every product in this workspace. The product ships with $25; zero shows every finding. It changes no alert.
 
 ### Alert rules
 
@@ -59,11 +61,13 @@ Shown only on a standalone installation: where it is installed and what it runs,
 
 Owners can open **Members** in a customer workspace. Enter an email address, choose an owner, operator or viewer role, and select **Invite**. The recipient opens the invitation, verifies their email with a code, and joins the workspace. Select **Refresh access** to see who has joined. Under **People**, choose a new role and select **Save role**, or select **Remove** and **Confirm removal** to end access to this workspace. The last owner keeps the owner role and stays in the workspace.
 
+**Staying signed in.** You stay signed in while you use Notice. A sign-in ends 7 days after you last used Notice in that browser. Use means opening Notice or coming back to its tab, clicking, tapping, typing or scrolling. A [TV dashboard](/tower/wall) that updates itself and an agent you connected do not count.
+
 **Add a second owner.** You sign in with a code from your email, so an owner who loses their email account needs one of these ways back in:
 
 | Your situation | What to do |
 |---|---|
-| You are still signed in on any browser | Invite your new address as an owner, join with it, and remove the old one. Do it at once: a sign-in can end 7 days after you signed in, even if you use Notice every day. |
+| You are still signed in on any browser | Invite your new address as an owner, join with it, and remove the old one. Do it at once: when you are signed out everywhere, you cannot sign in again without your email. |
 | The workspace has another owner | They invite your new address as an owner and remove the old one. |
 | The address is at your own domain | Create the address again at your email provider and sign in. |
 | You are the only owner and signed out everywhere | Write to the people who run Notice. They decide after a video call with you, and they can say no. If they say yes, they write to the old address and to everyone in the workspace and wait at least two days. One objection ends it. |
@@ -81,7 +85,7 @@ Select **Disconnect** and **Confirm disconnect** to end an agent's access to Not
 ## What you can do
 
 - **Time zone**: picking a zone saves it, with **Saved · Undo** beside the field.
-- **Monthly data cap** and **Value of your time** have an explicit **Save**; they are never saved automatically.
+- **Monthly data cap**, **Value of your time** and **Smallest finding to show** have an explicit **Save**; they are never saved automatically.
 - **Alert rules**: change the three thresholds after reading the replay.
 - **Data collection**: each row is one pick (**Paused**, **Every few minutes**, **Hourly**, **Daily**, **Weekly**, then a time) saved with **Undo** beside it.
 - **What the TV shows** changes the TV's layout, with **Undo** beside it; **Set a countdown** adds the top strip's countdown.

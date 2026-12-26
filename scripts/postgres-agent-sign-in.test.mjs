@@ -152,6 +152,10 @@ test('an agent registers, its person approves it once, and its token reaches eac
     assert.equal(new URL(anonymous.headers.get('location'), origin).pathname, '/agent-access');
 
     // Signed in, the person is asked once: no workspace to choose.
+    // An agent can open this page with nobody there, so opening it renews no sign-in.
+    const ends = async () => (await enginePool.query('SELECT expires_at FROM noticeos_identity.auth_session WHERE id=$1', [sessionId])).rows[0].expires_at;
+    await enginePool.query("UPDATE noticeos_identity.auth_session SET expires_at=now()+interval '2 days' WHERE id=$1", [sessionId]);
+    const lasts = await ends();
     const first = await authorize();
     assert.equal(first.location.pathname, '/agent-access', 'a new agent is asked about, never skipped');
     const query = first.location.search.slice(1);
@@ -177,6 +181,7 @@ test('an agent registers, its person approves it once, and its token reaches eac
     const tokens = await (await exchange(next.searchParams.get('code'), first.verifier)).json();
     assert.equal(tokens.token_type.toLowerCase(), 'bearer', JSON.stringify(tokens));
     assert.ok(tokens.refresh_token);
+    assert.deepEqual(await ends(), lasts, 'connecting an agent and its token leave the sign-in as it was');
     const access = claims(tokens.access_token);
     assert.equal(access.iss, `${origin}/api/auth`);
     assert.deepEqual([access.aud].flat(), [mcpUri]);

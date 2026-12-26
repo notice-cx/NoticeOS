@@ -3,7 +3,7 @@
 import {
   ASSET_STATUSES as ASSET_STATUS, STORE_COLUMNS as ASSET_COLUMNS,
   DISPLAY_NAME_MAX, CONFIG_ASSET_KEY_RE as ASSET_ID_RE,
-  DISCORD_REVENUE_KEY, NO_NIGHTLY_REPORT_POINTER, noNightlyReportOpRefusal, portfolioReviewOpRefusal,
+  DISCORD_REVENUE_KEY, FINDING_FLOOR_KEY, findingFloorUsd, NO_NIGHTLY_REPORT_POINTER, noNightlyReportOpRefusal, portfolioReviewOpRefusal,
   adSenseAssignments, readStripeProductMapping, STRIPE_PRODUCTS_POINTER, stripeRevenueAssignments, TOWER_CONFIG_FILES,
   readTempoMppSettings, TEMPO_MPP_POINTER,
 } from '../packages/contract/src/configuration.mjs';
@@ -638,6 +638,9 @@ function containerRefusal(match: Pick<RegisterMatch, 'key' | 'register'>, value:
 function validateSetTarget(at: string, op: FileJsonSetOp): void {
   if (op.file === 'config/constants.json' && op.pointer === `/${DISCORD_REVENUE_KEY}` && typeof op.value !== 'boolean') {
     throw new ChangesetError(`${at}: Daily revenue must be true or false`);
+  }
+  if (op.file === 'config/constants.json' && op.pointer === `/${FINDING_FLOOR_KEY}` && findingFloorUsd({ [FINDING_FLOOR_KEY]: op.value }) === null) {
+    throw new ChangesetError(`${at}: Smallest finding to show must be an amount in US dollars, zero or more`);
   }
   const match = matchRegister(op.file, op.pointer);
   const register = match?.register ?? null;

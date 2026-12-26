@@ -127,6 +127,10 @@ export async function openIdentityDatabase(input) {
         throw new IdentityRefused(`Identity connection refused (${connectionProblem(error)})`);
     }
 }
+/** A sign-in ends this long after the person last used Notice. */
+const SIGN_IN_SECONDS = 7 * 86_400;
+/** Use is saved at most this often. */
+const RENEWAL_SECONDS = 3600;
 /** Exported for schema qualification (the 0014 parity proof). */
 export function agentPlugins(baseURL) {
     const scopes = [...Object.keys(AGENT_SCOPES), OFFLINE_ACCESS];
@@ -200,8 +204,10 @@ export function identityEngine(database, input, options) {
         // use until it expires.
         verification: { ...IDENTITY_NAMES.verification,
             ...(options.codeUse ? { storeIdentifier: { hash: async (identifier) => `${options.codeUse}:${identifier}` } } : {}) },
+        // Reading a sign-in never renews it, whoever asks: a page that refreshes
+        // itself and an agent that connects read it too. Only renewSignIn does.
         session: { ...IDENTITY_NAMES.session, cookieCache: { enabled: false },
-            ...(options.readOnlySession ? { deferSessionRefresh: true } : {}) },
+            expiresIn: SIGN_IN_SECONDS, updateAge: RENEWAL_SECONDS, deferSessionRefresh: true },
         plugins: [organization({ allowUserToCreateOrganization: false, requireEmailVerificationOnInvitation: true,
                 schema: IDENTITY_NAMES.organization,
                 // These configure maintained organization behavior, not NoticeOS action

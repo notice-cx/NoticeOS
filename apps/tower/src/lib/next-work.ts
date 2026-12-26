@@ -1,6 +1,7 @@
 import { selectNextWork, type WorkLink, type WorkSignal } from "@noticeos/contract/work-selection";
 import { translateAlert } from "@shared/alert-language";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
+import { hiddenFindings } from "@shared/finding-value";
 import { isAmber, pulseAmber } from "@shared/freshness";
 import { findingTasks } from "@shared/finding-task";
 import { findingBasis, type RecommendationSubject, type RecommendationValidity } from "@shared/recommendation-validity";
@@ -34,9 +35,11 @@ export function nextProductWork(
       supports: null, quality: "current", concern: decline || flag.severity === "error" ? "harm" : "risk",
     });
   }
-  const snapshot = data.executive;
-  if (snapshot?.asset === productId) {
+  const snapshot = data.executive?.asset === productId ? data.executive : null;
+  if (snapshot) {
+    const hidden = new Set(hiddenFindings(snapshot, data.decisions));
     for (const finding of snapshot.items) {
+      if (hidden.has(finding)) continue;
       const validity = assess(findingBasis(finding));
       const sources = validity.sources;
       const recent = validity.generatedAt && validity.evidenceThrough && validity.state === "unverified" &&
@@ -63,7 +66,7 @@ export function nextProductWork(
   const tasks: WorkLink[] | null = captured && !isAmber(nowMs, captured, WORK_POLL_CADENCE_HOURS) && data.handoffTasks
     ? [
       ...data.handoffTasks.flatMap(({ kind, key, taskId, status }): WorkLink[] => kind === "alert" ? [{ kind, key, taskId, status }] : []),
-      ...(snapshot?.items ?? []).flatMap(finding => findingTasks(data.handoffTasks!, finding)
+      ...(snapshot?.items ?? []).flatMap(finding => findingTasks(data.handoffTasks, finding)
         .map(({ taskId, status }): WorkLink => ({ kind: "finding", key: finding.key, taskId, status }))),
     ].filter(({ taskId }) => isTaskId(taskId))
     : null;
@@ -73,7 +76,7 @@ export function nextProductWork(
       ? [{ kind: "finding" as const, key: d.key }] : []),
     // A saved watch can identify a finding. When it cannot, nothing in
     // this overview proves that the proposed work would avoid the test.
-    measuring: data.watches.open.map(w => w.refKind === "decision" && signals.some(s => s.kind === "finding" && s.key === w.ref)
+    measuring: data.watches.open.map(w => w.refKind === "decision" && snapshot?.items.some(item => item.key === w.ref)
       ? { kind: "finding" as const, key: w.ref } : null),
   });
   // Keep the initial inspection of direct feedback or failures ahead of

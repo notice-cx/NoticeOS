@@ -88,6 +88,7 @@ export interface McpDeps {
   /** config/constants.json `flag_defaults`, verbatim (snake_case keys). */
   flagDefaults: Record<string, number | string>;
   operatorRateUsdPerMin: number;
+  findingFloorUsd?: number;
   counters: CountersConfig;
   integrations: IntegrationsConfig;
   /** False when `integrations` is the built-in copy, not the saved one. */
@@ -119,7 +120,7 @@ export interface McpDeps {
 /** Both entry profiles use the same released read-model configuration. */
 export function mcpDependencies(cfg: TowerConfig, ingest: McpIngest | null, now = new Date()): McpDeps {
   return { now, monthlyCaps: cfg.monthlyCaps, flagDefaults: cfg.flagDefaults,
-    operatorRateUsdPerMin: cfg.operatorRateUsdPerMin, counters: cfg.counters,
+    operatorRateUsdPerMin: cfg.operatorRateUsdPerMin, findingFloorUsd: cfg.findingFloorUsd, counters: cfg.counters,
     integrations: cfg.integrations, assetListSaved: cfg.assetListSaved, pullConfig: cfg.pullConfig, dashboard: cfg.dashboard,
     serpPanel: cfg.serpPanel, signalPanels: cfg.signalPanels, valueEvents: cfg.valueEvents,
     ga4EventParams: cfg.ga4EventParams, osTimeZone: cfg.osTimeZone,
@@ -207,6 +208,7 @@ const RUNS: Record<string, ToolDefinition["run"]> = {
       pullConfig: deps.pullConfig,
       monthlyCaps: deps.monthlyCaps,
       operatorRateUsdPerMin: deps.operatorRateUsdPerMin,
+      findingFloorUsd: deps.findingFloorUsd,
       integrations: deps.integrations,
       assetListSaved: deps.assetListSaved,
       counters: deps.counters,

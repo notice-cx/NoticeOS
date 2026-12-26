@@ -4,6 +4,7 @@
 import {
   DAILY_REVENUE, NOTIFICATION_CHANNEL, NOTIFIED_CONDITIONS, NOTIFY_BATCH_CAP, NOTIFY_WINDOW_HOURS,
   type NotifiedCondition, type ProbeResult, assetDisplayName, connectionState, integrationProviderCards, probeLine,
+  savedFailureText,
 } from '@noticeos/contract';
 import { listCredentialSummaries, recordCredentialOutcome, resolveCredential } from './credentials.js';
 import { observeIntegration, tryHealthConnection } from './integration-health-context.js';
@@ -106,7 +107,7 @@ async function claim(env: IngestEnv, now: string, lease: string): Promise<Candid
       if (row.type === 'open-error') return { ...row, type: row.type,
         line: `${asset} — ${row.metric ?? row.ruleId}: ${row.message ?? row.ruleId}` };
       if (row.type === 'source-failing') return { ...row, type: row.type,
-        line: `${row.sourceRef} stopped working — ${row.error ?? 'no reason recorded'}` };
+        line: `${row.sourceRef} stopped working — ${row.error === null ? 'no reason recorded' : savedFailureText(row.error)}` };
       if (row.revenueMinor === null || row.monthMinor === null) {
         throw new Error('Daily revenue notification is missing its figures.');
       }

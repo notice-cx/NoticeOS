@@ -22,7 +22,7 @@ import type { IntegrationsConfig } from "../shared/integrations";
 import { logicalTaskProjects, type TaskProjectsConfig } from "../shared/settings";
 import { type DashboardConfig, readDashboardConfig } from "../shared/dashboard";
 import { savedOsTimeZone } from "@noticeos/contract/time-zone-setting";
-import { discordRevenueEnabled, portfolioReviewAssetIds, noNightlyReportAssets } from "@noticeos/contract/configuration";
+import { discordRevenueEnabled, findingFloorUsd, portfolioReviewAssetIds, noNightlyReportAssets } from "@noticeos/contract/configuration";
 import { readStripeProductMapping, STRIPE_REVENUE_LANE, stripeProductTargets, stripeRevenueAssignments, TOWER_CONFIG_FILES } from "@noticeos/contract/configuration";
 import type { ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 
@@ -50,6 +50,8 @@ export interface TowerConfigFallbacks {
   portfolioReviewAssetIds?: string[] | null;
   flagDefaults: Record<string, number | string>;
   operatorRateUsdPerMin: number;
+  /** config/constants.json `finding_floor_usd_per_month`. */
+  findingFloorUsd: number;
   osTimeZone: string;
   /** The assets declared as sending no nightly report (config/constants.json
    * `no_nightly_report`); null or absent when none has ever been declared. */
@@ -316,6 +318,7 @@ export async function resolveTowerConfig(
     portfolioReviewAssetIds: constants === undefined ? fallbacks.portfolioReviewAssetIds ?? null : portfolioReviewAssetIds(constants),
     flagDefaults,
     operatorRateUsdPerMin,
+    findingFloorUsd: findingFloorUsd(constants) ?? fallbacks.findingFloorUsd,
     osTimeZone,
     noNightlyReport,
     schedules,

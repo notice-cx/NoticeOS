@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "./render";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import type { ReactNode } from "react";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssetDetailPayload } from "@shared/asset-detail";
 import { revenueRates, type RevenueRates } from "@shared/revenue-rates";
@@ -9,7 +10,7 @@ import type { SeriesPoint } from "@shared/wall";
 import { AssetDetailRoute } from "@/routes/AssetDetailRoute";
 import { leadMetric } from "@/routes/asset-detail/overview-metrics";
 import { everyTabPayload, viewOf } from "./asset-detail-fixture";
-import { render as renderHosted } from "@testing-library/react";
+import { cleanup, render as renderHosted } from "@testing-library/react";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
 import { TASK_SERVICE_KEY } from "@/hooks/useTaskService";
@@ -306,7 +307,7 @@ function LocationProbe() {
   return <span data-testid="url" data-return-to={location.state?.returnTo}>{`${location.pathname}${location.search}`}</span>;
 }
 
-function renderOverview() {
+function renderOverview(beside: ReactNode = null) {
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -319,6 +320,7 @@ function renderOverview() {
             element={
               <>
                 <AssetDetailRoute />
+                {beside}
                 <LocationProbe />
               </>
             }
@@ -1321,19 +1323,30 @@ describe("Asset Overview — the two lists", () => {
 
   describe("a finding with an estimate", () => {
     /** Three findings as the Worker sends them: the largest estimate first. */
-    async function renderFindings(currency: "USD" | null) {
-      const body = payload();
+    async function renderFindings(currency: "USD" | null, { floorUsd, ...over }: { floorUsd?: number } & Partial<AssetDetailPayload> = {}) {
+      const body = { ...payload(), ...over };
       const [first] = body.executive!.items;
       const finding = (key: string, over: object) => ({ ...first!, key, title: `${key} finding`, kind: "recommendation" as const,
         primary: { value: "700", label: "Captured impressions" }, evidence: [{ label: "Average position", value: "6.0" }], ...over });
       const visits = (perMonth: number) => ({ traffic: { unit: "sessions" as const, perMonth, basis: "700 impressions brought 7 clicks." },
         ...(currency ? { revenue: { perMonth: perMonth * 0.04, currency, rate: 0.04 } } : {}) });
-      body.executive!.items = [finding("large", visits(950)), finding("small", visits(250)), finding("unpriced", { kind: "warning" })];
-      stubJsonFetch(body);
-      const view = renderOverview();
+      body.executive!.items = [finding("large", visits(950)), finding("small", { ...visits(250), scope: { query: "small search" } }), finding("unpriced", { kind: "warning" })];
+      if (floorUsd !== undefined) body.executive!.floorUsd = floorUsd;
+      // The decisions the page writes are in its next read, as in the store.
+      vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).endsWith("/decisions")) {
+          const { key, status } = JSON.parse(String(init!.body)) as { key: string; status?: "marked" | "dismissed" };
+          body.decisions = [...body.decisions.filter((item) => item.key !== key),
+            ...(init!.method === "POST" ? [{ kind: "finding" as const, key, status: status!, decidedAt: body.generatedAt, updatedAt: body.generatedAt }] : [])];
+        }
+        const orchard = String(url).includes("orchard.example");
+        return Response.json(orchard ? { ...body, asset: { ...body.asset, id: "orchard.example", displayName: "Orchard" }, decisions: [] }
+          : { ...body, asset: { ...body.asset, displayName: "Meadow" } });
+      }));
+      const view = renderOverview(<><Link to="/assets/meadow.example">To meadow</Link><Link to="/assets/orchard.example">To orchard</Link></>);
       await screen.findByRole("tablist");
       const matters = view.container.querySelector<HTMLElement>('section[aria-label="What matters"]')!;
-      return { ...view, rows: [...matters.querySelectorAll<HTMLElement>("[data-finding-row]")] };
+      return { ...view, matters, rows: [...matters.querySelectorAll<HTMLElement>("[data-finding-row]")], hidden: view.container.querySelector<HTMLElement>("[data-hidden-findings]") };
     }
 
     it("leads with dollars a month, called an estimate, and shows how they were reached", async () => {
@@ -1362,6 +1375,113 @@ describe("Asset Overview — the two lists", () => {
       expect(rows[0]!.textContent).toContain("≈ 950visits a month, estimated");
       expect([...rows[0]!.querySelectorAll("dl > div")].map((row) => row.textContent)).toEqual(["Captured impressions700", "Average position6.0"]);
       expect(rows.map((row) => row.textContent).join()).not.toContain("$");
+    });
+
+    const keysOf = (rows: HTMLElement[]) => rows.map((row) => row.dataset.findingRow);
+
+    it("leaves out a finding under the floor, and one line counts it and opens it", async () => {
+      const { container, rows, hidden } = await renderFindings("USD", { floorUsd: 25 });
+      expect(keysOf(rows)).toEqual(["large", "unpriced"]);
+      expect(container.textContent).not.toContain("small finding");
+
+      fireEvent.click(screen.getByText("All findings"));
+      const all = container.querySelector<HTMLElement>("[data-all-findings]")!;
+      await waitFor(() => expect(all.textContent).toContain("large finding"));
+      expect(all.textContent).not.toContain("small finding");
+
+      expect(hidden!.textContent).toContain("1 finding under $25 a month");
+      fireEvent.click(within(hidden!).getByText("1 finding under $25 a month"));
+      await waitFor(() => expect(hidden!.textContent).toContain("small finding"));
+      expect(hidden!.textContent).toContain("≈ $10");
+      expect(hidden!.textContent).not.toContain("large finding");
+      expect(within(hidden!).getByRole("link", { name: "Change the smallest finding to show" })).toHaveAttribute("href", "/settings#budget");
+    });
+
+    it("shows the task filed for the search of a finding under the floor", async () => {
+      const { hidden } = await renderFindings("USD", { floorUsd: 25,
+        handoffTasks: [{ kind: "query", key: "small search", rule: "small", taskId: "md-7", status: "open", closedAt: null }] });
+      fireEvent.click(within(hidden!).getByText("1 finding under $25 a month"));
+      await waitFor(() => expect(hidden!.querySelector("[data-handoff-task]")?.textContent).toContain("md-7"));
+    });
+
+    it("draws an outage, a failed page check and a finding with no estimate whatever the floor", async () => {
+      const alert = (id: number, ruleId: string, ruleInputs: Record<string, unknown>) => ({ ...everyTabPayload().flags.open[0]!, id, ruleId, ruleInputs, metric: "home" });
+      const open = [alert(201, "hygiene-home-unreachable", { http_status: 500 }), alert(202, "hygiene-page-structure", { path: "/pricing", failure_labels: ["HTTP 500"] })];
+      const { container, rows, hidden } = await renderFindings("USD", { floorUsd: 1_000_000, flags: { ...payload().flags, open, openError: 2 } });
+      expect(keysOf(rows)).toEqual(["unpriced"]);
+      const alerts = [...container.querySelectorAll("[data-alert-current] li")].map((row) => row.textContent);
+      expect(alerts).toHaveLength(2);
+      expect(alerts.join()).toContain("Home page check failed");
+      expect(alerts.join()).toContain("Page check failed on /pricing");
+      expect(hidden!.textContent).toContain("2 findings under $1,000,000 a month");
+    });
+
+    it("draws every finding of a product with no revenue source", async () => {
+      const { rows, hidden } = await renderFindings(null, { floorUsd: 25 });
+      expect(keysOf(rows)).toEqual(["large", "small", "unpriced"]);
+      expect(hidden).toBeNull();
+    });
+
+    it("answers in every list a choice made in one of them", async () => {
+      const { container, matters } = await renderFindings("USD", { floorUsd: 25 });
+      const under = () => container.querySelector<HTMLElement>("[data-hidden-findings]");
+      const shown = () => keysOf([...matters.querySelectorAll<HTMLElement>("[data-finding-row]")]);
+      const line = "1 finding under $25 a month";
+      const press = (list: HTMLElement, name: string) => fireEvent.click(within(list).getAllByRole("button", { name })[0]!);
+      const all = container.querySelector<HTMLElement>("[data-all-findings]")!;
+      fireEvent.click(within(all).getByText("All findings"));
+      fireEvent.click(within(under()!).getByText(line));
+
+      await within(under()!).findByRole("button", { name: "Dismiss" });
+      press(under()!, "Dismiss");
+      await waitFor(() => expect(under()).toBeNull());
+      fireEvent.click(await within(all).findByRole("button", { name: "Review 1 dismissed" }));
+      press(all, "Restore");
+      await waitFor(() => expect(under()!.textContent).toContain(line));
+
+      press(under()!, "Mark");
+      await waitFor(() => expect(shown()).toEqual(["large", "small", "unpriced"]));
+      expect(under()).toBeNull();
+      press(all, "Remove mark");
+      await waitFor(() => expect(under()!.textContent).toContain(line));
+      expect(within(under()!).getByRole("button", { name: "Mark" })).toBeTruthy();
+
+      press(matters, "Dismiss");
+      await waitFor(() => expect(shown()).toEqual(["unpriced"]));
+      press(all, "Restore");
+      await waitFor(() => expect(shown()).toEqual(["large", "unpriced"]));
+    });
+
+    it("keeps a choice to its own product when another one has the same finding", async () => {
+      const { container } = await renderFindings("USD");
+      const matters = () => container.querySelector<HTMLElement>('section[aria-label="What matters"]')!;
+      const open = async (name: string, title: string) => {
+        fireEvent.click(screen.getByRole("link", { name }));
+        await waitFor(() => expect(container.querySelector("h1")!.textContent).toContain(title));
+        await waitFor(() => expect(matters()).toBeTruthy());
+      };
+      // Both reads are cached from here on, so the page changes product in place.
+      await open("To orchard", "Orchard");
+      await open("To meadow", "Meadow");
+      fireEvent.click(within(matters()).getAllByRole("button", { name: "Dismiss" })[0]!);
+      await waitFor(() => expect(matters().textContent).not.toContain("large finding"));
+      await open("To orchard", "Orchard");
+      expect(matters().textContent).toContain("large finding");
+    });
+
+    it("keeps a marked finding listed, and does not count a dismissed one", async () => {
+      const decided = (key: string, status: "marked" | "dismissed") => ({ kind: "finding" as const, key, status,
+        decidedAt: "2026-07-05T00:00:00.000Z", updatedAt: "2026-07-05T00:00:00.000Z" });
+      const { matters, rows, hidden } = await renderFindings("USD", { floorUsd: 50, decisions: [decided("small", "marked"), decided("unpriced", "dismissed")] });
+      expect(keysOf(rows)).toEqual(["small"]);
+      expect(hidden!.textContent).toContain("1 finding under $50 a month");
+
+      cleanup();
+      const none = await renderFindings("USD", { floorUsd: 50, decisions: [decided("unpriced", "dismissed")] });
+      expect(keysOf(none.rows)).toEqual([]);
+      expect(none.matters.lastElementChild!.textContent).toBe("No open findings at $50 a month or more");
+      expect(none.hidden!.textContent).toContain("2 findings under $50 a month");
+      expect(matters).not.toBe(none.matters);
     });
   });
 

@@ -658,6 +658,32 @@ describe('what the OS interrupts the operator about', () => {
     expect(await notified()).toHaveLength(2);
   });
 
+  it('leaves the key out of a reason an older version saved with its address', async () => {
+    await connectDiscord();
+    await putCredential(env, { provider: 'bing-webmaster', fields: { BING_WEBMASTER_API_KEY: 'a-key-in-the-address' } });
+    await setConnection('bing-webmaster', { last_used_at: new Date(NOW - HOUR).toISOString(),
+      last_error: 'Too many redirects.https://ssl.bing.com/webmaster/api.svc/json/GetUserSites?apikey=a-key-in-the-address, https://ssl.b' });
+    const discord = discordFetch();
+    await runNotifier(env, { nowMs: NOW, fetchImpl: discord.fetchImpl });
+    expect(discord.posts[0]!.content).toContain('bing-webmaster stopped working — Too many redirects.');
+    expect(discord.posts[0]!.content).not.toContain('a-key-in-the-address');
+  });
+
+  it('keeps the webhook address out of the reason when the request itself fails', async () => {
+    const lines: unknown[] = [];
+    for (const method of ['log', 'warn', 'error'] as const) {
+      const spy = vi.spyOn(console, method).mockImplementation((...args) => { lines.push(...args); });
+      onTestFinished(() => spy.mockRestore());
+    }
+    await connectDiscord();
+    await insertFlag({});
+    const result = await runNotifier(env, { nowMs: NOW,
+      fetchImpl: (async () => { throw new TypeError(`Fetch API cannot load: ${WEBHOOK}`); }) as typeof fetch });
+    const verdict = await credentialVerdict('discord');
+    expect(verdict?.lastError).toBeTruthy();
+    expect([...lines, JSON.stringify([result, verdict])].join('\n')).not.toContain('notifier-suite');
+  });
+
   it('records nothing when the delivery fails, so the next tick tries again', async () => {
     await connectDiscord();
     await insertFlag({});

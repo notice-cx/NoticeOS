@@ -1120,7 +1120,11 @@ operator's questions rather than by how the system is built:
    drawn as an empty tile;
 3. **What matters now**: one responsive, color-coded decision list of deterministic
    warning signs, recommendations, discoveries, and product insights derived
-   from the daily GA4/GSC/BWT and weekly DataForSEO archives, the largest estimated change first. Every row shows
+   from the daily GA4/GSC/BWT and weekly DataForSEO archives, the largest estimated change first.
+   A finding whose estimate is under `finding_floor_usd_per_month`
+   (`config/constants.json`) is left out, and one line counts those and opens
+   them; a marked finding, one with no estimate in US dollars and every alert
+   are drawn whatever that amount is. Every row shows
    priority/type, finding, meaning/next move, and proof/handoff. The DataForSEO
    context strip is the Search tab's **Search context**, with traffic value first.
    A finding whose

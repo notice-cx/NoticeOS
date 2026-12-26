@@ -49,7 +49,7 @@ export async function personalProfile(options: IdentityOptions, headers: Headers
     return await database.transaction().execute(async trx => {
       if (name === undefined) await sql`SET TRANSACTION READ ONLY`.execute(trx);
       await sql`SELECT set_config('statement_timeout','5000',true), set_config('lock_timeout','5000',true)`.execute(trx);
-      const auth = identityEngine(trx, options, { transaction: false, validateSchema: false, readOnlySession: true });
+      const auth = identityEngine(trx, options, { transaction: false, validateSchema: false });
       const member = await identityMembership(trx, auth, headers, workspace, true, name !== undefined);
       if (member?.sessionId !== session || member.workspaceStatus !== 'active') return null;
       const { rows: [person] } = await sql<{ name: string; email: string }>`
@@ -62,6 +62,40 @@ export async function personalProfile(options: IdentityOptions, headers: Headers
       return { displayName: name ?? person.name, email: person.email, editable };
     });
   } finally { await database.destroy(); }
+}
+
+/** A person used Notice in this browser, so their sign-in ends 7 days from now.
+ * This is the only place that renews one, and only one that is still open, whose
+ * person is still a member of the workspace on their page, or of any workspace
+ * when the page shows none. The row is locked, so one that is ended at the same
+ * moment stays ended. Answers the cookies to set, none when nothing changed. */
+export async function renewSignIn(options: IdentityOptions, headers: Headers, session: string,
+  workspace: string | null): Promise<readonly string[]> {
+  const origin = validateIdentityOptions(options);
+  if (!UUID.test(session)) refuse();
+  selector(workspace);
+  const { database } = await openIdentityDatabase(options);
+  try {
+    return await database.transaction().execute(async trx => {
+      await sql`SELECT set_config('statement_timeout','5000',true), set_config('lock_timeout','5000',true)`.execute(trx);
+      const auth = identityEngine(trx, options, { transaction: false, validateSchema: false });
+      const current = await auth.api.getSession({ headers, query: { disableCookieCache: true, disableRefresh: true } });
+      if (current?.session.id !== session) return [];
+      const { rows } = await sql`SELECT 1 FROM noticeos_identity.auth_session s
+        JOIN noticeos_identity.auth_user u ON u.id=s.user_id
+        WHERE s.id=${session}::uuid AND s.user_id=${current.user.id}::uuid
+          AND s.expires_at>clock_timestamp() AND u.email_verified=true
+          AND EXISTS (SELECT FROM noticeos_identity.auth_member m WHERE m.user_id=s.user_id
+            AND (${workspace}::uuid IS NULL OR m.organization_id=${workspace}::uuid))
+        FOR UPDATE OF s`.execute(trx);
+      if (rows.length !== 1) return [];
+      const response = await auth.handler(new Request(`${origin}/api/auth/get-session?disableCookieCache=true`, {
+        method: 'POST', headers: { origin, cookie: headers.get('cookie') ?? '' } }));
+      if (response.status !== 200) refuse();
+      return response.headers.getSetCookie();
+    });
+  } catch { return refuse(); }
+  finally { await database.destroy(); }
 }
 
 /** Keyset pages keep responses bounded by membership count. A page cursor is
@@ -77,7 +111,7 @@ export async function readBrowserSession(input: IdentityOptions, headers: Header
   const proof = new Headers(headers);
   const { database } = await openIdentityDatabase(options);
   try {
-    const auth = identityEngine(database, options, { transaction: true, validateSchema: true, readOnlySession: true });
+    const auth = identityEngine(database, options, { transaction: true, validateSchema: true });
     const context = await auth.$context;
     await context.checkSchema?.();
     const verified = await auth.api.getSession({ headers: proof,

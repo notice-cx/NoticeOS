@@ -9,7 +9,7 @@ import { defineConfig } from "vite";
 // Vite's resolver exists, and the barrel's `./schema.js` specifiers only
 // resolve inside a bundler graph.
 import { parseOsTimeZone } from "../../packages/contract/src/time-zone-setting";
-import { portfolioReviewAssetIds, noNightlyReportAssets } from "../../packages/contract/src/configuration.mjs";
+import { findingFloorUsd, portfolioReviewAssetIds, noNightlyReportAssets } from "../../packages/contract/src/configuration.mjs";
 import { readProductEnv } from "../../scripts/product-env.mjs";
 import { applyResourceNames, readResourceNames } from "../../scripts/resource-names.mjs";
 import taskProjectsJson from "../../config/beads.json";
@@ -53,6 +53,7 @@ import { serverWorkspaceProfile, workspaceDevSecretKeys, workspaceWorkerConfig }
 import { documentHeadPlugin } from "./vite/document-head";
 import { appReleaseLane, sourceAppRelease } from './vite/app-release';
 import { gitSourceVersion, sourceVersion } from '../../scripts/source-version.mjs';
+import { REQUEST_TRACE_OFF, removeRequestTrace } from "../../scripts/request-trace.mjs";
 import { developmentDependencies, prepareDevelopmentWorkerConfigs } from '../../deploy/compose/development.mjs';
 import { liveSource } from './vite/live-source';
 
@@ -77,6 +78,12 @@ const serverProfile = serverWorkspaceProfile([
 // are not the checked-in configs'. miniflare keeps local R2 objects under the
 // bucket's name, so this is what keeps an older store's archives in view.
 const installationHome = readProductEnv(process.env, "home");
+
+// OS_UP_PERSIST_STATE lets a harness boot a second runtime against a throwaway
+// copy instead of the live state.
+const persistState = process.env.OS_UP_PERSIST_STATE
+  ? path.resolve(process.env.OS_UP_PERSIST_STATE)
+  : path.resolve(rootDir, "../../.wrangler/state");
 
 // The file-owned config the Worker surfaces is injected into the bundle via
 // `define`: Vite restarts the local Worker when a config file changes, and a
@@ -150,6 +157,12 @@ export default defineConfig(({ command }) => {
   // is constructed or installation custody is read.
   if (command === "serve") for (const relative of ["apps/tower/wrangler.jsonc", "workers/ingest/wrangler.jsonc"]) {
     workspaceDevSecretKeys(path.join(serverConfigRoot, relative), serverProfile, process.env.CLOUDFLARE_ENV);
+  }
+  // Provider keys ride in some request addresses (scripts/request-trace.mjs).
+  // The Cloudflare plugin reads the switch when it starts the runtime.
+  if (command === "serve") {
+    Object.assign(process.env, REQUEST_TRACE_OFF);
+    removeRequestTrace(persistState);
   }
   const demoLaunch = serverProfile === "standalone" ? readDemoViewerLaunch(path.resolve(rootDir, "../..")) : null;
   const resourceNames = serverProfile === "standalone" ? readResourceNames({
@@ -256,13 +269,7 @@ export default defineConfig(({ command }) => {
           devOnly: true,
         },
       ],
-      // OS_UP_PERSIST_STATE lets a harness boot a second runtime against a
-      // throwaway copy instead of the live state.
-      persistState: {
-        path: process.env.OS_UP_PERSIST_STATE
-          ? path.resolve(process.env.OS_UP_PERSIST_STATE)
-          : path.resolve(rootDir, "../../.wrangler/state"),
-      },
+      persistState: { path: persistState },
     }),
   ],
   resolve: {
@@ -308,6 +315,7 @@ export default defineConfig(({ command }) => {
     __FLAG_DEFAULTS__: JSON.stringify(constants.flag_defaults),
     __PULL_CONFIG__: JSON.stringify(pullConfig),
     __OPERATOR_RATE__: JSON.stringify(constants.operator_rate_usd_per_min),
+    __FINDING_FLOOR__: JSON.stringify(findingFloorUsd(constantsJson)),
     __INTEGRATIONS__: JSON.stringify({ catalog: integrations.catalog, assets: integrations.assets }),
     __COUNTERS__: JSON.stringify({ assets: counters.assets }),
     __DASHBOARD__: JSON.stringify(dashboard),

@@ -38,7 +38,7 @@ export function isFindingTask(task: Pick<HandoffTask, "kind" | "key" | "rule">, 
 /** The tasks filed from this finding, the one to show first: open work before
  * closed work, then the newest close. A finding's older tasks can be keyed by
  * the finding and its newer ones by the search, so no list order says this. */
-export function findingTasks(tasks: readonly HandoffTask[], finding: Pick<ExecutiveInsight, "key" | "scope">): HandoffTask[] {
-  return tasks.filter((task) => isFindingTask(task, finding)).sort((a, b) =>
+export function findingTasks(tasks: readonly HandoffTask[] | null, finding: Pick<ExecutiveInsight, "key" | "scope">): HandoffTask[] {
+  return (tasks ?? []).filter((task) => isFindingTask(task, finding)).sort((a, b) =>
     Number(a.status === "closed") - Number(b.status === "closed") || (b.closedAt ?? "").localeCompare(a.closedAt ?? ""));
 }

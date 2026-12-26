@@ -8,7 +8,7 @@ import type { IntegrationProviderStatus } from '@shared/integrations-page';
 import { validateDemoViewer } from '@shared/demo-viewer';
 import { WATCH_SERIES } from '@noticeos/contract';
 import { ProviderCard } from '@/components/ProviderCard';
-import { ExecutiveFindingsList } from '@/components/ExecutiveFindingsList';
+import { ExecutiveFindingsList, useFindingDecisions } from '@/components/ExecutiveFindingsList';
 import { AddSiteButton } from '@/components/AddSite';
 import { ArchiveCard } from '@/routes/asset-detail/AssetRetirement';
 import { FetchEndpointEditor } from '@/routes/asset-detail/CollectionSetup';
@@ -46,7 +46,8 @@ describe('demo operations stay separate from stored reads', () => {
     window.localStorage.setItem('noticeos:property-findings:example.com', preferences);
     const decide = vi.fn();
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ writable: true, reason: null, sources: {} })));
-    const close = withQueries(<ExecutiveFindingsList snapshot={snapshot} onDecide={decide} />);
+    const Findings = () => <ExecutiveFindingsList snapshot={snapshot} decisions={useFindingDecisions([], decide)} />;
+    const close = withQueries(<Findings />);
     expect(screen.queryByRole('button', { name: 'Mark' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Copy Markdown' })).toBeEnabled();

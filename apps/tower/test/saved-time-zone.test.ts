@@ -26,6 +26,7 @@ const INJECTED: Record<string, unknown> = {
   __FLAG_DEFAULTS__: {},
   __PULL_CONFIG__: [],
   __OPERATOR_RATE__: 1,
+  __FINDING_FLOOR__: 25,
   __INTEGRATIONS__: { catalog: [], assets: {} },
   __COUNTERS__: { assets: {} },
   __DASHBOARD__: {},

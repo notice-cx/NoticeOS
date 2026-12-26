@@ -118,9 +118,41 @@ WORKSPACE=<workspace id>
    ~/noticeos/noticeos backup
    ```
 
-3. With approval, delete the copies that no cleanup removes and that are older
-   than the deletion: backup folders you renamed, such as `keep-<date>`, on the
-   server and in the offsite folder.
+3. Find the copies that no cleanup removes. Delete those older than the
+   deletion, with approval:
+
+   - On the server, in `~/noticeos/state/.local/backups`, folders you renamed, such
+     as `keep-<date>`, and folders with a date that have no `RESTORE.md`.
+   - When the server has an offsite folder, the folders that this prints. `OFFSITE`
+     is the folder that `setup --offsite` got:
+
+     ```sh
+     OFFSITE=<offsite folder>
+     find "$OFFSITE"/backups -mindepth 1 -maxdepth 1 -type d | while read -r set; do
+       ls "$set/." > /dev/null || continue
+       if [ -f "$set/RESTORE.md" ] && basename "$set" | grep -Eq '^[0-9]{4}(-[0-9]{2}){2}(-[0-9]{6}|-incomplete-[0-9a-f-]+)?$'; then
+         mark=$(sha256sum < "$set/RESTORE.md" | cut -c1-64)
+         grep -q "$mark" ~/noticeos/state/.local/backup-offsite-sets.json
+         [ $? -eq 1 ] || continue
+       fi
+       echo "$set"
+     done
+     ```
+
+     It prints what the server does not know as one of its sets:
+
+     - A set that it made before it was last restored onto another machine, or
+       that had no local copy when the server was updated to the version that
+       keeps a list of its sets. The name starts with the date.
+     - A folder that you or a sync client renamed, such as `keep-<date>`.
+     - The rest of an unfinished copy or removal. Its name starts with `.backup-`
+       or `.removing-`, or it has no `RESTORE.md`. Delete it whatever its date.
+
+     An error means that a folder, a file or the list could not be read. Correct
+     that and run it again. If another installation uses the same folder by mistake,
+     its folders are printed too. Leave those. When you are not sure whose it is,
+     leave it and ask.
+   - If the server no longer uses an offsite folder, delete its sets by hand.
 4. Tell the customer that it is done, and the day the backups are clean.
 
 ## When the backups are clean
@@ -129,7 +161,8 @@ With the backup settings from
 [step 3 of the move](owner-move.md#3-install-the-empty-app-on-the-server), the last nightly backup that has the
 data is removed at most 7 days after the deletion, on the server and in the
 offsite folder. This assumes that each nightly backup completes, because a
-failed one removes no older copy.
+failed one removes no older copy. It also assumes that step 3 above is done: the
+copies it finds stay until you delete them.
 
 An installation that sets `analyticalHistoryDirectory` in `host-backup.json`
 also keeps the deleted workspace's archived rows in that folder and in its
@@ -181,7 +214,7 @@ Nobody needs to run anything for these. The app deletes them once an hour:
 
 | Record | Deleted |
 | --- | --- |
-| A sign-in, with its time, browser name and network address | 30 days after it ended. A sign-in ends by itself after 7 days, and connecting an agent can start the 7 days again |
+| A sign-in, with its time, browser name and network address | 30 days after it ended. A sign-in ends by itself 7 days after the person last used Notice in that browser |
 | A sign-in that the person signed out of. Its browser name and network address go at once, and its time stays | 30 days after the sign-out |
 | An emailed code | One day after it expired |
 | A request counter, with the network address it counted | One day after the last request |

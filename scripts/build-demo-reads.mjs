@@ -106,7 +106,7 @@ async function sample(store, scenario, readers, developmentProfile) {
   const seeded = await readers.seedConfigDocuments(env, { actor: 'synthetic-demo-seeder', documents }, now.getTime());
   if (!seeded.ok || seeded.skipped.length) throw new Error(`Could not seed sample settings. ${JSON.stringify(seeded.refused)}`);
   const config = await readers.resolveTowerConfig({ getConfigDocuments: files => readers.getConfigDocuments(env, files) }, {
-    osTimeZone: 'UTC', monthlyCaps: { dataUsd: 25 }, flagDefaults: {}, operatorRateUsdPerMin: 2,
+    osTimeZone: 'UTC', monthlyCaps: { dataUsd: 25 }, flagDefaults: {}, operatorRateUsdPerMin: 2, findingFloorUsd: 25,
     integrations: register, schedules: demoSchedules(), beads: { spokes: [], local: false },
     pullConfig: [], domainOrders: [], recurringCosts: [], entities: [], dashboard: {},
     counters: { assets: {} }, serpPanel: { assets: {} }, signalPanels: { assets: {} },
