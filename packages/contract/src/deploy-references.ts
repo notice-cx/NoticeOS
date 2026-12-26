@@ -1,9 +1,12 @@
 // What a recorded deploy names: the task it shipped and the commit it shipped
 // from. Ingest reads it to register the task's outcome check and the Tower to
 // list the deploys that have none, so both follow one rule. Zod-free: browser
-// code imports it.
+// code imports it. It imports nothing: Node also loads it as it is, for the
+// Tower's Vite config, and cannot resolve another file of this folder.
 
-import { RELEASE_NOTE_PREFIX } from './release-annotations.js';
+/** What an imported release's note starts with; its JSON follows
+ * (release-annotations.ts). */
+export const RELEASE_NOTE_PREFIX = 'noticeos-release-v1:';
 
 /** Task ids share the lane's prefix/hash grammar, including gate and child ids. */
 export function isTaskId(value: unknown): value is string {

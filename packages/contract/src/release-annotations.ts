@@ -1,7 +1,6 @@
 import type { ReleaseRecord } from './codebase-history.js';
+import { RELEASE_NOTE_PREFIX } from './deploy-references.js';
 
-/** What an imported release's note starts with; its JSON follows. */
-export const RELEASE_NOTE_PREFIX = 'noticeos-release-v1:';
 export const releaseAnnotationNote = (release: ReleaseRecord): string => RELEASE_NOTE_PREFIX + JSON.stringify(release);
 
 /** Imported records use a reserved note prefix in the append-only annotation

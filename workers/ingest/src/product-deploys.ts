@@ -5,8 +5,7 @@
 // ends with a line that says whose key recorded it.
 
 import type { CreateAnnotationResult } from '@noticeos/contract';
-import { deployReferences } from '@noticeos/contract/deploy-references';
-import { RELEASE_NOTE_PREFIX } from '@noticeos/contract/release-annotations';
+import { RELEASE_NOTE_PREFIX, deployReferences } from '@noticeos/contract/deploy-references';
 import { ANNOTATION_NOTE_MAX } from './annotations.js';
 import { recordAnnotation } from './deploy-checks.js';
 import { Issues, optionalString, requiredString } from './routes/validate.js';
