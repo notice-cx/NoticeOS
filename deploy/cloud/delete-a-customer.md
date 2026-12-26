@@ -123,12 +123,14 @@ WORKSPACE=<workspace id>
 
    - On the server, in `~/noticeos/state/.local/backups`, folders you renamed, such
      as `keep-<date>`, and folders with a date that have no `RESTORE.md`.
-   - When the server has an offsite folder, the folders there that the server does
-     not know. The backup in step 2 prints how many there are and their oldest
-     date, and nothing when there are none. The report
+   - When the server has an offsite folder, the folders there that no cleanup
+     removes. When the backup in step 2 succeeded, it printed how many there are
+     and their oldest known date, or nothing when there are none. The report
      `~/noticeos/state/.local/backup-report.json` names them under
-     `offsiteLeftovers`. This prints their paths. `OFFSITE` is the folder that
-     `setup --offsite` got:
+     `offsiteLeftovers`, also the sets that the server made but cannot remove, for
+     example because their `backup.json` is damaged. This prints the paths of the
+     others. Compare the two lists. `OFFSITE` is the folder that `setup --offsite`
+     got:
 
      ```sh
      OFFSITE=<offsite folder>

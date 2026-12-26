@@ -1803,8 +1803,30 @@ test('a complete run names the offsite folders that no cleanup removes, and give
   assert.equal(result.ok, true, result.detail);
   assert.deepEqual(await leftovers(f), { folders: 2, unreadable: 0, oldest: '2026-08-03', names: ['2026-08-20', 'before the move'] });
   assert.deepEqual(result.backup.offsiteLeftovers, { folders: 2, unreadable: 0, oldest: '2026-08-03' });
-  assert.match(result.detail, /2 folders stay in the offsite folder until you delete them\. Oldest date: 2026-08-03\./u);
+  assert.match(result.detail, /\w\. 2 folders stay in the offsite folder until you delete them\. Oldest known date: 2026-08-03\./u);
   assert.deepEqual((await fs.readdir(f.offsite)).sort(), ['2026-08-20', DAY, 'before the move']);
+});
+
+test('sets of its own that the cleanup passes over are counted, and the others are not', async (t) => {
+  const f = await fixture(t), offsite = (...name) => path.join(f.offsite, ...name);
+  for (const when of [at('04:00:00', '2026-08-01'), at('05:00:00', '2026-08-01'), at('04:00:00', '2026-08-02'),
+    at('04:00:00', '2026-08-03'), at('04:00:00', '2026-08-04')]) assert.equal((await f.run(when)).ok, true);
+  await fs.rm(offsite('2026-08-01-050000', 'backup.json'));
+  await f.write(offsite('2026-08-02', 'backup.json'), '{}');
+  // Without daily and weekly limits, age alone removes the set of 2026-08-02.
+  assert.equal((await f.run(at('04:00:00', '2026-08-05'))).ok, true);
+  assert.deepEqual((await leftovers(f)).names, ['2026-08-01-050000']);
+
+  const complete = '2026-08-03-incomplete-0b0e7ab4-5a37-4c4e-9d0a-3f1f6f0c2a11';
+  await fs.rename(offsite('2026-08-03'), offsite(complete));
+  await fs.rename(offsite('2026-08-04'), offsite('2026-12-01'));
+  await setRetention(f, { daily: 1, weekly: 1 });
+  for (const day of ['2026-09-07', '2026-09-08', DAY]) {
+    const result = await f.run(at('04:00:00', day));
+    assert.equal(result.ok, true, result.detail);
+    assert.deepEqual(await leftovers(f), { folders: 4, unreadable: 0, oldest: '2026-08-01', names: ['2026-08-01-050000', '2026-08-02', complete, '2026-12-01'] });
+  }
+  assert.deepEqual((await fs.readdir(f.offsite)).filter(name => !['2026-08-01-050000', '2026-08-02', complete, '2026-12-01'].includes(name)), [DAY]);
 });
 
 test('a run with only its own offsite sets says nothing about folders that stay', async (t) => {

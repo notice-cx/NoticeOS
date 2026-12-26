@@ -43,7 +43,7 @@ function Destination({ name, location }: { name: string; location: BackupLocatio
 function Leftovers({ folders, unreadable, oldest }: OffsiteLeftovers) {
   const one = folders === 1;
   return <StatusBanner severity="warn" subject="backup:leftovers" lead={`${folders.toLocaleString()} ${one ? 'folder stays' : 'folders stay'} in the sync folder until you delete ${one ? 'it' : 'them'}`}>
-    {oldest ? <>Oldest date: <time dateTime={oldest}>{formatCalendarDate(oldest)}</time>. </> : null}
+    {oldest ? <>Oldest known date: <time dateTime={oldest}>{formatCalendarDate(oldest)}</time>. </> : null}
     {unreadable > 0 ? `This backup could not read ${one ? 'it' : `${unreadable.toLocaleString()} of them`}. ` : null}
     <a className="font-medium text-foreground underline underline-offset-4" href={OFFSITE_LEFTOVERS_GUIDE}>How to check and delete {one ? 'it' : 'them'}</a>
   </StatusBanner>;

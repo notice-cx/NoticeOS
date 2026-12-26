@@ -151,7 +151,7 @@ export const OFFSITE_LEFTOVERS_GUIDE = 'https://docs.notice.cx/operate/backups-a
 export function offsiteLeftoversLine({ folders, unreadable, oldest }: OffsiteLeftovers): string {
   const one = folders === 1;
   return [`${folders} ${one ? 'folder stays' : 'folders stay'} in the offsite folder until you delete ${one ? 'it' : 'them'}.`,
-    ...(oldest ? [`Oldest date: ${oldest}.`] : []),
+    ...(oldest ? [`Oldest known date: ${oldest}.`] : []),
     ...(unreadable ? [`This run could not read ${one ? 'it' : `${unreadable} of them`}.`] : []),
     `How to check and delete: ${OFFSITE_LEFTOVERS_GUIDE}`].join(' ');
 }

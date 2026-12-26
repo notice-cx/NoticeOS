@@ -92,7 +92,7 @@ backup_sets() {
     left() { sed -n "/^  \"offsiteLeftovers\"/,/^  }/s/^    \"$1\": \"\{0,1\}\([0-9-]*\).*/\1/p" "$report"; }
     oldest=$(left oldest)
     if [ -n "$(left folders)" ]; then
-      row 'Offsite folders that no cleanup removes' "$(left folders), $(left unreadable) of them not readable, oldest date ${oldest:-unknown}"
+      row 'Offsite folders that no cleanup removes' "$(left folders), $(left unreadable) of them not readable, oldest known date ${oldest:-none}"
     fi
   else row 'Last run' 'no record'; fi
   profile="$1/backup/profile"

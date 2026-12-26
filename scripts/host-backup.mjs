@@ -491,11 +491,20 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     catch (error) { if (['EACCES', 'EPERM'].includes(error.code)) return false; throw error; }
   }
 
+  /** Whether `prune` removes this set of the installation once the limits allow it. It passes
+   * over a day that is still to come and a set whose record does not fit its name. */
+  async function canExpire(directory, name) {
+    if (backupDate(name.slice(0, 10)) === null || name.slice(0, 10) > day) return false;
+    if (isBackupRetry(name)) return await setComplete(directory) === false;
+    if (backupDate(name) === null) return backupSetDay(name) !== null && await setComplete(directory) === true;
+    return !retention || await setComplete(directory) !== null;
+  }
+
   /**
    * The offsite folders that no cleanup of this installation removes: every one
-   * that is not a set it made under a set's name. Only the report uses this, and
-   * nothing is kept or removed because of it. So a folder that cannot be read,
-   * for any reason, is counted and never an error. Null when there are none.
+   * but the sets it made that can expire. Only the report uses this, and nothing
+   * is kept or removed because of it. So a folder that cannot be read, for any
+   * reason, is counted and never an error. Null when there are none.
    */
   async function findOffsiteLeftovers() {
     const names = [], unreadableNames = [], dates = [];
@@ -508,7 +517,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       let title = '';
       try {
         const mark = await setMark(directory);
-        if (madeHere.has(mark) && (backupSetDay(name) !== null || isBackupRetry(name))) continue;
+        if (madeHere.has(mark) && await canExpire(directory, name)) continue;
         if (mark) [title] = (await io.readFile(path.join(directory, 'RESTORE.md'), 'utf8')).split('\n', 1);
       } catch { unreadableNames.push(name); }
       names.push(name);
@@ -961,8 +970,8 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     ok,
     // Container jobs return only a bounded verdict to the Tower. Full stage
     // diagnostics are in the operator's private backup report.
-    detail: [containerMode ? containerSummary(stages, firstFailed, claimIssue, reported) : summary(stages),
-      ...(offsiteLeftovers ? [offsiteLeftoversLine(offsiteLeftovers)] : [])].join(' '), day, startedAt, finishedAt,
+    detail: (containerMode ? containerSummary(stages, firstFailed, claimIssue, reported) : summary(stages))
+      + (offsiteLeftovers ? `${containerMode ? '' : '.'} ${offsiteLeftoversLine(offsiteLeftovers)}` : ''), day, startedAt, finishedAt,
     ...(firstFailed ? { stage: firstFailed[0], cause: firstFailed[1].cause, ...(firstFailed[1].provider ? { provider: firstFailed[1].provider } : {}) } : {}),
     ...(backup ? { backup } : {}),
     backupSet,

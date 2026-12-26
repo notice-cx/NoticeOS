@@ -162,8 +162,8 @@ completes.
 removes. `folders` is their number, `unreadable` how many of them the worker
 could not read, `oldest` the oldest date in a name or a `RESTORE.md`, and `names`
 and `unreadableNames` list up to 200 each. The report has it only when there are
-such folders and the offsite copy and the cleanup worked. The application records
-the two numbers and the date with the job result, never the names.
+such folders, the offsite copy worked and no cleanup failed. The application
+records the two numbers and the date with the job result, never the names.
 
 Two cases are not protected. A version without this list counts and removes every
 set in the folder. A clone has the original's list, so it counts the sets from

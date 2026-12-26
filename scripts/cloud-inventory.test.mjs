@@ -106,8 +106,8 @@ test('the move inventory only reads, keeps secrets out and judges each saved add
       assert.match(stdout, /Last run by part +postgres completed\n/u);
       return /Offsite folders that no cleanup removes +(.*)\n/u.exec(stdout)?.[1];
     };
-    assert.equal(lastRun({ folders: 2, unreadable: 1, oldest: '2025-12-01' }), '2, 1 of them not readable, oldest date 2025-12-01');
-    assert.equal(lastRun({ folders: 1, unreadable: 0, oldest: null }), '1, 0 of them not readable, oldest date unknown');
+    assert.equal(lastRun({ folders: 2, unreadable: 1, oldest: '2025-12-01' }), '2, 1 of them not readable, oldest known date 2025-12-01');
+    assert.equal(lastRun({ folders: 1, unreadable: 0, oldest: null }), '1, 0 of them not readable, oldest known date none');
     assert.equal(lastRun(), undefined);
 
     for (const args of [['server'], ['tables', folder]]) {
