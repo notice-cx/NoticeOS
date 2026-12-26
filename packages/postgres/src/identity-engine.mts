@@ -138,12 +138,15 @@ export async function openIdentityDatabase(input: IdentityOptions) {
   }
 }
 
+/** A sign-in ends this long after the person last used Notice. */
+const SIGN_IN_SECONDS = 7 * 86_400;
+/** Use is saved at most this often. */
+const RENEWAL_SECONDS = 3600;
+
 interface EngineOptions {
   readonly transaction: boolean;
   readonly emailCode?: true;
   readonly validateSchema?: boolean;
-  /** Browser bootstrap is a GET fact read, including expired sessions. */
-  readonly readOnlySession?: true;
   readonly peer?: string;
   readonly eligible?: boolean;
   /** The one thing a code is for: ordinary sign-in, or one enrollment. A code
@@ -185,7 +188,7 @@ interface IdentityEngine {
       id: string; organizationId: string; userId: string; role: string;
     }>;
     getSession(input: { headers: Headers; query: { disableCookieCache: true; disableRefresh: true } }): Promise<{
-      session: { id: string; expiresAt: Date };
+      session: { id: string; createdAt: Date; expiresAt: Date };
       user: { id: string };
     } | null>;
     updateUser(input: { headers: Headers; body: { name: string } }): Promise<{ status: boolean }>;
@@ -252,8 +255,10 @@ export function identityEngine(database: Kysely<IdentityDatabase> | Transaction<
     // use until it expires.
     verification: { ...IDENTITY_NAMES.verification,
       ...(options.codeUse ? { storeIdentifier: { hash: async (identifier: string) => `${options.codeUse}:${identifier}` } } : {}) },
+    // Reading a sign-in never renews it, whoever asks: a page that refreshes
+    // itself and an agent that connects read it too. Only renewSignIn does.
     session: { ...IDENTITY_NAMES.session, cookieCache: { enabled: false },
-      ...(options.readOnlySession ? { deferSessionRefresh: true } : {}) },
+      expiresIn: SIGN_IN_SECONDS, updateAge: RENEWAL_SECONDS, deferSessionRefresh: true },
     plugins: [organization({ allowUserToCreateOrganization: false, requireEmailVerificationOnInvitation: true,
       schema: IDENTITY_NAMES.organization,
       // These configure maintained organization behavior, not NoticeOS action

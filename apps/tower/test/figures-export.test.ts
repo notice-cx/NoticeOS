@@ -235,7 +235,7 @@ describe("one product's file", () => {
 
 describe("a hosted owner's request", () => {
   // What a build writes into the Worker. The saved settings below win over it.
-  const BUILT_IN = { __MONTHLY_CAPS__: { dataUsd: 0 }, __FLAG_DEFAULTS__: {}, __OPERATOR_RATE__: 1, __OS_TIME_ZONE__: "UTC", __NO_NIGHTLY_REPORT__: null,
+  const BUILT_IN = { __MONTHLY_CAPS__: { dataUsd: 0 }, __FLAG_DEFAULTS__: {}, __OPERATOR_RATE__: 1, __FINDING_FLOOR__: 25, __OS_TIME_ZONE__: "UTC", __NO_NIGHTLY_REPORT__: null,
     __SCHEDULES__: null, __PULL_CONFIG__: [], __INTEGRATIONS__: { catalog: [], assets: {} }, __COUNTERS__: { assets: {} }, __DASHBOARD__: {}, __SERP_PANEL__: { assets: {} },
     __SIGNAL_PANELS__: { assets: {} }, __VALUE_EVENTS__: { assets: {} }, __GA4_EVENT_PARAMS__: { assets: {} }, __DOMAIN_COSTS__: [], __RECURRING_COSTS__: [],
     __ENTITIES__: [], __TASK_PROJECTS__: { spokes: [] } };

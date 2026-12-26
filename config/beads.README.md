@@ -179,9 +179,9 @@ that raised the work, and `noticeos_key` is the join back to the exact row:
 
 | `noticeos_kind` | Surface | `noticeos_key` | `noticeos_rule` |
 |---|---|---|---|
-| `finding` | the asset page's executive findings | the finding's card key (`ExecutiveInsight.key`) | the same card key |
-| `query` | an agent's task about one search query; no page files one | the normalized query, byte-exact | the reason, such as `recover` |
-| `page` | an agent's task about one page; no page of the Tower files one | the absolute page **URL**, never its path — two assets can share `/recipes` | the reason |
+| `finding` | the asset page's executive findings, when one is about several searches or pages, or Google clicks cannot judge its fix | the finding's card key (`ExecutiveInsight.key`) | the same card key |
+| `query` | an executive finding about one Google search (`ExecutiveInsight.scope`), or an agent's task about one | the normalized query, byte-exact | the finding's card key, or the agent's reason, such as `recover` |
+| `page` | an executive finding about one page (`ExecutiveInsight.scope`), or an agent's task about one | the absolute page **URL**; its path only when the report names no URL | the finding's card key, or the agent's reason |
 | `alert` | `/alerts` and the desk's attention table | `flags.id` as a string | the flag's `rule_id` |
 
 `alert` is the one key that is a database id rather than a string the operator

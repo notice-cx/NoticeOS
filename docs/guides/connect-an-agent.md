@@ -56,7 +56,12 @@ An agent that cannot reach the Tower's address can run the same server itself, o
 
 ```sh
 claude mcp add --scope user notice -- node /absolute/noticeos-checkout/scripts/stack-control.mjs mcp --actor claude
-claude mcp add --scope user notice -- ~/noticeos/noticeos mcp --actor claude    # installed with Docker alone
+```
+
+When Notice was installed with Docker alone, use its folder's launcher instead:
+
+```sh
+claude mcp add --scope user notice -- ~/noticeos/noticeos mcp --actor claude
 ```
 
 ### An agent connected as `noticeos`
@@ -81,7 +86,8 @@ The task records the model beside the agent's name, the Wall's **Live feed** sho
 | `get_task_guide` | Return where the installation's tasks live: the Ntasks MCP endpoint to connect to, or that no task service is connected. It takes no arguments |
 | `list_properties`, `property_report`, `property_history`, `research_lookup` | Read asset reports and stored research. `list_properties` gives each asset's last 28 days in totals: daily revenue per source, each source named with its provider and family, and traffic per provider and metric. `property_history` gives the days behind them for one asset or every asset (`days`, up to 365), and revenue per accounting month by source and booking state (`months`, up to 120) |
 | `list_panels`, `get_panel`, `get_search_review`, `query_panel`, `read_panel_document` | Read each asset's published data panel. `get_panel` lists the reports and their freshness. `get_search_review` compares complete weeks and shows tracked-search coverage. `query_panel` runs one read-only SQL `SELECT` against a pinned version. Each version stays readable for 14 days. See [Signal panels](../20-signal-panels.md#how-an-agent-reads-a-panel). |
-| `search_terms`, `propose_search_terms` | `search_terms` lists an asset's tracked, ended and proposed Google searches, with their estimated weekly and monthly cost and the room left. `propose_search_terms` asks to track more: the terms, the reason and an optional last day. It returns the estimated cost and tracks nothing until you accept it ([Tracked search terms](/tower/sites#tracked-search-terms)). In a hosted workspace, proposing needs the access an agent uses to submit a saved analysis review (`analysis:review`). The demo has only `search_terms` |
+| `search_terms`, `propose_search_terms` | `search_terms` lists an asset's tracked, ended and proposed Google searches, with their estimated weekly and monthly cost and the room left. `propose_search_terms` asks to track more: the terms, the reason and an optional last day. It returns the estimated cost and tracks nothing until you accept it ([Tracked search terms](/tower/sites#tracked-search-terms)). In a hosted workspace, proposing needs [the access to review](#let-an-agent-review-a-saved-run). The demo has only `search_terms` |
+| `read_analysis_run`, `complete_analysis_run` | Hosted workspaces only. `read_analysis_run` returns one saved analysis run: the runbook to follow, its saved evidence with citation IDs, and its result once there is one. `complete_analysis_run` records that result, which cannot be changed afterwards. Both need [the access to review](#let-an-agent-review-a-saved-run) |
 | `get_journeys`, `save_journey` | Read and save an asset's Journey definitions. Saving preserves the other journeys and settings. Active funnels join the existing daily GA4 collection; planned journeys are saved without collection. These tools do not fetch provider data. A hosted workspace has only `get_journeys` |
 
 ### Set up journeys by asking the agent
@@ -128,9 +134,15 @@ You run the agent in your own tool. Your repository and deployment service contr
 
 ## A hosted workspace
 
-Add the address you open the hosted Tower at, followed by `/api/mcp`, then sign in. Each agent opens a page in your browser that shows the access it asks for, with **Allow** and **Don't allow**.
+Open **Settings** > [**Connected agents**](/tower/settings#connected-agents), or select **Connect an agent** on the [Agents](/tower/agents) page. Under **Connect an agent**, pick **Claude Code** or **Codex**. The steps give you the commands with your own address filled in.
 
-For Claude Code:
+Install the agent on your computer first, and sign in to it with your own account. Then:
+
+1. **Connect Notice** adds Notice to the agent. The agent opens a page in your browser that shows the access it asks for, with **Allow** and **Don't allow**.
+2. **Ask a first question** gives you a question about your products to paste into a new session. A workspace without products shows **Add a product** here instead.
+3. **Connect Ntasks** adds your tasks. You sign in to Ntasks as a member of its workspace, and pick the Areas the agent may use. **Set up Ntasks** shows here until the workspace is connected to Ntasks.
+
+The Notice commands, for Claude Code:
 
 ```sh
 claude mcp add --scope user --transport http notice https://notice.example.com/api/mcp
@@ -145,7 +157,46 @@ codex mcp add notice --url https://notice.example.com/api/mcp
 
 To sign Codex in again later, run `codex mcp login notice`.
 
-The agent gets the same tools as on a standalone installation, except `save_journey`. `propose_search_terms` works only when the agent asked for `analysis:review` at sign-in and you allowed it. One sign-in covers every workspace you belong to: `list_workspaces` lists them, every other tool names one, and your current role there is checked on each call. `get_task_guide` names the Ntasks address the server uses. [Tasks and agents](/concepts/tasks-and-agents#what-ai-agents-do-in-noticeos-today) explains how release permission works.
+If the agent already uses the name `notice` for another address, Claude Code refuses the first command, and the second one signs in to the old address. Codex replaces the old address without saying so. Remove the old one first, with `claude mcp remove --scope user notice`, or pick another name.
+
+What works on each:
+
+| | Claude Code | Codex |
+| --- | --- | --- |
+| Read product reports and data | With Notice connected | With Notice connected |
+| Find, claim and close tasks | With Ntasks connected | With Ntasks connected |
+| Open and submit a saved analysis run | With [the access to review](#let-an-agent-review-a-saved-run) | With [the access to review](#let-an-agent-review-a-saved-run) |
+| Propose search terms | With the access to review | With the access to review |
+
+An agent with one connection still does that connection's work. Asked for tasks with Notice alone, it reads in Notice's guide that Ntasks is missing, and which command adds it.
+
+The agent gets the same tools as on a standalone installation, except `save_journey`. It also has `read_analysis_run` and `complete_analysis_run`, which a standalone installation does not. One sign-in covers every workspace you belong to: `list_workspaces` lists them, every other tool names one, and your current role there is checked on each call. `get_task_guide` names the Ntasks address the server uses. To end an agent's access to Notice, open **Settings** > [**Connected agents**](/tower/settings#connected-agents) and select **Disconnect**. An agent signs in to Ntasks separately, and you end that sign-in in Ntasks: open its **Settings** > **Agents** and select **End access** ([Ntasks: End an agent's access](https://github.com/notice-cx/Ntasks/blob/main/docs/agents.md#end-an-agents-access)). Ntasks 0.9.0 and earlier do not have that page; [Connected agents](/tower/settings#connected-agents) says what to do there. [Tasks and agents](/concepts/tasks-and-agents#what-ai-agents-do-in-noticeos-today) explains how release permission works.
+
+### Let an agent review a saved run
+
+[**Assign analysis**](/tower/workflows#saved-analysis-workflows) creates a task that names the run and the two tools that open and submit it. Those tools need one more access than an agent asks for at its first sign-in, `analysis:review`. Only owners and operators can use it: a viewer cannot record a result, and signing in again does not change that.
+
+Give the task to your agent. When Notice refuses the call for `analysis:review`, sign the agent in again. For Claude Code, which adds the access Notice last refused it for:
+
+```sh
+claude mcp login notice
+```
+
+For Codex:
+
+```sh
+codex mcp login notice --scopes evidence:read,analysis:review,offline_access
+```
+
+`offline_access` lets Codex renew its sign-in by itself.
+
+Both commands use `notice`, the name from the steps above. If your connection has another name, use that one.
+
+Your browser shows **Read saved analysis runs, submit their results and propose search terms to track**. Select **Allow**, then start a new session and give the agent the task again.
+
+Codex signs in as a new agent each time, so [**Connected agents**](/tower/settings#connected-agents) then lists it twice. You can disconnect the older one.
+
+Another program can get this access only if it asks for `analysis:review` after Notice refuses a call, or lets you name the access it asks for.
 
 ## Verify
 

@@ -70,8 +70,9 @@ export interface Identity {
     /** The token plus its person's current membership in this workspace and
      * the workspace's lifecycle, in one observation; null when either lapsed. */
     agentAuthority(request: Request, workspaceId: string): Promise<AgentAuthorityFacts | null>;
-    /** The token's person's workspaces, as an agent lists them (at most 100). */
-    agentWorkspaces(request: Request): Promise<readonly AgentWorkspace[] | null>;
+    /** The token's person's workspaces, as an agent lists them: the first 100 by
+     * name. With `workspaceId`, that one alone, or none when they are not in it. */
+    agentWorkspaces(request: Request, workspaceId?: string): Promise<readonly AgentWorkspace[] | null>;
     /** Idempotent; awaits operations already started and rejects new operations. */
     close(): Promise<void>;
 }

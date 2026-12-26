@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deployReferences } from '../src/deploy-references.js';
+import { releaseAnnotationNote } from '../src/release-annotations.js';
 
 const COMMIT = 'a1b2c3d4e5f60718293a4b5c6d7e8f9001122334';
 const read = (ref: string | null, note: string | null = null, kind = 'deploy') => deployReferences({ kind, ref, note });
@@ -36,6 +37,12 @@ describe('what a recorded deploy names', () => {
     expect(named('release-42', 'Refs: md-1w2.3')).toBe('md-1w2.3');
     expect(named('md-1w2', 'Refs: nw-9')).toBe('md-1w2');
     expect(named('md-1w2', 'Refs: md-9')).toBe('md-1w2');
+  });
+
+  it('reads the commit of an imported release, and no task from its branch name', () => {
+    const note = releaseAnnotationNote({ source: 'releases.jsonl', sequence: 0, id: 'c'.repeat(64), commit: COMMIT,
+      recordedAt: '2026-10-01T13:00:00Z', branch: 'Refs: md-1w2 x', supersedes: [] });
+    expect(read(COMMIT, note)).toEqual({ task: null, tasks: [], commit: COMMIT });
   });
 
   it('reads nothing from a change that is not a deploy', () => {

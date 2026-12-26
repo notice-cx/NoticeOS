@@ -66,6 +66,11 @@ slot until its replacement is at least seven days old. An absent retention
 setting preserves the existing 30-day policy; invalid counts fail retention
 rather than silently selecting a different policy.
 
+Give each installation an offsite folder of its own. If two share one by
+mistake, retention counts and removes there only the sets that this installation
+made, and a clone also those from before it was cloned
+([how a backup recognizes its sets](../deploy/compose/backup.README.md)).
+
 Retention counts dates, however many sets a date has. A date keeps its three
 newest complete sets, and a date that only a weekly slot holds keeps its newest
 one: 3 × `daily` + `weekly` complete sets in each folder, and any older set kept
@@ -80,7 +85,9 @@ copies of older dates. Additional sets stay when they hold table files that no
 normally retained, verified set covers; damaged or incomplete history custody
 blocks rotation. Local sets share unchanged report files as hard links, so
 removing a set frees only the files that no kept set holds. Unrecognized
-folders, future dates and manual folders are untouched.
+folders, future dates and manual folders are untouched. So is a set whose
+`backup.json` is cut off or no JSON: it never counts as complete, the other sets
+rotate without it, and the run fails on Retention and names it.
 New sets carry a `backup.json` completeness manifest; older sets are
 identified by their generated `RESTORE.md`. The earliest count-only reports
 omitted blob-copy failures, so they stay unverified and never qualify as

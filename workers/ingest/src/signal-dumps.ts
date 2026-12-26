@@ -248,6 +248,8 @@ const GA4_REPORTS: Ga4ReportSpec[] = [
     dimensions: ['landingPage'],
     metrics: [
       { name: 'sessions' },
+      // Every page those sessions viewed, not only the landing page.
+      { name: 'screenPageViews' },
       { name: 'activeUsers' },
       { name: 'newUsers' },
       {

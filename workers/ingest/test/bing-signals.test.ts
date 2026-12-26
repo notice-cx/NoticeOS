@@ -1,8 +1,9 @@
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runBingSignals } from '../src/bing-signals.js';
+import { credentialSummary, putCredential } from '../src/credentials.js';
 import { EGRESS_DOWN_CODE } from '../src/egress.js';
-import { WORKERD_TRANSPORT_ERROR, cutUplink, openEgressFlags, reset, storedCount, storedHealthStates } from './helpers.js';
+import { WORKERD_TRANSPORT_ERROR, cutUplink, openEgressFlags, pgRows, redirectLoop, reset, setConnection, storedCount, storedCredential, storedHealthStates } from './helpers.js';
 
 const NOW = Date.parse('2026-07-29T12:00:00.000Z');
 /** The verified-site list Bing answers with, mirroring the seeded portfolio.
@@ -325,5 +326,50 @@ describe('Bing Webmaster signal collector', () => {
           WHERE status = 'error' AND error_code = 'bwt_http_401'`,
       ),
     ).toBe(6);
+  });
+
+  describe('the key is in the address', () => {
+    const KEY = 'test-bing-key';
+
+    /** Run on a stored key; answer every saved reason and all the run said. */
+    async function reasons(fetchImpl: typeof fetch): Promise<{ saved: string[]; everything: string }> {
+      const lines: unknown[] = [];
+      for (const method of ['log', 'warn', 'error'] as const) {
+        vi.spyOn(console, method).mockImplementation((...args) => { lines.push(...args); });
+      }
+      await putCredential(env, { provider: 'bing-webmaster', fields: { BING_WEBMASTER_API_KEY: KEY } });
+      const result = await runBingSignals(env, { nowMs: NOW, fetchImpl });
+      expect(result).toMatchObject({ attempted: 6, failed: 6 });
+      const rows = await pgRows<{ reason: string }>('SELECT error_message AS reason FROM noticeos.signal_runs');
+      const summary = await credentialSummary(env, 'bing-webmaster');
+      const saved = [...new Set(rows.map((row) => row.reason))];
+      return { saved, everything: [...lines, JSON.stringify([result, rows, summary, (await storedCredential('bing-webmaster'))?.last_error])].join('\n') };
+    }
+
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it.each(['GetUserSites', 'GetRankAndTrafficStats'])('keeps it out of the reason when %s redirects in a loop', async (method) => {
+      const { saved, everything } = await reasons(redirectLoop(cutUplink(bingFetch().fetchImpl, { beaconUp: true, through: () => true }),
+        (url) => url.includes(`/${method}?`)));
+
+      expect(saved).toEqual(['Too many redirects.']);
+      expect(everything).not.toContain(KEY);
+      expect(everything).not.toContain('ssl.bing.com');
+    });
+
+    it('keeps it out of the reason when the answer quotes it', async () => {
+      const { saved, everything } = await reasons((async () =>
+        Response.json({ Message: `The key ${KEY} is not valid.` }, { status: 400 })) as typeof fetch);
+
+      expect(saved).toEqual(['The key [key] is not valid.']);
+      expect(everything).not.toContain(KEY);
+    });
+
+    it('keeps it out of the connection when an older version saved it', async () => {
+      await putCredential(env, { provider: 'bing-webmaster', fields: { BING_WEBMASTER_API_KEY: KEY } });
+      await setConnection('bing-webmaster', { last_error: `Too many redirects.https://ssl.bing.com/webmaster/api.svc/json/GetUserSites?apikey=${KEY}, https://ssl.b` });
+
+      expect((await credentialSummary(env, 'bing-webmaster'))?.lastError).toBe('Too many redirects.');
+    });
   });
 });

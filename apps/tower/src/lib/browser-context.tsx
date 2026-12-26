@@ -55,9 +55,20 @@ export function useWorkspaceReadOnlyReason(): string | null {
   if (access?.backupPreview) return "Read-only backup";
   return access?.runtime.owner.mode === "hosted" && access.workspaceRole === "viewer" ? "Your workspace role is view-only." : null;
 }
+/** Whether the server left account balances out of what it sent this person. */
+export function useBalancesWithheld(): boolean {
+  const access = useContext(BrowserContext);
+  return access?.runtime.owner.mode === "hosted" && access.workspaceRole === "viewer";
+}
 export function useCanManageMembers() {
   const { runtime, workspaceRole, backupPreview } = useBrowserContext();
   return runtime.owner.mode === "hosted" && workspaceRole === "owner" && !backupPreview;
+}
+/** Whether this person has agents of their own to see and disconnect: anyone
+ * signed in to a hosted workspace. A standalone installation signs no agent in. */
+export function useHasConnectedAgents() {
+  const access = useContext(BrowserContext);
+  return access?.runtime.owner.mode === "hosted" && !access.backupPreview;
 }
 /** Whether this person may save a product's figures to a file: an owner, or
  * the operator of a standalone installation. */

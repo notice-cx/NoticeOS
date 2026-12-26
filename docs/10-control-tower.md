@@ -511,7 +511,7 @@ is a link somebody can send.
 | Surface | Operator question | Financial content |
 |---|---|---|
 | Wall revenue and asset rows | What happened yesterday? | The month's revenue with its projection and yesterday's saved ad revenue estimate or its missing-report state (`RevenueHero`); each asset's month so far → pace when supported |
-| Asset Overview | How is this asset doing? | A brief monthly financial snapshot linked to its Money tab; revenue per 1,000 page views and per session over the last 28 settled days, marked as estimates |
+| Asset Overview | How is this asset doing? | A brief monthly financial snapshot linked to its Money tab; revenue per 1,000 page views and per session over the last 28 settled days, and the change in ad revenue against the 28 days before, marked as estimates |
 | An asset's Money tab | What is this asset earning and costing? | Daily ad revenue, reported-day average, monthly booked net, separate estimates and entry audit |
 | The Money page | Where is the startup making and spending money? | Selected-month revenue/cost/net and reconciliation, daily revenue across reporting sources, asset contributions, shared overhead, monthly history and cost configuration |
 
@@ -528,8 +528,7 @@ uptime. Provider revisions are read from the revenue ledger's current figures
 
 Revenue per 1,000 page views and per session have one derivation,
 `revenueRates` (`apps/tower/shared/revenue-rates.ts`). The Tower Worker computes it for the
-asset page's Overview payload and for each asset in the Wall payload, so both carry the same
-figures. Overview draws them; no Wall view does.
+asset page's Overview payload. The Wall payload does not carry it, and no Wall view shows it.
 It divides the period's total revenue by the period's Google Analytics count, on the revenue
 sources' reporting clock. The period is 28 days and ends on the newest day whose revenue
 report is due and whose count is no longer provisional, at most three days before the
@@ -541,6 +540,14 @@ a rate of zero. A period with no page views, or with sources in more than one cu
 no rate. An asset with no revenue source has neither. The nightly page check's
 dollars at risk uses its own basis: the page's share of landing-page sessions times the
 mean revenue of the days that have a report.
+
+A finding with a traffic estimate ([doc 8](08-seo-geo-signals.md))
+is priced at those rates: sessions at the rate per session, page views at the rate per 1,000.
+`valueFindings` (`apps/tower/shared/finding-value.ts`) does it in the Tower Worker, for the
+Overview and for the asset report agents read, and orders the findings: the largest amount first,
+then the largest traffic, then the findings with no estimate, warnings before
+recommendations, discoveries and insights. An asset with no revenue source, or whose rate is null, has no amount
+on any finding and keeps the order by traffic. The amount is stored nowhere and never enters the ledger.
 
 Monthly summaries remain above the daily chart; asset contribution rows link to
 their own Money tabs. The monthly revenue/cost/net trajectory and ledger
@@ -704,7 +711,8 @@ on `/tasks` opens for work no finding produced. It opens a slide-over prefilled
 with the title, project, priority, labels and metadata the copied text contains,
 because both are produced by one function (`taskHandoffPrefill`,
 `apps/tower/src/lib/task-handoff.ts`); `test/task-composer.test.tsx` reads the
-fields back out of the copied text and fails if they differ. On the index the composer
+fields back out of the copied text and fails if they differ. A finding with an estimate in US
+dollars also fills in **Predicted change, a month**; left as it is, the task files without the other figures. On the index the composer
 is a URL state (`?new=1`, the mechanism every filter there already uses) and
 takes the **project filter** when one is set, so after narrowing the board to an
 asset and pressing New task the operator does not choose the asset again. After filing,
@@ -1112,7 +1120,11 @@ operator's questions rather than by how the system is built:
    drawn as an empty tile;
 3. **What matters now**: one responsive, color-coded decision list of deterministic
    warning signs, recommendations, discoveries, and product insights derived
-   from the daily GA4/GSC/BWT and weekly DataForSEO archives. Every row shows
+   from the daily GA4/GSC/BWT and weekly DataForSEO archives, the largest estimated change first.
+   A finding whose estimate is under `finding_floor_usd_per_month`
+   (`config/constants.json`) is left out, and one line counts those and opens
+   them; a marked finding, one with no estimate in US dollars and every alert
+   are drawn whatever that amount is. Every row shows
    priority/type, finding, meaning/next move, and proof/handoff. The DataForSEO
    context strip is the Search tab's **Search context**, with traffic value first.
    A finding whose
@@ -1244,7 +1256,7 @@ primary proof, and Copy Markdown handoff visible; detailed facts and limitations
 expand in place. Error red identifies warning signs, warn amber identifies
 recommendations, info identifies discoveries, and general insights stay
 neutral—these colors help scanning and do not indicate an alert lifecycle state. Marked findings are pinned to
-the top. Dismissed findings leave the active list but can be restored.
+the top. Findings with an estimate follow in one group, the largest first, and the rest are grouped by kind. Dismissed findings leave the active list but can be restored.
 Those decisions are stored per asset, not
 per browser: they are recorded in the store and appear on
 every screen the operator opens. They do not resolve alerts or edit the

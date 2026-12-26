@@ -14,9 +14,11 @@ import { noTasksGuide, TASK_MCP_TOOLS, taskGuide } from './hosted-task-mcp.mjs';
 
 const [A, B, PERSON] = ['11111111', '22222222', '55555555'].map(prefix => `${prefix}-1111-4111-8111-111111111111`);
 const DEMO = '99999999-1111-4111-8111-111111111111';
+/** Its person's workspaces are more than one list holds, and this one is past its end. */
+const UNLISTED = '33333333-1111-4111-8111-111111111111';
 const origin = 'https://tower.example.test';
-const FULL = 'agent-token-full-0000000001', READER = 'agent-token-read-0000000002';
-const TOKENS = new Map([[FULL, ['tasks:read', 'tasks:write', 'evidence:read']], [READER, ['tasks:read', 'evidence:read']]]);
+const FULL = 'agent-token-full-0000000001', READER = 'agent-token-read-0000000002', REVIEWER = 'agent-token-review-000000003';
+const TOKENS = new Map([[FULL, ['tasks:read', 'tasks:write', 'evidence:read']], [READER, ['tasks:read', 'evidence:read']], [REVIEWER, ['evidence:read', 'analysis:review']]]);
 const token = request => request.headers.get('authorization')?.slice('Bearer '.length);
 
 /** `taskTools`: the demo's Ntasks, recording each task tool call it is sent. */
@@ -24,8 +26,9 @@ function fixture({ profile = 'hosted', readModels, taskTools, taskHome } = {}) {
   const forwarded = [], ran = [];
   const agents = profile === 'demo' ? undefined : {
     verify: async request => TOKENS.has(token(request)) ? { scopes: TOKENS.get(token(request)) } : null,
-    workspaces: async () => [{ workspaceId: A, displayName: 'Operated', role: 'operator', status: 'active' },
-      { workspaceId: B, displayName: 'Viewed', role: 'viewer', status: 'active' }],
+    workspaces: async (_request, named) => [{ workspaceId: A, displayName: 'Operated', role: 'operator', status: 'active' },
+      { workspaceId: B, displayName: 'Viewed', role: 'viewer', status: 'active' },
+      ...(named === UNLISTED ? [{ workspaceId: UNLISTED, displayName: 'Unlisted', role: 'operator', status: 'active' }] : [])],
   };
   const mcp = createHostedMcp({ profile, trustedOrigin: origin, ...(profile === 'demo' ? { demoWorkspaceId: DEMO,
     taskTools: async (name, args) => { ran.push({ name, args }); return taskTools ? taskTools(name, args) : { tasks: [] }; } } : {}),
@@ -74,7 +77,7 @@ test('one endpoint in both protocol eras: a 401 to sign in, then discovery, one 
   const { tools } = (await (await f.mcp(post({ jsonrpc: '2.0', id: 2, method: 'tools/list' }))).json()).result;
   assert.deepEqual((await (await f.mcp(modern('tools/list'))).json()).result.tools, tools, 'one tool list in both eras');
   // A hosted workspace has no task service: no task tool is listed.
-  assert.deepEqual(tools.map(tool => tool.name), ['list_workspaces', 'get_task_guide', ...READ_MODEL_TOOL_NAMES, 'propose_search_terms', 'get_journeys']);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_workspaces', 'get_task_guide', ...READ_MODEL_TOOL_NAMES, 'propose_search_terms', 'read_analysis_run', 'complete_analysis_run', 'get_journeys']);
   for (const tool of tools) {
     assert.equal(tool.inputSchema.additionalProperties, false, tool.name);
     assert.equal(tool.inputSchema.required.includes('workspace'), !['list_workspaces', 'get_task_guide'].includes(tool.name), `${tool.name} names its workspace`);
@@ -139,6 +142,27 @@ test('a hosted deployment with its own Ntasks names that address', async () => {
   const f = fixture({ taskHome: async () => ({ kind: 'ntasks', origin: 'https://tasks.example.com' }) });
   assert.match((await call(f, 'get_task_guide', {})).structuredContent.guide, /https:\/\/tasks\.example\.com\/api\/mcp/u);
   assert.match((await call(f, 'list_tasks', { workspace: A })).content[0].text, /^refused: .*https:\/\/tasks\.example\.com/u);
+});
+
+test('a saved run is opened and submitted only with the review access, in a workspace where the person may submit it', async () => {
+  const f = fixture(), run = { workflowId: PERSON, runId: DEMO };
+  const calls = [['read_analysis_run', run], ['complete_analysis_run', { ...run, result: { outcome: 'no-action', summary: 'Nothing changed.', findings: [] } }]];
+  for (const [name, args] of calls) {
+    const narrow = await call(f, name, { workspace: A, ...args }, { status: 403 });
+    assert.match(narrow.headers.get('www-authenticate'), /error="insufficient_scope".*scope="analysis:review"$/u, name);
+    assert.match((await call(f, name, { workspace: B, ...args }, { bearer: REVIEWER })).content[0].text,
+      /^refused: the person you work for is a viewer in workspace .* \(Viewed\), and this call needs an owner or operator there\./u, name);
+    assert.match((await call(f, name, { workspace: DEMO, ...args }, { bearer: REVIEWER })).content[0].text, /is not one of yours/u, name);
+    assert.deepEqual(f.forwarded, [], name);
+    for (const workspace of [A, UNLISTED]) {
+      await call(f, name, { workspace, ...args }, { bearer: REVIEWER });
+      const sent = f.forwarded.pop();
+      assert.deepEqual([sent.headers.get(WORKSPACE_SELECTION_HEADER), sent.body.params], [workspace, { name, arguments: args }]);
+    }
+  }
+  // Only a signed-in agent submits: neither the demo nor a standalone installation lists the two.
+  const demo = (await (await fixture({ profile: 'demo' }).mcp(post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { bearer: null }))).json()).result.tools;
+  assert.ok(!demo.some(tool => calls.some(([name]) => name === tool.name)));
 });
 
 test('read-model tools are forwarded to the Worker with the token, the named workspace and their own arguments', async () => {

@@ -170,7 +170,7 @@ export function openMembershipLifecycle(input: MembershipOptions): MembershipLif
     const captured: InvitationMessage[] = [];
     const result = await db.transaction().execute(async trx => {
       await sql`SELECT set_config('statement_timeout','5000',true), set_config('lock_timeout','5000',true)`.execute(trx);
-      const auth = identityEngine(trx, options, { transaction: false, validateSchema: false, readOnlySession: true,
+      const auth = identityEngine(trx, options, { transaction: false, validateSchema: false,
         invitation: message => captured.push(message) });
       let selected = requested;
       if (selected === undefined && action.kind === 'accept') {

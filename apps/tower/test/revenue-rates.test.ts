@@ -1,16 +1,16 @@
 // @vitest-environment node
 // Revenue per 1,000 page views and per session: which days the rates cover,
-// what leaves them unknown, and that the Wall and the Overview state the same
-// figures from one store.
+// what leaves them unknown, and the figures the Overview reads from a store.
 import { describe, expect, it } from 'vitest';
 import type { DailyRevenueHistory, RevenueSourceHistory } from '../shared/daily-revenue';
+import { hiddenFindings } from '../shared/finding-value';
 import { shiftRevenueDate } from '../shared/revenue-projection';
 import { revenueRates } from '../shared/revenue-rates';
 import type { SignalTrend } from '../shared/wall';
 import { buildAssetDetailView } from '../worker/asset-detail-payload';
-import { buildWallPayload } from '../worker/wall-payload';
 import { writeSignalRun, type TestSignalValue } from './collected-metrics';
 import { writeRevenue } from './money';
+import { writeInsightSnapshots } from './provider-reports';
 import { createTestStore } from './postgres-store';
 import { addSites } from './sites';
 
@@ -208,8 +208,18 @@ describe('what moved revenue since the 28 days before', () => {
   });
 });
 
-describe('the Wall and the Overview', () => {
-  it('state the same rates for an asset from one store, and neither for an asset without revenue', async () => {
+/** A saved analysis of three findings, written by kind as the analysis writes it. */
+const analysis = (asset: string) => {
+  const finding = (key: string, kind: string, traffic?: object) => ({ key, kind, title: key, summary: '', whyItMatters: '', primary: { value: '1', label: 'Searches' },
+    confidence: 'high', windowStart: FIRST, windowEnd: LAST, evidence: [], sources: [], caveat: '', ...(traffic ? { traffic } : {}) });
+  return { id: `insight-${asset}`, asset, generated_at: '2026-09-30T11:00:00Z', window_start: FIRST, window_end: LAST, source_archive_count: 1, payload: JSON.stringify({
+    schemaVersion: 1, asset, generatedAt: '2026-09-30T11:00:00Z', windowStart: FIRST, windowEnd: LAST, sourceArchiveCount: 1, methodology: [],
+    items: [finding('errors', 'warning'), finding('few', 'recommendation', { unit: 'sessions', perMonth: 200, basis: 'How it was reached.' }),
+      finding('many', 'discovery', { unit: 'sessions', perMonth: 800, basis: 'How it was reached.' })] }) };
+};
+
+describe('the Overview', () => {
+  it('reads the rates of an asset from the store, and none for an asset without revenue', async () => {
     const ctx = await createTestStore();
     const store = ctx.call;
     const [earning, bare, pacific] = ['meadow.example', 'northwind.example', 'orchard.example'];
@@ -228,23 +238,36 @@ describe('the Wall and the Overview', () => {
         await writeSignalRun(store, { id: `ga4-${asset}`, asset, integration: 'ga4', timeZone: asset === pacific ? 'America/Los_Angeles' : 'UTC', finishedAt: collected,
           windowStart: HISTORY[0]!, windowEnd: YESTERDAY, provisionalFrom: YESTERDAY }, values);
       }
+      await writeInsightSnapshots(store, [earning, bare].map(analysis));
       const shared = { now, osTimeZone: 'UTC', integrations: { catalog: [], assets: {} }, pullConfig: [], serpPanel: { assets: {} } };
-      const wall = await buildWallPayload(store, { ...shared, constants: { dataUsd: 25 }, dashboard: {} });
-      const overview = (id: string) => buildAssetDetailView(store, id, { ...shared, flagDefaults: { alpha: 0.01, max_window_days: 14 },
-        monthlyCaps: { dataUsd: 25 }, operatorRateUsdPerMin: 2, counters: { assets: {} }, signalPanels: { assets: {} },
+      const overview = (id: string, findingFloorUsd?: number) => buildAssetDetailView(store, id, { ...shared, flagDefaults: { alpha: 0.01, max_window_days: 14 },
+        monthlyCaps: { dataUsd: 25 }, operatorRateUsdPerMin: 2, findingFloorUsd, counters: { assets: {} }, signalPanels: { assets: {} },
         valueEvents: { assets: {} }, ga4EventParams: { assets: {} } } as unknown as Parameters<typeof buildAssetDetailView>[2], 'overview');
-      const card = wall.assets.find((asset) => asset.id === earning)!;
+      const read = (await overview(earning))!.revenueRates!;
       // $12.00 over 720 page views and 240 sessions, every day.
-      expect(card.revenueRates).toMatchObject({ from: '2026-08-31', to: '2026-09-27', currency: 'USD', missingDays: { revenue: 0, pageViews: 0, sessions: 0 } });
-      expect(card.revenueRates!.perThousandPageViews).toBeCloseTo(12 / 0.72, 10);
-      expect(card.revenueRates!.perSession).toBeCloseTo(0.05, 10);
-      expect((await overview(earning))!.revenueRates).toEqual(card.revenueRates);
+      expect(read).toMatchObject({ from: '2026-08-31', to: '2026-09-27', currency: 'USD', missingDays: { revenue: 0, pageViews: 0, sessions: 0 } });
+      expect(read.perThousandPageViews).toBeCloseTo(12 / 0.72, 10);
+      expect(read.perSession).toBeCloseTo(0.05, 10);
       // Revenue and traffic share the Pacific days, so the workspace's own UTC days never enter the rate.
-      const together = wall.assets.find((asset) => asset.id === pacific)!.revenueRates;
-      expect(together).toMatchObject({ from: FIRST, to: LAST, perThousandPageViews: 12 / 0.72, perSession: 0.05 });
-      expect((await overview(pacific))!.revenueRates).toEqual(together);
-      expect(wall.assets.find((asset) => asset.id === bare)!.revenueRates).toBeNull();
+      expect((await overview(pacific))!.revenueRates).toMatchObject({ from: FIRST, to: LAST, perThousandPageViews: 12 / 0.72, perSession: 0.05 });
       expect((await overview(bare))!.revenueRates).toBeNull();
+
+      // Findings are priced at those rates and listed by them; without revenue, by traffic.
+      const findings = async (id: string) => (await overview(id))!.executive!.items.map(({ key, revenue: worth }) => [key, worth?.perMonth]);
+      expect(await findings(earning)).toEqual([['many', 40], ['few', 10], ['errors', undefined]]);
+      expect(await findings(bare)).toEqual([['many', undefined], ['few', undefined], ['errors', undefined]]);
+
+      // The saved floor decides which of them the list leaves out; every finding stays in the answer.
+      const hidden = async (id: string, floor?: number) => {
+        const { executive } = (await overview(id, floor))!;
+        expect(executive!.items).toHaveLength(3);
+        return hiddenFindings(executive!, []).map(({ key }) => key);
+      };
+      expect(await hidden(earning, 25)).toEqual(['few']);
+      expect(await hidden(earning, 5)).toEqual([]);
+      expect(await hidden(earning, 100)).toEqual(['many', 'few']);
+      expect(await hidden(earning)).toEqual([]);
+      expect(await hidden(bare, 25)).toEqual([]);
     } finally { await ctx.close(); }
   });
 });

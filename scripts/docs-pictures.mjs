@@ -6,7 +6,8 @@
 //
 // It starts everything it photographs: a throwaway Postgres, the demo's own
 // Ntasks and the compiled demo, in a temporary folder it removes however the
-// run ends. It takes no address, forgets every setting of the shell it runs in
+// run ends. Each picture shows the demo at PICTURE_HOUR, whenever it is taken.
+// It takes no address, forgets every setting of the shell it runs in
 // but KEPT_ENVIRONMENT, and its browser reaches only that demo, so it cannot
 // reach an installation. `--ntasks` names a folder made by
 // `node scripts/demo-ntasks-build.mjs --out <folder>`.
@@ -19,9 +20,10 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { applyDemoNtasksProvision, demoNtasksProvisionRequest, demoNtasksWorker } from './demo-ntasks.mjs';
+import { applyDemoNtasksProvision, demoNtasksProvisionRequest, demoNtasksWorker, openDemoTasks } from './demo-ntasks.mjs';
 import { generateDemoScenario } from './demo-scenario.mjs';
 import { buildHostedDemo } from './hosted-demo-build.mjs';
+import { startHostedDemo } from './hosted-demo-runtime.mjs';
 import { readHostedDemoRuntimeFile, startHostedDemoServer } from './hosted-demo-server.mjs';
 import { setupHostedDemo } from './hosted-demo-setup.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
@@ -42,6 +44,54 @@ function forgetEnvironment() {
   for (const name of Object.keys(process.env)) if (!KEPT_ENVIRONMENT.has(name)) delete process.env[name];
 }
 
+/** The time of day every picture shows, UTC: the last one that passed at least
+ * an hour ago. Moved by only seconds, a job still running as its stamps move
+ * could end before it starts, which its table refuses.
+ * The demo's ad network reports a day at 14:10 on the next, so from then on
+ * yesterday's money is complete. */
+const PICTURE_HOUR = 'T14:30:00.000Z';
+function pictureShift() {
+  const now = Date.now(), today = Date.parse(new Date(now).toISOString().slice(0, 10) + PICTURE_HOUR);
+  return (today <= now - 3_600_000 ? today : today - 86_400_000) - now;
+}
+/** Moves the clock of the program it runs in. Also sent as text to the demo's
+ * Workers and to the browser, so it uses nothing from outside itself. */
+function shiftClock(shift) {
+  const Clock = Date, now = () => Clock.now() + shift;
+  globalThis.Date = new Proxy(Clock, {
+    get: (target, name) => name === 'now' ? now : Reflect.get(target, name),
+    construct: (target, args, made) => Reflect.construct(target, args.length ? args : [now()], made),
+    apply: () => new Clock(now()).toString(),
+  });
+}
+const shiftText = shift => `(${shiftClock})(${shift});\n`;
+/** A Worker's options with its clock moved before its first request. */
+const onPictureClock = (worker, shift) => ({ ...worker, modules: worker.modules.map((module, index) =>
+  index ? module : { ...module, contents: shiftText(shift) + fs.readFileSync(module.path, 'utf8') }) });
+
+/** Postgres stamps the scheduler's sign of life and each job's run with its own
+ * time, which the pages would read as their future. This moves those stamps,
+ * now and as they are written. Only once the demo's first jobs have run: the
+ * scheduler starts none while its sign of life looks old to Postgres. */
+const jobsOnPictureClock = shift => `
+  CREATE FUNCTION public.picture_clock() RETURNS trigger LANGUAGE plpgsql AS $$
+  DECLARE stamp timestamptz; moved interval := '${shift} milliseconds';
+  BEGIN
+    FOR i IN 0..TG_NARGS - 1 LOOP
+      stamp := (to_jsonb(NEW)->>TG_ARGV[i])::timestamptz;
+      IF stamp > clock_timestamp() + moved THEN
+        NEW := jsonb_populate_record(NEW, jsonb_build_object(TG_ARGV[i], stamp + moved));
+      END IF;
+    END LOOP;
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER picture_clock BEFORE INSERT OR UPDATE ON noticeos.hosted_scheduler_status
+    FOR EACH ROW EXECUTE FUNCTION public.picture_clock('observed_at');
+  CREATE TRIGGER picture_clock BEFORE INSERT OR UPDATE ON noticeos.hosted_job_attempts
+    FOR EACH ROW EXECUTE FUNCTION public.picture_clock('started_at', 'finished_at');
+  UPDATE noticeos.hosted_scheduler_status SET observed_at = observed_at;
+  UPDATE noticeos.hosted_job_attempts SET started_at = started_at;`;
+
 /** A loopback port nothing listens on now. The demo's settings must name one before it starts. */
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -55,9 +105,12 @@ function freePort() {
  * that fails or that `signal` stops. */
 export async function startPictureDemo({ ntasksRoot, say = () => {}, signal }) {
   forgetEnvironment();
+  const shift = pictureShift();
   if (!fs.existsSync(path.join(ntasksRoot, 'dist/index.js'))) {
     throw new Error(`${ntasksRoot} holds no built Ntasks. Build one: node scripts/demo-ntasks-build.mjs --out <new folder>`);
   }
+  // Ntasks' own tools do nothing when they are started through a link.
+  ntasksRoot = fs.realpathSync(ntasksRoot);
   // A short path: Postgres refuses a socket path over about 100 characters.
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'n-pics-')));
   fs.chmodSync(base, 0o700);
@@ -77,6 +130,7 @@ export async function startPictureDemo({ ntasksRoot, say = () => {}, signal }) {
   };
   // Between steps, so nothing still writes in the folder when it goes.
   const step = (line) => { signal?.throwIfAborted(); say(line); };
+  shiftClock(shift);
   try {
     step('Building the demo');
     const artifactRoot = path.join(base, 'artifact');
@@ -98,8 +152,8 @@ export async function startPictureDemo({ ntasksRoot, say = () => {}, signal }) {
     fs.writeFileSync(provisionRequest, JSON.stringify(demoNtasksProvisionRequest(scenario)));
     execFileSync(process.execPath, [path.join(ntasksRoot, 'tools/migrate/src/cli.ts'), 'provision', '--from', provisionRequest, '--out', provisionFile], { stdio: 'pipe' });
     const { Miniflare, Log } = v4Miniflare(wrangler);
-    miniflare = new Miniflare({ ...demoNtasksWorker({ bundleRoot: path.join(ntasksRoot, 'dist'),
-      authSecret: randomBytes(32).toString('base64url'), workspaceId: scenario.manifest.workspaceId }),
+    miniflare = new Miniflare({ ...onPictureClock(demoNtasksWorker({ bundleRoot: path.join(ntasksRoot, 'dist'),
+      authSecret: randomBytes(32).toString('base64url'), workspaceId: scenario.manifest.workspaceId }), shift),
     host: '127.0.0.1', port: 0, cf: false, resourcePersistencePath: path.join(base, 'ntasks'),
     logRequests: false, telemetry: { enabled: false }, log: new Log(0), handleStructuredLogs: () => undefined });
     const ntasksOrigin = (await miniflare.ready).origin;
@@ -109,12 +163,17 @@ export async function startPictureDemo({ ntasksRoot, say = () => {}, signal }) {
     const stateRoot = path.join(base, 'state'), port = await freePort();
     const { runtimeFile } = await setupHostedDemo({ version: 1, ...story, stateRoot, sourceRoot: ROOT, artifactRoot,
       workerStateRoot: path.join(stateRoot, 'worker'), publicOrigin: ORIGIN, listen: { host: '127.0.0.1', port },
-      serviceExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      // Postgres keeps the real time, up to 25 hours after the pictures'.
+      serviceExpiresAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
       postgres: { adminUrl: `postgresql://postgres:${password}@127.0.0.1:${postgres.loopbackPort}/noticeos_dev?sslmode=disable` },
-      ntasks: { origin: ntasksOrigin, provisionFile, toolRoot: fs.realpathSync(ntasksRoot) } });
+      ntasks: { origin: ntasksOrigin, provisionFile, toolRoot: ntasksRoot } });
     signal?.throwIfAborted();
-    server = await startHostedDemoServer(readHostedDemoRuntimeFile(runtimeFile));
-    return { port, folder: base, close };
+    server = await startHostedDemoServer(readHostedDemoRuntimeFile(runtimeFile), {
+      openTasks: async (options, tasks) => openDemoTasks(options, tasks), startActivity: startHostedDemo,
+      openWorkers: options => new Miniflare({ ...options, workers: options.workers.map(worker => onPictureClock(worker, shift)),
+        log: new Log(0), handleStructuredLogs: () => undefined }) });
+    postgres.onDatabase('noticeos_dev').run(jobsOnPictureClock(shift));
+    return { port, folder: base, shift, close };
   } catch (error) {
     await close();
     throw error;
@@ -145,12 +204,13 @@ async function askDemo(port, request) {
 }
 
 /** A browser whose every request goes to the demo on `port`; anything else is refused. */
-export async function openDemoBrowser(port) {
+export async function openDemoBrowser(port, shift = 0) {
   const { chromium } = createRequire(path.join(ROOT, 'apps/tower/package.json'))('@playwright/test');
   const browser = await chromium.launch({ executablePath: await resolvePlaywrightBrowser() });
   return {
     async page(options) {
       const context = await browser.newContext({ baseURL: ORIGIN, colorScheme: 'dark', locale: 'en-US', timezoneId: 'UTC', ...options });
+      await context.addInitScript(shiftText(shift));
       await context.route('**/*', async route => {
         const request = route.request();
         // The stream of changes never ends, and a picture needs none.
@@ -165,8 +225,8 @@ export async function openDemoBrowser(port) {
 
 // A page at 1280 pixels wide keeps its text readable at the size the
 // documentation draws the picture.
-const DESK = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.25 };
-const TALL_DESK = { ...DESK, viewport: { width: 1280, height: 1040 } };
+const desk = height => ({ viewport: { width: 1280, height }, deviceScaleFactor: 1.25 });
+const DESK = desk(800);
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 };
 const TV = { viewport: { width: 1920, height: 1080 } };
 
@@ -182,10 +242,10 @@ export const PICTURES = {
   'tower-tasks': { page: '/tasks' },
   'tower-money': { page: '/financials' },
   'tower-agents': { page: '/agents' },
-  'tower-alerts': { page: '/alerts', size: TALL_DESK },
-  'tower-health': { page: '/health', size: TALL_DESK },
+  'tower-alerts': { page: '/alerts', size: desk(1040) },
+  'tower-health': { page: '/health', size: desk(1000) },
   'health-flow': { page: '/health', part: '[data-system-map]' },
-  'tower-site': { page: '/assets/weeknightpantry.example', size: TALL_DESK },
+  'tower-site': { page: '/assets/weeknightpantry.example', size: desk(1245) },
   'tower-site-health': { page: '/assets/pinwell.example/health' },
 };
 
@@ -217,12 +277,15 @@ function television({ wall }) {
     </div>`);
 }
 
+/** Pages are photographed this many times larger and scaled down after: the
+ * browser draws a small icon of a photo grainy at the final size. */
+const FINER = 2;
 /** Kept around a `part`, so its edge is not the picture's. */
 const MARGIN = 14;
 
 /** One page of the demo, once its fonts and figures are in and nothing moves. */
 async function photograph(browser, address, options, part) {
-  const page = await browser.page({ ...options, reducedMotion: 'reduce' });
+  const page = await browser.page({ ...options, deviceScaleFactor: (options.deviceScaleFactor ?? 1) * FINER, reducedMotion: 'reduce' });
   try {
     const reply = await page.goto(address);
     if (!reply?.ok()) throw new Error(`${address} answered ${reply?.status() ?? 'nothing'}`);
@@ -243,14 +306,16 @@ async function photograph(browser, address, options, part) {
 }
 
 /** Takes the named pictures from the demo on `port` and writes them as WebP files in `out`. */
-export async function takePictures({ port, out, names = Object.keys(PICTURES), say = () => {}, signal }) {
+export async function takePictures({ port, shift, out, names = Object.keys(PICTURES), say = () => {}, signal }) {
   const sharp = createRequire(wrangler.resolve('miniflare'))('sharp');
-  const browser = await openDemoBrowser(port);
+  const browser = await openDemoBrowser(port, shift);
   try {
+    // Or the demo's bar reads "Generated 0s ago" in the first one.
+    await new Promise(resolve => setTimeout(resolve, 2000));
     for (const name of names) {
       signal?.throwIfAborted();
       const { page, part, size = DESK, pages, frame } = PICTURES[name];
-      let picture;
+      let picture, scale = 1;
       if (frame) {
         const taken = {};
         for (const [key, [address, options]] of Object.entries(pages)) taken[key] = await photograph(browser, address, options);
@@ -259,9 +324,10 @@ export async function takePictures({ port, out, names = Object.keys(PICTURES), s
         await canvas.setContent(html);
         picture = await canvas.screenshot();
         await canvas.context().close();
-      } else picture = await photograph(browser, page, size, part);
+      } else [picture, scale] = [await photograph(browser, page, size, part), 1 / FINER];
       const file = path.join(out, `${name}.webp`);
-      await sharp(picture).webp({ quality: 84 }).toFile(file);
+      const { width } = await sharp(picture).metadata();
+      await sharp(picture).resize({ width: Math.round(width * scale) }).webp({ quality: 84 }).toFile(file);
       say(file);
     }
   } finally {
@@ -289,7 +355,7 @@ if (invokedDirectly(process.argv[1], import.meta.url)) {
     const out = path.resolve(values.out);
     fs.mkdirSync(out, { recursive: true });
     demo = await startPictureDemo({ ntasksRoot: path.resolve(values.ntasks), say, signal: stop.signal });
-    await takePictures({ port: demo.port, out, names, say, signal: stop.signal });
+    await takePictures({ port: demo.port, shift: demo.shift, out, names, say, signal: stop.signal });
   } catch (error) {
     // An interrupt can also show as the step it broke.
     process.stderr.write(`${(stop.signal.aborted ? stop.signal.reason : error).message}\n`);

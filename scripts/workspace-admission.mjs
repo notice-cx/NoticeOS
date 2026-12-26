@@ -26,6 +26,7 @@ const ACTIONS = Object.freeze({
     'analysis.assign': rule('write'),
     'memberships.manage': rule('membership'),
     'figures.export': rule('owner-export'),
+    'balances.read': rule('balance'),
     'measurement.write': rule('measurement'),
     'identity.manage': rule('protected'),
     'credentials.rotate-key': rule('protected'),
@@ -94,6 +95,8 @@ function permissionActions(kind, role, grant) {
             return kind === 'hosted';
         if (category === 'measurement')
             return kind === 'hosted' && (role === 'owner' || role === 'operator');
+        if (category === 'balance')
+            return kind !== 'service' && role !== 'viewer';
         if (kind === 'demo')
             return demo;
         const ownerOnly = category === 'membership' || category === 'owner-export';
@@ -336,7 +339,7 @@ export function createWorkspaceAdmission(input) {
                     expiry(row.expiresAt, checkedClock());
                     if (!Array.isArray(row.actions) || row.actions.length > Object.keys(ACTIONS).length || row.actions.some(value => {
                         const category = actionCategory(value);
-                        return category === 'protected' || category === 'measurement' || category === 'membership' || category === 'owner-export' || category === 'human-decision' || category === 'self';
+                        return category === 'protected' || category === 'measurement' || category === 'membership' || category === 'owner-export' || category === 'human-decision' || category === 'self' || category === 'balance';
                     }))
                         refuse();
                     allowedActions = permissionActions('service', undefined, row.actions);

@@ -2,6 +2,7 @@
 import { PulseEnvelope } from "@noticeos/contract";
 import { SYSTEM_NAME } from "@noticeos/contract/asset-name";
 import { ERASED_FILES_OWNER, erasedFilesKey, readErasedFiles } from "@noticeos/contract/erased-history";
+import { releaseAnnotationNote } from "@noticeos/contract/release-annotations";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { recordMutation } from "@noticeos/postgres/mutation-audit";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -1530,6 +1531,40 @@ describe("buildAssetDetailPayload", () => {
     expect(p.executive?.methodology).toEqual(["Missing rows remain unknown."]);
   });
 
+  it("keeps a finding whose saved estimate is malformed, and works its money out here", async () => {
+    const traffic = { unit: "sessions", perMonth: 950, basis: "How it was reached." };
+    const [item] = executiveSnapshot().items;
+    await insertSnapshot(ctx, "snapshot-estimates", {
+      ...executiveSnapshot(),
+      items: [
+        { ...item, key: "wrong", traffic: { ...traffic, perMonth: "950" } },
+        { ...item, key: "right", traffic, revenue: { perMonth: 9_000, currency: "USD", rate: 9 } },
+      ],
+    });
+    const items = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!.executive!.items;
+    // This site has no revenue source, so no money is stated, whatever the snapshot says.
+    expect(items.map(({ key, traffic: read, revenue }) => ({ key, read, revenue }))).toEqual([
+      { key: "right", read: traffic, revenue: undefined }, { key: "wrong", read: undefined, revenue: undefined },
+    ]);
+  });
+
+  it("reads the one search or page a finding names, and drops one no task could carry", async () => {
+    const [item] = executiveSnapshot().items;
+    const named: Record<string, unknown> = {
+      search: { query: "weekly meal plan" }, page: { page: "/meal-plan" },
+      both: { query: "weekly meal plan", page: "/meal-plan" }, blank: { query: " " }, text: "weekly meal plan",
+      // One key past the snapshot's limit would cost every project its board.
+      long: { query: "a".repeat(513) }, hidden: { query: "meal\u200bplan" },
+    };
+    await insertSnapshot(ctx, "snapshot-scopes", {
+      ...executiveSnapshot(), items: Object.entries(named).map(([key, scope]) => ({ ...item, key, scope })),
+    });
+    const items = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!.executive!.items;
+    expect(Object.fromEntries(items.map(({ key, scope }) => [key, scope]))).toEqual({
+      search: named.search, page: named.page, both: undefined, blank: undefined, text: undefined, long: undefined, hidden: undefined,
+    });
+  });
+
   // The cut's own record degrades the way every other late-arriving block
   // does, never at the cost of the cards that survived the cut.
   it("normalizes the suppressed list an older snapshot never carried", async () => {
@@ -2513,6 +2548,7 @@ describe("buildAssetDetailPayload", () => {
             {
               kind: "page",
               key: "https://meadow.example/recipes",
+              rule: "distant-demand-cluster",
               beadId: "md-page",
               status: "open",
               closedAt: null,
@@ -2547,11 +2583,30 @@ describe("buildAssetDetailPayload", () => {
         {
           kind: "page",
           key: "https://meadow.example/recipes",
+          rule: "distant-demand-cluster",
           taskId: "md-page",
           status: "open",
           closedAt: null,
         },
         { kind: "alert", key: "flag-8812", taskId: "md-alrt", status: "open", closedAt: null },
+      ]);
+    });
+
+    it.each([["", 0], [", also when the deploy in between is off the page", 199]])("shows an imported deploy and a later return to its commit, each on its own date%s", async (_, newer) => {
+      const imported = (at: string, sequence: number) => insertAnnotation(ctx, "meadow.example", at, "deploy", String(sequence).repeat(40),
+        releaseAnnotationNote({ source: "releases.jsonl", sequence, id: String(sequence).repeat(64), commit: String(sequence).repeat(40),
+          recordedAt: at, deployedAt: at, supersedes: [] }));
+      const first = await imported("2026-06-01T09:00:00.000Z", 1);
+      const second = await insertAnnotation(ctx, "meadow.example", "2026-06-08T09:00:00.000Z", "deploy", "2".repeat(40), "New menu");
+      const note = "Back to the old menu\nRecorded with the key of meadow.example";
+      const back = await insertAnnotation(ctx, "meadow.example", "2026-06-20T09:00:00.000Z", "deploy", "1".repeat(40), note);
+      const start = Date.parse("2026-06-21T09:00:00.000Z");
+      if (newer) await storeChanges(ctx.call, Array.from({ length: newer }, (_unused, i) => ({
+        asset: "meadow.example", at: new Date(start + i * 60_000).toISOString(), kind: "config", ref: null, note: `Setting ${i}` })));
+
+      const { annotations } = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
+      expect(annotations.items.slice(newer).map(({ id, release }) => [id, release?.deployedAt])).toEqual([
+        [back, undefined], ...(newer ? [] : [[second, undefined]]), [first, "2026-06-01T09:00:00.000Z"],
       ]);
     });
 
@@ -2595,6 +2650,41 @@ describe("buildAssetDetailPayload", () => {
         await insertAnnotation(ctx, "meadow.example", "2026-03-01T09:00:00.000Z", "deploy", "md-1w2", "Titles");
         await insertAnnotation(ctx, "meadow.example", "2026-06-28T09:00:00.000Z", "deploy", "md-1w2", "Titles again");
         expect(await unchecked()).toBeUndefined();
+      });
+
+      it("reads no task from the branch name of an imported release", async () => {
+        const release = (at: string, sequence: number) => insertAnnotation(ctx, "meadow.example", at, "deploy", String(sequence).repeat(40),
+          releaseAnnotationNote({ source: "releases.jsonl", sequence, id: String(sequence).repeat(64), commit: String(sequence).repeat(40),
+            recordedAt: at, deployedAt: at, branch: "Refs: md-1w2 x", supersedes: [] }));
+        const old = await release("2026-03-01T09:00:00.000Z", 1);
+        await release("2026-06-10T09:00:00.000Z", 2);
+        expect(await unchecked()).toBeUndefined();
+        const real = await insertAnnotation(ctx, "meadow.example", "2026-06-20T09:00:00.000Z", "deploy", SHA, "Titles\nRefs: md-1w2");
+        expect(await unchecked()).toEqual([{ taskId: "md-1w2", changeId: real }]);
+        // A check on the import is not a check of the task its branch looks like.
+        await check({ ref_kind: "annotation", ref: String(old) });
+        expect(await unchecked()).toEqual([{ taskId: "md-1w2", changeId: real }]);
+      });
+
+      it("reaches back 90 days however many newer deploys there are, and leaves the timeline its own length", async () => {
+        const at = (day: string) => `${day}T09:00:00.000Z`;
+        const before = await insertAnnotation(ctx, "meadow.example", at("2026-04-05"), "deploy", "md-old", "91 days ago");
+        const last = await insertAnnotation(ctx, "meadow.example", at("2026-04-07"), "deploy", SHA, "89 days ago\nRefs: md-1w2, md-4kq");
+        const start = Date.parse(at("2026-06-10"));
+        await storeChanges(ctx.call, Array.from({ length: 201 }, (_, i) => ({
+          asset: "meadow.example", at: new Date(start + i * 3_600_000).toISOString(), kind: "deploy", ref: `release-${i}`, note: `Release ${i}`,
+        })));
+        await insertAnnotation(ctx, "meadow.example", at("2026-07-01"), "deploy", "md-1w2", "Titles again");
+        await insertAnnotation(ctx, "meadow.example", at("2026-07-01"), "deploy", "md-old", "Again, and still from before");
+
+        const { annotations } = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
+        expect(annotations.unchecked).toEqual([{ taskId: "md-1w2", changeId: last }]);
+        expect(annotations.olderUnchecked).toEqual([
+          { id: last, at: at("2026-04-07"), kind: "deploy", ref: SHA, note: "89 days ago\nRefs: md-1w2, md-4kq" },
+        ]);
+        expect(annotations.items).toHaveLength(200);
+        expect(annotations.items.map((item) => item.id)).not.toContain(before);
+        expect(annotations.olderCount).toBe(5);
       });
 
       it.each<[string, (deploy: number) => Partial<WatchWindowSpec>]>([

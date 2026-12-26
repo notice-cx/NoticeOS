@@ -125,6 +125,9 @@ function TimelineSection({
   }
 
   const items = data.annotations.items;
+  // What a check can be opened on: the timeline, and the deploys with no check
+  // that are older than it.
+  const changes = [...items, ...(data.annotations.olderUnchecked ?? [])];
   const watching = data.watches.open.length;
   const lastChange = data.freshness.annotationAt ? ageMs(nowMs, data.freshness.annotationAt) : null;
   const last = lastChange !== null ? `Last change ${formatAge(lastChange)} ago`
@@ -165,7 +168,8 @@ function TimelineSection({
       />
       <WatchesStrip watches={data.watches} handoffs={data.handoffTasks} nowMs={nowMs} />
       <DeploysWithoutCheck
-        timeline={data.annotations}
+        unchecked={data.annotations.unchecked}
+        changes={changes}
         handoffs={data.handoffTasks}
         lanes={data.integrations.lanes}
         onWatch={writable ? (next) => {
@@ -227,7 +231,7 @@ function TimelineSection({
                     : "timeline"
                 }
                 assetId={data.asset.id}
-                changes={data.annotations.items}
+                changes={changes}
                 lanes={data.integrations.lanes}
                 history={data.watches.history}
                 seed={seed}
@@ -360,7 +364,7 @@ function TimelineRow({
       caption={item.note || move ? meta.label : undefined}
       value={age === null ? "Time unknown" : `${formatAge(age)} ago`}
     >
-      {rest ? <p className="m-0 max-w-[68ch]">{rest}</p> : null}
+      {rest ? <p className="m-0 max-w-[68ch] whitespace-pre-line">{rest}</p> : null}
       {/* One representation of the ref: a resolved task is the ref rendered
           richer, never a second marker beside a mono string. A closed task
           here is still not a measured outcome: the verdict comes from a watch
@@ -389,13 +393,14 @@ function TimelineRow({
  * A counter, not a parser, and tuned for the same two false positives the
  * surface audit's own `sentenceCount` is: a decimal (`±5%`, `2.5 days`) and an
  * abbreviation are not sentence ends, so a terminator only counts when a SPACE
- * and a capital follow it. A note with no terminator at all is one sentence and
- * comes back whole, which is what most of them are.
+ * and a capital follow it. A line break ends one too: a release's note names its
+ * tasks and its sender on lines of their own. A note with neither is one
+ * sentence and comes back whole, which is what most of them are.
  */
 function firstSentence(note: string): string {
-  const match = /[.!?](\s+[A-Z(“"])/.exec(note);
-  if (!match) return note;
-  return note.slice(0, match.index + 1);
+  const line = note.split("\n", 1)[0]!;
+  const match = /[.!?](\s+[A-Z(“"])/.exec(line);
+  return match ? line.slice(0, match.index + 1) : line;
 }
 
 /** The six annotation kinds the store admits, in the operator's words. */

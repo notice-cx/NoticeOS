@@ -61,6 +61,7 @@ function settingsPayload() {
     timeZoneChosen: false,
     monthlyCaps: { dataUsd: 25 },
     operatorRateUsdPerMin: 2,
+    findingFloorUsd: 25,
     flagDefaults: { alpha: 0.01, max_window_days: 14 },
     signalPanels: {},
     pullConfig: [],

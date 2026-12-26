@@ -128,7 +128,7 @@ test('a restart after the day\u2019s reports were built still has them built aga
   });
 });
 
-test('sites an interrupted collection never reached are shown as failing, with the reason', { timeout: 120_000 }, async () => {
+test('sites that an interrupted collection did not finish are shown as failing, with the reason, and the daily recovery finishes the half-bought one', { timeout: 120_000 }, async () => {
   const sites = { 'alpha.example': 2, 'beta.example': 2, 'gamma.example': 2 };
   let server;
   await monday({ sites, answer: call => { if (call.index === 5) void server.stop(); } }, async opened => {
@@ -138,12 +138,18 @@ test('sites an interrupted collection never reached are shown as failing, with t
     await server.running(server.clock.now() + 5 * MINUTE);
     assert.equal(server.purchases.length, 6);
     const failures = server.archives().filter(row => row.status === 'error');
-    assert.deepEqual(failures.map(row => [row.site, row.error_code]), [['beta.example', 'dataforseo_partial_collection_incomplete'],
+    assert.deepEqual(failures.map(row => [row.site, row.error_code]), [['beta.example', 'dataforseo_collection_incomplete'],
       ['gamma.example', 'dataforseo_collection_incomplete']]);
     assert.ok(failures.every(row => /interrupted/u.test(row.error_message)));
     const health = (await server.health()).filter(item => item.provider === 'dataforseo' && item.report === 'serp-panel');
     assert.deepEqual(health.map(item => [item.asset, item.state, item.failure]).sort(),
       [['alpha.example', 'healthy', null], ['beta.example', 'failing', 'incomplete-report'], ['gamma.example', 'failing', 'incomplete-report']]);
+
+    await server.running(at('30T12:45'));
+    // The search that the stop cut off may have been billed, so it is not bought again.
+    assert.deepEqual(saved(server).filter(([site, status]) => site !== 'alpha.example' && status === 'success'), [['beta.example', 'success', 3, '2026-12-28']]);
+    assert.equal(server.purchases.length, 8);
+    assert.deepEqual(server.repeated(), []);
   });
 });
 

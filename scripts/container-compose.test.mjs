@@ -29,7 +29,7 @@ const enabled = process.env.NOTICEOS_TEST_CONTAINER === '1';
 const customerDevelopment = process.env.NOTICEOS_TEST_CONTAINER_CUSTOMER_DEVELOPMENT === '1';
 const customer = customerDevelopment || process.env.NOTICEOS_TEST_CONTAINER_CUSTOMER === '1';
 const customerLan = customerDevelopment || (customer && process.env.NOTICEOS_TEST_CONTAINER_CUSTOMER_LAN === '1');
-const customerRehearsal = ['restore', 'delete'].find(name => process.env[`NOTICEOS_TEST_CONTAINER_CUSTOMER_${name.toUpperCase()}`] === '1');
+const customerRehearsal = ['restore', 'delete', 'handover'].find(name => process.env[`NOTICEOS_TEST_CONTAINER_CUSTOMER_${name.toUpperCase()}`] === '1');
 const googleSetup = process.env.NOTICEOS_TEST_CONTAINER_CUSTOMER_GOOGLE_SETUP === '1';
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const write = (file, value) => fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
@@ -273,11 +273,12 @@ test('the application container runs its schedules with no task service, preserv
         url.username = role; url.password = password;
         return url.href;
       };
+      const rehearsal = customerRehearsal ? await import(`./test-fixtures/customer-${customerRehearsal}-rehearsal.mjs`) : null;
       const lanOrigin = `http://fixture-tower.local:${plan.port}`;
       write(path.join(plan.installation, 'customer-runtime.json'), { format: 'noticeos-compose-customer/1',
         ...(customerLan ? { towerOrigin: lanOrigin, siteReports: true } : {}),
         database: { identity: address('noticeos_identity', identity), grant: address('noticeos_service_grant', grant) },
-        identitySecret: randomBytes(48).toString('base64url'), mailRecipients: customerRehearsal ? [email, south.email] : [email], workspaces: [{ workspaceId: workspace, serviceId }] });
+        identitySecret: randomBytes(48).toString('base64url'), mailRecipients: rehearsal ? [email, south.email, ...rehearsal.recipients ?? []] : [email], workspaces: [{ workspaceId: workspace, serviceId }] });
       let source, selectorFile, currentContainer = containerId.stdout.trim();
       if (customerDevelopment) {
         source = path.join(fs.realpathSync(base), 'mounted-checkout');
@@ -316,8 +317,7 @@ test('the application container runs its schedules with no task service, preserv
         assert.equal(await db(), dbId);
         assert.equal((await compose(['ps', '--quiet', 'noticeos'])).stdout.trim(), currentContainer);
       };
-      const rehearsal = customerRehearsal ? await import(`./test-fixtures/customer-${customerRehearsal}-rehearsal.mjs`) : null;
-      await restart(rehearsal && (() => rehearsal.storeCustomerFiles({ state, customers: [north, south] })));
+      await restart(rehearsal?.storeCustomerFiles && (() => rehearsal.storeCustomerFiles({ state, customers: [north, south] })));
       const starts = () => fs.readFileSync(path.join(state, '.local/compose-customer/app.log'), 'utf8').split('\n')
         .filter(line => line.includes('"event":"start"')).length;
       assert.equal(starts(), 1);
@@ -360,8 +360,8 @@ test('the application container runs its schedules with no task service, preserv
         const signIn = async (email, workspace) => {
           assert.equal((await post(EMAIL_CODE_PATHS.request, { email })).status, 202);
           const outbox = path.join(state, '.local/compose-customer/customer/mail');
-          const message = fs.readdirSync(outbox).map(file => read(path.join(outbox, file))).find(item => item.to === email);
-          const otp = message?.text.match(/\b([0-9]{6})\.$/u)?.[1];
+          const otp = fs.readdirSync(outbox).map(file => read(path.join(outbox, file))).filter(item => item.to === email)
+            .map(item => item.text.match(/\b([0-9]{6})\.$/u)?.[1]).find(Boolean);
           assert.ok(otp, 'the fixture mailbox receives the ordinary code');
           const verified = await post(EMAIL_CODE_PATHS.verify, { email, otp });
           assert.equal(verified.status, 200);
@@ -372,7 +372,7 @@ test('the application container runs its schedules with no task service, preserv
         if (rehearsal) {
           await rehearsal.rehearse({ t, base, state, project: pg.project, image, ownerSql, north, south, site: 'shop', signIn, origin });
           assert.equal((await compose(['stop', 'noticeos'])).code, 0);
-          await rehearsal.verifyCustomerFiles({ state, customers: [north, south] });
+          await rehearsal.verifyCustomerFiles?.({ state, customers: [north, south] });
           return;
         }
         const headers = await signIn(email, workspace);

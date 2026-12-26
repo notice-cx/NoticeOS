@@ -1,6 +1,7 @@
 import type { AssetDecision, ExecutiveInsight, HandoffTask } from "./asset-detail";
 import type { AnnotationTimeline } from "./annotations";
 import { evidenceInstant } from "./signal-liveness";
+import { isFindingTask } from "./finding-task";
 import { isAmber } from "./freshness";
 import { WORK_POLL_CADENCE_HOURS } from "./work";
 
@@ -30,6 +31,8 @@ export interface RecommendationBasis {
 export interface RecommendationSubject {
   kind: "finding" | "query" | "page";
   key: string;
+  /** The finding's one search or page, which its task is keyed by. */
+  scope?: ExecutiveInsight["scope"];
   sources: RecommendationBasis[];
   /** Only supplied when inspecting an explicitly older analysis. */
   generatedAt?: string | null;
@@ -98,7 +101,7 @@ export function recommendationDate(value: unknown, nowMs: number): string | null
 }
 
 export function findingBasis(insight: ExecutiveInsight): RecommendationSubject {
-  return { kind: "finding", key: insight.key, sources: insight.sources.map((source) => ({
+  return { kind: "finding", key: insight.key, ...(insight.scope ? { scope: insight.scope } : {}), sources: insight.sources.map((source) => ({
     source, windowStart: insight.windowStart, windowEnd: insight.windowEnd,
   })) };
 }
@@ -136,7 +139,7 @@ export function recommendationValidity(
 
   const capturedAt = evidenceInstant(context?.taskSnapshotAt, nowMs);
   const linked: RecommendationTaskCheck[] = (context?.handoffs ?? [])
-    .filter((task) => task.kind === subject.kind && task.key === subject.key)
+    .filter((task) => subject.kind === "finding" ? isFindingTask(task, subject) : task.kind === subject.kind && task.key === subject.key)
     .map((task) => {
       const closedAt = evidenceInstant(task.closedAt, nowMs);
       return {

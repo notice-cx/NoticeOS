@@ -23,12 +23,14 @@ export interface HostedMcpOptions {
      * Ntasks, whose tools take these names and arguments, as a visitor who may only read. */
     readonly taskTools?: (name: string, args: Readonly<Record<string, unknown>>) => Promise<unknown>;
     /** Hosted only, and required there: the request's verified token, and its
-     * person's workspaces. Admission verifies again, per workspace, per call. */
+     * person's workspaces, or the one a call names. The full list is cut short, so
+     * it cannot say that a workspace is not theirs. Admission verifies again, per
+     * workspace, per call. */
     readonly agents?: {
         verify(request: Request): Promise<{
             readonly scopes: readonly string[];
         } | null>;
-        workspaces(request: Request): Promise<readonly HostedMcpWorkspace[] | null>;
+        workspaces(request: Request, workspaceId?: string): Promise<readonly HostedMcpWorkspace[] | null>;
     };
     /** Sends one read-model MCP call to the Tower Worker. Without it, only the
      * task tools are offered. */

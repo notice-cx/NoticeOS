@@ -9,6 +9,7 @@ import type {
   AnnotationRow,
   CreateAnnotationInput,
   CreateAnnotationResult,
+  DeployCheckAnswer,
   WatchScopeInput,
   WatchSeries,
 } from '@noticeos/contract';
@@ -42,32 +43,37 @@ const REACH_MS = WATCH_VERDICT_DAYS[0] * 86_400_000;
 
 /**
  * Record a timeline event and, when it is a task's deploy, open that task's
- * outcome check. The event is stored first and its result is the answer: a
- * check that cannot be registered is logged and never costs the event. A
- * replayed event tries again, so a registration that failed is repaired by
- * sending the deploy once more.
+ * outcome check. The event is stored first: a check that cannot be registered is
+ * logged, said in `check`, and never costs the event. A replayed event tries
+ * again, so a registration that failed is repaired by sending the deploy once
+ * more.
  *
  * `mayRegister` is false for a caller allowed to write the timeline but not to
- * register measurements.
+ * register measurements. `byProduct` is a product reporting its own release: it
+ * adds an event and opens a check, and never closes or replaces a check that is
+ * already there.
  */
 export async function recordAnnotation(
   env: IngestEnv,
   input: CreateAnnotationInput,
   nowMs: number = Date.now(),
   actor: MutationActor | null = null,
-  { mayRegister = true }: { mayRegister?: boolean } = {},
+  { mayRegister = true, byProduct = false }: { mayRegister?: boolean; byProduct?: boolean } = {},
 ): Promise<CreateAnnotationResult> {
-  const result = await writeAnnotation(env, input, nowMs, actor);
-  if (!result.ok || !mayRegister) return result;
+  const result = await writeAnnotation(env, input, nowMs, actor, { onceWhileNewest: byProduct });
+  if (!result.ok || !mayRegister || result.annotation.kind !== 'deploy') return result;
   const { id, asset } = result.annotation;
   try {
-    const refused = await registerDeployCheck(env, result.annotation, nowMs, actor);
-    if (refused) console.warn(JSON.stringify({ event: 'deploy_check_refused', asset, annotation: id, fields: refused }));
+    const { check, refused } = await registerDeployCheck(env, result.annotation, nowMs, actor, !byProduct);
+    if (refused.length > 0) {
+      console.warn(JSON.stringify({ event: 'deploy_check_refused', asset, annotation: id, fields: refused }));
+    }
+    return { ...result, check };
   } catch (error) {
     console.error(JSON.stringify({ event: 'deploy_check_failed', asset, annotation: id,
       error: error instanceof Error ? error.name : 'unknown' }));
+    return { ...result, check: 'failed' };
   }
-  return result;
 }
 
 /** The check a task's first deploy calls for. */
@@ -80,8 +86,8 @@ interface ExpectedCheck {
 }
 
 /**
- * Register the check a deploy's task expects; the refused fields when the
- * registration rules turn it down, otherwise null.
+ * Register the check a deploy's task expects. `refused` holds the fields the
+ * registration rules turned down.
  *
  * The check is about the task's first deploy on the asset, whichever deploy was
  * just recorded: a baseline has to end before the change began, and an earlier
@@ -91,19 +97,22 @@ interface ExpectedCheck {
  * check that a later deploy opened is then replaced, or only closed when the
  * first deploy is too old to open one, as long as nothing has read it. So every
  * order ends with the same check. A deploy naming several tasks opens none, but
- * it can be the earlier start of a check each of them has.
+ * it can be the earlier start of a check each of them has. Without `mayReplace`
+ * a check that is there stays as it is.
  */
 async function registerDeployCheck(
   env: IngestEnv,
   deploy: AnnotationRow,
   nowMs: number,
   actor: MutationActor | null,
-): Promise<string[] | null> {
-  if (deployReferences(deploy).tasks.length === 0) return null;
+  mayReplace: boolean,
+): Promise<{ check: DeployCheckAnswer; refused: string[] }> {
+  const refused: string[] = [];
+  if (deployReferences(deploy).tasks.length === 0) return { check: 'no_task', refused };
   // The writes below ask again while holding the task; this read only spares a
   // replayed deploy the query's archive.
-  const expected = await env.STORE.read((tx) => expectedChecks(tx, deploy, nowMs));
-  const refused: string[] = [];
+  const { shipped, standing, expected } = await env.STORE.read((tx) => expectedChecks(tx, deploy, nowMs, mayReplace));
+  let check = standing;
   for (const { task, first, baseline, scope } of expected) {
     if (scope === null) {
       await env.STORE.write(async (tx) => {
@@ -111,6 +120,7 @@ async function registerDeployCheck(
         const held = await findTaskCheck(tx, deploy.asset, task);
         if (held) await replaceLaterCheck(tx, held, baseline.end, nowMs);
       });
+      if (task === shipped) check = 'too_old';
       continue;
     }
     const result = await writeWatchWindow(
@@ -131,23 +141,32 @@ async function registerDeployCheck(
       },
       nowMs,
       actor,
-      { fromDeploy: true },
+      { fromDeploy: true, mayReplace },
     );
     if (!result.ok) refused.push(...(result.error === 'validation' ? result.issues.map((issue) => issue.path) : ['asset']));
+    if (task === shipped) check = !result.ok ? 'failed' : result.created ? 'opened' : 'exists';
   }
-  return refused.length > 0 ? refused : null;
+  return { check, refused };
 }
 
 /** What the tasks this deploy names call for now: a check for the one it
- * ships, and a correction for any whose check started from a later deploy. */
-async function expectedChecks(tx: Transaction, deploy: AnnotationRow, nowMs: number): Promise<ExpectedCheck[]> {
+ * ships, and a correction for any whose check started from a later deploy.
+ * `standing` is the answer about the shipped task when nothing is expected. */
+async function expectedChecks(
+  tx: Transaction,
+  deploy: AnnotationRow,
+  nowMs: number,
+  mayReplace: boolean,
+): Promise<{ shipped: string | null; standing: DeployCheckAnswer; expected: ExpectedCheck[] }> {
   const projects = await taskProjects(tx, deploy.asset);
   const prefix = projects.map((project) => project.prefix).find((value) => typeof value === 'string') ?? null;
   const { task: shipped, tasks } = deployReferences(deploy, prefix);
   const expected: ExpectedCheck[] = [];
+  let standing: DeployCheckAnswer = shipped === null ? 'several_tasks' : 'no_finding';
   for (const task of tasks) {
     const held = await findTaskCheck(tx, deploy.asset, task);
-    if (held ? !isUnreadDeployCheck(held) : task !== shipped) continue;
+    if (held && task === shipped) standing = 'exists';
+    if (held ? !mayReplace || !isUnreadDeployCheck(held) : task !== shipped) continue;
     // A replacement keeps the page or query of the check it replaces: the task
     // may have been filed about another one since, or left the snapshot.
     const scope = held ? (JSON.parse(held.scope_json!) as WatchScopeInput) : expectedScope(projects, task);
@@ -157,10 +176,13 @@ async function expectedChecks(tx: Transaction, deploy: AnnotationRow, nowMs: num
     const baseline = watchBaselineFor(first.at.slice(0, 10));
     if (held && held.baseline_end <= baseline.end) continue;
     const tooOld = Date.parse(first.at) < nowMs - REACH_MS;
-    if (tooOld && !held) continue;
+    if (tooOld && !held) {
+      standing = 'too_old';
+      continue;
+    }
     expected.push({ task, first, baseline, scope: tooOld ? null : scope });
   }
-  return expected;
+  return { shipped, standing, expected };
 }
 
 /** The asset's own task projects as the newest task snapshot read them. A
@@ -219,10 +241,11 @@ async function proposedDeltaPct(
   return watchCalibration(history, watchDaySpan(baseline.start, baseline.end))?.suggestedPct ?? WATCH_DEFAULT_DELTA_PCT;
 }
 
-/** The deploy in its own words. A commit that was the deploy's `ref` is added,
- * because the check keeps the event's number and the task's id but not that. */
+/** The deploy in its own words: the note's first line, the one the Results tab
+ * offers the form with. A commit that was the deploy's `ref` is added, because
+ * the check keeps the event's number and the task's id but not that. */
 function checkNote(note: string | null, task: string, commit: string | null): string {
-  const words = note?.trim() || `Deploy for ${task}`;
+  const words = note?.trim().split('\n')[0]!.trimEnd() || `Deploy for ${task}`;
   if (commit === null || words.includes(commit)) return words;
   const suffix = ` · Commit ${commit}`;
   return `${words.slice(0, WATCH_NOTE_MAX - suffix.length)}${suffix}`;

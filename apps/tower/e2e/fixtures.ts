@@ -79,7 +79,7 @@ export const EVERY_SOURCE_CATALOG = [
 
 export const INJECTED: Record<string, unknown> = {
   __MONTHLY_CAPS__: { dataUsd: 25 }, __FLAG_DEFAULTS__: {}, __PULL_CONFIG__: [],
-  __OPERATOR_RATE__: 1, __INTEGRATIONS__: {
+  __OPERATOR_RATE__: 1, __FINDING_FLOOR__: 25, __INTEGRATIONS__: {
     assets: {},
     catalog: [
       ...(INITIAL_DOCUMENTS["config/integrations.json"] as { catalog: unknown[] }).catalog,
@@ -110,6 +110,20 @@ export function journeyFindingSnapshot() {
       sources: ["bing-webmaster/sitemaps"], caveat: "Synthetic fixture: no real asset.",
     }],
   };
+}
+
+/** The same analysis with one finding about one Google search instead: its
+ * estimated visits have a price once the site reports revenue, and its task is
+ * keyed by the search. `/__journey/finding?about=search` saves it. */
+export const JOURNEY_SEARCH_FINDING_KEY = "search-striking-distance";
+export const JOURNEY_SEARCH = "easy weeknight dinners";
+export function journeySearchFindingSnapshot() {
+  const snapshot = journeyFindingSnapshot();
+  return { ...snapshot, items: [{
+    ...snapshot.items[0]!, key: JOURNEY_SEARCH_FINDING_KEY, kind: "recommendation", title: `Move “${JOURNEY_SEARCH}” up from #9`,
+    primary: { value: "#9", label: "Average position" }, evidence: [{ label: "Clicks a day", value: "40" }], sources: ["gsc/query"],
+    scope: { query: JOURNEY_SEARCH }, traffic: { unit: "sessions", perMonth: 4000, basis: "Synthetic fixture estimate." },
+  }] };
 }
 
 /** A saved analysis whose only collected source is PostHog: 35 days of site

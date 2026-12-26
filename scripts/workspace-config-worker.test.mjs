@@ -119,7 +119,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       for (const file of Object.values(TOWER_CONFIG_FILES)) {
         const name = path.basename(file, '.json');
         const body = name === 'beads' ? { local: true, spokes: [] } : fixture(name);
-        if (name === 'constants') { body.os_time_zone = 'UTC'; body.operator_rate_usd_per_min = version * 101; body.monthly_caps.data_usd = version * 101; }
+        if (name === 'constants') { body.os_time_zone = 'UTC'; body.operator_rate_usd_per_min = version * 101; body.finding_floor_usd_per_month = version * 101; body.monthly_caps.data_usd = version * 101; }
         if (name === 'integrations') body.assets['example.test'] = {
           'bing-webmaster': { status: 'live', siteUrl: `https://${slug}.example.test/` },
           ga4: { status: 'needs-setup', since: new Date().toISOString().slice(0, 10) },
@@ -677,7 +677,11 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
           for (const foreign of ['tenant-a', 'tenant-b', 'demo'].filter(value => value !== marker)) assert.equal(payload.includes(`${foreign} private asset`), false);
           assert.equal(payload.includes('private.example.test'), false);
           if (pathname === '/api/wall') assert.equal(payload.includes(`${marker} private asset`), true);
-          if (pathname === '/api/settings') assert.equal(JSON.parse(payload).taskHub.local, false);
+          if (pathname === '/api/settings') {
+            const settings = JSON.parse(payload);
+            assert.equal(settings.taskHub.local, false);
+            assert.equal(settings.budget.knobs.find(knob => knob.key === 'finding_floor_usd_per_month').value, workspace === a ? 101 : 202);
+          }
         }
         const readProof = { url: origin + '/api/settings', init: { headers: headers(workspace) } };
         const read = await rpc('getConfigDocuments', [Object.values(TOWER_CONFIG_FILES)], readProof);

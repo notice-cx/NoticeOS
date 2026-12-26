@@ -123,6 +123,9 @@ Leave those out, or [install from source](/start/install-from-source).
 **"port N is in use; choose another".**
 The port you named with `--tower-port` is taken. Name another, or leave it out and setup picks the next free one.
 
+**"browsers refuse to open port N; choose another".**
+Browsers block some ports, such as 6000, because other services use them. Name another port with `--tower-port`.
+
 **"the offsite folder … does not exist; a missing sync folder is never made locally".**
 Mount or create the sync folder first, then run setup again.
 
@@ -313,6 +316,9 @@ A browser running code from before the update prompt existed needs one manual re
 
 **The backup failed on "Offsite handoff".**
 The folder in `host-backup.json` has no existing parent; usually the sync mount is missing. Fix the mount. The local set is kept.
+
+**The backup failed on "Retention".**
+Read the reason in the backup report, `state/.local/backup-report.json` in the installation folder. When it names a set whose `backup.json` is damaged, delete or rename the folder of that set ([what to check first](/operate/backups-and-restore#if-it-didn-t-work)).
 
 **The backup failed on "Task hub".**
 Ntasks gave no export; the backup's record names why ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)). Run `pnpm os:backup` again once it answers.

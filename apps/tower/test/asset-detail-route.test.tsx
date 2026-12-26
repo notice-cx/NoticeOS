@@ -3987,6 +3987,20 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     });
   });
 
+  it("lists a deploy older than the timeline reaches and opens the form on it", async () => {
+    const payload = withUncheckedDeploy();
+    const [newer, deploy] = payload.annotations.items;
+    const fetchMock = stubFetch(200, {
+      ...payload,
+      annotations: { ...payload.annotations, items: [newer], olderCount: 1, olderUnchecked: [deploy] },
+    });
+    const { findByRole } = renderRoute("meadow.example", "", "activity");
+    fireEvent.click(await findByRole("button", { name: "Watch the outcome for md-1w2" }));
+    expect(await screen.findByLabelText("What changed")).toHaveValue("41");
+    fireEvent.click(await findByRole("button", { name: "Register" }));
+    await waitFor(() => expect(postedBody(fetchMock)).toMatchObject({ ref: "41", readback_bead: "md-1w2" }));
+  });
+
   it("offers each task whose first deploy is the same one, and starts the form again for the other task", async () => {
     const page = (task: string) => `https://meadow.example/${task}`;
     const payload = withUncheckedDeploy(["md-1w2", "md-4kq"].map((taskId) => (

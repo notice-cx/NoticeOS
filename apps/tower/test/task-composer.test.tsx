@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SettingsPayload, TaskHubSpoke } from "@shared/settings";
 import { READ_ONLY_DEPLOYMENT, READ_ONLY_TASKS_HINT, type TasksCapabilities, type TaskServiceStatus } from "@shared/tasks";
 import type { NewTask } from "@/lib/api";
+import type { ExecutiveInsight } from "@shared/asset-detail";
 
 /** The composer and copied MCP fields describe the same task. */
 
@@ -205,6 +206,48 @@ describe('hosted composer fields', () => {
 function parseCommand(markdown: string) {
   return JSON.parse(markdown.match(/`{3,}json\n([\s\S]*?)\n`{3,}/)![1]!) as Omit<NewTask, 'project'>;
 }
+
+describe("a finding with an estimate", () => {
+  const finding = (revenue?: ExecutiveInsight["revenue"]): ExecutiveInsight => ({
+    key: "search-striking-distance", kind: "recommendation", title: "Move “weekly meal plan” into the top results",
+    summary: "", whyItMatters: "", primary: { value: "700", label: "Captured impressions" }, confidence: "high",
+    windowStart: "2026-07-01", windowEnd: "2026-07-28", evidence: [], sources: ["gsc/page-query"], caveat: "",
+    traffic: { unit: "sessions", perMonth: 950, basis: "How it was reached." }, ...(revenue ? { revenue } : {}),
+  });
+
+  it("starts the form at its dollars and says so in the task", () => {
+    const handoff = findingTaskHandoff(finding({ perMonth: 38, currency: "USD", rate: 0.04 }), "meadow.example")!;
+    renderComposer(taskHandoffPrefill(handoff));
+    expect(field("Predicted change, a month").value).toBe("38");
+    expect(taskHandoffPrefill(handoff)!.description).toContain("Estimated change: ≈ $38 a month.");
+    // `create_task` has no such field: a copied task states the estimate in words.
+    expect(parseCommand(taskHandoffSection(handoff).join("\n"))).not.toHaveProperty("valuePerMonth");
+  });
+
+  it("gives the form no dollars for another currency, or for visits alone", () => {
+    const euros = findingTaskHandoff(finding({ perMonth: 38, currency: "EUR", rate: 0.04 }), "meadow.example")!;
+    expect(taskHandoffPrefill(euros)).not.toHaveProperty("valuePerMonth");
+    expect(taskHandoffPrefill(euros)!.description).toContain("≈ €38 a month");
+    const visits = findingTaskHandoff(finding(), "meadow.example")!;
+    expect(taskHandoffPrefill(visits)).not.toHaveProperty("valuePerMonth");
+    expect(taskHandoffPrefill(visits)!.description).toContain("Estimated change: ≈ 950 visits a month.");
+  });
+});
+
+describe("a finding about one search or one page", () => {
+  const finding: ExecutiveInsight = {
+    key: "search-striking-distance", kind: "recommendation", title: "Move “weekly meal plan” into the top results",
+    summary: "", whyItMatters: "", primary: { value: "700", label: "Captured impressions" }, confidence: "high",
+    windowStart: "2026-07-01", windowEnd: "2026-07-28", evidence: [], sources: ["gsc/page-query"], caveat: "",
+  };
+  const filed = (scope?: ExecutiveInsight["scope"]) => taskHandoffPrefill(findingTaskHandoff({ ...finding, ...(scope ? { scope } : {}) }, "meadow.example"))!.metadata;
+
+  it.each([
+    [{ query: "weekly meal plan" }, "query", "weekly meal plan"], [{ page: "/meal-plan" }, "page", "/meal-plan"], [undefined, "finding", finding.key],
+  ] as const)("files %j as a %s task and keeps its rule", (scope, kind, key) => {
+    expect(filed(scope)).toMatchObject({ noticeos_kind: kind, noticeos_key: key, noticeos_rule: finding.key });
+  });
+});
 
 describe("the composer's prefill is the copied MCP task", () => {
   const cases = [

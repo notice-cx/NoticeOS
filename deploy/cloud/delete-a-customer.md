@@ -17,7 +17,7 @@ To remove one product of a workspace, use **Settings** on the product instead.
 | Deleted | Products, readings, settings, notes, money entries, history, connections and their keys, members, invitations, job permissions, report files, and what an earlier restore saved of it | The account with its email address, sign-ins, codes, memberships, invitations to the address, saved display choices, and the agents they allowed |
 | Also deleted | The account of each member who is in no other workspace and invited to none | The Google and AdSense connections that are signed in with the address |
 | Canceled at Google | Its Google and AdSense sign-ins, unless another workspace may use the same Google account | The same sign-ins |
-| Stays | The id and the web address, so that nobody else can get it. Its tasks in Ntasks, which is a separate service | The workspaces they were in. An id number in the record of past changes |
+| Stays | The id and the web address, so that nobody else can get it. Its tasks in Ntasks, which is a separate service | The workspaces they were in. An id number in the record of past changes, and their address where a change wrote it down, such as [a handover after a lost mailbox](lost-mailbox.md) |
 
 Backups hold the deleted data until they expire. See
 [When the backups are clean](#when-the-backups-are-clean).
@@ -101,7 +101,8 @@ WORKSPACE=<workspace id>
    ```
 
    Records that somebody wrote the address into, such as a note, stay. The
-   command names them, so that an owner can change them.
+   command names them, so that an owner can change them. Nobody edits the record
+   of past changes, so an address in it stays until the workspace is deleted.
 
 3. Do [After each deletion](#after-each-deletion).
 
@@ -117,9 +118,53 @@ WORKSPACE=<workspace id>
    ~/noticeos/noticeos backup
    ```
 
-3. With approval, delete the copies that no cleanup removes and that are older
-   than the deletion: backup folders you renamed, such as `keep-<date>`, on the
-   server and in the offsite folder.
+3. Find the copies that no cleanup removes. Delete those older than the
+   deletion, with approval:
+
+   - On the server, in `~/noticeos/state/.local/backups`, folders you renamed, such
+     as `keep-<date>`, and folders with a date that have no `RESTORE.md`.
+   - On the server and in the offsite folder, sets whose `backup.json` is damaged,
+     missing or not recognized. They can still hold the deleted data, and no cleanup
+     removes them. While a `backup.json` is damaged, the backup in step 2 fails on
+     **Retention** and prints no list of the offsite folders that stay. The report
+     names the damaged set. Delete that folder here, do not rename it. Then make the
+     backup again.
+   - When the server has an offsite folder, the folders there that no cleanup
+     removes. When the backup in step 2 succeeded, it printed how many there are
+     and their oldest known date, or nothing when there are none. The report
+     `~/noticeos/state/.local/backup-report.json` names them under
+     `offsiteLeftovers`, also the sets that the server made but cannot remove, for
+     example because their `backup.json` is missing or not recognized. This prints
+     the paths of the others. Compare the two lists. `OFFSITE` is the folder that
+     `setup --offsite` got:
+
+     ```sh
+     OFFSITE=<offsite folder>
+     find "$OFFSITE"/backups -mindepth 1 -maxdepth 1 -type d | while read -r set; do
+       ls "$set/." > /dev/null || continue
+       if [ -f "$set/RESTORE.md" ] && basename "$set" | grep -Eq '^[0-9]{4}(-[0-9]{2}){2}(-[0-9]{6}|-incomplete-[0-9a-f-]+)?$'; then
+         mark=$(sha256sum < "$set/RESTORE.md" | cut -c1-64)
+         grep -q "$mark" ~/noticeos/state/.local/backup-offsite-sets.json
+         [ $? -eq 1 ] || continue
+       fi
+       echo "$set"
+     done
+     ```
+
+     It prints what the server does not know as one of its sets:
+
+     - A set that it made before it was last restored onto another machine, or
+       that had no local copy when the server was updated to the version that
+       keeps a list of its sets. The name starts with the date.
+     - A folder that you or a sync client renamed, such as `keep-<date>`.
+     - The rest of an unfinished copy or removal. Its name starts with `.backup-`
+       or `.removing-`, or it has no `RESTORE.md`. Delete it whatever its date.
+
+     An error means that a folder, a file or the list could not be read. Correct
+     that and run it again. If another installation uses the same folder by mistake,
+     its folders are printed too. Leave those. When you are not sure whose it is,
+     leave it and ask.
+   - If the server no longer uses an offsite folder, delete its sets by hand.
 4. Tell the customer that it is done, and the day the backups are clean.
 
 ## When the backups are clean
@@ -127,8 +172,9 @@ WORKSPACE=<workspace id>
 With the backup settings from
 [step 3 of the move](owner-move.md#3-install-the-empty-app-on-the-server), the last nightly backup that has the
 data is removed at most 7 days after the deletion, on the server and in the
-offsite folder. With a second weekly backup it is 14 days. This assumes that
-each nightly backup completes, because a failed one removes no older copy.
+offsite folder. This assumes that each nightly backup completes, because a
+failed one removes no older copy. It also assumes that step 3 above is done: the
+copies it finds stay until you delete them.
 
 An installation that sets `analyticalHistoryDirectory` in `host-backup.json`
 also keeps the deleted workspace's archived rows in that folder and in its
@@ -180,7 +226,8 @@ Nobody needs to run anything for these. The app deletes them once an hour:
 
 | Record | Deleted |
 | --- | --- |
-| A sign-in, with its time, browser name and network address | 30 days after it ended. A sign-in ends by itself after 7 days |
+| A sign-in, with its time, browser name and network address | 30 days after it ended. A sign-in ends by itself 7 days after the person last used Notice in that browser |
+| A sign-in that the person signed out of. Its browser name and network address go at once, and its time stays | 30 days after the sign-out |
 | An emailed code | One day after it expired |
 | A request counter, with the network address it counted | One day after the last request |
 

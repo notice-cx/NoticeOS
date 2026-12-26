@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { PORTFOLIO_BRIEF_ABSTENTION, portfolioBriefFactOpening, type PortfolioBriefEvidence } from '@noticeos/contract/portfolio-brief';
+import { portfolioBriefPrompt } from '../src/portfolio-brief-prompt.js';
 import { parsePortfolioBrief, portfolioBriefModelEvidence } from '../src/portfolio-brief-response.js';
 
 const evidence: PortfolioBriefEvidence = {
@@ -21,7 +22,7 @@ Next: Compare traffic mix and revenue per daily user across segments`;
 it('turns readable prose into cards with verified source IDs and an application-written timeframe', () => {
   const result = parsePortfolioBrief(prose, evidence);
   expect(result.insights[0]).toEqual({ title: 'Review traffic quality',
-    observation: `${portfolioBriefFactOpening(evidence.facts[0]!)}Traffic rose 50%. Revenue fell 20%.`,
+    observation: `${portfolioBriefFactOpening(evidence.facts[0]!)}traffic rose 50%. Revenue fell 20%.`,
     why: 'More visits are not producing proportional revenue.', action: 'Compare traffic mix and revenue per daily user across segments.',
     evidenceIds: [evidence.facts[0]!.id] });
   expect(result.assessment).toBe('Review the mismatch before increasing acquisition spending.');
@@ -53,6 +54,18 @@ it('uses bounded request-local source labels and keeps untrusted source text out
   expect(packet.sources[0]).not.toHaveProperty('href');
   expect(packet.sources[0]).not.toHaveProperty('observedAt');
   expect(JSON.stringify(packet)).not.toContain(evidence.facts[0]!.id);
+});
+
+it('names a product a product in everything the model reads', () => {
+  const data = { asset: 'example', name: 'Example', assets: [{ asset: 'example', current: 3 }], decliningAssets: 1, selectedAssetIds: ['example'],
+    note: 'Asset import finished', speed: { asset: 'example', product: 'kept' } };
+  const packet = { ...evidence, facts: [{ ...evidence.facts[0]!, data }] };
+  const sent = JSON.parse(portfolioBriefModelEvidence(packet));
+  expect(sent.sources[0].data).toEqual({ product: 'example', name: 'Example', products: [{ product: 'example', current: 3 }], decliningProducts: 1,
+    selectedProductIds: ['example'], note: 'Asset import finished', speed: { asset: 'example', product: 'kept' } });
+  expect(sent.coverage).toEqual({ products: 1, includedProducts: 1, projects: 0, readableProjects: 0, omittedAlerts: 0, omittedTasks: 0 });
+  expect(packet.facts[0]!.data).toBe(data);
+  expect(portfolioBriefPrompt()).not.toMatch(/\bassets?\b/i);
 });
 
 it('accepts explicit abstention and strips a leading reasoning block without publishing it', () => {
@@ -103,7 +116,20 @@ it('keeps a correct source opening and ordinary non-temporal prose', () => {
   const observation = `${portfolioBriefFactOpening(evidence.facts[0]!)}traffic rose. Revenue fell.`;
   expect(parsePortfolioBrief(prose.replace('Traffic rose 50%. Revenue fell 20%.', observation), evidence).insights[0]?.observation).toBe(observation);
   expect(parsePortfolioBrief(prose.replace('Traffic rose 50%. Revenue fell 20%.', 'During checkout, errors increased.'), evidence).insights[0]?.observation)
-    .toContain('During checkout, errors increased.');
+    .toContain('during checkout, errors increased.');
+});
+
+it.each([
+  ['Daily users fell on Example.', 'daily users fell on Example.'],
+  ['The Example site lost visits.', 'the Example site lost visits.'],
+  ['Example lost visits.', 'Example lost visits.'],
+  ['Search Console shows fewer clicks.', 'Search Console shows fewer clicks.'],
+  ['GA4 users fell.', 'GA4 users fell.'],
+])('writes the first word after the period as in the middle of a sentence, and keeps a name: %s', (written, drawn) => {
+  const opening = portfolioBriefFactOpening(evidence.facts[0]!);
+  for (const observation of [written, `${opening}${written}`]) {
+    expect(parsePortfolioBrief(prose.replace('Traffic rose 50%. Revenue fell 20%.', observation), evidence).insights[0]?.observation).toBe(`${opening}${drawn}`);
+  }
 });
 
 it('allows a current decision as context without making it a numeric comparison', () => {

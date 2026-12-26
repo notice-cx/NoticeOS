@@ -99,13 +99,15 @@ describe('DataForSEO account credit', () => {
       const result = await runDataForSeoDumps(env, { nowMs: NOW, fetchImpl,
         scope: { asset: 'meadow.example', families: ['serp-panel'] } });
       expect(result.outcomes).toEqual([expect.objectContaining({ status: 'error', errorCode: 'local_store_failed', objectKey: null })]);
-      expect(calls).toHaveLength(1);
+      // Three different searches: after the third answer that cannot be saved, no more are bought.
+      expect(new Set(calls.map(({ task }) => JSON.stringify(task))).size).toBe(3);
+      expect(calls).toHaveLength(3);
       expect(accountCalls(calls)).toHaveLength(0);
-      expect(result.costUsd).toBeCloseTo(0.004, 6);
+      expect(result.costUsd).toBeCloseTo(0.012, 6);
       expect(await pgFirst<{ errorCode: string; costUsd: number }>(
         `SELECT error_code AS "errorCode", provider_cost_usd AS "costUsd" FROM ${ARCHIVE_RUNS}
           WHERE asset = 'meadow.example' AND integration = 'dataforseo' AND report = 'serp-panel'`,
-      )).toMatchObject({ errorCode: 'local_store_failed', costUsd: 0.004 });
+      )).toMatchObject({ errorCode: 'local_store_failed', costUsd: 0.012 });
       const summary = (await credentialSummary(env, 'dataforseo'))!;
       expect(summary.lastError).toBeNull();
       expect(summary.lastOkAt).toBeNull();

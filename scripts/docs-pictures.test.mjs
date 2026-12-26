@@ -64,13 +64,20 @@ test('with other databases and state folders named around it, the demo connects 
   const start = path.join(temp, 'n-pics-other/start.mjs');
   fs.writeFileSync(start, `
     import fs from 'node:fs';
+    import http from 'node:http';
     import path from 'node:path';
     import { startPictureDemo } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};
     const demo = await startPictureDemo({ ntasksRoot: ${JSON.stringify(NTASKS)} });
     const runtime = JSON.parse(fs.readFileSync(path.join(demo.folder, 'state/runtime/runtime.json'), 'utf8'));
+    const read = (address) => new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port: demo.port, path: address, headers: { host: 'demo.example.com' } }, async (reply) => {
+        resolve(JSON.parse(Buffer.concat(await reply.toArray())));
+      }).once('error', reject);
+    });
+    const { generatedAt } = await read('/api/demo/presentation'), { runtimeFresh } = await read('/api/scheduled-jobs');
     const started = fs.readFileSync(path.join(demo.folder, 'pg/data/postmaster.pid'), 'utf8').split('\\n');
     await demo.close();
-    fs.writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ folder: demo.folder, environment: Object.keys(process.env), data: started[1], port: started[3],
+    fs.writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ folder: demo.folder, time: new Date().toISOString(), generatedAt, runtimeFresh, environment: Object.keys(process.env), data: started[1], port: started[3],
       urls: [runtime.workspaceDatabaseUrl, runtime.tasks.identity.connectionString, runtime.activity.connectionString, runtime.activity.grantConnectionString] }));
     process.exit();
   `);
@@ -86,6 +93,9 @@ test('with other databases and state folders named around it, the demo connects 
 
   assert.deepEqual(result.environment.filter((name) => Object.hasOwn(named, name)), [], 'the run forgot every one of those names');
   assert.equal(path.dirname(result.folder), temp);
+  assert.match(result.time, /T14:3\d:/, 'the demo ran at the pictures\' time of day');
+  assert.ok(result.generatedAt && Date.parse(result.time) - Date.parse(result.generatedAt) < 120_000 && result.generatedAt <= result.time, `its newest data is from then: ${result.generatedAt}`);
+  assert.equal(result.runtimeFresh, true, 'its scheduler shows a sign of life from then');
   assert.equal(result.data, path.join(result.folder, 'pg/data'), 'the server is the one in this run\'s folder');
   assert.notEqual(result.port, String(port));
   for (const each of result.urls) assert.equal(new URL(each).host, `127.0.0.1:${result.port}`);

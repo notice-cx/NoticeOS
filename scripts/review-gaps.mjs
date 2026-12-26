@@ -18,6 +18,9 @@ import { invokedDirectly } from './invoked-directly.mjs';
 /** How a comment starts once a merged change was read after its merge. */
 export const REVIEWED = 'Reviewed after merge';
 const CODERABBIT = 'coderabbitai';
+const CLAUDE = 'github-actions';
+/** The files whose change the Claude review may not approve: the same pattern as in claude-review.yml. */
+export const REVIEW_RULES = /^\.github(\/|$)|^\.coderabbit\.yaml$|^docs\/reference\/agent-workflow\.md$|(^|\/)\.claude(\/|$)|(^|\/)(AGENTS(\.override)?\.md|CLAUDE(\.local)?\.md|\.gitattributes|\.gitmodules|\.mcp\.json)$/i;
 const ASK = /^@coderabbitai\s+(?:full\s+)?review\b/iu;
 
 const QUERY = `query($owner: String!, $name: String!, $state: PullRequestState!, $endCursor: String) {
@@ -27,6 +30,7 @@ const QUERY = `query($owner: String!, $name: String!, $state: PullRequestState!,
       nodes {
         number title url state isDraft updatedAt mergedAt headRefOid
         author { login }
+        files(first: 100) { totalCount nodes { path } }
         reviews(last: 50) { nodes { author { login __typename } authorAssociation submittedAt commit { oid } state bodyText comments(first: 20) { nodes { replyTo { id } } } } }
         comments(last: 100) { nodes { author { login __typename } authorAssociation body createdAt } }
         commits(last: 1) { nodes { commit { checkSuites(first: 30) { nodes { app { slug } checkRuns(first: 5) { nodes { name conclusion title completedAt } } } } } } }
@@ -42,15 +46,23 @@ const trusted = (entry) => entry.author?.__typename === 'Bot' || MAINTAINER.has(
 
 // GitHub stores a reply in a comment thread as a review of the newest commit,
 // with no text of its own. Only a verdict, a text or a new remark shows a read.
-const read = (review) => review.state !== 'COMMENTED' || review.bodyText.trim() !== ''
-  || review.comments.nodes.some((remark) => remark.replyTo === null);
+// The Claude review comments, without a verdict, when it could not approve.
+const read = (review) => review.state !== 'COMMENTED' || (review.author?.login !== CLAUDE
+  && (review.bodyText.trim() !== '' || review.comments.nodes.some((remark) => remark.replyTo === null)));
+
+// Any workflow of this repository can approve as github-actions, so on a change
+// to the review rules that approval is not from the Claude review. A file list
+// that GitHub cut short may hide such a change. GitHub names a renamed file by
+// its new path only, so a rules file that moved away is not noticed here.
+const changesRules = ({ files }) => files.totalCount > files.nodes.length || files.nodes.some(({ path }) => REVIEW_RULES.test(path));
 
 /** What a pull request still lacks, or null when its final commit was read,
  * or needs no review: a draft, or an author CodeRabbit is set to skip. */
 export function reviewGap(pull) {
   if (pull.isDraft) return null;
   const author = pull.author?.login;
-  const reviews = pull.reviews.nodes.filter((review) => trusted(review) && read(review) && review.author?.login !== author);
+  const reviews = pull.reviews.nodes.filter((review) => trusted(review) && read(review) && review.author?.login !== author
+    && !(review.author?.login === CLAUDE && review.state === 'APPROVED' && changesRules(pull)));
   if (reviews.some((review) => review.commit?.oid === pull.headRefOid)) return null;
   const comments = pull.comments.nodes.filter(trusted);
   if (pull.state === 'MERGED' && comments.some((comment) => comment.body.trimStart().startsWith(REVIEWED) && comment.createdAt > pull.mergedAt)) return null;

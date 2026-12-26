@@ -213,7 +213,7 @@ export default defineConfig({
       const postgres = await postgresOptions();
       // The test runner wraps global fetch, so use an auxiliary Worker to
       // exercise the unwrapped native function. All outbound traffic is local.
-      const serviceBindings = { NATIVE_MEDIAVINE: 'test-native-mediavine', ...postgres.serviceBindings };
+      const serviceBindings = { NATIVE_MEDIAVINE: 'test-native-mediavine', REDIRECT_LOOP: 'test-redirect-loop', ...postgres.serviceBindings };
       const bindings = {
         TEST_CRONS: wranglerConfig.triggers?.crons ?? [],
         ASSET_TOKENS: JSON.stringify(ASSET_TOKENS),
@@ -248,7 +248,10 @@ export default defineConfig({
               const body = await request.json();
               if (!body.query.includes('sitesForUser')) return new Response('Unexpected test operation', {status: 503});
               return Response.json({ data: { sitesForUser: { edges: [{node: {id: 'synthetic-site', title: 'Test publisher', domain: 'example.test'}}], pageInfo: {hasNextPage: false, endCursor: null} } } });
-            } };` }],
+            } };` },
+            // Sends every request back to its own address, so the runtime gives up in its own words.
+            { name: 'test-redirect-loop', modules: true, compatibilityDate: '2026-07-06',
+              script: `export default { fetch: (request) => new Response(null, { status: 302, headers: { location: request.url } }) };` }],
           bindings: {
             ...bindings,
             // Every name this Worker's env may hold: wrangler.jsonc's bindings

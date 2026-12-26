@@ -4,8 +4,8 @@ import { SCHEDULED_JOBS } from '../../../scripts/scheduled-jobs.mjs';
 import { WORKFLOW_DEFINITIONS } from '../../../scripts/workflow-definitions.mjs';
 import { JOB_LANES, UnknownCronError, runCron, runScheduledCron } from '../src/dispatch.js';
 import IngestWorker from '../src/index.js';
-import { reset } from './helpers.js';
-import { seedConfigDocuments } from '../src/config-store.js';
+import { emptyTables, reset } from './helpers.js';
+import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import constantsJson from './fixture-config/constants.json';
 
 // One list of scheduled jobs. scripts/scheduled-jobs.mts names every job and
@@ -125,12 +125,15 @@ describe('each scheduled job’s own expression', () => {
     vi.restoreAllMocks();
   });
 
-  it('a manual run cannot execute a paused workflow', async () => {
+  // The scheduler honours a pause in saved settings without alert rules, so a manual run does too.
+  it.each([constantsJson, {}])('a manual run cannot execute a paused workflow (%#)', async (settings) => {
+    await emptyTables(['config_documents']);
+    forgetConfigCache();
     const network = vi.fn(async () => new Response('{}'));
     vi.stubGlobal('fetch', network);
     const job = INGEST_JOBS.find(job => job.id === 'freshness')!;
     const seeded = await seedConfigDocuments(env, { documents: {
-      'config/constants.json': { ...structuredClone(constantsJson), schedules: { [job.id]: { enabled: false, cron: job.cron } } },
+      'config/constants.json': { ...structuredClone(settings), schedules: { [job.id]: { enabled: false, cron: job.cron } } },
     }, actor: 'config:seed' });
     expect(seeded.ok).toBe(true);
     const answer = await new IngestWorker(createExecutionContext(), env).runScheduled(job.cron, 'manual');

@@ -22,6 +22,28 @@ function inventory(root, relative = '') {
     return [name];
   });
 }
+/** Keeps the file that names which build `vite preview` serves. The returned
+ * function puts it back, but only while it names this build's `out`: a build
+ * that finished in the meantime wrote its own name there. A name outside
+ * `project` belongs to another build that is still running, so it is not kept. */
+export function keepPreviewBuild(file, { project, out }) {
+  const read = () => {
+    try { return readFileSync(file, 'utf8'); }
+    catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+  };
+  const names = (text, folder) => {
+    let build;
+    try { build = JSON.parse(text).configPath; } catch { return false; }
+    return typeof build === 'string' && path.resolve(path.dirname(file), build).startsWith(path.resolve(folder) + path.sep);
+  };
+  const before = read();
+  return () => {
+    const now = read();
+    if (now === null || !names(now, out)) return;
+    if (before !== null && names(before, project)) writeFileSync(file, before);
+    else rmSync(file, { force: true });
+  };
+}
 /** Trusted build-time defaults root is useful for disposable fixture builds;
  * it never changes the source code or request-selected configuration. */
 export async function buildHostedDemo(options) {
@@ -74,6 +96,10 @@ export async function buildHostedApp({ out, configurationRoot = path.join(ROOT, 
   process.env.NOTICEOS_WORKER_CONFIG_ROOT = work; process.env.NOTICEOS_WORKSPACE_PROFILE = profile;
   const towerSource = path.join(ROOT, 'apps/tower');
   const buildRoot = developmentRelease ? mkdtempSync(path.join(path.dirname(out), 'tower-project-')) : towerSource;
+  // Cloudflare's Vite plugin writes there which build `vite preview` serves.
+  // `out` can be a temporary folder, so this build must not stay named in it.
+  const putBackPreviewBuild = developmentRelease ? undefined
+    : keepPreviewBuild(path.join(towerSource, '.wrangler/deploy/config.json'), { project: towerSource, out });
   let release, towerConfig;
   try {
     if (developmentRelease) {
@@ -100,6 +126,7 @@ export async function buildHostedApp({ out, configurationRoot = path.join(ROOT, 
     if (!towerConfig) refuse('the Tower build wrote no worker configuration');
   } finally {
     if (developmentRelease) rmSync(buildRoot, { recursive: true, force: true });
+    putBackPreviewBuild?.();
     for (const key of selectors) if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key];
   }
   const ingestOut = path.join(out, 'ingest');

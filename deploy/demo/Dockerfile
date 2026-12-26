@@ -3,7 +3,7 @@
 # migrations and its seed and provision tools, built from one exact commit.
 FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS ntasks
 RUN apt-get update && apt-get install --no-install-recommends -y ca-certificates git && rm -rf /var/lib/apt/lists/*
-RUN npm install --global pnpm@12.8.1
+RUN npm install --global pnpm@12.30.1
 COPY deploy/demo/ntasks.json /opt/build/deploy/demo/ntasks.json
 COPY scripts/demo-ntasks-build.mjs scripts/invoked-directly.mjs /opt/build/scripts/
 RUN node /opt/build/scripts/demo-ntasks-build.mjs --out /opt/ntasks && rm -rf /opt/ntasks/.git
@@ -19,7 +19,7 @@ RUN apt-get update && apt-get install --no-install-recommends -y ca-certificates
     && echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main' > /etc/apt/sources.list.d/pgdg.list \
     && apt-get update && apt-get install --no-install-recommends -y postgresql-client-18=18.6-1.pgdg12+2 \
     && rm -rf /var/lib/apt/lists/*
-RUN npm install --global pnpm@12.8.1
+RUN npm install --global pnpm@12.30.1
 # The Worker bundle the ntasks service runs, and the seed and provision tools
 # setup and preparation run, at the paths those tools find each other by.
 COPY --from=ntasks /opt/ntasks/dist /opt/ntasks/dist

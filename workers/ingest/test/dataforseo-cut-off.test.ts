@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SERP_PANEL_CALL_USD } from '@noticeos/contract';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import { DATAFORSEO_DUMPS_CRON } from '../src/crons.js';
+import { runDataForSeoRecovery } from '../src/dataforseo-dumps.js';
 import { runCollectNow, runScheduledCron } from '../src/dispatch.js';
 import { readIntegrationHealth } from '../src/integration-health-read.js';
 import { forgetIsolateState } from '../src/isolate-state.js';
@@ -17,12 +18,12 @@ import { forgetConfigDocuments, pgRows } from './helpers.js';
 const SITES = ['ferns.example', 'meadow.example', 'northwind.example'];
 const SEARCHES = SITES.flatMap(site => [1, 2].flatMap(term => ['mobile', 'desktop'].map(device => `${site} ${term} ${device}`)));
 const DUE = new Date(NOW).toISOString(), HOUR = 3_600_000;
+const PANEL = { assets: Object.fromEntries(SITES.map(site => [site, { queries: [`${site} 1`, `${site} 2`] }])) };
 
 beforeEach(async () => {
   await resetWithFernsLaunched();
   expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': constants,
-    'config/ga4-custom-dimensions.json': customDimensions, 'config/integrations.json': integrations, 'config/serp-panel.json': {
-    assets: Object.fromEntries(SITES.map(site => [site, { queries: [`${site} 1`, `${site} 2`] }])) } }, actor: 'config:seed' }, NOW)).ok).toBe(true);
+    'config/ga4-custom-dimensions.json': customDimensions, 'config/integrations.json': integrations, 'config/serp-panel.json': PANEL }, actor: 'config:seed' }, NOW)).ok).toBe(true);
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -99,16 +100,20 @@ it('collects the other sites on the same day, and buys nothing for the first one
   expect(Object.values(await health(NOW + 4 * HOUR))).toEqual(['healthy', 'healthy', 'healthy']);
 });
 
-it('buys nothing on a later day, and shows the sites it did not reach as failing, with the reason', async () => {
+it('buys nothing on a later day, shows the sites it did not finish as failing, with the reason, and leaves the half-bought panel to the daily recovery', async () => {
   const monday = await stoppedMonday();
   const [first, second, third] = [...new Set([...monday.bought.map(search => search.split(' ')[0]!), ...SITES])];
   const paid = monday.paid();
   await monday.restart(NOW + 20 * HOUR);
   expect(monday.paid()).toBe(paid);
-  expect(await panels()).toMatchObject([{ site: first, status: 'success' }, { site: second, status: 'success', rows: 3 },
-    { site: second, status: 'error', message: expect.stringMatching(/^3 of 4 calls unanswered .*interrupted/u), date: '2026-07-27' },
-    { site: third, status: 'error', message: expect.stringMatching(/interrupted/u), date: '2026-07-27' }]);
+  expect(await panels()).toMatchObject([{ site: first, status: 'success' }, ...[second, third].map(site =>
+    ({ site, status: 'error', message: expect.stringMatching(/interrupted/u) as string, date: '2026-07-27' }))]);
   expect(await health(NOW + 21 * HOUR)).toEqual({ [first!]: 'healthy', [second!]: 'failing', [third!]: 'failing' });
+
+  vi.setSystemTime(NOW + 23.5 * HOUR);
+  expect(await runDataForSeoRecovery(env, { serpPanelConfig: PANEL })).toMatchObject({ attempted: 1, succeeded: 1 });
+  expect((await panels()).at(-1)).toMatchObject({ site: second, status: 'success', rows: 12, date: '2026-07-27' });
+  expect(monday.bought.filter((search, index) => monday.bought.indexOf(search) !== index)).toEqual([monday.stop]);
 });
 
 it('goes on with a late collection on the day it began, under the day it was due', async () => {
@@ -122,7 +127,7 @@ it('buys nothing on the day after a late collection was cut off', async () => {
   const tuesday = await stoppedMonday(NOW + 24 * HOUR), paid = tuesday.paid();
   await tuesday.restart(NOW + 48 * HOUR);
   expect(tuesday.paid()).toBe(paid);
-  expect(await panels()).toMatchObject([{ status: 'success' }, { status: 'success', rows: 3 }, { status: 'error' }, { status: 'error' }]
+  expect(await panels()).toMatchObject([{ status: 'success' }, { status: 'error' }, { status: 'error' }]
     .map(row => ({ ...row, date: '2026-07-27' })));
 });
 

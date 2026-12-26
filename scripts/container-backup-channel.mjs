@@ -132,12 +132,26 @@ function resultChecked(value) {
   return { ok: value.ok, detail: value.detail, ...(failure.stage === undefined ? {} : named), ...(value.backup ? { backup: value.backup } : {}) };
 }
 
+/** The count of leftover folders travels beside `backup`: an app from before the count
+ * refuses a record with a field it does not know, and with it every later backup. */
+function written({ backup, ...result }) {
+  if (!backup) return result;
+  const { offsiteLeftovers, ...record } = backup;
+  return { ...result, backup: record, ...(offsiteLeftovers ? { offsiteLeftovers } : {}) };
+}
+
+/** An unreadable count is left out; it never costs the run its verdict. */
+function read(result) {
+  const backup = { ...result?.backup, offsiteLeftovers: result?.offsiteLeftovers };
+  return resultChecked(result?.offsiteLeftovers && isBackupRunEvidence(backup) ? { ...result, backup } : result);
+}
+
 export async function finishBackupRequest(profile, request, result, options = {}) {
   const io = options.fs ?? fs;
   validateBackupRequest(request);
   const current = await readBackupRequest(profile, { fs: io });
   if (current?.id !== request.id) refusal();
-  await atomicJson(profile, 'response.json', { format: FORMAT, id: request.id, finished: true, result: resultChecked(result) }, io);
+  await atomicJson(profile, 'response.json', { format: FORMAT, id: request.id, finished: true, result: written(resultChecked(result)) }, io);
 }
 
 export async function completedBackupRequest(profile, id, { fs: io = fs } = {}) {
@@ -146,7 +160,7 @@ export async function completedBackupRequest(profile, id, { fs: io = fs } = {}) 
     const response = await privateJson(claimFile(profile, 'response.json'), io, 65536);
     const value = response.value;
     if (response.uid !== profile.uid || value.format !== FORMAT || value.id !== id || value.finished !== true) return null;
-    return resultChecked(value.result);
+    return read(value.result);
   } catch (error) { if (error.code === 'ENOENT') return null; refusal(); }
 }
 

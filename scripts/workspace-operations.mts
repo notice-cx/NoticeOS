@@ -5,12 +5,13 @@
  */
 import { analysisAssignmentRequest, analysisId, analysisWorkflowRequest } from './analysis-workflow-request.mjs';
 import { isPrivateTowerOrigin, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
-import { DISCORD_REVENUE_KEY, NO_NIGHTLY_REPORT_POINTER, PORTFOLIO_REVIEW_POINTER, STRIPE_PRODUCTS_POINTER, TEMPO_MPP_POINTER, TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
+import { DISCORD_REVENUE_KEY, FINDING_FLOOR_KEY, NO_NIGHTLY_REPORT_POINTER, PORTFOLIO_REVIEW_POINTER, STRIPE_PRODUCTS_POINTER, TEMPO_MPP_POINTER, TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
 import type { WorkspaceAction } from './workspace-admission.mjs';
 import { parsePointer, validateSchemaAndSafety } from './config-documents.mjs';
 import { fieldOf, fieldRefusal, isRowToken, matchKnob, matchRegister, rowRefusal } from './config-registers.mjs';
 import { ALL_SCHEDULED_JOBS, parseLocalJobRequest } from './scheduled-jobs.mjs';
 import { MCP_METHODS, parseMcpMessage, type McpMessage } from './mcp-protocol.mjs';
+import { COMPLETE_ANALYSIS_RUN, READ_ANALYSIS_RUN } from './analysis-run-tools.mjs';
 import { PROPOSE_SEARCH_TERMS } from './search-term-tools.mjs';
 import type { MediavineSettings } from '../packages/contract/src/mediavine.js';
 import type { RuleBacktestInput } from '../packages/contract/src/rule-backtest.js';
@@ -538,7 +539,8 @@ const hostedStoredRoutes: Readonly<Record<string, WorkspaceOperation>> = Object.
   '/api/integrations': operation('integrations.summary.read', [configRead]),
   '/api/integrations/health': operation('integrations.summary.read', ['integrationHealth']),
   '/api/integrations/providers': operation('integrations.summary.read', [configRead, 'listCredentialSummaries']),
-  '/api/integrations/tempo-mpp': operation('settings.read'),
+  // The receiving wallet, and each payment into it. Anyone can look up what a public wallet holds.
+  '/api/integrations/tempo-mpp': operation('balances.read'),
   '/api/workflows': operation('workflows.read'),
   '/api/scheduled-jobs': operation('workflows.read'),
 });
@@ -642,7 +644,7 @@ function configAction(ops: unknown): WorkspaceAction {
     const tokens = parsePointer(op.pointer);
     if (op.file === 'config/constants.json') {
       if (['flag_defaults', 'monthly_caps', 'explore_sleeve'].includes(tokens[0] ?? '')) protectedOp = true;
-      else if (tokens.length === 1 && ['os_time_zone', 'operator_rate_usd_per_min', DISCORD_REVENUE_KEY,
+      else if (tokens.length === 1 && ['os_time_zone', 'operator_rate_usd_per_min', FINDING_FLOOR_KEY, DISCORD_REVENUE_KEY,
         NO_NIGHTLY_REPORT_POINTER.slice(1), PORTFOLIO_REVIEW_POINTER.split('/')[1]].includes(tokens[0]!)) { /* ordinary */ }
       else if (op.pointer === PORTFOLIO_REVIEW_POINTER) { /* ordinary: which sites the AI briefing reads */ }
       else if (tokens[0] === 'schedules' && tokens.length <= 2) { /* ordinary schedule override */ }
@@ -730,11 +732,11 @@ export async function storedResearchReadRequest(request: Request): Promise<Store
   if (!MCP_METHODS.includes(message.method)) refuse();
   if (message.method !== 'tools/call') return Object.freeze({ method: 'mcp', body, tool: null });
   const params = message.params;
-  if (params.name === 'read_analysis_run' || params.name === 'complete_analysis_run') {
+  if (params.name === READ_ANALYSIS_RUN || params.name === COMPLETE_ANALYSIS_RUN) {
     const args = record(params.arguments);
-    onlyKeys(args, params.name === 'read_analysis_run' ? ['workflowId', 'runId'] : ['workflowId', 'runId', 'result']);
+    onlyKeys(args, params.name === READ_ANALYSIS_RUN ? ['workflowId', 'runId'] : ['workflowId', 'runId', 'result']);
     if (!analysisId(args.workflowId) || !analysisId(args.runId)) refuse();
-    if (params.name === 'complete_analysis_run') record(args.result);
+    if (params.name === COMPLETE_ANALYSIS_RUN) record(args.result);
     return Object.freeze({ method: 'mcp', body, tool: params.name });
   }
   const boundedAsset = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 128;
@@ -798,8 +800,8 @@ async function mcp(request: Request): Promise<WorkspaceOperation> {
   const read = await storedResearchReadRequest(request);
   if (read?.method !== 'mcp') refuse();
   if (read.tool === null) return operation('mcp.connect');
-  if (read.tool === 'read_analysis_run') return operation('analysis.read');
-  if (read.tool === 'complete_analysis_run') return operation('analysis.complete');
+  if (read.tool === READ_ANALYSIS_RUN) return operation('analysis.read');
+  if (read.tool === COMPLETE_ANALYSIS_RUN) return operation('analysis.complete');
   if (read.tool === PROPOSE_SEARCH_TERMS) return operation('analysis.complete', [configRead, 'proposeSearchTerms']);
   return read.tool === 'research_lookup' ? operation('evidence.read', [configRead, 'researchLookup']) : evidence;
 }

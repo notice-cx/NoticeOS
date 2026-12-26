@@ -188,12 +188,13 @@ export function openEmailCodeLogin(options) {
                     eligible = { allowed: false };
             }
             const engine = identityEngine(trx, options, { transaction: false, emailCode: true, validateSchema: false,
-                ...(action === 'logout' ? { readOnlySession: true } : {}),
                 peer, eligible: eligible.allowed, codeUse: enrollment ? `${enrollment.kind}:${enrollment.id}` : 'sign-in', deliver: (message) => { mail.push(message); } });
+            let ending = null;
             if (action === 'logout') {
                 const session = await engine.api.getSession({ headers: request.headers, query: { disableCookieCache: true, disableRefresh: true } });
                 if (session && session.session.id !== expectedSession)
                     throw new IdentityRefused('Identity session refused');
+                ending = session;
             }
             const headers = new Headers();
             for (const name of ['origin', 'referer', 'sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-dest', 'cookie', 'user-agent']) {
@@ -225,6 +226,12 @@ export function openEmailCodeLogin(options) {
                 await sql `UPDATE noticeos_identity.platform_enrollment SET verified_person_id=${personId}::uuid,
           verified_at=clock_timestamp() WHERE id=${eligible.platformId}::uuid`.execute(trx);
             }
+            // The library deletes the sign-in. An ended record of it stays, without its
+            // token, network address and browser, because the handover of a workspace
+            // must know that the old owner signed in (scripts/owner-handover.mjs).
+            if (ending)
+                await sql `INSERT INTO noticeos_identity.auth_session (user_id, token, created_at, updated_at, expires_at)
+        VALUES (${ending.user.id}::uuid, gen_random_uuid()::text, ${ending.session.createdAt}, clock_timestamp(), clock_timestamp())`.execute(trx);
             // Sign-out revokes the captured server session. Do not expire the shared
             // browser cookie: its response could arrive after another tab signs in
             // and would then erase that newer session's cookie. The revoked cookie

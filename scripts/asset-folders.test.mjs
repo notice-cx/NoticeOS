@@ -197,15 +197,26 @@ test('a product that comes back gets its data panel again beside the archived ta
 test('tells of archived tables outside the panel folders, and of a folder that may hold some', async () => {
   const root = testFixtureRoot('n-asset-folders-');
   try {
-    const archive = (await heldHistory(root)).output, before = tree(archive);
-    const erase = (named) => { panels(root, 'meadow.example'); return deleteAssetFolders('meadow.example', { ...roots(root), archive: named }); };
-    assert.equal(await erase(async () => null), false);
-    assert.equal(await erase(async () => archive), true);
-    assert.deepEqual(tree(archive), before);
-    assert.equal(await erase(async () => path.join(root, 'nowhere')), false);
-    assert.equal(await erase(async () => { throw new Error('unreadable settings'); }), true);
+    const installation = path.join(root, 'installation'), archive = path.join(installation, 'archive', '2026');
+    const erase = (own = installation) => { panels(root, 'meadow.example'); return deleteAssetFolders('meadow.example', { ...roots(root), installation: own }); };
+    assert.equal(await erase(), false);
+    // The installation's documents and a history folder with no archived tables hold none.
+    write(path.join(installation, 'changesets', '0001.json'), '{}');
+    panels(installation, 'northwind.example');
+    assert.equal(await erase(), false);
+    // The archive is found without the backup's settings, which name its folder.
+    fs.mkdirSync(path.dirname(archive), { recursive: true });
+    fs.renameSync((await heldHistory(root)).output, archive);
+    const before = tree(installation);
+    assert.equal(await erase(), true);
+    assert.deepEqual(tree(installation), before);
+    assert.equal(await erase(null), false);
+    fs.rmSync(archive, { recursive: true });
+    assert.equal(await erase(), false);
+    write(path.join(installation, 'archive', 'generations', '00000001.json'), '{');
+    assert.equal(await erase(), true);
     write(path.join(root, 'history', 'northwind.example', 'generations', '00000001.json'), '{');
-    assert.equal(await erase(async () => null), true);
+    assert.equal(await erase(null), true);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

@@ -20,7 +20,7 @@ has a budget line on NoticeOS's own ledger and fails closed as described in
 | **Bing Webmaster Tools API** | live: asset-level daily clicks/impressions; archive: six report families ([doc 02](02-signal-contract.md#central-signals)). The separate AI Performance UI report is not exposed by the documented API | Sense (S2 complement), Attribute | user-level API key on one central BWT account; sites verified per asset (GSC import supported) | Free | one live request/site/day plus one shared site-list request and four archive requests/verified site/day — six on the day the two weekly families come due. Microsoft publishes no read-quota figure; query/page reports update weekly, are collected weekly, and can lag behind the current date | retain last good live snapshot; record each failed archive family independently; never fill an absent trailing day with zero or relabel undifferentiated impressions as AI citations |
 | **MS Clarity data-export API** | session behavior aggregates (rage/dead clicks, quickbacks, script errors, scroll) | Sense (UX signals), hypothesis grounding | API token per project | Free, but **10 calls/project/DAY hard cap**; trailing 72h only; ≤3 dims; 1,000 rows, no pagination | one call returns ALL metric blocks per dimension split, so URL + Device = full read in 2 calls; ALWAYS snapshot to store and analyze from disk; counts only — element detail needs dashboard replays; `clarity.ms` is adblock-DNS-listed (undercounts ~15–25%, rankings stay valid; can also block NoticeOS's own probes) | optional data source — degrade without an error, flag staleness |
 | **PostHog query API** ([below](#posthog)) | product behaviour: daily visits, event taxonomy, errors, rage clicks, real-visitor page speed (LCP/INP/CLS/FCP p75), declared funnels | Sense (UX and product signals), Decide (hypothesis grounding) | one read-only personal API key for the account (Project, Insight and Query read), connected on `/integrations`; region, projects and saved funnels discovered | Free per query | 2,400 requests/hour, 240/minute, 3 concurrent queries, a 10-second execution cap and an hourly bytes-read budget per project; seven bounded, server-aggregated queries per asset per day, run one at a time | keep the last archive, mark the source degraded, record the rejected or skipped family; a 429 stops the run and stores a project retry delay; missing rows are not zeros |
-| **Chrome UX Report API** ([below](#chrome-ux-report)) | page speed by origin: the 75th percentile of LCP, INP and CLS that real Chrome users saw over the trailing 28 days, for phones and desktops | Sense (S5 asset checks) | one Google Cloud API key with the Chrome UX Report API enabled, connected on `/integrations` | Free | 150 queries/minute per Google Cloud project; two queries per asset per day, four when the bare domain has no data and its `www.` host is asked | keep the last reading; an asset with too little Chrome traffic is recorded as no data, never as zero; a refused key stops the run |
+| **Chrome UX Report API** ([below](#chrome-ux-report)) | page speed by origin: the 75th percentile of LCP, INP and CLS that real Chrome users saw over the trailing 28 days, for phones and desktops | Sense (S5 asset checks) | one Google Cloud API key with the Chrome UX Report API enabled, connected on `/integrations` | Free | 150 queries/minute per Google Cloud project; two queries per asset per day, four when the bare domain has no data and its `www.` host is asked, and two for each of at most five pages | keep the last reading; an asset with too little Chrome traffic is recorded as no data, never as zero; a refused key stops the run |
 | **DataForSEO** | top ranked keywords with demand/difficulty/CPC/SERP features, backlink stock + 90-day new/lost movement, Google/ChatGPT mention metrics, and live result pages for an operator-chosen head-term panel | Sense (S1/S1b/S3/S4), Decide (opportunity sizing, the AI-Overview gate) | one shared API login/password; launched domains are discovered from Postgres; tracked terms from `config/serp-panel.json` | Metered: roughly $0.26–$0.29 per asset per weekly run, plus at most $0.008 per tracked panel term per device; each report records exact provider cost | five bounded calls/week/launched asset plus one per tracked query **per device**; the asset's saved market (United States · English by default), phone and desktop; up to 1,000 ranked keywords in one call (the largest page the provider returns), a 31-term panel ceiling and a 20-result panel depth. A $0.25/report reserve makes the $25/month portfolio data cap fail closed before a call, and the provider card shows how much of that cap is left this month, counted from the costs the reports themselves recorded, plus the prepaid account credit with the date it was read — refreshed by ONE free `appendix/user_data` read at the end of every successful sweep, which is metered spend of zero and is never retried | retain the latest stored snapshot, mark the data source degraded, and never interpolate missing rankings, links, AI mentions, or AI-Overview state |
 | **Ahrefs** | DR (free tier), asset metrics (plan-gated) | Decide (sizing), Attribute (links) | MCP (existing) | Plan-dependent; many endpoints return 403 on the current plan | treat as best-effort enrichment only | fall back to DataForSEO backlinks |
 | **Cloudflare** | R2 (raw archives), Analytics Engine (the default report counter for assets without a database), D1 asset-database backups ([below](#cloudflare-d1-backups)); GraphQL analytics (edge traffic, crawler hits); **AI Gateway** (budget enforcement, fallbacks); health checks | everything; Act (deploys); doc 06 (caps) | API tokens, scoped per account | Infra ≈ free tier today; AI Gateway free (and its budget enforcement prevents overspend) | AE free tier covers the report counters' volume; GraphQL analytics rate-limited but generous | infra failure = incident, not degradation |
@@ -456,7 +456,8 @@ Use **Add webhook** for another destination. Set the **Default channel** and cho
   `balance_usd` and `balance_seen_at` on `noticeos.integration_connections` and
   shown as *Account credit $18.72 · seen 2h ago*. A reading older than
   fourteen days is shown in the warn colour; an unparseable one is dropped; a
-  key rotation clears it.
+  key rotation clears it. A viewer of a customer workspace sees the connection's
+  state and the month's spend, and is not sent the credit.
 - **One sum.** The card, `/health`, `/settings`, the Wall's pace and the
   collector's own cap gate all read `loadMeteredDataSpend` in
   [`packages/contract`](../packages/contract/src/metered-spend.ts): each
@@ -561,9 +562,13 @@ to notice a sign-in with the wrong Google account.
 authenticates that asset's pushes to the ingest Worker — and the ingest Worker
 holds ONE map, `ASSET_TOKENS` `{ "<asset-id>": "<token>" }`, which it checks
 inbound pushes against and sends as the bearer on outbound pulls. The inbound
-pushes are the nightly report (`POST /api/pulse`) and the codebase report
-(`POST /api/codebase-report`, [doc 27](27-codebase-health.md)); the same
-token authenticates both. **No other
+pushes are the nightly report (`POST /api/pulse`), the codebase report and its
+history (`POST /api/codebase-report` and `POST /api/codebase-history`,
+[doc 27](27-codebase-health.md)) and the asset's own deploys
+(`POST /api/annotations`, [Record your releases](guides/record-your-releases.md));
+the same token authenticates all of them. On that last route it records deploys
+of that one asset and nothing else: every other kind of event, every other asset
+and every other operator route refuses it. **No other
 credential names exist between an asset and NoticeOS.** A third-party provider
 credential (GA4, Bing, Clarity, DataForSEO) is a different thing entirely and
 keeps its own slot; this section covers only the tokens NoticeOS and its own
@@ -571,11 +576,28 @@ assets use with each other.
 
 **One token per asset covering *both* directions is deliberate**, not an
 oversight. The accepted tradeoff: a leaked `ASSET_TOKEN` lets the holder forge
-that asset's nightly and codebase reports as well as read its counts-grade metrics. That
-risk is accepted — the possible damage is limited to one asset's counts and
+that asset's nightly and codebase reports and add false deploys to its timeline,
+as well as read its counts-grade metrics. That
+risk is accepted — the possible damage is limited to one asset's counts,
 one asset's ledger of daily numbers, both re-derivable from the asset
-itself, and the flags a forged report could raise are visible to the operator
-on the Wall. Splitting the directions again to limit that damage would bring
+itself, and one asset's deploys. The flags a forged report could raise are visible
+to the operator on the Wall. A false deploy sent to that last route is dated when
+it arrives, never earlier, so it changes, closes and removes nothing that is
+there. When the newest release was imported without a deployment time, a deploy of
+its commit shows as that deployment. It does count as a release of the task it
+names. It can open that task's outcome check too early.
+If it opened none and the real release comes more than 28 days later, the check
+does not open by itself, and a person opens it on the asset's **Results** tab. A
+false deploy can also take the released commit first and name no task. The real
+release then adds nothing: no check opens, **Deploys with no outcome check** does
+not list the task, and only the release's own log says so. The
+note of every such deploy says that the asset's key recorded it. The codebase
+history is the one way to add a release with a past date. Such a release names no
+task, so it opens, moves and closes no check, and **Results** shows it with the
+**Source** it was sent with. On the page it can take the place of another imported
+release, one it lists after **Replaces** or an earlier one of the same commit;
+nothing stored is changed or removed. [Replacing the
+key](guides/record-your-releases.md#replace-the-key) ends all of it. Splitting the directions again to limit that damage would bring
 back exactly the second map this scheme deleted, with two secrets per asset
 that must be rotated together and that get out of sync without any error when
 they are not. **If you are about to propose a separate pull credential, you are
@@ -800,6 +822,21 @@ host is asked once. The run stores one reading per asset per day in
 desktop LCP where CrUX has no phone data, and `detail` holds both form factors
 and the dates CrUX aggregated. **Page speed** on the asset's **Data sources**
 tab shows the newest reading.
+
+After every asset has its reading, the job asks the same two questions about
+each asset's five most visited pages, and adds the answers to `detail.pages`.
+The pages come from the nightly page check's stored list, ranked by visits or
+search clicks, so choosing them calls no provider. A list taken from the sitemap
+ranks nothing and is not used, and an asset without data for the whole site is
+not asked about its pages. A run makes at most 120 calls in any minute, site and
+page calls together, to stay under the free limit of 150. The first page call
+without an answer ends the page calls for that run; the pages left are stored as
+not read. When the job runs again the same day, or two runs overlap, a page
+keeps the figures already stored that day until CrUX answers for it again.
+
+The asset's panel lists these readings by day, address and device as
+`crux_page_speed`
+([doc 20](20-signal-panels.md#what-is-in-the-directory)).
 
 **What it does not do.** No alert rule reads the readings yet. With no key
 connected the job records `crux_not_connected` and asks nothing. A key CrUX
@@ -1133,6 +1170,11 @@ head terms:
   tracked head terms, and the sites that rank for the same searches as the asset
   ([doc 08](08-seo-geo-signals.md)). An asset without head terms gets no
   `keyword-ideas` report;
+- `competitor-terms` and `competitor-questions`, every 28 days at most: searches
+  that one of the three closest competitors ranks for and the asset does not, and
+  questions where an AI answer names the closest competitor and not the asset. An
+  asset without a competitor report from an earlier day is skipped without an
+  error ([how they work and what they cost](08-seo-geo-signals.md#paid-reports-about-competitors));
 - `serp-panel` ([doc 08 §S1b](08-seo-geo-signals.md)): one live result page in the asset's saved market
   (United States · English by default) per tracked head term **per device**, with the asynchronous AI Overview
   requested, read to depth 20. The panel comes from
@@ -1160,8 +1202,9 @@ Responses use the same immutable gzip-JSON R2 envelope and append-only Postgres
 manifest as the daily provider archive. Every provider response retains its
 exact cost. The manifest also indexes that compact cost so
 the scheduler can stop before a call could cross the existing $25/month data
-cap; a conservative $0.25 reserve is required before every report, and a
-tracked panel needs room for all of its searches at their planned price. Missing
+cap; a conservative $0.25 reserve is required before every report. A tracked
+panel and the terms competitors rank for need room for all of their searches at
+the planned price instead. Missing
 credentials, budget exhaustion, provider errors, and partial runs are shown
 explicitly as red/degraded in the same asset integration icon. A tracked panel
 costs at most $0.008 per term and device ($0.32 a week for a 20-term panel;
@@ -1185,7 +1228,8 @@ filed under the day they started it, and a Monday less than seven days later
 skips what it collected. A failed family remains due. The explicitly scoped operator command is
 the deliberate exception: it may force only the named asset/families for a
 new baseline or repair, while the collection lock still prevents concurrent
-rebuying.
+rebuying. It cannot force `competitor-terms` or `competitor-questions`: each is
+bought at most once every 28 days for each product, whoever asks.
 
 On a customer server one run of the collection may take 15 minutes, and a live
 result page can take a minute or more. A run therefore starts no search in its
@@ -1209,10 +1253,12 @@ the one before it has ended.
 Every part files its reports under the day the collection was due, and
 **Workflows** shows each part with the number of reports **Still to collect**. The
 last part also counts the reports that earlier parts recorded as failed.
-Twenty-three hours after the due time the collection ends: each report still
-missing is recorded as failed, with the interruption as its reason. If the app is
-down at that time, its next start records them. A run that an app version without
-parts left unfinished is not continued.
+Twenty-three hours after the due time the collection ends: each report still missing is
+recorded as failed, with the interruption as its reason. A search panel or a list of
+competitor terms that is half bought by then is recorded so too when a daily recovery
+follows, which finishes it. Without one, it is stored with the answers that it has. If
+the app is down at that time, its next start records them. A run that an app version
+without parts left unfinished is not continued.
 
 On a standalone installation the collection is one run. If the app stops or
 crashes during it, the next start runs it again. On the same day (UTC) that run
@@ -1234,8 +1280,94 @@ A search panel that lacks only answers for terms that have ended since is archiv
 without them, and recorded as an incomplete report if one of them was paid for.
 A list of competitor terms or AI questions that was paid for in full is not bought
 again before its 28 days are over.
-When an outage stops the daily recovery in the middle of a search panel, a later
-recovery reads the saved answers and buys only the missing searches.
+When a search panel or a list of competitor terms is stopped halfway, the daily recovery
+finishes it: it reads the saved answers and buys only the missing searches. It does this
+whether the weekly collection, a collection that a person started or an earlier recovery
+was stopped. An outage, the end of a collection's time, the monthly cap, a missing,
+refused or replaced login, the account's credit or rate limit, an error of DataForSEO's
+own servers, or no answer from DataForSEO can stop a report. The recovery tries again
+each day until a week after the day the report was due. It works on the reports of one
+day at a time and takes the oldest day first, also before reports of a later day that an
+outage left owed. When two collections of one report were stopped after something was
+paid for, it finishes only the newer one, also when an outage stopped one of them. When
+every search was paid for but the report could not be stored, it stores the report from
+the saved answers. Search terms that have ended since are not bought. When the purchase
+records of a report cannot be read, the report waits for the next recovery. A report for
+which DataForSEO answered no search waits for its next collection, unless an outage left
+it owed.
+
+This needs a daily recovery that runs. A standalone installation runs it with the job
+**Traffic and search archives**, and not while that job or **Search rankings and
+backlinks** is paused. On a customer server it is the job **Missed search reports**,
+which needs its own approval and does not run while it is paused.
+
+On the last day of that week, the recovery stores the report with the answers that it has,
+also when the monthly cap, a refused login, the credit or the rate limit still stops it.
+When DataForSEO's own servers still fail that day, a standalone installation stores a
+search panel after the first search without an answer, and a customer server after three.
+A failure that DataForSEO names on one search does not stop the others.
+
+When the recovery did not run on that last day, the one of the next day still stores the
+report. By default that is a Monday, and the recovery runs before the weekly collection.
+It then buys no more searches of an old search panel, because the weekly collection buys
+the whole panel for the new week. A recovery on a customer server that was due on the
+last day and goes on after midnight (UTC) still buys the missing searches.
+
+A search panel is stored as an incomplete report earlier when DataForSEO fails on some
+of its searches, and on a customer server also when some get no answer because of a
+server error or a time-out.
+
+A list of competitor terms asks for up to three competitors, one search for each. When
+one search fails, the collector still asks for the others. The list then shows as
+failed, and the daily recovery asks for each missing competitor once a day. Until the
+recovery has finished the list, no collection of a later day buys it, also one that a
+person starts. Without a recovery, the list is stored at once with the competitors that
+it has. It stays failed when it has none, when the DataForSEO login was replaced during
+the collection, or when an outage stopped it on a standalone installation. The next
+collection of a later day then buys the whole list again. The same happens when the
+recovery is paused before it has finished a list.
+
+The cap, the login, the credit or the rate limit can also stop a search. Once a panel or
+a list has an answer, such a stop ends the run, and the daily recovery buys the rest.
+While a list has no answer yet, the collector goes on with the next search. A panel does
+so only when DataForSEO names the reason on that one search, or, on a customer server,
+for the rate limit.
+
+DataForSEO may charge for a search that it does not answer, on each day that it is asked.
+A customer server never sends a search again when DataForSEO did not confirm its price,
+for example after a time-out, so there the list is stored without that competitor. A
+search that failed with a server error and a confirmed price is asked again once a day
+there too, until the last day of that week. A competitor that DataForSEO refuses as
+invalid, or whose answer cannot be used, is not asked for again. Neither is such a search
+of a search panel on a later day.
+
+When DataForSEO answered no search of a list, the list stays failed and the next weekly
+collection starts it again, also when DataForSEO charged for the searches. When the
+recovery runs neither on the last day of the week nor on the day after it, or has no
+connection or no login on both days, the report is not stored, and the next collection
+buys the searches already paid for again.
+
+When a paid answer cannot be saved, the collector goes on and stores the report from
+the answers it holds. For a search panel or a list of competitor terms it also tries
+to save the answer once more at the end, unless another run has saved one by then.
+After three such answers it buys no more searches for that report. When neither an
+answer nor the report could be stored, the recovery of a later day does not buy that
+search again.
+
+When the app's own storage cannot be read, the collector cannot tell what was paid
+for, so it buys nothing for that report, and a scheduled run is marked as failed.
+The next part of a weekly collection tries the report again, and so does the next
+daily recovery for a report that it still has to finish. Any other run records the
+report as failed: with the code `local_store_failed`, or with the code of the login
+or the monthly cap when that stopped it. When a person collects the list by its
+name, the answer says that it failed and nothing is recorded. A report that was
+owed stays owed.
+
+A list of competitor terms or AI questions that failed in the last 28 days may
+have been paid for then. While the storage cannot be read, a request to
+`/api/signal-collect` that names the list is answered with
+`503 saved_report_unreadable`. A request that names no report collects the others
+and counts the list as failed in its answer, with the code `local_store_failed`.
 
 When DataForSEO completes a request and the collector cannot use the answer, the
 report is recorded as failed and the paid answer is kept in object storage, under
@@ -1276,8 +1408,8 @@ family is marked truncated in the manifest rather than implying complete
 keyword coverage. A response whose row counts disagree with its own totals is
 recorded as a failed run, not as a short result. DataForSEO bills each call
 per task plus per returned row ([pricing](https://dataforseo.com/pricing)); the
-budget gate reserves $0.25 per report family before calling (a tracked panel, the
-planned price of its searches), and each report records the exact cost it was charged.
+budget gate reserves $0.25 per report family before calling (a tracked panel and
+`competitor-terms`, the planned price of their searches), and each report records the exact cost it was charged.
 
 The analysis tool keeps missing rows unknown and outputs provider dimensions and
 metrics without inventing totals. Its `row_grain` column distinguishes the
@@ -1561,6 +1693,8 @@ The Money page shows the latest collected current and available balances in
 USD, their collection time, and up to 25 recent transactions with explicit
 statuses. Only active owned deposit accounts contribute to available cash.
 External, recipient, Treasury, investment and credit accounts are excluded.
+In a customer workspace the server sends balances and payments to owners and
+operators, and to no viewer or connected agent.
 The balances remain the latest collected values while another accounting
 month is selected; transaction dates are creation dates. This view covers
 recent cash activity rather than complete historical bank statements.

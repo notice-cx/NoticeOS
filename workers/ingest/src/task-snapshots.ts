@@ -119,6 +119,8 @@ export const TASK_HANDOFF_STATUSES = ['open', 'closed'] as const;
 export const TASK_SNAPSHOT_MAX_HANDOFFS = TASK_SNAPSHOT_MAX_ITEMS;
 /** A normalized query or a card key. */
 export const TASK_KEY_MAX = 512;
+/** As long as Ntasks lets a task's `noticeos_rule` be. */
+const TASK_RULE_MAX = 2048;
 export type TaskSnapshotResult =
   | {
       ok: true;
@@ -223,6 +225,8 @@ interface StoredPanelReview {
 interface StoredHandoff {
   kind: BeadsHandoffKind;
   key: string;
+  /** Present only when the poller sent it. */
+  rule?: string;
   beadId: string;
   status: 'open' | 'closed';
   closedAt: string | null;
@@ -629,6 +633,7 @@ function parseHandoff(
   }
   const kind = enumValue(issues, raw.kind, `${path}.kind`, BEADS_HANDOFF_KINDS);
   const key = requiredString(issues, raw.key, `${path}.key`, TASK_KEY_MAX, { preserveWhitespace: true });
+  const rule = optionalString(issues, raw.rule, `${path}.rule`, TASK_RULE_MAX);
   const beadId = requiredString(issues, raw.beadId, `${path}.beadId`, TASK_ID_MAX);
   const status = enumValue(issues, raw.status, `${path}.status`, TASK_HANDOFF_STATUSES);
   const closedAt = optionalInstant(issues, raw.closedAt, `${path}.closedAt`);
@@ -638,7 +643,7 @@ function parseHandoff(
     issues.add(`${path}.closedAt`, 'custom', `${path}.closedAt must be absent on an open task`);
     return null;
   }
-  return { kind, key, beadId, status, closedAt };
+  return { kind, key, ...(rule === null ? {} : { rule }), beadId, status, closedAt };
 }
 
 /** The handoff list, or undefined when this poller does not send one. Absent

@@ -19,10 +19,12 @@ export declare const AGENT_AUTH_BASE = "/api/auth";
 /** The one Tower page for every person-facing step: sign in, choose the
  * workspace, approve or deny, or read that the request was refused. */
 export declare const AGENT_ACCESS_PAGE = "/agent-access";
-/** That page's two server calls. */
+/** That page's two server calls, and the two of Settings > Connected agents. */
 export declare const AGENT_ACCESS_PATHS: Readonly<{
     request: "/api/agent-access/request";
     approve: "/api/agent-access/approve";
+    connected: "/api/agent-access/connected";
+    disconnect: "/api/agent-access/disconnect";
 }>;
 /** The maintained library endpoints a deployment exposes, and their methods.
  * Every other library route stays private. */
@@ -61,12 +63,29 @@ export declare const AGENT_DEFAULT_SCOPES: readonly string[];
 export declare const OFFLINE_ACCESS = "offline_access";
 export declare const AGENT_ACCESS_SECONDS = 3600;
 export declare const AGENT_REFRESH_SECONDS: number;
+/** The terminal commands that add a server's MCP endpoint to each client and
+ * open its sign-in, or null for an address no command can carry. Codex signs in
+ * as it adds the server. `name` is what the client calls the connection. */
+export declare function agentConnectCommands(name: 'notice' | 'ntasks', origin: string): Readonly<{
+    claude: string;
+    codex: string;
+}> | null;
+/** What signs an already connected agent in again with the access to review:
+ * Claude Code adds the access its last call was refused for. Codex asks for
+ * what `--scopes` names. That includes the scope for renewing the sign-in, so
+ * that renewal does not depend on the client adding it. */
+export declare const AGENT_REVIEW_COMMANDS: Readonly<{
+    claude: "claude mcp login notice";
+    codex: "codex mcp login notice --scopes evidence:read,analysis:review,offline_access";
+}>;
 export declare function agentIssuer(origin: string): string;
 export declare function agentResourceUri(origin: string): string;
 /** RFC 8414 path insertion for an issuer with a path. */
 export declare const AUTHORIZATION_SERVER_METADATA_PATH = "/.well-known/oauth-authorization-server/api/auth";
 /** RFC 9728 path insertion for the protected resource. */
 export declare const PROTECTED_RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource/api/mcp";
+/** `scopes_supported` is what a client asks for before any call was refused, so
+ * it leaves out the review scope; a refused call names that one. */
 export declare function protectedResourceMetadata(origin: string): Record<string, unknown>;
 /** The bearer credential a request carries: none, one token, or a malformed
  * Authorization header (refused, never ignored). */

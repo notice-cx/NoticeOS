@@ -90,6 +90,21 @@ does not expire the shared browser cookie, because a delayed response could
 otherwise erase a newer login from another tab. The revoked cookie grants no
 access and a successful sign-in replaces it.
 
+**A sign-in ends 7 days after the person last used Notice in that browser.**
+There is no upper limit. The page reports use with a `POST` to `/api/session`,
+at most once an hour: when a person opens Notice or comes back to its tab, and
+when they click, tap, type or scroll. It never reports a use that is more than an
+hour old. Nothing else renews a sign-in. Reading it does not, so a page that
+refreshes itself, a reload and a connected agent keep nobody signed in. The TV
+dashboard and the page that connects an agent can open with nobody there, so on
+those two only a person's action counts.
+
+The server renews only the sign-in that the tab names, while it is still open
+and its person is still a member of the workspace on the page. A sign-in that was
+ended or has run out is never renewed. The answer sets the same cookie with a
+later end. The page waits at most ten seconds for that answer and drops it when
+the person signs out, to keep it from replacing a newer login in another tab.
+
 The Cloudflare HTTP adapter requires a server-declared Cloudflare edge profile,
 Cloudflare request metadata and a valid `CF-Connecting-IP`; it rejects Worker
 subrequests and ignores arbitrary forwarded-address headers. This follows
@@ -138,14 +153,52 @@ and standalone requests. Invitation mail uses the same configured delivery
 adapter after commit; delivery failure returns the saved invitation ID for
 resending. Membership responses never replace session cookies.
 
+**A lost mailbox gives nobody access by itself.** An owner who is still signed
+in, or a second owner, invites the new address. For an only owner who is signed
+out everywhere, the server's operator decides after a video call and approves
+that one case. A request, an email from any address, an invoice or an ID scan
+never grants access, and the person who asks is not told whether a workspace
+exists.
+[`hand-over-owner.sh`](../deploy/cloud/lost-mailbox.md) writes to the old address
+and every member and waits two days. An objection ends it, and so does any
+sign-in of the old owner after the message, also one they signed out of again.
+Six days after the message it can no longer be finished. The new address joins
+as a viewer through its own emailed code. One step then makes it the owner,
+takes the old owner out of the workspace, signs them out everywhere and ends the
+access of the agents they allowed. When the handover ends without that step, the
+new address is out again, with everything it gave to others. Each step is a
+record in the workspace's configuration history with who decided it, when and
+why.
+
 | Authority | Allowed scope |
 | --- | --- |
 | Owner | Ordinary workspace operation, measurement settings, plus membership and role administration and the download of a product's figures (`figures.export`). Cannot give away the last owner or administer another workspace. |
 | Operator | Workspace evidence, assets, integrations, tasks, settings, measurement settings and ordinary workflow operation; no membership administration and, in a hosted workspace, no figures download. The operator of a standalone installation can download them. |
-| Viewer | Approved evidence, charts, task details and sanitized settings/provider summaries; no mutation, secret access or external execution. |
+| Viewer | Approved evidence, charts, revenue, costs, task details and sanitized settings/provider summaries; no account balances (`balances.read`), mutation, secret access or external execution. |
 | Demo reader | An anonymous reader bound by the server to the configured demo workspace and the narrower public-demo policy below. |
 | Workspace service principal | Explicit named actions for a particular job or integration; no implicit owner role. |
 | Platform maintenance | Deployment provisioning, physical stores, backup and recovery. Not granted by owning a workspace. |
+
+A person's agents hold no role of their own. Each call is checked against the
+permission the person gave the agent and the person's current role in the
+workspace the call names. **Settings** > **Connected agents** lists a person's
+own agents and ends one: its permission, its stored tokens and any unused
+sign-in code are deleted together, for every workspace. A person's removal, a
+lower role and a disconnected agent all apply from the next check. A panel query
+is checked when it is asked, when its turn comes and before its answer leaves,
+so a waiting or running query answers nobody who lost access meanwhile. An
+access token from before a disconnect stays refused after the person allows the
+agent again. The owner handover above ends agent access with the same
+statements (`scripts/end-agent-access.mts`).
+
+Account balances (`balances.read`) are what a bank account holds, the payments
+in and out of it, and the prepaid credit left with a data provider. The address
+of a Tempo payment wallet and the single payments into it count too, because
+anyone who has them can look up what the wallet holds. Owners, operators and a
+standalone installation read them. The server leaves them out of every answer to
+a viewer, and no agent scope or service grant carries them;
+revenue and costs, including the monthly totals, stay visible to a viewer. The
+public demo shows its invented balances.
 
 Roles map to named actions at one authorization boundary; handlers do not
 independently reinterpret role strings. Protected operations in
@@ -401,8 +454,9 @@ including projects no site maps by task prefix. Viewers read only the mapped
 projects: a request that names an unmapped project or one of its tasks is
 refused. While the credential reaches an unmapped project, a viewer's
 workspace-wide reads are refused unless they name a mapped project: Home,
-search, wins, the burndown and model statistics. The Area list and the change
-list leave the unmapped projects out. A mapped task's links and history leave
+search, wins, the burndown and model statistics. The task templates are refused
+even then, because they name the Areas they are for. The Area list and the
+change list leave the unmapped projects out. A mapped task's links and history leave
 out the tasks of unmapped projects, and the ID a task had before it moved to an
 unmapped project is refused. The saved task summary is one copy for the whole
 workspace, so it leaves out those links for owners and operators too.

@@ -21,7 +21,7 @@ const op = { kind: 'file-json-set' as const, file: 'config/constants.json' as co
   pointer: '/operator_rate_usd_per_min', value: 0, expect: 2 };
 function settings() {
   return buildSettingsPayload({ now: new Date(now), osTimeZone: 'Etc/UTC', timeZoneChosen: false,
-    monthlyCaps: { dataUsd: 0 }, operatorRateUsdPerMin: 0, flagDefaults: { alpha: 0.01 }, signalPanels: {}, pullConfig: [],
+    monthlyCaps: { dataUsd: 0 }, operatorRateUsdPerMin: 0, findingFloorUsd: 25, flagDefaults: { alpha: 0.01 }, signalPanels: {}, pullConfig: [],
     integrations: { catalog: [{ id: 'custom', label: 'Custom', docRef: 'docs/example.md' }], assets: {} }, dashboard: {}, entities: [], beads: { spokes: [] } });
 }
 function accounts(): IntegrationCredentialsPayload {

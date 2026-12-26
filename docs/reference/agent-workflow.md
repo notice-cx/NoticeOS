@@ -38,6 +38,22 @@ or pull request of another repository, by number or by link: GitHub adds a
 public "mentioned this" line to it. A link in a file of this repository adds
 none.
 
+### Changes that wait for a second agent
+
+A PR that changes one of these three things is eligible for auto-merge only after
+a second agent has read its final commit:
+
+- **Access:** sign-in, members, roles, workspaces, credentials, tokens, what
+  agents and customer servers may reach, and the Claude review itself.
+- **Money:** buying search data, budgets and spending, and bank balances.
+- **Deleting data:** deletion, erase, retention, backup, restore, the handover of
+  a customer and database migrations.
+
+The second agent did not write the change. Leave auto-merge off until it has
+answered, and turn it off again before you push another commit. An approval from
+CodeRabbit or Claude on the PR does not replace it. No other change waits for a
+second agent.
+
 ## CodeRabbit rate limits and pre-merge checks
 
 CodeRabbit includes a limited number of reviews per pull request author, and the
@@ -73,21 +89,84 @@ looks like an exception.
 ### When CodeRabbit did not review the final commit
 
 A rate-limited CodeRabbit check ends as neutral, with the title
-`Review rate limited`. GitHub counts neutral as passed, so the pull request can
-merge without a review. `pnpm prs:unreviewed` lists the open pull requests, and
-those merged in the last seven days, whose final commit nobody but the author
-has reviewed. The session that owns a pull request gets it reviewed:
+`Review rate limited`. GitHub counts neutral as passed. Claude then reads what
+`main` will be after the merge (`.github/workflows/claude-review.yml`). It
+publishes one of these on the pull request, as `github-actions`, and names the
+commit of `main` that it used:
 
-1. **While it is open.** The command shows when a review can be requested. From
-   then on, post one new comment, `@coderabbitai review`; do not reply to the
-   rate-limit notice. One request uses one review of the shared allowance, so
-   request one at a time, for the riskiest change first. Do not turn auto-merge
-   off to wait for it, and do not push to get a review.
-2. **After it merged.** CodeRabbit reviews open pull requests only. An agent or
-   a person who did not write the change reads the merged diff, then comments on
-   the pull request: `Reviewed after merge at <commit>. <what was checked and
-   found>`. Each fault found is an Ntasks task or a new pull request. The comment
-   takes the pull request off the list.
+| Title | What it does | What to do next |
+|---|---|---|
+| `Claude approved` | Approves that commit | Nothing |
+| `Claude requested changes` | Blocks the merge until Claude finds these faults fixed in a later commit | Fix the findings and push once |
+| `Claude review incomplete` | Neither approves nor blocks | When it names a conflict with `main`, solve it and push. Otherwise run the review again |
+| `Claude found no blocker, but cannot approve this change` | Dismisses Claude's earlier change requests and does not approve | When it asks to merge `main` or to rename a file, do that and push. Otherwise request a CodeRabbit review |
+
+Claude waits up to four minutes for CodeRabbit's check to end. It leaves the
+commit to CodeRabbit when that review has finished or is in progress by then. It
+reads the commit when the check ended without a review, is still queued or is
+missing. After its own change request, and when you start the review by hand,
+Claude does not wait and reads the commit as well.
+
+Claude never approves three kinds of change:
+
+- **A change to the rules that reviewers and agents follow:** `.github/`,
+  `.coderabbit.yaml`, this page, and in any folder `.claude/`, `AGENTS.md`,
+  `AGENTS.override.md`, `CLAUDE.md`, `CLAUDE.local.md`, `.gitattributes`,
+  `.gitmodules` and `.mcp.json`. That includes a branch that still holds such a
+  change after `main` took it from another pull request, and a branch with a
+  change to any file that `main` has renamed since. Merge `main` into that branch
+  and push.
+- **A file whose change git does not show,** such as an archive, or source code
+  with a NUL character in it. Pictures and fonts are the exception.
+- **A file whose name has a line break, an invisible character or a backtick in
+  it.** Rename the file and push, or ask a person to approve it.
+
+Claude gives one verdict per commit. Run the review again in two cases only:
+
+- It gave no verdict, for example after an outage at Claude or GitHub, after a
+  CodeRabbit review that failed late or after the pull request's base branch
+  changed to `main`.
+- GitHub removed its approval without a push, for example because a related pull
+  request merged and changed what this one still adds.
+
+```sh
+gh workflow run claude-review.yml -f pull=<number>
+```
+
+When another merge has settled a finding, merge `main` into the branch and push.
+Claude then reads the new commit.
+
+Claude reads neither pull requests from forks nor those that a bot opened, such
+as Dependabot's. A maintainer reviews those.
+
+The review runs on a maintainer's Claude plan. Its credential is the secret
+`CLAUDE_CODE_OAUTH_TOKEN` of the `claude-review` environment, which accepts `main`
+only. `claude setup-token` prints a new one, valid for one year. The repository
+setting **Allow GitHub Actions to create and approve pull requests** must be on,
+or GitHub refuses the approval. With it on, any workflow of this repository can
+approve as `github-actions`, so `pnpm prs:unreviewed` does not count that
+approval on a change to the rules above.
+
+GitHub blocks the event that starts the review, `pull_request_target`, in public
+repositories. An Actions policy of this repository (**Settings** → **Actions** →
+**Policies**) allows it for this one workflow file. Without the policy no review
+starts by itself.
+
+`pnpm prs:unreviewed` lists the open pull requests, and those merged in the last
+seven days, whose final commit nobody but the author has reviewed. The session
+that owns a listed pull request gets it reviewed:
+
+1. **While it is open.** Run the Claude review again. When the change needs
+   CodeRabbit, the command shows when a review can be requested. From then on,
+   post one new comment, `@coderabbitai review`; do not reply to the rate-limit
+   notice. One request uses one review of the shared allowance, so request one at
+   a time, for the riskiest change first. Do not turn auto-merge off to wait for
+   it, and do not push to get a review.
+2. **After it merged.** CodeRabbit and Claude review open pull requests only. An
+   agent or a person who did not write the change reads the merged diff, then
+   comments on the pull request: `Reviewed after merge at <commit>. <what was
+   checked and found>`. Each fault found is an Ntasks task or a new pull request.
+   The comment takes the pull request off the list.
 
 When a batch of pull requests has merged, its last session runs
 `pnpm prs:unreviewed` and files one Ntasks task for the merged changes it lists.
@@ -116,14 +195,17 @@ gh api -X PUT repos/{owner}/{repo}/pulls/<number>/reviews/<review id>/dismissals
 ```
 
 Then confirm with `gh pr view <number> --json reviewDecision,mergeStateStatus,autoMergeRequest`
-that nothing requests changes and auto-merge is on, and that the pull request
-goes through the merge queue. Turn auto-merge on again if it is off.
+that nothing requests changes and, for an eligible pull request, that auto-merge
+is on and it goes through the merge queue. Turn auto-merge on again if it is off
+and the pull request is eligible for it.
 
 If a finding still applies, fix it. If a required approval is missing, get that
 approval. In both cases the review stays. This permission covers CodeRabbit's
 stale change requests only: it does not cover another reviewer's review, a change
 to the branch rules, a merge around the queue, or CodeRabbit's approve and
-resolve commands on your own pull request. Paid reviews stay off. Do not spend
+resolve commands on your own pull request. A change request from Claude is
+cleared by its review of a later commit. When that review cannot run, or repeats a
+finding that is wrong, only the owner dismisses the request. Paid reviews stay off. Do not spend
 the shared allowance on repeated quota checks, repeated review requests or
 pushes made only to get a review.
 

@@ -289,7 +289,7 @@ and the job's mechanics in the
 | Provider | Families |
 |---|---|
 | GSC (`dataState=final`) | web search `page-query`, `page`, `query`, `country`, `device`, `page-country`, `page-device`; `search-appearance-pages` (two-step: the appearance types, then the pages under each); `image-page-query`; `discover-page` |
-| GA4 (completed days) | `pages-screens`, `landing-pages`, `traffic-acquisition`, `traffic-sources` (source/medium × campaign), `events`, `page-events` (page × event), `js-errors` (message × source × page), `landing-page-acquisition` (landing page × source and channel, including `AI Assistant` referrals), `visitor-devices` (screen size × browser × browser version × operating system × language × device type × channel) and `visitor-landings` (landing page × screen size × channel × source/medium), each kept as a day's largest rows plus one sum of the rest; plus `events-28d`, one rolling 28-complete-day event-user aggregate per run |
+| GA4 (completed days) | `pages-screens`, `landing-pages` (sessions and the page views of those sessions), `traffic-acquisition`, `traffic-sources` (source/medium × campaign), `events`, `page-events` (page × event), `js-errors` (message × source × page), `landing-page-acquisition` (landing page × source and channel, including `AI Assistant` referrals), `visitor-devices` (screen size × browser × browser version × operating system × language × device type × channel) and `visitor-landings` (landing page × screen size × channel × source/medium), each kept as a day's largest rows plus one sum of the rest; plus `events-28d`, one rolling 28-complete-day event-user aggregate per run |
 | Bing Webmaster | `rank-traffic`, `crawl-stats`, `crawl-issues`, `feeds` daily; `queries` and `pages` weekly, because Microsoft rebuilds those top-result snapshots weekly |
 
 `js-errors` reads GA4 **event parameters**, which the Data API returns only for
@@ -380,27 +380,34 @@ apply this table instead of treating any series as exact:
 
 `{ "asset", "at", "kind": "deploy|model-change|config|incident|autonomy-change|external", "ref", "note" }`
 
-- **Deploys**: from asset CI webhooks (assets that already send Discord deploy
-  notifications send the same event here, with no new asset code).
+- **Deploys**: from the release itself. An asset's release runs one file,
+  `deploy/record-deploy/record-deploy.mjs`, after it went live
+  ([Record your releases](guides/record-your-releases.md)). Nobody types one in.
 - **Model changes are deploys of the OS**: builder/verifier model+version is
   logged on every run; an upgrade is an annotation on every asset timeline,
   because it can change output quality with no other visible change and would
   otherwise confound both attribution and the reliability ledger.
 - **External**: Google update calendar entries, network policy changes
   (e.g. eligibility-threshold moves), vendor pricing changes.
-- **Writer**: `POST /api/annotations` on the ingest Worker, operator-authed;
-  the timeline, alert correlation and freshness readers all depend on it.
-  Backdating is allowed and expected (an event is recorded at the time
+- **Writer**: `POST /api/annotations` on the ingest Worker. The operator's
+  token records any event. An asset's own token records that asset's deploys and
+  nothing else: `ref` must be the whole commit, `at` is refused, the note ends with
+  a line that says whose key recorded it, and an existing record or check never
+  changes. The
+  timeline, alert correlation and freshness readers all depend on this route.
+  Backdating is allowed and expected of the operator (an event is recorded at the time
   it happened, not the time somebody remembered it); a future `at` is rejected;
   identity is `(asset, at, kind, ref)`, so a retried post or replayed CI
-  webhook returns the existing row instead of duplicating a timeline event.
+  webhook returns the existing row instead of duplicating a timeline event. The
+  commit of a release that reports itself is the same deploy for as long as it is
+  the asset's newest one.
   Archive and Restore events (`lifecycle:` refs) are written by the status
   change itself; the route refuses them.
 - **A task's deploy**: a `deploy` whose `ref` is a task id, or whose note has a
   `Refs: <task-id>` line, also registers that task's outcome check when the task
-  was filed from a page or a query
+  was filed from a finding that Google clicks for one search or one page can judge
   ([doc 03](03-attribution.md#a-check-registered-from-a-deploy)). The annotation
-  is stored either way.
+  is stored either way, and the answer's `check` says what came of the check.
 
 ## Central store
 

@@ -42,6 +42,7 @@ import { DEMO_READ_ONLY, demoMcpRequestAllowed, type DemoViewerDescriptor } from
 import { AGENT_SERVER_INFO } from "../../../scripts/agent-access.mjs";
 import { ACTOR_HEADER, actorOf, McpToolError, serveMcp } from "../../../scripts/mcp-protocol.mjs";
 import { READ_MODEL_TOOLS } from "../../../scripts/read-model-tools.mjs";
+import { ANALYSIS_RUN_TOOLS, isAnalysisRunTool, READ_ANALYSIS_RUN } from "../../../scripts/analysis-run-tools.mjs";
 import { PROPOSE_SEARCH_TERMS, PROPOSE_SEARCH_TERMS_TOOL } from "../../../scripts/search-term-tools.mjs";
 import {
   SEARCH_TERM_COLLECTION, searchTermSettingsPath, searchTermsReport,
@@ -88,6 +89,7 @@ export interface McpDeps {
   /** config/constants.json `flag_defaults`, verbatim (snake_case keys). */
   flagDefaults: Record<string, number | string>;
   operatorRateUsdPerMin: number;
+  findingFloorUsd?: number;
   counters: CountersConfig;
   integrations: IntegrationsConfig;
   /** False when `integrations` is the built-in copy, not the saved one. */
@@ -119,7 +121,7 @@ export interface McpDeps {
 /** Both entry profiles use the same released read-model configuration. */
 export function mcpDependencies(cfg: TowerConfig, ingest: McpIngest | null, now = new Date()): McpDeps {
   return { now, monthlyCaps: cfg.monthlyCaps, flagDefaults: cfg.flagDefaults,
-    operatorRateUsdPerMin: cfg.operatorRateUsdPerMin, counters: cfg.counters,
+    operatorRateUsdPerMin: cfg.operatorRateUsdPerMin, findingFloorUsd: cfg.findingFloorUsd, counters: cfg.counters,
     integrations: cfg.integrations, assetListSaved: cfg.assetListSaved, pullConfig: cfg.pullConfig, dashboard: cfg.dashboard,
     serpPanel: cfg.serpPanel, signalPanels: cfg.signalPanels, valueEvents: cfg.valueEvents,
     ga4EventParams: cfg.ga4EventParams, osTimeZone: cfg.osTimeZone,
@@ -207,6 +209,7 @@ const RUNS: Record<string, ToolDefinition["run"]> = {
       pullConfig: deps.pullConfig,
       monthlyCaps: deps.monthlyCaps,
       operatorRateUsdPerMin: deps.operatorRateUsdPerMin,
+      findingFloorUsd: deps.findingFloorUsd,
       integrations: deps.integrations,
       assetListSaved: deps.assetListSaved,
       counters: deps.counters,
@@ -357,36 +360,6 @@ function wallOptions(deps: McpDeps) {
   };
 }
 
-const ANALYSIS_KEYS = Object.freeze({ workflowId: { type: 'string', format: 'uuid' }, runId: { type: 'string', format: 'uuid' } });
-const ANALYSIS_READ = {
-  name: 'read_analysis_run',
-  description: 'Read the runbook, frozen evidence and current result of an analysis run in the selected workspace.',
-  inputSchema: { type: 'object', properties: ANALYSIS_KEYS, required: ['workflowId', 'runId'], additionalProperties: false },
-};
-const ANALYSIS_COMPLETE = {
-  name: 'complete_analysis_run',
-  description: 'Record one sourced result for a saved run. Use citation IDs from that run. This does not collect data or create tasks.',
-  inputSchema: {
-    type: 'object', required: ['workflowId', 'runId', 'result'], additionalProperties: false,
-    properties: { ...ANALYSIS_KEYS, result: {
-      type: 'object', required: ['outcome', 'summary', 'findings'], additionalProperties: false,
-      properties: {
-        outcome: { enum: ['findings', 'no-action', 'insufficient-evidence', 'failed'] },
-        summary: { type: 'string', maxLength: 2_000 },
-        findings: { type: 'array', maxItems: 20, items: {
-          type: 'object', required: ['title', 'detail', 'citationIds'], additionalProperties: false,
-          properties: { title: { type: 'string', maxLength: 160 }, detail: { type: 'string', maxLength: 1_000 },
-            citationIds: { type: 'array', uniqueItems: true, minItems: 1, maxItems: 12, items: { type: 'string' } } },
-        } },
-      },
-    } },
-  },
-};
-
-export function isAnalysisMcpTool(name: string | null): boolean {
-  return name === ANALYSIS_READ.name || name === ANALYSIS_COMPLETE.name;
-}
-
 export async function handleMcpRequest(
   request: Request,
   store: WorkspaceStore,
@@ -406,8 +379,7 @@ export async function handleMcpRequest(
     // The demo offers no journeys, and refuses a request before anything reads its store.
     ...(!viewer && (deps?.journeyDocument !== undefined || authority?.entryProfile === 'hosted' && allowed?.includes('evidence.read')) ? [JOURNEYS] : []),
     ...(proposals ? [proposals] : []),
-    ...(analysis && allowed?.includes('analysis.read') ? [ANALYSIS_READ] : []),
-    ...(analysis && allowed?.includes('analysis.complete') ? [ANALYSIS_COMPLETE] : []),
+    ...(analysis ? ANALYSIS_RUN_TOOLS.filter(tool => allowed?.includes(tool.name === READ_ANALYSIS_RUN ? 'analysis.read' : 'analysis.complete')) : []),
   ];
   return serveMcp(request, {
     info: AGENT_SERVER_INFO,
@@ -420,20 +392,20 @@ export async function handleMcpRequest(
     // other fault is logged by name and never echoed, because its message can
     // carry SQL and binding internals that a model would repeat.
     async call(name, args) {
-      if (!isAnalysisMcpTool(name)) {
+      if (!isAnalysisRunTool(name)) {
         if (!deps) throw new McpToolError('The requested report is unavailable.');
         return (isJourneyMcpTool(name) ? JOURNEYS : isProposalMcpTool(name) ? proposals! : TOOLS.find(tool => tool.name === name)!).run(store, deps, args);
       }
       const { workflowId, runId } = args;
       if (!analysis?.agentClientId || !analysisId(workflowId) || !analysisId(runId)) throw new McpToolError('Select the workspace and saved analysis run.');
       try {
-        const run = name === ANALYSIS_READ.name ? await readAnalysisWorkflowRun(store, workflowId, runId)
+        const run = name === READ_ANALYSIS_RUN ? await readAnalysisWorkflowRun(store, workflowId, runId)
           : await completeAnalysisWorkflowRun(store, workflowId, runId, args.result, {
             principalId: analysis.principalId, clientId: analysis.agentClientId,
           });
         return { run };
       } catch (error) {
-        if (error instanceof AnalysisWorkflowRefused) throw new McpToolError(error.code);
+        if (error instanceof AnalysisWorkflowRefused) throw new McpToolError(error.rule ? `${error.code}: ${error.rule} Nothing was recorded.` : error.code);
         throw error;
       }
     },

@@ -26,7 +26,7 @@ serves five read-only tools. Each one names the workspace from
 |---|---|
 | `list_panels` | Every asset with a published panel: its latest version, when it was built, and the report families that need attention. |
 | `get_panel` | One version of an asset's panel (the latest unless `version` names another): when it was built, every report family with its newest report day, its age on the day of the read and its collection status, every table with its columns and row count, the versions kept, and the reading rules below in short form. |
-| `get_search_review` | A weekly search summary from a single panel version. It lists tracked-search coverage, comparable dates, the largest week-over-week click changes of Search Console and Bing pages and queries, the largest four-week click changes of Search Console and Bing pages, the pages that dropped out of those reports, related source status and SQL to reproduce the figures. |
+| `get_search_review` | A weekly search summary from a single panel version. It lists tracked-search coverage, comparable dates, the largest week-over-week click changes of Search Console and Bing pages and queries, the largest four-week click changes of Search Console and Bing pages, the pages that dropped out of those reports, the terms and questions competitors win, related source status and SQL to reproduce the figures. |
 | `query_panel` | One read-only SQL `SELECT` in DuckDB's dialect over a version's tables, named after their files (`posthog-web-vitals.csv` is `posthog_web_vitals`). It returns the column names and types and at most `max_rows` rows (200 unless named, 2000 at most), and marks a result it cut short. |
 | `read_panel_document` | One of a version's JSON documents: `executive`, `summary`, `freshness` or `report`. A part larger than 64 KB returns as an outline of its keys; `pointer` (a JSON Pointer such as `/items/0`) selects a part. |
 
@@ -245,7 +245,8 @@ was built:
   `status` from these. `ga4-journeys` is one row for all of the asset's active
   journeys: it is failing while any of them is, each failing day names its
   journey, and `withoutCounts` is how many of the newest reports Google answered
-  without usable counts.
+  without usable counts. `crux/page-speed` comes from stored daily readings, not
+  archives, so it has a row here, none in `sources[]`, and no part in `fresh`.
 - **`freshness.json` missing means the refresh has never run for this asset.**
   Check the asset's row in the stored `signal-panels` roster: the asset
   may be deliberately off the roster, and the entry records why. The operator can
@@ -259,7 +260,7 @@ three-week-old panel and labeled as this week's is worse than no conclusion.
 ## What is in the directory
 
 One CSV per provider report family, named `<integration>-<report>.csv`, plus
-three files that are not raw families:
+four files that are not raw families:
 
 | File | The question it covers |
 |---|---|
@@ -279,6 +280,8 @@ three files that are not raw families:
 | `ga4-js-errors.csv` | Client-side errors by `message_bucket`. Only where GA4 custom dimensions are registered. |
 | `dataforseo-ranked-keywords.csv`, `-backlinks-summary.csv`, `-backlinks-new-lost.csv` | Weekly off-asset intelligence: rankings and links. Launched assets only. |
 | `dataforseo-llm-mentions-*.csv` | AI mention totals from Google and ChatGPT, read every 28 days. Each file's newest `report_date` is the day of the reading. Launched assets only. |
+| `dataforseo-competitor-terms.csv` | **What do competitors rank for that we do not?** One row per term and competitor: `competitor_domain`, `competitor_rank`, `competitor_url`, `search_volume`, `keyword_difficulty`. Read every 28 days at most. Only where a competitor report exists. |
+| `dataforseo-competitor-questions.csv` | **Where does an AI answer name a competitor and not us?** One row per question and `ai_platform`: `competitor_domain`, `competitor_url` (the page the answer names), `ai_search_volume`. The same question in other words has its own row. Read every 28 days at most. Only where a competitor report exists. |
 | `dataforseo-serp-panel.csv` | The tracked-query result-page panel (doc 08 §S1b). Configured assets only. **Two rows per term** — one per `device` (`mobile`, `desktop`); never sum or average across them. `query_label` groups the rows by the **bet** each query measures, where the panel defines one. |
 | `index-coverage.csv` | **How many of our pages are indexed, and is that number moving?** Bing's own count, one row per measured day, plus the sitemap URL counts we submitted. **Derived** from families already archived — no collector, no quota. See the contract below: it is Bing's index, it is asset-level, and it has no data about any single URL. |
 | `clarity-url-3d.csv` | Behavior rankings from Microsoft Clarity. Configured projects only; an asset that moved to PostHog keeps it as history. |
@@ -288,6 +291,7 @@ three files that are not raw families:
 | `posthog-rageclicks.csv` | **Which controls frustrate people?** One row per page + element (`path`, `tag`, `text`, `attr`): `clicks`, `people`, clicks by device, and `page_people` — the people who viewed that page in the window, the denominator. Top 100 by people, trailing 14 days. |
 | `posthog-web-vitals.csv` | **How fast is the asset for real visitors?** One row per page + `device` + `os`: 75th-percentile `lcp_p75`, `inp_p75`, `fcp_p75` (ms) and `cls_p75`, plus `measurements`. The 20 most-measured pages, trailing 14 days. |
 | `posthog-inp-targets.csv` | **Which control makes a tap slow, and where does the time go?** One row per page + `device` + `os` + `target` (the CSS selector of the element behind each page view's slowest interaction) + `interaction_type` (`pointer` or `keyboard`): `measurements` (page views), `inp_p75` and its parts `input_delay_p75`, `processing_p75`, `presentation_delay_p75` (ms). The same 20 pages as `posthog-web-vitals.csv`, trailing 14 days. An empty `target` means the event carried no element: unknown. |
+| `crux-page-speed.csv` | **Is the asset getting faster or slower for real Chrome visitors?** One row per `report_date`, address and `device` (`mobile`, `desktop`): 75th-percentile `lcp_p75`, `inp_p75` (ms) and `cls_p75`. `scope` is `site` for the whole asset or `page` for one of its five most visited pages. Each reading covers the 28 days from `period_start` to `period_end`, so neighboring days share most of their visits. `state` is `measured`, `not-enough-data` (Chrome holds too few visits) or `not-read` (no answer that day); the last two leave the figures empty, never zero. The last 90 days, from the store's daily readings ([doc 11](11-integrations.md#chrome-ux-report)). A day with no reading has no row, and the file is missing until the first reading. |
 | `posthog-funnels.csv` | **Where do people drop out of a journey?** One row per configured funnel step: `funnel_id`, `name`, `step`, `event`, `path`, `people`, ordered-step conversion inside a trailing 7-day window. `definition_id` is what the row measured, as JSON: the counting rule, the window's length in days and the ordered steps. It is empty in archives written before it was kept. Each read is kept beside the one before it for the week-over-week comparison. |
 | `executive.json` | A **deterministic** reading of the above by fixed rules — findings with source, evidence window, exact facts, confidence, and limitation. Not an LLM summary. |
 | `summary.json` | Row counts per family, the archive manifest behind them, and the collection caveats. |
@@ -776,7 +780,8 @@ add a collector here.
   roster, fetches only
   archives this machine does not already hold, publishes Parquet history and
   analyzes that exact generation in a bounded DuckDB child. Reports,
-  `signal-trend-daily.csv` and `freshness.json` become visible together at
+  `signal-trend-daily.csv`, `crux-page-speed.csv` and `freshness.json` become
+  visible together at
   `reports/<asset>/`. The previous completed generation remains available if
   analysis fails. Earlier plain `analysis/<asset>/` folders remain untouched.
   Before the first asset, the pass reads the installation's collection health

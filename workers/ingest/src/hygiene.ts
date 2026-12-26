@@ -1172,18 +1172,29 @@ export async function writeReading(
   valueNum: number | null,
   detail: unknown,
 ): Promise<void> {
-  await env.STORE.write((tx) =>
-    tx.execute(
-      `INSERT INTO noticeos.hygiene_checks
-         (workspace_id, asset_id, check_id, observed_at, observed_on, status, value_num, detail)
-       VALUES ($1, $2, $3, $4::timestamptz, $5::date, $6, $7, $8::json)
-       ON CONFLICT (workspace_id, asset_id, check_id, observed_on) DO UPDATE SET
-         observed_at = excluded.observed_at,
-         status      = excluded.status,
-         value_num   = excluded.value_num,
-         detail      = excluded.detail`,
-      [tx.workspaceId, asset, check, observedAt, observedAt.slice(0, 10), status, valueNum, JSON.stringify(detail ?? {})],
-    ),
+  await env.STORE.write((tx) => writeReadingIn(tx, asset, check, observedAt, status, valueNum, detail));
+}
+
+/** `writeReading` inside a transaction the caller holds. */
+export async function writeReadingIn(
+  tx: Transaction,
+  asset: string,
+  check: ReadingCheckId,
+  observedAt: string,
+  status: HygieneStatus,
+  valueNum: number | null,
+  detail: unknown,
+): Promise<void> {
+  await tx.execute(
+    `INSERT INTO noticeos.hygiene_checks
+       (workspace_id, asset_id, check_id, observed_at, observed_on, status, value_num, detail)
+     VALUES ($1, $2, $3, $4::timestamptz, $5::date, $6, $7, $8::json)
+     ON CONFLICT (workspace_id, asset_id, check_id, observed_on) DO UPDATE SET
+       observed_at = excluded.observed_at,
+       status      = excluded.status,
+       value_num   = excluded.value_num,
+       detail      = excluded.detail`,
+    [tx.workspaceId, asset, check, observedAt, observedAt.slice(0, 10), status, valueNum, JSON.stringify(detail ?? {})],
   );
 }
 

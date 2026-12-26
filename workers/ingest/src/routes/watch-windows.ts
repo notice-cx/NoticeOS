@@ -98,15 +98,16 @@ export async function handleWatchWindows(
  *
  * `fromDeploy` is the deploy's own registration (../deploy-checks.ts): when the
  * task already has a check on this asset, that check is the answer, unless this
- * one starts earlier and may replace it. A caller choosing the comparison may
- * register several for one task.
+ * one starts earlier and may replace it. `mayReplace` is false when the deploy's
+ * sender may not change what is already there. A caller choosing the comparison
+ * may register several for one task.
  */
 export async function writeWatchWindow(
   env: IngestEnv,
   input: CreateWatchWindowInput,
   nowMs: number = Date.now(),
   actor: MutationActor | null = null,
-  { fromDeploy = false }: { fromDeploy?: boolean } = {},
+  { fromDeploy = false, mayReplace = true }: { fromDeploy?: boolean; mayReplace?: boolean } = {},
 ): Promise<CreateWatchWindowResult> {
   const body = input as unknown as Record<string, unknown>;
   const issues = new Issues();
@@ -190,7 +191,9 @@ export async function writeWatchWindow(
     if (readbackTask) {
       await holdTaskChecks(tx, asset, readbackTask);
       const held = fromDeploy ? await findTaskCheck(tx, asset, readbackTask) : null;
-      if (held && !(await replaceLaterCheck(tx, held, baselineEnd, nowMs))) return { ok: true, created: false, watchWindow: held };
+      if (held && !(mayReplace && await replaceLaterCheck(tx, held, baselineEnd, nowMs))) {
+        return { ok: true, created: false, watchWindow: held };
+      }
     }
     await holdBet(tx, bet);
     const existing = await findBet(tx, bet);

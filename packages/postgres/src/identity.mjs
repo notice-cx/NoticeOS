@@ -37,7 +37,9 @@ export async function openIdentity(input) {
         }
         /** Signature, issuer, this deployment's MCP endpoint as audience and
          * expiry, then a live consent and an enabled client in one observation:
-         * revoking either cuts the agent off at once. */
+         * revoking either cuts the agent off at once. A token older than the
+         * consent belongs to one that was withdrawn, and stays refused after the
+         * person allows the agent again. */
         async function agentToken(request) {
             const token = request instanceof Request ? bearerToken(request.headers) : null;
             if (typeof token !== 'string')
@@ -63,12 +65,13 @@ export async function openIdentity(input) {
             }
             const clientId = payload.azp ?? payload.client_id, scope = payload.scope;
             if (typeof payload.sub !== 'string' || !UUID.test(payload.sub) || typeof clientId !== 'string' || clientId.length === 0
-                || clientId.length > 512 || typeof scope !== 'string' || typeof payload.exp !== 'number')
+                || clientId.length > 512 || typeof scope !== 'string' || typeof payload.exp !== 'number' || typeof payload.iat !== 'number')
                 return null;
             const { rows: [row] } = await pool.query(`
         SELECT c.scopes FROM noticeos_identity.auth_oauth_consent c
         JOIN noticeos_identity.auth_oauth_client o ON o.client_id=c.client_id AND o.disabled IS NOT TRUE
-        WHERE c.user_id=$1::uuid AND c.client_id=$2 ORDER BY c.updated_at DESC LIMIT 1`, [payload.sub, clientId]);
+        WHERE c.user_id=$1::uuid AND c.client_id=$2 AND c.created_at<=to_timestamp($3)
+        ORDER BY c.updated_at DESC LIMIT 1`, [payload.sub, clientId, payload.iat]);
             if (!row || !Array.isArray(row.scopes))
                 return null;
             const consented = row.scopes;
@@ -120,15 +123,17 @@ export async function openIdentity(input) {
                     return null;
                 return Object.freeze({ ...token, workspaceId, role: row.role, workspaceStatus: row.status });
             }),
-            agentWorkspaces: (request) => run(async () => {
+            agentWorkspaces: (request, workspaceId) => run(async () => {
                 const token = await agentToken(request);
                 if (!token)
                     return null;
+                if (workspaceId !== undefined && !UUID.test(workspaceId))
+                    return Object.freeze([]);
                 const { rows } = await pool.query(`
           SELECT w.workspace_id, w.display_name, m.role, w.status FROM noticeos_identity.auth_member m
           JOIN LATERAL noticeos_identity.workspace_summary(m.organization_id) w ON w.workspace_id=m.organization_id
-          WHERE m.user_id=$1::uuid AND m.role IN ('owner','operator','viewer')
-          ORDER BY w.display_name, w.workspace_id LIMIT 100`, [token.principalId]);
+          WHERE m.user_id=$1::uuid AND m.role IN ('owner','operator','viewer') AND ($2::uuid IS NULL OR m.organization_id=$2::uuid)
+          ORDER BY w.display_name, w.workspace_id LIMIT 100`, [token.principalId, workspaceId ?? null]);
                 return Object.freeze(rows.map(row => Object.freeze({ workspaceId: row.workspace_id, displayName: row.display_name,
                     role: row.role, status: row.status })));
             }),

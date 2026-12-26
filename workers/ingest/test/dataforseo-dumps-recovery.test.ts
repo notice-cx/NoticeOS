@@ -4,7 +4,6 @@ import { DATAFORSEO_REPORT_CADENCE_DAYS, runDataForSeoDumps, runDataForSeoRecove
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import { SIGNAL_DUMPS_CRON } from '../src/crons.js';
 import { runCron } from '../src/dispatch.js';
-import constantsFixture from './fixture-config/constants.json';
 import { EGRESS_BEACONS, EgressGate } from '../src/egress.js';
 import { ARCHIVE_RUNS, cutUplink, openEgressFlags, pgCount, pgRows, emptyTables } from './helpers.js';
 import {
@@ -269,7 +268,8 @@ describe('the daily re-collection of what an offline Monday skipped', () => {
         {
           documents: {
             'config/constants.json': {
-              ...constantsFixture,
+              // The scheduler honours it in any saved document, also one without the other settings.
+              monthly_caps: { data_usd: 25 },
               schedules: { dataforseo: { enabled: false, cron: '45 12 * * 1' } },
             },
           },

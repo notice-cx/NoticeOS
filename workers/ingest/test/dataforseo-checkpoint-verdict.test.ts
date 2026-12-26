@@ -53,7 +53,8 @@ async function standaloneHistory() {
   const provider = providerFetch();
   const cutOff = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const [task] = typeof init?.body === 'string' ? JSON.parse(init.body) as { keyword?: string }[] : [];
-    if (task?.keyword === 'meadow meal plan') throw new TypeError('connection lost in a restart');
+    // About the search itself, so that no daily recovery goes on with the panel.
+    if (task?.keyword === 'meadow meal plan') return Response.json({ status_code: 40501, status_message: 'Invalid Field: keyword.', cost: 0, tasks: [] });
     return provider.fetchImpl(input, init);
   }) as typeof fetch;
   expect(await runDataForSeoDumps(env, { ...standalone, nowMs: at('2026-12-21T12:45:00Z'), fetchImpl: cutOff,
@@ -471,9 +472,12 @@ it.each([['serp-panel', '2026-12-23', '2026-12-24', '2026-12-22'], ['serp-compet
       await paidButNotArchived(run, { report, paidOn, killed: paidOn === '2026-12-25' });
       const recovery = connected();
       const bought = () => recovery.calls.filter(call => String(call.task.tag).startsWith(`${CUT}:${report}`)).length;
-      expect(await unreadable(() => run('dataforseo-recovery', `${first}T12:15:00Z`, recovery.fetchImpl))).toMatchObject({ succeeded: 1, failed: 1 });
-      expect(await run('dataforseo-recovery', `${next}T12:15:00Z`, recovery.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1, costUsd: 0,
-        outcomes: [{ asset: CUT, reportDate: '2026-12-21', status: 'success' }] });
+      // A week after it was due, only the repair still looks for it. Before that it stays owed.
+      expect(await unreadable(() => run('dataforseo-recovery', `${first}T12:15:00Z`, recovery.fetchImpl))).toMatchObject({ succeeded: 1,
+        ...(first === '2026-12-29' ? { failed: 1 } : { failed: 0, repairDiscoveryFailed: true }) });
+      // A killed run recorded no price, so the report it paid for carries it.
+      expect(await run('dataforseo-recovery', `${next}T12:15:00Z`, recovery.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1,
+        costUsd: paidOn === '2026-12-25' ? 0.011 : 0, outcomes: [{ asset: CUT, reportDate: '2026-12-21', status: 'success' }] });
       expect(bought()).toBe(0);
       expect(await run('dataforseo-recovery', '2026-12-31T12:15:00Z', recovery.fetchImpl)).toMatchObject(nothingToDo);
       expect(await owedPanels()).toBeNull();
@@ -539,6 +543,73 @@ it('buys only the missing searches of a panel that a second outage cut off for d
       WHERE asset_id=$1 AND report='serp-panel' AND report_date='2026-12-21' AND status='success'`, [CUT])).toEqual([{ searches: 4 }]);
     expect(await owedPanels()).toBeNull();
     expect(await run('dataforseo-recovery', '2026-12-25T12:15:00Z', thursday.fetchImpl)).toMatchObject(nothingToDo);
+    expect(network).not.toHaveBeenCalled();
+  } finally { network.mockRestore(); }
+});
+
+it.each(['the read of a saved response', 'the read of its body'] as const)(
+  'keeps a half-bought panel owed when %s fails, and the next run buys only the missing search', async (failure) => {
+    const network = offline();
+    try {
+      const run = await hostedRunner();
+      await run('dataforseo', '2026-12-21T12:45:00Z', outageFor(CUT));
+      await nothingWasSent();
+      const daily = (day: string, fetchImpl: typeof fetch) => run('dataforseo-recovery', `${day}T12:15:00Z`, fetchImpl, env.STORE, undefined,
+        { dueAt: `${day}T12:15:00.000Z`, part: 1, stopAtMs: Infinity, closing: false });
+      const tuesday = connected(), lost = cutUplink(tuesday.fetchImpl);
+      expect(await daily('2026-12-22', ((input, init) => (panelCalls(tuesday.calls) < 3 ? tuesday.fetchImpl : lost)(input, init)) as typeof fetch))
+        .toMatchObject({ attempted: 0, unfinished: 1 });
+      await nothingWasSent();
+
+      const get = env.RAW_SIGNALS.get.bind(env.RAW_SIGNALS);
+      let failures = 0;
+      const reads = vi.spyOn(env.RAW_SIGNALS, 'get').mockImplementation((async (key: string) => {
+        if (failures > 0 || !key.includes(`${DATAFORSEO_CHECKPOINT_PREFIX}/${CUT}/`)) return get(key);
+        failures += 1;
+        if (failure === 'the read of a saved response') throw new Error('Synthetic storage read failure');
+        return new Proxy((await get(key))!, { get: (object, name) =>
+          name === 'text' ? () => Promise.reject(new Error('Synthetic body read failure')) : Reflect.get(object, name, object) });
+      }) as typeof get);
+      const wednesday = connected();
+      // The run is marked failed, and its next part waits before it reads again.
+      try { expect(await daily('2026-12-23', wednesday.fetchImpl)).toMatchObject({ attempted: 0, unfinished: 1, backOff: true, repairDiscoveryFailed: true }); }
+      finally { reads.mockRestore(); }
+      expect(failures).toBe(1);
+      expect(panelCalls(wednesday.calls)).toBe(0);
+      expect(await owedPanels()).toEqual({ [CUT]: ['serp-panel'] });
+
+      const thursday = connected();
+      expect(await daily('2026-12-24', thursday.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1, unfinished: 0,
+        outcomes: [{ asset: CUT, reportDate: '2026-12-21', status: 'success' }] });
+      const searches = [...tuesday.calls, ...thursday.calls].filter(call => call.url.endsWith(SERP_PATH)).map(call => JSON.stringify(call.task));
+      expect([searches.length, new Set(searches).size]).toEqual([4, 4]);
+      expect(await pgRows(`SELECT status, request_count::int AS searches, cost_usd::float AS cost FROM noticeos.archive_runs
+        WHERE asset_id=$1 AND report='serp-panel'`, [CUT])).toEqual([{ status: 'success', searches: 4, cost: 0.016 }]);
+      expect(await owedPanels()).toBeNull();
+      expect(network).not.toHaveBeenCalled();
+    } finally { network.mockRestore(); }
+  });
+
+it('records a panel whose saved response cannot be read when nothing comes back to it, and restores it the next day', async () => {
+  const network = offline();
+  try {
+    const run = await hostedRunner();
+    const monday = connected(), closing = { dueAt: '2026-12-21T12:45:00.000Z', stopAtMs: Infinity };
+    const stopped = new AbortController(), put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
+    const lost = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, options) => {
+      if (!key.includes(`/${CUT}/`) || key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/')) return put(key, value, options);
+      stopped.abort();
+      throw new Error('Synthetic archive write failure');
+    });
+    try { await expect(run('dataforseo', '2026-12-21T12:45:00Z', monday.fetchImpl, env.STORE, stopped.signal, { ...closing, part: 1, closing: false })).rejects.toThrow(); }
+    finally { lost.mockRestore(); }
+    const bought = panelCalls(monday.calls);
+    // The last part of the collection: no later one can go on with the panel.
+    expect(await unreadable(() => run('dataforseo', '2026-12-22T10:45:00Z', monday.fetchImpl, env.STORE, undefined, { ...closing, part: 2, closing: true })))
+      .toMatchObject({ unfinished: 0, outcomes: expect.arrayContaining([expect.objectContaining({ asset: CUT, status: 'error', errorCode: LOCAL_STORE_FAILED })]) });
+    expect((await run('dataforseo-recovery', '2026-12-22T12:15:00Z', monday.fetchImpl)).outcomes)
+      .toContainEqual(expect.objectContaining({ asset: CUT, reportDate: '2026-12-21', status: 'success', costUsd: 0 }));
+    expect(panelCalls(monday.calls)).toBe(bought);
     expect(network).not.toHaveBeenCalled();
   } finally { network.mockRestore(); }
 });
@@ -649,12 +720,12 @@ it.each([
   try {
     const provider = connected();
     await lostHostedArchive(await reseeded(terms(2)), provider.fetchImpl);
-    const searches = provider.calls.length;
+    const searches = panelCalls(provider.calls);
     expect(await (await reseeded([...tooMany]))('dataforseo-recovery', '2026-12-22T12:15:00Z', provider.fetchImpl))
       .toMatchObject({ attempted: 1, failed: 1, outcomes: [{ asset: CUT, reportDate: '2026-12-21', errorCode: 'config_invalid' }] });
     expect(await (await reseeded(terms(2)))('dataforseo-recovery', '2026-12-23T12:15:00Z', provider.fetchImpl))
       .toMatchObject({ attempted: 1, succeeded: 1, costUsd: 0, outcomes: [{ asset: CUT, reportDate: '2026-12-21', status: 'success' }] });
-    expect(provider.calls).toHaveLength(searches);
+    expect(panelCalls(provider.calls)).toBe(searches);
     expect(network).not.toHaveBeenCalled();
   } finally { network.mockRestore(); }
 });

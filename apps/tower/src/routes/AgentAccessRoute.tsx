@@ -1,16 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/EmptyState';
-import { describeAgent, decideAgent, type AgentRequest } from '@/lib/agent-access';
+import { agentAccessWords, describeAgent, decideAgent, type AgentRequest } from '@/lib/agent-access';
 import type { BrowserEntry, BrowserEntryState } from '@/lib/browser-entry';
-
-/** What each scope lets the agent do, in the person's words. */
-const ACCESS: Readonly<Record<string, string>> = {
-  'tasks:read': 'Read tasks and their history',
-  'tasks:write': 'Create, claim, update, comment on and close tasks',
-  'evidence:read': 'Read product reports and research',
-  'analysis:review': 'Read saved analysis runs, submit their results and propose search terms to track',
-};
 
 /** Agent sign-in: the one decision a person makes for an
  * agent. Allowing it covers every workspace the person belongs to; in each,
@@ -50,7 +42,7 @@ export function AgentAccessRoute({ entry, state }: { entry: BrowserEntry; state:
     <div className="space-y-1">
       <h2 className="text-sm font-medium">Requested access in all your workspaces</h2>
       <ul className="list-disc space-y-1 pl-5 text-sm">
-        {request.scopes.filter(scope => ACCESS[scope]).map(scope => <li key={scope}>{ACCESS[scope]}</li>)}
+        {agentAccessWords(request.scopes).map(word => <li key={word}>{word}</li>)}
       </ul>
       <p className="text-sm text-muted-foreground">Your role in each workspace limits what the agent can do.</p>
     </div>

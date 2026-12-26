@@ -10,7 +10,7 @@ The **Products** tab in **Portfolio** compares the websites and apps you added t
 Choose a **Product type** when adding a product. Notice supports **Website (marketing/landing)**, **Web app (SaaS)** and **Mobile app**. The default is **Website (marketing/landing)**. Each type requires a domain. To change the type later, open **Settings** → **Identity**.
 
 
-![A product's own page in the synthetic demo: Weeknight Pantry's Overview, with an approval that waits, the month's booked net, revenue per 1,000 page views and per session, recipe saves, and 28 days of ad revenue, visitors and search clicks with a logged change marked on the ad revenue chart.](../images/tower-site.webp)
+![A product's own page in the synthetic demo: Weeknight Pantry's Overview, with an approval that waits, the month's booked net, revenue per 1,000 page views and per session, the change in ad revenue with its two parts, recipe saves, and 28 days of ad revenue, visitors and search clicks with a logged change marked on the ad revenue chart.](../images/tower-site.webp)
 
 ## What you see
 
@@ -35,13 +35,19 @@ The summary and filters cover products with **Home and Portfolio** turned on. **
 
 **A product's page** shows its name, domain and current status. The tab bar always includes **Overview**, **Growth**, **Money**, **Tasks** and **Results**. Open alerts and late or failed data sources bring their tabs into view.
 
-Choose **All sections** (**All** on a phone) to see all 12 sections, grouped under **Performance**, **Operations** and **Setup**. Each section has its own address. The period selector applies to the figures and charts inside its outline. The selection carries over between tabs that use it.
+Choose **All sections** (**All** on a phone) to see all 11 sections, grouped under **Performance**, **Operations** and **Setup**. Each section has its own address. The period selector applies to the figures and charts inside its outline. The selection carries over between tabs that use it.
 
 **Overview** summarizes the product’s performance and the decisions that need you. Select a figure to see its history, earlier values and recorded changes. Monthly net and the latest report keep their own dates. The **booked net so far** counts confirmed amounts only and states the estimated revenue and cost it leaves out; **Money** in Portfolio includes both.
 
 A product with a source that reports revenue by day also shows **Revenue per 1,000 page views** and **Revenue per session**. Both are estimates: the revenue its sources reported over 28 days, divided by the Google Analytics page views or sessions of the same days. The period is printed under each figure and ends on the newest day whose revenue report is due and whose traffic Google Analytics has finished counting, so today and usually yesterday are left out. The period selector doesn’t change it. A dash means a day of revenue or traffic is missing, the sources report in different currencies, or the period had no page views or sessions; the line under the dash says which. Reported revenue of zero shows as **$0.00**. A product with no such source shows neither figure.
 
+Beside them, **Ad revenue change** compares the same 28 days with the 28 days before. It is an estimate too. A bar splits the change into two parts that add up to it: **Visits**, the revenue gained or lost because there were more or fewer sessions, and **Per visit**, the revenue gained or lost because each session earned more or less. When one part is a gain and the other a loss, the loss runs left from a middle line and the gain runs right. It is named **Revenue change** when a source other than ads reports revenue. A dash means a day of revenue or sessions is missing from either period, the sources report in different currencies, or a period had no sessions; the line under the dash says which. When a revenue source first reported inside those 56 days, a line under the bar names it and its first day, because its revenue otherwise reads as each session earning more.
+
 **Data sources** shows the last 30 days of reporting for connected sources. Choose **Manage** to review setup. **Open alerts** lists issues the charts and source history haven’t covered, and says how many of the product’s open alerts it shows, such as **Showing 1 of 3 open alerts**.
+
+**What matters** lists the findings in the product’s saved reports, the largest estimated change first. A search finding whose reports allow it shows what a fix could add in a month: half of the difference between the visits it brings now and what the product already gets elsewhere, times **Revenue per session**. It reads **≈ $38 a month, estimated**; expand the row for the visits and the rate behind it. A busy landing page whose visits view fewer pages than this product’s usual landing page is valued the same way, in page views times **Revenue per 1,000 page views**. A product with no revenue source, or whose 28 days of revenue come to zero or less after refunds, shows the visits or page views instead, and the order is by those. A finding with no estimate keeps its own figure and follows the others. **All findings** opens the whole list with the evidence.
+
+A finding estimated under the amount in **Settings** > **General** > **Smallest finding to show** is left out of both lists. One line below them, such as **2 findings under $25 a month**, says how many there are and opens them. A finding you marked stays listed, and so does every finding with no estimate in US dollars, so a product with no revenue source hides none. Open alerts, including outages and failed page checks, are always shown.
 
 **Outcome checks** lists open checks first. Each shows its next check date and how many days away it is, or **No date set**. A check whose date passed without a reading has an amber **!** and says how late it is, such as **final check 3 days overdue**; the count beside the heading and the period on the chart say the same. The **Results** tab carries an amber triangle while a check is overdue. Checks on an archived product are not read and say **not read while archived**. Expand a row to see what the check measures and any linked tasks. Choose **Results** to review progress and verdicts.
 
@@ -52,7 +58,7 @@ When a check has a final reading and a numerical goal, the result shows both per
 - **Growth** compares audience, search and engagement with the preceding period. Tracked searches and product use each show their own reporting dates.
 - **Journeys** shows how many people reach each step and where they leave. Select a step for weekly history. The chart identifies whether percentages use all visitors or only people who entered the journey.
 - **Money** separates the current month’s revenue, cost and net from the daily chart. Change **Revenue period** to adjust the chart. Estimates stay separate from booked amounts.
-- **Search**: **Queries that moved**, each drawn at its position on the results page now and before; the tracked terms, each with its rank over time; then **Search context**: links, AI mentions, competitors and opportunities. AI mentions, competitors and opportunities are read every four weeks. Each shows the date of its reading and how many days ago it was.
+- **Search**: **Queries that moved**, each drawn at its position on the results page now and before; the tracked terms, each with its rank over time; then **Search context**: links, AI mentions, competitors and opportunities. **Terms competitors rank for** and **Questions where AI names a competitor** show what to write next, six lines each. The tables below them hold up to 15 each, and the asset’s data panel holds every row. The terms leave out those that share no word with what the asset already ranks for; short and common words do not count. If the asset ranks for no other words yet, no term is left out for that reason. AI mentions, competitors and opportunities are read every four weeks, and these two lists [every four weeks at most](/08-seo-geo-signals#paid-reports-about-competitors). Each shows the date of its reading and how many days ago it was.
 - **Health** puts problems first. Expand a check to see the readings behind it. See [The Health tab](#the-health-tab).
 - **Alerts**: the last 30 days as a timeline, one row per condition, then **Open** with each reading against its normal range, **Snoozed**, **No longer current** and **History**.
 - **Tasks** groups work under **Waiting for you**, **In progress**, **Blocked** and **Ready**. Select a task to open it or choose **Open in Tasks** for the project. See [Tasks](/tower/tasks).
@@ -162,13 +168,13 @@ The switches are stored in `config/tower.json` at `sites`, by asset id, and are 
 | **Date** | The day, as `2026-10-01`. A monthly figure has the first day of its month. |
 | **Type** | **Traffic**, **Search**, **Daily revenue**, **Monthly revenue** or **Monthly cost**. |
 | **Figure** | What is counted, such as **Sessions**, **Clicks**, **Click rate (%)**, **Ads** or **Hosting and infrastructure**. |
-| **Value** | The number; 0 is a measured zero. A day with no record between a figure's first and last day has a row with no value. Days before the first and after the last have no row. |
+| **Value** | The number; 0 is a measured zero. A day with no record between a figure's first and last day has a row with no value. Days before the first and after the last have no row. The cell is also empty when **Status** is **Unknown currency**. |
 | **Currency** | The currency of an amount, such as `USD`. Nothing is converted. |
 | **Source** | Where the figure comes from, such as **Google Analytics 4** or a subscription's name. |
 | **Time zone** | The time zone a day is counted in, when the source states one. |
 | **Status** | **Recorded**, **Estimated**, **May still change**, **Part of the day**, **No record** or **Unknown currency**; for a monthly figure, **Booked** or **Forecast**. |
 
-Costs are kept by month, so the file has no daily cost. Do not add daily revenue to monthly revenue: a month counts the same money as its days. A **Booked** month is confirmed and can differ from the sum of its days. A **Forecast** month is still an estimate, so total it apart from the booked ones. Traffic and search come from the property connected now, as on the asset's own page. A cell that a spreadsheet would run as a formula starts with an apostrophe.
+Costs are kept by month, so the file has no daily cost. Do not add daily revenue to monthly revenue: a month already includes the money of its days. A **Booked** month is confirmed and can differ from the sum of its days. A **Forecast** month is still an estimate, so total it apart from the booked ones. Traffic and search come from the property connected now, as on the asset's own page. A cell that a spreadsheet would run as a formula starts with an apostrophe.
 
 ## States and labels
 

@@ -21,7 +21,7 @@ Notice needs four secrets before it can read its own store. They cannot be store
 | --- | --- |
 | `CREDENTIALS_KEY` | The key every stored provider credential is encrypted under. Make one with `openssl rand -base64 32`. |
 | `OPERATOR_TOKEN` | The token the runner and your own terminal commands present to the installation's write routes. |
-| `ASSET_TOKENS` | One shared token per asset, checked when an asset sends its report and presented when the installation pulls one. |
+| `ASSET_TOKENS` | One shared token per asset, checked when an asset sends its report or records a release, and presented when the installation pulls a report. [Replace one](/guides/record-your-releases#replace-the-key) that may have leaked. |
 | `DATABASE_URL` | The address of the installation's own Postgres database, as the application login. |
 
 They are stored in one file, `workers/ingest/.dev.secrets.json`, which is never committed. It is in the installation folder's `state/` (`/state/workers/ingest/.dev.secrets.json` in the app container), and `pnpm os:setup` generates it.
@@ -59,12 +59,22 @@ There is no import command; use the button. The move is optional. Not moving cos
 
 ## Check every credential
 
-1. In the checkout, run the check:
+1. In the checkout, run the check. It sends one real probe for every configured credential except Clarity and Discord:
 
    ```sh
-   pnpm creds:check                        # every configured credential, one real probe each
-   pnpm creds:check --lane dataforseo      # one provider only
-   pnpm creds:check --origin http://127.0.0.1:6000   # a Tower on another port
+   pnpm creds:check
+   ```
+
+   To check one provider only, name it:
+
+   ```sh
+   pnpm creds:check --lane dataforseo
+   ```
+
+   When the Tower runs on another port, give its address:
+
+   ```sh
+   pnpm creds:check --origin http://127.0.0.1:6100
    ```
 
 Each row shows whether the credential came from the store or the environment, and shows a live data sample or the provider's actual error and the likely fix. It never prints a secret value.

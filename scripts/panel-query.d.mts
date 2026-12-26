@@ -38,5 +38,7 @@ export interface PanelQueryResult {
 /** A refusal or failure the caller can act on, worded for an agent. */
 export declare class PanelQueryError extends Error {
 }
-/** Run one query in its own bounded child process. */
-export declare function queryPanel(input: PanelQueryInput): Promise<PanelQueryResult>;
+/** Run one query in its own bounded child process. `admitted` runs when the
+ * query's turn comes, and rejects for a caller that lost its access while the
+ * query waited; the query then never starts. */
+export declare function queryPanel(input: PanelQueryInput, admitted?: () => Promise<void>): Promise<PanelQueryResult>;

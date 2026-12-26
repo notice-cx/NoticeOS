@@ -73,8 +73,8 @@ const TASK_TYPES = ["task", "bug", "feature", "chore"] as const;
  * the one thing about it the operator can check. */
 const LINKED_NOUN: Record<TaskHandoffKind, string> = {
   finding: "a finding",
-  query: "a query decision",
-  page: "a page decision",
+  query: "a search",
+  page: "a page",
   alert: "an alert",
 };
 
@@ -132,6 +132,11 @@ const WHY_FIELD: Readonly<Record<string, WhyField>> = {
   "card.kill.date": "killDate",
   "card.note": "note",
 };
+
+/** The section as it opens: blank, but for the figure a finding came with. */
+function openingWhy(prefill: TaskComposerPrefill | null): WhyDraft {
+  return prefill?.valuePerMonth === undefined ? EMPTY_WHY : { ...EMPTY_WHY, valuePerMonth: String(prefill.valuePerMonth) };
+}
 
 /** Nothing typed anywhere in the section: the task files without a card. */
 export function whyIsEmpty(draft: WhyDraft): boolean {
@@ -214,6 +219,8 @@ export interface TaskComposerPrefill {
   labels?: string[];
   description?: string;
   acceptance?: string;
+  /** Where the predicted monthly change starts, in US dollars. */
+  valuePerMonth?: number;
   /** Rides hidden and is filed verbatim; the composer states only what it links
    * this task to. */
   metadata?: Record<string, unknown>;
@@ -301,7 +308,8 @@ export function TaskComposer({
   const [focusLine, setFocusLine] = useState<number | null>(null);
   const lineRefs = useRef<(HTMLInputElement | null)[]>([]);
   const [changeClass, setChangeClass] = useState<TaskChangeClass | null>(null);
-  const [why, setWhy] = useState<WhyDraft>(EMPTY_WHY);
+  const [why, setWhy] = useState<WhyDraft>(() => openingWhy(prefill));
+  const [whyOpened, setWhyOpened] = useState(why);
   const [whyTried, setWhyTried] = useState(false);
   const [more, setMore] = useState(prefilledMore(prefill));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -333,7 +341,8 @@ export function TaskComposer({
     setPreviewing(false);
     setLines(acceptanceLines(prefill?.acceptance ?? ""));
     setChangeClass(null);
-    setWhy(EMPTY_WHY);
+    setWhy(openingWhy(prefill));
+    setWhyOpened(openingWhy(prefill));
     setWhyTried(false);
     setMore(prefilledMore(prefill));
     setErrors({});
@@ -361,7 +370,10 @@ export function TaskComposer({
 
   const spoke = spokes.find((entry) => entry.asset === project) ?? null;
   // The rule follows the typing once File task has been pressed.
-  const whyShown = whyTried ? whyProblem(why) : null;
+  // A figure the form filled in by itself asks for no others: the section is
+  // answered once somebody changes it.
+  const whyRefusal = () => (Object.keys(why) as WhyField[]).every((field) => why[field] === whyOpened[field]) ? null : whyProblem(why);
+  const whyShown = whyTried ? whyRefusal() : null;
   const whyError = (field: WhyField) => (whyShown?.field === field ? whyShown.message : undefined);
   const card = whyCard(why);
   const score = card ? scoreTaskCard(card, { operatorRateUsdPerMin }) : null;
@@ -405,7 +417,7 @@ export function TaskComposer({
     if (cleanParent && spoke && !cleanParent.startsWith(`${spoke.prefix}-`)) {
       next.parent = `An epic in ${spoke.asset} starts with \`${spoke.prefix}-\`.`;
     }
-    const refusedWhy = whyProblem(why);
+    const refusedWhy = whyRefusal();
     setWhyTried(true);
     setErrors(next);
     // A refused field that lives under More opens More, so the error is seen.

@@ -86,6 +86,23 @@ describe('backup run evidence', () => {
     expect(unrecorded).toMatch(/^Tasks.*8 \/ 8 items/);
     expect(unrecorded).not.toMatch(/ntasks-tasks\.json|beads\//);
   });
+  it('shows how many sync folders no cleanup removes, their oldest date and the next step, and nothing when there are none', () => {
+    const shown = (offsiteLeftovers?: Record<string, unknown>) => {
+      const { unmount } = render(<BackupRunDetails run={run} captured={backupForRun(run, { ...report(), offsiteLeftovers })} pending={false} />);
+      const text = screen.queryByRole('status')?.textContent ?? null, link = screen.queryByRole('link')?.getAttribute('href') ?? null;
+      expect(document.body.textContent).not.toContain('private-name');
+      unmount();
+      return [text, link];
+    };
+    const names = { names: ['private-name'] }, guide = 'https://docs.notice.cx/operate/backups-and-restore#folders-that-no-cleanup-removes';
+    expect(shown({ folders: 2, unreadable: 0, oldest: '2026-08-03', ...names }))
+      .toEqual(['2 folders stay in the sync folder until you delete them · Oldest known date: Aug 3, 2026. How to check and delete them', guide]);
+    expect(shown({ folders: 3, unreadable: 1, oldest: null, ...names })[0])
+      .toBe('3 folders stay in the sync folder until you delete them · This backup could not read 1 of them. How to check and delete them');
+    expect(shown({ folders: 1, unreadable: 1, oldest: '2026-08-03', ...names })[0])
+      .toBe('1 folder stays in the sync folder until you delete it · Oldest known date: Aug 3, 2026. This backup could not read it. How to check and delete it');
+    expect(shown()).toEqual([null, null]);
+  });
   it('does not show another run’s contents or invent locations for an older report', () => {
     const r = report(); delete (r as Partial<typeof r>).locations;
     render(<BackupRunDetails run={run} captured={backupForRun(run, r)} pending={false} />);

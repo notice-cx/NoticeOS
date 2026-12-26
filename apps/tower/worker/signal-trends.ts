@@ -48,7 +48,7 @@ export interface SignalTrendOptions {
   timeZone?: string;
   includeWebSearch?: boolean;
   includeSecondarySeries?: boolean;
-  /** GA4 sessions and page views, the traffic an asset's revenue is read against. */
+  /** GA4 sessions, the traffic the Wall's revenue forecast is read against. */
   includeSessions?: boolean;
   /** One asset, narrowed in the SQL: the same query with one more equality,
    * deliberately not a second query. Absent means the whole portfolio. */
@@ -193,7 +193,7 @@ export function signalTrendsSql(options: {
     : "";
   const ga4Metrics = options.includeSecondarySeries
     ? `s.metric IN ('active_users', 'sessions', 'page_views', 'event_count')`
-    : options.includeSessions ? `s.metric IN ('active_users', 'sessions', 'page_views')` : `s.metric = 'active_users'`;
+    : options.includeSessions ? `s.metric IN ('active_users', 'sessions')` : `s.metric = 'active_users'`;
   // CTR and average position are rates, so they belong to no provider-comparison
   // chart; only the asset page's supporting row reads them.
   const searchRateMetrics = options.includeSecondarySeries

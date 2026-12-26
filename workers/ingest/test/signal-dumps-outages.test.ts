@@ -12,6 +12,8 @@ import {
   openEgressFlags,
   pgCount,
   pgFirst,
+  pgRows,
+  redirectLoop,
   reset,
   storeArchiveRun,
   storedHealthStates,
@@ -202,6 +204,16 @@ describe('analysis-grade signal dumps', () => {
       expect(result).toMatchObject({ succeeded: 0, failed: BING_ATTEMPTS });
       expect(result.outcomes[0]).toMatchObject({ errorCode: `bwt_http_${status}` });
     });
+  });
+
+  it.each(['GetUserSites', 'GetQueryStats'])('keeps the Bing key out of the reason when %s redirects in a loop', async (method) => {
+    const result = await runSignalDumps(env, { nowMs: NOW, revisionDays: 1, laneRegister: onlySignalSource('bing-webmaster'),
+      fetchImpl: redirectLoop(cutUplink(providerDumpFetch().fetchImpl, { beaconUp: true, through: () => true }),
+        url => url.includes(`/${method}?`)) });
+    expect(result.failed).toBeGreaterThan(0);
+    expect(await pgRows(`SELECT DISTINCT error_message AS reason FROM ${ARCHIVE_RUNS} WHERE status = 'error'`))
+      .toEqual([{ reason: 'Too many redirects.' }]);
+    expect(JSON.stringify(result)).not.toContain('test-bing-key');
   });
 
   describe('when the OS is what is down', () => {

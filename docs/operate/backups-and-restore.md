@@ -9,7 +9,7 @@ This page covers the nightly backup and how to rehearse a restore before you nee
 
 ## Before you begin
 
-- An absolute offsite folder that a sync client (Google Drive, Dropbox, iCloud Drive, a mounted share) copies off the machine, with its parent already existing.
+- An absolute offsite folder that already exists and that a sync client (Google Drive, Dropbox, iCloud Drive, a mounted share) copies off the machine. Give each installation an offsite folder of its own. Two machines save their backups under the same dates, and a sync client can mix two folders of one name. If two installations share a folder by mistake, each one removes only the backups it made, with two exceptions: an earlier version removes the backups of both, and a clone also removes the ones from before it was cloned.
 - The stack's backup worker (`deploy/compose/backup.compose.yaml`), which `pnpm os:setup` includes unless given `--without-backup`. Its contract is on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/deploy/compose/backup.README.md.
 
 ### What is backed up
@@ -96,6 +96,7 @@ The backup settings are `host-backup.json` in the installation folder's `backup/
 
 - `offsiteBackupDir` is the folder, by its path inside the worker, that the sync client copies off the machine. Each finished set is copied there under the name of its local folder. The names can differ when the two folders hold different sets of that day, for example `<YYYY-MM-DD>` in one and `<YYYY-MM-DD>-<HHMMSS>` in the other. The backup report lists both paths. Its **parent must already exist**; a missing sync mount fails the run instead of creating a local folder that is never synced. `null` means no offsite copy, and the record shows that.
 - `retention` keeps the sets of the latest `daily` days that have a complete one, and one set from the first such day of each of the latest `weekly` weeks, in both the local and offsite trees. Each of the daily days can have three complete sets, so allow disk for 3 × `daily` + `weekly` sets, and one more while a backup runs, when you take backups by hand. With `analyticalHistoryDirectory` set, this is not a maximum: allow more for older sets, which stay while they hold history files that no kept set has. Without `retention`, sets older than 30 days are removed.
+- In the offsite folder, both limits count only the sets that this installation made. A server that you restored onto another machine is a new installation, so the sets of the old one stay there until you delete them. After the update to this version, an older offsite set without a copy in the local backups folder stays too. An installation folder that you moved whole goes on removing its own old sets. Every backup [counts the folders that stay](#folders-that-no-cleanup-removes).
 - [**Erase history**](/tower/sites) changes no backup. The erased asset's records and files leave with the last set that holds them, which can be an older set that stays for its history files. Restoring such a set brings them back, so erase the asset again after that restore.
 
 ::: warning Retention runs only after success
@@ -160,11 +161,35 @@ New backup workers attach this metadata to execution history. An older run can s
 
 A complete set does not prove the offsite copy is synchronized or restorable; a completed offsite handoff proves the local copy was made, not that the sync client finished uploading. Only your rehearsal proves a restore. A backup never deletes any source rows; a complete backup is never a reason to delete rows from the store.
 
+## Folders that no cleanup removes
+
+A backup removes from the offsite folder only the sets that this installation made. Any other folder stays there until you delete it:
+
+- a set of another installation, or one that this server made before it was restored onto another machine;
+- an older set without a copy in the local backups folder, from before the update to the version that lists its sets;
+- a set that you or a sync client renamed, such as `keep-<YYYY-MM-DD>`;
+- a set of this installation that the cleanup does not recognize, because its `backup.json` is missing, damaged or not recognized, or because its date is still to come;
+- the rest of an unfinished copy or removal, whose name starts with `.backup-` or `.removing-`;
+- a folder that the backup was not allowed to read. The backup can still succeed, and it does not know what that folder holds.
+
+When there are any, the page of the backup run shows how many, their oldest known date and how many could not be read, for example **2 folders stay in the sync folder until you delete them**. The backup command prints the same. On a customer server the page does not show it: read it there in the output of the backup command or in the backup report. A run whose offsite copy or cleanup failed does not count them.
+
+1. Read the names in the backup report, `state/.local/backup-report.json` in the installation folder, under `offsiteLeftovers`. The ones it could not read are also under `unreadableNames`: correct their permissions, and the next backup reads them. The folders are in the sync folder that the page shows under **Sync-folder copy**, without the last part of that path.
+2. Look at the date and the contents of each folder. Recent dates that you cannot explain usually mean that another installation still saves here. Do not delete those. Leave the older dated folders too until you know whose they are: the other installation keeps older sets as well. Give each installation its own folder. If you can open the other installation's report: a set that only your report names was made by the other one. Leave any folder you are not sure about.
+3. Delete the folders you no longer need. A set holds the data of its day, also what you erased or deleted in Notice since then.
+
+Folders that a sync client or the file system keeps there, such as `.tmp.drivedownload`, `@eaDir` or `lost+found`, are not counted. Files, links and other hidden folders are not counted either. They can hold old backups too, such as `2026-08-01.zip` or the folder in which a sync client keeps what was deleted.
+
 ## If it didn't work
 
 - Start with the backup report, `state/.local/backup-report.json` in the installation folder. It lists each part's result and the reason a part failed. Every run replaces it; it is readable only by the installation's owner and is never copied into a backup set.
 - A failed run's page shows the reason the run recorded. For an asset database export that Cloudflare answered with an error, the reason includes Cloudflare's HTTP status and, when Cloudflare returned a numeric error code, that code. The Cloudflare connection on **Integrations** shows the same values on that database until its next export. A backup worker older than the app records neither value; when it names no reason, the run records the part that failed.
 - The backup failed on **Offsite handoff**: the folder in `host-backup.json` has no existing parent; usually the sync mount is missing. Fix the mount. The local set is kept.
+- The backup failed on **Retention**, and the backup report names a set whose `backup.json` is damaged: the file is cut off or is no JSON, for example because a sync client stopped halfway through it. Today's set is saved. Notice keeps the damaged set, does not count it as a complete one and still removes the other sets that are past their time. Every backup fails on **Retention** until this is solved:
+  1. When a sync client is still copying the set, let it finish. The next backup then accepts the set.
+  2. Find the folder. In the report, `item` gives its path. In a container installation, `/state/.local/backups` is `state/.local/backups` in the installation folder, and `/backup-offsite/backups` is the `backups` folder in the offsite folder that you set.
+  3. Delete that folder, when the copy of that day in the other backup folder is whole or you no longer need that day. Or rename it so that its name does not start with the date, for example `keep-<YYYY-MM-DD>`. Notice then leaves it alone. Its other files can still be good: check each one before you use it.
+  4. Run a backup again. The report lists at most eight errors, those of the local folder first, so it can name more sets.
 - The backup failed on **Task hub**: Ntasks gave no export. The backup's record names why ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)).
 - A concurrent attempt fails before copying: a backup does not run while another is in progress. Wait for it to finish.
 

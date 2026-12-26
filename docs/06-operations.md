@@ -204,7 +204,7 @@ once the OS is running cannot be the credential that starts it:
 |---|---|
 | `CREDENTIALS_KEY` | the key every stored provider credential is encrypted under (`openssl rand -base64 32`). The store cannot hold its own encryption key. |
 | `OPERATOR_TOKEN` | the bearer token the runner and the operator's own scripts present to the ingest's write routes. It authorizes the same process that would have to read it from the store. |
-| `ASSET_TOKENS` | one token per asset, checked on an inbound report and presented on the outbound pull ([doc 11](11-integrations.md#credential-naming-—-the-asset-token-convention)). It is the OS's own shared secret with each asset, not a third-party account. |
+| `ASSET_TOKENS` | one token per asset, checked on an inbound report or deploy record and presented on the outbound pull ([doc 11](11-integrations.md#credential-naming-—-the-asset-token-convention)). It is the OS's own shared secret with each asset, not a third-party account. |
 | `DATABASE_URL` | the address of the installation's own Postgres: the application login's connection string, `postgresql://noticeos_app:<password>@127.0.0.1:5432/noticeos?sslmode=disable` ([db/postgres/host](../db/postgres/host/README.md) sets one up). The store cannot hold its own address. |
 
 **Where they are kept.** Locally, all four are in the installation's secrets
@@ -319,7 +319,7 @@ measurement-history collection. An open Home/Wall requests data from the Tower
 every 30 seconds; Tower calls ingest over a private Service Binding, and
 ingest concurrently makes two `runRealtimeReport` requests/property — both
 trailing 30- and 5-minute ranges, and the per-minute rows for the Wall's
-per-minute bar chart (`MinutePulse`) — shared by every display for one minute,
+per-minute bar chart — shared by every display for one minute,
 plus one bounded Core hourly report for today and seven days ago. It reuses a
 short-lived read-only Google access token but stores nothing.
 The current-day line stops after GA4's newest reported hour; unreported future
@@ -535,7 +535,7 @@ installation's `host-backup.json` ([`config/host-backup.README.md`](../config/ho
 which a sync client copies offsite with no extra tool or credential. Only
 the *completed* copy
 is synced, never live stores, so the sync client never reads a partly written
-file; pruning removes offsite copies on the same 30-day window. The copied
+file; pruning removes this installation's offsite copies on the same 30-day window. The copied
 `ntasks-tasks.json` is the tasks' off-machine copy; an Ntasks checkout of the
 version it was taken from restores it into a new store. A backup
 that has never been restored is not known to work, so the quarterly restore

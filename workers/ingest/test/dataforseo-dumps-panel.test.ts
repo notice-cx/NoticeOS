@@ -92,6 +92,28 @@ describe('tracked-query SERP panel', () => {
     expect(calls.filter((call) => call.url.endsWith(SERP_PATH))).toHaveLength(PANEL_CALLS);
   });
 
+  it.each(['one paid answer cannot be saved', 'the storage takes nothing for a while'] as const)(
+    'finishes a panel without paying for a search twice after %s', async (fault) => {
+      const { fetchImpl, calls } = providerFetch();
+      const collect = () => runDataForSeoDumps(env, { nowMs: NOW, fetchImpl, login: 'operator-login', password: 'operator-password',
+        retryBackoffMs: [], scope: { asset: 'meadow.example', families: ['serp-panel'] } });
+      const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS), wide = fault !== 'one paid answer cannot be saved';
+      let writes = 0;
+      const broken = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, options) => {
+        writes += 1;
+        return (wide ? writes > 1 && writes <= 4 : writes === 2) ? Promise.reject(new Error('Synthetic storage write failure')) : put(key, value, options);
+      });
+      let first: Awaited<ReturnType<typeof collect>>;
+      try { first = await collect(); } finally { broken.mockRestore(); }
+      // Three answers that cannot be saved end the panel, so a broken storage does not cost all of it.
+      expect(first.outcomes).toMatchObject([wide ? { errorCode: 'local_store_failed', costUsd: expect.closeTo(4 * 0.004) as number } : { status: 'success' }]);
+
+      expect((await collect()).outcomes).toMatchObject([{ status: wide ? 'success' : 'unchanged' }]);
+      const searches = calls.filter((call) => call.url.endsWith(SERP_PATH)).map((call) => JSON.stringify(call.task));
+      expect(searches).toHaveLength(panelCallCount(PANEL_QUERIES));
+      expect(new Set(searches).size).toBe(searches.length);
+    });
+
   /** The archived page envelope: what the collector stored about one provider
    * call. `body` is the only part that was transmitted. */
   interface ArchivedPage {

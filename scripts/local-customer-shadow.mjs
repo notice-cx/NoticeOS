@@ -10,7 +10,8 @@ import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { verifyShadowTargetReceipt } from './customer-shadow-receipt.mjs';
 import { EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, PERSONAL_PROFILE_PATH } from './identity-protocol.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { localMailbox, privateDirectory, startCustomerRuntime } from './local-customer.mjs';
+import { privateDirectory, startCustomerRuntime } from './local-customer.mjs';
+import { localMailbox } from './local-identity-mail.mjs';
 import { findPsql } from './postgres-tools.mjs';
 import { isHostedStoredRead, siteIconsReadRequest } from './workspace-operations.mjs';
 

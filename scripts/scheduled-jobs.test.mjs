@@ -96,7 +96,7 @@ test('the daily archive tick re-collects what an offline DataForSEO run skipped,
   const tick = source.slice(source.indexOf("'signal-dumps': {"), source.indexOf('posthog: {'));
   assert.match(tick, /'search-recovery': \(env, cfg\) =>\s+cfg\.dataForSeoPaused/);
   // It rides the archive job's clock, so it has to honour the DataForSEO pause itself.
-  assert.match(source, /schedulePaused\(documents\['config\/constants\.json'\], 'dataforseo'\)/);
+  assert.match(source, /schedulePaused\(storedConstants, 'dataforseo'\)/);
   // And it inherits the archive tick's bounded catch-up after downtime.
   assert.ok(STARTUP_CATCHUP_POLICIES.some((policy) => policy.expression === '15 12 * * *'));
 });

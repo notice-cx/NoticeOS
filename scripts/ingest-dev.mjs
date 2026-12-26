@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_DOOR, doorIsHeld } from './ingest-door.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
+import { REQUEST_TRACE_OFF, removeRequestTrace } from './request-trace.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -23,11 +24,14 @@ const fail = (msg) => console.error(`[ingest-dev] ${msg}`);
  * `--persist-to` is absolute, so the store is the repo's own whatever
  * directory the operator typed the command in. stdio is inherited:
  * `wrangler dev` is an interactive, long-lived process with a key-driven
- * console.
+ * console. It records no request addresses, and a record an earlier version
+ * left goes first (request-trace.mjs).
  */
-function wranglerDev(extraArgs = []) {
+export function wranglerDev(extraArgs = [], { run = spawn, clear = removeRequestTrace } = {}) {
+  // Here and not before the door check: a running runtime may have the record open.
+  clear(STATE_PERSIST);
   return new Promise((resolve) => {
-    const proc = spawn(
+    const proc = run(
       'pnpm',
       [
         '--filter',
@@ -39,7 +43,7 @@ function wranglerDev(extraArgs = []) {
         STATE_PERSIST,
         ...extraArgs,
       ],
-      { cwd: REPO_ROOT, env: process.env, stdio: 'inherit' },
+      { cwd: REPO_ROOT, env: { ...process.env, ...REQUEST_TRACE_OFF }, stdio: 'inherit' },
     );
     proc.on('error', (err) => resolve({ code: 1, error: err.message }));
     proc.on('exit', (code) => resolve({ code: code ?? 0 }));

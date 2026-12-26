@@ -544,6 +544,38 @@ test('a hosted endpoint asks for evidence reads before a panel tool runs, and re
     taskHome: async () => ({ kind: 'none' }), panels: {} }), /MCP configuration refused/u);
 });
 
+test('a hosted agent that loses its access while its query runs gets no answer, not even a failure that quotes the data', async (t) => {
+  const reports = await tempRoot(t, 'noticeos-customer-reports-');
+  await fs.mkdir(path.join(reports, WORKSPACE));
+  await fs.rename(await panelRoot(t), path.join(reports, WORKSPACE, 'reports'));
+  const origin = 'https://noticeos.example', scopes = ['evidence:read'];
+  let checks = 0, until = Infinity;
+  const handle = customerAgentHandle({ publicOrigin: origin, reportRoot: reports, readModels: async () => Response.json({}),
+    store: { inWorkspace: async () => [] }, identity: {
+      agentToken: async () => ({ scopes }), agentWorkspaces: async () => [],
+      agentAuthority: async (_request, workspaceId) => ++checks > until ? null : { principalId: '7a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d', clientId: 'example-agent',
+        workspaceId, role: 'viewer', workspaceStatus: 'active', expiresAt: new Date(Date.now() + 3_600_000).toISOString(), scopes } } });
+  const query = async (sql, allowedChecks) => {
+    checks = 0; until = allowedChecks;
+    const response = await handle(new Request(`${origin}/api/mcp`, { method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${'a'.repeat(32)}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'query_panel', arguments: { workspace: WORKSPACE, asset: ASSET, sql } } }) }));
+    return response.text();
+  };
+  const read = 'SELECT os FROM posthog_web_vitals', quoting = 'SELECT error(string_agg(os)) FROM posthog_web_vitals';
+  assert.match(await query(read, Infinity), /Chrome OS/u);
+  const whole = checks;
+  assert.match(await query(quoting, Infinity), /Chrome OS/u);
+  // Admitted for the call and again when its turn came, then no longer.
+  for (const sql of [read, quoting]) {
+    const answer = await query(sql, whole - 1);
+    assert.match(answer, /refused/u);
+    assert.doesNotMatch(answer, /Chrome OS/u);
+  }
+  await assert.rejects(queryPanel({ folder: path.join(reports, 'nowhere'), tables: [], sql: 'SELECT 1', maxRows: 1 },
+    async () => { throw new Error('no longer admitted'); }), /no longer admitted/u);
+});
+
 test('a refresh publishes a version an agent reads through the endpoint, with each family\'s collection as health stood', async (t) => {
   const root = await tempRoot(t, 'noticeos-panel-refresh-');
   const day = '2026-09-20', now = '2026-09-22T06:00:00.000Z';

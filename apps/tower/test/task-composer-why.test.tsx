@@ -170,6 +170,28 @@ describe("the composer's new fields", () => {
     expect(lane.calls).toHaveLength(0);
   });
 
+  it("starts at a finding's estimate, and files without a card while nobody changed it", async () => {
+    renderComposer({ project: "root-os", title: "From a finding", valuePerMonth: 38 });
+    expect(field("Predicted change, a month").value).toBe("38");
+    fileTask();
+    await waitFor(() => expect(lane.calls).toHaveLength(1));
+    expect(lane.calls[0]).not.toHaveProperty("card");
+  });
+
+  it("asks for the other figures once one beside the estimate is filled in", async () => {
+    renderComposer({ project: "root-os", title: "From a finding", valuePerMonth: 38 });
+    type("Your minutes to review", "15");
+    fileTask();
+    expect(await screen.findByText("Required")).toBeInTheDocument();
+    expect(lane.calls).toHaveLength(0);
+    press("55%");
+    press("4 wk");
+    type("Measured as", "cohort");
+    fileTask();
+    await waitFor(() => expect(lane.calls).toHaveLength(1));
+    expect(lane.calls[0]!.card).toMatchObject({ valuePerMonth: 38, likelihood: 0.55, reviewMinutes: 15 });
+  });
+
   it("sends Done when as a checklist, one line a box, blank lines dropped", async () => {
     renderComposer();
     type("Done when", "Backups restore on a fresh machine");

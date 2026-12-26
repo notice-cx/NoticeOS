@@ -9,6 +9,7 @@ import {
 } from "./render";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
+import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 import type {
   ExecutiveInsight,
@@ -28,7 +29,7 @@ import { AiOverviewGlyphs } from "@/components/AiOverviewGlyphs";
 import { DataSourceIcons } from "@/components/DataSourceIcons";
 import { alertTaskHandoff, isGrouped, memberNames } from "@/lib/attention";
 import { DeltaChip, performanceTone } from "@/components/DeltaChip";
-import { ExecutiveFindingsList } from "@/components/ExecutiveFindingsList";
+import { ExecutiveFindingsList as FindingsList, useFindingDecisions, type FindingDecisionWriter } from "@/components/ExecutiveFindingsList";
 import { AppToaster } from "@/lib/toaster";
 import {
   ExecutiveInsightRow,
@@ -74,6 +75,14 @@ function render(ui: ReactNode, options?: Parameters<typeof rtlRender>[1]) {
     ...result,
     rerender: (next: ReactNode) => result.rerender(wrap(next)),
   };
+}
+
+/** The list on its own, holding its decisions as Overview holds them for it. */
+function ExecutiveFindingsList({ recordedDecisions = [], onDecide = async () => {}, ...props }: Omit<Parameters<typeof FindingsList>[0], "decisions"> & {
+  recordedDecisions?: Parameters<typeof useFindingDecisions>[0];
+  onDecide?: FindingDecisionWriter;
+}) {
+  return <FindingsList {...props} decisions={useFindingDecisions(recordedDecisions, onDecide)} />;
 }
 
 const NOW = Date.parse("2026-07-05T12:00:00.000Z");
@@ -652,6 +661,24 @@ describe("ExecutiveFindingsList decisions live in the OS", () => {
     expect(getAllByRole("button", { name: "Dismiss" })).toHaveLength(2);
   });
 
+  it("puts a mark back when its dismissal is undone, and stays dismissed when that does not save", async () => {
+    const onDecide = vi.fn().mockResolvedValue(undefined);
+    toast.dismiss();
+    const { container, getAllByRole, getByRole } = render(
+      <>
+        <AppToaster />
+        <ExecutiveFindingsList snapshot={snapshot} onDecide={onDecide} />
+      </>,
+    );
+    fireEvent.click(getAllByRole("button", { name: "Mark" })[0]!);
+    fireEvent.click(getAllByRole("button", { name: "Dismiss" })[0]!);
+    onDecide.mockRejectedValueOnce(new Error("offline"));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(onDecide).toHaveBeenLastCalledWith("traffic-warning", "marked");
+    expect(container.querySelector("[data-insight-marked]")).toBeInTheDocument();
+    await waitFor(() => expect(getByRole("button", { name: "Review 1 dismissed" })).toBeInTheDocument());
+  });
+
   it("writes mark, dismiss, and restore through the decisions API", async () => {
     const onDecide = vi.fn().mockResolvedValue(undefined);
     const { getAllByRole, getByRole, container } = render(
@@ -830,6 +857,48 @@ describe("ExecutiveFindingsList decisions live in the OS", () => {
       );
 
       expect(container.querySelector("[data-handoff-task]")).toBeNull();
+    });
+
+    it("shows each of two findings about one search its own task", () => {
+      const scope = { query: "weekly meal plan" };
+      const items = snapshot.items.map((item) => ({ ...item, scope }));
+      const task = (rule: string, taskId: string) => filed({ kind: "query", key: scope.query, rule, taskId });
+      const { container } = render(
+        <ExecutiveFindingsList
+          snapshot={{ ...snapshot, items }}
+          handoffTasks={items.map((item, index) => task(item.key, `md-${index}`))}
+        />,
+        { wrapper: MemoryRouter },
+      );
+
+      for (const [index, item] of items.entries()) {
+        const row = [...container.querySelectorAll("article")].find((article) => article.textContent?.includes(item.title))!;
+        expect([...row.querySelectorAll("[data-handoff-task]")].map((marker) => marker.textContent)).toEqual([expect.stringContaining(`md-${index}`)]);
+      }
+    });
+
+    it("shows the task closed last, also when an older one is keyed by the finding", () => {
+      const scope = { query: "weekly meal plan" };
+      const newer = { kind: "query" as const, key: scope.query, rule: "traffic-warning", taskId: "md-2" };
+      const shown = (tasks: HandoffTask[]) => {
+        const { container, unmount } = render(
+          <ExecutiveFindingsList
+            snapshot={{ ...snapshot, items: snapshot.items.map((item) => item.key === "traffic-warning" ? { ...item, scope } : item) }}
+            handoffTasks={tasks}
+          />,
+          { wrapper: MemoryRouter },
+        );
+        const markers = [...container.querySelectorAll("[data-handoff-task]")].map((marker) => marker.textContent);
+        unmount();
+        return markers;
+      };
+      const older = filed({ taskId: "md-1", status: "closed", closedAt: "2026-07-20T09:00:00.000Z" });
+
+      expect(shown([older, filed({ ...newer, status: "closed", closedAt: "2026-07-28T09:00:00.000Z" })])).toEqual([expect.stringContaining("md-2")]);
+      expect(shown([older, filed(newer)])).toEqual([expect.stringContaining("md-2")]);
+      // Open work says more than a newer close.
+      expect(shown([{ ...older, status: "open", closedAt: null }, filed({ ...newer, status: "closed", closedAt: "2026-07-28T09:00:00.000Z" })]))
+        .toEqual([expect.stringContaining("md-1")]);
     });
 
     it("never borrows a query decision's task for a finding that shares its key", () => {

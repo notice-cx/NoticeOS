@@ -656,7 +656,9 @@ distinguishes a set, the run, the handoff and restore verification.
   SHA-256. A completed handoff proves the local copy, not remote synchronization or a restore.
 - **Retention:** after a complete run and handoff, rotation applies to whole
   dated sets in both trees; host settings can keep daily and weekly complete
-  sets, else the 30-day cutoff applies. It counts days, not sets. Failed stages
+  sets, else the 30-day cutoff applies. It counts days, not sets. In the offsite
+  tree it counts and removes only sets that this installation made
+  (`.local/backup-offsite-sets.json`). Failed stages
   block rotation of older days. The limit of three sets a day applies to the
   local tree as soon as a complete set is saved, even if its handoff then fails.
 
@@ -1586,8 +1588,8 @@ What an asset repo may conclude from a panel is
 
 The rules live in `scripts/signal-insights.mjs`: each reads named report
 families and emits at most one card, the page sorts `warning →
-recommendation → discovery → insight` and keeps the first eight, and cards
-past the cut are listed in `executive.json`'s `suppressedItems` rather than
+recommendation → discovery → insight` and keeps the first eight and every later
+card with a traffic estimate, and the rest are listed in `executive.json`'s `suppressedItems` rather than
 discarded. Every card names its rule in a `rule: <id>` evidence row; a rule
 whose family is absent emits nothing. Each rule's condition, thresholds and
 what to do about it are stated beside its definition in that file
@@ -1758,8 +1760,9 @@ node scripts/docs-pictures.mjs --ntasks /absolute/new-ntasks
 ```
 
 It writes to `docs/images`. `--out <folder>` writes elsewhere, and
-`--only tower-money,wall-tv` takes only those pictures. `PICTURES` in the script
-lists each picture with its page and size. After retaking one, read its alt text
+`--only tower-money,wall-tv` takes only those pictures. Every picture shows
+2:30 PM UTC, whenever it is taken (`PICTURE_HOUR`). `PICTURES` in the script lists
+each picture with its page and size. After retaking one, read its alt text
 against the new picture.
 
 ## One bounded local demo replay

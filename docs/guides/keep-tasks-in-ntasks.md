@@ -32,7 +32,7 @@ A new installation from `pnpm os:setup` has no task service; setup takes no Ntas
 
 1. In **Settings** > **Task projects**, choose **Connect** beside **Ntasks**.
 2. Enter the **Ntasks address** and the **Service credential**. With a separate backup credential, also enter the **Ntasks workspace ID** and the **Backup credential**. Choose **Connect**. The panel shows how many projects the service credential reaches.
-3. In **Projects**, each row's **Ntasks project** column shows the Ntasks project that holds that site's tasks. A site maps to the Ntasks project with the same task prefix. **No project with this prefix** means the credential reaches no project with that prefix: make a new credential in Ntasks that also reaches that project and replace the old one with **Manage**, or correct the row's **Task prefix**.
+3. In **Projects**, add a row for each site; a new installation has none. See [Connect a task project](/guides/connect-a-task-project#save-the-project). Each row's **Ntasks project** column shows the Ntasks project that holds that site's tasks. A site maps to the Ntasks project with the same task prefix. **No project with this prefix** means the credential reaches no project with that prefix: make a new credential in Ntasks that also reaches that project and replace the old one with **Manage**, or correct the row's **Task prefix**.
 
 The credentials are kept encrypted in the installation's store, like every other connection on **Integrations**. The app opens each credential for the operation it authorizes. **Manage** replaces or disconnects the connection. The **Tasks** pages show **Connect Ntasks** when the service is disconnected.
 
@@ -48,9 +48,9 @@ On first use, a person must allow the agent in Ntasks. Notice's server keeps its
 
 ## File a finding as a task
 
-Findings, query decisions, page decisions and alert rows can each become one task in Ntasks. Both ways start from the same title, labels and metadata.
+Findings and alert rows can each become one task in Ntasks. Both ways start from the same title, labels and metadata.
 
-- **File task** opens a draft in the app. A person reviews it and files it.
+- **File task** opens a draft in the app. A person reviews it and files it. A finding estimated in US dollars fills in **Predicted change, a month**.
 - **Copy Markdown** copies the evidence and a **File this task** section for an agent connected to Ntasks. The copied text holds data for the agent's MCP tools and no shell command.
 
 The copied section gives the agent these steps:

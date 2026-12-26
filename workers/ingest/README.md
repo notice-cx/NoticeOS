@@ -11,7 +11,7 @@ The pulse-ingest and ledger Worker, its collectors and its scheduled lanes
 | `POST /api/pulse` | Bearer, per-asset (`env.ASSET_TOKENS`) | Ingest one asset pulse: validate the envelope, write the `(asset,date)` row, explode envelope flags, evaluate the central volume-aware rules. |
 | `POST /api/codebase-report` | Bearer, per-asset (`env.ASSET_TOKENS`) | Ingest one codebase report: validate the `CodebaseReport` envelope, append it as the `(asset,date)` row's next revision in `noticeos.codebase_reports`. See [Codebase reports](#codebase-reports). |
 | `POST /api/revenue` | Bearer, operator (`env.OPERATOR_TOKEN`) | Ledger lane: accept CSV or JSON ledger rows, validate against the CHECK constraints, append-only insert keyed on a stable `external_id`, per-row results. Re-uploading the same export books the money once — see [Revenue idempotency](#revenue-idempotency--the-same-export-books-once). |
-| `POST /api/annotations` | Bearer, operator | Timeline events: `{asset, kind, at?, ref?, note?}`. Backdating allowed, future `at` rejected; an identical `(asset, at, kind, ref)` re-post returns the existing row instead of duplicating it. |
+| `POST /api/annotations` | Bearer, operator; or per-asset (`env.ASSET_TOKENS`) for that asset's deploys only | Timeline events: `{asset, kind, at?, ref?, note?}`. Backdating allowed, future `at` rejected; an identical `(asset, at, kind, ref)` re-post returns the existing row instead of duplicating it. See [A release that records itself](#a-release-that-records-itself). |
 | `POST /api/watch-windows` | Bearer, operator | Register a pre-registered outcome check — see [Watch windows](#watch-windows-pre-registered-outcome-checks). |
 | `POST /api/reclamation-targets` | Bearer, operator | A link-outreach campaign's target list, from `pnpm reclamation:import` ([scripts/README](../../scripts/README.md#reclamation-importmjs--load-an-outreach-campaign-into-the-store)): `{asset, targets}`, stored in one transaction. Each page is inserted once, a status only moves forward and a verification stamp only moves forward, so importing the same list twice changes nothing. |
 | `GET /api/reclamation-targets?asset=&open=1` | Bearer, operator | An asset's open targets (not won, skipped or dead), in the order they were stored, for `pnpm reclamation:open-targets`, which writes the reclamation-match rule's input: `{ok, asset, targets: [{domain, referringPage, replaceWith, status}]}`. `422` for an unknown asset; `409` when the asset holds more than one list may carry (5,000), never a partial answer. |
@@ -56,7 +56,8 @@ only by the Control Tower.
   The naming scheme and why one token serves both directions is
   [docs/11 §Credential naming](../../docs/11-integrations.md#credential-naming--the-asset_token-convention).
 - **Revenue, annotations, watch windows** — a single operator bearer token,
-  `env.OPERATOR_TOKEN`.
+  `env.OPERATOR_TOKEN`. `POST /api/annotations` also takes an asset's own token
+  from `env.ASSET_TOKENS`, for a deploy of that asset and nothing else.
 - **Provider credentials** resolve **store-first, env-fallback**: a credential
   entered on the Tower's Integrations page has a connection in
   `noticeos.integration_connections` and an AES-GCM-encrypted secret version in
@@ -120,9 +121,9 @@ and the operator-facing error body must not vary per route.
 | `0 3 * * *` (03:00 UTC) | asset-#0 self-pulse | The OS writes its own pulse (`asset = <os-asset-id>`) with pulses received, ledger rows ingested, open flags, and `cronRunSuccess` — derived from the job-run record (`job_runs`). Three-valued: `1` while every lane's latest firing ran or stood down, `0` the moment one lane's latest firing failed *or* nothing has fired for a day (a dead runner stops writing, so stale evidence must not read as health), and absent — capability and metric both — while the record is empty, because nothing observed is not success. See [Job runs](#job-runs-proof-that-the-scheduled-lanes-fired). |
 | `30 3 * * *` (03:30 UTC) | watch-window evaluation | Read out every open watch window whose next check has come due: record an interim reading, or close the window on its final offset with an outcome and a flag. Runs after the 02:30 signal pulls so a check due today reads today's data. See [Watch windows](#watch-windows-pre-registered-outcome-checks). |
 | `0 4 * * *` (04:00 UTC) | tech/GEO hygiene guards | Fetch each eligible asset's own home page, `robots.txt`, sitemap, a sample of real pages and each page with an open alert, and flag a static-HTML depth collapse, an unreachable home page, a lost AI crawler, a page-level `noindex`/`nosnippet`, a busy page that fails its check, a sitemap outage, or a security header the home page stopped sending (`hygiene-security-headers`, read from the home-page response with no extra request). Plain HTTPS requests to the asset, no provider and no quota. See [Hygiene guards](#hygiene-guards-s5--the-served-layer). A second step of the same job reads each asset's declared light and dark icons from one more GET of its home page and stores one row per asset in `asset_icons`. See [Asset icons](#asset-icons). A third step raises an alert for a collected search report that still has no review task. See [Search reports without a review task](#search-reports-without-a-review-task). |
-| `15 4 * * *` (04:15 UTC) | Chrome UX Report page speed | For each asset the hygiene guards read, two `records:queryRecord` calls (phones, desktops) on its origin, and two more on its `www.` host when the bare domain has no data; one `crux-vitals` reading per asset per day in `hygiene_checks` with the LCP, INP and CLS 75th percentiles. No key connected: no request and no row. See [docs/11 § Chrome UX Report](../../docs/11-integrations.md#chrome-ux-report). |
+| `15 4 * * *` (04:15 UTC) | Chrome UX Report page speed | For each asset the hygiene guards read, two `records:queryRecord` calls (phones, desktops) on its origin, and two more on its `www.` host when the bare domain has no data; then two for each of its five most visited pages in the nightly page check's stored list; one `crux-vitals` reading per asset per day in `hygiene_checks` with the LCP, INP and CLS 75th percentiles. No key connected: no request and no row. See [docs/11 § Chrome UX Report](../../docs/11-integrations.md#chrome-ux-report). |
 | `30 4 * * *` (04:30 UTC) | Microsoft Clarity export | One Data Export call per asset that has a project token, archived verbatim: a trailing 72-hour, URL-split read of the behavior metrics (dead/rage clicks, quickbacks, script errors, scroll, engagement). Once a day on purpose — the provider allows 10 calls per project per day total, so every later read comes from the archive. An asset with no token is skipped silently. See [Clarity](#clarity-behaviour-signals-10-calls-per-project-per-day). |
-| `15 12 * * *` (12:15 UTC) | provider signal dumps | Archive the newest date and the day-four revision for GA4 and Search Console, and the BWT report families an asset is due — four daily provider series every day, and the two weekly top-query/top-page snapshots once a week each. Raw provider responses go to private/local R2; append-only attempt manifests go to Postgres. Before its own window it re-collects up to 100 earlier dates affected by an outage or a GA4 quota refusal. The same tick runs the DataForSEO outage re-collection beside it: only the families an offline DataForSEO run skipped, as listed on the open `os-egress-down` flag — never one the provider refused or the cap stopped — under the same due check and monthly cap. It reads that one flag and does nothing else when no family is owed, and it honours a paused DataForSEO schedule. |
+| `15 12 * * *` (12:15 UTC) | provider signal dumps | Archive the newest date and the day-four revision for GA4 and Search Console, and the BWT report families an asset is due — four daily provider series every day, and the two weekly top-query/top-page snapshots once a week each. Raw provider responses go to private/local R2; append-only attempt manifests go to Postgres. Before its own window it re-collects up to 100 earlier dates affected by an outage or a GA4 quota refusal. The same tick runs the DataForSEO outage re-collection beside it: the families an offline DataForSEO run skipped, as listed on the open `os-egress-down` flag, and the families whose last run of the past week was stopped after part of the report was paid for — by the cap, the login, the account's credit or rate limit, a DataForSEO server error or no answer — under the same due check and monthly cap. A family that was refused before anything was paid for is on neither list. It reads that flag and `archive_runs` and does nothing else when no family is owed, and it honours a paused DataForSEO schedule. |
 | `30 12 * * *` (12:30 UTC) | PostHog product analytics archive | Per launched asset with a PostHog key **and** a saved region + project: one project read (timezone), then seven aggregated HogQL queries run one at a time: `web-daily` (28 days), `events`, `exceptions`, `rageclicks`, `web-vitals`, `inp-targets` (14 days) and `funnels` (7 days, only where funnels are declared). Each is stored in private/local R2 with one `signal_dump_runs` row (`integration = 'posthog'`). A 429 from PostHog's hourly query budget stops the run, lists the families it did not ask for, and stores its project retry delay across restarts. Collection sends no requests for that project until the delay expires; an on-demand call returns the retry deadline. Queries filter event names and dates before reading assets. No key, no mapping or an unmigrated store skips with a named reason, with no request and no row. One run per asset at a time: an asset another run holds (its `integration_leases` row `posthog:<asset>`, 30-minute expiry) is skipped as `in-flight`. An offline night writes no PostHog row, and the next run asks again, per family before its own window, up to seven earlier window ends an outage cost ([the dates an outage cost](#the-dates-an-outage-cost)). See [docs/11 § PostHog](../../docs/11-integrations.md#posthog). |
 | `45 12 * * 1` (Monday 12:45 UTC) | DataForSEO search intelligence | For every launched content asset, archive ranked keywords, backlink stock + 90-day movement, and Google/ChatGPT mention metrics — plus, where `config/serp-panel.json` names tracked head terms, one live result page per term **per device** (phone and desktop) with its AI Overview citation state. Exact report cost is indexed; the portfolio data cap fails closed before a call. |
 | `*/15 * * * *` (every 15 min) | counters + Google signals | Re-read asset total cards and refresh daily GA4 and Search Console metrics once per hour. The two jobs run independently on the same tick. Counters upsert current state; Google runs/changed values append (see [Google signals](#google-signals-ga4--gsc)). Neither writes pulses or flags. |
@@ -399,11 +400,39 @@ which the Tower's timeline, alert correlation and freshness read.
   task is recorded afterwards and nothing has read the check yet, the check is
   closed as replaced and one opens from the earlier deploy, unless that deploy is
   too old for one. A replaced check owes its task no result and no page lists it.
-  A check with a reading, or one somebody registered, never changes. The answer
-  describes the annotation only; a check that is refused or cannot be stored is
-  logged as `deploy_check_refused` or `deploy_check_failed`, and an identical
-  re-post tries again. See
+  A check with a reading, or one somebody registered, never changes. A check that
+  is refused or cannot be stored is logged as `deploy_check_refused` or
+  `deploy_check_failed`, and an identical re-post tries again. See
   [attribution](../../docs/03-attribution.md#a-check-registered-from-a-deploy).
+- **For a deploy, the answer's `check` says what came of the check**
+  (`DeployCheckAnswer` in `packages/contract/src/create-annotation.ts`): `opened`,
+  `exists`, `no_task`, `several_tasks`, `no_finding`, `too_old`, `failed` or, for a
+  release that records itself, `other_tasks`.
+
+### A release that records itself
+
+An asset's own token (`env.ASSET_TOKENS`) records a deploy of that asset on the
+same route (`src/product-deploys.ts`).
+[`deploy/record-deploy/record-deploy.mjs`](../../deploy/record-deploy/record-deploy.mjs)
+is the sender ([guide](../../docs/guides/record-your-releases.md)). The token's
+lane is narrower than the operator's:
+
+- `asset` must be the token's own. Any other asset, known or not, gets the same
+  `401` as a wrong token, and a `kind` other than `deploy` gets `403`.
+- `ref` is required and must be the whole commit, 40 lowercase hex digits. The body
+  caps at 16 KiB, and the note at 1000 characters with the line below. A note with
+  control characters or invisible direction marks is refused.
+- `at` is refused: the deploy is dated when it arrives. A task's check starts from
+  its first recorded deploy, so a date in the past could move that start and get
+  the check closed by the task's next deploy.
+- The stored note ends with `Recorded with the key of <asset>`.
+- The commit that is already the asset's newest deploy is that deploy sent again:
+  `created: false`, and nothing is written. When the stored deploy names other tasks
+  than the one sent, or none, `check` is `other_tasks`.
+- It never changes or replaces a check that is there.
+- The answer is `{created, duplicate, check}` without the stored row. `no_finding`
+  is one answer for a task without a page or query finding, a task of another asset
+  and an id that does not exist.
 
 ### `createAnnotation()` — the same write over a Service Binding
 
@@ -423,7 +452,7 @@ differs — RPC returns plain data rather than a status code
 (`packages/contract/src/create-annotation.ts`):
 
 ```ts
-{ ok: true,  created: boolean, annotation: AnnotationRow }   // created:false = the re-post
+{ ok: true,  created: boolean, annotation: AnnotationRow, check? }   // created:false = the re-post
 { ok: false, error: 'validation', issues: [{ path, code, message }] }
 { ok: false, error: 'unknown_asset', asset: string }
 ```
@@ -1811,7 +1840,7 @@ including a provider that never answers while the beacons do.
 | `google-signals` | the token mint and every GA4 / Search Console collect call |
 | `bing-signals` | the `GetUserSites` discovery call (one fact for the whole portfolio, which also keeps `bwt_site_unverified` unreachable on a night no asset list arrived) and every per-asset traffic call |
 | `signal-dumps` | the Google token mint, every GA4 / Search Console archive call, the Bing discovery call and every Bing archive call. No manifest means the family stays due: only a `success`/`unchanged` row satisfies a cadence. The flag's `signal-dumps` entry names each GA4 / Search Console family down to its date (`ga4:events-28d:2026-09-13`), because the next run's window does not reach every date the dark one owed — see [the dates an outage cost](#the-dates-an-outage-cost) |
-| `dataforseo-dumps` | every report call, asked **before** a status-less failure is granted a retry: a dead uplink spends no ladder. The family writes no manifest, stays due, and is named on the flag's `dataforseo` entry, so the next daily `15 12 * * *` tick re-collects exactly those families once the connection is back instead of leaving them for next Monday. One exception, for the money: a tracked panel whose first pages were already paid for when the uplink went writes its attempt with code `os_egress_down`, the OS's own sentence and the spend, and no Health observation, because the monthly meter sums manifests |
+| `dataforseo-dumps` | every report call, asked **before** a status-less failure is granted a retry: a dead uplink spends no ladder. The family writes no manifest, stays due, and is named on the flag's `dataforseo` entry, so the next daily `15 12 * * *` tick re-collects those families once the connection is back instead of leaving them for next Monday. One exception, for the money: a tracked panel whose first pages were already paid for when the uplink went writes its attempt with code `os_egress_down`, the OS's own sentence and the spend, and no Health observation, because the monthly meter sums manifests |
 | `posthog-dumps` | the project read and every family query. A dead project read leaves every family of that asset unmeasured; an uplink that dies after it leaves the rest of that asset's windows unmeasured without sending them into the wall. No row, no Health observation, no credential stamp. The flag's `posthog` entry names each window down to its end (`posthog:events:2026-09-13`), which the next run asks for again — see [the dates an outage cost](#the-dates-an-outage-cost) |
 
 ### The dates an outage cost
@@ -2828,6 +2857,7 @@ misses, so that a panel that starts can also finish. A term costs two calls of
 at most $0.008 (`serpPanelCallUsd`: two result pages, the check for replaced
 results that `SERP_PANEL_RESTORES_REPLACED` turns on, and an AI Overview), so
 the largest panel, `SERP_PANEL_QUERY_LIMIT` = **31 terms**, asks for $0.496.
+`competitor-terms` does the same with $0.024 for each competitor it still misses.
 Those numbers live in
 `packages/contract/src/search-terms.mts` and are re-exported here: the asset's
 Settings tab edits the panel and has to state what a term costs before an

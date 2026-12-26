@@ -23,3 +23,8 @@ it.each(['awaiting', 'unavailable', 'not-connected'] as const)('shows %s without
   expect(screen.getByRole('link', { name: 'Manage connection' })).toHaveAttribute('href', '/integrations');
   if (state !== 'not-connected') expect(screen.getByRole('status')).toHaveAttribute('data-status-for', 'integration:mercury');
 });
+it('says who can see balances when they were withheld, and claims nothing about a connection', () => {
+  show({ state: 'withheld', observedAt: null, snapshot: null });
+  expect(screen.getByRole('region', { name: 'Mercury banking' })).toHaveTextContent('visible to workspace owners and operators');
+  expect(screen.queryByRole('link')).not.toBeInTheDocument();
+});

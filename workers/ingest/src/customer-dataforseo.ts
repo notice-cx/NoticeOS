@@ -1,7 +1,7 @@
 import { OS_TIME_ZONE, savedOsTimeZone } from '@noticeos/contract';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { isCustomerDataForSeoJob, type CustomerDataForSeoApproval, type CustomerDataForSeoJob } from '../../../scripts/customer-collection-policy.mjs';
-import { readCollectorConfigs } from './config-store.js';
+import { readCollectorConfigs, schedulePaused } from './config-store.js';
 import { dataForSeoMonthlyCap, runDataForSeoDumps, runDataForSeoRecovery, type DataForSeoCollection, type SerpPanelConfig } from './dataforseo-dumps.js';
 import type { LaneRegister } from './lane-mapping.js';
 
@@ -27,6 +27,7 @@ export async function runCustomerDataForSeo(env: IngestEnv, input: {
   const options = {
     fetchImpl, nowMs, signal, scheduledAssets: new Map(assets.map(({ asset, families }) => [asset, families])),
     approvedCredential: approval, authorizePurchase: input.authorizePurchase, fenceUnsettled: true as const, collection: input.collection,
+    recoveryFollows: approval.recovery && !schedulePaused(storedConstants, 'dataforseo-recovery'),
     monthlyCapUsd: Math.min(approvedMonthlyCapUsd, saved), configSources: sources,
     laneRegister: documents['config/integrations.json'] as LaneRegister | undefined,
     serpPanelConfig: documents['config/serp-panel.json'] as SerpPanelConfig | undefined,
