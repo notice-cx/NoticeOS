@@ -22,7 +22,7 @@ const pull = (over = {}) => ({ state: 'open', draft: false, base: { ref: 'main' 
 
 /** Runs one job's script against a GitHub that answers `pulls` in order, then repeats the last. */
 async function run(name, { pulls = [pull()], checks = [RATE_LIMITED], reviews = [], eventName = 'pull_request_target', env = {} } = {}) {
-  const calls = { reviews: [], dismissed: [], steps: [], head: undefined, waits: 0 };
+  const calls = { reviews: [], dismissed: [], steps: [], head: undefined, waited: 0 };
   const next = answers => (answers.length > 1 ? answers.shift() : answers[0]);
   const github = {
     paginate: async () => reviews,
@@ -37,7 +37,7 @@ async function run(name, { pulls = [pull()], checks = [RATE_LIMITED], reviews = 
   };
   const core = { info() {}, notice() {}, setOutput: (key, value) => { calls[key] = value; } };
   const context = { repo: { owner: 'example', repo: 'product' }, serverUrl: 'https://github.com', eventName };
-  const wait = resolve => { calls.waits += 1; resolve(); };
+  const wait = (resolve, time) => { calls.waited += time; resolve(); };
   await new AsyncFunction('github', 'context', 'core', 'process', 'setTimeout', script(name))(
     github, context, core, { env: { PULL: '12', HEAD_SHA: HEAD, ...env } }, wait);
   return calls;
@@ -48,12 +48,23 @@ const publish = (review, { files = ['src/a.ts', 'src/b.ts'], unreadable = [], ca
 
 test('Claude reads a commit unless CodeRabbit is reading it or has read it', async () => {
   const reading = { ...RATE_LIMITED, status: 'in_progress', conclusion: null };
+  const queued = { ...reading, status: 'queued' };
   const finished = { ...RATE_LIMITED, conclusion: 'success' };
   assert.equal((await run('pick')).head, HEAD);
   assert.equal((await run('pick', { checks: [reading, RATE_LIMITED] })).head, HEAD);
   assert.equal((await run('pick', { checks: [undefined] })).head, HEAD, 'no answer from CodeRabbit');
   assert.equal((await run('pick', { checks: [finished] })).head, undefined);
   assert.equal((await run('pick', { checks: [reading] })).head, undefined);
+  for (const unfinished of [queued, reading]) {
+    const minutes = count => Array.from({ length: count * 6 }, () => unfinished);
+    assert.equal((await run('pick', { checks: [undefined, ...minutes(3), RATE_LIMITED] })).head, HEAD, `${unfinished.status}, then no review left`);
+    assert.equal((await run('pick', { checks: [undefined, ...minutes(3), finished] })).head, undefined, `${unfinished.status}, then reviewed`);
+  }
+  assert.equal((await run('pick', { checks: [queued, reading] })).head, undefined, 'queued, then under way');
+  const stuck = await run('pick', { checks: [queued] });
+  assert.equal(stuck.head, HEAD, 'nothing looks again when a check that is still queued ends without a review');
+  assert.equal(stuck.waited, 240_000);
+  assert.match(job('pick'), /timeout-minutes: 10\n/u, 'GitHub does not end the job during the wait');
   assert.equal((await run('pick', { checks: [finished], eventName: 'workflow_dispatch' })).head, HEAD, 'asked for by hand');
 });
 

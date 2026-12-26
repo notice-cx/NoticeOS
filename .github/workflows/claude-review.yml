@@ -31,7 +31,7 @@ jobs:
       github.event.pull_request.user.type == 'User' &&
       !github.event.pull_request.draft)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       checks: read
       pull-requests: read
@@ -68,18 +68,20 @@ jobs:
             const owesVerdict = verdict?.state === 'CHANGES_REQUESTED';
             if (owesVerdict) core.setOutput('earlier', verdict.body);
 
-            // CodeRabbit says within seconds whether it has a review left. Anything
-            // but a review under way or finished means that Claude reads the commit.
+            // CodeRabbit mostly says within seconds whether it has a review left, but it can
+            // take minutes. Nothing starts this job again when its check ends, so this waits
+            // up to four. A check that is still queued then does not promise a review.
+            // Anything but a review under way or finished means that Claude reads the commit.
             if (context.eventName !== 'workflow_dispatch' && !owesVerdict) {
               let check;
-              for (let attempt = 0; attempt < 12 && check?.status !== 'completed'; attempt++) {
+              for (let attempt = 0; attempt < 25 && check?.status !== 'completed'; attempt++) {
                 if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 10_000));
                 const { data } = await github.rest.checks.listForRef({
                   ...context.repo, ref: pr.head.sha, check_name: 'CodeRabbit',
                 });
                 check = data.check_runs.find(run => run.app?.slug === 'coderabbitai');
               }
-              if (check && (check.status !== 'completed' || check.conclusion === 'success')) {
+              if (check?.status === 'in_progress' || check?.conclusion === 'success') {
                 core.notice('CodeRabbit reads this commit, so Claude does not.');
                 return;
               }
