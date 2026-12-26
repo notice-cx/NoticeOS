@@ -2310,6 +2310,89 @@ test('caps the page at eight cards and keeps the most severe ones', () => {
   assert.ok(
     snapshot.items.every((item) => item.evidence.length > 0),
   );
+
+  // Two more recommendations push the last two past the cut. The device gap now
+  // covers a week, so it has an estimate and stays; the image search has none.
+  families.set('dataforseo-ranked-keywords', [rankedRow('weekly meal plan', 9, 2000, 20)]);
+  families.set('bing-webmaster-queries', bingWeeks('weekly meal plan', 100, 2, 8));
+  families.set('gsc-device', reportedDates(7, 22).flatMap((report_date) => [
+    { report_date, device: 'MOBILE', impressions: 4000, clicks: 20 }, { report_date, device: 'DESKTOP', impressions: 1000, clicks: 20 }]));
+  const valued = buildExecutiveSnapshot({ asset: 'meadow.example', families, archives: [{}] });
+  assert.equal(valued.items.length, 9, 'the Tower orders by estimate, so a card that has one is never cut');
+  assert.equal(valued.items.at(-1).key, 'device-ctr-gap');
+  assert.equal(valued.suppressedItems[0].key, 'image-search-demand');
+});
+
+// ---------------------------------------------------------------------------
+// What a finding estimates a fix could bring in a month
+// ---------------------------------------------------------------------------
+
+/** One week of a page's Google rows: impressions, clicks and place a day. */
+const weekOf = (page, query, impressions, clicks, position) => reportedDates(7).map((report_date) => (
+  { report_date, page: `https://meadow.example${page}`, query, impressions, clicks, position }));
+/** Four weekly Bing rows of one query, after an older week seen `peak` times as often. */
+const bingWeeks = (query, impressions, clicks, avg_impression_position, peak = 1) => [
+  ['2026-06-26', impressions * peak, clicks], ['2026-07-03', impressions, clicks], ['2026-07-10', impressions, clicks],
+  ['2026-07-17', impressions, clicks], ['2026-07-24', impressions, clicks],
+].map(([provider_date, seen, clicked]) => ({ report_date: '2026-07-28', provider_date, query, impressions: seen, clicks: clicked, avg_impression_position }));
+const rankedRow = (keyword, rank_group, search_volume, etv, report_date = '2026-07-28') => (
+  { report_date, keyword, url: `https://meadow.example/${keyword.replaceAll(' ', '-')}`, result_type: 'organic', rank_group, search_volume, etv, keyword_difficulty: 20, intent: 'informational' });
+
+test('a near-top Google result is held to the usual click rate of the product’s own top results', () => {
+  const near = weekOf('/meal-plan', 'weekly meal plan', 100, 1, 6);
+  const top = [weekOf('/a', 'soup', 50, 5, 1), weekOf('/b', 'stew', 50, 4, 2), weekOf('/c', 'meadow', 50, 40, 1)].flat();
+  const traffic = (rows) => cardFor(new Map([['gsc-page-query', rows]]), 'search-striking-distance').traffic;
+  // 700 impressions at 10% are 70 clicks where 7 came, in 7 days.
+  assert.equal(traffic([...near, ...top]).perMonth, 135);
+  assert.equal(traffic([...near, ...top]).unit, 'sessions');
+  assert.match(traffic([...near, ...top]).basis, /^700 impressions in 7 days brought 7 clicks\. At 10\.0%/);
+  assert.equal(traffic(near), undefined, 'a product with no top results has no usual rate, so the finding states no estimate');
+});
+
+test('a Bing result is estimated from the newest four weeks, not from an older peak', () => {
+  const near = bingWeeks('weekly meal plan', 100, 2, 8, 50);
+  const top = [bingWeeks('soup', 100, 10, 1), bingWeeks('stew', 100, 10, 2), bingWeeks('bread', 100, 10, 3)].flat();
+  const traffic = (rows) => cardFor(new Map([['bing-webmaster-queries', rows]]), 'bing-search-opportunity').traffic;
+  assert.match(traffic([...near, ...top]).basis, /^400 impressions in 28 days brought 8 clicks\./);
+  assert.equal(traffic(near), undefined);
+  assert.equal(traffic([...near, ...top].map(({ provider_date: _date, ...row }) => row)), undefined, 'rows that name no week cover an unknown time');
+});
+
+test('a Bing result is held to what the top results got in the same four weeks, not in earlier ones', () => {
+  // Top results got 10% of clicks for twenty weeks and 2% in the newest four, as the lower result does.
+  const weeks = Array.from({ length: 24 }, (_, week) => new Date(Date.UTC(2026, 1, 6 + week * 7)).toISOString().slice(0, 10));
+  const query = (name, avg_impression_position, clicksIn) => weeks.map((provider_date, week) => (
+    { report_date: '2026-07-28', provider_date, query: name, impressions: 100, clicks: clicksIn(week), avg_impression_position }));
+  const near = query('weekly meal plan', 8, () => 2);
+  const traffic = (clicksIn) => cardFor(new Map([['bing-webmaster-queries',
+    [...near, ...['soup', 'stew', 'bread'].flatMap((name, index) => query(name, index + 1, clicksIn))]]]), 'bing-search-opportunity').traffic;
+  assert.equal(traffic((week) => (week < 20 ? 10 : 2)), undefined);
+  assert.match(traffic((week) => (week < 20 ? 2 : 10)).basis, /At 10\.0%/);
+});
+
+test('a country and a device are held to the rate of the rest', () => {
+  const week = (rows) => reportedDates(7).flatMap((report_date) => rows.map((row) => ({ report_date, ...row })));
+  const country = cardFor(new Map([['gsc-country', week([{ country: 'usa', impressions: 2000, clicks: 40 }, { country: 'kor', impressions: 1000, clicks: 2 }])]]), 'query-language-drift');
+  assert.match(country.traffic.basis, /^7,000 impressions in 7 days brought 14 clicks\. At 2\.0%, the click rate in this product’s other countries/);
+  assert.equal(country.traffic.perMonth, 270);
+  const device = cardFor(new Map([['gsc-device', week([{ device: 'MOBILE', impressions: 4000, clicks: 20 }, { device: 'DESKTOP', impressions: 1000, clicks: 20 }])]]), 'device-ctr-gap');
+  assert.match(device.traffic.basis, /^28,000 impressions in 7 days brought 140 clicks\. At 2\.0%, the click rate on the other device/);
+  assert.equal(device.traffic.perMonth, 900);
+});
+
+test('a DataForSEO keyword is held to its usual visits for the product’s top-3 results, and a lost rank to the visits before it', () => {
+  const top = [rankedRow('soup', 1, 1000, 300), rankedRow('stew', 2, 1000, 200), rankedRow('bread', 3, 1000, 100)];
+  const card = (rows, key) => cardFor(new Map([['dataforseo-ranked-keywords', rows]]), key);
+  const near = card([rankedRow('weekly meal plan', 9, 2000, 20), ...top], 'dataforseo-ranking-opportunity');
+  assert.deepEqual([near.traffic.unit, near.traffic.perMonth], ['sessions', 190]);
+  assert.equal(card([rankedRow('weekly meal plan', 9, 2000, ''), ...top], 'dataforseo-ranking-opportunity').traffic, undefined,
+    'a blank estimate of visits is unknown, never zero');
+
+  const loss = (before, now) => card([rankedRow('weekly meal plan', 3, 2000, before, '2026-07-21'), rankedRow('weekly meal plan', 9, 2000, now)], 'dataforseo-ranking-loss');
+  assert.equal(loss(300, 80).traffic.perMonth, 110);
+  assert.equal(loss('', 80).traffic, undefined);
+  const gain = card([rankedRow('weekly meal plan', 9, 2000, 80, '2026-07-21'), rankedRow('weekly meal plan', 3, 2000, 300)], 'dataforseo-ranking-gain');
+  assert.equal(gain.traffic, undefined, 'a rank already gained has nothing left to estimate');
 });
 
 // ---------------------------------------------------------------------------
@@ -4396,4 +4479,59 @@ test('a fully assessed low-spam sample supports a positive statement only about 
   assert.equal(item.evidence.find((row) => row.label === 'Quality coverage').value, '3 of 3 sampled domains assessed');
   assert.match(item.evidence.find((row) => row.label === 'Quality coverage').detail, /outside the sample.*unknown/);
   assert.equal(item.primary.value, '+80');
+});
+
+/** Landing page rows: each page's visits and viewed pages a day. */
+const landingRows = (days, pages) => reportedDates(days).flatMap((report_date) => Object.entries(pages)
+  .map(([landingPage, [sessions, screenPageViews]]) => ({ report_date, landingPage, sessions, ...(screenPageViews === undefined ? {} : { screenPageViews }) })));
+const depthOf = (input, more = []) => cardFor(new Map([['ga4-landing-pages', input], ...more]), 'landing-page-depth');
+/** /planner views 1.2 pages a visit where the product's middle page views 2.5. */
+const SHALLOW = { '/planner': [300, 360], '/recipes': [100, 250], '/shop': [40, 120], '/': [60, 150] };
+
+test('a busy landing page whose visits view few pages is held to the product’s middle page', () => {
+  const item = depthOf(landingRows(28, SHALLOW));
+  assert.equal(item.kind, 'recommendation');
+  assert.equal(item.title, 'Visits starting on /planner view 1.2 pages, where 2.5 is usual');
+  assert.deepEqual(item.primary, { value: '1.2', label: 'pages per visit' });
+  assert.equal(item.confidence, 'high');
+  assert.deepEqual(item.evidence.map(({ label, value }) => [label, value]).slice(0, 2), [['Visits a week', '2,100'], ['Usual pages per visit', '2.5']]);
+  // 8,400 visits at 2.5 is 21,000 pages where 10,080 were viewed.
+  assert.deepEqual([item.traffic.unit, item.traffic.perMonth], ['pageViews', 5850]);
+  assert.equal(item.evidence.at(-1).detail, 'rule: landing-page-depth');
+  assert.deepEqual(item.sources, ['ga4/landing-pages']);
+});
+
+test('a page with few visits, or close to the usual depth, is no finding', () => {
+  // 71 a day is 497 a week; 72 is 504.
+  assert.equal(depthOf(landingRows(28, { ...SHALLOW, '/planner': [71, 85] })), undefined);
+  assert.equal(depthOf(landingRows(28, { ...SHALLOW, '/planner': [72, 86] })).evidence[0].value, '504');
+  assert.equal(depthOf(landingRows(28, { ...SHALLOW, '/planner': [300, 690] })), undefined, '2.3 pages is within a tenth of 2.5');
+  assert.equal(depthOf(landingRows(28, { '/planner': [300, 360], '/recipes': [100, 250] })), undefined, 'two pages have no usual depth');
+  assert.equal(depthOf(landingRows(28, { '/planner': [300, 360], '/recipes': [100, 250], '/a': [1, 9], '/b': [1, 9] })), undefined, 'a page seen 28 times does not set the usual depth');
+  assert.equal(depthOf(landingRows(28, { ...SHALLOW, '/planner': [60, 150], '(not set)': [900, 900], '(other)': [900, 900] })), undefined, 'neither is a page');
+});
+
+test('a landing page day without page views is left out, never read as no page views', () => {
+  const before = landingRows(28, { '/planner': [300], '/recipes': [100], '/shop': [40], '/': [60] });
+  assert.equal(depthOf(before), undefined);
+  const mixed = (reported) => [...before.filter((row) => Number(row.report_date.slice(-2)) <= 28 - reported),
+    ...landingRows(28, SHALLOW).filter((row) => Number(row.report_date.slice(-2)) > 28 - reported)];
+  assert.equal(depthOf(mixed(6)), undefined, 'less than a week reports page views');
+  const item = depthOf(mixed(7));
+  assert.equal(item.primary.value, '1.2');
+  assert.equal(item.windowStart, '2026-07-22');
+  assert.equal(item.confidence, 'medium');
+});
+
+test('the largest gap leads, the others are named, and Clarity’s dead clicks on the page are shown', () => {
+  const dead = (url, sub_total, sessions_count = 40) => ({ report_date: '2026-07-28', metric: 'DeadClickCount', url: `https://meadow.example${url}`, sub_total, sessions_count, sessions_with_metric_percentage: 25 });
+  const pages = { ...SHALLOW, '/guide': [90, 99], '/tips': [40, 104], '/faq': [40, 104] };
+  const item = depthOf(landingRows(28, pages), [['clarity-url-3d', [dead('/planner', 19), dead('/guide', 50)]]]);
+  assert.match(item.title, /\/planner/);
+  assert.equal(item.evidence.find((row) => row.label === 'Other busy pages under it').detail, '/guide 1.1');
+  const clicks = item.evidence.find((row) => row.label === 'Clicks that did nothing');
+  assert.equal(clicks.value, '19');
+  assert.match(clicks.detail, /25\.0% of 40 sampled visits/);
+  const few = depthOf(landingRows(28, pages), [['clarity-url-3d', [dead('/planner', 19, 5), dead('/guide', 50)]]]);
+  assert.equal(few.evidence.some((row) => row.label === 'Clicks that did nothing'), false);
 });

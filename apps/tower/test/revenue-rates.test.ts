@@ -3,12 +3,14 @@
 // what leaves them unknown, and the figures the Overview reads from a store.
 import { describe, expect, it } from 'vitest';
 import type { DailyRevenueHistory, RevenueSourceHistory } from '../shared/daily-revenue';
+import { hiddenFindings } from '../shared/finding-value';
 import { shiftRevenueDate } from '../shared/revenue-projection';
 import { revenueRates } from '../shared/revenue-rates';
 import type { SignalTrend } from '../shared/wall';
 import { buildAssetDetailView } from '../worker/asset-detail-payload';
 import { writeSignalRun, type TestSignalValue } from './collected-metrics';
 import { writeRevenue } from './money';
+import { writeInsightSnapshots } from './provider-reports';
 import { createTestStore } from './postgres-store';
 import { addSites } from './sites';
 
@@ -206,6 +208,16 @@ describe('what moved revenue since the 28 days before', () => {
   });
 });
 
+/** A saved analysis of three findings, written by kind as the analysis writes it. */
+const analysis = (asset: string) => {
+  const finding = (key: string, kind: string, traffic?: object) => ({ key, kind, title: key, summary: '', whyItMatters: '', primary: { value: '1', label: 'Searches' },
+    confidence: 'high', windowStart: FIRST, windowEnd: LAST, evidence: [], sources: [], caveat: '', ...(traffic ? { traffic } : {}) });
+  return { id: `insight-${asset}`, asset, generated_at: '2026-09-30T11:00:00Z', window_start: FIRST, window_end: LAST, source_archive_count: 1, payload: JSON.stringify({
+    schemaVersion: 1, asset, generatedAt: '2026-09-30T11:00:00Z', windowStart: FIRST, windowEnd: LAST, sourceArchiveCount: 1, methodology: [],
+    items: [finding('errors', 'warning'), finding('few', 'recommendation', { unit: 'sessions', perMonth: 200, basis: 'How it was reached.' }),
+      finding('many', 'discovery', { unit: 'sessions', perMonth: 800, basis: 'How it was reached.' })] }) };
+};
+
 describe('the Overview', () => {
   it('reads the rates of an asset from the store, and none for an asset without revenue', async () => {
     const ctx = await createTestStore();
@@ -226,9 +238,10 @@ describe('the Overview', () => {
         await writeSignalRun(store, { id: `ga4-${asset}`, asset, integration: 'ga4', timeZone: asset === pacific ? 'America/Los_Angeles' : 'UTC', finishedAt: collected,
           windowStart: HISTORY[0]!, windowEnd: YESTERDAY, provisionalFrom: YESTERDAY }, values);
       }
+      await writeInsightSnapshots(store, [earning, bare].map(analysis));
       const shared = { now, osTimeZone: 'UTC', integrations: { catalog: [], assets: {} }, pullConfig: [], serpPanel: { assets: {} } };
-      const overview = (id: string) => buildAssetDetailView(store, id, { ...shared, flagDefaults: { alpha: 0.01, max_window_days: 14 },
-        monthlyCaps: { dataUsd: 25 }, operatorRateUsdPerMin: 2, counters: { assets: {} }, signalPanels: { assets: {} },
+      const overview = (id: string, findingFloorUsd?: number) => buildAssetDetailView(store, id, { ...shared, flagDefaults: { alpha: 0.01, max_window_days: 14 },
+        monthlyCaps: { dataUsd: 25 }, operatorRateUsdPerMin: 2, findingFloorUsd, counters: { assets: {} }, signalPanels: { assets: {} },
         valueEvents: { assets: {} }, ga4EventParams: { assets: {} } } as unknown as Parameters<typeof buildAssetDetailView>[2], 'overview');
       const read = (await overview(earning))!.revenueRates!;
       // $12.00 over 720 page views and 240 sessions, every day.
@@ -238,6 +251,23 @@ describe('the Overview', () => {
       // Revenue and traffic share the Pacific days, so the workspace's own UTC days never enter the rate.
       expect((await overview(pacific))!.revenueRates).toMatchObject({ from: FIRST, to: LAST, perThousandPageViews: 12 / 0.72, perSession: 0.05 });
       expect((await overview(bare))!.revenueRates).toBeNull();
+
+      // Findings are priced at those rates and listed by them; without revenue, by traffic.
+      const findings = async (id: string) => (await overview(id))!.executive!.items.map(({ key, revenue: worth }) => [key, worth?.perMonth]);
+      expect(await findings(earning)).toEqual([['many', 40], ['few', 10], ['errors', undefined]]);
+      expect(await findings(bare)).toEqual([['many', undefined], ['few', undefined], ['errors', undefined]]);
+
+      // The saved floor decides which of them the list leaves out; every finding stays in the answer.
+      const hidden = async (id: string, floor?: number) => {
+        const { executive } = (await overview(id, floor))!;
+        expect(executive!.items).toHaveLength(3);
+        return hiddenFindings(executive!, []).map(({ key }) => key);
+      };
+      expect(await hidden(earning, 25)).toEqual(['few']);
+      expect(await hidden(earning, 5)).toEqual([]);
+      expect(await hidden(earning, 100)).toEqual(['many', 'few']);
+      expect(await hidden(earning)).toEqual([]);
+      expect(await hidden(bare, 25)).toEqual([]);
     } finally { await ctx.close(); }
   });
 });

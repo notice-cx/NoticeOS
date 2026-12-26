@@ -482,16 +482,40 @@ Distinct from the lifecycle flags above: these are deterministic rules over the
 archived report families that emit **cards**, not flags, and never write to the
 Needs Attention list. The full table with the exact family each rule reads is
 in [`scripts/README.md`](../scripts/README.md); the page sorts
-`warning → recommendation → discovery → insight` and shows eight. Each card
-includes its rule id as evidence (`rule: <id>`). Cards after the eighth are
+`warning → recommendation → discovery → insight` and keeps the first eight,
+plus every later card with a traffic estimate (below). Each card
+includes its rule id as evidence (`rule: <id>`). The other cards are
 listed in `suppressedItems` rather than dropped. The cap limits only what is
 displayed in full: a finding past the cap is not shown as a card, but it is
 always listed. The Tower lists them too: below the findings, a small grey
-"N more below the top 8" expander shows their titles. Each entry has only the
+"N more below the top 8" expander (the number is how many cards the page has) shows their titles. Each entry has only the
 kind dot and title, not a rendered finding: no evidence and no
 mark/dismiss controls, because the page cannot offer an action for a card it
 is not showing. The cap stays at **8** until evidence shows eight is the wrong
 number of cards to read in one sitting.
+
+**What a finding could add in a month.** Seven rules also estimate traffic:
+half of the difference between the clicks, visits or page views their report counted and
+what the same product already gets elsewhere, scaled to 30 days. One click counts as one session.
+Each conversion is written once, in `packages/contract/src/finding-traffic.mts`,
+and the card carries the figures behind it.
+
+| Finding | Compared with |
+|---|---|
+| `search-striking-distance` | the median click rate of the product's own Google results above position 4 |
+| `bing-search-opportunity` | the median click rate of its own Bing results above position 4, both over the newest four weekly periods |
+| `query-language-drift` | the click rate in its other countries |
+| `device-ctr-gap` | the click rate on the other device |
+| `dataforseo-ranking-opportunity` | DataForSEO's median visits per search for its own results in the top 3 |
+| `dataforseo-ranking-loss` | DataForSEO's estimated visits at the earlier rank |
+| `landing-page-depth` | the median pages per visit of its own landing pages, in page views and not visits |
+
+A median needs at least three results or pages, and the Google, Bing and
+landing page estimates at least seven reported days. A card has no estimate when its reports fall short of
+that, when a figure is blank, or when nothing is missing. Every other rule reports a fault, a mix
+or a movement and never has one. The Tower multiplies the traffic by the
+product's own revenue rate and orders the findings by the result
+([doc 10](10-control-tower.md)).
 
 Rules generalized from manual-analysis history
 ([doc 13](13-opportunity-scouting.md) category 6), with the threshold and the
@@ -529,6 +553,14 @@ finding each encodes:
   pattern: a country large enough to matter also pulls the asset-wide CTR
   toward its own CTR, so comparing against the overall number would hide a
   locale gap, because the country is part of the number it is compared with.
+- **`landing-page-depth`** (recommendation) — a landing page with at least 500
+  visits a week whose visits view at least 10% fewer pages than the median of
+  the product's landing pages, over the last 28 days GA4 reported. A page
+  counts towards the median from 100 visits. The card names the page with the
+  most page views missing, lists up to three others, and shows Clarity's dead
+  clicks on that page where Clarity sampled it. A day archived before
+  `landing-pages` asked for `screenPageViews` is left out, so the rule reports
+  nothing until seven days state it.
 - **`device-ctr-gap`** (recommendation) — one device's CTR ≤ half the other's,
   both ≥1,000 impressions, in either direction. Not position-adjusted; a
   device-only ranking gap produces the same pattern, so the card recommends
@@ -660,12 +692,11 @@ maximum number of rows.
   question cites the asset later.
 - **How often.** Every 28 days at most. A request for one of the two reports
   before its 28 days are over is refused, also when the last paid answer could not
-  be used. When every answer was paid for but the report could not be stored, a
-  request on the same day (UTC) finishes the report from the saved answers and
-  costs nothing. That request can still be refused when less than $0.25 is left
-  under the monthly cap. A standalone installation does not save the answer for
-  the questions, so there this holds for the terms only, and the questions wait
-  for the 28 days.
+  be used. When every answer was paid for and saved but the report could not be
+  stored, a request on the same day (UTC) finishes the report from the saved
+  answers and costs nothing. That request can still be refused when less than
+  $0.25 is left under the monthly cap. When the answer to the questions could not
+  be saved either, they wait for the 28 days.
 - **Budget.** $0.25 is reserved before each request, and a request that could cross
   the monthly cap is not sent. The cap is $25 unless the settings hold another one
   (`monthly_caps.data_usd`). For one asset, a run of the terms costs $0.07 and a

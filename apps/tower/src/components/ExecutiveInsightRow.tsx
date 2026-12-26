@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import type { ListRowTone } from "@/components/surface/ListPanel";
 import { useCopyFlash } from "@/hooks/useCopyFlash";
 import { copyText } from "@/lib/clipboard";
+import { estimateEvidence, findingEstimate, findingFacts } from "@/lib/finding-estimate";
 import { formatCalendarRange } from "@/lib/format";
 import {
   findingEvidenceUrl,
@@ -145,6 +146,8 @@ export function ExecutiveInsightRow({
   const meta = EXECUTIVE_INSIGHT_META[insight.kind];
   const Icon = meta.icon;
   const validity = useRecommendationValidity(findingBasis(insight));
+  const figure = findingEstimate(insight) ?? insight.primary;
+  const evidence = findingFacts(insight);
   const prefill = taskHandoffPrefill(
     findingTaskHandoff(insight, asset, validity, asset ? findingEvidenceUrl(asset) : undefined),
   );
@@ -226,10 +229,10 @@ export function ExecutiveInsightRow({
           <span className="col-span-2 flex min-w-0 items-center gap-2 pl-12 sm:col-span-1 sm:justify-end sm:pl-0">
             <span className="min-w-0 text-left sm:text-right">
               <span className="block text-lg font-semibold leading-none tabular-nums text-foreground sm:text-xl">
-                {insight.primary.value}
+                {figure.value}
               </span>
               <span className="mt-1 block max-w-40 text-xs leading-tight text-muted-foreground">
-                {savedEvidenceLabel(insight.primary.label)}
+                {savedEvidenceLabel(figure.label)}
               </span>
             </span>
             <HandoffTaskBadge handoff={handoff} />
@@ -378,7 +381,7 @@ export function ExecutiveInsightRow({
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-xs font-medium text-muted-foreground marker:content-none sm:px-4">
             <span>
               Evidence &amp; limits ·{" "}
-              {formatCount(insight.evidence.length, "fact")} ·{" "}
+              {formatCount(evidence.length, "fact")} ·{" "}
               {formatCount(insight.sources.length, "source")}
             </span>
             <span className="text-xs group-open/evidence:hidden">
@@ -418,7 +421,7 @@ export function ExecutiveInsightRow({
             </div>
             <div>
               <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-                {insight.evidence.map((row) => (
+                {evidence.map((row) => (
                   <div key={`${row.label}-${row.value}`} className="min-w-0">
                     <dt className="text-xs text-muted-foreground">
                       {savedEvidenceLabel(row.label)}
@@ -460,7 +463,8 @@ export function executiveInsightMarkdown(
   validity?: RecommendationValidity,
 ): string {
   const meta = EXECUTIVE_INSIGHT_META[insight.kind];
-  const evidence = insight.evidence.flatMap((row) => [
+  const estimate = findingEstimate(insight);
+  const evidence = [...estimateEvidence(insight), ...insight.evidence].flatMap((row) => [
     `- **${savedEvidenceLabel(row.label)}:** ${row.value}`,
     ...(row.detail ? [`  - ${row.detail}`] : []),
   ]);
@@ -478,6 +482,7 @@ export function executiveInsightMarkdown(
     "",
     "## Primary metric",
     "",
+    ...(estimate ? [estimateLine(estimate)].map((line) => `- **${line.label}:** ${line.value}`) : []),
     `- **${savedEvidenceLabel(insight.primary.label)}:** ${insight.primary.value}`,
     "",
     "## Evidence recorded in this analysis",
@@ -516,7 +521,8 @@ export function findingTaskHandoff(
   evidenceUrl?: string,
 ): TaskHandoff | null {
   if (!asset || !insight.key) return null;
-  const measured = [insight.primary, ...insight.evidence]
+  const estimate = findingEstimate(insight);
+  const measured = [...(estimate ? [estimateLine(estimate)] : []), insight.primary, ...insight.evidence]
     .filter((row, index, rows) => rows.findIndex((other) => other.label === row.label && other.value === row.value) === index)
     .map((row) => `${savedEvidenceLabel(row.label)}: ${row.value}`);
   return {
@@ -531,7 +537,14 @@ export function findingTaskHandoff(
     applicabilityReview: `Window: ${insight.windowStart} to ${insight.windowEnd}. Sources: ${insight.sources.join(", ") || "not named"}. Original analysis confidence: ${insight.confidence}. ${recommendationHandoffCaveat(validity)}`,
     ...(evidenceUrl ? { evidenceUrl } : {}),
     priority: FINDING_PRIORITY[insight.kind],
+    // A task's money is in US dollars.
+    ...(insight.revenue?.currency === "USD" ? { valuePerMonth: insight.revenue.perMonth } : {}),
   };
+}
+
+/** The row's figure as a line of text, where no column says what it is. */
+function estimateLine({ value, label }: { value: string; label: string }): { label: string; value: string } {
+  return { label: "Estimated change", value: `${value} ${label.replace(", estimated", "")}` };
 }
 
 /** Task priority, 0 highest. A warning is ground already being lost; an insight

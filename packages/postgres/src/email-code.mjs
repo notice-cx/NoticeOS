@@ -188,7 +188,6 @@ export function openEmailCodeLogin(options) {
                     eligible = { allowed: false };
             }
             const engine = identityEngine(trx, options, { transaction: false, emailCode: true, validateSchema: false,
-                ...(action === 'logout' ? { readOnlySession: true } : {}),
                 peer, eligible: eligible.allowed, codeUse: enrollment ? `${enrollment.kind}:${enrollment.id}` : 'sign-in', deliver: (message) => { mail.push(message); } });
             let ending = null;
             if (action === 'logout') {

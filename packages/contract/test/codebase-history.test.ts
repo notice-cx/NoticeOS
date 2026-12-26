@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CodebaseHistoryImport } from '../src/codebase-history.js';
 import { comparableCodebaseTools } from '../src/codebase-instrument.js';
-import { effectiveReleaseAnnotations, releaseAnnotationNote, releaseFromNote } from '../src/release-annotations.js';
+import { effectiveReleaseAnnotations, releaseAnnotationNote, releaseDetail, releaseFromNote } from '../src/release-annotations.js';
 
 const tools = { image: `example.com/measure@sha256:${'a'.repeat(64)}`, profile: 'b'.repeat(64), scc: '3', jscpd: '5', lizard: '1' };
 const report = { asset: 'example.com', generatedAt: '2026-11-02T12:00:00Z', history: { effectiveAt: '2026-10-01T23:59:59Z', selectionRef: 'main' }, repository: { commit: 'a'.repeat(40), ref: 'main', committedAt: '2026-09-30T12:00:00Z' }, tools, measures: { code_lines: 50 } };
@@ -30,5 +30,22 @@ describe('history import contract', () => {
     const deploy = { at: '2026-10-01T15:00:00Z', kind: 'deploy', ref: b.commit, note: 'Confirmed deploy' };
     expect(effectiveReleaseAnnotations([...items, deploy])).toEqual([deploy]);
     expect(releaseFromNote('ordinary note')).toBeNull();
+    expect(releaseDetail(b)).toMatch(/ · Replaces aaaaaaaaaaaa$/);
+    expect(releaseDetail(a)).not.toContain('Replaces');
+  });
+
+  it('keeps an imported deploy on its date when its commit goes live again after another one', () => {
+    const imported = (commit: string, sequence: number, at: string) =>
+      ({ at, kind: 'deploy', ref: commit, note: releaseAnnotationNote(release(commit, sequence, { deployedAt: at })) });
+    const recorded = (commit: string, at: string) => ({ at, kind: 'deploy', ref: commit, note: 'Recorded with the key of example.com' });
+    const [x, y] = ['a'.repeat(40), 'b'.repeat(40)];
+    const first = imported(x, 1, '2026-10-01T12:00:00Z');
+    const second = imported(y, 2, '2026-10-08T12:00:00Z');
+    const back = recorded(x, '2026-10-20T12:00:00Z');
+    expect(effectiveReleaseAnnotations([back, second, first])).toEqual([back, second, first]);
+    // The same release recorded both ways is one deploy, whichever clock is ahead.
+    for (const at of ['2026-10-01T11:59:00Z', '2026-10-01T12:05:00Z']) {
+      expect(effectiveReleaseAnnotations([second, recorded(x, at), first])).toEqual([second, recorded(x, at)]);
+    }
   });
 });

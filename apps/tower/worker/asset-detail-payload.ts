@@ -4,6 +4,7 @@ import { moneyFigure, minorToMajorUnits, type MinorMoneyFigure } from '@noticeos
 import { assetDisplayName } from "@noticeos/contract/asset-name";
 import { savedSearchMarket } from "@noticeos/contract/dataforseo";
 import { readErasedFiles } from "@noticeos/contract/erased-history";
+import { readFindingTraffic } from "@noticeos/contract/finding-traffic";
 import { pendingSearchTerms } from "@noticeos/contract/search-terms";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSite, type SiteRecord } from "./asset-registry";
@@ -11,6 +12,7 @@ import { loadWorkspaceGoal } from "./product-goal";
 import { loadDailyRevenue } from "./daily-revenue";
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { operatorRevenueClock, revenueCalendarDate } from "../shared/daily-revenue";
+import { valueFindings } from "../shared/finding-value";
 import { revenueRates } from "../shared/revenue-rates";
 // AssetDetail payload assembly — the one read behind GET /api/assets/:id.
 // Every fact is paired with the file or store table that owns it. Config the
@@ -143,6 +145,8 @@ export interface AssetDetailDeps {
   monthlyCaps: { dataUsd: number };
   /** config/constants.json `operator_rate_usd_per_min`. */
   operatorRateUsdPerMin: number;
+  /** config/constants.json `finding_floor_usd_per_month`. Absent hides nothing. */
+  findingFloorUsd?: number;
   /** config/integrations.json, verbatim (per-asset scope/setup posture). */
   integrations: IntegrationsConfig;
   /** config/counters.json, verbatim: whether the asset has an entry in that
@@ -225,6 +229,13 @@ function isExecutiveInsight(value: unknown): value is ExecutiveInsight {
     isStringArray(item.sources) &&
     typeof item.caveat === "string"
   );
+}
+
+/** The finding as the page reads it. An estimate written wrong is left out and
+ * the finding stays. Its money is worked out here, never read from a snapshot. */
+function readInsight({ key, kind, title, summary, whyItMatters, primary, confidence, windowStart, windowEnd, evidence, sources, caveat, traffic: saved }: ExecutiveInsight): ExecutiveInsight {
+  const traffic = readFindingTraffic(saved);
+  return { key, kind, title, summary, whyItMatters, primary, confidence, windowStart, windowEnd, evidence, sources, caveat, ...(traffic ? { traffic } : {}) };
 }
 
 /** A suppressed card is three strings and nothing else. A row carrying less
@@ -1015,7 +1026,7 @@ function parseExecutiveSnapshot(json: string | null, asset: string): ExecutiveSn
       sourceArchiveCount: snapshot.sourceArchiveCount,
       // The top-level shape is a hard gate; individual rows are not: one
       // malformed insight is dropped, never a whole analysis.
-      items: snapshot.items.filter(isExecutiveInsight),
+      items: snapshot.items.filter(isExecutiveInsight).map(readInsight),
       // Not a hard gate either, and absent on an older snapshot.
       suppressedItems: Array.isArray(
         (snapshot as { suppressedItems?: unknown }).suppressedItems,
@@ -1302,6 +1313,12 @@ async function readAnnotationTimeline(
   for (const item of releaseRows) {
     const release = releaseFromNote(item.note);
     if (release && !byCommit.has(release.commit)) byCommit.set(release.commit, release);
+  }
+  // An imported deploy that is drawn itself says nothing about a later deploy of
+  // the same commit.
+  for (const item of visible) {
+    const drawn = releaseFromNote(item.note);
+    if (drawn) byCommit.delete(drawn.commit);
   }
   const items = visible.map(item => {
     const imported = releaseFromNote(item.note);
@@ -1738,6 +1755,7 @@ async function assembleAssetDetail(
     pullConfig,
     monthlyCaps,
     operatorRateUsdPerMin,
+    findingFloorUsd,
     integrations,
     counters,
     serpPanel,
@@ -2105,7 +2123,10 @@ async function assembleAssetDetail(
   const unchecked = annotations && wants("watchHistory")
     ? await readUncheckedDeploys(store, id, annotations.items,
       taskSnapshot?.projects.find((project) => project.asset === id)?.prefix ?? null, nowMs)
-    : [];
+    : {};
+
+  const rates = wants("revenueRates")
+    ? revenueRates(dailyRevenue, performance?.traffic ?? emptySignalTrendSet(), now, osTimeZone) : null;
 
   // A section the view does not draw leaves its fields out entirely;
   // `viewCovers` is how the page tells that from "empty".
@@ -2149,6 +2170,7 @@ async function assembleAssetDetail(
     portfolio,
     ...(performance ? { performance: performance.charted } : {}),
     ...(executiveRead ? executiveRead : {}),
+    ...(executiveRead?.executive ? { executive: { ...executiveRead.executive, items: valueFindings(executiveRead.executive.items, rates), ...(findingFloorUsd === undefined ? {} : { floorUsd: findingFloorUsd }) } } : {}),
     ...(wants("metrics") ? {
       metrics,
       productGoal,
@@ -2161,7 +2183,7 @@ async function assembleAssetDetail(
     flags,
     ...(ledgerRead.slice ? { ledger: ledgerRead.slice } : {}),
     ...(dailyRevenue ? { dailyRevenue } : {}),
-    ...(wants("revenueRates") ? { revenueRates: revenueRates(dailyRevenue, performance?.traffic ?? emptySignalTrendSet(), now, osTimeZone) } : {}),
+    ...(wants("revenueRates") ? { revenueRates: rates } : {}),
     ...(wants("stripe") ? { stripeSubscriptions } : {}),
     osTimeZone,
     ...(decisions ? { decisions } : {}),
@@ -2172,7 +2194,7 @@ async function assembleAssetDetail(
           operator: snapshotInbox(taskSnapshot, id),
         }
       : {}),
-    ...(annotations ? { annotations: unchecked.length > 0 ? { ...annotations, unchecked } : annotations } : {}),
+    ...(annotations ? { annotations: { ...annotations, ...unchecked } } : {}),
     watches: watchHistory ? { ...watchList, history: watchHistory } : { open: watchList.open, closed: watchList.closed },
     ...(wants("reclamation") ? { reclamation } : {}),
     ...(wants("hygiene") ? { hygiene } : {}),

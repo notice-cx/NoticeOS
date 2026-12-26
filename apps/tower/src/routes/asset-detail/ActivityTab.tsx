@@ -125,6 +125,9 @@ function TimelineSection({
   }
 
   const items = data.annotations.items;
+  // What a check can be opened on: the timeline, and the deploys with no check
+  // that are older than it.
+  const changes = [...items, ...(data.annotations.olderUnchecked ?? [])];
   const watching = data.watches.open.length;
   const lastChange = data.freshness.annotationAt ? ageMs(nowMs, data.freshness.annotationAt) : null;
   const last = lastChange !== null ? `Last change ${formatAge(lastChange)} ago`
@@ -165,7 +168,8 @@ function TimelineSection({
       />
       <WatchesStrip watches={data.watches} handoffs={data.handoffTasks} nowMs={nowMs} />
       <DeploysWithoutCheck
-        timeline={data.annotations}
+        unchecked={data.annotations.unchecked}
+        changes={changes}
         handoffs={data.handoffTasks}
         lanes={data.integrations.lanes}
         onWatch={writable ? (next) => {
@@ -227,7 +231,7 @@ function TimelineSection({
                     : "timeline"
                 }
                 assetId={data.asset.id}
-                changes={data.annotations.items}
+                changes={changes}
                 lanes={data.integrations.lanes}
                 history={data.watches.history}
                 seed={seed}

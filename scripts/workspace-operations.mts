@@ -5,7 +5,7 @@
  */
 import { analysisAssignmentRequest, analysisId, analysisWorkflowRequest } from './analysis-workflow-request.mjs';
 import { isPrivateTowerOrigin, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
-import { DISCORD_REVENUE_KEY, NO_NIGHTLY_REPORT_POINTER, PORTFOLIO_REVIEW_POINTER, STRIPE_PRODUCTS_POINTER, TEMPO_MPP_POINTER, TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
+import { DISCORD_REVENUE_KEY, FINDING_FLOOR_KEY, NO_NIGHTLY_REPORT_POINTER, PORTFOLIO_REVIEW_POINTER, STRIPE_PRODUCTS_POINTER, TEMPO_MPP_POINTER, TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
 import type { WorkspaceAction } from './workspace-admission.mjs';
 import { parsePointer, validateSchemaAndSafety } from './config-documents.mjs';
 import { fieldOf, fieldRefusal, isRowToken, matchKnob, matchRegister, rowRefusal } from './config-registers.mjs';
@@ -643,7 +643,7 @@ function configAction(ops: unknown): WorkspaceAction {
     const tokens = parsePointer(op.pointer);
     if (op.file === 'config/constants.json') {
       if (['flag_defaults', 'monthly_caps', 'explore_sleeve'].includes(tokens[0] ?? '')) protectedOp = true;
-      else if (tokens.length === 1 && ['os_time_zone', 'operator_rate_usd_per_min', DISCORD_REVENUE_KEY,
+      else if (tokens.length === 1 && ['os_time_zone', 'operator_rate_usd_per_min', FINDING_FLOOR_KEY, DISCORD_REVENUE_KEY,
         NO_NIGHTLY_REPORT_POINTER.slice(1), PORTFOLIO_REVIEW_POINTER.split('/')[1]].includes(tokens[0]!)) { /* ordinary */ }
       else if (op.pointer === PORTFOLIO_REVIEW_POINTER) { /* ordinary: which sites the AI briefing reads */ }
       else if (tokens[0] === 'schedules' && tokens.length <= 2) { /* ordinary schedule override */ }

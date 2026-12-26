@@ -4,7 +4,7 @@ import { buildSettingsPayload } from '../worker/settings-payload';
 export function settingsResponse(extra: Record<string, unknown> = {}) {
   return { ...buildSettingsPayload({ now: new Date('2026-10-01T12:00:00.000Z'),
     osTimeZone: 'Etc/UTC', timeZoneChosen: false, monthlyCaps: { dataUsd: 0 },
-    operatorRateUsdPerMin: 0, flagDefaults: {}, signalPanels: {}, pullConfig: [],
+    operatorRateUsdPerMin: 0, findingFloorUsd: 25, flagDefaults: {}, signalPanels: {}, pullConfig: [],
     integrations: { catalog: [], assets: {} }, dashboard: {}, entities: [], beads: { spokes: [] } }), ...extra };
 }
 

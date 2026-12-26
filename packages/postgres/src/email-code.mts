@@ -191,7 +191,6 @@ export function openEmailCodeLogin(options: EmailCodeOptions): EmailCodeLogin {
         if (await hasConflictingLegacyMailbox(trx, body.email)) eligible = { allowed: false };
       }
       const engine = identityEngine(trx, options, { transaction: false, emailCode: true, validateSchema: false,
-        ...(action === 'logout' ? { readOnlySession: true as const } : {}),
         peer, eligible: eligible.allowed, codeUse: enrollment ? `${enrollment.kind}:${enrollment.id}` : 'sign-in', deliver: (message) => { mail.push(message); } });
       let ending: Awaited<ReturnType<typeof engine.api.getSession>> = null;
       if (action === 'logout') {

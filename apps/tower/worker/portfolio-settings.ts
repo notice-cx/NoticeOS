@@ -1,8 +1,9 @@
 // The portfolio-wide settings rows out of config/constants.json: the anomaly
-// rule defaults (`flag_defaults`), the monthly data cap and the operator's time
-// rate. Pure builders over injected config, shared by the asset page and
+// rule defaults (`flag_defaults`), the monthly data cap, the operator's time
+// rate and the smallest finding to show. Pure builders over injected config, shared by the asset page and
 // `/settings` so a knob has one name and one owning file.
 
+import { FINDING_FLOOR_KEY } from "@noticeos/contract/configuration";
 import { FLAG_DEFAULT_META } from "../shared/tune";
 import type {
   KnobFact,
@@ -39,6 +40,18 @@ export function buildRules(flagDefaults: Record<string, number | string>): Rules
     scope: "portfolio-default",
     hasOverride: false,
     knobs,
+  };
+}
+
+/** The least a finding is worth to be listed, as an editable row. */
+export function findingFloorKnob(floorUsd: number): PortfolioKnob {
+  return {
+    key: FINDING_FLOOR_KEY,
+    pointer: `/${FINDING_FLOOR_KEY}`,
+    label: "Smallest finding to show",
+    jargon: FINDING_FLOOR_KEY,
+    value: floorUsd,
+    unit: "usd",
   };
 }
 

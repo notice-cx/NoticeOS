@@ -23,7 +23,7 @@ const wranglerMetadata = JSON.parse(readFileSync(wranglerPackage, 'utf8'));
 const fixtureDir = path.join(REPO_ROOT, 'workers/ingest/test/fixture-config');
 const defines = {
   __MONTHLY_CAPS__: { dataUsd: 0 }, __FLAG_DEFAULTS__: {}, __PULL_CONFIG__: [],
-  __OPERATOR_RATE__: 0, __INTEGRATIONS__: { catalog: [], assets: {} }, __COUNTERS__: { assets: {} },
+  __OPERATOR_RATE__: 0, __FINDING_FLOOR__: 25, __INTEGRATIONS__: { catalog: [], assets: {} }, __COUNTERS__: { assets: {} },
   __DASHBOARD__: {}, __OS_TIME_ZONE__: 'UTC', __NO_NIGHTLY_REPORT__: null, __SCHEDULES__: null,
   __SERP_PANEL__: { assets: {} }, __SIGNAL_PANELS__: { assets: {} }, __VALUE_EVENTS__: { assets: {} },
   __GA4_EVENT_PARAMS__: { assets: {} }, __DOMAIN_COSTS__: [], __RECURRING_COSTS__: [],

@@ -18,6 +18,12 @@ export interface BrowserSessionSnapshot {
 }
 /** The captured session and its current membership select the verified person. */
 export declare function personalProfile(options: IdentityOptions, headers: Headers, workspace: string, session: string, editable: boolean, name?: string): Promise<PersonalProfile | null>;
+/** A person used Notice in this browser, so their sign-in ends 7 days from now.
+ * This is the only place that renews one, and only one that is still open, whose
+ * person is still a member of the workspace on their page, or of any workspace
+ * when the page shows none. The row is locked, so one that is ended at the same
+ * moment stays ended. Answers the cookies to set, none when nothing changed. */
+export declare function renewSignIn(options: IdentityOptions, headers: Headers, session: string, workspace: string | null): Promise<readonly string[]>;
 /** Keyset pages keep responses bounded by membership count. A page cursor is
  * only an ordering marker, not authority. Selection is read in the same SQL
  * snapshot even when it is on another page; it must be active to be selected.

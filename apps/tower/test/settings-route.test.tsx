@@ -136,6 +136,14 @@ function payload(overrides: Partial<SettingsPayload> = {}): SettingsPayload {
           value: 2,
           unit: "usd_per_min",
         },
+        {
+          key: "finding_floor_usd_per_month",
+          pointer: "/finding_floor_usd_per_month",
+          label: "Smallest finding to show",
+          jargon: "finding_floor_usd_per_month",
+          value: 25,
+          unit: "usd",
+        },
       ],
     },
     alertRules: {
@@ -987,6 +995,22 @@ describe("/settings", () => {
     expect(status).toHaveTextContent("Saved");
     expect(within(status).getByRole("button", { name: "Undo" })).toBeTruthy();
     expect(toasts.success).not.toHaveBeenCalled();
+  });
+
+  it("saves the smallest finding to show as this workspace's own setting", async () => {
+    const calls = stubFetch();
+    renderPage("budget");
+
+    const field = screen.getByRole("spinbutton", { name: /Smallest finding to show/ });
+    expect(field).toHaveValue(25);
+    fireEvent.change(field, { target: { value: "40" } });
+    fireEvent.click(
+      within(field.parentElement as HTMLElement).getByRole("button", { name: "Save" }),
+    );
+
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({
+      ops: [{ kind: "file-json-set", file: "config/constants.json", pointer: "/finding_floor_usd_per_month", expect: 25, value: 40 }],
+    }));
   });
 
   it("draws data spend against the cap, and shows no cap it cannot meter", () => {

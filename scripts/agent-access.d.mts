@@ -19,10 +19,12 @@ export declare const AGENT_AUTH_BASE = "/api/auth";
 /** The one Tower page for every person-facing step: sign in, choose the
  * workspace, approve or deny, or read that the request was refused. */
 export declare const AGENT_ACCESS_PAGE = "/agent-access";
-/** That page's two server calls. */
+/** That page's two server calls, and the two of Settings > Connected agents. */
 export declare const AGENT_ACCESS_PATHS: Readonly<{
     request: "/api/agent-access/request";
     approve: "/api/agent-access/approve";
+    connected: "/api/agent-access/connected";
+    disconnect: "/api/agent-access/disconnect";
 }>;
 /** The maintained library endpoints a deployment exposes, and their methods.
  * Every other library route stays private. */

@@ -592,7 +592,9 @@ not list the task, and only the release's own log says so. The
 note of every such deploy says that the asset's key recorded it. The codebase
 history is the one way to add a release with a past date. Such a release names no
 task, so it opens, moves and closes no check, and **Results** shows it with the
-**Source** it was sent with. [Replacing the
+**Source** it was sent with. On the page it can take the place of another imported
+release, one it lists after **Replaces** or an earlier one of the same commit;
+nothing stored is changed or removed. [Replacing the
 key](guides/record-your-releases.md#replace-the-key) ends all of it. Splitting the directions again to limit that damage would bring
 back exactly the second map this scheme deleted, with two secrets per asset
 that must be rotated together and that get out of sync without any error when
@@ -1273,6 +1275,19 @@ A list of competitor terms or AI questions that was paid for in full is not boug
 again before its 28 days are over.
 When an outage stops the daily recovery in the middle of a search panel, a later
 recovery reads the saved answers and buys only the missing searches.
+
+When the app's own storage cannot be read, the collector cannot tell what was paid
+for, so it buys nothing for that report, and a scheduled run is marked as failed.
+The next part of a weekly collection tries the report again, and so does the next
+daily recovery for a report that an outage left owed. Any other run records the
+report as failed with the code `local_store_failed`, and a report that was owed
+stays owed.
+
+A list of competitor terms or AI questions that failed in the last 28 days may
+have been paid for then. While the storage cannot be read, a request to
+`/api/signal-collect` that names the list is answered with
+`503 saved_report_unreadable`. A request that names no report collects the others
+and leaves the list out of its answer.
 
 When DataForSEO completes a request and the collector cannot use the answer, the
 report is recorded as failed and the paid answer is kept in object storage, under

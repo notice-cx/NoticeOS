@@ -63,6 +63,7 @@ function deps(overrides: Partial<SettingsDeps> = {}): SettingsDeps {
     osTimeZone: "America/Los_Angeles",
     monthlyCaps: { dataUsd: 25 },
     operatorRateUsdPerMin: 2,
+    findingFloorUsd: 25,
     flagDefaults: { alpha: 0.01, max_window_days: 14 },
     signalPanels,
     pullConfig,
@@ -105,7 +106,7 @@ describe("buildSettingsPayload", () => {
     expect(payload.budget.knobs.length).toBeGreaterThan(0);
   });
 
-  it("carries the two budget knobs with the pointers the write lane needs", () => {
+  it("carries the budget knobs with the pointers the write lane needs", () => {
     const { budget } = buildSettingsPayload(deps());
     expect(budget.owner).toBe("config/constants.json");
     // Local briefing computation is unmetered. Asserted as an exact
@@ -113,6 +114,7 @@ describe("buildSettingsPayload", () => {
     expect(budget.knobs.map((k) => k.key)).toEqual([
       "monthly_caps.data_usd",
       "operator_rate_usd_per_min",
+      "finding_floor_usd_per_month",
     ]);
     // The exact pointer and the effective value: the field writes one and
     // sends the other as its `expect`.
@@ -125,6 +127,11 @@ describe("buildSettingsPayload", () => {
       pointer: "/operator_rate_usd_per_min",
       value: 2,
       unit: "usd_per_min",
+    });
+    expect(budget.knobs[2]).toMatchObject({
+      pointer: "/finding_floor_usd_per_month",
+      value: 25,
+      unit: "usd",
     });
   });
 
@@ -224,7 +231,7 @@ describe("buildSettingsPayload", () => {
     expect(payload.sources.rows).toEqual([]);
     expect(payload.taskHub.spokes).toEqual([]);
     expect(payload.alertRules.knobs).toEqual([]);
-    expect(payload.budget.knobs).toHaveLength(2);
+    expect(payload.budget.knobs).toHaveLength(3);
   });
 });
 

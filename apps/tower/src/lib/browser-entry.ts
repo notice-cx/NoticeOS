@@ -66,6 +66,12 @@ export function createBrowserEntry(options: {
     state.runtime?.retire();
     options.onRetire?.();
   }
+  /** Asks the server again when the sign-in should end. It may have been renewed
+   * since, in this tab or another, and then the view and its drafts stay. */
+  function scheduleExpiry(expiresAt: string) {
+    clearTimeout(expiry);
+    expiry = setTimeout(() => void revalidate(), Math.min(Date.parse(expiresAt) - Date.now(), 2_147_483_647));
+  }
   function begin(retainView = false) {
     releaseProbe?.abort(); releaseProbe = null;
     const ticket = ++revision;
@@ -168,8 +174,7 @@ export function createBrowserEntry(options: {
     if (options.page.location.pathname === '/sign-in') options.page.history.replaceState(null, '', '/');
     set({ phase: 'ready', session, choices: session.mode === 'hosted' ? session.workspaces : [], runtime, label, loadingMore: false });
     if (session.mode === 'hosted' && session.session) {
-      const remaining = Date.parse(session.session.expiresAt) - Date.now();
-      expiry = setTimeout(() => void refresh(), Math.min(remaining, 2_147_483_647));
+      scheduleExpiry(session.session.expiresAt);
     }
   }
   async function refresh() {
@@ -353,9 +358,7 @@ export function createBrowserEntry(options: {
     releaseProbe = null;
     set({ ...kept, session, choices: session.mode === 'hosted' ? session.workspaces : [] });
     if (session.mode === 'hosted' && session.session) {
-      clearTimeout(expiry);
-      const remaining = Date.parse(session.session.expiresAt) - Date.now();
-      expiry = setTimeout(() => void refresh(), Math.min(remaining, 2_147_483_647));
+      scheduleExpiry(session.session.expiresAt);
     }
   }
   /** A sign-in screen keeps the form and its step, such as a code already sent,

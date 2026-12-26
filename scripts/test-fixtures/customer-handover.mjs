@@ -37,6 +37,13 @@ export async function verifyOwnerHandover({ command: { HANDOVER_RECORD, handover
   const agentReads = async () => (await http('/api/mcp', { headers: { authorization: `Bearer ${agent}` },
     body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_properties', arguments: { workspace: workspace.workspaceId } } } })).status;
 
+  // The owner used Notice nearly 7 days ago. Using it again keeps them signed in, and start waits until they are not.
+  const left = () => Math.round(db.cluster.sql(`SELECT extract(epoch FROM expires_at - now()) / 3600 AS hours FROM noticeos_identity.auth_session WHERE id='${owner.sessionId}'`)[0].hours);
+  db.cluster.run(`UPDATE noticeos_identity.auth_session SET expires_at = now() + interval '1 hour' WHERE id='${owner.sessionId}'`);
+  assert.equal((await readSession(owner.cookie, workspace.workspaceId)).status, 200);
+  assert.equal(left(), 1);
+  const used = await http('/api/session', { body: {}, headers: { cookie: owner.cookie, [WORKSPACE_SESSION_HEADER]: owner.sessionId, [WORKSPACE_SELECTION_HEADER]: workspace.workspaceId } });
+  assert.deepEqual([used.status, used.headers.getSetCookie().map(item => item.split(';')[0]).join('; '), left()], [204, owner.cookie, 168]);
   await assert.rejects(start(), /is still signed in somewhere/u);
   await signOut(owner);
   await start();

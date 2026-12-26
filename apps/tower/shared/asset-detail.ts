@@ -1,6 +1,7 @@
 import type { MoneySourceLine } from "./financials";
 import type { StripeSubscriptionReport } from '@noticeos/contract/stripe-report';
 import type { DailyRevenueHistory } from "./daily-revenue";
+import type { FindingRevenue } from "./finding-value";
 import type { RevenueRates } from "./revenue-rates";
 import type { Liveness, SignalVerification } from "./signal-liveness";
 
@@ -27,6 +28,7 @@ import type { GoalComparison, WatchSeriesHistory } from "./watch-windows";
 import type { WorkItem } from "./work";
 import type { WatchScopeInput } from "@noticeos/contract/create-watch-window";
 import type { SearchMarket } from "@noticeos/contract/dataforseo";
+import type { FindingTraffic } from "@noticeos/contract/finding-traffic";
 import type { PendingSearchTerms } from "@noticeos/contract/search-terms";
 import { LIFECYCLE_ANNOTATION_KIND, LIFECYCLE_REF_PREFIX } from "@noticeos/contract/configuration";
 
@@ -797,10 +799,16 @@ export interface ExecutiveInsight {
   evidence: ExecutiveEvidence[];
   sources: string[];
   caveat: string;
+  /** The change in monthly traffic the analysis estimates, with the figures
+   * behind it. Absent where its reports cannot say, which is not zero. */
+  traffic?: FindingTraffic;
+  /** What that traffic is worth at the product's own revenue rate. Absent on
+   * a product with no revenue source, or whose rate is unknown. */
+  revenue?: FindingRevenue;
 }
 
 /** A finding the display cut dropped: enough to name it, and deliberately not
- * enough to act on it. Evidence, window, and caveat stay with the eight cards
+ * enough to act on it. Evidence, window, and caveat stay with the cards
  * the page shows, so this can never be mistaken for a rendered finding. */
 export interface SuppressedInsight {
   key: string;
@@ -1285,6 +1293,9 @@ export interface ExecutiveSnapshot {
   windowEnd: string | null;
   sourceArchiveCount: number;
   items: ExecutiveInsight[];
+  /** The least a finding is worth, in US dollars a month, to be listed. The
+   * findings under it stay in `items`; `hiddenFindings` says which they are. */
+  floorUsd?: number;
   /** The cards the eight-card display cut dropped, named rather than discarded
    * (`scripts/signal-insights.mjs`, INSIGHT_CARD_LIMIT). Identity only, never
    * evidence, so a suppressed card cannot be mistaken for a rendered one. Older

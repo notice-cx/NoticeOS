@@ -1,5 +1,5 @@
 import { openIdentity, type IdentityOptions, type WorkspaceSummary } from '@noticeos/postgres/identity';
-import { personalProfile, readBrowserSession, type BrowserSessionSnapshot } from '@noticeos/postgres/browser-session';
+import { personalProfile, readBrowserSession, renewSignIn, type BrowserSessionSnapshot } from '@noticeos/postgres/browser-session';
 import { PRODUCT_ENV } from '../../../scripts/product-env.mjs';
 import { PERSONAL_PROFILE_PATH, normalizedDisplayName } from '../../../scripts/identity-protocol.mjs';
 import { readBoundedJsonText } from '../../../scripts/bounded-json-body.mjs';
@@ -74,6 +74,29 @@ function identityOptions(env: WorkspaceEntryBindings, origin: string): IdentityO
   const sessionSecret = env[PRODUCT_ENV.identitySecret.name];
   if (typeof connectionString !== 'string' || typeof sessionSecret !== 'string') refuse();
   return Object.freeze({ connectionString, sessionSecret, trustedOrigin: origin, localTowerOrigin: localTowerOrigin(env) });
+}
+
+/** A person used Notice in this tab, so their sign-in is renewed. A POST to the
+ * session path, which the page sends for a person's own action and never for a
+ * refresh. It answers the same whether or not there was something to renew. */
+export async function handleSignInUseRequest(request: Request,
+  env: WorkspaceEntryBindings & { NOTICEOS_CUSTOMER_SHADOW?: boolean }, renew = renewSignIn): Promise<Response> {
+  try {
+    const url = new URL(request.url);
+    if (workspaceProfile(env) !== 'hosted' || env.NOTICEOS_CUSTOMER_SHADOW === true || request.method !== 'POST'
+      || url.pathname !== BROWSER_SESSION_PATH || url.search || url.hash || url.username || url.password
+      || request.headers.has('authorization')) refuse();
+    const origin = workspaceEntryOrigin(env);
+    createBrowserRequestPolicy(origin, localTowerOrigin(env)).assertEffect(request);
+    const session = uuid(request.headers.get(WORKSPACE_SESSION_HEADER));
+    const workspace = uuid(request.headers.get(WORKSPACE_SELECTION_HEADER));
+    if (!session) refuse();
+    const headers = new Headers(RESPONSE_HEADERS);
+    for (const cookie of await renew(identityOptions(env, origin), new Headers(request.headers), session, workspace)) headers.append('set-cookie', cookie);
+    return new Response(null, { status: 204, headers });
+  } catch {
+    return Response.json({ error: 'browser_session_unavailable' }, { status: 403, headers: RESPONSE_HEADERS });
+  }
 }
 
 /** Read-only browser bootstrap. Profiles and readers belong to the server.

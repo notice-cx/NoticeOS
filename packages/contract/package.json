@@ -10,6 +10,10 @@
       "types": "./src/search-competitors.d.mts",
       "default": "./src/search-competitors.mjs"
     },
+    "./finding-traffic": {
+      "types": "./src/finding-traffic.d.mts",
+      "default": "./src/finding-traffic.mjs"
+    },
     "./search-terms": {
       "types": "./src/search-terms.d.mts",
       "default": "./src/search-terms.mjs"

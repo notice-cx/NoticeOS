@@ -64,6 +64,12 @@ export function useCanManageMembers() {
   const { runtime, workspaceRole, backupPreview } = useBrowserContext();
   return runtime.owner.mode === "hosted" && workspaceRole === "owner" && !backupPreview;
 }
+/** Whether this person has agents of their own to see and disconnect: anyone
+ * signed in to a hosted workspace. A standalone installation signs no agent in. */
+export function useHasConnectedAgents() {
+  const { runtime, backupPreview } = useBrowserContext();
+  return runtime.owner.mode === "hosted" && !backupPreview;
+}
 /** Whether this person may save a product's figures to a file: an owner, or
  * the operator of a standalone installation. */
 export function useCanDownloadFigures() {

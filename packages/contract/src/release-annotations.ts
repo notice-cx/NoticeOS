@@ -29,16 +29,38 @@ export function releaseDetail(release: ReleaseRecord): string {
   return [release.deployedAt ? `Deployment confirmed ${release.deployedAt}` : `Release recorded ${release.recordedAt}; deployment time unconfirmed`,
     `Commit ${release.commit}`, release.branch ? `Branch ${release.branch}` : null,
     counts ? `Pages: ${counts.added} added, ${counts.changed} changed, ${counts.removed} removed (${counts.total} total)` : null,
-    `Source ${release.source}`, release.deployedAt ? `Release recorded ${release.recordedAt}` : null].filter(Boolean).join(' · ');
+    `Source ${release.source}`, release.deployedAt ? `Release recorded ${release.recordedAt}` : null,
+    release.supersedes.length > 0 ? `Replaces ${release.supersedes.map(commit => commit.slice(0, 12)).join(', ')}` : null].filter(Boolean).join(' · ');
 }
 
-export function effectiveReleaseAnnotations<T extends { at: string; kind: string; ref: string | null; note: string | null }>(items: readonly T[]): T[] {
+interface TimelineRow { at: string; kind: string; ref: string | null; note: string | null }
+
+/** The imported deploys that one recorded on its own stands for: the same commit
+ * with no deploy of another commit in between. Going back to an older commit is
+ * a deploy of its own, so the imported one keeps its place and its date. */
+function recordedImports<T extends TimelineRow>(recorded: readonly T[], imported: readonly { item: T; release: ReleaseRecord }[]): Set<T> {
+  const live = [...recorded.map(item => ({ item, commit: item.ref ?? '', own: true })),
+    ...imported.filter(({ release }) => release.deployedAt).map(({ item, release }) => ({ item, commit: release.commit, own: false }))]
+    .filter(({ commit }) => /^[a-f0-9]{40}$/u.test(commit))
+    .sort((a, b) => Date.parse(a.item.at) - Date.parse(b.item.at));
+  const found = new Set<T>();
+  for (let from = 0, to = 0; from < live.length; from = to) {
+    while (to < live.length && live[to]!.commit === live[from]!.commit) to++;
+    const turn = live.slice(from, to);
+    if (turn.some(({ own }) => own)) for (const { item, own } of turn) if (!own) found.add(item);
+  }
+  return found;
+}
+
+export function effectiveReleaseAnnotations<T extends TimelineRow>(items: readonly T[]): T[] {
   const releases = items.flatMap(item => {
     const release = releaseFromNote(item.note);
     return release ? [{ item, release }] : [];
   });
   const releaseItems = new Set(releases.map(row => row.item));
-  const deployed = new Set(items.filter(item => !releaseItems.has(item) && item.kind === 'deploy').map(item => item.ref));
+  const recorded = items.filter(item => !releaseItems.has(item) && item.kind === 'deploy');
+  const recordedCommits = new Set(recorded.map(item => item.ref));
+  const recordedDeploys = recordedImports(recorded, releases);
   const superseded = new Map<string, number>();
   for (const { release } of releases) for (const commit of release.supersedes) {
     const key = JSON.stringify([release.source, commit]);
@@ -47,7 +69,8 @@ export function effectiveReleaseAnnotations<T extends { at: string; kind: string
   const preferred = new Map<string, (typeof releases)[number]>();
   for (const row of releases) {
     const { release } = row;
-    if ((superseded.get(JSON.stringify([release.source, release.commit])) ?? -1) > release.sequence || deployed.has(release.commit)) continue;
+    if ((superseded.get(JSON.stringify([release.source, release.commit])) ?? -1) > release.sequence
+      || (release.deployedAt ? recordedDeploys.has(row.item) : recordedCommits.has(release.commit))) continue;
     const previous = preferred.get(release.commit)?.release;
     if (!previous || Number(Boolean(release.deployedAt)) > Number(Boolean(previous.deployedAt))
       || (Boolean(release.deployedAt) === Boolean(previous.deployedAt) && (release.recordedAt > previous.recordedAt

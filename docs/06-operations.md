@@ -319,7 +319,7 @@ measurement-history collection. An open Home/Wall requests data from the Tower
 every 30 seconds; Tower calls ingest over a private Service Binding, and
 ingest concurrently makes two `runRealtimeReport` requests/property — both
 trailing 30- and 5-minute ranges, and the per-minute rows for the Wall's
-per-minute bar chart (`MinutePulse`) — shared by every display for one minute,
+per-minute bar chart — shared by every display for one minute,
 plus one bounded Core hourly report for today and seven days ago. It reuses a
 short-lived read-only Google access token but stores nothing.
 The current-day line stops after GA4's newest reported hour; unreported future
@@ -535,7 +535,7 @@ installation's `host-backup.json` ([`config/host-backup.README.md`](../config/ho
 which a sync client copies offsite with no extra tool or credential. Only
 the *completed* copy
 is synced, never live stores, so the sync client never reads a partly written
-file; pruning removes offsite copies on the same 30-day window. The copied
+file; pruning removes this installation's offsite copies on the same 30-day window. The copied
 `ntasks-tasks.json` is the tasks' off-machine copy; an Ntasks checkout of the
 version it was taken from restores it into a new store. A backup
 that has never been restored is not known to work, so the quarterly restore

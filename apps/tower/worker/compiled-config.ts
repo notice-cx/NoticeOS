@@ -25,6 +25,7 @@ declare const __MONTHLY_CAPS__: { dataUsd: number };
 declare const __FLAG_DEFAULTS__: Record<string, number | string>;
 declare const __PULL_CONFIG__: PullConfigEntry[];
 declare const __OPERATOR_RATE__: number;
+declare const __FINDING_FLOOR__: number;
 declare const __NO_NIGHTLY_REPORT__: string[] | null;
 declare const __SCHEDULES__: ScheduleOverrides | null;
 declare const __INTEGRATIONS__: IntegrationsConfig;
@@ -56,6 +57,7 @@ export function compiledConfig(): TowerConfigFallbacks {
     portfolioReviewAssetIds: typeof __PORTFOLIO_REVIEW_ASSET_IDS__ === "undefined" ? null : __PORTFOLIO_REVIEW_ASSET_IDS__,
     flagDefaults: __FLAG_DEFAULTS__,
     operatorRateUsdPerMin: __OPERATOR_RATE__,
+    findingFloorUsd: __FINDING_FLOOR__,
     osTimeZone: __OS_TIME_ZONE__,
     noNightlyReport: __NO_NIGHTLY_REPORT__,
     schedules: __SCHEDULES__,

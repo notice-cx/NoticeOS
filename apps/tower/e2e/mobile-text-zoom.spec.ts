@@ -28,7 +28,7 @@ const routes = [
     'task-projects', 'installation'].map(tab => `/settings/${tab}`),
   product, ...['growth', 'journeys', 'financials', 'search', 'health', 'alerts', 'tasks',
     'activity', 'sources', 'settings'].map(tab => `${product}/${tab}`),
-  '/profile', '/settings/members',
+  '/profile', '/settings/members', '/settings/agents',
 ];
 
 test('long names in navigation and Wall tiles fit at double phone text', async ({ page, request }) => {

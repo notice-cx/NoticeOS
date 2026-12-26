@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { doorHeldMessage, ingestDev } from './ingest-dev.mjs';
+import { doorHeldMessage, ingestDev, wranglerDev } from './ingest-dev.mjs';
 import { DEFAULT_DOOR } from './ingest-door.mjs';
 
 // A held ingest door prevents a second runtime over the same local R2 metadata.
@@ -90,6 +90,23 @@ test('a wrangler failure is the exit code, not a silent success', async (t) => {
   // including the case where the spawn error arrives with a zero-ish code.
   const unspawnable = stubWrangler({ code: 0, error: 'spawn pnpm ENOENT' });
   assert.equal(await ingestDev({ start: unspawnable.start, held: async () => false }), 1);
+});
+
+test('wrangler starts with the request record off, after an earlier one was deleted', async (t) => {
+  const before = process.env.X_LOCAL_OBSERVABILITY;
+  t.after(() => { if (before === undefined) delete process.env.X_LOCAL_OBSERVABILITY; else process.env.X_LOCAL_OBSERVABILITY = before; });
+  process.env.X_LOCAL_OBSERVABILITY = 'true';
+  const steps = [];
+  const result = await wranglerDev(['--test-scheduled'], {
+    clear: (state) => steps.push(['clear', state]),
+    run: (command, args, { env }) => {
+      steps.push(['start', args[args.indexOf('--persist-to') + 1], env.X_LOCAL_OBSERVABILITY]);
+      return { on: (event, done) => { if (event === 'exit') done(0); } };
+    },
+  });
+  assert.deepEqual(result, { code: 0 });
+  const state = path.resolve(SCRIPTS_DIR, '..', '.wrangler', 'state');
+  assert.deepEqual(steps, [['clear', state], ['start', state, 'false']]);
 });
 
 // The refusal only holds if the manifest entry actually routes through here.

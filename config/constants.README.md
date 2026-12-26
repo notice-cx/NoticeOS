@@ -21,6 +21,7 @@ most of it in place.
 | `os_time_zone` | The operator's clock — the IANA zone intraday charts, revenue days and the open month are read in | both Workers, store first, on every request or run (`savedOsTimeZone` in `packages/contract/src/time-zone-setting.ts`) | yes, **General → Clock** |
 | `schedules` | Optional local job schedule overrides, keyed by stable job id | the local scheduler (`scripts/scheduled-job-runner.mts`); see [scheduled job configuration](../scripts/README.md#scheduled-job-configuration) | from the Workflows page, **Edit schedule** |
 | `operator_rate_usd_per_min` | What a minute of operator time costs the ledger | the Tower's settings and financials payloads | yes, **General → Budget** |
+| `finding_floor_usd_per_month` | The least a finding's estimate is worth, in US dollars a month, for a product's Overview to list it. `0` lists every finding | the Tower's asset pages and the MCP `property_report` (`executive.floorUsd`) | yes, **General → Budget** |
 | `discord_mediavine_revenue` | Send a Discord notification when an asset's daily revenue is first recorded. Default off | Revenue collection and Discord delivery | yes, **Notifications → Discord** |
 | `explore_sleeve` | Share of effort reserved for exploration | reference value; no code reads it | no |
 | `monthly_caps.data_usd` | Hard monthly ceiling on metered data spend | the DataForSEO budget gate (`workers/ingest/src/dataforseo-dumps.ts`), fail-closed | yes, **General → Budget** |

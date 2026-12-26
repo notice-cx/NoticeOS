@@ -139,9 +139,27 @@ unfinished ones that it finds noted there to `.removing-<id>` and deletes them.
 A leftover that is not noted stays until you remove it, such as one from a
 version without these files or one in an offsite folder that was replaced.
 
-Give each installation an offsite folder of its own. The limit on the sets to
-keep counts every set in that folder, so two installations that share one delete
-each other's sets.
+A set that a limit or a newer set removes is also renamed to `.removing-<id>`
+first, with such a file when it is in the offsite folder. When its removal is cut
+off, the next backup finishes it, whatever is left in the folder.
+
+Give each installation an offsite folder of its own. Two machines save their sets
+under the same dates, and a sync client can mix two folders of one name.
+
+If two installations share a folder by mistake, a backup counts, replaces and
+removes there only the sets that its own installation made. It knows them from
+`/state/.local/backup-offsite-sets.json`, which holds the SHA-256 of each set's
+`RESTORE.md`; that file names its set, and both copies of a set have the same one.
+Every backup adds the new set and all local sets, so the first one after an update
+recognizes the offsite sets that still have a local copy, also one in a folder you
+renamed, and a lost or damaged list is made again from the local sets.
+Any other set there stays until you remove it: one of another installation, one
+from before this installation was restored, or one without a local copy at the
+update.
+
+Two cases are not protected. A version without this list counts and removes every
+set in the folder. A clone has the original's list, so it counts the sets from
+before it was cloned as its own and removes them by its own limits.
 
 After a client's timeout the request is kept, and the next backup starts once
 the worker has finished it.
