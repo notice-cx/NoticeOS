@@ -123,15 +123,17 @@ export async function openIdentity(input) {
                     return null;
                 return Object.freeze({ ...token, workspaceId, role: row.role, workspaceStatus: row.status });
             }),
-            agentWorkspaces: (request) => run(async () => {
+            agentWorkspaces: (request, workspaceId) => run(async () => {
                 const token = await agentToken(request);
                 if (!token)
                     return null;
+                if (workspaceId !== undefined && !UUID.test(workspaceId))
+                    return Object.freeze([]);
                 const { rows } = await pool.query(`
           SELECT w.workspace_id, w.display_name, m.role, w.status FROM noticeos_identity.auth_member m
           JOIN LATERAL noticeos_identity.workspace_summary(m.organization_id) w ON w.workspace_id=m.organization_id
-          WHERE m.user_id=$1::uuid AND m.role IN ('owner','operator','viewer')
-          ORDER BY w.display_name, w.workspace_id LIMIT 100`, [token.principalId]);
+          WHERE m.user_id=$1::uuid AND m.role IN ('owner','operator','viewer') AND ($2::uuid IS NULL OR m.organization_id=$2::uuid)
+          ORDER BY w.display_name, w.workspace_id LIMIT 100`, [token.principalId, workspaceId ?? null]);
                 return Object.freeze(rows.map(row => Object.freeze({ workspaceId: row.workspace_id, displayName: row.display_name,
                     role: row.role, status: row.status })));
             }),

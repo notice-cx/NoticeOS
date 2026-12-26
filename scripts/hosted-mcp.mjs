@@ -123,10 +123,10 @@ export function createHostedMcp(options) {
     const withoutTasks = Object.freeze([LIST_WORKSPACES, GET_NTASKS_GUIDE, ...evidence]);
     const invalid = (message) => Response.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message } }, { status: 400, headers: { 'cache-control': 'no-store' } });
     const refused = () => new McpToolError(REFUSED);
-    /** Why admission refused a call, when the caller's own workspace list
-     * shows it: never more than list_workspaces tells them. Null otherwise. */
+    /** Why admission refused a call, when the caller's own membership shows it:
+     * never more than list_workspaces tells about a workspace. Null otherwise. */
     async function accessRefusal(original, workspaceId, name, scopes) {
-        const workspaces = await agents.workspaces(original).catch(() => null);
+        const workspaces = await agents.workspaces(original, workspaceId).catch(() => null);
         if (!workspaces)
             return null;
         const found = workspaces.find(entry => entry.workspaceId === workspaceId);

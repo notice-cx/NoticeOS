@@ -328,6 +328,19 @@ test('an agent registers, its person approves it once, and its token reaches eac
     await rpc(authorized, 'list_properties', { workspace: viewed });
     assert.deepEqual([forwarded[0].headers.get('authorization'), forwarded[0].headers.get('x-noticeos-workspace-id')], [`Bearer ${operator}`, viewed]);
 
+    // The list holds the first 100 workspaces. One that a call names is looked up by itself.
+    const many = Array.from({ length: 100 }, (_, index) => `a-${index}`);
+    await admin.query("INSERT INTO noticeos.workspaces(workspace_id,slug,display_name,status) SELECT gen_random_uuid(),name,name,'active' FROM unnest($1::text[]) name", [many]);
+    await admin.query('INSERT INTO noticeos_identity.auth_organization(id,name,slug,created_at) SELECT workspace_id,slug,slug,now() FROM noticeos.workspaces WHERE slug=ANY($1)', [many]);
+    await admin.query(`INSERT INTO noticeos_identity.auth_member(id,organization_id,user_id,role,created_at)
+      SELECT gen_random_uuid(),id,$2,'viewer',now() FROM noticeos_identity.auth_organization WHERE slug=ANY($1)`, [many, person.id]);
+    const listedFirst = await identity.agentWorkspaces(bearer(operator));
+    assert.deepEqual([listedFirst.length, listedFirst.some(row => row.workspaceId === viewed)], [100, false]);
+    assert.deepEqual((await identity.agentWorkspaces(bearer(operator), viewed)).map(row => [row.workspaceId, row.role]), [[viewed, 'viewer']]);
+    for (const other of [randomUUID(), 'viewed']) assert.deepEqual(await identity.agentWorkspaces(bearer(operator), other), [], 'a workspace the person is not in');
+    assert.equal(await identity.agentWorkspaces(new Request(origin + MCP_PATH), viewed), null, 'no token, no answer');
+    await admin.query('DELETE FROM noticeos_identity.auth_member WHERE organization_id IN (SELECT id FROM noticeos_identity.auth_organization WHERE slug=ANY($1))', [many]);
+
     // Settings lists a person's own agents, to the tab that holds their session.
     const own = { [WORKSPACE_SESSION_HEADER]: sessionId };
     const listAgents = async (headers = own) => (await (await page(AGENT_ACCESS_PATHS.connected, {}, headers)).json()).agents;

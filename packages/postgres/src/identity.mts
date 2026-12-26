@@ -75,8 +75,9 @@ export interface Identity {
   /** The token plus its person's current membership in this workspace and
    * the workspace's lifecycle, in one observation; null when either lapsed. */
   agentAuthority(request: Request, workspaceId: string): Promise<AgentAuthorityFacts | null>;
-  /** The token's person's workspaces, as an agent lists them (at most 100). */
-  agentWorkspaces(request: Request): Promise<readonly AgentWorkspace[] | null>;
+  /** The token's person's workspaces, as an agent lists them: the first 100 by
+   * name. With `workspaceId`, that one alone, or none when they are not in it. */
+  agentWorkspaces(request: Request, workspaceId?: string): Promise<readonly AgentWorkspace[] | null>;
   /** Idempotent; awaits operations already started and rejects new operations. */
   close(): Promise<void>;
 }
@@ -180,14 +181,15 @@ export async function openIdentity(input: IdentityOptions): Promise<Identity> {
           || !['active', 'provisioning', 'suspended'].includes(row.status)) return null;
         return Object.freeze({ ...token, workspaceId, role: row.role, workspaceStatus: row.status });
       }),
-      agentWorkspaces: (request) => run(async () => {
+      agentWorkspaces: (request, workspaceId) => run(async () => {
         const token = await agentToken(request);
         if (!token) return null;
+        if (workspaceId !== undefined && !UUID.test(workspaceId)) return Object.freeze([]);
         const { rows } = await pool.query<{ workspace_id: string; display_name: string; role: MembershipRole; status: WorkspaceStatus }>(`
           SELECT w.workspace_id, w.display_name, m.role, w.status FROM noticeos_identity.auth_member m
           JOIN LATERAL noticeos_identity.workspace_summary(m.organization_id) w ON w.workspace_id=m.organization_id
-          WHERE m.user_id=$1::uuid AND m.role IN ('owner','operator','viewer')
-          ORDER BY w.display_name, w.workspace_id LIMIT 100`, [token.principalId]);
+          WHERE m.user_id=$1::uuid AND m.role IN ('owner','operator','viewer') AND ($2::uuid IS NULL OR m.organization_id=$2::uuid)
+          ORDER BY w.display_name, w.workspace_id LIMIT 100`, [token.principalId, workspaceId ?? null]);
         return Object.freeze(rows.map(row => Object.freeze({ workspaceId: row.workspace_id, displayName: row.display_name,
           role: row.role, status: row.status })));
       }),

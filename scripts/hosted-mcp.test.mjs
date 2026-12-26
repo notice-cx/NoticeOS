@@ -14,6 +14,8 @@ import { noTasksGuide, TASK_MCP_TOOLS, taskGuide } from './hosted-task-mcp.mjs';
 
 const [A, B, PERSON] = ['11111111', '22222222', '55555555'].map(prefix => `${prefix}-1111-4111-8111-111111111111`);
 const DEMO = '99999999-1111-4111-8111-111111111111';
+/** Its person's workspaces are more than one list holds, and this one is past its end. */
+const UNLISTED = '33333333-1111-4111-8111-111111111111';
 const origin = 'https://tower.example.test';
 const FULL = 'agent-token-full-0000000001', READER = 'agent-token-read-0000000002', REVIEWER = 'agent-token-review-000000003';
 const TOKENS = new Map([[FULL, ['tasks:read', 'tasks:write', 'evidence:read']], [READER, ['tasks:read', 'evidence:read']], [REVIEWER, ['evidence:read', 'analysis:review']]]);
@@ -24,8 +26,9 @@ function fixture({ profile = 'hosted', readModels, taskTools, taskHome } = {}) {
   const forwarded = [], ran = [];
   const agents = profile === 'demo' ? undefined : {
     verify: async request => TOKENS.has(token(request)) ? { scopes: TOKENS.get(token(request)) } : null,
-    workspaces: async () => [{ workspaceId: A, displayName: 'Operated', role: 'operator', status: 'active' },
-      { workspaceId: B, displayName: 'Viewed', role: 'viewer', status: 'active' }],
+    workspaces: async (_request, named) => [{ workspaceId: A, displayName: 'Operated', role: 'operator', status: 'active' },
+      { workspaceId: B, displayName: 'Viewed', role: 'viewer', status: 'active' },
+      ...(named === UNLISTED ? [{ workspaceId: UNLISTED, displayName: 'Unlisted', role: 'operator', status: 'active' }] : [])],
   };
   const mcp = createHostedMcp({ profile, trustedOrigin: origin, ...(profile === 'demo' ? { demoWorkspaceId: DEMO,
     taskTools: async (name, args) => { ran.push({ name, args }); return taskTools ? taskTools(name, args) : { tasks: [] }; } } : {}),
@@ -151,9 +154,11 @@ test('a saved run is opened and submitted only with the review access, in a work
       /^refused: the person you work for is a viewer in workspace .* \(Viewed\), and this call needs an owner or operator there\./u, name);
     assert.match((await call(f, name, { workspace: DEMO, ...args }, { bearer: REVIEWER })).content[0].text, /is not one of yours/u, name);
     assert.deepEqual(f.forwarded, [], name);
-    await call(f, name, { workspace: A, ...args }, { bearer: REVIEWER });
-    const sent = f.forwarded.pop();
-    assert.deepEqual([sent.headers.get(WORKSPACE_SELECTION_HEADER), sent.body.params], [A, { name, arguments: args }]);
+    for (const workspace of [A, UNLISTED]) {
+      await call(f, name, { workspace, ...args }, { bearer: REVIEWER });
+      const sent = f.forwarded.pop();
+      assert.deepEqual([sent.headers.get(WORKSPACE_SELECTION_HEADER), sent.body.params], [workspace, { name, arguments: args }]);
+    }
   }
   // Only a signed-in agent submits: neither the demo nor a standalone installation lists the two.
   const demo = (await (await fixture({ profile: 'demo' }).mcp(post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { bearer: null }))).json()).result.tools;
