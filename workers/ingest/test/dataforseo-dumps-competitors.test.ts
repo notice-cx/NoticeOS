@@ -419,11 +419,14 @@ describe('the lists about competitors', () => {
 
   // A stop before anything is asked for does not make what was paid for worthless.
   const LOGIN = { login: '' }, CAP = { monthlyCapUsd: 0.04 };
-  /** DataForSEO answers every purchase with this and charges nothing. Without a code it is a gateway's own page. */
+  /** DataForSEO answers every purchase with this and charges nothing. Without a code it is a gateway's own page.
+   * With HTTP 200 the code is on the one task in the answer. */
   const refusing = (fetchImpl: typeof fetch, status: number, code?: number) => (async (input: RequestInfo | URL, init?: RequestInit) => !String(input).endsWith(TERMS)
     ? fetchImpl(input, init) : code === undefined ? new Response('<h1>Bad gateway</h1>', { status })
-      : Response.json({ status_code: code, status_message: 'Refused.', cost: 0, tasks: null }, { status })) as typeof fetch;
-  const REFUSALS = [['refuses the login', 401, 40100], ['has no credit for it', 402, 40200], ['takes no more calls', 429, 40202], ['is down', 503, 50301]] as const;
+      : Response.json({ status_code: status === 200 ? 20000 : code, status_message: 'Refused.', cost: 0,
+        tasks: status === 200 ? [{ status_code: code, status_message: 'Refused.', cost: 0, result: null }] : null }, { status })) as typeof fetch;
+  const REFUSALS = [['refuses the login', 401, 40100], ['has no credit for it', 402, 40200], ['takes no more calls', 429, 40202], ['is down', 503, 50301],
+    ['runs out of time on one search', 200, 50401], ['has no credit for one search', 200, 40210], ['asks to submit one search again', 200, 40103]] as const;
   /** A recovery that another report made longer than one part. */
   const inTwoParts = async (fetchImpl: typeof fetch, stop: Partial<DataForSeoDumpsOptions>, days = 8) => {
     for (const part of [1, 2]) await recovery(days, fetchImpl, ['competitor-terms'], true, { ...stop,
@@ -440,7 +443,10 @@ describe('the lists about competitors', () => {
       [`DataForSEO ${reason} in the daily recovery`, hosted, (fetchImpl) => recovery(8, refusing(fetchImpl, status, code), ['competitor-terms'], hosted)])),
     ...REFUSALS.map(([reason, status, code]): [string, boolean, (fetchImpl: typeof fetch) => Promise<unknown>] =>
       [`DataForSEO ${reason} in both parts of the daily recovery`, true, (fetchImpl) => inTwoParts(refusing(fetchImpl, status, code), {})]),
-    ['a gateway answers for DataForSEO in the daily recovery', false, (fetchImpl) => recovery(8, refusing(fetchImpl, 502), ['competitor-terms'], false)],
+    ...[401, 402, 403, 429, 502].map((status): [string, boolean, (fetchImpl: typeof fetch) => Promise<unknown>] =>
+      [`a gateway answers ${status} for DataForSEO in the daily recovery`, false, (fetchImpl) => recovery(8, refusing(fetchImpl, status), ['competitor-terms'], false)]),
+    ['DataForSEO does not answer in the daily recovery', false, (fetchImpl) => recovery(8, ((input, init) =>
+      String(input).endsWith(TERMS) ? Promise.reject(new DOMException('The operation timed out.', 'TimeoutError')) : fetchImpl(input, init)) as typeof fetch, ['competitor-terms'], false)],
     ['the cap stops a person', false, (fetchImpl) => sweep(8, fetchImpl, [], { scheduledAssets: undefined, scope: { asset: SITE }, ...CAP })],
     ['the login is missing when a person collects', false, (fetchImpl) => sweep(8, fetchImpl, [], { scheduledAssets: undefined, scope: { asset: SITE }, ...LOGIN })],
   ])('finishes half-bought terms after %s (customer server: %s)', async (_stop, hosted, start) => {
@@ -456,6 +462,31 @@ describe('the lists about competitors', () => {
     expect((await owed())?.[SITE]).toEqual(terms);
 
     expect((await recovery(9, fetchImpl, terms, hosted)).outcomes).toContainEqual(expect.objectContaining({ report: 'competitor-terms', status: 'success' }));
+    expect((await owed())?.[SITE]).toBeUndefined();
+    await sweep(14, fetchImpl, terms, mode);
+    boughtOnce(take(TERMS));
+  });
+
+  it('buys a search again in a later part of the daily recovery when DataForSEO had failed on it before the outage', async () => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], dead = cutUplink(fetchImpl), failing = refusing(fetchImpl, 200, 50401);
+    await sweep(0, fetchImpl, ['serp-competitors'], HOSTED);
+    let asked = 0;
+    await sweep(7, ((input, init) => (!String(input).endsWith(TERMS) ? dead : [fetchImpl, failing][asked++] ?? dead)(input, init)) as typeof fetch, terms, HOSTED);
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    expect([take(TERMS).length, (await owed())?.[SITE]]).toEqual([1, terms]);
+    expect((await recovery(8, fetchImpl, terms, true, { collection: { dueAt: new Date(NOW + 8 * DAY).toISOString(), part: 2, stopAtMs: Infinity, closing: false } })).outcomes)
+      .toMatchObject([{ status: 'success' }]);
+    boughtOnce(take(TERMS));
+  });
+
+  it.each([false, true])('stores owed terms without a competitor that DataForSEO refuses, and buys nothing again (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider({ refuses: 'second.example' }), terms = ['competitor-terms'], mode = hosted ? HOSTED : {}, dead = cutUplink(fetchImpl);
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    await sweep(7, ((input, init) => (String(input).endsWith(TERMS) && take(TERMS).length === 0 ? fetchImpl : dead)(input, init)) as typeof fetch, terms, mode);
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    expect((await recovery(8, fetchImpl, terms, hosted)).outcomes).toMatchObject([{ status: 'success' }]);
     expect((await owed())?.[SITE]).toBeUndefined();
     await sweep(14, fetchImpl, terms, mode);
     boughtOnce(take(TERMS));

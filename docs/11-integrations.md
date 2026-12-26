@@ -1258,9 +1258,10 @@ When an outage stops the daily recovery in the middle of a search panel, a later
 recovery reads the saved answers and buys only the missing searches. A list of
 competitor terms is finished the same way. When the monthly cap, a missing or refused
 login, the account's credit or rate limit, or an error of DataForSEO's own servers
-stops that recovery, the report stays owed until a week after the day it was due.
-On a customer server, a search panel that then misses only a few answers is stored
-as an incomplete report instead.
+stops that recovery, or DataForSEO does not answer, the report stays owed until a
+week after the day it was due. On a customer server, a search panel that misses only
+a few answers because of the rate limit, a server error or no answer is stored as an
+incomplete report instead.
 
 When a paid answer cannot be saved, the collector goes on and stores the report from
 the answers it holds. For a search panel or a list of competitor terms it also tries

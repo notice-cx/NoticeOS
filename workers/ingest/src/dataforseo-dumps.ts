@@ -1584,11 +1584,12 @@ async function lastSeenOffline(store: WorkspaceStore): Promise<boolean> {
   return last?.up === false;
 }
 
-/** The failure is not about the report: the cap, the login, the account's credit
- * or rate limit, or an outage of DataForSEO's own stopped it. */
+/** The failure is not about the report: the cap, the login, the account's credit or
+ * rate limit, no answer from DataForSEO, or an error of its own, on the whole answer
+ * or on the task in it, stopped the report. */
 function isStopped(code: string | null): boolean {
-  return code !== null && (['access', 'budget', 'configuration', 'rate-limit'].includes(healthFailure(code).failure)
-    || /^dataforseo_(?:http_(?:402|5\d\d)|5\d{4})$/u.test(code));
+  return code !== null && (['access', 'budget', 'configuration', 'network', 'rate-limit'].includes(healthFailure(code).failure)
+    || /^dataforseo_(?:http_(?:402|5\d\d)|(?:task_)?(?:5\d{4}|4010[13]))$/u.test(code));
 }
 
 /** Leaves out the reports an earlier part of this collection recorded as failed.
@@ -1836,6 +1837,9 @@ async function collectReport(
 ): Promise<DataForSeoDumpOutcome | 'ended' | 'waiting' | 'unread' | null> {
   const { collection } = budget;
   const queued = budget.queue !== undefined && spec.name === 'serp-panel';
+  // A list about competitors that is stored short stays so for 28 days. An owed one
+  // that is stopped is recorded as failed instead, and stays owed.
+  const leavesOwed = (code: string) => budget.owed && spec.competitors !== undefined && isStopped(code);
   const pages: DumpPage[] = [];
   let providerRows = 0;
   let rankedKeywordsTruncated = false;
@@ -1897,7 +1901,8 @@ async function collectReport(
           }, objects)
         : null;
       // A later part keeps a refusal an earlier one was given: asking again could bill again.
-      const kept = checkpoint && (checkpoint.taskError === null || queued || (collection !== undefined && collection.part > 1));
+      const kept = checkpoint && (checkpoint.taskError === null || queued
+        || (collection !== undefined && collection.part > 1 && !leavesOwed(checkpoint.taskError.code)));
       const ticket = spec.name === 'serp-panel' && !kept && checkpointKey
         ? await readQueueTicket(env.RAW_SIGNALS, objects, { asset: target.asset, reportDate, requestHash: requestHashOf(checkpointKey) }) : null;
       // What an earlier pass paid for this search belongs to the report, answered or not.
@@ -2012,10 +2017,9 @@ async function collectReport(
             // A search the queue could not answer may be bought again on a person's own press.
             spec.name === 'serp-panel' && !ticket ? { identity, queue: false } : undefined);
         } catch (error) {
-          // One lost search says nothing about the next, so a panel keeps the rest. A list about
-          // competitors would be stored short for 28 days, so one that is owed stays owed instead.
+          // One lost search says nothing about the next, so a panel keeps the rest.
           if (!collection || spec.independentRequests !== true || !budget.requestLost || budget.signal?.aborted
-            || (budget.owed && spec.competitors !== undefined && error instanceof SignalError && isStopped(error.code))
+            || (error instanceof SignalError && leavesOwed(error.code))
             || await egressExplains(egress.gate, egress.transport, error)) throw error;
           unanswered += 1;
           lastTaskError = normalizeSignalError(error, `DataForSEO ${spec.name} request failed.`);
@@ -2024,6 +2028,7 @@ async function collectReport(
       }
       if (call === null) continue;
       const parsed = call.parsed;
+      if (parsed.taskError && leavesOwed(parsed.taskError.code)) throw parsed.taskError;
       const page: DumpPage = {
         request: {
           path: queueStep ? DATAFORSEO_QUEUE_PATHS.handIn : spec.path,
@@ -2720,7 +2725,7 @@ async function callProvider(
       );
       const body = await boundedResponseJson(response, 'DataForSEO', RESPONSE_BYTE_LIMIT).catch((error: unknown) => {
         // A gateway's own error page is no JSON. The status says what happened.
-        throw response.status >= 500 && error instanceof SignalError
+        throw !response.ok && error instanceof SignalError
           ? new SignalError(`dataforseo_http_${response.status}`, `DataForSEO ${spec.name} returned HTTP ${response.status}.`) : error;
       });
       answer = { status: response.status, body, askedForMs };
@@ -2942,9 +2947,8 @@ export function retryAfterWaitMs(
 }
 
 /** A call that produced no response at all: a dropped connection or our own
- * timeout. A SignalError here is `response_too_large` or
- * `response_invalid_json` — facts about what DID come back, which repeating
- * cannot change. */
+ * timeout. A SignalError here is about an answer that did come back and could
+ * not be read, and that may have been billed. */
 function isTransientTransport(error: unknown): boolean {
   return !(error instanceof SignalError) && error instanceof Error;
 }
