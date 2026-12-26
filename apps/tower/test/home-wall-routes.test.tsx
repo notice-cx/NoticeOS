@@ -782,7 +782,7 @@ describe("Home — one asset leads with its own numbers", () => {
     expect(hero.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     const numbers = within(lead).getByRole("region", { name: "Product metrics · last 28 days" });
     expect(numbers.querySelector('[data-measure="people"] a')).toHaveAttribute("href", "/assets/meadow.example/growth");
-    expect(numbers.querySelector('[data-measure="search"] a')).toHaveAttribute("href", "/assets/meadow.example/search");
+    expect(numbers.querySelector('[data-measure="search"] a')).toHaveAttribute("href", "/assets/meadow.example/growth#search-performance");
     expect(within(lead).getByRole("link", { name: "Meadow Board →" })).toHaveAttribute("href", "/assets/meadow.example");
 
     expect(container.querySelector("table")).toBeNull();
