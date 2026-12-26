@@ -1081,57 +1081,69 @@ async function collectDueReports(
   const familiesFor = (asset: string) => scope?.families ?? approved?.get(asset);
   // The searches paid for before a stop are saved under that run's day. A report
   // that nothing was paid for waits for its next collection. One that this run can't
-  // buy the rest of stays out, or its day would keep those after it waiting.
-  const begun: StoppedReport[] = [];
+  // finish (`goesOn`) would keep the days after it waiting.
+  const begun: (StoppedReport & { goesOn: boolean })[] = [];
   // What was paid for these could not be read. They wait, and no repair ends them.
   const unsure: StoppedReport[] = [];
   // A collection's own repairs leave alone what the recovery goes on with.
   const stoppedRuns = recoveryRun?.stopped ?? (repairCheckpoints && options.recoveryFollows ? await stoppedReports(env.STORE, requestedAt.slice(0, 10)) : []);
   // Whether a daily recovery goes on with what this run leaves half bought.
   const finishedLater = recovery || (options.recoveryFollows ?? options.fenceUnsettled !== true);
-  const everyReport = stoppedRuns.length ? sweepPlan(targets, panel, today, familiesFor) : [];
+  const planned = sweepPlan(targets, panel, today, familiesFor);
+  // A half-bought panel is finished also when all its terms have ended since.
+  const everyReport = recovery || stoppedRuns.length ? sweepPlan(targets, panel, BEFORE_ANY_END, familiesFor) : [];
   const ownDay = (collection?.dueAt ?? options.dueAt ?? requestedAt).slice(0, 10);
   for (const stopped of stoppedRuns) {
     const item = everyReport.find(({ target, report }) => target.asset === stopped.asset && report.name === stopped.report);
     if (!item) continue;
     try {
-      if (await paidShare(env, item, panel, stopped.date) === 'part'
-        && (await competitorReportsDue(env, [item.target], stopped.date, finishedLater))(stopped.asset, stopped.report) !== 'not-due') begun.push(stopped);
-    } catch { unsure.push(stopped); }
+      const share = await paidShare(env, item, panel, stopped.date);
+      if (share === 'nothing') continue;
+      // One that is paid for in full is stored by the repairs, or here on a server without them.
+      begun.push({ ...stopped, goesOn: (share === 'part' || (!repairCheckpoints && item.report.independentRequests === true))
+        && (await competitorReportsDue(env, [item.target], stopped.date, false))(stopped.asset, stopped.report) !== 'not-due' });
+    } catch {
+      unsure.push(stopped);
+      begun.push({ ...stopped, goesOn: false });
+    }
   }
+  const sameReport = (one: StoppedReport, { target, report }: PlannedReport) => one.asset === target.asset && one.report === report.name;
   // Of one report that two runs began, only the newer is finished: both would cost twice.
-  const halfBought = begun.filter((one, index) => !begun.slice(index + 1).some(({ asset, report }) => asset === one.asset && report === one.report));
-  // The day that what an outage left owed is collected under. A newer half-bought run of the
-  // same report takes its place.
+  const halfBought = begun.filter((one, index) => one.goesOn && !begun.slice(index + 1).some(({ asset, report }) => asset === one.asset && report === one.report));
+  // The day that what an outage left owed is collected under. A newer run of the same report
+  // that was paid for takes its place.
   const owedOn = owed?.reportDate ? lateReportDate(owed.reportDate, requestedAt.slice(0, 10)) : ownDay;
-  const isOwed = ({ target, report }: PlannedReport) => owed !== null && owedFamily(owed, target.asset, report.name)
-    && !halfBought.some((one) => one.asset === target.asset && one.report === report.name && one.date > owedOn);
-  const isAmong = (reports: StoppedReport[], { target, report }: PlannedReport, date: string) =>
-    reports.some((one) => one.asset === target.asset && one.report === report.name && one.date === date);
+  const isOwed = (item: PlannedReport) => owed !== null && owedFamily(owed, item.target.asset, item.report.name)
+    && !begun.some((one) => sameReport(one, item) && one.date > owedOn);
+  // What may be half bought under another day is not bought under this one.
+  const collectsOwed = (item: PlannedReport) => isOwed(item) && !unsure.some((one) => sameReport(one, item))
+    && planned.some(({ target, report }) => target.asset === item.target.asset && report === item.report);
+  const isAmong = (reports: StoppedReport[], item: PlannedReport, date: string) =>
+    reports.some((one) => sameReport(one, item) && one.date === date);
   const isHalfBought = (item: PlannedReport, date: string) => isAmong(halfBought, item, date);
   // One run files everything under one day. A recovery takes the oldest one first, so that
   // each has its turn before its week is over. What an outage left owed has none next to a
   // half-bought report when this run can collect nothing of it.
   const halfDay = recovery ? halfBought[0]?.date : undefined;
-  const owedDay = owed !== null && (halfDay === undefined || everyReport.some(isOwed)) ? owedOn : undefined;
+  const owedDay = owed !== null && (halfDay === undefined || everyReport.some(collectsOwed)) ? owedOn : undefined;
   const reportDate = [halfDay, owedDay].filter((day) => day !== undefined).sort()[0] ?? ownDay;
   const owedNext = owedDay === reportDate ? owed : null;
   // A recovery with nothing to buy only repairs.
   const onlyRepairs = recovery && owed === null && halfBought.length === 0;
   const competitorsDue = await competitorReportsDue(env, onlyRepairs ? [] : targets, reportDate, finishedLater);
   const dueState = ({ target, report }: PlannedReport) => competitorsDue(target.asset, report.name);
-  const sweep = sweepPlan(targets, panel, today, familiesFor).filter((item) => dueState(item) !== 'not-due');
+  const finishes = (item: PlannedReport) => recovery && isHalfBought(item, reportDate);
   // The daily re-collection narrows the sweep to what the outage skipped and what
   // was stopped halfway; the due check below still applies, so a family collected
   // since is not re-bought.
   const fullPlan = recovery
-    ? sweep.filter((item) => (owedNext !== null && isOwed(item)) || isHalfBought(item, reportDate))
-    : sweep;
+    ? everyReport.filter((item) => finishes(item) || (owedNext !== null && collectsOwed(item) && dueState(item) !== 'not-due'))
+    : planned.filter((item) => dueState(item) !== 'not-due');
   // What a run collects under its own date is no repair: it resumes from the
   // saved responses and buys only the missing ones. So does a later recovery.
   const resumes = (item: PlannedReport, date: string) => isHalfBought(item, date) || isAmong(unsure, item, date) || (date === reportDate
     && fullPlan.some(({ target, report }) => target.asset === item.target.asset && report === item.report))
-    || (owedNext === null && date === owedDay && isOwed(item));
+    || (date === owedDay && isOwed(item) && !(owedNext !== null && collectsOwed(item)));
   // A past date is repaired from responses already paid for, so a panel whose
   // terms have all ended since still has its dates repaired.
   const repairable = repairCheckpoints ? sweepPlan(targets, panel, BEFORE_ANY_END, familiesFor) : [];
@@ -1146,10 +1158,11 @@ async function collectDueReports(
   // they must prove each family due from durable manifests before paying.
   const { due: owedNow, skippedFresh } =
     scope === null
-      ? await dueDataForSeoPlan(env.STORE, fullPlan, reportDate, (item) => recovery && isHalfBought(item, reportDate))
+      ? await dueDataForSeoPlan(env.STORE, fullPlan, reportDate, finishes)
       : { due: fullPlan, skippedFresh: [] };
-  const due = scope === null && !options.fenceUnsettled
+  const asked = scope === null && !options.fenceUnsettled
     ? await withoutRefusedToday(env, owedNow, panel, reportDate, osTimeZone, collection ? today : null) : owedNow;
+  const due = owedNow.filter((item) => asked.includes(item) || finishes(item));
   // A repair would make these fresh, and none has worked yet. They stay owed.
   const awaitingRepair = options.fenceUnsettled && scope === null
     ? await paidPastReports(env, due.filter((item) => dueState(item) !== 'unknown'), panel, reportDate, requestedAt.slice(0, 10)) : [];
@@ -1225,6 +1238,7 @@ async function collectDueReports(
       const families = familiesFor(asset);
       return (owed === null || owedNext !== null) && (scope === null || asset === scope.asset) && (!approved || approved.has(asset))
         && (!families || (family !== null && families.includes(family)))
+        && !(recovery && unsure.some((one) => one.asset === asset && (family === null || one.report === family)))
         && ![...unreached, ...awaitingRepair, ...staysOwed].some(({ target, report }) => target.asset === asset && (family === null || report.name === family));
     },
   };

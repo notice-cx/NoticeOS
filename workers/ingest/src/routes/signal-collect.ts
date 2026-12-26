@@ -118,7 +118,7 @@ export async function handleSignalCollect(
   // Every family the property is due: the set an unscoped run would collect.
   const osTimeZone = dataForSeoOptions.osTimeZone ?? savedOsTimeZone(configs?.documents['config/constants.json'], OS_TIME_ZONE);
   const nowMs = dataForSeoOptions.nowMs ?? Date.now();
-  const recoveryFollows = searchRecoveryRuns(configs?.documents['config/constants.json']);
+  const recoveryFollows = searchRecoveryRuns(configs?.storedConstants);
   const dueState = await competitorReportsDue(env, [dataForSeoTarget(candidate, undefined, laneRegister)], new Date(nowMs).toISOString().slice(0, 10), recoveryFollows);
   const unread = (families ?? []).filter((family) => dueState(asset, family) === 'unknown');
   if (unread.length > 0) {

@@ -96,6 +96,8 @@ interface RunConfig {
   /** The operator paused the DataForSEO job. The daily outage re-collection
    * rides another job's tick, so it has to honour that pause itself. */
   dataForSeoPaused: boolean;
+  /** Whether the daily recovery of search reports runs (`searchRecoveryRuns`). */
+  recoveryFollows: boolean;
   dataForSeoMonthlyCapUsd: number;
   /** The stored settings document, for the saved schedules a collect-now
    * press honours (`jobPaused`). */
@@ -121,7 +123,9 @@ function runConfig({ documents, sources, storedConstants }: CollectorConfigs): R
       | undefined,
     serpPanelConfig: documents['config/serp-panel.json'] as SerpPanelConfig | undefined,
     osTimeZone: savedOsTimeZone(documents['config/constants.json'], OS_TIME_ZONE),
-    dataForSeoPaused: schedulePaused(documents['config/constants.json'], 'dataforseo'),
+    // The scheduler reads the saved document, also one that lacks what `USABLE` asks for.
+    dataForSeoPaused: schedulePaused(storedConstants, 'dataforseo'),
+    recoveryFollows: searchRecoveryRuns(storedConstants),
     dataForSeoMonthlyCapUsd: dataForSeoMonthlyCap(storedConstants),
     constants: documents['config/constants.json'],
     configSources: sources,
@@ -153,7 +157,7 @@ function searchLane(env: IngestEnv, cfg: RunConfig, narrow: LaneNarrowing & {
     osTimeZone: cfg.osTimeZone,
     configSources: cfg.configSources,
     monthlyCapUsd: cfg.dataForSeoMonthlyCapUsd,
-    recoveryFollows: searchRecoveryRuns(cfg.constants),
+    recoveryFollows: cfg.recoveryFollows,
     ...narrow,
   });
 }
@@ -504,7 +508,7 @@ export async function runCollectNow(
       const [candidate] = await dataForSeoCandidates(env.STORE, asset);
       if (!candidate || laneDeclined(asset, 'dataforseo', cfg.laneRegister)) continue;
       if (families) {
-        const due = await competitorReportsDue(env, [dataForSeoTarget(candidate, undefined, cfg.laneRegister)], startedAt.slice(0, 10), searchRecoveryRuns(cfg.constants));
+        const due = await competitorReportsDue(env, [dataForSeoTarget(candidate, undefined, cfg.laneRegister)], startedAt.slice(0, 10), cfg.recoveryFollows);
         const owned = dataForSeoFamiliesFor(asset, today, cfg.serpPanelConfig);
         if (!families.every((family) => owned.includes(family) && due(asset, family) !== 'not-due')) continue;
         if (families.some((family) => due(asset, family) === 'unknown')) {

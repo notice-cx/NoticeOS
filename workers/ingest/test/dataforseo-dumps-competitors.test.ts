@@ -718,7 +718,7 @@ describe('the lists about competitors', () => {
     ['a rate limit', 'is paused afterwards', 'a press of Collect now'], ['a rate limit', 'is paused afterwards', 'the weekly run']])(
     'collects a list again that %s stopped halfway when the daily recovery %s and %s asks for it', async (stop, paused, who) => {
       const pause = async () => {
-        expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: 25 }, flag_defaults: {}, schedules: { 'signal-dumps': { enabled: false, cron: '15 12 * * *' } } } },
+        expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: 25 }, schedules: { 'signal-dumps': { enabled: false, cron: '15 12 * * *' } } } },
           actor: 'config:seed', force: ['config/constants.json'], reason: 'fixture' }, NOW)).ok).toBe(true);
         forgetConfigCache();
       };
@@ -1094,17 +1094,96 @@ describe('the lists about competitors', () => {
     expect(new Set(searches()).size).toBe(all);
   });
 
-  it('finishes a half-bought panel while an older list that is paid for in full cannot be', async () => {
+  it.each([[true, 9, 10], [false, null, 9]])('stores a list that is paid for in full at no cost when its answers were saved (%s), and finishes a later half-bought panel', async (saved, listOn, panelOn) => {
     const { fetchImpl, take, asked } = provider(), terms = ['competitor-terms'], live = { serpPanelDelivery: 'live' as const };
-    const searches = () => asked.filter(({ path }) => SERP_PATH.endsWith(path)).map(({ task }) => JSON.stringify(task));
-    const limited = refusing(fetchImpl, 429, 40202);
+    const searches = () => asked.filter(({ path }) => SERP_PATH.endsWith(path)).length, limited = refusing(fetchImpl, 429, 40202);
     await sweep(0, fetchImpl, ['serp-competitors']);
     await sweep(7, ((input, init) => (take(TERMS).length < 1 ? fetchImpl : limited)(input, init)) as typeof fetch, terms);
-    expect((await failing('put', (key) => !isSavedAnswer(key), () => recovery(8, fetchImpl, terms, false))).outcomes).toMatchObject([{ errorCode: 'local_store_failed' }]);
-    await sweep(8, ((input, init) => (searches().length < 3 || !String(input).endsWith(SERP_PATH) ? fetchImpl(input, init)
+    expect((await failing('put', (key) => !saved || !isSavedAnswer(key), () => recovery(8, fetchImpl, terms, false))).outcomes).toMatchObject([{ errorCode: 'local_store_failed' }]);
+    await sweep(8, ((input, init) => (searches() < 3 || !String(input).endsWith(SERP_PATH) ? fetchImpl(input, init)
       : Promise.resolve(Response.json({ status_code: 40202, status_message: 'Refused.', cost: 0, tasks: null }, { status: 429 })))) as typeof fetch, ['serp-panel'], live);
-    expect((await recovery(9, fetchImpl, terms, false, live)).outcomes).toMatchObject([{ report: 'serp-panel', reportDate: '2026-08-04', status: 'success' }]);
+    for (const day of [9, 10]) {
+      expect((await recovery(day, fetchImpl, terms, false, live)).outcomes).toMatchObject(day === listOn ? [{ report: 'competitor-terms', reportDate: '2026-08-03', status: 'success', costUsd: 0 }]
+        : day === panelOn ? [{ report: 'serp-panel', reportDate: '2026-08-04', status: 'success' }] : []);
+    }
     boughtOnce(take(TERMS));
+  });
+
+  // Two runs of one panel: the older one paid for three searches, the newer one for all of them.
+  it.each([false, true])('stores the newer of two panels at no cost when it is paid for in full, and buys nothing more for the older one (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, asked } = provider(), panel = ['serp-panel'], mode = { serpPanelDelivery: 'live' as const, ...(hosted ? HOSTED_AND_DAILY : {}) }, all = panelCallCount(PANEL_QUERIES);
+    const searches = () => asked.filter(({ path }) => SERP_PATH.endsWith(path)).length, limited = Response.json({ status_code: 40202, status_message: 'Refused.', cost: 0, tasks: null }, { status: 429 });
+    const until = (bought: number) => ((input, init) => (searches() < bought || !String(input).endsWith(SERP_PATH) ? fetchImpl(input, init) : Promise.resolve(limited.clone()))) as typeof fetch;
+    const person = { ...mode, scheduledAssets: undefined, scope: { asset: SITE, families: panel } };
+    await sweep(7, until(3), panel, mode);
+    await sweep(9, until(5), [], person);
+    await failing('put', (key) => !isSavedAnswer(key), () => sweep(9, fetchImpl, [], person));
+    expect(searches()).toBe(3 + all);
+
+    await failing('put', (key) => !isSavedAnswer(key), () => recovery(10, fetchImpl, panel, hosted, mode));
+    expect((await recovery(11, fetchImpl, panel, hosted, mode)).outcomes).toContainEqual(expect.objectContaining({ reportDate: '2026-08-05', status: 'success', costUsd: 0 }));
+    await recovery(12, fetchImpl, panel, hosted, mode);
+    expect(searches()).toBe(3 + all);
+  });
+
+  it.each([false, true])('stores a stopped panel from its paid answers when all its terms have ended since (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, asked } = provider(), panel = ['serp-panel'], mode = { ...(hosted ? HOSTED_AND_DAILY : {}), serpPanelDelivery: 'live' as const,
+      serpPanelConfig: { assets: { [SITE]: { queries: ['soup', 'stew'].map((query) => ({ query, until: '2026-08-03' })) } } } as NonNullable<DataForSeoDumpsOptions['serpPanelConfig']> };
+    const halfway = ((input, init) => (asked.length < 2 || !String(input).endsWith(SERP_PATH) ? fetchImpl(input, init)
+      : Promise.resolve(Response.json({ status_code: 40202, status_message: 'Refused.', cost: 0, tasks: null }, { status: 429 })))) as typeof fetch;
+    await sweep(7, halfway, panel, mode);
+    expect((await recovery(8, fetchImpl, panel, hosted, mode)).outcomes).toMatchObject([{ reportDate: '2026-08-03', status: 'success', costUsd: 0 }]);
+    expect(asked).toHaveLength(2);
+  });
+
+  it('takes up a stopped list next to a panel that an outage left owed and whose terms have all ended since', async () => {
+    const { fetchImpl, take } = provider(), dead = cutUplink(fetchImpl), panel = ['serp-panel'], mode = { serpPanelDelivery: 'live' as const,
+      serpPanelConfig: { assets: { [SITE]: { queries: [{ query: 'soup', until: '2026-08-03' }] } } } as NonNullable<DataForSeoDumpsOptions['serpPanelConfig']> };
+    await sweep(0, fetchImpl, ['serp-competitors']);
+    await sweep(7, dead, panel, mode);
+    await sweep(8, upTo(1, TERMS, fetchImpl, refusing(fetchImpl, 429, 40202)), ['competitor-terms']);
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    expect(await owed()).toEqual({ [SITE]: panel });
+    expect((await recovery(9, fetchImpl, [], false, mode)).outcomes).toMatchObject([{ report: 'competitor-terms', reportDate: '2026-08-04', status: 'success' }]);
+    boughtOnce(take(TERMS));
+    expect((await recovery(10, fetchImpl, [], false, mode)).attempted).toBe(0);
+    expect(await owed()).toBeNull();
+  });
+
+  it.each([[1, 1], [1, 2]])('finishes the newer of two lists when the recovery was paused in between (%i and %i searches paid for)', async (older, newer) => {
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], dead = cutUplink(fetchImpl);
+    await sweep(0, fetchImpl, ['serp-competitors']);
+    await sweep(7, upTo(older, TERMS, fetchImpl, dead), terms);
+    await sweep(9, upTo(newer, TERMS, fetchImpl, dead), [], { recoveryFollows: false, scheduledAssets: undefined, scope: { asset: SITE, families: terms } });
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    expect((await recovery(10, fetchImpl, terms, false)).outcomes).toMatchObject([{ reportDate: '2026-08-05', status: 'success' }]);
+    await recovery(11, fetchImpl, terms, false);
+    boughtOnce(take(TERMS).slice(older));
+  });
+
+  it.each([['Monday', 1], ['Tuesday', 2]])('buys nothing of a panel under one day while what was paid for on another (%s) cannot be read', async (_day, unread) => {
+    const { fetchImpl, asked } = provider(), panel = ['serp-panel'], live = { serpPanelDelivery: 'live' as const }, dead = cutUplink(fetchImpl);
+    const searches = () => asked.filter(({ path }) => SERP_PATH.endsWith(path)).length;
+    await sweep(7, upTo(3, SERP_PATH, fetchImpl, dead), panel, live);
+    await sweep(8, upTo(unread === 1 ? 0 : 2, SERP_PATH, fetchImpl, dead), [], { ...live, scheduledAssets: undefined, scope: { asset: SITE, families: panel } });
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    const paid = searches();
+
+    // One read of the purchase records fails, and those after it work again.
+    let reads = 0;
+    const store = new Proxy(env.STORE, { get: (target, key) => key !== 'read' ? Reflect.get(target, key) as unknown
+      : (work: Parameters<typeof target.read>[0]) => target.read((tx) => work(new Proxy(tx, { get: (inner, name) => name !== 'query' ? Reflect.get(inner, name) as unknown
+        : (...[sql, params]: Parameters<typeof tx.query>) => sql.includes('dataforseo_request_charges') && ++reads === unread ? Promise.reject(new Error('Synthetic read failure')) : inner.query(sql, params) }))) });
+    const daily = (days: number, on = env) => runDataForSeoRecovery(on, { nowMs: NOW + days * DAY, fetchImpl: cutUplink(fetchImpl, { beaconUp: true, through: () => true }),
+      login: 'operator-login', password: 'operator-password', retryBackoffMs: [], ...live });
+    expect(await daily(9, { ...env, STORE: store })).toMatchObject({ attempted: 0, repairDiscoveryFailed: true });
+    expect([searches(), await owed()]).toEqual([paid, { [SITE]: panel }]);
+
+    expect((await daily(10)).outcomes).toMatchObject([{ report: 'serp-panel', reportDate: unread === 1 ? '2026-08-03' : '2026-08-04', status: 'success' }]);
+    await daily(11);
+    expect([searches(), await owed()]).toEqual([panelCallCount(PANEL_QUERIES) + (unread === 1 ? 0 : 3), null]);
   });
 
   it.each([false, true])('fails a recovery that cannot read what was paid for, and finishes the list with the next one (customer server: %s)', async (hosted) => {
@@ -1126,7 +1205,7 @@ describe('the lists about competitors', () => {
     ['a server on its own', 'is paused with the archives', true, 'signal-dumps', 'success'], ['a customer server', 'runs', true, null, 'error'],
     ['a customer server', 'is not approved', false, null, 'success'], ['a customer server', 'is paused', true, 'dataforseo-recovery', 'success'],
   ])('leaves a list that is stopped halfway to the daily recovery only when that runs (%s, the recovery %s)', async (server, _recovery, approved, paused, status) => {
-    expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: 25 }, ...(server === 'a customer server' ? {} : { flag_defaults: {} }),
+    expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: 25 },
       ...(paused ? { schedules: { [paused]: { enabled: false, cron: '15 12 * * *' } } } : {}) } }, actor: 'config:seed',
       force: ['config/constants.json'], reason: 'fixture' }, NOW)).ok).toBe(true);
     forgetConfigCache();

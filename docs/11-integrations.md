@@ -1285,10 +1285,13 @@ refused or replaced login, the account's credit or rate limit, an error of DataF
 own servers, or no answer from DataForSEO can stop a report. The recovery tries again
 each day until a week after the day the report was due. It works on the reports of one
 day at a time and takes the oldest day first, also before reports of a later day that an
-outage left owed. When two collections of one report were stopped after a part was paid
-for, it finishes only the newer one, also when an outage stopped one of them. A report
-for which DataForSEO answered no search waits for its next collection, unless an outage
-left it owed.
+outage left owed. When two collections of one report were stopped after something was
+paid for, it finishes only the newer one, also when an outage stopped one of them. When
+every search was paid for after a stop but the report could not be stored, it stores the
+report from the saved answers. Search terms that have ended since are not bought. When
+the purchase records of a report cannot be read, the report waits for the next recovery.
+A report for which DataForSEO answered no search waits for its next collection, unless an
+outage left it owed.
 
 This needs a daily recovery that runs. A standalone installation runs it with the job
 **Traffic and search archives**, and not while that job or **Search rankings and
