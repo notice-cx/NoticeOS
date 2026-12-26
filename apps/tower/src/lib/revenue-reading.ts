@@ -42,14 +42,14 @@ const sourceName = (provider: string) => {
   return known ? providerName(known) : provider;
 };
 
-type SourceState = { kind: "failing" | "overdue"; site: SiteStatus | null; readAt: string | null } | { kind: "publishing"; readAt?: string | null } | { kind: "unused" };
+type SourceState = { kind: "failing" | "overdue"; site: SiteStatus | null; readAt: string | null } | { kind: "publishing"; /** Absent while the connection itself is unread. */ readAt?: string | null } | { kind: "unused" };
 
 /** What the source's own connection, or its saved scan, says about days it has
  * not reported. An unread connection cannot turn a late report into a failure.
  * `everyRead` asks about the whole connection, not only its daily revenue. */
 function sourceState({ asset, provider, scan }: Pick<UnreadRevenue, "asset" | "provider" | "scan">, { credentials, items }: ConnectionReads, everyRead = false): SourceState {
   if (scan === null) return { kind: "unused" };
-  if (scan) return scan.state === "working" ? { kind: "publishing" } : { kind: scan.state, site: null, readAt: scan.completedAt };
+  if (scan) return scan.state === "working" ? { kind: "publishing", readAt: scan.completedAt } : { kind: scan.state, site: null, readAt: scan.completedAt };
   if (credentials === undefined || items === null) return { kind: "publishing" };
   const credential = credentials.get(provider);
   const site = siteStatus(asset, items.filter((item) => item.asset === asset && item.provider === provider
@@ -85,22 +85,25 @@ export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connec
     if (!source.late) continue;
     const state = sourceState(source, connections);
     if (state.kind === "unused") continue;
-    const quiet = omitsQuietDays(source.source);
-    // Its days cannot say so: one it left out reads as a day with no earnings.
-    const readSince = quiet && asOf !== undefined && Date.parse(state.readAt ?? "") > Date.parse(asOf);
-    if (state.kind !== "publishing") {
-      const through = readThrough(source, state.readAt);
-      if (through !== null && through >= source.due) {
-        if (readSince) waiting.push(name);
-        continue;
-      }
+    const through = readThrough(source, state.readAt ?? null);
+    const whole = through !== null && through >= source.due;
+    if (state.kind !== "publishing" && !whole) {
       failed.push({ ...source, through, fault: state.kind, name,
         began: failureSince(state.site?.failure, connections, nowMs) ?? state.readAt });
-    } else if (readSince) waiting.push(name);
-    else if (!quiet) {
-      if (source.through === null) waiting.push(name);
-      else covered.push(source.through);
+      continue;
     }
+    if (omitsQuietDays(source.source)) {
+      // Only its last read tells a quiet day from an unread one.
+      if (state.readAt === undefined) continue;
+      if (asOf !== undefined && Date.parse(state.readAt ?? "") > Date.parse(asOf)) {
+        waiting.push(name);
+        continue;
+      }
+    }
+    if (whole) continue;
+    // Last read before the month began: the total holds no day of it.
+    if (through === null || (source.through === null && through < `${source.due.slice(0, 8)}01`)) waiting.push(name);
+    else covered.push(through);
   }
   return { failed, through: covered.sort()[0] ?? null, waiting: [...new Set(waiting)] };
 }

@@ -25,7 +25,7 @@ function connected(provider: string, state: IntegrationHealthItem["state"], ok: 
     credentials: new Map([[provider, credential]]),
     items: [{
       id: "read", provider, capability: `${provider}-revenue`, label: "Daily revenue", asset: "meadow.example", detail: null, report: null, reportDate: null, state,
-      lastAttemptAt: "2026-09-23T12:00:00.000Z", lastSuccessAt: ok, nextAttemptAt: null,
+      lastAttemptAt: state === "healthy" ? ok : "2026-09-23T12:00:00.000Z", lastSuccessAt: ok, nextAttemptAt: null,
       failure: state === "failing" ? "network" : null, code: state === "failing" ? "network" : null, action: "Review.", coverage: "monitored",
     }],
   };
@@ -123,8 +123,21 @@ describe("whether a revenue total stands", () => {
   it("does not wait on a source nobody uses, or on quiet days", () => {
     const whole = { failed: [], through: null, waiting: [] };
     expect(readRevenue([unread()], { credentials: new Map(), items: [] }, NOW)).toEqual(whole);
-    expect(readRevenue([unread({ source: "adsense", provider: "adsense" })], connected("adsense", "healthy"), NOW)).toEqual(whole);
+    expect(readRevenue([unread({ source: "adsense", provider: "adsense" })], connected("adsense", "healthy", "2026-09-23T10:00:00.000Z"), NOW)).toEqual(whole);
+    // Before its connection is read, nothing tells a quiet day from an unread one.
+    expect(readRevenue([unread({ source: "adsense", provider: "adsense" })], NO_READS, NOW)).toEqual(whole);
     expect(readRevenue([unread({ source: "adsense", provider: "adsense" })], connected("adsense", "failing"), NOW).failed).toHaveLength(1);
+  });
+
+  it("names the last day a working source that leaves out quiet days was read for", () => {
+    const read = (readAt: string, over: Partial<UnreadRevenue> = {}, others: UnreadRevenue[] = []) =>
+      readRevenue([unread({ source: "adsense", provider: "adsense", through: "2026-09-02", ...over }), ...others], connected("adsense", "healthy", readAt), NOW);
+    expect(read("2026-09-16T10:00:00.000Z")).toEqual({ failed: [], through: "2026-09-15", waiting: [] });
+    // The earliest day of all the sources counts.
+    expect(read("2026-09-16T10:00:00.000Z", {}, [unread({ source: "tempo-mpp", provider: "tempo-mpp", through: "2026-09-02", scan: { state: "working", completedAt: "2026-09-12T10:00:00.000Z" } })]).through).toBe("2026-09-11");
+    // It earned nothing this month, or was not read in it at all.
+    expect(read("2026-09-16T10:00:00.000Z", { through: null }).through).toBe("2026-09-15");
+    expect(read("2026-08-31T10:00:00.000Z", { through: null })).toEqual({ failed: [], through: null, waiting: ["Google AdSense"] });
   });
 
   it("waits for a total older than the read that brought its source back", () => {
