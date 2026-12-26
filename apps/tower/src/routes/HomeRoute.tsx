@@ -184,7 +184,7 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
   }, [linkedModule, location.hash, location.key]);
   const reading = readRevenue(data.portfolio.unreadRevenue, connections, nowMs);
   const issues = deskIssues({ assets: data.assets, attention: data.attention, connections, system: data.system, nowMs,
-    unreadRevenue: data.portfolio.unreadRevenue,
+    portfolio: data.portfolio,
     tasks: work.data && { projects: unreadProjects(work.data), capturedAt: work.data.capturedAt } });
   const money = homeMoney(data.portfolio, data.assets);
   const yesterday = yesterdayTotal(data.assets, nowMs, data.osTimeZone);

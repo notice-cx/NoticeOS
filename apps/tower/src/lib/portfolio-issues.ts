@@ -3,7 +3,7 @@ import { sitePath } from "@shared/first-run";
 import type { UnreadRevenue } from "@shared/revenue-coverage";
 import { nameList } from "@shared/site-noun";
 import { TASK_SOURCES_PATH } from "@shared/task-source";
-import type { AssetCard, SystemBand } from "@shared/wall";
+import type { AssetCard, PortfolioBand, SystemBand } from "@shared/wall";
 import type { WorkPayload } from "@shared/work";
 import { failingRevenue, readRevenue, revenueIssues, sourcesPath } from "./revenue-reading";
 import { trafficIssues } from "./traffic-reading";
@@ -28,15 +28,21 @@ function taskIssues(projects: readonly string[], since: string | null): WallIssu
   }];
 }
 
+type UnreadLists = Pick<PortfolioBand, "unreadRevenue" | "unreadOtherRevenue">;
+
+/** Every source the open month is missing a day of, whatever its currency. */
+export const unreadSources = (portfolio: UnreadLists | undefined): UnreadRevenue[] =>
+  [...portfolio?.unreadRevenue ?? [], ...portfolio?.unreadOtherRevenue ?? []];
+
 /** The Wall's problems and every read a desk total is short of, so a figure
  * drawn as a dash always has its source in the list. */
-export function deskIssues({ unreadRevenue, tasks, ...inputs }: WallIssueInputs & {
+export function deskIssues({ portfolio, tasks, ...inputs }: WallIssueInputs & {
   system?: SystemBand;
-  unreadRevenue?: readonly UnreadRevenue[];
+  portfolio?: UnreadLists;
   /** The projects the newest task read could not count. */
   tasks?: { projects: readonly string[]; capturedAt: string | null };
 }): WallIssue[] {
-  const { failed } = readRevenue(unreadRevenue, inputs.connections, inputs.nowMs);
+  const { failed } = readRevenue(unreadSources(portfolio), inputs.connections, inputs.nowMs);
   return [
     ...portfolioIssues(inputs),
     ...revenueIssues([...failed, ...failingRevenue(inputs.assets, { failed }, inputs.connections, inputs.nowMs)]),

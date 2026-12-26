@@ -61,6 +61,7 @@ import {
   formatUsd,
 } from "@/lib/format";
 import { lastMonthRevenue, monthDays, monthEquation, monthsThrough, siteMoneyRows, withoutRevenue } from "@/lib/money-page";
+import { unreadSources } from "@/lib/portfolio-issues";
 import { readRevenue } from "@/lib/revenue-reading";
 import { cn } from "@/lib/utils";
 import { monthRevenue } from "@/lib/wall-revenue";
@@ -519,7 +520,7 @@ function Ledger({ data }: { data: FinancialsPayload }) {
   const wallPeriod = wall?.portfolio?.wallRevenueUsd?.period;
   const unreadMonths = new Set([
     ...(failed ? [shown.period] : []),
-    ...(wallPeriod && wallPeriod !== shown.period && readRevenue(wall.portfolio.unreadRevenue, connections, now).failed.length > 0
+    ...(wallPeriod && wallPeriod !== shown.period && readRevenue(unreadSources(wall.portfolio), connections, now).failed.length > 0
       ? [wallPeriod] : []),
   ]);
   const equation = monthEquation(shown, openPeriod, data.costLines.length);

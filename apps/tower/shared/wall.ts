@@ -107,6 +107,8 @@ export interface PortfolioBand {
   /** The sources behind `wallRevenueUsd` that have not reported every day of
    * its month they owe. Absent in older payloads. */
   unreadRevenue?: UnreadRevenue[];
+  /** The same for sources that report no US dollars, which no total here adds. */
+  unreadOtherRevenue?: UnreadRevenue[];
   /** Revenue on record for the preceding ledger month, across assets. */
   previousRevenue?: { period: string; amount: number; currency: string };
   /** Net per period over reconciled current rows (chronological) — the booked

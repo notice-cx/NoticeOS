@@ -45,14 +45,15 @@ const sourceName = (provider: string) => {
 type SourceState = { kind: "failing" | "overdue"; site: SiteStatus | null; readAt: string | null } | { kind: "publishing" | "unused" };
 
 /** What the source's own connection, or its saved scan, says about days it has
- * not reported. An unread connection cannot turn a late report into a failure. */
-function sourceState({ asset, provider, scan }: Pick<UnreadRevenue, "asset" | "provider" | "scan">, { credentials, items }: ConnectionReads): SourceState {
+ * not reported. An unread connection cannot turn a late report into a failure.
+ * `everyRead` asks about the whole connection, not only its daily revenue. */
+function sourceState({ asset, provider, scan }: Pick<UnreadRevenue, "asset" | "provider" | "scan">, { credentials, items }: ConnectionReads, everyRead = false): SourceState {
   if (scan === null) return { kind: "unused" };
   if (scan) return scan.state === "working" ? { kind: "publishing" } : { kind: scan.state, site: null, readAt: scan.completedAt };
   if (credentials === undefined || items === null) return { kind: "publishing" };
   const credential = credentials.get(provider);
   const site = siteStatus(asset, items.filter((item) => item.asset === asset && item.provider === provider
-    && item.capability === `${provider}-revenue` && item.state !== "disconnected"));
+    && (everyRead || item.capability === `${provider}-revenue`) && item.state !== "disconnected"));
   const connection = credential ? connectionState(credential) : "not-connected";
   if (!site || site.kind === "not-using" || connection === "not-connected") return { kind: "unused" };
   const readAt = site.lastSuccessAt;
@@ -165,7 +166,7 @@ export function failingRevenue(assets: readonly Pick<AssetCard, "id" | "displayN
   const providers = new Set((connections.items ?? []).filter((item) => item.capability === `${item.provider}-revenue`).map((item) => item.provider));
   return assets.filter((asset) => !isRetired(asset.status)).flatMap(({ id: asset, displayName: product }) => [...providers].flatMap((provider) => {
     if (failed.some((source) => source.asset === asset && source.provider === provider && source.fault === "failing")) return [];
-    const state = sourceState({ asset, provider }, connections);
+    const state = sourceState({ asset, provider }, connections, true);
     return state.kind === "failing" ? [{ asset, product, provider, fault: state.kind, name: sourceName(provider), gaps: [],
       began: failureSince(state.site?.failure, connections, nowMs) ?? state.readAt }] : [];
   }));
@@ -192,7 +193,8 @@ export function revenueIssues(problems: readonly RevenueProblem[]): WallIssue[] 
       severity: fault === "failing" ? "error" : "warn",
       assets: [...products.keys()],
       site: products.size === 1 ? failures[0]!.product : productCount(products.size),
-      line: fault === "missing" ? `${name} revenue ${missingDays(gaps, " — ")}` : `${name} revenue ${fault}${lastDay(through, " — ")}`,
+      line: fault === "missing" ? `${name} revenue ${missingDays(gaps, " — ")}`
+        : short.length === 0 ? `${name} collection ${fault}` : `${name} revenue ${fault}${lastDay(through, " — ")}`,
       mark: `${name} ${fault}`,
       since: began,
       conditions: ["signal-freshness"],

@@ -33,7 +33,7 @@ function useDeskIssues(): readonly WallIssue[] {
   if (!data || !Array.isArray(data.assets) || !Array.isArray(data.attention)) return [];
   return deskIssues({
     assets: data.assets, attention: data.attention, connections, nowMs,
-    unreadRevenue: data.portfolio?.unreadRevenue,
+    portfolio: data.portfolio,
     tasks: { projects: data.operator?.unreadProjects ?? [], capturedAt: data.operator?.capturedAt ?? null },
   });
 }

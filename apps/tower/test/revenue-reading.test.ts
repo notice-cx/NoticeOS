@@ -231,7 +231,7 @@ describe("the problems behind a desk total", () => {
     return { credentials, items };
   };
   const issues = (assets: AssetCard[], connections: ConnectionReads, unreadRevenue: UnreadRevenue[] = []) =>
-    deskIssues({ assets, attention: [], connections, nowMs: NOW, unreadRevenue }).map(({ key, line, assets: about }) => ({ key, line, about }));
+    deskIssues({ assets, attention: [], connections, nowMs: NOW, portfolio: { unreadRevenue } }).map(({ key, line, assets: about }) => ({ key, line, about }));
 
   it("names a visitor source read too long ago, and a day of visitors it skipped", () => {
     const reads = google([
@@ -245,14 +245,23 @@ describe("the problems behind a desk total", () => {
     expect(issues([card("meadow.example", range(1, 20)), card("second.example", range(1, 22))], NO_READS)).toEqual([]);
   });
 
+  it("names a source no dollar total adds", () => {
+    expect(deskIssues({ assets: [card("meadow.example", [])], attention: [], connections: NO_READS, nowMs: NOW,
+      portfolio: { unreadRevenue: [], unreadOtherRevenue: [unread({ late: false, gaps: ["2026-09-10"] })] } })).toMatchObject([{ line: "Mediavine revenue missing for Sep 10" }]);
+  });
+
   it("lists a failing revenue connection once, whether or not it has cost a day", () => {
     const listed = (provider: string, state: IntegrationHealthItem["state"], lastSuccessAt: string | null, unreadRevenue: UnreadRevenue[], status = "live") =>
       issues([{ ...card("meadow.example", []), status } as AssetCard], connected(provider, state, lastSuccessAt), unreadRevenue).map(({ line }) => line);
     expect(listed("mediavine", "failing", "2026-09-20T10:00:00.000Z", [unread()])).toEqual(["Mediavine revenue failing — last day Sep 20"]);
-    expect(listed("mediavine", "failing", "2026-09-23T10:00:00.000Z", [])).toEqual(["Mediavine revenue failing"]);
+    expect(listed("mediavine", "failing", "2026-09-23T10:00:00.000Z", [])).toEqual(["Mediavine collection failing"]);
     // Refused from its first run, so no revenue names it.
-    expect(listed("stripe", "failing", null, [])).toEqual(["Stripe revenue failing"]);
+    expect(listed("stripe", "failing", null, [])).toEqual(["Stripe collection failing"]);
     expect(listed("stripe", "failing", null, [], "retired")).toEqual([]);
+    // Payments are read, and the subscription report beside them is refused.
+    const { credentials, items } = connected("stripe", "healthy");
+    const report: IntegrationHealthItem = { ...connected("stripe", "failing").items![0]!, id: "report", capability: "stripe-subscriptions" };
+    expect(issues([card("meadow.example", [])], { credentials, items: [...items!, report] })).toMatchObject([{ line: "Stripe collection failing" }]);
     // Late, it is listed once a day it owes is missing.
     expect(listed("mediavine", "stale", "2026-09-20T10:00:00.000Z", [unread()])).toEqual(["Mediavine revenue overdue — last day Sep 20"]);
     expect(listed("mediavine", "stale", "2026-09-22T10:00:00.000Z", [])).toEqual([]);

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { TEMPO_MPP_TESTNET, TOWER_CONFIG_FILES, type TempoMppSettings } from "@noticeos/contract/configuration";
 import { tempoMppScope } from "@noticeos/contract/tempo-mpp";
 import { configDocumentKey } from "../../../scripts/config-documents.mjs";
-import { loadUnreadRevenue } from "../worker/unread-revenue";
+import { loadUnreadByTotal, loadUnreadRevenue } from "../worker/unread-revenue";
 import { addSites } from "./sites";
 import { bookLedger, writeRevenue, type LedgerRow, type RevenueRow } from "./money";
 import { createTestStore } from "./postgres-store";
@@ -21,7 +21,11 @@ const tempo: TempoMppSettings = {
 };
 type Scan = { failed: boolean; attempted: string; completed: string | null; settings?: TempoMppSettings };
 
-async function unread(rows: RevenueRow[], options: { currency?: string; book?: LedgerRow; scan?: Scan; status?: string } = {}) {
+type Seed = { book?: LedgerRow; scan?: Scan; status?: string };
+
+const unread = (rows: RevenueRow[], options: Seed = {}) => read(loadUnreadRevenue, rows, options);
+
+async function read<T>(load: (...args: Parameters<typeof loadUnreadRevenue>) => Promise<T>, rows: RevenueRow[], options: Seed = {}): Promise<T> {
   const ctx = await createTestStore();
   try {
     await addSites(ctx, [{ id: ASSET, displayName: "Meadow Board", status: options.status ?? "live", updatedAt: NOW.toISOString() }]);
@@ -38,7 +42,7 @@ async function unread(rows: RevenueRow[], options: { currency?: string; book?: L
         [tx.workspaceId, tempoMppScope(tempo), scan.completed, scan.attempted, scan.failed]);
       });
     }
-    return await loadUnreadRevenue(ctx.call, "2026-09", { now: NOW, osTimeZone: "UTC", currency: options.currency });
+    return await load(ctx.call, "2026-09", { now: NOW, osTimeZone: "UTC" });
   } finally { await ctx.close(); }
 }
 
@@ -88,10 +92,10 @@ describe("the revenue sources a month's total is missing", () => {
     expect(await unread([...days(1, 9), ...days(11, 20)], { status: "retired" })).toEqual([]);
   });
 
-  it("counts a source only in its own currency's total", async () => {
+  it("keeps a source out of the dollar total it is not in", async () => {
     const euros = [...days(1, 9, { currency: "EUR" }), ...days(11, 22, { currency: "EUR" })];
-    expect(await unread(euros, { currency: "USD" })).toEqual([]);
-    expect(await unread(euros)).toMatchObject([{ gaps: ["2026-09-10"] }]);
+    expect(await read(loadUnreadByTotal, euros)).toMatchObject({ usd: [], other: [{ gaps: ["2026-09-10"] }] });
+    expect(await read(loadUnreadByTotal, [...days(1, 9), ...days(11, 22)])).toMatchObject({ usd: [{ gaps: ["2026-09-10"] }], other: [] });
   });
 
   it("names a source that has reported nothing in the month yet", async () => {

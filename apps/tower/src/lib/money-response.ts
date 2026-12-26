@@ -126,7 +126,7 @@ function portfolio(value: unknown): boolean {
     netTrendCurrency: currency, netTrendAllCurrency: currency, trendGranularity: oneOf(['monthly', 'daily']),
     bookedDelta: nullable(item => fields(item, { currency: isSupportedCurrency, value: number, percent: nullable(number), period: month, priorPeriod: month })),
     firstRun: boolean, daysIn: integer,
-  }, { unreadRevenue, revenueRecorded: item => fields(item, { booked: boolean, forecast: boolean }) })
+  }, { unreadRevenue, unreadOtherRevenue: unreadRevenue, revenueRecorded: item => fields(item, { booked: boolean, forecast: boolean }) })
     && trend(value.netTrend, value.netTrendCurrency, value.trendGranularity === 'monthly' ? month : day)
     && trend(value.netTrendAll, value.netTrendAllCurrency, value.trendGranularity === 'monthly' ? month : day);
 }

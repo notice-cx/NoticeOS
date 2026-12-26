@@ -16,17 +16,25 @@ type SourceMonth = {
 };
 type LedgerRevenue = { asset: string; source: string | null; provider: string | null; family: string; currency: string; daily: boolean; booked: boolean };
 
+interface MonthReading { now: Date; osTimeZone: string; /** Only this product's sources. */ asset?: string }
+
 /**
  * The sources behind a month's revenue that have not reported every day they
  * owe by `now`, with the days that are missing. A month counted from another
  * entry, such as a booked payout, owes no daily report, and an archived
- * product none that can still arrive. `currency` keeps the
- * sources of one currency's total, `asset` those of one product.
+ * product none that can still arrive.
  */
-export async function loadUnreadRevenue(
-  store: WorkspaceStore, period: string,
-  { now, osTimeZone, currency, asset }: { now: Date; osTimeZone: string; currency?: string; asset?: string },
-): Promise<UnreadRevenue[]> {
+export const loadUnreadRevenue = async (store: WorkspaceStore, period: string, reading: MonthReading): Promise<UnreadRevenue[]> =>
+  (await readUnread(store, period, reading)).map(({ unread }) => unread);
+
+/** The same sources, apart: those the US dollar total counts, and the rest. */
+export async function loadUnreadByTotal(store: WorkspaceStore, period: string, reading: MonthReading): Promise<{ usd: UnreadRevenue[]; other: UnreadRevenue[] }> {
+  const all = await readUnread(store, period, reading);
+  const inUsd = (usd: boolean) => all.filter(({ currencies }) => currencies.includes('USD') === usd).map(({ unread }) => unread);
+  return { usd: inUsd(true), other: inUsd(false) };
+}
+
+async function readUnread(store: WorkspaceStore, period: string, { now, osTimeZone, asset }: MonthReading): Promise<{ unread: UnreadRevenue; currencies: string[] }[]> {
   const from = monthDate(period);
   const nextMonth = new Date(`${from}T12:00:00Z`);
   nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
@@ -71,19 +79,17 @@ export async function loadUnreadRevenue(
     const own = ledger.filter(entry => entry.asset === row.asset);
     const counted = own.filter(entry => entry.daily && entry.source === row.source);
     const inTotal = counted.length > 0
-      ? currency === undefined || counted.some(entry => entry.currency === currency)
-      : row.days === null && (currency === undefined || row.currencies.includes(currency))
-        && !own.some(entry => !entry.daily && entry.family === row.family
-          // Another provider's figure says nothing of this one's.
-          && (entry.provider === row.provider || (entry.provider === null && entry.booked)));
+      || (row.days === null && !own.some(entry => !entry.daily && entry.family === row.family
+        // Another provider's figure says nothing of this one's.
+        && (entry.provider === row.provider || (entry.provider === null && entry.booked))));
     if (!inTotal) return [];
     const named = site.get(row.asset);
     if (archivedNow(named?.stretches)) return [];
     const unread = unreadDays({ ...reported, archived: named?.stretches }, from, due);
-    return unread ? [{
+    return unread ? [{ currencies: counted.length > 0 ? counted.map(entry => entry.currency) : row.currencies, unread: {
       asset: row.asset, product: named ? assetDisplayName(named.isOs, named.displayName) : row.asset,
       source: row.source, provider: row.provider, timeZone,
       ...(tempoScan && row.source === TEMPO_MPP_SOURCE ? { scan: tempoScan(row.asset) } : {}), ...unread,
-    }] : [];
+    } }] : [];
   });
 }
