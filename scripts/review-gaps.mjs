@@ -20,7 +20,7 @@ export const REVIEWED = 'Reviewed after merge';
 const CODERABBIT = 'coderabbitai';
 const CLAUDE = 'github-actions';
 /** The files whose change the Claude review may not approve: the same pattern as in claude-review.yml. */
-export const REVIEW_RULES = /^\.github\/|^\.coderabbit\.yaml$|^docs\/reference\/agent-workflow\.md$|(^|\/)\.claude\/|(^|\/)(AGENTS\.md|CLAUDE\.md|\.gitattributes|\.gitmodules|\.mcp\.json)$/i;
+export const REVIEW_RULES = /^\.github(\/|$)|^\.coderabbit\.yaml$|^docs\/reference\/agent-workflow\.md$|(^|\/)\.claude(\/|$)|(^|\/)(AGENTS(\.override)?\.md|CLAUDE(\.local)?\.md|\.gitattributes|\.gitmodules|\.mcp\.json)$/i;
 const ASK = /^@coderabbitai\s+(?:full\s+)?review\b/iu;
 
 const QUERY = `query($owner: String!, $name: String!, $state: PullRequestState!, $endCursor: String) {

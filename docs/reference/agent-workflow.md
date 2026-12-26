@@ -98,19 +98,22 @@ commit of `main` that it used:
 |---|---|---|
 | `Claude approved` | Approves that commit | Nothing |
 | `Claude requested changes` | Blocks the merge until Claude finds these faults fixed in a later commit | Fix the findings and push once |
-| `Claude review incomplete` | Neither approves nor blocks | When it names a conflict with `main` or a file to rename, do that and push. Otherwise run the review again |
+| `Claude review incomplete` | Neither approves nor blocks | When it names a conflict with `main` or a file name, solve the conflict or rename the file, then push. Otherwise run the review again |
 | `Claude found no blocker, but cannot approve this change` | Dismisses Claude's earlier change requests and does not approve | Merge `main` when it asks for that. Otherwise request a CodeRabbit review |
 
-Claude never approves two kinds of change:
+Claude never approves three kinds of change:
 
 - **A change to the rules that reviewers and agents follow:** `.github/`,
   `.coderabbit.yaml`, this page, and in any folder `.claude/`, `AGENTS.md`,
-  `CLAUDE.md`, `.gitattributes`, `.gitmodules` and `.mcp.json`. That includes a
-  branch that still holds such a change after `main` took it from another pull
-  request, and a branch that still holds a change to any file that `main` took
-  and has renamed since. Merge `main` into that branch and push.
+  `AGENTS.override.md`, `CLAUDE.md`, `CLAUDE.local.md`, `.gitattributes`,
+  `.gitmodules` and `.mcp.json`. That includes a branch that still holds such a
+  change after `main` took it from another pull request, and a branch with a
+  change to any file that `main` has renamed since. Merge `main` into that branch
+  and push.
 - **A file whose change git does not show,** such as an archive, or source code
   with a NUL character in it. Pictures and fonts are the exception.
+- **A file whose name has a line break, an invisible character or a backtick in
+  it.** Rename the file and push, or ask a person to approve it.
 
 Claude gives one verdict per commit. Run the review again in two cases only:
 

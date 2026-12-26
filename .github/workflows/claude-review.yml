@@ -155,8 +155,10 @@ jobs:
           # What the branch changed since it left main. A change that main has taken is not
           # in files.json, but the merge brings it back when main has undone it by then.
           carried=$(git diff --ignore-submodules=none --no-renames --name-only -z "$main...$HEAD_SHA" | jq -Rsc 'split("\u0000") | map(select(length > 0))')
-          # Those of them that main does not have under this name. When main has taken the
-          # change, it has renamed the file since, and the new name can be a rule file's.
+          # Those of them that main does not have under this name. They are new in the branch
+          # and in files.json, or main has renamed them, maybe to a rule file's name. Then
+          # the change is in files.json under the new name, or main has taken it. The lists
+          # do not tell which, so both wait until main is merged into the branch.
           moved=$(git diff --ignore-submodules=none --no-renames --diff-filter=D --name-only -z "$HEAD_SHA" "$main" |
             jq -Rsc --argjson carried "$carried" 'split("\u0000") | map(select(IN($carried[])))')
           printf 'files=%s\ncarried=%s\nmoved=%s\nunreadable=%s\n' "$(< "$RUNNER_TEMP/review/files.json")" "$carried" "$moved" "$unreadable" >> "$GITHUB_OUTPUT"
@@ -282,20 +284,22 @@ jobs:
             const complete = files.length > 0 && Array.isArray(review.files) &&
               JSON.stringify(review.files.sort()) === JSON.stringify(files);
             // What reviewers and agents follow, what can reach the credential and what
-            // can hide a later change. scripts/review-gaps.mjs has the same pattern.
+            // can hide a later change. Git lists a link or a submodule without a slash
+            // at its end. scripts/review-gaps.mjs has the same pattern.
             const isRule = file =>
-              /^\.github\/|^\.coderabbit\.yaml$|^docs\/reference\/agent-workflow\.md$|(^|\/)\.claude\/|(^|\/)(AGENTS\.md|CLAUDE\.md|\.gitattributes|\.gitmodules|\.mcp\.json)$/i.test(file);
+              /^\.github(\/|$)|^\.coderabbit\.yaml$|^docs\/reference\/agent-workflow\.md$|(^|\/)\.claude(\/|$)|(^|\/)(AGENTS(\.override)?\.md|CLAUDE(\.local)?\.md|\.gitattributes|\.gitmodules|\.mcp\.json)$/i.test(file);
             const rules = files.filter(isRule);
             const moved = JSON.parse(process.env.MOVED);
-            const carried = JSON.parse(process.env.CARRIED)
-              .filter(file => (isRule(file) || moved.includes(file)) && !files.includes(file));
+            const unlisted = JSON.parse(process.env.CARRIED).filter(file => !files.includes(file));
+            const renamed = unlisted.filter(file => moved.includes(file));
+            const carried = unlisted.filter(file => isRule(file) && !renamed.includes(file));
             const unreadable = JSON.parse(process.env.UNREADABLE);
             // A line break in a file name could write a heading such as "Claude approved"
             // into this comment, also where Claude's own text quotes the name.
             const spelled = file => file.replace(/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}`]/gu,
               sign => `<U+${sign.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>`);
             const named = list => list.map(file => `\`${spelled(file)}\``).join(', ');
-            const oddlyNamed = [...files, ...carried].filter(file => spelled(file) !== file);
+            const oddlyNamed = [...files, ...carried, ...renamed].filter(file => spelled(file) !== file);
             let evidence = review.evidence?.trim();
             let event = 'COMMENT';
             let title = 'Claude review incomplete';
@@ -305,19 +309,21 @@ jobs:
             } else if (!evidence) {
               evidence = 'Claude returned no explanation, so this review cannot approve the change. Run the review again.';
             } else if (oddlyNamed.length > 0) {
-              evidence = `The name of ${named(oddlyNamed)} has a character that this comment cannot show, such as a line break. Rename the file and push. The review then starts again.`;
+              evidence = `The name of ${named(oddlyNamed)} has a character that this comment cannot show, such as a line break. Rename the file and push, or ask a person to approve it. After a push the review starts again.`;
             } else if (review.verdict === 'changes') {
               event = 'REQUEST_CHANGES';
               title = 'Claude requested changes';
             } else if (review.verdict === 'approve' && !complete) {
               evidence = 'Claude could not confirm it reviewed every changed file. Run the review again before relying on the findings below.\n\n' + evidence;
-            } else if (review.verdict === 'approve' && (rules.length > 0 || unreadable.length > 0 || carried.length > 0)) {
+            } else if (review.verdict === 'approve' && (rules.length > 0 || unreadable.length > 0 || carried.length > 0 || renamed.length > 0)) {
               title = 'Claude found no blocker, but cannot approve this change';
               clearsOwnRequests = true;
               const needsPerson = 'so it needs an approval from CodeRabbit or from a person who did not write it.';
+              const waits = carried.length > 0 ? `still holds a change to ${named(carried)}, which main already has`
+                : `changes ${named(renamed)}, which main has renamed since`;
               const reason = unreadable.length > 0 ? `Git shows no content for ${named(unreadable)}, ${needsPerson}`
                 : rules.length > 0 ? `It changes rules that reviewers and agents follow, ${needsPerson}`
-                : `Its branch still holds a change to ${named(carried)}, which main already has. Merge main into the branch and push. The review then starts again.`;
+                : `Its branch ${waits}. Merge main into the branch and push. The review then starts again.`;
               evidence = `${reason}\n\n${evidence}`;
             } else if (review.verdict === 'approve') {
               event = 'APPROVE';
