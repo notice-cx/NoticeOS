@@ -216,20 +216,20 @@ function productTrend(days: readonly ProductDay[], pick: (day: ProductDay) => nu
  * this one choice, so the figure opens the days it was made from. A sampled
  * PostHog count holds only the people it observed, and compares with nothing. */
 export function dailyVisitors(data: Pick<AssetDetailFor<"growth">, "performance" | "executive">): {
-  name: string; source: "GA4" | "PostHog"; trend: SignalTrend; sampled: boolean;
+  title: string; source: TrafficInput["sources"][number]; sampled: boolean;
 } {
   const { activeUsers } = data.performance;
   const product = data.executive?.product?.webDaily?.days ?? [];
   const people = productTrend(product, (day) => day.people);
-  if (hasPoints(activeUsers) || !hasPoints(people)) return { name: "Daily visitors", source: "GA4", trend: activeUsers, sampled: false };
+  if (hasPoints(activeUsers) || !hasPoints(people)) return { title: "Daily visitors", source: { name: "GA4", trend: activeUsers }, sampled: false };
   const sampled = product.some((day) => (day.sampledEvents ?? 0) > 0);
-  return { name: sampled ? "Observed daily visitors" : "Daily visitors", source: "PostHog", trend: people, sampled };
+  return { title: sampled ? "Observed daily visitors" : "Daily visitors", source: { name: "PostHog", trend: people }, sampled };
 }
 
 function peopleMeasure(data: AssetDetailFor<"overview">, days: RangeDays): Measure | null {
-  const { name, source, trend, sampled } = dailyVisitors(data);
-  if (!hasPoints(trend)) return null;
-  const measure = trafficMeasure({ key: "people", name, unit: "visitors", kind: "mean", sources: [{ name: source, trend }], days });
+  const { title, source, sampled } = dailyVisitors(data);
+  if (!hasPoints(source.trend)) return null;
+  const measure = trafficMeasure({ key: "people", name: title, unit: "visitors", kind: "mean", sources: [source], days });
   return sampled ? { ...measure, comparison: null, usual: null } : measure;
 }
 

@@ -60,7 +60,7 @@ export function GrowthTab({
   // sentence on whichever tab marks it.
   const timeline = timelineAnnotations(data.annotations.items, data.osTimeZone);
   const visitors = dailyVisitors(data);
-  const audience = [visitors.trend, performance.sessions];
+  const audience = [visitors.source.trend, performance.sessions];
   // The four main charts already carry their totals and comparisons.
   const moves = growthMoves(performance, days).filter((move) =>
     !["active-users", "sessions", "clicks", "impressions"].includes(move.key));
@@ -87,15 +87,15 @@ export function GrowthTab({
             caption={
               <SectionCaption
                 label="About audience charts"
-                text={`${visitors.source === "PostHog" ? "PostHog counts the people it sees each day." : "Google Analytics counts active visitors with or without a sign-in."} The bold line shows the 7-day average.`}
+                text={`${visitors.source.name === "PostHog" ? "PostHog counts the people it sees each day." : "Google Analytics counts active visitors with or without a sign-in."} The bold line shows the 7-day average.`}
                 caveat={sectionCaveat(audience, days)}
               />
             }
           />
           <div className="grid min-w-0 gap-6 @4xl:grid-cols-2">
             <TrendPanel
-              title={visitors.name}
-              trends={[{ name: visitors.source, tone: "primary", trend: visitors.trend }]}
+              title={visitors.title}
+              trends={[{ ...visitors.source, tone: "primary" }]}
               compared={!visitors.sampled}
               days={days}
               aggregate="mean"
