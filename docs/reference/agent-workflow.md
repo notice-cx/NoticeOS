@@ -101,6 +101,12 @@ commit of `main` that it used:
 | `Claude review incomplete` | Neither approves nor blocks | When it names a conflict with `main`, solve it and push. Otherwise run the review again |
 | `Claude found no blocker, but cannot approve this change` | Dismisses Claude's earlier change requests and does not approve | When it asks to merge `main` or to rename a file, do that and push. Otherwise request a CodeRabbit review |
 
+Claude waits up to four minutes for CodeRabbit's check to end. It leaves the
+commit to CodeRabbit when that review has finished or is in progress by then. It
+reads the commit when the check ended without a review, is still queued or is
+missing. After its own change request, and when you start the review by hand,
+Claude does not wait and reads the commit as well.
+
 Claude never approves three kinds of change:
 
 - **A change to the rules that reviewers and agents follow:** `.github/`,
@@ -117,8 +123,9 @@ Claude never approves three kinds of change:
 
 Claude gives one verdict per commit. Run the review again in two cases only:
 
-- It gave no verdict, for example after an outage at Claude or GitHub or after the
-  pull request's base branch changed to `main`.
+- It gave no verdict, for example after an outage at Claude or GitHub, after a
+  CodeRabbit review that failed late or after the pull request's base branch
+  changed to `main`.
 - GitHub removed its approval without a push, for example because a related pull
   request merged and changed what this one still adds.
 
