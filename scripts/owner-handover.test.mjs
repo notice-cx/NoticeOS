@@ -295,6 +295,38 @@ test('a workspace changes hands only after two quiet days, and nobody shares it 
       sent.length = 0;
     });
 
+    await t.test('the deadline holds during confirmation, the wait and the final transaction', async () => {
+      for (const stage of ['confirm', 'wait', 'transfer']) {
+        const who = customer(stage);
+        await start(who);
+        later(who, LAST_HOURS - 1);
+        let expired = false;
+        // Let the database see expiry before the last write while earlier reads see time left.
+        if (stage === 'transfer') { await joinUnseen(who); later(who, 2); }
+        const clock = { ...live, sql(query) {
+          const rows = live.sql(query);
+          if (rows[0]?.now && (expired || stage === 'transfer')) {
+            rows[0].now = new Date(Date.parse(rows[0].now) + (expired ? 2 : -2) * 3600000).toISOString();
+          }
+          return rows;
+        } };
+        const ask = () => { expired = stage === 'confirm'; return who.name; };
+        const deliver = async () => {
+          assert.equal(stage, 'wait');
+          const [invite] = live.sql(`SELECT expires_at <= changed_at + interval '${LAST_HOURS} hours' AS bounded
+            FROM noticeos_identity.auth_invitation JOIN noticeos.config_changes ON organization_id=workspace_id
+            WHERE workspace_id='${who.id}' AND ops->0->>'step'='start'`);
+          assert.equal(invite.bounded, 't');
+          expired = true;
+        };
+        await assert.rejects(run('finish', who, ask, { live: clock, mail: { ...mail, deliver } }), /The last day to finish was/u);
+        assert.equal(steps(who).at(-1).step, 'stop');
+        assert.deepEqual(roles(who), [`${who.email} owner`, `helper@${stage}.example operator`, `reader@${stage}.example viewer`]);
+        assert.ok(invitation(who).every(invite => invite.status !== 'pending'));
+      }
+      sent.length = 0;
+    });
+
     await t.test('the two days begin only when the messages are out', async () => {
       const who = customer('mail'), reject = dead => async message => { if (dead.includes(message.to)) throw new Error('refused'); sent.push(message); };
       sent.length = 0;

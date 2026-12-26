@@ -127,6 +127,7 @@ export interface TowerEnv extends WorkspaceEntryBindings, AuthEntryBindings, Dem
   POSTGRES?: StoreBinding;
   NOTICEOS_PORTFOLIO?: PortfolioSummaryBucket;
   NOTICEOS_CUSTOMER_SHADOW?: boolean;
+  NOTICEOS_BACKUP_WORKSPACE?: string;
   NOTICEOS_GOOGLE_SETUP_REQUIRED?: boolean;
   NOTICEOS_CUSTOMER_SCHEDULES?: { fetch(request: Request): Promise<Response> };
   INGEST: AnnotationWriter & PortfolioBriefIngest & ModelDiscoveryReader & ModelBudgetWriter &
@@ -908,7 +909,8 @@ const towerHandler = {
           const response = storedRead
             ? await call.withStore(ctx, async store =>
                 await handleDemoPresentationRead(request, store, env)
-                ?? await handleHostedWorkflowRead(request, store, Date.now(), profile === 'hosted' ? env.NOTICEOS_CUSTOMER_SCHEDULES : undefined)
+                ?? await handleHostedWorkflowRead(request, store, Date.now(), profile === 'hosted' ? env.NOTICEOS_CUSTOMER_SCHEDULES : undefined,
+                  env.NOTICEOS_BACKUP_WORKSPACE)
                 ?? await handleIntegrationSummaryRead(request, { store, config, ingest, now: new Date(), ...readContext })
                 ?? handleStoredRead(request, { store, config, compiledTimeZone: fallbacks.osTimeZone, reportGa4Today: profile === 'hosted', refreshTaskSnapshot,
                   ...readContext,

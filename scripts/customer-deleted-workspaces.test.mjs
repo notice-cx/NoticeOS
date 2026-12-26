@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { verifyComposeCustomerWorkspace } from '../deploy/compose/customer-entry.mjs';
 import { createCustomerBackup } from './customer-backup.mjs';
+import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { deleteWorkspace } from './customer-delete.mjs';
 import { DELETED_WORKSPACES, deletedOn, leftOutLine } from './customer-deleted-workspaces.mjs';
 import { withoutDeletedWorkspace } from './local-customer-operating.mjs';
@@ -65,9 +66,28 @@ test('a server whose settings file names a workspace without records', { timeout
 
       const asked = [];
       const backup = createCustomerBackup({ address: db.address, workspaceId: south.id, credentialsKey: key, ntasksOrigin: 'https://tasks.example', connections: false,
-        client: '/fixture', staging: root, backupStatus: async () => ({ available: true }), requestBackup: async (_client, { signal, ...request }) => { asked.push(request, await backup.sameTaskRevision()); return { ok: true }; } });
+        client: '/fixture', staging: path.join(root, 'staging'), backupStatus: async () => ({ available: true }), requestBackup: async (_client, { signal, ...request }) => { asked.push(request, await backup.sameTaskRevision()); return { ok: true }; } });
       assert.deepEqual([await backup.check(), await backup.inventory()], [null, null]);
-      assert.deepEqual([await backup.run(AbortSignal.timeout(5000)), asked], [{ ok: true }, [{ customer: true }, true]]);
+      live.run(`INSERT INTO noticeos.config_documents(workspace_id,document_key,version,body,updated_at,updated_by)
+        VALUES ('${south.id}','constants',1,'{"schedules":{"backup":{"enabled":false,"cron":"0 8 * * *"}}}',now(),'fixture')`);
+      const logs = [], due = Date.parse('2026-12-24T04:00:00Z');
+      const scheduled = () => startLocalCustomerSchedules({ workspaces: used.workspaces, connectionString: db.address,
+        grantConnectionString: db.grantConnectionString, backup, now: () => due, backupResumeSince: due - 60000, log: entry => logs.push(entry) });
+      const scheduler = await scheduled();
+      try {
+        await scheduler.whenIdle();
+        assert.deepEqual(asked, [{ customer: true }, true]);
+        assert.equal(scheduler.status(south.id).registeredJobs.includes('backup'), false);
+        assert.deepEqual(await scheduler.manualBackup(), { ok: true });
+        assert.deepEqual(asked, [{ customer: true }, true, { customer: true }, true]);
+        assert.deepEqual(logs.filter(row => row.job === 'backup').map(row => [row.manual, row.ok]), [[false, true], [true, true]]);
+        assert.deepEqual(live.sql(`SELECT lane FROM noticeos.hosted_job_occurrences WHERE workspace_id='${south.id}' AND lane='backup'`), []);
+      } finally { await scheduler.close(); }
+      const restarted = await scheduled();
+      try {
+        await restarted.whenIdle();
+        assert.equal(asked.length, 4, 'a restart does not repeat the nightly backup');
+      } finally { await restarted.close(); }
     });
 
     await t.test('without another active customer the app says so and stops', async () => {

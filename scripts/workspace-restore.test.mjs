@@ -114,7 +114,15 @@ test('one workspace goes back to its backup while another keeps working', { time
       rmSync(files, { recursive: true });
       record(startedAt, { archive: 'report-files.tar.gz', sha256: sha(readFileSync(archive)) });
     };
+    const damagedKey = `workspaces/${north.workspaceId}/raw/damaged`, newerKey = `workspaces/${north.workspaceId}/raw/newer`;
+    await bucket.put(damagedKey, 'original bytes');
+    await bucket.put(newerKey, 'old');
     backUp(takenAt);
+    await bucket.put(newerKey, 'new');
+    const damagedFile = readdirSync(path.join(state, 'r2'), { recursive: true })
+      .filter(file => file.includes('/blobs/')).map(file => path.join(state, 'r2', file))
+      .find(file => readFileSync(file, 'utf8') === 'original bytes');
+    writeFileSync(damagedFile, 'tampered bytes');
 
     // Since then both customers worked on. North's data was damaged, and North made decisions that must hold.
     live.run(`UPDATE noticeos.annotations SET note='Damaged' WHERE workspace_id='${north.workspaceId}';
@@ -152,7 +160,8 @@ test('one workspace goes back to its backup while another keeps working', { time
     // The dump names the roles the separate Postgres already has after its first load.
     const again = { ...server, file: () => {} };
     const checked = await step('check');
-    assert.equal(checked.files.returned, 1);
+    assert.equal(checked.files.returned, 2);
+    assert.equal(await (await bucket.get(damagedKey)).text(), 'tampered bytes');
     assert.deepEqual(everything(live, `workspace_id='${north.workspaceId}'`), atFirst, 'a check changes nothing');
     assert.equal(await bucket.get(north.first), null);
     assert.equal(existsSync(work), false);
@@ -184,6 +193,8 @@ test('one workspace goes back to its backup while another keeps working', { time
     assert.deepEqual(rowsOf(north, 'SELECT document_key, version_before, version_after, actor FROM noticeos.config_changes WHERE workspace_id=$ws ORDER BY document_key'), [
       { document_key: 'constants', version_before: '2', version_after: '3', actor: 'operator' },
       { document_key: 'integrations', version_before: '2', version_after: '3', actor: 'operator' }]);
+    assert.equal(await (await bucket.get(damagedKey)).text(), 'original bytes');
+    assert.equal(await (await bucket.get(newerKey)).text(), 'new');
     const returned = await bucket.get(north.first);
     assert.equal(await returned.text(), 'north report from before the backup');
     assert.deepEqual(returned.customMetadata, { site: 'shop' });
@@ -272,10 +283,12 @@ test('one workspace goes back to its backup while another keeps working', { time
       settings(west, 'integrations', { catalog: [], assets: { blog: {} } });
       // What the app and the cleanup after Erase history leave: a change record, the progress of the cleanup, and no files.
       const file = (asset, place) => `workspaces/${west.workspaceId}/${place}/${asset}/2026-12-01.json`;
-      const erase = async asset => {
+      const eraseRows = asset => {
         live.run(`BEGIN; SELECT set_config('noticeos.workspace_id','${west.workspaceId}',true); SELECT noticeos.erase_removed_asset('${asset}');
           INSERT INTO noticeos.workspace_mutation_audit (workspace_id,actor_kind,event,asset_id,subject) VALUES ('${west.workspaceId}','unknown','asset.erase','${asset}','{"deletedCount":1}');
           INSERT INTO noticeos.integration_leases (workspace_id,lease_key,owner,expires_at,sites) VALUES ('${west.workspaceId}','erased-files:${asset}','erase-history',now(),'{"left":null}') ON CONFLICT DO NOTHING; COMMIT;`);
+      };
+      const eraseFiles = async asset => {
         await bucket.delete([file(asset, 'raw/google/ga4'), file(asset, 'checkpoints/dataforseo')]);
       };
       const history = () => [`SELECT count(*) FROM noticeos.annotations WHERE ${site}`, `SELECT count(*) FROM noticeos.archive_runs WHERE ${site}`,
@@ -303,7 +316,16 @@ test('one workspace goes back to its backup while another keeps working', { time
       packed(startedAt);
       const all = history();
       assert.deepEqual(all, [1, 1, 1, 1, 1]);
-      await erase('shop'); await erase('gone');
+      eraseRows('gone');
+      await eraseFiles('gone');
+      const concurrent = { ...live, run(sql) {
+        if (sql.includes("SET status = 'suspended'")) eraseRows('shop');
+        return live.run(sql);
+      } };
+      await assert.rejects(westStep('apply', { live: concurrent }), /erasures changed/u);
+      assert.deepEqual(history(), [0, 0, 0, 0, 0]);
+      await eraseFiles('shop');
+      await westStep('open');
       const erasedAt = Date.now();
       // The damage: a note, and a record with its file.
       live.run(`SET session_replication_role = replica; UPDATE noticeos.annotations SET note='Damaged' WHERE ${own}; DELETE FROM noticeos.archive_runs WHERE ${own}; DELETE FROM noticeos.archive_objects WHERE ${own} AND object_key='${file('blog', 'raw/google/ga4')}';`);
@@ -332,6 +354,11 @@ test('one workspace goes back to its backup while another keeps working', { time
       await assert.rejects(westStep('apply', { waitMinutes: 0 }), /Still running after 0 minutes: dataforseo/u);
       assert.match(say.at(-1), /^Waiting for what other workspaces are still running: dataforseo\./u);
       assert.deepEqual([has(), await present('blog'), stored()], [had, [false, false], bytes + 2]);
+      const pending = () => ['restore.json', 'files.json'].map(name => readFileSync(path.join(folder, name), 'utf8'));
+      const prior = pending();
+      await westStep('check');
+      await assert.rejects(westStep('check', { bringBackErased: ['blog'] }), /no history of blog/u);
+      assert.deepEqual([pending(), stored(), await present('blog')], [prior, bytes + 2, [false, false]]);
       await westStep('open', { waitMinutes: 0 });
       assert.equal(stored(), bytes, 'it opens at once, and nothing of the stopped restore stays');
       live.run(`SET session_replication_role = replica; DELETE FROM noticeos.hosted_job_attempts WHERE ${busy}; DELETE FROM noticeos.hosted_job_occurrences WHERE ${busy};`);
@@ -368,6 +395,10 @@ test('one workspace goes back to its backup while another keeps working', { time
       await assert.rejects(northStep('undo'), /no restore of this workspace to undo/u);
       await assert.rejects(northStep('apply', { live: stopping('after') }), /stopped/u);
       reset();
+      const interrupted = readFileSync(path.join(folder, 'restore.json'), 'utf8');
+      await northStep('check');
+      reset();
+      assert.equal(readFileSync(path.join(folder, 'restore.json'), 'utf8'), interrupted);
       const before = readFileSync(kept, 'utf8');
       assert.notDeepEqual(note(), damaged);
       await assert.rejects(northStep('apply'), /restored already/u);

@@ -528,6 +528,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       telemetry: { enabled: false }, workers: [
         { ...tower, bindings: { ...bindings, ...siteReports, NOTICEOS_IDENTITY_EDGE: edge, NOTICEOS_LOCAL_PEER_PROOF: peerProof,
           ...(shadowAdmission ? { NOTICEOS_CUSTOMER_SHADOW: true } : {}),
+          ...(backup && !backup.serverOnly ? { NOTICEOS_BACKUP_WORKSPACE: serviceWorkspaces[0].workspaceId } : {}),
           ...(membershipMail ? { NOTICEOS_IDENTITY_MAIL_WORKSPACES: workspaces.map(workspace => workspace.workspaceId) } : {}),
           NOTICEOS_IDENTITY_EMAIL_FROM: mailFrom },
           assets: { directory: path.join(artifactRoot, artifact.client), binding: assets.binding, run_worker_first: assets.run_worker_first,

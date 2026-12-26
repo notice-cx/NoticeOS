@@ -211,6 +211,12 @@ out and puts another active customer in its place. `~/noticeos/noticeos status`
 says so until you change the file. Until then, backups hold the database and the
 report files, without the copies of Ntasks tasks and Cloudflare databases.
 
+The server runs its nightly backup at 04:00 UTC and still backs up before an
+update. The replacement customer's schedule has no effect on those backups.
+Check the app's container log for `"job":"backup"` and the result in `ok`.
+Until you name a workspace and restart, customers see no backup runs, including
+earlier ones. Afterwards only the workspace you named shows them.
+
 **The app still does not start** in these cases:
 
 - No other customer is active.

@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { rm } from 'node:fs/promises';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { cloudflareAccountId, storedD1Selection, CLOUDFLARE_D1_TARGETS } from '../packages/contract/src/cloudflare-d1.mjs';
 import { containerBackupStatus, requestContainerBackup } from './container-backup-channel.mjs';
@@ -106,6 +106,21 @@ export function createCustomerBackup({ address, workspaceId, credentialsKey, nta
   }
 
   return {
+    // Without a designated workspace the server has no customer journal to use for
+    // restart catch-up. Keep only the last completed nightly occurrence beside staging.
+    serverOnly: !connections,
+    async serverNightly(scheduledAt, signal) {
+      const last = staging + '.last-nightly';
+      try {
+        if ((await readFile(last, 'utf8')) === scheduledAt) return null;
+      } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      const result = await this.run(signal);
+      if (result.ok) {
+        await writeFile(last + '.next', scheduledAt, { mode: 0o600 });
+        await rename(last + '.next', last);
+      }
+      return result;
+    },
     healthy: () => healthy,
     check,
     /** The worker or Ntasks can be away for a moment while the app starts, so

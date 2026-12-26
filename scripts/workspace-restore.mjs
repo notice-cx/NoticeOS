@@ -41,12 +41,14 @@ function writeJson(file, value) {
   fs.writeFileSync(`${file}.next`, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
   fs.renameSync(`${file}.next`, file);
 }
-function sha256(file) {
-  const hash = createHash('sha256'), buffer = Buffer.allocUnsafe(1 << 20), handle = fs.openSync(file, 'r');
+function fileDigest(file, algorithm) {
+  const hash = createHash(algorithm), buffer = Buffer.allocUnsafe(1 << 20), handle = fs.openSync(file, 'r');
   try { for (let read; (read = fs.readSync(handle, buffer, 0, buffer.length, null));) hash.update(buffer.subarray(0, read)); }
   finally { fs.closeSync(handle); }
   return hash.digest('hex');
 }
+const sha256 = file => fileDigest(file, 'sha256');
+
 function command(binary, args) {
   const result = spawnSync(binary, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (result.status !== 0) throw new Error(`${path.basename(binary)} failed: ${(result.stderr || String(result.error ?? '')).trim().slice(-2000)}`);
@@ -114,11 +116,13 @@ const settingsOf = (session, workspaceId) => {
 
 /** What the change record says of each product, read as the cleanup after Erase
  * history reads it: erased since a time, and whether it stands erased or came back. */
-const erasures = (session, workspaceId, since = '-infinity') => session.sql(`SELECT asset_id AS product, bool_or(event = 'asset.erase' AND recorded_at > ${literal(since)}::timestamptz)::int AS since,
+const erasureQuery = (workspaceId, since) => `SELECT asset_id AS product, max(mutation_id) AS revision, bool_or(event = 'asset.erase' AND recorded_at > ${literal(since)}::timestamptz)::int AS since,
     ((array_agg(event ORDER BY mutation_id DESC))[1] = 'asset.erase' AND bool_and(status = 'retired'))::int AS stands
   FROM noticeos.workspace_mutation_audit JOIN noticeos.assets USING (workspace_id, asset_id)
  WHERE workspace_id = '${workspaceId}' AND (event = 'asset.erase' OR event = 'asset.column' AND subject ->> 'column' = 'status')
- GROUP BY asset_id HAVING bool_or(event = 'asset.erase') ORDER BY 1`).map(row => ({ product: row.product, since: row.since === '1', stands: row.stands === '1' }));
+ GROUP BY asset_id HAVING bool_or(event = 'asset.erase') ORDER BY 1`;
+const erasures = (session, workspaceId, since = '-infinity') => session.sql(erasureQuery(workspaceId, since))
+  .map(row => ({ product: row.product, revision: row.revision, since: row.since === '1', stands: row.stands === '1' }));
 
 /** The products whose history a side of the restore has: every one it lists that does not stand erased there. */
 function productsWithHistory(session, workspaceId) {
@@ -143,7 +147,7 @@ const legacyCopy = (workspaceId, key) => `workspaces/${workspaceId}/raw/legacy/$
  * only those in `broughtBack` get their history back. An undo first takes away
  * the rows that the restore listed in `added`; `erasedAgain` are the products it
  * had brought back that stood erased before, `connected` its connections. */
-export function restoreScript({ workspaceId, folder, manifest, database, constants, providers = [], due, erased = [], broughtBack = [], undo = null, transaction, added, commit }) {
+export function restoreScript({ workspaceId, folder, manifest, database, constants, providers = [], due, erasureRevisions, erased = [], broughtBack = [], undo = null, transaction, added, commit }) {
   const own = `workspace_id = '${workspaceId}'`;
   const oneOf = values => `(${values.map(literal).join(', ')})`;
   const sql = ['BEGIN;', "SET LOCAL lock_timeout = '60s';",
@@ -153,6 +157,9 @@ export function restoreScript({ workspaceId, folder, manifest, database, constan
   SELECT status INTO standing FROM noticeos.workspaces WHERE ${own} FOR UPDATE;
   IF standing IS NULL THEN RAISE EXCEPTION 'This server has no such workspace.'; END IF;
   ${commit ? "IF standing = 'active' THEN RAISE EXCEPTION 'The workspace is open. Nothing was changed.'; END IF;" : ''}
+  ${commit ? `IF ARRAY(SELECT revision FROM (${erasureQuery(workspaceId, manifest.takenAt)}) e ORDER BY product)
+      IS DISTINCT FROM ARRAY[${erasureRevisions.map(literal).join(', ')}]::bigint[]
+    THEN RAISE EXCEPTION 'Product erasures changed. Check the backup again.'; END IF;` : ''}
 END $$;`,
     'CREATE TEMP TABLE outcome (kind text, subject text, before bigint, saved bigint, after bigint) ON COMMIT DROP;'];
   const loaded = Object.keys(manifest.tables);
@@ -400,7 +407,10 @@ export async function restoreFiles({ saved: { names, copy }, live, workspaceId, 
           const now = new Map(ownObjects(store, workspaceId).map(row => [row.key, row]));
           const whole = row => {
             const file = path.join(bucket, row.blob_id);
-            return fs.existsSync(file) && fs.statSync(file).size === row.size;
+            if (!fs.existsSync(file) || fs.statSync(file).size !== row.size) return false;
+            // A newer file can legitimately have the same key. Verify its own recorded digest.
+            if (!/^[0-9a-f]{32}$/u.test(row.etag)) refuse(`Cannot verify the current report file ${row.key}. Nothing was replaced.`);
+            return fileDigest(file, 'md5') === row.etag;
           };
           for (const row of now.values()) result.keys.add(row.key);
           const missing = wanted.filter(row => !(now.has(row.key) && whole(now.get(row.key))));
@@ -485,7 +495,7 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
   const undoFiles = async () => {
     if (!fs.existsSync(filesPut)) return 0;
     const gone = await takeFilesAway({ live: files, files: readJson(filesPut), named: named(namedFiles(live, workspaceId)),
-      quiet: quiet('Report files that the restore put back are still there. The next check, apply or undo of this workspace takes them away.') });
+      quiet: quiet('Report files that the restore put back are still there. Run apply or undo again to finish cleanup.') });
     fs.rmSync(filesPut);
     return gone;
   };
@@ -493,7 +503,7 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
 
   // The program can stop after the database committed and before the record says so. The
   // database still knows, and until it answers, what the workspace had before is not replaced.
-  if (record?.finishing) {
+  if (action !== 'check' && record?.finishing) {
     const number = fs.existsSync(transaction) ? fs.readFileSync(transaction, 'utf8').trim() : '';
     if (number && !/^\d+$/u.test(number)) refuse('The number of the last change is unreadable. Nothing was changed.');
     const ended = number ? live.text(`SELECT pg_xact_status('${number}')`).trim() : 'aborted';
@@ -503,7 +513,7 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
   }
   // Files that an undo or an unfinished restore left behind. No other workspace's job delays an opening for them.
   const leftBehind = async () => { if (record && record.state !== 'restored') await undoFiles(); };
-  if (action !== 'open') await leftBehind();
+  if (action === 'apply' || action === 'undo') await leftBehind();
 
   if (action === 'open') {
     if (!record) refuse('There is no restore of this workspace to finish.');
@@ -563,7 +573,6 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
       undo ? 'Add' : 'Use a backup from after that, or add'} ${again.map(product => `--bring-back-erased ${product}`).join(' ')} if the customer asked for that history.`);
     const erased = today.filter(row => row.stands && !broughtBack.includes(row.product)).map(row => row.product);
     const leftErased = inQuestion.map(row => row.product).filter(product => erased.includes(product));
-    if (report) report.named = named(namedFiles(report.copy, workspaceId, erased), namedFiles(live, workspaceId));
     if (manifest.versions.join() !== versions(live).join()) refuse('The database of this server and the saved rows are of different versions.');
 
     if (commit) {
@@ -578,11 +587,17 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
         await waitForJobs(live, workspaceId, { minutes: waitMinutes, pause, say });
         await waitForCleanup(live, workspaceId, { closedAt: record.closedHere ? Date.parse(record.closedAt) : now(), now, part: cleanupPart });
       });
+      // Someone could erase a product while the backup was being read. Never stage files
+      // from a stale plan. The row transaction checks the revisions again under lock.
+      if (JSON.stringify(erasures(live, workspaceId, manifest.takenAt)) !== JSON.stringify(today)) {
+        refuse('Product erasures changed. The workspace stays closed. Check the backup again.');
+      }
       if (!undo) {
         fs.rmSync(before, { recursive: true, force: true });
         await timed('save what it has now', () => saveRows(live, { workspaceId, folder: before, tables, database, takenAt: new Date(now()).toISOString() }));
       }
     }
+    if (report) report.named = named(namedFiles(report.copy, workspaceId, erased), namedFiles(live, workspaceId));
     const settings = settingsOf(live, workspaceId);
     if (commit && !undo) writeJson(path.join(before, 'workspace.json'), { constants: settings, products: productsWithHistory(live, workspaceId) });
     const constants = saved && settings ? Object.fromEntries([...Object.entries(saved).filter(([key]) => !SETTINGS_OF_TODAY.includes(key)),
@@ -597,7 +612,7 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
       keep({ finishing: undo ? 'undone' : 'restored', ...(undo ? {} : { broughtBack, connected: connections.map(row => row.id), openedAt: null }) });
     }
     const outcome = await timed(commit ? 'put rows back' : 'try the rows', () => live.script(restoreScript({ workspaceId, folder: source, manifest, database, constants, providers: connections, due, erased, broughtBack,
-      undo: undo ? { erasedAgain: record.broughtBack.filter(product => !products.includes(product)), connected: record.connected } : null, transaction, added, commit })));
+      erasureRevisions: today.map(row => row.revision), undo: undo ? { erasedAgain: record.broughtBack.filter(product => !products.includes(product)), connected: record.connected } : null, transaction, added, commit })));
     const of = kind => outcome.filter(row => row.kind === kind);
     const rows = Object.fromEntries(of('rows').map(({ subject, before: had, saved: from, after }) => [subject, { before: Number(had), saved: Number(from), after: Number(after) }]));
     const lost = report ? [...new Set([...namedFiles(report.copy, workspaceId, erased), ...namedFiles(live, workspaceId)])].filter(key => !objects.keys.has(key) && !objects.keys.has(legacyCopy(workspaceId, key))) : [];
