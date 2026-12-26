@@ -110,7 +110,7 @@ test('an agent registers, its person approves it once, and its token reaches eac
     // Discovery: the MCP endpoint names this server; this server describes itself.
     const resource = await (await call(PROTECTED_RESOURCE_METADATA_PATH)).json();
     assert.deepEqual(resource, { resource: `${origin}/api/mcp`, authorization_servers: [`${origin}/api/auth`],
-      scopes_supported: ['tasks:read', 'tasks:write', 'evidence:read', 'analysis:review'], bearer_methods_supported: ['header'], resource_name: 'Notice' });
+      scopes_supported: ['tasks:read', 'tasks:write', 'evidence:read'], bearer_methods_supported: ['header'], resource_name: 'Notice' });
     const server = await (await call(AUTHORIZATION_SERVER_METADATA_PATH)).json();
     assert.equal(server.issuer, `${origin}/api/auth`);
     assert.equal(server.authorization_endpoint, `${origin}/api/auth/oauth2/authorize`);
@@ -258,6 +258,12 @@ test('an agent registers, its person approves it once, and its token reaches eac
       ['agent', person.id, operated, client.client_id, undefined]);
     assert.deepEqual([...context.allowedActions].sort(), ['evidence.read', 'mcp.connect', 'tasks.read', 'tasks.write']);
     await assert.rejects(admitted('analysis.complete', operated), 'earlier task and evidence consent grants no analysis ability');
+    // An agent its person already allowed asks for more: the page names it and waits for them again.
+    const wider = await authorize(client, 'evidence:read analysis:review');
+    assert.equal(wider.location.pathname, '/agent-access');
+    assert.deepEqual((await (await page(AGENT_ACCESS_PATHS.request, { oauth_query: wider.location.search.slice(1) })).json()).scopes,
+      ['evidence:read', 'analysis:review']);
+    await assert.rejects(admitted('analysis.complete', operated), 'asking grants nothing');
     const reviewClient = await register('Saved analysis reviewer', 'tasks:read analysis:review');
     // Dynamic registration stores the provider's allowed union. A restricted
     // stored client still authorizes only the compatible part of its own list.
