@@ -422,12 +422,12 @@ describe('the lists about competitors', () => {
 
   // A stop before anything is asked for does not make what was paid for worthless.
   const LOGIN = { login: '' }, CAP = { monthlyCapUsd: 0.04 };
-  /** DataForSEO answers every purchase with this and charges nothing. Without a code it is a gateway's own page.
+  /** DataForSEO answers every purchase with this, and charges nothing unless told. Without a code it is a gateway's own page.
    * With HTTP 200 the code is on the one task in the answer. */
-  const refusing = (fetchImpl: typeof fetch, status: number, code?: number) => (async (input: RequestInfo | URL, init?: RequestInit) => !String(input).endsWith(TERMS)
+  const refusing = (fetchImpl: typeof fetch, status: number, code?: number, cost = 0) => (async (input: RequestInfo | URL, init?: RequestInit) => !String(input).endsWith(TERMS)
     ? fetchImpl(input, init) : code === undefined ? new Response('<h1>Bad gateway</h1>', { status })
-      : Response.json({ status_code: status === 200 ? 20000 : code, status_message: 'Refused.', cost: 0,
-        tasks: status === 200 ? [{ status_code: code, status_message: 'Refused.', cost: 0, result: null }] : null }, { status })) as typeof fetch;
+      : Response.json({ status_code: status === 200 ? 20000 : code, status_message: 'Refused.', cost,
+        tasks: status === 200 ? [{ status_code: code, status_message: 'Refused.', cost, result: null }] : null }, { status })) as typeof fetch;
   const REFUSALS = [['refuses the login', 401, 40100], ['has no credit for it', 402, 40200], ['takes no more calls', 429, 40202], ['is down', 503, 50301],
     ['runs out of time on one search', 200, 50401], ['has no credit for one search', 200, 40210], ['asks to submit one search again', 200, 40103]] as const;
   /** A recovery that another report made longer than one part. */
@@ -544,13 +544,14 @@ describe('the lists about competitors', () => {
     ...[false, true].flatMap((hosted): [string, string, boolean, number, (fetchImpl: typeof fetch) => typeof fetch][] => [
       ['fails on', 'first.example', hosted, 13, (fetchImpl) => refusing(fetchImpl, 200, 50401)],
       ['asks to submit again', 'first.example', hosted, 13, (fetchImpl) => refusing(fetchImpl, 200, 40103)],
+      ['charges for and fails on', 'third.example', hosted, 13, (fetchImpl) => refusing(fetchImpl, 200, 50401, 0.024)],
       ['never answers for', 'first.example', hosted, hosted ? 7 : 13, () => timesOut],
       ['refuses as invalid', 'first.example', hosted, 7, (fetchImpl) => refusing(fetchImpl, 400, 40501)],
       ['answers with an error page for', 'first.example', hosted, hosted ? 8 : 13, (fetchImpl) => refusing(fetchImpl, 502)]]),
   ])('stores a list without the one competitor that DataForSEO %s, %s, at the end of the week, and asks for it once a day (customer server: %s, stored on day %i)',
-    async (_failure, competitor, hosted, storedOn, instead) => {
+    async (failure, competitor, hosted, storedOn, instead) => {
       await saveCap();
-      const { fetchImpl: answers, take } = provider(), terms = ['competitor-terms'], mode = hosted ? HOSTED_AND_DAILY : {}, retries = { retryBackoffMs: instead(answers) === timesOut ? [0, 0] : [] };
+      const { fetchImpl: answers, take } = provider(), terms = ['competitor-terms'], mode = hosted ? HOSTED_AND_DAILY : {}, retries = { retryBackoffMs: /^(?:charges|never)/u.test(failure) ? [0, 0] : [] };
       const fetchImpl = cutUplink(answers, { beaconUp: true, through: () => true }), asked: number[] = [];
       const run = async (day: number) => {
         const never = ((input, init) => {
@@ -567,6 +568,23 @@ describe('the lists about competitors', () => {
       expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example', 'second.example', 'third.example'].filter((one) => one !== competitor));
       expect(asked).toEqual(storedOn === 13 ? [7, 8, 9, 10, 11, 12, 13] : [7]);
     });
+
+  it.each([false, true])('does not buy an answer that it could not use again while it waits for another search of the list (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], mode = hosted ? HOSTED_AND_DAILY : {}, failing = refusing(fetchImpl, 200, 50401);
+    let unusable = 0;
+    const answers = ((input, init) => {
+      if (String(init?.body).includes('second.example')) return failing(input, init);
+      if (!String(input).endsWith(TERMS) || !String(init?.body).includes('third.example')) return fetchImpl(input, init);
+      unusable += 1;
+      return Promise.resolve(Response.json({ status_code: 20000, cost: 0.024, tasks: [{ status_code: 20000, cost: 0.024, result_count: 1, result: [] }] }));
+    }) as typeof fetch;
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    await sweep(7, answers, terms, mode);
+    for (const day of [8, 9, 12]) expect((await recovery(day, answers, terms, hosted)).outcomes).toMatchObject([{ status: 'error', reportDate: '2026-08-03' }]);
+    expect((await recovery(13, answers, terms, hosted)).outcomes).toMatchObject([{ status: 'success', reportDate: '2026-08-03', providerRows: 1 }]);
+    expect([unusable, take(TERMS).map(({ target1 }) => target1)]).toEqual([1, ['first.example']]);
+  });
 
   it.each<[stop: string, hosted: boolean, more: Partial<DataForSeoDumpsOptions>, instead: (fetchImpl: typeof fetch) => typeof fetch]>([false, true].flatMap((hosted) => [
     ['the cap stops', hosted, CAP, (fetchImpl) => fetchImpl],

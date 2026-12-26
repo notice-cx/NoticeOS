@@ -1307,8 +1307,8 @@ it. Without a recovery, the list is stored at once with the competitors that it 
 
 DataForSEO may charge for a search that it does not answer, on each day that it is asked.
 A customer server never sends such a search again, so there the list is stored without
-that competitor. A competitor that DataForSEO refuses as invalid is left out at once on
-every server.
+that competitor. A competitor that DataForSEO refuses as invalid, or whose answer cannot
+be used, is not asked for again.
 
 When no search of a list was paid for, the list stays failed and the next weekly
 collection starts it again. When the recovery does not run on the last day of the week, or

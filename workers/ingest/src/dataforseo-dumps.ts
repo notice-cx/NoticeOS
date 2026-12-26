@@ -1462,8 +1462,8 @@ export async function competitorReportsDue(
       let state: ReportDue = !named || recent.some(({ stored }) => stored) ? 'not-due' : 'due';
       for (const { date, code } of recent) {
         if (state === 'not-due') break;
-        const begun = date < reportDate && isStopped(code) && lateReportDate(date, reportDate) === date;
-        const paid = await paidWithoutReport(env, { target, report }, date, date === reportDate, begun);
+        const inItsWeek = isStopped(code) && lateReportDate(date, reportDate) === date;
+        const paid = await paidWithoutReport(env, { target, report }, date, date === reportDate, inItsWeek);
         if (paid === 'unknown') state = 'unknown';
         else if (paid) state = 'not-due';
       }
@@ -1473,11 +1473,13 @@ export async function competitorReportsDue(
   return (asset, report) => states.get(planKey(asset, report)) ?? 'due';
 }
 
-/** Whether every request of a report that failed on `date` was paid for, or, for
- * one that a daily recovery goes on with (`begun`), any of them. While that day
+/** Whether a report that failed on `date` must not be bought again: every request
+ * was paid for, also one that DataForSEO charged for and failed on. While that day
  * lasts, a report whose answers are all saved can still be finished from them
- * without paying, so it does not count. */
-async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: string, today: boolean, begun: boolean): Promise<boolean | 'unknown'> {
+ * without paying, so it does not count. One that was stopped with an answer or more
+ * belongs to the daily recovery for its week (`inItsWeek`): that goes on with it
+ * under its own day, and no other day starts it again. */
+async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: string, today: boolean, inItsWeek: boolean): Promise<boolean | 'unknown'> {
   const { target, report } = item;
   let requests: PlannedRequest[];
   // Requests that cannot be built were not sent, and are not sent now. A failed
@@ -1489,12 +1491,14 @@ async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: stri
     const own = await dataForSeoRequestIdentity(target.asset, report.name, date, body);
     return [own, await customerDataForSeoRequestKey(own)];
   }));
-  const paid = new Set((await env.STORE.read((tx) => tx.query<{ key: string }>(
-    `SELECT request_key AS key FROM noticeos.dataforseo_request_charges
-      WHERE asset_id = $1 AND (provider_completed OR provider_cost_usd > 0) AND request_key = ANY($2::text[])`,
-    [target.asset, keys.flat()]))).map(({ key }) => key));
-  const wasPaid = (forms: string[]) => forms.some((key) => paid.has(key));
-  if (!(begun ? keys.some(wasPaid) : keys.every(wasPaid))) return false;
+  const charges = await env.STORE.read((tx) => tx.query<{ key: string; answered: boolean }>(
+    `SELECT request_key AS key, bool_or(provider_completed) AS answered FROM noticeos.dataforseo_request_charges
+      WHERE asset_id = $1 AND (provider_completed OR provider_cost_usd > 0) AND request_key = ANY($2::text[]) GROUP BY request_key`,
+    [target.asset, keys.flat()]));
+  const answered = (forms: string[]) => charges.some((charge) => charge.answered && forms.includes(charge.key));
+  if (inItsWeek && keys.some(answered)) {
+    if (today && !keys.every(answered)) return false;
+  } else if (!keys.every((forms) => charges.some(({ key }) => forms.includes(key)))) return false;
   if (!today) return true;
   const objects = await signalObjectScope(env);
   try {
@@ -2006,8 +2010,9 @@ async function collectReport(
             reportDate,
           }, objects)
         : { checkpoint: null, etag: null };
-      // A later part keeps a refusal an earlier one was given: asking again could bill again.
-      const kept = checkpoint && (checkpoint.taskError === null || queued
+      // A later part keeps a refusal an earlier one was given: asking again could bill again. So
+      // does every later run of a list, unless DataForSEO can still answer that search.
+      const kept = checkpoint && (checkpoint.taskError === null || queued || (isList && !isStopped(checkpoint.taskError.code))
         || (collection !== undefined && collection.part > 1 && !leavesOwed(checkpoint.taskError.code)));
       const ticket = spec.name === 'serp-panel' && !kept && checkpointKey
         ? await readQueueTicket(env.RAW_SIGNALS, objects, { asset: target.asset, reportDate, requestHash: requestHashOf(checkpointKey) }) : null;
@@ -2896,7 +2901,7 @@ async function callProvider(
     }
     const transient = providerStatus !== 'completed' && isTransientResponse(answer.status, answer.body);
     const ownRetries = transient && spec.independentRequests === true && failedOnItsOwn(answer.body) && budget.sent.lost < PART_LOST_LIMIT;
-    const delayMs = transient && !(budget.oneTry && billed === null) ? await nextRetryDelay(budget, ownRetries ? attempts - 1 : budget.used, reserveUsd, answer.askedForMs) : null;
+    const delayMs = transient && !(budget.oneTry && billed !== 0) ? await nextRetryDelay(budget, ownRetries ? attempts - 1 : budget.used, reserveUsd, answer.askedForMs) : null;
     if (delayMs === null) {
       if (parsed instanceof SignalError) {
         budget.requestLost = transient;
@@ -3003,8 +3008,8 @@ interface RetryBudget {
   readonly comesBack: boolean;
   /** Whether a daily recovery goes on with this report when it is stopped. */
   readonly finishedLater: boolean;
-  /** Whether a request that DataForSEO may charge for without an answer is left to
-   * the next daily recovery. */
+  /** Whether a request that DataForSEO charged for without an answer, or may have,
+   * is left to the next daily recovery. */
   oneTry?: boolean;
   /** Whether the report may have been paid for already: the storage could not be
    * read when that was looked up. Nothing is then asked for. */
