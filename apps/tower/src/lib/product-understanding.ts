@@ -1,7 +1,7 @@
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import type { SourceReading } from "@shared/connection-status";
 import { pulseAmber } from "@shared/freshness";
-import type { NextWork } from "@noticeos/contract/work-selection";
+import type { ProductSuggestion } from "./next-work";
 import { formatCalendarDate } from "./format";
 import { deniedSource, productGoalKey, productSignals, productStart, type ProductStart } from "./product-start";
 
@@ -28,7 +28,7 @@ type Observation = { source: string; day: string; detail: string };
 type Plan = ProductStart & { inspectionOnly?: true };
 
 export function understandProduct(data: Product, readings: SourceReading[], now: number, goal: string | null,
-  history: Correction[], suggestion: NextWork | null = null) {
+  history: Correction[], suggestion: ProductSuggestion | null = null) {
   const signals = productSignals(data, now);
   const start = productStart(data, readings, now, goal, signals);
   const { reportTime, stale, metric, feedback, failed } = signals;
@@ -62,7 +62,7 @@ export function understandProduct(data: Product, readings: SourceReading[], now:
   function advise(): Plan {
     if (denied) return check(`Check access to ${denied.label} before relying on its reports.`,
       "Past readings can’t confirm what’s happening now.");
-    if (data.watches.open.length) return check();
+    if (data.watches.open.length && !suggestion?.separateInspection) return check();
     if (currentCode && (code.build === false || code.tests === false)) return check(
       "Identify which customer actions the failed check affects before planning improvements.",
       code.build === false ? "The latest build failed." : "The latest tests failed.");
@@ -80,7 +80,8 @@ export function understandProduct(data: Product, readings: SourceReading[], now:
   const advice = advise();
   // A fresh incident still needs attention when an owner is correcting an interpretation.
   const work = suggestion?.mode === "protect" || (!advice.inspectionOnly && !advice.access) ? suggestion : null;
-  const plan = work ? { ...advice, next: work.success, evidence: work.evidence } : advice;
+  const plan = work ? { ...advice, next: work.success, evidence: work.evidence,
+    ...(work.separateInspection ? { inspectionOnly: true as const } : {}) } : advice;
   return {
     observations, plan, work, active, until: active ? date(active.at + correctionDuration) : null,
     agent: { instruction: work ? `${work.title} ${plan.next} ${work.stop}` : plan.next, canPublish: false as const },

@@ -5,6 +5,7 @@ import { recommendationValidity, type RecommendationSubject } from "@shared/reco
 import { RecommendationEvidenceProvider } from "@/components/AnalysisEvidence";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
+import { understandProduct } from "@/lib/product-understanding";
 import { nextProductWork } from "@/lib/next-work";
 import { ProductGoal } from "@/routes/asset-detail/ProductGoal";
 import { everyTabPayload } from "./asset-detail-fixture";
@@ -111,6 +112,38 @@ it("keeps a comparison intact and checks an adverse result before suggesting ano
   expect(nextProductWork(data, "Improve bookings", now, assess)).toMatchObject({ mode: "check", mayPublish: false });
 });
 
+it("holds the measured search, offers inspection elsewhere and remembers the outcome by task", () => {
+  const { data, finding, assess } = input();
+  data.flags.open = [];
+  finding.scope = { query: "weekly meal plan" };
+  const pick = () => nextProductWork(data, goal, now, assess);
+  const review = () => understandProduct(data, [], now, goal, [], pick());
+  data.watches.open.push({
+    id: "window", metricIntegration: "gsc", metric: "clicks", scope: { query: "soup recipes" },
+    refKind: "annotation", ref: "123", readbackTaskId: "ex-3", registeredAt: "2026-06-10T00:00:00Z",
+    nextCheckDate: "2026-07-08", readings: 1, checks: 2, status: "open",
+    outcome: null, outcomeNote: null, closedAt: null, note: null,
+  });
+  const watch = data.watches.open[0]!;
+  expect(review()).toMatchObject({ work: { mode: "check", source: { key: finding.key }, mayPublish: false },
+    plan: { inspectionOnly: true }, agent: { canPublish: false } });
+  watch.scope = { query: "Weekly  meal plan" };
+  expect(pick()?.mode).toBe("wait");
+  expect(review().work).toBeNull();
+  watch.scope = null;
+  expect(pick()?.mode).toBe("wait");
+  watch.scope = { page: "/soup" };
+  expect(pick()?.mode).toBe("wait");
+  finding.scope = { page: "https://example.com/soup/" };
+  expect(pick()?.mode).toBe("wait");
+  finding.scope = { page: "/salad" };
+  expect(pick()?.mode).toBe("check");
+  watch.readbackTaskId = "ex-2";
+  expect(pick()?.mode).toBe("wait");
+  data.watches.closed.unshift({ ...data.watches.open.pop()!, status: "closed", outcome: "kill_confirmed", closedAt: data.generatedAt });
+  expect(nextProductWork(data, "Improve bookings", now, assess)).toMatchObject({ mode: "check", mayPublish: false });
+});
+
 it("moves from a saved goal to one linked task, changing focus as the issue clears, without requesting a release", () => {
   const { data } = input();
   const fetch = vi.fn();
@@ -155,6 +188,19 @@ it("moves from a saved goal to one linked task, changing focus as the issue clea
     expect(screen.queryByRole("link", { name: /ex-2/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Undo correction" }));
     expect(screen.getByRole("link", { name: /ex-2/ })).toBeTruthy();
+    const finding = data.executive!.items[0]!;
+    finding.scope = { query: "weekly meal plan" };
+    data.watches.open.push({
+      id: "deploy", metricIntegration: "gsc", metric: "clicks", scope: { query: "soup recipes" },
+      refKind: "annotation", ref: "123", readbackTaskId: "ex-3", registeredAt: "2026-06-10T00:00:00Z",
+      nextCheckDate: "2026-07-08", readings: 1, checks: 2, status: "open",
+      outcome: null, outcomeNote: null, closedAt: null, note: null,
+    });
+    view.rerender(ui(true));
+    expect(screen.getByRole("link", { name: /ex-2/ })).toBeTruthy();
+    data.watches.open[0]!.scope = finding.scope;
+    view.rerender(ui(true));
+    expect(screen.queryByRole("link", { name: /ex-2/ })).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   } finally {
     view.unmount();
