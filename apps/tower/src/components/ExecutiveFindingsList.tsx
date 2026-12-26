@@ -21,7 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { findingFloor, noFindingsOverFloor } from "@/lib/finding-estimate";
-import { compareFindings, underFloor } from "@shared/finding-value";
+import { compareFindings, hiddenFindings, underFloor } from "@shared/finding-value";
 import type { WatchSeed } from "@shared/watch-windows";
 import { useOwnerPreferences } from '@/lib/browser-context';
 
@@ -80,32 +80,30 @@ function forgetFindingPreferences(preferences: ReturnType<typeof useOwnerPrefere
   }
 }
 
-/** One asset's decisions: what the OS stored, under what this session has
- * written since. A write shows at once and rolls back if it fails. */
-function useFindingDecisions(recorded: AssetDecision[], onDecide?: FindingDecisionWriter) {
+/** One product's decisions: what the OS stored, under what this session has
+ * written since. A write shows at once and rolls back if it fails. A page that
+ * draws several lists of the same findings calls this once and hands the answer
+ * to each: a list with its own copy would keep a dismissal another one undid. */
+export function useFindingDecisions(recorded: AssetDecision[], onDecide: FindingDecisionWriter) {
   const demoReadonly = useDemoReadonly();
   const toast = useOwnerToast();
   // Decisions this session has taken but the next poll has not returned yet.
   // A key present with `null` is an explicit clear, so it must beat the server
   // value rather than fall through to it.
   const [local, setLocal] = useState<Record<string, FindingDecision | null>>({});
-  const stored = new Map(
-    recorded
-      .filter(
-        (item) =>
-          item.kind === "finding" &&
-          (item.status === "marked" || item.status === "dismissed"),
-      )
-      .map((item) => [item.key, item.status as FindingDecision]),
-  );
-  const decisionOf = (key: string): FindingDecision | null =>
-    key in local ? (local[key] ?? null) : (stored.get(key) ?? null);
+  const stored = recorded
+    .filter(
+      (item) =>
+        item.kind === "finding" &&
+        (item.status === "marked" || item.status === "dismissed"),
+    )
+    .map((item): [string, FindingDecision] => [item.key, item.status as FindingDecision]);
+  const decided = new Map<string, FindingDecision | null>([...stored, ...Object.entries(local)]);
+  const decisionOf = (key: string): FindingDecision | null => decided.get(key) ?? null;
 
-  function decide(key: string, next: FindingDecision | null) {
+  function decide(key: string, next: FindingDecision | null, previous = decisionOf(key)) {
     if (demoReadonly) return;
-    const previous = decisionOf(key);
     setLocal((current) => ({ ...current, [key]: next }));
-    if (!onDecide) return;
     onDecide(key, next).catch(() => {
       setLocal((current) => ({ ...current, [key]: previous }));
       toast.error("Not saved — this finding is unchanged");
@@ -114,23 +112,31 @@ function useFindingDecisions(recorded: AssetDecision[], onDecide?: FindingDecisi
 
   return {
     decisionOf,
-    anyStored: stored.size > 0,
-    /** Decisions already written to the OS, shown until its next answer. */
-    adopt: (entries: Array<[string, FindingDecision]>) =>
-      setLocal((current) => ({ ...Object.fromEntries(entries), ...current })),
+    /** Every decision in force, in the shape the store sends them. */
+    current: [...decided].flatMap(([key, status]) =>
+      status === null ? [] : [{ kind: "finding" as const, key, status }]),
+    anyStored: stored.length > 0,
+    /** Save decisions this browser kept, one after another, then show them. */
+    async adopt(entries: Array<[string, FindingDecision]>) {
+      for (const [key, status] of entries) await onDecide(key, status);
+      setLocal((current) => ({ ...Object.fromEntries(entries), ...current }));
+    },
     toggleMarked: (key: string) =>
       decide(key, decisionOf(key) === "marked" ? null : "marked"),
     restore: (key: string) => decide(key, null),
     // Reversible, and shown to be: the dismissal answers with Undo.
     dismiss(key: string) {
       if (demoReadonly) return;
+      const before = decisionOf(key);
       decide(key, "dismissed");
       toast.success("Finding dismissed", {
-        action: { label: "Undo", onClick: () => decide(key, null) },
+        action: { label: "Undo", onClick: () => decide(key, before, "dismissed") },
       });
     },
   };
 }
+
+export type FindingDecisions = ReturnType<typeof useFindingDecisions>;
 
 /** The task filed from each finding. Filtered to `finding`: a query decision's
  * key is a normalized search query, and a rule id equal to one would otherwise
@@ -147,29 +153,22 @@ function findingTasks(handoffTasks: HandoffTask[] | null): Map<string, HandoffTa
  * stored in the OS. This list never mutates provider evidence. */
 export function ExecutiveFindingsList({
   snapshot,
-  recordedDecisions = [],
+  decisions,
   handoffTasks = null,
-  onDecide,
   onWatch,
 }: {
   snapshot: ExecutiveSnapshot;
-  /** This asset's stored decisions (payload slice). A finding with no row
-   * here has not been touched. */
-  recordedDecisions?: AssetDecision[];
+  decisions: FindingDecisions;
   /** What the task hub holds for this asset. `null` means it could not be
    * asked, which is why absence is never phrased as "nothing filed". */
   handoffTasks?: HandoffTask[] | null;
-  /** Persist a decision. Optimistic: the list reorders at once and rolls back
-   * if the write fails. */
-  onDecide?: FindingDecisionWriter;
   /** Open the asset page's outcome-check composer, seeded from one finding.
    * Absent, no action renders. */
   onWatch?: (seed: WatchSeed) => void;
 }) {
   const demoReadonly = useDemoReadonly();
   const preferences = useOwnerPreferences();
-  const { decisionOf, anyStored, adopt, toggleMarked, dismiss, restore } =
-    useFindingDecisions(recordedDecisions, onDecide);
+  const { decisionOf, anyStored, adopt, toggleMarked, dismiss, restore } = decisions;
   const [showDismissed, setShowDismissed] = useState(false);
   const migrated = useRef(false);
   const filed = findingTasks(handoffTasks);
@@ -177,7 +176,7 @@ export function ExecutiveFindingsList({
   // Lifts browser-stored decisions into the OS once, only when the OS holds
   // nothing for this asset, so a synced device never overwrites shared state.
   useEffect(() => {
-    if (demoReadonly || migrated.current || !onDecide) return;
+    if (demoReadonly || migrated.current) return;
     migrated.current = true;
     if (anyStored) return;
     const previous = readFindingPreferences(preferences, snapshot.asset);
@@ -189,18 +188,11 @@ export function ExecutiveFindingsList({
       ]),
     ];
     if (entries.length === 0) return;
-    void (async () => {
-      try {
-        for (const [key, status] of entries) {
-          await onDecide(key, status);
-        }
-      } catch {
-        // Leave the browser copy in place; the next mount retries.
-        return;
-      }
-      adopt(entries);
-      forgetFindingPreferences(preferences, snapshot.asset);
-    })();
+    adopt(entries).then(
+      () => forgetFindingPreferences(preferences, snapshot.asset),
+      // The browser copy stays in place; the next mount retries.
+      () => undefined,
+    );
     // Mount-only: the browser copy is read once, and only when the OS is empty.
   }, []);
 
@@ -312,26 +304,20 @@ export function ExecutiveFindingsList({
 /** The findings the workspace's floor leaves out of every other list: one line
  * that counts them and opens them, whole and with the same actions. */
 export function HiddenFindings({
-  asset,
-  items,
-  floorUsd,
-  recordedDecisions,
+  snapshot,
+  decisions,
   handoffTasks,
-  onDecide,
   onWatch,
 }: {
-  asset: string;
-  items: ExecutiveInsight[];
-  floorUsd: number;
-  recordedDecisions: AssetDecision[];
+  snapshot: ExecutiveSnapshot;
+  decisions: FindingDecisions;
   handoffTasks: HandoffTask[] | null;
-  onDecide: FindingDecisionWriter;
   onWatch: (seed: WatchSeed) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const { decisionOf, toggleMarked, dismiss } = useFindingDecisions(recordedDecisions, onDecide);
-  const hidden = items.filter((item) => decisionOf(item.key) !== "dismissed");
-  if (hidden.length === 0) return null;
+  const { asset, floorUsd } = snapshot;
+  const hidden = hiddenFindings(snapshot, decisions.current);
+  if (floorUsd === undefined || hidden.length === 0) return null;
   const filed = findingTasks(handoffTasks);
   return (
     <FindingsDisclosure
@@ -350,10 +336,9 @@ export function HiddenFindings({
             insight={insight}
             asset={asset}
             handoff={filed.get(insight.key)}
-            marked={decisionOf(insight.key) === "marked"}
             disclosureGroup={`hidden-findings-${asset}`}
-            onToggleMarked={() => toggleMarked(insight.key)}
-            onDismiss={() => dismiss(insight.key)}
+            onToggleMarked={() => decisions.toggleMarked(insight.key)}
+            onDismiss={() => decisions.dismiss(insight.key)}
             onWatch={onWatch}
           />
         ))}

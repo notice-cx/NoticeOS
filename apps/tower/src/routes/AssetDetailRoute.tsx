@@ -261,7 +261,8 @@ function tabContent(tab: AssetTab, data: AssetDetailResponse, handlers: TabHandl
     case "overview":
       return viewCovers(data, "overview") ? (
         <RecommendationEvidenceProvider data={data} nowMs={nowMs}>
-          <OverviewTab data={data} nowMs={nowMs} onWatch={onWatch} />
+          {/* Its choices about findings are kept by rule, and two products share rules. */}
+          <OverviewTab key={data.asset.id} data={data} nowMs={nowMs} onWatch={onWatch} />
         </RecommendationEvidenceProvider>
       ) : null;
     case "growth":

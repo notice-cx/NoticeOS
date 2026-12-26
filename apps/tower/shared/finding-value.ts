@@ -61,7 +61,7 @@ export function underFloor({ revenue }: ExecutiveInsight, floorUsd: number | und
  * stays listed, and one they dismissed is already out of it. */
 export function hiddenFindings(
   { items, floorUsd }: Pick<ExecutiveSnapshot, 'items' | 'floorUsd'>,
-  decisions: readonly AssetDecision[],
+  decisions: readonly Pick<AssetDecision, 'kind' | 'key' | 'status'>[],
 ): ExecutiveInsight[] {
   const decided = new Set(decisions.filter(({ kind, status }) => kind === 'finding' && (status === 'marked' || status === 'dismissed')).map(({ key }) => key));
   return items.filter((item) => underFloor(item, floorUsd) && !decided.has(item.key));
