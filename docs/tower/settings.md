@@ -15,11 +15,13 @@ Settings opens on **General**. Choose a section under **Workspace**, **Monitorin
 
 **Time zone.** Every daily figure is calculated in one zone, including which date is yesterday's revenue and which month is current. Your device's zone is first in the list, marked **· this device**. The preview shows **Now**, **Yesterday's revenue** and **Current month** in the chosen zone.
 
-Open **Data costs and review time** to adjust how Notice values review time or limits spending.
+Open **Data costs, review time and findings** to limit spending, set what your review time is worth and choose the smallest finding to show.
 
 **Monthly data cap** is the spending limit for metered collection across all products. The meter shows this month’s spending against the cap. It counts scheduled DataForSEO collection and one-off research on the same account. The product ships with $25.
 
 **Value of your time** sets a dollar amount per minute for ranking work by its expected return. The hourly equivalent appears beside it.
+
+**Smallest finding to show** is an amount in US dollars a month. A product’s **Overview** hides the findings whose estimate is under it, behind one line that counts them and opens them. It applies to every product in this workspace. The product ships with $25; zero shows every finding. It changes no alert.
 
 ### Alert rules
 
@@ -64,7 +66,7 @@ A viewer reads the workspace's pages, with its revenue and costs, and changes no
 ## What you can do
 
 - **Time zone**: picking a zone saves it, with **Saved · Undo** beside the field.
-- **Monthly data cap** and **Value of your time** have an explicit **Save**; they are never saved automatically.
+- **Monthly data cap**, **Value of your time** and **Smallest finding to show** have an explicit **Save**; they are never saved automatically.
 - **Alert rules**: change the three thresholds after reading the replay.
 - **Data collection**: each row is one pick (**Paused**, **Every few minutes**, **Hourly**, **Daily**, **Weekly**, then a time) saved with **Undo** beside it.
 - **What the TV shows** changes the TV's layout, with **Undo** beside it; **Set a countdown** adds the top strip's countdown.

@@ -1,5 +1,5 @@
 import type { FindingTraffic, TrafficUnit } from '@noticeos/contract/finding-traffic';
-import type { ExecutiveInsight, ExecutiveInsightKind } from './asset-detail';
+import type { AssetDecision, ExecutiveInsight, ExecutiveInsightKind, ExecutiveSnapshot } from './asset-detail';
 import { currencyMinorDigits } from '@noticeos/contract/money';
 import type { RevenueRates } from './revenue-rates';
 
@@ -46,4 +46,21 @@ export function valueFindings(items: readonly ExecutiveInsight[], rates: Revenue
     const revenue = item.traffic ? priceTraffic(item.traffic, rates) : null;
     return revenue ? { ...item, revenue } : item;
   }).sort(compareFindings);
+}
+
+/** Whether a finding's estimate is under the workspace's floor. Only money in
+ * US dollars can be: a finding with no estimate, or on a product with no
+ * revenue source, never is. */
+export function underFloor({ revenue }: ExecutiveInsight, floorUsd: number | undefined): boolean {
+  return floorUsd !== undefined && revenue?.currency === 'USD' && revenue.perMonth < floorUsd;
+}
+
+/** The findings the floor leaves out of the list. One the operator marked
+ * stays listed, and one they dismissed is already out of it. */
+export function hiddenFindings(
+  { items, floorUsd }: Pick<ExecutiveSnapshot, 'items' | 'floorUsd'>,
+  decisions: readonly AssetDecision[],
+): ExecutiveInsight[] {
+  const decided = new Set(decisions.filter(({ kind, status }) => kind === 'finding' && (status === 'marked' || status === 'dismissed')).map(({ key }) => key));
+  return items.filter((item) => underFloor(item, floorUsd) && !decided.has(item.key));
 }

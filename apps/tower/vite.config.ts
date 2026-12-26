@@ -9,7 +9,7 @@ import { defineConfig } from "vite";
 // Vite's resolver exists, and the barrel's `./schema.js` specifiers only
 // resolve inside a bundler graph.
 import { parseOsTimeZone } from "../../packages/contract/src/time-zone-setting";
-import { portfolioReviewAssetIds, noNightlyReportAssets } from "../../packages/contract/src/configuration.mjs";
+import { findingFloorUsd, portfolioReviewAssetIds, noNightlyReportAssets } from "../../packages/contract/src/configuration.mjs";
 import { readProductEnv } from "../../scripts/product-env.mjs";
 import { applyResourceNames, readResourceNames } from "../../scripts/resource-names.mjs";
 import taskProjectsJson from "../../config/beads.json";
@@ -308,6 +308,7 @@ export default defineConfig(({ command }) => {
     __FLAG_DEFAULTS__: JSON.stringify(constants.flag_defaults),
     __PULL_CONFIG__: JSON.stringify(pullConfig),
     __OPERATOR_RATE__: JSON.stringify(constants.operator_rate_usd_per_min),
+    __FINDING_FLOOR__: JSON.stringify(findingFloorUsd(constantsJson)),
     __INTEGRATIONS__: JSON.stringify({ catalog: integrations.catalog, assets: integrations.assets }),
     __COUNTERS__: JSON.stringify({ assets: counters.assets }),
     __DASHBOARD__: JSON.stringify(dashboard),

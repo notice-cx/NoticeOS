@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExecutiveInsight } from "../shared/asset-detail";
-import { valueFindings } from "../shared/finding-value";
+import { hiddenFindings, valueFindings } from "../shared/finding-value";
 import type { RevenueRates } from "../shared/revenue-rates";
 
 const RATES: RevenueRates = {
@@ -50,5 +50,29 @@ describe("a finding's estimated money", () => {
   it("follows traffic for the unit whose rate is unknown", () => {
     const valued = valueFindings([finding("views", { traffic: views(9000) }), finding("visits", { traffic: visits(250) })], { ...RATES, perThousandPageViews: null });
     expect(valued.map((item) => [item.key, item.revenue?.perMonth])).toEqual([["visits", 10], ["views", undefined]]);
+  });
+});
+
+describe("the smallest finding to show", () => {
+  const items = [finding("forty", { traffic: visits(1000) }), finding("twenty-five", { traffic: visits(625) }), finding("ten", { traffic: visits(250) }),
+    finding("unpriced", { kind: "warning" })];
+  const hidden = (floorUsd: number | undefined, rates: RevenueRates | null = RATES, decisions: Parameters<typeof hiddenFindings>[1] = []) =>
+    keys(hiddenFindings({ items: valueFindings(items, rates), floorUsd }, decisions));
+
+  it("hides an estimate under it, and never one at it or a finding with no estimate", () => {
+    expect(hidden(25)).toEqual(["ten"]);
+    expect(hidden(1_000_000)).toEqual(["forty", "twenty-five", "ten"]);
+    expect(hidden(0)).toEqual([]);
+    expect(hidden(undefined)).toEqual([]);
+  });
+
+  it("hides nothing without a revenue source, or in a currency the floor is not in", () => {
+    expect(hidden(25, null)).toEqual([]);
+    expect(hidden(25, { ...RATES, currency: "EUR" })).toEqual([]);
+  });
+
+  it("leaves a marked finding listed and a dismissed one dismissed", () => {
+    const decision = (key: string, status: "marked" | "dismissed") => ({ kind: "finding" as const, key, status, decidedAt: "2026-08-29T00:00:00Z", updatedAt: "2026-08-29T00:00:00Z" });
+    expect(hidden(1_000_000, RATES, [decision("forty", "marked"), decision("ten", "dismissed")])).toEqual(["twenty-five"]);
   });
 });

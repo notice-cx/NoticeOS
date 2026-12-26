@@ -338,6 +338,17 @@ export const DISCORD_REVENUE_KEY = 'discord_mediavine_revenue';
 export function discordRevenueEnabled(constants: unknown): boolean {
   return isPlainObject(constants) && constants[DISCORD_REVENUE_KEY] === true;
 }
+
+/** The least a priced finding is worth, in US dollars a month, to be listed. */
+export const FINDING_FLOOR_KEY = 'finding_floor_usd_per_month';
+
+/** Null where the document holds no usable amount, so its reader falls back to
+ * the built-in one. Zero is an amount: it lists every finding. */
+export function findingFloorUsd(constants: unknown): number | null {
+  const floor = isPlainObject(constants) ? constants[FINDING_FLOOR_KEY] : undefined;
+  return typeof floor === 'number' && Number.isFinite(floor) && floor >= 0 ? floor : null;
+}
+
 export interface PortfolioReviewConfig { assetIds: string[] | null }
 
 export function portfolioReviewRefusal(value: unknown): string | null {

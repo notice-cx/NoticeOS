@@ -22,6 +22,8 @@ On standalone installations, [Portfolio briefing](/tower/workflows#portfolio-bri
 
 Under **Settings** > **General** > **Budget** you also set the **operator rate**: what a minute of your time costs the ledger, in dollars per minute. The default is $2. It prices your own effort in the same currency as revenue and costs, so a change's full cost can be compared with its value.
 
+The same section has [**Smallest finding to show**](/tower/settings#general): a product's Overview hides the findings estimated under that many dollars a month. The default is $25. It limits what the list shows and stops no spending.
+
 Under **Settings** > **Alert rules** you tune when an anomaly is worth an alert:
 
 | Setting | Default | What it means |

@@ -385,7 +385,7 @@ test('one site\'s type, switches, icons and cover save, and no save replaces the
   ]) await assert.rejects(change(refused), OperationRefused, JSON.stringify(refused));
 });
 
-test('the nightly report switch, the daily revenue message and the briefing\'s sites are ordinary settings', async () => {
+test('the nightly report switch, the daily revenue message, the smallest finding to show and the briefing\'s sites are ordinary settings', async () => {
   const file = 'config/constants.json';
   const classify = async op => (await towerOperation(config([op]))).action;
   for (const op of [
@@ -393,6 +393,7 @@ test('the nightly report switch, the daily revenue message and the briefing\'s s
     { kind: 'file-json-set', file, pointer: '/no_nightly_report', expectAbsent: true, value: ['example.com'] },
     { kind: 'file-json-delete', file, pointer: '/no_nightly_report', expect: ['example.com'] },
     set(file, '/discord_mediavine_revenue', true, false),
+    set(file, '/finding_floor_usd_per_month', 40, 25),
     set(file, '/portfolio_brief/asset_ids', ['example.com'], null),
     set('config/pull.json', '/0/enabled', false, true),
     set('config/pull.json', '/0/url', 'https://example.com/report', 'https://example.com/old'),
@@ -401,6 +402,8 @@ test('the nightly report switch, the daily revenue message and the briefing\'s s
     set(file, '/no_nightly_report', 'example.com', []),
     set(file, '/no_nightly_report/0', 'example.com', 'b.example.com'),
     set(file, '/discord_mediavine_revenue', 'yes', false),
+    set(file, '/finding_floor_usd_per_month', '40', 25),
+    set(file, '/finding_floor_usd_per_month', -1, 25),
     set(file, '/portfolio_brief/asset_ids/0', 'example.com', 'b.example.com'),
     set(file, '/portfolio_brief/model', 'example', null),
   ]) await assert.rejects(classify(op), OperationRefused, JSON.stringify(op));

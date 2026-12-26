@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
+import { FINDING_FLOOR_KEY } from "@noticeos/contract/configuration";
 import { BACKTESTABLE_RULE_IDS } from "@noticeos/contract/rule-backtest";
 import { MAX_WINDOW_DAYS_LIMIT } from "@noticeos/contract/rules";
 import { ruleLabel } from "@shared/alert-rules";
@@ -235,7 +236,7 @@ function GeneralSection({
         <ClockField settings={settings} />
       </section>
       <details id="budget" open={anchor === "budget" || undefined} className="border-t border-border">
-        <summary className="cursor-pointer py-4 text-base font-semibold marker:text-accent-text">Data costs and review time</summary>
+        <summary className="cursor-pointer py-4 text-base font-semibold marker:text-accent-text">Data costs, review time and findings</summary>
         <div className="space-y-4 pb-4"><BudgetFields settings={settings} /></div>
       </details>
     </>
@@ -446,6 +447,11 @@ function NoCountdown({ nowMs }: { nowMs: number }) {
 }
 
 // --- the budget, General's money rows ----------------------------------------
+const BUDGET_EXPLAIN: Record<string, string> = {
+  operator_rate_usd_per_min: "USD per minute of your review time",
+  [FINDING_FLOOR_KEY]: "USD per month, estimated. A product’s Overview hides the findings under it",
+};
+
 function BudgetFields({ settings }: { settings: SettingsPayload }) {
   const { data: matrix } = useIntegrations();
   const spend = matrix?.dataSpend ?? null;
@@ -461,7 +467,7 @@ function BudgetFields({ settings }: { settings: SettingsPayload }) {
             statesReadOnly={false}
             className="border-0 py-0"
             label={knob.label}
-            explain={knob.unit === "usd_per_min" ? "USD per minute of your review time" : "USD per month across all products"}
+            explain={BUDGET_EXPLAIN[knob.key] ?? "USD per month across all products"}
             current={knob.value}
             format={(v) => formatKnobValue(v, knob.unit)}
             makeOp={fileOp("config/constants.json", knob.pointer, knob.value)}
