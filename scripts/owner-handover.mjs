@@ -91,7 +91,7 @@ function obstacle({ status, owners, signIns, invitations }) {
   if (owners.length !== 1) return owners.length ? `It has ${owners.length} owners. Another owner can invite the new address under Settings, Members.` : 'It has no owner.';
   const [owner] = owners;
   const until = signIns[owner.person]?.until;
-  if (until) return `${owner.email} is still signed in somewhere, until ${moment(until)} at the latest. In that browser they can invite their new address as an owner themselves.`;
+  if (until) return `${owner.email} is still signed in somewhere, now until ${moment(until)}. In that browser they can invite their new address as an owner themselves.`;
   const pending = invitations.filter(invitation => invitation.role === 'owner');
   return pending.length ? `An invitation as an owner is waiting for ${pending.map(invitation => invitation.email).join(', ')}.` : null;
 }
@@ -148,10 +148,10 @@ function stepLine(step) {
 const waitingLine = invitations => `Waiting invitations that still work: ${invitations.map(({ email, role, until }) => `${email} (${role}, until ${moment(until)})`).join(', ')}.`;
 const untold = contact => `Nobody in the workspace could be told. Only ${contact} got the message, so nobody there knows that they can object.`;
 
-/** Whether a person is signed in, or when they last signed in. */
+/** Whether a person is signed in, or when they last signed in. Allowing an agent can move the end of a sign-in. */
 function signInOf({ signIns }, person) {
   const { last, until } = signIns[person] ?? {};
-  return until ? `signed in until ${moment(until)} at the latest` : `signed out everywhere, ${last ? `last signed in ${moment(last)}` : 'with no sign-in on record'}`;
+  return until ? `signed in, now until ${moment(until)}` : `signed out everywhere, ${last ? `last signed in ${moment(last)}` : 'with no sign-in on record'}`;
 }
 
 /** What was decided, who was told, and what speaks against going on. */

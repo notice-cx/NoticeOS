@@ -10,7 +10,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
-import { runBackup, backupRunOutcome, hostBackupFile, readAnalyticalHistoryFolder, readOffsiteBackupDir, assertOffsiteBackupDestination } from './host-backup.mjs';
+import { runBackup, backupRunOutcome, hostBackupFile, readOffsiteBackupDir, assertOffsiteBackupDestination } from './host-backup.mjs';
 import { isBackupRetry, retainedBackupDates } from './backup-retention.mjs';
 import { createCloudflareD1BackupClient } from './cloudflare-d1-backup.mjs';
 import { D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER } from '../packages/contract/src/cloudflare-d1.mjs';
@@ -1182,12 +1182,6 @@ test("the offsite folder is read from the installation's host-backup.json, in th
   );
 });
 
-test("the archived history folder the installation's host-backup.json names lies in the installation", async (t) => {
-  const f = await fixture(t);
-  await f.write(path.join(f.repoRoot, 'installation/host-backup.json'), JSON.stringify({ analyticalHistoryDirectory: 'analytical-history' }));
-  assert.equal(await readAnalyticalHistoryFolder({ repoRoot: f.repoRoot }), path.join(f.repoRoot, 'installation', 'analytical-history'));
-});
-
 test("a fresh clone's default takes no offsite copy, and says so", async (t) => {
   const f = await fixture(t);
   delete f.settings.offsiteBackupDir;
@@ -1201,7 +1195,6 @@ test("a fresh clone's default takes no offsite copy, and says so", async (t) => 
   // No file at all reads the same as the default.
   await fs.rm(path.join(f.repoRoot, 'config/host-backup.json'));
   assert.equal(await readOffsiteBackupDir({ repoRoot: f.repoRoot }), null);
-  assert.equal(await readAnalyticalHistoryFolder({ repoRoot: f.repoRoot }), null);
 });
 
 test('an unreadable host-backup.json fails the handoff by name while local stores are still snapshotted', async (t) => {

@@ -79,7 +79,7 @@ test('a workspace changes hands only after two quiet days, and nobody shares it 
 
     await t.test('start refuses every case the customer can solve alone', async () => {
       const cases = {
-        signed: [who => signIn(who.owner), /still signed in somewhere, until 20/u],
+        signed: [who => signIn(who.owner), /still signed in somewhere, now until 20/u],
         two: [who => live.run(`UPDATE noticeos_identity.auth_member SET role='owner' WHERE organization_id='${who.id}' AND user_id='${who.helper}'`), /It has 2 owners/u],
         invited: [who => live.run(`INSERT INTO noticeos_identity.auth_invitation (organization_id,email,role,status,expires_at,inviter_id) VALUES ('${who.id}','x@y.example','owner','pending',now() + interval '1 day','${who.owner}')`), /invitation as an owner is waiting for x@y\.example/u],
         closed: [who => live.run(`UPDATE noticeos.workspaces SET status='suspended' WHERE workspace_id='${who.id}'`), /The workspace is suspended/u],
