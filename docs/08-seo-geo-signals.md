@@ -502,7 +502,7 @@ and the card carries the figures behind it.
 | Finding | Compared with |
 |---|---|
 | `search-striking-distance` | the median click rate of the product's own Google results above position 4 |
-| `bing-search-opportunity` | the median click rate of its own Bing results above position 4, over the newest four weekly periods |
+| `bing-search-opportunity` | the median click rate of its own Bing results above position 4, both over the newest four weekly periods |
 | `query-language-drift` | the click rate in its other countries |
 | `device-ctr-gap` | the click rate on the other device |
 | `dataforseo-ranking-opportunity` | DataForSEO's median visits per search for its own results in the top 3 |
