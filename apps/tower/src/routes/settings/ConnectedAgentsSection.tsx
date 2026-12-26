@@ -12,7 +12,8 @@ import { SettingsPanel } from '@/routes/settings/SettingsPanel';
 import { formatAge } from '@shared/freshness';
 
 const QUERY = ['connected-agents'];
-/** Where Ntasks lists the agents a person allowed there, each with **End access**. */
+/** Where Ntasks lists the agents a person allowed there, each with **End access**.
+ * Ntasks 0.9.0 and earlier have no such page and open the first one of their settings. */
 const NTASKS_AGENTS_PATH = '/tasks/settings/agents';
 /** The button that was pressed leaves with its row, so its result takes the focus. */
 const takeFocus = (element: HTMLElement | null) => element?.focus();
