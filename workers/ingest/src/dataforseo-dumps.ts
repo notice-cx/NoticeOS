@@ -1443,9 +1443,9 @@ export async function competitorReportsDue(
   targets: readonly DataForSeoTarget[],
   reportDate: string,
 ): Promise<(asset: string, report: string) => ReportDue> {
-  const runs = await env.STORE.read((tx) => tx.query<{ asset: string; property: string; report: string; date: string; stored: boolean; code: string | null }>(
+  const runs = await env.STORE.read((tx) => tx.query<{ asset: string; property: string; report: string; date: string; stored: boolean; codes: string[] | null }>(
     `SELECT asset_id AS asset, property_ref AS property, report, report_date::text AS date, bool_or(status <> 'error') AS stored,
-            (array_agg(error_code ORDER BY requested_at DESC, run_seq DESC) FILTER (WHERE status = 'error' AND error_code <> $6))[1] AS code
+            array_agg(error_code ORDER BY requested_at DESC, run_seq DESC) FILTER (WHERE status = 'error' AND error_code <> $6) AS codes
        FROM noticeos.archive_runs
       WHERE integration = 'dataforseo' AND asset_id = ANY($1::text[])
         AND ((report = ANY($2::text[]) AND report_date > $4::date - $5::int)
@@ -1460,10 +1460,11 @@ export async function competitorReportsDue(
       if (report.competitors === undefined) continue;
       const recent = own.filter((run) => run.report === report.name);
       let state: ReportDue = !named || recent.some(({ stored }) => stored) ? 'not-due' : 'due';
-      for (const { date, code } of recent) {
+      for (const { date, codes } of recent) {
         if (state === 'not-due') break;
-        const inItsWeek = isStopped(code) && lateReportDate(date, reportDate) === date;
-        const paid = await paidWithoutReport(env, { target, report }, date, date === reportDate, inItsWeek);
+        const begun = date < reportDate && isStopped(codes?.[0] ?? null) && lateReportDate(date, reportDate) === date;
+        const answersOnly = report.independentRequests === true && codes?.some(isStopped) === true;
+        const paid = await paidWithoutReport(env, { target, report }, date, date === reportDate, begun, answersOnly);
         if (paid === 'unknown') state = 'unknown';
         else if (paid) state = 'not-due';
       }
@@ -1473,13 +1474,13 @@ export async function competitorReportsDue(
   return (asset, report) => states.get(planKey(asset, report)) ?? 'due';
 }
 
-/** Whether a report that failed on `date` must not be bought again: every request
- * was paid for, also one that DataForSEO charged for and failed on. While that day
+/** Whether every request of a report that failed on `date` was paid for, or, for
+ * one that a daily recovery goes on with (`begun`), any of them. A request that
+ * DataForSEO charged for and failed on counts too, unless `answersOnly`: a list of
+ * several searches that was stopped can still get an answer for it. While that day
  * lasts, a report whose answers are all saved can still be finished from them
- * without paying, so it does not count. One that was stopped with an answer or more
- * belongs to the daily recovery for its week (`inItsWeek`): that goes on with it
- * under its own day, and no other day starts it again. */
-async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: string, today: boolean, inItsWeek: boolean): Promise<boolean | 'unknown'> {
+ * without paying, so it does not count. */
+async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: string, today: boolean, begun: boolean, answersOnly: boolean): Promise<boolean | 'unknown'> {
   const { target, report } = item;
   let requests: PlannedRequest[];
   // Requests that cannot be built were not sent, and are not sent now. A failed
@@ -1491,14 +1492,12 @@ async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: stri
     const own = await dataForSeoRequestIdentity(target.asset, report.name, date, body);
     return [own, await customerDataForSeoRequestKey(own)];
   }));
-  const charges = await env.STORE.read((tx) => tx.query<{ key: string; answered: boolean }>(
-    `SELECT request_key AS key, bool_or(provider_completed) AS answered FROM noticeos.dataforseo_request_charges
-      WHERE asset_id = $1 AND (provider_completed OR provider_cost_usd > 0) AND request_key = ANY($2::text[]) GROUP BY request_key`,
-    [target.asset, keys.flat()]));
-  const answered = (forms: string[]) => charges.some((charge) => charge.answered && forms.includes(charge.key));
-  if (inItsWeek && keys.some(answered)) {
-    if (today && !keys.every(answered)) return false;
-  } else if (!keys.every((forms) => charges.some(({ key }) => forms.includes(key)))) return false;
+  const paid = new Set((await env.STORE.read((tx) => tx.query<{ key: string }>(
+    `SELECT request_key AS key FROM noticeos.dataforseo_request_charges
+      WHERE asset_id = $1 AND (provider_completed OR (provider_cost_usd > 0 AND NOT $3::boolean)) AND request_key = ANY($2::text[])`,
+    [target.asset, keys.flat(), answersOnly]))).map(({ key }) => key));
+  const wasPaid = (forms: string[]) => forms.some((key) => paid.has(key));
+  if (!(begun ? keys.some(wasPaid) : keys.every(wasPaid))) return false;
   if (!today) return true;
   const objects = await signalObjectScope(env);
   try {
@@ -1935,7 +1934,6 @@ async function collectReport(
   const lastDay = lateReportDate(reportDate, reportDateOffset(requestedAt.slice(0, 10), 1)) !== reportDate;
   const waits = budget.finishedLater && !lastDay;
   const leavesOwed = (code: string) => waits && (isList ? isStopped(code) : refusesAccount(code));
-  budget.oneTry = isList && budget.finishedLater;
   // Why a list misses a search that a later run can still get an answer for.
   let missed: SignalError | null = null;
   let refused = false;
@@ -2027,7 +2025,10 @@ async function collectReport(
     const missing = planned.filter(({ checkpoint, until, ticket }) => checkpoint === null && !(queued && ticket) && !termEnded(budget, until)).length;
     let handedIn = planned.filter(({ checkpoint, ticket }) => checkpoint !== null || ticket !== null).length;
     let refusal: SignalError | null = null;
-    for (const { body, label, until, checkpointKey, checkpoint, found, ticket } of planned) {
+    const lastMissing = planned.findLast(({ checkpoint }) => checkpoint === null);
+    const goesOn = planned.some(({ checkpoint }) => checkpoint !== null);
+    for (const search of planned) {
+      const { body, label, until, checkpointKey, checkpoint, found, ticket } = search;
       if (checkpoint) {
         pages.push(checkpoint.page);
         providerRows += checkpoint.providerRows;
@@ -2123,6 +2124,9 @@ async function collectReport(
         call = { ...queueStep, parsed: parseProviderResponse(queueStep.status, queueStep.body, spec.name, true) };
       } else {
         budget.requestLost = false;
+        // The daily recovery goes on only with a list that has an answer. So when a new list
+        // got none before its last search, that one is tried again in this run.
+        budget.oneTry = isList && budget.finishedLater && (goesOn || pages.length > failedRequests || search !== lastMissing);
         try {
           await allowPanel();
           call = await callProvider(spec, body, target.asset, identity, authorization, egress, budget, until,

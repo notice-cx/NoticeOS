@@ -1283,8 +1283,8 @@ the account's credit or rate limit, an error of DataForSEO's own servers, or no 
 from DataForSEO can stop a report. The recovery tries again each day until a week after
 the day the report was due. It works on the reports of one day at a time and takes the
 oldest day first, also before reports of a later day that an outage left owed. When two
-collections of one report were stopped, it finishes only the newer one. A report that
-nothing was paid for waits for its next collection, unless an outage left it owed.
+collections of one report were stopped, it finishes only the newer one. A report for which
+DataForSEO answered no search waits for its next collection, unless an outage left it owed.
 
 This needs a daily recovery that runs. A standalone installation runs it with the job
 **Traffic and search archives**, and not while that job or **Search rankings and
@@ -1310,10 +1310,11 @@ A customer server never sends such a search again, so there the list is stored w
 that competitor. A competitor that DataForSEO refuses as invalid, or whose answer cannot
 be used, is not asked for again.
 
-When no search of a list was paid for, the list stays failed and the next weekly
-collection starts it again. When the recovery does not run on the last day of the week, or
-has no connection or no login then, the report is not stored, and the next collection buys
-the searches already paid for again.
+When DataForSEO answered no search of a list, the list stays failed and the next weekly
+collection starts it again, also when DataForSEO charged for the searches. When the
+recovery does not run on the last day of the week, or has no connection or no login
+then, the report is not stored, and the next collection buys the searches already paid
+for again.
 
 When a paid answer cannot be saved, the collector goes on and stores the report from
 the answers it holds. For a search panel or a list of competitor terms it also tries

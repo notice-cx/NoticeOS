@@ -569,6 +569,61 @@ describe('the lists about competitors', () => {
       expect(asked).toEqual(storedOn === 13 ? [7, 8, 9, 10, 11, 12, 13] : [7]);
     });
 
+  it.each([false, true])('starts a list again in the next weekly run when DataForSEO charged for its only search and never answered it (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider({ rivals: () => [footprint('first.example', 400, 2_000)] }), terms = ['competitor-terms'], mode = hosted ? HOSTED_AND_DAILY : {}, charged = refusing(fetchImpl, 200, 50401, 0.024);
+    let asked = 0;
+    const failing = ((input, init) => { if (String(input).endsWith(TERMS)) asked += 1; return charged(input, init); }) as typeof fetch;
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    expect((await sweep(7, failing, terms, { ...mode, retryBackoffMs: [0] })).outcomes).toMatchObject([{ status: 'error', errorCode: 'dataforseo_task_50401', costUsd: expect.closeTo(0.048) as number }]);
+    for (const day of [8, 13]) expect((await recovery(day, failing, terms, hosted)).attempted).toBe(0);
+    expect(asked).toBe(2);
+    expect((await sweep(14, fetchImpl, terms, mode)).outcomes).toMatchObject([{ status: 'success', reportDate: '2026-08-10', providerRows: 1 }]);
+    await sweep(21, fetchImpl, terms, mode);
+    expect(take(TERMS)).toHaveLength(1);
+  });
+
+  it.each([false, true])('goes on with a list the next day when only the second try of its last search was answered (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], mode = hosted ? HOSTED_AND_DAILY : {}, charged = refusing(fetchImpl, 200, 50401, 0.024);
+    let asked = 0;
+    const failing = ((input, init) => (String(input).endsWith(TERMS) && ++asked <= 3 ? charged : fetchImpl)(input, init)) as typeof fetch;
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    expect((await sweep(7, failing, terms, { ...mode, retryBackoffMs: [0] })).outcomes).toMatchObject([{ status: 'error', errorCode: 'dataforseo_task_50401' }]);
+    expect([asked, take(TERMS).map(({ target1 }) => target1)]).toEqual([4, ['third.example']]);
+    expect((await recovery(8, fetchImpl, terms, hosted)).outcomes).toMatchObject([{ status: 'success', reportDate: '2026-08-03', providerRows: 3 }]);
+    expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['third.example', 'first.example', 'second.example']);
+  });
+
+  it.each([false, true])('asks once a day for a search that DataForSEO charges for when the only answer of the list cannot be used (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl } = provider({ rivals: () => RIVALS.slice(1, 3) }), terms = ['competitor-terms'], mode = hosted ? HOSTED_AND_DAILY : {}, charged = refusing(fetchImpl, 200, 50401, 0.024);
+    const asked: string[] = [];
+    const failing = ((input, init) => {
+      if (!String(input).endsWith(TERMS)) return fetchImpl(input, init);
+      asked.push(String(init?.body).includes('first.example') ? 'first' : 'second');
+      return asked.at(-1) === 'second' ? charged(input, init)
+        : Promise.resolve(Response.json({ status_code: 20000, cost: 0.024, tasks: [{ status_code: 20000, cost: 0.024, result_count: 1, result: [] }] }));
+    }) as typeof fetch;
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    await sweep(7, failing, terms, mode);
+    for (const day of [8, 9]) await recovery(day, failing, terms, hosted, { retryBackoffMs: [0, 0] });
+    expect(asked).toEqual(['first', 'second', 'second', 'second']);
+  });
+
+  it.each([false, true])('buys a list again in the next weekly run when DataForSEO charged for its failures and the recovery missed the last day (customer server: %s)', async (hosted) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], mode = hosted ? HOSTED_AND_DAILY : {}, charged = refusing(fetchImpl, 200, 50401, 0.024);
+    const halfway = ((input, init) => (String(init?.body).includes('first.example') ? fetchImpl : charged)(input, init)) as typeof fetch;
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    await sweep(7, halfway, terms, mode);
+    for (const day of [8, 12]) expect((await recovery(day, halfway, terms, hosted)).outcomes).toMatchObject([{ status: 'error', reportDate: '2026-08-03' }]);
+    // The recovery of that Monday runs before the weekly collection and closes the old date.
+    await recovery(14, halfway, terms, hosted);
+    expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example']);
+    expect((await sweep(14, fetchImpl, terms, mode)).outcomes).toContainEqual(expect.objectContaining({ status: 'success', reportDate: '2026-08-10', providerRows: 3 }));
+  });
+
   it.each([false, true])('does not buy an answer that it could not use again while it waits for another search of the list (customer server: %s)', async (hosted) => {
     await saveCap();
     const { fetchImpl, take } = provider(), terms = ['competitor-terms'], mode = hosted ? HOSTED_AND_DAILY : {}, failing = refusing(fetchImpl, 200, 50401);
