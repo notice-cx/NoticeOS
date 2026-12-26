@@ -435,7 +435,7 @@ describe("Asset Overview — the asset's numbers, each opening the tab that draw
     await screen.findByRole("tablist");
     expect(container.querySelector("[data-overview-chart]")).toBeNull();
     expect(container.querySelector("[data-source-history]")).toBeNull();
-    for (const [key, tab] of [["money", "financials"], ["people", "growth"], ["search", "search"], ["product", "sources"]] as const) {
+    for (const [key, tab] of [["money", "financials"], ["people", "growth"], ["search", "growth#search-performance"], ["product", "sources"]] as const) {
       expect(within(measure(container, key)).getByRole("link")).toHaveAttribute("href", `/assets/meadow.example/${tab}`);
       expect(measure(container, key).querySelector("[data-bar-strip]")).not.toBeNull();
     }
@@ -444,6 +444,15 @@ describe("Asset Overview — the asset's numbers, each opening the tab that draw
     expect(people.querySelector('[data-bar="2026-07-05"]')).toHaveAttribute("data-state", "provisional");
     expect(people.querySelector('[data-bar="2026-07-04"]')).toHaveAttribute("data-state", "now");
     expect(people.querySelector("[data-bar-baseline]")).not.toBeNull();
+  });
+
+  // Search leads with its analysis when there is one, and then draws no clicks.
+  it("opens the daily clicks from the search figure of a product with search analysis", async () => {
+    stubJsonFetch(payload());
+    const { container } = renderOverview();
+    await screen.findByRole("tablist");
+    fireEvent.click(within(measure(container, "search")).getByRole("link"));
+    await waitFor(() => expect(container.querySelector('#search-performance [data-growth-chart="Clicks"]')).not.toBeNull());
   });
 
   it("states people as a daily mean and search clicks as Google and Bing added", async () => {

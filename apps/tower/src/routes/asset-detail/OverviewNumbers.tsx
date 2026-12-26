@@ -71,7 +71,8 @@ export function OverviewNumbers({ data, measures, rates, days, nowMs, selectable
   const full: Record<MeasureKey, string> = {
     money: assetTabPath(id, "financials"),
     people: assetTabPath(id, "growth"),
-    search: assetTabPath(id, "search"),
+    // Growth always draws the clicks; Search leads with the queries behind them.
+    search: `${assetTabPath(id, "growth")}#search-performance`,
     product: assetTabPath(id, "sources"),
   };
   if (measures.length === 0 && !rates) {
