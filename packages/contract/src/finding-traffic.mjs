@@ -21,6 +21,7 @@ const ESTIMATE_MIN_DAYS = 7;
  * would set it. */
 const USUAL_RATE_MIN_RESULTS = 3;
 const COUNT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const PER_VISIT = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const RATE = new Intl.NumberFormat('en-US', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
 /** Half of what is missing, over a month. Null where nothing is missing. */
 function halfTheGap(unit, counted, reachable, days, basis) {
@@ -46,6 +47,9 @@ export const FINDING_TRAFFIC = {
     'dataforseo-ranking-opportunity': ({ searches, visits, rate }) => rate === null ? null : halfTheGap('sessions', visits, searches * rate, ESTIMATE_DAYS, `DataForSEO estimates ${COUNT.format(searches)} searches and ${COUNT.format(visits)} visits a month. ` +
         `At ${RATE.format(rate)}, its usual visit rate for this product’s results in the top 3, they would bring ${COUNT.format(searches * rate)}.`),
     'dataforseo-ranking-loss': ({ visitsBefore, visits }) => halfTheGap('sessions', visits, visitsBefore, ESTIMATE_DAYS, `DataForSEO estimated ${COUNT.format(visitsBefore)} visits a month at the earlier rank and ${COUNT.format(visits)} now.`),
+    /** Page views, not sessions: the visits are already there. */
+    'landing-page-depth': ({ sessions, pageViews, rate, days }) => rate === null || days < ESTIMATE_MIN_DAYS ? null : halfTheGap('pageViews', pageViews, sessions * rate, days, `${COUNT.format(sessions)} visits starting on this page in ${COUNT.format(days)} days viewed ${COUNT.format(pageViews)} pages. ` +
+        `At ${PER_VISIT.format(rate)} a visit, the middle of this product’s landing pages, they would view ${COUNT.format(sessions * rate)}.`),
 };
 /** The middle of the rates a product's own best-placed results get, or null
  * with too few of them to call any rate usual. */

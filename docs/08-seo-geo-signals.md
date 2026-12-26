@@ -494,8 +494,8 @@ mark/dismiss controls, because the page cannot offer an action for a card it
 is not showing. The cap stays at **8** until evidence shows eight is the wrong
 number of cards to read in one sitting.
 
-**What a finding could add in a month.** Six rules also estimate traffic:
-half of the difference between the clicks or visits their report counted and
+**What a finding could add in a month.** Seven rules also estimate traffic:
+half of the difference between the clicks, visits or page views their report counted and
 what the same product already gets elsewhere, scaled to 30 days. One click counts as one session.
 Each conversion is written once, in `packages/contract/src/finding-traffic.mts`,
 and the card carries the figures behind it.
@@ -508,9 +508,10 @@ and the card carries the figures behind it.
 | `device-ctr-gap` | the click rate on the other device |
 | `dataforseo-ranking-opportunity` | DataForSEO's median visits per search for its own results in the top 3 |
 | `dataforseo-ranking-loss` | DataForSEO's estimated visits at the earlier rank |
+| `landing-page-depth` | the median pages per visit of its own landing pages, in page views and not visits |
 
-A median needs at least three results, and the Google and Bing estimates at
-least seven reported days. A card has no estimate when its reports fall short of
+A median needs at least three results or pages, and the Google, Bing and
+landing page estimates at least seven reported days. A card has no estimate when its reports fall short of
 that, when a figure is blank, or when nothing is missing. Every other rule reports a fault, a mix
 or a movement and never has one. The Tower multiplies the traffic by the
 product's own revenue rate and orders the findings by the result
@@ -552,6 +553,14 @@ finding each encodes:
   pattern: a country large enough to matter also pulls the asset-wide CTR
   toward its own CTR, so comparing against the overall number would hide a
   locale gap, because the country is part of the number it is compared with.
+- **`landing-page-depth`** (recommendation) — a landing page with at least 500
+  visits a week whose visits view at least 10% fewer pages than the median of
+  the product's landing pages, over the last 28 days GA4 reported. A page
+  counts towards the median from 100 visits. The card names the page with the
+  most page views missing, lists up to three others, and shows Clarity's dead
+  clicks on that page where Clarity sampled it. A day archived before
+  `landing-pages` asked for `screenPageViews` is left out, so the rule reports
+  nothing until seven days state it.
 - **`device-ctr-gap`** (recommendation) — one device's CTR ≤ half the other's,
   both ≥1,000 impressions, in either direction. Not position-adjusted; a
   device-only ranking gap produces the same pattern, so the card recommends

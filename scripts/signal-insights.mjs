@@ -3474,6 +3474,91 @@ function deviceCtrGapInsight(families) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Busy landing pages whose visits view few pages
+// ---------------------------------------------------------------------------
+// A landing page's visits and every page those visits viewed come from one GA4
+// report. A day archived before that report asked for page views states none,
+// so it is left out whole: its visits without their views would read as a page
+// nobody goes on from.
+const DEPTH_WINDOW_DAYS = 28;
+const DEPTH_MIN_DAYS = 7;
+const DEPTH_MIN_WEEKLY_VISITS = 500;
+// Fewer visits than this in the window and a page's rate is a few people's.
+const DEPTH_MIN_RATED_VISITS = 100;
+// Half of any product's pages sit under their own middle. A page within a tenth
+// of it is ordinary, not a finding.
+const DEPTH_MAX_OF_USUAL = 0.9;
+const DEPTH_EXAMPLE_LIMIT = 3;
+const CLARITY_DEAD_CLICK_METRIC = 'DeadClickCount';
+
+/** What Clarity saw on the same page: clicks that did nothing can be why a
+ * visit ends there. Nothing when Clarity has no answer for the page. */
+function deadClickEvidence(families, path) {
+  const seen = latestSnapshotRows(families, 'clarity-url-3d').find((row) =>
+    text(row.metric) === CLARITY_DEAD_CLICK_METRIC && isPropertyPageUrl(text(row.url)) && pagePath(row.url) === path);
+  if (!seen || number(seen.sub_total) === 0 || number(seen.sessions_count) < CLARITY_MIN_SESSIONS) return [];
+  return [evidence('Clicks that did nothing', formatInt(number(seen.sub_total)),
+    `Clarity, in ${formatPercent(number(seen.sessions_with_metric_percentage) / 100)} of ${formatInt(number(seen.sessions_count))} sampled visits over ${CLARITY_TRAILING_DAYS} days`)];
+}
+
+function landingPageDepthInsight(families) {
+  const input = rows(families, 'ga4-landing-pages').filter((row) =>
+    text(row.report_date) && reportedCount(row, 'sessions') !== null && reportedCount(row, 'screenPageViews') !== null);
+  const dates = new Set([...new Set(input.map((row) => text(row.report_date)))].sort().slice(-DEPTH_WINDOW_DAYS));
+  if (dates.size < DEPTH_MIN_DAYS) return null;
+  const recent = input.filter((row) => dates.has(text(row.report_date)));
+  const window = dateWindow(recent);
+  const byPage = new Map();
+  for (const row of recent) {
+    const path = pagePath(row.landingPage);
+    // GA4's own names for a visit without a landing page and for its remainder.
+    if (path === '(not set)' || path === '(other)') continue;
+    const page = byPage.get(path) ?? { path, visits: 0, views: 0 };
+    page.visits += number(row.sessions);
+    page.views += number(row.screenPageViews);
+    byPage.set(path, page);
+  }
+  const rated = [...byPage.values()]
+    .filter((page) => page.visits >= DEPTH_MIN_RATED_VISITS)
+    .map((page) => ({ ...page, depth: page.views / page.visits }));
+  const usual = usualRate(rated.map((page) => page.depth));
+  if (usual === null) return null;
+  const shallow = rated
+    .filter((page) => (page.visits * 7) / window.days >= DEPTH_MIN_WEEKLY_VISITS && page.depth <= usual * DEPTH_MAX_OF_USUAL)
+    .sort((left, right) => (right.visits * usual - right.views) - (left.visits * usual - left.views) || left.path.localeCompare(right.path));
+  const [worst, ...others] = shallow;
+  if (!worst) return null;
+  return card({
+    key: 'landing-page-depth',
+    kind: 'recommendation',
+    title: `Visits starting on ${worst.path} view ${formatDecimal(worst.depth)} pages, where ${formatDecimal(usual)} is usual`,
+    summary:
+      `${formatInt(worst.visits)} visits started on ${worst.path} in ${formatInt(window.days)} reported dates and viewed ${formatInt(worst.views)} pages. ` +
+      'Link the related pages a reader would want next, inside the text and where it ends, then compare the same figure after the change.',
+    whyItMatters:
+      'These visits already arrive. Each further page they open is another page view, and on a product paid by ads another page of ads.',
+    primary: { value: formatDecimal(worst.depth), label: 'pages per visit' },
+    confidence: window.days >= DEPTH_WINDOW_DAYS ? 'high' : 'medium',
+    window,
+    evidence: [
+      evidence('Visits a week', formatInt((worst.visits * 7) / window.days)),
+      evidence('Usual pages per visit', formatDecimal(usual),
+        `the middle of ${formatInt(rated.length)} landing pages with at least ${formatInt(DEPTH_MIN_RATED_VISITS)} visits`),
+      ...deadClickEvidence(families, worst.path),
+      ...(others.length > 0
+        ? [evidence('Other busy pages under it', formatInt(others.length),
+            others.slice(0, DEPTH_EXAMPLE_LIMIT).map((page) => `${page.path} ${formatDecimal(page.depth)}`).join(' · '))]
+        : []),
+      ruleTag('landing-page-depth'),
+    ],
+    sources: [source('ga4', 'landing-pages')],
+    caveat:
+      'A page that answers the whole question in one view can be doing its job. Every landing page is compared with one middle figure whatever its purpose, and the report does not say why a visit ended.',
+    traffic: FINDING_TRAFFIC['landing-page-depth']({ sessions: worst.visits, pageViews: worst.views, rate: usual, days: window.days }),
+  });
+}
+
 // The usual noindex rule is "<5 impressions in 90 days AND no internal links".
 // Only the impressions half exists in this archive; the card says so rather
 // than implying the other half was checked.
@@ -5912,6 +5997,7 @@ export function buildExecutiveSnapshot({
     bingSearchOpportunityInsight(families),
     queryLanguageDriftInsight(families),
     deviceCtrGapInsight(families),
+    landingPageDepthInsight(families),
     llmGroundingTrafficInsight(families),
     llmVisibilityInsight(families, asset, market),
     distantDemandClusterInsights(families, market),

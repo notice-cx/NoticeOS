@@ -44,6 +44,14 @@ describe('what fixing each kind of finding could bring in a month', () => {
     });
   });
 
+  it('prices a landing page in page views, at the pages a visit usually views', () => {
+    // 8,000 visits × 2.5 = 20,000 pages where 9,600 were viewed: half of 10,400, over 30 of 28 days.
+    expect(FINDING_TRAFFIC['landing-page-depth']({ sessions: 8000, pageViews: 9600, rate: 2.5, days: 28 })).toEqual({
+      unit: 'pageViews', perMonth: 5571,
+      basis: `8,000 visits starting on this page in 28 days viewed 9,600 pages. At 2.50 a visit, the middle of this product’s landing pages, they would view 20,000. ${HALF}`,
+    });
+  });
+
   it('estimates nothing where the reports cannot say', () => {
     const gap = { impressions: 4000, clicks: 40, rate: 0.1, days: 28 };
     expect(FINDING_TRAFFIC['search-striking-distance']({ ...gap, rate: null })).toBeNull();
@@ -51,6 +59,10 @@ describe('what fixing each kind of finding could bring in a month', () => {
     expect(FINDING_TRAFFIC['search-striking-distance']({ ...gap, clicks: 400 })).toBeNull();
     expect(FINDING_TRAFFIC['dataforseo-ranking-opportunity']({ searches: 2000, visits: 20, rate: null })).toBeNull();
     expect(FINDING_TRAFFIC['dataforseo-ranking-loss']({ visitsBefore: 80, visits: 80 })).toBeNull();
+    const page = { sessions: 8000, pageViews: 9600, rate: 2.5, days: 28 };
+    expect(FINDING_TRAFFIC['landing-page-depth']({ ...page, rate: null })).toBeNull();
+    expect(FINDING_TRAFFIC['landing-page-depth']({ ...page, days: 6 })).toBeNull();
+    expect(FINDING_TRAFFIC['landing-page-depth']({ ...page, pageViews: 20_000 })).toBeNull();
   });
 });
 

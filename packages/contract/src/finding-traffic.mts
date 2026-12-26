@@ -46,6 +46,7 @@ export interface ClickGap {
 }
 
 const COUNT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const PER_VISIT = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const RATE = new Intl.NumberFormat('en-US', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /** Half of what is missing, over a month. Null where nothing is missing. */
@@ -82,6 +83,11 @@ export const FINDING_TRAFFIC = {
   'dataforseo-ranking-loss': ({ visitsBefore, visits }: { visitsBefore: number; visits: number }) =>
     halfTheGap('sessions', visits, visitsBefore, ESTIMATE_DAYS,
       `DataForSEO estimated ${COUNT.format(visitsBefore)} visits a month at the earlier rank and ${COUNT.format(visits)} now.`),
+  /** Page views, not sessions: the visits are already there. */
+  'landing-page-depth': ({ sessions, pageViews, rate, days }: { sessions: number; pageViews: number; rate: number | null; days: number }) =>
+    rate === null || days < ESTIMATE_MIN_DAYS ? null : halfTheGap('pageViews', pageViews, sessions * rate, days,
+      `${COUNT.format(sessions)} visits starting on this page in ${COUNT.format(days)} days viewed ${COUNT.format(pageViews)} pages. ` +
+      `At ${PER_VISIT.format(rate)} a visit, the middle of this product’s landing pages, they would view ${COUNT.format(sessions * rate)}.`),
 };
 
 export type TrafficFindingKey = keyof typeof FINDING_TRAFFIC;
