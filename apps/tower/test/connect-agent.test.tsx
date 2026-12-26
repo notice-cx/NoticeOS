@@ -15,7 +15,7 @@ const here = window.location.origin;
 const owned: ReturnType<typeof createBrowserRuntime>[] = [];
 afterEach(() => owned.splice(0).forEach(value => value.retire()));
 
-function mount({ products = 1, ntasks, role = 'owner' }: { products?: number;
+function mount({ products = 1, ntasks, role = 'owner', name = 'Example workspace' }: { products?: number; name?: string;
   ntasks?: { connected: boolean | null; origin: string | null }; role?: BrowserContextValue['workspaceRole'] } = {}) {
   const runtime = createBrowserRuntime({ mode: 'hosted', principalId: id, sessionId: id, workspaceId: id, clientGeneration: 1 }, {
     origin: here, sendAnswer: async () => {}, fetch: async input => {
@@ -26,7 +26,7 @@ function mount({ products = 1, ntasks, role = 'owner' }: { products?: number;
       return Response.json({}, { status: 503 });
     } });
   owned.push(runtime);
-  return render(<BrowserRuntimeProvider value={{ runtime, workspaceLabel: 'Example workspace', workspaceRole: role }}>
+  return render(<BrowserRuntimeProvider value={{ runtime, workspaceLabel: name, workspaceRole: role }}>
     <QueryClientProvider client={runtime.queries}><MemoryRouter><ConnectAgent /></MemoryRouter></QueryClientProvider>
   </BrowserRuntimeProvider>).container;
 }
@@ -41,6 +41,13 @@ it('gives the chosen client the commands for this server and for the connected N
   fireEvent.click(screen.getByRole('button', { name: 'Codex' }));
   expect(text(container, 'notice')).toBe(`codex mcp add notice --url ${here}/api/mcp`);
   expect(text(container, 'ntasks')).toBe('codex mcp add ntasks --url https://ntasks.example.com/api/mcp');
+});
+
+it.each([['Zoë & Søn', true], ["O'Neill, Maps (EU)", true], ['Maps $(id)', false], ['Maps `id`', false], ['Maps" ; id "', false],
+  ['Maps\\', false], ['Maps !!', false], ['Maps\nid', false]])('puts the workspace name %j in the first question: %s', (name, named) => {
+  const question = text(mount({ name }), 'question');
+  expect(question).toMatch(/^Use Notice.*Which of my products changed most/u);
+  expect(question?.includes(name)).toBe(named);
 });
 
 it('sends an owner to what is missing: a first product, and Ntasks', async () => {

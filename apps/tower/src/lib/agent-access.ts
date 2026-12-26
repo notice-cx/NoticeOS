@@ -10,7 +10,7 @@ export type AgentRequest = Readonly<{ client: Readonly<{ name: string; uri: stri
  * also ask for `tasks:*`, which reaches nothing here: tasks live in Ntasks,
  * where an agent signs in separately. */
 const AGENT_ACCESS_WORDS: Readonly<Record<string, string>> = {
-  'evidence:read': 'Read product reports and research',
+  'evidence:read': 'Read product reports, including revenue and costs, and research',
   'analysis:review': 'Read saved analysis runs, submit their results and propose search terms to track',
 };
 

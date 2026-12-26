@@ -133,11 +133,13 @@ You run the agent in your own tool. Your repository and deployment service contr
 
 ## A hosted workspace
 
-Open **Settings** > [**Connected agents**](/tower/settings#connected-agents), or select **Connect an agent** on the [Agents](/tower/agents) page. Under **Connect an agent**, pick **Claude Code** or **Codex**. The steps give you the commands with your own address filled in:
+Open **Settings** > [**Connected agents**](/tower/settings#connected-agents), or select **Connect an agent** on the [Agents](/tower/agents) page. Under **Connect an agent**, pick **Claude Code** or **Codex**. The steps give you the commands with your own address filled in.
+
+Install the agent on your computer first, and sign in to it with your own account. Then:
 
 1. **Connect Notice** adds Notice to the agent. The agent opens a page in your browser that shows the access it asks for, with **Allow** and **Don't allow**.
 2. **Ask a first question** gives you a question about your products to paste into a new session. A workspace without products shows **Add a product** here instead.
-3. **Connect Ntasks** adds your tasks. Ntasks has its own sign-in, where you also pick the Areas the agent may use. **Set up Ntasks** shows here until the workspace is connected to Ntasks.
+3. **Connect Ntasks** adds your tasks. You sign in to Ntasks as a member of its workspace, and pick the Areas the agent may use. **Set up Ntasks** shows here until the workspace is connected to Ntasks.
 
 The Notice commands, for Claude Code:
 
@@ -154,13 +156,16 @@ codex mcp add notice --url https://notice.example.com/api/mcp
 
 To sign Codex in again later, run `codex mcp login notice`.
 
+If the agent already uses the name `notice` for another address, Claude Code refuses the first command, and the second one signs in to the old address. Codex replaces the old address without saying so. Remove the old one first, with `claude mcp remove --scope user notice`, or pick another name.
+
 What works on each:
 
 | | Claude Code | Codex |
 | --- | --- | --- |
 | Read product reports and data | With Notice connected | With Notice connected |
 | Find, claim and close tasks | With Ntasks connected | With Ntasks connected |
-| Submit a saved analysis run or propose search terms | Only with `analysis:review`, which it does not ask for when it first signs in | Only with `analysis:review`, which it does not ask for when it first signs in |
+| Propose search terms | Only with `analysis:review`, which it does not ask for when it first signs in | Only with `analysis:review`, which it does not ask for when it first signs in |
+| Submit a saved analysis run | Not yet | Not yet |
 
 An agent with one connection still does that connection's work. Asked for tasks with Notice alone, it reads in Notice's guide that Ntasks is missing, and which command adds it.
 

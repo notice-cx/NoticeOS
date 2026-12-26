@@ -50,7 +50,7 @@ it('asks a signed-in person to allow the agent once, and sends the browser on', 
   const landing = captureBrowserLanding(window), agent = parseAgentAccessLanding(window.location.href);
   render(<BrowserEntry createEntry={() => createBrowserEntry({ origin: window.location.origin, page: window, fetch, landing, agent })} />);
   expect(await screen.findByRole('heading', { name: 'Connect Example agent' })).toBeTruthy();
-  expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Read product reports and research']);
+  expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Read product reports, including revenue and costs, and research']);
   expect(screen.getByText('Your role in each workspace limits what the agent can do.')).toBeTruthy();
   expect(screen.queryByText('Operated')).toBeNull();
   fireEvent.click(screen.getByText('Allow'));
