@@ -11,7 +11,7 @@ This page shows how a product tells Notice that a release went live. The release
 
 - The asset's id. Open the asset's **Settings** tab. Under **Identity**, copy the **Product ID**, such as `example.com`.
 - The asset's token, the one its daily report uses. A standalone installation keeps it under `ASSET_TOKENS` in `workers/ingest/.dev.secrets.json`. See [the bootstrap secrets](/operate/secrets-and-credentials#four-bootstrap-secrets-stay-in-the-environment).
-- The ingest address: where the installation receives reports, such as `https://ingest.example.com`. It is not the Tower's address, and the release must be able to reach it. An installation that runs on one computer and is not reachable from the internet has no address that GitHub can reach; run the step on that computer instead, with `http://localhost` and the ingest's port.
+- The ingest address: where the installation receives reports, such as `https://ingest.example.com`. It is not the Tower's address, and the release must be able to reach it. An installation that runs on one computer has no such address, so its products cannot use this step. Record their releases with **Log a change** on the asset's **Results** tab.
 - A standalone installation. A customer workspace accepts daily reports only.
 - Node 20 or newer and Git where the release runs.
 
@@ -25,12 +25,12 @@ This page shows how a product tells Notice that a release went live. The release
    node scripts/record-deploy.mjs --asset example.com --task-prefix shop --since "$PREVIOUS_COMMIT"
    ```
 
-In a GitHub workflow, that is one last step of the job that deploys. Put the workflow's own file name in place of `deploy.yml`:
+In a GitHub workflow, that is one last step of the job that deploys. Put the workflow's own file name in place of `deploy.yml`, and your production branch in place of `main`:
 
 ```yaml
 - name: Record the release in Notice
   run: |
-    live=$(gh run list --workflow deploy.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha' || true)
+    live=$(gh run list --workflow deploy.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha' || true)
     node scripts/record-deploy.mjs --asset example.com --task-prefix shop --since "$live"
   env:
     GH_TOKEN: ${{ github.token }}
@@ -38,9 +38,9 @@ In a GitHub workflow, that is one last step of the job that deploys. Put the wor
     NOTICEOS_ASSET_TOKEN: ${{ secrets.NOTICEOS_ASSET_TOKEN }}
 ```
 
-`live` is the commit of the last run that succeeded, so the tasks of a release that failed in between are named too. `github.event.before` is not: it is the previous push, whether or not that push went live. The job needs two things for this:
+`live` is the commit of the last push whose run succeeded, so the tasks of a release that failed in between are named too. A run that succeeded without deploying counts as well. `github.event.before` is not the same: it is the previous push, whether or not that push went live. The job needs two things for this:
 
-- `permissions` with `actions: read` and `contents: read`.
+- `actions: read` and `contents: read`. Add them to the `permissions` the job already has: a `permissions` block switches off every permission it does not name.
 - The earlier commits: check the repository out with `fetch-depth: 0`. Without them, the step reads the released commit alone and says so.
 
 | Option | What it does |
@@ -76,7 +76,7 @@ A deploy that cannot be recorded never fails the release. The step ends normally
 
 ## Replace the key
 
-For its one asset, the token sends the daily report, the codebase report and its history, records deploys, reports a sale made to a paying agent, and reads the metrics endpoint. It cannot read Notice, change or remove a deploy, date one in the past, or do anything for another asset. Somebody who has it can add false reports, sales and deploys for that asset, and a false deploy can open the outcome check of one of its tasks too early. Replace it as soon as it may have leaked:
+For its one asset, the token sends the daily report, the codebase report and its history, records deploys, reports a sale made to a paying agent, and reads the metrics endpoint. It cannot read Notice, change or remove a deploy, or do anything for another asset. Only the imported history can carry past dates, and it names no tasks. Somebody who has it can add false reports, sales and deploys for that asset, and a false deploy can open the outcome check of one of its tasks too early. Replace it as soon as it may have leaked:
 
 1. Make a new token with `openssl rand -hex 32`.
 2. Put it under the asset's id in `ASSET_TOKENS`, then run `pnpm os:restart`. From then on the old token is refused.

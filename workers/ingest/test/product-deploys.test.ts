@@ -207,6 +207,21 @@ describe('the outcome check of the task a product names', () => {
     expect(before).toMatchObject([{ status: 'open' }]);
   });
 
+  it.each([5, 60])("cannot get the operator's check moved or closed with an imported release from %i days ago", async (days) => {
+    await tasks({ [MEADOW]: ['md-w1n.2'] });
+    const operator = (ref: string) => post(deploy({ ref, ...refs('md-w1n.2') }), OPERATOR_TOKEN);
+    await operator(COMMIT);
+    const before = await checks();
+    const at = new Date(Date.now() - days * DAY).toISOString();
+    const release = { source: 'releases.jsonl', sequence: 0, id: 'c'.repeat(64), commit: 'c'.repeat(40), recordedAt: at, deployedAt: at,
+      branch: 'Refs: md-w1n.2 x', supersedes: [] };
+    expect((await post({ version: 1, asset: MEADOW, reports: [], releases: [release] }, KEY, '/api/codebase-history?apply=true')).status).toBe(201);
+    expect(await events()).toHaveLength(2);
+    expect(await (await operator(NEXT)).json()).toMatchObject({ created: true, check: 'exists' });
+    expect(await checks()).toEqual(before);
+    expect(before).toMatchObject([{ status: 'open' }]);
+  });
+
   it.each([[5, ['closed', 'open']], [60, ['closed']]])('leaves a check that is there as it is, also when a deploy from %i days ago calls for another start', async (days, moved) => {
     await tasks({ [MEADOW]: ['md-w1n.2'] });
     await post(deploy(refs('md-w1n.2')));
