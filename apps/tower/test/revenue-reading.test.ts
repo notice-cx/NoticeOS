@@ -125,6 +125,10 @@ describe("whether a revenue total stands", () => {
     const site = { id: "meadow.example", displayName: "Meadow Board" };
     expect(unreadWindow(site, history(range(1, 21)), NOW)).toEqual([]);
     expect(unreadWindow(site, history(range(1, 21)), NOW + 3_600_000)).toMatchObject([{ through: "2026-09-21", gaps: [], late: true }]);
+    // An archived product is not read any more; a restored one is.
+    const archived = (to?: string) => unreadWindow(site, { ...history(range(1, 21)), archived: [{ from: "2026-09-10", ...(to ? { to } : {}) }] }, NOW + 3_600_000);
+    expect(archived()).toEqual([]);
+    expect(archived("2026-09-12")).toHaveLength(1);
   });
 });
 
@@ -160,10 +164,11 @@ describe("whether a traffic figure stands", () => {
   });
 
   it("counts a failure once it has cost a day", () => {
-    const ga4 = (kind: "failing" | "working", lastSuccessAt: string | null) =>
-      failedTraffic([{ id: "ga4", kind, site: { lastSuccessAt } as never }], NOW).ga4;
+    const ga4 = (kind: "failing" | "working", lastSuccessAt: string | null, status = "live") =>
+      failedTraffic({ status }, [{ id: "ga4", kind, site: { lastSuccessAt } as never }], NOW).ga4;
     expect(ga4("failing", "2026-09-23T12:00:00.000Z")).toBeUndefined();
     expect(ga4("failing", "2026-09-21T12:00:00.000Z")).toBe("failing");
     expect(ga4("working", "2026-09-01T12:00:00.000Z")).toBeUndefined();
+    expect(ga4("failing", "2026-09-21T12:00:00.000Z", "retired")).toBeUndefined();
   });
 });

@@ -1797,6 +1797,17 @@ describe("/financials — the month, drawn", () => {
     expect(container.textContent!.match(/Mediavine/g)).toHaveLength(1);
   });
 
+  it("states no total under the products when the one that failed has no row", () => {
+    const { container } = renderPage(payload({ dailyRevenue: {
+      from: "2026-08-01", to: "2026-08-31", reportedThrough: "2026-08-31", days: [], sources: [], coverage: [],
+      unread: [{ asset: "northwind.example", product: "Northwind", source: "mediavine-journey", provider: "mediavine",
+        through: "2026-08-31", due: "2026-08-31", gaps: ["2026-08-12"], late: false }],
+    } }));
+    expect(container.querySelector('[data-money-site="northwind.example"]')).toBeNull();
+    expect(container.querySelector('[data-money-site="meadow.example"]')).toHaveTextContent("$440.94");
+    expect(container.querySelector('[data-money-summary="total"]')).toHaveTextContent(/^Total net—$/);
+  });
+
   it("names the last day of a month still being published", () => {
     const { container } = renderPage(payload({ dailyRevenue: {
       from: "2026-08-01", to: "2026-08-31", reportedThrough: "2026-08-29", days: [], sources: [], coverage: [],

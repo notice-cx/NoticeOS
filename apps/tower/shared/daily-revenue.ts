@@ -115,6 +115,11 @@ export function archivedOn(stretches: readonly ArchivedStretch[] | undefined, da
   return stretches?.some((stretch) => stretch.from <= date && (stretch.to === undefined || date <= stretch.to)) ?? false;
 }
 
+/** Whether the asset is archived now. Nothing reads its sources any more, so a
+ * day they left out can no longer arrive. */
+export const archivedNow = (stretches: readonly ArchivedStretch[] | undefined): boolean =>
+  stretches?.some((stretch) => stretch.to === undefined) ?? false;
+
 export interface PortfolioDailyRevenue extends DailyRevenueHistory {
   /** Each source owed at least one day of the window. `since` is its first
    * reported day: it owes no day before it. `archived` lists the stretches

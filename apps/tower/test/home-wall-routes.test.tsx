@@ -1138,6 +1138,19 @@ describe("Home — the answer, the money and what is broken", () => {
     expect(tile).not.toHaveTextContent("vs a week before");
   });
 
+  it("adds an archived product's visitors and waits for no more of them", () => {
+    const days = (count: number) => Array.from({ length: count }, (_, index) => ({ t: new Date(Date.UTC(2026, 6, index + 1)).toISOString().slice(0, 10), v: 10 }));
+    const users = (series: { t: string; v: number }[]) => ({ series, provisionalFrom: null, collectedAt: null, timeZoneChanges: [] });
+    payload.assets = [
+      { ...SEEDED_ASSETS[0]!, activeUsers: users(days(28)) },
+      { ...SEEDED_ASSETS[0]!, id: "second.example", displayName: "Second Site", status: "retired", activeUsers: users(days(20).filter((day) => day.t !== "2026-07-10")) },
+    ];
+    const { container } = renderHome("/#home-timeline");
+    const tile = container.querySelector<HTMLElement>('[data-stat="Visitors in the last 28 days"]')!;
+    expect(tile.querySelector("[data-stat-figure]")).toHaveTextContent("470");
+    expect(tile).toHaveTextContent(/Daily counts added through Jul 28$/);
+  });
+
   it("gives every asset one row with its health word, in seed order, that opens its page", () => {
     withSecondSite();
     payload.attention = [alert({ id: 9, severity: "error" })];

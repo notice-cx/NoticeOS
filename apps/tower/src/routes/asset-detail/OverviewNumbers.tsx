@@ -33,7 +33,7 @@ export function overviewMeasuresForSite(data: AssetDetailFor<"overview">, days: 
   const report = row.cells.find((cell) => cell.column === "nightly-report");
   const reportLate = report?.state === "failing" || report?.state === "overdue";
   const readings = sourceReadings(data.asset.id, data.integrations.sources, connections, nowMs);
-  return overviewMeasures(data, days, nowMs, reportLate, { connections, failed: failedTraffic(readings, nowMs) });
+  return overviewMeasures(data, days, nowMs, reportLate, { connections, failed: failedTraffic(data.asset, readings, nowMs) });
 }
 
 // --- the site's numbers ------------------------------------------------------

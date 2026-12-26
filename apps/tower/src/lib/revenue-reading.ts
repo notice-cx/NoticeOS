@@ -5,7 +5,7 @@
 import { connectionState, integrationProvider } from "@noticeos/contract/integrations";
 import { siteStatus, type ConnectionReads, type SiteStatus } from "@shared/connection-status";
 import { providerName } from "@shared/connect-panel";
-import type { DailyRevenueHistory } from "@shared/daily-revenue";
+import { archivedNow, type DailyRevenueHistory } from "@shared/daily-revenue";
 import { omitsQuietDays, statesEveryDay, unreadDays, type UnreadRevenue } from "@shared/revenue-coverage";
 import { revenueExpectedThrough, shiftRevenueDate } from "@shared/revenue-projection";
 import { productCount } from "@shared/site-noun";
@@ -79,6 +79,7 @@ export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connec
 /** What one product's sources owe a window of its days, up to the newest day
  * each has had time to publish. */
 export function unreadWindow({ id, displayName }: { id: string; displayName: string }, { from, to, bySource = [], archived }: DailyRevenueHistory, nowMs: number): UnreadRevenue[] {
+  if (archivedNow(archived)) return [];
   return bySource.flatMap(({ source, provider, clock, since, days, reportedThrough }) => {
     const expected = revenueExpectedThrough(new Date(nowMs), clock);
     const unread = unreadDays({ everyDay: statesEveryDay(source), since, days: days.map((day) => day.date), latest: reportedThrough, archived },

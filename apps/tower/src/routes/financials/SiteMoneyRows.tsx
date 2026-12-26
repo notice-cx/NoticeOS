@@ -45,6 +45,7 @@ export function SiteMoneyRows({
   openPeriod,
   sites,
   estimates = false,
+  unread = false,
   className,
 }: {
   rows: readonly SiteMoneyRow[];
@@ -57,6 +58,9 @@ export function SiteMoneyRows({
   sites: number | null;
   /** The month holds estimated money, which these rows count with the booked. */
   estimates?: boolean;
+  /** A source of the month's revenue could not be read. Its product has no row
+   * when it has no other entry in the month, and the totals still miss it. */
+  unread?: boolean;
   className?: string;
 }) {
   const id = useId();
@@ -67,7 +71,6 @@ export function SiteMoneyRows({
   // "Sites, direct" is the total less the overhead; with no overhead it is the
   // total again, so it comes with the overhead row.
   const subtotal = several && overheadExists;
-  const unread = rows.some((row) => row.unread);
   const direct = sumMoneyFigures(owned.map((property) => property.figure));
   const portfolio = sumMoneyFigures([...owned.map((property) => property.figure), overhead]);
 
@@ -269,7 +272,7 @@ function SummaryRow({
   strong?: boolean;
   large?: boolean;
   ruled?: boolean;
-  /** A product it adds up could not be read, so its net is unknown. */
+  /** A source of its revenue could not be read, so its net is unknown. */
   unread?: boolean;
 }) {
   const net = unread ? null : figure.net;

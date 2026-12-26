@@ -7,5 +7,5 @@ import { failedTraffic, type FailedTraffic } from "@/lib/traffic-reading";
  * connection reads its Overview uses. */
 export function useFailedTraffic(data: Pick<AssetDetailPayload, "asset" | "integrations">, nowMs: number): FailedTraffic {
   const { credentials, items } = useConnections();
-  return failedTraffic(sourceReadings(data.asset.id, data.integrations.sources, { credentials, items }, nowMs), nowMs);
+  return failedTraffic(data.asset, sourceReadings(data.asset.id, data.integrations.sources, { credentials, items }, nowMs), nowMs);
 }

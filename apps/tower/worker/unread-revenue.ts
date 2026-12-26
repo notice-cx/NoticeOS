@@ -1,6 +1,7 @@
 import { STRIPE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
 import { assetDisplayName } from '@noticeos/contract/asset-name';
 import type { WorkspaceStore } from '@noticeos/postgres';
+import { archivedNow } from '../shared/daily-revenue';
 import { statesEveryDay, unreadDays, type UnreadRevenue } from '../shared/revenue-coverage';
 import { revenueExpectedThrough, shiftRevenueDate } from '../shared/revenue-projection';
 import { readSiteNames } from './daily-revenue';
@@ -16,7 +17,8 @@ type LedgerRevenue = { asset: string; source: string | null; family: string; cur
 /**
  * The sources behind a month's revenue that have not reported every day they
  * owe by `now`, with the days that are missing. A month counted from another
- * entry, such as a booked payout, owes no daily report. `currency` keeps the
+ * entry, such as a booked payout, owes no daily report, and an archived
+ * product none that can still arrive. `currency` keeps the
  * sources of one currency's total, `asset` those of one product.
  */
 export async function loadUnreadRevenue(
@@ -70,6 +72,7 @@ export async function loadUnreadRevenue(
         && !own.some(entry => !entry.daily && entry.family === row.family);
     if (!inTotal) return [];
     const named = site.get(row.asset);
+    if (archivedNow(named?.stretches)) return [];
     const unread = unreadDays({ ...reported, archived: named?.stretches }, from, due);
     return unread ? [{
       asset: row.asset, product: named ? assetDisplayName(named.isOs, named.displayName) : row.asset,

@@ -1,6 +1,7 @@
 import { Activity, Cable, Check, CircleHelp, Plus } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { isRetired } from "@shared/asset-setup";
 import { sourceReadings, type ConnectionReads } from "@shared/connection-status";
 import { firstRunSite, firstRunSteps, sitePath, type FirstRunStep, type FirstRunStepKey } from "@shared/first-run";
 import { viewCovers } from "@shared/asset-detail-views";
@@ -269,9 +270,10 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
 
 function VisitorsLast28Days({ assets, connections, nowMs }: { assets: readonly AssetCard[]; connections: ConnectionReads; nowMs: number }) {
   const people = peopleInLast28Days(assets);
-  const { fault, note } = people ? trafficCoverage(assets.map((asset) => ({
+  // An archived product's days count, and it owes no more of them.
+  const { fault, note } = people ? trafficCoverage(assets.filter((asset) => !isRetired(asset.status)).map((asset) => ({
     lane: "ga4", trend: asset.activeUsers, product: asset.displayName,
-    fault: failedTraffic(sourceReadings(asset.id, asset.dataSources, connections, nowMs), nowMs).ga4,
+    fault: failedTraffic(asset, sourceReadings(asset.id, asset.dataSources, connections, nowMs), nowMs).ga4,
   })), { start: people.series[0]!.t, end: people.date }, "sum") : { fault: null, note: null };
   const reported = people?.series.filter((point) => point.v !== null) ?? [];
   const usual = reported.length >= 3 ? reported.reduce((sum, day) => sum + (day.v ?? 0), 0) / reported.length : null;

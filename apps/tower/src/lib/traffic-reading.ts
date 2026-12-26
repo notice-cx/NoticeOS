@@ -2,6 +2,7 @@
 // (`revenue-reading`): a source that failed, or skipped a day it has reported
 // past, leaves a total unknown. An average is taken over the days there are,
 // so it stands and says how many.
+import { isRetired } from "@shared/asset-setup";
 import type { SourceReading } from "@shared/connection-status";
 import { unreadDays } from "@shared/revenue-coverage";
 import type { SignalTrend } from "@shared/wall";
@@ -31,8 +32,10 @@ export interface TrafficCoverage {
 const DAY_MS = 86_400_000;
 
 /** The sources whose connection failed long enough ago to have missed a day.
- * One that fails an hour after a full read has left nothing out yet. */
-export function failedTraffic(readings: readonly Pick<SourceReading, "id" | "kind" | "site">[], nowMs: number): FailedTraffic {
+ * One that fails an hour after a full read has left nothing out yet, and
+ * nothing reads the sources of an archived product. */
+export function failedTraffic({ status }: { status: string }, readings: readonly Pick<SourceReading, "id" | "kind" | "site">[], nowMs: number): FailedTraffic {
+  if (isRetired(status)) return {};
   return Object.fromEntries(readings.flatMap(({ id, kind, site }) => {
     if (kind !== "failing" && kind !== "overdue") return [];
     const read = site?.lastSuccessAt ?? null;

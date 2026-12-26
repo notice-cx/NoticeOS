@@ -549,6 +549,7 @@ function Ledger({ data }: { data: FinancialsPayload }) {
           period={data.period}
           openPeriod={openPeriod}
           sites={sites}
+          unread={failed}
           // Read from the rows: estimates can cancel or mix currencies. A payload
           // without the flag falls back to the estimated sum.
           estimates={shown.estimates ?? Boolean(equation.breakdown && (equation.breakdown.estimated.currency === null
