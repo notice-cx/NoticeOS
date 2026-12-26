@@ -1785,7 +1785,7 @@ describe("/financials — the month, drawn", () => {
   it("states no revenue or net over a gap, and names the product and source once", () => {
     const { container } = renderPage(payload({ dailyRevenue: {
       from: "2026-08-01", to: "2026-08-31", reportedThrough: "2026-08-31", days: [], sources: [], coverage: [],
-      unread: [{ asset: "meadow.example", product: "Meadow Board", source: "mediavine-journey", provider: "mediavine", clock: { timeZone: "UTC", readyAfterMinute: 0 },
+      unread: [{ asset: "meadow.example", product: "Meadow Board", source: "mediavine-journey", provider: "mediavine", timeZone: "UTC",
         through: "2026-08-31", due: "2026-08-31", gaps: ["2026-08-12"], late: false }],
     } }));
     const hero = container.querySelector<HTMLElement>("[data-money-answer]")!;
@@ -1800,7 +1800,7 @@ describe("/financials — the month, drawn", () => {
   it("states no total under the products when the one that failed has no row", () => {
     const { container } = renderPage(payload({ dailyRevenue: {
       from: "2026-08-01", to: "2026-08-31", reportedThrough: "2026-08-31", days: [], sources: [], coverage: [],
-      unread: [{ asset: "northwind.example", product: "Northwind", source: "mediavine-journey", provider: "mediavine", clock: { timeZone: "UTC", readyAfterMinute: 0 },
+      unread: [{ asset: "northwind.example", product: "Northwind", source: "mediavine-journey", provider: "mediavine", timeZone: "UTC",
         through: "2026-08-31", due: "2026-08-31", gaps: ["2026-08-12"], late: false }],
     } }));
     expect(container.querySelector('[data-money-site="northwind.example"]')).toBeNull();
@@ -1811,7 +1811,7 @@ describe("/financials — the month, drawn", () => {
   it("names the last day of a month still being published", () => {
     const { container } = renderPage(payload({ dailyRevenue: {
       from: "2026-08-01", to: "2026-08-31", reportedThrough: "2026-08-29", days: [], sources: [], coverage: [],
-      unread: [{ asset: "meadow.example", product: "Meadow Board", source: "mediavine-journey", provider: "mediavine", clock: { timeZone: "UTC", readyAfterMinute: 0 },
+      unread: [{ asset: "meadow.example", product: "Meadow Board", source: "mediavine-journey", provider: "mediavine", timeZone: "UTC",
         through: "2026-08-29", due: "2026-08-31", gaps: [], late: true }],
     } }));
     const hero = container.querySelector<HTMLElement>("[data-money-answer]")!;

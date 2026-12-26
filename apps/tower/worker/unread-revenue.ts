@@ -1,18 +1,20 @@
 import { STRIPE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
 import { assetDisplayName } from '@noticeos/contract/asset-name';
+import { TEMPO_MPP_SOURCE } from '@noticeos/contract/tempo-mpp';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { archivedNow } from '../shared/daily-revenue';
 import { statesEveryDay, unreadDays, type UnreadRevenue } from '../shared/revenue-coverage';
 import { revenueExpectedThrough, shiftRevenueDate } from '../shared/revenue-projection';
 import { readSiteNames } from './daily-revenue';
 import { monthDate } from './ledger-history';
+import { loadTempoScan } from './tempo-scan';
 
 type SourceMonth = {
   asset: string; source: string; provider: string; family: string;
   timeZone: string; readyAfterMinute: number;
   currencies: string[]; since: string; latest: string; days: string[] | null;
 };
-type LedgerRevenue = { asset: string; source: string | null; family: string; currency: string; daily: boolean };
+type LedgerRevenue = { asset: string; source: string | null; provider: string | null; family: string; currency: string; daily: boolean; booked: boolean };
 
 /**
  * The sources behind a month's revenue that have not reported every day they
@@ -48,34 +50,40 @@ export async function loadUnreadRevenue(
       ORDER BY r.asset_id COLLATE "C", r.source COLLATE "C"`,
     [from, end, STRIPE_REVENUE_SOURCE, osTimeZone, now.toISOString(), asset ?? null]));
   const owing = sources.flatMap(row => {
-    const clock = { timeZone: row.source === STRIPE_REVENUE_SOURCE ? osTimeZone : row.timeZone, readyAfterMinute: Number(row.readyAfterMinute) };
-    const expected = revenueExpectedThrough(now, clock);
+    const timeZone = row.source === STRIPE_REVENUE_SOURCE ? osTimeZone : row.timeZone;
+    const expected = revenueExpectedThrough(now, { timeZone, readyAfterMinute: Number(row.readyAfterMinute) });
     const due = expected < end ? expected : end;
     const reported = { everyDay: statesEveryDay(row.source), since: row.since, days: row.days ?? [], latest: row.latest };
-    return unreadDays(reported, from, due) ? [{ row, reported, due, clock }] : [];
+    return unreadDays(reported, from, due) ? [{ row, reported, due, timeZone }] : [];
   });
   if (owing.length === 0) return [];
-  const [ledger, names] = await Promise.all([
+  const [ledger, names, tempoScan] = await Promise.all([
     store.read(tx => tx.query<LedgerRevenue>(
-      `SELECT DISTINCT asset_id AS asset, source, family, currency::text AS currency, entry_id < 0 AS daily
-         FROM noticeos.financial_ledger WHERE period_month = $1::date AND kind = 'revenue'`, [from])),
+      `SELECT DISTINCT l.asset_id AS asset, l.source, s.provider, l.family, l.currency::text AS currency,
+              l.entry_id < 0 AS daily, l.booking_state = 'reconciled' AS booked
+         FROM noticeos.financial_ledger l LEFT JOIN noticeos_ref.revenue_sources s ON s.source = l.source AND s.family = l.family
+        WHERE l.period_month = $1::date AND l.kind = 'revenue'`, [from])),
     readSiteNames(store, osTimeZone),
+    owing.some(({ row }) => row.source === TEMPO_MPP_SOURCE) ? loadTempoScan(store, now) : null,
   ]);
   const site = new Map(names.map(row => [row.asset, row]));
-  return owing.flatMap(({ row, reported, due, clock }) => {
+  return owing.flatMap(({ row, reported, due, timeZone }) => {
     const own = ledger.filter(entry => entry.asset === row.asset);
     const counted = own.filter(entry => entry.daily && entry.source === row.source);
     const inTotal = counted.length > 0
       ? currency === undefined || counted.some(entry => entry.currency === currency)
       : row.days === null && (currency === undefined || row.currencies.includes(currency))
-        && !own.some(entry => !entry.daily && entry.family === row.family);
+        && !own.some(entry => !entry.daily && entry.family === row.family
+          // Another provider's figure says nothing of this one's.
+          && (entry.provider === row.provider || (entry.provider === null && entry.booked)));
     if (!inTotal) return [];
     const named = site.get(row.asset);
     if (archivedNow(named?.stretches)) return [];
     const unread = unreadDays({ ...reported, archived: named?.stretches }, from, due);
     return unread ? [{
       asset: row.asset, product: named ? assetDisplayName(named.isOs, named.displayName) : row.asset,
-      source: row.source, provider: row.provider, clock, ...unread,
+      source: row.source, provider: row.provider, timeZone,
+      ...(tempoScan && row.source === TEMPO_MPP_SOURCE ? { scan: tempoScan(row.asset) } : {}), ...unread,
     }] : [];
   });
 }

@@ -100,14 +100,12 @@ export function SearchPair({
 }
 
 /** One chart's providers, in the order the legend reads them. Google leads
- * because every decision on the Search tab is about Google organic; Bing joins
- * only where it has reported something. */
+ * because every decision on the Search tab is about Google organic; the chart
+ * draws Bing only where it has reported something. */
 export function searchTrends(trends: WebSearchTrends): TrendInput[] {
   return [
     { name: "Google", lane: "gsc", tone: "primary", trend: trends.google },
-    ...(trends.bing.series.length > 0
-      ? [{ name: "Bing", lane: "bing-webmaster" as const, tone: "bing" as const, trend: trends.bing }]
-      : []),
+    { name: "Bing", lane: "bing-webmaster", tone: "bing", trend: trends.bing },
   ];
 }
 
@@ -166,7 +164,7 @@ export function chartAnnotations(
  */
 export function TrendPanel({
   title,
-  trends,
+  trends: read,
   states = {},
   days,
   aggregate,
@@ -188,13 +186,15 @@ export function TrendPanel({
   /** False where one window cannot be read against the one before it. */
   compared?: boolean;
 }) {
+  // A source with nothing to draw can still be the failed one.
+  const trends = read.filter((one, index) => index === 0 || one.trend.series.length > 0);
   const { merged, value, delta, completedWindow, reportedWindow } = metricWindow(
     trends.map((one) => one.trend),
     days,
     aggregate,
   );
   const { fault, note } = completedWindow
-    ? trafficCoverage(trends.map(({ lane, trend }) => ({ lane, trend, state: states[lane] })), completedWindow, aggregate)
+    ? trafficCoverage(read.map(({ lane, trend }) => ({ lane, trend, state: states[lane] })), completedWindow, aggregate)
     : { fault: null, note: null };
   const visible = new Set(windowSeries(merged.series, days).map((point) => point.t));
   const series: HeroSeries[] = trends.flatMap((one): HeroSeries[] => {

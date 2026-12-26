@@ -85,7 +85,7 @@ function countMove(spec: CountSpec, days: RangeDays, states: TrafficStates): Gro
   const sources = spec.sources.filter((source) => reported(source.trend));
   if (!sources.some((source) => enough(source.trend))) return null;
   const window = metricWindow(sources.map((source) => source.trend), days, spec.kind);
-  const measure = trafficMeasure({ key: "people", name: spec.label, unit: spec.unit, kind: spec.kind, sources, days, states });
+  const measure = trafficMeasure({ key: "people", name: spec.label, unit: spec.unit, kind: spec.kind, sources: spec.sources, days, states });
   // A total nobody can state has no change either.
   const delta = measure.value === null ? null : window.delta;
   return {

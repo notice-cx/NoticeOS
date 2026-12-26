@@ -28,8 +28,8 @@ const sourceLines = list(item => moneyLine(item) && fields(item, {
 }));
 
 const unreadRevenue = list(item => fields(item, { asset: string, product: string, source: string, provider: string,
-  clock: item => fields(item, { timeZone: zone, readyAfterMinute: integer }),
-  through: nullable(day), due: day, gaps: list(day), late: boolean }));
+  timeZone: zone, through: nullable(day), due: day, gaps: list(day), late: boolean },
+  { scan: nullable(scan => fields(scan, { state: oneOf(['working', 'failing', 'overdue']), completedAt: nullable(instant) })) }));
 
 /** Stored provider estimates use signed USD minor units; zero is an observation. */
 export function dailyRevenueHistory(value: unknown): boolean {

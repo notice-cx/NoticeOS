@@ -1,3 +1,4 @@
+import { TEMPO_MPP_SOURCE } from "@noticeos/contract/tempo-mpp";
 import { sitePath } from "@shared/first-run";
 import type { UnreadRevenue } from "@shared/revenue-coverage";
 import { nameList } from "@shared/site-noun";
@@ -5,6 +6,7 @@ import { TASK_SOURCES_PATH } from "@shared/task-source";
 import type { AssetCard, SystemBand } from "@shared/wall";
 import type { WorkPayload } from "@shared/work";
 import { readRevenue, revenueIssues, sourcesPath } from "./revenue-reading";
+import { trafficIssues } from "./traffic-reading";
 import { compareIssues, wallIssues, type WallIssue, type WallIssueInputs } from "./wall-issues";
 import { withSystemIssues } from "./wall-system-state";
 import { taskPath } from "./task-path";
@@ -34,19 +36,22 @@ export function deskIssues({ unreadRevenue, tasks, ...inputs }: WallIssueInputs 
   /** The projects the newest task read could not count. */
   tasks?: { projects: readonly string[]; capturedAt: string | null };
 }): WallIssue[] {
+  const { failed } = readRevenue(unreadRevenue, inputs.connections, inputs.nowMs);
   return [
-    ...portfolioIssues(inputs),
-    ...revenueIssues(readRevenue(unreadRevenue, inputs.connections, inputs.nowMs)),
+    ...portfolioIssues({ ...inputs, listed: failed.filter((source) => source.fault === "failing") }),
+    ...revenueIssues({ failed }),
+    ...trafficIssues(inputs.assets, inputs.connections, inputs.nowMs),
     ...taskIssues(tasks?.projects ?? [], tasks?.capturedAt ?? null),
   ].sort(compareIssues);
 }
 
 /** A problem that is a source not read, which System health explains. */
-export const isUnreadSource = (issue: Pick<WallIssue, "key">) => /^(?:source|revenue|tasks)-/.test(issue.key);
+export const isUnreadSource = (issue: Pick<WallIssue, "key">) => /^(?:source|revenue|traffic|tasks)-/.test(issue.key);
 
 export function issueDestination(issue: WallIssue, assets: readonly AssetCard[]): string {
   if (issue.task) return taskPath(issue.task, issue.assets.length === 1 ? issue.assets[0] : undefined);
   if (issue.key.startsWith("tasks-")) return TASK_SOURCES_PATH;
+  if (issue.key.startsWith(`revenue-${TEMPO_MPP_SOURCE}-`)) return sourcesPath(issue.assets, TEMPO_MPP_SOURCE);
   const asset = issue.assets.length === 1 ? assets.find(candidate => candidate.id === issue.assets[0]) : undefined;
   if (asset) return isUnreadSource(issue) ? sourcesPath([asset.id]) : sitePath(asset);
   return issue.key.startsWith("system-") || isUnreadSource(issue) ? "/health" : "/alerts";

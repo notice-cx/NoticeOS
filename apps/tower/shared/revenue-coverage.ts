@@ -1,6 +1,6 @@
 import { MEDIAVINE_REVENUE_SOURCE, STRIPE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
 import { archivedOn, type ArchivedStretch } from './daily-revenue';
-import { shiftRevenueDate, type RevenueReportingClock } from './revenue-projection';
+import { shiftRevenueDate } from './revenue-projection';
 
 /** The days of a stretch a revenue source owes and has not reported. */
 export interface UnreadDays {
@@ -22,15 +22,24 @@ export interface UnreadRevenue extends UnreadDays {
   source: string;
   /** The connected provider that reports it. */
   provider: string;
-  /** When its days are due: what a read had time to cover. */
-  clock: RevenueReportingClock;
+  /** The clock its days are counted on. */
+  timeZone: string;
+  scan?: SourceScan | null;
+}
+
+/** The last read of a source the connection checks do not cover, as the store
+ * keeps it. Null once nothing reads the source for the product. */
+export interface SourceScan {
+  state: 'working' | 'failing' | 'overdue';
+  /** When it last read everything there was. */
+  completedAt: string | null;
 }
 
 /** What a source has reported, of revenue or of traffic. */
 export interface ReportedDays {
   /** Whether it states every day, zero included: a day it left out was then
    * never read. Another source leaves out a day with nothing in it, or is read
-   * in order, so a hole in its days is not a missed report. */
+   * in order, so only a day after its newest whole one is unread. */
   everyDay: boolean;
   /** Its first reported day: it owes none before it. */
   since: string;
@@ -53,7 +62,7 @@ export const omitsQuietDays = (source: string) => !statesEveryDay(source) && sou
 export function unreadDays(source: ReportedDays, from: string, due: string): UnreadDays | null {
   const { latest } = source;
   const reported = new Set(source.days);
-  const read = (date: string) => reported.has(date) || (!source.everyDay && latest !== null && date <= latest);
+  const read = (date: string) => source.everyDay ? reported.has(date) : latest !== null && date <= latest;
   const owed: string[] = [];
   for (let date = source.since > from ? source.since : from; date <= due; date = shiftRevenueDate(date, 1)) {
     if (!archivedOn(source.archived, date)) owed.push(date);

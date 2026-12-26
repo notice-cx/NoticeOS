@@ -167,7 +167,7 @@ export function FailedSources({ reading, products = false }: { reading: RevenueR
     <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-sm" data-revenue-failed="">
       {reading.failed.map((failure) => (
         <li key={`${failure.asset}:${failure.source}`} className="min-w-0">
-          <Link to={sourcesPath([failure.asset])}
+          <Link to={sourcesPath([failure.asset], failure.source)}
             className="inline-flex min-w-0 items-center gap-1.5 text-secondary-foreground underline-offset-4 wrap-anywhere hover:text-foreground hover:underline max-sm:min-h-11">
             <SeverityDot severity={failure.fault === "failing" ? "error" : "warn"} size="sm" />
             <span>{products ? <><b className="font-semibold">{failure.product}</b> </> : null}{faultText(failure)}</span>

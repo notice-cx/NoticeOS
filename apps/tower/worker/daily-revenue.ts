@@ -1,6 +1,7 @@
 import { STRIPE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
 import { assetDisplayName } from '@noticeos/contract/asset-name';
 import { LIFECYCLE_ANNOTATION_KIND, LIFECYCLE_REF_PREFIX } from '@noticeos/contract/configuration';
+import { TEMPO_MPP_SOURCE } from '@noticeos/contract/tempo-mpp';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import {
   archivedOn, commonRevenueClock, operatorRevenueClock, revenueCalendarDate,
@@ -12,6 +13,7 @@ import { calendarDayStart } from '../shared/reporting-calendar';
 import type { AssetCard } from '../shared/wall';
 import { cents } from './ledger-history';
 import { loadStripeCalendar, stripeCalendarKey } from './stripe-calendar';
+import { loadTempoScan } from './tempo-scan';
 
 // Daily revenue from the revenue ledger (`noticeos.current_revenue`). Stripe
 // receipts have timestamps and follow the operator's selected day.
@@ -130,8 +132,9 @@ export async function loadRevenueHistories(store: WorkspaceStore, options: Reven
   const fromDates = plans.map((plan) => plan.window.from);
   const stripeWindow = windowOn(fallback, now, days);
   const stripeAssets = [...new Set(pairs.filter(pair => pair.source === STRIPE_REVENUE_SOURCE).map(pair => pair.asset))];
-  const [stripe, { dayRows, throughRows }] = await Promise.all([
+  const [stripe, tempoScan, { dayRows, throughRows }] = await Promise.all([
     loadStripeCalendar(store, fallback.timeZone, stripeWindow.from, stripeWindow.to, stripeAssets),
+    pairs.some(({ source }) => source === TEMPO_MPP_SOURCE) ? loadTempoScan(store, now) : null,
     store.read(async (tx) => ({
       dayRows: await tx.query<{ asset: string; source: string; currency: string; date: string; amountMinor: bigint; salesMinor: bigint | null; refundsMinor: bigint | null; feesMinor: bigint | null; payments: number | null; refunds: number | null }>(
         `SELECT r.asset_id AS asset, r.source, r.currency, r.revenue_date::text AS date, SUM(r.amount_minor)::bigint AS "amountMinor",
@@ -171,7 +174,8 @@ export async function loadRevenueHistories(store: WorkspaceStore, options: Reven
         reportedThrough: calendar?.reportedThrough ?? null, partialDates: calendar?.partialDates };
     }
     return { ...source, currency: pair.currency, since: pair.since,
-      days: daysOf.get(key(pair)) ?? [], reportedThrough: throughOf.get(key(pair)) ?? null };
+      days: daysOf.get(key(pair)) ?? [], reportedThrough: throughOf.get(key(pair)) ?? null,
+      ...(tempoScan && pair.source === TEMPO_MPP_SOURCE ? { scan: tempoScan(pair.asset) } : {}) };
   }))]));
 }
 

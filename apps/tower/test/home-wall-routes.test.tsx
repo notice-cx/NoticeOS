@@ -930,7 +930,7 @@ describe("Home — the answer, the money and what is broken", () => {
   describe("a month whose revenue was only partly read", () => {
     const estimates = { ...POPULATED_PORTFOLIO, booked: { currency: "USD", revenue: 0, cost: 0, net: 0 }, wallRevenueUsd: { forecast: 45, booked: 0 } };
     const short = (over: Partial<UnreadRevenue> = {}): UnreadRevenue => ({
-      asset: "meadow.example", product: "Meadow Board", source: "mediavine-journey", provider: "mediavine", clock: { timeZone: "UTC", readyAfterMinute: 0 },
+      asset: "meadow.example", product: "Meadow Board", source: "mediavine-journey", provider: "mediavine", timeZone: "UTC",
       through: "2026-07-26", due: "2026-07-28", gaps: [], late: true, ...over,
     });
     const GAP = { through: "2026-07-28", gaps: ["2026-07-10"], late: false };

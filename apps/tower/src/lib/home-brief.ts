@@ -5,6 +5,7 @@ import { formatInt, formatPercent, formatSeriesDate, formatUsd } from "@/lib/for
 import type { BarStripPoint } from "@/components/viz/BarStrip";
 import { assetContributors } from "@/lib/asset-contributors";
 import { coverageNote, faultText, type RevenueReading } from "@/lib/revenue-reading";
+import { visitorWindow } from "@/lib/traffic-reading";
 import { monthRevenue } from "@/lib/wall-revenue";
 
 // The portfolio's readings that are not Home's money hero: yesterday's
@@ -69,9 +70,9 @@ export function peopleInLast28Days(assets: readonly Pick<AssetCard, "id" | "disp
       .filter((point) => asset.activeUsers.provisionalFrom === null || point.t < asset.activeUsers.provisionalFrom)
       .map((point) => [point.t, point.v])),
   }));
-  const date = sources.flatMap((source) => [...source.days.keys()]).sort().at(-1);
-  if (!date) return null;
-  const start = shiftLabel(date, -(DEFAULT_RANGE_DAYS - 1));
+  const window = visitorWindow(assets);
+  if (!window) return null;
+  const { start, end: date } = window;
   const reporting = sources.filter((source) => [...source.days.keys()].some((day) => day >= start));
   const series: BarStripPoint[] = Array.from({ length: DEFAULT_RANGE_DAYS }, (_, index) => {
     const t = shiftLabel(start, index);

@@ -514,12 +514,13 @@ function Ledger({ data }: { data: FinancialsPayload }) {
 
   const reading = readRevenue(data.dailyRevenue?.unread, connections, now);
   const failed = reading.failed.length > 0;
-  // The months whose revenue is unknown: the shown one, and the open month
-  // while another is shown.
+  // The months whose revenue is unknown: the shown one, by its own read, and
+  // the open month while another is shown.
+  const wallPeriod = wall?.portfolio?.wallRevenueUsd?.period;
   const unreadMonths = new Set([
     ...(failed ? [shown.period] : []),
-    ...(wall?.portfolio?.wallRevenueUsd?.period && readRevenue(wall.portfolio.unreadRevenue, connections, now).failed.length > 0
-      ? [wall.portfolio.wallRevenueUsd.period] : []),
+    ...(wallPeriod && wallPeriod !== shown.period && readRevenue(wall.portfolio.unreadRevenue, connections, now).failed.length > 0
+      ? [wallPeriod] : []),
   ]);
   const equation = monthEquation(shown, openPeriod, data.costLines.length);
   // Home and TV project a single revenue subtotal. A mixed or refreshed

@@ -162,10 +162,12 @@ export interface TrafficInput {
  * the page has for a metric over a window. The usual level is the window
  * before it, a day at a time, so the chart's dashed line is the same
  * comparison the figure's change is made against. */
-export function trafficMeasure({ key, name, unit, kind, sources, days, states = {} }: TrafficInput): Measure {
+export function trafficMeasure({ key, name, unit, kind, sources: read, days, states = {} }: TrafficInput): Measure {
+  // A source with nothing to draw can still be the failed one.
+  const sources = read.filter((one) => hasPoints(one.trend));
   const window = metricWindow(sources.map((one) => one.trend), days, kind);
   const { fault, note } = window.completedWindow
-    ? trafficCoverage(sources.map(({ lane, trend }) => ({ lane, trend, state: states[lane] })), window.completedWindow, kind)
+    ? trafficCoverage(read.map(({ lane, trend }) => ({ lane, trend, state: states[lane] })), window.completedWindow, kind)
     : { fault: null, note: null };
   const end = window.merged.series.at(-1)!.t;
   const { days: drawn, gaps } = measureDays(
@@ -243,11 +245,8 @@ function peopleMeasure(data: AssetDetailFor<"overview">, days: RangeDays): Measu
 
 function searchMeasure(data: AssetDetailFor<"overview">, days: RangeDays, states: TrafficStates): Measure | null {
   const { google, bing } = data.performance.webSearchClicks;
-  const sources = [
-    ...(hasPoints(google) ? [{ name: "Google", lane: "gsc" as const, trend: google }] : []),
-    ...(hasPoints(bing) ? [{ name: "Bing", lane: "bing-webmaster" as const, trend: bing }] : []),
-  ];
-  if (sources.length === 0) return null;
+  if (!hasPoints(google) && !hasPoints(bing)) return null;
+  const sources = [{ name: "Google", lane: "gsc" as const, trend: google }, { name: "Bing", lane: "bing-webmaster" as const, trend: bing }];
   return trafficMeasure({ key: "search", name: "Search clicks", unit: "clicks", kind: "sum", sources, days, states });
 }
 
@@ -327,7 +326,7 @@ function moneyMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs: 
     estimated: month.booking === "forecast",
     comparison: null,
     days: [],
-    history: month.series.length >= 2 ? month.series.map((point) => ({ t: point.t, v: point.v })) : [],
+    history: month.series.length >= 2 ? month.series.map((point) => ({ t: point.t, v: failed.length > 0 && point.t === month.period ? null : point.v })) : [],
     provisionalFrom: null,
     usual: null,
     normal: null,

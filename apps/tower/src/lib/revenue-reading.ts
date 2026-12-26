@@ -4,8 +4,10 @@
 // with the last day it covers.
 import { connectionState, integrationProvider } from "@noticeos/contract/integrations";
 import { siteStatus, type ConnectionReads, type SiteStatus } from "@shared/connection-status";
+import { TEMPO_MPP_SOURCE } from "@noticeos/contract/tempo-mpp";
 import { providerName } from "@shared/connect-panel";
-import { archivedNow, type DailyRevenueHistory } from "@shared/daily-revenue";
+import { archivedNow, calendarDateIn, type DailyRevenueHistory } from "@shared/daily-revenue";
+import { calendarDayStart } from "@shared/reporting-calendar";
 import { omitsQuietDays, statesEveryDay, unreadDays, type UnreadRevenue } from "@shared/revenue-coverage";
 import { revenueExpectedThrough, shiftRevenueDate } from "@shared/revenue-projection";
 import { productCount } from "@shared/site-noun";
@@ -34,32 +36,36 @@ export interface RevenueReading {
 }
 
 const sourceName = (provider: string) => {
+  if (provider === TEMPO_MPP_SOURCE) return "Tempo MPP";
   const known = integrationProvider(provider);
   return known ? providerName(known) : provider;
 };
 
-type SourceState = { kind: "failing" | "overdue"; site: SiteStatus | null } | { kind: "publishing" | "unused" };
+type SourceState = { kind: "failing" | "overdue"; site: SiteStatus | null; readAt: string | null } | { kind: "publishing" | "unused" };
 
-/** What the source's own connection says about days it has not reported. An
- * unread connection cannot turn a late report into a failure. */
-function sourceState({ asset, provider }: UnreadRevenue, { credentials, items }: ConnectionReads): SourceState {
+/** What the source's own connection, or its saved scan, says about days it has
+ * not reported. An unread connection cannot turn a late report into a failure. */
+function sourceState({ asset, provider, scan }: UnreadRevenue, { credentials, items }: ConnectionReads): SourceState {
+  if (scan === null) return { kind: "unused" };
+  if (scan) return scan.state === "working" ? { kind: "publishing" } : { kind: scan.state, site: null, readAt: scan.completedAt };
   if (credentials === undefined || items === null) return { kind: "publishing" };
   const credential = credentials.get(provider);
   const site = siteStatus(asset, items.filter((item) => item.asset === asset && item.provider === provider
     && item.capability === `${provider}-revenue` && item.state !== "disconnected"));
   const connection = credential ? connectionState(credential) : "not-connected";
   if (!site || site.kind === "not-using" || connection === "not-connected") return { kind: "unused" };
-  if (site.kind === "failing" || connection === "failing") return { kind: "failing", site };
-  return site.kind === "overdue" ? { kind: "overdue", site } : { kind: "publishing" };
+  const readAt = site.lastSuccessAt;
+  if (site.kind === "failing" || connection === "failing") return { kind: "failing", site, readAt };
+  return site.kind === "overdue" ? { kind: "overdue", site, readAt } : { kind: "publishing" };
 }
 
 /** The newest day the source has been read for. One that leaves out quiet days
- * was read past its last earnings, as far as its last completed read reached. */
-function readThrough({ source, through, clock }: UnreadRevenue, site: SiteStatus | null): string | null {
-  const read = site?.lastSuccessAt;
-  if (!read || !omitsQuietDays(source)) return through;
-  const reached = revenueExpectedThrough(new Date(read), clock);
-  return through !== null && through > reached ? through : reached;
+ * was read past its last earnings: a completed read asks for every day before
+ * its own. */
+function readThrough({ source, through, timeZone }: UnreadRevenue, readAt: string | null): string | null {
+  if (readAt === null || !omitsQuietDays(source)) return through;
+  const asked = shiftRevenueDate(calendarDateIn(timeZone)(new Date(readAt)), -1);
+  return through !== null && through > asked ? through : asked;
 }
 
 export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connections: ConnectionReads, nowMs: number): RevenueReading {
@@ -75,10 +81,10 @@ export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connec
     if (!source.late) continue;
     const state = sourceState(source, connections);
     if (state.kind === "failing" || state.kind === "overdue") {
-      const through = readThrough(source, state.site);
+      const through = readThrough(source, state.readAt);
       if (through !== null && through >= source.due) continue;
       failed.push({ ...source, through, fault: state.kind, name,
-        began: failureSince(state.site?.failure, connections, nowMs) ?? state.site?.lastSuccessAt ?? null });
+        began: failureSince(state.site?.failure, connections, nowMs) ?? state.readAt });
     } else if (state.kind === "publishing" && !omitsQuietDays(source.source)) {
       if (source.through === null) waiting.push(name);
       else covered.push(source.through);
@@ -91,12 +97,12 @@ export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connec
  * each has had time to publish. */
 export function unreadWindow({ id, displayName }: { id: string; displayName: string }, { from, to, bySource = [], archived }: DailyRevenueHistory, nowMs: number): UnreadRevenue[] {
   if (archivedNow(archived)) return [];
-  return bySource.flatMap(({ source, provider, clock, since, days, reportedThrough }) => {
+  return bySource.flatMap(({ source, provider, clock, since, days, reportedThrough, scan }) => {
     const expected = revenueExpectedThrough(new Date(nowMs), clock);
     const unread = unreadDays({ everyDay: statesEveryDay(source), since, days: days.map((day) => day.date), latest: reportedThrough, archived },
       from, expected < to ? expected : to);
-    return unread ? [{ asset: id, product: displayName, source, provider,
-      clock: { timeZone: clock.timeZone, readyAfterMinute: clock.readyAfterMinute }, ...unread }] : [];
+    return unread ? [{ asset: id, product: displayName, source, provider, timeZone: clock.timeZone,
+      ...(scan === undefined ? {} : { scan }), ...unread }] : [];
   });
 }
 
@@ -111,22 +117,30 @@ export function coverageNote({ failed, through, waiting }: RevenueReading): stri
 export const missedDay = ({ failed }: Pick<RevenueReading, "failed">, date: string) =>
   failed.some(({ gaps, late, through }) => gaps.includes(date) || (late && (through === null || date > through)));
 
+/** The source's own days that one of the reader's days takes in. */
+function sourceDays(date: string, readerZone: string, sourceZone: string): string[] {
+  const dateOf = calendarDateIn(sourceZone);
+  const last = dateOf(new Date(calendarDayStart(shiftRevenueDate(date, 1), readerZone) - 1));
+  const days: string[] = [];
+  for (let day = dateOf(new Date(calendarDayStart(date, readerZone))); day <= last; day = shiftRevenueDate(day, 1)) days.push(day);
+  return days;
+}
+
 /** Whether a failed source left out part of one day's revenue across these
- * products. A day on the reader's clock can take in the source's own day
- * before or after it. */
+ * products. */
 export function missedRevenueDay({ failed }: Pick<RevenueReading, "failed">, assets: readonly Pick<AssetCard, "id" | "wallDailyRevenue">[], date: string): boolean {
   return assets.some(({ id, wallDailyRevenue }) => {
     const day = wallDailyRevenue?.date === date ? wallDailyRevenue : null;
     if (day?.complete) return false;
-    const own = { failed: failed.filter((source) => source.asset === id) };
-    return (day?.estimated ? [-1, 0, 1] : [0]).some((days) => missedDay(own, shiftRevenueDate(date, days)));
+    return failed.some((source) => source.asset === id
+      && (day ? sourceDays(date, day.timeZone, source.timeZone) : [date]).some((own) => missedDay({ failed: [source] }, own)));
   });
 }
 
 const lastDay = (through: string | null, joint: string) => through === null ? "" : `${joint}last day ${formatSeriesDate(through)}`;
 
 /** The missing days in words: "missing for Dec 24", "missing for 3 days". */
-function missingDays(gaps: readonly string[], joint: string): string {
+export function missingDays(gaps: readonly string[], joint: string): string {
   return gaps.length === 1 ? `missing for ${formatSeriesDate(gaps[0]!)}`
     : `missing for ${gaps.length} days${joint}the first is ${formatSeriesDate(gaps[0]!)}`;
 }
@@ -136,9 +150,11 @@ export function faultText({ fault, name, gaps, through }: Pick<FailedRevenue, "f
   return fault === "missing" ? `${name} ${missingDays(gaps, " · ")}` : `${name} ${fault}${lastDay(through, " · ")}`;
 }
 
-/** Where a product's connections are read, or everybody's. */
-export const sourcesPath = (assets: readonly string[]) =>
-  assets.length === 1 ? `/assets/${encodeURIComponent(assets[0]!)}/sources` : "/health#integration-health";
+/** Where a product's connections are read, or everybody's. Tempo is read for
+ * every product at once, on its own page. */
+export const sourcesPath = (assets: readonly string[], source?: string) =>
+  source === TEMPO_MPP_SOURCE ? "/integrations?provider=tempo-mpp"
+    : assets.length === 1 ? `/assets/${encodeURIComponent(assets[0]!)}/sources` : "/health#integration-health";
 
 /** The failed sources as problems: one row for each source and fault, whatever
  * number of products it leaves short. */

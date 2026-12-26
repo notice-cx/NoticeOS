@@ -121,7 +121,7 @@ function SiteMonth({
   const dailyAmount = (value: number) => formatMoney(value, days?.currency ?? "USD", { cents: true });
   const ledger = (value: number) => formatMoney(value, equation.currency);
   const estimates = pace !== null && !unread && (pace.previousTotal !== null || pace.previousAtSameDay !== null);
-  const months = money.series.slice(-6);
+  const months = money.series.slice(-6).map((point) => unread && !booked && point.t === money.period ? { ...point, v: null } : point);
   return (
     <section
       aria-labelledby={id}

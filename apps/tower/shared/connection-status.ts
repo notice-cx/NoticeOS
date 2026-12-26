@@ -57,6 +57,7 @@ export interface WorkStatus {
   kind: WorkKind;
   /** The newest attempt this work has, whatever its outcome. */
   latest: IntegrationHealthItem | null;
+  lastSuccessAt: string | null;
   /** Failed report dates a later success superseded, oldest first. */
   missing: IntegrationHealthItem[];
   /** Report dates the provider answered with an incomplete or unusable report. */
@@ -205,6 +206,7 @@ function workStatus(key: string, items: IntegrationHealthItem[]): WorkStatus {
   else kind = "working";
   return {
     key, capability: first.capability, label: first.label, report: reportOf(first).report, kind, latest,
+    lastSuccessAt: Number.isFinite(newestSuccess) ? new Date(newestSuccess).toISOString() : null,
     missing: failed.filter((item) => !quality(item) && attemptTime(item) < newestSuccess).sort((a, b) => attemptTime(a) - attemptTime(b)),
     incomplete: failed.filter(quality),
   };

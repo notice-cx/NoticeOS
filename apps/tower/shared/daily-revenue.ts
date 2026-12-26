@@ -1,7 +1,7 @@
 import type { SalesBreakdown } from '@noticeos/contract/stripe-report';
 import type { RevenueDay, RevenueReportingClock } from './revenue-projection';
 import { revenueExpectedThrough, shiftRevenueDate } from './revenue-projection';
-import type { UnreadRevenue } from './revenue-coverage';
+import type { SourceScan, UnreadRevenue } from './revenue-coverage';
 
 /** The clock a revenue source counts its days on, as the store's revenue
  * source vocabulary (`noticeos_ref.revenue_sources`) states it, with the name
@@ -31,6 +31,7 @@ export interface RevenueSourceHistory extends RevenueSource {
   reportedThrough: string | null;
   /** Collected amounts on days whose full interval is still pending. */
   partialDates?: string[];
+  scan?: SourceScan | null;
 }
 
 /** The clock a site with no revenue source dates its empty window on: the
