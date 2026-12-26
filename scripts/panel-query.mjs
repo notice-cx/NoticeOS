@@ -146,13 +146,16 @@ async function turn() {
     running += 1;
     return () => { running -= 1; waiting.shift()?.(); };
 }
-/** Run one query in its own bounded child process. */
-export async function queryPanel(input) {
+/** Run one query in its own bounded child process. `admitted` runs when the
+ * query's turn comes, and rejects for a caller that lost its access while the
+ * query waited; the query then never starts. */
+export async function queryPanel(input, admitted) {
     const seconds = Math.min(input.seconds ?? PANEL_QUERY_LIMITS.seconds, PANEL_QUERY_LIMITS.seconds);
     const folder = path.resolve(input.folder);
     const release = await turn();
     const spill = path.join(os.tmpdir(), `noticeos-panel-query-${process.pid}-${randomBytes(4).toString('hex')}`);
     try {
+        await admitted?.();
         await fs.mkdir(spill, { recursive: true });
         const child = fork(MODULE, [JOB_FLAG], {
             execArgv: [`--max-old-space-size=${PANEL_QUERY_LIMITS.heapMb}`],

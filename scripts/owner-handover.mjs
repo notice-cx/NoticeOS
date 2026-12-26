@@ -13,6 +13,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import readline from 'node:readline/promises';
 import { parseArgs } from 'node:util';
+import { endAgentAccess } from './end-agent-access.mjs';
 import { emailEnrollmentUrl } from './identity-protocol.mjs';
 import { localMailbox, MAIL_SENDER, readLocalIdentityMail, smtpIdentityMail } from './local-identity-mail.mjs';
 import { findPsql } from './postgres-tools.mjs';
@@ -259,8 +260,9 @@ async function start({ live, workspaceId, mail, ask, say }) {
 const removal = (workspaceId, { person, email }, when = 'true') => [
   `DELETE FROM noticeos_identity.auth_member WHERE organization_id = '${workspaceId}' AND user_id = ${literal(person)};`,
   // A code is stored under a name that ends in the address, a waiting sign-in with the person's id in its value.
-  `DELETE FROM noticeos_identity.auth_verification WHERE (right(lower(identifier), length(${literal(email)}) + 12) = 'sign-in-otp-' || ${literal(email)} OR strpos(value, ${literal(person)}) > 0) AND ${when};`,
-  ...['auth_session', 'auth_oauth_access_token', 'auth_oauth_refresh_token', 'auth_oauth_consent'].map(table => `DELETE FROM noticeos_identity.${table} WHERE user_id = ${literal(person)} AND ${when};`),
+  `DELETE FROM noticeos_identity.auth_verification WHERE right(lower(identifier), length(${literal(email)}) + 12) = 'sign-in-otp-' || ${literal(email)} AND ${when};`,
+  `DELETE FROM noticeos_identity.auth_session WHERE user_id = ${literal(person)} AND ${when};`,
+  ...endAgentAccess(literal(person)).map(statement => `${statement} AND ${when};`),
 ];
 
 /** Ends a running handover and answers what that ended and who is in the

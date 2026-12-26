@@ -11,6 +11,12 @@ export async function mockHostedOwner(page: Page) {
     mode: 'hosted', session, workspaces: [workspace], nextCursor: null, selectedWorkspace: workspace,
   } }));
   await page.route('/api/profile', route => route.fulfill({ json: profile }));
+  await page.route('/api/agent-access/connected', route => route.fulfill({ json: { agents: [
+    { clientId: 'example-client', name: 'Claude Code (notice)', scopes: ['tasks:read', 'tasks:write', 'evidence:read'],
+      connectedAt: new Date(Date.now() - 12 * 86_400_000).toISOString(), lastSeenAt: new Date(Date.now() - 2 * 3600_000).toISOString() },
+    { clientId: 'example-reviewer', name: 'Codex', scopes: ['analysis:review'],
+      connectedAt: new Date(Date.now() - 3600_000).toISOString(), lastSeenAt: null },
+  ] } }));
   await page.route('/api/memberships', route => {
     const { collection } = route.request().postDataJSON();
     const member = { id: session.principalId, name: profile.displayName, email: profile.email, role: workspace.role };

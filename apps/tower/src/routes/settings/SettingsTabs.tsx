@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { Bell, Blocks, Brain, Building2, Database, FolderKanban, Monitor, Settings2, ShieldAlert, Users } from "lucide-react";
+import { Bell, Blocks, Bot, Brain, Building2, Database, FolderKanban, Monitor, Settings2, ShieldAlert, Users } from "lucide-react";
 import { Tabs, type TabSpec } from "@/components/Tabs";
 import { fieldClass } from "@/components/ui/field";
 
@@ -9,6 +9,7 @@ import { fieldClass } from "@/components/ui/field";
 export const SETTINGS_TABS = [
   "general",
   "members",
+  "agents",
   "ai",
   "alert-rules",
   "notifications",
@@ -32,10 +33,11 @@ const TAB_LABEL: Record<SettingsTab, string> = {
   "task-projects": "Task projects",
   installation: "Installation",
   members: "Members",
+  agents: "Connected agents",
 };
 
 const TAB_ICON = {
-  general: Settings2, members: Users, ai: Brain, "alert-rules": ShieldAlert,
+  general: Settings2, members: Users, agents: Bot, ai: Brain, "alert-rules": ShieldAlert,
   notifications: Bell, "data-collection": Database, "tv-dashboard": Monitor,
   ownership: Building2, "task-projects": FolderKanban, installation: Blocks,
 };
@@ -97,7 +99,7 @@ export function settingsHashDestination(hash: string, tab: SettingsTab): string 
 }
 
 const GROUP = {
-  general: "Workspace", members: "Workspace", ai: "Workspace",
+  general: "Workspace", members: "Workspace", agents: "Workspace", ai: "Workspace",
   "alert-rules": "Monitoring", notifications: "Monitoring", "data-collection": "Monitoring", "tv-dashboard": "Monitoring",
   ownership: "Administration", "task-projects": "Administration", installation: "Administration",
 } satisfies Record<SettingsTab, string>;

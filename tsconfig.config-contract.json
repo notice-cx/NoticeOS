@@ -56,6 +56,7 @@
     "scripts/bounded-json-body.mts",
     "scripts/mcp-protocol.mts",
     "scripts/agent-access.mts",
+    "scripts/end-agent-access.mts",
     "scripts/read-model-tools.mts",
     "scripts/search-term-tools.mts",
     "scripts/identity-protocol.mts",

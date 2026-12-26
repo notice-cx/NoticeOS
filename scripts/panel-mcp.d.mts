@@ -16,9 +16,12 @@ export interface PanelTool {
     run(context: PanelToolContext, args: Args): Promise<unknown>;
 }
 export interface PanelOperations {
-    /** Runs `work` on the named workspace's panels, after fresh `evidence.read` admission. */
-    read<T>(proof: Request, workspaceId: string, work: (store: ReturnType<typeof createPanelStore>, asOf: string) => Promise<T>): Promise<T>;
+    /** Runs `work` on the named workspace's panels, after fresh `evidence.read`
+     * admission. A query may wait and then run for a while, so its result leaves
+     * only after a second one; `admitted` is that check, for work that queues. */
+    read<T>(proof: Request, workspaceId: string, work: PanelWork<T>): Promise<T>;
 }
+type PanelWork<T> = (store: ReturnType<typeof createPanelStore>, asOf: string, admitted: () => Promise<void>) => Promise<T>;
 export interface PanelOperationsOptions {
     readonly admission: WorkspaceAdmission;
     /** Where a workspace's panels are published. */

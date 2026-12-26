@@ -164,6 +164,18 @@ why.
 | Workspace service principal | Explicit named actions for a particular job or integration; no implicit owner role. |
 | Platform maintenance | Deployment provisioning, physical stores, backup and recovery. Not granted by owning a workspace. |
 
+A person's agents hold no role of their own. Each call is checked against the
+permission the person gave the agent and the person's current role in the
+workspace the call names. **Settings** > **Connected agents** lists a person's
+own agents and ends one: its permission, its stored tokens and any unused
+sign-in code are deleted together, for every workspace. A person's removal, a
+lower role and a disconnected agent all apply from the next check. A panel query
+is checked when it is asked, when its turn comes and before its answer leaves,
+so a waiting or running query answers nobody who lost access meanwhile. An
+access token from before a disconnect stays refused after the person allows the
+agent again. The owner handover above ends agent access with the same
+statements (`scripts/end-agent-access.mts`).
+
 Account balances (`balances.read`) are what a bank account holds, the payments
 in and out of it, and the prepaid credit left with a data provider. The address
 of a Tempo payment wallet and the single payments into it count too, because
