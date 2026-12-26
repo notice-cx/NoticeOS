@@ -1103,7 +1103,7 @@ async function collectDueReports(
     // A customer server's repairs store what only could not be stored.
     if (!item || (stopped.unstored && options.fenceUnsettled)) continue;
     try {
-      const share = await paidShare(env, item, panel, stopped.date);
+      const share = await paidShare(env, item, panel, stopped.date, requestedAt.slice(0, 10));
       // One that is paid for in full is stored from its saved answers, also without one that can't be used.
       const saved = share === 'saved' && item.report.independentRequests === true;
       if (share === 'nothing' || (stopped.unstored && !saved)) continue;
@@ -1230,7 +1230,7 @@ async function collectDueReports(
   const keepIfPartlyPaid = async (item: PlannedReport) => {
     const record = owed ?? await openEgressLaneRecord(env, 'dataforseo');
     if (record?.reportDate && owedFamily(record, item.target.asset, item.report.name)
-      && await paidShare(env, item, panel, owedFor(record.reportDate)) !== 'nothing') staysOwed.add(item);
+      && await paidShare(env, item, panel, owedFor(record.reportDate), requestedAt.slice(0, 10)) !== 'nothing') staysOwed.add(item);
   };
   for (const item of stopped) await keepIfPartlyPaid(item);
   // A search sent into a dead connection may have been billed and is never sent
@@ -1543,12 +1543,13 @@ async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: stri
 
 /** How many of a report's requests were paid for on `date`, live or through the queue.
  * `all` when each was bought live, and `saved` when every answer is saved too. One bought
- * through the queue can still have its answer there. */
-async function paidShare(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, date: string): Promise<'nothing' | 'part' | 'all' | 'saved'> {
+ * through the queue can still have its answer there. The panel's limit counts what it counts
+ * for a repair made `today`, which else gives up what the recovery goes on with. */
+async function paidShare(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, date: string, today: string): Promise<'nothing' | 'part' | 'all' | 'saved'> {
   const { target, report } = item;
   let requests: PlannedRequest[];
   // Requests that cannot be built were not sent.
-  try { requests = await reportRequests(env, item, date, panel, date); }
+  try { requests = await reportRequests(env, item, date, panel, date, today); }
   catch (error) { return error instanceof SignalError ? 'nothing' : 'part'; }
   const keys = await Promise.all(requests.map(async ({ body }) => {
     const own = await dataForSeoRequestIdentity(target.asset, report.name, date, body), queue = queueRequestKeys(own);
@@ -1578,7 +1579,7 @@ class CompetitorReportLost extends SignalError {
  * newest report of a day before `reportDate`: every part, repair and retry of
  * one collection then builds the same requests, so none of them buys a paid
  * answer a second time. Terms that ended before `current` are planned and do
- * not count towards the panel's limit: a repair buys nothing, and a term added
+ * not count towards the panel's limit: none of them is bought, and a term added
  * in the place of an ended one can put both on its list. */
 async function reportRequests(
   env: IngestEnv,
@@ -1609,6 +1610,11 @@ async function reportRequests(
   const competitors = closestCompetitors(footprints, target.propertyRef, report.competitors);
   return report.requests(target, reportDate, panel, today, competitors);
 }
+
+/** Every request that can have been sent for a report filed under `date`. The
+ * workspace's own day can be the one before that UTC day. */
+const requestsFiledUnder = (env: IngestEnv, item: PlannedReport, date: string, panel: SerpPanelConfig, current: string) =>
+  reportRequests(env, item, date, panel, item.report.name === 'serp-panel' ? reportDateOffset(date, -1) : date, current);
 
 /** Sorts before every end date, so a plan made for it owns every panel. */
 const BEFORE_ANY_END = '0000-01-01';
@@ -2023,6 +2029,8 @@ async function collectReport(
   let resumedRequests = 0;
   // Requests with no answer to archive: bought but never confirmed, or not sent.
   let unanswered = 0;
+  // Those of them that were paid for and lost. No later run gets an answer for one.
+  let lostForGood = 0;
   let lastTaskError: SignalError | null = null;
   let priceConfirmed = budget.fenceUnsettled || queued;
   // A report about competitors is never bought again before its cadence is over,
@@ -2052,13 +2060,15 @@ async function collectReport(
     // One that waits for the queue has paid for the terms it began with.
     // A collection's panel is read for the day it was due: an earlier part may
     // have paid for a term that ended since, and its pages belong to the report.
-    // A late one is read for the day it is filed under, for the same reason. No
-    // term that has ended is bought.
+    // A late one is read for the day it is filed under, for the same reason, and
+    // only the terms that it can still buy count towards the limit. No term that
+    // has ended is bought.
     const isPanel = spec.independentRequests === true;
     const termsDay = dateInTimeZone(collection && isPanel ? Date.parse(collection.dueAt) : budget.queueStartedAtMs ?? budget.requestClock(), budget.osTimeZone);
-    const requestsOf = (day: string) => reportRequests(env, { target, report: spec }, reportDate, panel, day);
-    // With a replacement added since, the terms of that day can be over the limit.
-    const requests = isPanel && reportDate < termsDay ? await requestsOf(reportDate).catch(() => requestsOf(termsDay)) : await requestsOf(termsDay);
+    const late = isPanel && reportDate < requestedAt.slice(0, 10);
+    const requests = late || (isPanel && reportDate < termsDay)
+      ? await requestsFiledUnder(env, { target, report: spec }, reportDate, panel, termsDay)
+      : await reportRequests(env, { target, report: spec }, reportDate, panel, termsDay);
     const priorAttempt = resumeCheckpoints
       ? await latestDataForSeoAttempt(env.STORE, target.asset, spec.name, reportDate)
       : null;
@@ -2068,7 +2078,6 @@ async function collectReport(
     // With no manifest, a killed request's spend has nowhere else to be counted;
     // a prior error manifest already recorded what that attempt paid.
     const checkpointCostsUnaccounted = priorAttempt === null;
-    const late = isPanel && reportDate < requestedAt.slice(0, 10);
     const planned: { body: Record<string, unknown>; label?: string; until?: string; checkpointKey: string | null; checkpoint: DataForSeoRequestCheckpoint | null; found: string | null; ticket: QueueTicket | null; lost: boolean }[] = [];
     for (const { body, label, until } of requests) {
       const checkpointKey = resumeCheckpoints
@@ -2095,7 +2104,8 @@ async function collectReport(
         carriedAccountedUsd += ticket.costUsd;
       }
       // An earlier day can have paid for a search whose answer was then lost. It is not bought again.
-      const lost = late && !kept && !ticket && await wasPaidFor(env.STORE, target.asset, await dataForSeoRequestIdentity(target.asset, spec.name, reportDate, body));
+      // Neither is a term that ended since, whose day can end earlier than the report's.
+      const lost = (late || (!queued && termEnded(budget, until))) && !kept && !ticket && await wasPaidFor(env.STORE, target.asset, await dataForSeoRequestIdentity(target.asset, spec.name, reportDate, body));
       planned.push({ body, label, until, checkpointKey, checkpoint: kept ? checkpoint : null, found, ticket, lost });
     }
     reading = false;
@@ -2125,18 +2135,21 @@ async function collectReport(
         continue;
       }
       // No part buys a term that has ended, so its page is not a missing answer.
-      // One handed in before its end is paid for, and its result is collected.
-      if (termEnded(budget, until) && !queued && !ticket) continue;
+      // One handed in before its end is paid for, and its result is collected. A lost
+      // answer was paid for too, so the report is incomplete without it.
+      if (termEnded(budget, until) && !queued && !ticket && !lost) continue;
+      if (lost) {
+        unanswered += 1;
+        lostForGood += 1;
+        // A failure that a later run can go on from says more than this.
+        lastTaskError ??= new SignalError('dataforseo_already_purchased', 'The answer that was paid for could not be saved.');
+        continue;
+      }
       if ((refused && !ticket) || (closes && !queued)) {
         unanswered += 1;
         continue;
       }
 
-      if (lost) {
-        unanswered += 1;
-        lastTaskError = new SignalError('dataforseo_already_purchased', 'The answer that was paid for could not be saved.');
-        continue;
-      }
       if (unsaved.length >= UNSAVED_ANSWER_LIMIT) throw unsaved.at(-1)!.error;
 
       const identity = await dataForSeoRequestIdentity(target.asset, spec.name, reportDate, body);
@@ -2289,7 +2302,7 @@ async function collectReport(
     }
     // Recorded once DataForSEO is done with it, so that a site has one report.
     if (waiting > 0) return 'waiting';
-    if (closes && unanswered > 0) {
+    if (closes && unanswered > lostForGood) {
       lastTaskError = collectionInterrupted();
       missed = lastTaskError;
     }
@@ -2572,14 +2585,13 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
 
 type RepairRequest = PlannedRequest & { mayBeMissing: boolean };
 
-/** The requests whose saved responses a repair of `date` reads. The workspace's
- * own day can be the one before that UTC day, and a late collection is filed
- * under the day it was due. A term that ended by `today` may therefore not have
- * been asked for, so its absence does not lose the others. */
+/** The requests whose saved responses a repair of `date` reads. A late collection
+ * is filed under the day it was due, so a term that ended by `today` may not have
+ * been asked for, and its absence does not lose the others. */
 async function repairRequests(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, date: string, today: string): Promise<RepairRequest[]> {
   const isPanel = item.report.name === 'serp-panel';
   let requests: PlannedRequest[];
-  try { requests = await reportRequests(env, item, date, panel, isPanel ? reportDateOffset(date, -1) : date, today); }
+  try { requests = await requestsFiledUnder(env, item, date, panel, today); }
   catch (error) {
     // This date always starts from the same competitor report, so no later repair can finish it.
     throw error instanceof CompetitorReportLost ? new SignalError(DATAFORSEO_UNRECOVERABLE_ERROR, error.message) : error;

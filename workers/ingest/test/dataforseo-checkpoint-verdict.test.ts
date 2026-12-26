@@ -8,7 +8,7 @@ import { env } from 'cloudflare:test';
 import { DATAFORSEO_CHECKPOINT_UNREADABLE, DATAFORSEO_UNRECOVERABLE_ERROR, SERP_PANEL_QUERY_LIMIT } from '@noticeos/contract';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { DATAFORSEO_CHECKPOINT_PREFIX, runDataForSeoDumps, type DataForSeoCollection, type SerpPanelConfig } from '../src/dataforseo-dumps.js';
+import { DATAFORSEO_CHECKPOINT_PREFIX, runDataForSeoDumps, runDataForSeoRecovery, type DataForSeoCollection, type SerpPanelConfig } from '../src/dataforseo-dumps.js';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import { runCustomerDataForSeo } from '../src/customer-dataforseo.js';
 import { putCredential, resolveCredential } from '../src/credentials.js';
@@ -795,4 +795,109 @@ it.each([
     expect(await owedPanels()).toBeNull();
     expect(network).not.toHaveBeenCalled();
   } finally { network.mockRestore(); }
+});
+
+/** A customer server that tracks only CUT's terms. */
+async function tracking(queries: SerpPanelConfig['assets'][string]['queries'], osTimeZone = 'UTC') {
+  await emptyTables(['config_documents']);
+  forgetConfigCache();
+  return await hostedRunner('serp-panel', { assets: { [CUT]: { queries } } }, osTimeZone);
+}
+const parking = (until: string) => ({ query: 'meadow parking', until });
+const cutReports = () => pgRows(`SELECT report_date::text AS date, status, error_code AS code, request_count::int AS searches
+  FROM noticeos.archive_runs WHERE asset_id=$1 AND report='serp-panel' ORDER BY run_seq`, [CUT]);
+const part = (dueAt: string, number: number, closing = false): DataForSeoCollection => ({ dueAt: new Date(dueAt).toISOString(), part: number, stopAtMs: Infinity, closing });
+/** Cannot save the paid answers for `meadow parking` on these devices, and the app is killed before the report is stored. */
+async function killedUnsaved(provider: ReturnType<typeof connected>, devices: string[], collect: (store: WorkspaceStore) => Promise<unknown>) {
+  let killed = false;
+  const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
+  const storage = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, options) => {
+    const last = provider.calls.at(-1)?.task, saved = key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/');
+    if (!killed && (!key.includes(`/${CUT}/`) || (saved && !(last?.keyword === 'meadow parking' && devices.includes(String(last.device)))))) return put(key, value, options);
+    killed ||= !saved;
+    return Promise.reject(new Error('Synthetic storage failure'));
+  });
+  const store: WorkspaceStore = { ...env.STORE, write: work => killed ? Promise.reject(new Error('Synthetic database failure')) : env.STORE.write(work) };
+  try { await expect(collect(store)).rejects.toThrow(); } finally { storage.mockRestore(); }
+}
+/** Answers this many searches, then the connection drops. */
+function dropsAfter(provider: ReturnType<typeof connected>, searches: number): typeof fetch {
+  const before = panelCalls(provider.calls), lost = cutUplink(provider.fetchImpl);
+  return ((input, init) => (panelCalls(provider.calls) - before < searches ? provider.fetchImpl : lost)(input, init)) as typeof fetch;
+}
+/** A standalone installation that tracks only CUT's terms, with a daily recovery and no wait between retries. */
+const standalone = (queries: SerpPanelConfig['assets'][string]['queries']) => (collect: typeof runDataForSeoDumps, iso: string, fetchImpl: typeof fetch,
+  STORE: WorkspaceStore = env.STORE, collection?: DataForSeoCollection) => collect({ ...env, STORE }, { login: 'fixture-login', password: 'fixture-password',
+  retryBackoffMs: [], serpPanelConfig: { assets: { [CUT]: { queries } } }, scheduledAssets: families(CUT), osTimeZone: 'UTC', fetchImpl, nowMs: at(iso), recoveryFollows: true, collection });
+const unmarked = (date: string, searches: number) => ({ date, status: 'success', code: null, searches });
+const withoutLostAnswer = (date: string, searches: number) => [unmarked(date, searches), { date, status: 'error', code: 'dataforseo_partial_already_purchased', searches: 0 }];
+
+it.each([
+  ['the next recovery', 'UTC', 'dataforseo-recovery', '2026-12-22', '2026-12-22T12:15:00Z', '2026-12-23T12:15:00Z', 1],
+  // The term's day ends there at 11:00 UTC.
+  ['a later part of the recovery', 'Pacific/Auckland', 'dataforseo-recovery', '2026-12-22', '2026-12-22T10:50:00Z', '2026-12-22T11:10:00Z', 2],
+  ['a later part on the day of the report', 'Pacific/Auckland', 'dataforseo', '2026-12-21', '2026-12-21T10:50:00Z', '2026-12-21T11:10:00Z', 2],
+] as const)('finishes an owed panel as incomplete in %s when the paid answer of a term that ended since was never saved', async (_, zone, job, until, first, next, number) => {
+  const run = await tracking([...terms(2), parking(until)], zone);
+  await run('dataforseo', '2026-12-21T09:45:00Z', outageFor(CUT));
+  await nothingWasSent();
+  const provider = connected();
+  await killedUnsaved(provider, ['desktop'], store => run(job, first, provider.fetchImpl, store, undefined, part(first, 1)));
+  expect(await run(job, next, provider.fetchImpl, env.STORE, undefined, part(number === 1 ? next : first, number))).toMatchObject({ attempted: 1, succeeded: 1 });
+  expect(panelCalls(provider.calls)).toBe(6);
+  expect((await cutReports()).slice(-2)).toEqual(withoutLostAnswer('2026-12-21', 5));
+});
+
+it.each([['has ended since', parking('2026-12-21')], ['is still tracked', 'meadow parking']] as const)(
+  'stores a panel in the last part of its collection when the only answer missing is a lost one of a term that %s', async (_, last) => {
+    const provider = connected(), dueAt = '2026-12-21T12:45:00Z', run = standalone([...terms(2), last]);
+    await killedUnsaved(provider, ['desktop'], store => run(runDataForSeoDumps, dueAt, provider.fetchImpl, store));
+    expect(await run(runDataForSeoDumps, '2026-12-22T08:00:00Z', provider.fetchImpl, env.STORE, part(dueAt, 2, true))).toMatchObject({ attempted: 1, succeeded: 1 });
+    expect(panelCalls(provider.calls)).toBe(6);
+    expect(await cutReports()).toEqual(withoutLostAnswer('2026-12-21', 5));
+  });
+
+it('goes on with an owed panel after DataForSEO failed the one term left, although the answers of an ended term are lost', async () => {
+  const run = standalone(['my plume', parking('2026-12-22')]), provider = connected();
+  await run(runDataForSeoDumps, '2026-12-21T12:45:00Z', cutUplink(provider.fetchImpl));
+  const failing = ((input, init) => String(init?.body).includes('my plume')
+    ? Promise.resolve(Response.json({ status_code: 20000, status_message: 'Ok.', cost: 0, tasks: [{ status_code: 50000, status_message: 'Internal Error.', cost: 0, result: null }] }))
+    : provider.fetchImpl(input, init)) as typeof fetch;
+  await killedUnsaved(provider, ['mobile', 'desktop'], store => run(runDataForSeoRecovery, '2026-12-22T12:15:00Z', failing, store));
+  expect(await run(runDataForSeoRecovery, '2026-12-23T12:15:00Z', failing)).toMatchObject({ failed: 1, outcomes: [{ errorCode: 'dataforseo_task_50000' }] });
+  expect(await run(runDataForSeoRecovery, '2026-12-24T12:15:00Z', provider.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1 });
+  expect(panelCalls(provider.calls)).toBe(4);
+  expect((await cutReports()).slice(-2)).toEqual(withoutLostAnswer('2026-12-21', 2));
+});
+
+it.each(['2026-12-22', '2026-12-23'] as const)('finishes a half-bought panel whose ended term was replaced since, with the ended term on the list until %s', async (listed) => {
+  const provider = connected(), limit = SERP_PANEL_QUERY_LIMIT, ended = parking('2026-12-21');
+  const refused = ((input, init) => panelCalls(provider.calls) < 10 ? provider.fetchImpl(input, init)
+    : Promise.resolve(Response.json({ status_code: 40200, status_message: 'Payment Required.', cost: 0, tasks: [] }, { status: 402 }))) as typeof fetch;
+  await (await tracking([...terms(limit - 1), ended]))('dataforseo', '2026-12-21T12:45:00Z', refused);
+  // One more current term than the limit: nothing is bought, and the panel is not given up.
+  if (listed === '2026-12-23') {
+    expect(await (await tracking([...terms(limit + 1), ended]))('dataforseo-recovery', '2026-12-22T12:15:00Z', provider.fetchImpl)).toMatchObject({ succeeded: 0 });
+    expect(panelCalls(provider.calls)).toBe(10);
+  }
+  expect(await (await tracking([...terms(limit), ended]))('dataforseo-recovery', `${listed}T12:15:00Z`, provider.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1 });
+  expect(panelCalls(provider.calls)).toBe(limit * 2);
+  expect((await cutReports()).at(-1)).toEqual(unmarked('2026-12-21', limit * 2));
+});
+
+it.each([
+  ['that was replaced since', 'UTC', '2026-12-22', SERP_PANEL_QUERY_LIMIT, '2026-12-21T09:45:00Z', '2026-12-22T12:15:00Z', '2026-12-23T12:15:00Z', '2026-12-21'],
+  // Its last day there is the day before the report's.
+  ['whose last day was the one before in UTC', 'America/Los_Angeles', '2026-12-21', 2, null, '2026-12-22T02:00:00Z', '2026-12-23T02:00:00Z', '2026-12-22'],
+] as const)('keeps the paid answers of an ended term %s when a recovery finishes the panel', async (_, zone, until, current, outage, first, next, date) => {
+  const provider = connected(), before = await tracking([parking(until), ...terms(Math.min(current, SERP_PANEL_QUERY_LIMIT - 1))], zone);
+  if (outage) {
+    await before('dataforseo', outage, outageFor(CUT));
+    await nothingWasSent();
+  }
+  await before(outage ? 'dataforseo-recovery' : 'dataforseo', first, dropsAfter(provider, 3));
+  await nothingWasSent();
+  expect(await (await tracking([parking(until), ...terms(current)], zone))('dataforseo-recovery', next, provider.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1 });
+  expect(panelCalls(provider.calls)).toBe(current * 2 + 2);
+  expect((await cutReports()).at(-1)).toEqual(unmarked(date, current * 2 + 2));
 });
