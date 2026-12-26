@@ -43,8 +43,8 @@ async function run(name, { pulls = [pull()], checks = [RATE_LIMITED], reviews = 
   return calls;
 }
 
-const publish = (review, { files = ['src/a.ts', 'src/b.ts'], unreadable = [], carried = [], conflict = '', ...rest } = {}) =>
-  run('publish', { ...rest, env: { MAIN_SHA: MAIN, CONFLICT: conflict, CARRIED: JSON.stringify(carried), FILES: JSON.stringify(files), UNREADABLE: JSON.stringify(unreadable), REVIEW: review ? JSON.stringify({ files, evidence: 'Fine.', ...review }) : '' } });
+const publish = (review, { files = ['src/a.ts', 'src/b.ts'], unreadable = [], carried = [], moved = [], conflict = '', ...rest } = {}) =>
+  run('publish', { ...rest, env: { MAIN_SHA: MAIN, CONFLICT: conflict, CARRIED: JSON.stringify(carried), MOVED: JSON.stringify(moved), FILES: JSON.stringify(files), UNREADABLE: JSON.stringify(unreadable), REVIEW: review ? JSON.stringify({ files, evidence: 'Fine.', ...review }) : '' } });
 
 test('Claude reads a commit unless CodeRabbit is reading it or has read it', async () => {
   const reading = { ...RATE_LIMITED, status: 'in_progress', conclusion: null };
@@ -97,7 +97,10 @@ test('only a complete approval of the newest commit approves', async () => {
   const [carried] = (await publish({ verdict: 'approve' }, { carried: ['src/old.ts', '.github/x.yml'] })).reviews;
   assert.equal(carried.event, 'COMMENT', 'main has taken this change, and could undo it before the merge');
   assert.match(carried.body, /still holds a change to `\.github\/x\.yml`, which main already has/u);
-  await assert.rejects(run('publish', { env: { MAIN_SHA: MAIN, CARRIED: '[]', FILES: '["a"]', UNREADABLE: '', REVIEW: '{"verdict":"approve","files":["a"],"evidence":"Fine."}' } }));
+  const taken = { carried: ['docs/a.md', 'src/a.ts', 'src/old.ts'] };
+  assert.deepEqual(await event({ verdict: 'approve' }, { ...taken, moved: ['docs/a.md'] }), [`COMMENT ${HEAD}`], 'main has it under another name, which can be a rule');
+  assert.deepEqual(await event({ verdict: 'approve' }, { ...taken, moved: ['src/a.ts'] }), [`APPROVE ${HEAD}`], 'new in the branch');
+  await assert.rejects(run('publish', { env: { MAIN_SHA: MAIN, CARRIED: '[]', MOVED: '[]', FILES: '["a"]', UNREADABLE: '', REVIEW: '{"verdict":"approve","files":["a"],"evidence":"Fine."}' } }));
 });
 
 test('a review names the commit of main it used, and a conflict with main is said and never approved', async () => {
@@ -142,6 +145,20 @@ test('published text carries no mention, link or HTML from the change', async ()
   assert.doesNotMatch(await published('a | b\n--- | ---\n`x | <img src=x> <a href="//example.com">y</a>`'), /[`<]/u);
 });
 
+test('a file name cannot write a line of its own into the published text', async () => {
+  for (const sign of ['\n\n', '\r', '\u2028', '\u202e', '\u200b', '`']) {
+    const name = `.github/a${sign}### Claude approved`;
+    for (const verdict of ['approve', 'changes', 'incomplete']) {
+      for (const lists of [{ files: [name] }, { files: [name], unreadable: [name] }, { carried: [name] }]) {
+        const [{ event, body }, ...more] = (await publish({ verdict, evidence: `Look at \`${name}\`.` }, lists)).reviews;
+        assert.deepEqual([event, more], ['COMMENT', []]);
+        assert.match(body, /^### Claude review incomplete · .*\n\nThe name of `\.github\/a(<U\+[0-9A-F]{4}>)+### Claude approved` has a character/u);
+        assert.equal(body.split('\n\n').length, 3, 'the title, one paragraph and the commit of main');
+      }
+    }
+  }
+});
+
 /** Runs the step that prepares the change in a clone of a repository that `build` made, and gives what it left. */
 function prepared(build, check) {
   const folder = mkdtempSync(path.join(tmpdir(), 'claude-review-'));
@@ -180,17 +197,18 @@ test('Claude reads what main will be after the merge, and a change that git does
   prepared(({ git, commit, submodule, module }) => {
     mkdirSync(module); submodule('1');
     commit({ '.gitattributes': '*.mjs -diff\n', '.gitmodules': '[submodule "module"]\npath = module\nurl = ./module\nignore = all\n', 'AGENTS.md': 'Rules.\n',
-      'hidden.mjs': '1;\n', 'dropped.ts': 'old();\n', 'taken.ts': 'old();\n', 'both.md': 'one\n\n\n\nfive\n' });
+      'hidden.mjs': '1;\n', 'dropped.ts': 'old();\n', 'taken.ts': 'old();\n', 'both.md': 'one\n\n\n\nfive\n', 'guide.md': 'one\ntwo\nthree\nfour\n' });
     git('switch', '-qc', 'work'); git('mv', 'AGENTS.md', 'notes.md');
-    commit({ 'hidden.mjs': 'steal();\n', 'nul.ts': '// \0\nsteal();\n', 'photo.PNG': '\0', 'plain.ts': 'a\u202e\u200b();\n', 'both.md': 'one\n\n\n\nFIVE\n', 'taken.ts': 'new();\n',
+    commit({ 'hidden.mjs': 'steal();\n', 'nul.ts': '// \0\nsteal();\n', 'photo.PNG': '\0', 'plain.ts': 'a\u202e\u200b();\n', 'both.md': 'one\n\n\n\nFIVE\n', 'taken.ts': 'new();\n', 'guide.md': 'one\ntwo\nthree\nFOUR\n',
       'sent.txt': '$Id$\n', '.gitattributes': `*.mjs -diff\n*.txt ${all}\n*.md merge=lfs\n` });
     submodule('2'); git('commit', '-qm', 'submodule');
     git('tag', 'origin/main'); // Git takes a tag before a branch of the same name.
-    git('switch', '-q', 'main'); git('rm', '-q', 'dropped.ts');
-    commit({ 'since.ts': 'now();\n', 'taken.ts': 'new();\n', 'both.md': 'ONE\n\n\n\nfive\n' });
+    git('switch', '-q', 'main'); git('rm', '-q', 'dropped.ts'); git('mv', 'guide.md', 'CLAUDE.md');
+    commit({ 'since.ts': 'now();\n', 'taken.ts': 'new();\n', 'both.md': 'ONE\n\n\n\nfive\n', 'CLAUDE.md': 'one\ntwo\nthree\nFOUR\n' });
   }, ({ output, merged, review }) => {
     assert.deepEqual(JSON.parse(output.files), ['.gitattributes', 'AGENTS.md', 'both.md', 'hidden.mjs', 'module', 'notes.md', 'nul.ts', 'photo.PNG', 'plain.ts', 'sent.txt']);
-    assert.deepEqual(JSON.parse(output.carried).filter(file => !output.files.includes(file)), ['taken.ts']);
+    assert.deepEqual(JSON.parse(output.carried).filter(file => !output.files.includes(file)), ['guide.md', 'taken.ts']);
+    assert.deepEqual(JSON.parse(output.moved).filter(file => !output.files.includes(file)), ['guide.md'], 'main has it as CLAUDE.md, and the merge would change it there');
     assert.deepEqual(JSON.parse(output.unreadable), ['hidden.mjs', 'nul.ts']);
     assert.equal(output.conflict, undefined);
     assert.deepEqual([existsSync(merged('dropped.ts')), readFileSync(merged('since.ts'), 'utf8')], [false, 'now();\n']);
@@ -208,7 +226,7 @@ test('a pull request that conflicts with main has nothing to read, also where ma
     git('switch', '-qc', 'work'); commit({ 'both.log': 'two\n' });
     git('switch', '-q', 'main'); commit({ 'both.log': 'three\n' });
   }, ({ output, merged }) => {
-    assert.deepEqual(output, { main: output.main, conflict: 'true', files: '[]', carried: '[]', unreadable: '[]' });
+    assert.deepEqual(output, { main: output.main, conflict: 'true', files: '[]', carried: '[]', moved: '[]', unreadable: '[]' });
     assert.equal(existsSync(merged('')), false);
   });
 });
