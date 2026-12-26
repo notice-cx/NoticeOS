@@ -10,6 +10,7 @@ import { NEW_INSTALL_NAMES, readResourceNames } from '../../scripts/resource-nam
 import { ContainerRefusal } from './development.mjs';
 import { CUSTOMER_BACKUP_CLIENT, CUSTOMER_BACKUP_EFFECT_MS, CUSTOMER_BACKUP_PATH } from '../../scripts/customer-backup.mjs';
 import { D1_FAILURE_LABELS } from '../../packages/contract/src/cloudflare-d1.mjs';
+import { removeRequestTrace } from '../../scripts/request-trace.mjs';
 import { customerDataForSeoFacts } from '../../scripts/customer-collection-policy.mjs';
 import { CUSTOMER_CAPACITY_PATH, CUSTOMER_COLLECT_PATH } from '../../scripts/customer-collection.mjs';
 import { DELETED_WORKSPACES, leftOutLine } from '../../scripts/customer-deleted-workspaces.mjs';
@@ -108,6 +109,9 @@ export function composeBridgePeer(routeTable) {
   return gateways[0];
 }
 
+/** The local state the customer runtime opens. It is the folder the same
+ * installation used before customer mode, so it can hold a record of request
+ * addresses from then. This runtime writes none. */
 export function composeArchiveState(home, io, makeDirectory) {
   const locations = ['.wrangler', '.wrangler/state', '.wrangler/state/v3'].map(folder => path.join(home, folder));
   for (const folder of locations) {
@@ -115,6 +119,7 @@ export function composeArchiveState(home, io, makeDirectory) {
     const stat = io.lstatSync(folder);
     if (!stat.isDirectory() || stat.uid !== process.getuid()) throw new ContainerRefusal('The existing application archive path is unavailable.');
   }
+  removeRequestTrace(locations[1]);
   return locations[2];
 }
 

@@ -8,7 +8,8 @@
 // its own emailed code. One step then makes it the owner and removes the old
 // one, so the two are never owners together. A sign-in of the old owner after
 // the message ends the handover, also one that was signed out again, and so
-// does `stop`.
+// does `stop`. Using Notice only moves the end of a sign-in, so it never looks
+// like a new one.
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import readline from 'node:readline/promises';
@@ -26,7 +27,7 @@ const refuse = message => { throw new HandoverRefused(message); };
 /** Where the steps of every handover are recorded, in noticeos.config_changes. */
 export const HANDOVER_RECORD = 'owner-handover';
 export const WAIT_HOURS = 48;
-/** The last moment for `finish`. A sign-in lasts 7 days, so every one made after the message is still on record then. */
+/** The last moment for `finish`. A sign-in lasts at least 7 days, so every one made after the message is still on record then. */
 export const LAST_HOURS = 144;
 /** Who a step names when nobody decided it: the command itself. */
 const COMMAND = 'hand-over-owner.sh';
@@ -71,19 +72,23 @@ function runningHandover(steps) {
   return { ...steps[from], opens: at + WAIT_HOURS * HOUR, closes: at + LAST_HOURS * HOUR, invitation: steps.slice(from).findLast(step => step.step === 'invite')?.invitation };
 }
 
-/** When the old owner last signed in, if that was after the message, whether or not they are still signed in. */
-function signedInSince({ signIns }, { from, signedInBefore }) {
-  const { last } = signIns[from.person] ?? {};
-  return last && new Date(last) > new Date(signedInBefore ?? 0) ? last : null;
+/** What shows that the old owner can still get in, or null: a sign-in after the
+ * message, whether or not it is still open, or an earlier one that is open.
+ * `start` needs them signed out everywhere, so the second happens only when the
+ * earlier one was renewed at the moment it ran out. */
+function objects({ signIns }, { from, to, signedInBefore }) {
+  const { last, until } = signIns[from.person] ?? {};
+  if (last && new Date(last) > new Date(signedInBefore ?? 0)) return `${from.email} signed in on ${moment(last)}, after the message about ${to}. So they can read their email.`;
+  return until ? `${from.email} is still signed in somewhere, since ${moment(last)}. In that browser they can invite their new address as an owner themselves.` : null;
 }
 
 /** The messages that went out without the 2 days beginning, or null. */
 const waitingToBegin = ({ steps }) => steps.at(-1)?.step === 'send' ? steps.at(-1) : null;
 
-/** The old owner's answer to such messages: a sign-in, or null. */
+/** The old owner's answer to such messages, or null. */
 function answered(facts) {
-  const sent = waitingToBegin(facts), since = sent && signedInSince(facts, sent);
-  return since ? `${sent.from.email} signed in on ${moment(since)}, after the message about ${sent.to}. So they can read their email.` : null;
+  const sent = waitingToBegin(facts);
+  return sent && objects(facts, sent);
 }
 
 /** Why a handover cannot begin, or null. */
@@ -92,7 +97,7 @@ function obstacle({ status, owners, signIns, invitations }) {
   if (owners.length !== 1) return owners.length ? `It has ${owners.length} owners. Another owner can invite the new address under Settings, Members.` : 'It has no owner.';
   const [owner] = owners;
   const until = signIns[owner.person]?.until;
-  if (until) return `${owner.email} is still signed in somewhere, now until ${moment(until)}. In that browser they can invite their new address as an owner themselves.`;
+  if (until) return `${owner.email} is still signed in somewhere, until ${moment(until)} or longer if that browser is used. There they can invite their new address as an owner themselves.`;
   const pending = invitations.filter(invitation => invitation.role === 'owner');
   return pending.length ? `An invitation as an owner is waiting for ${pending.map(invitation => invitation.email).join(', ')}.` : null;
 }
@@ -149,10 +154,10 @@ function stepLine(step) {
 const waitingLine = invitations => `Waiting invitations that still work: ${invitations.map(({ email, role, until }) => `${email} (${role}, until ${moment(until)})`).join(', ')}.`;
 const untold = contact => `Nobody in the workspace could be told. Only ${contact} got the message, so nobody there knows that they can object.`;
 
-/** Whether a person is signed in, or when they last signed in. Allowing an agent can move the end of a sign-in. */
+/** Whether a person is signed in, or when they last signed in. */
 function signInOf({ signIns }, person) {
   const { last, until } = signIns[person] ?? {};
-  return until ? `signed in, now until ${moment(until)}` : `signed out everywhere, ${last ? `last signed in ${moment(last)}` : 'with no sign-in on record'}`;
+  return until ? `signed in until ${moment(until)}, or longer if Notice is used` : `signed out everywhere, ${last ? `last signed in ${moment(last)}` : 'with no sign-in on record'}`;
 }
 
 /** What was decided, who was told, and what speaks against going on. */
@@ -160,12 +165,12 @@ function standing(live, facts, handover) {
   const { from, to, by, reason, task, contact, people } = handover, joined = facts.members.find(member => member.email === to);
   const emails = new Map(live.sql(`SELECT id, lower(email) AS email FROM noticeos_identity.auth_user WHERE id IN (${people.map(({ person }) => literal(person)).join(', ')})`).map(row => [row.id, row.email]));
   const list = told => people.filter(row => row.told === told).map(row => emails.get(row.person) ?? 'a deleted account').join(', ');
-  const since = signedInSince(facts, handover);
+  const objection = objects(facts, handover);
   return [`The handover from ${from.email} to ${to}: decided by ${by}, task ${task}. ${reason}`,
     `The messages went out ${moment(handover.at)}. finish works from ${moment(handover.opens)} until ${moment(handover.closes)}.`,
     ...(list(true) ? [`Told: ${list(true)}.`] : [untold(contact)]),
     ...(list(false) ? [`Not told, because the mail service refused the message: ${list(false)}.`] : []),
-    ...(since ? [`${from.email} signed in on ${moment(since)}, after the message. That ends the handover: run stop.`] : []),
+    ...(objection ? [`${objection} That ends the handover: run stop.`] : []),
     ...(joined ? [`${to} has joined as ${joined.role} and can read the products, revenue and costs. Run finish or stop today.`] : [])];
 }
 
@@ -256,12 +261,15 @@ async function start({ live, workspaceId, mail, ask, say }) {
   return { handover: begun, refused };
 }
 
-/** Takes a person out of the workspace, signs them out and ends the access of the agents they allowed. */
+/** Takes a person out of the workspace, signs them out and ends the access of the agents they allowed.
+ * Their sign-ins stay on record, ended and without token, network address and browser, as signing out leaves
+ * them (packages/postgres/src/email-code.mts): one can be an objection to a handover of another workspace. */
 const removal = (workspaceId, { person, email }, when = 'true') => [
   `DELETE FROM noticeos_identity.auth_member WHERE organization_id = '${workspaceId}' AND user_id = ${literal(person)};`,
   // A code is stored under a name that ends in the address, a waiting sign-in with the person's id in its value.
   `DELETE FROM noticeos_identity.auth_verification WHERE right(lower(identifier), length(${literal(email)}) + 12) = 'sign-in-otp-' || ${literal(email)} AND ${when};`,
-  `DELETE FROM noticeos_identity.auth_session WHERE user_id = ${literal(person)} AND ${when};`,
+  `UPDATE noticeos_identity.auth_session SET expires_at = least(expires_at, now()), token = gen_random_uuid()::text, ip_address = NULL, user_agent = NULL,
+    active_organization_id = NULL, updated_at = now() WHERE user_id = ${literal(person)} AND ${when};`,
   ...endAgentAccess(literal(person)).map(statement => `${statement} AND ${when};`),
 ];
 
@@ -303,7 +311,7 @@ async function finish({ live, workspaceId, mail, ask, say, waitMinutes = 15, pau
   const { from, to, by, reason, task, contact } = handover, now = clock(live);
   if (now < handover.opens) refuse(`The 2 days are not over. finish works from ${moment(handover.opens)}. Nothing was changed.`);
   if (now >= handover.closes) runOut(live, workspaceId, facts, handover);
-  const objection = what => refuse(`${what} So they can read their email. ${end(live, workspaceId, facts, handover, { by: COMMAND, reason: what })}`);
+  const objection = what => refuse(`${what} ${end(live, workspaceId, facts, handover, { by: COMMAND, reason: what })}`);
   /** The new address as a member, once it has joined. A sign of the old owner ends the handover. */
   const joined = () => {
     // Somebody may run stop, or a second finish, while this one waits.
@@ -313,9 +321,9 @@ async function finish({ live, workspaceId, mail, ask, say, waitMinutes = 15, pau
         : `The handover was ended on ${moment(last.at)} by ${last.by}, while this command was running. It changed nothing more. The reason given: ${last.reason}`);
     }
     if (facts.status !== 'active') refuse(`The workspace is ${facts.status}. Nothing was changed, and the handover is still running.`);
-    const since = signedInSince(facts, handover), member = facts.members.find(({ email }) => email === to), used = facts.spent.includes(handover.invitation);
-    if (since) objection(`${from.email} signed in on ${moment(since)}.`);
-    if (used && !member) objection(`${from.email} took back the invitation or removed ${to}.`);
+    const sign = objects(facts, handover), member = facts.members.find(({ email }) => email === to), used = facts.spent.includes(handover.invitation);
+    if (sign) objection(sign);
+    if (used && !member) objection(`${from.email} took back the invitation or removed ${to}. So they can read their email.`);
     if (facts.owners.length !== 1 || facts.owners[0].person !== from.person || (member && !used)) refuse('The people in the workspace have changed since start. Nothing was changed. Run check, then stop.');
     return member;
   };

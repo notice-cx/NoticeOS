@@ -13,7 +13,7 @@ import { snapshotRpcData } from "./rpc-data";
 // (tasks-route.ts). Only /api/* reaches here (run_worker_first in
 // wrangler.jsonc); every other path is a static asset with SPA fallback.
 
-import { BROWSER_SESSION_PATH, handleBrowserSessionRequest, handlePersonalProfileRequest } from './browser-session-route';
+import { BROWSER_SESSION_PATH, handleBrowserSessionRequest, handlePersonalProfileRequest, handleSignInUseRequest } from './browser-session-route';
 import { edgePeer, handleAuthRequest, type AuthEntryBindings } from './auth-route';
 import { handleAgentSignInRequest, isAgentSignInPath } from './agent-sign-in-route';
 import { bearerChallenge, bearerToken } from '../../../scripts/agent-access.mjs';
@@ -482,7 +482,7 @@ const towerHandler = {
     // Session facts do not select the sole workspace or open an operational
     // store. Every later workspace action performs its own fresh admission.
     if (new URL(request.url).pathname === BROWSER_SESSION_PATH) {
-      return handleBrowserSessionRequest(request, env);
+      return request.method === 'POST' ? handleSignInUseRequest(request, env) : handleBrowserSessionRequest(request, env);
     }
     const answer = demoViewerResponse(request, viewer);
     if (answer !== null) return answer;

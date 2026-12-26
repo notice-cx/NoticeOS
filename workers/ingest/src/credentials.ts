@@ -39,6 +39,7 @@ import {
   exactUsd,
   integrationProvider,
   readEnvCredential,
+  savedFailureText,
 } from '@noticeos/contract';
 import { getConfigDocument } from './config-store.js';
 import { approvedModelAddress, localModelBaseUrl } from './local-model.js';
@@ -714,7 +715,7 @@ function summarize(
     updatedAt: row.updated_at,
     lastUsedAt: row.last_used_at,
     lastOkAt: row.last_ok_at,
-    lastError: row.last_error,
+    lastError: row.last_error === null ? null : savedFailureText(row.last_error),
   };
 }
 
