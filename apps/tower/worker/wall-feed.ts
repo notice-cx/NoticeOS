@@ -492,7 +492,8 @@ const OS_MOVE_LABEL: Record<OsDeployOutcome, string | undefined> = {
 /** A deploy annotation's own sentence: its note, or the version it made live. */
 function deployText(row: AnnotationRow): string {
   const ref = row.ref ? row.ref.slice(0, 12) : null;
-  return row.note?.trim() || (ref ? `New version ${ref} is live` : "New version is live");
+  // The lines after the first name the release's tasks and its sender.
+  return row.note?.trim().split("\n", 1)[0] || (ref ? `New version ${ref} is live` : "New version is live");
 }
 
 const ANNOTATION_WORDS: Record<string, string> = {

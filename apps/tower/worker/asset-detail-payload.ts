@@ -1284,6 +1284,12 @@ export const TIMELINE_ITEMS_SQL = `WITH anchors AS MATERIALIZED (
                 )
            ))`;
 
+/** Every deploy since the oldest imported release, however long the timeline is:
+ * one of them may have come between that release and a return to its commit. */
+const DEPLOYS_SINCE_IMPORT_SQL = `SELECT annotation_number::int AS id, at, kind, ref, NULL AS note FROM noticeos.annotations
+   WHERE asset_id = $1 AND kind = 'deploy' AND at >= (
+     SELECT min(at) FROM noticeos.annotations WHERE asset_id = $1 AND note LIKE 'noticeos-release-v1:%')`;
+
 /** Every annotation this asset holds, counted on the (asset, at) index alone. */
 export const TIMELINE_TOTAL_SQL = `SELECT count(*)::int AS total FROM noticeos.annotations WHERE asset_id = $1`;
 
@@ -1310,11 +1316,19 @@ async function readAnnotationTimeline(
     `SELECT annotation_number::int AS id, at, kind, ref, note FROM noticeos.annotations
       WHERE asset_id = $1 AND note LIKE 'noticeos-release-v1:%' ORDER BY annotation_number DESC LIMIT 5000`, [asset]))).map(annotationItem);
   const raw = [...new Map([...ordinary, ...releaseRows].map(item => [item.id, item])).values()];
-  const visible = effectiveReleaseAnnotations(raw);
+  const listed = new Set(raw.map(({ id }) => id));
+  const visible = effectiveReleaseAnnotations(raw, (await store.read(tx => tx.query<AnnotationStoreRow>(DEPLOYS_SINCE_IMPORT_SQL, [asset])))
+    .map(annotationItem).filter(({ id }) => !listed.has(id)));
   const byCommit = new Map<string, NonNullable<AnnotationItem['release']>>();
   for (const item of releaseRows) {
     const release = releaseFromNote(item.note);
     if (release && !byCommit.has(release.commit)) byCommit.set(release.commit, release);
+  }
+  // An imported deploy that is drawn itself says nothing about a later deploy of
+  // the same commit.
+  for (const item of visible) {
+    const drawn = releaseFromNote(item.note);
+    if (drawn) byCommit.delete(drawn.commit);
   }
   const items = visible.map(item => {
     const imported = releaseFromNote(item.note);

@@ -562,9 +562,13 @@ to notice a sign-in with the wrong Google account.
 authenticates that asset's pushes to the ingest Worker — and the ingest Worker
 holds ONE map, `ASSET_TOKENS` `{ "<asset-id>": "<token>" }`, which it checks
 inbound pushes against and sends as the bearer on outbound pulls. The inbound
-pushes are the nightly report (`POST /api/pulse`) and the codebase report
-(`POST /api/codebase-report`, [doc 27](27-codebase-health.md)); the same
-token authenticates both. **No other
+pushes are the nightly report (`POST /api/pulse`), the codebase report and its
+history (`POST /api/codebase-report` and `POST /api/codebase-history`,
+[doc 27](27-codebase-health.md)) and the asset's own deploys
+(`POST /api/annotations`, [Record your releases](guides/record-your-releases.md));
+the same token authenticates all of them. On that last route it records deploys
+of that one asset and nothing else: every other kind of event, every other asset
+and every other operator route refuses it. **No other
 credential names exist between an asset and NoticeOS.** A third-party provider
 credential (GA4, Bing, Clarity, DataForSEO) is a different thing entirely and
 keeps its own slot; this section covers only the tokens NoticeOS and its own
@@ -572,11 +576,28 @@ assets use with each other.
 
 **One token per asset covering *both* directions is deliberate**, not an
 oversight. The accepted tradeoff: a leaked `ASSET_TOKEN` lets the holder forge
-that asset's nightly and codebase reports as well as read its counts-grade metrics. That
-risk is accepted — the possible damage is limited to one asset's counts and
+that asset's nightly and codebase reports and add false deploys to its timeline,
+as well as read its counts-grade metrics. That
+risk is accepted — the possible damage is limited to one asset's counts,
 one asset's ledger of daily numbers, both re-derivable from the asset
-itself, and the flags a forged report could raise are visible to the operator
-on the Wall. Splitting the directions again to limit that damage would bring
+itself, and one asset's deploys. The flags a forged report could raise are visible
+to the operator on the Wall. A false deploy sent to that last route is dated when
+it arrives, never earlier, so it changes, closes and removes nothing that is
+there. When the newest release was imported without a deployment time, a deploy of
+its commit shows as that deployment. It does count as a release of the task it
+names. It can open that task's outcome check too early.
+If it opened none and the real release comes more than 28 days later, the check
+does not open by itself, and a person opens it on the asset's **Results** tab. A
+false deploy can also take the released commit first and name no task. The real
+release then adds nothing: no check opens, **Deploys with no outcome check** does
+not list the task, and only the release's own log says so. The
+note of every such deploy says that the asset's key recorded it. The codebase
+history is the one way to add a release with a past date. Such a release names no
+task, so it opens, moves and closes no check, and **Results** shows it with the
+**Source** it was sent with. On the page it can take the place of another imported
+release, one it lists after **Replaces** or an earlier one of the same commit;
+nothing stored is changed or removed. [Replacing the
+key](guides/record-your-releases.md#replace-the-key) ends all of it. Splitting the directions again to limit that damage would bring
 back exactly the second map this scheme deleted, with two secrets per asset
 that must be rotated together and that get out of sync without any error when
 they are not. **If you are about to propose a separate pull credential, you are

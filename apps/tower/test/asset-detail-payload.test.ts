@@ -2,6 +2,7 @@
 import { PulseEnvelope } from "@noticeos/contract";
 import { SYSTEM_NAME } from "@noticeos/contract/asset-name";
 import { ERASED_FILES_OWNER, erasedFilesKey, readErasedFiles } from "@noticeos/contract/erased-history";
+import { releaseAnnotationNote } from "@noticeos/contract/release-annotations";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { recordMutation } from "@noticeos/postgres/mutation-audit";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -2591,6 +2592,24 @@ describe("buildAssetDetailPayload", () => {
       ]);
     });
 
+    it.each([["", 0], [", also when the deploy in between is off the page", 199]])("shows an imported deploy and a later return to its commit, each on its own date%s", async (_, newer) => {
+      const imported = (at: string, sequence: number) => insertAnnotation(ctx, "meadow.example", at, "deploy", String(sequence).repeat(40),
+        releaseAnnotationNote({ source: "releases.jsonl", sequence, id: String(sequence).repeat(64), commit: String(sequence).repeat(40),
+          recordedAt: at, deployedAt: at, supersedes: [] }));
+      const first = await imported("2026-06-01T09:00:00.000Z", 1);
+      const second = await insertAnnotation(ctx, "meadow.example", "2026-06-08T09:00:00.000Z", "deploy", "2".repeat(40), "New menu");
+      const note = "Back to the old menu\nRecorded with the key of meadow.example";
+      const back = await insertAnnotation(ctx, "meadow.example", "2026-06-20T09:00:00.000Z", "deploy", "1".repeat(40), note);
+      const start = Date.parse("2026-06-21T09:00:00.000Z");
+      if (newer) await storeChanges(ctx.call, Array.from({ length: newer }, (_unused, i) => ({
+        asset: "meadow.example", at: new Date(start + i * 60_000).toISOString(), kind: "config", ref: null, note: `Setting ${i}` })));
+
+      const { annotations } = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
+      expect(annotations.items.slice(newer).map(({ id, release }) => [id, release?.deployedAt])).toEqual([
+        [back, undefined], ...(newer ? [] : [[second, undefined]]), [first, "2026-06-01T09:00:00.000Z"],
+      ]);
+    });
+
     describe("deploys with no outcome check", () => {
       const SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9001122334";
       const unchecked = async () =>
@@ -2631,6 +2650,20 @@ describe("buildAssetDetailPayload", () => {
         await insertAnnotation(ctx, "meadow.example", "2026-03-01T09:00:00.000Z", "deploy", "md-1w2", "Titles");
         await insertAnnotation(ctx, "meadow.example", "2026-06-28T09:00:00.000Z", "deploy", "md-1w2", "Titles again");
         expect(await unchecked()).toBeUndefined();
+      });
+
+      it("reads no task from the branch name of an imported release", async () => {
+        const release = (at: string, sequence: number) => insertAnnotation(ctx, "meadow.example", at, "deploy", String(sequence).repeat(40),
+          releaseAnnotationNote({ source: "releases.jsonl", sequence, id: String(sequence).repeat(64), commit: String(sequence).repeat(40),
+            recordedAt: at, deployedAt: at, branch: "Refs: md-1w2 x", supersedes: [] }));
+        const old = await release("2026-03-01T09:00:00.000Z", 1);
+        await release("2026-06-10T09:00:00.000Z", 2);
+        expect(await unchecked()).toBeUndefined();
+        const real = await insertAnnotation(ctx, "meadow.example", "2026-06-20T09:00:00.000Z", "deploy", SHA, "Titles\nRefs: md-1w2");
+        expect(await unchecked()).toEqual([{ taskId: "md-1w2", changeId: real }]);
+        // A check on the import is not a check of the task its branch looks like.
+        await check({ ref_kind: "annotation", ref: String(old) });
+        expect(await unchecked()).toEqual([{ taskId: "md-1w2", changeId: real }]);
       });
 
       it("reaches back 90 days however many newer deploys there are, and leaves the timeline its own length", async () => {

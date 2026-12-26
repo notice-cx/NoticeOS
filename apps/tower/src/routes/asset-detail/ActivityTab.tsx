@@ -364,7 +364,7 @@ function TimelineRow({
       caption={item.note || move ? meta.label : undefined}
       value={age === null ? "Time unknown" : `${formatAge(age)} ago`}
     >
-      {rest ? <p className="m-0 max-w-[68ch]">{rest}</p> : null}
+      {rest ? <p className="m-0 max-w-[68ch] whitespace-pre-line">{rest}</p> : null}
       {/* One representation of the ref: a resolved task is the ref rendered
           richer, never a second marker beside a mono string. A closed task
           here is still not a measured outcome: the verdict comes from a watch
@@ -393,13 +393,14 @@ function TimelineRow({
  * A counter, not a parser, and tuned for the same two false positives the
  * surface audit's own `sentenceCount` is: a decimal (`±5%`, `2.5 days`) and an
  * abbreviation are not sentence ends, so a terminator only counts when a SPACE
- * and a capital follow it. A note with no terminator at all is one sentence and
- * comes back whole, which is what most of them are.
+ * and a capital follow it. A line break ends one too: a release's note names its
+ * tasks and its sender on lines of their own. A note with neither is one
+ * sentence and comes back whole, which is what most of them are.
  */
 function firstSentence(note: string): string {
-  const match = /[.!?](\s+[A-Z(“"])/.exec(note);
-  if (!match) return note;
-  return note.slice(0, match.index + 1);
+  const line = note.split("\n", 1)[0]!;
+  const match = /[.!?](\s+[A-Z(“"])/.exec(line);
+  return match ? line.slice(0, match.index + 1) : line;
 }
 
 /** The six annotation kinds the store admits, in the operator's words. */
