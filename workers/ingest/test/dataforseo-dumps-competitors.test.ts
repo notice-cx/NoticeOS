@@ -1163,11 +1163,13 @@ describe('the lists about competitors', () => {
     boughtOnce(take(TERMS).slice(older));
   });
 
-  it.each([['Monday', 1], ['Tuesday', 2]])('buys nothing of a panel under one day while what was paid for on another (%s) cannot be read', async (_day, unread) => {
+  // Which day's record can't be read, what was paid for on Tuesday, and what the recovery buys meanwhile. The newer panel is the one to finish either way.
+  it.each([['Monday', 1, 0, 0], ['Tuesday', 2, 2, 0], ['Monday', 1, 2, panelCallCount(PANEL_QUERIES) - 2]])(
+    'pays for no panel twice while what was paid for on one of its two days (%s) cannot be read (%#)', async (_day, unread, tuesday, meanwhile) => {
     const { fetchImpl, asked } = provider(), panel = ['serp-panel'], live = { serpPanelDelivery: 'live' as const }, dead = cutUplink(fetchImpl);
     const searches = () => asked.filter(({ path }) => SERP_PATH.endsWith(path)).length;
     await sweep(7, upTo(3, SERP_PATH, fetchImpl, dead), panel, live);
-    await sweep(8, upTo(unread === 1 ? 0 : 2, SERP_PATH, fetchImpl, dead), [], { ...live, scheduledAssets: undefined, scope: { asset: SITE, families: panel } });
+    await sweep(8, upTo(tuesday, SERP_PATH, fetchImpl, dead), [], { ...live, scheduledAssets: undefined, scope: { asset: SITE, families: panel } });
     await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
     const paid = searches();
 
@@ -1178,12 +1180,13 @@ describe('the lists about competitors', () => {
         : (...[sql, params]: Parameters<typeof tx.query>) => sql.includes('dataforseo_request_charges') && ++reads === unread ? Promise.reject(new Error('Synthetic read failure')) : inner.query(sql, params) }))) });
     const daily = (days: number, on = env) => runDataForSeoRecovery(on, { nowMs: NOW + days * DAY, fetchImpl: cutUplink(fetchImpl, { beaconUp: true, through: () => true }),
       login: 'operator-login', password: 'operator-password', retryBackoffMs: [], ...live });
-    expect(await daily(9, { ...env, STORE: store })).toMatchObject({ attempted: 0, repairDiscoveryFailed: true });
-    expect([searches(), await owed()]).toEqual([paid, { [SITE]: panel }]);
+    const stored = [{ report: 'serp-panel', reportDate: tuesday === 0 ? '2026-08-03' : '2026-08-04', status: 'success' }];
+    expect(await daily(9, { ...env, STORE: store })).toMatchObject({ outcomes: meanwhile ? stored : [], repairDiscoveryFailed: true });
+    expect([searches(), await owed()]).toEqual([paid + meanwhile, { [SITE]: panel }]);
 
-    expect((await daily(10)).outcomes).toMatchObject([{ report: 'serp-panel', reportDate: unread === 1 ? '2026-08-03' : '2026-08-04', status: 'success' }]);
+    expect((await daily(10)).outcomes).toMatchObject(meanwhile ? [] : stored);
     await daily(11);
-    expect([searches(), await owed()]).toEqual([panelCallCount(PANEL_QUERIES) + (unread === 1 ? 0 : 3), null]);
+    expect([searches(), await owed()]).toEqual([panelCallCount(PANEL_QUERIES) + (tuesday === 0 ? 0 : 3), null]);
   });
 
   it.each([false, true])('fails a recovery that cannot read what was paid for, and finishes the list with the next one (customer server: %s)', async (hosted) => {
