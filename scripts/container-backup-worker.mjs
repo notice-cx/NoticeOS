@@ -35,9 +35,8 @@ async function exists(file, io) {
   catch (error) { if (error.code === 'ENOENT') return false; throw error; }
 }
 
-export async function serviceBackupRequest(profile, execute, { fs: io = fs, holder } = {}) {
-  const request = await readBackupRequest(profile, { fs: io });
-  if (!request || await completedBackupRequest(profile, request.id, { fs: io })) return false;
+/** Take the request for this worker alone. False when there is nothing left to serve. */
+async function claimRequest(profile, request, holder, io) {
   const claim = path.join(profile.transportDir, 'request.lock');
   const stat = await io.lstat(claim);
   if (!stat.isDirectory() || stat.isSymbolicLink() || (stat.mode & 0o077) || stat.uid !== profile.uid) {
@@ -65,7 +64,15 @@ export async function serviceBackupRequest(profile, execute, { fs: io = fs, hold
     }
     return false;
   }
-  if (await completedBackupRequest(profile, request.id, { fs: io })) return false;
+  return !await completedBackupRequest(profile, request.id, { fs: io });
+}
+
+export async function serviceBackupRequest(profile, execute, { fs: io = fs, holder } = {}) {
+  const request = await readBackupRequest(profile, { fs: io });
+  if (!request || await completedBackupRequest(profile, request.id, { fs: io })) return false;
+  // The client removes a finished request's folder between any two steps here, which leaves nothing to serve.
+  try { if (!await claimRequest(profile, request, holder, io)) return false; }
+  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
   // This claim is never reaped by PID or age. The next worker ends it once it
   // can prove this one is gone (`endCutOffRequest`); an exact finished response
   // lets the client retire everything.

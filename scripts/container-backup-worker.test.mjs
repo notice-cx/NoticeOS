@@ -64,6 +64,35 @@ test('an existing worker claim is never inferred dead or removed', async t => {
   assert.equal((await f.waiting).ok, false);
 });
 
+test('a finished request removed between two reads leaves the worker running', async t => {
+  const steps = {
+    'before the claim is read': { lstat: file => file.endsWith('/request.lock') },
+    'before the worker is named': { open: file => file.includes('/.worker.json-') },
+    'before the claim is taken': { mkdir: file => file.endsWith('/worker.lock') },
+  };
+  for (const [name, step] of Object.entries(steps)) await t.test(name, async t => {
+    const f = await fixture(t);
+    const { finishBackupRequest } = await import('./container-backup-channel.mjs');
+    const [[method, matches]] = Object.entries(step);
+    // The channel reads the claim twice before the worker does: once for the request, once for its response.
+    let reads = method === 'lstat' ? 2 : 0;
+    let removed = false;
+    const io = { ...fs, [method]: async (file, ...rest) => {
+      if (!removed && matches(file) && reads-- === 0) {
+        removed = true;
+        await finishBackupRequest(f.profile, await readBackupRequest(f.profile), { ok: true, detail: 'All required stages completed.' });
+        assert.equal((await f.waiting).ok, true);
+      }
+      return fs[method](file, ...rest);
+    } };
+    const served = await serviceBackupRequest(f.profile, async () => assert.fail('a finished request must not execute'),
+      { fs: io, holder: 'synthetic-worker' });
+    assert.equal(removed, true);
+    assert.equal(served, false);
+    assert.deepEqual(await fs.readdir(f.profile.transportDir), ['.client.lock']);
+  });
+});
+
 test('a request retired during worker acquisition cannot execute against its successor', async t => {
   const f = await fixture(t);
   const file = path.join(f.profile.transportDir, 'request.lock/request.json');
