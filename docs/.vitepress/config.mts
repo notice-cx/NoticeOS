@@ -107,6 +107,7 @@ export default defineConfig({
           { text: 'Keep tasks in Ntasks', link: '/guides/keep-tasks-in-ntasks' },
           { text: 'Connect an agent', link: '/guides/connect-an-agent' },
           { text: 'Send your own report', link: '/guides/send-your-own-report' },
+          { text: 'Record your releases', link: '/guides/record-your-releases' },
           { text: 'Measure your codebase', link: '/guides/measure-your-codebase' },
           { text: 'Record revenue and costs', link: '/guides/record-revenue-and-costs' },
           { text: 'Set up the TV dashboard', link: '/guides/arrange-the-wall' },

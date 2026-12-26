@@ -204,7 +204,7 @@ once the OS is running cannot be the credential that starts it:
 |---|---|
 | `CREDENTIALS_KEY` | the key every stored provider credential is encrypted under (`openssl rand -base64 32`). The store cannot hold its own encryption key. |
 | `OPERATOR_TOKEN` | the bearer token the runner and the operator's own scripts present to the ingest's write routes. It authorizes the same process that would have to read it from the store. |
-| `ASSET_TOKENS` | one token per asset, checked on an inbound report and presented on the outbound pull ([doc 11](11-integrations.md#credential-naming-—-the-asset-token-convention)). It is the OS's own shared secret with each asset, not a third-party account. |
+| `ASSET_TOKENS` | one token per asset, checked on an inbound report or deploy record and presented on the outbound pull ([doc 11](11-integrations.md#credential-naming-—-the-asset-token-convention)). It is the OS's own shared secret with each asset, not a third-party account. |
 | `DATABASE_URL` | the address of the installation's own Postgres: the application login's connection string, `postgresql://noticeos_app:<password>@127.0.0.1:5432/noticeos?sslmode=disable` ([db/postgres/host](../db/postgres/host/README.md) sets one up). The store cannot hold its own address. |
 
 **Where they are kept.** Locally, all four are in the installation's secrets

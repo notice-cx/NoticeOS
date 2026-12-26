@@ -380,27 +380,33 @@ apply this table instead of treating any series as exact:
 
 `{ "asset", "at", "kind": "deploy|model-change|config|incident|autonomy-change|external", "ref", "note" }`
 
-- **Deploys**: from asset CI webhooks (assets that already send Discord deploy
-  notifications send the same event here, with no new asset code).
+- **Deploys**: from the release itself. An asset's release runs one file,
+  `deploy/record-deploy/record-deploy.mjs`, after it went live
+  ([Record your releases](guides/record-your-releases.md)). Nobody types one in.
 - **Model changes are deploys of the OS**: builder/verifier model+version is
   logged on every run; an upgrade is an annotation on every asset timeline,
   because it can change output quality with no other visible change and would
   otherwise confound both attribution and the reliability ledger.
 - **External**: Google update calendar entries, network policy changes
   (e.g. eligibility-threshold moves), vendor pricing changes.
-- **Writer**: `POST /api/annotations` on the ingest Worker, operator-authed;
-  the timeline, alert correlation and freshness readers all depend on it.
+- **Writer**: `POST /api/annotations` on the ingest Worker. The operator's
+  token records any event. An asset's own token records that asset's deploys and
+  nothing else: `ref` must be the commit, the note ends with a line that says
+  whose key recorded it, and an existing record or check never changes. The
+  timeline, alert correlation and freshness readers all depend on this route.
   Backdating is allowed and expected (an event is recorded at the time
   it happened, not the time somebody remembered it); a future `at` is rejected;
   identity is `(asset, at, kind, ref)`, so a retried post or replayed CI
-  webhook returns the existing row instead of duplicating a timeline event.
+  webhook returns the existing row instead of duplicating a timeline event. A
+  release that reports itself sends no `at`; its commit is the same deploy for as
+  long as it is the asset's newest one.
   Archive and Restore events (`lifecycle:` refs) are written by the status
   change itself; the route refuses them.
 - **A task's deploy**: a `deploy` whose `ref` is a task id, or whose note has a
   `Refs: <task-id>` line, also registers that task's outcome check when the task
   was filed from a page or a query
   ([doc 03](03-attribution.md#a-check-registered-from-a-deploy)). The annotation
-  is stored either way.
+  is stored either way, and the answer's `check` says what came of the check.
 
 ## Central store
 

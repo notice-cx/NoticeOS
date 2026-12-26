@@ -145,7 +145,7 @@ Ntasks. The check is the one the form proposes for a change on that day:
   query, the calibrated number above, or 10% without enough history
 
 The check's `ref` is the annotation, its `readback_bead` is the task, and its note
-carries the annotation's note and commit. A task has one such check: a later
+carries the first line of the annotation's note and the commit. A task has one such check: a later
 deploy of the same task registers nothing, and neither does a deploy whose task
 already has a check that somebody registered by hand.
 
@@ -156,7 +156,9 @@ stays on the list described below, where a person can register its check.
 When an earlier deploy of the task is recorded afterwards, a check that has no
 reading yet is closed as replaced, and a new one opens from the earlier deploy.
 When that deploy is more than 28 days old, the check is closed and none opens. A
-check that has a reading, or that somebody registered by hand, stays as it is.
+check that has a reading, or that somebody registered by hand, stays as it is. A
+deploy that an asset recorded with its own key replaces no check at all: the key
+may add a record, never change one.
 
 Nothing is registered when the task is not in the newest snapshot for that
 asset, belongs to another asset, or was filed from an alert or a finding card,

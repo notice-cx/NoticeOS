@@ -1,14 +1,15 @@
 import type { ReleaseRecord } from './codebase-history.js';
 
-const PREFIX = 'noticeos-release-v1:';
-export const releaseAnnotationNote = (release: ReleaseRecord): string => PREFIX + JSON.stringify(release);
+/** What an imported release's note starts with; its JSON follows. */
+export const RELEASE_NOTE_PREFIX = 'noticeos-release-v1:';
+export const releaseAnnotationNote = (release: ReleaseRecord): string => RELEASE_NOTE_PREFIX + JSON.stringify(release);
 
 /** Imported records use a reserved note prefix in the append-only annotation
  * store. Ordinary operator notes retain their original text. */
 export function releaseFromNote(note: string | null): ReleaseRecord | null {
-  if (!note?.startsWith(PREFIX)) return null;
+  if (!note?.startsWith(RELEASE_NOTE_PREFIX)) return null;
   try {
-    const value: unknown = JSON.parse(note.slice(PREFIX.length));
+    const value: unknown = JSON.parse(note.slice(RELEASE_NOTE_PREFIX.length));
     if (!value || typeof value !== 'object') return null;
     const record = value as ReleaseRecord;
     return typeof record.source === 'string' && Number.isSafeInteger(record.sequence) && record.sequence >= 0 && /^[a-f0-9]{64}$/u.test(record.id)

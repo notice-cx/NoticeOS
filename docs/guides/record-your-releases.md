@@ -1,0 +1,84 @@
+---
+title: "Record your releases"
+description: "Add one step to a product's release so that Notice records what went live and opens the outcome check of the task it shipped."
+---
+
+# Record your releases
+
+This page shows how a product tells Notice that a release went live. The release then shows on the product's charts and timeline. When it ships a task that was filed from a page or a search, Notice also opens that task's outcome check, and you type nothing.
+
+## Before you begin
+
+- The asset added in Notice. Its id is its domain as added in the product.
+- The asset's token, the one its daily report uses. A standalone installation keeps it under `ASSET_TOKENS` in `workers/ingest/.dev.secrets.json`. See [the bootstrap secrets](/operate/secrets-and-credentials#four-bootstrap-secrets-stay-in-the-environment).
+- The ingest address: where the installation receives reports, such as `https://ingest.example.com`. The release must be able to reach it. A customer workspace accepts daily reports only, so this page is for standalone installations.
+- Node 20 or newer and Git where the release runs.
+
+## Add the step
+
+1. Copy [`record-deploy.mjs`](https://github.com/notice-cx/NoticeOS/blob/main/deploy/record-deploy/record-deploy.mjs) into the product's repository, for example into `scripts/`. It is one file and installs nothing.
+2. Where the release runs, set two environment variables from your secrets: `NOTICEOS_INGEST_URL` with the ingest address and `NOTICEOS_ASSET_TOKEN` with the asset's token. Never write the token into a file of the repository or into a command.
+3. Run the file after the release has succeeded, for production releases only:
+
+   ```sh
+   node scripts/record-deploy.mjs --asset example.com --task-prefix shop --since "$PREVIOUS_COMMIT"
+   ```
+
+In a GitHub workflow, that is one last step of the job that deploys:
+
+```yaml
+- name: Record the release in Notice
+  run: node scripts/record-deploy.mjs --asset example.com --task-prefix shop --since "${{ github.event.before }}"
+  env:
+    NOTICEOS_INGEST_URL: ${{ secrets.NOTICEOS_INGEST_URL }}
+    NOTICEOS_ASSET_TOKEN: ${{ secrets.NOTICEOS_ASSET_TOKEN }}
+```
+
+`--since` needs the earlier commits, so check the repository out with `fetch-depth: 0`. Without them, the step reads the released commit alone and says so.
+
+| Option | What it does |
+| --- | --- |
+| `--asset` | The asset's id. Required. |
+| `--task` | Names the task this release ships. Then no commit is read for tasks. |
+| `--task-prefix` | Reads task ids with this prefix, such as `shop-a1b`, from commit titles. `Refs: <task-id>` lines in commit messages are always read. |
+| `--since` | The commit that was live before. Every commit after it is read for tasks. Without it, only the released commit is read. |
+| `--commit` | The commit that went live. Without it, the checked-out one. |
+
+## What Notice records
+
+One deploy, with the commit, its title and the tasks it names. A release that names no task is recorded too, with **No task named**.
+
+The same commit sent again while it is the newest deploy is one record, so a repeated step does no harm. Going back to an older commit is a new record.
+
+A release that names one task opens that task's outcome check when the task was filed from a finding about one page or one search of the same asset. A release that names several tasks opens none, because nothing says which of them the numbers belong to: open the right one on the asset's **Results** tab, under **Deploys with no outcome check**.
+
+## Verify
+
+- The step prints one line, such as `Notice recorded this deploy of example.com, commit a1b2c3d4e5f6. Tasks: shop-a1b. The outcome check for shop-a1b is open.`
+- The asset's **Results** tab shows the deploy on its timeline. Its note ends with **Recorded with the key of example.com**, which tells it apart from one recorded by hand.
+
+## If it didn't work
+
+A deploy that cannot be recorded never fails the release. The step ends normally and prints `Notice did not record this deploy`, with the reason. On GitHub, the same line shows as a warning on the run's page. A passing failure is tried three times. After a fix, run the step again for the same commit.
+
+- **Notice did not accept the key**: the token belongs to another asset, or it was replaced. Use the exact asset id and its current token.
+- **NOTICEOS_INGEST_URL answered, but not as Notice does**: the address is another site, or a sign-in page stands in front of it.
+- **No outcome check opened**: the asset has no finding about one page or one search behind that task. Notice gives the same answer for a task of another asset and for an id that does not exist.
+
+## Replace the key
+
+For its one asset, the token sends the daily report, the codebase report and its history, records deploys, reports a sale made to a paying agent, and reads the metrics endpoint. It cannot read Notice, change or remove a deploy, or do anything for another asset. Somebody who has it can add false reports, sales and deploys for that asset, so replace it as soon as it may have leaked:
+
+1. Make a new token with `openssl rand -hex 32`.
+2. Put it under the asset's id in `ASSET_TOKENS`, then run `pnpm os:restart`. From then on the old token is refused.
+3. Put the same token in every place the product uses it: `NOTICEOS_ASSET_TOKEN` where the release and the codebase report run, and `ASSET_TOKEN` on the product's own server.
+4. Run the step again and read its line.
+5. On the asset's **Results** tab, read the deploys that say **Recorded with the key of example.com**. Notice keeps its history, so a false one stays; record an event beside it that says so.
+
+The reason for one key per asset is in [doc 11](../11-integrations.md#credential-naming-—-the-asset-token-convention). How a deploy opens a check: [doc 03](../03-attribution.md#a-check-registered-from-a-deploy).
+
+## Next steps
+
+- [Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks)
+- [Send your own report](/guides/send-your-own-report)
+- [Measure your codebase](/guides/measure-your-codebase)

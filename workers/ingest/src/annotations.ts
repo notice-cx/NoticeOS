@@ -1,7 +1,9 @@
-// The annotation writer: one implementation behind two capabilities.
-// `POST /api/annotations` (operator bearer) and the `createAnnotation()` RPC
-// (the Tower's Service Binding) are two ways to be allowed to write, not two
-// ways to write; the rules live here so the lanes cannot drift apart.
+// The annotation writer: one implementation behind three capabilities.
+// `POST /api/annotations` with the operator bearer, the same address with a
+// product's own key (./product-deploys.ts narrows what that key may say) and the
+// `createAnnotation()` RPC (the Tower's Service Binding) are ways to be allowed
+// to write, not ways to write; the rules live here so the lanes cannot drift
+// apart.
 
 import { LIFECYCLE_REF_PREFIX } from '@noticeos/contract/configuration';
 import type {
@@ -77,12 +79,18 @@ export async function annotationsMentioning(tx: Transaction, asset: string, task
  * are equally untrusted — so every field is validated here regardless of the
  * static type. A rejected field or an unknown asset comes back as a result;
  * only a store failure throws.
+ *
+ * `onceWhileNewest` is for a release that reports itself: a report without `at`
+ * whose `ref` is already the asset's newest event of that kind is the same
+ * release sent again, however long the retry took. Going back to an older
+ * commit is a new event, because another one is newest by then.
  */
 export async function writeAnnotation(
   env: IngestEnv,
   input: CreateAnnotationInput,
   nowMs: number = Date.now(),
   actor: MutationActor | null = null,
+  { onceWhileNewest = false }: { onceWhileNewest?: boolean } = {},
 ): Promise<CreateAnnotationResult> {
   const issues = new Issues();
   const asset = requiredString(issues, input.asset, 'asset', ASSET_ID_MAX);
@@ -115,11 +123,20 @@ export async function writeAnnotation(
   // DISTINCT FROM` is null-safe, so two ref-less deploys at the same instant
   // still collapse to one row. The read and the insert are one transaction
   // holding that identity, so two posts of one event at once are one row.
+  const byNewest = onceWhileNewest && ref !== null && (input.at === undefined || input.at === null);
   return env.STORE.write(async (tx) => {
     await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-      `noticeos.annotation:${tx.workspaceId}:${JSON.stringify([asset, at, kind, ref])}`,
+      `noticeos.annotation:${tx.workspaceId}:${JSON.stringify(byNewest ? [asset, 'newest', kind] : [asset, at, kind, ref])}`,
     ]);
-    const [existing] = await tx.query<StoredAnnotation>(
+    const [existing] = byNewest ? await tx.query<StoredAnnotation>(
+      `SELECT ${COLUMNS}
+         FROM (SELECT * FROM noticeos.annotations
+                WHERE asset_id = $1 AND kind = $2
+                ORDER BY at DESC, annotation_number DESC
+                LIMIT 1) newest
+        WHERE ref = $3`,
+      [asset, kind, ref],
+    ) : await tx.query<StoredAnnotation>(
       `SELECT ${COLUMNS}
          FROM noticeos.annotations
         WHERE asset_id = $1 AND at = $2::timestamptz AND kind = $3 AND ref IS NOT DISTINCT FROM $4
