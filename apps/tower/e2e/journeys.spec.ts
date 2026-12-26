@@ -3834,8 +3834,12 @@ test("an asset bookmark opens its selected report with legacy workspace preferen
   await page.goto(`/assets/${JOURNEY_ASSET}/search`);
   const tabs = page.locator('main [role="tablist"]').first();
   await expect(tabs.getByRole("tab", { name: "Search", exact: true })).toHaveAttribute("aria-selected", "true");
-  await tabs.getByRole("tab", { name: "Journeys", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp("/journeys$"));
+  await tabs.getByRole("tab", { name: "Growth", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp("/growth$"));
+  await expect(tabs.getByRole("tab", { name: "Growth", exact: true })).toHaveAttribute("aria-selected", "true");
+  // This product has no journey: the section is out of the tab bar until its address opens it.
+  await expect(tabs.getByRole("tab", { name: "Journeys", exact: true })).toHaveCount(0);
+  await page.goto(`/assets/${JOURNEY_ASSET}/journeys`);
   await expect(tabs.getByRole("tab", { name: "Journeys", exact: true })).toHaveAttribute("aria-selected", "true");
   await assertNoPageOverflow(page);
 });

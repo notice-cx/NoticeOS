@@ -209,8 +209,9 @@ redirect intact.
   runs; Integrations manages encrypted credentials and connection tests;
   Settings arranges workspace configuration in a single column.
 - **Product page** (`AssetTabs`) always shows **Overview**, **Growth**, **Money**,
-  **Tasks** and **Results**. **All sections** also lists **Journeys**, **Search**,
-  **Health**, **Alerts**, **Data sources** and **Settings**.
+  **Tasks** and **Results**. **All sections** also lists **Health**, **Alerts**,
+  **Data sources** and **Settings**, **Journeys** when the product has a journey,
+  and **Search** when it has a search source or a tracked term.
   `HASH_TAB` routes `#timeline` to **Results** at `/activity`.
 
 ## The Wall

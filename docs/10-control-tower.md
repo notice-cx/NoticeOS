@@ -820,9 +820,14 @@ in [the Tower's README](../apps/tower/README.md).
 ### The page is tabbed, and each tab has its own URL
 
 `/assets/:id` opens **Overview**. The tab bar always includes **Overview**,
-**Growth**, **Money**, **Tasks** and **Results**. **All sections** lists all
-11 sections. Opening a section from the menu or a direct link also selects
-it in the tab bar. Only the selected panel is mounted.
+**Growth**, **Money**, **Tasks** and **Results**. **All sections** lists
+every section the product has. Opening a section from the menu or a direct link
+also selects it in the tab bar. Only the selected panel is mounted.
+
+**Journeys** is left out until a journey is saved. **Search** is left out until
+a search source is live or has reported, or a search term is tracked. A
+connected Google Analytics adds neither (`optional-sections.ts`). Both addresses
+open either way, and the open section is listed while it is open.
 
 The other sections use `/growth`, `/journeys`, `/financials`, `/search`,
 `/health`, `/alerts`, `/tasks`, `/activity`, `/sources` and `/settings`
@@ -953,7 +958,7 @@ or deploy. Links ending in `#timeline` scroll to **Timeline** on that tab.
 
 ### The Settings tab is asset management
 
-Nine sections — the seven below, plus **Card totals** (`config/counters.json`)
+Ten sections — the eight below, plus **Card totals** (`config/counters.json`)
 and **Tracked search terms** (above) — each field saving in place through the
 config write path with an Undo, and a stale write rejected with a visible message:
 
@@ -991,6 +996,11 @@ config write path with an Undo, and a stale write rejected with a visible messag
   exists to show what a change would have done — which is the reason to change
   these values at all, and the one thing neither this tab nor `/settings` can
   show.
+- **More sections** — one line for each of **Journeys**, **Search** and
+  **Product funnels** the product does not have, with a link to the step that
+  adds it. The card is not drawn when none is missing, for a viewer, or on an
+  archived product. While **Tracked search terms** asks for a search source, the
+  **Search** line is left out.
 - **Figures** — **Download CSV** fetches `GET /api/assets/:id/figures` and saves
   it as `<asset id>-figures-<date>.csv`. The values come from the readers the
   asset's own page uses, over every day the store keeps
