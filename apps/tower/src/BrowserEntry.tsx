@@ -13,6 +13,7 @@ import { AppToaster } from '@/lib/toaster';
 import { BrowserRuntimeProvider, type BrowserContextValue } from '@/lib/browser-context';
 import { captureBrowserLanding, createBrowserEntry, type BrowserEntry as Entry } from '@/lib/browser-entry';
 import { demoVisitBase } from '@/lib/demo-visit';
+import { reportUse } from '@/lib/sign-in-use';
 import { usesWorkspacePaths } from '@/lib/workspace-path';
 import { demoViewer } from '@shared/demo-viewer';
 import { createTowerRouter } from '@/App';
@@ -46,6 +47,7 @@ export function BrowserEntry({ createEntry }: { createEntry: () => Entry }) {
   return entry ? <EntryContent entry={entry} /> : null;
 }
 function EntryContent({ entry }: { entry: Entry }) {
+  useEffect(() => reportUse(entry, window), [entry]);
   useEffect(() => {
     if (typeof __NOTICEOS_CUSTOMER_DEVELOPMENT__ === 'undefined' || !__NOTICEOS_CUSTOMER_DEVELOPMENT__) return;
     const release = entry.appRelease;

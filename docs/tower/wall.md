@@ -5,7 +5,7 @@ description: "The Wall: the summary view for a television, a laptop or a phone, 
 
 # TV dashboard
 
-The **Wall** is the Tower's TV view: one screen at `/wall`, made for a television or a second monitor across the room. The sidebar calls it **TV dashboard**. It shows the same data as the Tower's pages, large enough to read from a distance, and updates when that data changes, so it can stay on all day with nobody touching it.
+The **Wall** is the Tower's TV view: one screen at `/wall`, made for a television or a second monitor across the room. The sidebar calls it **TV dashboard**. It shows the same data as the Tower's pages, large enough to read from a distance, and updates when that data changes, so it can stay on all day with nobody touching it. In a customer workspace it asks for a sign-in 7 days after somebody last clicked, tapped, typed or scrolled on that screen.
 
 The Wall shows current work, each asset's activity, revenue progress, problems that need attention and recent stored activity. Additional widgets show the operating steps and problem history when included in a saved layout.
 

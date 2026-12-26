@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { handleBrowserSessionRequest, handlePersonalProfileRequest, type BrowserSessionReaders } from '../worker/browser-session-route';
+import { handleBrowserSessionRequest, handlePersonalProfileRequest, handleSignInUseRequest, type BrowserSessionReaders } from '../worker/browser-session-route';
 import { PRODUCT_ENV } from '../../../scripts/product-env.mjs';
 import { WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
 import { WORKSPACE_SELECTION_HEADER, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mjs';
@@ -54,6 +54,32 @@ it('distinguishes a refused profile, unavailable identity storage and invalid in
   expect(invalidName.status).toBe(400);
   expect(await invalidName.json()).toEqual({ error: 'invalid_display_name' });
   expect(read).toHaveBeenCalledTimes(2);
+});
+
+describe('a person who uses Notice', () => {
+  const use = (headers: HeadersInit = {}, suffix = '') => request(suffix, { origin, [WORKSPACE_SESSION_HEADER]: session.sessionId, ...headers }, 'POST');
+  it('gets the cookies of the renewed sign-in, and the same answer when there was nothing to renew', async () => {
+    const renew = vi.fn(async () => ['one=1; Path=/', 'two=2; Path=/'] as readonly string[]);
+    const renewed = await handleSignInUseRequest(use({ [WORKSPACE_SELECTION_HEADER]: workspaceId }), env(), renew);
+    expect([renewed.status, renewed.headers.getSetCookie(), renewed.headers.get('cache-control')]).toEqual([204, ['one=1; Path=/', 'two=2; Path=/'], 'no-store']);
+    expect(renew).toHaveBeenLastCalledWith(expect.objectContaining({ trustedOrigin: origin }), expect.any(Headers), session.sessionId, workspaceId);
+    renew.mockResolvedValueOnce([]);
+    const nothing = await handleSignInUseRequest(use(), env(), renew);
+    expect([nothing.status, nothing.headers.has('set-cookie')]).toEqual([204, false]);
+    expect(renew).toHaveBeenLastCalledWith(expect.anything(), expect.any(Headers), session.sessionId, null);
+  });
+  it('is refused outside a customer server, in a backup preview, from another site and without the page\'s own sign-in', async () => {
+    const renew = vi.fn(async () => [] as readonly string[]);
+    for (const [asked, bindings] of [
+      [use(), env('standalone')], [use(), env('demo')], [use(), { ...env(), NOTICEOS_CUSTOMER_SHADOW: true }],
+      [use({ origin: 'https://elsewhere.example.test' }), env()], [use({ 'sec-fetch-site': 'cross-site' }), env()],
+      [use({ authorization: 'Bearer token' }), env()], [use({}, '?after=x'), env()], [use({ [WORKSPACE_SESSION_HEADER]: 'x' }), env()],
+      [request('', { origin }, 'POST'), env()], [request('', { [WORKSPACE_SESSION_HEADER]: session.sessionId }, 'POST'), env()],
+    ] as const) await refused(await handleSignInUseRequest(asked, bindings, renew));
+    expect(renew).not.toHaveBeenCalled();
+    renew.mockRejectedValueOnce(new Error('private connection detail'));
+    await refused(await handleSignInUseRequest(use(), env(), renew));
+  });
 });
 
 describe('fixed browser session bootstrap', () => {

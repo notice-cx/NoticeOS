@@ -59,11 +59,13 @@ Shown only on a standalone installation: where it is installed and what it runs,
 
 Owners can open **Members** in a customer workspace. Enter an email address, choose an owner, operator or viewer role, and select **Invite**. The recipient opens the invitation, verifies their email with a code, and joins the workspace. Select **Refresh access** to see who has joined. Under **People**, choose a new role and select **Save role**, or select **Remove** and **Confirm removal** to end access to this workspace. The last owner keeps the owner role and stays in the workspace.
 
+**Staying signed in.** You stay signed in while you use Notice. A sign-in ends 7 days after you last used Notice in that browser. Use means opening Notice or coming back to its tab, clicking, tapping, typing or scrolling. A [TV dashboard](/tower/wall) that updates itself and an agent you connected do not count.
+
 **Add a second owner.** You sign in with a code from your email, so an owner who loses their email account needs one of these ways back in:
 
 | Your situation | What to do |
 |---|---|
-| You are still signed in on any browser | Invite your new address as an owner, join with it, and remove the old one. Do it at once: a sign-in can end 7 days after you signed in, even if you use Notice every day. |
+| You are still signed in on any browser | Invite your new address as an owner, join with it, and remove the old one. Do it soon: a sign-in ends 7 days after you last used Notice in that browser. |
 | The workspace has another owner | They invite your new address as an owner and remove the old one. |
 | The address is at your own domain | Create the address again at your email provider and sign in. |
 | You are the only owner and signed out everywhere | Write to the people who run Notice. They decide after a video call with you, and they can say no. If they say yes, they write to the old address and to everyone in the workspace and wait at least two days. One objection ends it. |

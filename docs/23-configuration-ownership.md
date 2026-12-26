@@ -90,6 +90,20 @@ does not expire the shared browser cookie, because a delayed response could
 otherwise erase a newer login from another tab. The revoked cookie grants no
 access and a successful sign-in replaces it.
 
+**A sign-in ends 7 days after the person last used Notice in that browser.**
+There is no upper limit. The page reports use with a `POST` to `/api/session`,
+at most once an hour: when a person opens Notice or comes back to its tab, and
+when they click, tap, type or scroll. Nothing else renews a sign-in. Reading it
+does not, so a page that refreshes itself, a reload and a connected agent keep
+nobody signed in. The TV dashboard and the page that connects an agent can open
+with nobody there, so on those two only a person's action counts.
+
+The server renews only the sign-in that the tab names, while it is still open
+and its person is still a member of the workspace on the page. A sign-in that was
+ended or has run out is never renewed. The answer sets the same cookie with a
+later end. The page waits at most ten seconds for that answer and drops it when
+the person signs out, to keep it from replacing a newer login in another tab.
+
 The Cloudflare HTTP adapter requires a server-declared Cloudflare edge profile,
 Cloudflare request metadata and a valid `CF-Connecting-IP`; it rejects Worker
 subrequests and ignores arbitrary forwarded-address headers. This follows

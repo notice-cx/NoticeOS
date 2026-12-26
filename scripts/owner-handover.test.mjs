@@ -149,7 +149,7 @@ test('a workspace changes hands only after two quiet days, and nobody shares it 
         const who = { ...customer(slug), slug };
         await start(who); later(who); signIn(who.owner, ends);
         await run('check', who);
-        assert.match(said.at(-1), /signed in on 20.*, after the message\. That ends the handover: run stop\./u);
+        assert.match(said.at(-1), /signed in on 20.*, after the message about new@\S+\. So they can read their email\. That ends the handover: run stop\./u);
         await assert.rejects(finish(who), /signed in on 20.*So they can read their email\. The handover is over\. new@\S+ had not joined\. owner@\S+ is the only owner\. Everybody in it has the role they had before\.$/u);
         assert.deepEqual([invitation(who), steps(who).map(row => [row.step, row.actor]), roles(who)], [[], [['send', 'Ada'], ['start', 'Ada'], ['stop', 'hand-over-owner.sh']], before(who)]);
       }
@@ -159,6 +159,30 @@ test('a workspace changes hands only after two quiet days, and nobody shares it 
       await start(again); later(again);
       assert.match(said.find(line => line.startsWith('This message goes to owner@again.example')), /owner@again\.example is signed out everywhere, last signed in 20/u);
       assert.deepEqual(await finish(again), { joined: false });
+    });
+
+    await t.test('using Notice moves the end of a sign-in, and that neither hides one nor ends a handover', async () => {
+      /** What the app does when somebody uses a sign-in: a later end, and the same beginning. */
+      const use = (who, ends = "now() + interval '7 days'") => live.run(`UPDATE noticeos_identity.auth_session SET expires_at=${ends}, updated_at=now() WHERE user_id='${who.owner}'`);
+      const began = (who, at) => live.run(`UPDATE noticeos_identity.auth_session SET created_at=${at} WHERE user_id='${who.owner}'`);
+      const who = customer('uses');
+      // Signed in two months ago and used until yesterday: open, and then over a week later.
+      signIn(who.owner); began(who, "now() - interval '60 days'");
+      await assert.rejects(start(who), /still signed in somewhere, until 20.* or longer if that browser is used\. There they can invite/u);
+      use(who, "now() - interval '1 second'");
+      await start(who); later(who);
+      assert.deepEqual(await finish(who), { joined: false }, 'a sign-in that was used for long and ran out before the message is no objection');
+      // One made after the message, also when it was used since.
+      signIn(who.owner); use(who);
+      await assert.rejects(finish(who), /signed in on 20.*, after the message about new@uses\.example\. So they can read their email\. The handover is over\./u);
+      // An old one that was renewed at the moment it ran out, so that start did not see it.
+      const late = customer('renewed-late');
+      signIn(late.owner, "now() - interval '1 second'");
+      await start(late); later(late); use(late);
+      await run('check', late);
+      assert.match(said.at(-1), /owner@renewed-late\.example is still signed in somewhere, since 20.*That ends the handover: run stop\./u);
+      await assert.rejects(finish(late), /is still signed in somewhere, since 20.*In that browser they can invite their new address as an owner themselves\. The handover is over\./u);
+      assert.equal(steps(late).at(-1).step, 'stop');
     });
 
     await t.test('after an objection nobody keeps what the handover gave them', async () => {

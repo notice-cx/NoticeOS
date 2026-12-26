@@ -156,7 +156,7 @@ export function openAgentSignIn(input) {
       SELECT name, uri, disabled FROM noticeos_identity.auth_oauth_client WHERE client_id=${clientId}`.execute(db)).rows;
         if (!client || client.disabled)
             refuse();
-        const engine = identityEngine(db, options, { transaction: true, agents: true, validateSchema: false, readOnlySession: true });
+        const engine = identityEngine(db, options, { transaction: true, agents: true, validateSchema: false });
         const session = await engine.api.getSession({ headers: request.headers, query: { disableCookieCache: true, disableRefresh: true } });
         return json({ client: { name: client.name ?? clientId, uri: client.uri },
             scopes: (params.get('scope') ?? '').split(' ').filter(scope => Object.hasOwn(AGENT_SCOPES, scope)),
