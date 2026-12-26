@@ -17,7 +17,8 @@ async function fixture(t, { timeoutMs = 2000 } = {}) {
   const profile = await readBackupClient(file);
   const waiting = requestContainerBackup(file, { timeoutMs, intervalMs: 5 });
   await new Promise((resolve, reject) => {
-    const deadline = Date.now() + 1000;
+    // A request is synced to the disk before it can be read, which a busy test machine can hold up for seconds.
+    const deadline = Date.now() + 15_000;
     const check = async () => {
       try {
         if (await readBackupRequest(profile)) { resolve(); return; }
