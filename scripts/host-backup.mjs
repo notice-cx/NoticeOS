@@ -625,10 +625,11 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     // never in `temporary`, so cleanup cannot delete the only previous copy.
     const previous = path.join(base, `.backup-previous-${day}`);
     // A complete set replaces only an incomplete one of this installation, and none whose
-    // archived table files it lacks. `<date>` is the oldest of its day by name, so it is
+    // archived table files it lacks. It replaces nothing in a folder whose cleanup
+    // stopped. `<date>` is the oldest of its day by name, so it is
     // never given to a set that has older neighbours. A set can still be at `previous`.
     if (name !== day || sameDay.some(entry => entry !== day)
-      || (sameDay.length && (names.includes(path.basename(previous)) || !await isOwnSet(base, day)
+      || (sameDay.length && (cleanupStopped.has(base) || names.includes(path.basename(previous)) || !await isOwnSet(base, day)
         || await setComplete(target) !== false || !await canReplace(base, target, source)))) {
       return publishAs(laterSetName(name !== day ? name : `${day}-${startedAt.slice(11, 19).replaceAll(':', '')}`, sameDay));
     }
@@ -708,9 +709,9 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       for (const name of dates.filter(name => name.length === 10)) {
         const verdict = await setComplete(path.join(base, name));
         // Never delete unrelated or unrecognized directories in a sync folder. A
-        // sync client can cut a record off after the first read of it.
-        if (verdict === DAMAGED_SET) coverage.delete(name);
-        if (verdict === null || verdict === DAMAGED_SET) continue;
+        // sync client can change a record after the first read of it, and then no
+        // other set goes because of this one.
+        if (verdict === null || verdict === DAMAGED_SET) { coverage.delete(name); continue; }
         if (verdict === 'legacy_unverified') unverified.push(name);
         else known.push(name);
         if (verdict === true) complete.push(name);
