@@ -1255,14 +1255,22 @@ when no answer was saved for it, or once an answer is found missing or unusable.
 A list of competitor terms or AI questions that was paid for in full is not bought
 again before its 28 days are over.
 When an outage stops the daily recovery in the middle of a search panel, a later
-recovery reads the saved answers and buys only the missing searches.
+recovery reads the saved answers and buys only the missing searches. A list of
+competitor terms is finished the same way. When the monthly cap or a missing login
+stops that recovery, the report stays owed until a week after the day it was due.
+
+When a paid answer cannot be saved, the collector goes on, stores the report from
+the answers it holds, and tries to save the answer once more at the end. After
+three such answers it buys no more searches for that report.
 
 When the app's own storage cannot be read, the collector cannot tell what was paid
 for, so it buys nothing for that report, and a scheduled run is marked as failed.
 The next part of a weekly collection tries the report again, and so does the next
 daily recovery for a report that an outage left owed. Any other run records the
-report as failed with the code `local_store_failed`, and a report that was owed
-stays owed.
+report as failed: with the code `local_store_failed`, or with the code of the login
+or the monthly cap when that stopped it. When a person collects the list by its
+name, the answer says that it failed and nothing is recorded. A report that was
+owed stays owed.
 
 A list of competitor terms or AI questions that failed in the last 28 days may
 have been paid for then. While the storage cannot be read, a request to

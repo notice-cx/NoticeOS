@@ -1124,10 +1124,16 @@ async function collectDueReports(
   // repair, or that this part had no time for, was not attempted and stays. So
   // does one whose saved answers could not be read, also when that is recorded
   // as its failure: part of it may be paid for, and only a run under its own date
-  // finds that.
+  // finds that. For the same reason one that is partly paid for stays when the
+  // cap or the login stops it. After a week a recovery has a new date, so it ends.
   let unreached: PlannedReport[] = [];
   let unread = false;
-  const unchecked = new Set(plan.filter((item) => dueState(item) === 'unknown'));
+  const staysOwed = new Set(plan.filter((item) => dueState(item) === 'unknown'));
+  const keepIfPartlyPaid = async (item: PlannedReport) => {
+    const record = owed ?? await openEgressLaneRecord(env, 'dataforseo');
+    if (record?.reportDate && owedFamily(record, item.target.asset, item.report.name)
+      && await partlyPaid(env, item, panel, lateReportDate(record.reportDate, requestedAt.slice(0, 10)))) staysOwed.add(item);
+  };
   // A search sent into a dead connection may have been billed and is never sent
   // again, so after an outage a part first asks whether the connection is back.
   // It asks through a gate of its own: a good answer kept in the run's gate
@@ -1139,7 +1145,7 @@ async function collectDueReports(
       const families = familiesFor(asset);
       return (scope === null || asset === scope.asset) && (!approved || approved.has(asset))
         && (!families || (family !== null && families.includes(family)))
-        && ![...unreached, ...awaitingRepair, ...unchecked].some(({ target, report }) => target.asset === asset && (family === null || report.name === family));
+        && ![...unreached, ...awaitingRepair, ...staysOwed].some(({ target, report }) => target.asset === asset && (family === null || report.name === family));
     },
   };
 
@@ -1149,7 +1155,8 @@ async function collectDueReports(
       'DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not configured.',
     );
     const outcomes: DataForSeoDumpOutcome[] = [];
-    for (const { target, report } of plan) {
+    for (const item of plan) {
+      const { target, report } = item;
       lane.assertHeld();
       const outcome = await archiveDumpFailure(env.STORE, {
         monitoring,
@@ -1162,6 +1169,7 @@ async function collectDueReports(
         knownZeroCost: true,
       });
       outcomes.push({ ...outcome, costUsd: 0, retries: 0 });
+      await keepIfPartlyPaid(item);
     }
     const egressOutcome = await egress.gate.finalize(egressCoverage);
     return { ...finish([...recovered, ...outcomes], scope, skippedFresh, options.configSources, false, egressOutcome, recovery), ...collectionMonitoring(monitoring), ...repairDiscovery };
@@ -1212,6 +1220,7 @@ async function collectDueReports(
         });
         outcomes.push({ ...outcome, costUsd: 0, retries: 0 });
         finished.add(item);
+        await keepIfPartlyPaid(item);
         continue;
       }
       const budget: RetryBudget = { store: env.STORE, backoffMs: retryBackoffMs, monthlyCapUsd, requestClock,
@@ -1232,7 +1241,7 @@ async function collectDueReports(
       );
       if (budget.unread) {
         unread = true;
-        unchecked.add(item);
+        staysOwed.add(item);
       }
       if (outcome === null) {
         offline = budget.offline;
@@ -1246,6 +1255,7 @@ async function collectDueReports(
       if (outcome === 'unread') continue;
       finished.add(item);
       if (outcome === 'ended') continue;
+      if (outcome !== 'waiting' && outcome.errorCode === 'budget_exhausted') await keepIfPartlyPaid(item);
       // Nothing is recorded for a person's own press while the sweep's searches
       // are still being worked on: the sweep records the report.
       outcomes.push(outcome === 'waiting' ? { asset: target.asset, integration: 'dataforseo', report: report.name, reportDate, status: 'error',
@@ -1416,6 +1426,20 @@ async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: stri
     }
     return false;
   } catch { return 'unknown'; }
+}
+
+/** Whether any request of a report was paid for on `date`, live or through the queue. */
+async function partlyPaid(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, date: string): Promise<boolean> {
+  const { target, report } = item;
+  let requests: PlannedRequest[];
+  // Requests that cannot be built were not sent.
+  try { requests = await reportRequests(env, item, date, panel, date); }
+  catch (error) { return !(error instanceof SignalError); }
+  const keys = await Promise.all(requests.map(async ({ body }) => {
+    const own = await dataForSeoRequestIdentity(target.asset, report.name, date, body);
+    return [own, ...await Promise.all([own, ...queueRequestKeys(own)].map(customerDataForSeoRequestKey))];
+  }));
+  return (await paidRequestKeys(env.STORE, target.asset, keys.flat())).size > 0;
 }
 
 /** The report that names a property's competitors. */
@@ -1811,6 +1835,8 @@ async function collectReport(
   const temporaryCheckpoints = (budget.fenceUnsettled || spec.competitors !== undefined) && spec.independentRequests !== true;
   const resumeCheckpoints = temporaryCheckpoints || spec.independentRequests === true;
   const temporaryKeys: string[] = [];
+  // Paid answers that only this run holds.
+  const unsaved: { save: () => Promise<void>; error: unknown }[] = [];
   let needsPanelAllowance = spec.name === 'serp-panel';
   let waiting = 0;
   // Until every saved answer is read, nothing was asked for.
@@ -1893,6 +1919,8 @@ async function collectReport(
         unanswered += 1;
         continue;
       }
+
+      if (unsaved.length >= UNSAVED_ANSWER_LIMIT) throw unsaved.at(-1)!.error;
 
       const identity = await dataForSeoRequestIdentity(target.asset, spec.name, reportDate, body);
       // A panel that starts can also finish: the cap must have room for every
@@ -1991,7 +2019,7 @@ async function collectReport(
       providerRows += parsed.providerRows;
       rankedKeywordsTruncated ||= parsed.rankedKeywordsTruncated === true;
       if (checkpointKey && (spec.independentRequests === true || parsed.taskError === null)) {
-        const saving = writeDataForSeoCheckpoint(env.RAW_SIGNALS, checkpointKey, {
+        const save = () => writeDataForSeoCheckpoint(env.RAW_SIGNALS, checkpointKey, {
           schemaVersion: 1,
           asset: target.asset,
           report: spec.name,
@@ -2007,10 +2035,14 @@ async function collectReport(
             ? { code: parsed.taskError.code, message: parsed.taskError.message }
             : null,
         }, objects);
-        // The answer to a report's only request is stored next, with or without this copy.
-        if (temporaryCheckpoints) await saving.then(() => temporaryKeys.push(checkpointKey),
-          () => console.warn(JSON.stringify({ event: 'dataforseo_checkpoint_not_kept', asset: target.asset, report: spec.name, reportDate })));
-        else await saving;
+        // The report is stored from the answers this run holds, with or without this copy.
+        try {
+          await save();
+          if (temporaryCheckpoints) temporaryKeys.push(checkpointKey);
+        } catch (error) {
+          console.warn(JSON.stringify({ event: 'dataforseo_checkpoint_not_kept', asset: target.asset, report: spec.name, reportDate }));
+          if (!temporaryCheckpoints) unsaved.push({ save, error });
+        }
       }
       // Archived verbatim either way: a task the provider could not answer is
       // evidence too, and it was billed.
@@ -2179,8 +2211,15 @@ async function collectReport(
       knownZeroCost: spent === 0 && ['budget_exhausted', 'dataforseo_already_purchased'].includes(normalized.code) ? true : undefined,
     });
     return { ...outcome, costUsd: spent, retries: budget.retries };
+  } finally {
+    // The storage may work again by now. The next run of this date then finds them.
+    for (const { save } of unsaved) await save().catch(() => undefined);
   }
 }
+
+/** After this many paid answers of one report that could not be saved, it asks
+ * for no more: the storage is failing, and the report may be lost with them. */
+const UNSAVED_ANSWER_LIMIT = 3;
 
 /** After this many requests lost in one part it sends no more: the provider is
  * failing, and each one may have been billed. A run that is not in parts goes
