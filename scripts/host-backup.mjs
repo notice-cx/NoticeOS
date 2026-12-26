@@ -32,6 +32,8 @@ const RECOVERY_DIR = 'recovery';
  * which is what the local set holds. */
 /** A set's own record: whether it is complete, and what proves its larger parts. */
 const BACKUP_RECORD = 'backup.json';
+/** `setComplete`'s answer for a set whose record is cut off or no JSON. */
+const DAMAGED_SET = 'damaged';
 const TASKS_FILE = 'ntasks-tasks.json';
 /** One folder per asset, named by the asset's id, holding its database exports. */
 const ASSET_DATABASES_DIR = 'asset-databases';
@@ -286,6 +288,8 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   /** The marks of the sets this installation made (`setMark`). */
   const madeHere = new Set();
   let offsiteLeftovers = null;
+  /** The sets whose record is cut off or no JSON (`setComplete`). */
+  const damagedSets = new Set();
 
   async function claimRun() {
     try { claim = await claimBackup(root, { fs: io, namespace: adapters.claimNamespace }); }
@@ -497,7 +501,8 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     if (backupDate(name.slice(0, 10)) === null || name.slice(0, 10) > day) return false;
     if (isBackupRetry(name)) return await setComplete(directory) === false;
     if (backupDate(name) === null) return backupSetDay(name) !== null && await setComplete(directory) === true;
-    return !retention || await setComplete(directory) !== null;
+    const verdict = await setComplete(directory);
+    return verdict !== DAMAGED_SET && (!retention || verdict !== null);
   }
 
   /**
@@ -639,7 +644,11 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   }
 
   async function prune(base, result) {
-    const entries = await ownSets(base);
+    const entries = [];
+    for (const entry of await ownSets(base)) {
+      // Nobody can tell what a damaged set holds: it stays, and no other set goes because of it.
+      if (await setComplete(path.join(base, entry.name)) !== DAMAGED_SET) entries.push(entry);
+    }
     const dates = entries.filter(entry => backupDate(entry.name) !== null
       && backupDate(entry.name) <= Date.parse(`${day}T00:00:00Z`)).map(entry => entry.name);
     // A day's later sets rotate with it, never as days of their own.
@@ -663,8 +672,9 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
         const date = backupDate(entry.name);
         if (date === null || date > Date.parse(`${day}T00:00:00Z`)) continue;
         const verdict = await setComplete(path.join(base, entry.name));
-        // Never delete unrelated or unrecognized directories in a sync folder.
-        if (verdict === null) continue;
+        // Never delete unrelated or unrecognized directories in a sync folder. A
+        // sync client can cut a record off after the first read of it.
+        if (verdict === null || verdict === DAMAGED_SET) continue;
         if (verdict === 'legacy_unverified') unverified.push(entry.name);
         else known.push(entry.name);
         if (verdict === true) complete.push(entry.name);
@@ -693,11 +703,19 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     }
   }
 
+  /** Whether a set's record calls it complete. Null for a folder that is no recognized set. A
+   * record that is cut off or no JSON is noted for the report, and its set is never removed. */
   async function setComplete(directory) {
     try {
       const manifest = JSON.parse(await io.readFile(path.join(directory, BACKUP_RECORD), 'utf8'));
-      return manifest.format === 'noticeos-backup-v1' && typeof manifest.complete === 'boolean' ? manifest.complete : null;
-    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      return manifest?.format === 'noticeos-backup-v1' && typeof manifest.complete === 'boolean' ? manifest.complete : null;
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        damagedSets.add(directory);
+        return DAMAGED_SET;
+      }
+      if (error.code !== 'ENOENT') throw error;
+    }
     // Recognize older sets by the existing generated restore report.
     try {
       const instructions = await io.readFile(path.join(directory, 'RESTORE.md'), 'utf8');
@@ -922,6 +940,10 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
         catch (error) { fail(result, base, error); }
       }
     });
+    // Named after the cleanup, which a failed retention would stop.
+    for (const set of damagedSets) {
+      fail(stages.retention, set, `The ${BACKUP_RECORD} of the set ${path.basename(set)} is damaged. The cleanup keeps that set until you delete or rename its folder.`);
+    }
     for (const dir of temporary) {
       try { await io.rm(dir, { recursive: true, force: true }); temporary.delete(dir); }
       catch (error) { fail(stages.cleanup, dir, error); }
