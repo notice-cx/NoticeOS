@@ -398,7 +398,7 @@ apply this table instead of treating any series as exact:
   change itself; the route refuses them.
 - **A task's deploy**: a `deploy` whose `ref` is a task id, or whose note has a
   `Refs: <task-id>` line, also registers that task's outcome check when the task
-  was filed from a finding about one page or one search
+  was filed from a finding that Google clicks for one search or one page can judge
   ([doc 03](03-attribution.md#a-check-registered-from-a-deploy)). The annotation
   is stored either way.
 

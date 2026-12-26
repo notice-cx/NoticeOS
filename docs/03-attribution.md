@@ -133,9 +133,9 @@ as change-filtered.
 ### A check registered from a deploy
 
 A `deploy` annotation that names a task registers the task's check without a
-form when the task was filed about one page or one search query
+form when the task is keyed by one page or one Google search
 (`workers/ingest/src/deploy-checks.ts`). [Doc 08](08-seo-geo-signals.md) lists
-the findings that name one. The page or query is the finding key the
+the findings whose tasks are. The page or query is the finding key the
 newest task snapshot holds for that task on that asset, so no request goes to
 Ntasks. The check is the one the form proposes for a change on that day:
 
@@ -161,7 +161,8 @@ check that has a reading, or that somebody registered by hand, stays as it is.
 
 Nothing is registered when the task is not in the newest snapshot for that
 asset, belongs to another asset, or was filed from an alert or from a finding
-that names no single search or page. For 90 days, the
+that Google clicks for one search or page cannot judge: one about several of
+them, or about Bing, page errors or page speed. For 90 days, the
 asset's **Results** tab lists each deploy that names one of the asset's own tasks
 and has no check, under **Deploys with no outcome check**. A check that cannot be stored never prevents the annotation; sending the
 same annotation again tries the registration again.

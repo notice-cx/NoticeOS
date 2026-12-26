@@ -100,7 +100,7 @@ A verdict of "could not be measured" means the data was not enough to reach a re
 ## Your part in it
 
 1. Log the change on **Results** with the date it shipped and a reference such as the task ID.
-2. Register the metric, scope, baseline, check days and thresholds. A deploy of a task that was filed from a finding about one page or one search registers its own check on that page's or search's Google clicks, and the result goes to the task. For other deploys of a task, choose **Watch the outcome** under **Deploys with no outcome check**.
+2. Register the metric, scope, baseline, check days and thresholds. A task's deploy registers its own check when Google clicks for one search or one page can judge the finding behind the task, and the result goes to the task. For other deploys of a task, such as a fix for a Bing, page error or page speed finding, choose **Watch the outcome** under **Deploys with no outcome check** when the change ships.
 3. Leave the measured part of the product unchanged through the final check.
 4. On **Results**, look above **Timeline** for **Outcome checks**. Notice reads a check on its check date, in UTC. Without a reading, the check is due through the end of that date and overdue from the next day, when it is marked in amber as an overdue interim or final check. An overdue check stays open and has no verdict yet. Once the check closes, review its verdict. A confirmed decline also appears in **Alerts**.
 
