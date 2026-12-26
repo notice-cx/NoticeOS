@@ -715,6 +715,12 @@ describe("the small-screen bar carries the nav's own mark", () => {
     expect(marks(short.container)).toHaveLength(1);
     expect(marks(short.container)[0]).toHaveAttribute("title", "Meadow Board: Tasks could not be read");
     expect(short.container.querySelector("[data-nav-alarm]")).toHaveAttribute("data-nav-alarm", "warn");
+    short.unmount();
+
+    // One source can have two, so the mark counts problems.
+    state.wall.portfolio = { unreadRevenue: [{ asset: "meadow.example", product: "Meadow Board", source: "mediavine-journey", provider: "mediavine",
+      timeZone: "UTC", through: "2026-09-22", due: "2026-09-22", gaps: ["2026-09-10"], late: false }] } as unknown as WallPayload["portfolio"];
+    expect(marks(renderShell("/").container)[0]).toHaveAttribute("title", "2 problems");
   });
 
   it("adds no second control — the button under it is still the whole target", () => {

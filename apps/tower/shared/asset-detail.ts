@@ -2,6 +2,7 @@ import type { MoneySourceLine } from "./financials";
 import type { StripeSubscriptionReport } from '@noticeos/contract/stripe-report';
 import type { DailyRevenueHistory } from "./daily-revenue";
 import type { FindingRevenue } from "./finding-value";
+import type { UnreadRevenue } from "./revenue-coverage";
 import type { RevenueRates } from "./revenue-rates";
 import type { Liveness, SignalVerification } from "./signal-liveness";
 
@@ -490,6 +491,9 @@ export interface LedgerPeriod {
   /** ESTIMATED current rows for `period` — reported, not reconciled. Rendered
    * under the hollow notch, below the rule, never inside `booked`. */
   forecast: LedgerRollup;
+  /** The sources behind the month's revenue that have not reported every day
+   * of it they owe. Absent on an older payload. */
+  unread?: UnreadRevenue[];
 }
 
 /** A raw current ledger row; booking_state is visible because estimated versus

@@ -50,8 +50,10 @@ export interface ReportedDays {
   archived?: readonly ArchivedStretch[];
 }
 
-/** The one revenue source that states a day with no earnings. */
-export const statesEveryDay = (source: string) => source === MEDIAVINE_REVENUE_SOURCE;
+/** The revenue sources that state a day with no earnings. */
+export const EVERY_DAY_SOURCES: readonly string[] = [MEDIAVINE_REVENUE_SOURCE];
+
+export const statesEveryDay = (source: string) => EVERY_DAY_SOURCES.includes(source);
 
 /** Whether its newest days can be days with no earnings: its connection, not
  * its days, says when it was last read. */

@@ -102,13 +102,13 @@ describe("the Assets rows", () => {
   });
 
   it("states no money for a day a failed source left short", () => {
-    const gap = { asset: "short.example", product: "Short", source: "mediavine-journey", provider: "mediavine", timeZone: "America/Los_Angeles",
+    const gap = { source: "mediavine-journey", provider: "mediavine", timeZone: "America/Los_Angeles",
       through: "2026-08-09", due: "2026-08-09", gaps: ["2026-08-08"], late: false };
     const day = { date: "2026-08-09", timeZone: "UTC", amountMinor: 1_200, estimated: true };
     const [short, whole] = siteLines([
-      card({ id: "short.example", ...earning(3000), wallDailyRevenue: { ...day, complete: false } }),
+      card({ id: "short.example", ...earning(3000), wallDailyRevenue: { ...day, complete: false, unread: [gap] } }),
       card({ id: "whole.example", ...earning(1000), wallDailyRevenue: { ...day, complete: true } }),
-    ], { ...PORTFOLIO, unreadRevenue: [gap] }, [], NO_READS, NOW);
+    ], PORTFOLIO, [], NO_READS, NOW);
     expect(short!.row).toMatchObject({ revenue: null, revenueUnread: true, revenueChange: null });
     expect(whole!.row).toMatchObject({ revenue: 12 });
     expect(whole!.row.revenueUnread).toBeUndefined();

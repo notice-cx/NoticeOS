@@ -15,8 +15,9 @@ import type { WallIssue } from "@/lib/wall-issues";
 
 export type TrafficLane = "ga4" | "gsc" | "bing-webmaster" | "posthog";
 /** Why a source reports no newer days: its connection failed and left them
- * unread, or nothing reads it any more, so it owes none. */
-export type TrafficState = "failing" | "overdue" | "unused";
+ * unread, it failed within a day of a full read, or nothing reads it any more,
+ * so it owes none. */
+export type TrafficState = "failing" | "overdue" | "just-failed" | "unused";
 export type TrafficStates = Partial<Record<TrafficLane, TrafficState>>;
 
 export interface TrafficSource {
@@ -42,9 +43,8 @@ const DAILY_READ: Record<TrafficLane, string> = {
   ga4: "ga4-daily", gsc: "gsc-daily", "bing-webmaster": "bing-daily", posthog: "posthog-archive",
 };
 
-/** The sources that report no newer days. One that fails an hour after a full
- * read has left nothing out yet, and nothing reads the sources of an archived
- * product. */
+/** The sources that report no newer days. Nothing reads the sources of an
+ * archived product. */
 export function trafficStates({ status }: { status: string }, readings: readonly Pick<SourceReading, "id" | "kind" | "site">[], nowMs: number): TrafficStates {
   return Object.fromEntries(readings.flatMap(({ id, kind, site }): [string, TrafficState][] => {
     if (!(id in DAILY_READ)) return [];
@@ -53,7 +53,8 @@ export function trafficStates({ status }: { status: string }, readings: readonly
     const state = (["failing", "overdue"] as const).find((fault) => daily.length > 0 ? daily.some((work) => work.kind === fault) : kind === fault);
     if (!state) return [];
     const read = daily.length > 0 ? daily.flatMap((work) => work.lastSuccessAt ?? []).sort().at(-1) : site?.lastSuccessAt;
-    return read && nowMs - Date.parse(read) < DAY_MS ? [] : [[id, state]];
+    if (!read || nowMs - Date.parse(read) >= DAY_MS) return [[id, state]];
+    return state === "failing" ? [[id, "just-failed"]] : [];
   }));
 }
 
@@ -83,14 +84,17 @@ interface TrafficFault {
   through: string | null;
 }
 
-/** The sources that leave a total over these days unknown. */
+/** The sources that leave a total over these days unknown. One that only just
+ * failed does once the same provider has a newer day for another product. */
 function trafficFaults(sources: readonly TrafficSource[], window: DayWindow): TrafficFault[] {
-  return sources.flatMap(({ lane, product, state, trend }) => {
+  const read = sources.map((source) => trafficDays(source, window));
+  return sources.flatMap(({ lane, product, state }, index) => {
     if (state === "unused") return [];
-    const read = trafficDays({ lane, trend }, window);
-    const gaps = read?.unread?.gaps ?? [];
-    const fault = gaps.length > 0 ? "missing" as const : state;
-    return fault ? [{ lane, product, fault, gaps, through: read?.latest ?? null }] : [];
+    const own = read[index];
+    const behind = () => sources.some((other, at) => other.lane === lane && (read[at]?.latest ?? "") > (own?.latest ?? ""));
+    const gaps = own?.unread?.gaps ?? [];
+    const fault = gaps.length > 0 ? "missing" as const : state !== "just-failed" ? state : behind() ? "failing" as const : undefined;
+    return fault ? [{ lane, product, fault, gaps, through: own?.latest ?? null }] : [];
   });
 }
 
@@ -106,9 +110,9 @@ export function visitorWindow(assets: readonly Pick<AssetCard, "activeUsers">[])
 /** The sources behind that total. An archived product's days count, and it
  * owes no more of them. */
 export const visitorSources = (assets: readonly VisitorCard[], connections: ConnectionReads, nowMs: number): TrafficSource[] =>
-  assets.filter((asset) => !isRetired(asset.status)).map((asset) => ({
+  assets.map((asset) => ({
     lane: "ga4", trend: asset.activeUsers, product: asset.displayName,
-    state: trafficStates(asset, sourceReadings(asset.id, asset.dataSources, connections, nowMs), nowMs).ga4,
+    state: isRetired(asset.status) ? "unused" : trafficStates(asset, sourceReadings(asset.id, asset.dataSources, connections, nowMs), nowMs).ga4,
   }));
 
 /** The traffic sources that turn a total into a dash and that no failing
@@ -138,7 +142,7 @@ export function trafficIssues(assets: readonly VisitorCard[], connections: Conne
   return [
     ...[...overdue].map(([lane, { cards, since }]) => {
       const mark = `${shortSourceName(lane, lane)} overdue`;
-      return issue(`source-${lane}-overdue`, { line: mark, mark, since: since.sort()[0] ?? null }, cards);
+      return issue(`traffic-${lane}-overdue`, { line: mark, mark, since: since.sort()[0] ?? null }, cards);
     }),
     ...(days.length === 0 ? [] : [issue("traffic-ga4-missing", {
       line: `GA4 visitors ${missingDays(days, " — ")}`, mark: "GA4 missing", since: `${days[0]!}T00:00:00.000Z`,

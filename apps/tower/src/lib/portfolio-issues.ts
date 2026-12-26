@@ -1,11 +1,12 @@
 import { TEMPO_MPP_SOURCE } from "@noticeos/contract/tempo-mpp";
 import { sitePath } from "@shared/first-run";
+import { laneProvider } from "@shared/integrations";
 import type { UnreadRevenue } from "@shared/revenue-coverage";
 import { nameList } from "@shared/site-noun";
 import { TASK_SOURCES_PATH } from "@shared/task-source";
 import type { AssetCard, PortfolioBand, SystemBand } from "@shared/wall";
 import type { WorkPayload } from "@shared/work";
-import { failingRevenue, readRevenue, revenueIssues, sourcesPath } from "./revenue-reading";
+import { failingRevenue, missedYesterday, readRevenue, revenueIssues, sourcesPath } from "./revenue-reading";
 import { trafficIssues } from "./traffic-reading";
 import { compareIssues, wallIssues, type WallIssue, type WallIssueInputs } from "./wall-issues";
 import { withSystemIssues } from "./wall-system-state";
@@ -44,7 +45,9 @@ export function deskIssues({ portfolio, unreadTasks = [], ...inputs }: WallIssue
   /** The projects the newest task read could not count. */
   unreadTasks?: readonly string[];
 }): WallIssue[] {
-  const { failed } = readRevenue(unreadSources(portfolio), inputs.connections, inputs.nowMs);
+  const month = readRevenue(unreadSources(portfolio), inputs.connections, inputs.nowMs).failed;
+  const failed = [...month, ...missedYesterday(inputs.assets, inputs.connections, inputs.nowMs).filter((day) =>
+    !month.some(({ asset, source, fault }) => asset === day.asset && source === day.source && fault === day.fault))];
   return [
     ...portfolioIssues(inputs),
     ...revenueIssues([...failed, ...failingRevenue(inputs.assets, { failed }, inputs.connections, inputs.nowMs)]),
@@ -59,8 +62,11 @@ export const isUnreadSource = (issue: Pick<WallIssue, "key">) => /^(?:source|rev
 export function issueDestination(issue: WallIssue, assets: readonly AssetCard[]): string {
   if (issue.task) return taskPath(issue.task, issue.assets.length === 1 ? issue.assets[0] : undefined);
   if (issue.key.startsWith("tasks-")) return TASK_SOURCES_PATH;
-  if (issue.key.startsWith(`revenue-${TEMPO_MPP_SOURCE}-`)) return sourcesPath(issue.assets, TEMPO_MPP_SOURCE);
+  // The source a total is missing: "revenue-tempo-mpp-failing", "traffic-ga4-overdue".
+  const source = /^(?:revenue|traffic)-(.+)-[a-z]+$/.exec(issue.key)?.[1];
+  if (source === TEMPO_MPP_SOURCE) return sourcesPath(issue.assets, source);
   const asset = issue.assets.length === 1 ? assets.find(candidate => candidate.id === issue.assets[0]) : undefined;
   if (asset) return isUnreadSource(issue) ? sourcesPath([asset.id]) : sitePath(asset);
+  if (source) return `/integrations?provider=${laneProvider(source) ?? source}`;
   return issue.key.startsWith("system-") || isUnreadSource(issue) ? "/health" : "/alerts";
 }

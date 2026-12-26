@@ -110,7 +110,10 @@ export interface PortfolioBand {
   /** The same for sources that report no US dollars, which no total here adds. */
   unreadOtherRevenue?: UnreadRevenue[];
   /** Revenue on record for the preceding ledger month, across assets. */
-  previousRevenue?: { period: string; amount: number; currency: string };
+  previousRevenue?: { period: string; amount: number | null; currency: string };
+  /** The sources behind it that have not reported every day of its month they
+   * owe. Absent when none does, and in older payloads. */
+  unreadPreviousRevenue?: UnreadRevenue[];
   /** Net per period over reconciled current rows (chronological) — the booked
    * trend, matching the headline. Monthly points: the ledger grain is
    * 'YYYY-MM'. */
@@ -687,6 +690,9 @@ export interface AssetCard {
     amountMinor: number | null;
     complete: boolean;
     estimated: boolean;
+    /** The sources that owe part of the day and have not reported it, whatever
+     * month the totals show. Absent when none does. */
+    unread?: Omit<UnreadRevenue, "asset" | "product">[];
   } | null;
   /**
    * Organic web-search clicks, Google and Bing read as one measurement

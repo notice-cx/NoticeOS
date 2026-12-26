@@ -7,6 +7,7 @@ import {
   archivedOn, commonRevenueClock, operatorRevenueClock, revenueCalendarDate,
   type ArchivedStretch, type PortfolioDailyRevenue, type RevenueClock, type RevenueSource, type RevenueSourceHistory, type SiteRevenueHistory,
 } from '../shared/daily-revenue';
+import { statesEveryDay, unreadDays } from '../shared/revenue-coverage';
 import { revenueExpectedThrough, shiftRevenueDate } from '../shared/revenue-projection';
 import type { RevenueDay } from '../shared/revenue-projection';
 import { calendarDayStart } from '../shared/reporting-calendar';
@@ -200,6 +201,7 @@ export function wallYesterdayRevenue(history: SiteRevenueHistory, today: string,
   let due = false;
   let complete = true;
   let estimated = false;
+  const unread: NonNullable<NonNullable<AssetCard['wallDailyRevenue']>['unread']> = [];
   for (const source of history.bySource) {
     if (source.currency !== 'USD') continue;
     const zone = source.clock.timeZone;
@@ -207,6 +209,12 @@ export function wallYesterdayRevenue(history: SiteRevenueHistory, today: string,
     const last = revenueCalendarDate(new Date(end - 1), zone);
     if (source.since > last) continue;
     due = true;
+    const whole = source.days.map((reading) => reading.date).filter((day) => !source.partialDates?.includes(day));
+    const latest = [source.reportedThrough ?? '', ...whole].sort().at(-1) || null;
+    const expected = revenueExpectedThrough(now, source.clock);
+    const missing = unreadDays({ everyDay: statesEveryDay(source.source), since: source.since, days: whole, latest }, first, last < expected ? last : expected);
+    if (missing) unread.push({ source: source.source, provider: source.provider, timeZone: zone,
+      ...(source.scan === undefined ? {} : { scan: source.scan }), ...missing, through: missing.through ?? latest });
     const sourceToday = revenueCalendarDate(now, zone);
     const latestComplete = last < sourceToday ? last : shiftRevenueDate(sourceToday, -1);
     // An older boundary slice cannot stand in for this source's missing report.
@@ -229,7 +237,7 @@ export function wallYesterdayRevenue(history: SiteRevenueHistory, today: string,
       estimated ||= overlap !== through - from;
     }
   }
-  return due ? { date, timeZone, amountMinor: observed ? Math.round(amount) : null, complete, estimated } : null;
+  return due ? { date, timeZone, amountMinor: observed ? Math.round(amount) : null, complete, estimated, ...(unread.length > 0 ? { unread } : {}) } : null;
 }
 
 /** A site with no revenue source: its empty window on the fallback clock. */

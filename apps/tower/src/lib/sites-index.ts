@@ -14,7 +14,7 @@ import { formatPercent } from "@/lib/format";
 import { peopleYesterday, visitorsFigure } from "@/lib/home-brief";
 import { homeMoney, siteDays, yesterdayMoney } from "@/lib/home-money";
 import { SITE_HEALTH, siteHealth, type SiteHealth, type SiteHealthKey } from "@/lib/site-health";
-import { missedRevenueDay, readRevenue, type RevenueReading } from "@/lib/revenue-reading";
+import { missedRevenueDay } from "@/lib/revenue-reading";
 import { shortSourceName } from "@/lib/source-name";
 import { siteHealthRow } from "@/lib/viz-adapters";
 import { completeDays } from "@/lib/wall-sites";
@@ -71,7 +71,6 @@ export function siteLines(
   nowMs: number,
 ): SiteLine[] {
   const bySite = homeMoney(portfolio, assets)?.bySite ?? [];
-  const reading = readRevenue(portfolio.unreadRevenue, connections, nowMs);
   return assets.map((card) => {
     const health = siteHealth(card, issues);
     const earned = bySite.find((site) => site.id === card.id)?.amount ?? null;
@@ -85,7 +84,7 @@ export function siteLines(
         to: sitePath(card),
         health: { word: health.word, tone: rowTone(health.key) },
         ...portfolioAudience(card),
-        ...yesterdayFigures(card, reading, nowMs),
+        ...yesterdayFigures(card, connections, nowMs),
         sources: siteSources(card, connections, nowMs),
         sourcesTo: `/assets/${encodeURIComponent(card.id)}/sources`,
         work: card.work,
@@ -96,10 +95,10 @@ export function siteLines(
 
 /** A site's revenue yesterday and its change; neither when a failed source
  * left out part of that day. */
-export function yesterdayFigures(card: AssetCard, reading: Pick<RevenueReading, "failed">, nowMs: number): Pick<PortfolioRow, "revenue" | "revenueChange" | "revenueUnread"> {
+export function yesterdayFigures(card: AssetCard, connections: ConnectionReads, nowMs: number): Pick<PortfolioRow, "revenue" | "revenueChange" | "revenueUnread"> {
   const date = hasRevenueSource(card) ? yesterdayTotal([card], nowMs)?.basis?.date : undefined;
   if (date === undefined) return { revenue: null, revenueChange: null };
-  if (missedRevenueDay(reading, [card], date)) return { revenue: null, revenueChange: null, revenueUnread: true };
+  if (missedRevenueDay([card], date, connections, nowMs)) return { revenue: null, revenueChange: null, revenueUnread: true };
   const yesterday = yesterdayMoney([card], nowMs, siteDays(card));
   return { revenue: yesterday?.amount ?? null, revenueChange: yesterday?.changePercent ?? null };
 }

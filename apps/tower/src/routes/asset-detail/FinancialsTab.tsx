@@ -11,7 +11,7 @@ import { PaceBar } from "@/components/viz/PaceBar";
 import { formatMoney, formatPeriodMonth, formatPeriodMonthLong, formatPeriodMonthYear, formatSignedMoney } from "@/lib/format";
 import { useConnections } from "@/hooks/useConnections";
 import { withoutRevenue, type MonthDays, type MonthEquation } from "@/lib/money-page";
-import { readRevenue, type RevenueReading } from "@/lib/revenue-reading";
+import { readRevenue, unreadMonths, type RevenueReading } from "@/lib/revenue-reading";
 import { Coverage, Equation, FailedSources } from "@/routes/financials/MonthHero";
 import { AssetLedger } from "./AssetLedger";
 import { ledgerMonth, type LedgerMonth } from "./overview-metrics";
@@ -35,7 +35,8 @@ export function FinancialsTab({ data, nowMs }: { data: AssetDetailFor<"financial
   const money = ledgerMonth(data.ledger);
   const equation = money ? siteEquation(data.ledger, money, revenueCalendarDate(new Date(nowMs), data.osTimeZone).slice(0, 7)) : null;
   const { credentials, items } = useConnections();
-  const reading = readRevenue(data.dailyRevenue?.unread, { credentials, items }, nowMs);
+  const reading = readRevenue(data.ledger.periods[0]?.unread, { credentials, items }, nowMs);
+  const unread = unreadMonths(data.ledger.periods, { credentials, items }, nowMs);
   // The estimates' month is the reporting clock's, which a ledger month
   // never moves: the newest day the source owes.
   const estimateMonth = history.to.slice(0, 7);
@@ -50,10 +51,11 @@ export function FinancialsTab({ data, nowMs }: { data: AssetDetailFor<"financial
           equation={equation}
           forecast={reading.failed.length > 0 ? null : forecastBeside(data, money)}
           reading={reading}
+          unreadMonths={unread}
           days={siteMonthDays(data.dailyRevenue, estimateMonth, history.to, data.asset.id, data.asset.displayName)}
           pace={siteEstimatePace(data.dailyRevenue, estimateMonth, history.to)}
           noun={revenueNoun(data.dailyRevenue?.bySource)}
-          lastMonth={siteLastMonth(data.ledger, equation)}
+          lastMonth={siteLastMonth(data.ledger, equation, unread)}
         />
       ) : (
         <PageAnswer answer="No money recorded yet" marks={{ "data-surface-hero": "", "data-site-money-answer": "none" }} />
@@ -66,7 +68,7 @@ export function FinancialsTab({ data, nowMs }: { data: AssetDetailFor<"financial
       </PeriodSection>
       {hasMediavine ? <MediavineSettings asset={data.asset.id} /> : null}
       <div id="pnl"><div id="ledger">
-        <AssetLedger ledger={data.ledger} unread={reading.failed.length > 0 ? data.ledger.periods[0]?.period : null} ledgerRecordedAt={data.freshness.ledgerRecordedAt} nowMs={nowMs} />
+        <AssetLedger ledger={data.ledger} unread={unread} ledgerRecordedAt={data.freshness.ledgerRecordedAt} nowMs={nowMs} />
       </div></div>
     </div>
   );
@@ -93,6 +95,7 @@ function SiteMonth({
   money,
   equation: recorded,
   reading,
+  unreadMonths,
   forecast,
   days,
   pace,
@@ -103,6 +106,8 @@ function SiteMonth({
   equation: MonthEquation;
   /** What the month's revenue sources have reported. */
   reading: RevenueReading;
+  /** The months whose estimates are short of a day. */
+  unreadMonths: ReadonlySet<string>;
   forecast: { net: number; currency: string } | null;
   days: MonthDays | null;
   pace: EstimatePace | null;
@@ -121,7 +126,7 @@ function SiteMonth({
   const dailyAmount = (value: number) => formatMoney(value, days?.currency ?? "USD", { cents: true });
   const ledger = (value: number) => formatMoney(value, equation.currency);
   const estimates = pace !== null && !unread && (pace.previousTotal !== null || pace.previousAtSameDay !== null);
-  const months = money.series.slice(-6).map((point) => unread && !booked && point.t === money.period ? { ...point, v: null } : point);
+  const months = money.series.slice(-6).map((point) => !booked && unreadMonths.has(point.t) ? { ...point, v: null } : point);
   return (
     <section
       aria-labelledby={id}

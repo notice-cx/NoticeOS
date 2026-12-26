@@ -33,14 +33,15 @@ export function siteEquation(ledger: LedgerSlice, month: LedgerMonth, openPeriod
 }
 
 /** The month before on the ledger, on the side that has money for it, in the
- * equation's currency; null revenue when there is nothing to measure against. */
-export function siteLastMonth(ledger: LedgerSlice, equation: MonthEquation): { period: string; revenue: number | null } {
+ * equation's currency; null revenue when there is nothing to measure against,
+ * or its estimates are short of a day (`unread`). */
+export function siteLastMonth(ledger: LedgerSlice, equation: MonthEquation, unread: ReadonlySet<string>): { period: string; revenue: number | null } {
   const period = previousPeriod(equation.period);
   const before = ledger.periods.find((candidate) => candidate.period === period);
   const side = before ? (figureHasMoney(before.booked.figure) ? before.booked : before.forecast) : null;
   return {
     period,
-    revenue: side && figureHasMoney(side.figure) && side.figure.currency === equation.currency ? side.figure.revenue : null,
+    revenue: side && !(side === before!.forecast && unread.has(period)) && figureHasMoney(side.figure) && side.figure.currency === equation.currency ? side.figure.revenue : null,
   };
 }
 

@@ -39,7 +39,7 @@ import { countersCadenceHours, readCounterReadings, readLatestCounterTotals, res
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { revenueCalendarDate } from '../shared/daily-revenue';
 import { loadWallLedger, previousLedgerPeriod } from './wall-ledger';
-import { loadUnreadByTotal } from './unread-revenue';
+import { loadRevenueCoverage } from './unread-revenue';
 import { loadWallAssetRevenue } from './wall-asset-revenue';
 import {
   releasedFreshnessFlag,
@@ -277,6 +277,7 @@ export async function buildWallPayload(
     (a) => a.isOs !== 1 && !assetRemoved(a.status, a.id, integrations, assetListSaved),
   );
 
+  const revenueCoverage = await loadRevenueCoverage(store, { now, osTimeZone });
   const wallLedger = await loadWallLedger(store, currentPeriod, osTimeZone);
   const { ledgerRows, stripeShift, portfolio: ledgerPortfolio } = wallLedger;
   const { period, booked, forecast, wallRevenueUsd: { period: wallPeriod } } = ledgerPortfolio;
@@ -382,7 +383,8 @@ export async function buildWallPayload(
     ? 0
     : Math.max(0, Math.floor((nowMs - earliestMs) / MS_PER_DAY));
 
-  const unread = await loadUnreadByTotal(store, wallPeriod, { now, osTimeZone });
+  const unread = revenueCoverage(wallPeriod);
+  const unreadPrevious = previousRevenueMinor === null ? [] : revenueCoverage(previousPeriod).usd;
   const portfolio: PortfolioBand = {
     ...ledgerPortfolio,
     revenueRecorded: {
@@ -390,6 +392,7 @@ export async function buildWallPayload(
       forecast: ledgerRows.some(row => row.bookingState === 'estimated' && row.revenueRecorded),
     },
     ...(previousRevenueMinor !== null ? { previousRevenue: { period: previousPeriod, amount: minorToMajorUnits(previousRevenueMinor, 'USD'), currency: 'USD' } } : {}),
+    ...(unreadPrevious.length > 0 ? { unreadPreviousRevenue: unreadPrevious } : {}),
     unreadRevenue: unread.usd,
     ...(unread.other.length > 0 ? { unreadOtherRevenue: unread.other } : {}),
     netTrend,

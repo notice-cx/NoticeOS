@@ -91,7 +91,7 @@ export function OverviewNumbers({ data, measures, connections, rates, days, nowM
   const daily = measures.filter((measure) => measure.key !== "product" && measure.days.length > 0);
   const fixed = measures.filter((measure) => !daily.includes(measure));
   const showNet = !!month?.period && daily.some((measure) => measure.key === "money");
-  const failed = readRevenue(data.dailyRevenue?.unread, connections, nowMs).failed;
+  const failed = readRevenue(data.ledger.periods[0]?.unread, connections, nowMs).failed;
   const netUnread = month?.booking === "forecast" && failed.length > 0;
   // The daily figure beside it already names a source that left both unknown.
   const named = measures.some((measure) => measure.key === "money" && measure.value === null && measure.note !== null);

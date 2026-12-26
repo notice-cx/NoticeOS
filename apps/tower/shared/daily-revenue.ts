@@ -1,7 +1,7 @@
 import type { SalesBreakdown } from '@noticeos/contract/stripe-report';
 import type { RevenueDay, RevenueReportingClock } from './revenue-projection';
 import { revenueExpectedThrough, shiftRevenueDate } from './revenue-projection';
-import type { SourceScan, UnreadRevenue } from './revenue-coverage';
+import type { SourceScan } from './revenue-coverage';
 
 /** The clock a revenue source counts its days on, as the store's revenue
  * source vocabulary (`noticeos_ref.revenue_sources`) states it, with the name
@@ -95,10 +95,6 @@ export interface DailyRevenueHistory {
   /** Days a source the site owes did not report: `days` holds only what the
    * others did. Absent on an older payload. */
   partialDates?: string[];
-  /** The sources behind the shown ledger month that have not reported every
-   * day of it they owe: the Money page's month, or a site's newest one.
-   * Absent on an older payload. */
-  unread?: UnreadRevenue[];
   /** The stretches one site was archived: its sources owed no day then. */
   archived?: ArchivedStretch[];
 }

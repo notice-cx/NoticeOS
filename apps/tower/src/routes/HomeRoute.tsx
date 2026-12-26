@@ -60,7 +60,7 @@ import { portfolioAudience, yesterdayFigures } from "@/lib/sites-index";
 import { type WallIssue } from "@/lib/wall-issues";
 import { yesterdayTotal } from "@/lib/wall-revenue";
 import { deskIssues, issueDestination, unreadProjects } from "@/lib/portfolio-issues";
-import { missedRevenueDay, readRevenue, type RevenueReading } from "@/lib/revenue-reading";
+import { comparablePortfolio, missedRevenueDay, readRevenue } from "@/lib/revenue-reading";
 import { trafficCoverage, visitorSources } from "@/lib/traffic-reading";
 import { OverviewNumbers, overviewMeasuresForSite } from "@/routes/asset-detail/OverviewNumbers";
 import { SiteLead, siteLead } from "@/routes/asset-detail/SiteLead";
@@ -186,7 +186,7 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
   const issues = deskIssues({ assets: data.assets, attention: data.attention, connections, system: data.system, nowMs,
     portfolio: data.portfolio,
     unreadTasks: work.data && unreadProjects(work.data) });
-  const money = homeMoney(data.portfolio, data.assets);
+  const money = homeMoney(comparablePortfolio(data.portfolio, connections, nowMs), data.assets);
   const yesterday = yesterdayTotal(data.assets, nowMs, data.osTimeZone);
   // The site rows (the sites compared and the day's lanes)
   // draw the sites whose Home and Sites list switch is on. A hidden site's
@@ -223,7 +223,7 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
         {money ? (
           <div className="@3xl:col-span-2 @6xl:col-span-12" data-surface-hero="">
             <MoneyHero money={money} reading={reading} yesterday={yesterday}
-              yesterdayUnread={yesterday?.basis ? missedRevenueDay(reading, data.assets, yesterday.basis.date) : false} />
+              yesterdayUnread={yesterday?.basis ? missedRevenueDay(data.assets, yesterday.basis.date, connections, nowMs) : false} />
           </div>
         ) : null}
         <div id="home-activity" tabIndex={-1} className={cn("grid scroll-mt-6 content-start items-start gap-7 @3xl:gap-10 empty:hidden @3xl:col-span-2 @6xl:col-span-12 [&>*]:min-w-0",
@@ -247,7 +247,7 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
         </div>
         <div className="@3xl:col-span-2 @6xl:col-span-12" data-home-sites="">
           {oneSite ? <OneSiteLead site={oneSite} connections={connections} nowMs={nowMs} watch={watch} />
-            : <Sites assets={listed} issues={issues} reading={reading} nowMs={nowMs} />}
+            : <Sites assets={listed} issues={issues} connections={connections} nowMs={nowMs} />}
         </div>
         {timeline && <section id="home-timeline" tabIndex={-1} aria-labelledby="home-timeline-title" className="flex scroll-mt-6 flex-col gap-4 outline-none @3xl:col-span-2 @6xl:col-span-12" data-home-timeline="">
           <SectionLabel id="home-timeline-title" title="Problems and activity" caption="Last 24 hours" />
@@ -292,8 +292,8 @@ function VisitorsLast28Days({ assets, connections, nowMs }: { assets: readonly A
 
 /** The sites at a glance: health, daily visitors as a small line and
  * yesterday's money. Portfolio adds their sources; Money splits the month. */
-function Sites({ assets, issues, reading, nowMs }: {
-  assets: readonly AssetCard[]; issues: readonly WallIssue[]; reading: RevenueReading; nowMs: number;
+function Sites({ assets, issues, connections, nowMs }: {
+  assets: readonly AssetCard[]; issues: readonly WallIssue[]; connections: ConnectionReads; nowMs: number;
 }) {
   const rows: PortfolioRow[] = assets.map((asset) => {
     const health = siteHealth(asset, issues);
@@ -304,7 +304,7 @@ function Sites({ assets, issues, reading, nowMs }: {
       to: sitePath(asset),
       health: { word: health.word, tone: health.key === "off-track" ? "error" : health.key === "at-risk" ? "warn" : "quiet" },
       ...portfolioAudience(asset),
-      ...yesterdayFigures(asset, reading, nowMs),
+      ...yesterdayFigures(asset, connections, nowMs),
       sources: [],
     };
   });

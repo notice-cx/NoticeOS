@@ -3755,11 +3755,11 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
   it.each([false, true])("leaves an estimated month unknown over a gap and keeps a booked one (booked: %s)", async (booked) => {
     const month = MIXED_LEDGER.periods[0]!;
     stubFetch(200, payload({
-      ledger: booked ? MIXED_LEDGER : { ...MIXED_LEDGER, periods: [{ ...month,
-        booked: { figure: { currency: "USD", revenue: 0, cost: 0, net: 0 }, revenueByFamily: [], costByFamily: [] } }] },
-      dailyRevenue: { from: "2026-06-01", to: "2026-06-30", reportedThrough: "2026-06-30", days: [], unread: [{
+      ledger: { ...MIXED_LEDGER, periods: [{ ...month, ...(booked ? {} : {
+        booked: { figure: { currency: "USD", revenue: 0, cost: 0, net: 0 }, revenueByFamily: [], costByFamily: [] } }), unread: [{
         asset: "meadow.example", product: "Meadow Board", source: "mediavine-journey", provider: "mediavine", timeZone: "UTC",
-        through: "2026-06-30", due: "2026-06-30", gaps: ["2026-06-12"], late: false }] },
+        through: "2026-06-30", due: "2026-06-30", gaps: ["2026-06-12"], late: false }] }] },
+      dailyRevenue: { from: "2026-06-01", to: "2026-06-30", reportedThrough: "2026-06-30", days: [] },
     }));
     const { container, findByText } = renderRoute("meadow.example", "", "financials");
     await findByText("Monthly accounting");

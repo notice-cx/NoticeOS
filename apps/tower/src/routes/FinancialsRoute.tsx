@@ -61,8 +61,7 @@ import {
   formatUsd,
 } from "@/lib/format";
 import { lastMonthRevenue, monthDays, monthEquation, monthsThrough, siteMoneyRows, withoutRevenue } from "@/lib/money-page";
-import { unreadSources } from "@/lib/portfolio-issues";
-import { readRevenue } from "@/lib/revenue-reading";
+import { readRevenue, unreadMonths } from "@/lib/revenue-reading";
 import { cn } from "@/lib/utils";
 import { monthRevenue } from "@/lib/wall-revenue";
 import { PortfolioPage } from "@/routes/assets/PortfolioPage";
@@ -400,7 +399,9 @@ function monthly(
   return values.some(value => value === null) ? [] : months.map((month, index) => ({ t: month.period, v: values[index]! }));
 }
 
-function monthlySourceSeries(months: readonly FinancialMonth[], currency: string | null, recurringCosts: FinancialsPayload["recurringCosts"]): HeroSeries[] {
+/** What each source brought in or cost, month by month. An unread month has
+ * its costs and no revenue. */
+function monthlySourceSeries(months: readonly FinancialMonth[], currency: string | null, recurringCosts: FinancialsPayload["recurringCosts"], unread: ReadonlySet<string>): HeroSeries[] {
   if (currency === null) return [];
   const readingsByMonth = months.map(month => {
     const readings = new Map<string, Omit<SizedSource, "size"> & { amount: number }>();
@@ -427,7 +428,8 @@ function monthlySourceSeries(months: readonly FinancialMonth[], currency: string
     .map(source => ({
       id: source.id, name: source.name, colorClass: source.tone,
       points: months.flatMap((month, i) => {
-        const amounts = [...readingsByMonth[i]!.values()].filter(reading => drawn.get(reading.source.id)!.id === source.id).map(reading => reading.amount);
+        const amounts = [...readingsByMonth[i]!.values()].filter(reading => drawn.get(reading.source.id)!.id === source.id
+          && !(reading.kind === "revenue" && unread.has(month.period))).map(reading => reading.amount);
         return amounts.length ? [{ t: month.period, v: amounts.reduce((sum, amount) => sum + amount, 0) }] : [];
       }),
     }));
@@ -513,16 +515,9 @@ function Ledger({ data }: { data: FinancialsPayload }) {
     return <MissingPeriod period={data.period} periods={data.periods} />;
   }
 
-  const reading = readRevenue(data.dailyRevenue?.unread, connections, now);
+  const reading = readRevenue(shown.unread, connections, now);
   const failed = reading.failed.length > 0;
-  // The months whose revenue is unknown: the shown one, by its own read, and
-  // the open month while another is shown.
-  const wallPeriod = wall?.portfolio?.wallRevenueUsd?.period;
-  const unreadMonths = new Set([
-    ...(failed ? [shown.period] : []),
-    ...(wallPeriod && wallPeriod !== shown.period && readRevenue(unreadSources(wall.portfolio), connections, now).failed.length > 0
-      ? [wallPeriod] : []),
-  ]);
+  const unread = unreadMonths(data.months, connections, now);
   const equation = monthEquation(shown, openPeriod, data.costLines.length);
   // Home and TV project a single revenue subtotal. A mixed or refreshed
   // ledger can have a different basis even in the same month.
@@ -542,7 +537,7 @@ function Ledger({ data }: { data: FinancialsPayload }) {
           equation={failed ? withoutRevenue(equation) : equation}
           reading={reading}
           days={data.dailyRevenue ? monthDays(data.dailyRevenue) : null}
-          lastMonth={lastMonthRevenue(data.months, shown.period, equation.currency)}
+          lastMonth={lastMonthRevenue(data.months.filter((month) => !unread.has(month.period)), shown.period, equation.currency)}
           pace={pace}
         />
         <SiteMoneyRows
@@ -572,8 +567,8 @@ function Ledger({ data }: { data: FinancialsPayload }) {
               variant="bars"
               stacked
               series={[
-                ...monthlySourceSeries(upto, trendCurrency, data.recurringCosts),
-                { id: "net", name: "Net", tone: "primary", reference: true, points: monthly(upto.filter(month => !unreadMonths.has(month.period)), month => month.total.net) },
+                ...monthlySourceSeries(upto, trendCurrency, data.recurringCosts, unread),
+                { id: "net", name: "Net", tone: "primary", reference: true, points: monthly(upto.filter(month => !unread.has(month.period)), month => month.total.net) },
               ]}
               range={(Number(shown.period.slice(0, 4)) - Number(upto[0]!.period.slice(0, 4))) * 12
                 + Number(shown.period.slice(5)) - Number(upto[0]!.period.slice(5)) + 1}
@@ -602,7 +597,7 @@ function Ledger({ data }: { data: FinancialsPayload }) {
       ) : null}
 
       <Panel title="Every month" count={`${data.months.length} months`} mark="months">
-        <MonthlyTable months={data.months} openPeriod={openPeriod} unread={unreadMonths} />
+        <MonthlyTable months={data.months} openPeriod={openPeriod} unread={unread} />
       </Panel>
 
       {/* The two registers are deliberately on a view page, which is what
@@ -637,7 +632,9 @@ function MonthlyTable({
   /** The months whose revenue could not be read. */
   unread: ReadonlySet<string>;
 }) {
-  const net = monthly(months.filter((month) => !unread.has(month.period)), (month) => month.total.net);
+  const readMonths = months.filter((month) => !unread.has(month.period));
+  const net = monthly(readMonths, (month) => month.total.net);
+  const netCurrency = moneyCurrency(readMonths.map((month) => month.total));
   const netOf = (month: FinancialMonth) => unread.has(month.period) ? null : month.total.net;
 
   return (
@@ -709,7 +706,7 @@ function MonthlyTable({
                       readout
                       tone="muted"
                       provisionalFrom={openPeriod}
-                      format={(value) => formatMoney(value, moneyCurrency(months.map(item => item.total)), CENTS)}
+                      format={(value) => formatMoney(value, netCurrency, CENTS)}
                       ariaLabel={`Net by month, ${formatSeriesDate(net[0]!.t)} to ${formatSeriesDate(month.period)}`}
                     />
                     <TrendDates first={net[0]!.t} last={month.period} />

@@ -8,11 +8,10 @@ import { siteStatus, type ConnectionReads, type SiteStatus } from "@shared/conne
 import { TEMPO_MPP_SOURCE } from "@noticeos/contract/tempo-mpp";
 import { providerName } from "@shared/connect-panel";
 import { archivedNow, calendarDateIn, type DailyRevenueHistory } from "@shared/daily-revenue";
-import { calendarDayStart } from "@shared/reporting-calendar";
 import { omitsQuietDays, statesEveryDay, unreadDays, type UnreadRevenue } from "@shared/revenue-coverage";
 import { revenueExpectedThrough, shiftRevenueDate } from "@shared/revenue-projection";
 import { productCount } from "@shared/site-noun";
-import type { AssetCard } from "@shared/wall";
+import type { AssetCard, PortfolioBand } from "@shared/wall";
 import { formatSeriesDate } from "@/lib/format";
 import { compareIssues, failureSince, type WallIssue } from "@/lib/wall-issues";
 
@@ -95,6 +94,16 @@ export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connec
   return { failed, through: covered.sort()[0] ?? null, waiting: [...new Set(waiting)] };
 }
 
+/** The months whose revenue a failed source left short. */
+export const unreadMonths = (months: readonly { period: string; unread?: UnreadRevenue[] }[], connections: ConnectionReads, nowMs: number): ReadonlySet<string> =>
+  new Set(months.filter(({ unread }) => readRevenue(unread, connections, nowMs).failed.length > 0).map(({ period }) => period));
+
+/** The portfolio without last month's total while a failed source left that
+ * short: nothing can be measured against it. */
+export const comparablePortfolio = (portfolio: PortfolioBand, connections: ConnectionReads, nowMs: number): PortfolioBand =>
+  portfolio.previousRevenue && readRevenue(portfolio.unreadPreviousRevenue, connections, nowMs).failed.length > 0
+    ? { ...portfolio, previousRevenue: { ...portfolio.previousRevenue, amount: null } } : portfolio;
+
 /** What one product's sources owe a window of its days, up to the newest day
  * each has had time to publish. */
 export function unreadWindow({ id, displayName }: { id: string; displayName: string }, { from, to, bySource = [], archived }: DailyRevenueHistory, nowMs: number): UnreadRevenue[] {
@@ -115,29 +124,17 @@ export function coverageNote({ failed, through, waiting }: RevenueReading): stri
     .filter(Boolean).join(" · ") || null;
 }
 
-/** Whether a failed source left this day out. */
-export const missedDay = ({ failed }: Pick<RevenueReading, "failed">, date: string) =>
-  failed.some(({ gaps, late, through }) => gaps.includes(date) || (late && (through === null || date > through)));
+type YesterdayCard = Pick<AssetCard, "id" | "displayName" | "status" | "wallDailyRevenue">;
 
-/** The source's own days that one of the reader's days takes in. */
-function sourceDays(date: string, readerZone: string, sourceZone: string): string[] {
-  const dateOf = calendarDateIn(sourceZone);
-  const last = dateOf(new Date(calendarDayStart(shiftRevenueDate(date, 1), readerZone) - 1));
-  const days: string[] = [];
-  for (let day = dateOf(new Date(calendarDayStart(date, readerZone))); day <= last; day = shiftRevenueDate(day, 1)) days.push(day);
-  return days;
-}
+/** The failed sources that left out part of these products' yesterday, which
+ * can fall outside the month the totals show. */
+export const missedYesterday = (assets: readonly YesterdayCard[], connections: ConnectionReads, nowMs: number): FailedRevenue[] =>
+  assets.filter((asset) => !isRetired(asset.status)).flatMap(({ id: asset, displayName: product, wallDailyRevenue }) =>
+    readRevenue(wallDailyRevenue?.unread?.map((source) => ({ ...source, asset, product })), connections, nowMs).failed);
 
-/** Whether a failed source left out part of one day's revenue across these
- * products. */
-export function missedRevenueDay({ failed }: Pick<RevenueReading, "failed">, assets: readonly Pick<AssetCard, "id" | "wallDailyRevenue">[], date: string): boolean {
-  return assets.some(({ id, wallDailyRevenue }) => {
-    const day = wallDailyRevenue?.date === date ? wallDailyRevenue : null;
-    if (day?.complete) return false;
-    return failed.some((source) => source.asset === id
-      && (day ? sourceDays(date, day.timeZone, source.timeZone) : [date]).some((own) => missedDay({ failed: [source] }, own)));
-  });
-}
+/** Whether one of them did, while the figures are for this date. */
+export const missedRevenueDay = (assets: readonly YesterdayCard[], date: string, connections: ConnectionReads, nowMs: number): boolean =>
+  missedYesterday(assets.filter(({ wallDailyRevenue }) => wallDailyRevenue?.date === date), connections, nowMs).length > 0;
 
 const lastDay = (through: string | null, joint: string) => through === null ? "" : `${joint}last day ${formatSeriesDate(through)}`;
 

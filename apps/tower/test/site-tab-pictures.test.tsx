@@ -156,7 +156,11 @@ describe("Money's month", () => {
     };
     const equation = siteEquation(data.ledger, ledgerMonth(data.ledger)!, "2026-07")!;
     expect(equation).toMatchObject({ period: "2026-07", open: true, revenue: 0, cost: 69, net: -69, costRecorded: true });
-    expect(siteLastMonth(data.ledger, equation)).toEqual({ period: "2026-06", revenue: 1890 });
+    // Counted from its bookings, whatever a daily report misses; its estimates are not.
+    expect(siteLastMonth(data.ledger, equation, new Set(["2026-06"]))).toEqual({ period: "2026-06", revenue: 1890 });
+    const [july, june] = data.ledger.periods;
+    const estimated = { ...data.ledger, periods: [july!, { ...june!, booked: june!.forecast, forecast: june!.booked }] };
+    expect([new Set<string>(), new Set(["2026-06"])].map((unread) => siteLastMonth(estimated, equation, unread).revenue)).toEqual([1890, null]);
   });
 });
 

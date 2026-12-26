@@ -63,8 +63,10 @@ describe('critical money payloads', () => {
     expect(() => decodeWallMoney(value(source))).not.toThrow();
     expect(() => decodeWallMoney(value({ ...source, scan: { state: 'lost', completedAt: null } }))).toThrow('invalid response');
     expect(() => decodeWallMoney(value({ ...source, timeZone: 'Nowhere' }))).toThrow('invalid response');
-    expect(() => decodeWallMoney(value(source, 'unreadOtherRevenue'))).not.toThrow();
-    expect(() => decodeWallMoney(value({ ...source, due: null }, 'unreadOtherRevenue'))).toThrow('invalid response');
+    for (const list of ['unreadOtherRevenue', 'unreadPreviousRevenue']) {
+      expect(() => decodeWallMoney(value(source, list))).not.toThrow();
+      expect(() => decodeWallMoney(value({ ...source, due: null }, list))).toThrow('invalid response');
+    }
   });
   it('refuses malformed wire money and asset identity before exposing a result', async () => {
     const malformed = createApi(async () => Response.json({ ...financials(), overhead: { revenue: 0, cost: 0, net: 0 } }));

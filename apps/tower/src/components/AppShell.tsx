@@ -293,7 +293,7 @@ function unreadMark(sources: readonly WallIssue[]): { severity: WallIssue["sever
   if (!first) return null;
   return {
     severity: first.severity,
-    title: sources.length === 1 ? `${first.site}: ${first.line}` : `${sources.length} sources need attention`,
+    title: sources.length === 1 ? `${first.site}: ${first.line}` : `${sources.length} problems`,
   };
 }
 

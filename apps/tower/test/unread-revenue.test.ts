@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { TEMPO_MPP_TESTNET, TOWER_CONFIG_FILES, type TempoMppSettings } from "@noticeos/contract/configuration";
 import { tempoMppScope } from "@noticeos/contract/tempo-mpp";
 import { configDocumentKey } from "../../../scripts/config-documents.mjs";
-import { loadUnreadByTotal, loadUnreadRevenue } from "../worker/unread-revenue";
+import { loadRevenueCoverage } from "../worker/unread-revenue";
 import { addSites } from "./sites";
 import { bookLedger, writeRevenue, type LedgerRow, type RevenueRow } from "./money";
 import { createTestStore } from "./postgres-store";
@@ -23,9 +23,9 @@ type Scan = { failed: boolean; attempted: string; completed: string | null; sett
 
 type Seed = { book?: LedgerRow; scan?: Scan; status?: string };
 
-const unread = (rows: RevenueRow[], options: Seed = {}) => read(loadUnreadRevenue, rows, options);
+const unread = async (rows: RevenueRow[], options: Seed = {}) => Object.values((await coverage(rows, options))("2026-09")).flat();
 
-async function read<T>(load: (...args: Parameters<typeof loadUnreadRevenue>) => Promise<T>, rows: RevenueRow[], options: Seed = {}): Promise<T> {
+async function coverage(rows: RevenueRow[], options: Seed = {}) {
   const ctx = await createTestStore();
   try {
     await addSites(ctx, [{ id: ASSET, displayName: "Meadow Board", status: options.status ?? "live", updatedAt: NOW.toISOString() }]);
@@ -42,7 +42,7 @@ async function read<T>(load: (...args: Parameters<typeof loadUnreadRevenue>) => 
         [tx.workspaceId, tempoMppScope(tempo), scan.completed, scan.attempted, scan.failed]);
       });
     }
-    return await load(ctx.call, "2026-09", { now: NOW, osTimeZone: "UTC" });
+    return await loadRevenueCoverage(ctx.call, { now: NOW, osTimeZone: "UTC" });
   } finally { await ctx.close(); }
 }
 
@@ -94,8 +94,14 @@ describe("the revenue sources a month's total is missing", () => {
 
   it("keeps a source out of the dollar total it is not in", async () => {
     const euros = [...days(1, 9, { currency: "EUR" }), ...days(11, 22, { currency: "EUR" })];
-    expect(await read(loadUnreadByTotal, euros)).toMatchObject({ usd: [], other: [{ gaps: ["2026-09-10"] }] });
-    expect(await read(loadUnreadByTotal, [...days(1, 9), ...days(11, 22)])).toMatchObject({ usd: [{ gaps: ["2026-09-10"] }], other: [] });
+    expect((await coverage(euros))("2026-09")).toMatchObject({ usd: [], other: [{ gaps: ["2026-09-10"] }] });
+    expect((await coverage([...days(1, 9), ...days(11, 22)]))("2026-09")).toMatchObject({ usd: [{ gaps: ["2026-09-10"] }], other: [] });
+  });
+
+  it("answers for an earlier month from the same read", async () => {
+    const month = await coverage([{ asset: ASSET, date: "2026-08-29", amountMinor: 1_000 }, { asset: ASSET, date: "2026-08-31", amountMinor: 1_000 }, ...days(1, 22)]);
+    expect(["2026-07", "2026-08", "2026-09", "2026-10"].map((period) => month(period).usd.map(({ gaps, late }) => ({ gaps, late }))))
+      .toEqual([[], [{ gaps: ["2026-08-30"], late: false }], [], []]);
   });
 
   it("names a source that has reported nothing in the month yet", async () => {

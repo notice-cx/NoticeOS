@@ -8,6 +8,7 @@
 /** Revenue, cost and their difference. Cost is positive; net is revenue − cost. */
 export type { MoneyFigure } from '@noticeos/contract/money';
 import type { MoneyFigure } from '@noticeos/contract/money';
+import type { UnreadRevenue } from './revenue-coverage';
 
 export interface MoneySourceLine {
   kind: "revenue" | "cost";
@@ -30,6 +31,9 @@ export interface FinancialMonth {
   /** The month holds an estimated row, even where the estimates net to
    * nothing or mix currencies. Absent from an older release's payload. */
   estimates?: boolean;
+  /** The sources behind the month's revenue that have not reported every day
+   * of it they owe. Absent from an older release's payload. */
+  unread?: UnreadRevenue[];
 }
 
 /** One asset's own month, in the ledger's monthly grain: the same arithmetic

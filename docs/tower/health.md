@@ -17,14 +17,14 @@ Two tabs: **Overview** (`/health`) and **Background operations** (`/health/opera
 
 ### Overview
 
-**System status** shows the most serious known issue and the checks that still need attention. **Needs attention** appears only when a provider on **Connections** has a problem; a problem with one product’s own report is named instead, such as **Weeknight Pantry · Nightly report is late**. A revenue source or a project's tasks that could not be fully read is listed here too, with a link to where it is fixed. Up to three failed operations open their exact runs. **View background operations** opens the full list. If the connection report is old or unavailable, **Retry** requests a fresh one.
+**System status** shows the most serious known issue and the checks that still need attention. **Needs attention** appears only when a provider on **Connections** has a problem; a problem with one product’s own report is named instead, such as **Weeknight Pantry · Nightly report is late**. A revenue source, a late visitor or search source, or a project's tasks that could not be fully read is listed here too, with a link to where it is fixed: the product's data sources, or the provider when several products share the problem. Up to three failed operations open their exact runs. **View background operations** opens the full list. If the connection report is old or unavailable, **Retry** requests a fresh one.
 
 **System health** in the menu shows a dot while any of these is true for a product that is not archived:
 
 - Google Analytics, Google Search Console, Bing, PostHog, Microsoft Clarity, DataForSEO, uptime monitoring, Mediavine, AdSense or Stripe is failing.
 - Google Analytics, Google Search Console, Bing or PostHog is overdue, and its last daily read is more than 24 hours old.
-- Mediavine, AdSense or Stripe is overdue, or a Tempo scan is failing or overdue, and a day of revenue is missing from the month Home shows.
-- Mediavine skipped a day of that month, or Google Analytics skipped one of the last 28 days.
+- Mediavine, AdSense or Stripe is overdue, or a Tempo scan is failing or overdue, and a day of revenue is missing from the month Home shows, or from yesterday.
+- Mediavine skipped a day of that month or yesterday, or Google Analytics skipped one of the last 28 days.
 - The last completed read of Ntasks could not open the product's task project, or Ntasks refused every project. On a hosted workspace, a disconnected Ntasks counts too while a product still links to a project there; remove the links under **Settings** > **Task projects** to clear it.
 
 Any other late source, such as Microsoft Clarity, is marked under **Connections** only. Task counts from an old read keep their number and say **outdated**. A day that only Google Search Console skipped is named on the product's own page, and a day missing from an earlier month on **Money**.

@@ -14,7 +14,7 @@ import type { HealthColumn, HealthRow } from "@/components/viz/health-state";
 import type { StatComparison } from "@/components/viz/StatTile";
 import type { ConnectionReads } from "@shared/connection-status";
 import { formatCompact, formatCompactMoney, formatInt, formatMoney, formatPeriodMonthLong, formatSeriesDate, formatSignedMoney } from "@/lib/format";
-import { coverageNote, faultText, readRevenue, unreadWindow } from "@/lib/revenue-reading";
+import { coverageNote, faultText, readRevenue, unreadMonths, unreadWindow } from "@/lib/revenue-reading";
 import { trafficCoverage, type TrafficLane, type TrafficStates } from "@/lib/traffic-reading";
 import { ledgerMonth, metricWindow, type Aggregate } from "@/routes/asset-detail/overview-metrics";
 
@@ -312,7 +312,8 @@ function moneyMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs: 
   }
   const month = ledgerMonth(data.ledger);
   if (!month) return null;
-  const failed = month.booking === "forecast" ? readRevenue(history?.unread, connections, nowMs).failed : [];
+  const failed = month.booking === "forecast" ? readRevenue(data.ledger.periods[0]?.unread, connections, nowMs).failed : [];
+  const unread = month.booking === "forecast" ? unreadMonths(data.ledger.periods, connections, nowMs) : new Set<string>();
   // The accounting month is stated to the cent, in its own currency, signed.
   const net = (value: number) => formatSignedMoney(value, month.currency, { cents: true });
   return {
@@ -326,7 +327,7 @@ function moneyMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs: 
     estimated: month.booking === "forecast",
     comparison: null,
     days: [],
-    history: month.series.length >= 2 ? month.series.map((point) => ({ t: point.t, v: failed.length > 0 && point.t === month.period ? null : point.v })) : [],
+    history: month.series.length >= 2 ? month.series.map((point) => ({ t: point.t, v: unread.has(point.t) ? null : point.v })) : [],
     provisionalFrom: null,
     usual: null,
     normal: null,
