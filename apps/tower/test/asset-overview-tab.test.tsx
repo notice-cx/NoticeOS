@@ -571,6 +571,20 @@ describe("Asset Overview — the asset's numbers, each opening the tab that draw
     expect(search.querySelector('[data-bar="2026-07-02"]')).toHaveAttribute("data-state", "unreported");
   });
 
+  it("counts only the incomplete days its bars draw, however long the period", async () => {
+    const body = payload();
+    const all = days(90, () => 10);
+    const old = all.slice(20, 30).map((point) => point.t);
+    body.performance.webSearchClicks.google = trend(all);
+    body.performance.webSearchClicks.bing = trend(days(90, () => 5).filter((point) => !old.includes(point.t)));
+    stubJsonFetch(body);
+    const { container } = renderOverview(null, "?range=90");
+    await screen.findByRole("tablist");
+    const bars = () => within(measure(container, "search")).getByRole("img");
+    expect(bars().querySelectorAll("[data-bar]")).toHaveLength(28);
+    expect(bars()).not.toHaveAccessibleName(/missing a source/);
+  });
+
   describe("open checks: due, overdue interim, overdue final and undated", () => {
     // Today is Jul 6.
     const check = (id: string, registered: string, next: string | null, final: string | null, readings: number, checks = 3) => ({
