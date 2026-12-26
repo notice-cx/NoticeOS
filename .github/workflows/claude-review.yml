@@ -295,12 +295,18 @@ jobs:
             const carried = unlisted.filter(file => isRule(file) && !renamed.includes(file));
             const unreadable = JSON.parse(process.env.UNREADABLE);
             // A line break in a file name could write a heading such as "Claude approved"
-            // into this comment, also where Claude's own text quotes the name.
-            const spelled = file => file.replace(/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}`]/gu,
-              sign => `<U+${sign.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>`);
+            // into this comment, also where Claude's own text quotes the name. So names are
+            // spelled out, and with such a name Claude's text stays on the line of a sentence
+            // from here. Its verdict and its findings are never left out.
+            const code = sign => `<U+${sign.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>`;
+            const visible = text => text.replace(/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu, code);
+            const spelled = file => visible(file).replaceAll('`', code);
             const named = list => list.map(file => `\`${spelled(file)}\``).join(', ');
             const oddlyNamed = [...files, ...carried, ...renamed].filter(file => spelled(file) !== file);
             let evidence = review.evidence?.trim();
+            if (evidence && oddlyNamed.length > 0) {
+              evidence = `The name of ${named(oddlyNamed)} has a character that this comment cannot show, such as a line break. Rename the file and push. The review then starts again. What Claude wrote, on one line: ${visible(evidence.replace(/\s+/g, ' '))}`;
+            }
             let event = 'COMMENT';
             let title = 'Claude review incomplete';
             let clearsOwnRequests = false;
@@ -308,14 +314,12 @@ jobs:
               evidence = 'This pull request conflicts with main, so Claude has nothing to read yet. Solve the conflict and push. The review then starts again.';
             } else if (!evidence) {
               evidence = 'Claude returned no explanation, so this review cannot approve the change. Run the review again.';
-            } else if (oddlyNamed.length > 0) {
-              evidence = `The name of ${named(oddlyNamed)} has a character that this comment cannot show, such as a line break. Rename the file and push, or ask a person to approve it. After a push the review starts again.`;
             } else if (review.verdict === 'changes') {
               event = 'REQUEST_CHANGES';
               title = 'Claude requested changes';
             } else if (review.verdict === 'approve' && !complete) {
               evidence = 'Claude could not confirm it reviewed every changed file. Run the review again before relying on the findings below.\n\n' + evidence;
-            } else if (review.verdict === 'approve' && (rules.length > 0 || unreadable.length > 0 || carried.length > 0 || renamed.length > 0)) {
+            } else if (review.verdict === 'approve' && [rules, unreadable, carried, renamed, oddlyNamed].some(list => list.length > 0)) {
               title = 'Claude found no blocker, but cannot approve this change';
               clearsOwnRequests = true;
               const needsPerson = 'so it needs an approval from CodeRabbit or from a person who did not write it.';
@@ -323,7 +327,8 @@ jobs:
                 : `changes ${named(renamed)}, which main has renamed since`;
               const reason = unreadable.length > 0 ? `Git shows no content for ${named(unreadable)}, ${needsPerson}`
                 : rules.length > 0 ? `It changes rules that reviewers and agents follow, ${needsPerson}`
-                : `Its branch ${waits}. Merge main into the branch and push. The review then starts again.`;
+                : carried.length > 0 || renamed.length > 0 ? `Its branch ${waits}. Merge main into the branch and push. The review then starts again.`
+                : 'Claude cannot approve a change with the file name below. A person who did not write the change can.';
               evidence = `${reason}\n\n${evidence}`;
             } else if (review.verdict === 'approve') {
               event = 'APPROVE';

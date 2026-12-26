@@ -98,8 +98,8 @@ commit of `main` that it used:
 |---|---|---|
 | `Claude approved` | Approves that commit | Nothing |
 | `Claude requested changes` | Blocks the merge until Claude finds these faults fixed in a later commit | Fix the findings and push once |
-| `Claude review incomplete` | Neither approves nor blocks | When it names a conflict with `main` or a file name, solve the conflict or rename the file, then push. Otherwise run the review again |
-| `Claude found no blocker, but cannot approve this change` | Dismisses Claude's earlier change requests and does not approve | Merge `main` when it asks for that. Otherwise request a CodeRabbit review |
+| `Claude review incomplete` | Neither approves nor blocks | When it names a conflict with `main`, solve it and push. Otherwise run the review again |
+| `Claude found no blocker, but cannot approve this change` | Dismisses Claude's earlier change requests and does not approve | When it asks to merge `main` or to rename a file, do that and push. Otherwise request a CodeRabbit review |
 
 Claude never approves three kinds of change:
 
