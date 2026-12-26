@@ -3,6 +3,10 @@
 import { D1_FAILURE_LABELS, d1FailureLabel, d1ProviderFailure } from './cloudflare-d1.mjs';
 export const BACKUP_PARTS = ['postgres', 'r2', 'taskHub', 'assets', 'history', 'recovery'];
 const BACKUP_STAGES = ['preparation', ...BACKUP_PARTS, 'instructions', 'publication', 'offsite', 'retention', 'cleanup'];
+/** The same results and counts for a reader who cannot open the server's folders. */
+export function withoutBackupPaths(evidence) {
+    return { ...evidence, local: { ...evidence.local, path: null }, offsite: { ...evidence.offsite, path: null } };
+}
 const row = (value) => value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
 const only = (value, keys) => Object.keys(value).every(key => keys.includes(key));
 const status = (value) => ['completed', 'failed', 'blocked', 'not_configured', 'unrecorded'].includes(value);

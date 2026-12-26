@@ -42,6 +42,8 @@ export interface BackupRunEvidence {
     /** Only when there are any. */
     offsiteLeftovers?: OffsiteLeftovers;
 }
+/** The same results and counts for a reader who cannot open the server's folders. */
+export declare function withoutBackupPaths(evidence: BackupRunEvidence): BackupRunEvidence;
 export declare function isBackupFailure(value: unknown): value is BackupFailure;
 /** Store a bounded reason in the existing scheduled job detail field. */
 export declare function backupFailureDetail(failure: unknown): string | null;

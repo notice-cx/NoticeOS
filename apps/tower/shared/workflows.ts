@@ -40,7 +40,9 @@ export interface WorkflowsPayload extends ScheduledJobsPayload {
   observationsFresh: boolean;
   workflows: WorkflowSummary[];
   selectedRun: WorkflowRun | null;
-  backup?: { runId: string; evidence: BackupRunEvidence; source: 'execution' | 'report' } | null;
+  /** `pathsHidden` marks evidence whose folder paths the server left out, for a
+   * reader who has no access to that server. */
+  backup?: { runId: string; evidence: BackupRunEvidence; source: 'execution' | 'report'; pathsHidden?: true } | null;
 }
 
 /** The run a job's state is about: a site's unresolved failure before a newer
