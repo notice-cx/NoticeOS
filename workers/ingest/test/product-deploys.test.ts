@@ -2,9 +2,10 @@ import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { recordAnnotation } from '../src/deploy-checks.js';
 import { recordProductDeploy, recordedWith } from '../src/product-deploys.js';
+import { writeWatchWindow } from '../src/routes/watch-windows.js';
 import { writeTaskSnapshot, type BeadsHandoffInput } from '../src/task-snapshots.js';
 import { ASSET_TOKENS, OPERATOR_TOKEN } from './fixtures.js';
-import { call, pgCount, pgRows, reset } from './helpers.js';
+import { call, pgRows, reset } from './helpers.js';
 
 const MEADOW = 'meadow.example';
 const KEY = ASSET_TOKENS[MEADOW]!;
@@ -106,11 +107,16 @@ describe('what a product may write', () => {
     ['no commit', { ref: undefined }, 'ref'],
     ['a version instead of a commit', { ref: 'v1.4.0' }, 'ref'],
     ['a commit longer than one', { ref: `${COMMIT}0` }, 'ref'],
+    ['a short commit, a second name for the same release', { ref: COMMIT.slice(0, 12) }, 'ref'],
     ['a note past the limit', { note: 'x'.repeat(1_000) }, 'note'],
     ['a note with control characters', { note: 'Titles\u0000' }, 'note'],
     ['a note that turns the text around', { note: 'Titles \u202egnp.exe' }, 'note'],
+    ['a note with a left-to-right mark', { note: 'Titles\u200e' }, 'note'],
+    ['a note with a right-to-left mark', { note: 'Titles\u200f' }, 'note'],
+    ['a note with an Arabic letter mark', { note: 'Titles\u061c' }, 'note'],
     ['a note that poses as an imported release', { note: 'noticeos-release-v1:{}' }, 'note'],
     ['a date in the future', { at: new Date(Date.now() + DAY).toISOString() }, 'at'],
+    ['a date in the past', { at: new Date(Date.now() - DAY).toISOString() }, 'at'],
   ])('refuses %s', async (_name, overrides, field) => {
     const res = await post(deploy(overrides));
     expect(res.status).toBe(422);
@@ -138,13 +144,6 @@ describe('one record for one release', () => {
   it('stores a release sent several times at once, once', async () => {
     const answers = await Promise.all(Array.from({ length: 5 }, () => post(deploy())));
     expect(answers.map((res) => res.status).sort()).toEqual([200, 200, 200, 200, 201]);
-    expect(await events()).toHaveLength(1);
-  });
-
-  it('stores a release sent twice with its own time once', async () => {
-    const at = new Date(Date.now() - DAY).toISOString();
-    expect((await post(deploy({ at }))).status).toBe(201);
-    expect((await post(deploy({ at }))).status).toBe(200);
     expect(await events()).toHaveLength(1);
   });
 
@@ -189,23 +188,67 @@ describe('the outcome check of the task a product names', () => {
   });
 
   it('opens none for a first deploy past the age a check opens for, and says so', async () => {
+    // It shipped before the task list was read, so nothing opened then.
+    await recordProductDeploy(env, MEADOW, deploy(refs('md-w1n.2')), Date.now() - 60 * DAY);
     await tasks({ [MEADOW]: ['md-w1n.2'] });
-    expect(await answer({ ...refs('md-w1n.2'), at: new Date(Date.now() - 60 * DAY).toISOString() })).toMatchObject({ created: true, check: 'too_old' });
+    expect(await answer({ ref: NEXT, ...refs('md-w1n.2') })).toMatchObject({ created: true, check: 'too_old' });
     expect(await checks()).toEqual([]);
   });
 
-  it('leaves a check that is there as it is, where the operator may start it earlier', async () => {
+  it.each([5, 60, 95])("cannot get the operator's check closed with a deploy dated %i days ago", async (days) => {
+    await tasks({ [MEADOW]: ['md-w1n.2'] });
+    const operator = (ref: string) => post(deploy({ ref, ...refs('md-w1n.2') }), OPERATOR_TOKEN);
+    expect(await (await operator(COMMIT)).json()).toMatchObject({ check: 'opened' });
+    const before = await checks();
+    expect((await post(deploy({ ref: NEXT, ...refs('md-w1n.2'), at: new Date(Date.now() - days * DAY).toISOString() }))).status).toBe(422);
+    // The task's next deploy looks for its first one, whoever recorded that.
+    expect(await (await operator(NEXT)).json()).toMatchObject({ created: true, check: 'exists' });
+    expect(await checks()).toEqual(before);
+    expect(before).toMatchObject([{ status: 'open' }]);
+  });
+
+  it.each([[5, ['closed', 'open']], [60, ['closed']]])('leaves a check that is there as it is, also when a deploy from %i days ago calls for another start', async (days, moved) => {
     await tasks({ [MEADOW]: ['md-w1n.2'] });
     await post(deploy(refs('md-w1n.2')));
     const before = await checks();
-    const earlier = { ref: NEXT, ...refs('md-w1n.2'), at: new Date(Date.now() - 5 * DAY).toISOString() };
-    const backdated = { ...earlier, at: new Date(Date.now() - 60 * DAY).toISOString() };
-    expect(await answer(earlier)).toMatchObject({ created: true, check: 'exists' });
-    expect(await answer(backdated)).toMatchObject({ created: true, check: 'exists' });
+    // Somebody who may write the timeline but not register checks adds the earlier deploy.
+    const at = new Date(Date.now() - days * DAY).toISOString();
+    await recordAnnotation(env, { asset: MEADOW, kind: 'deploy', ref: 'md-w1n.2', at }, Date.now(), null, { mayRegister: false });
+    expect(await answer({ ref: NEXT, ...refs('md-w1n.2') })).toMatchObject({ created: true, check: 'exists' });
     expect(await checks()).toEqual(before);
-    // The same event from the operator does move the start.
-    expect(await recordAnnotation(env, { asset: MEADOW, kind: 'deploy', ref: 'md-w1n.2', at: earlier.at })).toMatchObject({ ok: true });
-    expect(await checks()).not.toEqual(before);
-    expect(await pgCount("SELECT COUNT(*) AS n FROM noticeos.watch_windows WHERE status = 'open'")).toBeLessThanOrEqual(1);
+    // The operator's next deploy does move the start.
+    await recordAnnotation(env, { asset: MEADOW, kind: 'deploy', ref: 'md-w1n.2' });
+    expect((await checks()).map((check) => check.status)).toEqual(moved);
+  });
+
+  it('leaves a check that opened while the deploy was being read as it is', async () => {
+    await tasks({ [MEADOW]: ['md-w1n.2'] });
+    await post(deploy(refs('md-w1n.2')));
+    const before = await checks();
+    const day = (offset: number) => new Date(Date.now() - offset * DAY).toISOString().slice(0, 10);
+    const earlier = {
+      asset: MEADOW, ref_kind: 'annotation' as const, ref: '1', metric_integration: 'gsc' as const, metric: 'clicks', scope: { page: PAGE },
+      baseline_start: day(33), baseline_end: day(6), check_offsets: [7, 14, 28], readback_bead: 'md-w1n.2',
+      thresholds: { ship: { direction: 'up' as const, min_delta_pct: 10 }, kill: { direction: 'down' as const, min_delta_pct: 10 } },
+    };
+    const write = (mayReplace: boolean) => writeWatchWindow(env, earlier, Date.now(), null, { fromDeploy: true, mayReplace });
+    expect(await write(false)).toMatchObject({ ok: true, created: false, watchWindow: { id: before[0]!.window_id } });
+    expect(await checks()).toEqual(before);
+    expect(await write(true)).toMatchObject({ ok: true, created: true });
+  });
+
+  it('says when the release is there already with other tasks, and a deploy by hand then opens the check', async () => {
+    await tasks({ [MEADOW]: ['md-w1n.2', 'md-w1n.3'] });
+    await post(deploy({ note: 'Meal plan titles\nNo task named' }));
+    const before = await events();
+    expect(await answer(refs('md-w1n.2'))).toEqual({ created: false, duplicate: true, check: 'other_tasks' });
+    expect(await events()).toEqual(before);
+    expect(await checks()).toEqual([]);
+    expect(await (await post({ asset: MEADOW, kind: 'deploy', ref: 'md-w1n.2' }, OPERATOR_TOKEN)).json()).toMatchObject({ check: 'opened' });
+
+    await post(deploy({ ref: NEXT, ...refs('md-w1n.3') }));
+    // The check that is there belongs to md-w1n.3, not to the task sent now.
+    expect(await answer({ ref: NEXT, ...refs('md-w1n.2') })).toMatchObject({ created: false, check: 'other_tasks' });
+    expect(await answer({ ref: NEXT, ...refs('md-w1n.3') })).toMatchObject({ created: false, check: 'exists' });
   });
 });

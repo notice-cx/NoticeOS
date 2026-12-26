@@ -142,7 +142,8 @@ async function send(url, key, deploy, { fetchImpl, waits }) {
     let reason;
     try {
       const response = await fetchImpl(url, {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS),
+        // Never followed: the next address would get the key.
+        method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS),
         headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(deploy),
       });
       const answer = await response.json().catch(() => null);
@@ -150,6 +151,7 @@ async function send(url, key, deploy, { fetchImpl, waits }) {
         if (typeof answer?.created === 'boolean') return answer;
         stop('NOTICEOS_INGEST_URL answered, but not as Notice does');
       }
+      if (response.status >= 300 && response.status < 400) stop('NOTICEOS_INGEST_URL leads to another page, such as a sign-in page');
       if (response.status === 401) stop(`Notice did not accept the key for ${deploy.asset}`);
       if (response.status === 403) stop('this Notice does not let a product record its deploys');
       if (response.status === 404) stop('NOTICEOS_INGEST_URL has no deploy records; check the address');
@@ -193,10 +195,13 @@ export async function main(argv = process.argv.slice(2), {
     const release = readRelease(chosen, { env, cwd });
     if (release.missed) err.write('Git could not read the commits after --since, so only the released commit was read for tasks.\n');
     const answer = await send(url, key, { asset: chosen.asset, kind: 'deploy', ref: release.commit, note: releaseNote(release) }, { fetchImpl, waits });
+    const named = release.tasks.join(', ');
     const said = [
       `Notice ${answer.created ? 'recorded' : 'already has'} this deploy of ${chosen.asset}, commit ${release.commit.slice(0, 12)}.`,
-      release.tasks.length > 0 ? `Tasks: ${release.tasks.join(', ')}.` : '',
-      checkSentence(answer.check, release.tasks, chosen.asset),
+      ...(answer.check === 'other_tasks' ? [
+        `That record names other tasks, or none, and stays as it is: ${named} ${release.tasks.length === 1 ? 'was' : 'were'} not added.`,
+        `To open an outcome check, choose "Log a change" on the product's Results tab and record a deploy of ${release.tasks.length === 1 ? named : 'the task it is for'}.`,
+      ] : [named && `Tasks: ${named}.`, checkSentence(answer.check, release.tasks, chosen.asset)]),
     ];
     out.write(`${said.filter(Boolean).join(' ')}\n`);
   } catch (error) {

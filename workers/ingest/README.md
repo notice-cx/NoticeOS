@@ -406,7 +406,8 @@ which the Tower's timeline, alert correlation and freshness read.
   [attribution](../../docs/03-attribution.md#a-check-registered-from-a-deploy).
 - **For a deploy, the answer's `check` says what came of the check**
   (`DeployCheckAnswer` in `packages/contract/src/create-annotation.ts`): `opened`,
-  `exists`, `no_task`, `several_tasks`, `no_finding`, `too_old` or `failed`.
+  `exists`, `no_task`, `several_tasks`, `no_finding`, `too_old`, `failed` or, for a
+  release that records itself, `other_tasks`.
 
 ### A release that records itself
 
@@ -418,12 +419,16 @@ lane is narrower than the operator's:
 
 - `asset` must be the token's own. Any other asset, known or not, gets the same
   `401` as a wrong token, and a `kind` other than `deploy` gets `403`.
-- `ref` is required and must be a commit of 7 to 40 lowercase hex digits. The body
+- `ref` is required and must be the whole commit, 40 lowercase hex digits. The body
   caps at 16 KiB, and the note at 1000 characters with the line below. A note with
-  control characters is refused.
+  control characters or invisible direction marks is refused.
+- `at` is refused: the deploy is dated when it arrives. A task's check starts from
+  its first recorded deploy, so a date in the past could move that start and get
+  the check closed by the task's next deploy.
 - The stored note ends with `Recorded with the key of <asset>`.
-- Without `at`, the commit that is already the asset's newest deploy is that deploy
-  sent again: `created: false`, and nothing is written.
+- The commit that is already the asset's newest deploy is that deploy sent again:
+  `created: false`, and nothing is written. When the stored deploy names other tasks
+  than the one sent, or none, `check` is `other_tasks`.
 - It never changes or replaces a check that is there.
 - The answer is `{created, duplicate, check}` without the stored row. `no_finding`
   is one answer for a task without a page or query finding, a task of another asset

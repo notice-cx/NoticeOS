@@ -157,8 +157,9 @@ When an earlier deploy of the task is recorded afterwards, a check that has no
 reading yet is closed as replaced, and a new one opens from the earlier deploy.
 When that deploy is more than 28 days old, the check is closed and none opens. A
 check that has a reading, or that somebody registered by hand, stays as it is. A
-deploy that an asset recorded with its own key replaces no check at all: the key
-may add a record, never change one.
+deploy that an asset records with its own key replaces no check at all. It is
+dated when it arrives, never earlier, so it cannot move the start of a check
+either.
 
 Nothing is registered when the task is not in the newest snapshot for that
 asset, belongs to another asset, or was filed from an alert or a finding card,

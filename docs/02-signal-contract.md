@@ -391,15 +391,16 @@ apply this table instead of treating any series as exact:
   (e.g. eligibility-threshold moves), vendor pricing changes.
 - **Writer**: `POST /api/annotations` on the ingest Worker. The operator's
   token records any event. An asset's own token records that asset's deploys and
-  nothing else: `ref` must be the commit, the note ends with a line that says
-  whose key recorded it, and an existing record or check never changes. The
+  nothing else: `ref` must be the whole commit, `at` is refused, the note ends with
+  a line that says whose key recorded it, and an existing record or check never
+  changes. The
   timeline, alert correlation and freshness readers all depend on this route.
-  Backdating is allowed and expected (an event is recorded at the time
+  Backdating is allowed and expected of the operator (an event is recorded at the time
   it happened, not the time somebody remembered it); a future `at` is rejected;
   identity is `(asset, at, kind, ref)`, so a retried post or replayed CI
-  webhook returns the existing row instead of duplicating a timeline event. A
-  release that reports itself sends no `at`; its commit is the same deploy for as
-  long as it is the asset's newest one.
+  webhook returns the existing row instead of duplicating a timeline event. The
+  commit of a release that reports itself is the same deploy for as long as it is
+  the asset's newest one.
   Archive and Restore events (`lifecycle:` refs) are written by the status
   change itself; the route refuses them.
 - **A task's deploy**: a `deploy` whose `ref` is a task id, or whose note has a

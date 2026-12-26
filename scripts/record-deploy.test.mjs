@@ -50,7 +50,7 @@ const recorded = [201, { created: true, duplicate: false, check: 'opened' }];
 test('a release is recorded with its commit and the task its commit names', async (t) => {
   const { cwd, commits } = product(t, 'shop-7gd clearer meal plan titles');
   const { out, err, sent } = await run(cwd, ['--task-prefix', 'shop'], [recorded]);
-  assert.deepEqual(sent, [{ url: `${ADDRESS}/api/annotations`, key: `Bearer ${KEY}`, redirect: 'error',
+  assert.deepEqual(sent, [{ url: `${ADDRESS}/api/annotations`, key: `Bearer ${KEY}`, redirect: 'manual',
     body: { asset: 'example.com', kind: 'deploy', ref: commits[0], note: 'shop-7gd clearer meal plan titles\nRefs: shop-7gd' } }]);
   assert.match(out, /^Notice recorded this deploy of example\.com, commit [0-9a-f]{12}\. Tasks: shop-7gd\. The outcome check for shop-7gd is open\.\n$/u);
   assert.equal(err, '');
@@ -69,6 +69,13 @@ test('the same release sent twice sends the same record and says Notice has it',
   const second = await run(cwd, ['--task-prefix', 'shop'], [[200, { created: false, duplicate: true, check: 'exists' }]]);
   assert.deepEqual(second.sent, first.sent);
   assert.match(second.out, /already has this deploy.*shop-7gd already has an outcome check/u);
+});
+
+test('a release that Notice has with other tasks says so, and what the person can do', async (t) => {
+  const { cwd } = product(t, 'Titles (shop-7gd)');
+  const { out, err } = await run(cwd, ['--task-prefix', 'shop'], [[200, { created: false, duplicate: true, check: 'other_tasks' }]]);
+  assert.match(out, /already has this deploy of example\.com, commit [0-9a-f]{12}\. That record names other tasks, or none, and stays as it is: shop-7gd was not added\. To open an outcome check, choose "Log a change" on the product's Results tab and record a deploy of shop-7gd\.\n$/u);
+  assert.equal(err, '');
 });
 
 test('tasks are read from every commit since the last release, or from the released one alone', (t) => {
@@ -114,6 +121,7 @@ test('a deploy that is not recorded says why, once, and repeats nothing it was t
     [[422, { error: 'unknown_asset', detail: KEY }], 1, 'has no product example.com'],
     [[422, { error: 'validation', issues: [{ path: KEY }] }], 1, 'refused the record (422)'],
     [[200, `<html>${KEY}</html>`], 1, 'not as Notice does'],
+    [[302, KEY], 1, 'leads to another page, such as a sign-in page'],
     [[500, KEY], 3, 'answered 500'],
     [refused, 3, 'could not be reached (ECONNREFUSED)'],
   ]) {
@@ -151,12 +159,14 @@ test('the copied file runs alone, and a failed send leaves the release green', a
   const { cwd, commits } = product(t, 'Titles (shop-7gd)');
   fs.copyFileSync(SCRIPT, path.join(cwd, 'record-deploy.mjs'));
   const bodies = [];
+  const paths = [];
   const server = http.createServer((request, response) => {
     let text = '';
     request.on('data', (chunk) => { text += chunk; }).on('end', () => {
-      bodies.push(JSON.parse(text));
-      const [status, answer] = bodies.length === 1 ? recorded : [401, { error: 'unauthorized' }];
-      response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(answer));
+      bodies.push(text && JSON.parse(text));
+      paths.push(request.url);
+      const [status, answer] = [recorded, [401, { error: 'unauthorized' }], [302, {}]][bodies.length - 1] ?? recorded;
+      response.writeHead(status, { 'content-type': 'application/json', ...(status === 302 ? { location: '/sign-in' } : {}) }).end(JSON.stringify(answer));
     });
   });
   await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
@@ -173,5 +183,9 @@ test('the copied file runs alone, and a failed send leaves the release green', a
   const failed = await release();
   assert.equal(failed.code, 0);
   assert.match(failed.stderr, /did not record this deploy: Notice did not accept the key/u);
-  assert.ok(!`${good.stdout}${good.stderr}${failed.stdout}${failed.stderr}`.includes(KEY));
+  const signIn = await release();
+  assert.equal(signIn.code, 0);
+  assert.match(signIn.stderr, /leads to another page/u);
+  assert.deepEqual(paths, ['/api/annotations', '/api/annotations', '/api/annotations'], 'the key was sent on to the sign-in page');
+  assert.ok(!`${good.stdout}${good.stderr}${failed.stdout}${failed.stderr}${signIn.stdout}${signIn.stderr}`.includes(KEY));
 });

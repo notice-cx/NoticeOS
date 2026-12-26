@@ -80,10 +80,10 @@ export async function annotationsMentioning(tx: Transaction, asset: string, task
  * static type. A rejected field or an unknown asset comes back as a result;
  * only a store failure throws.
  *
- * `onceWhileNewest` is for a release that reports itself: a report without `at`
- * whose `ref` is already the asset's newest event of that kind is the same
- * release sent again, however long the retry took. Going back to an older
- * commit is a new event, because another one is newest by then.
+ * `onceWhileNewest` is for a release that reports itself as it goes live, so
+ * without `at`: when its `ref` is already the asset's newest event of that kind,
+ * it is the same release sent again, however long the retry took. Going back to
+ * an older commit is a new event, because another one is newest by then.
  */
 export async function writeAnnotation(
   env: IngestEnv,
@@ -123,7 +123,7 @@ export async function writeAnnotation(
   // DISTINCT FROM` is null-safe, so two ref-less deploys at the same instant
   // still collapse to one row. The read and the insert are one transaction
   // holding that identity, so two posts of one event at once are one row.
-  const byNewest = onceWhileNewest && ref !== null && (input.at === undefined || input.at === null);
+  const byNewest = onceWhileNewest && ref !== null;
   return env.STORE.write(async (tx) => {
     await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
       `noticeos.annotation:${tx.workspaceId}:${JSON.stringify(byNewest ? [asset, 'newest', kind] : [asset, at, kind, ref])}`,
