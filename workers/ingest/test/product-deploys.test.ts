@@ -154,6 +154,30 @@ describe('one record for one release', () => {
     }
     expect((await events()).map((event) => event.ref)).toEqual([COMMIT, NEXT, COMMIT]);
   });
+
+  it('counts an imported release without a deployment time as one in between, and never as the deploy itself', async () => {
+    const now = Date.now();
+    const daysAgo = (days: number) => new Date(now - days * DAY).toISOString();
+    const imported = (commit: string, sequence: number, days: number, deployed: boolean) => ({ source: 'releases.jsonl', sequence,
+      id: String(sequence).repeat(64), commit, recordedAt: daysAgo(days), ...(deployed ? { deployedAt: daysAgo(days) } : {}), supersedes: [] });
+    const bring = async (...releases: unknown[]) => expect((await post(
+      { version: 1, asset: MEADOW, reports: [], releases }, KEY, '/api/codebase-history?apply=true')).status).toBe(201);
+    const send = async (ref: string, days: number) => {
+      const result = await recordProductDeploy(env, MEADOW, deploy({ ref }), now - days * DAY);
+      return result.ok && result.created;
+    };
+    await bring(imported(COMMIT, 1, 20, true));
+    expect(await send(COMMIT, 19)).toBe(false);
+    await bring(imported(NEXT, 2, 12, false));
+    expect(await send(COMMIT, 10)).toBe(true);
+    expect(await send(COMMIT, 9)).toBe(false);
+    await bring(imported(NEXT, 3, 8, false));
+    expect(await send(NEXT, 7)).toBe(true);
+    expect(await send(NEXT, 6)).toBe(false);
+    expect((await events()).map(({ kind, ref }) => [kind, ref])).toEqual([
+      ['deploy', COMMIT], ['external', NEXT], ['deploy', COMMIT], ['external', NEXT], ['deploy', NEXT],
+    ]);
+  });
 });
 
 describe('the outcome check of the task a product names', () => {

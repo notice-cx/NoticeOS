@@ -22,9 +22,9 @@ export const recordedWith = (asset: string): string => `Recorded with the key of
 
 /**
  * Record one release of `asset`, which the caller has authenticated by that
- * product's key. The same commit sent again while it is the newest deploy is
- * one record, an existing record is never changed, and a check that is already
- * there stays as it is.
+ * product's key. The same commit sent again is one record while no other deploy
+ * or imported release has come after it, an existing record is never changed, and
+ * a check that is already there stays as it is.
  *
  * The deploy is always dated now. A task's check starts from its first recorded
  * deploy, so a key that could date one back could move that start: the next

@@ -6,6 +6,7 @@
 // apart.
 
 import { LIFECYCLE_REF_PREFIX } from '@noticeos/contract/configuration';
+import { RELEASE_NOTE_PREFIX } from '@noticeos/contract/deploy-references';
 import type {
   AnnotationKind,
   AnnotationRow,
@@ -83,7 +84,9 @@ export async function annotationsMentioning(tx: Transaction, asset: string, task
  * `onceWhileNewest` is for a release that reports itself as it goes live, so
  * without `at`: when its `ref` is already the asset's newest event of that kind,
  * it is the same release sent again, however long the retry took. Going back to
- * an older commit is a new event, because another one is newest by then.
+ * an older commit is a new event, because another one is newest by then. The
+ * other one can also be an imported release whose deployment time nobody knows:
+ * it is no deploy, but a later release of another commit all the same.
  */
 export async function writeAnnotation(
   env: IngestEnv,
@@ -134,8 +137,10 @@ export async function writeAnnotation(
                 WHERE asset_id = $1 AND kind = $2
                 ORDER BY at DESC, annotation_number DESC
                 LIMIT 1) newest
-        WHERE ref = $3`,
-      [asset, kind, ref],
+        WHERE ref = $3 AND NOT EXISTS (
+          SELECT FROM noticeos.annotations later
+           WHERE later.asset_id = $1 AND later.at > newest.at AND later.ref <> $3 AND starts_with(later.note, $4))`,
+      [asset, kind, ref, RELEASE_NOTE_PREFIX],
     ) : await tx.query<StoredAnnotation>(
       `SELECT ${COLUMNS}
          FROM noticeos.annotations

@@ -55,7 +55,7 @@ In a GitHub workflow, that is one last step of the job that deploys. Put the wor
 
 One deploy, with the commit, its title and the tasks it names. A release that names no task is recorded too, with **No task named**.
 
-The same commit sent again while it is the newest deploy is one record, so a repeated step does no harm. The first record stays as it is, also when the repeated step names other tasks. Going back to an older commit is a new record.
+The same commit sent again is one record while no other deploy or imported release has come after it, so a repeated step does no harm. The first record stays as it is, also when the repeated step names other tasks. Going back to an older commit is a new record.
 
 A release that names one task opens that task's outcome check when Google clicks for one page or one search can judge the finding behind it. [Doc 03](../03-attribution.md#a-check-registered-from-a-deploy) has the rule. Other tasks, such as a fix for a Bing, page error or page speed finding, are listed on the asset's **Results** tab under **Deploys with no outcome check**, where **Watch the outcome** opens the form. A release that names several tasks opens none, because nothing says which of them the numbers belong to. To measure one of them, choose **Log a change** on the asset's **Results** tab and record a **Deploy** with that task under **Which task**. Its check then opens, and starts from the release that shipped it.
 
