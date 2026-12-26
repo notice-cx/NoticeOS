@@ -37,6 +37,18 @@ export function customerBackupBearer(header, token) {
   return actual.length === wanted.length && timingSafeEqual(actual, wanted);
 }
 
+/** Only a designated workspace has a D1 Worker. The backup service still
+ * asks twice for inventory when it is copying the server alone. */
+export function customerBackupGateway(backup, trigger, header, proof) {
+  if (backup.serverOnly) return request => request.method === 'GET' && !new URL(request.url).search
+    ? Response.json({ error: 'not_connected' }, { status: 409 })
+    : new Response(null, { status: 403 });
+  return request => {
+    request.headers.set(header, proof);
+    return trigger.fetch(request);
+  };
+}
+
 /** `connections` is false when the workspace only stands in for a deleted one:
  * its tasks and databases were never part of this server's backup. */
 export function createCustomerBackup({ address, workspaceId, credentialsKey, ntasksOrigin, client, staging, connections = true,

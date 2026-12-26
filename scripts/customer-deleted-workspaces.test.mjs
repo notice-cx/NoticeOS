@@ -4,7 +4,8 @@ import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { verifyComposeCustomerWorkspace } from '../deploy/compose/customer-entry.mjs';
-import { createCustomerBackup } from './customer-backup.mjs';
+import { createCloudflareD1BackupClient } from './cloudflare-d1-backup.mjs';
+import { createCustomerBackup, customerBackupGateway } from './customer-backup.mjs';
 import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { deleteWorkspace } from './customer-delete.mjs';
 import { DELETED_WORKSPACES, deletedOn, leftOutLine } from './customer-deleted-workspaces.mjs';
@@ -67,6 +68,12 @@ test('a server whose settings file names a workspace without records', { timeout
       const asked = [];
       const backup = createCustomerBackup({ address: db.address, workspaceId: south.id, credentialsKey: key, ntasksOrigin: 'https://tasks.example', connections: false,
         client: '/fixture', staging: path.join(root, 'staging'), backupStatus: async () => ({ available: true }), requestBackup: async (_client, { signal, ...request }) => { asked.push(request, await backup.sameTaskRevision()); return { ok: true }; } });
+      const gateway = customerBackupGateway(backup, { fetch: () => assert.fail('no replacement workspace credentials') });
+      const client = createCloudflareD1BackupClient({ repoRoot: '/state', transport: 'container', readBootstrap: () => ({ OPERATOR_TOKEN: 'example' }),
+        fetchImpl: (url, init) => gateway(new Request(url, init)) });
+      assert.equal(await client.inventory(), null);
+      assert.equal((await gateway(new Request('https://backup.internal/', { method: 'POST' }))).status, 403);
+      assert.equal((await gateway(new Request('https://backup.internal/?id=1'))).status, 403);
       assert.deepEqual([await backup.check(), await backup.inventory()], [null, null]);
       live.run(`INSERT INTO noticeos.config_documents(workspace_id,document_key,version,body,updated_at,updated_by)
         VALUES ('${south.id}','constants',1,'{"schedules":{"backup":{"enabled":false,"cron":"0 8 * * *"}}}',now(),'fixture')`);

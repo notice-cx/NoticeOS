@@ -404,7 +404,14 @@ test('one workspace goes back to its backup while another keeps working', { time
       await assert.rejects(northStep('apply'), /restored already/u);
       assert.equal(readFileSync(kept, 'utf8'), before);
       assert.match(say.at(-1), /The last restore was saved/u);
-      await northStep('undo');
+      await assert.rejects(northStep('undo', { live: stopping('after') }), /stopped/u);
+      const pending = () => ['restore.json', 'files.json'].map(name => readFileSync(path.join(folder, name), 'utf8'));
+      const afterUndo = pending();
+      await northStep('check');
+      reset();
+      await assert.rejects(northStep('check', { bringBackErased: ['shop'] }), /no history of shop/u);
+      reset();
+      assert.deepEqual(pending(), afterUndo);
       assert.deepEqual(note(), damaged);
       await northStep('open');
     });
