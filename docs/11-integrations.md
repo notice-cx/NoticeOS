@@ -1243,14 +1243,17 @@ When an outage stops the daily recovery in the middle of a search panel, a later
 recovery reads the saved answers and buys only the missing searches.
 
 When the app's own storage cannot be read, the collector cannot tell what was paid
-for, so it buys nothing for that report. The run is marked as failed, and a later
-run collects the report. When no later run comes back to it, the report is recorded
-as failed with the code `local_store_failed`.
+for, so it buys nothing for that report, and a scheduled run is marked as failed.
+The next part of a weekly collection tries the report again, and so does the next
+daily recovery for a report that an outage left owed. Any other run records the
+report as failed with the code `local_store_failed`, and a report that was owed
+stays owed.
 
-A request that names a list of competitor terms or AI questions is answered with
-`503 saved_report_unreadable` when that list failed in the last 28 days, because
-it may have been paid for then. Any other request is answered as usual, and the
-report is counted as failed in the answer.
+A list of competitor terms or AI questions that failed in the last 28 days may
+have been paid for then. While the storage cannot be read, a request to
+`/api/signal-collect` that names the list is answered with
+`503 saved_report_unreadable`. A request that names no report collects the others
+and leaves the list out of its answer.
 
 When DataForSEO completes a request and the collector cannot use the answer, the
 report is recorded as failed and the paid answer is kept in object storage, under

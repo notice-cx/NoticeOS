@@ -1121,10 +1121,13 @@ async function collectDueReports(
   // A scoped run answers only for the families it was asked for. Every family
   // the plan attempted leaves the entry whatever became of it, so the daily
   // re-collection never retries a failure it cannot fix. One held back for a
-  // repair, that this part had no time for or whose saved answers could not be
-  // read was not attempted and stays.
+  // repair, or that this part had no time for, was not attempted and stays. So
+  // does one whose saved answers could not be read, also when that is recorded
+  // as its failure: part of it may be paid for, and only a run under its own date
+  // finds that.
   let unreached: PlannedReport[] = [];
   let unread = false;
+  const unchecked = new Set(plan.filter((item) => dueState(item) === 'unknown'));
   // A search sent into a dead connection may have been billed and is never sent
   // again, so after an outage a part first asks whether the connection is back.
   // It asks through a gate of its own: a good answer kept in the run's gate
@@ -1136,7 +1139,7 @@ async function collectDueReports(
       const families = familiesFor(asset);
       return (scope === null || asset === scope.asset) && (!approved || approved.has(asset))
         && (!families || (family !== null && families.includes(family)))
-        && ![...unreached, ...awaitingRepair].some(({ target, report }) => target.asset === asset && (family === null || report.name === family));
+        && ![...unreached, ...awaitingRepair, ...unchecked].some(({ target, report }) => target.asset === asset && (family === null || report.name === family));
     },
   };
 
@@ -1227,7 +1230,10 @@ async function collectDueReports(
         budget,
         monitoring,
       );
-      unread ||= budget.unread;
+      if (budget.unread) {
+        unread = true;
+        unchecked.add(item);
+      }
       if (outcome === null) {
         offline = budget.offline;
         break passes;

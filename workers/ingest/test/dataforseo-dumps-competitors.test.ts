@@ -312,6 +312,69 @@ describe('the lists about competitors', () => {
     expect(await sweep(21, fetchImpl, questions, HOSTED)).toMatchObject({ succeeded: 1 });
   });
 
+  // Every way a collection can start. What it had owed stays owed: a recovery can still finish it from what was paid for.
+  const person = (families?: string[]) => runCollectNow(env, { provider: 'dataforseo', assets: [SITE], ...(families ? { families } : {}) },
+    { fetchImpl: provider().fetchImpl, nowMs: NOW + 15 * DAY });
+  const request = async (families?: string[]) => (await handleSignalCollect(new Request('https://ingest.example/api/signal-collect', {
+    method: 'POST', headers: { authorization: `Bearer ${env.OPERATOR_TOKEN}` }, body: JSON.stringify({ asset: SITE, ...(families ? { families } : {}) }) }),
+  env, { nowMs: NOW + 15 * DAY, fetchImpl: provider().fetchImpl, login: 'operator-login', password: 'operator-password', retryBackoffMs: [] })).json();
+  const LIST = ['competitor-questions'], everySite = { scheduledAssets: undefined };
+  const inPart = (closing: boolean) => ({ collection: { dueAt: new Date(NOW + 15 * DAY).toISOString(), part: 2, stopAtMs: Infinity, closing } });
+  it.each<[way: string, hosted: boolean, start: (fetchImpl: typeof fetch) => Promise<unknown>, recorded: string | null]>([
+    ['the weekly run of a standalone server', false, (fetchImpl) => sweep(15, fetchImpl, [], everySite), 'local_store_failed'],
+    ['its start on a later day after a stop', false, (fetchImpl) => sweep(15, fetchImpl, [], { ...everySite, ...inPart(true) }), 'local_store_failed'],
+    ['its daily recovery', false, (fetchImpl) => recovery(15, fetchImpl, LIST, false), null],
+    ['a part of a customer server\'s weekly collection', true, (fetchImpl) => sweep(15, fetchImpl, LIST, { ...HOSTED, ...inPart(false) }), null],
+    ['the last part of it', true, (fetchImpl) => sweep(15, fetchImpl, LIST, { ...HOSTED, ...inPart(true) }), 'local_store_failed'],
+    ['its daily recovery', true, (fetchImpl) => recovery(15, fetchImpl, LIST, true), null],
+    ['Collect for a site', false, () => person(), 'local_store_failed'],
+    ['Collect for the list', false, () => person(LIST), null],
+    ['a request for a site', false, () => request(), null],
+    ['a request for the list', false, () => request(LIST), null],
+    ['a run whose login is missing', false, (fetchImpl) => sweep(15, fetchImpl, [], { ...everySite, login: '' }), 'config_missing'],
+    ['a run whose monthly cap is used up', false, (fetchImpl) => sweep(15, fetchImpl, [], { ...everySite, monthlyCapUsd: 0.01 }), 'budget_exhausted'],
+  ])('%s keeps an owed list that cannot be checked (customer server: %s)', async (_way, hosted, start, recorded) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), mode = hosted ? HOSTED : {};
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    const refusing = (async () => Response.json({ status_code: 40501, status_message: 'Invalid Field: target.', cost: 0, tasks: [] })) as typeof fetch;
+    await sweep(7, refusing, LIST, mode);
+    await sweep(14, cutUplink(fetchImpl), LIST, mode);
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    await failing('get', (key) => key.includes('/serp-competitors/'), () => start(cutUplink(fetchImpl, { beaconUp: true, through: () => true })));
+    const failures = (await pgAll<{ code: string }>(`SELECT error_code AS code FROM ${ARCHIVE_RUNS}
+      WHERE report = 'competitor-questions' AND asset = '${SITE}' AND report_date > '2026-08-03'`)).results.map(({ code }) => code);
+    expect(failures).toEqual(recorded === null ? [] : [recorded]);
+    expect((await owed())?.[SITE]).toEqual(LIST);
+    expect(take(QUESTIONS)).toEqual([]);
+    // Once the storage can be read, the next recovery buys it once and nothing is owed.
+    expect((await recovery(16, fetchImpl, LIST, hosted)).outcomes).toContainEqual(expect.objectContaining({ report: LIST[0], status: 'success', costUsd: 0.2 }));
+    expect((await owed())?.[SITE]).toBeUndefined();
+    expect((await recovery(17, fetchImpl, LIST, hosted)).attempted).toBe(0);
+    expect(take(QUESTIONS)).toHaveLength(1);
+  });
+
+  it('collects half-bought terms once, when a person collects the site while the competitor report cannot be read', async () => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], dead = cutUplink(fetchImpl);
+    await sweep(0, fetchImpl, ['serp-competitors']);
+    await sweep(7, ((input, init) => (String(input).endsWith(TERMS) && take(TERMS).length === 0 ? fetchImpl : dead)(input, init)) as typeof fetch, terms);
+    await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
+    expect(take(TERMS)).toHaveLength(1);
+
+    // The Collect action names no report.
+    const pressed = await failing('get', (key) => key.includes('/serp-competitors/'), () =>
+      sweep(8, cutUplink(fetchImpl, { beaconUp: true, through: () => true }), [], { scheduledAssets: undefined, scope: { asset: SITE } }));
+    expect(pressed.outcomes).toContainEqual(expect.objectContaining({ report: 'competitor-terms', errorCode: 'local_store_failed', costUsd: 0 }));
+    expect(await owed()).toEqual({ [SITE]: terms });
+
+    expect(await recovery(9, fetchImpl, terms, false)).toMatchObject({ attempted: 1, succeeded: 1 });
+    await sweep(14, fetchImpl, [], { scheduledAssets: undefined });
+    const bought = take(TERMS).map(({ target1 }) => target1);
+    expect([bought.length, new Set(bought).size]).toEqual([3, 3]);
+    expect(await owed()).toBeNull();
+  });
+
   it('says that the competitor report cannot be read, not that the twenty-eight days are not over', async () => {
     await saveCap();
     const { fetchImpl, take } = provider();
