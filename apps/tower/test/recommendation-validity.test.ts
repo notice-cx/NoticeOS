@@ -44,8 +44,9 @@ describe("recommendation applicability is an evidence review, never a current ve
     const linked = (of: RecommendationSubject) => recommendationValidity(of, context({ handoffs: [
       task("query", "weekly meal plan", "ex-1"), task("finding", subject.key, "ex-2"),
       task("query", "soup recipes", "ex-3"), task("page", "weekly meal plan", "ex-4"), task("query", subject.key, "ex-5"),
+      { ...task("query", "weekly meal plan", "ex-6"), rule: subject.key }, { ...task("query", "weekly meal plan", "ex-7"), rule: "another-finding" },
     ] }), NOW).tasks.linked.map(({ taskId }) => taskId);
-    expect(linked(named)).toEqual(["ex-1", "ex-2"]);
+    expect(linked(named)).toEqual(["ex-1", "ex-2", "ex-6"]);
     expect(linked(subject)).toEqual(["ex-2"]);
   });
   it("does not count a recollected unchanged export predating analysis as a new report", () => {

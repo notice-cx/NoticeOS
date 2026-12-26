@@ -2587,6 +2587,26 @@ test('a key keeps every byte the searcher typed', () => {
   assert.equal(entry.kind, 'query');
 });
 
+test('every task filed about one search is kept, with the finding it came from', () => {
+  const about = (id, rule, overrides = {}) => handoff({
+    id,
+    metadata: { ...handoff().metadata, noticeos_rule: rule, [HANDOFF_KIND_FIELD]: 'query', [HANDOFF_KEY_FIELD]: 'quick dinner' },
+    ...overrides,
+  });
+  const rows = [
+    about('md-2', 'dataforseo-ranking-loss'),
+    about('md-1', 'dataforseo-ranking-opportunity'),
+    about('md-0', 'dataforseo-ranking-loss', { status: 'closed', closed_at: '2026-08-02T10:00:00Z' }),
+  ];
+  const kept = [
+    { kind: 'query', key: 'quick dinner', beadId: 'md-1', status: 'open', closedAt: null, rule: 'dataforseo-ranking-opportunity' },
+    { kind: 'query', key: 'quick dinner', beadId: 'md-2', status: 'open', closedAt: null, rule: 'dataforseo-ranking-loss' },
+    { kind: 'query', key: 'quick dinner', beadId: 'md-0', status: 'closed', closedAt: '2026-08-02T10:00:00.000Z', rule: 'dataforseo-ranking-loss' },
+  ];
+  assert.deepEqual(handoffEntries(rows, 'meadow.example'), kept);
+  assert.deepEqual(handoffEntries([...rows].reverse(), 'meadow.example'), kept);
+});
+
 test('a page handoff joins by its absolute URL while unknown kinds stay dropped', () => {
   const key = 'https://meadow.example/recipes/quick';
   const asPage = handoff({
@@ -2607,7 +2627,7 @@ test('a page handoff joins by its absolute URL while unknown kinds stay dropped'
   });
 
   assert.deepEqual(handoffEntries([unknown, asPage], 'meadow.example'), [
-    { kind: 'page', key, beadId: 'md-page', status: 'open', closedAt: null },
+    { kind: 'page', key, beadId: 'md-page', status: 'open', closedAt: null, rule: 'item-openers' },
   ]);
 });
 

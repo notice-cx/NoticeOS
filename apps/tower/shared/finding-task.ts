@@ -24,10 +24,13 @@ export function findingTaskKey({ key, scope }: Pick<ExecutiveInsight, "key" | "s
   return "query" in scope ? { kind: "query", key: scope.query } : { kind: "page", key: scope.page };
 }
 
-/** Whether the task was filed from this finding. One keyed by the finding
- * itself counts too: tasks are filed that way when the finding names no single
- * search or page, and were before findings named them. */
-export function isFindingTask(task: Pick<HandoffTask, "kind" | "key">, finding: Pick<ExecutiveInsight, "key" | "scope">): boolean {
+/** Whether the task was filed from this finding. Another finding can be about
+ * the same search or page, so the task's `rule` has to name this one; a snapshot
+ * from before tasks carried a rule cannot tell them apart. A task keyed by the
+ * finding itself counts too: tasks are filed that way when the finding names no
+ * single search or page, and were before findings named them. */
+export function isFindingTask(task: Pick<HandoffTask, "kind" | "key" | "rule">, finding: Pick<ExecutiveInsight, "key" | "scope">): boolean {
+  if (task.kind === "finding") return task.key === finding.key;
   const own = findingTaskKey(finding);
-  return (task.kind === own.kind && task.key === own.key) || (task.kind === "finding" && task.key === finding.key);
+  return task.kind === own.kind && task.key === own.key && (task.rule ?? finding.key) === finding.key;
 }

@@ -30,8 +30,12 @@ export declare const HANDOFF_LIMIT = 50;
  * row. A task naming a different asset than the spoke's is dropped: finding
  * keys are rule ids every property's analyzer emits, so a task filed in the
  * wrong repo would attach to an unrelated property's finding. A task carrying
- * no handoff asset is kept. One task per (kind, key): an open task always
- * wins, then the most recently closed.
+ * no handoff asset is kept.
+ *
+ * A finding or an alert has one task: an open one always wins, then the most
+ * recently closed. Several findings can be about one search or page, and each
+ * task's deploy opens its own outcome check, so every task about one is kept
+ * and carries the id of its finding.
  */
 export declare function handoffEntries(rows: unknown, asset: string): BeadsHandoffInput[];
 /** How many of each list a project reports: the board shows the head of the

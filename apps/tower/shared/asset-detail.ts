@@ -162,13 +162,17 @@ export interface AssetDecision {
  *
  * `key` is the rendered row's own stable key — the normalized query for kind
  * `query`, the card key for `finding`, the URL or path for `page`, the flag id
- * for `alert` — so every surface matches by key alone.
+ * for `alert`. Several findings can be about one query or page, so a finding
+ * also compares `rule` (`isFindingTask`, ./finding-task.ts).
  */
 export interface HandoffTask {
   kind: HandoffKind;
   /** `noticeos_key` verbatim. Byte-exact, because a query may contain a comma
    * and label lists split on commas, so the `key:` label is a lossy slug. */
   key: string;
+  /** The card key of the finding a `query` or `page` task was filed from.
+   * Absent on the other kinds, and when the snapshot names none. */
+  rule?: string;
   /** The task id in the asset's own project — the ref the commit, annotation
    * and watch window all quote. */
   taskId: string;

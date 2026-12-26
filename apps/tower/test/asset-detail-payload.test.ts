@@ -2547,6 +2547,7 @@ describe("buildAssetDetailPayload", () => {
             {
               kind: "page",
               key: "https://meadow.example/recipes",
+              rule: "distant-demand-cluster",
               beadId: "md-page",
               status: "open",
               closedAt: null,
@@ -2581,6 +2582,7 @@ describe("buildAssetDetailPayload", () => {
         {
           kind: "page",
           key: "https://meadow.example/recipes",
+          rule: "distant-demand-cluster",
           taskId: "md-page",
           status: "open",
           closedAt: null,

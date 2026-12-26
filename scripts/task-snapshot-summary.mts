@@ -54,8 +54,12 @@ export const HANDOFF_LIMIT = 50;
  * row. A task naming a different asset than the spoke's is dropped: finding
  * keys are rule ids every property's analyzer emits, so a task filed in the
  * wrong repo would attach to an unrelated property's finding. A task carrying
- * no handoff asset is kept. One task per (kind, key): an open task always
- * wins, then the most recently closed.
+ * no handoff asset is kept.
+ *
+ * A finding or an alert has one task: an open one always wins, then the most
+ * recently closed. Several findings can be about one search or page, and each
+ * task's deploy opens its own outcome check, so every task about one is kept
+ * and carries the id of its finding.
  */
 export function handoffEntries(rows: unknown, asset: string): BeadsHandoffInput[] {
   if (!Array.isArray(rows)) return [];
@@ -81,7 +85,10 @@ export function handoffEntries(rows: unknown, asset: string): BeadsHandoffInput[
       status: closed ? 'closed' : 'open',
       closedAt: closed ? taskInstant(row?.closed_at) : null,
     };
-    const mapKey = `${kind}\0${key}`;
+    const rule = taskMetadataValue(metadata, 'rule');
+    const shared = kind === 'query' || kind === 'page';
+    if (shared && typeof rule === 'string' && rule.trim() !== '') entry.rule = rule;
+    const mapKey = shared ? beadId : `${kind}\0${key}`;
     const held = byKey.get(mapKey);
     if (!held || handoffRank(entry, held) < 0) byKey.set(mapKey, entry);
   }
@@ -91,7 +98,7 @@ export function handoffEntries(rows: unknown, asset: string): BeadsHandoffInput[
   return [...byKey.values()]
     .sort(handoffRank)
     .slice(0, HANDOFF_LIMIT)
-    .sort((a, b) => a.kind.localeCompare(b.kind) || a.key.localeCompare(b.key));
+    .sort((a, b) => a.kind.localeCompare(b.kind) || a.key.localeCompare(b.key) || handoffRank(a, b));
 }
 
 /** Which of two tasks for the same finding is the one to show. Negative means

@@ -832,6 +832,24 @@ describe("ExecutiveFindingsList decisions live in the OS", () => {
       expect(container.querySelector("[data-handoff-task]")).toBeNull();
     });
 
+    it("shows each of two findings about one search its own task", () => {
+      const scope = { query: "weekly meal plan" };
+      const items = snapshot.items.map((item) => ({ ...item, scope }));
+      const task = (rule: string, taskId: string) => filed({ kind: "query", key: scope.query, rule, taskId });
+      const { container } = render(
+        <ExecutiveFindingsList
+          snapshot={{ ...snapshot, items }}
+          handoffTasks={items.map((item, index) => task(item.key, `md-${index}`))}
+        />,
+        { wrapper: MemoryRouter },
+      );
+
+      for (const [index, item] of items.entries()) {
+        const row = [...container.querySelectorAll("article")].find((article) => article.textContent?.includes(item.title))!;
+        expect([...row.querySelectorAll("[data-handoff-task]")].map((marker) => marker.textContent)).toEqual([expect.stringContaining(`md-${index}`)]);
+      }
+    });
+
     it("never borrows a query decision's task for a finding that shares its key", () => {
       const { container } = render(
         <ExecutiveFindingsList

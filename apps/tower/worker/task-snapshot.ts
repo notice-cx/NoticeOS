@@ -278,7 +278,8 @@ function readHandoff(value: unknown): HandoffTask | null {
   if (kind !== "query" && kind !== "finding" && kind !== "page" && kind !== "alert") return null;
   if (typeof key !== "string" || key.trim() === "" || !taskId) return null;
   if (status !== "open" && status !== "closed") return null;
-  return { kind, key, taskId, status, closedAt: nullableText(value.closedAt) };
+  const rule = text(value.rule);
+  return { kind, key, ...(rule ? { rule } : {}), taskId, status, closedAt: nullableText(value.closedAt) };
 }
 
 /**

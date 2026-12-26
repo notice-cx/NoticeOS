@@ -242,6 +242,10 @@ export interface BeadsHandoffInput {
   /** The finding's card key, the normalized query, the page URL, or the flag
    * id. Byte-exact. */
   key: string;
+  /** The card key of the finding a `query` or `page` task was filed from:
+   * several findings can be about one search or page. Absent on the other
+   * kinds, on a task that names none, and from an older poller. */
+  rule?: string;
   beadId: string;
   /** `bd`'s richer statuses collapse to two upstream. `closed` means shipped,
    * NOT proven — only a watch-window verdict retires a finding. */

@@ -160,8 +160,8 @@ When that deploy is more than 28 days old, the check is closed and none opens. A
 check that has a reading, or that somebody registered by hand, stays as it is.
 
 Nothing is registered when the task is not in the newest snapshot for that
-asset, belongs to another asset, or was filed from an alert or a finding card,
-whose key names a rule and not a page, a query or a metric. For 90 days, the
+asset, belongs to another asset, or was filed from an alert or from a finding
+that names no single search or page. For 90 days, the
 asset's **Results** tab lists each deploy that names one of the asset's own tasks
 and has no check, under **Deploys with no outcome check**. A check that cannot be stored never prevents the annotation; sending the
 same annotation again tries the registration again.
