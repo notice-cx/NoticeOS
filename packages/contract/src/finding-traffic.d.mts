@@ -37,6 +37,13 @@ export declare const FINDING_TRAFFIC: {
         visitsBefore: number;
         visits: number;
     }) => FindingTraffic | null;
+    /** Page views, not sessions: the visits are already there. */
+    'landing-page-depth': ({ sessions, pageViews, rate, days }: {
+        sessions: number;
+        pageViews: number;
+        rate: number | null;
+        days: number;
+    }) => FindingTraffic | null;
 };
 export type TrafficFindingKey = keyof typeof FINDING_TRAFFIC;
 /** The middle of the rates a product's own best-placed results get, or null

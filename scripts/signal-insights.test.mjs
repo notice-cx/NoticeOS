@@ -4468,3 +4468,58 @@ test('a fully assessed low-spam sample supports a positive statement only about 
   assert.match(item.evidence.find((row) => row.label === 'Quality coverage').detail, /outside the sample.*unknown/);
   assert.equal(item.primary.value, '+80');
 });
+
+/** Landing page rows: each page's visits and viewed pages a day. */
+const landingRows = (days, pages) => reportedDates(days).flatMap((report_date) => Object.entries(pages)
+  .map(([landingPage, [sessions, screenPageViews]]) => ({ report_date, landingPage, sessions, ...(screenPageViews === undefined ? {} : { screenPageViews }) })));
+const depthOf = (input, more = []) => cardFor(new Map([['ga4-landing-pages', input], ...more]), 'landing-page-depth');
+/** /planner views 1.2 pages a visit where the product's middle page views 2.5. */
+const SHALLOW = { '/planner': [300, 360], '/recipes': [100, 250], '/shop': [40, 120], '/': [60, 150] };
+
+test('a busy landing page whose visits view few pages is held to the product’s middle page', () => {
+  const item = depthOf(landingRows(28, SHALLOW));
+  assert.equal(item.kind, 'recommendation');
+  assert.equal(item.title, 'Visits starting on /planner view 1.2 pages, where 2.5 is usual');
+  assert.deepEqual(item.primary, { value: '1.2', label: 'pages per visit' });
+  assert.equal(item.confidence, 'high');
+  assert.deepEqual(item.evidence.map(({ label, value }) => [label, value]).slice(0, 2), [['Visits a week', '2,100'], ['Usual pages per visit', '2.5']]);
+  // 8,400 visits at 2.5 is 21,000 pages where 10,080 were viewed.
+  assert.deepEqual([item.traffic.unit, item.traffic.perMonth], ['pageViews', 5850]);
+  assert.equal(item.evidence.at(-1).detail, 'rule: landing-page-depth');
+  assert.deepEqual(item.sources, ['ga4/landing-pages']);
+});
+
+test('a page with few visits, or close to the usual depth, is no finding', () => {
+  // 71 a day is 497 a week; 72 is 504.
+  assert.equal(depthOf(landingRows(28, { ...SHALLOW, '/planner': [71, 85] })), undefined);
+  assert.equal(depthOf(landingRows(28, { ...SHALLOW, '/planner': [72, 86] })).evidence[0].value, '504');
+  assert.equal(depthOf(landingRows(28, { ...SHALLOW, '/planner': [300, 690] })), undefined, '2.3 pages is within a tenth of 2.5');
+  assert.equal(depthOf(landingRows(28, { '/planner': [300, 360], '/recipes': [100, 250] })), undefined, 'two pages have no usual depth');
+  assert.equal(depthOf(landingRows(28, { '/planner': [300, 360], '/recipes': [100, 250], '/a': [1, 9], '/b': [1, 9] })), undefined, 'a page seen 28 times does not set the usual depth');
+  assert.equal(depthOf(landingRows(28, { ...SHALLOW, '/planner': [60, 150], '(not set)': [900, 900], '(other)': [900, 900] })), undefined, 'neither is a page');
+});
+
+test('a landing page day without page views is left out, never read as no page views', () => {
+  const before = landingRows(28, { '/planner': [300], '/recipes': [100], '/shop': [40], '/': [60] });
+  assert.equal(depthOf(before), undefined);
+  const mixed = (reported) => [...before.filter((row) => Number(row.report_date.slice(-2)) <= 28 - reported),
+    ...landingRows(28, SHALLOW).filter((row) => Number(row.report_date.slice(-2)) > 28 - reported)];
+  assert.equal(depthOf(mixed(6)), undefined, 'less than a week reports page views');
+  const item = depthOf(mixed(7));
+  assert.equal(item.primary.value, '1.2');
+  assert.equal(item.windowStart, '2026-07-22');
+  assert.equal(item.confidence, 'medium');
+});
+
+test('the largest gap leads, the others are named, and Clarity’s dead clicks on the page are shown', () => {
+  const dead = (url, sub_total, sessions_count = 40) => ({ report_date: '2026-07-28', metric: 'DeadClickCount', url: `https://meadow.example${url}`, sub_total, sessions_count, sessions_with_metric_percentage: 25 });
+  const pages = { ...SHALLOW, '/guide': [90, 99], '/tips': [40, 104], '/faq': [40, 104] };
+  const item = depthOf(landingRows(28, pages), [['clarity-url-3d', [dead('/planner', 19), dead('/guide', 50)]]]);
+  assert.match(item.title, /\/planner/);
+  assert.equal(item.evidence.find((row) => row.label === 'Other busy pages under it').detail, '/guide 1.1');
+  const clicks = item.evidence.find((row) => row.label === 'Clicks that did nothing');
+  assert.equal(clicks.value, '19');
+  assert.match(clicks.detail, /25\.0% of 40 sampled visits/);
+  const few = depthOf(landingRows(28, pages), [['clarity-url-3d', [dead('/planner', 19, 5), dead('/guide', 50)]]]);
+  assert.equal(few.evidence.some((row) => row.label === 'Clicks that did nothing'), false);
+});

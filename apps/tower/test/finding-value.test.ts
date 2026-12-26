@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ExecutiveInsight } from "../shared/asset-detail";
 import { hiddenFindings, valueFindings } from "../shared/finding-value";
 import type { RevenueRates } from "../shared/revenue-rates";
+import { FINDING_TRAFFIC } from "@noticeos/contract/finding-traffic";
 
 const RATES: RevenueRates = {
   from: "2026-08-02", to: "2026-08-29", currency: "USD", perThousandPageViews: 12.5, perSession: 0.04,
@@ -50,6 +51,26 @@ describe("a finding's estimated money", () => {
   it("follows traffic for the unit whose rate is unknown", () => {
     const valued = valueFindings([finding("views", { traffic: views(9000) }), finding("visits", { traffic: visits(250) })], { ...RATES, perThousandPageViews: null });
     expect(valued.map((item) => [item.key, item.revenue?.perMonth])).toEqual([["visits", 10], ["views", undefined]]);
+  });
+});
+
+describe("a landing page whose visits view few pages", () => {
+  const page = (sessions: number) => finding("landing-page-depth", { traffic: FINDING_TRAFFIC["landing-page-depth"]({ sessions, pageViews: sessions, rate: 2, days: 28 })! });
+  const list = (sessions: number, rates: RevenueRates | null) => valueFindings([finding("search", { traffic: visits(1000) }), page(sessions)], rates);
+
+  it("is priced per 1,000 page views, listed by that money, and hidden under the floor", () => {
+    // 10,000 visits: half of 10,000 missing page views over 30 of 28 days is 5,357, at $12.50 per 1,000.
+    const busy = list(10_000, RATES);
+    expect(busy.map((item) => [item.key, item.revenue?.perMonth])).toEqual([["landing-page-depth", 67], ["search", 40]]);
+    expect(hiddenFindings({ items: busy, floorUsd: 25 }, [])).toEqual([]);
+    expect(keys(hiddenFindings({ items: list(2_000, RATES), floorUsd: 25 }, []))).toEqual(["landing-page-depth"]);
+  });
+
+  it("has page views and no money without a revenue source, and is never hidden", () => {
+    const unpriced = list(2_000, null);
+    expect(unpriced[0]).toMatchObject({ key: "landing-page-depth", traffic: { unit: "pageViews", perMonth: 1071 } });
+    expect(unpriced.every((item) => item.revenue === undefined)).toBe(true);
+    expect(hiddenFindings({ items: unpriced, floorUsd: 25 }, [])).toEqual([]);
   });
 });
 
