@@ -25,11 +25,13 @@ export { hostedTaskView, readHostedTaskConnection, readHostedTaskMapping } from 
 
 /** Reads Ntasks answers across every project the key reaches. A person who
  * reaches fewer projects gets the Area list and the change list kept to theirs,
- * and the rest only for one of their projects. The templates name the Areas they
- * are for and are read for no single project, so that person gets none. */
+ * and the rest only for one of their projects. The templates are for the whole
+ * workspace and name the Areas they are for, so that person gets none, whether
+ * or not the request names a project. */
 const KEPT_TO_PERSON = { '/api/areas': ['areas', 'areaId'], '/api/changes': ['events', 'projectId'] } as const;
-const NEEDS_ONE_PROJECT = new Set(['/api/home', '/api/fields', '/api/task-templates', '/api/tasks', '/api/tasks/search',
-  '/api/tasks/wins', '/api/tasks/burndown', '/api/tasks/agent-stats']);
+const NEEDS_ONE_PROJECT = new Set(['/api/home', '/api/fields', '/api/tasks', '/api/tasks/search', '/api/tasks/wins',
+  '/api/tasks/burndown', '/api/tasks/agent-stats']);
+const NEEDS_EVERY_PROJECT = '/api/task-templates';
 
 /** The one project a write or decision names, under either name Ntasks gives it. */
 function bodyProject(body: unknown): string | null {
@@ -162,6 +164,7 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
     if (pathname === '/api/tasks/projects') return json({ projects: view.catalog });
     const scopes = [...searchParams.getAll('project'), ...searchParams.getAll('area')];
     if (scopes.length > 1 || scopes.some(project => !view.ids.has(project))) return json({ error: 'not_found' }, 404);
+    if (pathname === NEEDS_EVERY_PROJECT && !view.everyProject) return json({ error: 'not_found' }, 404);
     const kept = request.method === 'GET' && !view.everyProject && Object.hasOwn(KEPT_TO_PERSON, pathname)
       ? KEPT_TO_PERSON[pathname as keyof typeof KEPT_TO_PERSON] : null;
     if (request.method === 'GET' && !view.everyProject && NEEDS_ONE_PROJECT.has(pathname) && scopes.length === 0) {

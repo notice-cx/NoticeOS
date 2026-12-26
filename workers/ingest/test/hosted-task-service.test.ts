@@ -381,7 +381,8 @@ it('shows owners every project the key reaches, viewers only the linked ones, an
     expect((await request('viewer', '/api/tasks/projects')).body.projects).toMatchObject([{ prefix: 'north' }]);
     const beforeRefused = sends.length;
     for (const path of ['/api/tasks?project=personal-id', '/api/tasks/per-one?project=personal-id', '/api/tasks/per-one',
-      '/api/areas/personal-id/overview', '/api/tasks?area=personal-id', '/api/home', '/api/task-templates', '/api/tasks', '/api/tasks/search?q=plan',
+      '/api/areas/personal-id/overview', '/api/tasks?area=personal-id', '/api/home', '/api/task-templates',
+      '/api/task-templates?project=north-id', '/api/task-templates?area=north-id', '/api/tasks', '/api/tasks/search?q=plan',
       '/api/tasks/wins', '/api/tasks/burndown', '/api/tasks/agent-stats']) {
       expect((await request('viewer', path)).status, path).toBe(404);
     }
@@ -399,6 +400,7 @@ it('shows owners every project the key reaches, viewers only the linked ones, an
     const home = await request('viewer', '/api/home');
     expect(home).toMatchObject({ status: 200, body: { answered: '/api/home' } });
     expect((await request('viewer', '/api/changes?after=0')).body.events).toHaveLength(3);
+    expect(await request('viewer', '/api/task-templates')).toEqual({ status: 200, body: { answered: '/api/task-templates' } });
 
     // A key Ntasks refuses needs a new key; an outage does not, and neither is told as the other.
     const refused = 'Ntasks refused the saved key. Save a new key in Task projects.';
