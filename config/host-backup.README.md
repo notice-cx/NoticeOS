@@ -90,7 +90,9 @@ check below. It never counts as complete or as holding table files, the other se
 rotate without it, and the run saves its new set, fails on Retention and names the
 damaged one. The same applies to a set left as `.backup-previous-<date>` by a run
 that was killed while it replaced that date's incomplete set. A disk or permission
-error on these files stops the removals in that folder instead.
+error on these files stops the removals in that folder instead. On a
+`.backup-previous-<date>` or a set of today, it also keeps the older days in the
+other folder.
 New sets carry a `backup.json` completeness manifest; older sets are
 identified by their generated `RESTORE.md`. The earliest count-only reports
 omitted blob-copy failures, so they stay unverified and never qualify as
