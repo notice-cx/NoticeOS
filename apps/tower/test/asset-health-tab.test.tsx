@@ -24,7 +24,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import { AssetDetailRoute } from "@/routes/AssetDetailRoute";
 import { HealthTab } from "@/routes/asset-detail/HealthTab";
 import { storageKey } from "@/lib/browser-storage";
-import { everyTabPayload, viewOf } from "./asset-detail-fixture";
+import { everyTabPayload, viewOf, withEverySection } from "./asset-detail-fixture";
 import { loadAssetTabs } from "./lazy-code";
 
 beforeAll(loadAssetTabs);
@@ -163,7 +163,7 @@ describe("the Health tab", () => {
 
 describe("the Health tab on the asset page", () => {
   function stubStore() {
-    const payload: AssetDetailPayload = { ...everyTabPayload(), hygiene: HYGIENE };
+    const payload: AssetDetailPayload = { ...withEverySection(everyTabPayload()), hygiene: HYGIENE };
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), "http://tower.test");
       const view = url.searchParams.get("view");

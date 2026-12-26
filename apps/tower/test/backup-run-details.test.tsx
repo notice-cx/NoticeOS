@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen, within } from './render';
 import { BackupRunDetails } from '@/routes/workflows/BackupRunDetails';
 import { backupForRun } from '../vite/workflow-history';
-import { BACKUP_PARTS, backupEvidenceFromReport } from '../../../packages/contract/src/backup-evidence.mjs';
+import { BACKUP_PARTS, backupEvidenceFromReport, withoutBackupPaths } from '../../../packages/contract/src/backup-evidence.mjs';
 import type { WorkflowRun } from '@noticeos/contract';
 import { createWorkflowHistoryReader } from '../vite/workflow-history';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
@@ -102,6 +102,31 @@ describe('backup run evidence', () => {
     expect(shown({ folders: 1, unreadable: 1, oldest: '2026-08-03', ...names })[0])
       .toBe('1 folder stays in the sync folder until you delete it · Oldest known date: Aug 3, 2026. This backup could not read it. How to check and delete it');
     expect(shown()).toEqual([null, null]);
+  });
+  it('shows a member of a customer workspace what was saved and a step they can take, and no folder', () => {
+    const shown = (offsiteLeftovers?: Record<string, unknown>, offsite = 'completed') => {
+      const r = { ...report(), offsiteLeftovers }; r.stages.offsite!.status = offsite;
+      const { evidence } = backupForRun(run, r)!;
+      const { unmount } = render(<BackupRunDetails run={run} captured={{ runId: run.id, evidence: withoutBackupPaths(evidence), source: 'execution', pathsHidden: true }} pending={false} />);
+      expect(screen.getByRole('heading', { name: 'Local backup complete' })).toBeVisible();
+      expect(screen.getByRole('row', { name: /^Operational database/ })).toHaveTextContent('Operational database8 / 8 databases');
+      const text = screen.getByRole('region', { name: 'Backup contents' }).textContent!;
+      const banner = screen.queryByRole('status')?.textContent ?? null, link = screen.queryByRole('link')?.getAttribute('href') ?? null;
+      expect(text).not.toMatch(/\/example|private-name|noticeos-database\.dump|\w\/(?!\s)|not recorded for this run|password manager|you delete/);
+      unmount();
+      return { text, banner, link };
+    };
+    const names = { names: ['private-name'] };
+    const two = shown({ folders: 2, unreadable: 0, oldest: '2026-08-03', ...names });
+    expect(two.banner).toBe('2 folders stay in this server’s sync folder until its administrator deletes them · Oldest known date: Aug 3, 2026. Send the administrator this guide: How to check and delete them');
+    expect(two.link).toBe('https://docs.notice.cx/operate/backups-and-restore#folders-that-no-cleanup-removes');
+    expect(two.text).toContain('In this server’s sync folder');
+    expect(shown({ folders: 1, unreadable: 1, oldest: null, ...names }).banner)
+      .toBe('1 folder stays in this server’s sync folder until its administrator deletes it · This backup could not read it. Send the administrator this guide: How to check and delete it');
+    const none = shown();
+    expect([none.banner, none.link]).toEqual([null, null]);
+    expect(shown(undefined, 'failed').text).not.toContain('In this server’s sync folder');
+    expect(shown(undefined, 'not_configured').text).toContain('No destination configured');
   });
   it('does not show another run’s contents or invent locations for an older report', () => {
     const r = report(); delete (r as Partial<typeof r>).locations;

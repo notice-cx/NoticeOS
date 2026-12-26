@@ -14,7 +14,7 @@ import { lazyPart } from "@/lib/lazy-route";
 import { preloadCommandPalette } from "@/lib/palette-launch";
 import { preloadAssetTab } from "@/routes/asset-detail/lazy-tabs";
 import { AssetDetailRoute } from "@/routes/AssetDetailRoute";
-import { everyTabPayload } from "./asset-detail-fixture";
+import { everyTabPayload, withEverySection } from "./asset-detail-fixture";
 import { stubJsonFetch } from "./stub-fetch";
 
 vi.mock("@/hooks/useTaskSource", () => import("./task-source-mock"));
@@ -389,7 +389,7 @@ describe("the asset page's tabs", () => {
       scrolled.push(this.id);
       scroll.resolve();
     });
-    stubJsonFetch(everyTabPayload());
+    stubJsonFetch(withEverySection(everyTabPayload()));
     code.gone.add("alerts");
     for (const part of ["activity", "overview", "growth", "financials", "search", "health", "sources", "settings", "tasks", "alerts"]) {
       code.hold(part);

@@ -155,7 +155,7 @@ For a demo installation, the procedure is a stopped backup of its four volumes; 
 
 - The dated folder holds `backup.json`, written last, and `RESTORE.md` lists the result of each part.
 - The finished set is copied under `<offsiteBackupDir>`, at the sync folder path that the backup report lists. Its name can differ from the local one.
-- Open **System health** > **Background operations** > **Backups** and select a run. Its contents table shows captured counts, selected asset and task database identifiers, omissions, and separate local-set and sync-folder results. The destination panels show the folders recorded during that run.
+- Open **System health** > **Background operations** > **Backups** and select a run. Its contents table shows captured counts, selected asset and task database identifiers, omissions, and separate local-set and sync-folder results. The destination panels show the folders recorded during that run. On a customer server the page shows the same results without folder names and paths, because the members of a workspace cannot open the server's folders.
 
 New backup workers attach this metadata to execution history. An older run can show the latest private backup report only when its timestamps match that run. Missing contents or host paths remain unavailable; the page does not substitute today's settings. Workers without recorded host paths display their internal paths instead. **Execution details** expands the recorded stages.
 
@@ -172,9 +172,9 @@ A backup removes from the offsite folder only the sets that this installation ma
 - the rest of an unfinished copy or removal, whose name starts with `.backup-` or `.removing-`;
 - a folder that the backup was not allowed to read. The backup can still succeed, and it does not know what that folder holds.
 
-When there are any, the page of the backup run shows how many, their oldest known date and how many could not be read, for example **2 folders stay in the sync folder until you delete them**. The backup command prints the same. On a customer server the page does not show it: read it there in the output of the backup command or in the backup report. A run whose offsite copy or cleanup failed does not count them.
+When there are any, the page of the backup run shows how many, their oldest known date and how many could not be read, for example **2 folders stay in the sync folder until you delete them**. The backup command prints the same. On a customer server everyone who can open the run sees these numbers and the date, without a folder name or path. The page asks them to send this guide to the server's administrator, who follows the steps below. A run whose offsite copy or cleanup failed does not count them.
 
-1. Read the names in the backup report, `state/.local/backup-report.json` in the installation folder, under `offsiteLeftovers`. The ones it could not read are also under `unreadableNames`: correct their permissions, and the next backup reads them. The folders are in the sync folder that the page shows under **Sync-folder copy**, without the last part of that path.
+1. Read the names in the backup report, `state/.local/backup-report.json` in the installation folder, under `offsiteLeftovers`. The ones it could not read are also under `unreadableNames`: correct their permissions, and the next backup reads them. The folders are in the sync folder that the page shows under **Sync-folder copy**, without the last part of that path. On a customer server they are in the `backups` folder in the offsite folder that you set.
 2. Look at the date and the contents of each folder. Recent dates that you cannot explain usually mean that another installation still saves here. Do not delete those. Leave the older dated folders too until you know whose they are: the other installation keeps older sets as well. Give each installation its own folder. If you can open the other installation's report: a set that only your report names was made by the other one. Leave any folder you are not sure about.
 3. Delete the folders you no longer need. A set holds the data of its day, also what you erased or deleted in Notice since then.
 

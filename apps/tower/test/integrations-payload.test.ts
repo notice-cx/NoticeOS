@@ -2412,6 +2412,31 @@ describe("one integration evidence read for compact and detailed views", () => {
     expect(full.cells("root-os", true).find(c => c.laneId === "gsc")?.effective).toBe("not-applicable");
   });
 
+  it("remembers what a source collected through a failed newest attempt, and after it is turned off", async () => {
+    const collected = async (integrations: IntegrationsConfig, asset = "meadow.example") =>
+      (await loadIntegrationEvidence(ctx.call, { ...deps(integrations), presentation: "full", assetId: asset }))
+        .asset(asset, context).lanes.filter(({ cell }) => cell.collected).map(({ catalog }) => catalog.id);
+    const withSource = (status: string): IntegrationsConfig => ({
+      catalog: [...CATALOG, { id: "dataforseo", label: "DataForSEO", docRef: "docs/11-integrations.md#the-catalog", credential: "shared" }],
+      assets: { ...INTEGRATIONS.assets, "meadow.example": { gsc: cell(status), dataforseo: cell(status) } },
+    });
+    const report = { asset: "meadow.example", integration: "dataforseo", report: "ranked-keywords", report_date: "2026-07-04" };
+
+    // A failed attempt alone collected nothing.
+    await insertSignalRun(ctx, "first-failure", "meadow.example", "gsc", "2026-07-02T02:00:00.000Z");
+    await writeArchiveRun(ctx.call, { ...report, id: "report-failure", finished_at: "2026-07-02T03:00:00.000Z", status: "error" });
+    expect(await collected(withSource("needs-setup"))).toEqual([]);
+
+    await writeSignalRun(ctx.call, { id: "worked", asset: "meadow.example", integration: "gsc", finishedAt: "2026-07-03T02:00:00.000Z" },
+      [{ date: "2026-07-02", metric: "clicks", value: 12 }]);
+    await writeArchiveRun(ctx.call, { ...report, id: "report-worked", finished_at: "2026-07-03T03:00:00.000Z" });
+    await insertSignalRun(ctx, "newest-failure", "meadow.example", "gsc", "2026-07-05T02:00:00.000Z");
+    await writeArchiveRun(ctx.call, { ...report, id: "report-newest-failure", report_date: "2026-07-05", finished_at: "2026-07-05T03:00:00.000Z", status: "error" });
+    expect(await collected(withSource("needs-setup"))).toEqual(["gsc", "dataforseo"]);
+    expect(await collected(withSource("skipped"))).toEqual(["gsc", "dataforseo"]);
+    expect(await collected(withSource("needs-setup"), "northwind.example")).toEqual([]);
+  });
+
   it("loads only compact evidence for cards and reuses existing ledger and flag reads for detail", async () => {
     // Every statement is read on Postgres.
     const queries: string[] = [];
