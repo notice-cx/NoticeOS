@@ -24,10 +24,12 @@ test('a workspace changes hands only after two quiet days, and nobody shares it 
     const live = restoreSession(tools, { host: cluster.socketDir, port: cluster.loopbackPort, database: 'noticeos_dev' });
     const person = (id, email) => `INSERT INTO noticeos_identity.auth_user (id,name,email,email_verified) VALUES ('${id}','','${email}',true);`;
     const member = (workspace, id, role) => `INSERT INTO noticeos_identity.auth_member (organization_id,user_id,role,created_at) VALUES ('${workspace}','${id}','${role}',now());`;
-    const signIn = (id, ends = "now() + interval '7 days'") => live.run(`INSERT INTO noticeos_identity.auth_session (user_id,token,expires_at,updated_at) VALUES ('${id}','${randomUUID()}',${ends},now());`);
+    const signIn = (id, ends = "now() + interval '7 days'", token = randomUUID()) => live.run(`INSERT INTO noticeos_identity.auth_session (user_id,token,expires_at,updated_at,ip_address,user_agent) VALUES ('${id}','${token}',${ends},now(),'192.0.2.1','Browser');`);
     const agent = id => { const client = `agent-${randomUUID()}`; return `INSERT INTO noticeos_identity.auth_oauth_client (client_id,name,redirect_uris) VALUES ('${client}','Agent','[]');
       INSERT INTO noticeos_identity.auth_oauth_consent (client_id,user_id,scopes,created_at,updated_at) VALUES ('${client}','${id}','[]',now(),now());
       INSERT INTO noticeos_identity.auth_oauth_refresh_token (token,client_id,user_id,expires_at,created_at,scopes) VALUES ('${randomUUID()}','${client}','${id}',now() + interval '1 day',now(),'[]');`; };
+    /** What is left of a person's sign-ins, beside the ended records without a trace of the browser. */
+    const signedIn = id => `SELECT 1 FROM noticeos_identity.auth_session WHERE user_id='${id}' AND (expires_at > now() OR ip_address IS NOT NULL OR user_agent IS NOT NULL)`;
     /** A customer with a signed-out owner, an operator and a viewer; the owner is also a viewer of the shared workspace. */
     const shared = randomUUID();
     live.run(`INSERT INTO noticeos.workspaces (workspace_id,slug,display_name,status) VALUES ('${shared}','shared','Shared','active');
@@ -133,7 +135,7 @@ test('a workspace changes hands only after two quiet days, and nobody shares it 
       assert.deepEqual(meanwhile, [`${who.email} owner`, 'helper@north.example operator', 'reader@north.example viewer', `${who.to} viewer`], 'the new address owns nothing before the old owner is out');
       assert.match(said.at(-1), /^new@north\.example is the only owner\. owner@north\.example is out/u);
       assert.deepEqual(roles(who), ['helper@north.example operator', 'reader@north.example viewer', `${who.to} owner`]);
-      assert.deepEqual(live.sql(['auth_session', 'auth_oauth_consent', 'auth_oauth_refresh_token'].map(table => `SELECT 1 FROM noticeos_identity.${table} WHERE user_id='${who.owner}'`).join(' UNION ALL ')
+      assert.deepEqual(live.sql([signedIn(who.owner), ...['auth_oauth_consent', 'auth_oauth_refresh_token'].map(table => `SELECT 1 FROM noticeos_identity.${table} WHERE user_id='${who.owner}'`)].join(' UNION ALL ')
         + ` UNION ALL SELECT 1 FROM noticeos_identity.auth_verification WHERE identifier LIKE '%${who.old}'`), []);
       assert.deepEqual(live.sql(`SELECT email FROM noticeos_identity.auth_user u JOIN noticeos_identity.auth_member m ON m.user_id=u.id WHERE m.organization_id='${shared}' AND u.id='${who.owner}'`), [{ email: who.email }], 'the old account keeps its address and its other workspace');
       assert.deepEqual(others(), before, 'nobody else changes');
@@ -159,6 +161,21 @@ test('a workspace changes hands only after two quiet days, and nobody shares it 
       await start(again); later(again);
       assert.match(said.find(line => line.startsWith('This message goes to owner@again.example')), /owner@again\.example is signed out everywhere, last signed in 20/u);
       assert.deepEqual(await finish(again), { joined: false });
+    });
+
+    await t.test('an objection to one handover outlives the handover of the same person\'s other workspace', async () => {
+      const first = customer('first'), second = { ...customer('second'), owner: first.owner }, token = randomUUID();
+      live.run(`UPDATE noticeos_identity.auth_member SET user_id='${first.owner}' WHERE organization_id='${second.id}' AND role='owner';`);
+      await start(first); later(first);
+      // They object by signing in, and sign out again. Their other workspace is handed over after that.
+      signIn(first.owner, 'now()', token);
+      await start(second); later(second);
+      assert.deepEqual(await finish(second, { waitMinutes: 1, mail: { ...mail, deliver: async () => join(second) } }), { joined: true });
+      const kept = live.sql(`SELECT token, expires_at <= now() AS ended, ip_address, user_agent FROM noticeos_identity.auth_session WHERE user_id='${first.owner}'`);
+      assert.deepEqual(kept.map(row => [row.token === token, row.ended, row.ip_address, row.user_agent]), [[false, 't', null, null]]);
+      await assert.rejects(finish(first), /owner@first\.example signed in on 20.*The handover is over\./u);
+      assert.equal(roles(first)[0], `${first.email} owner`);
+      sent.length = 0;
     });
 
     await t.test('using Notice moves the end of a sign-in, and that neither hides one nor ends a handover', async () => {
@@ -194,7 +211,7 @@ test('a workspace changes hands only after two quiet days, and nobody shares it 
       assert.equal(steps(late).at(-1).step, 'stop');
 
       // The new address joined, allowed an agent and asked for a code. An invitation of theirs cannot come from the app, and goes all the same.
-      const left = who => live.sql(['auth_session', 'auth_oauth_consent', 'auth_oauth_refresh_token'].map(table => `SELECT 1 FROM noticeos_identity.${table} WHERE user_id='${who.fresh}'`).join(' UNION ALL ')
+      const left = who => live.sql([signedIn(who.fresh), ...['auth_oauth_consent', 'auth_oauth_refresh_token'].map(table => `SELECT 1 FROM noticeos_identity.${table} WHERE user_id='${who.fresh}'`)].join(' UNION ALL ')
         + ` UNION ALL SELECT 1 FROM noticeos_identity.auth_verification WHERE identifier LIKE '%${who.to}' UNION ALL SELECT 1 FROM noticeos_identity.auth_invitation WHERE inviter_id='${who.fresh}' AND status='pending'`).length;
       const settle = who => {
         const [{ id }] = invitation(who);

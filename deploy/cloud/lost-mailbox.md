@@ -191,7 +191,9 @@ WORKSPACE=<workspace id>
   decided, why, the task, who was told and when, and each step after that.
   `check` lists it.
 - The old account keeps its address and its other workspaces. It is signed out of
-  those too. To delete it, see
+  those too. The times of its last sign-ins stay on record for up to 30 days,
+  because a sign-in can be an objection to a handover of another workspace. To
+  delete the account, see
   [Delete a person's account](delete-a-customer.md#delete-a-persons-account). Both
   addresses stay in the record of changes, also after that.
 - Products, reports, settings and connections stay as they are.
