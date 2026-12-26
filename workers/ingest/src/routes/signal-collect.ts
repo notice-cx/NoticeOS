@@ -146,6 +146,7 @@ export async function handleSignalCollect(
           'whose end date has not passed in config/serp-panel.json; add one first. ' +
           'Competitor terms and questions need a competitor report from an earlier day ' +
           `and are collected once every ${DATAFORSEO_MONTHLY_CADENCE_DAYS} days. ` +
+          'The daily recovery finishes competitor terms that were stopped halfway. ' +
           `Available for ${asset}: ${due.join(', ')}.`,
         asset,
         families: missing,

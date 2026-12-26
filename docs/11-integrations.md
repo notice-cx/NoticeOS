@@ -1290,23 +1290,29 @@ This needs a daily recovery that runs. A standalone installation runs it with th
 backlinks** is paused. On a customer server it is the job **Missed search reports**,
 which needs its own approval and does not run while it is paused.
 
-A search panel is stored as an incomplete report instead when DataForSEO fails on some of
+On the last day of that week, the recovery stores the report with the answers that it has,
+also when the monthly cap, a refused login, the credit or the rate limit still stops it.
+
+A search panel is stored as an incomplete report earlier when DataForSEO fails on some of
 its searches, and on a customer server also when some get no answer because of the rate
 limit, a server error or a time-out.
 
 A list of competitor terms asks for up to three competitors, one search for each. When
 one search fails, the collector still asks for the others, unless the cap, the login, the
 credit or the rate limit stopped it. The list then shows as failed, and the daily recovery
-asks for each missing competitor once a day. On the last day of the week it stores the
-list with the competitors that it has. Without a recovery, the list is stored that way at
-once. DataForSEO may charge for a search that it does not answer, on each day that it is
-asked. A customer server never sends such a search again, so there the list is stored
-without that competitor. A competitor that DataForSEO refuses as invalid is left out at
-once on every server.
+asks for each missing competitor once a day. Until the recovery has finished the list, no
+collection of a later day buys it, also one that a person starts, unless an outage stopped
+it. Without a recovery, the list is stored at once with the competitors that it has.
+
+DataForSEO may charge for a search that it does not answer, on each day that it is asked.
+A customer server never sends such a search again, so there the list is stored without
+that competitor. A competitor that DataForSEO refuses as invalid is left out at once on
+every server.
 
 When no search of a list was paid for, the list stays failed and the next weekly
-collection starts it again. The same happens when the recovery does not run on the last
-day of the week or has no login then, and the searches already paid for are bought again.
+collection starts it again. When the recovery does not run on the last day of the week or
+has no login then, the report is not stored, and the next collection buys the searches
+already paid for again.
 
 When a paid answer cannot be saved, the collector goes on and stores the report from
 the answers it holds. For a search panel or a list of competitor terms it also tries

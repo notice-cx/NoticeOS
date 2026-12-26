@@ -200,7 +200,7 @@ describe('the lists about competitors', () => {
   const saveCap = () => seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: 25 } } }, actor: 'config:seed' }, NOW);
   const collectNow = (days: number, fetchImpl: typeof fetch, families?: string[]) => handleSignalCollect(new Request('https://ingest.example/api/signal-collect', {
     method: 'POST', headers: { authorization: `Bearer ${env.OPERATOR_TOKEN}` }, body: JSON.stringify({ asset: SITE, families }) }),
-  env, { nowMs: NOW + days * DAY, fetchImpl, login: 'operator-login', password: 'operator-password' });
+  env, { nowMs: NOW + days * DAY, fetchImpl, login: 'operator-login', password: 'operator-password', retryBackoffMs: [] });
 
   it.each(DATAFORSEO_COMPETITOR_REPORTS.flatMap((report) => [[report, false], [report, true]] as const))(
     'finishes a paid %s report the same day from its saved answers (customer server: %s)', async (report, hosted) => {
@@ -583,6 +583,60 @@ describe('the lists about competitors', () => {
       expect(asked).toBe(more === CAP ? 0 : 1);
       expect((await sweep(14, fetchImpl, terms, mode)).attempted).toBe(0);
       expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example']);
+    });
+
+  it.each<[first: string, then: string, start: (fetchImpl: typeof fetch) => Promise<unknown>, again: (fetchImpl: typeof fetch) => Promise<unknown>, date: string, next: number]>([
+    ['the weekly run', 'a person collects the site two days later', (fetchImpl) => sweep(7, fetchImpl, ['competitor-terms']), (fetchImpl) => collectNow(9, fetchImpl), '2026-08-03', 10],
+    ['a person', 'the weekly run follows five days later', (fetchImpl) => collectNow(9, fetchImpl, ['competitor-terms']), (fetchImpl) => sweep(14, fetchImpl, ['competitor-terms']), '2026-08-05', 15],
+  ])('leaves a half-bought list that %s began to the daily recovery when %s, and pays for no search twice', async (_first, _then, start, again, date, next) => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], failing = refusing(fetchImpl, 200, 50401);
+    const never = ((input, init) => (String(init?.body).includes('second.example') ? failing : fetchImpl)(input, init)) as typeof fetch;
+    await sweep(0, fetchImpl, ['serp-competitors']);
+    await start(never);
+    const begun = take(TERMS).map(({ target1 }) => target1);
+    expect(begun).toEqual(['first.example', 'third.example']);
+
+    await again(never);
+    const refusal = await collectNow(next, never, terms);
+    expect([refusal.status, await refusal.json()]).toMatchObject([422, { families: terms, detail: expect.stringContaining('daily recovery finishes') as string }]);
+    expect(take(TERMS)).toHaveLength(2);
+    expect((await recovery(next, fetchImpl, terms, false)).outcomes).toMatchObject([{ status: 'success', reportDate: date, providerRows: 3 }]);
+    expect(take(TERMS).map(({ target1 }) => target1)).toEqual([...begun, 'second.example']);
+  });
+
+  it('leaves a half-bought list to the daily recovery when a second whole collection of the week repairs what it finds (customer server)', async () => {
+    await saveCap();
+    const { fetchImpl, take } = provider(), terms = ['competitor-terms'], failing = refusing(fetchImpl, 200, 50401);
+    const never = ((input, init) => (String(init?.body).includes('second.example') ? failing : fetchImpl)(input, init)) as typeof fetch;
+    await sweep(0, fetchImpl, ['serp-competitors'], HOSTED_AND_DAILY);
+    await sweep(7, never, terms, HOSTED_AND_DAILY);
+    expect((await sweep(9, never, terms, HOSTED_AND_DAILY)).attempted).toBe(0);
+    expect((await recovery(10, fetchImpl, terms, true)).outcomes).toMatchObject([{ status: 'success', reportDate: '2026-08-03', providerRows: 3 }]);
+    expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example', 'third.example', 'second.example']);
+  });
+
+  it.each<[stop: string, hosted: boolean, more: Partial<DataForSeoDumpsOptions>, status: number, code: number]>([false, true].flatMap((hosted) => [
+    ['missing credit, named on each search,', hosted, {}, 200, 40210], ['a rate limit', hosted, {}, 429, 40202], ['a server error', hosted, {}, 503, 50301], ['the cap', hosted, { monthlyCapUsd: 0.02 }, 200, 40210]]))(
+    'stores the paid part of a search panel that %s stops all week on the last day of its week (customer server: %s)', async (_stop, hosted, more, status, code) => {
+      await saveCap();
+      const { fetchImpl, asked } = provider(), panel = ['serp-panel'], mode = { serpPanelDelivery: 'live' as const, ...(hosted ? HOSTED_AND_DAILY : {}) };
+      const searches = () => asked.filter(({ path }) => SERP_PATH.endsWith(path)).length;
+      let refusals = 0;
+      const stopped = ((input, init) => {
+        if (!String(input).endsWith(SERP_PATH) || searches() < 3) return fetchImpl(input, init);
+        refusals += 1;
+        return Promise.resolve(Response.json({ status_code: status === 200 ? 20000 : code, status_message: 'Refused.', cost: 0,
+          tasks: status === 200 ? [{ status_code: code, status_message: 'Refused.', cost: 0, result: null }] : null }, { status }));
+      }) as typeof fetch;
+      expect((await sweep(7, stopped, panel, mode)).outcomes).toMatchObject([{ status: 'error' }]);
+      expect((await recovery(12, stopped, panel, hosted, { ...mode, ...more })).outcomes).toMatchObject([{ status: 'error', reportDate: '2026-08-03' }]);
+      refusals = 0;
+      expect((await recovery(13, stopped, panel, hosted, { ...mode, ...more })).outcomes).toMatchObject([{ status: 'success', reportDate: '2026-08-03' }]);
+      expect([searches(), refusals]).toEqual([3, 'monthlyCapUsd' in more ? 0 : 1]);
+      expect((await pgAll<{ code: string }>(`SELECT error_code AS code FROM noticeos.archive_runs WHERE report = 'serp-panel' ORDER BY run_seq DESC LIMIT 1`)).results)
+        .toMatchObject([{ code: expect.stringMatching(/^dataforseo_partial_/u) as string }]);
+      expect((await recovery(13, stopped, panel, hosted, mode)).attempted).toBe(0);
     });
 
   it.each<[report: string, hosted: boolean, alsoReport: boolean, outcome: Record<string, unknown>]>([false, true].flatMap((hosted) => [
