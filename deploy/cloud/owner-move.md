@@ -348,7 +348,7 @@ docker exec -u postgres noticeos-postgres-1 psql -X -q -At -d noticeos \
 | Mercury, AdSense, page speed | `mercury`, `adsense` or `crux` in `"collectorProviders"` |
 | Tempo | `tempo-mpp` in `"collectorProviders"`, and each product's HTTPS origin in `"siteChecks"`. Then save each product's token on the **Tempo MPP** page: the ones in `ASSET_TOKENS` are not used for sale records |
 | DataForSEO | `"paidDataForSeo"`, with its approved monthly limit, and the sites and reports from the list above |
-| Sites that send their own reports | `"siteReports": true` |
+| Sites that send their own reports | `"siteReports": true`, which lets the public address take them, and each site's releases, with that site's own token |
 | Calendar feeds on the Wall | `"calendars"`, with each feed's HTTPS origin |
 | A model for Home's AI briefing | `"models"`, at a public HTTPS address; a model on the original's computer cannot be reached |
 | Pulled site reports and product counters, site checks, messages to a webhook, automatic tasks | `"sitePulls"`, `"siteChecks"`, `"revenueNotices"`, `"taskFollowups"` |

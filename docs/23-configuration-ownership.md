@@ -115,6 +115,10 @@ and supplies an in-memory proof that a browser cannot set. A Compose tunnel
 can specify one public HTTPS origin with a loopback-only published port.
 It uses the native gateway proof and the immediate socket peer for rate
 limits. The gateway checks the Host and strips forwarded client addresses.
+Refused reports and releases that sites send with their own tokens are counted by
+that same peer. The count changes only what a refused request is told, so it
+never refuses a token that is right. The gateway limits how many of these
+requests are at work at once.
 Delivery uses the configured
 `NOTICEOS_IDENTITY_EMAIL` binding and server-selected sender after the code
 transaction commits. No real sender or hosted auth profile is enabled by the

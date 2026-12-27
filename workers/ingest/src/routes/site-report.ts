@@ -1,20 +1,27 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { openWorkspaceStore, type CallContext, type Transaction } from '@noticeos/postgres';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { openWorkspaceStore, type Transaction, type WorkspaceStore } from '@noticeos/postgres';
+import { countRefusedRequest } from '@noticeos/postgres/request-failures';
+import { issueSiteToken, siteTokenWorkspace } from '@noticeos/postgres/site-token';
 import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../../scripts/browser-request-policy.mjs';
 import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
-import { workspaceEntryOrigin, workspaceProfile } from '../../../../scripts/workspace-entry.mjs';
-import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled, type siteReportGrantRequest } from '../../../../scripts/workspace-operations.mjs';
+import { localTowerOrigin, workspaceEntryOrigin, workspaceProfile, type WorkspaceEntryBindings } from '../../../../scripts/workspace-entry.mjs';
+import { SITE_REPORT_INTAKE_PATH, isSiteIntakePath, siteReportsEnabled, type siteReportGrantRequest } from '../../../../scripts/workspace-operations.mjs';
 import { bearer } from '../auth.js';
 import { hasSiteReportVerifier, saveSiteReportVerifier, siteReportVerifier } from '../credentials.js';
-import { AssetArchivedError, ingestAuthorizedPulse } from '../db.js';
+import { AssetArchivedError, pulseTransaction } from '../db.js';
+import { recordProductDeploy } from '../product-deploys.js';
 import { zodIssues } from '../responses.js';
+import { asRecord } from '../shared.js';
+import { SiteReport, releaseWait, reportWait } from '../site-reports.js';
+import { PRODUCT_BODY_MAX_BYTES, productDeployAnswer } from './annotations.js';
 
-const TOKEN = /^noticeos_site_v1\.([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.[A-Za-z0-9_-]{43}$/u;
-const MAX_BYTES = 256 * 1024;
+const REPORT_MAX_BYTES = 256 * 1024;
 const absentVerifier = '0'.repeat(64);
 const headers = { 'cache-control': 'no-store' };
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers });
 const denied = () => json({ error: 'unauthorized' }, 401);
+const later = (seconds: number, error = 'too_many_requests') => Response.json({ error },
+  { status: 429, headers: { ...headers, 'retry-after': String(seconds) } });
 const unavailable = () => json({ error: 'not_found' }, 404);
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -50,45 +57,116 @@ export async function handleSiteReportGrant(env: IngestEnv, route: NonNullable<R
       return new Response(null, { status: 204, headers });
     }
     if (!asset.writable) return json({ error: 'report_token_unavailable' }, 409);
-    const token = 'noticeos_site_v1.' + tx.workspaceId + '.' + randomBytes(32).toString('base64url');
+    const token = issueSiteToken((env as WorkspaceEntryBindings).NOTICEOS_IDENTITY_SESSION_SECRET ?? '', tx.workspaceId);
     await saveSiteReportVerifier(tx, env, route.asset, digest(token));
     return json({ token }, 201);
   });
 }
 
-export async function handleHostedSiteReport(request: Request, env: IngestEnv, ctx: CallContext): Promise<Response> {
+type Authorize = (tx: Transaction) => Promise<boolean>;
+/** The token stopped being the site's own while its request was under way. */
+class GrantEnded extends Error { override name = 'GrantEnded'; }
+
+/** Null when the token is not the one issued for the site the report names. The
+ * grant, the site's limits and the report are one transaction. */
+async function takeReport(store: WorkspaceStore, asset: string, body: unknown, authorize: Authorize): Promise<Response | null> {
+  return store.write(async tx => {
+    if (!await authorize(tx)) return null;
+    const report = SiteReport.safeParse(body);
+    if (!report.success) return json({ error: 'unprocessable_entity', issues: zodIssues(report.error) }, 422);
+    const seconds = await reportWait(tx, asset);
+    if (seconds !== null) return later(seconds, 'too_many_reports');
+    return json({ ok: true, ...await pulseTransaction(report.data)(tx) }, 201);
+  });
+}
+
+/** Null as for a report. The release and its check are stored in transactions of
+ * their own, so each one that writes asks for the token again and holds it: once
+ * a token is revoked, nothing more is written with it. */
+async function takeDeploy(env: IngestEnv, store: WorkspaceStore, asset: string, body: Record<string, unknown>, authorize: Authorize): Promise<Response | null> {
+  const seconds = await store.read(async tx => await authorize(tx) ? await releaseWait(tx, asset) ?? 0 : null);
+  if (seconds === null) return null;
+  if (seconds > 0) return later(seconds, 'too_many_releases');
+  const STORE: WorkspaceStore = { ...store, write: work => store.write(async tx => {
+    if (!await authorize(tx)) throw new GrantEnded();
+    return work(tx);
+  }) };
+  const result = await recordProductDeploy({ ...env, STORE }, asset, body);
+  if (!result.ok && result.error === 'unknown_asset') return null;
+  const answer = productDeployAnswer(result);
+  answer.headers.set('cache-control', headers['cache-control']);
+  return answer;
+}
+
+/** The database's code for a value it cannot hold, such as a time zone it does
+ * not know. Sending the same request again would fail the same way. */
+function refusedValue(error: unknown): string | null {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
+  return /^(?:22|54)[0-9A-Z]{3}$/u.test(code) ? code : null;
+}
+
+/**
+ * What a site sends with its own token to the address its workspace uses: its
+ * report, or a release that just went live. The token is the whole authority: it
+ * names the workspace, and it must be the one issued for the site the body names.
+ * A session, a browser's origin or a selected workspace beside it is refused, and
+ * so is any event but a deploy. Every refusal is the same answer, whether or not
+ * that site exists, and says "wait" once a limit is reached.
+ *
+ * Only a token that was checked and found wrong is counted, and a token that is
+ * right is taken whatever the counts say. What is refused for its form alone
+ * tells nothing about any token and costs no database connection. No request
+ * holds two connections at once.
+ */
+export async function handleSiteIntake(request: Request, env: IngestEnv, peerAddress: string): Promise<Response> {
   const url = new URL(request.url);
-  if (workspaceProfile(env) !== 'hosted' || !localSiteReportsEnabled(env)
-    || url.origin !== workspaceEntryOrigin(env) || url.pathname !== SITE_REPORT_INTAKE_PATH || request.url !== url.origin + SITE_REPORT_INTAKE_PATH
+  if (workspaceProfile(env) !== 'hosted' || !siteReportsEnabled(env)
+    || url.origin !== workspaceEntryOrigin(env) || !isSiteIntakePath(url.pathname) || request.url !== url.origin + url.pathname
     || request.method !== 'POST') return unavailable();
+  const { NOTICEOS_WORKSPACE_DATABASE_URL: connectionString, NOTICEOS_IDENTITY_DATABASE_URL: identityDatabase,
+    NOTICEOS_IDENTITY_SESSION_SECRET: sessionSecret } = env as WorkspaceEntryBindings;
+  if (!connectionString || !identityDatabase || !sessionSecret) return json({ error: 'site_report_unavailable' }, 503);
+  const isReport = url.pathname === SITE_REPORT_INTAKE_PATH;
   if (['cookie', 'origin', WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER].some(name => request.headers.has(name))) return denied();
   const token = bearer(request);
-  const workspaceId = token ? TOKEN.exec(token)?.[1] : undefined;
+  const workspaceId = token && siteTokenWorkspace(token);
   if (!token || !workspaceId) return denied();
-  let body: unknown;
-  try { body = JSON.parse(await readBoundedJsonText(request, MAX_BYTES)); }
+  let sent: unknown;
+  try { sent = JSON.parse(await readBoundedJsonText(request, isReport ? REPORT_MAX_BYTES : PRODUCT_BODY_MAX_BYTES)); }
   catch { return json({ error: 'bad_request' }, 400); }
-  const asset = (body as { asset?: unknown } | null)?.asset;
-  if (typeof asset !== 'string' || asset.length === 0 || asset.length > 253 || /[\s/\\\u0000-\u001f\u007f]/u.test(asset)) return denied();
-  const connectionString = (env as { NOTICEOS_WORKSPACE_DATABASE_URL?: string }).NOTICEOS_WORKSPACE_DATABASE_URL;
-  if (!connectionString) return json({ error: 'site_report_unavailable' }, 503);
-  const store = openWorkspaceStore(connectionString, { workspaceId, maxConnections: 1 });
+  const body = asRecord(sent);
+  const asset = body?.asset;
+  if (!body || typeof asset !== 'string' || asset.length === 0 || asset.length > 253 || /[\s/\\\u0000-\u001f\u007f]/u.test(asset)) return denied();
+  if (!isReport && body.kind !== 'deploy') return denied();
+  const authorize: Authorize = async tx => {
+    await holdReportGrant(tx, asset);
+    const target = await reportAsset(tx, asset);
+    // Looked up for a site that does not exist too, so that both take as long.
+    const verifier = await siteReportVerifier(tx, env, asset);
+    const matches = timingSafeEqual(Buffer.from(digest(token), 'hex'), Buffer.from(verifier ?? absentVerifier, 'hex'));
+    return target?.writable === true && verifier !== null && matches;
+  };
   try {
-    const received = await ingestAuthorizedPulse(store, body, async tx => {
-      await holdReportGrant(tx, asset);
-      const target = await reportAsset(tx, asset);
-      const verifier = target?.writable ? await siteReportVerifier(tx, env, asset) : null;
-      const matches = timingSafeEqual(Buffer.from(digest(token), 'hex'), Buffer.from(verifier ?? absentVerifier, 'hex'));
-      return verifier !== null && matches;
-    });
-    if (received === null) return denied();
-    if (!received.ok) return json({ error: 'unprocessable_entity', issues: zodIssues(received.error) }, 422);
-    return json({ ok: true, ...received.result }, 201);
-  } catch (error) {
-    // Archived between the grant check and the write: the same answer as an
-    // archived site's grant.
-    if (error instanceof AssetArchivedError) return denied();
-    return json({ error: 'site_report_unavailable' }, 503);
-  }
-  finally { ctx.waitUntil(store.close()); }
+    const store = openWorkspaceStore(connectionString, { workspaceId, maxConnections: 1 });
+    let answer: Response | null;
+    try {
+      answer = await (isReport ? takeReport(store, asset, body, authorize) : takeDeploy(env, store, asset, body, authorize));
+    } catch (error) {
+      const code = refusedValue(error);
+      if (code !== null) {
+        console.warn(JSON.stringify({ event: 'site_intake_value_refused', asset, code }));
+        return json({ error: 'unprocessable_entity', issues: [{ path: '', code: 'not_storable', message: 'holds a value that cannot be stored' }] }, 422);
+      }
+      // Archived or revoked between the grant check and the write: the same
+      // answer as an archived site's grant.
+      if (!(error instanceof AssetArchivedError || error instanceof GrantEnded)) throw error;
+      answer = null;
+    } finally { await store.close(); }
+    if (answer) return answer;
+    // Counted with the site it names, so one site's token pasted into another
+    // site's sender makes only that sender wait.
+    const seconds = await countRefusedRequest({ scope: 'site-token', peerAddress, secret: `${token}\n${asset}`, connectionString: identityDatabase,
+      sessionSecret, trustedOrigin: workspaceEntryOrigin(env), localTowerOrigin: localTowerOrigin(env) });
+    return seconds === null ? denied() : later(seconds);
+  } catch { return json({ error: 'site_report_unavailable' }, 503); }
 }

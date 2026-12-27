@@ -5,8 +5,9 @@ import { request } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
 import { composeCustomerPlan, verifyComposeCustomerWorkspace } from '../deploy/compose/customer-entry.mjs';
+import { markedTokenWorkspace } from '../packages/postgres/src/site-token.ts';
 import { parseAgentAccessLanding } from './agent-access.mjs';
-import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
 import { startCloudPreview } from './cloud-preview.mjs';
 import { publicClient } from './customer-demo.mjs';
 import { demoNtasksSeed } from './demo-ntasks-seed.mjs';
@@ -71,11 +72,11 @@ test('the HTTPS customer origin needs an explicit hostname and a loopback-only p
 });
 
 function localTunnel(port) {
-  return (path, headers = {}, body) => new Promise((resolve, reject) => {
-    const req = request({ hostname: '127.0.0.1', port, path, method: body ? 'POST' : 'GET',
+  return (path, headers = {}, body, method = body ? 'POST' : 'GET') => new Promise((resolve, reject) => {
+    const req = request({ hostname: '127.0.0.1', port, path, method,
       headers: { host: hostname, 'x-forwarded-proto': 'https', 'cf-connecting-ip': '192.0.2.1',
         'x-forwarded-for': '192.0.2.2', 'x-noticeos-trusted-peer': '192.0.2.3',
-        ...(body ? { origin, 'content-type': 'application/json' } : {}), ...headers } }, reply => {
+        ...(body && !headers.authorization ? { origin } : {}), ...(body ? { 'content-type': 'application/json' } : {}), ...headers } }, reply => {
       const chunks = [];
       reply.on('data', chunk => chunks.push(chunk));
       reply.on('end', () => {
@@ -294,6 +295,31 @@ async function checkAgentSignIn(http, cookie, cluster) {
   for (const headers of visitors) assert.equal(await visit({}, headers), 'refused');
 }
 
+// A site's own server reaches the public address through the same tunnel as
+// everyone else, so it can name no client address and share only the tunnel's.
+async function checkSiteSender(http, person, workspaceId, cluster) {
+  const asset = 'trailnotes.example';
+  const issued = await http(`/api/assets/${asset}/report-token`, person, undefined, 'POST');
+  assert.equal(issued.status, 201);
+  const { token } = await issued.json();
+  assert.equal(markedTokenWorkspace('fixture'.repeat(8), token), workspaceId, 'the server can tell its own token from a made-up one');
+  const report = { asset, generatedAt: '2026-10-10T02:00:00Z', capabilities: ['signups'], metrics: { signups: { last24h: 4, avg7d: 3, total: 40 } } };
+  const send = (key, headers = {}, body = report) => http('/api/pulse', { authorization: `Bearer ${key}`, ...headers }, body);
+  assert.equal((await send(token)).status, 201);
+  assert.deepEqual(cluster.sql('SELECT workspace_id, asset_id FROM noticeos.pulses'), [{ workspace_id: workspaceId, asset_id: asset }]);
+  const madeUp = `noticeos_site_v1.${workspaceId}.${'A'.repeat(43)}`;
+  for (const headers of [{ 'cf-connecting-ip': '198.51.100.1' }, { 'x-forwarded-for': '198.51.100.2' }, { 'x-noticeos-local-peer-proof': 'x'.repeat(43) }, { origin }]) {
+    const refused = await send(headers.origin ? token : madeUp, headers);
+    assert.equal(refused.status, 401);
+    assert.equal(refused.headers.get('set-cookie'), null);
+  }
+  assert.equal((await send(token, { 'x-forwarded-proto': 'http' })).status, 403);
+  const release = await http('/api/annotations', { authorization: `Bearer ${token}` }, { asset, kind: 'deploy', ref: 'a'.repeat(40) });
+  assert.deepEqual([release.status, await release.json()], [201, { created: true, duplicate: false, check: 'no_task' }]);
+  assert.deepEqual(cluster.sql("SELECT key, count FROM noticeos_identity.auth_rate_limit WHERE starts_with(key, 'site-token|address|')"),
+    [{ key: 'site-token|address|127.0.0.1', count: '3' }]);
+}
+
 async function checkTunnel(app, port, workspaceId, cluster) {
   const http = localTunnel(port);
   assert.equal(app.publicOrigin, origin);
@@ -313,6 +339,7 @@ async function checkTunnel(app, port, workspaceId, cluster) {
   const headers = { cookie, [WORKSPACE_SELECTION_HEADER]: workspaceId };
   const session = await (await http('/api/session', headers)).json();
   assert.equal(session.selectedWorkspace.slug, 'east');
+  await checkSiteSender(http, { ...headers, origin, [WORKSPACE_SESSION_HEADER]: session.session.sessionId }, workspaceId, cluster);
   await checkSavedLinks(http, headers);
   await checkPublicPages(http, productPages, headers);
   assert.equal((await (await http('/demo/data/public', headers)).json()).visitor, true);
@@ -363,7 +390,7 @@ test('the deployed customer server shares only the configured synthetic catalog 
     prepareCustomer(db.cluster, workspaceId, serviceId);
     const configure = (id, target = plan) => {
       const file = join(root, 'customer.json');
-      writeFileSync(file, JSON.stringify({ format: 'noticeos-compose-customer/1', demoWorkspaceId: id, towerOrigin: target.tunnelOrigin,
+      writeFileSync(file, JSON.stringify({ format: 'noticeos-compose-customer/1', demoWorkspaceId: id, towerOrigin: target.tunnelOrigin, siteReports: target.tunnelOrigin !== undefined,
         identitySecret: 'fixture'.repeat(8), workspaces: [{ workspaceId, serviceId }], mailRecipients: [email],
         database: { identity: 'postgresql://noticeos_identity:fixture@postgres/product',
           grant: 'postgresql://noticeos_service_grant:fixture@postgres/product' } }), { mode: 0o600 });

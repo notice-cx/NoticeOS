@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
 import { ACCEPT_INVITATION_PATH, EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, MEMBERSHIP_PATH } from './identity-protocol.mjs';
@@ -24,6 +25,8 @@ import { availableCustomerPort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { customerArchiveFixture } from './test-fixtures/customer-archive.mjs';
 import { identitySmtpFixture } from './test-fixtures/identity-smtp.mjs';
+
+const RECORD_DEPLOY = fileURLToPath(new URL('../deploy/record-deploy/record-deploy.mjs', import.meta.url));
 
 test('the operator chooses the one loopback database and only explicit providers', async t => {
   const root = testFixtureRoot('noticeos-operating-config-');
@@ -191,6 +194,26 @@ async function workspaceOwner(app, workspace = app.workspaces[0]) {
   return { ...headers, [WORKSPACE_SELECTION_HEADER]: workspaceId };
 }
 
+/** A product's own repository, whose release step is the file products copy. */
+function productRelease(origin, asset, token) {
+  const cwd = mkdtempSync(path.join(testFixtureRoot('noticeos-product-release-'), 'repository-'));
+  const env = { PATH: process.env.PATH, HOME: cwd, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null',
+    GIT_AUTHOR_NAME: 'A', GIT_AUTHOR_EMAIL: 'a@example.com', GIT_COMMITTER_NAME: 'A', GIT_COMMITTER_EMAIL: 'a@example.com' };
+  const git = (...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'clearer menus\n\nRefs: shop-7gd');
+  return {
+    commit: git('rev-parse', 'HEAD'),
+    async record(named = asset) {
+      const { stdout, stderr } = await promisify(execFile)(process.execPath, [RECORD_DEPLOY, '--asset', named],
+        { cwd, env: { ...env, NOTICEOS_INGEST_URL: origin, NOTICEOS_ASSET_TOKEN: token } });
+      assert.ok(!(stdout + stderr).includes(token));
+      return stdout + stderr;
+    },
+    close: () => rmSync(path.dirname(cwd), { recursive: true, force: true }),
+  };
+}
+
 async function exerciseSiteReports(origin, owner, db) {
   const asset = 'archive-app';
   const manage = (method, headers = owner) => fetch(origin + '/api/assets/' + asset + '/report-token', { method, headers });
@@ -205,7 +228,20 @@ async function exerciseSiteReports(origin, owner, db) {
   const { token } = await created.json();
   assert.equal((await send(token, 'unrelated-site')).status, 401);
   assert.equal((await send(token)).status, 201);
-  assert.equal((await manage('DELETE')).status, 204);
+  const release = productRelease(origin, asset, token);
+  try {
+    db.cluster.run(`INSERT INTO noticeos.task_snapshots(workspace_id, captured_at, payload) VALUES (:'workspace'::uuid, now(), :'payload'::jsonb);`,
+      { vars: { workspace: owner[WORKSPACE_SELECTION_HEADER], payload: JSON.stringify({ projects: [{ asset, prefix: 'shop', ok: true,
+        handoffs: [{ kind: 'page', key: 'https://archive.example.com/menus', beadId: 'shop-7gd', status: 'open', closedAt: null }] }] }) } });
+    assert.match(await release.record(), new RegExp(`^Notice recorded this deploy of ${asset}, commit [0-9a-f]{12}\\. Tasks: shop-7gd\\. The outcome check for shop-7gd is open\\.\n$`, 'u'));
+    assert.match(await release.record(), new RegExp(`^Notice already has this deploy of ${asset},`, 'u'));
+    assert.match(await release.record('unrelated-site'), /Notice did not accept the key for unrelated-site/u);
+    assert.equal((await manage('DELETE')).status, 204);
+    assert.match(await release.record(), /Notice did not accept the key/u);
+  } finally { release.close(); }
+  assert.deepEqual(db.cluster.sql(`SELECT a.workspace_id, a.asset_id, a.ref, w.readback_bead FROM noticeos.annotations a
+    LEFT JOIN noticeos.watch_windows w ON w.workspace_id=a.workspace_id AND w.asset_id=a.asset_id AND w.ref=a.annotation_number::text
+    WHERE a.kind='deploy'`), [{ workspace_id: owner[WORKSPACE_SELECTION_HEADER], asset_id: asset, ref: release.commit, readback_bead: 'shop-7gd' }]);
   assert.equal((await send(token)).status, 401);
   assert.equal((await (await manage('GET')).json()).issued, false);
   assert.deepEqual(db.cluster.sql(`SELECT workspace_id,asset_id,envelope->'metrics'->'signups'->>'last24h' AS signups

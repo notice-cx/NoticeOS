@@ -10,15 +10,17 @@ This page shows how a product tells Notice that a release went live. The release
 ## Before you begin
 
 - The asset's id. Open the asset's **Settings** tab. Under **Identity**, copy the **Product ID**, such as `example.com`.
-- The asset's token, the one its daily report uses. A standalone installation keeps it under `ASSET_TOKENS` in `workers/ingest/.dev.secrets.json`. See [the bootstrap secrets](/operate/secrets-and-credentials#four-bootstrap-secrets-stay-in-the-environment).
-- The ingest address: where the installation receives reports, such as `https://ingest.example.com`. It is not the Tower's address, and the release must be able to reach it. An installation that runs on one computer has no such address, so its products cannot use this step. Record their releases with **Log a change** on the asset's **Results** tab.
-- A standalone installation. A customer workspace accepts daily reports only.
+- The asset's token, the one its daily report uses. In a customer workspace, choose **Create token** under **Daily reports** on the asset's **Settings** tab, or use the token the daily report already has. A standalone installation keeps it under `ASSET_TOKENS` in `workers/ingest/.dev.secrets.json`. See [the bootstrap secrets](/operate/secrets-and-credentials#four-bootstrap-secrets-stay-in-the-environment).
+- The address that receives reports. The release must be able to reach it.
+  - In a customer workspace, it is the address you sign in at, such as `https://cloud.example.com`. The server's administrator must have turned on `siteReports`, as for [daily reports](/guides/send-your-own-report#before-you-begin).
+  - In a standalone installation, it is the ingest address, such as `https://ingest.example.com`, and not the Tower's address.
+  - An installation that runs on one computer has no address a release elsewhere can reach. Record those releases with **Log a change** on the asset's **Results** tab.
 - Node 20 or newer and Git where the release runs.
 
 ## Add the step
 
 1. Copy [`record-deploy.mjs`](https://github.com/notice-cx/NoticeOS/blob/main/deploy/record-deploy/record-deploy.mjs) into the product's repository, for example into `scripts/`. It is one file and installs nothing.
-2. Where the release runs, set two environment variables from your secrets: `NOTICEOS_INGEST_URL` with the ingest address and `NOTICEOS_ASSET_TOKEN` with the asset's token. Never write the token into a file of the repository or into a command.
+2. Where the release runs, set two environment variables from your secrets: `NOTICEOS_INGEST_URL` with that address and `NOTICEOS_ASSET_TOKEN` with the asset's token. Never write the token into a file of the repository or into a command.
 3. Run the file after the release has succeeded, for production releases only:
 
    ```sh
@@ -69,6 +71,9 @@ A release that names one task opens that task's outcome check when Google clicks
 A deploy that cannot be recorded never fails the release. The step ends normally and prints `Notice did not record this deploy`, with the reason. On GitHub, the same line shows as a warning on the run's page. A passing failure is tried three times. After a fix, run the step again for the same commit.
 
 - **Notice did not accept the key**: the token belongs to another asset, or it was replaced. Use the exact asset id and its current token.
+- **Notice answered 429**: a customer workspace refused ten requests with this token and asset id, or sixty from one network address, within 15 minutes. Correct the token or the asset id; the right pair works at once. With the right pair, it means that 200 releases of this asset were recorded with its token in the last 24 hours. Run the step again later.
+- **Notice answered 503**: the server was busy or could not reach its database, also when the step tried again. Run the step again later.
+- **NOTICEOS_INGEST_URL has no deploy records**: the address is not the one that receives reports, or the customer workspace's server does not have `siteReports` turned on.
 - **NOTICEOS_INGEST_URL leads to another page**: a sign-in page stands in front of the address, or the address is not the exact one. The step does not follow it, so the token goes nowhere else.
 - **NOTICEOS_INGEST_URL answered, but not as Notice does**: the address is another site.
 - **That record stays as it is**: Notice already had this commit, without every task the step names now. An earlier run may have left out `--task-prefix`, or somebody recorded the commit by hand. Running the step again adds no task. Choose **Log a change** on the asset's **Results** tab and record a **Deploy** with the task under **Which task**. Its outcome check then opens.
@@ -76,7 +81,20 @@ A deploy that cannot be recorded never fails the release. The step ends normally
 
 ## Replace the key
 
-For its one asset, the token sends the daily report, the codebase report and its history, records deploys, reports a sale made to a paying agent, and reads the metrics endpoint. It cannot read Notice, change or remove a stored deploy, or do anything for another asset. Somebody who has it can add false reports, sales and deploys for that asset. A deploy sent the way this page describes is dated when it arrives, and a false one can open the outcome check of one of its tasks too early. When the newest release was imported without a deployment time, a false deploy of its commit shows as that deployment. A release sent as codebase history can have any past date, but it names no task, so it opens, moves and closes no check. It can take the place of another imported release on the page: one it lists as replaced, or an earlier one of the same commit. That one stays stored. Replace the token as soon as it may have leaked:
+Replace the token as soon as it may have leaked.
+
+### In a customer workspace
+
+The token sends the daily report of its one asset and records that asset's deploys. It cannot read Notice, change or remove a stored deploy, or do anything for another asset or workspace. Somebody who has it can add false reports and deploys for that asset until you replace it.
+
+1. On the asset's **Settings** tab, choose **Replace token** under **Daily reports**, then confirm. From then on the old token is refused.
+2. Put the new token in every place the product uses it: `NOTICEOS_ASSET_TOKEN` where the release runs, and the server that sends the daily report.
+3. Run the step again and read its line.
+4. On the asset's **Results** tab, read the deploys on the timeline that say **Recorded with the key of example.com**. Notice keeps its history, so a false one stays; choose **Log a change** and record an event beside it that says so.
+
+### In a standalone installation
+
+For its one asset, the token sends the daily report, the codebase report and its history, records deploys, reports a sale made to a paying agent, and reads the metrics endpoint. It cannot read Notice, change or remove a stored deploy, or do anything for another asset. Somebody who has it can add false reports, sales and deploys for that asset. A deploy sent the way this page describes is dated when it arrives, and a false one can open the outcome check of one of its tasks too early. When the newest release was imported without a deployment time, a false deploy of its commit shows as that deployment. A release sent as codebase history can have any past date, but it names no task, so it opens, moves and closes no check. It can take the place of another imported release on the page: one it lists as replaced, or an earlier one of the same commit. That one stays stored.
 
 1. Make a new token with `openssl rand -hex 32`.
 2. Put it under the asset's id in `ASSET_TOKENS`, then run `pnpm os:restart`. From then on the old token is refused.

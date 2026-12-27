@@ -25,7 +25,7 @@ import { MEMBERSHIP_PATH, ACCEPT_INVITATION_PATH, PERSONAL_PROFILE_PATH } from '
 import { demoViewer } from '../shared/demo-viewer';
 import { demoViewerReadResponse, demoViewerResponse } from './demo-viewer-route';
 import { requireStandaloneWorkspace, withWorkspaceEntry, workspaceEntryOrigin, workspaceProfile, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mjs';
-import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mjs';
+import { isSiteIntakePath, siteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mjs';
 import { isCloudflareD1Request, cloudflareD1Request, figuresExportRequest, isBingAiExportRequest } from '../../../scripts/workspace-operations.mjs';
 import { crossOrigin } from './http';
 import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK, isHostedStoredRead, isHostedGoogleDiscovery, connectionReadinessRequest, credentialWriteRequest, providerCollectionRequest, liveProviderReadRequest, mediavineCardRequest, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest } from '../../../scripts/workspace-operations.mjs';
@@ -161,7 +161,7 @@ export interface TowerEnv extends WorkspaceEntryBindings, AuthEntryBindings, Dem
       hostedTaskRequest?(original: Request): Promise<Response>;
       analysisAssignment?(original: Request): Promise<Response>;
       refreshHostedTaskSummary?(original: Request): Promise<boolean>;
-      siteReport?(original: Request): Promise<Response>;
+      siteIntake?(original: Request, peerAddress: string): Promise<Response>;
       siteReportGrant?(original: Request): Promise<Response>;
     };
 }
@@ -511,13 +511,14 @@ const towerHandler = {
     }
     const analysisWorkflow = await handleHostedAnalysisWorkflow(request, env, ctx, profile);
     if (analysisWorkflow) return analysisWorkflow;
-    if (profile === 'hosted' && path === SITE_REPORT_INTAKE_PATH) {
-      if (!localSiteReportsEnabled(env) || !env.INGEST.siteReport) return jsonError('not_found', 404);
-      try { return await env.INGEST.siteReport(request.clone()); }
+    if (profile === 'hosted' && isSiteIntakePath(path)) {
+      if (!siteReportsEnabled(env) || !env.INGEST.siteIntake) return jsonError('not_found', 404);
+      // Without the gateway's word for the client address, nothing is taken.
+      try { return await env.INGEST.siteIntake(request.clone(), edgePeer(request, env)); }
       catch { return jsonError('site_report_unavailable', 503); }
     }
     if (profile === 'hosted' && siteReportGrantRequest(request)) {
-      if (!localSiteReportsEnabled(env) || !env.INGEST.siteReportGrant) return jsonError('not_found', 404);
+      if (!siteReportsEnabled(env) || !env.INGEST.siteReportGrant) return jsonError('not_found', 404);
       try {
         const proof = request.clone();
         return await withWorkspaceEntry(env, proof, () => env.INGEST.siteReportGrant!(proof.clone()));

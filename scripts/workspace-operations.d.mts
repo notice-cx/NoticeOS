@@ -107,12 +107,19 @@ export declare function connectionReadinessRequest(request: Request): {
     readonly method: 'discoverSites' | 'probeCredential';
 } | null;
 export type CredentialWriteMethod = 'putCredential' | 'deleteCredential' | 'setCredentialExpiry' | 'connectCredential' | 'putSiteToken' | 'deleteSiteToken';
+/** Where a site sends its report and its releases, with its own token and no session.
+ * No page of the app calls either address. */
 export declare const SITE_REPORT_INTAKE_PATH = "/api/pulse";
+export declare const SITE_DEPLOY_INTAKE_PATH = "/api/annotations";
+export declare const isSiteIntakePath: (pathname: string) => boolean;
 export declare function siteReportGrantRequest(request: Request): {
     readonly asset: string;
     readonly method: 'GET' | 'POST' | 'DELETE';
 } | null;
-export declare function localSiteReportsEnabled(env: object): boolean;
+/** Whether this installation takes what its sites send with their own tokens. It is
+ * off without the binding for its kind of address: this computer or the home
+ * network, or the one public HTTPS address of a server behind a tunnel. */
+export declare function siteReportsEnabled(env: object): boolean;
 export type ProviderCollectionMethod = 'collectNow' | 'syncMediavine';
 /** These existing workflow effects have fixed paths and bounded asset inputs;
  * the original message, never a caller's lane/service claim, selects the edge. */

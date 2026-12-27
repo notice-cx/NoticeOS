@@ -134,20 +134,6 @@ export async function ingestPulseEnvelope(
   return { ok: true, result };
 }
 
-/** The grant and report commit under the same lock and transaction. */
-export async function ingestAuthorizedPulse(
-  store: WorkspaceStore,
-  body: unknown,
-  authorize: (tx: Transaction) => Promise<boolean>,
-): Promise<IngestOutcome | null> {
-  return store.write(async tx => {
-    if (!await authorize(tx)) return null;
-    const parsed = PulseEnvelope.safeParse(body);
-    if (!parsed.success) return { ok: false, error: parsed.error };
-    return { ok: true, result: await pulseTransaction(parsed.data)(tx) };
-  });
-}
-
 /**
  * Write one pulse. A same-day re-push is a new revision of that day's report
  * (the day keeps its first revision's number); the alerts the earlier revision
@@ -165,7 +151,8 @@ export async function writePulse(
   return env.STORE.write(pulseTransaction(envelope, ruleConfig));
 }
 
-function pulseTransaction(envelope: PulseEnvelope, ruleConfig?: RuleConfig): (tx: Transaction) => Promise<WritePulseResult> {
+/** The same write for a caller that has its own transaction. */
+export function pulseTransaction(envelope: PulseEnvelope, ruleConfig?: RuleConfig): (tx: Transaction) => Promise<WritePulseResult> {
   const receivedAt = iso(Date.now());
   const date = pulseDay(envelope.generatedAt);
 

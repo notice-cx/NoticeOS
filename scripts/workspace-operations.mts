@@ -228,7 +228,12 @@ export function connectionReadinessRequest(request: Request): {
 export type CredentialWriteMethod = 'putCredential' | 'deleteCredential' |
   'setCredentialExpiry' | 'connectCredential' | 'putSiteToken' | 'deleteSiteToken';
 
+/** Where a site sends its report and its releases, with its own token and no session.
+ * No page of the app calls either address. */
 export const SITE_REPORT_INTAKE_PATH = '/api/pulse';
+export const SITE_DEPLOY_INTAKE_PATH = '/api/annotations';
+export const isSiteIntakePath = (pathname: string): boolean =>
+  pathname === SITE_REPORT_INTAKE_PATH || pathname === SITE_DEPLOY_INTAKE_PATH;
 
 export function siteReportGrantRequest(request: Request): { readonly asset: string; readonly method: 'GET' | 'POST' | 'DELETE' } | null {
   if (!(request instanceof Request) || request.url.length > 2048) return null;
@@ -246,12 +251,18 @@ export function siteReportGrantRequest(request: Request): { readonly asset: stri
   } catch { return null; }
 }
 
-export function localSiteReportsEnabled(env: object): boolean {
-  const fields = env as { NOTICEOS_LOCAL_SITE_REPORTS?: string; NOTICEOS_WORKSPACE_ORIGIN?: string; NOTICEOS_LOCAL_TOWER_ORIGIN?: string };
-  if (fields.NOTICEOS_LOCAL_SITE_REPORTS !== '1' || !fields.NOTICEOS_WORKSPACE_ORIGIN) return false;
+/** Whether this installation takes what its sites send with their own tokens. It is
+ * off without the binding for its kind of address: this computer or the home
+ * network, or the one public HTTPS address of a server behind a tunnel. */
+export function siteReportsEnabled(env: object): boolean {
+  const fields = env as { NOTICEOS_LOCAL_SITE_REPORTS?: string; NOTICEOS_PUBLIC_SITE_REPORTS?: string;
+    NOTICEOS_WORKSPACE_ORIGIN?: string; NOTICEOS_LOCAL_TOWER_ORIGIN?: string };
+  if (!fields.NOTICEOS_WORKSPACE_ORIGIN) return false;
   try {
     const url = new URL(fields.NOTICEOS_WORKSPACE_ORIGIN);
-    return url.origin === fields.NOTICEOS_WORKSPACE_ORIGIN && url.protocol === 'http:' && !!url.port
+    if (url.origin !== fields.NOTICEOS_WORKSPACE_ORIGIN) return false;
+    if (url.protocol === 'https:') return fields.NOTICEOS_PUBLIC_SITE_REPORTS === '1' && !url.port;
+    return fields.NOTICEOS_LOCAL_SITE_REPORTS === '1' && url.protocol === 'http:' && !!url.port
       && (url.hostname === '127.0.0.1' || (url.origin === fields.NOTICEOS_LOCAL_TOWER_ORIGIN && isPrivateTowerOrigin(url.origin)));
   } catch { return false; }
 }

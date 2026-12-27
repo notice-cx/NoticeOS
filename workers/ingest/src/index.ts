@@ -10,7 +10,7 @@ import { configReadFiles, assetMutationArguments, searchTermProposalArguments, s
 import { createBrowserRequestPolicy } from '../../../scripts/browser-request-policy.mjs';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { googleRedirectVerdict, integrationProvider } from '@noticeos/contract';
-import { ingestOperation, localSiteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mjs';
+import { ingestOperation, siteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mjs';
 import { bingAiExportRequest, cloudflareD1Request } from '../../../scripts/workspace-operations.mjs';
 import { handleD1Request } from './cloudflare-d1.js';
 
@@ -138,7 +138,7 @@ import {
   handleSignalArchives,
 } from './routes/panel-source.js';
 import { handlePulse } from './routes/pulse.js';
-import { handleHostedSiteReport, handleSiteReportGrant } from './routes/site-report.js';
+import { handleSiteIntake, handleSiteReportGrant } from './routes/site-report.js';
 import { handleTempoMppSale } from './routes/tempo-mpp.js';
 import { TEMPO_MPP_SALE_PATH } from '@noticeos/contract/tempo-mpp';
 import { handleCodebaseReport } from './routes/codebase-report.js';
@@ -302,12 +302,13 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
     return withCallStore(this.env, this.ctx, (env) => route(request, env));
   }
 
-  async siteReport(original: Request): Promise<Response> {
-    return handleHostedSiteReport(original, this.env, this.ctx);
+  /** `peerAddress` is the client address the Tower had from its own gateway. */
+  async siteIntake(original: Request, peerAddress: string): Promise<Response> {
+    return handleSiteIntake(original, this.env, peerAddress);
   }
 
   async siteReportGrant(original: Request): Promise<Response> {
-    if (workspaceProfile(this.env) !== 'hosted' || !localSiteReportsEnabled(this.env)) throw new WorkspaceEntryRefused();
+    if (workspaceProfile(this.env) !== 'hosted' || !siteReportsEnabled(this.env)) throw new WorkspaceEntryRefused();
     const proof = original.clone();
     await ingestOperation('siteReportGrant', proof);
     const selected = siteReportGrantRequest(proof);
