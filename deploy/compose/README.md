@@ -272,7 +272,8 @@ To give every workspace one Google sign-in app, set `GOOGLE_OAUTH_CLIENT_ID` and
 To connect or replace Google or AdSense sign-ins after the switch on a server with an HTTPS `towerOrigin`, use **Integrations** at that address. The sign-in finishes there, and an expired one is replaced the same way. A workspace that stores its own Google app needs the two public redirect addresses on that app too. With a home-network or loopback address, [open Google setup on the Tower Mac](#connect-google-and-adsense-on-the-tower-mac).
 
 To continue existing scheduled provider reads, include `mediavine`,
-`stripe`, `bing-webmaster`, `posthog` or `clarity` in `collectorProviders`.
+`stripe`, `bing-webmaster`, `posthog`, `clarity`, `mercury`, `adsense`,
+`tempo-mpp` or `crux` in `collectorProviders`.
 Set `extendedArchives: true` to include the additional archive reports for
 authorized Google and Bing connections.
 
@@ -282,6 +283,28 @@ the app. An owner or operator then pastes each project's token in
 a token is saved, nothing is collected and the preflight says that Clarity
 waits for a connection. A token kept as an environment binding in standalone
 mode does not carry over, so paste it here.
+
+To collect the bank account, AdSense, Tempo sales or page speed, list
+`mercury`, `adsense`, `tempo-mpp` or `crux` in `collectorProviders` and restart
+the app. Each job runs once per workspace and only for a workspace that has
+connected the source. It joins the schedule within the hour, at the time shown
+on the source's **Manage** panel, and until then the preflight says that the
+source waits.
+
+| Name | Job | What a workspace needs first | Addresses it may read |
+| --- | --- | --- | --- |
+| `mercury` | **Bank balances and activity**, hourly | A Read Only token on the **Mercury (banking)** card | Two lists at `api.mercury.com`: accounts and transactions |
+| `adsense` | **AdSense revenue**, daily | A Google sign-in on the **Google AdSense** card and a site matched to a product | Sites and earnings reports at `adsense.googleapis.com`, and Google's token renewal |
+| `tempo-mpp` | **Tempo MPP sales**, hourly | Saved Tempo settings with **Collect payments automatically** on | Five read-only calls at `rpc.tempo.xyz` and `rpc.moderato.tempo.xyz`, and the sale record address of each approved product |
+| `crux` | **Page speed**, daily | A key on the **Chrome UX Report (page speed)** card | One query at `chromeuxreport.googleapis.com` |
+
+A Tempo payment becomes revenue after the product confirms the sale at
+`/api/internal/tempo-sales`. Two things allow that read: the product's own
+HTTPS origin is listed for it in [`siteChecks`](#site-checks-messages-and-automatic-tasks),
+and an owner or operator saves the token the product accepts under **Sale
+record tokens** on the **Tempo MPP** page of **Integrations**. The app never
+uses a token from `ASSET_TOKENS` for it. Until both are in place, payments are
+listed as **Awaiting a sale record** and no revenue is booked.
 
 These settings also decide what the buttons in the app reach. An owner or
 operator can connect, test and collect from each provider listed in
@@ -411,7 +434,7 @@ Customer mode answers a fixed list of addresses and refuses the rest. It leaves 
 
 #### Site checks, messages and automatic tasks
 
-The hourly freshness job records the Tower’s daily source and connection history from the workspace’s stored evidence. For website uptime, search accessibility and icon checks, add an entry to `siteChecks` with `workspaceId`, `asset` and `origins`. List the site’s full HTTPS origin and each canonical host its redirects or sitemap need. The same entry authorizes the two public connectivity checks the collector uses when a site cannot be reached.
+The hourly freshness job records the Tower’s daily source and connection history from the workspace’s stored evidence. For website uptime, search accessibility and icon checks, add an entry to `siteChecks` with `workspaceId`, `asset` and `origins`. List the site’s full HTTPS origin and each canonical host its redirects or sitemap need. The same entry authorizes the two public connectivity checks the collector uses when a site cannot be reached. With `tempo-mpp` in `collectorProviders`, it also authorizes reading that product's Tempo sale records with the token its workspace saved.
 
 With `googleDaily: true`, an owner's or operator's Wall shows two things for each site with Google Analytics. The server reads both from Google when the Wall asks, with that workspace's own Google connection, for the sites in that workspace, and keeps each answer in its cache for every Wall of that workspace:
 

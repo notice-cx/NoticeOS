@@ -85,7 +85,7 @@ You can close the page after the files have been sent; the rebuild still runs. T
 A collection that uses a connection is scheduled on that connection's **Manage** panel.
 
 1. Open **Integrations** and select **Manage** on the row.
-2. Open **Collection schedule** when it is collapsed. On the job's row, select **Paused**, **Every few minutes**, **Hourly**, **Daily** or **Weekly**, then the time. The jobs are **Ad revenue** (Mediavine), **AdSense revenue**, **Traffic and search archives** (Google and Bing), **Product analytics archives** (PostHog), **Search rankings and backlinks** (DataForSEO, weekly) and **Clarity recordings summary**. Each choice is saved with **Undo** beside it.
+2. Open **Collection schedule** when it is collapsed. On the job's row, select **Paused**, **Every few minutes**, **Hourly**, **Daily** or **Weekly**, then the time. The jobs are **Ad revenue** (Mediavine), **AdSense revenue**, **Stripe revenue**, **Bank balances and activity** (Mercury), **Tempo MPP sales**, **Page speed** (Chrome UX Report), **Traffic and search archives** (Google and Bing), **Product analytics archives** (PostHog), **Search rankings and backlinks** (DataForSEO, weekly) and **Clarity recordings summary**. Each choice is saved with **Undo** beside it.
 
 Collections that use no connection, such as **Nightly reports** and **Live traffic and counters**, are scheduled on **Settings** > **Data collection**.
 

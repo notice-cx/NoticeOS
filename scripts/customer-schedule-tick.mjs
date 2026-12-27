@@ -27,6 +27,11 @@ const BING_ARCHIVE_LIMIT_MS = 3 * MINUTE;
 // The nightly Bing read lists the sites, then reads each in turn, each read
 // allowed 20 seconds: ten minutes covers the list and 28 sites at that limit.
 const BING_PULL_LIMIT_MS = 10 * MINUTE;
+// AdSense reads the sites in turn, two requests of at most 12 seconds each.
+const ADSENSE_LIMIT_MS = 4 * MINUTE;
+// Page speed holds itself to 120 calls a minute and asks at most 14 for one
+// site: ten minutes covers 85 sites. A run cut off keeps the sites it saved.
+const PAGE_SPEED_LIMIT_MS = 10 * MINUTE;
 const ANALYSIS_ATTEMPT_LIMIT = 3;
 // Between two looks at searches in DataForSEO's queue, which takes five minutes on average.
 const PROVIDER_QUEUE_WAIT_MS = 5 * MINUTE;
@@ -133,7 +138,7 @@ export function customerJobProvider({ job, asset, archive }) {
   // GA4's realtime quota is its own, so a daily archive never holds it back.
   if (job === 'ga4-realtime') return 'google-realtime';
   if (job === 'pull') return asset === null ? 'bing-webmaster' : null;
-  if (['mediavine', 'stripe', 'posthog', 'clarity'].includes(job)) return job;
+  if (['mediavine', 'stripe', 'posthog', 'clarity', 'mercury', 'adsense', 'tempo-mpp', 'crux'].includes(job)) return job;
   if (isCustomerDataForSeoJob(job)) return 'dataforseo';
   if (job === 'notifications') return 'discord';
   if (job === 'portfolio-brief') return 'local-model';
@@ -776,6 +781,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       } }] }];
     const effectTimeoutMs = snapshot ? effectLimits.backup : reporting ? effectLimits.report
       : paid ? PAID_PART_LIMIT_MS : job === 'posthog' ? POSTHOG_LIMIT_MS : job === 'portfolio-brief' ? BRIEFING_LIMIT_MS
+      : job === 'adsense' ? ADSENSE_LIMIT_MS : job === 'crux' ? PAGE_SPEED_LIMIT_MS
       : archive?.provider === 'bing-webmaster' ? BING_ARCHIVE_LIMIT_MS
       : collection?.extendedArchives && archive ? GOOGLE_ARCHIVE_LIMIT_MS : job === 'pull' && asset === null ? BING_PULL_LIMIT_MS : 90_000;
     // A paid job's runs stay in full for good, with the charges they recorded.

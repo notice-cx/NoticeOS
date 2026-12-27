@@ -7,7 +7,7 @@ import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mjs';
 import { CUSTOMER_CAPACITY_URL, CUSTOMER_COLLECTION_HEALTH_URL, CUSTOMER_ERASED_FILES_URL, CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerArchive, customerJobStep, customerJobSubject, customerSchedules, isCustomerJob,
   type CustomerGoogleArchiveTarget } from '../../../scripts/customer-collection.mjs';
-import { approvedWebhook, customerCollectionPolicy, isCustomerDataForSeoJob, PAID_COLLECTION_WINDOW_MS, PAID_PART_LIMIT_MS, selectedCustomerCounter, selectedCustomerPull } from '../../../scripts/customer-collection-policy.mjs';
+import { approvedWebhook, customerCollectionPolicy, isCustomerDataForSeoJob, PAID_COLLECTION_WINDOW_MS, PAID_PART_LIMIT_MS, selectedCustomerCounter, selectedCustomerPull, selectedCustomerSite } from '../../../scripts/customer-collection-policy.mjs';
 import { DATAFORSEO_REPORT_PATHS, dataForSeoPaidTimeoutMs } from '../../../scripts/customer-dataforseo-egress.mjs';
 import { readBoundedJsonText } from '../../../scripts/bounded-json-body.mjs';
 import { readCollectorConfigs } from './config-store.js';
@@ -34,6 +34,11 @@ import { laneDeclined, type LaneRegister } from './lane-mapping.js';
 import { runBingSignals } from './bing-signals.js';
 import { runMediavine } from './mediavine.js';
 import { runStripeRevenue } from './stripe.js';
+import { runMercuryBanking } from './mercury.js';
+import { runAdSenseRevenue } from './adsense.js';
+import { runTempoMpp } from './tempo-mpp.js';
+import { storedTempoSaleSites } from './tempo-sale-tokens.js';
+import { runCruxVitals } from './crux.js';
 import { runPullAdapter, type PullAssetConfig } from './pull.js';
 import { runCountersScrape, type CountersConfig } from './counters.js';
 import { runPosthogDumps } from './posthog-dumps.js';
@@ -337,6 +342,27 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
         // How many failed, so the run's record accounts for each.
         const failed = outcomes.filter(item => item.status === 'failed' || item.subscriptionStatus === 'failed').length;
         return Response.json({ outcome, reason, ...(failed ? { failed } : {}) });
+      }
+      if (job === 'mercury') {
+        const { outcome } = await runMercuryBanking(env, { fetchImpl });
+        return Response.json({ outcome });
+      }
+      if (job === 'adsense') {
+        const { outcome, sites } = await runAdSenseRevenue(env, { fetchImpl, assets: plan.portfolioAssets, laneRegister: options.laneRegister });
+        const failed = sites.filter(item => item.outcome === 'failed').length;
+        return Response.json({ outcome, ...(failed ? { failed } : {}) });
+      }
+      if (job === 'tempo-mpp') {
+        // A sale record is read only from a site whose address this server approved
+        // for this workspace, with the token its own people saved for it.
+        const approved = (await eligibleAssets(env)).filter(site => plan.portfolioAssets?.includes(site.asset)
+          && selectedCustomerSite(policy, workspaceId, site.asset, site.domain));
+        const { outcome } = await runTempoMpp(env, { fetchImpl, saleSites: tx => storedTempoSaleSites(tx, env, approved) });
+        return Response.json({ outcome });
+      }
+      if (job === 'crux') {
+        const { attempted, succeeded, failed } = await runCruxVitals(env, { fetchImpl, assets: plan.portfolioAssets, laneRegister: options.laneRegister });
+        return Response.json({ attempted, succeeded, failed });
       }
       if (job === 'pull') {
         if (asset === null) {
