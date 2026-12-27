@@ -172,7 +172,7 @@ why.
 
 | Authority | Allowed scope |
 | --- | --- |
-| Owner | Ordinary workspace operation, measurement settings, plus membership and role administration and the download of a product's figures (`figures.export`). Cannot give away the last owner or administer another workspace. |
+| Owner | Ordinary workspace operation, measurement settings, plus membership and role administration, the download of a product's figures (`figures.export`), and the answer to a request for extra agent work (`spending.allow`). Cannot give away the last owner or administer another workspace. |
 | Operator | Workspace evidence, assets, integrations, tasks, settings, measurement settings and ordinary workflow operation; no membership administration and, in a hosted workspace, no figures download. The operator of a standalone installation can download them. |
 | Viewer | Approved evidence, charts, revenue, costs, task details and sanitized settings/provider summaries; no account balances (`balances.read`), mutation, secret access or external execution. |
 | Demo reader | An anonymous reader bound by the server to the configured demo workspace and the narrower public-demo policy below. |
