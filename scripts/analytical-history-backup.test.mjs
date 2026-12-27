@@ -202,6 +202,20 @@ for (const [damage, apply, message] of [
   });
 }
 
+test('only a set that never had a backup.json holds no table files without one', async t => {
+  const set = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'noticeos-history-custody-')), '2026-08-01');
+  t.after(() => fs.rm(path.dirname(set), { recursive: true, force: true }));
+  const damaged = message => error => error instanceof DamagedSetError && error.directory === set && error.message === message;
+  await assert.rejects(heldCoverage(set), damaged("The archived history of the set 2026-08-01 can't be checked (its folder is missing)."));
+  await fs.mkdir(set);
+  assert.deepEqual(await heldCoverage(set), []);
+  await fs.writeFile(path.join(set, 'RESTORE.md'), '# NoticeOS backup — 2026-08-01\n');
+  assert.deepEqual(await heldCoverage(set), []);
+  await assert.rejects(heldCoverage(set, { recorded: new Set([set]) }), damaged('The backup.json of the set 2026-08-01 is missing.'));
+  await fs.appendFile(path.join(set, 'RESTORE.md'), '- `backup.json`: copy completeness\n');
+  await assert.rejects(heldCoverage(set), damaged('The backup.json of the set 2026-08-01 is missing.'));
+});
+
 for (const code of ['EIO', 'EACCES']) for (const call of ['open', 'lstat']) {
   test(`${code} on ${call} of a history file is no damage`, async t => {
     const f = await fixture(t);
