@@ -189,8 +189,7 @@ export async function reportFiles({ files, workspaceId, older, commit, late = fa
       result.files += total.files - databases.files; result.bytes += total.bytes - databases.bytes;
       result.databases.files += databases.files; result.databases.bytes += databases.bytes;
       if (!commit) {
-        const unknown = store.prepare(`SELECT DISTINCT substr(key, 1, instr(key || '/', '/') - 1) AS folder FROM (SELECT key FROM _mf_objects UNION ALL SELECT key FROM _mf_multipart_uploads)
-          WHERE key NOT IN (SELECT key FROM temp.older)`).all().map(row => row.folder).filter(folder => !Object.hasOwn(FILE_FOLDERS, folder));
+        const unknown = store.prepare(`SELECT DISTINCT substr(key, 1, instr(key || '/', '/') - 1) AS folder FROM (SELECT key FROM _mf_objects UNION ALL SELECT key FROM _mf_multipart_uploads)`).all().map(row => row.folder).filter(folder => !Object.hasOwn(FILE_FOLDERS, folder));
         if (unknown.length) refuse(`This version cannot delete a customer: it has no rule for the stored files below ${unknown.join(', ')}. Nothing was changed.`);
         continue;
       }

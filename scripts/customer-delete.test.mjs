@@ -51,6 +51,7 @@ test('a deleted customer is gone from the server, and the other one is unchanged
         const upload = await bucket.createMultipartUpload(`cloudflare-d1/${who.id}/${account}/${database}/${randomUUID()}.sql`);
         const part = await upload.uploadPart(1, `${who.slug} ${state} database copy`);
         if (state !== 'unfinished') await upload.complete([part]);
+        else who.finishUpload = () => upload.complete([part]);
       }
       live.run(`INSERT INTO noticeos.integration_leases (workspace_id,lease_key,owner,expires_at,sites) VALUES ('${who.id}','cloudflare-d1:${account}:${database}','${randomUUID()}','epoch','{}');`);
     };
@@ -154,10 +155,14 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       live.run(copying(north, "now() + interval '1 hour'"));
       await assert.rejects(workspace('delete', { waitMinutes: 0 }), /Still running after 0 minutes: a copy of a Cloudflare database\. Nothing was deleted/u);
       live.run(copying(north, "'epoch'"));
-      // Nothing says whose a file in a folder without a rule is.
-      await bucket.put(`new-kind/${south.id}/one.json`, 'south new kind');
-      for (const action of ['check', 'delete']) await assert.rejects(workspace(action), /no rule for the stored files below new-kind\. Nothing was changed/u);
-      await bucket.delete(`new-kind/${south.id}/one.json`);
+      // Nothing says whose a file in a folder without a rule is, also when a record of this workspace names it.
+      const unruled = `new-kind/${south.id}/one.json`;
+      for (const named of [false, true]) {
+        await (named ? store(north, unruled, 'new kind') : bucket.put(unruled, 'new kind'));
+        for (const action of ['check', 'delete']) await assert.rejects(workspace(action), /no rule for the stored files below new-kind\. Nothing was changed/u);
+      }
+      live.run(`SET session_replication_role = replica; DELETE FROM noticeos.archive_objects WHERE object_key = '${unruled}';`);
+      await bucket.delete(unruled);
       assert.deepEqual(await everything(), start);
       assert.deepEqual([cancelled, deletedOn(deleted, north.id)], [[], null]);
       // All older files are one customer's when no other customer has any.
@@ -251,6 +256,8 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       for (const key of ['checkpoints/dataforseo/shop/one.json', 'signals/shop/one.json']) await bucket.put(key, 'south older file');
       await workspace('delete', { workspaceId: south.id, ask: async () => south.name });
       assert.deepEqual(await contents(), theirs);
+      const finished = await west.finishUpload();
+      assert.equal(await (await bucket.get(finished.key)).text(), 'west unfinished database copy', 'an upload of the one that stays goes on');
       assert.match(said.join('\n'), /Workspace: South & Co [\s\S]*Copies of its Cloudflare databases: 2 files, 55 bytes\./u);
       assert.deepEqual(live.sql('SELECT workspace_id FROM noticeos.integration_leases'), [{ workspace_id: west.id }]);
     });
