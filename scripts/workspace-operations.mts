@@ -106,6 +106,7 @@ export type AssetMutationRoute =
   | { readonly kind: 'erase'; readonly asset: string }
   | { readonly kind: 'decision'; readonly asset: string }
   | { readonly kind: 'goal'; readonly asset: string }
+  | { readonly kind: 'source-match'; readonly asset: string }
   | { readonly kind: 'recovery'; readonly asset: string }
   | { readonly kind: 'delegation'; readonly asset: string }
   | { readonly kind: 'first-check'; readonly asset: string }
@@ -131,6 +132,8 @@ export function assetMutationRequest(request: Request): AssetMutationRoute | nul
   const flag = /^\/api\/flags\/([1-9]\d*)$/u.exec(url.pathname);
   if (flag && request.method === 'PATCH' && Number.isSafeInteger(Number(flag[1])))
     return Object.freeze({ kind: 'flag', number: Number(flag[1]) });
+  const match = /^\/api\/assets\/([^/]+)\/source-match$/u.exec(url.pathname);
+  if (match) return request.method === 'POST' ? Object.freeze({ kind: 'source-match', asset: match[1]! }) : null;
   const firstCheck = FIRST_CHECK_PATH.exec(url.pathname);
   if (firstCheck) return request.method === 'POST' ? Object.freeze({ kind: 'first-check', asset: firstCheck[1]! }) : null;
   const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|watch-windows|order|goal|recovery|delegation|erase))?$/u.exec(url.pathname);
@@ -164,7 +167,8 @@ export async function assetMutationInput(request: Request): Promise<{
     onlyKeys(body, ['confirm']);
     if (body.confirm !== route.asset) refuse();
   }
-  else if (route.kind === 'goal') onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction']);
+  else if (route.kind === 'goal') onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction', 'plan']);
+  else if (route.kind === 'source-match') onlyKeys(body, ['createdAt', 'expect', 'source', 'ref', 'match']);
   else if (route.kind === 'recovery') onlyKeys(body, ['createdAt', 'expect', 'release', 'subject', 'step']);
   else if (route.kind === 'delegation') onlyKeys(body, ['createdAt', 'expect', 'kind', 'level', 'days']);
   else if (route.kind === 'first-check') onlyKeys(body, Object.hasOwn(body, 'send') ? ['createdAt', 'send']
@@ -901,6 +905,7 @@ export async function towerOperation(request: Request): Promise<WorkspaceOperati
     if (mutation.kind === 'order') return operation('assets.write', ['moveAsset']);
     if (mutation.kind === 'erase') return operation('assets.write');
     if (mutation.kind === 'goal') return operation('assets.write');
+    if (mutation.kind === 'source-match') return operation('assets.write');
     if (mutation.kind === 'recovery') return operation('assets.write');
     // Widening what agents may do is an owner's act, like admitting a member.
     if (mutation.kind === 'delegation') return operation('memberships.manage');

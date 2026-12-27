@@ -55,6 +55,7 @@ import type {
 import type { AssetDetailResponse, AssetDetailView } from "@shared/asset-detail-views";
 import type { DelegationWrite, ProductDelegation } from "@noticeos/contract/delegation";
 import type { GoalWrite, WorkspaceGoal } from "@shared/product-goal";
+import type { SourceMatches, SourceMatchWrite } from "@shared/source-match";
 import type { RecoveryWrite, ReleaseRecoveryView } from "@shared/release-recovery";
 import type { FirstCheckHandoff, FirstCheckWrite } from "@shared/first-check";
 import type {
@@ -1887,6 +1888,17 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
       }
       return saved;
     }),
+    saveSourceMatch: bind(async (fetch: ApiTransport, asset: string, answer: SourceMatchWrite) => {
+      const response = await fetch("/api/assets/" + encodeURIComponent(asset) + "/source-match", {
+        method: "POST", headers: JSON_WRITE_HEADERS, body: JSON.stringify(answer),
+      });
+      if (!response.ok) throw await refusal(response, "Couldn’t save the answer.");
+      const saved = await response.json() as SourceMatches;
+      if (saved.version !== answer.expect + 1 || !Array.isArray(saved.decisions)) {
+        throw new ApiError("Couldn’t confirm the answer.", response.status);
+      }
+      return saved;
+    }),
     saveReleaseRecovery: bind(async (fetch: ApiTransport, asset: string, change: RecoveryWrite) => {
       const response = await fetch("/api/assets/" + encodeURIComponent(asset) + "/recovery", {
         method: "POST", headers: JSON_WRITE_HEADERS, body: JSON.stringify(change),
@@ -2020,6 +2032,7 @@ export const {
   updateFlag,
   recordDecision,
   saveProductGoal,
+  saveSourceMatch,
   saveReleaseRecovery,
   saveDelegation,
   fetchFirstCheck,

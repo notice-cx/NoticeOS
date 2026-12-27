@@ -50,9 +50,37 @@ For portfolio settings, including your time zone, open [Settings](/tower/setting
 
 ## Set a first goal
 
-1. On **Data sources**, review **What should improve first?** Notice uses a saved customer journey, a known action such as a signup, or the product type to suggest a starting point.
+1. On **Data sources**, review **What should improve first?** Notice suggests a goal from a saved customer journey, a known action such as a signup, enough Google Search Console or Google Analytics history, or the product type.
 2. Edit **Product goal** to describe what success looks like. For a booking site, try “Help people finish their first booking.”
-3. Select **Save goal**. If reports are missing, select **Continue without more sources** to review the first check on **Overview**.
+3. Under **Who is it for?**, choose the people the goal is about. This changes the first check and the proposed work.
+4. Under **What shows progress?**, keep the suggested measurement, choose another or select **No measurement**.
+5. Review **Baseline**, the target and **Check on**, and change the target or date if needed.
+6. Select **Save goal**. If reports are missing, select **Continue without more sources** to review the first check on **Overview**.
+
+After you save, **Proposed work** on **Data sources** lists one item to keep the product working and one to improve it. Both follow the goal’s wording and who it is for. Each says whether it can start now or what it waits for. Notice does not file or start either one.
+
+### Where the numbers come from
+
+- **Baseline** is an average over the last 28 days of reports. A newer source can use 21 or 14 days. Visitors are per day. Search clicks and actions are per week.
+- The line under it names the source, the dates and how many of those days were reported. A day without a report is left out, not counted as zero.
+- The target is the best week in that period, if that week is up to 25% above the baseline. Otherwise it is about 10% above the baseline.
+- **Check on** leaves time for as many new days as the baseline used, plus three days for reports to settle.
+- The baseline stays as saved. It starts again when you change the goal's wording or choose another measurement.
+- If you choose a group other than **Everyone**, the count still includes everyone. The page says so.
+
+**No baseline yet** means no source has enough recent reports for that goal. The text says what is missing and links to the step that would provide it. You can save the goal without a baseline. The improvement then waits for one.
+
+From the check date, **Check due** replaces **Check on**, and **Since then** shows the average over the 28, 21 or 14 most recent days that come after the baseline. Comparing the two does not show what caused a difference.
+
+### Confirm or reject a source
+
+Open **Sources for this product** under the goal to see what Notice found: visitors, search, customer feedback, code checks and a linked task project. Each source shows what it reads.
+
+- A search source for the product's own address is used. If its address is different, or covers a whole domain that can include other products, Notice does not use its history until you select **Use it**.
+- Select **Not this product** to reject a source. Its numbers and findings stop counting toward the goal, the first check and the proposed work. Alerts from it still appear. Collection does not change.
+- Select **Undo** to use it again. If the source is later pointed somewhere else, your earlier answer no longer applies.
+
+The list also names what was not found. The first check can start without it.
 
 ## Inspect and correct the advice
 
@@ -70,7 +98,7 @@ A correction applies to one goal. Select **Edit goal** to change the goal itself
 
 ### Tasks a correction pauses
 
-On **Overview**, **Paused by the correction** lists the open tasks that wait, each with the reason. They stop being paused when the correction ends or you undo it.
+On **Overview** and **Data sources**, **Paused by the correction** lists the open tasks that wait, each with the reason. They stop being paused when the correction ends or you undo it.
 
 - Notice checks the open tasks filed from this product's findings and alerts. Tasks filed any other way are not checked.
 - A task pauses only if it could affect the people you selected. Notice reads that from the words of its finding or alert. A task that names nobody pauses too, because it could include them.
@@ -80,9 +108,9 @@ On **Overview**, **Paused by the correction** lists the open tasks that wait, ea
 
 A correction or its note never approves a release.
 
-In a hosted workspace, owners and operators share the goal and corrections across sign-ins. The product keeps the most recent 100 corrections, including edits and reversals. Only corrections for the current goal appear in **Correction history**. If another person changes the goal while you edit it, reload and review their changes before saving.
+In a hosted workspace, owners and operators share the goal, its source answers and corrections across sign-ins. The product keeps the most recent 100 corrections, including edits and reversals. Only corrections for the current goal appear in **Correction history**. If another person changes the goal while you edit it, reload and review their changes before saving.
 
-On a standalone installation, goals and corrections stay in the current browser.
+On a standalone installation, goals, source answers and corrections stay in the current browser.
 
 ## Send the first check to an agent
 
@@ -93,7 +121,7 @@ The product page then shows the task, who works on it, whether the work stopped,
 ## Verify
 
 - **Data sources** shows which sources are connected and which need attention.
-- After you save a goal, reload **Overview**. **Your goal** shows the saved wording and a suggested check.
+- After you save a goal, reload **Overview**. **Your goal** shows the saved wording, who it is for, its baseline, target and check date, and a suggested check.
 - **Check for data** opens **Overview**. When the first measurement arrives, Home switches from setup to your portfolio.
 
 ## If it didn't work

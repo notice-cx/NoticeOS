@@ -10,6 +10,7 @@ import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSite, type SiteRecord } from "./asset-registry";
 import { loadDelegation } from "./delegation";
 import { loadWorkspaceGoal } from "./product-goal";
+import { loadSourceMatches } from "./source-match";
 import { pauseConflicts, queuedTasks } from "../shared/correction-effects";
 import { loadReleaseRecovery } from "./release-recovery";
 import { loadDailyRevenue, readSiteNames } from "./daily-revenue";
@@ -1835,6 +1836,7 @@ async function assembleAssetDetail(
     codeLines,
     codeChecks,
     productGoal,
+    sourceMatches,
     releaseRecovery,
     delegation,
   ] = await Promise.all([
@@ -1974,6 +1976,7 @@ async function assembleAssetDetail(
     wants("codeLines") ? readCodeLines(store, id, now) : null,
     wants("metrics") ? readLatestChecks(store, id) : null,
     wants("metrics") && !asset.isOs && asset.status !== "retired" ? loadWorkspaceGoal(store, asset, nowMs) : null,
+    wants("metrics") && !asset.isOs && asset.status !== "retired" ? loadSourceMatches(store, asset) : null,
     wants("recovery") && !asset.isOs && asset.status !== "retired" ? loadReleaseRecovery(store, asset, nowMs) : null,
     wants("delegation") && !asset.isOs && asset.status !== "retired" ? loadDelegation(store, asset) : null,
   ]);
@@ -2199,6 +2202,7 @@ async function assembleAssetDetail(
     ...(wants("metrics") ? {
       metrics,
       productGoal,
+      sourceMatches,
       productEvidence: {
         code: codeChecks,
         ...feedbackSummary(latest?.envelope),

@@ -1749,6 +1749,8 @@ export interface AssetDetailPayload {
    * `counters` below, resolved to their freshest lane. */
   metrics: PulseMetric[];
   productGoal: import("./product-goal").WorkspaceGoal | null;
+  /** Which sources a person confirmed or rejected for this product. Null: none yet. */
+  sourceMatches: import("./source-match").SourceMatches | null;
   /** Null for the System and an archived product, which ship nothing. */
   releaseRecovery: import("./release-recovery").ReleaseRecoveryView | null;
   productEvidence: {

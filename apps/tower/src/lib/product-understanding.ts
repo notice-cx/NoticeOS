@@ -1,6 +1,7 @@
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import type { SourceReading } from "@shared/connection-status";
 import { pulseAmber } from "@shared/freshness";
+import type { Audience } from "@shared/goal-plan";
 import type { ProductSuggestion } from "./next-work";
 import { formatCalendarDate } from "./format";
 import { deniedSource, productGoalKey, productSignals, productStart, type ProductStart } from "./product-start";
@@ -29,9 +30,9 @@ type Observation = { source: string; day: string; detail: string };
 type Plan = ProductStart & { inspectionOnly?: true; note?: string };
 
 export function understandProduct(data: Product, readings: SourceReading[], now: number, goal: string | null,
-  history: Correction[], suggestion: ProductSuggestion | null = null) {
+  history: Correction[], suggestion: ProductSuggestion | null = null, audience?: Audience) {
   const signals = productSignals(data, now);
-  const start = productStart(data, readings, now, goal, signals);
+  const start = productStart(data, readings, now, goal, signals, audience);
   const { reportTime, stale, metric, feedback, failed } = signals;
   const code = data.productEvidence?.code;
   const observations: Observation[] = [];
