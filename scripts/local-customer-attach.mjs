@@ -37,7 +37,7 @@ export async function startPreparedCustomer(plan, db, {
     const deliver = operating.mailDelivery ? smtpIdentityMail(operating.mailDelivery, accepts, { launch: smtpLaunch, signal })
       : localMailbox(outbox, accepts);
     app = await startCustomerRuntime(plan, { customer, outbox, workerState: deployment?.workerState ?? owned(path.join(customer, 'worker-state')),
-      deliver, mailFrom: operating.mailDelivery?.from, membershipMail,
+      deliver, mailFrom: operating.mailDelivery?.from, membershipMail, installationOperators: operating.installationOperators,
       workspaces: operating.workspaces, connectionString: db.address, identityDatabase: operating.identityAddress,
       grantConnectionString: operating.grantAddress, credentialsKey: operating.credentialsKey, hostGoogleClient: operating.hostGoogleClient,
       identitySecret: operating.identitySecret, ntasksOrigin: operating.ntasksOrigin,

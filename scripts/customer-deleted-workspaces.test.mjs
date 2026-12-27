@@ -151,6 +151,16 @@ test('a server whose settings file names a workspace without records', { timeout
       } finally { await blocked.close(); }
     });
 
+    await t.test('the app starts beside a workspace its operator created in the Tower, and beside no other', async () => {
+      add(west);
+      await assert.rejects(start(naming(south)), /exactly the prepared customer workspace, and beside it only workspaces created in the Tower/u);
+      live.run(`INSERT INTO noticeos_identity.created_workspaces (workspace_id) VALUES ('${west.id}')`);
+      await start(naming(south));
+      live.run(`SET session_replication_role = replica;
+        DELETE FROM noticeos_identity.created_workspaces; DELETE FROM noticeos_platform.workspace_service_grants WHERE workspace_id='${west.id}';
+        DELETE FROM noticeos_identity.auth_organization WHERE id='${west.id}'; DELETE FROM noticeos.workspaces WHERE workspace_id='${west.id}'`);
+    });
+
     await t.test('without another active customer the app says so and stops', async () => {
       live.run(`UPDATE noticeos.workspaces SET status = 'suspended' WHERE workspace_id = '${south.id}'`);
       await assert.rejects(start(naming(north)), /was deleted on 2026-12-24, and this server has no other active customer/u);

@@ -377,7 +377,7 @@ function trimSignInRecords(identity, log) {
 }
 
 /** Starts the released Tower and private ingest binding with the hosted profile. */
-export async function startLocalCustomer(plan, development, { startSchedules, ntasksOrigin: selectedNtasks, fixtureProvider, demo, build } = {}) {
+export async function startLocalCustomer(plan, development, { startSchedules, ntasksOrigin: selectedNtasks, fixtureProvider, demo, build, installationOperators } = {}) {
   const publicOrigin = new URL(plan.url).origin;
   if (publicOrigin !== `http://${HOST}:${plan.port}` || !development.cluster) throw new Error('Local customer fixture requires its own loopback database.');
   const requestedNtasks = selectedNtasks === undefined ? null : localNtasksOrigin(selectedNtasks);
@@ -398,11 +398,11 @@ export async function startLocalCustomer(plan, development, { startSchedules, nt
   const resumeSince = development.fresh ? undefined : lstatSync(file).mtimeMs;
   return startCustomerRuntime(plan, { ...settings, customer, outbox, deliver, connectionString, identityDatabase, resumeSince,
     workerState: privateDirectory(path.join(customer, 'worker-state'), development.fresh),
-    grantConnectionString, startSchedules, fixtureProvider, demo, build });
+    grantConnectionString, startSchedules, fixtureProvider, demo, build, installationOperators });
 }
 
 /** Runtime composition shared by the disposable fixture and its read-only shadow. */
-export async function startCustomerRuntime(plan, { customer, outbox, workerState, deliver, mailFrom = MAIL_SENDER, membershipMail = false, connectionString,
+export async function startCustomerRuntime(plan, { customer, outbox, workerState, deliver, mailFrom = MAIL_SENDER, membershipMail = false, installationOperators, connectionString,
   identityDatabase, identitySecret, credentialsKey, hostGoogleClient, workspaces, ntasksOrigin = null, grantConnectionString,
   startSchedules, fixtureProvider, shadowAdmission, resumeSince, backupResumeSince, operating, deployment, demo, previewOnly = false, build = buildCustomer,
   log = writeCustomerLog }) {
@@ -533,6 +533,8 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
           ...(shadowAdmission ? { NOTICEOS_CUSTOMER_SHADOW: true } : {}),
           ...backupBinding,
           ...(membershipMail ? { NOTICEOS_IDENTITY_MAIL_WORKSPACES: workspaces.map(workspace => workspace.workspaceId) } : {}),
+          // The Tower's operator page exists only for the people the host's settings name.
+          ...(installationOperators && !shadowAdmission ? { NOTICEOS_INSTALLATION_OPERATORS: installationOperators } : {}),
           NOTICEOS_IDENTITY_EMAIL_FROM: mailFrom },
           assets: { directory: path.join(artifactRoot, artifact.client), binding: assets.binding, run_worker_first: assets.run_worker_first,
             routerConfig: { has_user_worker: true }, assetConfig: { not_found_handling: assets.not_found_handling } },
