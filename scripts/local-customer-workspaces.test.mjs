@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { COLLECTION_SOURCES_PATH } from '../packages/contract/src/collection-sources.ts';
 import { CUSTOMER_WORKSPACES_PATH } from '../packages/contract/src/customer-workspaces.ts';
 import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
 import { CUSTOMER_BACKUP_EFFECT_MS } from './customer-backup.mjs';
@@ -83,11 +84,49 @@ test('the operator adds a customer from the running Tower', { timeout: 180_000 }
         'the operator reads nothing in the workspace they created');
     });
 
-    await t.test('the running schedule takes the new workspace up, and a restart keeps it', async () => {
+    await t.test('the running schedule takes the new workspace up', async () => {
       assert.equal(schedules.status(southId), null);
       now += 60_000;
       await schedules.tick();
       assert.equal(schedules.status(southId)?.error, null);
+    });
+
+    await t.test("only the workspace's owner switches its sources, and the schedule follows at once", async () => {
+      db.cluster.run(`INSERT INTO noticeos.assets(workspace_id,asset_id,display_name,status,list_position)
+          VALUES (:'workspace'::uuid,'south-site','South site','live',1);
+        WITH google AS (INSERT INTO noticeos.integration_connections(workspace_id,provider,scope,created_at,updated_at)
+          VALUES (:'workspace'::uuid,'google','shared',now(),now()) RETURNING workspace_id,connection_id)
+        INSERT INTO noticeos.connection_secrets(workspace_id,connection_id,secret_version,ciphertext,iv,key_version,field_names,created_at)
+          SELECT workspace_id,connection_id,1,'\\x00',decode(repeat('00',12),'hex'),1,'[]',now() FROM google`, { vars: { workspace: southId } });
+      const inSouth = { ...south, [WORKSPACE_SELECTION_HEADER]: southId };
+      const choose = (headers, on, expect) => http(COLLECTION_SOURCES_PATH, { source: 'google', on, expect }, headers);
+      const reads = () => schedules.status(southId).registeredJobs.includes('counters');
+      const google = async (headers = inSouth) => {
+        const { version, sources } = await (await http(COLLECTION_SOURCES_PATH, undefined, headers)).json();
+        return [version, sources.find(source => source.id === 'google').on];
+      };
+      assert.deepEqual(await google(), [0, true]);
+      for (const stranger of [operator, other]) {
+        const headers = { ...stranger, [WORKSPACE_SELECTION_HEADER]: southId };
+        assert.equal((await choose(headers, false, 0)).status, 403);
+        assert.equal((await http(COLLECTION_SOURCES_PATH, undefined, headers)).status, 403);
+      }
+      const role = name => db.cluster.run(`UPDATE noticeos_identity.auth_member SET role=:'role' WHERE organization_id=:'workspace'::uuid`,
+        { vars: { role: name, workspace: southId } });
+      for (const name of ['operator', 'viewer']) {
+        role(name);
+        assert.equal((await choose(inSouth, false, 0)).status, 403, name);
+        assert.deepEqual(await google(), [0, true], name);
+      }
+      role('owner');
+      assert.equal((await choose(inSouth, false, 0)).status, 200);
+      assert.equal(reads(), false);
+      assert.deepEqual([await google(), await google({ ...operator, [WORKSPACE_SELECTION_HEADER]: east.workspaceId })], [[1, false], [0, true]]);
+      assert.equal((await choose(inSouth, true, 1)).status, 200);
+      assert.equal(reads(), true);
+    });
+
+    await t.test('a restart keeps the new workspace', async () => {
       await app.close(); app = undefined;
       db.close(); db = undefined;
       db = openDevelopmentStart(plan, { profile: 'hosted' });

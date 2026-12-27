@@ -28,7 +28,7 @@ import { releasedDefaultDocuments } from './released-defaults.mjs';
 import { isPrivateTowerOrigin } from './browser-request-policy.mjs';
 import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled } from './workspace-operations.mjs';
 import { CUSTOMER_BACKUP_PATH, customerBackupBearer, customerBackupGateway } from './customer-backup.mjs';
-import { CUSTOMER_CAPACITY_PATH, CUSTOMER_COLLECT_PATH } from './customer-collection.mjs';
+import { CUSTOMER_CAPACITY_PATH, CUSTOMER_COLLECT_PATH, customerSourceLimits } from './customer-collection.mjs';
 import { readCustomerCapacity } from './customer-capacity.mjs';
 import { CLOUDFLARE_D1_BACKUP_PATH } from '../packages/contract/src/cloudflare-d1.mjs';
 import { BING_AI_EXPORTS_PATH, BING_AI_EXPORT_BODY_MAX } from '../packages/contract/src/bing-ai-export-files.mjs';
@@ -535,6 +535,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
           ...(membershipMail ? { NOTICEOS_IDENTITY_MAIL_WORKSPACES: workspaces.map(workspace => workspace.workspaceId) } : {}),
           // The Tower's operator page exists only for the people the host's settings name.
           ...(installationOperators && !shadowAdmission ? { NOTICEOS_INSTALLATION_OPERATORS: installationOperators } : {}),
+          NOTICEOS_CUSTOMER_SOURCES: JSON.stringify(customerSourceLimits(collection)),
           NOTICEOS_IDENTITY_EMAIL_FROM: mailFrom },
           assets: { directory: path.join(artifactRoot, artifact.client), binding: assets.binding, run_worker_first: assets.run_worker_first,
             routerConfig: { has_user_worker: true }, assetConfig: { not_found_handling: assets.not_found_handling } },

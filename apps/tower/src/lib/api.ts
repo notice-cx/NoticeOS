@@ -11,6 +11,7 @@ import { responseJson } from './response-value';
 import { decodeWallMoney, decodeAssetMoney, decodeFinancials, bankingValue } from './money-response';
 import { DEMO_PRESENTATION_PATH, decodeDemoPresentation, type DemoPresentation } from '@shared/demo-presentation';
 import { fetchMembershipsRequest, manageMembershipRequest } from './membership-client';
+import { chooseCollectionSourceRequest, fetchCollectionSourcesRequest } from './collection-sources-client';
 import { fetchCustomerWorkspacesRequest, manageCustomerWorkspaceRequest } from './customer-workspaces-client';
 import { disconnectAgentRequest, fetchConnectedAgentsRequest } from './agent-access';
 import { ANALYSIS_WORKFLOWS_PATH, type AnalysisAssignment, type AnalysisAssignmentProject, type AnalysisWorkflow, type AnalysisRun, type AnalysisResult, type AnalysisWorkflowResponse, type AnalysisWorkflowsResponse, type CreateAnalysisWorkflow } from '@shared/analysis-workflows';
@@ -1817,6 +1818,8 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     manageMembership: bind(manageMembershipRequest),
     fetchCustomerWorkspaces: bind(fetchCustomerWorkspacesRequest),
     manageCustomerWorkspace: bind(manageCustomerWorkspaceRequest),
+    fetchCollectionSources: bind(fetchCollectionSourcesRequest),
+    chooseCollectionSource: bind(chooseCollectionSourceRequest),
     fetchConnectedAgents: bind(fetchConnectedAgentsRequest),
     disconnectAgent: bind(disconnectAgentRequest),
     beginGoogleOAuth: bind((fetch: ApiTransport, signal?: AbortSignal, provider: GoogleOAuthProvider = 'google', report?: ReportReturn) => beginGoogleOAuthRequest(fetch, entryOrigin, signal, provider, report)),
@@ -1931,6 +1934,8 @@ export const {
   manageMembership,
   fetchCustomerWorkspaces,
   manageCustomerWorkspace,
+  fetchCollectionSources,
+  chooseCollectionSource,
   fetchConnectedAgents,
   disconnectAgent,
   beginGoogleOAuth,

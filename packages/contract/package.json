@@ -30,6 +30,10 @@
       "types": "./src/local-model-settings.d.mts",
       "default": "./src/local-model-settings.mjs"
     },
+    "./collection-sources": {
+      "types": "./src/collection-sources.ts",
+      "default": "./src/collection-sources.ts"
+    },
     "./customer-workspaces": {
       "types": "./src/customer-workspaces.ts",
       "default": "./src/customer-workspaces.ts"

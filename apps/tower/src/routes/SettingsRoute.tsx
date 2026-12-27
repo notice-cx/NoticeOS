@@ -70,6 +70,7 @@ import { backupStatus, lastGoodCopy } from "@/lib/backups";
 import { cn } from "@/lib/utils";
 import { useCanManageMembers, useBrowserContext, useHasConnectedAgents, useInstallationOperator } from "@/lib/browser-context";
 import { MembersSection } from "@/routes/settings/MembersSection";
+import { CollectionSourcesPanel } from "@/routes/settings/CollectionSourcesPanel";
 import { CustomerWorkspacesSection } from "@/routes/settings/CustomerWorkspacesSection";
 import { ConnectedAgentsSection } from "@/routes/settings/ConnectedAgentsSection";
 import { PanelLock, SettingsPanel } from "@/routes/settings/SettingsPanel";
@@ -892,6 +893,7 @@ function CollectionSection({ settings }: { settings: SettingsPayload }) {
 
   return (
     <>
+      <CollectionSourcesPanel />
       {/* When a collection no connection feeds runs, edited here: one row per
           collection and one pick, saved beside the row with its Undo. A
           collection a connection feeds is changed on that connection's Manage

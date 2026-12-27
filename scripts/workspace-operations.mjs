@@ -171,6 +171,19 @@ export function personPreferenceRequest(request) {
         return Object.freeze({ method: 'GET' });
     return request.method === 'PUT' ? Object.freeze({ method: 'PUT' }) : null;
 }
+/** Which sources the workspace's schedule collects from: anyone in it reads
+ * the choices, and its owner changes one. The route validates the body. */
+export const COLLECTION_SOURCES_ROUTE = '/api/collection-sources';
+export function collectionSourcesRequest(request) {
+    if (!(request instanceof Request) || request.url.length > 2048)
+        return null;
+    const url = new URL(request.url);
+    if (url.pathname !== COLLECTION_SOURCES_ROUTE || request.url.includes('?') || url.hash || url.username || url.password)
+        return null;
+    if (request.method === 'GET' && request.body === null)
+        return Object.freeze({ method: 'GET' });
+    return request.method === 'POST' ? Object.freeze({ method: 'POST' }) : null;
+}
 /** One fixed provider read, with no body or caller-selected discovery scope. */
 export function isHostedGoogleDiscovery(request) {
     const url = new URL(request.url);
@@ -1003,6 +1016,12 @@ export async function towerOperation(request) {
         if (!personPreferenceRequest(request))
             refuse();
         return operation('preferences.self');
+    }
+    if (pathname === COLLECTION_SOURCES_ROUTE) {
+        const sources = collectionSourcesRequest(request);
+        if (!sources)
+            refuse();
+        return operation(sources.method === 'GET' ? 'settings.read' : 'collection.choose');
     }
     const mutation = assetMutationRequest(request);
     if (mutation) {

@@ -9,7 +9,7 @@ import { PRODUCT_ENV, workspaceProfile } from './product-env.mjs';
 import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { createWorkspaceAdmission } from './workspace-admission.mjs';
 import { AGENT_RESOURCE_PATH, bearerToken } from './agent-access.mjs';
-import { towerOperation, isHostedStoredRead, isHostedGoogleDiscovery, liveProviderReadRequest, connectionReadinessRequest, credentialWriteRequest, credentialWriteInput, providerCollectionRequest, providerCollectionInput, storedResearchReadRequest, assetMutationRequest, assetMutationInput, personPreferenceRequest, watchQueryHistoryRequest, watchQueryHistoryRange, siteIconsReadRequest, siteIconsReadInput, siteReportGrantRequest, figuresExportRequest } from './workspace-operations.mjs';
+import { towerOperation, isHostedStoredRead, isHostedGoogleDiscovery, liveProviderReadRequest, connectionReadinessRequest, credentialWriteRequest, credentialWriteInput, providerCollectionRequest, providerCollectionInput, storedResearchReadRequest, assetMutationRequest, assetMutationInput, personPreferenceRequest, collectionSourcesRequest, watchQueryHistoryRequest, watchQueryHistoryRange, siteIconsReadRequest, siteIconsReadInput, siteReportGrantRequest, figuresExportRequest } from './workspace-operations.mjs';
 import { ingestOperation, WATCH_WINDOW_FIELDS } from './workspace-operations.mjs';
 import { isBingAiExportRequest, isCloudflareD1Request, isScheduledJobRunRequest, mediavineCardInput, mediavineCardRequest } from './workspace-operations.mjs';
 import { isModelSettingsRequest, isPortfolioBriefRead, modelSettingsInput } from './workspace-operations.mjs';
@@ -318,15 +318,15 @@ export async function withWorkspaceEntry(env, request, work, adapters = dependen
     const reportGrant = siteReportGrantRequest(proof);
     const analysisWorkflow = analysisWorkflowRequest(proof);
     const analysisAssignment = analysisAssignmentRequest(proof);
-    const modelSettings = isModelSettingsRequest(proof), briefingRead = isPortfolioBriefRead(proof);
-    if ((analysisWorkflow || analysisAssignment || modelSettings || briefingRead) && kind !== 'hosted')
+    const modelSettings = isModelSettingsRequest(proof), briefingRead = isPortfolioBriefRead(proof), sources = collectionSourcesRequest(proof);
+    if ((analysisWorkflow || analysisAssignment || modelSettings || briefingRead || sources) && kind !== 'hosted')
         refuse();
     if ((!settings && !googleStart && !storedResearch && !isHostedStoredRead(proof) && !isHostedGoogleDiscovery(proof)
         && !connectionReadinessRequest(proof) && !credentialWriteRequest(proof)
         && !providerCollectionRequest(proof) && !mediavineCardRequest(proof) && !liveProviderReadRequest(proof) && !assetMutationRequest(proof)
         && !watchQueryHistoryRequest(proof) && !siteIconsReadRequest(proof) && !figuresExportRequest(proof) && !isCloudflareD1Request(proof) && !isBingAiExportRequest(proof)
         && !personPreferenceRequest(proof) && !isScheduledJobRunRequest(proof) && !task && !reportGrant && !analysisWorkflow && !analysisAssignment
-        && !modelSettings && !briefingRead)
+        && !modelSettings && !briefingRead && !sources)
         || selected.kind !== 'workspace' || selected.action === null)
         refuse();
     const origin = binding(env, 'workspaceOrigin');
@@ -339,7 +339,7 @@ export async function withWorkspaceEntry(env, request, work, adapters = dependen
     const agent = bearer !== null;
     if (agent && (bearer === false || kind !== 'hosted' || pathname !== AGENT_RESOURCE_PATH))
         refuse();
-    if (!agent && (proof.method === 'PUT' || googleStart || isScheduledJobRunRequest(proof) || storedResearch || assetMutationRequest(proof) || modelSettings
+    if (!agent && (proof.method === 'PUT' || googleStart || isScheduledJobRunRequest(proof) || storedResearch || assetMutationRequest(proof) || modelSettings || sources?.method === 'POST'
         || (reportGrant && reportGrant.method !== 'GET')
         || ((isCloudflareD1Request(proof) || isBingAiExportRequest(proof)) && proof.method === 'POST')))
         browser.assertEffect(proof);

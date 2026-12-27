@@ -157,6 +157,7 @@ export const NOT_STANDALONE_FEATURES: Readonly<Record<string, string>> = {
   "/api/session": "Who is signed in, in every profile.",
   "/api/demo/presentation": "The public demo's own page.",
   "/api/customer-workspaces": "The page of the person who runs a customer server; its own route tests cover who may use it.",
+  "/api/collection-sources": "The sources a customer workspace's owner switches on and off; standalone names them in its own settings.",
   "/api/me/preferences/view": "A signed-in person's saved view; standalone keeps it in the browser.",
   "/api/pulse": "Where a site sends its own report; standalone takes it through the command door.",
   "/api/internal/tempo-sales": "Between the two Workers, never from a page.",

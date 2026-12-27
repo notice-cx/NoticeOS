@@ -50,7 +50,22 @@ export declare function customerArchive(value: unknown, nowMs?: number): Custome
 /** Every archive a run can be for, one entry per report. */
 export declare function customerArchives(): CustomerArchive[];
 export declare function customerJobSubject(asset: string, archive?: CustomerArchive): string;
-/** Return eligible jobs, including paused jobs. The caller must already hold
- * a fresh service grant for this store. */
+export interface CustomerSource {
+    readonly id: string;
+    readonly label: string;
+    readonly jobs: readonly string[];
+}
+/** Every source a workspace's owner switches on and off, with the names of the jobs that read it. */
+export declare const CUSTOMER_SOURCES: readonly CustomerSource[];
+/** The sources this server's settings allow: every workspace, or the ones they name. */
+export declare function customerSourceLimits(policy: CustomerCollectionPolicy | undefined): Readonly<Record<string, true | readonly string[]>>;
+/** The one document that keeps a workspace's switches. It names only sources its
+ * owner switched off, so without it the server's settings alone decide. */
+export declare const COLLECTION_SOURCES_DOCUMENT = "collection-sources";
+export declare function switchedOffSources(body: unknown): readonly string[];
+/** Return eligible jobs, including paused jobs, without the sources this
+ * workspace's owner switched off. The caller must already hold a fresh service
+ * grant for this store. Planning and each run ask here, so a run that was
+ * planned before a source was switched off collects nothing. */
 export declare function customerSchedules(store: WorkspaceStore, asset?: string | null, policy?: CustomerCollectionPolicy, googleScope?: readonly CustomerGoogleArchiveTarget[]): Promise<CustomerSchedule[]>;
 export {};

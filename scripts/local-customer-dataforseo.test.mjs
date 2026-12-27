@@ -89,6 +89,14 @@ test('an attached customer buys approved reports and recovers a paid result unde
         .filter(({ job }) => job.startsWith('dataforseo')).map(({ job }) => job);
       assert.deepEqual(await paidJobs({}), []);
       assert.deepEqual(await paidJobs({ paidDataForSeo: [{ ...approval, weekly: false, recovery: true }] }), ['dataforseo-recovery']);
+      const switches = off => db.cluster.run(`INSERT INTO noticeos.config_documents(workspace_id,document_key,body,version,updated_by,updated_at)
+        VALUES (:'workspace'::uuid,'collection-sources',:'body'::json,1,'fixture',now())
+        ON CONFLICT (workspace_id,document_key) DO UPDATE SET body=excluded.body`, { vars: { workspace: east, body: JSON.stringify({ off }) } });
+      switches(['dataforseo']);
+      assert.deepEqual(await paidJobs({ paidDataForSeo: [approval] }), [], 'an owner can stop research the operator approved');
+      switches([]);
+      assert.deepEqual(await paidJobs({}), [], 'and cannot start research the operator did not approve');
+      assert.deepEqual(await paidJobs({ paidDataForSeo: [approval] }), ['dataforseo']);
     } finally { await store.close(); }
     const file = path.join(root, 'settings.json');
     writeFileSync(file, JSON.stringify({

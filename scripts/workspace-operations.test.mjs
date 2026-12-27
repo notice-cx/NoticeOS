@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { COLLECTION_SOURCES_PATH } from '../packages/contract/src/collection-sources.ts';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { atDeadline, fakeClock } from './test-deadline.mjs';
 import { ADDABLE_DOCUMENTS, CONFIG_KNOBS, CONFIG_REGISTERS } from './config-documents.mjs';
 import { GOOGLE_INTEGRATION_START, figuresExportRequest, googleOAuthRequest, OperationRefused, ingestOperation, towerOperation, providerCollectionInput, liveProviderReadRequest, siteIconsReadInput, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest,
-  PERSON_VIEW_PREFERENCE_PATH, personPreferenceRequest, isHostedStoredRead } from './workspace-operations.mjs';
+  COLLECTION_SOURCES_ROUTE, collectionSourcesRequest, PERSON_VIEW_PREFERENCE_PATH, personPreferenceRequest, isHostedStoredRead } from './workspace-operations.mjs';
 
 const origin = 'https://fixture.example.test';
 const request = (path, method = 'GET', body, headers = {}) => new Request(origin + path, {
@@ -708,6 +709,18 @@ test('stored watch history fixes asset, query and released GSC metric without ca
   await assert.rejects(ingestOperation('watchQueryHistory', request(base + '?query=q&metric=clicks', 'POST', {})), OperationRefused);
 });
 
+
+test('collection switches are read by anyone in the workspace and changed by a choice of its owner', async () => {
+  assert.equal(COLLECTION_SOURCES_ROUTE, COLLECTION_SOURCES_PATH);
+  const read = request(COLLECTION_SOURCES_ROUTE), change = request(COLLECTION_SOURCES_ROUTE, 'POST', { source: 'google', on: false, expect: 0 });
+  assert.deepEqual([collectionSourcesRequest(read), collectionSourcesRequest(change)], [{ method: 'GET' }, { method: 'POST' }]);
+  assert.deepEqual([(await towerOperation(read)).action, (await towerOperation(change)).action], ['settings.read', 'collection.choose']);
+  for (const refused of [request(COLLECTION_SOURCES_ROUTE, 'PUT', {}), request(COLLECTION_SOURCES_ROUTE, 'DELETE'),
+    request(COLLECTION_SOURCES_ROUTE + '?workspace=' + randomUUID()), request(COLLECTION_SOURCES_ROUTE + '/google', 'POST', {})]) {
+    assert.equal(collectionSourcesRequest(refused), null, `${refused.method} ${refused.url}`);
+    await assert.rejects(towerOperation(refused), OperationRefused);
+  }
+});
 
 test("a person's saved view is one fixed path, read or replaced, naming no person, workspace or receiver", async () => {
   assert.equal(PERSON_VIEW_PREFERENCE_PATH, '/api/me/preferences/view');
