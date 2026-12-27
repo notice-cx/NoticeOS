@@ -133,10 +133,14 @@ function productsWithHistory(session, workspaceId) {
 /** The report files that the stored records of these products, or of no product, name. */
 const namedFiles = (session, workspaceId, without = [], among = null) => {
   const kept = without.length ? `AND (asset_id IS NULL OR asset_id NOT IN (${without.map(literal).join(', ')}))` : '';
-  const only = among ? `AND object_key IN (${among.flatMap(key => [key, key.replace(legacyCopy(workspaceId, ''), '')]).map(literal).join(', ')})` : '';
-  return session.sql(`SELECT object_key AS key FROM noticeos.archive_objects WHERE workspace_id = '${workspaceId}' ${only}
+  const only = among ? 'AND object_key IN (SELECT key FROM asked)' : '';
+  const query = `SELECT object_key AS key FROM noticeos.archive_objects WHERE workspace_id = '${workspaceId}' ${only}
       AND object_seq IN (SELECT object_seq FROM noticeos.archive_runs WHERE workspace_id = '${workspaceId}' ${kept})
-    UNION SELECT object_key FROM noticeos.research_log WHERE workspace_id = '${workspaceId}' AND object_key IS NOT NULL ${kept} ${only}`).map(row => row.key);
+    UNION SELECT object_key FROM noticeos.research_log WHERE workspace_id = '${workspaceId}' AND object_key IS NOT NULL ${kept} ${only}`;
+  if (!among) return session.sql(query).map(row => row.key);
+  // Through psql's input, because Linux refuses the keys of a few hundred files as one argument.
+  const asked = new Set(among.flatMap(key => [key, key.replace(legacyCopy(workspaceId, ''), '')]));
+  return session.script(`WITH asked AS (SELECT unnest(ARRAY[${[...asked].map(literal).join(', ')}]::text[]) AS key) ${query};`).map(row => row.key);
 };
 /** A file from before each workspace had its own folder is stored under this copy's key. */
 const legacyCopy = (workspaceId, key) => `workspaces/${workspaceId}/raw/legacy/${key}`;

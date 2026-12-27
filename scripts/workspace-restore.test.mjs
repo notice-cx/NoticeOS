@@ -541,6 +541,11 @@ test('one workspace goes back to its backup while another keeps working', { time
       };
       const files = ['back', 'recorded-since', 'recorded-late'];
       for (const file of [...files, 'gone', 'only-here']) await bucket.put(at(file), `${file} whole`);
+      // Together their keys are longer than the 128 KB that Linux allows for one argument of a program.
+      const many = Array.from({ length: 150 }, (_, index) => at(`many/${index}/`.padEnd(940, 'x')));
+      const inGroups = async run => { for (let from = 0; from < many.length; from += 40) await Promise.all(many.slice(from, from + 40).map(run)); };
+      const manyThere = () => bucket.list({ prefix: at('many/') }).then(({ objects }) => objects.length);
+      await inGroups(key => bucket.put(key, 'one of many'));
       const place = holding('only-here whole')[0], blobs = path.dirname(place);
       rmSync(place);
       const startedAt = new Date().toISOString();
@@ -550,6 +555,7 @@ test('one workspace goes back to its backup while another keeps working', { time
       // Saved again since, so the copy in the backup is another file on the disk than the damaged one.
       for (const file of files) { await bucket.put(at(file), `${file} since`); damage(`${file} since`, `${file} WRONG`); }
       await bucket.delete(at('gone'));
+      await inGroups(key => bucket.delete(key));
       const now = async () => Object.fromEntries(await Promise.all([...files, 'gone', 'only-here'].map(async file => [file, await textOf(at(file))])));
       const start = await now(), theirs = [await textOf(south.first), await textOf(south.second)];
       assert.deepEqual([start, nameless()], [{ back: 'back WRONG', 'recorded-since': 'recorded-since WRONG', 'recorded-late': 'recorded-late WRONG', gone: undefined, 'only-here': 'only-here whole' }, []]);
@@ -561,18 +567,19 @@ test('one workspace goes back to its backup while another keeps working', { time
       const stopped = { ...live, sql(text) { if (/hosted_job_occurrences WHERE\s+state = 'running'/u.test(text)) throw new Error('stopped'); return live.sql(text); } };
       await assert.rejects(northStep('apply', { live: stopped }), /stopped/u);
       const put = nameless().filter(file => file !== saving);
-      assert.equal(put.length, 4);
+      assert.equal(put.length, 4 + many.length);
       for (const file of put) writeFileSync(`${file}.next`, 'half');
       // The next one stops after the entries went in, and before it removes what they had replaced.
       await assert.rejects(northStep('apply', { live: { ...live, script() { throw new Error('stopped'); } } }), /stopped/u);
       assert.deepEqual([await now(), nameless()], [{ back: 'back whole', 'recorded-since': 'recorded-since whole', 'recorded-late': 'recorded-late whole', gone: 'gone whole', 'only-here': 'only-here whole' }, [saving]]);
+      assert.equal(await manyThere(), many.length);
       const old = readdirSync(path.join(folder, 'replaced'));
       assert.equal(old.length, 3);
       for (const id of old) { writeFileSync(path.join(blobs, id), readFileSync(path.join(folder, 'replaced', id))); writeFileSync(path.join(blobs, `${id}.next`), 'half'); }
       record('recorded-since');
       let asked = 0;
-      await northStep('open', { live: { ...live, sql(text) { if (text.includes('object_key IN (') && !asked++) record('recorded-late'); return live.sql(text); } } });
-      assert.deepEqual([asked, await now(), nameless()], [1, { ...start, 'recorded-since': 'recorded-since whole', 'recorded-late': 'recorded-late whole' }, [saving]]);
+      await northStep('open', { live: { ...live, script(text) { if (text.includes('object_key IN (') && !asked++) record('recorded-late'); return live.script(text); } } });
+      assert.deepEqual([asked, await manyThere(), await now(), nameless()], [1, 0, { ...start, 'recorded-since': 'recorded-since whole', 'recorded-late': 'recorded-late whole' }, [saving]]);
       assert.deepEqual([readFileSync(saving, 'utf8'), await textOf(south.first), await textOf(south.second)], ['being saved', ...theirs]);
       rmSync(saving);
     });
