@@ -12,12 +12,14 @@ const PASSIVE_READ_HOURS = HOSTED_WALL_REFRESH_MS / 3_600_000;
  * late answer says only that nobody looked for a while. */
 export type WorkAnswer = WorkPayload & { lateSince: string | null };
 
+const answeredLate = (work: WorkPayload) =>
+  work.projects.length > 0 && isAmber(Date.parse(work.generatedAt), work.capturedAt, PASSIVE_READ_HOURS);
+
 export function datedWork(work: WorkPayload, held: WorkAnswer | undefined): WorkAnswer {
   const answeredMs = Date.parse(work.generatedAt);
-  const late = work.projects.length > 0 && isAmber(answeredMs, work.capturedAt, PASSIVE_READ_HOURS);
   // An answer from before the page was left says nothing about this visit.
   const since = held && !isAmber(answeredMs, held.generatedAt, PASSIVE_READ_HOURS) ? held.lateSince : null;
-  return { ...work, lateSince: late ? since ?? work.generatedAt : null };
+  return { ...work, lateSince: answeredLate(work) ? since ?? work.generatedAt : null };
 }
 
 /**
@@ -37,8 +39,9 @@ export function workOutdated({ data, fetchStatus }: { data: WorkAnswer | undefin
  * Whether tasks may have been filed since the ones a surface holds: Ntasks is
  * still being asked behind a late answer, or no answer has come for longer
  * than a passive surface waits. What such a list names can be shown. That
- * nothing else waits cannot be said from it.
+ * nothing else waits cannot be said from it. Read from the answer's own times,
+ * which the change stream moves without a read, and not from `lateSince`.
  */
 export function workLate(data: WorkAnswer | undefined, nowMs: number): boolean {
-  return data !== undefined && (Boolean(data.lateSince) || isAmber(nowMs, data.capturedAt, PASSIVE_READ_HOURS, 3));
+  return data !== undefined && (answeredLate(data) || isAmber(nowMs, data.capturedAt, PASSIVE_READ_HOURS, 3));
 }

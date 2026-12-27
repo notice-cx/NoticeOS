@@ -58,7 +58,7 @@ function card(id: string, displayName: string) {
     netByMonthCurrency: 'USD', netByMonth: [], netByMonthProvisionalFrom: null };
 }
 
-function fixture({ sites = 1, mode = 'hosted' }: { sites?: number; mode?: 'hosted' | 'standalone' } = {}) {
+function fixture({ sites = 1, mode = 'hosted', page }: { sites?: number; mode?: 'hosted' | 'standalone'; page?: Window } = {}) {
   const denied = new Set<string>();
   const failing = new Set<string>();
   const reads: string[] = [];
@@ -78,6 +78,7 @@ function fixture({ sites = 1, mode = 'hosted' }: { sites?: number; mode?: 'hoste
   };
   const runtime = createBrowserRuntime(mode === 'hosted' ? owner : { mode, clientGeneration: 1 }, {
     origin: location.origin,
+    page,
     fetch: async (input, init) => {
       const url = new URL(String(input));
       const path = url.pathname;
@@ -267,6 +268,27 @@ describe('the next decision on a customer Home', () => {
       expect(lead()).toBe('Checking for new decisions');
       await elapsed(30_000);
       expect(lead()).toBe('Nothing needs your decision');
+    } finally { ui.unmount(); f.runtime.retire(); }
+  });
+
+  it('is ruled out once the change stream says that an old, empty list is still right', async () => {
+    let source!: EventTarget;
+    const page = Object.assign(new EventTarget(), { document: { readyState: 'complete' }, navigator: {},
+      EventSource: class extends EventTarget { constructor() { super(); source = this; } close() {} } }) as unknown as Window;
+    const f = fixture({ sites: 2, mode: 'standalone', page });
+    Object.assign(f.tasks, { savedAt: Date.now() - 9 * 3_600_000, savedBeforeDecision: true, ntasksUp: false });
+    const ui = home(f);
+    try {
+      act(() => { source.dispatchEvent(new Event('open')); });
+      await elapsed(100);
+      expect(lead()).toBe('The last task update is out of date');
+      const reads = f.count(work);
+      const now = new Date().toISOString();
+      act(() => { source.dispatchEvent(new MessageEvent('fresh', { data: JSON.stringify({ topic: 'work', times: { generatedAt: now, capturedAt: now } }) })); });
+      await elapsed(100);
+      expect(lead()).toBe('Nothing needs your decision');
+      expect(screen.queryByText('Queue not fully read.')).toBeNull();
+      expect(f.count(work)).toBe(reads);
     } finally { ui.unmount(); f.runtime.retire(); }
   });
 
