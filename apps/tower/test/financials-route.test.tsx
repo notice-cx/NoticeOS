@@ -1798,6 +1798,19 @@ describe("/financials — the month, drawn", () => {
     expect(container.textContent!.match(/Mediavine/g)).toHaveLength(1);
   });
 
+  it("keeps costs and confirmed payments when the missing days could not be read, and says so once", () => {
+    const unchecked: Partial<UnreadRevenue> = { through: null, gaps: [], late: true, unchecked: true };
+    const total = { currency: "USD", revenue: 515.94, cost: 200, net: 315.94 };
+    const { container } = renderPage(payload({ months: [{ period: "2026-08", booked: usd(75), estimated: usd(440.94, 200), total,
+      unread: [unread("meadow.example", "Meadow Board", unchecked), unread("northwind.example", "Northwind", unchecked)] }] }));
+    const hero = container.querySelector<HTMLElement>("[data-money-answer]")!;
+    expect(hero.querySelector("[data-money-revenue] dd")).toHaveTextContent(/^—$/);
+    expect(hero.querySelector("[data-money-cost] dd")).toHaveTextContent("$200");
+    expect(hero.querySelector("[data-money-confirmed]")).toHaveTextContent("$75 confirmed revenue");
+    expect(within(hero).getAllByText("Could not check estimated revenue for missing days")).toHaveLength(1);
+    expect(container.textContent).not.toMatch(/440\.94|515\.94/);
+  });
+
   it("states no total under the products when the one that failed has no row", () => {
     const { container } = renderPage(payload({ months: [{ ...month("2026-08", 440.94, 200), unread: [unread("northwind.example", "Northwind")] }] }));
     expect(container.querySelector('[data-money-site="northwind.example"]')).toBeNull();
