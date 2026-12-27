@@ -50,7 +50,7 @@ const ALLOWED_PACKAGE_SCRIPTS = new Map([]);
  * they assert ABOUT this rule (this file names the flag it forbids), and none
  * of them spawn wrangler. */
 function scriptFiles() {
-  const runnable = (name) => name.endsWith('.mjs') && !name.endsWith('.test.mjs');
+  const runnable = (name) => /(?<!\.test|\.d)\.m[jt]s$/u.test(name);
   const runnerDir = path.join(SCRIPTS_DIR, 'runner');
   const runner = existsSync(runnerDir)
     ? readdirSync(runnerDir).filter(runnable).map((name) => `runner/${name}`)
@@ -138,6 +138,7 @@ function code(source) {
 
 test("the sweep reads the local runner's own modules too", () => {
   assert.ok(scriptFiles().includes('os-up.mjs'));
+  assert.ok(scriptFiles().includes('miniflare-v4.mts'), 'a TypeScript source runs as it is, so it is swept too');
   assert.ok(scriptFiles().includes('runner/config.mjs'), 'scripts/runner/ must be swept like scripts/');
 });
 

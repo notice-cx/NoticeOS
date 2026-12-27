@@ -3472,7 +3472,7 @@ test("a first visit to Home asks for at most 20 files", desktopOnly("the files a
 // the rest in behind it. The TV draws its widgets from read-only modules and
 // must download none of these.
 const DESK_ONLY_MODULE =
-  /\/(src\/components\/(RuleTune|KnobEditor|TaskComposer|Timeline|HandoffTaskBadge)\.tsx|src\/hooks\/useTasks\.ts|(scripts|shared)\/config-registers\.(mjs|ts))$/;
+  /\/(src\/components\/(RuleTune|KnobEditor|TaskComposer|Timeline|HandoffTaskBadge)\.tsx|src\/hooks\/useTasks\.ts|(scripts|shared)\/config-registers\.m?ts)$/;
 
 // The desk's relatives of widgets the Wall no longer draws: the alert rows,
 // the countdown's face and form, the source mark row. The TV must never
