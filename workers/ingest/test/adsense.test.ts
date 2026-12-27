@@ -2,6 +2,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectCredential } from '../src/credential-connect.js';
+import { disconnectCredential } from '../src/credential-probes.js';
 import { applyConfigOps, forgetConfigCache, getConfigDocument } from '../src/config-store.js';
 import { runAdSenseRevenue } from '../src/adsense.js';
 import { runCollectNow } from '../src/dispatch.js';
@@ -188,14 +189,17 @@ describe('a product that leaves its AdSense site', () => {
     return runAdSenseRevenue(env, { fetchImpl, nowMs: NOW + day * DAY, laneRegister: body as LaneRegister });
   };
   const reads = async () => (await pgRows(
-    `SELECT account_ref AS site, last_day::text AS through, account_left AS "left" FROM noticeos.revenue_reads
-      WHERE asset_id = $1 ORDER BY read_at`, [ASSET])).map(({ site, through, left }) => [site, through, left]);
+    `SELECT account_ref AS site, last_day::text AS through, left_on::text AS "left" FROM noticeos.revenue_reads
+      WHERE asset_id = $1 ORDER BY read_at, account_ref`, [ASSET])).map(({ site, through, left }) => [site, through, left]);
   const earnings = () => pgRows(
     "SELECT asset_id AS asset, revenue_date::text AS day FROM noticeos.current_revenue WHERE source = 'adsense' ORDER BY 1, 2");
   const earnedOn = (...days: string[]) =>
     void reports.splice(0, reports.length, ...days.map(date => ({ date, amount: '1.50', id: 'site:1' })));
   const OTHER = 'northwind.example';
-  const first = [SITE, '2026-09-08', false];
+  const first = [SITE, '2026-09-08', null];
+  /** What the run on the next day saves: that the product left, and the last read. */
+  const found = [SITE, null, '2026-09-10'];
+  const last = [SITE, '2026-09-09', '2026-09-10'];
 
   beforeEach(async () => {
     refused.clear();
@@ -209,17 +213,17 @@ describe('a product that leaves its AdSense site', () => {
   it('for another one is read there one last time, before the new site', async () => {
     await changeMapping(ASSET, { status: 'needs-setup', adsenseSite: OTHER_SITE });
     expect(await run(1)).toMatchObject({ sites: [{ asset: ASSET, code: 'unpublished' }] });
-    const moved = [first, [SITE, '2026-09-09', true], [OTHER_SITE, '2026-09-09', false]];
+    const moved = [first, found, last, [OTHER_SITE, '2026-09-09', null]];
     expect(await reads()).toEqual(moved);
     await run(2);
-    expect(await reads()).toEqual([...moved, [OTHER_SITE, '2026-09-10', false]]);
+    expect(await reads()).toEqual([...moved, [OTHER_SITE, '2026-09-10', null]]);
     expect(await earnings()).toEqual([{ asset: ASSET, day: '2026-09-08' }, { asset: ASSET, day: '2026-09-09' }]);
   });
 
   it('to earn elsewhere is read there one last time and then left alone', async () => {
     await changeMapping(ASSET, { status: 'skipped', adsenseSite: SITE });
     expect(await run(1)).toMatchObject({ outcome: 'skipped', sites: [] });
-    expect(await reads()).toEqual([first, [SITE, '2026-09-09', true]]);
+    expect(await reads()).toEqual([first, found, last]);
     expect(await run(2)).toMatchObject({ outcome: 'skipped', detail: 'No products are mapped to AdSense.' });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
@@ -230,10 +234,29 @@ describe('a product that leaves its AdSense site', () => {
     await changeMapping(ASSET, { status: 'needs-setup', adsenseSite: OTHER_SITE });
     expect(await run(1)).toMatchObject({ outcome: 'skipped', sites: [{ asset: ASSET, code: 'unpublished' }] });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('adsense_http_404'));
-    expect(await reads()).toEqual([first, [OTHER_SITE, '2026-09-09', false]]);
+    expect(await reads()).toEqual([first, found, [OTHER_SITE, '2026-09-09', null]]);
     refused.clear();
     await run(2);
-    expect(await reads()).toEqual([first, [OTHER_SITE, '2026-09-09', false], [SITE, '2026-09-10', true], [OTHER_SITE, '2026-09-10', false]]);
+    expect(await reads()).toEqual([first, found, [OTHER_SITE, '2026-09-09', null], [SITE, '2026-09-10', '2026-09-11'], [OTHER_SITE, '2026-09-10', null]]);
+    warn.mockRestore();
+  });
+
+  it('while AdSense is disconnected is saved as gone that day, and only once', async () => {
+    await changeMapping(ASSET, { status: 'skipped', adsenseSite: SITE });
+    expect(await disconnectCredential(env, 'adsense', { fetchImpl })).toMatchObject({ ok: true });
+    for (const day of [1, 2]) expect(await run(day)).toMatchObject({ outcome: 'skipped', detail: 'AdSense is disconnected.' });
+    expect(await reads()).toEqual([first, found]);
+  });
+
+  it('and comes back on the same day is collected there as before', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    refused.add(SITE);
+    await changeMapping(ASSET, { status: 'skipped', adsenseSite: SITE });
+    await run(1);
+    refused.clear();
+    await changeMapping(ASSET, { status: 'needs-setup', adsenseSite: SITE });
+    expect(await run(1.1)).toMatchObject({ sites: [{ asset: ASSET, outcome: 'collected' }] });
+    expect(await reads()).toEqual([first, found, [SITE, '2026-09-09', null]]);
     warn.mockRestore();
   });
 
@@ -242,11 +265,11 @@ describe('a product that leaves its AdSense site', () => {
     await changeMapping(ASSET, { status: 'needs-setup', adsenseSite: OTHER_SITE });
     expect(await runAdSenseRevenue(env, { fetchImpl, nowMs: NOW + DAY, laneRegister: body as LaneRegister }))
       .toMatchObject({ outcome: 'failed', sites: [{ asset: ASSET, code: 'adsense_mapping_changed' }] });
-    expect(await reads()).toEqual([first, [SITE, '2026-09-09', true]]);
+    expect(await reads()).toEqual([first, found, last]);
   });
 
   // The rows the Tower needs to find no missing day (unread-revenue.test.ts).
-  const handedOver = [first, [SITE, '2026-09-09', true], [OTHER_SITE, '2026-09-09', false]];
+  const handedOver = [first, found, last, [OTHER_SITE, '2026-09-09', null]];
   const handOver = async (status: string) => {
     await changeMapping(ASSET, { status: 'needs-setup', adsenseSite: OTHER_SITE });
     await changeMapping(OTHER, { status, adsenseSite: SITE });
@@ -256,7 +279,7 @@ describe('a product that leaves its AdSense site', () => {
   it('and was not collected for a month is not given what the site earned since', async () => {
     await asOwner("UPDATE noticeos.revenue_reads SET read_at = read_at - interval '30 days'");
     await handOver('needs-setup');
-    expect(await reads()).toEqual([first, [OTHER_SITE, '2026-09-09', false]]);
+    expect(await reads()).toEqual([first, found, [OTHER_SITE, '2026-09-09', null]]);
     expect(await earnings()).toEqual([{ asset: ASSET, day: '2026-09-08' }]);
   });
 

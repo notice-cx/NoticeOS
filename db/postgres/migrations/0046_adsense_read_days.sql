@@ -6,8 +6,9 @@
 -- no read asked for leaves the month's revenue unknown instead of too small.
 --
 -- A product can also stop using an account: it moves to another, or takes a
--- break. The account is then read one last time, and that read says so, so the
--- days after it are not taken for days that nobody read.
+-- break. The next collection saves the day it found that, whether or not the
+-- account can still be read, so the days from then on are not taken for days
+-- that nobody read.
 --
 -- Nothing is filled in for earlier reads: a day before a product's first row
 -- here is judged as it was before this table, so saved figures stay as they
@@ -23,15 +24,19 @@ CREATE TABLE noticeos.revenue_reads (
   -- The account, as revenue_observations names it.
   account_ref text NOT NULL CHECK (account_ref <> ''),
   read_at timestamptz NOT NULL,
-  -- On the source's own clock, both days included.
-  first_day date NOT NULL,
-  last_day date NOT NULL,
-  -- The product no longer used the account: it owes no day after this read
-  -- until it is read again.
-  account_left boolean NOT NULL DEFAULT false,
+  -- On the source's own clock, both days included. Null in a row that only
+  -- says the product had stopped using the account.
+  first_day date,
+  last_day date,
+  -- The day the product was found to have stopped using the account: it owes
+  -- no day from this one on until the account is read again.
+  left_on date,
   PRIMARY KEY (workspace_id, asset_id, source, read_at, account_ref),
   FOREIGN KEY (workspace_id, asset_id) REFERENCES noticeos.assets,
-  CHECK (first_day <= last_day)
+  CHECK (first_day <= last_day),
+  CHECK (last_day < left_on),
+  CHECK ((first_day IS NULL) = (last_day IS NULL)),
+  CHECK (last_day IS NOT NULL OR left_on IS NOT NULL)
 );
 
 ALTER TABLE noticeos.revenue_reads ENABLE ROW LEVEL SECURITY;

@@ -126,6 +126,9 @@ describe("the revenue sources a month's total is missing", () => {
     /** One read on a September day: the previous month and this one, up to the day before. */
     const read = (day: number, account = OLD_SITE, hour = "15"): ReadRow => ({ asset: ASSET, account, at: `2026-09-${String(day).padStart(2, "0")}T${hour}:35:00.000Z`,
       from: "2026-08-01", through: day === 1 ? "2026-08-31" : `2026-09-${String(day - 1).padStart(2, "0")}` });
+    /** The run on that day found that the product had left the site, and its last read of it, if that worked. */
+    const left = (day: number, account = OLD_SITE, hour = "15"): ReadRow => ({ asset: ASSET, account, at: read(day, account, hour).at.replace("35:00.000", "34:59.999"), leftOn: `2026-09-${day}` });
+    const last = (day: number, account = OLD_SITE, hour = "15"): ReadRow => ({ ...read(day, account, hour), leftOn: `2026-09-${day}` });
     const gaps = async (reads: ReadRow[]) => (await unread(earned(days(1, 9)), { reads })).map((source) => [source.gaps[0], source.gaps.at(-1), source.late]);
 
     it("owes nothing for two weeks without earnings", async () => {
@@ -134,37 +137,46 @@ describe("the revenue sources a month's total is missing", () => {
       expect(await unread(earned(days(1, 9)), { reads: [read(10), read(22)] })).toMatchObject([{ through: "2026-09-21", due: "2026-09-22", gaps: [], late: true }]);
     });
 
-    it("misses the days the old site was not read for, once the product moved to another", async () => {
-      expect(await gaps([read(10), read(20, NEW_SITE), read(23, NEW_SITE)])).toEqual([["2026-09-10", "2026-09-19", false]]);
-      // The one day before the move.
-      expect(await gaps([read(22), read(23, NEW_SITE)])).toEqual([["2026-09-22", "2026-09-22", false]]);
-      // Moved after that day's read, or back to a site that was then read again.
-      expect(await gaps([read(23), read(23, NEW_SITE, "18")])).toEqual([]);
-      expect(await gaps([read(10), read(20, NEW_SITE), read(23)])).toEqual([["2026-09-20", "2026-09-22", false]]);
-      expect(await gaps([read(10), read(23, NEW_SITE), read(23, OLD_SITE, "18")])).toEqual([]);
+    it("misses the days up to the one the product was found to have left the site", async () => {
+      expect(await gaps([read(10), left(20), read(20, NEW_SITE), read(23, NEW_SITE)])).toEqual([["2026-09-10", "2026-09-19", false]]);
+      expect(await gaps([read(22), left(23), read(23, NEW_SITE)])).toEqual([["2026-09-22", "2026-09-22", false]]);
+      // Left after that day's read.
+      expect(await gaps([read(23), left(23, OLD_SITE, "17"), read(23, NEW_SITE, "18")])).toEqual([]);
     });
 
-    it("misses nothing when the old site was read once more after the move", async () => {
-      const left = { ...read(20), at: "2026-09-20T15:34:59.999Z", left: true };
-      expect(await gaps([read(19), left, read(20, NEW_SITE), read(23, NEW_SITE)])).toEqual([]);
+    it("misses nothing when the site is read again", async () => {
+      // Back on the day it left, collected then or on the next day.
+      expect(await gaps([read(22), left(23), read(23, OLD_SITE, "18")])).toEqual([]);
+      expect(await gaps([read(21), left(22), read(23)])).toEqual([]);
+      // Back after the new site, whose own last days were not read.
+      expect(await gaps([read(10), left(23), read(23, NEW_SITE), read(23, OLD_SITE, "18")])).toEqual([]);
+      expect(await gaps([read(10), left(20), read(20, NEW_SITE), left(23, NEW_SITE), read(23)])).toEqual([["2026-09-20", "2026-09-22", false]]);
+    });
+
+    it("misses nothing when the last read of the site worked", async () => {
+      expect(await gaps([read(19), left(20), last(20), read(20, NEW_SITE), read(23, NEW_SITE)])).toEqual([]);
       // Read a day late, because it refused at first.
-      expect(await gaps([read(18), read(19, NEW_SITE), left, read(20, NEW_SITE), read(23, NEW_SITE)])).toEqual([]);
+      expect(await gaps([read(18), left(19), read(19, NEW_SITE), last(20), read(20, NEW_SITE), read(23, NEW_SITE)])).toEqual([]);
       // To the new site, briefly back, and to the new one again.
-      expect(await gaps([read(20), read(21, NEW_SITE), { ...read(21, NEW_SITE, "17"), left: true }, read(21, OLD_SITE, "18"),
-        { ...read(23), at: "2026-09-23T15:34:59.999Z", left: true }, read(23, NEW_SITE)])).toEqual([]);
+      expect(await gaps([read(20), read(21, NEW_SITE), left(21, NEW_SITE, "16"), last(21, NEW_SITE, "17"), read(21, OLD_SITE, "18"),
+        left(23), last(23), read(23, NEW_SITE)])).toEqual([]);
     });
 
     it("owes nothing for the months a product took a break from it", async () => {
       const january = earned([{ asset: ASSET, date: "2026-01-02", amountMinor: 1_000 }, { asset: ASSET, date: "2026-01-09", amountMinor: 1_000 }]);
-      const last = { ...read(23), at: "2026-01-11T16:35:00.000Z", from: "2025-12-01", through: "2026-01-10" };
+      const usual = { ...read(23), at: "2026-01-10T16:35:00.000Z", from: "2025-12-01", through: "2026-01-09" };
+      const found = { asset: ASSET, account: OLD_SITE, at: "2026-01-11T16:34:59.999Z", leftOn: "2026-01-11" };
       const missing = async (reads: ReadRow[]) => {
         const month = await coverage(january, { reads });
         return ["2026-01", "2026-02", "2026-07", "2026-08", "2026-09"].map((period) => month(period).usd.map((source) => source.gaps.length));
       };
-      expect(await missing([{ ...last, left: true }, read(23)])).toEqual([[], [], [], [], []]);
-      expect(await missing([{ ...last, left: true }, read(23, NEW_SITE)])).toEqual([[], [], [], [], []]);
+      for (const site of [OLD_SITE, NEW_SITE]) {
+        // Its last read never worked: only the day before it was found is missing.
+        expect(await missing([usual, found, read(23, site)])).toEqual([[1], [], [], [], []]);
+        expect(await missing([usual, found, { ...usual, at: "2026-01-11T16:35:00.000Z", through: "2026-01-10", leftOn: "2026-01-11" }, read(23, site)])).toEqual([[], [], [], [], []]);
+      }
       // Collection that failed all that time is no break.
-      expect(await missing([last, read(23)])).toEqual([[21], [28], [31], [], []]);
+      expect(await missing([usual, read(23)])).toEqual([[22], [28], [31], [], []]);
     });
 
     it("misses the days older than the first read after an outage asks for", async () => {

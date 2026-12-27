@@ -1018,13 +1018,13 @@ END`; `((lease_id IS NULL) = (lease_until IS NULL))`; `((state = 'pending') = (f
 | `source` | text | yes |  |
 | `account_ref` | text | yes | `(account_ref <> '')` |
 | `read_at` | timestamp with time zone | yes |  |
-| `first_day` | date | yes |  |
-| `last_day` | date | yes |  |
-| `account_left` | boolean | yes |  |
+| `first_day` | date | no |  |
+| `last_day` | date | no |  |
+| `left_on` | date | no |  |
 
 - **Keys:** primary (workspace_id, asset_id, source, read_at, account_ref)
 - **Links:** (source) → `noticeos_ref.revenue_sources`; (workspace_id, asset_id) → `assets`; (workspace_id) → `workspaces`
-- **Row checks:** `(first_day <= last_day)`
+- **Row checks:** `(first_day <= last_day)`; `(last_day < left_on)`; `((first_day IS NULL) = (last_day IS NULL))`; `((last_day IS NOT NULL) OR (left_on IS NOT NULL))`
 
 ## `signal_observations`
 

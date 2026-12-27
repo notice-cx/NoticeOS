@@ -515,8 +515,9 @@ Every revenue collector writes what its source reports to one table,
   ([0046_adsense_read_days.sql](migrations/0046_adsense_read_days.sql)) holds
   one row per completed AdSense read: the account it read and the first and
   last day it asked for. A day no read asked for is unread, and its month has
-  no total. An account the product stopped using is read one last time, with
-  `account_left` set: the days after it are a break or belong to another
+  no total. When the product stopped using the account, the next collection adds
+  a row with that day in `left_on` and no read days, then reads the account one
+  last time. The days from `left_on` on are a break or belong to another
   account, and are not unread. Applying the migration adds an empty table and
   changes no figure: days before a product's first saved read are judged as
   they were before it. Until it is applied, the collector saves earnings
@@ -698,7 +699,7 @@ rows through `noticeos.erase_removed_asset`, and grants no `DELETE`.
 | `reclamation_targets` | insert; update only status, status_at, outcome_note, last_verified_at, updated_at | What the research found is fixed; the funnel status moves. |
 | `research_log` | append-only | Append-only. |
 | `revenue_observations` | append-only | Append-only; every revenue source's reported figures, a day's total or one sale per row, each naming its source, account and the run that reported it. Stripe receipts retain their occurrence time, and zero markers retain the interval collected. The newest per asset, source, account, day and item is current. |
-| `revenue_reads` | append-only | Append-only; one row per completed AdSense read, with the account it read and the first and last day it asked for. A day no read asked for is unread, never a day without earnings. `account_left` marks the last read of an account the product stopped using: it owes no day after it until the next read. |
+| `revenue_reads` | append-only | Append-only; one row per completed AdSense read, with the account it read and the first and last day it asked for. A day no read asked for is unread, never a day without earnings. `left_on` is the day the product was found to have stopped using the account: it owes no day from then on until the account is read again. A row with only that day is no read. |
 | `signal_observations` | append-only | Append-only; a revised value is a new row under a later run. |
 | `signal_runs` | append-only | Append-only. |
 | `stripe_subscription_snapshots` | append-only | Append-only observed subscription state. Reports expose customer aggregates. |
