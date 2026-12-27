@@ -303,6 +303,29 @@ lets the sign-in logins connect.
 
 It returns to the version before the last update, after you type `rollback`,
 and is checked like an update. It refuses when the database changed since that
-version. Going back then means loading the backup from step 2 of the update into
+version, and the last line of `update` says so. Which way back is left depends on
+the older version.
+
+**It can run on the changed database**, as it can when migration 0045 is the only
+change. The top of a migration's file in
+[`db/postgres/migrations/`](../../db/postgres/migrations/) usually says what it
+means for an older version; `update` does not check that. Go back with `update`,
+pinned to the older version's image. The data stays as it is.
+
+1. In `~/noticeos/state/installation/customer-runtime.json`, take every report
+   name that only the newer version knows out of the `families` lists, such as
+   `competitor-terms` and `competitor-questions`. The older version does not start
+   with a name it does not know, and `update` then returns to the newer one.
+2. Read the older version's commit, then put it in place of `<commit>`:
+
+   ```sh
+   grep revision ~/noticeos/stack-apply/previous-version.json
+   NOTICEOS_IMAGE=ghcr.io/notice-cx/noticeos:<commit> ~/noticeos/noticeos update
+   ```
+
+3. Check it like an update.
+
+**It cannot, or you are not sure.** Load the backup from step 2 of the update into
 a new, empty installation of the older version, as in
-[Restore onto another machine](#restore-onto-another-machine).
+[Restore onto another machine](#restore-onto-another-machine). What was recorded
+after that backup is lost.

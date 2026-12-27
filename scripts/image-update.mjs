@@ -342,7 +342,9 @@ export async function moveVersion(options, { run = runCommand, env = process.env
     move.arrived();
     await finish(move, record, selector);
   }, { repeatable: true });
-  say(`${options.rollback ? 'Rolled back' : 'Updated'} to ${short(target.revision)}. ${installation.launcher} rollback returns to ${short(current.revision)}.`);
+  // Across a database change rollback refuses (above), so the line does not promise it.
+  const back = target.schema === current.schema ? `returns to ${short(current.revision)}` : `cannot return to ${short(current.revision)}: the database changed between the two versions`;
+  say(`${options.rollback ? 'Rolled back' : 'Updated'} to ${short(target.revision)}. ${installation.launcher} rollback ${back}.`);
   return 0;
 }
 
