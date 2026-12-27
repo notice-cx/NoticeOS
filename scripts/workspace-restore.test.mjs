@@ -3,6 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createCustomerSchedules } from './customer-schedule-tick.mjs';
 import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
@@ -12,8 +13,8 @@ import { testFixtureRoot } from './test-fixture-root.mjs';
 import { sealedProviderSql } from './test-fixtures/customer-backup.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { Miniflare } from './worker-entry-test-fixture.mjs';
-import { describeDatabase, RESTORE_TABLES, restoreSession } from './workspace-database.mjs';
-import { describeRestore, restoreWorkspace } from './workspace-restore.mjs';
+import { ARCHIVE_STORE, describeDatabase, isBucket, RESTORE_TABLES, restoreSession } from './workspace-database.mjs';
+import { describeRestore, restoreFiles, restoreWorkspace } from './workspace-restore.mjs';
 
 const MINUTE = 60_000, DAY = 24 * 60 * MINUTE;
 const sha = text => createHash('sha256').update(text).digest('hex');
@@ -454,29 +455,39 @@ test('one workspace goes back to its backup while another keeps working', { time
       const northStep = (action, options) => step(action, { server: again, work: folder, ...options }).finally(() => reset());
       const lost = await put(north, 'lost whole', 'system'), both = at('both'), spare = at('spare');
       archived(north, lost, { site: 'system' });
-      const onServer = ['both', 'fixed', 'spare', 'resaved', 'removed', 'recorded'];
-      for (const file of [...onServer, 'good']) await bucket.put(at(file), `${file} whole`);
+      const onServer = ['both', 'fixed', 'spare', 'unread', 'resaved', 'removed', 'recorded'], empty = at('empty'), unread = at('unread');
+      for (const file of [...onServer, 'good', 'empty']) await bucket.put(at(file), `${file} whole`);
       for (const file of ['both', 'lost', 'spare']) damage(`${file} whole`, `${file} WRONG`);
+      // The server had lost the bytes of these two, so the backup has only their entries. One is whole again since.
+      const place = holding('unread whole')[0];
+      for (const file of [place, holding('empty whole')[0]]) rmSync(file);
       const startedAt = new Date().toISOString();
       backUp(startedAt);
+      writeFileSync(place, 'unread whole');
       await bucket.put(spare, 'spare whole');
       await bucket.delete([lost, at('good')]);
       for (const file of ['fixed', 'resaved', 'removed', 'recorded']) damage(`${file} whole`, `${file} WRONG`);
       const all = async () => ({ ...Object.fromEntries(await Promise.all([...onServer, 'good'].map(async file => [file, await textOf(at(file))]))), lost: await textOf(lost), stored: storedFiles().length });
       const standing = () => live.text(`SELECT status FROM noticeos.workspaces WHERE ${own}`).trim();
       const start = await all(), rows = everything(live, own);
-      const damagedNow = { both: 'both WRONG', fixed: 'fixed WRONG', spare: 'spare whole', resaved: 'resaved WRONG', removed: 'removed WRONG', recorded: 'recorded WRONG', good: undefined, lost: undefined };
+      const damagedNow = { both: 'both WRONG', fixed: 'fixed WRONG', spare: 'spare whole', unread: 'unread whole', resaved: 'resaved WRONG', removed: 'removed WRONG', recorded: 'recorded WRONG', good: undefined, lost: undefined };
       assert.deepEqual([start, standing()], [{ ...damagedNow, stored: start.stored }, 'active']);
+
+      // A backup that holds no file of the workspace at all does not say where its files are.
+      const bare = readFileSync(list, 'utf8').split('\n').filter(Boolean).map(line => line.slice(66)).filter(name => !name.includes('/blobs/'));
+      const saved = { names: bare, read: () => name => assert.fail(`read ${name}`), copy: (names, to) => { for (const name of names) { mkdirSync(path.dirname(path.join(to, name)), { recursive: true }); writeFileSync(path.join(to, name), readFileSync(path.join(set, name))); } } };
+      const none = await restoreFiles({ saved, live: path.join(state, 'r2'), workspaceId: north.workspaceId, commit: false, scratch: root });
+      assert.deepEqual([none.returned, none.leftOut.includes(empty), none.leftOut.includes(unread), none.spare.includes(unread)], [0, true, false, true]);
 
       for (const kind of ['folder', 'archive']) {
         if (kind === 'archive') packed(startedAt);
         const checked = await northStep('check');
-        assert.deepEqual([checked.files.returned, checked.files.leftOut, checked.files.spare, checked.files.missing], [5, [both, lost], [spare], 0], kind);
+        assert.deepEqual([checked.files.returned, checked.files.leftOut, checked.files.spare, checked.files.missing], [5, [both, empty, lost], [spare, unread], 0], kind);
         const text = describeRestore(checked);
-        assert.ok(text.includes(`stay as they are now: 2.\n  ${both}\n  ${lost}\nApply refuses because of them.`), text);
-        assert.ok(text.includes(`whole on this server, so nothing is lost: 1.\n  ${spare}\n`), text);
+        assert.ok(text.includes(`stay as they are now: 3.\n  ${both}\n  ${empty}\n  ${lost}\nApply refuses because of them.`), text);
+        assert.ok(text.includes(`whole on this server, so nothing is lost: 2.\n  ${spare}\n  ${unread}\n`), text);
         assert.doesNotMatch(describeRestore(await northStep('check', { withoutDamagedFiles: true })), /Apply refuses/u);
-        await assert.rejects(northStep('apply'), error => error.message.startsWith(`The backup's copy of 2 report files is damaged:\n  ${both}\n  ${lost}\nNothing was changed.`) && /--without-damaged-files/u.test(error.message));
+        await assert.rejects(northStep('apply'), error => error.message.startsWith(`The backup's copy of 3 report files is damaged or missing:\n  ${both}\n  ${empty}\n  ${lost}\nNothing was changed.`) && /--without-damaged-files/u.test(error.message));
         assert.deepEqual([await all(), everything(live, own), standing(), existsSync(folder)], [start, rows, 'active', false], 'nothing changed, and the workspace never closed');
       }
 
@@ -504,12 +515,66 @@ test('one workspace goes back to its backup while another keeps working', { time
       assert.deepEqual(later, { ...damagedNow, resaved: 'resaved since', removed: undefined, recorded: 'recorded whole', stored: start.stored - 1 });
 
       const done = await northStep('apply', { withoutDamagedFiles: true });
-      assert.deepEqual([done.files.returned, done.files.leftOut, done.files.missing], [3, [both, lost], 0]);
-      assert.match(describeRestore(done), /Damaged in the backup, so they cannot come back from it and stay as they are now: 2\.\n {2}workspaces\/.+\/both\n/u);
+      assert.deepEqual([done.files.returned, done.files.leftOut, done.files.missing], [3, [both, empty, lost], 0]);
+      assert.match(describeRestore(done), /Damaged or missing in the backup, so they cannot come back from it and stay as they are now: 3\.\n {2}workspaces\/.+\/both\n/u);
       assert.deepEqual(await all(), { ...later, fixed: 'fixed whole', removed: 'removed whole', good: 'good whole', stored: later.stored + 2 });
       const undone = await northStep('undo');
       assert.deepEqual([undone.filesTakenAway, undone.filesAsBefore, await all()], [2, 1, later]);
       await northStep('open');
+      await bucket.delete([both, empty, at('fixed')]);
+    });
+
+    await t.test('a restore that stopped leaves no bytes that nothing names, and touches nobody else’s', async () => {
+      const folder = path.join(root, 'work-leftover'), at = file => `workspaces/${north.workspaceId}/raw/${file}`;
+      const northStep = (action, options) => step(action, { server: again, work: folder, ...options }).finally(() => reset());
+      const record = file => {
+        live.run(`INSERT INTO noticeos.archive_objects (workspace_id,object_key,content_sha256,object_bytes,first_stored_at) VALUES ('${north.workspaceId}','${at(file)}','${sha(file)}',1,now());`);
+        archived(north, at(file), { site: 'system' });
+      };
+      const stores = path.join(state, 'r2', ARCHIVE_STORE);
+      const nameless = () => {
+        const named = new Set(readdirSync(stores).filter(file => file.endsWith('.sqlite')).flatMap(file => {
+          const store = new DatabaseSync(path.join(stores, file), { readOnly: true });
+          try { return isBucket(store) ? store.prepare('SELECT blob_id FROM _mf_objects').all().map(row => row.blob_id) : []; } finally { store.close(); }
+        }));
+        return storedFiles().filter(file => !named.has(path.basename(file)));
+      };
+      const files = ['back', 'recorded-since', 'recorded-late'];
+      for (const file of [...files, 'gone', 'only-here']) await bucket.put(at(file), `${file} whole`);
+      const place = holding('only-here whole')[0], blobs = path.dirname(place);
+      rmSync(place);
+      const startedAt = new Date().toISOString();
+      backUp(startedAt);
+      packed(startedAt);
+      writeFileSync(place, 'only-here whole');
+      // Saved again since, so the copy in the backup is another file on the disk than the damaged one.
+      for (const file of files) { await bucket.put(at(file), `${file} since`); damage(`${file} since`, `${file} WRONG`); }
+      await bucket.delete(at('gone'));
+      const now = async () => Object.fromEntries(await Promise.all([...files, 'gone', 'only-here'].map(async file => [file, await textOf(at(file))])));
+      const start = await now(), theirs = [await textOf(south.first), await textOf(south.second)];
+      assert.deepEqual([start, nameless()], [{ back: 'back WRONG', 'recorded-since': 'recorded-since WRONG', 'recorded-late': 'recorded-late WRONG', gone: undefined, 'only-here': 'only-here whole' }, []]);
+      // The app stores the bytes of a file before its entry, so this could be another customer's file that is being saved.
+      const saving = path.join(blobs, 'f'.repeat(64));
+      writeFileSync(saving, 'being saved');
+
+      // It stops before the entries go in, while it writes a file.
+      const stopped = { ...live, sql(text) { if (/hosted_job_occurrences WHERE\s+state = 'running'/u.test(text)) throw new Error('stopped'); return live.sql(text); } };
+      await assert.rejects(northStep('apply', { live: stopped }), /stopped/u);
+      const put = nameless().filter(file => file !== saving);
+      assert.equal(put.length, 4);
+      for (const file of put) writeFileSync(`${file}.next`, 'half');
+      // The next one stops after the entries went in, and before it removes what they had replaced.
+      await assert.rejects(northStep('apply', { live: { ...live, script() { throw new Error('stopped'); } } }), /stopped/u);
+      assert.deepEqual([await now(), nameless()], [{ back: 'back whole', 'recorded-since': 'recorded-since whole', 'recorded-late': 'recorded-late whole', gone: 'gone whole', 'only-here': 'only-here whole' }, [saving]]);
+      const old = readdirSync(path.join(folder, 'replaced'));
+      assert.equal(old.length, 3);
+      for (const id of old) { writeFileSync(path.join(blobs, id), readFileSync(path.join(folder, 'replaced', id))); writeFileSync(path.join(blobs, `${id}.next`), 'half'); }
+      record('recorded-since');
+      let asked = 0;
+      await northStep('open', { live: { ...live, sql(text) { if (text.includes('object_key IN (') && !asked++) record('recorded-late'); return live.sql(text); } } });
+      assert.deepEqual([asked, await now(), nameless()], [1, { ...start, 'recorded-since': 'recorded-since whole', 'recorded-late': 'recorded-late whole' }, [saving]]);
+      assert.deepEqual([readFileSync(saving, 'utf8'), await textOf(south.first), await textOf(south.second)], ['being saved', ...theirs]);
+      rmSync(saving);
     });
 
     await t.test('a restore stops before it changes anything', async () => {
