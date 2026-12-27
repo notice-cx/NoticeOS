@@ -66,7 +66,7 @@ function subject(event, input) {
         case 'watch.create': {
             const row = fields(input, ['windowId', 'integration', 'metric']);
             // A check a recorded deploy opened says so before its UUID (@noticeos/contract/deploy-checks).
-            if (typeof row.windowId !== 'string' || !UUID.test(row.windowId.replace(/^deploy-/u, '')))
+            if (typeof row.windowId !== 'string' || !UUID.test(row.windowId.replace(/^(?:deploy|plan)-/u, '')))
                 refused();
             return { windowId: row.windowId, integration: text(row.integration, 64), metric: text(row.metric, 64) };
         }

@@ -40,6 +40,29 @@ export interface WatchPageScope {
  */
 export type WatchScopeInput = WatchQueryScope | WatchPageScope;
 
+/** What did not get the change. A page or query check is compared with another
+ * page or query of the same product; a whole-product check with another product. */
+export type WatchComparisonInput = WatchScopeInput | { asset: string };
+
+/**
+ * What a person saves before a change ships. The check it belongs to waits for
+ * the deploy that names it and counts its days from there. Stored inside
+ * `thresholds`, which the store lets nobody update.
+ */
+export interface WatchPlanInput {
+  /** The percent change expected, signed on the metric's OWN value. */
+  expected_pct: number;
+  /** Who gets the change. */
+  audience?: string | null;
+  /** What has to keep working while it runs. */
+  safety?: string | null;
+  /** Null: before and after only, which proves nothing about the cause. */
+  comparison?: WatchComparisonInput | null;
+}
+
+/** Field-size boundary for a plan's audience and its safety check. */
+export const WATCH_PLAN_TEXT_MAX = 300;
+
 /** Field-size boundary for a registered query and its private history read. */
 export { WATCH_QUERY_MAX_CHARS, WATCH_CALIBRATION_DAYS } from './watch-series.mjs';
 
@@ -165,6 +188,8 @@ export interface CreateWatchWindowInput {
    * a bet must not fail to register because the task mirror is stale.
    */
   readback_bead?: string | null;
+  /** The prediction for a change that has not shipped yet. */
+  plan?: WatchPlanInput | null;
 }
 
 /** One `watch_windows` row as the store holds it (snake_case). */
@@ -206,4 +231,7 @@ export type CreateWatchWindowResult =
    * its whole freeze register every ship. */
   | { ok: true; created: boolean; watchWindow: WatchWindowRow }
   | { ok: false; error: 'validation'; issues: ValidationIssue[] }
-  | { ok: false; error: 'unknown_asset'; asset: string };
+  | { ok: false; error: 'unknown_asset'; asset: string }
+  /** A plan for a change that already shipped, or was already read: what was
+   * saved first stays, and nothing was written. */
+  | { ok: false; error: 'already_shipped' };

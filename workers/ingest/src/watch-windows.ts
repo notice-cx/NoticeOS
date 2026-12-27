@@ -11,6 +11,10 @@
 // provider resources (an asset repointed at another property closes
 // 'unmeasurable'; rotating the credential that reads the same resource is not
 // a switch).
+//
+// A check saved with a plan is judged against what the plan names: its days are
+// counted from the deploy that ships it, and only a comparison that did not get
+// the change can settle whether the change caused the difference.
 
 import {
   WATCH_QUERY_MAX_CHARS,
@@ -19,9 +23,20 @@ import {
   type WatchQueryHistoryInput,
   type WatchScopeInput,
 } from '@noticeos/contract';
+import {
+  comparedEffect,
+  judgeEffect,
+  planStartDay,
+  savedAfterShipping,
+  storedWatchPlan,
+  type MeasuredEffect,
+  type WatchEvidence,
+  type WatchPlan,
+} from '@noticeos/contract/release-plan';
 import type { Transaction, WorkspaceStore } from '@noticeos/postgres';
 import { readPanelManifest, readPanelObject } from './panel-source.js';
 import { appendReadings, markChecked, markClosed, readOpenWindows } from './watch-window-store.js';
+import { readOtherChanges, readPlannedRelease } from './watch-release.js';
 import { withoutArchived } from './asset-registry.js';
 import { asRecord, shiftUtcDay, utcDay, utcDayStartMs } from './shared.js';
 
@@ -97,8 +112,11 @@ export interface WatchReading {
   baseline: WatchWindowAggregate | null;
   post: WatchWindowAggregate | null;
   delta_pct: number | null;
-  /** Days of the post window that fall on or before the registration date. */
+  /** Days of the post window that fall on or before the day the checks are
+   * counted from. */
   pre_change_days: number;
+  /** On the final reading of a check saved with a plan. */
+  evidence?: WatchEvidence;
 }
 
 export interface WatchWindowRow {
@@ -117,6 +135,7 @@ export interface WatchWindowRow {
   readings_json: string;
   status: string;
   note: string | null;
+  readback_bead?: string | null;
 }
 
 export interface WatchWindowEvaluation {
@@ -183,21 +202,24 @@ function round(value: number, digits: number): number {
   return Math.round(value * factor) / factor;
 }
 
-/**
- * Collapse one integration/metric series over a date range. A provider
- * revision appends a new row for the same (date, metric), so the latest run's
- * value wins per date. Each counted day also carries the provider resource its
- * winning value was measured on, so `decide` can refuse a comparison that
- * spans two of them.
- */
-export async function aggregateMetric(
+/** A series' value for each calendar day it reports. */
+interface MetricDays {
+  daily: Map<string, number>;
+  /** The provider resources the values were read from, sorted; absent on a
+   * scoped archive read. */
+  properties?: string[];
+}
+
+/** One series by day. A provider revision appends a new row for the same (date,
+ * metric), so the latest run's value wins per date. */
+async function readMetricDays(
   store: WorkspaceStore,
   asset: string,
   integration: string,
   metric: string,
   start: string,
   end: string,
-): Promise<WatchWindowAggregate> {
+): Promise<MetricDays> {
   const rows = await store.read((tx) =>
     tx.query<{ date: string; value: number; property: string }>(
       `SELECT o.observed_date AS date, o.value, r.property_ref AS property
@@ -210,16 +232,17 @@ export async function aggregateMetric(
       [asset, integration, metric, start, end],
     ),
   );
+  const latest = new Map(rows.map((row) => [row.date, row]));
+  return {
+    daily: new Map([...latest].map(([date, row]) => [date, row.value])),
+    properties: [...new Set([...latest.values()].map((row) => row.property))].sort(),
+  };
+}
 
-  const latest = new Map<string, { value: number; property: string }>();
-  for (const row of rows) {
-    latest.set(row.date, { value: row.value, property: row.property });
-  }
-
-  const values = [...latest.values()].map((day) => day.value);
-  const total = values.reduce((sum, value) => sum + value, 0);
-  const aggregation = WATCH_METRICS[integration as WatchIntegration]?.[metric] ?? 'sum';
-  const days = values.length;
+/** One window's daily values as the figures a reading compares. */
+function collapse({ daily, properties }: MetricDays, aggregation: 'sum' | 'mean', start: string, end: string): WatchWindowAggregate {
+  const total = [...daily.values()].reduce((sum, value) => sum + value, 0);
+  const days = daily.size;
   return {
     start,
     end,
@@ -227,8 +250,28 @@ export async function aggregateMetric(
     span_days: daySpan(start, end),
     total: aggregation === 'sum' ? round(total, 4) : null,
     per_day: days === 0 ? 0 : round(total / days, 4),
-    properties: [...new Set([...latest.values()].map((day) => day.property))].sort(),
+    ...(properties && { properties }),
   };
+}
+
+/**
+ * Collapse one integration/metric series over a date range. Each counted day
+ * also carries the provider resource its winning value was measured on, so
+ * `decide` can refuse a comparison that spans two of them.
+ */
+export async function aggregateMetric(
+  store: WorkspaceStore,
+  asset: string,
+  integration: string,
+  metric: string,
+  start: string,
+  end: string,
+): Promise<WatchWindowAggregate> {
+  return collapse(await readMetricDays(store, asset, integration, metric, start, end), aggregationOf(integration, metric), start, end);
+}
+
+function aggregationOf(integration: string, metric: string): 'sum' | 'mean' {
+  return WATCH_METRICS[integration as WatchIntegration]?.[metric] ?? 'sum';
 }
 
 /** Parse the only scope the evaluator can answer. Older rows and hand-edited
@@ -364,6 +407,13 @@ function pageMatcher(page: string): (key: string) => boolean {
     if (wanted.path !== got.path) return false;
     return wanted.host === null || wanted.host === got.host;
   };
+}
+
+/** Whether a recorded change's words name the page or query a selector picks. */
+function namesSelector(selector: WatchScopeInput, words: string): boolean {
+  if ('query' in selector) return normalizeQuery(words).includes(normalizeQuery(selector.query));
+  const matches = pageMatcher(selector.page);
+  return words.split(/[\s,;"'“”()<>]+/).some((word) => /^(?:https?:\/\/|\/)/i.test(word) && matches(word.replace(/[.:!?]+$/, '')));
 }
 
 /** `{host, path}` for an absolute URL or a bare route. A null host means "any
@@ -505,9 +555,9 @@ async function readChangeDays(env: IngestEnv, asset: string, firstDay: string, l
   return rows.map((row) => row.day);
 }
 
-/** Collapse one query's provider-final daily GSC rows over a date range. The
- * manifest resolver selects the newest successful revision per day. Missing
- * query rows stay missing so the coverage rule decides. */
+/** Collapse one query's or page's provider-final daily GSC rows over a date
+ * range. The manifest resolver selects the newest successful revision per day.
+ * Missing rows stay missing so the coverage rule decides. */
 export async function aggregateScopedMetric(
   env: IngestEnv,
   asset: string,
@@ -517,35 +567,18 @@ export async function aggregateScopedMetric(
   end: string,
   cache: ScopedArchiveCache = new Map(),
 ): Promise<WatchWindowAggregate> {
-  const { daily } = await readScopedMetricDays(
-    env,
-    asset,
-    metric,
-    selector,
-    start,
-    end,
-    cache,
-  );
-
-  const values = [...daily.values()];
-  const total = values.reduce((sum, value) => sum + value, 0);
-  const aggregation = WATCH_METRICS.gsc[metric] ?? 'sum';
-  const days = values.length;
-  return {
-    start,
-    end,
-    days,
-    span_days: daySpan(start, end),
-    total: aggregation === 'sum' ? round(total, 4) : null,
-    per_day: days === 0 ? 0 : round(total / days, 4),
-  };
+  const { daily } = await readScopedMetricDays(env, asset, metric, selector, start, end, cache);
+  return collapse({ daily }, aggregationOf('gsc', metric), start, end);
 }
 
+/** The two predicates alone: a plan kept beside them is `storedWatchPlan`'s. */
 export function parseThresholds(raw: string | null): WatchThresholds | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as WatchThresholds;
-    return parsed && typeof parsed === 'object' ? parsed : null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const { ship, kill } = parsed;
+    return { ...(ship && { ship }), ...(kill && { kill }) };
   } catch {
     return null;
   }
@@ -611,8 +644,8 @@ function propertySplit(baseline: WatchWindowAggregate, post: WatchWindowAggregat
  * figures only: the series, scope and offset are the window's own columns,
  * which the Activity tab already draws as the row's title.
  */
-function decide(reading: WatchReading, thresholds: WatchThresholds | null): Verdict {
-  const { baseline, post, delta_pct: deltaPct } = reading;
+function decide(reading: WatchReading, thresholds: WatchThresholds | null, plan: WatchPlan | null = null): Verdict {
+  const { baseline, post, delta_pct: deltaPct, evidence } = reading;
   if (!baseline || baseline.days === 0) {
     return { outcome: 'unmeasurable', note: 'no observations in the baseline window' };
   }
@@ -639,6 +672,7 @@ function decide(reading: WatchReading, thresholds: WatchThresholds | null): Verd
   }
 
   const numbers = `${post.per_day}/day vs baseline ${baseline.per_day}/day (${deltaPct >= 0 ? '+' : ''}${deltaPct}%)`;
+  if (plan?.comparison && evidence) return decideCompared(evidence.effect, numbers);
   if (!thresholds || (!thresholds.ship && !thresholds.kill)) {
     return {
       outcome: 'inconclusive',
@@ -657,6 +691,25 @@ function decide(reading: WatchReading, thresholds: WatchThresholds | null): Verd
   if (ship) return { outcome: 'ship_confirmed', note: numbers };
   if (kill) return { outcome: 'kill_confirmed', note: numbers };
   return { outcome: 'inconclusive', note: `${numbers}; neither threshold was met` };
+}
+
+const signed = (pct: number) => `${pct > 0 ? '+' : ''}${pct}%`;
+
+/** The predicate a comparison answers. The product's own rise or fall is in the
+ * note and decides nothing: the side that did not change moved too. */
+function decideCompared({ verdict, reason, pct, low, high }: MeasuredEffect, numbers: string): Verdict {
+  if (pct === null || low === null || high === null) {
+    return { outcome: 'unmeasurable', note: `${numbers}; the comparison has too few usable weeks` };
+  }
+  const figures = `${signed(pct)} against the comparison (95% range ${signed(low)} to ${signed(high)}); ${numbers}`;
+  if (verdict === 'benefit') return { outcome: 'ship_confirmed', note: figures };
+  if (verdict === 'harm') return { outcome: 'kill_confirmed', note: figures };
+  return {
+    outcome: 'inconclusive',
+    note: reason === 'overlapping-change' ? `${figures}; another change was recorded in the same days`
+      : reason === 'saved-after-shipping' ? `${figures}; the prediction was saved after the change shipped`
+        : figures,
+  };
 }
 
 /** kill_confirmed is the only outcome that wants attention; the rest are record. */
@@ -695,10 +748,18 @@ export async function runWatchWindows(
     overdue: [],
   };
   const archiveCache: ScopedArchiveCache = new Map();
+  /** The day each window's checks count from; a plan still waiting for its
+   * deploy has none, so it is neither read nor overdue. */
+  const starts = new Map<string, string>();
 
   for (const window of open) {
     try {
-      await evaluateWindow(env, window, now, today, result, archiveCache);
+      const release = await releaseOf(env, window);
+      const start = release === undefined ? window.registered_at.slice(0, 10)
+        : release && planStartDay(window.registered_at, release.at);
+      if (start === null) continue;
+      starts.set(window.id, start);
+      await evaluateWindow(env, window, { start, release: release ?? null }, now, today, result, archiveCache);
     } catch (error) {
       result.failed.push({
         id: window.id,
@@ -709,7 +770,7 @@ export async function runWatchWindows(
 
   const answered = new Set(result.closed.map((closed) => closed.id));
   result.overdue = open
-    .filter((window) => !answered.has(window.id) && pastFinalCheck(window, today))
+    .filter((window) => !answered.has(window.id) && starts.has(window.id) && pastFinalCheck(window, starts.get(window.id)!, today))
     .map((window) => window.id);
 
   // `overdue` is here because `errors` is not enough: the sweep can also fail
@@ -741,24 +802,33 @@ export function watchSweepEvent(result: WatchWindowEvaluation): WatchSweepEvent 
  * malformed to date is unanswerable rather than overdue, because the line that
  * reports a failure must never be the line that throws.
  */
-function pastFinalCheck(window: WatchWindowRow, today: string): boolean {
+function pastFinalCheck(window: WatchWindowRow, start: string, today: string): boolean {
   const offsets = parseOffsets(window.check_offsets_json);
   const final = offsets[offsets.length - 1];
   if (final === undefined) return false;
-  const registered = utcDayStartMs(window.registered_at.slice(0, 10));
-  if (!Number.isFinite(registered)) return false;
-  return utcDay(registered + final * DAY_MS) <= today;
+  const startMs = utcDayStartMs(start);
+  if (!Number.isFinite(startMs)) return false;
+  return utcDay(startMs + final * DAY_MS) <= today;
+}
+
+/** The deploy a check saved with a plan is counted from: null while it waits,
+ * undefined for a check that has no plan. */
+async function releaseOf(env: IngestEnv, window: WatchWindowRow): Promise<{ id: number; at: string } | null | undefined> {
+  if (storedWatchPlan(window.thresholds_json) === null) return undefined;
+  const release = await env.STORE.read((tx) =>
+    readPlannedRelease(tx, { asset: window.asset, ref: window.ref, task: window.readback_bead ?? null }));
+  return release && { id: release.id, at: release.at };
 }
 
 async function evaluateWindow(
   env: IngestEnv,
   window: WatchWindowRow,
+  { start: startDay, release }: { start: string; release: { id: number; at: string } | null },
   now: string,
   today: string,
   result: WatchWindowEvaluation,
   archiveCache: ScopedArchiveCache,
 ): Promise<void> {
-  const registeredDate = window.registered_at.slice(0, 10);
   const offsets = parseOffsets(window.check_offsets_json);
   if (offsets.length === 0) return;
   const readings = parseReadings(window.readings_json);
@@ -766,7 +836,7 @@ async function evaluateWindow(
   const fresh: WatchReading[] = [];
   const alreadyRead = new Set(readings.map((reading) => reading.offset_days));
   const due = offsets.filter(
-    (offset) => !alreadyRead.has(offset) && shiftUtcDay(registeredDate, offset) <= today,
+    (offset) => !alreadyRead.has(offset) && shiftUtcDay(startDay, offset) <= today,
   );
   if (due.length === 0) return;
   result.evaluated += 1;
@@ -787,37 +857,29 @@ async function evaluateWindow(
   }
 
   const baselineDays = daySpan(window.baseline_start, window.baseline_end);
-  const aggregate = (start: string, end: string): Promise<WatchWindowAggregate> =>
-    selector
-      ? aggregateScopedMetric(
-          env,
-          window.asset,
-          window.metric,
-          selector,
-          start,
-          end,
-          archiveCache,
-        )
-      : aggregateMetric(
-          env.STORE,
-          window.asset,
-          window.metric_integration,
-          window.metric,
-          start,
-          end,
-        );
+  const aggregation = aggregationOf(window.metric_integration, window.metric);
+  /** The series over a range, on whichever side a selector picks: this product,
+   * one page or query of it, or the product it is compared with. */
+  const days = async (side: WatchScopeSelector | { kind: 'asset'; value: string } | null, start: string, end: string): Promise<MetricDays> =>
+    side === null || side.kind === 'asset'
+      ? readMetricDays(env.STORE, side?.value ?? window.asset, window.metric_integration, window.metric, start, end)
+      : { daily: (await readScopedMetricDays(env, window.asset, window.metric, side, start, end, archiveCache)).daily };
   const label = selector ? `${series} for ${watchScopeLabel(selector)}` : series;
-  const baseline = await aggregate(window.baseline_start, window.baseline_end);
+  const baselineDaily = await days(selector, window.baseline_start, window.baseline_end);
+  const baseline = collapse(baselineDaily, aggregation, window.baseline_start, window.baseline_end);
+  const thresholds = parseThresholds(window.thresholds_json);
+  const plan = storedWatchPlan(window.thresholds_json);
   let verdict: Verdict | null = null;
   let subject = label;
 
   for (const offset of due) {
-    const checkDate = shiftUtcDay(registeredDate, offset);
+    const checkDate = shiftUtcDay(startDay, offset);
     // The post window matches the baseline's length and ends on the check date.
     // On an interim offset shorter than the baseline it reaches back past the
     // change; `pre_change_days` records how far.
     const postStart = shiftUtcDay(checkDate, -(baselineDays - 1));
-    const post = await aggregate(postStart, checkDate);
+    const postDaily = await days(selector, postStart, checkDate);
+    const post = collapse(postDaily, aggregation, postStart, checkDate);
     const deltaPct =
       baseline.days === 0 || post.days === 0 || baseline.per_day === 0
         ? null
@@ -830,12 +892,48 @@ async function evaluateWindow(
       baseline,
       post,
       delta_pct: deltaPct,
-      pre_change_days: postStart > registeredDate ? 0 : daySpan(postStart, registeredDate),
+      pre_change_days: postStart > startDay ? 0 : daySpan(postStart, startDay),
     };
     readings.push(reading);
     fresh.push(reading);
     if (reading.final) {
-      verdict = decide(reading, parseThresholds(window.thresholds_json));
+      if (plan && release) {
+        const side = plan.comparison && ('asset' in plan.comparison
+          ? { kind: 'asset' as const, value: plan.comparison.asset } : watchScopeSelector(plan.comparison));
+        const compared = side && {
+          before: await days(side, window.baseline_start, window.baseline_end),
+          after: await days(side, postStart, checkDate),
+        };
+        const usable = coverageOk(baseline) && coverageOk(post) && propertySplit(baseline, post) === null;
+        const { overlapping, others } = await env.STORE.read((tx) => readOtherChanges(tx, {
+          plan: { asset: window.asset, ref: window.ref, task: window.readback_bead ?? null },
+          windowId: window.id, release, scope, comparison: plan.comparison, names: namesSelector,
+          from: window.baseline_start, through: checkDate,
+        }));
+        const comparison = compared && {
+          baseline: collapse(compared.before, aggregation, window.baseline_start, window.baseline_end),
+          post: collapse(compared.after, aggregation, postStart, checkDate),
+        };
+        reading.evidence = {
+          release,
+          comparison,
+          overlapping,
+          others,
+          effect: judgeEffect({
+            plan,
+            goal: thresholds?.ship ?? null,
+            beforeAfterPct: usable ? deltaPct : null,
+            // Two provider resources are not one series, on either side.
+            compared: compared && comparison && propertySplit(comparison.baseline, comparison.post) === null ? comparedEffect({
+              before: { start: window.baseline_start, end: window.baseline_end, changed: baselineDaily.daily, compared: compared.before.daily },
+              after: { start: postStart, end: checkDate, changed: postDaily.daily, compared: compared.after.daily },
+            }, aggregation) : null,
+            savedLate: savedAfterShipping(window.registered_at, release.at),
+            overlapping: overlapping.length > 0,
+          }),
+        };
+      }
+      verdict = decide(reading, thresholds, plan);
       subject = `${label} at +${offset}d`;
     } else {
       result.readings += 1;
@@ -878,6 +976,7 @@ async function closeWindow(
   subject: string,
 ): Promise<void> {
   const finalReading = readings[readings.length - 1] ?? null;
+  const plan = storedWatchPlan(window.thresholds_json);
   const inputs = {
     rule: WATCH_CLOSED_RULE_ID,
     watchWindowId: window.id,
@@ -891,6 +990,7 @@ async function closeWindow(
     thresholds: parseThresholds(window.thresholds_json),
     scoped: window.scope_json !== null,
     scope: parseWatchScope(window.scope_json),
+    ...(plan && { plan }),
     reading: finalReading,
     evaluatedAt: now,
   };

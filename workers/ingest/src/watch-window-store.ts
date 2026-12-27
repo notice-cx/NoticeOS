@@ -6,7 +6,7 @@
 // store's rows into that shape and back, and nothing else does.
 
 import type { WatchWindowRow } from '@noticeos/contract';
-import { DEPLOY_CHECK_ID_PREFIX, replacedCheckSql } from '@noticeos/contract/deploy-checks';
+import { DEPLOY_CHECK_ID_PREFIX, PLAN_CHECK_ID_PREFIX, replacedCheckSql } from '@noticeos/contract/deploy-checks';
 import { deployReferences } from '@noticeos/contract/deploy-references';
 import { javascriptInstant, type Transaction } from '@noticeos/postgres';
 import { annotationsMentioning } from './annotations.js';
@@ -92,15 +92,18 @@ function asRow(record: WindowRecord, readings: readonly WatchReading[]): WatchWi
 }
 
 function asReading(record: ReadingRecord): WatchReading {
+  // A planned check's evidence has no column of its own: it is kept inside `post`.
+  const { evidence, ...post } = record.post === null ? {} as Record<string, unknown> : JSON.parse(record.post);
   return {
     offset_days: record.offset_days,
     check_date: record.check_date,
     checked_at: javascriptInstant(record.checked_at),
     final: record.final,
     baseline: record.baseline === null ? null : JSON.parse(record.baseline),
-    post: record.post === null ? null : JSON.parse(record.post),
+    post: record.post === null ? null : post,
     delta_pct: record.delta_pct,
     pre_change_days: record.pre_change_days,
+    ...(evidence ? { evidence } : {}),
   };
 }
 
@@ -271,7 +274,7 @@ export async function appendReadings(tx: Transaction, windowId: string, readings
         reading.checked_at,
         reading.final,
         reading.baseline === null ? null : JSON.stringify(reading.baseline),
-        reading.post === null ? null : JSON.stringify(reading.post),
+        reading.post === null ? null : JSON.stringify(reading.evidence ? { ...reading.post, evidence: reading.evidence } : reading.post),
         reading.delta_pct,
         reading.pre_change_days,
       ],
@@ -290,22 +293,31 @@ export async function markChecked(tx: Transaction, windowId: string, at: string)
   return changed > 0;
 }
 
+const unread = (window: WatchWindowRow) => window.status === 'open' && window.readings_json === '[]';
+
 /** Whether a recorded deploy opened this check and nothing has read it yet: the
  * only kind an earlier deploy may replace. */
 export function isUnreadDeployCheck(window: WatchWindowRow): boolean {
-  return window.id.startsWith(DEPLOY_CHECK_ID_PREFIX) && window.status === 'open' && window.readings_json === '[]';
+  return window.id.startsWith(DEPLOY_CHECK_ID_PREFIX) && unread(window);
+}
+
+/** Whether this check was saved with a plan and nothing has read it yet. Its
+ * change may still have shipped: ask for its deploy before replacing it. */
+export function isUnreadPlan(window: WatchWindowRow): boolean {
+  return window.id.startsWith(PLAN_CHECK_ID_PREFIX) && unread(window);
 }
 
 /**
- * Close a deploy's check that nothing has read, as replaced: it owes its task
- * no result and no page lists it. False when it is no longer such a check. The
+ * Close a deploy's check or a plan that nothing has read, as replaced: it owes
+ * its task no result and no page lists it. False when it is no longer such a check. The
  * row is held first, so a sweep's readings are either seen here or refused by
  * the close.
  */
 export async function closeReplacedCheck(tx: Transaction, windowId: string, at: string, reason: string): Promise<boolean> {
   const held = await tx.query(
     `SELECT window_id FROM noticeos.watch_windows
-      WHERE window_id = $1 AND status = 'open' AND starts_with(window_id, '${DEPLOY_CHECK_ID_PREFIX}') FOR UPDATE`,
+      WHERE window_id = $1 AND status = 'open' AND last_checked_at IS NULL
+        AND (starts_with(window_id, '${DEPLOY_CHECK_ID_PREFIX}') OR starts_with(window_id, '${PLAN_CHECK_ID_PREFIX}')) FOR UPDATE`,
     [windowId],
   );
   if (held.length === 0) return false;
