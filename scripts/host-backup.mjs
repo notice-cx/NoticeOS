@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as wait } from 'node:timers/promises';
 import { backupEvidenceFromReport, backupFolder, backupRunOutcome, offsiteLeftoversLine } from '../packages/contract/src/backup-evidence.mjs';
 export { backupRunOutcome };
 import { claimBackup, BACKUP_OWNER_FAILURE } from './backup-claim.mjs';
@@ -34,6 +35,12 @@ const RECOVERY_DIR = 'recovery';
 const BACKUP_RECORD = 'backup.json';
 /** `setComplete`'s answer for a set whose record is missing, cut off or no JSON. */
 const DAMAGED_SET = 'damaged';
+/** What a rename answers when the new name belongs to a folder that holds files. */
+const NAME_TAKEN = ['ENOTEMPTY', 'EEXIST'];
+/** How many names a run tries for its set, when each one turns out to be taken. */
+const NAME_TRIES = 5;
+/** How often a run looks at the copy it has just written before it gives that copy up, and the pause in between. */
+const OWN_COPY_LOOKS = 3, OWN_COPY_PAUSE_MS = 500;
 const TASKS_FILE = 'ntasks-tasks.json';
 /** One folder per asset, named by the asset's id, holding its database exports. */
 const ASSET_DATABASES_DIR = 'asset-databases';
@@ -420,6 +427,12 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     temporary.delete(removing);
   }
 
+  /** Remove a set that a whole one replaces. One that can't be removed now stays for the next run, and this run goes on. */
+  async function removeReplaced(base, name) {
+    try { await removeSet(base, name); }
+    catch (error) { fail(stages.retention, path.join(base, name), error); }
+  }
+
   /** The offsite folders that a run of this installation noted and did not finish. Only this run holds the notes now. */
   async function removeCutOffOffsiteCopies() {
     for (const name of await io.readdir(root)) {
@@ -560,8 +573,12 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       try { await io.lstat(target); }
       catch (error) {
         if (error.code !== 'ENOENT') throw error;
-        await io.rename(previous, target);
-        continue;
+        try {
+          await io.rename(previous, target);
+          continue;
+        }
+        // The set of that date was only away for a moment.
+        catch (renameError) { if (!NAME_TAKEN.includes(renameError.code)) throw renameError; }
       }
       // Another installation took the date in between, so nothing replaced this set.
       if (!await isOwnSet(base, match[1])) {
@@ -572,28 +589,37 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       // The new tree can exist only after the completed set's rename. A kill
       // between that rename and cleanup leaves two good copies, never partial.
       // The new one can lose a file later, so check it before the old one goes.
-      if (await canReplace(base, previous, target)) await removeSet(base, name);
+      if (await canReplace(base, previous, target)) await removeReplaced(base, name);
     }
   }
 
   /** Whether `previous` can go because `next` is a complete set and holds all its archived table
    * files. Both stay when one of them is damaged or can't be read, and the run goes on to save its set. */
   async function canReplace(base, previous, next) {
-    try {
-      const covers = await coversAnalyticalHistory(previous, next, { io, recorded });
-      const complete = await setComplete(next);
-      if (complete === null) throw new DamagedSetError(next, `Nothing shows that the set ${path.basename(next)} is complete, so ${path.basename(previous)} stays.`);
-      return covers && complete === true;
-    } catch (error) {
-      const directory = error.directory ?? next;
-      // This run's own copy. One that is not good is never saved as a set.
-      if (temporary.has(directory)) throw error;
-      if (error instanceof DamagedSetError) damagedSets.set(directory, error.message);
-      else {
-        cleanupStopped.add(base);
-        fail(stages.retention, directory, error);
+    for (let look = 1; ; look += 1) {
+      try {
+        const covers = await coversAnalyticalHistory(previous, next, { io, recorded });
+        const complete = await setComplete(next);
+        if (complete === null) throw new DamagedSetError(next, `Nothing shows that the set ${path.basename(next)} is complete, so ${path.basename(previous)} stays.`);
+        if (complete === DAMAGED_SET) throw new DamagedSetError(next, damagedSets.get(next));
+        return covers && complete === true;
+      } catch (error) {
+        const directory = error.directory ?? next;
+        if (temporary.has(directory)) {
+          // This run's own copy. One that is not good is never saved as a set. It was
+          // whole a moment ago, so the disk can also be away: look again before giving it up.
+          damagedSets.delete(directory);
+          if (!(error instanceof DamagedSetError) || look === OWN_COPY_LOOKS) throw error;
+          await wait(OWN_COPY_PAUSE_MS);
+          continue;
+        }
+        if (error instanceof DamagedSetError) damagedSets.set(directory, error.message);
+        else {
+          cleanupStopped.add(base);
+          fail(stages.retention, directory, error);
+        }
+        return false;
       }
-      return false;
     }
   }
 
@@ -613,20 +639,29 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
 
   async function publishDirectory(source, base, name) {
     await recoverPrevious(base);
-    const publishAs = async (folder) => {
+    const complete = storesComplete();
+    // The name of a set that is saved beside `sets`, which has the day's name taken.
+    const nameBeside = sets => complete ? laterSetName(name !== day ? name : `${day}-${startedAt.slice(11, 19).replaceAll(':', '')}`, sets)
+      : `${day}-incomplete-${randomUUID()}`;
+    const setsOfDay = names => names.filter(entry => backupSetDay(entry) === day);
+    const publishAs = async (folder, taken = []) => {
       const target = path.join(base, folder);
-      await io.rename(source, target);
+      try { await io.rename(source, target); }
+      catch (error) {
+        // The folder of that name was away for a moment, or another installation saved it just now.
+        taken.push(folder);
+        if (!NAME_TAKEN.includes(error.code) || taken.length === NAME_TRIES) throw error;
+        return publishAs(nameBeside([...setsOfDay(await io.readdir(base)), ...taken]), taken);
+      }
       temporary.delete(source);
       return target;
     };
     // The sync folder can still have sets of this day after the local copies
     // were moved, so the name is decided in each folder.
     const names = await io.readdir(base);
-    const sameDay = names.filter(entry => backupSetDay(entry) === day);
-    if (!storesComplete()) {
-      // A retry may contain different or newer items.
-      return publishAs(name === day && sameDay.length ? `${day}-incomplete-${randomUUID()}` : name);
-    }
+    const sameDay = setsOfDay(names);
+    // A retry may contain different or newer items.
+    if (!complete) return publishAs(name === day && sameDay.length ? nameBeside(sameDay) : name);
     const target = path.join(base, day);
     // A deterministic recovery path survives an abrupt process exit. It is
     // never in `temporary`, so cleanup cannot delete the only previous copy.
@@ -638,10 +673,10 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     if (name !== day || sameDay.some(entry => entry !== day)
       || (sameDay.length && (cleanupStopped.has(base) || names.includes(path.basename(previous)) || !await isOwnSet(base, day)
         || await setComplete(target) !== false || !await canReplace(base, target, source)))) {
-      return publishAs(laterSetName(name !== day ? name : `${day}-${startedAt.slice(11, 19).replaceAll(':', '')}`, sameDay));
+      return publishAs(nameBeside(sameDay));
     }
     // Moving a set aside here would move one that another installation saved
-    // just now. This rename fails instead, and both sets are kept.
+    // just now. This one is saved beside it instead.
     if (!sameDay.length) return publishAs(day);
     // Two renames with rollback, not an atomic directory exchange. Keep the
     // previous set until the new tree is ready; never merge same-day contents.
@@ -650,9 +685,11 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       await io.rename(target, previous);
       movedPrevious = true;
     } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+      // When it is still there, the new set is saved beside it.
+      if (!['ENOENT', ...NAME_TAKEN].includes(error.code)) throw error;
     }
-    try { await io.rename(source, target); }
+    let saved;
+    try { saved = await publishAs(day); }
     catch (error) {
       if (movedPrevious) {
         try { await io.rename(previous, target); }
@@ -663,16 +700,16 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       }
       throw error;
     }
-    temporary.delete(source);
-    if (movedPrevious) await removeSet(base, path.basename(previous));
-    return target;
+    if (movedPrevious && saved === target) await removeReplaced(base, path.basename(previous));
+    return saved;
   }
 
   /** Remove the day's oldest complete sets beyond the number a day keeps. This
    * follows every complete publication, whatever the handoff does: retention
    * waits for a run that succeeds, and retries must not fill the disk before it.
-   * The set just published is the newest by name (`laterSetName`), so it stays. */
-  async function limitSameDaySets(base) {
+   * The set just published stays. It is the newest by name (`laterSetName`), unless
+   * the listing missed the day's other sets when the name was chosen. */
+  async function limitSameDaySets(base, published) {
     if (cleanupStopped.has(base)) return;
     try {
       const sets = [];
@@ -682,7 +719,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       if (sets.length <= SETS_PER_DAY) return;
       const coverage = await coverageOf(base, sets);
       const keep = retainedAnalyticalHistoryDates(coverage, [...coverage.keys()].sort().slice(-SETS_PER_DAY));
-      for (const name of [...coverage.keys()].filter(name => !keep.has(name))) await removeSet(base, name);
+      for (const name of [...coverage.keys()].filter(name => !keep.has(name) && name !== published)) await removeSet(base, name);
     } catch (error) { fail(stages.retention, base, error); }
   }
 
@@ -940,7 +977,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           offsiteFolder = folder;
           published = true;
         });
-        if (published && storesComplete()) await limitSameDaySets(root);
+        if (published && storesComplete()) await limitSameDaySets(root, folder);
       }
       if (offsiteBackupDir && published) {
         await attempt('offsite', async () => {
@@ -976,7 +1013,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           }
           if (historyCustody) await verifyAnalyticalHistoryBackup(path.join(offsiteWorking, 'history'), { io, expected: historyCustody });
           offsiteFolder = path.basename(await publishDirectory(offsiteWorking, offsiteBackupDir, folder));
-          if (storesComplete()) await limitSameDaySets(offsiteBackupDir);
+          if (storesComplete()) await limitSameDaySets(offsiteBackupDir, offsiteFolder);
         });
       }
     }

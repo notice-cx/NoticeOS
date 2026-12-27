@@ -180,16 +180,19 @@ export async function heldCoverage(directory, { io = fs, recorded = new Set() } 
 }
 
 async function readHeldCoverage(directory, io, recorded) {
-  // Only a listing of the folder shows that a set holds nothing. A file that
-  // is not found can also be on a disk that is away for a moment.
+  // A set holds nothing only when a listing of its folder and a read of its
+  // record both show that. On a disk that is away for a moment a file is not
+  // found, or the listing is empty, although the set is whole.
   const names = await io.readdir(directory);
   const historyExists = names.includes('history');
-  if (!historyExists && !names.includes('backup.json')) {
+  let record;
+  try { record = await io.readFile(path.join(directory, 'backup.json'), 'utf8'); }
+  catch (error) {
+    if (error.code !== 'ENOENT' || historyExists || names.includes('backup.json')) throw error;
     if (recorded.has(directory) || (names.includes('RESTORE.md')
       && reportNamesRecord(await io.readFile(path.join(directory, 'RESTORE.md'), 'utf8')))) throw missingRecord(directory);
     return [];
   }
-  const record = await io.readFile(path.join(directory, 'backup.json'), 'utf8');
   recorded.add(directory);
   let marker;
   try { marker = JSON.parse(record); }
