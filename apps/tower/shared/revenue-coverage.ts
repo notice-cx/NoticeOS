@@ -25,7 +25,8 @@ export interface UnreadRevenue extends UnreadDays {
   /** The clock its days are counted on. */
   timeZone: string;
   scan?: SourceScan | null;
-  /** Its days could not be read, so which of them are missing is unknown. */
+  /** Its days could not be read, so which of them are missing is unknown.
+   * `late` then says that it reported nothing from that month on. */
   unchecked?: true;
 }
 

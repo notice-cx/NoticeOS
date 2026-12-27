@@ -45,7 +45,7 @@ const readLedgerRevenue = (store: WorkspaceStore, asset?: string) => store.read(
 /** A product's accounts of one source, read as one. A day an account left out
  * between its own first and last stays missing, whatever the others reported;
  * one it left out after its last does not, because the product moved on.
- * Stripe's come as `stripeHoles`, which also names days between two accounts. */
+ * `stripeHoles` keeps to the same rule. */
 function bySource(accounts: readonly AccountDays[], stripeHoles: ReadonlyMap<string, readonly DayStretch[]>): SourceDays[] {
   const sources = new Map<string, AccountDays[]>();
   for (const row of accounts) {
@@ -160,11 +160,11 @@ export async function loadUncheckedRevenue(store: WorkspaceStore, { asset }: Cov
   return period => {
     const month: UnreadMonth = { usd: [], other: [] };
     for (const row of sources) {
-      if (!row.months.some(first => first <= period)) continue;
+      if (!row.months.some(reported => reported <= period)) continue;
       if (!countsDays(row, period, ledger.filter(entry => entry.asset === row.asset && entry.period === period))) continue;
       month[row.currencies.includes('USD') ? 'usd' : 'other'].push({
         asset: row.asset, product: row.asset, source: row.source, provider: row.provider, timeZone: 'UTC',
-        through: null, due: monthDate(period), gaps: [], late: true, unchecked: true,
+        through: null, due: monthDate(period), gaps: [], late: row.months.every(reported => reported < period), unchecked: true,
       });
     }
     return month;

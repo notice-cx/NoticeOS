@@ -122,10 +122,10 @@ export async function loadStripeCalendar(
 
 /** The days each product's Stripe reads left out for good, on the operator's
  * clock. One read of an account goes back 35 days at most, so a longer outage
- * leaves days no later read asks for, and so does a long wait between the last
- * read of one account and the first of the next. Every product of an account
- * is read at once: one added later leaves no such days. An older row states a
- * whole UTC day. */
+ * leaves days no later read asks for. Every product of an account is read at
+ * once: one added later leaves no such days. Days between two accounts are not
+ * named, as a product that used neither for a while leaves the same ones. An
+ * older row states a whole UTC day. */
 export async function loadStripeHoles(store: WorkspaceStore, timeZone: string, assets: readonly string[] | null = null): Promise<Map<string, DayStretch[]>> {
   const rows = await store.read((tx) => tx.query<{ asset: string; from: string; to: string }>(
     `WITH reads AS (
@@ -138,14 +138,9 @@ export async function loadStripeHoles(store: WorkspaceStore, timeZone: string, a
          FROM reads
      ), spans AS (
        SELECT asset_id, account_ref, MIN(starts) AS starts, MAX(ends) AS ends FROM reads GROUP BY asset_id, account_ref
-     ), asset_spans AS (
-       SELECT asset_id, starts, MAX(ends) OVER (PARTITION BY asset_id ORDER BY starts ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS read_until
-         FROM spans
      ), holes AS (
        SELECT s.asset_id, GREATEST(r.read_until, s.starts) AS hole_from, LEAST(r.starts, s.ends) AS hole_to
          FROM spans s JOIN account_reads r ON r.account_ref = s.account_ref AND r.starts > r.read_until
-       UNION ALL
-       SELECT asset_id, read_until, starts FROM asset_spans WHERE starts > read_until
      )
      SELECT asset_id AS asset, (hole_from AT TIME ZONE $2)::date::text AS "from",
             (hole_to AT TIME ZONE $2 - interval '1 microsecond')::date::text AS "to"

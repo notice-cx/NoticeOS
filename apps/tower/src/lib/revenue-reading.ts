@@ -81,6 +81,9 @@ export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connec
   for (const source of unread ?? []) {
     const name = sourceName(source.provider);
     if (source.unchecked) {
+      // Nothing came from it since the product stopped using it, so it owes
+      // nothing. Only a saved scan says so for Tempo, and none was read.
+      if (source.late && source.provider !== TEMPO_MPP_SOURCE && sourceState(source, connections).kind === "unused") continue;
       failed.push({ ...source, fault: "unchecked", name, began: null });
       continue;
     }

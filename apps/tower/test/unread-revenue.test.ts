@@ -114,16 +114,11 @@ describe("the revenue sources a month's total is missing", () => {
     expect(whole("2026-09").usd).toEqual([]);
   });
 
-  it("finds the days between a product's two Stripe accounts that neither was read for", async () => {
-    const until = (end: string) => stripeRead("2026-07-01T00:00:00.000Z", end);
-    const next = stripeRead("2026-08-20T00:00:00.000Z", "2026-09-23T00:00:00.000Z", ASSET, "acct_2");
-    const gaps = async (rows: RevenueRow[]) => (await coverage(rows))("2026-08").usd.map((source) => [source.gaps[0], source.gaps.at(-1), source.gaps.length, source.late]);
-    expect(await gaps([until("2026-08-11T00:00:00.000Z"), next])).toEqual([["2026-08-11", "2026-08-19", 9, false]]);
-    expect(await gaps([until("2026-08-20T00:00:00.000Z"), next])).toEqual([]);
-    expect(await gaps([until("2026-08-25T00:00:00.000Z"), next])).toEqual([]);
-    // Another product's reads of the old account say nothing of this one's.
-    expect(await gaps([until("2026-08-11T00:00:00.000Z"), next, stripeRead("2026-07-01T00:00:00.000Z", "2026-09-23T00:00:00.000Z", OTHER)]))
-      .toEqual([["2026-08-11", "2026-08-19", 9, false]]);
+  it("asks a product for no Stripe day between leaving one account and joining another", async () => {
+    const month = await coverage([stripeRead("2026-06-01T00:00:00.000Z", "2026-07-11T00:00:00.000Z"),
+      stripeRead("2026-06-01T00:00:00.000Z", "2026-09-23T00:00:00.000Z", OTHER, "acct_2"),
+      stripeRead("2026-09-10T00:00:00.000Z", "2026-09-23T00:00:00.000Z", ASSET, "acct_2")]);
+    expect(["2026-07", "2026-08", "2026-09"].flatMap((period) => month(period).usd)).toEqual([]);
   });
 
   it("says when Tempo was last scanned, as nothing else records it", async () => {

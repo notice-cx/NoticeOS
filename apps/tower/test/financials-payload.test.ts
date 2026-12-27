@@ -164,9 +164,13 @@ describe("a month's total and its missing days", () => {
     await ledger({ kind: "revenue", asset: "northwind.example", period: "2026-09", family: "subs", minor: 7_500, state: "reconciled" });
     const unread = async () => {
       const { months } = await buildFinancialsPayload(refuse(missingDaysRead), { osTimeZone: OS_TIME_ZONE, now: new Date("2026-09-15T12:00:00.000Z"), domainOrders: [] });
-      return months.map(({ period, unread }) => [period, unread!.map(({ asset, source, unchecked }) => ({ asset, source, unchecked }))]);
+      return months.map(({ period, unread }) => [period, unread!.map(({ asset, source, late, unchecked }) => ({ asset, source, late, unchecked }))]);
     };
-    expect(await unread()).toEqual([["2026-08", []], ["2026-09", [{ asset: "meadow.example", source: "mediavine-journey", unchecked: true }]]]);
+    const notChecked = (source: string, late: boolean) => ({ asset: "meadow.example", source, late, unchecked: true });
+    expect(await unread()).toEqual([["2026-08", []], ["2026-09", [notChecked("mediavine-journey", true)]]]);
+    // Once it has reported the month, only the check could name a missing day.
+    await writeRevenue(ctx.call, [{ asset: "meadow.example", date: "2026-09-03", amountMinor: 1_000 }]);
+    expect(await unread()).toEqual([["2026-08", []], ["2026-09", [notChecked("mediavine-journey", false)]]]);
     await ctx.call.write((tx) => tx.execute("UPDATE noticeos.assets SET status = 'retired' WHERE asset_id = 'meadow.example'"));
     expect(await unread()).toEqual([["2026-08", []], ["2026-09", []]]);
   });
