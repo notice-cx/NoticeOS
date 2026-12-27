@@ -201,7 +201,8 @@ The panel grades with the product's own checks. It does not pool results across
 products yet.
 
 **Holds.** After an undo that did not work, changes of the same change-class are
-not suggested for that product until the owner clears the hold. After an undo
+not suggested for that product, on its **Overview** or in Portfolio, until the
+owner clears the hold. After an undo
 nobody has confirmed, they wait until a check confirms it. A task with no
 recorded change-class needs one first. A problem customers may be having is
 still suggested for checking. A later good result does not end a hold.

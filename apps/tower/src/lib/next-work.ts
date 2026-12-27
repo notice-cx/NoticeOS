@@ -142,7 +142,7 @@ export function nextProductWork(
     measuring,
     history: [...gradedResults(finished, ({ watch, tasks }) => data.handoffTasks?.find(task => tasks.includes(task.taskId) ||
       (watch.refKind === "decision" && task.kind === "finding" && task.key === watch.ref))?.changeClass), ...learned.history ?? []],
-    held: [...heldChanges((data as { releaseRecovery?: unknown }).releaseRecovery), ...learned.held ?? []],
+    held: [...heldChanges(data), ...learned.held ?? []],
   });
   // Keep the initial inspection of direct feedback or failures ahead of
   // improvements. A current problem still interrupts a running comparison.

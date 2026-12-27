@@ -18,6 +18,7 @@ import { workspaceReadDenied } from "@/lib/api";
 import { useBrowserRuntime, useOwnerPreferences } from "@/lib/browser-context";
 import { homeMoney } from "@/lib/home-money";
 import { nextProductWork } from "@/lib/next-work";
+import { heldChanges } from "@/lib/past-results";
 import { productSignals, readProductGoal } from "@/lib/product-start";
 
 type Detail = AssetDetailFor<"overview">;
@@ -35,7 +36,7 @@ function readyTasks({ ready, waiting }: WorkProject): PortfolioTask[] {
   return ready.filter(item => item.status === "open" && !item.assignee && !item.closedAt && !item.choices && !asked.has(item.id) &&
     ["task", "bug", "feature", "chore"].includes(item.issueType))
     .map(item => ({ taskId: item.id, title: item.title, kind: taskKind(item), priority: item.priority,
-      createdAt: item.createdAt ?? null, card: item.card ?? null }));
+      createdAt: item.createdAt ?? null, card: item.card ?? null, change: item.changeClass ?? null }));
 }
 
 /** A closed duplicate says nothing against the task it repeats. */
@@ -115,6 +116,7 @@ export function portfolioProduct({ card, detail, goal, work, revenueUsd }: {
     underway: (project?.inProgress ?? []).filter(item => !item.updatedAt || workMs - Date.parse(item.updatedAt) < STALLED_MS)
       .map(item => ({ taskId: item.id, title: item.title, kind: taskKind(item) })),
     setAside: [...closedUndone(project), ...dismissed(detail)],
+    held: heldChanges(detail),
     measuring: checks.length ? { next: checks.flatMap(check => check.nextCheckDate ?? []).sort()[0] ?? null } : null,
     parkedUntil: (project?.deferred ?? []).flatMap(item => item.deferUntil ?? []).sort()[0] ?? null,
   };

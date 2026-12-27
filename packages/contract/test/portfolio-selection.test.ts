@@ -218,3 +218,23 @@ it('gives the same answer for the same facts in any order, without permission to
   expect(result.mayPublish).toBe(false);
   expect(choose([])).toEqual({ next: null, waiting: [], policy: 'v1.0', mayPublish: false });
 });
+
+it('keeps similar work back while a hold lasts, and names what ends each wait', () => {
+  const held = [{ change: 'copy' as const, reason: 'A headline hid the price.' }];
+  const site = (facts: Partial<PortfolioTask>, more: Partial<PortfolioProduct> = {}) =>
+    choose([product('site', { held, tasks: [task('s-1', facts)], ...more })]);
+  // A task nobody classified may be of the held kind.
+  for (const change of ['copy', null] as const) {
+    expect(site({ change })).toMatchObject({ next: null, waiting: [{ state: 'held', taskId: 's-1',
+      why: 'Similar changes are on hold here. A headline hid the price.', reconsider: { on: null, when: 'when the hold ends' } }] });
+  }
+  expect(site({ change: 'template' }).next?.taskId).toBe('s-1');
+  expect(site({ change: 'copy' }, { held: [] }).next?.taskId).toBe('s-1');
+  expect(site({ change: 'copy', kind: 'repair' }).next?.taskId).toBe('s-1');
+
+  const past = { id: 'check-1', summary: 'Downloads moved by 0%.', compared: true, tasks: ['s-1'] };
+  const when = (signal: Partial<WorkSignal>, facts: Partial<ProductWork> = {}) =>
+    waits(choose([product('site', { suggestions: [suggest({ ...experiment, ...signal }, 'site', facts)] })]), 'site')?.reconsider.when;
+  expect(when({ prior: 'little-effect', past })).toBe('when somebody files a new task for it');
+  expect(when({ change: 'copy' }, { held })).toBe('when the hold ends');
+});

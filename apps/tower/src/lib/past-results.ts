@@ -61,9 +61,10 @@ export function gradedResults(checks: readonly ClosedCheck[], changeOf: (check: 
 }
 
 /** The kinds of change a failed or unconfirmed undo holds on this product. A
- * payload that never mentions recovery holds nothing; a recovery record that is
+ * page that never mentions recovery holds nothing; a recovery record that is
  * there and can't be read holds every kind, so it never looks clear. */
-export function heldChanges(recovery: unknown): HeldChange[] {
+export function heldChanges(data: object | null): HeldChange[] {
+  const recovery = (data as { releaseRecovery?: unknown } | null)?.releaseRecovery;
   if (recovery === null || recovery === undefined) return [];
   const every = (reason: string) => TASK_CHANGE_CLASSES.map(change => ({ change, reason }));
   const unread = "The record of undone releases couldn’t be read.";

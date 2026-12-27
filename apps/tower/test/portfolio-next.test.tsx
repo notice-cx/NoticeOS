@@ -75,6 +75,16 @@ it("offers only work nobody has taken, answered for or parked", () => {
   expect(product.parkedUntil).toBe("2026-07-20T00:00:00Z");
 });
 
+it("keeps tasks of a kind held by the product's recovery record out", () => {
+  const work = board([ready("shop.example", { id: "x-1", title: "Reword the banner", changeClass: "copy" })]);
+  const pick = (suspension: unknown) => choose(read("shop.example", { work,
+    detail: detail("shop.example", data => { data.executive = null; Object.assign(data, { releaseRecovery: { suspension } }); }) }));
+  const suspended = (kind: string) => ({ known: true, kinds: [{ kind, releaseId: 7, since: now, reason: "failed" }] });
+  expect(pick(suspended("copy"))).toMatchObject({ next: null, waiting: [{ state: "held", taskId: "x-1", why: expect.stringContaining("on hold") }] });
+  expect(pick({ known: false }).next).toBeNull();
+  expect(pick(suspended("template")).next).toMatchObject({ taskId: "x-1" });
+});
+
 it("keeps the task of a dismissed finding out, and a closed duplicate says nothing against the original", () => {
   const work = board([{ ...ready("shop.example", { id: "x-2", title: "Shorten the form" }),
     recentlyClosed: [item({ id: "x-3", title: "Shorten the form", closedAt: "2026-07-01T00:00:00Z", resolution: "duplicate" })] }]);

@@ -1,4 +1,6 @@
+import type { HeldChange } from './outcome-learning.js';
 import { scoreTaskCard, TASK_CARD_POLICY, type TaskCard } from './task-card.mjs';
+import type { TaskChangeClass } from './task-change-class.mjs';
 import type { NextWork, WorkSignal } from './work-selection.js';
 
 /** One person's decision about a product for a while. It orders improvements
@@ -31,6 +33,8 @@ export interface PortfolioTask {
   priority: number;
   createdAt: string | null;
   card: TaskCard | null;
+  /** The kind of change it makes, when somebody recorded it. */
+  change?: TaskChangeClass | null;
 }
 
 export interface PortfolioProduct {
@@ -48,6 +52,8 @@ export interface PortfolioProduct {
   underway: readonly Pick<PortfolioTask, 'taskId' | 'title' | 'kind'>[];
   /** Ideas that were turned down, by the task that holds each one. */
   setAside: readonly { taskId: string; title: string; at: string }[];
+  /** Kinds of change on hold here after an incident. */
+  held?: readonly HeldChange[];
   /** A running outcome check, with the date it is next read. */
   measuring: { next: string | null } | null;
   /** The parked task that returns first. */
@@ -179,7 +185,7 @@ function holdOf(input: PortfolioInput, product: PortfolioProduct, plan: Portfoli
   const { nowMs } = input;
   if (suggestion?.work.mode === 'wait') {
     return { why: suggestion.work.why,
-      reconsider: product.measuring ? checkOf(product, nowMs) : { on: null, when: 'when a new report arrives from the same source' } };
+      reconsider: suggestion.work.resume ? { on: null, when: suggestion.work.resume } : product.measuring ? checkOf(product, nowMs) : { on: null, when: 'when a new report arrives from the same source' } };
   }
   if (candidate.urgency !== 'improvement') return null;
   if (!product.read) {
@@ -194,6 +200,9 @@ function holdOf(input: PortfolioInput, product: PortfolioProduct, plan: Portfoli
     return { why: plan.choice === 'stop' ? 'You stopped improvements here.' : 'You put improvements here on hold.',
       reconsider: on ? { on, when: 'when your choice ends' } : { on: null, when: 'when you change that choice' } };
   }
+  // A suggestion was already matched to the holds. A task nobody classified may be of the held kind.
+  const held = suggestion ? undefined : product.held?.find(({ change }) => !task?.change || change === task.change);
+  if (held) return { why: `Similar changes are on hold here. ${held.reason}`, reconsider: { on: null, when: 'when the hold ends' } };
   const aside = product.setAside.find(row => row.taskId === candidate.taskId || normal(row.title) === normal(candidate.title));
   // A later estimate, or a report that starts after the decision, is new evidence.
   const since = task?.card?.at ?? suggestion?.window?.start ?? null;

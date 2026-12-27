@@ -57,6 +57,8 @@ export interface NextWork {
   success: string;
   stop: string;
   task: WorkLink | null;
+  /** What ends a wait that no new report ends, worded to follow "Reconsidered". */
+  resume?: string;
   /** The earlier result that led to this step. */
   past?: PastResult;
   /** Present when earlier results lowered the prediction for this kind of change. */
@@ -83,10 +85,10 @@ function choose(input: ProductWork, signal: WorkSignal): Candidate | null {
   if (!risk && !goalMatch) return null;
   const measured = input.measuring.some(target => target === null || matches(target, signal));
   const prediction = signal.change && learnedPrediction(input.history ?? [], signal.change, signal.likelihood ?? null);
-  const make = (rank: number, mode: NextWork['mode'], why: string, success: string, stop: string): Candidate => ({
+  const make = (rank: number, mode: NextWork['mode'], why: string, success: string, stop: string, resume?: string): Candidate => ({
     rank, factor: prediction?.factor ?? 1,
     work: { source: { kind, key }, mode, title, why, evidence, success, stop, task,
-      ...(past && { past }), ...(prediction && { prediction }), mayPublish: false },
+      ...(resume && { resume }), ...(past && { past }), ...(prediction && { prediction }), mayPublish: false },
   });
   const after = (reason: string) => past ? `${past.summary} ${reason}` : reason;
 
@@ -102,7 +104,7 @@ function choose(input: ProductWork, signal: WorkSignal): Candidate | null {
   if (prior === 'little-effect' && !refiled) {
     return past ? make(SET_ASIDE, 'wait', after('That is too little to repeat it.'),
       'Choose a different change, or file a new task that says what is new.',
-      'Leave this alone until there is new evidence.') : null;
+      'Leave this alone until there is new evidence.', 'when somebody files a new task for it') : null;
   }
   if (measured) {
     return make(6, 'wait', 'Another change could obscure the result.',
@@ -113,7 +115,7 @@ function choose(input: ProductWork, signal: WorkSignal): Candidate | null {
   if (hold) {
     return make(5, 'wait', `Changes of this kind (${TASK_CHANGE_CLASS_LABELS[hold.change]}) are on hold. ${hold.reason}`,
       'Ask the owner to review what happened and clear the hold.',
-      'Prepare nothing similar until the owner clears it.');
+      'Prepare nothing similar until the owner clears it.', 'when the hold ends');
   }
   if (signal.quality === 'stale') {
     return make(5, 'wait', 'The available evidence is out of date.',
