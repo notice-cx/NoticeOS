@@ -2161,6 +2161,39 @@ test('a set that another installation saves while this one names its own stays',
   assert.deepEqual(await setsOf('second', f.offsite), [`${DAY}-040000`, `${DAY}-050000`]);
 });
 
+for (const location of ['local', 'offsite']) for (const [times, saved] of [[2, true], [Infinity, false]]) {
+  test(`a run whose ${location} name is taken ${saved ? 'twice takes the next free one' : 'every time gives up and removes no set'}`, async (t) => {
+    const f = await fixture(t), base = location === 'local' ? f.backupRoot : f.offsite;
+    await previousSets(f, ['2026-09-10'], true);
+    const taken = [];
+    // Another folder gets the name between the listing and the rename.
+    const result = await f.run({ fs: { ...fs, rename: async (from, to) => {
+      if (path.dirname(to) === base && path.basename(to).startsWith(DAY) && taken.length < times) {
+        await f.write(path.join(to, 'theirs'), path.basename(to));
+        taken.push(path.basename(to));
+      }
+      return fs.rename(from, to);
+    } } });
+    assert.equal(result.stages[location === 'local' ? 'publication' : 'offsite'].status, saved ? 'completed' : 'failed');
+    assert.deepEqual(taken, [DAY, ...['040000', '040001', '040002', '040003'].map(time => `${DAY}-${time}`)].slice(0, times));
+    for (const name of taken) assert.deepEqual(await fs.readdir(path.join(base, name)), ['theirs']);
+    assert.deepEqual((await fs.readdir(base)).sort(), ['2026-09-10', ...taken, ...(saved ? [`${DAY}-040001`] : [])]);
+  });
+}
+
+test('a run keeps the set it saved when the listing misses the three others of the day', async (t) => {
+  const f = await fixture(t), earlier = ['050000', '060000', '070000'].map(time => `${DAY}-${time}`);
+  for (const time of ['04:00:00', '05:00:00', '06:00:00', '07:00:00']) assert.equal((await f.run(at(time))).ok, true);
+  assert.deepEqual((await fs.readdir(f.backupRoot)).sort(), earlier);
+  // The run's own copy exists only once it lists the folder to choose a name.
+  const result = await f.run({ ...at('08:00:00'), fs: { ...fs, readdir: async (file, options) => {
+    const names = await fs.readdir(file, options);
+    return file === f.backupRoot && !options && names.some(name => name.startsWith('.backup-')) ? names.filter(name => !earlier.includes(name)) : names;
+  } } });
+  assert.equal(result.ok, true, result.detail);
+  assert.deepEqual((await fs.readdir(f.backupRoot)).sort(), [DAY, ...earlier]);
+});
+
 test('a set moved aside by another installation is left to it, and this one\'s own comes back under a free name', async (t) => {
   const f = await fixture(t), other = await neighbour(t, f);
   const aside = path.join(f.offsite, `.backup-previous-${DAY}`);

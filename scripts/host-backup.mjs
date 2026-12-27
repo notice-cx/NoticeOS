@@ -37,6 +37,8 @@ const BACKUP_RECORD = 'backup.json';
 const DAMAGED_SET = 'damaged';
 /** What a rename answers when the new name belongs to a folder that holds files. */
 const NAME_TAKEN = ['ENOTEMPTY', 'EEXIST'];
+/** How many names a run tries for its set, when each one turns out to be taken. */
+const NAME_TRIES = 5;
 /** How often a run looks at the copy it has just written before it gives that copy up, and the pause in between. */
 const OWN_COPY_LOOKS = 3, OWN_COPY_PAUSE_MS = 500;
 const TASKS_FILE = 'ntasks-tasks.json';
@@ -642,14 +644,14 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     const nameBeside = sets => complete ? laterSetName(name !== day ? name : `${day}-${startedAt.slice(11, 19).replaceAll(':', '')}`, sets)
       : `${day}-incomplete-${randomUUID()}`;
     const setsOfDay = names => names.filter(entry => backupSetDay(entry) === day);
-    const publishAs = async (folder) => {
-      let target = path.join(base, folder);
+    const publishAs = async (folder, taken = []) => {
+      const target = path.join(base, folder);
       try { await io.rename(source, target); }
       catch (error) {
         // The folder of that name was away for a moment, or another installation saved it just now.
-        if (!NAME_TAKEN.includes(error.code)) throw error;
-        target = path.join(base, nameBeside([...setsOfDay(await io.readdir(base)), folder]));
-        await io.rename(source, target);
+        taken.push(folder);
+        if (!NAME_TAKEN.includes(error.code) || taken.length === NAME_TRIES) throw error;
+        return publishAs(nameBeside([...setsOfDay(await io.readdir(base)), ...taken]), taken);
       }
       temporary.delete(source);
       return target;
@@ -705,8 +707,9 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   /** Remove the day's oldest complete sets beyond the number a day keeps. This
    * follows every complete publication, whatever the handoff does: retention
    * waits for a run that succeeds, and retries must not fill the disk before it.
-   * The set just published is the newest by name (`laterSetName`), so it stays. */
-  async function limitSameDaySets(base) {
+   * The set just published stays. It is the newest by name (`laterSetName`), unless
+   * the listing missed the day's other sets when the name was chosen. */
+  async function limitSameDaySets(base, published) {
     if (cleanupStopped.has(base)) return;
     try {
       const sets = [];
@@ -716,7 +719,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       if (sets.length <= SETS_PER_DAY) return;
       const coverage = await coverageOf(base, sets);
       const keep = retainedAnalyticalHistoryDates(coverage, [...coverage.keys()].sort().slice(-SETS_PER_DAY));
-      for (const name of [...coverage.keys()].filter(name => !keep.has(name))) await removeSet(base, name);
+      for (const name of [...coverage.keys()].filter(name => !keep.has(name) && name !== published)) await removeSet(base, name);
     } catch (error) { fail(stages.retention, base, error); }
   }
 
@@ -974,7 +977,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           offsiteFolder = folder;
           published = true;
         });
-        if (published && storesComplete()) await limitSameDaySets(root);
+        if (published && storesComplete()) await limitSameDaySets(root, folder);
       }
       if (offsiteBackupDir && published) {
         await attempt('offsite', async () => {
@@ -1010,7 +1013,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           }
           if (historyCustody) await verifyAnalyticalHistoryBackup(path.join(offsiteWorking, 'history'), { io, expected: historyCustody });
           offsiteFolder = path.basename(await publishDirectory(offsiteWorking, offsiteBackupDir, folder));
-          if (storesComplete()) await limitSameDaySets(offsiteBackupDir);
+          if (storesComplete()) await limitSameDaySets(offsiteBackupDir, offsiteFolder);
         });
       }
     }
