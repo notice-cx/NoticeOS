@@ -9,6 +9,7 @@ import { WORK_POLL_CADENCE_HOURS } from "@shared/work";
 import { ageMs, isAmber } from "@shared/freshness";
 import type { ConnectionReads } from "@shared/connection-status";
 import { currentRealtimeDay, realtimeActivity } from "@/lib/realtime-day";
+import { useCustomerServer } from "@/lib/browser-context";
 import { clockHourNow, intradayUsersPace, paceWindowLabel, type IntradayUsersPace } from "@/lib/intraday-pace";
 import { wallTrafficTone } from "@/lib/wall-traffic-tone";
 import { estimatedTodayUsers, todayUserCounts } from "@/lib/wall-today";
@@ -24,6 +25,7 @@ import { WorkStatus } from "./WorkStatus";
 import { readingRuns, type ChartPoint } from "@/lib/chart-path";
 import { formatInt, formatPercent, formatSeriesDate, formatTimestamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { tasksOutdated } from "@/lib/work-age";
 import { currentHourlyReading, fourWeeks, type FourWeeks, type HourlyActiveUsers } from "@/lib/wall-sites";
 import "./SiteRows.css";
 import "./WallRowHeading.css";
@@ -105,9 +107,10 @@ function ProductCounts({ asset, choices, nowMs }: { asset: AssetCard; choices: W
 
 function AssetWork({ asset, nowMs }: { asset: AssetCard; nowMs: number }) {
   const binding = useWallMetricBinding();
+  const customer = useCustomerServer();
   const work = asset.work;
   const closed = work?.weeks?.done.now ?? null;
-  const stale = work ? isAmber(nowMs, work.capturedAt, WORK_POLL_CADENCE_HOURS) : false;
+  const stale = work ? tasksOutdated(work.capturedAt, nowMs, customer) : false;
   const freshness = work && (stale || ageMs(nowMs, work.capturedAt) === null)
     ? <AgeBadge iso={work.capturedAt} cadenceHours={WORK_POLL_CADENCE_HOURS} nowMs={nowMs} />
     : undefined;

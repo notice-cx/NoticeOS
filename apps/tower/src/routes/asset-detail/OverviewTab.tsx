@@ -1,4 +1,4 @@
-import { useBackupPreview, useDemoReadonly } from "@/lib/browser-context";
+import { useBackupPreview, useCustomerServer, useDemoReadonly } from "@/lib/browser-context";
 import { ProductRequest } from "@/routes/assets/PortfolioDecision";
 import { useRecentWork, waitingRows } from "@/routes/assets/product-work";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
@@ -18,11 +18,10 @@ import { taskActorLabel } from "@shared/tasks";
 import { assetSetupChecklist } from "@shared/asset-setup";
 import { sourceReadings } from "@shared/connection-status";
 import { compareFindings, hiddenFindings } from "@shared/finding-value";
-import { ageMs, formatAge, isAmber, pulseAmber } from "@shared/freshness";
+import { ageMs, formatAge, pulseAmber } from "@shared/freshness";
 import { productReportSummary } from "@shared/product-reports";
 import { countOpenChecks, openCheckTiming, overdueChecksText, watchScopeText, watchSeriesForSources, watchSeriesLabel, watchVerdictFigures, type WatchSeed } from "@shared/watch-windows";
 import { WATCH_SERIES } from "@noticeos/contract/create-watch-window";
-import { WORK_POLL_CADENCE_HOURS } from "@shared/work";
 import { AgeBadge } from "@/components/AgeBadge";
 import { OverdueMark } from "@/components/OverdueMark";
 import { CheckLabel, openCheck } from "@/routes/asset-detail/shared";
@@ -53,6 +52,7 @@ import { watchOutcome } from "@/components/watch-outcome";
 import { isGate } from "@/lib/task-board-read";
 import { TaskStatusMark } from "@/components/TaskStatusMark";
 import { cn } from "@/lib/utils";
+import { tasksOutdated } from "@/lib/work-age";
 import { useProductTaskPath } from "@/lib/product-task-links";
 import { FileTaskButton } from "@/components/TaskComposer";
 import { Button } from "@/components/ui/button";
@@ -103,6 +103,7 @@ export function OverviewTab({
   // A task board can be connected after this product's first report. Its
   // preview has no urgent total, so it supplies individual requests only.
   const backup = useBackupPreview();
+  const customer = useCustomerServer();
   const work = useRecentWork(!backup && data.operator.capturedAt === null &&
     data.operator.waiting === null && !data.operator.items.length, nowMs);
   const requests = waitingRows(work).filter(row => row.asset === data.asset.id);
@@ -111,7 +112,7 @@ export function OverviewTab({
   } : data.operator;
   const leadWithRequests = operator.items.length > 0 && operator.items.every(item => !item.choice && item.status !== "closed") &&
     Date.parse(operator.capturedAt ?? "") <= nowMs &&
-    !isAmber(nowMs, operator.capturedAt, WORK_POLL_CADENCE_HOURS) && !data.flags.openError;
+    !tasksOutdated(operator.capturedAt, nowMs, customer) && !data.flags.openError;
   const inbox = <NeedsYou assetId={data.asset.id} operator={operator} nowMs={nowMs} lead={leadWithRequests} />;
 
   const readings = sourceReadings(data.asset.id, data.integrations.sources, { credentials, items }, nowMs);
@@ -353,6 +354,7 @@ export function NeedsYou({
   const location = useLocation();
   const assetTabPath = useAssetTabPath();
   const taskPath = useProductTaskPath();
+  const customer = useCustomerServer();
   const rows = [...operator.items].sort(
     (left, right) =>
       left.priority - right.priority ||
@@ -368,7 +370,7 @@ export function NeedsYou({
     />;
   }
   const measured = operator.waiting !== null && operator.urgent !== null;
-  const stale = isAmber(nowMs, operator.capturedAt, WORK_POLL_CADENCE_HOURS);
+  const stale = tasksOutdated(operator.capturedAt, nowMs, customer);
   const age = ageMs(nowMs, operator.capturedAt);
   const count = measured
     ? `${stale ? "Last known: " : ""}${operator.urgent} urgent · ${operator.waiting} waiting`

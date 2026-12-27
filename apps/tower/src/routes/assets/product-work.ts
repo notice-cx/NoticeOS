@@ -1,7 +1,8 @@
-import { isAmber } from "@shared/freshness";
 import type { AssetCard } from "@shared/wall";
-import { WORK_POLL_CADENCE_HOURS, type WorkItem, type WorkPayload } from "@shared/work";
+import type { WorkItem, WorkPayload } from "@shared/work";
 import { useWork } from "@/hooks/useWork";
+import { useCustomerServer } from "@/lib/browser-context";
+import { workOutdated } from "@/lib/work-age";
 
 export interface WaitingRow {
   item: WorkItem;
@@ -40,10 +41,10 @@ export function byWaitingUrgency(a: WaitingRow, b: WaitingRow): number {
 // A product report can predate the task connection. A fresh report from the
 // board can fill missing work, without overriding an existing product count.
 export function useRecentWork(enabled: boolean, now: number) {
-  const { data, isError } = useWork({ enabled, watch: false });
-  if (!enabled || isError || !data?.capturedAt || !Number.isFinite(Date.parse(data.capturedAt)) ||
-    Date.parse(data.capturedAt) > now || isAmber(now, data.capturedAt, WORK_POLL_CADENCE_HOURS)) return;
-  return data;
+  const customer = useCustomerServer();
+  const work = useWork({ enabled, watch: false });
+  if (!enabled || work.isError || !work.data?.capturedAt || workOutdated(work, now, !customer)) return;
+  return work.data;
 }
 
 export function withReportedWork(cards: AssetCard[], work?: WorkPayload): AssetCard[] {
