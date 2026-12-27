@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { AssetDetailFor, AssetDetailResponse } from "@shared/asset-detail-views";
 import { recordCorrection, type GoalChange } from "@shared/product-goal";
@@ -12,6 +12,7 @@ import { useBrowserRuntime, useCanEditWorkspace, useOwnerMutation, useOwnerPrefe
 import { MAX_GOAL, productGoalKey, productStart, readProductGoal } from "@/lib/product-start";
 import { correctionKey, readCorrections, understandProduct } from "@/lib/product-understanding";
 import { useAssetTabPath } from "./AssetTabs";
+import { CheckHandoff } from "./CheckHandoff";
 import { Understanding } from "./Understanding";
 
 interface Props {
@@ -76,7 +77,9 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
           : <Button variant="ghost" onClick={() => edit(saved)}>Edit goal</Button>}
       </div>
       <p className="break-words text-lg font-medium">{result.goal}</p>
-      <NextCheck {...result} work={review.work} results={tabPath(asset.id, "activity")} />
+      <NextCheck {...result} work={review.work} results={tabPath(asset.id, "activity")}>
+        {overview && hosted && <CheckHandoff key={version} data={data} goalVersion={version} review={review} />}
+      </NextCheck>
       {!overview && result.partial && <Link to={tabPath(asset.id, "overview")}
         className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">
         Continue without more sources
@@ -144,10 +147,11 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
 
 const headings = { protect: "Immediate risk", check: "What needs checking", prepare: "Finding to explore", wait: "Why this can wait" };
 
-function NextCheck({ next, evidence, access, work, results }: ReturnType<typeof productStart> & {
+function NextCheck({ next, evidence, access, work, results, children }: ReturnType<typeof productStart> & {
   work?: ReturnType<typeof nextProductWork>;
   /** Where the past results behind the suggestion are listed. */
   results?: string;
+  children?: ReactNode;
 }) {
   const taskPath = useProductTaskPath();
   const [dropped, ...others] = work?.setAside ?? [];
@@ -170,5 +174,6 @@ function NextCheck({ next, evidence, access, work, results }: ReturnType<typeof 
       to={taskPath(work.task.taskId)}>
       {work.task.status === "open" ? "Open existing task" : "Review previous task"} {work.task.taskId}
     </Link>}
+    {children}
   </div>;
 }

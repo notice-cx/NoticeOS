@@ -110,11 +110,11 @@ function AnalysisRunDetails({ id, runId, writable, retry, starting }: { id: stri
   const cache = useQueryClient();
   const queryKey = [...ANALYSIS_QUERY, id, runId];
   const query = useQuery({ queryKey, queryFn: ({ signal }) => api.fetchAnalysisRun(id, runId, signal), retry: false });
-  const complete = useOwnerMutation({ mutationFn: (result: AnalysisResult) => api.completeAnalysisRun(id, runId, result),
+  const complete = useOwnerMutation({ mutationFn: (result: AnalysisResult & { assignment: number }) => api.completeAnalysisRun(id, runId, result),
     onMutate: () => cache.cancelQueries({ queryKey, exact: true }),
     onSuccess: (response) => {
       cache.setQueryData<{ run: AnalysisRun }>(queryKey, current => ({ run: {
-        ...response.run, assignment: response.run.assignment === undefined ? current?.run.assignment : response.run.assignment,
+        ...response.run, control: current?.run.control, assignment: response.run.assignment === undefined ? current?.run.assignment : response.run.assignment,
       } }));
       void cache.invalidateQueries({ queryKey: [...ANALYSIS_QUERY, id], exact: true });
     },
@@ -123,11 +123,13 @@ function AnalysisRunDetails({ id, runId, writable, retry, starting }: { id: stri
   if (query.isError && !query.data) return <ReadFailed title="Couldn’t open run" subject="read:analysis-run" error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />;
   if (!query.data) return <p role="status" data-status-for="read:analysis-run" className="text-sm text-muted-foreground">Loading run…</p>;
   const { run } = query.data;
+  const { control } = run;
+  const held = run.result || !control ? null : control.holder === 'replaced' ? 'replaced' : control.stopRequestedAt !== null ? 'stopping' : null;
 
   return <section aria-label="Workflow run" className="space-y-4 border-y border-border py-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><h3 className="font-semibold">Run · <time dateTime={run.createdAt}>{formatTimestamp(run.createdAt)}</time></h3>
-        <p className="text-sm text-muted-foreground">{run.outcome ? OUTCOME[run.outcome] : 'Awaiting result'}</p></div>
+        <p className="text-sm text-muted-foreground">{run.outcome ? OUTCOME[run.outcome] : held === 'replaced' ? 'Replaced by a retry' : held ? 'Stop requested' : 'Awaiting result'}</p></div>
       {retry && run.outcome === 'failed' ? <Button size="sm" variant="outline" onClick={retry} disabled={starting}>Retry run</Button> : null}
     </div>
     {run.retryOf ? <Link className="text-sm underline underline-offset-4" to={analysisWorkflowHref(id, run.retryOf)}>View original run</Link> : null}
@@ -135,7 +137,10 @@ function AnalysisRunDetails({ id, runId, writable, retry, starting }: { id: stri
     <RunbookSteps book={run.runbook} />
     <RunEvidence run={run} />
     <AnalysisRunAssignment run={run} writable={writable} />
-    {writable && !run.result ? <ResultForm run={run} pending={complete.isPending} error={complete.error?.message} save={complete.mutate} /> : null}
+    {held === 'replaced' && control?.replacedBy ? <Link className="text-sm underline underline-offset-4" to={analysisWorkflowHref(id, control.replacedBy)}>View the run that replaced it</Link>
+      : held ? <p className="text-sm">An agent was asked to stop. <Link className="underline underline-offset-4" to="/agents">Take the run over</Link> before you record a result.</p>
+        : writable && !run.result ? <ResultForm run={run} pending={complete.isPending} error={complete.error?.message}
+          save={result => complete.mutate({ ...result, assignment: control?.assignment ?? 1 })} /> : null}
   </section>;
 }
 

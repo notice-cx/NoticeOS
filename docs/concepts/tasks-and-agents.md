@@ -59,7 +59,7 @@ This applies to people and agents alike. Saying "I did not finish this part" has
 
 **On a standalone installation**, you start an external agent such as a coding assistant. [Connect it to Notice](/guides/connect-an-agent) for reports. Connect it separately to Ntasks for the task history. You can use reports before setting up Ntasks.
 
-**In a hosted workspace**, you sign in and choose which access to grant the agent. The workspace's permissions still apply. The public demo gives visitors read-only access to sample data.
+**In a hosted workspace**, you sign in and choose which access to grant the agent. The workspace's permissions still apply. The public demo gives visitors read-only access to sample data. [**Work history**](/tower/agents#work-history) shows what each agent reported, what Notice verified and which stop requests are still unconfirmed.
 
 **Before a release**, check what your agent may change in the product's repository and who can deploy it. A decision in Ntasks records your instructions. Your repository and deployment service enforce publishing access. Neither a task nor a report connection grants it. Pause or stop an external agent in the tool running it.
 
