@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ASSET_STATUS_LABEL, assetStatusLabel } from "@shared/asset-detail";
 import { siteDisplayOf, sitesShownOn } from "@shared/site-display";
+import { productChoices } from "@shared/weekly-plan";
 import { sitePath } from "@shared/first-run";
 import { AddSiteButton } from "@/components/AddSite";
 import { EmptyState } from "@/components/EmptyState";
@@ -22,6 +23,7 @@ import { useConnections } from "@/hooks/useConnections";
 import { useNow } from "@/hooks/useNow";
 import { useSiteIssues } from "@/hooks/useSiteIssues";
 import { useWall } from "@/hooks/useWall";
+import { useWeeklyPlan } from "@/hooks/useWeeklyPlan";
 import { formatInt } from "@/lib/format";
 import { monthFigure } from "@/lib/home-brief";
 import { comparablePortfolio, readRevenue } from "@/lib/revenue-reading";
@@ -67,6 +69,7 @@ export function AssetsRoute() {
   const { data, isError, error, isFetching, refetch } = useWall();
   const now = useNow(undefined, data?.generatedAt);
   const connections = useConnections();
+  const plan = useWeeklyPlan();
   // Each site's one health word, from the same open problems Home and the
   // site's own header read.
   const issues = useSiteIssues();
@@ -236,7 +239,7 @@ export function AssetsRoute() {
             </div>
             {decision}
           </div>
-          {backupPreview ? null : <PortfolioNext wall={data} nowMs={now} />}
+          {backupPreview ? null : <PortfolioNext wall={data} nowMs={now} plan={productChoices(plan, now)} />}
 
           <div className="flex flex-col gap-3">
             <FilterFold active={status === "all" ? 0 : 1} label="Order & stage">

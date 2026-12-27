@@ -1,18 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { PLAN_HOLDS } from "@noticeos/contract/portfolio-selection";
 import { activeChoices, offeredUnderPlan, revisitDay, type PlanChoice } from "@shared/weekly-plan";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
-import type { WorkPayload } from "@shared/work";
+import { useWeeklyPlan } from "@/hooks/useWeeklyPlan";
 import type { ProductSuggestion } from "@/lib/next-work";
-import { useBrowserRuntime } from "@/lib/browser-context";
 
-/** What the owner chose for this product this week, from the task board this
- * page already reads: it asks for nothing itself. */
+/** What the owner chose for this product this week. */
 export function useProductPlan(productId: string, nowMs: number): { choice: PlanChoice; revisit: string } | null {
-  const { api, queries } = useBrowserRuntime();
-  const { data } = useQuery<WorkPayload>({ queryKey: ["work"], queryFn: ({ signal }) => api.fetchWork(signal), enabled: false }, queries);
-  const chosen = activeChoices(data?.weeklyPlan, nowMs).find(item => item.productId === productId);
-  return chosen ? { choice: chosen.choice, revisit: data!.weeklyPlan!.revisit } : null;
+  const plan = useWeeklyPlan();
+  const chosen = activeChoices(plan, nowMs).find(item => item.productId === productId);
+  return chosen ? { choice: chosen.choice, revisit: plan!.revisit } : null;
 }
 
 /** The suggestion the week's choice still allows. An alert or a warning is
@@ -27,9 +24,8 @@ export function plannedSuggestion(data: AssetDetailFor<"overview">, work: Produc
 export function ProductPlanNote({ plan, waiting }: { plan: NonNullable<ReturnType<typeof useProductPlan>>; waiting?: string }) {
   const until = revisitDay(plan.revisit);
   return <p className="max-w-3xl break-words text-sm text-muted-foreground">
-    {plan.choice === "focus" ? `In focus until ${until}.` : `${plan.choice === "hold" ? "On hold" : "Stopped"} until ${until}.`}
-    {waiting && ` “${waiting}” waits until then.`}
-    {plan.choice !== "focus" && " Fixes, incidents and maintenance keep running."}{" "}
+    {plan.choice === "focus" ? `You put this product first until ${until}.`
+      : `${PLAN_HOLDS[plan.choice]} ${waiting ? `“${waiting}” waits until ${until}.` : `That ends on ${until}.`}`}{" "}
     <Link className="font-medium underline underline-offset-4" to="/">Weekly review</Link>
   </p>;
 }

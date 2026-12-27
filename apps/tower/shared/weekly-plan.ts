@@ -6,7 +6,7 @@ import type { NextWork } from "@noticeos/contract/work-selection";
 import { calendarDayStart } from "./reporting-calendar";
 import { shiftRevenueDate } from "./revenue-projection";
 import { isTaskId } from "./tasks";
-import { workWeekStart, type WorkItem } from "./work";
+import { workWeekStart } from "./work";
 
 export const PLAN_CHOICES = ["focus", "hold", "stop"] as const;
 export type PlanChoice = (typeof PLAN_CHOICES)[number];
@@ -17,6 +17,8 @@ export interface ProductChoice {
   choice: PlanChoice;
   /** The instant the choice stops counting. */
   until: string;
+  /** The calendar day that is on the installation's clock. */
+  revisit?: string;
 }
 
 /** The place this plan gives one task in Next, the list agents take work from
@@ -164,46 +166,19 @@ export function activeChoices(plan: WeeklyPlan | null | undefined, nowMs: number
 
 /** The saved plan for a portfolio comparison. */
 export function productChoices(plan: WeeklyPlan | null | undefined, nowMs: number): ProductChoice[] {
-  return activeChoices(plan, nowMs).map(({ productId, choice, until }) => ({ productId, choice, until }));
+  return activeChoices(plan, nowMs).map(({ productId, choice, until }) => ({ productId, choice, until, revisit: plan!.revisit }));
 }
 
-/** Only work somebody recorded as an improvement can wait for a plan. A fix, a
- * chore, an approval, top priority work and anything not recorded clearly
- * counts as necessary and keeps its place. */
-export function isImprovement(item: Pick<WorkItem, "issueType" | "changeClass" | "priority">): boolean {
-  return item.priority > 0 && (item.issueType === "feature" || (item.issueType === "task" && item.changeClass === "feature"));
+/** The same comparison input as it would be after one more choice. */
+export function withChoice(plan: WeeklyPlan, nowMs: number, productId: string, choice: PlanChoice | null): ProductChoice[] {
+  const others = productChoices(plan, nowMs).filter(item => item.productId !== productId);
+  return choice === null ? others : [...others, { productId, choice, until: plan.until, revisit: plan.revisit }];
 }
 
-/** Whether Notice still offers this work for a product. `risk` marks work about
+/** Whether a product's own page still offers this work. `risk` marks work about
  * something that may be harming customers; no choice ever withholds that. */
 export function offeredUnderPlan(work: Pick<NextWork, "mode">, risk: boolean, choice: PlanChoice | undefined): boolean {
-  if (risk || work.mode === "protect" || work.mode === "wait") return true;
-  return choice === "stop" ? false : choice === "hold" ? work.mode !== "prepare" : true;
-}
-
-/** Products in the order their improvements come: focus, then undecided in the
- * suggested order, then held and stopped. */
-export function planOrder<T extends { productId: string }>(products: readonly T[], choices: readonly { productId: string; choice: PlanChoice }[]): T[] {
-  const chosen = new Map(choices.map(item => [item.productId, item.choice]));
-  const rank = ({ productId }: T) => {
-    const choice = chosen.get(productId);
-    return choice === "focus" ? 0 : choice === undefined ? 1 : choice === "hold" ? 2 : 3;
-  };
-  return products.map((product, index) => ({ product, index }))
-    .sort((a, b) => rank(a.product) - rank(b.product) || a.index - b.index).map(({ product }) => product);
-}
-
-/** The choices as they would be after one more. */
-export function withChoice(choices: readonly { productId: string; choice: PlanChoice }[], productId: string, choice: PlanChoice | null) {
-  const others = choices.filter(item => item.productId !== productId);
-  return choice === null ? others : [...others, { productId, choice }];
-}
-
-/** The product whose improvement comes first, or null when none may start. */
-export function firstInPlan<T extends { productId: string; title: string | null }>(products: readonly T[],
-  choices: readonly { productId: string; choice: PlanChoice }[]): T | null {
-  const waiting = new Set(choices.filter(item => item.choice !== "focus").map(item => item.productId));
-  return planOrder(products, choices).find(product => product.title !== null && !waiting.has(product.productId)) ?? null;
+  return risk || work.mode === "protect" || work.mode === "wait" || (choice !== "hold" && choice !== "stop");
 }
 
 /** What saving one plan over another asks of agents' Next in Ntasks. A place

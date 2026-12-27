@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, CirclePause, Clock3, Play, RotateCcw } from "lucide-react";
+import type { PortfolioInput } from "@noticeos/contract/portfolio-selection";
 import { Button } from "@/components/ui/button";
 import { GoalResult } from "@/components/GoalResult";
 import { WeeklyReview } from "@/routes/home/WeeklyReview";
@@ -34,6 +35,17 @@ const read = async (path: string, init?: RequestInit) => {
     result.status === 403 ? "Open the private presenter link from the launcher." : "Demo unavailable. Try again.");
   return result.json();
 };
+const ideas = [
+  { id: "routes", name: "Trail Notes", title: "Compare map opens on phones and computers",
+    evidence: "Check whether the drop in map opens was larger on phones." },
+  { id: "search", name: "Pinwell", title: "Find searches that return no papers",
+    evidence: "Check what researchers are trying to find without changing the signup test." },
+];
+const compareIdeas = (nowMs: number): PortfolioInput => ({ nowMs, operatorRateUsdPerMin: 1, products: ideas.map(({ id, name, title, evidence }) => ({
+  productId: id, name, read: true, monitorOnly: false, goal: name, tasks: [], underway: [], setAside: [], measuring: null, parkedUntil: null, revenueUsd: null,
+  suggestions: [{ concern: "improvement", window: null, closedAt: null, usdPerMonth: null, work: { source: { kind: "finding", key: id }, mode: "prepare",
+    title, evidence, why: "", success: "", stop: "", task: null, mayPublish: false } }],
+})) });
 const number = (value: number) => value.toLocaleString("en-US");
 
 function Handoff({ id, revision }: { id: string; revision: string }) {
@@ -245,12 +257,7 @@ export function NoticeDemo() {
         <button className="nd-all" onClick={() => go("products")}>All {s.assets.length} products <ArrowRight size={16}/></button>
       </>}
       <div className="mt-6" hidden={view !== "today"}>
-        <WeeklyReview key={s.visit} nowMs={Date.now()} readOnly={!isPresenter} ideas={[
-          { id: "routes", product: "Trail Notes", title: "Compare map opens on phones and computers",
-            reason: "Check whether the drop in map opens was larger on phones.", revisit: "Revisit if the decline continues." },
-          { id: "search", product: "Pinwell", title: "Find searches that return no papers",
-            reason: "Check what researchers are trying to find without changing the signup test.", revisit: "Revisit if more researchers report missing papers." },
-        ]} results={[
+        <WeeklyReview key={s.visit} nowMs={Date.now()} readOnly={!isPresenter} ready products={ideas} compared={compareIdeas(Date.now())} results={[
           ...(result ? [{ id: "visits", product: "Trail Notes", verdict: result.verdict === "early" ? "pending" as const : result.verdict,
             detail: number(result.total) + " readers opened the full map (" + result.openPct + "%) after " + result.days + " days.", goalComparison: comparison }] : []),
           { id: "signup", product: "Pinwell", verdict: "pending", detail: "One week of signup data is in." },

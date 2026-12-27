@@ -8,7 +8,16 @@ export interface PortfolioPlanEntry {
   choice: 'focus' | 'hold' | 'stop';
   /** An instant or calendar date the choice ends on; null until it is changed. */
   until: string | null;
+  /** The calendar day `until` falls on where the person is. An instant alone
+   * reads as the day before in every time zone ahead of UTC. */
+  revisit?: string;
 }
+
+/** What a choice that holds improvements back is called wherever it is shown. */
+export const PLAN_HOLDS = {
+  hold: 'You put improvements here on hold.',
+  stop: 'You stopped improvements here.',
+} as const;
 
 /** What `selectNextWork` chose for one product, with the facts it leaves out. */
 export interface PortfolioSuggestion {
@@ -194,8 +203,8 @@ function holdOf(input: PortfolioInput, product: PortfolioProduct, plan: Portfoli
     return { why: 'This product is set to monitor only.', reconsider: { on: null, when: 'when automation is enabled for it' } };
   }
   if (plan && plan.choice !== 'focus') {
-    const on = plan.until && upcoming(plan.until, nowMs);
-    return { why: plan.choice === 'stop' ? 'You stopped improvements here.' : 'You put improvements here on hold.',
+    const on = plan.until && upcoming(plan.revisit ?? plan.until, nowMs);
+    return { why: PLAN_HOLDS[plan.choice],
       reconsider: on ? { on, when: 'when your choice ends' } : { on: null, when: 'when you change that choice' } };
   }
   const aside = product.setAside.find(row => row.taskId === candidate.taskId || normal(row.title) === normal(candidate.title));
@@ -392,6 +401,29 @@ function quiet(product: PortfolioProduct, nowMs: number): PortfolioWait {
   return product.goal
     ? row('idle', product.tasks ? 'Its current reports and tasks show nothing to work on.' : 'Its current reports show nothing to work on.', { on: null, when: 'when a new report or task arrives' })
     : row('idle', 'It has no saved goal, so its reports can’t be matched to one.', { on: null, when: 'when you save a goal' });
+}
+
+/** What a choice about one product can move, and the work no choice holds back. */
+export interface PortfolioChoiceScope {
+  /** The improvement that comes next there. */
+  improvement: { title: string; taskId: string | null; evidence: string | null } | null;
+  /** Why no improvement can start there now, whatever is chosen. */
+  why: string | null;
+  /** A problem or necessary upkeep that keeps its place. */
+  kept: string | null;
+}
+
+export function portfolioChoiceScope(input: PortfolioInput, productId: string): PortfolioChoiceScope {
+  const product = input.products.find(row => row.productId === productId);
+  if (!product) return { improvement: null, why: null, kept: null };
+  const candidates = candidatesOf({ ...input, plan: [] }, product);
+  const improvements = candidates.filter(({ urgency }) => urgency === 'improvement');
+  const open = improvements.find(({ hold }) => !hold);
+  return {
+    improvement: open ? { title: open.title, taskId: open.taskId, evidence: open.evidence } : null,
+    why: open ? null : improvements[0]?.hold?.why ?? (candidates.length ? null : quiet(product, input.nowMs).why),
+    kept: candidates.find(({ urgency }) => urgency !== 'improvement')?.title ?? null,
+  };
 }
 
 /** Choose one job across every product and explain the rest. Problems go first,

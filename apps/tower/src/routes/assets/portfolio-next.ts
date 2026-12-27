@@ -1,6 +1,6 @@
 import { useQueries } from "@tanstack/react-query";
 import {
-  selectPortfolioWork, type PortfolioPlanEntry, type PortfolioProduct, type PortfolioSelection, type PortfolioSuggestion, type PortfolioTask,
+  selectPortfolioWork, type PortfolioInput, type PortfolioPlanEntry, type PortfolioProduct, type PortfolioSelection, type PortfolioSuggestion, type PortfolioTask,
 } from "@noticeos/contract/portfolio-selection";
 import { selectNextWork, type WorkSignal } from "@noticeos/contract/work-selection";
 import { isRetired } from "@shared/asset-setup";
@@ -39,6 +39,14 @@ function readyTasks({ ready, waiting }: WorkProject): PortfolioTask[] {
     ["task", "bug", "feature", "chore"].includes(item.issueType))
     .map(item => ({ taskId: item.id, title: item.title, kind: taskKind(item), priority: item.priority,
       createdAt: item.createdAt ?? null, card: item.card ?? null }));
+}
+
+/** Whether the task list alone names an improvement ready on any of these
+ * products. It needs none of the reads the comparison does. */
+export function improvementReady(work: WorkPayload | undefined, products: readonly Pick<AssetCard, "id">[]): boolean {
+  if (!work || isAmber(Date.parse(work.generatedAt), work.capturedAt, WORK_POLL_CADENCE_HOURS)) return false;
+  const ids = new Set(products.map(({ id }) => id));
+  return work.projects.some(project => project.ok && ids.has(project.asset) && readyTasks(project).some(({ kind }) => kind === "improvement"));
 }
 
 /** A closed duplicate says nothing against the task it repeats. */
@@ -151,6 +159,9 @@ async function inTurn<T>(read: () => Promise<T>): Promise<T> {
 export interface PortfolioReading {
   /** null while a product is still being read. */
   selection: PortfolioSelection | null;
+  /** Everything compared except the plan, so a choice can be previewed with
+   * the comparison it would change. null with `selection`. */
+  compared: PortfolioInput | null;
   /** When the oldest report behind the choice was read. */
   readAt: string | null;
 }
@@ -165,7 +176,7 @@ export function usePortfolioNext({ wall, nowMs, enabled, plan }: {
 }): PortfolioReading {
   const { api, owner } = useBrowserRuntime();
   const preferences = useOwnerPreferences();
-  const operatorRateUsdPerMin = useOperatorRate();
+  const operatorRateUsdPerMin = useOperatorRate(enabled);
   const cards = enabled ? (wall?.assets ?? []).filter(card => !isRetired(card.status)) : [];
   const board = useWork({ enabled: enabled && cards.length > 0, watch: false });
   const details = useQueries({
@@ -177,7 +188,7 @@ export function usePortfolioNext({ wall, nowMs, enabled, plan }: {
       refetchOnWindowFocus: true,
     })),
   });
-  if (!wall || board.isLoading || details.some(({ isLoading }) => isLoading)) return { selection: null, readAt: null };
+  if (!wall || board.isLoading || details.some(({ isLoading }) => isLoading)) return { selection: null, compared: null, readAt: null };
 
   const earned = homeMoney(wall.portfolio, wall.assets)?.bySite ?? [];
   const reads = details.map(({ data, error }) => {
@@ -194,8 +205,9 @@ export function usePortfolioNext({ wall, nowMs, enabled, plan }: {
         : activeCorrection(readCorrections(preferences.read(correctionKey(detail.asset, goal))), Date.parse(detail.generatedAt)),
     });
   });
+  const compared = { products, operatorRateUsdPerMin, nowMs };
   return {
-    selection: selectPortfolioWork({ products, plan, operatorRateUsdPerMin, nowMs }),
+    selection: selectPortfolioWork({ ...compared, plan }), compared,
     readAt: reads.flatMap(read => read ? [read.generatedAt] : []).concat(board.data?.capturedAt ?? []).sort()[0] ?? null,
   };
 }

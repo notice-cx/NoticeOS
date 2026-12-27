@@ -2328,60 +2328,78 @@ async function recordDraws(page: Page, read: string) {
   });
 }
 
-test("a weekly focus is previewed, saved for every browser, kept after a reload and undone", { tag: PHONE_NIGHTLY }, async ({ page, context }, testInfo) => {
-  const wall = wallFixturePayload();
-  const products = wall.assets.filter(asset => asset.status === "live" && !asset.senseOnly && !asset.openError && !asset.watches?.open).slice(0, 2);
-  const [usual, chosen] = products as [typeof wall.assets[number], typeof wall.assets[number]];
+test("a weekly focus changes what Portfolio works on next, in every browser, until it is undone", { tag: PHONE_NIGHTLY }, async ({ page, context }, testInfo) => {
+  await context.clock.install({ time: new Date(JOURNEY_NOW) });
+  const products = [{ id: "plume.example", displayName: "Plume Studio" }, { id: "mosaic.example", displayName: "Mosaic Finder" }];
+  const improvements = ["Shorten the first checkout step", "Show saved places on the first page"];
+  const [usual, chosen] = products.map(({ displayName }) => displayName) as [string, string];
   const headers = { origin: new URL((await page.request.get("/api/settings")).url()).origin };
   for (const { id, displayName } of products) {
     expect((await page.request.post("/api/assets", { headers, data: { id, displayName, domain: id } })).status()).toBe(201);
   }
-  // The plan is the server's own. Only the task list and the Wall are synthetic.
-  const improvements = new Map([[usual.id, "Shorten the first checkout step"], [chosen.id, "Show saved places on the first page"]]);
-  await context.route("**/api/wall", route => route.fulfill({ json: wall }));
+  // The plan, the products and their overviews are the server's own. The task
+  // list and Home's figures are synthetic.
+  const wall = wallFixturePayload();
+  await context.route("**/api/wall", route => route.fulfill({ json: { ...wall, attention: [],
+    assets: wall.assets.filter(asset => products.some(({ id }) => id === asset.id)) } }));
   await context.route("**/api/work", async route => {
     const { response, headers: reply } = await fetchToRewrite(route);
     const work = await response.json() as WorkPayload;
     const row = (id: string, title: string, priority: number, issueType: string) => ({ id, title, priority, issueType, status: "open",
       assignee: null, updatedAt: null, closedAt: null, parent: null, deferUntil: null });
-    await route.fulfill({ response, headers: reply, json: { ...work, capturedAt: new Date(Date.now() - 10_000).toISOString(), projects: products.map(({ id, displayName }, index) => ({
+    await route.fulfill({ response, headers: reply, json: { ...work, generatedAt: JOURNEY_NOW, capturedAt: JOURNEY_NOW, projects: products.map(({ id, displayName }, index) => ({
       asset: id, prefix: `p${index}`, name: displayName, ok: true, error: null, history: emptyWorkHistory(), priorities: null, epics: null,
-      counts: { open: 2, highPriority: 0, ready: 2, inProgress: 0, blocked: 0, closedRecent: 0, deferred: 0, waiting: 0 },
-      ready: [row(`p${index}-1`, improvements.get(id)!, index + 1, "feature"), row(`p${index}-2`, "Renew the certificate", 3, "chore")],
+      counts: { open: 1, highPriority: 0, ready: 1, inProgress: 0, blocked: 0, closedRecent: 0, deferred: 0, waiting: 0 },
+      ready: [row(`p${index}-1`, improvements[index]!, index + 1, "feature")],
       inProgress: [], recentlyClosed: [], deferred: [], waiting: [] })) } });
   });
   const open = async (browser: Page) => {
     await browser.goto("/");
     await browser.getByText("Weekly review", { exact: true }).click();
-    return browser.locator("details").filter({ has: browser.getByText("Weekly review", { exact: true }) });
+    const review = browser.locator("details").filter({ has: browser.getByText("Weekly review", { exact: true }) });
+    await expect(review.getByRole("region").first()).toBeVisible();
+    return review;
   };
+  const portfolio = async (browser: Page) => {
+    await browser.goto("/assets");
+    const section = browser.getByRole("region", { name: "What to work on next" });
+    await expect(section.getByRole("heading", { level: 3 }).first()).toBeVisible();
+    return section;
+  };
+  await expect((await portfolio(page)).getByRole("heading", { name: improvements[0]! })).toBeVisible();
+
   let review = await open(page);
-  await expect(review.getByRole("region").first()).toHaveAccessibleName(usual.displayName);
-  await review.getByRole("region", { name: chosen.displayName }).getByRole("button", { name: "Focus", exact: true }).click();
-  await expect(review.getByRole("status")).toContainText(`“${improvements.get(usual.id)}” for ${usual.displayName} moves later.`);
-  await expect(review.getByRole("status")).toContainText("including “Renew the certificate”");
+  await expect(review.getByRole("region").first()).toHaveAccessibleName(usual);
+  await review.getByRole("region", { name: chosen }).getByRole("button", { name: "Focus", exact: true }).click();
+  await expect(review.getByRole("status")).toContainText(`“${improvements[1]}” comes first until Mon, Sep 7. “${improvements[0]}” for ${usual} moves later.`);
   await assertNoPageOverflow(page);
   await testInfo.attach("weekly-review-preview", { body: await review.screenshot(), contentType: "image/png" });
   await review.getByRole("button", { name: "Save for this week", exact: true }).click();
-  await expect(review.getByRole("region").first()).toHaveAccessibleName(chosen.displayName);
+  await expect(review.getByRole("region").first()).toHaveAccessibleName(chosen);
 
-  await page.reload();
-  review = await open(page);
-  await expect(review.getByRole("region", { name: chosen.displayName })).toContainText("In focus until");
-  await testInfo.attach("weekly-review-saved", { body: await review.screenshot(), contentType: "image/png" });
-
-  // Another browser holds the same plan and its older copy cannot overwrite a newer one.
+  // Another browser reads the same plan, and Portfolio does what the preview said.
   const other = await context.newPage();
-  await other.route("**/api/changes", route => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  const section = await portfolio(other);
+  await expect(section.getByRole("heading", { name: improvements[1]! })).toBeVisible();
+  await expect(section).toContainText(`You put ${chosen} first.`);
+  await assertNoPageOverflow(other);
+  await testInfo.attach("portfolio-focus", { body: await section.screenshot(), contentType: "image/png" });
+
   const second = await open(other);
-  await expect(second.getByRole("region").first()).toHaveAccessibleName(chosen.displayName);
-  await second.getByRole("region", { name: usual.displayName }).getByRole("button", { name: "Hold", exact: true }).click();
-  await review.getByRole("button", { name: "Undo last change", exact: true }).click();
-  await expect(review.getByRole("region").first()).toHaveAccessibleName(usual.displayName);
+  await second.getByRole("region", { name: usual }).getByRole("button", { name: "Hold", exact: true }).click();
   await second.getByRole("button", { name: "Save for this week", exact: true }).click();
-  await expect(second.getByRole("alert")).toContainText("Someone changed the plan");
-  await expect(second.getByRole("region").first()).toHaveAccessibleName(usual.displayName);
-  await expect(second).not.toContainText("On hold until");
+  await expect(second.getByRole("region", { name: usual })).toContainText("You put improvements here on hold.");
+  await testInfo.attach("weekly-review-saved", { body: await second.screenshot(), contentType: "image/png" });
+  await expect((await portfolio(other)).locator('[data-portfolio-waiting="plume.example"]')).toContainText("You put improvements here on hold.");
+
+  // Undo takes back only the last change, from whichever browser asks.
+  review = await open(page);
+  await review.getByRole("button", { name: "Undo last change", exact: true }).click();
+  await expect(review.getByRole("region", { name: usual })).not.toContainText("on hold");
+  await review.getByRole("region", { name: chosen }).getByRole("button", { name: "Clear choice", exact: true }).click();
+  await review.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(review.getByRole("region").first()).toHaveAccessibleName(usual);
+  await expect((await portfolio(page)).getByRole("heading", { name: improvements[0]! })).toBeVisible();
 });
 
 test("Home draws once from all its reads: no saved rows before the live ones, and no read sent twice", { tag: PHONE_NIGHTLY }, async ({ page }) => {

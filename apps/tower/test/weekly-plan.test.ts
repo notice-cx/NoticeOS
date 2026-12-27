@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, expect, it } from "vitest";
-import { activeChoices, EMPTY_PLAN, firstInPlan, isImprovement, offeredUnderPlan, placeChanges, planOrder, planView, planWeek,
-  productChoices, readPlanDocument, revisePlan, type PlanChange, type WeeklyPlan } from "../shared/weekly-plan";
+import { activeChoices, EMPTY_PLAN, offeredUnderPlan, placeChanges, planView, planWeek,
+  productChoices, readPlanDocument, revisePlan, withChoice, type PlanChange, type WeeklyPlan } from "../shared/weekly-plan";
 import { handleWeeklyPlanRequest, loadWeeklyPlan, writeWeeklyPlan } from "../worker/weekly-plan";
 import { createTestStore, type TestStore } from "./postgres-store";
 import { addSites } from "./sites";
@@ -30,27 +30,14 @@ it("stops every choice at the end of the week and gives a portfolio comparison o
   const plan = follow([{ productId: "trail.example", choice: "focus", task: "tn-1" }, { productId: "paper.example", choice: "hold" }]).at(-1)!;
   const last = Date.parse(span.until) - 1;
   expect(productChoices(plan, last)).toEqual([
-    { productId: "trail.example", choice: "focus", until: span.until }, { productId: "paper.example", choice: "hold", until: span.until }]);
+    { productId: "trail.example", choice: "focus", until: span.until, revisit: span.revisit },
+    { productId: "paper.example", choice: "hold", until: span.until, revisit: span.revisit }]);
+  // A preview is the saved plan with one product's choice replaced.
+  expect(withChoice(plan, last, "paper.example", "stop").map(item => item.choice)).toEqual(["focus", "stop"]);
+  expect(withChoice(plan, last, "trail.example", null).map(item => item.productId)).toEqual(["paper.example"]);
+  expect(withChoice(plan, last + 1, "new.example", null)).toEqual([]);
   expect(activeChoices(plan, last + 1)).toEqual([]);
   expect(productChoices(undefined, last)).toEqual([]);
-});
-
-it("moves the first improvement with the choice and only leaves out held and stopped products", () => {
-  const products = ["a", "b", "c", "d"].map(productId => ({ productId, title: productId === "d" ? null : productId }));
-  expect(firstInPlan(products, [])?.productId).toBe("a");
-  const choices = [{ productId: "c", choice: "focus" as const }, { productId: "a", choice: "stop" as const }];
-  expect(planOrder(products, choices).map(item => item.productId)).toEqual(["c", "b", "d", "a"]);
-  expect(firstInPlan(products, choices)?.productId).toBe("c");
-  expect(firstInPlan(products, [{ productId: "d", choice: "focus" }])?.productId).toBe("a");
-  expect(firstInPlan(products, ["a", "b", "c"].map(productId => ({ productId, choice: "hold" as const })))).toBeNull();
-});
-
-it("never treats fixes, upkeep, approvals, top priority or unclear work as an improvement that can wait", () => {
-  const item = (issueType: string, changeClass: "feature" | "maintenance" | null = null, priority = 2) =>
-    isImprovement({ issueType, priority, changeClass: changeClass as never });
-  expect([item("feature"), item("task", "feature")]).toEqual([true, true]);
-  expect([item("bug"), item("chore"), item("gate"), item("task"), item("task", "maintenance"), item("bug", "feature"),
-    item("feature", null, 0), item("something-new")]).toEqual(Array(8).fill(false));
 });
 
 it("withholds only improvements, whatever is chosen", () => {
@@ -58,8 +45,7 @@ it("withholds only improvements, whatever is chosen", () => {
     (["protect", "check", "prepare", "wait"] as const).filter(mode => offeredUnderPlan({ mode }, risk, choice));
   const everything = ["protect", "check", "prepare", "wait"];
   expect([offered(undefined), offered("focus"), offered("hold", true), offered("stop", true)]).toEqual(Array(4).fill(everything));
-  expect(offered("hold")).toEqual(["protect", "check", "wait"]);
-  expect(offered("stop")).toEqual(["protect", "wait"]);
+  expect([offered("hold"), offered("stop")]).toEqual(Array(2).fill(["protect", "wait"]));
 });
 
 it("names every place in Next after its own revision, so taking one back never reaches a later one", () => {

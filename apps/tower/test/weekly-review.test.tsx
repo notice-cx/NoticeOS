@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { fireEvent, render as mount, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
+import { selectPortfolioWork, type PortfolioInput, type PortfolioProduct, type PortfolioTask } from "@noticeos/contract/portfolio-selection";
 import { ApiError } from "@/lib/api";
 import { WEEK_MS, WeeklyReview, type WeeklyResult } from "@/routes/home/WeeklyReview";
 import type { WeeklyPlan } from "@shared/weekly-plan";
@@ -22,15 +24,18 @@ it.each([
   expect(result).toHaveTextContent(`${goalPct > 0 ? "+" : ""}${goalPct}%`);
 });
 
-const ideas = [
-  { id: "trail", product: "Trail Notes", title: "Make the route easier to find",
-    reason: "Hikers miss the map on phones.", revisit: "Revisit if more hikers report missing the map." },
-  { id: "pin", product: "Pinwell", title: "Help readers save their first paper",
-    reason: "Readers leave before saving.", revisit: "Revisit when first saves fall again." },
-];
+const task = (taskId: string, title: string, priority: number, kind: PortfolioTask["kind"] = "improvement"): PortfolioTask =>
+  ({ taskId, title, kind, priority, createdAt: null, card: null });
+const compare = (id: string, name: string, tasks: PortfolioTask[], facts: Partial<PortfolioProduct> = {}): PortfolioProduct => ({ productId: id, name, read: true,
+  monitorOnly: false, goal: null, suggestions: [], tasks, underway: [], setAside: [], measuring: null, parkedUntil: null, revenueUsd: null, ...facts });
+const products = [{ id: "trail", name: "Trail Notes" }, { id: "pin", name: "Pinwell" }];
+const [map, paper] = [task("tn-1", "Make the route easier to find", 1), task("pw-1", "Help readers save their first paper", 2)];
 // A Tuesday, so a week later is always the next week.
 const nowMs = Date.parse("2026-12-01T12:00:00Z");
-const review = { ideas, nowMs, results: [] };
+const over = (...rows: PortfolioProduct[]): PortfolioInput => ({ products: rows, operatorRateUsdPerMin: 2, nowMs });
+const both = over(compare("trail", "Trail Notes", [map]), compare("pin", "Pinwell", [paper]));
+const review = { products, compared: both, ready: true, nowMs, results: [] };
+const render = (ui: ReactElement) => mount(ui, { wrapper: MemoryRouter });
 const choose = (name: string, product?: string) => {
   const target = product ? within(screen.getByRole("region", { name: product })) : screen;
   fireEvent.click(target.getByRole("button", { name }));
@@ -43,7 +48,7 @@ it("says what moves before a focus is saved, takes it back on request and drops 
   const view = render(<WeeklyReview {...review} />);
   open();
   choose("Focus", "Pinwell");
-  expect(screen.getByRole("status")).toHaveTextContent(ideas[0]!.title);
+  expect(screen.getByRole("status")).toHaveTextContent(map.title);
   expect(first()).toBe("Trail Notes");
   choose("Cancel");
   expect(first()).toBe("Trail Notes");
@@ -55,7 +60,7 @@ it("says what moves before a focus is saved, takes it back on request and drops 
   expect(first()).toBe("Trail Notes");
   choose("Focus", "Pinwell");
   choose("Save for this week");
-  view.rerender(<WeeklyReview {...review} nowMs={nowMs + WEEK_MS} />);
+  view.rerender(<WeeklyReview {...review} nowMs={nowMs + WEEK_MS} compared={{ ...both, nowMs: nowMs + WEEK_MS }} />);
   expect(first()).toBe("Trail Notes");
   expect(screen.queryByRole("button", { name: "Undo last change" })).toBeNull();
 });
@@ -64,18 +69,19 @@ it("holds and stops products for the week, names what is left first and brings a
   const view = render(<WeeklyReview {...review} />);
   open();
   choose("Hold", "Trail Notes");
-  expect(screen.getByRole("status")).toHaveTextContent(ideas[1]!.title);
-  expect(screen.getByRole("status")).toHaveTextContent(/maintenance for Trail Notes keep running/);
+  expect(screen.getByRole("status")).toHaveTextContent(paper.title);
+  expect(screen.getByRole("status")).toHaveTextContent(/necessary upkeep for Trail Notes are never held back/);
   choose("Save for this week");
   expect(first()).toBe("Pinwell");
   choose("Stop", "Pinwell");
-  expect(screen.getByRole("status")).toHaveTextContent(ideas[1]!.revisit);
+  expect(screen.getByRole("status")).toHaveTextContent("Nothing else is ready to start.");
   choose("Save for this week");
   expect(screen.getAllByRole("button", { name: "Clear choice" })).toHaveLength(2);
   choose("Clear choice", "Pinwell");
   choose("Save");
   expect(first()).toBe("Pinwell");
-  view.rerender(<WeeklyReview {...review} nowMs={nowMs + WEEK_MS} />);
+  expect(screen.getByRole("region", { name: "Trail Notes" })).toHaveTextContent("You put improvements here on hold.");
+  view.rerender(<WeeklyReview {...review} nowMs={nowMs + WEEK_MS} compared={{ ...both, nowMs: nowMs + WEEK_MS }} />);
   expect(first()).toBe("Trail Notes");
   expect(screen.queryByRole("button", { name: "Clear choice" })).toBeNull();
 });
@@ -88,9 +94,9 @@ it("withdraws a pending choice on fresh evidence and never requests a routine ch
   view.rerender(<WeeklyReview {...review} results={results} />);
   expect(screen.queryByRole("button", { name: "Save for this week" })).toBeNull();
   expect(screen.getByText(/Too few first saves/)).toBeVisible();
-  view.rerender(<WeeklyReview {...review} ideas={[]} results={results} />);
+  view.rerender(<WeeklyReview {...review} ready={false} results={results} />);
   expect(screen.queryByRole("button")).toBeNull();
-  view.rerender(<WeeklyReview {...review} ideas={[]} />);
+  view.rerender(<WeeklyReview {...review} ready={false} />);
   expect(view.container).toBeEmptyDOMElement();
 });
 
@@ -112,20 +118,48 @@ it("does not claim a save the server refused, and shows a viewer the plan withou
 });
 
 it("lists work already started when a product is stopped, instead of claiming to end it", () => {
-  const started = [{ id: "tn-9", project: "trail.example", title: "Redraw the trail map" }];
-  render(<MemoryRouter><WeeklyReview {...review} ideas={[{ ...ideas[0]!, started, keeps: "Renew the certificate" }, ideas[1]!]} /></MemoryRouter>);
+  const started = compare("trail", "Trail Notes", [map, task("tn-3", "Renew the certificate", 1, "upkeep")],
+    { underway: [{ taskId: "tn-9", title: "Redraw the trail map", kind: "improvement" }, { taskId: "tn-8", title: "Update the server", kind: "upkeep" }] });
+  render(<WeeklyReview {...review} compared={over(started, both.products[1]!)} />);
   open();
   choose("Stop", "Trail Notes");
   const preview = screen.getByRole("status");
-  expect(within(preview).getByRole("link", { name: "Redraw the trail map" })).toHaveAttribute("href", "/tasks/tn-9?project=trail.example");
+  expect(within(preview).getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(["/tasks/tn-9?project=trail"]);
   expect(preview).toHaveTextContent(/still running.*End it in Ntasks.*including “Renew the certificate”/);
   choose("Save for this week");
   expect(label("Trail Notes")).toContain("Stopped until");
+  // Upkeep still puts the product first.
+  expect(first()).toBe("Trail Notes");
+});
+
+it.each(["focus", "hold", "stop"] as const)("previews the same first job Portfolio shows after %s is saved", choice => {
+  const cases = [
+    both,
+    over(compare("trail", "Trail Notes", [map]), compare("pin", "Pinwell", [paper, task("pw-9", "Restore checkout", 0, "repair")])),
+    over(compare("trail", "Trail Notes", [map]), compare("pin", "Pinwell", [task("pw-8", "Tidy old logs", 3, "upkeep")])),
+  ];
+  for (const compared of cases) {
+    const view = render(<WeeklyReview {...review} compared={compared} />);
+    open();
+    choose({ focus: "Focus", hold: "Hold", stop: "Stop" }[choice], "Pinwell");
+    const { next } = selectPortfolioWork({ ...compared, plan: [{ productId: "pin", choice, until: null }] });
+    expect(screen.getByRole("status")).toHaveTextContent(`“${next!.title}”`);
+    choose("Save for this week");
+    expect(first()).toBe(next!.name);
+    view.unmount();
+  }
+});
+
+it("waits for the comparison before it offers a choice", () => {
+  render(<WeeklyReview {...review} compared={null} />);
+  open();
+  expect(screen.getByRole("status")).toHaveTextContent("Comparing your products…");
+  expect(screen.queryByRole("button")).toBeNull();
 });
 
 it("shows three products, the rest on request, and always the ones with a choice", () => {
-  const many = Array.from({ length: 6 }, (_, index) => ({ ...ideas[0]!, id: `p${index}`, product: `Product ${index}` }));
-  render(<WeeklyReview {...review} ideas={many} />);
+  const many = Array.from({ length: 6 }, (_, index) => ({ id: `p${index}`, name: `Product ${index}` }));
+  render(<WeeklyReview {...review} products={many} compared={over(...many.map(({ id, name }) => compare(id, name, [task(`${id}-1`, "Shorten the form", 2)])))} />);
   open();
   expect(screen.getAllByRole("region")).toHaveLength(3);
   choose("Hold", "Product 1");
