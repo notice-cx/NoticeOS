@@ -320,7 +320,7 @@ function operatorOnlyReach(root) {
         if (/postgres-import/u.test(text)) found.importerLoaders.push(relative);
         if (allowed.has(relative)) continue;
         if (/postgres-(migrate|dev)(\.mjs)?\b/u.test(text)) found.offenders.push(relative);
-        if (/from ['"][^'"]*postgres-test-cluster\.mjs['"]/u.test(text) && !isTestConfig(relative)) found.clusterLoaders.push(relative);
+        if (/from ['"][^'"]*postgres-test-cluster\.m[jt]s['"]/u.test(text) && !isTestConfig(relative)) found.clusterLoaders.push(relative);
       }
     }
   };
@@ -501,6 +501,7 @@ test('the guard catches runtime migration reach and retired importer commands in
   plant('scripts/os-up.mjs', "import { main } from './postgres-apply.mjs';\n");
   plant('scripts/os-restart.mjs', "import { setupHostedDemo } from './hosted-demo-setup.mjs';\n");
   plant('scripts/stack-control.mjs', "spawnSync('pnpm', ['os:migrate', '--apply']);\n");
+  plant('scripts/os-cluster.mjs', "import { startTestCluster } from './postgres-test-cluster.mts';\n");
   plant('workers/ingest/src/index.ts', "// see pnpm os:migrate\nimport { setupHostedDemo } from '../../../scripts/hosted-demo-setup.mjs';\nexport default {};\n");
   plant('apps/tower/server/store.ts', "import { applyMigrations } from '../../../scripts/postgres-migrate.mjs';\n");
   plant('packages/postgres/src/boot.mjs', "import { openThrowaway } from '../../../scripts/postgres-dev.mjs';\n");
@@ -524,6 +525,7 @@ test('the guard catches runtime migration reach and retired importer commands in
 
   const found = operatorOnlyReach(root);
   assert.deepEqual(found.freshLoaders.sort(), ['.githooks/post-commit', 'scripts/cloud-entry.mjs', 'scripts/os-restart.mjs', 'scripts/os-status.mjs', 'scripts/runner/lifecycle.mjs', 'scripts/test-config-isolation.mjs', 'workers/ingest/src/index.ts'], 'hooks, the runtime and Workers cannot load either fresh setup entry, even through its test or beside the guard\'s key');
+  assert.deepEqual(found.clusterLoaders, ['scripts/os-cluster.mjs'], 'only a test or a Vitest config loads the test cluster');
   assert.deepEqual(found.importerLoaders.sort(), ['scripts/runner/lifecycle.mjs'], 'loading the importer, and through it the operator’s command, is caught');
   assert.deepEqual(
     found.commandLoaders.sort(),

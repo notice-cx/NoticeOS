@@ -82,7 +82,7 @@ function emitterKinds() {
 }
 
 function pollerKinds() {
-  assert.match(source('scripts/runner/task-snapshot.mjs'), /export \* from '\.\.\/task-snapshot-summary\.mjs';/);
+  assert.match(source('scripts/runner/task-snapshot.mjs'), /export \* from '\.\.\/task-snapshot-summary\.mts';/);
   assert.equal(HANDOFF_KINDS, BEADS_HANDOFF_KINDS, 'The poller must use the shared handoff-kind contract.');
   return HANDOFF_KINDS;
 }

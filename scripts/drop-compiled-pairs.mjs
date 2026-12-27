@@ -40,8 +40,10 @@ const unclear = [];
 function namesSource(file, token) {
   const bare = token.replace(/\.mjs$/u, '');
   const here = path.posix.dirname(file);
-  if (/^\.\.?\//u.test(bare)) return stems.has(path.posix.join(here, bare));
-  const named = bare.replace(/^\/+/u, '');
+  if (/^\.\.?\//u.test(bare) && stems.has(path.posix.join(here, bare))) return true;
+  if (/^\.\.?\//u.test(bare) && tracked.has(path.posix.join(here, `${bare}.mjs`))) return false;
+  // A command, a workflow and an image name a module from the repository root.
+  const named = bare.replace(/^(?:\.{0,2}\/)+/u, '');
   if (named.includes('/')) {
     if (stems.has(named)) return true;
     if (handwritten.some((other) => other === `${named}.mjs` || other.endsWith(`/${named}.mjs`))) return false;
@@ -55,6 +57,7 @@ function namesSource(file, token) {
 }
 
 const changed = [];
+const left = [];
 for (const file of tracked) {
   if (file === self || !TEXT.test(file) || generated.includes(file) || file === 'pnpm-lock.yaml') continue;
   const before = read(file);
@@ -62,6 +65,10 @@ for (const file of tracked) {
     if (BUILT.some(([where, built]) => where === file && built === token)) return token;
     return byName.has(name) && namesSource(file, token) ? token.replace(/\.mjs$/u, '.mts') : token;
   });
+  // What still reads as a removed module's name, a regular expression's `name\.mjs` included.
+  for (const [, name] of after.matchAll(/(?<![\w-])([\w-]+)\\*\.mjs\b/gu)) {
+    if (byName.has(name) && !handwritten.some((other) => path.posix.basename(other) === `${name}.mjs`)) left.push(`${file}: ${name}.mjs`);
+  }
   // A package names the source itself; TypeScript reads its types from it.
   if (/^packages\/[^/]+\/package\.json$/u.test(file)) {
     const manifest = JSON.parse(after);
@@ -77,4 +84,5 @@ for (const file of tracked) {
 
 if (!dry) for (const file of [...generated, self]) rmSync(path.join(root, file));
 process.stdout.write(`${stems.size} sources, ${generated.length} generated files removed, ${changed.length} files rewritten${dry ? ' (dry run)' : ''}\n`);
+if (left.length) process.stdout.write(`Still named, check each by hand:\n${[...new Set(left)].join('\n')}\n`);
 if (unclear.length) process.stdout.write(`Not rewritten, the name is shared with a hand-written file:\n${unclear.join('\n')}\n`);

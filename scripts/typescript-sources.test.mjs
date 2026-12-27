@@ -39,18 +39,22 @@ test('a TypeScript source has no compiled copy beside it', () => {
   assert.deepEqual(copies, [], 'Node, Vite and wrangler load the .mts itself');
 });
 
-// TypeScript, Vite and wrangler read `./x.mjs` as `./x.mts`; Node does not, so
-// the wrong extension passes the typecheck and the unit suites and fails when a command starts.
-test('an import of a TypeScript source names its .mts file', () => {
-  const SPECIFIER = /(?:from\s*|import\s*\(?\s*|new URL\(\s*|vi\.mock\(\s*)["'](\.{1,2}\/[^"']+\.mjs)["']/gu;
+// TypeScript, Vite and Wrangler read `./x.mjs` as `./x.mts`; Node does not, so
+// the wrong extension passes the typecheck and the unit suites and fails when a
+// command starts. A workflow, an image and a documented command name a module
+// from the repository root.
+test('whatever loads a TypeScript source names its .mts file', () => {
+  const PATH = /(?<![\w./-])(?:\.{1,2}\/)*[\w@/-]+(?:\.[\w-]+)*\.mjs\b/gu;
   const wrong = [];
-  for (const file of tracked.filter((name) => /^(?:apps|workers|packages|scripts|deploy)\/.*\.(?:[cm]?[jt]s|tsx)$/u.test(name))) {
-    for (const [, specifier] of readFileSync(path.join(repo, file), 'utf8').matchAll(SPECIFIER)) {
-      const target = path.posix.join(path.posix.dirname(file), specifier);
-      if (!existsSync(path.join(repo, target)) && existsSync(path.join(repo, target.replace(/\.mjs$/u, '.mts')))) wrong.push(`${file}: ${specifier}`);
+  for (const file of tracked.filter((name) => /\.(?:[cm]?[jt]s|tsx|json|md|sh|ya?ml)$|(?:^|\/)(?:Dockerfile|noticeos|pre-commit)$/u.test(name))) {
+    for (const [named] of readFileSync(path.join(repo, file), 'utf8').matchAll(PATH)) {
+      if (!named.includes('/')) continue;
+      for (const target of [path.posix.join(path.posix.dirname(file), named), path.posix.normalize(named)]) {
+        if (!tracked.includes(target) && sources.includes(target.replace(/\.mjs$/u, '.mts'))) wrong.push(`${file}: ${named}`);
+      }
     }
   }
-  assert.deepEqual(wrong, [], 'write .mts, the name of the file');
+  assert.deepEqual([...new Set(wrong)], [], 'write .mts, the name of the file');
 });
 
 test('plain Node preserves the distinct asset and configuration-reference vocabularies', () => {
