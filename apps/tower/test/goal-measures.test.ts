@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isGoalPlan, type GoalPlan } from "@shared/goal-plan";
+import { audiences } from "@shared/product-goal";
 import { shiftLabel } from "@shared/surface";
 import { baselineGap } from "@/lib/goal-gap";
 import { goalMeasurements, matchMeasure, planGoal, suggestTarget, type Measurements } from "@/lib/goal-measures";
@@ -163,7 +164,7 @@ describe("who and what the goal is for", () => {
     const start = (audience: GoalPlan["audience"]) => understandProduct(data, [], now, goal, [], null, audience);
     expect(start("Returning visitors").agent.instruction).not.toBe(start("First-time visitors").agent.instruction);
     expect(start("Returning visitors").agent.canPublish).toBe(false);
-    const work = (plan: GoalPlan) => goalWork({ plan, purpose: "Make a booking", website: true, measuring: false, urgent: false });
+    const work = (plan: GoalPlan) => goalWork({ goal, plan, purpose: "Find what to do next", website: true, measuring: false, urgent: false });
     const unmeasured = { baseline: null, target: null, checkOn: null };
     const first = work({ audience: "First-time visitors", ...unmeasured });
     const returning = work({ audience: "Returning visitors", ...unmeasured });
@@ -174,7 +175,17 @@ describe("who and what the goal is for", () => {
     const measured = planGoal({ goal: "More search clicks", draft: {}, saved: null, suggested: "Everyone", today,
       measurements: goalMeasurements(clicks(daily(28, () => 10)), now) }).plan;
     expect(work(measured)[1]).toMatchObject({ waits: null });
-    expect(goalWork({ plan: measured, purpose: "x", website: true, measuring: true, urgent: false })[1]!.waits).toMatch(/outcome check/);
+    expect(goalWork({ goal, plan: measured, purpose: "x", website: true, measuring: true, urgent: false })[1]!.waits).toMatch(/outcome check/);
+  });
+
+  it("changes both kinds of work with the result the goal asks for, for every audience", () => {
+    for (const audience of audiences) {
+      const texts = ["Improve bookings", "More signups", "More search clicks", "More visitors", "Clearer menus"].map(goal =>
+        goalWork({ goal, plan: { audience, baseline: null, target: null, checkOn: null }, purpose: "Find what to do next",
+          website: true, measuring: false, urgent: false }).map(item => item.text));
+      expect(new Set(texts.map(([maintain]) => maintain)).size).toBe(5);
+      expect(new Set(texts.map(([, improve]) => improve)).size).toBe(5);
+    }
   });
 
   it("suggests a measured goal over a guess, and only when the history can support it", () => {

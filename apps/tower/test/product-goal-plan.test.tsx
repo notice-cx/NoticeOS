@@ -88,7 +88,7 @@ it("shows no number when nothing measures the goal, and leaves upkeep free to st
   expect(work()[1]).toContain("Waits for a baseline");
 });
 
-it("keeps the plan in this browser, and a new audience changes both kinds of work after reopening", () => {
+it("keeps the plan in this browser, and a new audience or priority changes both kinds of work after reopening", () => {
   const first = open(product());
   fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
   const before = work();
@@ -104,6 +104,13 @@ it("keeps the plan in this browser, and a new audience changes both kinds of wor
   const after = work();
   expect(after).toHaveLength(2);
   for (const [index, text] of after.entries()) expect(text).not.toBe(before[index]);
+  fireEvent.click(screen.getByRole("button", { name: "Edit goal" }));
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Improve bookings" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+  cleanup();
+  open(product());
+  expect(screen.getByText("Improve bookings")).toBeTruthy();
+  for (const [index, text] of work().entries()) expect(text).not.toBe(after[index]);
 });
 
 it("stops using a source the person rejects, without touching its connection", async () => {

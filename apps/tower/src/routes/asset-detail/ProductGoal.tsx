@@ -105,6 +105,7 @@ function GoalEditor({ data: page, readings: allReadings, nowMs, overview }: Prop
         since={baseline && (goalMeasurements(data, nowMs, baseline.to).usable.find(item => item.baseline.measure === baseline.measure)?.baseline ?? null)} />}
       <NextCheck {...result} work={review.work} />
       {!overview && <GoalWorkList work={goalWork({
+        goal: result.goal,
         plan: trusted ?? { audience: "Everyone", baseline: null, target: null, checkOn: null },
         purpose: result.purpose, website: assetTypeOf(asset) === "website",
         measuring: data.watches.open.length > 0, urgent: !!result.inspectionOnly,

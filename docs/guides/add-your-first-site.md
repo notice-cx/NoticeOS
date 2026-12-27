@@ -57,7 +57,7 @@ For portfolio settings, including your time zone, open [Settings](/tower/setting
 5. Review **Baseline**, the target and **Check on**, and change the target or date if needed.
 6. Select **Save goal**. If reports are missing, select **Continue without more sources** to review the first check on **Overview**.
 
-After you save, **Proposed work** on **Data sources** lists one item to keep the product working and one to improve it. Each says whether it can start now or what it waits for. Notice does not file or start either one.
+After you save, **Proposed work** on **Data sources** lists one item to keep the product working and one to improve it. Both follow the goal’s wording and who it is for. Each says whether it can start now or what it waits for. Notice does not file or start either one.
 
 ### Where the numbers come from
 
