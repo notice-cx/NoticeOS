@@ -34,7 +34,8 @@ SELECT DISTINCT ON (r.job) r.job, r.outcome, r.started_at, g.last_ran_at,
 
 /** A backup firing whose complete set is saved: one that ran, or one that failed
  * only after saving it, at the offsite copy or the cleanup. Its detail then
- * says so (`backupRunOutcome`), after any note of the runner. */
+ * says so (`backupRunOutcome`), after any note of the runner. A failed firing a
+ * person started holds only the manual marker, so it does not count. */
 export const COMPLETE_BACKUP_SQL =
   `(job = 'backup' AND (outcome = 'ran' OR outcome = 'failed' AND detail ~ '(^| · )backup-copy:full-local · backup-failure:'))`;
 

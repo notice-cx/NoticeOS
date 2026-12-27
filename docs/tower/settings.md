@@ -54,7 +54,7 @@ Shown only on a standalone installation: where it is installed and what it runs,
 - **Databases**: the ports for your own tools, such as **Postgres 5432 · Tasks 3306**.
 - **Version**: the commit the app runs; on a development stack, **Live source from a checkout; git updates it.**
 - **Updates**: whether a newer version is published.
-- **Last good backup**: the age of the newest complete backup, scheduled or started by hand. A run that saved a complete backup and then failed to clean up old ones, or to copy it to the offsite folder, counts too.
+- **Last good backup**: the age of the newest complete backup, scheduled or started by hand. A scheduled run that saved a complete backup and then failed to clean up old ones, or to copy it to the offsite folder, counts too. A run started by hand counts when every step finished.
 - **Commands**: the status command to copy: `pnpm os:status` from a checkout, or `<folder>/noticeos status` without one. Status, logs, apply and update run in a terminal on the machine.
 
 ### Members
