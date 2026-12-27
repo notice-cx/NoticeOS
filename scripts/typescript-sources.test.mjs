@@ -41,17 +41,23 @@ test('a TypeScript source has no compiled copy beside it', () => {
 
 // TypeScript, Vite and Wrangler read `./x.mjs` as `./x.mts`; Node does not, so
 // the wrong extension passes the typecheck and the unit suites and fails when a
-// command starts. A workflow, an image and a documented command name a module
-// from the repository root.
+// command starts. A path can be put together from parts, so the file name alone
+// is enough to refuse. A name that a hand-written module also has needs its path.
 test('whatever loads a TypeScript source names its .mts file', () => {
-  const PATH = /(?<![\w./-])(?:\.{1,2}\/)*[\w@/-]+(?:\.[\w-]+)*\.mjs\b/gu;
+  const NAMED = /([\w@./-]*?)([\w-]+(?:\.[\w-]+)*)\\*\.mjs\b/gu;
+  // A build in these files writes a module with a source's name.
+  const BUILT = { name: 'configuration', by: ['scripts/demo-evaluator.mjs', 'scripts/workspace-server-profile.test.mjs'] };
+  const { join, normalize, dirname, basename } = path.posix;
+  const names = new Set(sources.map((file) => basename(file, '.mts')));
+  const handwritten = new Set(tracked.filter((file) => file.endsWith('.mjs')).map((file) => basename(file, '.mjs')));
+  const naming = spawnSync('git', ['grep', '-zIlF', '-e', '.mjs', '--', ':!config/*.json'], { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(naming.status, 0, naming.stderr);
   const wrong = [];
-  for (const file of tracked.filter((name) => /\.(?:[cm]?[jt]s|tsx|json|md|sh|ya?ml)$|(?:^|\/)(?:Dockerfile|noticeos|pre-commit)$/u.test(name) && !/^config\/.*\.json$/u.test(name))) {
-    for (const [named] of readFileSync(path.join(repo, file), 'utf8').matchAll(PATH)) {
-      if (!named.includes('/')) continue;
-      for (const target of [path.posix.join(path.posix.dirname(file), named), path.posix.normalize(named)]) {
-        if (!tracked.includes(target) && sources.includes(target.replace(/\.mjs$/u, '.mts'))) wrong.push(`${file}: ${named}`);
-      }
+  for (const file of naming.stdout.split('\0').filter(Boolean)) {
+    for (const [, folder, name] of readFileSync(join(repo, file), 'utf8').matchAll(NAMED)) {
+      if (!names.has(name) || (name === BUILT.name && BUILT.by.includes(file))) continue;
+      const targets = [join(dirname(file), folder, name), normalize(join(folder, name)).replace(/^[./]+/u, '')];
+      if (!handwritten.has(name) || targets.some((target) => sources.includes(`${target}.mts`))) wrong.push(`${file}: ${folder}${name}.mjs`);
     }
   }
   assert.deepEqual([...new Set(wrong)], [], 'write .mts, the name of the file');

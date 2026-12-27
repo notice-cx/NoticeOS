@@ -80,7 +80,8 @@ turn sign-in on again. People keep their accounts, and the demo stays at
 2. Choose the set. A day with several has one folder for each: `<date>` is the
    first, and the `<date>-<HHMMSS>` folders after it sort by age. To choose by
    time, read `startedAt` in each set's `backup.json`. Copy the folder with its `recovery` folder to `~/incoming/<date>` over a private
-   connection, then load it:
+   connection. Take `restore.sh` from the version you installed in step 1: a copy
+   from another version can stop before it loads anything. Then load the set:
 
    ```sh
    chmod -R go= ~/incoming
