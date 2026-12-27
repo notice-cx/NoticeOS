@@ -5,6 +5,10 @@
 -- with the account it read and the first and last day it asked for. A day that
 -- no read asked for leaves the month's revenue unknown instead of too small.
 --
+-- A product can also stop using an account: it moves to another, or takes a
+-- break. The account is then read one last time, and that read says so, so the
+-- days after it are not taken for days that nobody read.
+--
 -- Nothing is filled in for earlier reads: a day before a product's first row
 -- here is judged as it was before this table, so saved figures stay as they
 -- are. An application without this table's code runs unchanged.
@@ -22,6 +26,9 @@ CREATE TABLE noticeos.revenue_reads (
   -- On the source's own clock, both days included.
   first_day date NOT NULL,
   last_day date NOT NULL,
+  -- The product no longer used the account: it owes no day after this read
+  -- until it is read again.
+  account_left boolean NOT NULL DEFAULT false,
   PRIMARY KEY (workspace_id, asset_id, source, read_at, account_ref),
   FOREIGN KEY (workspace_id, asset_id) REFERENCES noticeos.assets,
   CHECK (first_day <= last_day)

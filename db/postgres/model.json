@@ -323,7 +323,7 @@
         "update": [],
         "delete": false
       },
-      "rule": "Append-only; one row per completed AdSense read, with the account it read and the first and last day it asked for. A day no read asked for is unread, never a day without earnings."
+      "rule": "Append-only; one row per completed AdSense read, with the account it read and the first and last day it asked for. A day no read asked for is unread, never a day without earnings. `account_left` marks the last read of an account the product stopped using: it owes no day after it until the next read."
     },
     "codebase_reports": {
       "revision": {

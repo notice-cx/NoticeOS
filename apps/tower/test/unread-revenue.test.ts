@@ -144,6 +144,29 @@ describe("the revenue sources a month's total is missing", () => {
       expect(await gaps([read(10), read(23, NEW_SITE), read(23, OLD_SITE, "18")])).toEqual([]);
     });
 
+    it("misses nothing when the old site was read once more after the move", async () => {
+      const left = { ...read(20), at: "2026-09-20T15:34:59.999Z", left: true };
+      expect(await gaps([read(19), left, read(20, NEW_SITE), read(23, NEW_SITE)])).toEqual([]);
+      // Read a day late, because it refused at first.
+      expect(await gaps([read(18), read(19, NEW_SITE), left, read(20, NEW_SITE), read(23, NEW_SITE)])).toEqual([]);
+      // To the new site, briefly back, and to the new one again.
+      expect(await gaps([read(20), read(21, NEW_SITE), { ...read(21, NEW_SITE, "17"), left: true }, read(21, OLD_SITE, "18"),
+        { ...read(23), at: "2026-09-23T15:34:59.999Z", left: true }, read(23, NEW_SITE)])).toEqual([]);
+    });
+
+    it("owes nothing for the months a product took a break from it", async () => {
+      const january = earned([{ asset: ASSET, date: "2026-01-02", amountMinor: 1_000 }, { asset: ASSET, date: "2026-01-09", amountMinor: 1_000 }]);
+      const last = { ...read(23), at: "2026-01-11T16:35:00.000Z", from: "2025-12-01", through: "2026-01-10" };
+      const missing = async (reads: ReadRow[]) => {
+        const month = await coverage(january, { reads });
+        return ["2026-01", "2026-02", "2026-07", "2026-08", "2026-09"].map((period) => month(period).usd.map((source) => source.gaps.length));
+      };
+      expect(await missing([{ ...last, left: true }, read(23)])).toEqual([[], [], [], [], []]);
+      expect(await missing([{ ...last, left: true }, read(23, NEW_SITE)])).toEqual([[], [], [], [], []]);
+      // Collection that failed all that time is no break.
+      expect(await missing([last, read(23)])).toEqual([[21], [28], [31], [], []]);
+    });
+
     it("misses the days older than the first read after an outage asks for", async () => {
       const july = earned([{ asset: ASSET, date: "2026-07-01", amountMinor: 1_000 }, { asset: ASSET, date: "2026-07-09", amountMinor: 1_000 }]);
       const later = read(23);

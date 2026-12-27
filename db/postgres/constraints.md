@@ -1020,6 +1020,7 @@ END`; `((lease_id IS NULL) = (lease_until IS NULL))`; `((state = 'pending') = (f
 | `read_at` | timestamp with time zone | yes |  |
 | `first_day` | date | yes |  |
 | `last_day` | date | yes |  |
+| `account_left` | boolean | yes |  |
 
 - **Keys:** primary (workspace_id, asset_id, source, read_at, account_ref)
 - **Links:** (source) → `noticeos_ref.revenue_sources`; (workspace_id, asset_id) → `assets`; (workspace_id) → `workspaces`

@@ -181,13 +181,26 @@ The **Daily revenue** panel shows the last reported date.
 
 AdSense leaves out days without earnings, so each completed read also saves the
 first and last day it asked for. A day that was read and has no figure earned
-nothing. A day that was never read makes the month's estimated revenue a dash.
-This happens when:
+nothing. A day that was never read turns the month's estimated revenue into a
+dash, and the 28-day and 90-day totals that include it.
 
-- Collection fails until the day is older than the previous calendar month.
-- The product is mapped to another AdSense site before the old site's last days are read. While those days are in this calendar month or the previous one, map the old site again, collect, then return to the new site.
+When you map an asset to another AdSense site or set it to **Not using**, the
+next collection reads the old site one last time. The move then leaves no
+missing day, and the days of a break do not count as missing.
 
-A reconciled payment for the month replaces the estimate and the dash.
+A day stays missing when:
+
+- Collection fails, or AdSense is disconnected, until the day is older than the previous calendar month.
+- The last read of the old site fails. Each later collection tries again, until 28 days after the site was last read.
+
+To fill the missing days of an old site, do both steps on the same day, Pacific
+time, while those days are in this calendar month or the previous one:
+
+1. Under **Manage → Product mappings**, map the asset to the old site. Select **Choose what to collect**, then **Collect now**.
+2. Map the asset to the new site and collect it the same way.
+
+A reconciled payment replaces the dash of its month. The 28-day and 90-day
+totals keep theirs.
 
 1. Open **Integrations → Google AdSense → Connect**.
 2. Create a Google Cloud project dedicated to NoticeOS AdSense and enable **AdSense Management API** using the setup link. In **Google Auth Platform → Data Access**, add `https://www.googleapis.com/auth/adsense.readonly`.

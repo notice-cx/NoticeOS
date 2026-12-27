@@ -93,6 +93,8 @@ export function adSenseFailure(error: unknown): 'refused' | 'unreachable' {
     ? 'refused' : 'unreachable';
 }
 
+const failureCode = (error: unknown) => error instanceof SignalError ? error.code : 'adsense_unreachable';
+
 async function accounts(token: string, fetchImpl: typeof fetch) {
   return (await readPages('accounts', 'accounts', token, fetchImpl)).map(value => {
     const name = stringField(object(value), 'name');
@@ -180,20 +182,53 @@ async function siteReport(target: Target, range: Window, token: string, fetchImp
   return { currency, days };
 }
 
+async function savesReads(tx: Transaction): Promise<boolean> {
+  const [table] = await tx.query<{ present: boolean }>("SELECT to_regclass('noticeos.revenue_reads') IS NOT NULL AS present");
+  return table?.present === true;
+}
+
+/** The saved mappings, or null before the first save. A lock keeps them until the end of the write. */
+async function savedRegister(tx: Transaction, lock: '' | ' FOR SHARE'): Promise<LaneRegister | null> {
+  const [document] = await tx.query<{ body: string }>(
+    `SELECT body::text AS body FROM noticeos.config_documents WHERE document_key = 'integrations'${lock}`);
+  return document ? JSON.parse(document.body) as LaneRegister : null;
+}
+
+const uses = (register: LaneRegister, { asset, site }: Target) =>
+  adSenseAssignments(register).some(row => row.asset === asset && row.site === site && !row.paused);
+
+/** Whether the product stopped using the site and no other product has it. */
+const left = (register: LaneRegister, target: Target) => !uses(register, target) &&
+  !adSenseAssignments(register).some(row => row.asset !== target.asset && row.site === target.site);
+
+/** The sites products have left since their last read, so that the days until
+ * then are still read. A read goes back 28 days or more: after one that is
+ * newer, it leaves no day between them. */
+async function leftSites(env: IngestEnv, at: string): Promise<Target[]> {
+  return env.STORE.read(async tx => {
+    if (!await savesReads(tx)) return [];
+    const register = await savedRegister(tx, '');
+    if (!register) return [];
+    const read = await tx.query<Target>(
+      `SELECT asset, site FROM (
+         SELECT DISTINCT ON (asset_id, account_ref) asset_id AS asset, account_ref AS site, read_at, account_left
+           FROM noticeos.revenue_reads WHERE source = $1 ORDER BY asset_id, account_ref, read_at DESC) AS newest
+        WHERE NOT account_left AND read_at > $2::timestamptz - interval '28 days' ORDER BY asset, site`, [ADSENSE_REVENUE_SOURCE, at]);
+    return read.filter(target => left(register, target));
+  });
+}
+
 /** The report's earnings, if it has any, and the days it was asked for. */
-async function persistRead(tx: Transaction, target: Target, range: Window, report: Report | null, owner: string, at: string): Promise<void> {
-  const [document] = await tx.query<{ body: LaneRegister }>(
-    "SELECT body FROM noticeos.config_documents WHERE document_key = 'config/integrations.json' FOR SHARE");
-  if (document && !adSenseAssignments(document.body).some(row => row.asset === target.asset && row.site === target.site && !row.paused)) {
+async function persistRead(tx: Transaction, target: Target, last: boolean, range: Window, report: Report | null, owner: string, at: string): Promise<void> {
+  const register = await savedRegister(tx, ' FOR SHARE');
+  if (last ? !register || !left(register, target) : register && !uses(register, target)) {
     throw new SignalError('adsense_mapping_changed', 'The AdSense mapping changed during collection.');
   }
   if (report) await persistReport(tx, target, report, owner, at);
-
-  const [table] = await tx.query<{ present: boolean }>("SELECT to_regclass('noticeos.revenue_reads') IS NOT NULL AS present");
-  if (table?.present) await tx.execute(
-    `INSERT INTO noticeos.revenue_reads (workspace_id, asset_id, source, account_ref, read_at, first_day, last_day)
-     VALUES ($1::uuid, $2, $3, $4, $5::timestamptz, $6::date, $7::date) ON CONFLICT DO NOTHING`,
-    [tx.workspaceId, target.asset, ADSENSE_REVENUE_SOURCE, target.site, at, range.start, range.end]);
+  if (await savesReads(tx)) await tx.execute(
+    `INSERT INTO noticeos.revenue_reads (workspace_id, asset_id, source, account_ref, read_at, first_day, last_day, account_left)
+     VALUES ($1::uuid, $2, $3, $4, $5::timestamptz, $6::date, $7::date, $8) ON CONFLICT DO NOTHING`,
+    [tx.workspaceId, target.asset, ADSENSE_REVENUE_SOURCE, target.site, at, range.start, range.end, last]);
 }
 
 async function persistReport(tx: Transaction, target: Target, report: Report, owner: string, at: string): Promise<void> {
@@ -222,13 +257,15 @@ export async function runAdSenseRevenue(env: IngestEnv, options: Options): Promi
   const targets = adSenseAssignments(options.laneRegister ?? LANE_REGISTER).filter(({ asset, paused }) => eligible.has(asset) && !paused);
   const requested = options.assets ? new Set(options.assets) : null;
   const selected = targets.filter(({ asset }) => requested === null || requested.has(asset));
-  if (selected.length === 0) return { outcome: 'skipped', detail: 'No products are mapped to AdSense.', sites: [] };
+  const now = options.nowMs ?? Date.now();
+  const at = new Date(now).toISOString();
+  const leaving = (await leftSites(env, at)).filter(({ asset }) => eligible.has(asset) && (requested === null || requested.has(asset)));
+  const unmapped: AdSenseRun = { outcome: 'skipped', detail: 'No products are mapped to AdSense.', sites: [] };
+  if (selected.length === 0 && leaving.length === 0) return unmapped;
 
   const credential = await resolveCredential(env, 'adsense', 'store-only');
   if (credential.source !== 'store') return { outcome: 'skipped', detail: 'AdSense is disconnected.', sites: [] };
   const health = await tryHealthConnection(env, 'adsense', credential);
-  const now = options.nowMs ?? Date.now();
-  const at = new Date(now).toISOString();
   const fetchImpl = options.fetchImpl ?? fetch;
   const [source] = await env.STORE.read(tx => tx.query<{ time_zone: string }>(
     'SELECT time_zone FROM noticeos_ref.revenue_sources WHERE source = $1', [ADSENSE_REVENUE_SOURCE]));
@@ -241,7 +278,8 @@ export async function runAdSenseRevenue(env: IngestEnv, options: Options): Promi
   try {
     token = await accessToken(env, credential.fields, fetchImpl);
   } catch (error) {
-    const code = error instanceof SignalError ? error.code : 'adsense_unreachable';
+    if (selected.length === 0) return unmapped;
+    const code = failureCode(error);
     for (const target of selected) await observeIntegration(env, health, {
       capability: ADSENSE_REVENUE_CAPABILITY, asset: target.asset, target: target.site, observedAt: at, ok: false, code,
     });
@@ -255,39 +293,48 @@ export async function runAdSenseRevenue(env: IngestEnv, options: Options): Promi
     if (seen.has(site)) duplicates.add(site);
     seen.add(site);
   }
+  const read = async (target: Target, readAt: string, last: boolean): Promise<'collected' | 'unpublished' | 'in-flight' | 'connection-changed'> => {
+    const lease = `adsense:${target.site}`;
+    const owner = crypto.randomUUID();
+    const started = Date.now();
+    if (!await claimLease(env.STORE, { key: lease, owner, nowMs: started, expiresAtMs: started + 60_000 })) return 'in-flight';
+    try {
+      const report = await siteReport(target, range, token, fetchImpl);
+      const published = await publishCurrentIntegration(env, 'adsense', credential, lease, owner,
+        tx => persistRead(tx, target, last, range, report, owner, readAt));
+      return !published ? 'connection-changed' : report ? 'collected' : 'unpublished';
+    } finally {
+      await releaseLease(env.STORE, lease, owner);
+    }
+  };
+
+  // First, and dated before the other reads: their order says which site a
+  // product used next. The next run tries a failed one again.
+  for (const target of leaving) {
+    await read(target, new Date(now - 1).toISOString(), true).catch((error: unknown) =>
+      console.warn(JSON.stringify({ event: 'adsense_last_read_failed', asset: target.asset, code: failureCode(error) })));
+  }
+  if (selected.length === 0) return unmapped;
+
   const sites: CollectNowSite[] = [];
   for (const target of selected) {
     const { asset, site } = target;
-    const lease = `adsense:${site}`;
-    const owner = crypto.randomUUID();
     let outcome: CollectNowSite['outcome'] = 'skipped';
     let code: string | null = null;
     try {
       if (duplicates.has(site)) throw new SignalError('adsense_mapping_duplicate', 'Assign an AdSense site to one product.');
-      const started = Date.now();
-      if (!await claimLease(env.STORE, { key: lease, owner, nowMs: started, expiresAtMs: started + 60_000 })) {
-        sites.push({ asset, outcome: 'skipped', code: 'in-flight' });
-        continue;
-      }
-      try {
-        const report = await siteReport(target, range, token, fetchImpl);
-        const published = await publishCurrentIntegration(env, 'adsense', credential, lease, owner,
-          tx => persistRead(tx, target, range, report, owner, at));
-        if (!published) code = 'connection-changed';
-        else if (report) outcome = 'collected';
-        else code = 'unpublished';
-      } finally {
-        await releaseLease(env.STORE, lease, owner);
-      }
+      const result = await read(target, at, false);
+      if (result === 'collected') outcome = result;
+      else code = result;
     } catch (error) {
       outcome = 'failed';
-      code = error instanceof SignalError ? error.code : 'adsense_unreachable';
+      code = failureCode(error);
     }
     // A valid answer with no rows is a completed read of a site that earned
     // nothing: without it the working connection would turn overdue.
-    const read = outcome === 'collected' || code === 'unpublished';
-    if (read || outcome === 'failed') await observeIntegration(env, health, {
-      capability: ADSENSE_REVENUE_CAPABILITY, asset, target: site, observedAt: at, ok: read, code: read ? null : code,
+    const completed = outcome === 'collected' || code === 'unpublished';
+    if (completed || outcome === 'failed') await observeIntegration(env, health, {
+      capability: ADSENSE_REVENUE_CAPABILITY, asset, target: site, observedAt: at, ok: completed, code: completed ? null : code,
     });
     sites.push({ asset, outcome, code });
   }
