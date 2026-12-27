@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COLLECTION_SOURCES_PATH, readCollectionSources, type CollectionSources } from "@noticeos/contract/collection-sources";
 import { customerCollectionPolicy } from "../../../scripts/customer-collection-policy.mjs";
-import { CUSTOMER_SOURCES, customerSourceLimits } from "../../../scripts/customer-collection.mjs";
+import { CUSTOMER_SOURCES, customerSourceLimits, switchedOffSources } from "../../../scripts/customer-collection.mjs";
 import { handleCollectionSources } from "../worker/collection-sources-route";
 import { createTestStore, postgresUnavailable, type TestStore } from "./postgres-store";
 
@@ -83,6 +83,13 @@ describe.skipIf(postgresUnavailable() !== null)("collection switches", () => {
     const lost = { fetch: async () => { throw new Error("gone"); } };
     expect((await change({ source: "google", on: false, expect: 2 }, { NOTICEOS_CUSTOMER_SCHEDULES: lost })).status).toBe(200);
     expect(off(await get())).toEqual(["google"]);
+  });
+
+  it("a saved choice nobody can read stops the plan instead of collecting everything", () => {
+    expect(switchedOffSources({ off: ["google", "a-later-source"] })).toEqual(["google", "a-later-source"]);
+    for (const body of [null, [], {}, { off: "google" }, { off: ["google", "google"] }, { off: [1] }, { off: [], on: [] }]) {
+      expect(() => switchedOffSources(body), JSON.stringify(body)).toThrow("Invalid saved collection sources.");
+    }
   });
 
   it("each scheduled source has one switch with a name and its jobs", () => {
