@@ -23,12 +23,14 @@ import { useHasConnectedAgents, useVerifiedDemoMode } from "@/lib/browser-contex
 import { cn } from "@/lib/utils";
 import { ConnectedAgentWork } from "./agents/ConnectedAgentWork";
 import { PANEL, WorkerRows } from "./agents/agent-panels";
+import { WorkHistory } from "./agents/WorkHistory";
 
 /** Model activity from a dedicated server-side statistics read. */
 export function AgentsRoute() {
   const read = useAgentWork();
   const needsNtasks = useNeedsNtasks();
   const connects = useHasConnectedAgents();
+  const now = useNow();
   return (
     <div className="workspace-page">
       <PageHeader title="Agents" actions={<>
@@ -37,6 +39,8 @@ export function AgentsRoute() {
           <Button asChild variant="outline" className="rounded-lg"><Link to="/tasks">Review tasks →</Link></Button>
         ) : null}
       </>} />
+      {/* Runs are stored in Notice, so they show without a task source too. */}
+      {connects ? <WorkHistory nowMs={now} tasks={!needsNtasks} /> : null}
       {!read.live ? (
         <div className={PANEL}><EmptyState title="Live task data is unavailable" /></div>
       ) : needsNtasks ? (
@@ -46,14 +50,16 @@ export function AgentsRoute() {
       ) : read.work === null ? (
         read.pending ? <RouteLoading /> : <div className={PANEL}><EmptyState title="Couldn't read any task project" hint={read.broken.join(", ")} /></div>
       ) : (
-        <AgentsBoard work={read.work} broken={read.broken} complete={read.complete} failed={read.failed} />
+        <AgentsBoard work={read.work} broken={read.broken} complete={read.complete} failed={read.failed} assignments={!connects} />
       )}
     </div>
   );
 }
 
-function AgentsBoard({ work, broken, complete, failed }: {
+function AgentsBoard({ work, broken, complete, failed, assignments }: {
   work: AgentStats; broken: readonly string[]; complete: boolean; failed: boolean;
+  /** Whether to list current assignments: the work history already does. */
+  assignments: boolean;
 }) {
   const now = useNow();
   const wall = useWall();
@@ -81,7 +87,7 @@ function AgentsBoard({ work, broken, complete, failed }: {
       <StatusBanner open={failed} severity="warn" subject="agents:refresh" lead="Couldn't refresh agent statistics">
         Showing the last successful read.
       </StatusBanner>
-      <ConnectedAgentWork nowMs={now} work={snapshot.data} failed={failed || snapshot.isError} />
+      {assignments ? <ConnectedAgentWork nowMs={now} work={snapshot.data} failed={failed || snapshot.isError} /> : null}
       <SectionPair>
         <div data-surface-hero="">
           <PageAnswer

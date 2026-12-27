@@ -7,6 +7,7 @@ import { withWorkspaceEntry, type WorkspaceProfile } from "../../../scripts/work
 import type { WorkspaceContext } from "../../../scripts/workspace-admission.mjs";
 import { ANALYSIS_RUNBOOKS } from "../shared/analysis-runbooks";
 import type { AnalysisTrigger, CreateAnalysisWorkflow } from "../shared/analysis-workflows";
+import { AgentRunRefused, controlAgentRun, readAgentWork, setAgentWorkPause } from "./agent-run-control";
 import { AnalysisWorkflowRefused, completeAnalysisWorkflowRun, createAnalysisWorkflow, listAnalysisWorkflows,
   readAnalysisWorkflow, readAnalysisWorkflowRun, setAnalysisWorkflowEnabled, startAnalysisWorkflowRun } from "./analysis-workflow-store";
 import { JSON_HEADERS, isJsonRequest, jsonError } from "./http";
@@ -51,9 +52,10 @@ function definitionOf(body: Record<string, unknown>): CreateAnalysisWorkflow | n
 async function operation(request: Request, route: Route, context: WorkspaceContext, store: WorkspaceStore): Promise<Response> {
   if (context.principalKind !== "person" || !context.sessionId) return jsonError("person_required", 403);
   if (route.kind === "list") return json({ workflows: await listAnalysisWorkflows(store), runbooks: ANALYSIS_RUNBOOKS });
+  if (route.kind === "agent-work") return json(await readAgentWork(store, context.principalId));
   if (route.kind === "workflow") return json(await readAnalysisWorkflow(store, route.workflowId));
   if (route.kind === "run") {
-    const run = await readAnalysisWorkflowRun(store, route.workflowId, route.runId);
+    const run = await readAnalysisWorkflowRun(store, route.workflowId, route.runId, context.principalId);
     const assignment = await readAnalysisAssignment(store, route.workflowId, route.runId);
     return json({ run: { ...run, assignment } });
   }
@@ -72,10 +74,10 @@ async function operation(request: Request, route: Route, context: WorkspaceConte
       if (!definition) return jsonError("invalid_analysis_workflow", 400);
       return json({ workflow: await createAnalysisWorkflow(store, definition, key, actor) }, 201);
     }
-    const retryOf = body.retryOf;
-    if (Object.keys(body).some(field => field !== "retryOf") || (retryOf !== undefined && !analysisId(retryOf)))
-      return jsonError("invalid_analysis_run", 400);
-    const run = await startAnalysisWorkflowRun(store, route.workflowId, { source: "manual", key, retryOf }, actor);
+    const { retryOf, assignment } = body;
+    if (Object.keys(body).some(field => field !== "retryOf" && field !== "assignment") || (retryOf !== undefined && !analysisId(retryOf))
+      || (assignment !== undefined && (retryOf === undefined || !whole(assignment, 1, 2_147_483_646)))) return jsonError("invalid_analysis_run", 400);
+    const run = await startAnalysisWorkflowRun(store, route.workflowId, { source: "manual", key, retryOf, assignment }, actor);
     return json({ run }, 201);
   }
   if (route.kind === "pause") {
@@ -83,8 +85,14 @@ async function operation(request: Request, route: Route, context: WorkspaceConte
       return jsonError("invalid_analysis_pause", 400);
     return json({ workflow: await setAnalysisWorkflowEnabled(store, route.workflowId, body.enabled, body.expectedVersion) });
   }
-  if (route.kind === "complete")
-    return json({ run: await completeAnalysisWorkflowRun(store, route.workflowId, route.runId, body, actor) });
+  if (route.kind === "agent-pause") return json({ pause: await setAgentWorkPause(store, body, context.principalId) });
+  if (route.kind === "control") return json({ control: await controlAgentRun(store, route.workflowId, route.runId, body, context.principalId) });
+  if (route.kind === "complete") {
+    // A page from before runs could change hands names no assignment: it saw the first.
+    const { assignment = 1, ...result } = body;
+    if (!whole(assignment, 1, 2_147_483_646)) return jsonError("invalid_analysis_result", 400);
+    return json({ run: await completeAnalysisWorkflowRun(store, route.workflowId, route.runId, result, actor, assignment) });
+  }
   return jsonError("not_found", 404);
 }
 
@@ -100,7 +108,7 @@ export async function handleHostedAnalysisWorkflow(request: Request, env: { NOTI
     return await withWorkspaceEntry(env, request, call => call.withStore(ctx, async store => {
       try { return await operation(request, route, call.context, store); }
       catch (error) {
-        if (error instanceof AnalysisWorkflowRefused) return jsonError(error.code, error.status);
+        if (error instanceof AnalysisWorkflowRefused || error instanceof AgentRunRefused) return jsonError(error.code, error.status);
         return jsonError("analysis_workflow_unavailable", 503);
       }
     }));

@@ -20,6 +20,7 @@ import { buildWorkflowHistory } from "../vite/workflow-history";
 import { SCHEDULED_JOBS, jobRunName } from "../shared/scheduled-jobs";
 import { captureWorkflowOutput } from "../../../scripts/workflow-output.mjs";
 import { chooseDelegation, type ProductDelegation } from "@noticeos/contract/delegation";
+import type { FirstCheckHandoff } from "@shared/first-check";
 import type { WorkflowRun, WorkflowsPayload } from "@shared/workflows";
 import { planWrites, siteDraft } from "@shared/asset-wizard";
 import type { SettingsPayload } from "@shared/settings";
@@ -3228,6 +3229,56 @@ test("a correction shows the open task it would pause, pauses it once saved and 
   await saved.getByRole("button", { name: "Undo correction" }).click();
   await expect(paused).toHaveCount(0);
   await expect(corrected).toHaveCount(0);
+});
+
+test("an approved first check stays saved while Ntasks refuses it and then becomes one task", async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(new Date(JOURNEY_NOW));
+  await addAssetByApi(page);
+  await mockHostedOwner(page);
+  const goal = "Help people finish their first booking";
+  const sent: Record<string, unknown>[] = [];
+  let handoff: FirstCheckHandoff = { version: 0, goalVersion: 1, approved: null, task: null, earlier: null, blocker: null, allows: "investigation", mayPublish: false };
+  await page.route(url => url.pathname === `/api/assets/${JOURNEY_ASSET}`, async route => {
+    const { response, headers } = await fetchToRewrite(route);
+    await route.fulfill({ response, headers, json: { ...await response.json(), productGoal: { version: 1, goal, history: [], active: null, mayPublish: false } } });
+  });
+  await page.route(`/api/assets/${JOURNEY_ASSET}/first-check`, async route => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      sent.push(body);
+      const approved = { id: "10000000-0000-4000-8000-000000000001", goal, check: String(body.check), evidence: String(body.evidence), approvedAt: Date.parse(JOURNEY_NOW), outdated: false };
+      handoff = "send" in body
+        ? { ...handoff, blocker: null, approved: { ...handoff.approved!, progress: "filed" }, task: { id: "north-1", project: "north", stage: "working",
+          agent: "agent:Claude Code", since: JOURNEY_NOW, result: null } }
+        : { ...handoff, version: 1, approved: { ...approved, progress: "saved" }, blocker: { kind: "read-only", project: "North" } };
+    }
+    await route.fulfill({ json: handoff });
+  });
+  await page.goto(`/assets/${JOURNEY_ASSET}`);
+  const saved = page.getByRole("region", { name: "Your goal" });
+  const approve = saved.getByRole("button", { name: "Approve and send to an agent" });
+  const shot = async (name: string) => {
+    await assertNoPageOverflow(page);
+    await testInfo.attach(name, { body: await saved.screenshot({ animations: "disabled" }), contentType: "image/png" });
+  };
+  await expect(saved).toContainText("Publishing needs separate approval.");
+  await shot("first-check-offered");
+  await approve.click();
+  await expect(saved).toContainText("The saved credential can read North but cannot add tasks to it.");
+  await shot("first-check-blocked");
+  await page.reload();
+  await expect(saved).toContainText("Approved, not sent");
+  await expect(approve).toHaveCount(0);
+  await expect(saved.getByRole("link", { name: "Open Task projects" })).toHaveAttribute("href", /\/settings\/task-projects$/);
+  await saved.getByRole("button", { name: "Send to an agent" }).click();
+  await expect(saved.getByRole("link", { name: "Open task north-1" })).toBeVisible();
+  await expect(saved).toContainText("Claude Code is working on it.");
+  await shot("first-check-working");
+  await page.reload();
+  await expect(saved.getByRole("link", { name: "Open task north-1" })).toBeVisible();
+  await expect(saved.getByRole("button", { name: /send/i })).toHaveCount(0);
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual({ createdAt: sent[0]!.createdAt, send: "10000000-0000-4000-8000-000000000001" });
 });
 
 // Home keeps the three steps until the first number, each step opens this

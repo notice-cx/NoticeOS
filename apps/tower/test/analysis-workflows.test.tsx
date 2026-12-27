@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ANALYSIS_RUNBOOKS } from '@shared/analysis-runbooks';
+import { applyRunCommand, newRunControl, replaceRun, runControlView, type RunControl } from '@shared/agent-runs';
 import type { AnalysisRun, AnalysisWorkflow } from '@shared/analysis-workflows';
 import { createAppRelease } from '@/lib/app-release';
 import { BrowserRuntimeProvider } from '@/lib/browser-context';
@@ -98,13 +99,15 @@ function fixture(prepared = false, loseFirstStartResponse = false) {
       return Response.json({ assignment });
     }
     if (path === `${PATH}/${WORKFLOW}/runs/${RUN}/complete` && method === 'POST' && run) {
-      run = { ...run, result: body, completedAt: DATE, outcome: body.outcome };
+      const { assignment: _held, ...result } = body;
+      run = { ...run, result, completedAt: DATE, outcome: body.outcome };
       const { assignment: _assignment, ...receipt } = run;
       return Response.json({ run: receipt });
     }
     return Response.json({ error: 'not_found' }, { status: 404 });
   });
   return { fetch, traffic,
+    control(control: RunControl) { run = { ...run!, control: runControlView(control, PROJECT) }; },
     holdNextRunRead() {
       const started = deferred<AbortSignal | null | undefined>();
       const release = deferred();
@@ -252,9 +255,29 @@ describe('customer analysis workflows', () => {
     expect(screen.getByRole('region', { name: 'Recorded result' })).toBeVisible();
     expect(screen.queryByRole('form', { name: 'Record result' })).toBeNull();
     expect(requests.traffic.find(event => event.path.endsWith('/complete'))?.body).toEqual({
-      outcome: 'insufficient-evidence', summary: 'Only one complete week was saved.', findings: [],
+      outcome: 'insufficient-evidence', summary: 'Only one complete week was saved.', findings: [], assignment: 1,
     });
     expect(screen.queryByRole('button', { name: 'Retry run' })).toBeNull();
+  });
+
+  it('takes no result for a run that was asked to stop or replaced, and names the assignment it was read under', async () => {
+    const requests = fixture(true);
+    const { queries } = mount(requests, `/workflows?workflow=${WORKFLOW}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start run' }));
+    await screen.findByRole('form', { name: 'Record result' });
+    const show = async (control: RunControl) => { requests.control(control); await act(() => queries.invalidateQueries({ queryKey: [...ANALYSIS_QUERY, WORKFLOW, RUN], exact: true })); };
+    await show(applyRunCommand(newRunControl(), { action: 'stop' }, PROJECT, 1)!);
+    expect(await screen.findByRole('link', { name: 'Take the run over' })).toHaveAttribute('href', '/agents');
+    expect(screen.queryByRole('form', { name: 'Record result' })).toBeNull();
+    await show(replaceRun(newRunControl(), PROJECT, PROJECT, 1));
+    expect(await screen.findByRole('link', { name: 'View the run that replaced it' })).toHaveAttribute('href', `/workflows?workflow=${WORKFLOW}&run=${PROJECT}`);
+    await show(applyRunCommand(newRunControl(), { action: 'take-over' }, PROJECT, 1)!);
+    const form = within(await screen.findByRole('form', { name: 'Record result' }));
+    fireEvent.change(form.getByRole('combobox', { name: /Outcome/ }), { target: { value: 'no-action' } });
+    fireEvent.change(form.getByLabelText('Summary *'), { target: { value: 'Nothing to change.' } });
+    fireEvent.click(form.getByRole('button', { name: 'Save result' }));
+    await screen.findByRole('region', { name: 'Recorded result' });
+    expect(requests.traffic.find(event => event.path.endsWith('/complete'))?.body).toMatchObject({ assignment: 2 });
   });
 
   it.each([['/workflows', true], ['/health/operations', undefined], ['/workflows?activity=1', undefined]] as const)('keeps existing workflow operation routes outside the analysis API (%s)', async (path, preview) => {

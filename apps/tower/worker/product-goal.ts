@@ -33,10 +33,13 @@ function current({ goal, changes, version, plan }: Document, now: number): Works
   return { goal, version, ...(plan ? { plan } : {}), history, active, mayPublish: false };
 }
 
-export async function loadWorkspaceGoal(store: WorkspaceStore, asset: AssetIdentity, now: number) {
-  const key = await assetDocumentKey(KIND, asset);
-  const document = await store.read(tx => readDocument(tx, key));
+export async function readWorkspaceGoal(tx: Transaction, asset: AssetIdentity, now: number): Promise<WorkspaceGoal | null> {
+  const document = await readDocument(tx, await assetDocumentKey(KIND, asset));
   return document ? current(document, now) : null;
+}
+
+export async function loadWorkspaceGoal(store: WorkspaceStore, asset: AssetIdentity, now: number) {
+  return store.read(tx => readWorkspaceGoal(tx, asset, now));
 }
 
 /** An older tab sends no plan. A baseline is measured, so it can't end after today. */

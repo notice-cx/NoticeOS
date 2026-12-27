@@ -99,6 +99,17 @@ export function watchQueryHistoryRequest(request) {
 /** What a person may send to open an outcome check; the writer validates each. */
 export const WATCH_WINDOW_FIELDS = ['ref_kind', 'ref', 'metric_integration', 'metric', 'baseline_start', 'baseline_end',
     'check_offsets', 'thresholds', 'scope', 'note', 'readback_bead'];
+const FIRST_CHECK_PATH = /^\/api\/assets\/([^/]+)\/first-check$/u;
+/** One product's saved hand-off of its first check and the task it became. */
+export function firstCheckReadRequest(request) {
+    if (!(request instanceof Request) || request.method !== 'GET' || request.body !== null || request.url.length > 2048)
+        return null;
+    const url = new URL(request.url);
+    if (url.search || url.hash || url.username || url.password || /%|\\/u.test(url.pathname))
+        return null;
+    const asset = FIRST_CHECK_PATH.exec(url.pathname)?.[1];
+    return asset === undefined ? null : Object.freeze({ asset });
+}
 /** Fixed existing mutation routes. Query/archive reads need their own reviewed
  * entry. */
 export function assetMutationRequest(request) {
@@ -115,6 +126,9 @@ export function assetMutationRequest(request) {
     const match = /^\/api\/assets\/([^/]+)\/source-match$/u.exec(url.pathname);
     if (match)
         return request.method === 'POST' ? Object.freeze({ kind: 'source-match', asset: match[1] }) : null;
+    const firstCheck = FIRST_CHECK_PATH.exec(url.pathname);
+    if (firstCheck)
+        return request.method === 'POST' ? Object.freeze({ kind: 'first-check', asset: firstCheck[1] }) : null;
     const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|watch-windows|order|goal|recovery|delegation|erase))?$/u.exec(url.pathname);
     if (!asset)
         return null;
@@ -158,6 +172,9 @@ export async function assetMutationInput(request) {
         onlyKeys(body, ['createdAt', 'expect', 'release', 'subject', 'step']);
     else if (route.kind === 'delegation')
         onlyKeys(body, ['createdAt', 'expect', 'kind', 'level', 'days']);
+    else if (route.kind === 'first-check')
+        onlyKeys(body, Object.hasOwn(body, 'send') ? ['createdAt', 'send']
+            : ['createdAt', 'expect', 'goalVersion', 'check', 'evidence', 'subject', 'source']);
     else if (route.kind === 'annotation')
         onlyKeys(body, ['kind', 'at', 'ref', 'note']);
     else if (route.kind === 'watch')
@@ -838,7 +855,7 @@ export async function storedResearchReadRequest(request) {
     const params = message.params;
     if (params.name === READ_ANALYSIS_RUN || params.name === COMPLETE_ANALYSIS_RUN) {
         const args = record(params.arguments);
-        onlyKeys(args, params.name === READ_ANALYSIS_RUN ? ['workflowId', 'runId'] : ['workflowId', 'runId', 'result']);
+        onlyKeys(args, params.name === READ_ANALYSIS_RUN ? ['workflowId', 'runId'] : ['workflowId', 'runId', 'assignment', 'result']);
         if (!analysisId(args.workflowId) || !analysisId(args.runId))
             refuse();
         if (params.name === COMPLETE_ANALYSIS_RUN)
@@ -1035,12 +1052,16 @@ export async function towerOperation(request) {
         // Widening what agents may do is an owner's act, like admitting a member.
         if (mutation.kind === 'delegation')
             return operation('memberships.manage');
+        if (mutation.kind === 'first-check')
+            return operation('tasks.write', ['firstCheck']);
         if (mutation.kind === 'annotation')
             return operation('annotations.write', ['createAnnotation']);
         if (mutation.kind === 'watch')
             return operation('measurement.write', ['createWatchWindow']);
         return operation(mutation.kind === 'flag' && body.action === 'tune' ? 'measurement.write' : 'findings.write');
     }
+    if (firstCheckReadRequest(request))
+        return operation('tasks.read', ['firstCheck']);
     const grant = siteReportGrantRequest(request);
     if (grant) {
         await emptyRequestBody(request);
