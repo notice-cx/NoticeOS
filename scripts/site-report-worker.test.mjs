@@ -9,6 +9,7 @@ import test from 'node:test';
 import { openEmailCodeLogin } from '../packages/postgres/src/email-code.mjs';
 import { openIdentity } from '../packages/postgres/src/identity.mjs';
 import { FAILURE_LIMITS } from '../packages/postgres/src/request-failures.ts';
+import { SITE_REPORT_LIMITS } from '../workers/ingest/src/site-report-limits.ts';
 import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
 import { EMAIL_CODE_PATHS } from './identity-protocol.mjs';
 import { LOOPBACK_HBA, findPostgres } from './postgres-dev.mjs';
@@ -399,6 +400,75 @@ test('local hosted site reports use scoped, revocable grants and the existing da
       const existing = await statements(slug);
       assert.ok(existing.length > 3);
       assert.deepEqual(await statements('nowhere.example'), existing);
+    });
+
+    await t.test('a report has bounds that no real one meets', async () => {
+      const { metrics, flags, nameLength, messageLength, clockAheadMs } = SITE_REPORT_LIMITS;
+      const many = (count, value) => Array.from({ length: count }, (_, index) => value(index));
+      const counts = names => Object.fromEntries(names.map(name => [name, { last24h: 1, avg7d: 1, total: 1 }]));
+      const flag = index => ({ severity: 'info', kind: 'milestone', metric: 'x'.repeat(nameLength), msg: String(index).padEnd(messageLength, 'y') });
+      const names = many(metrics, index => 'metric' + index);
+      const largest = { ...envelope(1), capabilities: names, metrics: counts(names), flags: many(flags, flag) };
+      assert.equal((await send(mine, largest)).status, 201);
+      const stored = () => postgres.sql('SELECT count(*) AS pulses, (SELECT count(*) FROM noticeos.flags) AS flags FROM noticeos.pulses');
+      const before = stored();
+      const ahead = ms => new Date(Date.now() + ms).toISOString();
+      const nul = String.fromCharCode(0), half = String.fromCharCode(0xd800);
+      for (const [path, change] of [
+        ['metrics', { metrics: counts([...names, 'one-more']) }], ['capabilities', { capabilities: [...names, 'one-more'] }],
+        ['flags', { flags: many(flags + 1, flag) }], ['metrics', { metrics: counts(['x'.repeat(nameLength + 1)]) }],
+        ['flags', { flags: [{ ...flag(1), msg: 'y'.repeat(messageLength + 1) }] }],
+        ['generatedAt', { generatedAt: '2999-01-01T00:00:00Z' }], ['generatedAt', { generatedAt: ahead(clockAheadMs + 60_000) }],
+        ['capabilities.0', { capabilities: ['sign' + nul + 'ups'] }], ['metrics', { metrics: counts(['sign' + nul + 'ups']) }],
+        ['flags.0.msg', { flags: [{ severity: 'info', kind: 'milestone', msg: 'one' + half }] }],
+        ['negativeByPage.0.page', { negativeByPage: [{ page: '/one' + nul, count: 1 }] }],
+        // A valid date-time whose offset the database does not know.
+        ['', { generatedAt: '2026-10-10T02:00:00+23:00' }],
+      ]) {
+        const response = await send(mine, { ...envelope(1), ...change });
+        const text = await response.text();
+        assert.equal(response.status, 422, path + ' ' + text);
+        assert.deepEqual(JSON.parse(text).issues.map(issue => issue.path), [path]);
+        assert.deepEqual(await answer(await send(madeUp(), { ...envelope(1), ...change }, { peer: '192.0.2.24' })), refusal, 'only a right token learns what is wrong');
+      }
+      assert.deepEqual(stored(), before);
+      assert.equal((await send(mine, { ...envelope(1), generatedAt: ahead(clockAheadMs - 60_000) })).status, 201);
+      postgres.run("DELETE FROM noticeos.flags; DELETE FROM noticeos.pulses WHERE pulse_date > '2026-10-10';");
+    });
+
+    await t.test('one site can fill neither the day of another nor the disk', async () => {
+      const { reportsPerDay, reportBytesPerDay, releasesPerDay } = SITE_REPORT_LIMITS;
+      const full = async (response, error) => {
+        assert.deepEqual(await answer(response.clone()), [429, JSON.stringify({ error })]);
+        const seconds = Number(response.headers.get('retry-after'));
+        assert.ok(seconds > 0 && seconds <= 86_400, String(seconds));
+      };
+      const age = () => postgres.run("UPDATE noticeos.pulses SET received_at = received_at - interval '1 day'; UPDATE noticeos.annotations SET at = at - interval '1 day';");
+      const fill = (count, text = '') => postgres.run(`INSERT INTO noticeos.pulses(workspace_id, asset_id, pulse_date, received_at, envelope)
+        SELECT :'a'::uuid, :'slug', date '2020-01-01' + n, now(), json_build_object('asset', :'slug', 'pad', ${text || "''"}) FROM generate_series(1, :'count'::int) n;`,
+      { vars: { a, slug, count } });
+      age();
+      fill(reportsPerDay - 1);
+      assert.equal((await send(mine, envelope(47))).status, 201);
+      await full(await send(mine, envelope(48)), 'too_many_reports');
+      assert.equal((await send(neighbour, envelope(49))).status, 201);
+      assert.deepEqual(latest(), { [a]: '47', [b]: '49' });
+      assert.deepEqual(await answer(await send(madeUp(), envelope(1), { peer: '192.0.2.25' })), refusal, 'only a right token learns of it');
+
+      postgres.run("DELETE FROM noticeos.pulses WHERE pulse_date < '2026-01-01';");
+      fill(1, `(SELECT string_agg(md5(g::text), '') FROM generate_series(1, ${reportBytesPerDay / 32}) g)`);
+      await full(await send(mine, envelope(48)), 'too_many_reports');
+      age();
+      assert.equal((await send(mine, envelope(48))).status, 201);
+
+      postgres.run(`INSERT INTO noticeos.annotations(workspace_id, asset_id, at, kind, ref, note)
+        SELECT :'a'::uuid, :'slug', now(), 'deploy', lpad(n::text, 40, '0'), E'Deploy\nRecorded with the key of ' || :'slug' FROM generate_series(1, :'count'::int) n;`,
+      { vars: { a, slug, count: releasesPerDay } });
+      await full(await deploy(mine, release('1')), 'too_many_releases');
+      assert.equal((await deploy(neighbour, release('1'))).status, 201);
+      age();
+      assert.equal((await deploy(mine, release('1'))).status, 201);
+      postgres.run("DELETE FROM noticeos.pulses WHERE pulse_date < '2026-01-01';");
     });
 
     await t.test('repeated failures have to wait, also after a restart, and stop no other sender', async () => {

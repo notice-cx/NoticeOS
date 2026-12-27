@@ -8,11 +8,11 @@ import { localTowerOrigin, workspaceEntryOrigin, workspaceProfile, type Workspac
 import { SITE_REPORT_INTAKE_PATH, isSiteIntakePath, siteReportsEnabled, type siteReportGrantRequest } from '../../../../scripts/workspace-operations.mjs';
 import { bearer } from '../auth.js';
 import { hasSiteReportVerifier, saveSiteReportVerifier, siteReportVerifier } from '../credentials.js';
-import { PulseEnvelope } from '@noticeos/contract';
 import { AssetArchivedError, pulseTransaction } from '../db.js';
 import { recordProductDeploy } from '../product-deploys.js';
 import { zodIssues } from '../responses.js';
 import { asRecord } from '../shared.js';
+import { SiteReport, releaseWait, reportWait } from '../site-reports.js';
 import { PRODUCT_BODY_MAX_BYTES, productDeployAnswer } from './annotations.js';
 
 const REPORT_MAX_BYTES = 256 * 1024;
@@ -20,7 +20,7 @@ const absentVerifier = '0'.repeat(64);
 const headers = { 'cache-control': 'no-store' };
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers });
 const denied = () => json({ error: 'unauthorized' }, 401);
-const later = (seconds: number) => Response.json({ error: 'too_many_requests' },
+const later = (seconds: number, error = 'too_many_requests') => Response.json({ error },
   { status: 429, headers: { ...headers, 'retry-after': String(seconds) } });
 const unavailable = () => json({ error: 'not_found' }, 404);
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -72,8 +72,10 @@ class GrantEnded extends Error { override name = 'GrantEnded'; }
 async function takeReport(store: WorkspaceStore, asset: string, body: unknown, authorize: Authorize): Promise<Response | null> {
   return store.write(async tx => {
     if (!await authorize(tx)) return null;
-    const report = PulseEnvelope.safeParse(body);
+    const report = SiteReport.safeParse(body);
     if (!report.success) return json({ error: 'unprocessable_entity', issues: zodIssues(report.error) }, 422);
+    const seconds = await reportWait(tx, asset);
+    if (seconds !== null) return later(seconds, 'too_many_reports');
     return json({ ok: true, ...await pulseTransaction(report.data)(tx) }, 201);
   });
 }
@@ -82,7 +84,9 @@ async function takeReport(store: WorkspaceStore, asset: string, body: unknown, a
  * their own, so each one that writes asks for the token again and holds it: once
  * a token is revoked, nothing more is written with it. */
 async function takeDeploy(env: IngestEnv, store: WorkspaceStore, asset: string, body: Record<string, unknown>, authorize: Authorize): Promise<Response | null> {
-  if (!await store.read(authorize)) return null;
+  const seconds = await store.read(async tx => await authorize(tx) ? await releaseWait(tx, asset) ?? 0 : null);
+  if (seconds === null) return null;
+  if (seconds > 0) return later(seconds, 'too_many_releases');
   const STORE: WorkspaceStore = { ...store, write: work => store.write(async tx => {
     if (!await authorize(tx)) throw new GrantEnded();
     return work(tx);
@@ -92,6 +96,13 @@ async function takeDeploy(env: IngestEnv, store: WorkspaceStore, asset: string, 
   const answer = productDeployAnswer(result);
   answer.headers.set('cache-control', headers['cache-control']);
   return answer;
+}
+
+/** The database's code for a value it cannot hold, such as a time zone it does
+ * not know. Sending the same request again would fail the same way. */
+function refusedValue(error: unknown): string | null {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
+  return /^(?:22|54)[0-9A-Z]{3}$/u.test(code) ? code : null;
 }
 
 /**
@@ -141,6 +152,11 @@ export async function handleSiteIntake(request: Request, env: IngestEnv, peerAdd
     try {
       answer = await (isReport ? takeReport(store, asset, body, authorize) : takeDeploy(env, store, asset, body, authorize));
     } catch (error) {
+      const code = refusedValue(error);
+      if (code !== null) {
+        console.warn(JSON.stringify({ event: 'site_intake_value_refused', asset, code }));
+        return json({ error: 'unprocessable_entity', issues: [{ path: '', code: 'not_storable', message: 'holds a value that cannot be stored' }] }, 422);
+      }
       // Archived or revoked between the grant check and the write: the same
       // answer as an archived site's grant.
       if (!(error instanceof AssetArchivedError || error instanceof GrantEnded)) throw error;
