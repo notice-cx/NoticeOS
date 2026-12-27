@@ -139,6 +139,7 @@ export default defineConfig({
           { text: 'Scheduled jobs', link: '/operate/scheduled-jobs' },
           { text: 'Budgets and the kill switch', link: '/operate/budgets-and-the-kill-switch' },
           { text: 'Secrets and credentials', link: '/operate/secrets-and-credentials' },
+          { text: 'Customer workspaces', link: '/operate/customer-workspaces' },
           { text: 'Troubleshooting', link: '/operate/troubleshooting' },
         ],
       },

@@ -263,6 +263,14 @@ This setting adds the welcome screen at `/` and opens the Notice app at `/demo`.
 
 **Keep a separate single-workspace copy for rollback.** Finish owner enrollment and verify sign-in before adding the demo to the rehearsal copy. Standalone cannot open a database that also contains the demo.
 
+To create more customer workspaces from the Tower, list the sign-in emails of the people who run this server in `installationOperators`, up to 16, and restart the app:
+
+```json
+"installationOperators": ["operator@example.test"]
+```
+
+Each of them signs in with their own workspace and gets **Settings** > **Customers**, which creates a workspace and invites its owner without a command, a file change or a restart. Without the list the page does not exist. The app compares the list with the verified email of the signed-in account on every request, and owning a workspace gives no access. Leave out `mailRecipients`, which would limit who can be invited. A workspace created this way stays out of `workspaces`: the server finds it in the database, and `workspaces` keeps the one entry it needs to start. The database needs migration `0047_tower_created_workspaces.sql`. [Customer workspaces](../../docs/operate/customer-workspaces.md) has the steps for the operator.
+
 On a home-network Tower, local report senders run inside the app container and use its loopback socket on port 5173 with the configured Tower Host header. The LAN listener serves the browser.
 
 Use `siteReports: true` to enable scoped site report credentials at the same loopback Tower address. Use `ntasksOrigin` to name the already connected separate Ntasks service. Use `googleDaily: true` to authorize scheduled Google reads for already connected credentials, including service accounts. Both external connections stay off by default.
@@ -305,6 +313,8 @@ and an owner or operator saves the token the product accepts under **Sale
 record tokens** on the **Tempo MPP** page of **Integrations**. The app never
 uses a token from `ASSET_TOKENS` for it. Until both are in place, payments are
 listed as **Awaiting a sale record** and no revenue is booked.
+
+These settings are the limit for every workspace. Within it, a workspace's owner switches each source on and off under **Settings** > **Data collection** > **Sources**, and the next scheduled run follows the choice without a restart. An owner cannot switch on a source this file does not allow, and paid research stays off until its `paidDataForSeo` entry exists. A workspace whose owner has chosen nothing collects from every source this file allows, as before.
 
 These settings also decide what the buttons in the app reach. An owner or
 operator can connect, test and collect from each provider listed in

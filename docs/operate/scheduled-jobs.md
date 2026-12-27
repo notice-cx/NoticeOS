@@ -67,6 +67,8 @@ Some things are never caught up, by design: database migrations, restores, setti
 2. Select the job, then **Edit schedule**.
 3. Change the frequency, local time or weekday, or set the job to **Paused**. The editor previews the next three runs and saves with Undo. **Restore default** removes your override.
 
+On a server that hosts customers, an owner can also switch a whole source off for their workspace, under **Settings** > **Data collection** > [Sources](/tower/settings#data-collection).
+
 A collection fed by a provider connection is changed with that connection: open **Integrations**, select the connection, and use its **Manage** panel. A collection no connection feeds is changed under **Settings** > **Data collection**.
 
 The [Workflows](/tower/workflows) page (`/workflows`) lists operator automations with their history. For Operator notifications, **Manage delivery** edits the recovery schedule; **Paused** stops event-triggered delivery and recovery. Other workflow schedules are edited the same way. Saved schedules are kept across restarts and deploys. A time you save uses your browser's time zone; the product default is UTC.
