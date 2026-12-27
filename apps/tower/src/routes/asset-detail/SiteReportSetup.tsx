@@ -38,12 +38,13 @@ export function SiteReportSetup({ asset }: { asset: string }) {
     : grant.data === undefined || accessDenied ? refreshError
     : grant.data === null ? <p>Report intake is unavailable for this workspace.</p>
     : <div className="space-y-3">
-        <p>Send daily counts such as sign-ups or saved items to <code>POST /api/pulse</code>.</p>
+        <p>Send daily counts such as sign-ups or saved items to <code>POST /api/pulse</code>. The same token
+          records this product’s releases.</p>
         {refreshError ?? <p>{grant.data.issued ? 'A report token is active.' : 'This product needs a report token.'}</p>}
         {confirmation ? <div className="space-y-2">
           <p>{confirmation === 'issue'
             ? 'The old token stops working as soon as you replace it.'
-            : 'Set a new token before sending another report.'}</p>
+            : 'Set a new token before sending another report or release.'}</p>
           <div className="flex flex-wrap gap-2">
             <Button disabled={controlsDisabled} onClick={() => change.mutate(confirmation)}>
               {confirmation === 'issue' ? 'Replace token' : 'Revoke token'}

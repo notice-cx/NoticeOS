@@ -212,7 +212,12 @@ export function connectionReadinessRequest(request: Request): {
 export type CredentialWriteMethod = 'putCredential' | 'deleteCredential' |
   'setCredentialExpiry' | 'connectCredential' | 'putSiteToken' | 'deleteSiteToken';
 
+/** Where a site sends its report and its releases, with its own token and no session.
+ * No page of the app calls either address. */
 export const SITE_REPORT_INTAKE_PATH = '/api/pulse';
+export const SITE_DEPLOY_INTAKE_PATH = '/api/annotations';
+export const isSiteIntakePath = (pathname: string): boolean =>
+  pathname === SITE_REPORT_INTAKE_PATH || pathname === SITE_DEPLOY_INTAKE_PATH;
 
 export function siteReportGrantRequest(request: Request): { readonly asset: string; readonly method: 'GET' | 'POST' | 'DELETE' } | null {
   if (!(request instanceof Request) || request.url.length > 2048) return null;

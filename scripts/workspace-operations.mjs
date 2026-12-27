@@ -216,7 +216,11 @@ export function connectionReadinessRequest(request) {
         return Object.freeze({ provider: match[1], method: 'probeCredential' });
     return null;
 }
+/** Where a site sends its report and its releases, with its own token and no session.
+ * No page of the app calls either address. */
 export const SITE_REPORT_INTAKE_PATH = '/api/pulse';
+export const SITE_DEPLOY_INTAKE_PATH = '/api/annotations';
+export const isSiteIntakePath = (pathname) => pathname === SITE_REPORT_INTAKE_PATH || pathname === SITE_DEPLOY_INTAKE_PATH;
 export function siteReportGrantRequest(request) {
     if (!(request instanceof Request) || request.url.length > 2048)
         return null;

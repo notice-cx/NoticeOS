@@ -26,7 +26,7 @@ import { localCustomerAnalysisWorkflows } from './local-customer-analysis-workfl
 import { v4Miniflare } from './miniflare-v4.mjs';
 import { releasedDefaultDocuments } from './released-defaults.mjs';
 import { isPrivateTowerOrigin } from './browser-request-policy.mjs';
-import { SITE_REPORT_INTAKE_PATH, siteReportsEnabled } from './workspace-operations.mjs';
+import { isSiteIntakePath, siteReportsEnabled } from './workspace-operations.mjs';
 import { CUSTOMER_BACKUP_PATH, customerBackupBearer, customerBackupGateway } from './customer-backup.mjs';
 import { CUSTOMER_CAPACITY_PATH, CUSTOMER_COLLECT_PATH } from './customer-collection.mjs';
 import { readCustomerCapacity } from './customer-capacity.mjs';
@@ -240,8 +240,8 @@ function customerServer(publicOrigin, runtime, peerProof, admits,
         return;
       }
       // A published bridge may present the same peer for a LAN client and the host.
-      // Only a socket originating inside the app container can submit a local report here.
-      if (localTowerOrigin && url.pathname === SITE_REPORT_INTAKE_PATH && peer !== HOST) {
+      // Only a socket originating inside the app container can submit a local report or release here.
+      if (localTowerOrigin && isSiteIntakePath(url.pathname) && peer !== HOST) {
         reply.writeHead(404, { 'cache-control': 'no-store' }).end();
         return;
       }

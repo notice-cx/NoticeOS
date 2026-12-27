@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
 import test from 'node:test';
@@ -15,14 +16,17 @@ import { applyMigrations } from './postgres-migrate.mjs';
 import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
 import { scramVerifier } from './postgres-scram.mjs';
 import { REPO_ROOT } from './test-config-isolation.mjs';
+import { closingPool } from './test/postgres-pool-retirement.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { bundleWorkerFixture, Miniflare } from './worker-entry-test-fixture.mjs';
+
+const { Pool } = createRequire(new URL('../packages/postgres/package.json', import.meta.url))('pg');
 
 // What the customer server's gateway puts on every request it lets through.
 const peerProof = randomBytes(32).toString('base64url');
 const through = peer => ({ 'x-noticeos-local-peer-proof': peerProof, 'cf-connecting-ip': peer });
 
-test('local hosted site reports use scoped, revocable grants and the existing daily revisions', { timeout: 150_000 }, async t => {
+test('local hosted site reports use scoped, revocable grants and the existing daily revisions', { timeout: 180_000 }, async t => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'noticeos-site-report-'));
   let postgres, runtime;
   try {
@@ -178,11 +182,12 @@ test('local hosted site reports use scoped, revocable grants and the existing da
     assert.ok(vault.every(row => !row.ciphertext.includes(hex) && !row.ciphertext.includes(secretHash)));
 
     postgres.run("UPDATE noticeos.workspaces SET status='active';");
-    const mine = await issue(a), revoked = onOtherAsset, neighbour = await issue(b);
+    let mine = await issue(a);
+    const revoked = onOtherAsset, neighbour = await issue(b);
     assert.equal((await manage('DELETE', a, different)).status, 204);
-    const send = async (token, body, { peer = '192.0.2.10', method = 'POST', headers = {} } = {}) => {
+    const send = async (token, body, { to = '/api/pulse', peer = '192.0.2.10', method = 'POST', headers = {} } = {}) => {
       const instance = await runtime.getWorker('public');
-      return instance.fetch(shadowOrigin + '/api/pulse', { method, headers: { ...through(peer), 'content-type': 'application/json',
+      return instance.fetch(shadowOrigin + to, { method, headers: { ...through(peer), 'content-type': 'application/json',
         ...(token === null ? {} : { authorization: 'Bearer ' + token }), ...headers },
       ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) });
     };
@@ -244,6 +249,94 @@ test('local hosted site reports use scoped, revocable grants and the existing da
       assert.deepEqual([latest(), failures()], [before, counted]);
     });
 
+    const release = (commit, more = {}) => ({ asset: slug, kind: 'deploy', ref: commit.repeat(40), note: 'Clearer menus\nRefs: ex-7', ...more });
+    const deploy = (token, body, options) => send(token, body, { to: '/api/annotations', ...options });
+    const deploys = () => postgres.sql(`SELECT workspace_id, asset_id, kind, ref, note FROM noticeos.annotations ORDER BY annotation_number`);
+    const checks = () => postgres.sql(`SELECT workspace_id, asset_id, readback_bead, scope->>'page' AS page FROM noticeos.watch_windows ORDER BY window_id`);
+    const finding = (workspace, task) => postgres.run(`INSERT INTO noticeos.task_snapshots(workspace_id, captured_at, payload)
+      VALUES (:'workspace'::uuid, now(), :'payload'::jsonb);`, { vars: { workspace, payload: JSON.stringify({ projects: [{ asset: slug, prefix: 'ex', ok: true,
+      handoffs: [{ kind: 'page', key: 'https://shared.example/menus', beadId: task, status: 'open', closedAt: null }] }] }) } });
+
+    await t.test("a site's release is recorded once and opens its task's outcome check", async () => {
+      finding(a, 'ex-7');
+      const recorded = await deploy(mine, release('a'));
+      assert.equal(recorded.status, 201, await recorded.clone().text());
+      assert.equal(recorded.headers.get('cache-control'), 'no-store');
+      assert.deepEqual(await recorded.json(), { created: true, duplicate: false, check: 'opened' });
+      const again = await deploy(mine, release('a'));
+      assert.deepEqual([again.status, await again.json()], [200, { created: false, duplicate: true, check: 'exists' }]);
+      assert.deepEqual(deploys(), [{ workspace_id: a, asset_id: slug, kind: 'deploy', ref: 'a'.repeat(40),
+        note: 'Clearer menus\nRefs: ex-7\nRecorded with the key of shared.example' }]);
+      assert.deepEqual(checks(), [{ workspace_id: a, asset_id: slug, readback_bead: 'ex-7', page: 'https://shared.example/menus' }]);
+      // The other workspace has a site of the same name, and no such finding.
+      assert.deepEqual(await (await deploy(neighbour, release('b'))).json(), { created: true, duplicate: false, check: 'no_finding' });
+      assert.deepEqual(deploys().map(row => row.workspace_id), [a, b]);
+      assert.equal(checks().length, 1);
+    });
+
+    await t.test('every refused release gets the same answer and changes nothing', async () => {
+      const before = [deploys(), checks(), latest()];
+      for (const [why, token, body, headers] of [
+        ['no token', null, release('c')], ['a revoked token', revoked, release('c', { asset: different })], ['a replaced token', rotated, release('c')],
+        ["another site's token", mine, release('c', { asset: different })], ["another workspace's token", neighbour, release('c', { asset: different })],
+        ['a token moved to another workspace', mine.replace(a, b), release('c')], ['a site that does not exist', mine, release('c', { asset: 'nowhere.example' })],
+        ['no site', mine, release('c', { asset: undefined })], ['no object', mine, [release('c')]],
+        ['another workspace named beside the token', mine, release('c'), { [WORKSPACE_SELECTION_HEADER]: b }],
+        ['a session beside the token', mine, release('c'), { cookie: ownerSession.cookie }],
+        ...['external', 'content', 'incident', 'Deploy', null, ['deploy']].map(kind => [`the kind ${kind}`, mine, release('c', { kind })]),
+        ['another kind with a wrong token', neighbour.replace(b, a), release('c', { kind: 'external' })],
+      ]) {
+        const response = await deploy(token, body, { peer: '192.0.2.21', headers });
+        assert.deepEqual([...response.headers.keys()].filter(name => name === 'set-cookie' || name.startsWith('access-control-')), [], why);
+        assert.deepEqual(await answer(response), refusal, why);
+      }
+      const counted = failures();
+      for (const body of [release('c', { at: '2026-01-01T00:00:00Z' }), release('c', { ref: 'main' }), release('c', { note: 'noticeos-release-v1:1.0' })]) {
+        assert.equal((await deploy(mine, body)).status, 422);
+      }
+      assert.equal((await deploy(mine, release('c', { note: 'x'.repeat(16 * 1024) }))).status, 400);
+      assert.equal((await deploy(mine, release('c'), { headers: { 'content-type': 'text/plain' } })).status, 400);
+      for (const method of ['GET', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) assert.equal((await deploy(mine, undefined, { method })).status, 404, method);
+      assert.equal((await deploy(mine, release('c'), { to: '/api/annotations?asset=' + slug })).status, 404);
+      for (const [name, address] of [['disabled', origin], ['non-local', shadowOrigin]]) {
+        const response = await (await runtime.getWorker(name)).fetch(address + '/api/annotations', { method: 'POST', body: JSON.stringify(release('c')),
+          headers: { ...through('127.0.0.1'), 'content-type': 'application/json', authorization: 'Bearer ' + mine } });
+        assert.equal(response.status, 404, name);
+      }
+      assert.deepEqual([deploys(), checks(), latest()], before);
+      assert.deepEqual(failures(), counted);
+    });
+
+    await t.test('a token revoked while its release is being recorded writes nothing more', async () => {
+      finding(a, 'ex-8');
+      const held = [deploys().length, checks().length];
+      const blocker = closingPool(new Pool({ host: postgres.socketDir, port: postgres.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 }));
+      const client = await blocker.connect();
+      const waiting = async count => {
+        for (let tries = 0; tries < 200; tries++) {
+          const { rows: [row] } = await client.query("SELECT count(*)::int AS n FROM pg_locks WHERE locktype='advisory' AND NOT granted");
+          if (row.n >= count) return;
+          await new Promise(resolve => { setTimeout(resolve, 25); });
+        }
+        assert.fail('nothing waits for the lock');
+      };
+      try {
+        await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [`noticeos.annotation:${a}:${JSON.stringify([slug, 'newest', 'deploy'])}`]);
+        const recording = deploy(mine, release('d', { note: 'Shorter menus\nRefs: ex-8' }));
+        await waiting(1);
+        const revoking = manage('DELETE', a);
+        await waiting(2);
+        await client.query('SELECT pg_advisory_unlock_all()');
+        const recorded = await recording;
+        assert.deepEqual([recorded.status, await recorded.json()], [201, { created: true, duplicate: false, check: 'failed' }]);
+        assert.equal((await revoking).status, 204);
+      } finally { client.release(); await blocker.end(); }
+      assert.deepEqual([deploys().length, checks().length], [held[0] + 1, held[1]]);
+      assert.deepEqual(await answer(await deploy(mine, release('e'))), refusal);
+      assert.equal(deploys().length, held[0] + 1);
+      mine = await issue(a);
+    });
+
     await t.test('repeated failures have to wait, also after a restart, and stop no other sender', async () => {
       const { windowSeconds, perSecret, perAddress } = FAILURE_LIMITS;
       const peer = '192.0.2.30';
@@ -257,6 +350,7 @@ test('local hosted site reports use scoped, revocable grants and the existing da
       for (let count = 0; count < perSecret; count++) assert.deepEqual(await answer(await send(mine, envelope(1, different), { peer })), refusal);
       await waits(await send(mine, envelope(1, different), { peer }));
       await waits(await send(mine, envelope(1, different), { peer: '192.0.2.31' }));
+      await waits(await deploy(mine, release('f', { asset: different }), { peer }));
       assert.equal((await send(mine, envelope(51), { peer })).status, 201);
       assert.deepEqual(await answer(await send(neighbour, envelope(1, different), { peer })), refusal);
 
@@ -275,6 +369,8 @@ test('local hosted site reports use scoped, revocable grants and the existing da
       // Behind a tunnel every site has this address too.
       for (const [token, value] of [[mine, 52], [neighbour, 53]]) assert.equal((await send(token, envelope(value), { peer })).status, 201);
       assert.deepEqual(latest(), { [a]: '52', [b]: '53' });
+      await waits(await deploy(madeUp(), release('f'), { peer }));
+      assert.equal((await deploy(mine, release('f'), { peer })).status, 201);
 
       await runtime.dispose();
       runtime = start();

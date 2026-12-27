@@ -1214,6 +1214,8 @@ Set `siteReports` to `true` to allow site credentials and report intake on
 the exact Tower address. From the site's settings, a workspace owner or operator
 can issue and revoke a credential scoped to that site. Send the report
 to the same address using the [site report guide](../docs/guides/send-your-own-report.md).
+The same credential [records the site's releases](../docs/guides/record-your-releases.md)
+there.
 
 The scheduler ticks once a minute and holds no database connection between
 ticks. The `workspaces` in the configuration are always scheduled. On every

@@ -568,7 +568,10 @@ history (`POST /api/codebase-report` and `POST /api/codebase-history`,
 (`POST /api/annotations`, [Record your releases](guides/record-your-releases.md));
 the same token authenticates all of them. On that last route it records deploys
 of that one asset and nothing else: every other kind of event, every other asset
-and every other operator route refuses it. **No other
+and every other operator route refuses it. In a customer workspace the token is
+the one issued on the asset's **Settings** tab instead of an `ASSET_TOKENS` entry.
+It names its workspace, and it sends the nightly report and records deploys at the
+address people sign in at, and nothing else. **No other
 credential names exist between an asset and NoticeOS.** A third-party provider
 credential (GA4, Bing, Clarity, DataForSEO) is a different thing entirely and
 keeps its own slot; this section covers only the tokens NoticeOS and its own

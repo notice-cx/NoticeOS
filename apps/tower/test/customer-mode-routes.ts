@@ -169,7 +169,7 @@ export const COMMAND_PATHS: Readonly<Record<string, { readonly coveredBy: string
   "/healthz": { coveredBy: "The server's own health checks." },
   "/api/anomaly-refresh": { coveredBy: "The server operator's command os:refresh-anomalies." },
   "/api/ga4-comparison-refresh": { coveredBy: "The server operator's command os:refresh-comparison." },
-  "/api/annotations": { coveredBy: "The timeline on a site's page." },
+  "/api/annotations": { coveredBy: "The timeline on a site's page; a site records its own releases with its report token." },
   "/api/asset-state": { coveredBy: "The settings on a site's page." },
   "/api/bing-ai-export": { coveredBy: "The file import on the Bing Webmaster Tools card." },
   "/api/capacity": { coveredBy: "The server operator's command os:capacity." },

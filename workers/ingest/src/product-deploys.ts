@@ -1,8 +1,9 @@
-// A product recording its own release, with the key it already has
-// (ASSET_TOKENS). The key may add a deploy of that one product and nothing else,
-// so everything it may say is narrowed here before the shared writer sees it:
-// the event is a deploy that went live now, it names the commit, and its note
-// ends with a line that says whose key recorded it.
+// A product recording its own release, with the key it already has: its entry in
+// ASSET_TOKENS, or in a customer workspace the site's report token. The key may
+// add a deploy of that one product and nothing else, so everything it may say is
+// narrowed here before the shared writer sees it: the event is a deploy that went
+// live now, it names the commit, and its note ends with a line that says whose
+// key recorded it.
 
 import type { CreateAnnotationResult } from '@noticeos/contract';
 import { RELEASE_NOTE_PREFIX, deployReferences } from '@noticeos/contract/deploy-references';

@@ -289,6 +289,8 @@ async function checkSiteSender(http, person, workspaceId, cluster) {
     assert.equal(refused.headers.get('set-cookie'), null);
   }
   assert.equal((await send(token, { 'x-forwarded-proto': 'http' })).status, 403);
+  const release = await http('/api/annotations', { authorization: `Bearer ${token}` }, { asset, kind: 'deploy', ref: 'a'.repeat(40) });
+  assert.deepEqual([release.status, await release.json()], [201, { created: true, duplicate: false, check: 'no_task' }]);
   assert.deepEqual(cluster.sql("SELECT key, count FROM noticeos_identity.auth_rate_limit WHERE starts_with(key, 'site-token|')"),
     [{ key: 'site-token|address|127.0.0.1', count: '4' }]);
 }

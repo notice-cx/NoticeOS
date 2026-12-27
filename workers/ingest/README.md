@@ -434,6 +434,13 @@ lane is narrower than the operator's:
   is one answer for a task without a page or query finding, a task of another asset
   and an id that does not exist.
 
+A customer workspace takes the same deploys through its Tower, with the token
+issued on the asset's **Settings** tab (`src/routes/site-report.ts`). The token
+names the workspace. Every refusal there, a `kind` other than `deploy` included, is
+the same `401`, or `429` once a limit on refused requests is reached. The token is
+checked again in every transaction that writes, so a token revoked in between
+writes nothing more.
+
 ### `createAnnotation()` — the same write over a Service Binding
 
 The Control Tower records timeline events too, and cannot hold the operator

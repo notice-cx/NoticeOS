@@ -59,7 +59,7 @@ Without `period`, Notice uses the count as you send it, so a zero from a failed 
 1. In your product, build the report in the shape each night.
 2. Send it to `POST /api/pulse` with the header `Authorization: Bearer <token>`. In a customer workspace, use the HTTPS address you sign in at, such as `https://cloud.example.com`, or the configured local sender address. In a standalone installation, use the ingest origin.
 
-In a customer workspace the token decides which workspace and which asset a report is for. The address takes JSON of at most 256 KB from a server. It refuses a request that carries a browser's cookie or `Origin` header.
+In a customer workspace the token decides which workspace and which asset a report is for. The address takes JSON of at most 256 KB from a server. It refuses a request that carries a browser's cookie or `Origin` header. The same token also [records the asset's releases](/guides/record-your-releases).
 
 A loopback-only Tower accepts the sender on the same machine. When the Tower uses a home-network hostname, a sender runs inside the app container, connects to `127.0.0.1:5173`, and supplies the configured Tower hostname and published port in the Host header.
 
@@ -95,7 +95,7 @@ The same panel shows **Report endpoint** and **Auth source** for push, **Schedul
 
 - The ingest returns `401` when the report's asset and current token fail to match. Use the exact asset id from Notice and the current token issued for it.
 - A customer workspace returns `401` for every refused token: a wrong, replaced or revoked one, one of another asset, and one for an archived asset. It gives the same answer for an asset that does not exist.
-- A customer workspace returns `429` after ten refused requests with the same token and asset id within 15 minutes, or sixty from one network address. Correct the token or the asset id, then wait the number of seconds in the `Retry-After` header. A new token works at once. Failures of one sender never stop a report with the right token.
+- A customer workspace returns `429` after ten refused requests with the same token and asset id within 15 minutes, or sixty from one network address. Correct the token or the asset id, then wait the number of seconds in the `Retry-After` header. A new token works at once. Refused requests from another asset's server never stop yours.
 - The ingest returns `422` with a list of issues: the shape is wrong. A rejected report stores nothing. Fix the listed fields and send it again.
 - A standalone ingest returns `409` with `asset_archived`: the asset is archived, and Notice stores none of its reports. Restore it on its **Settings** tab to send reports again.
 - The report stops arriving: the product raises an alert when a nightly fetch fails, and marks the asset's report stale on the **Data sources** tab. See [Troubleshooting](/operate/troubleshooting).

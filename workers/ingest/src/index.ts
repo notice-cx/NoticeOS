@@ -137,7 +137,7 @@ import {
   handleSignalArchives,
 } from './routes/panel-source.js';
 import { handlePulse } from './routes/pulse.js';
-import { handleHostedSiteReport, handleSiteReportGrant } from './routes/site-report.js';
+import { handleSiteIntake, handleSiteReportGrant } from './routes/site-report.js';
 import { handleTempoMppSale } from './routes/tempo-mpp.js';
 import { TEMPO_MPP_SALE_PATH } from '@noticeos/contract/tempo-mpp';
 import { handleCodebaseReport } from './routes/codebase-report.js';
@@ -302,8 +302,8 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
   }
 
   /** `peerAddress` is the client address the Tower had from its own gateway. */
-  async siteReport(original: Request, peerAddress: string): Promise<Response> {
-    return handleHostedSiteReport(original, this.env, this.ctx, peerAddress);
+  async siteIntake(original: Request, peerAddress: string): Promise<Response> {
+    return handleSiteIntake(original, this.env, this.ctx, peerAddress);
   }
 
   async siteReportGrant(original: Request): Promise<Response> {
