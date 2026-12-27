@@ -831,9 +831,10 @@ docker compose --project-name your-project --file deploy/compose/compose.yaml ex
 docker compose --project-name your-project --file deploy/compose/compose.yaml exec -T noticeos node scripts/signal-history-analyze.mjs --asset example.com --history /state/.local/signal-dumps/history/example.com --out /state/.local/signal-dumps/reports/example.com
 ```
 
-These commands do not collect new provider data. Downloads and reports persist
-on the state mount, under `.local/signal-dumps/downloads/example.com` and
-`.local/signal-dumps/reports/example.com`. Review `executive.json` in the complete report
+These commands do not collect new provider data. Reports persist on the state
+mount, under `.local/signal-dumps/reports/example.com`. The downloads are under
+`.local/signal-dumps/downloads/example.com` until the next daily refresh, which
+deletes each file that equals its stored report. Review `executive.json` in the complete report
 folder before publishing its findings to Tower:
 
 ```sh

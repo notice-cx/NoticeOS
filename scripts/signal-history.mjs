@@ -115,6 +115,11 @@
 // archive. A family resolved whole, and index coverage, read all of their own
 // archives when one of them changes.
 //
+// A run that is given `readArchive` reads the reports the manifest names from
+// the report store and keeps no marks: a stored report never changes under its
+// key. It reads every one of them after a run over files, and when a checksum in
+// the register is not the stored report's.
+//
 // A family's schema is its columns and their types; `schema_id` is their hash,
 // so a new column or a changed type is a new schema id, and every file of the
 // family in that generation is rewritten under it. `derivation_id` hashes the
@@ -678,7 +683,23 @@ export async function publishSignalHistory(
     ? `Another signals:history run took ${output} first; nothing was changed.`
     : `Another signals:history run (process ${holder}) is writing ${output}; nothing was changed.`));
   try {
-    const result = await publishGeneration({ asset, from, to, output, now, readArchive, writeFile: deps.writeFile ?? copyToParquet });
+    const publish = (trustRegister) => publishGeneration({ asset, from, to, output, now, readArchive, trustRegister, writeFile: deps.writeFile ?? copyToParquet });
+    let result;
+    if (!readArchive) result = await publish(true);
+    else {
+      // Marks are kept only by a run over local files. One of those can have been
+      // edited, so its checksum says nothing about the stored report.
+      const marks = path.join(to, MARKS);
+      try {
+        result = await publish(!(await fs.access(marks).then(() => true, () => false)));
+      } catch (error) {
+        // A stored report never changes under its key, so the register's
+        // checksum was taken from something else.
+        if (!(error instanceof ArchiveChanged)) throw error;
+        result = await publish(false);
+      }
+      await fs.rm(marks, { force: true });
+    }
     let retention;
     try {
       retention = await pruneHistory(to, now(), deps.beforeRemove);
@@ -692,8 +713,9 @@ export async function publishSignalHistory(
   }
 }
 
-/** One run's publication, under the history's lock. */
-async function publishGeneration({ asset, from, to, output, now, readArchive, writeFile }) {
+/** One run's publication, under the history's lock. Without `trustRegister` it
+ * reads every archive, whatever the previous register says of it. */
+async function publishGeneration({ asset, from, to, output, now, readArchive, trustRegister, writeFile }) {
   const derivation = await derivationOf();
   const previous = await readCurrentGeneration(to);
   // A history the importer wrote first (only its tables) names no site yet.
@@ -720,7 +742,7 @@ async function publishGeneration({ asset, from, to, output, now, readArchive, wr
       asset,
       input: from,
       downloads,
-      previous: await readPreviousSources(connection, to, reusable, Boolean(readArchive)),
+      previous: trustRegister ? await readPreviousSources(connection, to, reusable, Boolean(readArchive)) : new Map(),
       counts,
       durable, readBytes, marks,
     });

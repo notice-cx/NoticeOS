@@ -1484,7 +1484,7 @@ DuckDB the files it lists, never a glob of `data/`.
 
 `signals:history` reads only the files in the downloads folder, so download without a
 filter first: a report day with no file there is missing from the generation it
-publishes. The next `signals:refresh` reads every recorded day again.
+publishes. The next `signals:refresh` puts the recorded days back.
 
 A run reads only the archives that are new or changed, and those it needs to
 write a changed file again: the same family's archives of that month. It keeps
@@ -1505,6 +1505,9 @@ modification time. The limits:
 
 To have every archive read, delete `.archive-marks.json`. A change to the archive
 rules does the same.
+
+`signals:refresh` reads stored reports instead of files and keeps no marks. The
+first refresh after a run over files reads every stored report again.
 
 `signals:analyze-history` reads one generation into one CSV per report
 family, `executive.json`, `summary.json` and `report.json`, bounded in a
@@ -1595,10 +1598,10 @@ What an asset repo may conclude from a panel is
 `.local/signal-dumps/downloads/<asset>/manifest.json` records the reports a
 panel is made from, also those from before the window. When the store no longer
 lists a recorded report, as after a restored database, the record follows the
-store's list, and the pass says how many reports left the panel.
-`signals:download` without a filter records every day the store lists. A report
-the store lists and cannot give stops that asset's refresh, and the previous
-panel stays.
+store's list, and the pass says how many reports left the panel. They return when
+the store lists them again. A record that is damaged, or gone although the asset
+has a history, is made again from that list. A report the store lists and cannot
+give stops that asset's refresh, and the previous panel stays.
 
 An earlier version kept a plain copy of each report beside that file. After the
 last asset, a pass deletes the copies of each asset it refreshed, for up to 10

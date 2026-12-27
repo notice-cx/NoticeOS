@@ -142,7 +142,6 @@ async function queryManifests(options, deps) {
  */
 async function downloadObject(row, options, deps) {
   const destination = archivePath(options.out, row.asset, row);
-  await fs.mkdir(path.dirname(destination), { recursive: true });
   const response = await doorRequest(
     deps.get,
     doorUrl(options.door, 'api/panel-object', { key: row.objectKey }),
@@ -150,6 +149,8 @@ async function downloadObject(row, options, deps) {
   );
   const body = await response.text();
   JSON.parse(body);
+  // Right before the file: a panel refresh removes the folders it empties.
+  await fs.mkdir(path.dirname(destination), { recursive: true });
   await fs.writeFile(destination, body.endsWith('\n') ? body : `${body}\n`);
   return destination;
 }

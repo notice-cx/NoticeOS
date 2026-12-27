@@ -381,6 +381,59 @@ test('plain copies stay until a pass has published, and then each one the store 
   }
 });
 
+test('a file changed while the store answers stays, and no file stands in for a report once the record is lost', async (t) => {
+  const f = await storeFixture(t);
+  const [first, second] = EARLIER.slice(0, 2).map((day, index) => f.store('query', day, 10 + index));
+  await f.keepCopies([first, second]);
+  const get = async (url) => {
+    const answer = await f.deps.get(url);
+    if (url.includes(first.objectKey)) await fs.writeFile(f.file(first), 'own notes');
+    return answer;
+  };
+  const { deleted, kept } = await removePlainCopies(ASSET, f.options, { ...f.deps, get });
+  assert.deepEqual([deleted, kept], [1, 1]);
+  assert.equal(await fs.readFile(f.file(first), 'utf8'), 'own notes');
+
+  // The day was collected again, the record that says so is damaged, and the
+  // store cannot give the new report: the file holds the older one.
+  await f.keepCopies([first, second]);
+  const again = f.store('query', first.reportDate, 51, 'b');
+  await fs.writeFile(path.join(f.folder, 'manifest.json'), '{"objects": [');
+  const answer = f.door.reports.get(again.objectKey);
+  f.door.reports.delete(again.objectKey);
+  assert.deepEqual((await f.pass()).failures.map(({ message }) => message), [`archive gsc/query/${first.reportDate} for ${ASSET} answered HTTP 404`]);
+  f.door.reports.set(again.objectKey, answer);
+  assert.deepEqual((await f.pass()).failures, []);
+  assert.deepEqual(await f.clicks(), { [first.reportDate]: 51, [second.reportDate]: 11 });
+  assert.deepEqual(await f.files(), [`gsc/query/${first.reportDate}.json`, 'manifest.json']);
+});
+
+test('an edited copy that an earlier version published gives way to the stored report and stops no pass', async (t) => {
+  for (const marks of [true, false]) await t.test(marks ? 'from the first pass' : 'at the latest when its month is written again', async (t) => {
+    const f = await storeFixture(t);
+    const rows = EARLIER.slice(0, 3).map((day, index) => f.store('query', day, 10 + index));
+    await f.keepCopies(rows);
+    await fs.writeFile(f.file(rows[1]), JSON.stringify({ ...archive(99), reportDate: rows[1].reportDate }));
+    const history = path.join(f.options.historyRoot, ASSET);
+    await publishSignalHistory({ asset: ASSET, input: f.folder, output: history }, { now: () => NOW });
+    if (!marks) await fs.rm(path.join(history, '.archive-marks.json'));
+    f.door.window = [rows[2]];
+    assert.deepEqual((await f.pass()).failures, []);
+    const stored = { [rows[0].reportDate]: 10, [rows[1].reportDate]: 11, [rows[2].reportDate]: 12 };
+    assert.deepEqual(await f.clicks(), marks ? stored : { ...stored, [rows[1].reportDate]: 99 });
+
+    f.door.window = [f.store('query', DAY, 60)];
+    assert.deepEqual((await f.pass()).failures, []);
+    assert.deepEqual(await f.clicks(), { ...stored, [DAY]: 60 });
+    assert.deepEqual(await f.files(), [`gsc/query/${rows[1].reportDate}.json`, 'manifest.json']);
+    // The register holds the stored checksums now: nothing old is read again.
+    f.door.asked.length = 0;
+    f.door.window = [...f.door.window, ...EARLIER.slice(3).map((day) => f.store('page', day, 1))];
+    assert.deepEqual((await f.pass()).failures, []);
+    assert.equal(f.door.asked.filter((key) => key === rows[0].objectKey).length, 1, 'once for the notes on the newest four days');
+  });
+});
+
 test('after a restored database the panel follows the store’s list, and a listed report the store cannot give stops the pass', async (t) => {
   const f = await storeFixture(t);
   const [first, gone, older, latest] = EARLIER.map((day, index) => f.store('query', day, 10 + index));
@@ -390,6 +443,7 @@ test('after a restored database the panel follows the store’s list, and a list
   assert.deepEqual(await f.clicks(), { [first.reportDate]: 10, [gone.reportDate]: 11, [older.reportDate]: 52, [latest.reportDate]: 13, '2026-09-17': 14, '2026-09-18': 15 });
 
   // The backup was made before `gone` and before the second report of `older`.
+  const whole = { reports: new Map(f.door.reports), listed: new Map(f.door.listed) };
   for (const key of [gone.objectKey, `query-${older.reportDate}-b`]) f.door.reports.delete(key);
   f.door.listed.delete(`query/${gone.reportDate}`);
   f.door.listed.set(`query/${older.reportDate}`, older);
@@ -399,10 +453,22 @@ test('after a restored database the panel follows the store’s list, and a list
   const after = { [first.reportDate]: 10, [older.reportDate]: 12, [latest.reportDate]: 13, '2026-09-17': 14, '2026-09-18': 15, '2026-09-19': 60 };
   assert.deepEqual(await f.clicks(), after);
 
-  // A damaged record is made again from the same list.
-  await fs.writeFile(path.join(f.folder, 'manifest.json'), '{"objects": [');
-  assert.deepEqual((await f.pass()).failures, []);
+  // The right database again: what left the panel returns, however many passes
+  // later, and although no window asks for it.
+  await f.pass();
   assert.deepEqual(await f.clicks(), after);
+  for (const part of ['reports', 'listed']) f.door[part] = new Map([...f.door[part], ...whole[part]]);
+  assert.deepEqual((await f.pass()).failures, []);
+  Object.assign(after, { [gone.reportDate]: 11, [older.reportDate]: 52 });
+  assert.deepEqual(await f.clicks(), after);
+  assert.equal(JSON.parse(await fs.readFile(path.join(f.folder, 'manifest.json'), 'utf8')).notListed, undefined);
+
+  // A record that is damaged or gone is made again from the same list.
+  for (const lose of [() => fs.writeFile(path.join(f.folder, 'manifest.json'), '{"objects": ['), () => fs.rm(f.folder, { recursive: true })]) {
+    await lose();
+    assert.deepEqual((await f.pass()).failures, []);
+    assert.deepEqual(await f.clicks(), after);
+  }
 
   f.door.reports.delete(first.objectKey);
   f.door.window = [f.store('query', DAY, 61)];

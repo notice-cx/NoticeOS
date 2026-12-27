@@ -26,7 +26,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { holdLock, publishSignalHistory } from './signal-history.mjs';
+import { holdLock, publishSignalHistory, readCurrentGeneration } from './signal-history.mjs';
 import { DEFAULT_LIMITS, analyzeSignalHistory, storedSearchMarket } from './signal-history-analyze.mjs';
 import { PANEL_FRESHNESS_FILE, PANEL_HISTORY_ROOT, PANEL_REPORTS_DIRECTORY, PANEL_REPORTS_ROOT, panelReportPath } from './signal-panel-paths.mjs';
 import { publishExecutiveSnapshot } from './signal-insights-publish.mjs';
@@ -599,7 +599,8 @@ function storedReportReader({ get, door, token, asset }) {
  * The plain copies in a site's folder: each recorded report day that has a file
  * there, with the key of the stored report the file is a copy of. That is the
  * day's own key, or `plainCopyOf` where the day was collected again after the
- * file was written.
+ * file was written. It is empty where the record had to be made again, so
+ * nothing says which report the file holds.
  */
 async function plainCopies(downloadsRoot, asset, rows) {
   const copies = new Map();
@@ -735,10 +736,11 @@ export async function removePlainCopies(asset, options, { get = fetch, token, st
       let same = false;
       // The day's own report too: a download that was cut off leaves it in the
       // file without recording it.
-      for (const key of new Set([copyOf, row.objectKey])) {
+      for (const key of new Set([copyOf || row.objectKey, row.objectKey])) {
         same ||= await stored(row, key).then((bytes) => bytes.equals(copy), () => false);
       }
-      if (!same) {
+      // Read once more, for a file that was changed while the store answered.
+      if (!same || !(await fs.readFile(file)).equals(copy)) {
         outcome.kept += 1;
         continue;
       }
@@ -807,10 +809,19 @@ async function refreshAssetLocked(asset, options, deps, historyDir) {
 
   const door = { get, door: options.door, token, asset };
   const previousManifest = customerArchive ? await hostedDownloadManifest(manifestFile, asset)
-    : await readJsonFile(manifestFile).catch((error) => (error.code === 'ENOENT' ? { objects: [] } : null));
-  // Nothing else names the days before this pass's window, so a damaged record
-  // is made again from the store's list.
-  const previousRows = mergeManifest(Array.isArray(previousManifest?.objects) ? previousManifest.objects : await listedReports(door), []);
+    : await readJsonFile(manifestFile).catch(async (error) => (
+      error.code === 'ENOENT' && (await readCurrentGeneration(historyDir))?.asset !== asset ? { objects: [] } : null));
+  // Nothing else names the days before this pass's window, so a record that is
+  // damaged, or gone from beside a site's history, is made again from the
+  // store's list.
+  const recordedRows = Array.isArray(previousManifest?.objects) ? previousManifest.objects
+    : (await listedReports(door)).map((row) => ({ ...row, plainCopyOf: '' }));
+  // Reports that left the panel because the store did not list them come back
+  // once it does, as when the right database follows an older one.
+  const unlisted = Array.isArray(previousManifest?.notListed) ? previousManifest.notListed : [];
+  const unlistedKeys = new Set(unlisted.map((row) => row.objectKey));
+  const backAgain = unlisted.length === 0 ? [] : (await listedReports(door)).filter((row) => unlistedKeys.has(row.objectKey));
+  const previousRows = mergeManifest(recordedRows, backAgain);
   // The object key carries the content hash, so a report the collector revised
   // has a new key, and one it confirmed unchanged keeps its key.
   const recorded = new Map(previousRows.map((row) => [reportDayKey(row), row.objectKey]));
@@ -829,8 +840,11 @@ async function refreshAssetLocked(asset, options, deps, historyDir) {
   });
 
   const refreshedAt = now();
-  /** Records the reports and reads them into the history. */
-  const readReports = async (rows) => {
+  /** Records the reports and reads them into the history. The record goes on
+   * naming the reports of `before` that `rows` has not. */
+  const readReports = async (rows, before) => {
+    const keys = new Set(rows.map((row) => row.objectKey));
+    const notListed = before.filter((row) => !keys.has(row.objectKey));
     validateArchives?.(rows);
     await fs.mkdir(downloadsDir, { recursive: true });
     await writeManifest(manifestFile, `${JSON.stringify(
@@ -840,6 +854,7 @@ async function refreshAssetLocked(asset, options, deps, historyDir) {
         asset,
         filters: { from: source?.from ?? null, to: null, integration: null, report: null },
         objects: rows,
+        ...(notListed.length > 0 ? { notListed } : {}),
       },
       null,
       2,
@@ -865,7 +880,7 @@ async function refreshAssetLocked(asset, options, deps, historyDir) {
   let reportsGone = 0;
   let read;
   try {
-    read = await readReports(merged);
+    read = await readReports(merged, unlisted);
   } catch (error) {
     if (!(error instanceof StoredReportMissing)) throw error;
     // A database restored from an earlier backup no longer lists every report
@@ -873,7 +888,7 @@ async function refreshAssetLocked(asset, options, deps, historyDir) {
     // store lists and cannot give fails again.
     const rows = stillStored(merged, await listedReports(door), copies);
     reportsGone = merged.length - rows.length;
-    read = await readReports(rows);
+    read = await readReports(rows, [...unlisted, ...merged]);
   }
   const { freshness, history } = read;
   const analysisStartedAt = now();
@@ -972,7 +987,7 @@ export async function refreshPanels(options, deps = {}) {
             : `STALE (${stale.length > 0 ? stale.join(', ') : 'no source'})`),
       );
       if (result.reportsGone > 0) {
-        console.log(`${target.asset}: ${result.reportsGone} recorded report(s) are no longer in the report store and left the panel.`);
+        console.log(`${target.asset}: ${result.reportsGone} recorded report(s) are not in the report store and left the panel. They return once it lists them again.`);
       }
       console.log(`${target.asset}: recommendations ${result.publication.status === 'published'
         ? `${result.publication.created ? 'published' : 'already published'} (${result.publication.id}); analysis ${result.publication.generatedAt}`
