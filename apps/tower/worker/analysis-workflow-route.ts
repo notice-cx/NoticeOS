@@ -6,9 +6,9 @@ import { readBoundedJsonText } from "../../../scripts/bounded-json-body.mjs";
 import { withWorkspaceEntry, type WorkspaceProfile } from "../../../scripts/workspace-entry.mjs";
 import type { WorkspaceContext } from "../../../scripts/workspace-admission.mjs";
 import { ANALYSIS_RUNBOOKS } from "../shared/analysis-runbooks";
-import type { AnalysisTrigger, CreateAnalysisWorkflow } from "../shared/analysis-workflows";
-import { AnalysisWorkflowRefused, completeAnalysisWorkflowRun, createAnalysisWorkflow, listAnalysisWorkflows,
-  readAnalysisWorkflow, readAnalysisWorkflowRun, setAnalysisWorkflowEnabled, startAnalysisWorkflowRun } from "./analysis-workflow-store";
+import type { AnalysisExtraAnswer, AnalysisTrigger, CreateAnalysisWorkflow } from "../shared/analysis-workflows";
+import { AnalysisWorkflowRefused, answerExtraAgentWork, completeAnalysisWorkflowRun, createAnalysisWorkflow, listAnalysisWorkflows,
+  listWaitingAnalyses, readAnalysisWorkflow, readAnalysisWorkflowRun, setAnalysisWorkflowEnabled, startAnalysisWorkflowRun } from "./analysis-workflow-store";
 import { JSON_HEADERS, isJsonRequest, jsonError } from "./http";
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -48,9 +48,16 @@ function definitionOf(body: Record<string, unknown>): CreateAnalysisWorkflow | n
   return trigger && { name, template: body.template, assetIds: assets, trigger };
 }
 
+function extraAnswerOf(body: Record<string, unknown>): AnalysisExtraAnswer | null {
+  const { retryOf, month, cents, answer } = body;
+  return Object.keys(body).length === 4 && (retryOf === null || analysisId(retryOf)) && typeof month === "string" && /^\d{4}-\d{2}$/u.test(month)
+    && whole(cents, 1, 1_000_000) && (answer === "approved" || answer === "declined") ? { retryOf, month, cents, answer } : null;
+}
+
 async function operation(request: Request, route: Route, context: WorkspaceContext, store: WorkspaceStore): Promise<Response> {
   if (context.principalKind !== "person" || !context.sessionId) return jsonError("person_required", 403);
-  if (route.kind === "list") return json({ workflows: await listAnalysisWorkflows(store), runbooks: ANALYSIS_RUNBOOKS });
+  if (route.kind === "list") return json({ workflows: await listAnalysisWorkflows(store), waiting: await listWaitingAnalyses(store),
+    runbooks: ANALYSIS_RUNBOOKS });
   if (route.kind === "workflow") return json(await readAnalysisWorkflow(store, route.workflowId));
   if (route.kind === "run") {
     const run = await readAnalysisWorkflowRun(store, route.workflowId, route.runId);
@@ -75,8 +82,13 @@ async function operation(request: Request, route: Route, context: WorkspaceConte
     const retryOf = body.retryOf;
     if (Object.keys(body).some(field => field !== "retryOf") || (retryOf !== undefined && !analysisId(retryOf)))
       return jsonError("invalid_analysis_run", 400);
-    const run = await startAnalysisWorkflowRun(store, route.workflowId, { source: "manual", key, retryOf }, actor);
-    return json({ run }, 201);
+    const started = await startAnalysisWorkflowRun(store, route.workflowId, { source: "manual", key, retryOf }, actor);
+    return json(started, started.run ? 201 : 202);
+  }
+  if (route.kind === "extra") {
+    const answer = extraAnswerOf(body);
+    if (!answer) return jsonError("invalid_analysis_extra", 400);
+    return json(await answerExtraAgentWork(store, route.workflowId, answer, actor));
   }
   if (route.kind === "pause") {
     if (Object.keys(body).length !== 2 || typeof body.enabled !== "boolean" || !whole(body.expectedVersion, 1, 2_147_483_646))

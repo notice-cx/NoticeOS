@@ -1,8 +1,10 @@
 import type { Transaction, WorkspaceStore } from "@noticeos/postgres";
 import type {
-  AnalysisResult, AnalysisRun, AnalysisRunSource, AnalysisRunSummary, AnalysisTrigger, AnalysisWorkflow,
-  AnalysisWorkflowResponse, CreateAnalysisWorkflow,
+  AnalysisExtraAnswer, AnalysisResult, AnalysisRun, AnalysisRunSource, AnalysisRunSummary, AnalysisStart, AnalysisTrigger, AnalysisWaiting,
+  AnalysisWorkflow, AnalysisWorkflowResponse, CreateAnalysisWorkflow,
 } from "../shared/analysis-workflows";
+import { decideRun, dropWaiting, findWaiting, lockAgentCapacity, readAgentLedger, readWaitingRuns, recordAnswer, recordStarted, recordWaiting,
+  waitingRuns, waitingRunsThatFit, waitingView, type RunRequest } from "./agent-capacity";
 import { analysisRunbook, buildAnalysisEvidence } from "./analysis-workflow-evidence";
 
 const MAX_WORKFLOWS = 64;
@@ -22,13 +24,13 @@ type RunSummaryRow = {
 };
 type RunRow = RunSummaryRow & { input: string; result: string | null };
 type RunInput = Pick<AnalysisRun, "workflow" | "runbook" | "evidence">;
-type StartAnalysisRun = { source: "manual"; key: string; retryOf?: string } | { source: "weekly"; scheduledAt: string };
 export interface AnalysisActor { principalId: string; clientId?: string }
 
 export class AnalysisWorkflowRefused extends Error {
   /** `rule`: what the caller's input broke, in words it can act on. It never quotes the input. */
   constructor(readonly status: 400 | 404 | 409, readonly code: string, readonly rule?: string) { super(code); }
 }
+const clock = () => new Date().toISOString();
 const refuse = (status: AnalysisWorkflowRefused["status"], code: string, rule?: string): never => {
   throw new AnalysisWorkflowRefused(status, code, rule);
 };
@@ -75,12 +77,17 @@ export async function listAnalysisWorkflows(store: WorkspaceStore): Promise<Anal
   });
 }
 
-export async function readAnalysisWorkflow(store: WorkspaceStore, workflowId: string): Promise<AnalysisWorkflowResponse> {
+/** The runs that wait for agent work, or none without reading the balance. */
+const waitingAnalyses = async (tx: Transaction, now: typeof clock): Promise<AnalysisWaiting[]> =>
+  (await readWaitingRuns(tx)).length ? waitingRuns(await readAgentLedger(tx, now())) : [];
+export const listWaitingAnalyses = (store: WorkspaceStore, now = clock): Promise<AnalysisWaiting[]> => store.read(tx => waitingAnalyses(tx, now));
+
+export async function readAnalysisWorkflow(store: WorkspaceStore, workflowId: string, now = clock): Promise<AnalysisWorkflowResponse> {
   return store.read(async tx => {
     const workflow = await findWorkflow(tx, workflowId);
     const history = await tx.query<RunSummaryRow>(`SELECT ${RUN_SUMMARY_COLUMNS} FROM noticeos.analysis_workflow_runs
       WHERE workspace_id=$1::uuid AND workflow_id=$2::uuid ORDER BY created_at DESC, run_id DESC LIMIT ${RUN_HISTORY}`, [tx.workspaceId, workflowId]);
-    return { workflow, runs: history.map(summaryFrom) };
+    return { workflow, runs: history.map(summaryFrom), waiting: (await waitingAnalyses(tx, now)).filter(item => item.workflowId === workflowId) };
   });
 }
 
@@ -134,8 +141,11 @@ async function findRequest(tx: Transaction, id: string, key: string, expectedRet
   return row ? runFrom(row) : null;
 }
 
-export async function startAnalysisWorkflowRun(store: WorkspaceStore, workflowId: string, request: StartAnalysisRun, actor: AnalysisActor,
-  now = () => new Date().toISOString()): Promise<AnalysisRun> {
+/** Starts a run, or keeps the request waiting when this month's included agent
+ * work has no room for it. A request that waits is not refused: the schedule
+ * starts it once enough is free ({@link startWaitingAnalyses}). */
+export async function startAnalysisWorkflowRun(store: WorkspaceStore, workflowId: string, request: RunRequest, actor: AnalysisActor,
+  now = clock): Promise<AnalysisStart> {
   const weekly = request.source === "weekly";
   const scheduledAt = weekly ? request.scheduledAt : null;
   const retryOf = request.source === "manual" ? request.retryOf ?? null : null;
@@ -149,31 +159,79 @@ export async function startAnalysisWorkflowRun(store: WorkspaceStore, workflowId
       if (!retryOf) await requireAssets(tx, workflow.assetIds);
     }
     const prior = !existing && retryOf ? runFrom(await findRun(tx, workflowId, retryOf)) : null;
-    return { key, workflow, existing, prior };
+    // A run that waited reads the reports of the day it starts.
+    const waited = scheduledAt !== null && !!findWaiting({ waiting: await readWaitingRuns(tx) }, workflowId, null);
+    return { key, workflow, existing, prior, asOf: scheduledAt === null || waited ? now() : scheduledAt };
   });
-  if (snapshot.existing) return snapshot.existing;
+  if (snapshot.existing) return { run: snapshot.existing };
   const { workflow } = snapshot;
   // Evidence reads run outside the row lock, then publication verifies the same definition version.
   const input: RunInput = snapshot.prior ? { workflow: snapshot.prior.workflow, runbook: snapshot.prior.runbook, evidence: snapshot.prior.evidence }
     : { workflow, runbook: analysisRunbook(workflow.template), evidence: await buildAnalysisEvidence(store, {
-      template: workflow.template, assetIds: workflow.assetIds, asOf: scheduledAt ?? now(),
+      template: workflow.template, assetIds: workflow.assetIds, asOf: snapshot.asOf,
     }) };
   const inputJson = JSON.stringify(input);
   if (new TextEncoder().encode(inputJson).byteLength > MAX_INPUT_BYTES) return refuse(409, "analysis_evidence_too_large");
-  return store.write(async tx => {
+  return store.write<AnalysisStart>(async tx => {
+    // Every start in the workspace takes this lock first, so the balance read below stays true until the run is saved.
+    await lockAgentCapacity(tx);
     const current = await findWorkflow(tx, workflowId, true);
     const existing = await findRequest(tx, workflowId, snapshot.key, retryOf);
-    if (existing) return existing;
+    if (existing) return { run: existing };
     if (!current.enabled) refuse(409, "analysis_workflow_paused");
     if (current.version !== workflow.version) refuse(409, "analysis_workflow_changed");
     if (!retryOf) await requireAssets(tx, workflow.assetIds);
+    const ledger = await readAgentLedger(tx, now());
+    const decision = decideRun(ledger, workflowId, request);
+    if (decision.kind !== "start") return { waiting: await recordWaiting(tx, ledger, workflowId, request, actor.principalId) };
+    const runId = crypto.randomUUID();
+    // Dated by the clock the balance was read at, so the run counts in the month that made room for it.
     const [row] = await tx.query<RunRow>(`INSERT INTO noticeos.analysis_workflow_runs
-        (workspace_id, workflow_id, run_id, request_key, source, retry_of, scheduled_at, input, created_by)
-      VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::uuid,$7::timestamptz,$8::jsonb,$9::uuid) RETURNING ${RUN_COLUMNS}`,
-    [tx.workspaceId, workflowId, crypto.randomUUID(), snapshot.key, weekly ? "weekly" : retryOf ? "retry" : "manual", retryOf,
-      scheduledAt, inputJson, actor.principalId]);
-    return runFrom(row!);
+        (workspace_id, workflow_id, run_id, request_key, source, retry_of, scheduled_at, input, created_by, created_at)
+      VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::uuid,$7::timestamptz,$8::jsonb,$9::uuid,$10::timestamptz) RETURNING ${RUN_COLUMNS}`,
+    [tx.workspaceId, workflowId, runId, snapshot.key, weekly ? "weekly" : retryOf ? "retry" : "manual", retryOf,
+      scheduledAt, inputJson, actor.principalId, ledger.at]);
+    await recordStarted(tx, ledger, runId, workflowId, request, decision.usesAllowance, actor.principalId);
+    return { run: runFrom(row!) };
   });
+}
+
+/** The workflows with a waiting run there is room for now, the most important first. */
+export async function waitingAnalysesThatFit(store: WorkspaceStore, now = clock): Promise<string[]> {
+  return store.read(async tx => (await readWaitingRuns(tx)).length
+    ? [...new Set(waitingRunsThatFit(await readAgentLedger(tx, now())).map(item => item.workflowId))] : []);
+}
+
+/** Starts what waits for one workflow and fits, each run under the name of the
+ * person or service that asked. A request that can no longer run, such as one
+ * for a product that was removed, stops waiting. */
+export async function startWaitingAnalyses(store: WorkspaceStore, workflowId: string, now = clock): Promise<void> {
+  const fitting = await store.read(async tx => waitingRunsThatFit(await readAgentLedger(tx, now())));
+  for (const item of fitting.filter(item => item.workflowId === workflowId)) {
+    try { await startAnalysisWorkflowRun(store, workflowId, item.request, { principalId: item.requestedBy }, now); }
+    catch (error) {
+      if (!(error instanceof AnalysisWorkflowRefused)) throw error;
+      if (error.code !== "analysis_workflow_paused" && error.code !== "analysis_workflow_changed") {
+        await store.write(tx => dropWaiting(tx, item, now()));
+      }
+    }
+  }
+}
+
+/** Records an owner's answer to a request for extra agent work, then starts
+ * the run it was for. The answer covers that run, amount and month only. */
+export async function answerExtraAgentWork(store: WorkspaceStore, workflowId: string, input: AnalysisExtraAnswer, actor: AnalysisActor,
+  now = clock): Promise<AnalysisStart> {
+  const { waiting, view } = await store.write(async tx => {
+    await lockAgentCapacity(tx);
+    const ledger = await readAgentLedger(tx, now());
+    const waiting = findWaiting(ledger, workflowId, input.retryOf);
+    const refusal = await recordAnswer(tx, ledger, waiting, input, actor.principalId);
+    if (refusal || !waiting) return refuse(409, refusal ?? "analysis_extra_closed");
+    return { waiting, view: waitingView(ledger, waiting) };
+  });
+  return input.answer === "declined" ? { waiting: view }
+    : startAnalysisWorkflowRun(store, workflowId, waiting.request, { principalId: waiting.requestedBy }, now);
 }
 
 export async function readAnalysisWorkflowRun(store: WorkspaceStore, workflowId: string, runId: string): Promise<AnalysisRun> {

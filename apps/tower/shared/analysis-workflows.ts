@@ -1,3 +1,4 @@
+import type { AgentWaitReason } from "@noticeos/contract/agent-capacity";
 import type { AnalysisEvidence, AnalysisRunbook, AnalysisTemplateId } from "./analysis-runbooks";
 
 export type { AnalysisEvidence, AnalysisRunbook, AnalysisTemplateId } from "./analysis-runbooks";
@@ -80,12 +81,41 @@ export interface AnalysisAssignmentProject {
   displayName: string;
 }
 
+/** A run that was asked for and has not started, because the month's included
+ * agent work has no room for it yet. Computed on each read from what the
+ * workspace's runs hold. */
+export interface AnalysisWaiting {
+  workflowId: string;
+  /** The run to repeat, or null for a new run. */
+  retryOf: string | null;
+  requestedAt: string;
+  /** `room`: enough is free again, so the next hourly look starts it. */
+  reason: AgentWaitReason | "room";
+  /** The month the reason and the extra are about, as YYYY-MM. */
+  month: string;
+  nextMonthAt: string;
+  /** What an owner may allow for this run in this month, in US cents. */
+  extra: { cents: number; answer: "approved" | "declined" | null } | null;
+}
+
+export interface AnalysisExtraAnswer {
+  retryOf: string | null;
+  month: string;
+  cents: number;
+  answer: "approved" | "declined";
+}
+
+/** One or the other: a started run, or the request that waits. */
+export type AnalysisStart = { run: AnalysisRun; waiting?: undefined } | { run?: undefined; waiting: AnalysisWaiting };
+
 export interface AnalysisWorkflowsResponse {
   workflows: AnalysisWorkflow[];
+  waiting: AnalysisWaiting[];
   runbooks: readonly AnalysisRunbook[];
 }
 
 export interface AnalysisWorkflowResponse {
   workflow: AnalysisWorkflow;
+  waiting: AnalysisWaiting[];
   runs: AnalysisRunSummary[];
 }

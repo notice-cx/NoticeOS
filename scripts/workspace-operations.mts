@@ -859,7 +859,7 @@ export async function towerOperation(request: Request): Promise<WorkspaceOperati
   if (pathname === '/api/mcp' && method === 'POST') return mcp(request);
   if (analysisAssignmentRequest(request)) return operation('analysis.assign', ['analysisAssignment']);
   const workflow = analysisWorkflowRequest(request);
-  if (workflow) return operation(method === 'GET' ? 'workflows.read' : 'workflows.run');
+  if (workflow) return operation(workflow.kind === 'extra' ? 'spending.allow' : method === 'GET' ? 'workflows.read' : 'workflows.run');
   if (pathname === '/api/alerts/backtest') {
     if ((await storedResearchReadRequest(request))?.method !== 'backtestRule') refuse();
     return operation('evidence.read', ['backtestRule']);
