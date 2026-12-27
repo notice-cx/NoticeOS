@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { isIP } from 'node:net';
 import path from 'node:path';
 import { holdLock } from './history-files.mjs';
-import { readLocalIdentityMail } from './local-identity-mail.mjs';
+import { mailAddress, readLocalIdentityMail } from './local-identity-mail.mjs';
 import { MANAGED_START_PORTS } from './start-ports.mjs';
 import { customerCollectionPolicy } from './customer-collection-policy.mjs';
 import { deletedOn, forgetDeletion } from './customer-deleted-workspaces.mjs';
@@ -14,7 +14,6 @@ const MARK = '.noticeos-customer-operating';
 const ROLES = { app: 'noticeos_app', identity: 'noticeos_identity', grant: 'noticeos_service_grant' };
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const EMAIL = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/iu;
-const isEmail = value => typeof value === 'string' && value.length <= 320 && EMAIL.test(value);
 const options = new Set(['format', 'database', 'identitySecret', 'credentialsKey', 'workspaces', 'mailRecipients', 'mailDelivery', 'operatorEmail', 'ntasksOrigin',
   'googleDaily', 'extendedArchives', 'collectorProviders', 'sitePulls', 'siteReports', 'siteChecks', 'calendars', 'models', 'revenueNotices', 'taskFollowups', 'paidDataForSeo', 'demoWorkspaceId']);
 
@@ -159,8 +158,8 @@ function customerOperating(config, plan, compose = false) {
       || config.siteReports !== undefined && typeof config.siteReports !== 'boolean'
       || config.mailRecipients !== undefined && (!Array.isArray(config.mailRecipients)
         || config.mailRecipients.length < 1 || config.mailRecipients.length > 64
-        || !config.mailRecipients.every(isEmail))
-      || config.operatorEmail !== undefined && !isEmail(config.operatorEmail)
+        || config.mailRecipients.some(email => typeof email !== 'string' || email.length > 320 || !EMAIL.test(email)))
+      || config.operatorEmail !== undefined && !mailAddress(config.operatorEmail)
       || !Array.isArray(config.workspaces) || config.workspaces.length < 1 || config.workspaces.length > 64
       || config.workspaces.some(binding => !binding || typeof binding.workspaceId !== 'string' || !UUID.test(binding.workspaceId)
         || typeof binding.serviceId !== 'string' || !UUID.test(binding.serviceId)
