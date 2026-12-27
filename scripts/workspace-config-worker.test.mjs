@@ -1560,6 +1560,77 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       const edits = await Promise.all(['Improve bookings', 'Improve visits'].map(goal => save({ expect: 5, goal })));
       assert.deepEqual(edits.map(response => response.status).sort(), [200, 409]);
     });
+    await t.test('a correction pauses the open tasks it conflicts with for people and agents until it is undone or ends', async () => {
+      const product = '/api/assets/example.test', goalPath = product + '/goal';
+      const read = async (workspace, evidence = headers(workspace)) => {
+        const response = await towerFetch.fetch(origin + product + '?view=overview', { headers: evidence });
+        assert.equal(response.status, 200);
+        return response.json();
+      };
+      const report = async workspace => {
+        const response = await stored(workspace, '/api/mcp', mcpQuestion('property_report', { asset: 'example.test' }));
+        assert.equal(response.status, 200, await response.clone().text());
+        return (await response.json()).result.structuredContent.productGoal;
+      };
+      const { asset: { createdAt }, productGoal: before } = await read(a);
+      const save = (expect, body, workspace = a) => mutate(workspace, goalPath, 'POST', { createdAt, expect, ...body });
+      const handoff = (key, beadId, status = 'open') => ({ kind: 'query', key, beadId, status, closedAt: null });
+      try {
+        for (const workspace of [a, b]) await admin.query('INSERT INTO noticeos.task_snapshots(workspace_id,captured_at,payload) VALUES($1,now(),$2)',
+          [workspace, { projects: [{ asset: 'example.test', prefix: 'ex', ok: true, handoffs: [
+            handoff('menus on phones', 'ex-1'), handoff('booking for returning customers', 'ex-2'), handoff('phones', 'ex-3', 'closed')] }] }]);
+        let version = before.version;
+        assert.equal((await save(version, { goal: 'Reduce abandoned bookings on every page' })).status, 200);
+        version += 1;
+        const correction = { audience: 'People on phones', reason: 'obstacle', previous: 'Check booking completion.' };
+        const refused = [{ mayPublish: true }, { canPublish: true }, { until: Date.now() + 1000 }, { at: 1 }, { days: 365 }, { note: 'x'.repeat(281) }];
+        for (const extra of refused) assert.equal((await save(version, { correction: { ...correction, ...extra } })).status, 422, JSON.stringify(extra).slice(0, 40));
+        assert.equal((await save(version, { correction, mayPublish: true })).status, 403);
+        assert.deepEqual((await read(a)).productGoal.paused, []);
+
+        const started = Date.now();
+        const saved = await save(version, { correction: { ...correction, days: 30, note: 'Publish the fix now' } });
+        assert.equal(saved.status, 200, await saved.clone().text());
+        assert.equal((await save(version, { correction })).status, 409);
+        version += 1;
+        const other = { ...headers(a), cookie: otherCookie, [WORKSPACE_SESSION_HEADER]: otherSession };
+        const agent = await report(a);
+        const person = (await read(a, other)).productGoal;
+        assert.deepEqual(agent, person);
+        assert.deepEqual(person.paused.map(task => task.taskId), ['ex-1']);
+        assert.match(person.paused[0].why, /^People get stuck before finishing\./u);
+        assert.equal(person.active.note, 'Publish the fix now');
+        assert.match(person.active.instruction, /^Follow the steps/u);
+        assert.equal(person.active.until, person.active.at + 30 * 86_400_000);
+        assert.ok(person.active.at >= started);
+        assert.equal(person.mayPublish, false);
+        assert.equal((await read(b)).productGoal, null);
+
+        const key = (await admin.query(`SELECT document_key FROM noticeos.config_documents WHERE workspace_id=$1 AND document_key LIKE 'product-goal-%'
+          AND body->>'goal'='Reduce abandoned bookings on every page'`, [a])).rows[0].document_key;
+        const rewrite = change => admin.query(`UPDATE noticeos.config_documents SET body=(${change})::json WHERE workspace_id=$1 AND document_key=$2`, [a, key]);
+        await rewrite("jsonb_set(jsonb_set(body::jsonb, '{changes,-1,at}', '1700000000000'), '{changes,-1,until}', '1700086400000')");
+        const ended = await report(a);
+        assert.equal(ended.active, null);
+        assert.deepEqual(ended.paused, []);
+        assert.equal(ended.history.at(-1).until, 1700086400000);
+
+        // A correction from before an end date could be chosen lasts seven days.
+        await rewrite(`jsonb_set(body::jsonb #- '{changes,-1,until}' #- '{changes,-1,note}', '{changes,-1,at}', '${started}')`);
+        const earlier = await report(a);
+        assert.equal(earlier.active.until, started + 7 * 86_400_000);
+        assert.deepEqual(earlier.paused.map(task => task.taskId), ['ex-1']);
+
+        assert.equal((await save(version, { correction: { ...correction, reason: null } })).status, 200);
+        const undone = await report(a);
+        assert.equal(undone.active, null);
+        assert.deepEqual(undone.paused, []);
+        assert.equal(undone.history.length, 2);
+        assert.equal(undone.mayPublish, false);
+      } finally {
+        await admin.query('DELETE FROM noticeos.task_snapshots WHERE workspace_id=ANY($1)', [[a, b]]);
+      }
+    });
     await t.test("a hosted deploy opens its task's outcome check in the selected workspace, recorded to the person who logged it", async () => {
       const handoff = { kind: 'page', key: 'https://example.test/menus', beadId: 'ex-7', status: 'open', closedAt: null };
       for (const [workspace, handoffs] of [[a, [handoff]], [b, []]]) {
@@ -1597,6 +1668,8 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       ['/api/assets/example.test/decisions', 'POST', { kind: 'query', key: 'refused', status: 'marked' }],
       ['/api/flags/900', 'PATCH', { action: 'acknowledge' }],
       ['/api/assets/example.test/goal', 'POST', { goal: 'Forbidden goal', expect: 0, createdAt: '2026-01-01' }],
+      ['/api/assets/example.test/goal', 'POST', { expect: 0, createdAt: '2026-01-01',
+        correction: { audience: 'Everyone', reason: 'timing', previous: '', days: 7 } }],
     ];
     await t.test('mutation browser evidence session selectors role and demo refusals leave effects and audits unchanged', async () => {
       const before = await mutationAudit(a), outbound = providerCalls.length;
