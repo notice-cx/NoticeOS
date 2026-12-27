@@ -492,8 +492,14 @@ test('MCP helper selection inspects the bounded actual tool request', async () =
   const result = { outcome: 'insufficient-evidence', summary: 'Saved reports do not contain comparable dates.', findings: [] };
   assert.equal((await towerOperation(mcp('read_analysis_run', selection))).action, 'analysis.read');
   assert.equal((await towerOperation(mcp('complete_analysis_run', { ...selection, result }))).action, 'analysis.complete');
+  assert.equal((await towerOperation(mcp('complete_analysis_run', { ...selection, assignment: 2, result }))).action, 'analysis.complete');
+  await assert.rejects(towerOperation(mcp('read_analysis_run', { ...selection, assignment: 2 })), OperationRefused);
   await assert.rejects(towerOperation(mcp('read_analysis_run', { ...selection, workspace: runId })), OperationRefused);
   await assert.rejects(towerOperation(mcp('complete_analysis_run', { ...selection, result: [] })), OperationRefused);
+  // Reading the work history needs a member; pausing or reassigning work needs who may start a run.
+  assert.equal((await towerOperation(request('/api/analysis-workflows/agent-work'))).action, 'workflows.read');
+  assert.equal((await towerOperation(request('/api/analysis-workflows/agent-work', 'POST', { expect: 0, paused: true }))).action, 'workflows.run');
+  assert.equal((await towerOperation(request(`/api/analysis-workflows/${workflowId}/runs/${runId}/control`, 'POST', { action: 'stop', assignment: 1 }))).action, 'workflows.run');
   const assignment = request(`/api/analysis-workflows/${workflowId}/runs/${runId}/assignment`, 'POST', { projectId: runId });
   assert.equal((await ingestOperation('analysisAssignment', assignment)).action, 'analysis.assign');
   await assert.rejects(ingestOperation('hostedTaskRequest', assignment), OperationRefused);

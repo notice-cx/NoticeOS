@@ -1560,6 +1560,68 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       const edits = await Promise.all(['Improve bookings', 'Improve visits'].map(goal => save({ expect: 5, goal })));
       assert.deepEqual(edits.map(response => response.status).sort(), [200, 409]);
     });
+    await t.test('agent work is controlled per assignment and workspace, and more spending never lets it publish', async () => {
+      const api = '/api/analysis-workflows', history = api + '/agent-work';
+      const json = async (response, status) => { const text = await response.text(); assert.equal(response.status, status, text); return JSON.parse(text); };
+      const read = async (workspace, evidence = headers(workspace)) => json(await towerFetch.fetch(origin + history, { headers: evidence }), 200);
+      const keyed = (path, key, body) => mutate(a, path, 'POST', body, { ...headers(a), 'Idempotency-Key': key });
+      const successor = { ...headers(a), cookie: otherCookie, [WORKSPACE_SESSION_HEADER]: otherSession };
+      const { workflow } = await json(await keyed(api, 'generated-review', { name: 'Generated review', template: 'weekly-search-review', assetIds: ['example.test'], trigger: { kind: 'manual' } }), 201);
+      const { run } = await json(await keyed(`${api}/${workflow.id}/runs`, 'generated-run', {}), 201);
+      const control = `${api}/${workflow.id}/runs/${run.id}/control`, complete = `${api}/${workflow.id}/runs/${run.id}/complete`;
+      const change = (body, evidence) => mutate(a, control, 'POST', body, evidence);
+      const documents = async () => (await admin.query("SELECT workspace_id,document_key,version,updated_by FROM noticeos.config_documents WHERE document_key LIKE 'agent-%' ORDER BY 1,2")).rows;
+      const result = { outcome: 'no-action', summary: 'Nothing needs a change.', findings: [] };
+      const [constants] = (await admin.query("SELECT body::text AS body,version FROM noticeos.config_documents WHERE workspace_id=$1 AND document_key='constants'", [a])).rows;
+      const [{ last }] = (await admin.query('SELECT max(change_id) AS last FROM noticeos.config_changes')).rows;
+      try {
+        for (const [path, body] of [[control, { action: 'stop', assignment: 1, mayPublish: true }], [history, { expect: 0, paused: false, canPublish: true }]])
+          assert.equal((await mutate(a, path, 'POST', body)).status, 400);
+        // A viewer, the demo, another workspace, another site and a mismatched session change nothing.
+        await enginePool.query("UPDATE noticeos_identity.auth_member SET role='viewer' WHERE organization_id=$1 AND user_id=$2", [a, otherPerson.id]);
+        try {
+          assert.equal((await read(a, successor)).runs[0].id, run.id);
+          for (const [path, body] of [[control, { action: 'stop', assignment: 1 }], [history, { expect: 0, paused: true }]]) {
+            for (const evidence of [successor, { ...headers(a), origin: 'https://foreign.example.test' }, { ...headers(a), cookie: otherCookie }])
+              assert.equal((await mutate(a, path, 'POST', body, evidence)).status, 403);
+            // The demo has no agent work at all.
+            assert.equal((await mutate(demo, path, 'POST', body, headers(demo), demoFetch)).status, 404);
+          }
+        } finally { await enginePool.query("UPDATE noticeos_identity.auth_member SET role='owner' WHERE organization_id=$1 AND user_id=$2", [a, otherPerson.id]); }
+        assert.equal((await mutate(b, control, 'POST', { action: 'stop', assignment: 1 })).status, 404);
+        assert.deepEqual((await read(b)).runs, []);
+        assert.deepEqual(await documents(), []);
+
+        // Two people act on the page they both opened: one decision stands.
+        const taken = await Promise.all([change({ action: 'take-over', assignment: 1 }), change({ action: 'take-over', assignment: 1 }, successor)]);
+        assert.deepEqual(taken.map(({ status }) => status).sort(), [200, 409]);
+        assert.equal((await mutate(a, complete, 'POST', { ...result, assignment: 1 })).status, 409);
+        assert.equal((await mutate(a, complete, 'POST', result)).status, 409);
+        assert.equal((await json(await change({ action: 'hand-over', assignment: 2, direction: 'Look at phones first.' }), 200)).control.assignment, 3);
+        assert.equal((await json(await change({ action: 'stop', assignment: 3 }), 200)).control.stopRequestedAt > 0, true);
+        assert.equal((await read(a, successor)).runs[0].control.stopRequestedAt > 0, true);
+        assert.equal((await mutate(a, complete, 'POST', { ...result, assignment: 3 })).status, 409);
+
+        const { pause } = await json(await mutate(a, history, 'POST', { expect: 0, paused: true, product: 'example.test' }), 200);
+        assert.deepEqual(pause, { version: 1, all: false, products: ['example.test'] });
+        assert.equal((await mutate(a, history, 'POST', { expect: 0, paused: false }, successor)).status, 409);
+        assert.deepEqual((await read(b)).pause, { version: 0, all: false, products: [] });
+        assert.equal((await documents()).every(row => row.workspace_id === a && [person.id, otherPerson.id].includes(row.updated_by)), true);
+
+        const before = await read(a), cap = JSON.parse(constants.body).monthly_caps.data_usd;
+        await json(await mutate(a, '/api/config', 'PUT', { ops: [{ kind: 'file-json-set', file: 'config/constants.json', pointer: '/monthly_caps/data_usd', expect: cap, value: cap * 10 }],
+          expectVersions: { 'config/constants.json': constants.version } }), 200);
+        const after = await read(a);
+        assert.deepEqual({ ...after, generatedAt: null }, { ...before, generatedAt: null });
+        assert.equal(after.runs.every(entry => entry.mayPublish === false), true);
+        assert.equal((await mutate(a, control, 'POST', { action: 'hand-over', assignment: 3, mayPublish: true })).status, 400);
+      } finally {
+        // The later cases count these workspaces' settings changes.
+        await admin.query('DELETE FROM noticeos.config_changes WHERE change_id>$1', [last]);
+        await admin.query("UPDATE noticeos.config_documents SET body=$2,version=$3 WHERE workspace_id=$1 AND document_key='constants'", [a, constants.body, constants.version]);
+        await admin.query("DELETE FROM noticeos.config_documents WHERE document_key LIKE 'agent-%'");
+      }
+    });
     await t.test("a hosted deploy opens its task's outcome check in the selected workspace, recorded to the person who logged it", async () => {
       const handoff = { kind: 'page', key: 'https://example.test/menus', beadId: 'ex-7', status: 'open', closedAt: null };
       for (const [workspace, handoffs] of [[a, [handoff]], [b, []]]) {
