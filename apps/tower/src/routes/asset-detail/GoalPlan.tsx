@@ -77,7 +77,7 @@ export function GoalPlanFields({ plan, hint, measurements, gap, disabled, onChan
     </div>
     {baseline && <>
       <div className="space-y-1.5">
-        <label htmlFor={id + "-target"} className="font-medium">Target {rate(baseline.measure)}</label>
+        <label htmlFor={id + "-target"} className="font-medium">{goalMeasure(baseline.measure)?.per === "day" ? "Daily" : "Weekly"} target</label>
         <input id={id + "-target"} type="number" min={0} max={1e12} step="any" className={field + " tabular-nums"} disabled={disabled}
           value={plan.target ?? ""} aria-describedby={hint ? id + "-hint" : undefined}
           onChange={event => onChange({ target: event.target.value })} />
@@ -103,32 +103,27 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 /** The saved plan. Its baseline is the one it was saved with; a reading taken
  * since then is shown once the check is due, with no claim about its cause. */
-export function GoalPlanSummary({ plan, gap, since, today, disowned }: {
+export function GoalPlanSummary({ plan, gap, since, today }: {
   plan: GoalPlan | null;
   gap: BaselineGap | null;
   /** The same measure over a period that began after the baseline. */
   since: GoalBaseline | null;
   today: string;
-  /** The baseline's source, when someone has said it is not this product's. */
-  disowned: string | null;
 }) {
   const baseline = plan?.baseline ?? null;
   const due = !!plan?.checkOn && plan.checkOn <= today;
-  return <dl className="grid max-w-3xl gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+  return <dl className="grid max-w-3xl gap-x-6 gap-y-3 pb-3 text-sm sm:grid-cols-2">
     {plan && <Row label="For">{plan.audience}</Row>}
     {baseline ? <>
-      <Row label="Baseline">{disowned
-        ? `${disowned} was marked as not this product. Edit the goal to choose another measurement.`
-        : <><Baseline baseline={baseline} />{wider(plan!) && <span className="block text-xs text-muted-foreground">{wider(plan!)}</span>}</>}</Row>
-      {!disowned && <>
-        <Row label="Target">{plan!.target === null ? "Not set"
-          : <span className="tabular-nums">{figure(plan!.target)} {rate(baseline.measure)}</span>}</Row>
-        <Row label={due ? "Check due" : "Check on"}>{plan!.checkOn ? formatCalendarDate(plan!.checkOn) : "Not set"}</Row>
-        {due && <Row label="Since then">{since ? <>
-          <Baseline baseline={since} />
-          <span className="block text-xs text-muted-foreground">This compares two periods. It doesn’t show what caused a difference.</span>
-        </> : "No complete period since the baseline."}</Row>}
-      </>}
+      <Row label="Baseline"><Baseline baseline={baseline} />
+        {wider(plan!) && <span className="block text-xs text-muted-foreground">{wider(plan!)}</span>}</Row>
+      <Row label="Target">{plan!.target === null ? "Not set"
+        : <span className="tabular-nums">{figure(plan!.target)} {rate(baseline.measure)}</span>}</Row>
+      <Row label={due ? "Check due" : "Check on"}>{plan!.checkOn ? formatCalendarDate(plan!.checkOn) : "Not set"}</Row>
+      {due && <Row label="Since then">{since ? <>
+        <Baseline baseline={since} />
+        <span className="block text-xs text-muted-foreground">This compares two periods. It doesn’t show what caused a difference.</span>
+      </> : "No complete period since the baseline."}</Row>}
     </> : gap && <Row label="No baseline yet"><Gap gap={gap} /></Row>}
   </dl>;
 }
@@ -136,7 +131,7 @@ export function GoalPlanSummary({ plan, gap, since, today, disowned }: {
 const KIND = { maintain: "Keep it working", improve: "Improve it" };
 
 export function GoalWorkList({ work }: { work: GoalWork[] }) {
-  return <div className="max-w-3xl space-y-2 text-sm">
+  return <div className="max-w-3xl space-y-2 pt-3 text-sm">
     <h3 className="font-semibold">Proposed work</h3>
     <ul className="space-y-2">
       {work.map(item => <li key={item.kind} className="break-words" data-goal-work={item.kind}>

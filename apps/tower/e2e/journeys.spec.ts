@@ -3062,6 +3062,45 @@ test("a failed setup save is recoverable without duplicate creation or false suc
   await testInfo.attach("recovered-asset", { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
 });
 
+test("a first goal starts from measured visitors, and rejecting their source removes the number", { tag: PR_SMOKE }, async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(new Date(JOURNEY_NOW));
+  await addAssetByApi(page);
+  expect((await page.request.post("/__journey/revenue-history")).ok()).toBe(true);
+  await page.goto(`/assets/${JOURNEY_ASSET}/sources`);
+  const form = page.getByRole("form", { name: "What should improve first?" });
+  const baseline = form.getByRole("group", { name: "Baseline" });
+  await expect(form.getByRole("textbox", { name: /Product goal/ })).toHaveValue(/visitors/);
+  await expect(baseline).toContainText(/\d visitors a day.*Google Analytics · .* reported/);
+  const target = await form.getByRole("spinbutton", { name: "Daily target" }).inputValue();
+  expect(Number(target)).toBeGreaterThan(0);
+  await form.getByRole("combobox", { name: "Who is it for?" }).selectOption("Returning visitors");
+  await expect(baseline).toContainText("This count includes everyone, not only returning visitors.");
+  await assertNoPageOverflow(page);
+  await testInfo.attach("goal-form", { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
+  await form.getByRole("button", { name: "Save goal" }).click();
+  await page.reload();
+
+  const saved = page.getByRole("region", { name: "Your goal" });
+  await expect(saved).toContainText(`${Number(target).toLocaleString("en-US")} a day`);
+  await expect(saved.locator('[data-goal-work="maintain"]')).toContainText("returning visitors");
+  await expect(saved.locator('[data-goal-work="improve"]')).toContainText("returning visitors");
+  await saved.getByText("Sources for this product").click();
+  await expect(saved.locator("[data-source-match]").first()).toBeVisible();
+  await assertNoPageOverflow(page);
+  await testInfo.attach("goal-saved", { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
+  await saved.getByRole("button", { name: "Google Analytics is not this product" }).click();
+  await expect(saved.getByText("Google Analytics was marked as not this product.")).toBeVisible();
+  await expect(saved).not.toContainText("visitors a day");
+  await expect(saved.locator('[data-goal-work="maintain"]')).toContainText("Can start now");
+  await expect(saved.locator('[data-goal-work="improve"]')).toContainText("Waits for a baseline");
+  await testInfo.attach("source-rejected", { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
+  await page.reload();
+  await expect(saved).not.toContainText("visitors a day");
+  await saved.getByText("Sources for this product").click();
+  await saved.getByRole("button", { name: /^Undo: Google Analytics/ }).click();
+  await expect(saved).toContainText("visitors a day");
+});
+
 test("a correction shows the open task it would pause, pauses it once saved and lets it continue when undone", async ({ page }, testInfo) => {
   const post = async (path: string) => {
     const response = await page.request.post(`/__journey/${path}`);

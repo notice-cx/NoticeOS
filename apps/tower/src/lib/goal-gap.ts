@@ -11,8 +11,10 @@ export interface BaselineGap { text: string; link: { label: string; to: string }
 const needs = `A baseline needs ${LEAST_BASELINE_DAYS} days of reports.`;
 
 /** Why a goal has no baseline and the one step that would give it one. */
-export function baselineGap({ goal, measurements, sources, readings, asset, editing }: {
+export function baselineGap({ goal, measurements, sources, readings, asset, editing, origin }: {
   goal: string; measurements: Measurements; sources: FoundSource[]; readings: SourceReading[]; asset: string; editing: boolean;
+  /** Where the saved baseline came from. */
+  origin?: string;
 }): BaselineGap {
   const report = { label: "Set up the nightly report", to: `/assets/${encodeURIComponent(asset)}/settings#data-collection` };
   const topic = goalTopic(goal);
@@ -41,8 +43,8 @@ export function baselineGap({ goal, measurements, sources, readings, asset, edit
     : wanted.measure("ga4/active_users") ? "ga4" : "nightly-report";
   const unclear = sources.find(row => row.unclear && !row.answer && (!feed || feed === row.source));
   if (unclear) return { text: `Confirm that ${unclear.label} reads this product to use its history.`, link: null };
-  const refused = sources.find(row => row.source === feed && row.answer?.match === false);
-  if (refused) return { text: `${refused.label} was marked as not this product. Connect the right one to set a baseline.`,
+  const refused = sources.find(row => (row.source === feed || row.source === origin) && row.answer?.match === false);
+  if (refused) return { text: `${refused.label} was marked as not this product. Connect the right one to set a new baseline.`,
     link: provider(refused.source) ? { label: `Change ${refused.label}`, to: connectHref(provider(refused.source)!, asset) } : report };
   if (wanted && feed === "nightly-report") return { link: report,
     text: `Nothing counts ${wanted.noun} yet. Send a daily count in the nightly report. ${needs}` };

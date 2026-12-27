@@ -182,4 +182,11 @@ describe("who and what the goal is for", () => {
     expect(suggest(28)).toMatch(/Google search/);
     expect(suggest(6)).toBe(productStart(product(), [], now, null).goal);
   });
+
+  it("checks what the goal is about, whether or not a source measures it", () => {
+    const next = (goal: string) => productStart(product(), [], now, goal).next;
+    expect(new Set(["More search clicks", "More visitors", "Improve bookings", "Clearer menus"].map(next)).size).toBe(4);
+    const measured = productStart(clicks(daily(28, () => 10)), [], now, null);
+    expect(measured.access).toBeNull();
+  });
 });

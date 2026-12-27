@@ -4,7 +4,7 @@ import type { SourceReading } from "@shared/connection-status";
 import { pulseAmber } from "@shared/freshness";
 import { isGoalPlan, type Audience, type GoalPlan } from "@shared/goal-plan";
 import { MAX_GOAL } from "@shared/product-goal";
-import { actions, goalMeasurements } from "./goal-measures";
+import { actions, goalMeasurements, goalTopic } from "./goal-measures";
 import { asAudience } from "./goal-work";
 
 type Identity = { id: string; createdAt: string };
@@ -110,7 +110,7 @@ export function productStart(data: Snapshot, readings: SourceReading[], nowMs: n
     : traffic ? `${traffic === "gsc/clicks" ? "Google Search Console" : "Google Analytics"} has enough history to measure this.`
     : `Suggested from the product type · ${website ? "Website" : "App"}.`;
   const start = website ? "the home page" : "the first screen";
-  const access = accessState(readings, !!reportTime);
+  const access = accessState(readings, !!reportTime || !!traffic);
   const partial = stale || access !== null || readings.some(row => row.kind === "not-connected");
   const plan = { purpose, goal, audience: suggested, access, partial };
   if (watches.open.length) return { ...plan, evidence: "A change is already being measured.",
@@ -121,6 +121,11 @@ export function productStart(data: Snapshot, readings: SourceReading[], nowMs: n
     next: "Group those responses by where people got stuck and check the most common problem first." };
   if (stale) return { ...plan, evidence: "The last daily report is out of date.",
     next: "Check the reporting connection before using its numbers to choose a change." };
+  const topic = goalTopic(goal);
+  if (topic?.noun.startsWith("search")) return { ...plan, evidence: basedOn,
+    next: `Search for this product ${where}. Does each result say what people will find?` };
+  if (topic?.noun === "visitors") return { ...plan, evidence: basedOn,
+    next: `Open the page most visitors land on ${where}. Is the next step clear?` };
   if (saved && saved !== proposal) return { ...plan, evidence: basedOn,
     next: /\bbookings?\b/iu.test(saved)
       ? `Check the booking form ${where}. Is anything missing before the confirmation step?`

@@ -65,11 +65,11 @@ it("suggests a dated baseline, a target and a check date, and saves what the per
   expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toMatch(/Google search/);
   expect(baseline()).toContain("70 Google search clicks a week");
   expect(baseline()).toMatch(/Google Search Console · .*Jun 5.*Jul 2.* · all 28 days reported/);
-  expect(screen.getByLabelText<HTMLInputElement>("Target a week").value).toBe("77");
+  expect(screen.getByLabelText<HTMLInputElement>("Weekly target").value).toBe("77");
   expect(screen.getByLabelText<HTMLInputElement>("Check on").value).toBe("2026-08-05");
   fireEvent.change(screen.getByLabelText("Who is it for?"), { target: { value: "People on phones" } });
   expect(screen.getByText("This count includes everyone, not only people on phones.")).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("Target a week"), { target: { value: "90" } });
+  fireEvent.change(screen.getByLabelText("Weekly target"), { target: { value: "90" } });
   fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
   expect(await screen.findByRole("button", { name: "Edit goal" })).toBeTruthy();
   expect(sent[0]).toMatchObject({ expect: 0, plan: plan({ audience: "People on phones", target: 90 }) });
@@ -81,7 +81,7 @@ it("shows no number when nothing measures the goal, and leaves upkeep free to st
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Improve bookings" } });
   expect(baseline()).toMatch(/^No baseline yetNothing counts bookings yet/);
   expect(baseline()).not.toMatch(/\b0\b/);
-  expect(screen.queryByLabelText(/^Target/)).toBeNull();
+  expect(screen.queryByLabelText(/target$/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
   expect(screen.getByText("No baseline yet")).toBeTruthy();
   expect(work()[0]).toContain("Can start now");
@@ -155,6 +155,11 @@ it("compares a due goal with a later period without claiming a cause, and drops 
   expect(screen.getByText("84 Google search clicks a week")).toBeTruthy();
   expect(screen.getByText(/doesn’t show what caused a difference/)).toBeTruthy();
   later.unmount();
+  // An early check compares the shorter period there is, never days the baseline already covers.
+  data.productGoal = { ...data.productGoal, plan: plan({ checkOn: "2026-07-17" }) };
+  const early = open(data, { fetch: refuse, at: Date.parse("2026-07-18T14:00:00Z") });
+  expect(screen.getByText("84 Google search clicks a week").nextElementSibling?.textContent).toMatch(/Jul 5–18.*all 14 days/);
+  early.unmount();
   data.sourceMatches = { version: 1, decisions: [{ source: "gsc", ref: "siteUrl=https://meadow.example/", match: false, at: now }] };
   open(data, { fetch: refuse, at });
   expect(screen.getByText(/Google Search Console was marked as not this product/)).toBeTruthy();

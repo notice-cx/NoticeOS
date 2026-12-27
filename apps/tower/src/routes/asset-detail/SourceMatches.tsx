@@ -66,7 +66,7 @@ export function SourceMatches({ asset, readings, matches: { sources, answer, sav
     onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer py-3 font-medium">
       Sources for this product <span className="ml-1 text-xs font-normal text-muted-foreground">
-        {asking ? `${asking} to confirm` : sources.length ? `${used.length} in use` : "None yet"}</span>
+        {asking ? `${asking} to confirm` : used.length ? `${used.length} in use` : "None in use"}</span>
     </summary>
     {open && sources.length > 0 && <ul className="divide-y divide-border/60">
       {sources.map(row => {

@@ -1,6 +1,6 @@
 import { siteHost } from "@noticeos/contract/site-discovery";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
-import type { SourceReading } from "@shared/connection-status";
+import { isUnusedSource, type SourceReading } from "@shared/connection-status";
 import { integrationLabel } from "@shared/integrations";
 import { readDecisions, type MatchedSource, type SourceDecision } from "@shared/source-match";
 import type { SignalTrend } from "@shared/wall";
@@ -51,7 +51,14 @@ function connection(data: Page, source: MatchedSource) {
   return { ref, unclear: false, reads: property !== undefined ? `GA4 property ${property} · Chosen in Data sources`
     : project !== undefined ? `Project ${project} · Chosen in Data sources`
     : source === "bing-webmaster" ? `${own ?? data.asset.id} · Same address`
-    : "Chosen by the connected account" };
+    : "Matched through the connected account" };
+}
+
+function hasHistory({ performance, executive }: Page, source: MatchedSource) {
+  if (source === "posthog") return !!executive?.product;
+  const trend = source === "ga4" ? performance.activeUsers
+    : source === "gsc" ? performance.webSearchClicks.google : performance.webSearchClicks.bing;
+  return trend.series.length > 0;
 }
 
 /** The sources that already supply this product, with why each was matched. */
@@ -59,7 +66,8 @@ export function findSources(data: Page, readings: SourceReading[], decisions: So
   const found: Omit<FoundSource, "answer" | "label">[] = [];
   for (const [source, uses] of CONNECTIONS) {
     const reading = readings.find(row => row.id === source);
-    if (!reading || ["not-connected", "not-using", "not-applicable"].includes(reading.kind)) continue;
+    // A disconnected source still supplies the history it left.
+    if ((!reading || isUnusedSource(reading.kind)) && !hasHistory(data, source)) continue;
     found.push({ source, uses, ...connection(data, source) });
   }
   const { reportedAt, negativeFeedback, code } = data.productEvidence;

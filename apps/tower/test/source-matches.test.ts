@@ -66,7 +66,12 @@ it("asks again when the source is pointed somewhere else", () => {
 });
 
 it("lists no source that isn't connected, and reads a damaged save as no answer", () => {
-  expect(findSources(product("https://shop.example.com/"), [reading("gsc", "not-connected")], []).map(row => row.source)).not.toContain("gsc");
+  const data = product("https://shop.example.com/");
+  const listed = () => findSources(data, [reading("gsc", "not-connected")], []).map(row => row.source);
+  // The history a disconnected source left still counts, so it can still be rejected.
+  expect(listed()).toContain("gsc");
+  data.performance.webSearchClicks.google = { ...data.performance.webSearchClicks.google, series: [] };
+  expect(listed()).not.toContain("gsc");
   for (const raw of [null, "{", "{}", JSON.stringify([{ source: "gsc", ref: "x", match: null, at: 1 }]), JSON.stringify([{ source: "billing", ref: "x", match: true, at: 1 }])]) {
     expect(savedDecisions(raw)).toEqual([]);
   }

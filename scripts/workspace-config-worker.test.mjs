@@ -1634,6 +1634,9 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       assert.deepEqual(kept, answer);
       assert.ok(Math.abs(Date.now() - at) < 60_000);
       assert.equal((await read(b)).sourceMatches, null);
+      const report = await stored(a, '/api/mcp', mcpQuestion('property_report', { asset: 'example.test' }));
+      assert.equal(report.status, 200, await report.clone().text());
+      assert.deepEqual((await report.json()).result.structuredContent.sourceMatches.decisions, [{ at, ...answer }]);
       assert.deepEqual(await configuration(), before);
       assert.equal((await save({ expect: 1, match: null })).status, 200);
       assert.deepEqual((await read(a)).sourceMatches, { version: 2, decisions: [] });

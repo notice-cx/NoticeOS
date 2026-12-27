@@ -77,14 +77,15 @@ function average(points: SeriesPoint[], per: "day" | "week") {
   return points.reduce((sum, point) => sum + point.v, 0) / points.length * (per === "week" ? 7 : 1);
 }
 
-/** What this product's own sources can already measure, most specific first. */
-export function goalMeasurements(data: Measured, nowMs: number): Measurements {
+/** What this product's own sources can already measure, most specific first.
+ * `after` leaves out the days a saved baseline already covers. */
+export function goalMeasurements(data: Measured, nowMs: number, after = ""): Measurements {
   const today = revenueCalendarDate(new Date(nowMs), data.osTimeZone);
   const usable: Measurement[] = [], short: ShortMeasure[] = [];
   for (const [measure, series] of measureSeries(data)) {
     const per = goalMeasure(measure)?.per;
     if (!per) continue;
-    const byDay = new Map(series.filter(point => Number.isFinite(point.v) && point.v >= 0 && point.t <= today)
+    const byDay = new Map(series.filter(point => Number.isFinite(point.v) && point.v >= 0 && point.t <= today && point.t > after)
       .map(point => [point.t, point]));
     const points = [...byDay.values()].sort((a, b) => a.t.localeCompare(b.t));
     const first = points[0]?.t, through = points.at(-1)?.t;

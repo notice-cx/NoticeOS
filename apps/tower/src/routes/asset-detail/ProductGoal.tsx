@@ -89,9 +89,9 @@ function GoalEditor({ data: page, readings: allReadings, nowMs, overview }: Prop
   const measurements = goalMeasurements(data, nowMs);
   const baseline = savedPlan?.baseline ?? null;
   const origin = baseline && goalMeasure(baseline.measure);
-  const disowned = origin && rejected.has(origin.source) ? origin.sourceLabel : null;
-  const trusted = savedPlan && (disowned ? withoutBaseline(savedPlan) : savedPlan);
-  const gap = baselineGap({ goal: goal.trim(), measurements, sources, readings: allReadings, asset: asset.id, editing });
+  const trusted = savedPlan && (origin && rejected.has(origin.source) ? withoutBaseline(savedPlan) : savedPlan);
+  const gap = baselineGap({ goal: goal.trim(), measurements, sources, readings: allReadings, asset: asset.id, editing,
+    origin: origin?.source });
   const sourceList = <SourceMatches asset={asset.id} readings={allReadings} matches={matches} />;
   if (!editing) return (
     <section className="min-w-0 space-y-2" aria-labelledby={input}>
@@ -101,8 +101,8 @@ function GoalEditor({ data: page, readings: allReadings, nowMs, overview }: Prop
           : <Button variant="ghost" onClick={() => edit(saved)}>Edit goal</Button>}
       </div>
       <p className="break-words text-lg font-medium">{result.goal}</p>
-      {(savedPlan || !overview) && <GoalPlanSummary plan={savedPlan ?? null} gap={overview ? null : gap} today={today} disowned={disowned}
-        since={measurements.usable.find(item => item.baseline.measure === baseline?.measure && item.baseline.from > baseline.to)?.baseline ?? null} />}
+      {(trusted || !overview) && <GoalPlanSummary plan={trusted ?? null} gap={overview ? null : gap} today={today}
+        since={baseline && (goalMeasurements(data, nowMs, baseline.to).usable.find(item => item.baseline.measure === baseline.measure)?.baseline ?? null)} />}
       <NextCheck {...result} work={review.work} />
       {!overview && <GoalWorkList work={goalWork({
         plan: trusted ?? { audience: "Everyone", baseline: null, target: null, checkOn: null },
