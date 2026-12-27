@@ -77,7 +77,7 @@ export function weeklyTimesBetween(
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(item => item.type === type)?.value ?? '';
   const now = DAYS.indexOf(part('weekday')) * 1440 + Number(part('hour')) * 60 + Number(part('minute'));
   const due = schedule.weekday * 1440 + schedule.hour * 60 + schedule.minute;
-  const wait = (due - now + WEEK_MINUTES) % WEEK_MINUTES || WEEK_MINUTES;
+  const wait = ((due - now + WEEK_MINUTES) % WEEK_MINUTES || WEEK_MINUTES) - (from.getTime() % 60_000) / 60_000;
   const left = (to.getTime() - from.getTime()) / 60_000 - wait;
   return left <= 0 ? 0 : Math.ceil(left / WEEK_MINUTES);
 }

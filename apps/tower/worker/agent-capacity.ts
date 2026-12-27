@@ -3,7 +3,7 @@ import {
   type AgentCapacity, type AgentJob, type AgentJobSize, type AgentMonth, type AgentWorkDecision,
 } from "@noticeos/contract/agent-capacity";
 import type { Transaction } from "@noticeos/postgres";
-import type { AnalysisExtraAnswer, AnalysisResult, AnalysisTemplateId, AnalysisTrigger, AnalysisWaiting } from "../shared/analysis-workflows";
+import type { AnalysisExtraAnswer, AnalysisResult, AnalysisRunSource, AnalysisTemplateId, AnalysisTrigger, AnalysisWaiting } from "../shared/analysis-workflows";
 import { readWorkspaceDocument, saveWorkspaceDocument } from "./workspace-document";
 
 // The included agent work of one workspace, read from what its runs did. A
@@ -13,6 +13,8 @@ import { readWorkspaceDocument, saveWorkspaceDocument } from "./workspace-docume
 
 export const AGENT_CAPACITY_KEY = "agent-capacity";
 const ALLOWED_KEPT = 200;
+/** The schedule still starts a check this long after the time it missed. */
+const CATCH_UP_MS = 24 * 60 * 60_000;
 
 /** The weekly review is the included check. The visibility review looks for something to improve. */
 const SIZE: Record<AnalysisTemplateId, AgentJobSize> = { "weekly-search-review": "check", "seo-ai-visibility": "improvement" };
@@ -58,7 +60,8 @@ async function readDocument(tx: Transaction): Promise<Pick<AgentLedger, "waiting
 
 export const readWaitingRuns = async (tx: Transaction): Promise<WaitingRun[]> => (await readDocument(tx)).waiting;
 
-type RunRow = { id: string; retryOf: string | null; template: AnalysisTemplateId; outcome: AnalysisResult["outcome"] | null };
+type RunRow = { id: string; workflowId: string; source: AnalysisRunSource; createdAt: string; retryOf: string | null;
+  template: AnalysisTemplateId; outcome: AnalysisResult["outcome"] | null };
 
 /** A run and its repeats are one job. A repeat of an earlier month's run starts a job of its own. */
 function jobsOf(rows: readonly RunRow[], allowed: readonly AllowedRun[]): Map<string, Job> {
@@ -89,7 +92,8 @@ export async function readAgentLedger(tx: Transaction, at: string): Promise<Agen
   const document = await readDocument(tx);
   const saved = await tx.query<Workflow & { id: string; trigger: string }>(`SELECT workflow_id AS id, template, enabled,
       updated_at AS "updatedAt", trigger_config AS trigger FROM noticeos.analysis_workflows WHERE workspace_id=$1::uuid`, [tx.workspaceId]);
-  const rows = await tx.query<RunRow>(`SELECT r.run_id AS id, r.retry_of AS "retryOf", w.template, r.result->>'outcome' AS outcome
+  const rows = await tx.query<RunRow>(`SELECT r.run_id AS id, r.workflow_id AS "workflowId", r.source, r.created_at AS "createdAt",
+        r.retry_of AS "retryOf", w.template, r.result->>'outcome' AS outcome
       FROM noticeos.analysis_workflow_runs r JOIN noticeos.analysis_workflows w USING (workspace_id, workflow_id)
       WHERE r.workspace_id=$1::uuid AND r.created_at >= $2::timestamptz AND r.created_at < $3::timestamptz`,
   [tx.workspaceId, month.start, month.end]);
@@ -102,15 +106,16 @@ export async function readAgentLedger(tx: Transaction, at: string): Promise<Agen
     const workflow = workflows.get(workflowId);
     return workflow && (request.source === "manual" || Date.parse(request.scheduledAt) >= Date.parse(workflow.updatedAt));
   });
-  let checksAhead = waiting.filter(({ workflowId, request }) => {
-    const workflow = workflows.get(workflowId)!;
-    return request.source === "weekly" && workflow.enabled && SIZE[workflow.template] === "check";
-  }).length;
-  for (const { template, enabled, trigger } of saved) {
+  let checksAhead = 0;
+  for (const { id, template, enabled, updatedAt, trigger } of saved) {
     const schedule = JSON.parse(trigger) as AnalysisTrigger;
-    if (enabled && SIZE[template] === "check" && schedule.kind === "weekly") {
-      checksAhead += weeklyTimesBetween(schedule, new Date(at), new Date(month.end));
-    }
+    if (!enabled || SIZE[template] !== "check" || schedule.kind !== "weekly") continue;
+    checksAhead += weeklyTimesBetween(schedule, new Date(at), new Date(month.end));
+    // The latest check counts too while it waits, or is due and has not started.
+    const since = Math.max(Date.parse(at) - CATCH_UP_MS, Date.parse(updatedAt));
+    const due = weeklyTimesBetween(schedule, new Date(since), new Date(at)) > 0
+      && !rows.some(run => run.workflowId === id && run.source === "weekly" && Date.parse(run.createdAt) >= since);
+    if (due || waiting.some(item => item.workflowId === id && item.request.source === "weekly")) checksAhead++;
   }
   const capacity = agentCapacity({ products: products?.count ?? 0, jobs: [...new Set(jobs.values())], checksAhead, at: new Date(at) });
   return { ...document, waiting, at, month, capacity, jobs, workflows };

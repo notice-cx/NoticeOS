@@ -101,6 +101,9 @@ describe('the month', () => {
     expect(weeklyTimesBetween(monday, START, end)).toBe(4);
     expect(weeklyTimesBetween(monday, new Date('2026-12-28T08:59:00Z'), end)).toBe(1);
     expect(weeklyTimesBetween(monday, new Date('2026-12-28T09:00:20Z'), end)).toBe(0);
+    // Its own minute has begun, so it lies in the day before this moment and not after it.
+    const begun = new Date('2026-12-28T09:00:20Z');
+    expect(weeklyTimesBetween(monday, new Date(begun.getTime() - 24 * 3_600_000), begun)).toBe(1);
     // Friday 08:00 in Tokyo is still Thursday 31 December in UTC.
     const tokyo = { weekday: 5, hour: 8, minute: 0, timeZone: 'Asia/Tokyo' };
     expect(weeklyTimesBetween(tokyo, LAST_WEEK, end)).toBe(1);

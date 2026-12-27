@@ -163,6 +163,18 @@ describe("weekly search reviews", () => {
     expect(await w.runs(improve)).toHaveLength(2);
   });
 
+  it("that are due and have not started yet keep their capacity too", async () => {
+    const w = await workspace();
+    const [review, improve] = [await w.saved("weekly-search-review", MONDAY), await w.saved("seo-ai-visibility")];
+    const { included } = await w.capacity();
+    const kept = async (at: string) => { w.clock(at); return (await w.capacity()).kept; };
+    expect(await kept("2026-12-28T08:59:00.000Z")).toBe(110);
+    expect(await kept("2026-12-28T09:00:20.000Z")).toBe(110);
+    started(await w.start(improve));
+    started(await w.weekly(review, "2026-12-28T09:00:00.000Z"));
+    expect(await w.capacity()).toMatchObject({ kept: 0, used: IMPROVEMENT + 110, included });
+  });
+
   it("that miss their time start with that day's reports, before improvements that waited longer", async () => {
     const w = await workspace();
     w.clock("2026-12-28T08:00:00.000Z");
