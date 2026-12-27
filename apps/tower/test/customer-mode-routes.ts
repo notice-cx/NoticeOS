@@ -70,6 +70,7 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   served("owner", "GET /api/assets/:asset/figures"),
   served("operator", "POST /api/assets/:asset/decisions", { body: { kind: "query", key: "example", status: "ignored" } }),
   served("operator", "DELETE /api/assets/:asset/decisions", { body: { kind: "query", key: "example" } }),
+  served("operator", "POST /api/assets/:asset/recovery", { body: { createdAt: "2026-09-01", expect: 0, release: "1", subject: "example", step: {} } }),
   served("operator", "POST /api/assets/:asset/annotations", { body: { kind: "deploy", at: "2026-09-01T00:00:00Z" } }),
   served("operator", "POST /api/assets/:asset/watch-windows", { body: { metric: "clicks" } }),
   read("GET /api/assets/:asset/watch-query-history", { query: "?metric=clicks&query=example" }),
