@@ -8,9 +8,12 @@ import { handleAssetEraseRequest } from './asset-erase-route';
 import { handleAssetOrderRequest, type AssetOrderWriter } from './asset-order-route';
 import { handleAnnotationRequest, type AnnotationWriter } from './annotation-route';
 import { handleDecisionsRequest } from './decision-route';
+import { narrowForIncident, writeDelegation } from './delegation';
 import { writeWorkspaceGoal } from './product-goal';
+import { writeReleaseRecovery } from './release-recovery';
 import { handleWatchWindowRequest, type WatchWindowWriter } from './watch-window-route';
 import { handleFlagRequest } from './flag-route';
+import { jsonError } from './http';
 import { snapshotRpcData } from './rpc-data';
 
 /** Only the reviewed existing asset/finding writes enter this dispatcher.
@@ -55,7 +58,17 @@ export async function handleHostedAssetMutation(request: Request,
       if (selected.kind === 'create') response = await handleCreateAssetRequest(message, url, ingest);
       else if (selected.kind === 'column') response = await handleAssetColumnRequest(message, url, ingest, selected.asset);
       else if (selected.kind === 'order') response = await handleAssetOrderRequest(message, url, ingest, selected.asset);
-      else if (selected.kind === 'annotation') response = await handleAnnotationRequest(message, url, ingest, selected.asset);
+      else if (selected.kind === 'annotation') {
+        response = await handleAnnotationRequest(message, url, ingest, selected.asset);
+        if (response.ok) {
+          const { annotation } = await response.clone().json() as { annotation: { kind: string; note: string | null } };
+          // The note is saved first, so a retry after a failure here repeats only the narrowing.
+          if (annotation.kind === 'incident') try {
+            await call.withStore(ctx, store => store.write(tx => narrowForIncident(tx, selected.asset,
+              { kinds: 'all', at: Date.now(), reason: annotation.note ?? '' }, call.context.principalId)));
+          } catch { response = jsonError('incident_not_applied', 500); }
+        }
+      }
       else if (selected.kind === 'watch') response = await handleWatchWindowRequest(message, url, ingest, selected.asset);
       else {
         const context = call.context;
@@ -64,6 +77,11 @@ export async function handleHostedAssetMutation(request: Request,
           principalId: context.principalId, sessionId: context.sessionId });
         response = await call.withStore(ctx, store => selected.kind === 'goal'
           ? writeWorkspaceGoal(message, store, selected.asset, context.principalId)
+          : selected.kind === 'recovery'
+          // Only an owner manages members, so this fresh fact tells an owner from an operator.
+          ? writeReleaseRecovery(message, store, selected.asset, { id: context.principalId, owner: context.allowedActions.includes('memberships.manage') })
+          : selected.kind === 'delegation'
+          ? writeDelegation(message, store, selected.asset, context.principalId)
           : selected.kind === 'erase'
           ? handleAssetEraseRequest(message, url, store, selected.asset, actor)
           : selected.kind === 'decision'

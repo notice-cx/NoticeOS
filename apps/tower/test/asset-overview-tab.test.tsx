@@ -167,6 +167,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
     },
     counters: null,
     productGoal: null,
+    releaseRecovery: null,
     productEvidence: { code: null, reportedAt: null, negativeFeedback: null },
     metrics: [
       {
@@ -231,6 +232,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
         workItem("md-4", "Write the sitemap regression check", 3),
       ],
     },
+    delegation: null,
     annotations: {
       items: [
         {

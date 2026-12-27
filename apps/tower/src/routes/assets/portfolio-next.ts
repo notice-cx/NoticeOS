@@ -5,8 +5,10 @@ import {
 import { selectNextWork, type WorkSignal } from "@noticeos/contract/work-selection";
 import { isRetired } from "@shared/asset-setup";
 import { viewCovers, type AssetDetailFor, type AssetDetailResponse } from "@shared/asset-detail-views";
+import { pauseConflicts, queuedTasks } from "@shared/correction-effects";
 import { findingTasks } from "@shared/finding-task";
 import { isAmber, pulseAmber } from "@shared/freshness";
+import { activeCorrection, correctionEnd, type Correction } from "@shared/product-goal";
 import { recommendationValidity } from "@shared/recommendation-validity";
 import type { AssetCard, WallPayload } from "@shared/wall";
 import { WORK_POLL_CADENCE_HOURS, type WorkItem, type WorkPayload, type WorkProject } from "@shared/work";
@@ -20,6 +22,7 @@ import { homeMoney } from "@/lib/home-money";
 import { nextProductWork } from "@/lib/next-work";
 import { heldChanges } from "@/lib/past-results";
 import { productSignals, readProductGoal } from "@/lib/product-start";
+import { correctionKey, readCorrections } from "@/lib/product-understanding";
 
 type Detail = AssetDetailFor<"overview">;
 
@@ -96,12 +99,20 @@ function suggestions(data: Detail, goal: string | null, nowMs: number): Portfoli
   return found;
 }
 
+type CorrectionInForce = Pick<Correction, "at" | "until" | "audience"> & { reason: NonNullable<Correction["reason"]> };
+
+function pausedBy(correction: CorrectionInForce | null, detail: Detail | null): PortfolioProduct["paused"] {
+  const queued = correction && detail && queuedTasks(detail);
+  return queued ? { tasks: pauseConflicts(correction, queued).paused, until: new Date(correctionEnd(correction)).toISOString() } : null;
+}
+
 /** One product as the comparison reads it. Each read is judged at the time its
  * server built it, so the same reads give the same choice on any clock. */
-export function portfolioProduct({ card, detail, goal, work, revenueUsd }: {
+export function portfolioProduct({ card, detail, goal, correction = null, work, revenueUsd }: {
   card: Pick<AssetCard, "id" | "displayName" | "senseOnly">;
   detail: Detail | null;
   goal: string | null;
+  correction?: CorrectionInForce | null;
   work: WorkPayload | undefined;
   revenueUsd: number | null;
 }): PortfolioProduct {
@@ -116,7 +127,8 @@ export function portfolioProduct({ card, detail, goal, work, revenueUsd }: {
     underway: (project?.inProgress ?? []).filter(item => !item.updatedAt || workMs - Date.parse(item.updatedAt) < STALLED_MS)
       .map(item => ({ taskId: item.id, title: item.title, kind: taskKind(item) })),
     setAside: [...closedUndone(project), ...dismissed(detail)],
-    held: heldChanges(detail),
+    held: detail ? heldChanges(detail) : [],
+    paused: pausedBy(correction, detail),
     measuring: checks.length ? { next: checks.flatMap(check => check.nextCheckDate ?? []).sort()[0] ?? null } : null,
     parkedUntil: (project?.deferred ?? []).flatMap(item => item.deferUntil ?? []).sort()[0] ?? null,
   };
@@ -176,9 +188,12 @@ export function usePortfolioNext({ wall, nowMs, enabled, plan }: {
   });
   const products = cards.map((card, index) => {
     const detail = reads[index] ?? null;
+    const hosted = owner.mode === "hosted";
+    const goal = !detail ? null : hosted ? detail.productGoal?.goal ?? null : readProductGoal(preferences, detail.asset);
     return portfolioProduct({
-      card, detail, work: board.data, revenueUsd: earned.find(({ id }) => id === card.id)?.amount ?? null,
-      goal: !detail ? null : owner.mode === "hosted" ? detail.productGoal?.goal ?? null : readProductGoal(preferences, detail.asset),
+      card, detail, goal, work: board.data, revenueUsd: earned.find(({ id }) => id === card.id)?.amount ?? null,
+      correction: !detail || !goal ? null : hosted ? detail.productGoal?.active ?? null
+        : activeCorrection(readCorrections(preferences.read(correctionKey(detail.asset, goal))), Date.parse(detail.generatedAt)),
     });
   });
   return {

@@ -1,6 +1,7 @@
 import { readCheckedEffect, type GradedResult, type HeldChange, type PastResult, type PriorResult } from "@noticeos/contract/outcome-learning";
-import { isTaskChangeClass, TASK_CHANGE_CLASSES, type TaskChangeClass } from "@noticeos/contract/task-change-class";
-import type { WatchWindowItem } from "@shared/asset-detail";
+import { TASK_CHANGE_CLASSES, type TaskChangeClass } from "@noticeos/contract/task-change-class";
+import type { AssetDetailPayload, WatchWindowItem } from "@shared/asset-detail";
+import type { ReleaseRecoveryView } from "@shared/release-recovery";
 import { watchScopeText, watchSeriesLabel } from "@shared/watch-windows";
 import { formatCalendarDate, formatPercent } from "./format";
 
@@ -60,22 +61,19 @@ export function gradedResults(checks: readonly ClosedCheck[], changeOf: (check: 
   });
 }
 
-/** The kinds of change a failed or unconfirmed undo holds on this product. A
- * page that never mentions recovery holds nothing; a recovery record that is
- * there and can't be read holds every kind, so it never looks clear. */
-export function heldChanges(data: object | null): HeldChange[] {
-  const recovery = (data as { releaseRecovery?: unknown } | null)?.releaseRecovery;
-  if (recovery === null || recovery === undefined) return [];
-  const every = (reason: string) => TASK_CHANGE_CLASSES.map(change => ({ change, reason }));
-  const unread = "The record of undone releases couldn’t be read.";
-  const suspension = (recovery as { suspension?: { known?: unknown; kinds?: unknown } }).suspension;
-  if (suspension?.known !== true || !Array.isArray(suspension.kinds)) return every(unread);
-  return suspension.kinds.flatMap((row: { kind?: unknown; since?: unknown; reason?: unknown } | null): HeldChange[] => {
-    if (!isTaskChangeClass(row?.kind)) return every(unread);
-    const at = typeof row.since === "number" ? new Date(row.since) : null;
-    const day = at && !Number.isNaN(at.getTime()) ? formatCalendarDate(at.toISOString().slice(0, 10)) : null;
-    return [{ change: row.kind, reason: row.reason === "unverified"
-      ? `Nobody has confirmed that undoing a release worked.${day ? ` It was last checked on ${day}.` : ""}`
-      : `Undoing a release didn’t work.${day ? ` That was recorded on ${day}.` : ""}` }];
+/** The kinds of change a failed or unconfirmed undo holds on this product. The
+ * System and an archived product keep no such record. One that is missing or
+ * can't be read holds every kind, so it never looks clear. */
+export function heldChanges({ releaseRecovery }: Pick<AssetDetailPayload, "releaseRecovery">): HeldChange[] {
+  if (releaseRecovery === null) return [];
+  const suspension = (releaseRecovery as Partial<ReleaseRecoveryView> | undefined)?.suspension;
+  if (suspension?.known !== true) {
+    return TASK_CHANGE_CLASSES.map(change => ({ change, reason: "The record of undone releases couldn’t be read." }));
+  }
+  return suspension.kinds.map(({ kind, since, reason }) => {
+    const day = formatCalendarDate(new Date(since).toISOString().slice(0, 10));
+    return { change: kind, reason: reason === "unverified"
+      ? `Nobody has confirmed that undoing a release worked. It was last checked on ${day}.`
+      : `Undoing a release didn’t work. That was recorded on ${day}.` };
   });
 }

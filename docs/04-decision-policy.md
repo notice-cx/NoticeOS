@@ -198,18 +198,19 @@ Its share is the measured change divided by the predicted one, from 0 to 1.
   its card and `scoreTaskCard` do not change.
 
 The panel grades with the product's own checks. It does not pool results across
-products yet.
+products yet, and Portfolio still ranks by the card as written.
 
-**Holds.** After an undo that did not work, changes of the same change-class are
-not suggested for that product, on its **Overview** or in Portfolio, until the
-owner clears the hold. After an undo
-nobody has confirmed, they wait until a check confirms it. A task with no
+**Holds.** After
+[an undo that did not work](guides/record-your-releases.md#if-a-release-breaks-something),
+changes of the same change-class are not suggested for that product, on its
+**Overview** or in Portfolio, until the owner clears the hold. After an undo
+nobody has confirmed, they wait until somebody confirms it. A task with no
 recorded change-class needs one first. A problem customers may be having is
 still suggested for checking. A later good result does not end a hold.
 
 No result raises what an agent may do: every suggestion still stops before
 publishing, and a larger grant is the owner's decision
-([doc 05](05-autonomy.md)).
+([doc 05](05-execution-and-accountability.md)).
 
 ## What Learn changes here
 

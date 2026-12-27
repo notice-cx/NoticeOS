@@ -982,6 +982,13 @@ config write path with an Undo, and a stale write rejected with a visible messag
   store write path, which works in every deployment.
 - **Automation** — the `sense_only` toggle, where the selected segment has
   the state's color and dot rather than a chip beside it.
+- **How far Notice may go** (hosted workspaces only) — one row per change
+  class of [doc 05](05-execution-and-accountability.md#the-autonomy-ladder),
+  each with what is allowed today beside **Today** and the owner's choice under
+  it. **Change** opens the four choices and an end date in the row and saves
+  through `POST /api/assets/<id>/delegation`, which admits workspace owners
+  only. The save names the version it was opened on; a later choice or an
+  incident refuses it with 409.
 - **Data collection** — the fetch endpoint and the nightly-fetch switch save
   the `pull.json` document to the store in any deployment; cadence is a
   link to `/settings#data-collection`, and wire format, auth source, last report

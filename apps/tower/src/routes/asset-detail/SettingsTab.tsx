@@ -70,6 +70,7 @@ import { SectionLabel } from "@/components/surface/SectionLabel";
 import { Hero, Panel } from "@/routes/asset-detail/shared";
 import { CardTotalsCard, FetchEndpointEditor } from "@/routes/asset-detail/CollectionSetup";
 import { ArchiveCard } from "@/routes/asset-detail/AssetRetirement";
+import { DelegationPanel } from "@/routes/asset-detail/Delegation";
 import { DownloadFigures } from "@/routes/asset-detail/DownloadFigures";
 import { useAssetLifecycle } from "@/hooks/useAssetLifecycle";
 import { NightlyReportScope, declaresNoReport } from "@/routes/asset-detail/NightlyReportSwitch";
@@ -163,6 +164,7 @@ export function AssetSettingsPanel({
       {/* The System is no site of the list: it has no place and no switches. */}
       {asset.isOs ? null : <WhereItShowsCard assetId={asset.id} />}
       <AutomationCard asset={asset} />
+      <DelegationPanel key={runtime.ownerKey + '/' + asset.id + asset.createdAt} asset={asset} delegation={data.delegation} nowMs={nowMs} />
       <DataCollectionCard wiring={wiring} asset={asset} nowMs={nowMs} />
       {/* A customer workspace issues its own token to a site that sends. */}
       {runtime.owner.mode === 'hosted' && wiring.mode !== 'pull' && !declaresNoReport(asset, wiring)

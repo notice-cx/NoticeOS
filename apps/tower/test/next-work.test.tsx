@@ -256,7 +256,7 @@ it("lowers the prediction after three overestimates of one kind of change, and h
   expect(recorded(suspended("copy"))).toMatchObject({ mode: "wait", why: expect.stringContaining("Undoing a release didn’t work. That was recorded on Jul 2, 2026.") });
   expect(recorded(suspended("copy", "unverified")).why).toContain("Nobody has confirmed that undoing a release worked.");
   expect(recorded(suspended("infra")).mode).toBe("prepare");
-  for (const unread of [{ suspension: { known: false } }, {}, suspended("headlines")]) expect(recorded(unread).mode).toBe("wait");
+  for (const unread of [{ suspension: { known: false } }, {}, undefined]) expect(recorded(unread).mode).toBe("wait");
   for (const clear of [null, { suspension: { known: true, kinds: [] } }]) expect(recorded(clear).mode).toBe("prepare");
 });
 

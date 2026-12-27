@@ -381,6 +381,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
     },
     counters: null,
     productGoal: null,
+    releaseRecovery: null,
     productEvidence: { code: null, reportedAt: null, negativeFeedback: null },
     metrics: [
       {
@@ -402,6 +403,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
       items: [],
     },
     annotations: { items: [], olderCount: 0 },
+    delegation: null,
     watches: { open: [], closed: [], history: [] },
     reclamation: null,
     hygiene: null,

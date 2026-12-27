@@ -5,11 +5,12 @@ import { selectPortfolioWork, type PortfolioPlanEntry } from "@noticeos/contract
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import type { AssetCard } from "@shared/wall";
 import { productGoalKey } from "@/lib/product-start";
+import { correctionKey } from "@/lib/product-understanding";
 import { PortfolioNext } from "@/routes/assets/PortfolioNext";
 import { portfolioProduct } from "@/routes/assets/portfolio-next";
 import { wallFixturePayload } from "../e2e/wall-fixture";
 import { everyTabPayload, viewOf } from "./asset-detail-fixture";
-import { fireEvent, render, screen, within } from "./render";
+import { cleanup, fireEvent, render, screen, within } from "./render";
 import { CARD, item, payload, project } from "./tasks-next-fixtures";
 
 const now = Date.parse("2026-07-05T12:00:00Z");
@@ -160,4 +161,25 @@ it("settles without a read when every product is retired", () => {
   const requests = open({ "a.example": null, "b.example": null }, undefined, undefined, "retired");
   expect(screen.getByRole("region")).toHaveTextContent("No work is ready on any product.");
   expect(requests.filter(({ url }) => url.includes("/api/assets/"))).toEqual([]);
+});
+
+it("leaves a task alone while a correction pauses it, and offers it again once the correction is undone", async () => {
+  const shop = detail("a.example", data => {
+    data.handoffTasks = [{ kind: "finding", key: data.executive!.items[0]!.key, taskId: "x-2", status: "open", closedAt: null }];
+  });
+  const correct = (reason: "measurement" | null, at: string) => ({ audience: "Everyone", reason, at: Date.parse(at), previous: "" });
+  const key = `noticeos:${correctionKey(shop.asset, goal)}`;
+  const quiet = detail("b.example", data => { data.executive = null; });
+  const work = board([ready("a.example", { id: "x-2", title: "Shorten the form" }), ready("b.example")]);
+
+  localStorage.setItem(key, JSON.stringify([correct("measurement", "2026-07-04T00:00:00Z")]));
+  open({ "a.example": shop, "b.example": quiet }, work);
+  const row = await screen.findByText(/The count looks wrong/);
+  expect(row.closest("li")).toHaveTextContent(/Reconsidered on .*Jul 11.*when your correction ends/);
+  expect(screen.getByRole("region")).toHaveTextContent("No work is ready on any product.");
+  cleanup();
+
+  localStorage.setItem(key, JSON.stringify([correct("measurement", "2026-07-04T00:00:00Z"), correct(null, "2026-07-04T01:00:00Z")]));
+  open({ "a.example": shop, "b.example": quiet }, work);
+  expect(await screen.findByRole("link", { name: "Open task x-2" })).toBeInTheDocument();
 });
