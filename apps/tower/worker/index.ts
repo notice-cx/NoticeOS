@@ -858,7 +858,7 @@ const towerHandler = {
         return portfolioBriefEvidence(store, await config(), new Date(), env.NOTICEOS_BACKUP_WORKSPACE !== call.context.workspaceId);
       })) : null;
       if (started !== null) return started;
-      const mutation = await handleHostedAssetMutation(request, env, ctx, compiledConfig().osTimeZone);
+      const mutation = await handleHostedAssetMutation(request, env, ctx, () => compiledConfig().osTimeZone);
       if (mutation !== null) return mutation;
       const preference = await handleHostedPersonPreference(request, env, ctx, profile);
       if (preference !== null) return preference;

@@ -23,7 +23,7 @@ import { snapshotRpcData } from './rpc-data';
  * Each RPC receiver independently admits this original immutable message. */
 export async function handleHostedAssetMutation(request: Request,
   env: { INGEST: AssetLifecycleWriter & AssetColumnWriter & AssetOrderWriter & AnnotationWriter & WatchWindowWriter },
-  ctx: CallContext, compiledTimeZone: string): Promise<Response | null> {
+  ctx: CallContext, compiledTimeZone: () => string): Promise<Response | null> {
   const selected = assetMutationRequest(request);
   if (!selected || selected.kind === 'first-check') return null;
   try {
@@ -80,7 +80,7 @@ export async function handleHostedAssetMutation(request: Request,
         response = await call.withStore(ctx, store => selected.kind === 'goal'
           ? writeWorkspaceGoal(message, store, selected.asset, context.principalId)
           : selected.kind === 'plan'
-          ? writeWeeklyPlan(message, store, compiledTimeZone, context.principalId)
+          ? writeWeeklyPlan(message, store, compiledTimeZone(), context.principalId)
           : selected.kind === 'source-match'
           ? writeSourceMatch(message, store, selected.asset, context.principalId)
           : selected.kind === 'recovery'
