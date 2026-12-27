@@ -73,7 +73,7 @@ Each saved goal has one task. Selecting the button again, reloading, a second ta
 
 | The page shows | What to do |
 |---|---|
-| **Approved, not sent** | The approval is saved. The next sentence names what is missing: a connection, a valid service credential, the product's row in **Settings** > **Task projects**, access to its project, or write access. Fix it, then select **Send to an agent**. |
+| **Approved, not sent** | The approval is saved. The next sentence names what is missing: a connection, a valid service credential, the product's row in **Settings** > **Task projects**, access to its project, or write access. Fix it, then select **Send to an agent**. If agent work is paused for the product, resume it on [**Agents**](/tower/agents#work-history) first. |
 | **Sending this check to Ntasks…** | Wait. The page updates by itself. |
 | **Sent, not confirmed** | Ntasks did not confirm the task. Select **Check again**. Notice first searches Ntasks for the task and sends the same request again only when Ntasks answers that it has none. |
 | **This check waits for a correction.** | The correction in force conflicts with the check. Send the correction's own check, or undo the correction. |

@@ -64,6 +64,11 @@ export async function assertRunHolder(tx: Transaction, run: { id: string; produc
   if (refusal) refuse(409, refusal);
 }
 
+/** The same answer for a write: no pause can be answered until it ends. */
+export async function agentWorkPausedForWrite(tx: Transaction, product: string): Promise<boolean> {
+  return isPaused(await readPauseForWrite(tx), [product]);
+}
+
 /** Whether a person paused agent work for this product. */
 export async function agentWorkPaused(store: WorkspaceStore, product: string): Promise<boolean> {
   return store.read(async tx => isPaused(await readPause(tx), [product]));

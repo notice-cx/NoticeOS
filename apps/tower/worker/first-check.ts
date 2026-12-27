@@ -1,6 +1,7 @@
 import type { Transaction, WorkspaceStore } from "@noticeos/postgres";
 import { checkConflict, savedChecks, type CheckDelivery, type CheckProposal, type SavedCheck } from "../shared/first-check";
 import type { WorkspaceGoal } from "../shared/product-goal";
+import { agentWorkPausedForWrite } from "./agent-run-control";
 import { readWorkspaceGoal } from "./product-goal";
 import { assetDocumentKey, lockCurrentAsset, readWorkspaceDocument, saveWorkspaceDocument, type AssetIdentity } from "./workspace-document";
 
@@ -58,8 +59,9 @@ export async function approveCheck(store: WorkspaceStore, asset: AssetIdentity,
 }
 
 /** Lets exactly one caller send the request that `seen` leads to, and records
- * it first. Null when another caller got there, or the goal has changed: then
- * a check Ntasks does not have goes back to waiting for a new approval. */
+ * it first. Null when another caller got there, agent work is paused, or the
+ * goal has changed: then a check Ntasks does not have goes back to waiting for
+ * a new approval. */
 export async function claimDelivery(store: WorkspaceStore, asset: AssetIdentity, seen: SavedCheck,
   delivery: Omit<CheckDelivery, "attempts">, person: string): Promise<SavedCheck | null> {
   const key = await assetDocumentKey(KIND, asset);
@@ -69,6 +71,7 @@ export async function claimDelivery(store: WorkspaceStore, asset: AssetIdentity,
     const saved = checks.find(item => item.id === seen.id);
     const attempts = seen.sent?.attempts ?? 0;
     if (!saved || saved.taskId || (saved.sent?.attempts ?? 0) !== attempts) return null;
+    if (await agentWorkPausedForWrite(tx, asset.id)) return null;
     // A correction saves a new version of the goal, so one made since the approval stops it here.
     const goal = await readWorkspaceGoal(tx, asset, delivery.at);
     const current = goal?.goal === saved.goal && goal.version === saved.goalVersion;

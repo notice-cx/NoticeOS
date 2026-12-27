@@ -6,6 +6,7 @@ import { checkProgress, checkProposal, firstCheckHandoff, firstCheckTask, handof
   type HandoffBlocker, type HandoffTask, type SavedCheck } from '../../../../apps/tower/shared/first-check.js';
 import { isTaskId } from '../../../../apps/tower/shared/tasks.js';
 import { readSite } from '../../../../apps/tower/worker/asset-registry.js';
+import { agentWorkPaused } from '../../../../apps/tower/worker/agent-run-control.js';
 import { approveCheck, claimDelivery, loadFirstChecks, settleDelivery, type ApprovalRefused } from '../../../../apps/tower/worker/first-check.js';
 import type { AssetIdentity } from '../../../../apps/tower/worker/workspace-document.js';
 import { hostedTaskView, readHostedTaskConnection, type HostedTaskConnection } from '../hosted-task-connection.js';
@@ -90,7 +91,7 @@ export async function handleFirstCheck(request: Request, env: IngestEnv, context
           if (reply?.status === 200 && isRecord(reply.body)) task = handoffTask(reply.body.task, project) ?? task;
           else if (reply?.status === 404) task = unread('missing');
         }
-      } else blocker ??= to.blocker;
+      } else blocker ??= to.blocker ?? (await agentWorkPaused(store, id) ? { kind: 'work-paused' } : null);
     }
     return json(firstCheckHandoff({ version, checks, goal, blocker, task, now: now() }));
   };

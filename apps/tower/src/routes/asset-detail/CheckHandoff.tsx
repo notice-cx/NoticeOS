@@ -32,24 +32,29 @@ function proposal(data: Data, { plan, work }: Review): CheckProposal {
   };
 }
 
-function remedy(blocker: HandoffBlocker, product: string): { missing: string; fix: string; settings: boolean } {
+interface Destination { to: string; label: string }
+const PROJECTS: Destination = { to: TASK_PROJECTS_PATH, label: "Open Task projects" };
+
+function remedy(blocker: HandoffBlocker, product: string): { missing: string; fix: string; open: Destination | null } {
   switch (blocker.kind) {
-    case "not-connected": return { settings: true, missing: "Ntasks is not connected to this workspace.",
+    case "work-paused": return { open: { to: "/agents", label: "Open Agents" }, missing: `Agent work is paused for ${product}.`,
+      fix: "Resume it on Agents, then send the check." };
+    case "not-connected": return { open: PROJECTS, missing: "Ntasks is not connected to this workspace.",
       fix: "Connect it in Task projects, then send the check." };
-    case "key-refused": return { settings: true, missing: "Ntasks refused the saved service credential.",
+    case "key-refused": return { open: PROJECTS, missing: "Ntasks refused the saved service credential.",
       fix: "Make a new one in Ntasks and replace it in Task projects." };
-    case "misconfigured": return { settings: true, missing: "The Ntasks connection or its project list is not valid.",
+    case "misconfigured": return { open: PROJECTS, missing: "The Ntasks connection or its project list is not valid.",
       fix: "Check the connection, and that no two products share a task prefix." };
-    case "not-answering": return { settings: false, missing: "Ntasks is not answering.", fix: "Try again in a few minutes." };
-    case "not-mapped": return { settings: true, missing: `${product} has no task project.`,
+    case "not-answering": return { open: null, missing: "Ntasks is not answering.", fix: "Try again in a few minutes." };
+    case "not-mapped": return { open: PROJECTS, missing: `${product} has no task project.`,
       fix: "Add a row for it in Task projects with the prefix of its Ntasks project." };
-    case "project-not-reached": return { settings: true, missing: `The saved credential reaches no Ntasks project with the prefix “${blocker.prefix}”.`,
+    case "project-not-reached": return { open: PROJECTS, missing: `The saved credential reaches no Ntasks project with the prefix “${blocker.prefix}”.`,
       fix: "Correct the prefix, or replace the credential with one that also reaches that project." };
-    case "read-only": return { settings: true, missing: `The saved credential can read ${blocker.project} but cannot add tasks to it.`,
+    case "read-only": return { open: PROJECTS, missing: `The saved credential can read ${blocker.project} but cannot add tasks to it.`,
       fix: "Make a credential in Ntasks with write access to that project and replace the saved one." };
-    case "project-changed": return { settings: true, missing: `This check was sent to the Ntasks project ${blocker.project}, which the product no longer uses.`,
+    case "project-changed": return { open: PROJECTS, missing: `This check was sent to the Ntasks project ${blocker.project}, which the product no longer uses.`,
       fix: "Link the product to that project again to find out whether the task exists." };
-    case "task-refused": return { settings: true, missing: "Ntasks refused the task, so none was created.",
+    case "task-refused": return { open: PROJECTS, missing: "Ntasks refused the task, so none was created.",
       fix: "Check that the project is still active in Ntasks and that the credential can add tasks to it." };
   }
 }
@@ -133,7 +138,7 @@ export function CheckHandoff({ data, goalVersion, review }: { data: Data; goalVe
     </>}
     {(current?.progress === "saved" || current?.progress === "unconfirmed") && <div className="flex flex-wrap items-center gap-2">
       {send(current.progress === "saved" ? "Send to an agent" : "Check again")}
-      {fix?.settings && <Button asChild><Link to={TASK_PROJECTS_PATH}>Open Task projects</Link></Button>}
+      {fix?.open && <Button asChild><Link to={fix.open.to}>{fix.open.label}</Link></Button>}
     </div>}
     {write.error && <p role="alert" className="text-error">{write.error instanceof ApiError ? write.error.message
       : "Notice did not answer. Nothing is lost: this shows what was saved."}</p>}

@@ -51,6 +51,8 @@ export type CheckProgress = "saved" | "sending" | "unconfirmed" | "filed";
 
 /** What stands between an approved check and an agent. */
 export type HandoffBlocker =
+  /** A person paused agent work, everywhere or for this product. */
+  | { kind: "work-paused" }
   | { kind: "not-connected" | "key-refused" | "misconfigured" | "not-answering" | "not-mapped" | "task-refused" }
   /** No Ntasks project the saved key reaches has the product's task prefix. */
   | { kind: "project-not-reached"; prefix: string }

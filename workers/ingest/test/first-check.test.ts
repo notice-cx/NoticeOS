@@ -3,6 +3,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { javascriptInstant } from '@noticeos/postgres';
 import type { WorkspaceContext } from '../../../scripts/workspace-admission.mjs';
 import type { FirstCheckHandoff } from '../../../apps/tower/shared/first-check.js';
+import { setAgentWorkPause } from '../../../apps/tower/worker/agent-run-control.js';
 import { writeWorkspaceGoal } from '../../../apps/tower/worker/product-goal.js';
 import { seedConfigDocuments } from '../src/config-store.js';
 import { deleteCredential, putCredential } from '../src/credentials.js';
@@ -289,4 +290,23 @@ it('refuses a person who may not add tasks, an agent and a malformed approval', 
   }
   expect((await read()).approved).toBeNull();
   expect(ntasks.posts).toHaveLength(0);
+});
+
+it('keeps an approved check until a person resumes agent work, whether one product or all of them are paused', async () => {
+  const { version: before } = await env.STORE.read(async tx => (await tx.query<{ version: number }>(
+    "SELECT version FROM noticeos.config_documents WHERE workspace_id = $1::uuid AND document_key = 'agent-work-pause'", [tx.workspaceId]))[0] ?? { version: 0 });
+  let version = before;
+  const pause = async (paused: boolean, product?: string) => { ({ version } = await setAgentWorkPause(env.STORE, { expect: version, paused, ...(product ? { product } : {}) }, PERSON)); };
+  await pause(true, ASSET);
+  const waiting = await post(proposal);
+  expect(waiting).toMatchObject({ status: 200, body: { approved: { progress: 'saved' }, task: null, blocker: { kind: 'work-paused' } } });
+  await pause(false, ASSET);
+  await pause(true);
+  const send = { send: waiting.body.approved!.id };
+  expect((await post(send)).body.blocker).toEqual({ kind: 'work-paused' });
+  expect(ntasks.posts).toHaveLength(0);
+  await pause(false);
+  expect(await read()).toMatchObject({ approved: { progress: 'saved' }, blocker: null });
+  expect((await post(send)).body).toMatchObject({ approved: { progress: 'filed' }, blocker: null, task: { id: 'north-1' } });
+  expect(ntasks.posts).toHaveLength(1);
 });
