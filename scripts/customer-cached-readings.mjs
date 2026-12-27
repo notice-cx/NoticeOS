@@ -39,8 +39,8 @@ export async function noReadingUnderWay(live, { minutes, pause, say, refuse }) {
  * `late` is the second look, which leaves the index alone when nothing new is
  * in it. */
 export async function cachedReadings({ cache, databaseUrl, workspaceId, commit, late = false, quiet = async () => {}, before = async () => {} }) {
-  const result = { files: 0, bytes: 0 }, stores = cache && path.join(cache, CACHE_STORE);
-  if (!stores || !fs.existsSync(stores)) return result;
+  const result = { files: 0, bytes: 0 }, stores = path.join(cache, CACHE_STORE);
+  if (!fs.existsSync(stores)) return result;
   const folders = fs.readdirSync(cache).map(folder => path.join(cache, folder, 'blobs')).filter(folder => fs.existsSync(folder));
   const part = `/${keyPart(databaseUrl, workspaceId)}/`;
   for (const entry of fs.readdirSync(stores).filter(file => file.endsWith('.sqlite'))) {

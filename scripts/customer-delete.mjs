@@ -283,7 +283,8 @@ const recordLines = rows => rows.map(({ subject, changed }) => `  ${subject}: ${
 export async function deleteWorkspace(action, { live, workspaceId, files, cache, databaseUrl, reports, restored, settings, credentialsKey, withoutGoogle = false,
   deleted, ask, fetchImpl = fetch, waitMinutes = 20, pause = 5000, say = console.log, before = async () => {}, now = Date.now }) {
   if (!UUID.test(workspaceId)) refuse('Name the workspace by its id.');
-  if (cache && !databaseUrl) refuse('The app keeps calendar events and visitor numbers under its database address, and .dev.secrets.json has no DATABASE_URL. Nothing was changed.');
+  if (!cache) refuse("This delete-customer.sh is older than the server, and would leave the customer's calendar events and visitor numbers on its disk. Use the script from the commit of the server's version. Nothing was changed.");
+  if (!databaseUrl) refuse('The app keeps calendar events and visitor numbers under its database address, and .dev.secrets.json has no DATABASE_URL. Nothing was changed.');
   const declared = readSettings(settings);
   if (declared.demoWorkspaceId === workspaceId) refuse('This is the public demo, and the app does not start without it. Take demoWorkspaceId out of customer-runtime.json first. Nothing was changed.');
   const database = describeStore(live), own = `workspace_id = '${workspaceId}'`;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { noReadingUnderWay } from './customer-cached-readings.mjs';
@@ -161,6 +161,35 @@ test('a deleted customer is gone from the server, and the other one is unchanged
         AND c.relnamespace::regnamespace::text LIKE 'noticeos\\_%' AND c.relnamespace::regnamespace::text NOT IN ('noticeos_ref', 'noticeos_migrations')`).map(row => row.name).sort(), Object.keys(SIGN_IN_TABLES).sort());
     });
 
+    await t.test('the script names the cache folder also when there is none, and the command stops for a script that does not', () => {
+      const server = path.join(root, 'server'), tool = path.join(root, 'tool'), secrets = path.join(server, 'state/workers/ingest/.dev.secrets.json');
+      for (const folder of [tool, path.join(server, 'state/.wrangler/state/v3/r2'), path.dirname(secrets)]) mkdirSync(folder, { recursive: true });
+      writeFileSync(path.join(server, 'installation.env'), `COMPOSE_PROJECT_NAME="fixture"\nNOTICEOS_APP_IMAGE="fixture"\nNOTICEOS_APP_UID="${process.getuid()}"\n`);
+      writeFileSync(secrets, JSON.stringify({ DATABASE_URL: databaseUrl }));
+      // In place of Docker: prints what it is asked to run, one argument a line.
+      writeFileSync(path.join(tool, 'docker'), '#!/bin/sh\n[ "$1" != run ] || printf "%s\\n" "$@"\n');
+      chmodSync(path.join(tool, 'docker'), 0o700);
+      const started = subject => {
+        const { status, stdout, stderr } = spawnSync('sh', [path.join(REPO_ROOT, 'deploy/cloud/delete-customer.sh'), 'check', server, subject], { encoding: 'utf8', env: { ...process.env, PATH: `${tool}:${process.env.PATH}` } });
+        assert.equal(status, 0, stderr);
+        const args = stdout.trimEnd().split('\n');
+        return { mounts: args.filter((_, index) => args[index - 1] === '-v'), command: args.slice(args.indexOf('scripts/customer-delete.mjs') + 1) };
+      };
+      const mounted = path.join(server, 'state/.wrangler/state/v3/cache'), names = ({ command }) => command[command.indexOf('--cache') + 1];
+      const without = started(north.id);
+      assert.deepEqual([names(without), without.mounts.filter(mount => mount.endsWith(':/cache'))], ['/cache', []], 'Docker would make a missing folder as root');
+      mkdirSync(mounted);
+      const present = started(north.id);
+      assert.deepEqual([names(present), present.mounts.filter(mount => mount.endsWith(':/cache')).map(mount => path.relative(server, mount))], ['/cache', ['state/.wrangler/state/v3/cache:/cache']]);
+      // The older script is this one without the folder's name.
+      const older = ({ command }) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', 'scripts/customer-delete.mjs',
+        ...command.filter(arg => !['--cache', '/cache'].includes(arg)).map(arg => arg === '/secrets.json' ? secrets : arg)], { cwd: REPO_ROOT, encoding: 'utf8', input: 'not an address\n' });
+      const refused = older(present);
+      assert.deepEqual([refused.status, refused.stdout], [1, '']);
+      assert.match(refused.stderr, /^This delete-customer\.sh is older than the server/u);
+      assert.match(older(started('person')).stderr, /^That is not an email address\./u, 'a person’s account needs no cache folder');
+    });
+
     await t.test('nothing changes before the name is typed and Google has answered', async () => {
       const found = await workspace('check', { ask: () => assert.fail('a check asks nothing') });
       assert.deepEqual([found.products, found.connections, found.leaving, found.staying], [['Shop'], ['adsense', 'google'], [north.email], [agency.email]]);
@@ -169,7 +198,11 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       assert.match(said.at(-1), /\. Copies of its Cloudflare databases: 2 files, 55 bytes\./u);
       assert.equal(found.cached.files, 2);
       assert.match(said.at(-1), /^Calendar events and visitor numbers kept for its pages: 2 files, \d+ bytes\.$/mu);
-      await assert.rejects(workspace('check', { databaseUrl: undefined }), /no DATABASE_URL\. Nothing was changed/u);
+      for (const action of ['check', 'delete']) {
+        await assert.rejects(workspace(action, { databaseUrl: undefined }), /no DATABASE_URL\. Nothing was changed/u);
+        await assert.rejects(workspace(action, { cache: undefined }), /older than the server[^.]*\. Use the script from the commit of the server's version\. Nothing was changed/u);
+      }
+      assert.equal(cachedTexts().length, 5);
       assert.match(said.at(-1), /^Nothing was changed\.[\s\S]*customer-runtime\.json names it in workspaces, and[^.]*\. The app leaves the workspace out at its next start and puts South & Co in its place\./u);
       await assert.rejects(workspace('check', { workspaceId: randomUUID() }), /no workspace with that id/u);
       await assert.rejects(workspace('delete', { workspaceId: demo }), /This is the public demo[^.]*\.[^.]*\.json first\. Nothing was changed/u);

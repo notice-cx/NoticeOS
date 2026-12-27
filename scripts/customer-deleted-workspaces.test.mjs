@@ -56,7 +56,7 @@ test('a server whose settings file names a workspace without records', { timeout
     await t.test('the app starts with another customer when the workspace was deleted on purpose', async () => {
       const said = [], day = '2026-12-24';
       writeFileSync(settings, JSON.stringify({ workspaces: [{ workspaceId: north.id }] }));
-      const remove = before => deleteWorkspace('delete', { live, workspaceId: north.id, files: path.join(root, 'files'), settings, deleted: list, pause: 50, before,
+      const remove = before => deleteWorkspace('delete', { live, workspaceId: north.id, files: path.join(root, 'files'), cache: path.join(root, 'no-cache-yet'), databaseUrl: db.address, settings, deleted: list, pause: 50, before,
         ask: async () => north.name, say: line => said.push(line), now: () => Date.parse(`${day}T12:00:00Z`) });
       const used = { ...naming(south), siteChecks: [], leftOut: { workspaceId: north.id, day } };
       await assert.rejects(remove(async step => { if (step === 'records') throw new Error('stopped'); }), /stopped/u);

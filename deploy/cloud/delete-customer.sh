@@ -52,10 +52,11 @@ if [ "$action" = delete ] && [ -f "$settings" ]; then mkdir -p "$app"; fi
 
 # The app's image has the tool, the Postgres client and SQLite. It reaches the
 # database through its socket. The app's state folder keeps the list of deleted
-# workspaces, which the app reads at its next start.
+# workspaces, which the app reads at its next start. The cache folder is always
+# named, also when there is none yet: the tool stops when a script leaves it out.
 exec docker run --rm --init --interactive --network "$network" --user "$(id -u):$(id -g)" --env HOME=/tmp \
   -v "$socket:/live:ro" -v "$state/.wrangler/state/v3/r2:/files" -v "$state/workers/ingest/.dev.secrets.json:/secrets.json:ro" \
   ${cache:+-v "$cache:/cache"} ${app:+-v "$app:/app"} ${reports:+-v "$reports:/reports"} ${restored:+-v "$restored:/restored"} ${settings:+-v "$settings:/settings.json:ro"} \
   --entrypoint node "$image" --disable-warning=ExperimentalWarning scripts/customer-delete.mjs \
-  "$action" "$subject" --live /live --files /files ${cache:+--cache /cache} --secrets /secrets.json \
+  "$action" "$subject" --live /live --files /files --cache /cache --secrets /secrets.json \
   ${app:+--deleted /app/deleted-workspaces.json} ${reports:+--reports /reports} ${restored:+--restored /restored} ${settings:+--settings /settings.json} "$@"
