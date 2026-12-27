@@ -2388,19 +2388,22 @@ test("a weekly focus changes what Portfolio works on next, in every browser, unt
   // The plan, the products and their overviews are the server's own. The task
   // list and Home's figures are synthetic.
   const wall = wallFixturePayload();
-  await context.route("**/api/wall", route => route.fulfill({ json: { ...wall, attention: [],
-    assets: wall.assets.filter(asset => products.some(({ id }) => id === asset.id)) } }));
-  await context.route("**/api/work", async route => {
-    const { response, headers: reply } = await fetchToRewrite(route);
-    const work = await response.json() as WorkPayload;
-    const row = (id: string, title: string, priority: number, issueType: string) => ({ id, title, priority, issueType, status: "open",
-      assignee: null, updatedAt: null, closedAt: null, parent: null, deferUntil: null });
-    await route.fulfill({ response, headers: reply, json: { ...work, generatedAt: JOURNEY_NOW, capturedAt: JOURNEY_NOW, projects: products.map(({ id, displayName }, index) => ({
-      asset: id, prefix: `p${index}`, name: displayName, ok: true, error: null, history: emptyWorkHistory(), priorities: null, epics: null,
-      counts: { open: 1, highPriority: 0, ready: 1, inProgress: 0, blocked: 0, closedRecent: 0, deferred: 0, waiting: 0 },
-      ready: [row(`p${index}-1`, improvements[index]!, index + 1, "feature")],
-      inProgress: [], recentlyClosed: [], deferred: [], waiting: [] })) } });
-  });
+  const answer = async (browser: Page) => {
+    await browser.route("**/api/wall", route => route.fulfill({ json: { ...wall, attention: [],
+      assets: wall.assets.filter(asset => products.some(({ id }) => id === asset.id)) } }));
+    await browser.route("**/api/work", async route => {
+      const { response, headers: reply } = await fetchToRewrite(route);
+      const work = await response.json() as WorkPayload;
+      const row = (id: string, title: string, priority: number, issueType: string) => ({ id, title, priority, issueType, status: "open",
+        assignee: null, updatedAt: null, closedAt: null, parent: null, deferUntil: null });
+      await route.fulfill({ response, headers: reply, json: { ...work, generatedAt: JOURNEY_NOW, capturedAt: JOURNEY_NOW, projects: products.map(({ id, displayName }, index) => ({
+        asset: id, prefix: `p${index}`, name: displayName, ok: true, error: null, history: emptyWorkHistory(), priorities: null, epics: null,
+        counts: { open: 1, highPriority: 0, ready: 1, inProgress: 0, blocked: 0, closedRecent: 0, deferred: 0, waiting: 0 },
+        ready: [row(`p${index}-1`, improvements[index]!, index + 1, "feature")],
+        inProgress: [], recentlyClosed: [], deferred: [], waiting: [] })) } });
+    });
+  };
+  await answer(page);
   const open = async (browser: Page) => {
     await browser.goto("/");
     await browser.getByText("Weekly review", { exact: true }).click();
@@ -2427,6 +2430,7 @@ test("a weekly focus changes what Portfolio works on next, in every browser, unt
 
   // Another browser reads the same plan, and Portfolio does what the preview said.
   const other = await context.newPage();
+  await answer(other);
   const section = await portfolio(other);
   await expect(section.getByRole("heading", { name: improvements[1]! })).toBeVisible();
   await expect(section).toContainText(`You put ${chosen} first.`);
