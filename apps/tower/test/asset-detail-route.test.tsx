@@ -402,6 +402,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
       items: [],
     },
     annotations: { items: [], olderCount: 0 },
+    delegation: null,
     watches: { open: [], closed: [], history: [] },
     reclamation: null,
     hygiene: null,

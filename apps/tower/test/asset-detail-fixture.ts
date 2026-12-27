@@ -546,6 +546,7 @@ export function everyTabPayload(): AssetDetailPayload {
       urgent: 0,
       items: [],
     },
+    delegation: null,
     annotations: {
       items: [
         {

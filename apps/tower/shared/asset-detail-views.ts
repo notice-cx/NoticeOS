@@ -59,6 +59,8 @@ interface SectionFields {
    * and the handoff markers cannot disagree. */
   tasks: Pick<AssetDetailPayload, "handoffTasks" | "operator">;
   annotations: Pick<AssetDetailPayload, "annotations">;
+  /** How far the owner lets Notice go with each kind of change. */
+  delegation: Pick<AssetDetailPayload, "delegation">;
   /** The watch composer's calibration series. Only the open and closed lists
    * are core; this is the part that costs a 90-day observation read. */
   watchHistory: { watches: Pick<WatchSlice, "history"> };
@@ -74,7 +76,8 @@ export type AssetDetailSection = keyof SectionFields;
 
 /** Which sections each tab draws. `AssetDetailFor<V>` is derived from this. */
 export const ASSET_VIEW_SECTIONS = {
-  overview: ["performance", "executive", "metrics", "counters", "ledger", "dailyRevenue", "revenueRates", "decisions", "tasks", "annotations"],
+  // `delegation`: drawn on Settings, which opens at once from this read.
+  overview: ["performance", "executive", "metrics", "counters", "ledger", "dailyRevenue", "revenueRates", "decisions", "tasks", "annotations", "delegation"],
   growth: ["stripe", "performance", "executive", "decisions", "tasks", "annotations"],
   journeys: ["journeys"],
   financials: ["ledger", "dailyRevenue", "stripe", "annotations"],
@@ -89,7 +92,7 @@ export const ASSET_VIEW_SECTIONS = {
   activity: ["annotations", "watchHistory", "reclamation", "tasks"],
   // The daily series each source delivered, for its last 30 days.
   sources: ["metrics", "performance", "executive", "dailyRevenue", "fetchFailures"],
-  settings: ["annotations"],
+  settings: ["annotations", "delegation"],
 } as const satisfies Record<AssetDetailView, readonly AssetDetailSection[]>;
 
 /** The top-level payload fields a section owns outright, for the runtime check. */
@@ -107,6 +110,7 @@ export const ASSET_SECTION_FIELDS: { [S in AssetDetailSection]: readonly (keyof 
   decisions: ["decisions"],
   tasks: ["handoffTasks", "operator"],
   annotations: ["annotations"],
+  delegation: ["delegation"],
   watchHistory: [],
   reclamation: ["reclamation"],
   hygiene: ["hygiene"],

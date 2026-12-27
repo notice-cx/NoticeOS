@@ -8,6 +8,7 @@ import { readFindingTraffic } from "@noticeos/contract/finding-traffic";
 import { pendingSearchTerms } from "@noticeos/contract/search-terms";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSite, type SiteRecord } from "./asset-registry";
+import { loadDelegation } from "./delegation";
 import { loadWorkspaceGoal } from "./product-goal";
 import { loadDailyRevenue, readSiteNames } from "./daily-revenue";
 import { loadRevenueCoverage } from "./unread-revenue";
@@ -1832,6 +1833,7 @@ async function assembleAssetDetail(
     codeLines,
     codeChecks,
     productGoal,
+    delegation,
   ] = await Promise.all([
     // One read and evidence selection supplies both rows and condition counts.
     (async () => {
@@ -1969,6 +1971,7 @@ async function assembleAssetDetail(
     wants("codeLines") ? readCodeLines(store, id, now) : null,
     wants("metrics") ? readLatestChecks(store, id) : null,
     wants("metrics") && !asset.isOs && asset.status !== "retired" ? loadWorkspaceGoal(store, asset, nowMs) : null,
+    wants("delegation") && !asset.isOs && asset.status !== "retired" ? loadDelegation(store, asset) : null,
   ]);
 
   const { rows: openFlagRows, reviewed } = openRead;
@@ -2214,6 +2217,7 @@ async function assembleAssetDetail(
         }
       : {}),
     ...(annotations ? { annotations: { ...annotations, ...unchecked } } : {}),
+    ...(wants("delegation") ? { delegation } : {}),
     watches: watchHistory ? { ...watchList, history: watchHistory } : { open: watchList.open, closed: watchList.closed },
     ...(wants("reclamation") ? { reclamation } : {}),
     ...(wants("hygiene") ? { hygiene } : {}),

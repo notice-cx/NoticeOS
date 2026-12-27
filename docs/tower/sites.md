@@ -65,7 +65,7 @@ When a check has a final reading and a numerical goal, the result shows both per
 - **Tasks** groups work under **Waiting for you**, **In progress**, **Blocked** and **Ready**. Select a task to open it or choose **Open in Tasks** for the project. See [Tasks](/tower/tasks).
 - **Results** highlights overdue checks before pending ones. When none are pending, it shows the latest verdict if available. **Outcome checks** appears above **Timeline** when a check has been registered. Open checks show progress and the next scheduled date when available. Late checks are marked overdue. Closed checks show the verdict. **Deploys with no outcome check** lists the last 90 days' deploys that name one of the product's tasks when that task has no check, each task once. **Watch the outcome** opens the form with the deploy, its date and the task filled in. The chart appears when there are at least two events in the last 90 days. It shows changes, check registrations and verdicts. Select a mark with a linked task to open it. Existing `/activity` links open **Results**, and `#timeline` takes you to the recorded changes.
 - **Data sources** groups working connections and lists setup actions and problems separately. The last 30 days of reporting follow, one row per source. Open a source’s info button for reporting gaps and check times. Expand **Sources turned off** to see recorded reasons.
-- **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **More sections**, **Figures**, **Archive** and **Remove**. **More sections** lists the sections the product does not have yet, each with the step that adds it. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Product type** and **Product ID**. Eligible products also show [cover choices](#product-covers) and previews of the **Light icon** and **Dark icon** on white and black backgrounds. Each icon has a field for a custom address. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange products**, which opens Arrange.
+- **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, [**How far Notice may go**](#how-far-notice-may-go) in a hosted workspace, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **More sections**, **Figures**, **Archive** and **Remove**. **More sections** lists the sections the product does not have yet, each with the step that adds it. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Product type** and **Product ID**. Eligible products also show [cover choices](#product-covers) and previews of the **Light icon** and **Dark icon** on white and black backgrounds. Each icon has a field for a custom address. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange products**, which opens Arrange.
 
 ## The Health tab
 
@@ -132,6 +132,28 @@ An agent can propose terms ([Connect an agent](/guides/connect-an-agent#what-the
 - **Decline** adds nothing.
 - Nothing is collected or billed while a proposal waits. Both choices can be undone from the message that confirms them.
 - **Accept** is disabled when the end date has passed, every term is already tracked, or the terms would go over the limit. The proposal shows which.
+
+## How far Notice may go
+
+In a hosted workspace, an owner sets this on the product's **Settings** tab, for each kind of change: **Content data**, **Copy**, **Template**, **Feature** and **Infrastructure**. Every kind starts at **Observe**.
+
+| Choice | What it means | What it allows today |
+| --- | --- | --- |
+| **Observe** | Read reports and say what needs attention | The same |
+| **Prepare** | Draft a change for you to review; nothing goes live | The same |
+| **Ship approved changes** | Publish a change after you approve that exact change | **Prepare** |
+| **Maintain** | Repeat this kind of change without asking each time | **Prepare** |
+
+Today the choice is only a record. Saving one starts no agent and publishes nothing. You start and stop every agent in the tool that runs it, and the control that would stop one from Notice is [not built](/operate/budgets-and-the-kill-switch#the-kill-switch). A coding agent you run yourself is not limited by the choice.
+
+- A choice above **Observe** ends after 30, 90 or 180 days. The kind of change then returns to **Observe**.
+- Logging an **Incident** on **Results** limits every kind of change to **Observe** at once. An owner chooses again for each kind to end the limit. Operators can log an incident; they cannot end the limit.
+- **Monitor only**, under **Automation**, limits every kind to **Observe** while it is on.
+- Choices that cannot be read, including ones put back from a backup, count as **Observe** until an owner chooses again.
+- No choice covers sign-in, billing, security headers, database migrations, consent, analytics and tracking, holdouts or guardrail thresholds.
+- Good results never widen a choice. Only an owner does. Operators, viewers and demo readers see the choices without **Change**.
+
+**Earlier choices** lists the 20 latest changes, incidents included. A standalone installation does not show this card, because it has no signed-in owner to record.
 
 ## Where each asset shows
 

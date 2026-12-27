@@ -54,6 +54,9 @@ export type AssetMutationRoute = {
     readonly kind: 'goal';
     readonly asset: string;
 } | {
+    readonly kind: 'delegation';
+    readonly asset: string;
+} | {
     readonly kind: 'annotation';
     readonly asset: string;
 } | {
