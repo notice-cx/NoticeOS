@@ -468,7 +468,9 @@ export async function restoreFiles({ saved: { names, copy, read }, live, workspa
 }
 
 /** Takes away the files a restore put back, unless a stored record names one or something
- * newer replaced it. One that replaced a damaged file makes way for that file again. */
+ * newer replaced it. One that replaced a damaged file makes way for that file again.
+ * The workspace can be open and at work during `quiet`, so what to change is decided
+ * after it, and the entries are looked at once more while the index is locked. */
 export async function takeFilesAway({ live, files, named, replaced, quiet = () => {} }) {
   const result = { gone: 0, asBefore: 0 };
   for (const file of new Set(files.map(entry => entry.store))) {
@@ -478,19 +480,20 @@ export async function takeFilesAway({ live, files, named, replaced, quiet = () =
       const put = files.filter(row => row.store === file);
       const entered = store.prepare('SELECT 1 FROM _mf_objects WHERE key = ? AND blob_id = ?');
       const entry = store.prepare('DELETE FROM _mf_objects WHERE key = ? AND blob_id = ?');
-      const listed = put.filter(row => !named.has(row.key) && entered.get(row.key, row.blob));
-      if (listed.length) {
+      const ours = row => entered.get(row.key, row.blob), listed = names => put.filter(row => !names.has(row.key) && ours(row));
+      if (listed(named()).length) {
         await quiet();
-        for (const { folder, had } of listed) if (had) {
-          const kept = path.join(replaced, had.blob_id), place = path.join(live, folder, had.blob_id);
-          if (fs.existsSync(kept)) placeFile(kept, place);
-          else fs.rmSync(place, { force: true });
-        }
-        const before = listed.filter(row => row.had).map(row => row.had);
+        const leaving = listed(named()), place = ({ folder, had }) => path.join(live, folder, had.blob_id), kept = ({ had }) => path.join(replaced, had.blob_id);
+        const waiting = leaving.filter(row => row.had && fs.existsSync(kept(row)));
+        // The bytes are copied before the index is locked, and only renamed while it is.
+        for (const row of waiting) fs.writeFileSync(`${place(row)}.next`, fs.readFileSync(kept(row)), { mode: 0o600 });
         store.exec('BEGIN IMMEDIATE');
-        enterFiles(store, before);
-        for (const { key, blob, had } of listed) if (!had) result.gone += Number(entry.run(key, blob).changes);
+        const still = leaving.filter(ours), before = still.filter(row => row.had);
+        for (const row of before) waiting.includes(row) ? fs.renameSync(`${place(row)}.next`, place(row)) : fs.rmSync(place(row), { force: true });
+        enterFiles(store, before.map(row => row.had));
+        for (const { key, blob, had } of still) if (!had) result.gone += Number(entry.run(key, blob).changes);
         store.exec('COMMIT');
+        for (const row of waiting) fs.rmSync(`${place(row)}.next`, { force: true });
         result.asBefore += before.length;
       }
       // Bytes without an entry are also what a restore leaves when it stops before the entries.
@@ -522,7 +525,7 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
   const named = (...from) => new Set(from.flat().flatMap(key => [key, legacyCopy(workspaceId, key)]));
   const quiet = otherwise => () => waitForJobs(live, null, { minutes: waitMinutes, pause, say, otherwise });
   const undoFiles = async () => {
-    const away = await takeFilesAway({ live: files, files: fs.existsSync(filesPut) ? readJson(filesPut) : [], named: named(namedFiles(live, workspaceId)), replaced,
+    const away = await takeFilesAway({ live: files, files: fs.existsSync(filesPut) ? readJson(filesPut) : [], named: () => named(namedFiles(live, workspaceId)), replaced,
       quiet: quiet('Report files that the restore put back are still there. Run apply or undo again to finish cleanup.') });
     fs.rmSync(filesPut, { force: true });
     fs.rmSync(replaced, { recursive: true, force: true });
