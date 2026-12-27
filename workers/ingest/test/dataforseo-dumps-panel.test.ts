@@ -3,6 +3,7 @@ import {
   SERP_PANEL_DEVICES,
   SERP_PANEL_QUERY_LIMIT as PANEL_CEILING,
 } from '@noticeos/contract';
+import type { WorkspaceStore } from '@noticeos/postgres';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DATAFORSEO_CHECKPOINT_PREFIX,
@@ -12,6 +13,7 @@ import {
   trackedQueries,
   type SerpPanelQuery,
 } from '../src/dataforseo-dumps.js';
+import { LOCAL_STORE_FAILED } from '../src/signal-dumps.js';
 import { SignalError } from '../src/signal-store.js';
 import { putCredential } from '../src/credentials.js';
 import serpPanelConfig from './fixture-config/serp-panel.json';
@@ -32,6 +34,7 @@ import {
   SERP_PATH,
   FAST_RETRY,
   providerFetch,
+  refusingMarks,
   ACCOUNT_PATH,
   resetWithFernsLaunched,
   scheduledReports,
@@ -520,6 +523,21 @@ describe('tracked-query SERP panel', () => {
           AND report = 'serp-panel' AND report_date = '2026-07-27'
         ORDER BY finished_at DESC, id DESC LIMIT 1`);
     expect(latest?.status).toBe('success');
+  });
+
+  it('keeps no archive of an incomplete panel that it cannot mark, and counts its cost once', async () => {
+    const attempt = (STORE: WorkspaceStore, provider: ReturnType<typeof providerFetch>) => runDataForSeoDumps({ ...env, STORE }, {
+      nowMs: NOW, fetchImpl: provider.fetchImpl, login: 'operator-login', password: 'operator-password',
+      scope: { asset: 'meadow.example', families: ['serp-panel'] } });
+    const failed = await attempt(refusingMarks(), providerFetch({ failSerpKeyword: PANEL_QUERIES[0] }));
+    expect(failed.outcomes).toMatchObject([{ status: 'error', errorCode: LOCAL_STORE_FAILED }]);
+    const runs = (await pgAll<{ status: string; costUsd: number }>(`SELECT status, provider_cost_usd AS "costUsd"
+      FROM ${ARCHIVE_RUNS} WHERE asset = 'meadow.example' AND report = 'serp-panel'`)).results;
+    expect(runs).toEqual([{ status: 'error', costUsd: expect.closeTo(failed.costUsd) }]);
+
+    const again = providerFetch();
+    expect(await attempt(env.STORE, again)).toMatchObject({ attempted: 1, succeeded: 1 });
+    expect(again.calls).toHaveLength(SERP_PANEL_DEVICES.length);
   });
 
   it('spends the bounded family retry budget on an internal search-engine task error', async () => {
