@@ -739,12 +739,12 @@ from the panel files is [doc 20](20-signal-panels.md).
   [Search Analytics extraction guidance](https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data)
   and the [GA4 Data API pagination contract](https://developers.google.com/analytics/devguides/reporting/data/v1/basics).
 
-**One operator step.** The GA4 `js-errors` family reads event parameters, which
+**One operator step.** The GA4 `js-errors` and `purchases` families read event parameters, which
 return data only after an operator registers them as custom dimensions in GA4 admin
 and are never backfilled. Registration is operator work (the analytics pipeline
 is operator-only per [AGENTS.md](../AGENTS.md#hard-invariants)), recorded in
 [`config/ga4-custom-dimensions.json`](../config/ga4-custom-dimensions.json);
-until then the family is skipped or records `ga4_custom_dimension_unregistered`
+until then a family is skipped or records `ga4_custom_dimension_unregistered`
 ([details](../workers/ingest/README.md#ga4-event-parameters-need-operator-registration)).
 
 **How it fails.** Each family fails on its own manifest row; the Tower combines
