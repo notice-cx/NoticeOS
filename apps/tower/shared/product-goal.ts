@@ -1,3 +1,5 @@
+import type { GoalPlan } from "./goal-plan";
+
 export const MAX_GOAL = 180;
 export const audiences = ["Everyone", "First-time visitors", "Returning visitors", "People on phones"] as const;
 /** `next` replaces the next check. `hold` says why related work waits for it. */
@@ -50,6 +52,8 @@ export interface PausedTask {
 export interface WorkspaceGoal {
   version: number;
   goal: string;
+  /** Who the goal is for and how it is measured. Absent on a goal saved without them. */
+  plan?: GoalPlan;
   history: Correction[];
   active: Pick<ActiveCorrection, "audience" | "reason" | "at" | "until" | "note"> & { instruction?: string } | null;
   /** The product's open tasks the active correction pauses. null when its task
@@ -70,7 +74,7 @@ export function recordCorrection({ audience, reason, previous, days, note }: Cor
   return { at, audience, reason, previous,
     ...(reason && { until: at + (days ?? defaultCorrectionDays) * DAY }), ...(reason && words && { note: words }) };
 }
-export type GoalChange = { goal: string } | { correction: CorrectionInput };
+export type GoalChange = { goal: string; plan?: GoalPlan } | { correction: CorrectionInput };
 export type GoalWrite = { createdAt: string; expect: number } & GoalChange;
 
 export function isCorrection(input: unknown): input is Omit<Correction, "at"> {

@@ -2,7 +2,10 @@ import { assetTypeOf } from "@noticeos/contract/configuration";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import type { SourceReading } from "@shared/connection-status";
 import { pulseAmber } from "@shared/freshness";
+import { isGoalPlan, type Audience, type GoalPlan } from "@shared/goal-plan";
 import { MAX_GOAL } from "@shared/product-goal";
+import { actions, goalMeasurements, goalTopic } from "./goal-measures";
+import { asAudience } from "./goal-work";
 
 type Identity = { id: string; createdAt: string };
 type Preferences = { read(key: string): string | null };
@@ -18,27 +21,30 @@ export function readProductGoal(preferences: Preferences, asset: Identity) {
   return saved && saved.length <= MAX_GOAL ? saved : null;
 }
 
-type Snapshot = Pick<AssetDetailFor<"sources">, "asset" | "ga4Config" | "metrics" | "freshness" | "watches" | "productEvidence">;
+/** A standalone installation keeps the plan beside the goal it was saved with. */
+export function productPlanKey(asset: Identity) {
+  return productGoalKey(asset) + ":plan";
+}
+export function readProductPlan(preferences: Preferences, asset: Identity, goal: string): GoalPlan | undefined {
+  try {
+    const saved = JSON.parse(preferences.read(productPlanKey(asset)) ?? "null") as { goal?: unknown; plan?: unknown } | null;
+    return saved?.goal === goal && isGoalPlan(saved.plan) ? saved.plan : undefined;
+  } catch { return undefined; }
+}
+
+type Snapshot = Pick<AssetDetailFor<"sources">, "asset" | "ga4Config" | "metrics" | "freshness" | "watches" | "productEvidence" | "osTimeZone">
+  & Partial<Pick<AssetDetailFor<"sources">, "performance" | "executive">>;
 
 export interface ProductStart {
   purpose: string;
   goal: string;
+  /** Who the suggested goal is for. */
+  audience: Audience;
   evidence: string;
   next: string;
   access: string | null;
   partial: boolean;
 }
-
-// Only known actions can supply a direction. Growing a counter like "errors"
-// or guessing at the meaning of a custom event would be a harmful default.
-const actions = [
-  { pattern: /^(?:sign_?ups?|registrations?)$/, value: "signups", purpose: "Create an account" },
-  { pattern: /^(?:purchase|order)s?$/, value: "completed orders", purpose: "Buy a product" },
-  { pattern: /^(?:(?:route|file|guide|app)_)?downloads?$/, value: "downloads", purpose: "Download a resource" },
-  { pattern: /^(?:(?:source|recipe|item)_)?saves?$/, value: "saves", purpose: "Save something for later" },
-  { pattern: /^(?:brief_)?exports?$/, value: "exports", purpose: "Export work" },
-  { pattern: /^(?:subscriptions?|subscribes?)$/, value: "subscriptions", purpose: "Subscribe" },
-];
 
 export function deniedSource(readings: SourceReading[]) {
   return readings.find(row => row.provider && row.kind !== "not-applicable" && row.kind !== "not-using" &&
@@ -82,23 +88,31 @@ export function productSignals({ ga4Config, metrics, freshness, productEvidence 
 
 /** An inspection suggestion only. Never creates work, changes tracking, or authorizes a release. */
 export function productStart(data: Snapshot, readings: SourceReading[], nowMs: number, saved: string | null,
-  signals = productSignals(data, nowMs)): ProductStart {
+  signals = productSignals(data, nowMs), audience?: Audience): ProductStart {
   const { asset, watches } = data;
   const { reportTime, stale, journey, action, metric, feedback, failed } = signals;
   const website = assetTypeOf(asset) === "website";
   const purpose = journey?.steps.at(-1)?.label ?? action?.purpose ??
     (website ? "Find what to do next" : "Finish a first session");
-  const proposal = journey?.goal ?? (action ? `Increase ${action.value} over the next 28 days` :
+  const known = journey?.goal ?? (action ? `Increase ${action.value} over the next 28 days` : null);
+  const traffic = known ? null : goalMeasurements(data, nowMs).usable
+    .map(item => item.baseline.measure).find(measure => measure === "gsc/clicks" || measure === "ga4/active_users");
+  const proposal = known ?? (traffic === "gsc/clicks" ? "Get more visits from Google search over the next 28 days" :
+    traffic ? "Get more visitors over the next 28 days" :
     website ? "Make the main action easier to find on a phone" : "Help new users finish their first session");
+  const suggested: Audience = known || traffic ? "Everyone" : website ? "People on phones" : "First-time visitors";
+  const aim = audience ?? (saved ? "Everyone" : suggested);
+  const where = asAudience[aim], apart = aim === "Everyone" ? "" : ` ${where}`;
   const goal = saved ?? proposal;
   const basedOn = journey ? `Your saved journey “${journey.label}” ends at “${purpose}”.`
     : metric ? `The latest daily report counted ${metric.last24h} ${metric.name.replaceAll("_", " ")}.`
     : action ? `Your analytics setup lists ${action.value} as a useful action.`
+    : traffic ? `${traffic === "gsc/clicks" ? "Google Search Console" : "Google Analytics"} has enough history to measure this.`
     : `Suggested from the product type · ${website ? "Website" : "App"}.`;
   const start = website ? "the home page" : "the first screen";
-  const access = accessState(readings, !!reportTime);
+  const access = accessState(readings, !!reportTime || !!traffic);
   const partial = stale || access !== null || readings.some(row => row.kind === "not-connected");
-  const plan = { purpose, goal, access, partial };
+  const plan = { purpose, goal, audience: suggested, access, partial };
   if (watches.open.length) return { ...plan, evidence: "A change is already being measured.",
     next: "Check its result before proposing another change to the same experience." };
   if (failed) return { ...plan, evidence: `The latest daily report counted ${failed.last24h} ${failed.name.replaceAll("_", " ")}.`,
@@ -107,17 +121,22 @@ export function productStart(data: Snapshot, readings: SourceReading[], nowMs: n
     next: "Group those responses by where people got stuck and check the most common problem first." };
   if (stale) return { ...plan, evidence: "The last daily report is out of date.",
     next: "Check the reporting connection before using its numbers to choose a change." };
+  const topic = goalTopic(goal);
+  if (topic?.noun.startsWith("search")) return { ...plan, evidence: basedOn,
+    next: `Search for this product ${where}. Does each result say what people will find?` };
+  if (topic?.noun === "visitors") return { ...plan, evidence: basedOn,
+    next: `Open the page most visitors land on ${where}. Is the next step clear?` };
   if (saved && saved !== proposal) return { ...plan, evidence: basedOn,
     next: /\bbookings?\b/iu.test(saved)
-      ? "Check the booking form on a phone. Is anything missing before the confirmation step?"
-      : `Try the action once from ${start}. Does it appear exactly once in the next report?` };
+      ? `Check the booking form ${where}. Is anything missing before the confirmation step?`
+      : `Try the action once from ${start}${apart}. Does it appear exactly once in the next report?` };
   if (journey && journey.steps.length > 1) return { ...plan, evidence: basedOn,
     next: `Check how many people reached “${purpose}” after “${journey.steps.at(-2)?.label}” in the last 28 days.` };
   if (metric && metric.avg7d !== null && metric.last24h !== null && metric.last24h < metric.avg7d) {
     return { ...plan, evidence: `${basedOn} The seven-day average was ${metric.avg7d.toFixed(1)}.`,
-      next: `Try to ${purpose.toLowerCase()} on a phone. Check for a broken step before drawing conclusions from one day.` };
+      next: `Try to ${purpose.toLowerCase()} ${where}. Check for a broken step before drawing conclusions from one day.` };
   }
   return { ...plan, evidence: basedOn, next: action
-    ? `Check whether someone can ${purpose.toLowerCase()} from ${start} and confirm it counts once.`
-    : `Check ${start} on a phone. Can a new visitor tell what to do next without scrolling?` };
+    ? `Check whether someone can ${purpose.toLowerCase()} from ${start}${apart} and confirm it counts once.`
+    : `Check ${start} ${where}. Can ${aim === "Returning visitors" ? "someone" : "a new visitor"} tell what to do next without scrolling?` };
 }

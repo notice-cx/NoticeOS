@@ -54,6 +54,9 @@ export type AssetMutationRoute = {
     readonly kind: 'goal';
     readonly asset: string;
 } | {
+    readonly kind: 'source-match';
+    readonly asset: string;
+} | {
     readonly kind: 'recovery';
     readonly asset: string;
 } | {

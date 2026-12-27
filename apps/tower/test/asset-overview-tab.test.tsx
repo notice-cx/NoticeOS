@@ -167,6 +167,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
     },
     counters: null,
     productGoal: null,
+    sourceMatches: null,
     releaseRecovery: null,
     productEvidence: { code: null, reportedAt: null, negativeFeedback: null },
     metrics: [

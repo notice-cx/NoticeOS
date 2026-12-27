@@ -11,6 +11,7 @@ import { handleDecisionsRequest } from './decision-route';
 import { narrowForIncident, writeDelegation } from './delegation';
 import { writeWorkspaceGoal } from './product-goal';
 import { writeWeeklyPlan } from './weekly-plan';
+import { writeSourceMatch } from './source-match';
 import { writeReleaseRecovery } from './release-recovery';
 import { handleWatchWindowRequest, type WatchWindowWriter } from './watch-window-route';
 import { handleFlagRequest } from './flag-route';
@@ -80,6 +81,8 @@ export async function handleHostedAssetMutation(request: Request,
           ? writeWorkspaceGoal(message, store, selected.asset, context.principalId)
           : selected.kind === 'plan'
           ? writeWeeklyPlan(message, store, compiledTimeZone, context.principalId)
+          : selected.kind === 'source-match'
+          ? writeSourceMatch(message, store, selected.asset, context.principalId)
           : selected.kind === 'recovery'
           // Only an owner manages members, so this fresh fact tells an owner from an operator.
           ? writeReleaseRecovery(message, store, selected.asset, { id: context.principalId, owner: context.allowedActions.includes('memberships.manage') })
