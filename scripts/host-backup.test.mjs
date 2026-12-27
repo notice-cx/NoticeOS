@@ -1157,7 +1157,7 @@ test('a complete operation copies all physical stores, instructions and handoff,
   assert.equal((await fs.stat(path.join(f.destination, 'noticeos-database.dump'))).mode & 0o777, 0o600);
   await absent(path.join(f.destination, 'central.sqlite'));
   const readme = await fs.readFile(path.join(f.destination, 'RESTORE.md'), 'utf8');
-  assert.match(readme, /# NoticeOS backup — 2026-09-14/);
+  assert.match(readme, /# Notice backup — 2026-09-14/);
   assert.match(readme, /Postgres: completed; 1\/1 copied/);
   assert.match(readme, /pruned after 30 days/);
   assert.match(readme, /Never restore over a RUNNING system/);

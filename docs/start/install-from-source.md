@@ -37,7 +37,7 @@ The steps that need the PostgreSQL client run inside the app's own image. To run
 
 3. In your browser, open **http://127.0.0.1:5173/**.
 
-Setup fetches the app image published for `main` or builds it locally if needed. The message `NoticeOS is running` means setup finished. Docker starts these services again after a restart. Use `pnpm os:*` from this checkout to control them. See [Daily operations](/operate/daily-operations).
+Setup fetches the app image published for `main` or builds it locally if needed. The message `Notice is running` means setup finished. Docker starts these services again after a restart. Use `pnpm os:*` from this checkout to control them. See [Daily operations](/operate/daily-operations).
 
 ::: warning Keep it private
 A standalone installation has no login. It listens on `127.0.0.1`, so nothing outside your machine can reach it. Before you [open it to a network](/start/run-with-docker#open-the-tower-to-your-network), make sure that network is one you trust, or put a VPN or an access proxy in front of it.

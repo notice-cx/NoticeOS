@@ -46,7 +46,7 @@ function safeFile(file, { privateFile = false, maxBytes = 32_768 } = {}) {
 
 export function roleStack(selector, declaration) {
   const install = path.dirname(selector.envFile);
-  if (path.basename(selector.envFile) !== ENV_FILE) refuse('Select a prepared NoticeOS installation with installation.env.');
+  if (path.basename(selector.envFile) !== ENV_FILE) refuse('Select a prepared Notice installation with installation.env.');
   const db = declaration.services?.postgres;
   const ports = db?.ports ?? [];
   const binds = (db?.volumes ?? []).filter(item => item.target === hbaTarget);

@@ -26,7 +26,7 @@ operational rules live in `model.json`.
 schema. Its `noticeos_identity` runtime role owns nothing, has no
 other role memberships, cannot create tables and cannot access the operational
 schema. Organizations use the exact canonical workspace UUID through a foreign
-key; workspace display and lifecycle remain NoticeOS-owned. Identity records
+key; workspace display and lifecycle remain Notice-owned. Identity records
 are global control-plane data, outside the operational model's forced row
 security. The generated operational matrices and consumer inventory cover
 `noticeos` and `noticeos_ref`; the identity schema's generated-DDL, permissions

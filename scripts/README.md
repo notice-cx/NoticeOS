@@ -4,7 +4,7 @@
 
 | `pnpm …` | What it does | Runs |
 |---|---|---|
-| `os:setup` | Set up a new NoticeOS installation on this Docker host and start it. | `scripts/os-setup.mjs` |
+| `os:setup` | Set up a new Notice installation on this Docker host and start it. | `scripts/os-setup.mjs` |
 | `os:convert-legacy` | Convert a legacy installation, one that runs from Compose files of its own, into the installation folder layout, after you confirm the plan. | `scripts/os-convert-legacy.mjs` |
 | `os:apply` | Apply your edits to installation.env to the running stack, after you confirm the plan. | `scripts/stack-apply.mjs` |
 | `os:status` | Where the installation is, what runs, its health, the database's migrations, and whether main is ahead. | `scripts/stack-control.mjs status` |

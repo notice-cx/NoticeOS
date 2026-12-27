@@ -232,7 +232,7 @@ export async function moveVersion(options, { run = runCommand, env = process.env
   } else {
     const id = (await docker(['--host', selector.dockerHost, 'image', 'inspect', '--format', '{{.Id}}', installation.image], `Finding ${installation.image}`)).trim();
     target = await stackImageMetadata(run, selector, id, env);
-    if (!target.revision || !target.schema) refuse(`${installation.image} carries no commit or schema; it is not a published NoticeOS image. Nothing was changed.`);
+    if (!target.revision || !target.schema) refuse(`${installation.image} carries no commit or schema; it is not a published Notice image. Nothing was changed.`);
     if (target.id === current.id) {
       say(`Nothing to update: the app runs ${short(target.revision)}, the newest published version.`);
       return 0;

@@ -9,7 +9,7 @@
 // whose application login has a planted password, saves a setting through the
 // Tower, and then looks for the password everywhere the runner wrote. What it
 // does not start is the runner's scheduler and host lanes, and its
-// single-instance guard: those are pinned to the NoticeOS stack's own ports
+// single-instance guard: those are pinned to the Notice stack's own ports
 // and task hub, which a test must never touch. Its Worker configs are written
 // into its home beside its secrets (as `pnpm db:try-tower` writes them), where a
 // code folder links them.
@@ -81,7 +81,7 @@ test("the address is read from home's secrets file, and a missing one is refused
   assert.equal(refusal.ok, false);
   assert.equal(
     refusal.line,
-    `DATABASE_URL is not set in ${missing.secretsFile}: add your NoticeOS database's connection string there (db/postgres/host/README.md sets one up).`,
+    `DATABASE_URL is not set in ${missing.secretsFile}: add your Notice database's connection string there (db/postgres/host/README.md sets one up).`,
   );
 });
 
@@ -96,7 +96,7 @@ test("the runner never takes the Compose profile's address, and leaves home's se
   assert.equal(refusal.ok, false);
   assert.equal(
     refusal.line,
-    `DATABASE_URL is not set in ${missing.secretsFile}: add your NoticeOS database's connection string there (db/postgres/host/README.md sets one up).`,
+    `DATABASE_URL is not set in ${missing.secretsFile}: add your Notice database's connection string there (db/postgres/host/README.md sets one up).`,
   );
   assert.equal(readFileSync(missing.secretsFile, 'utf8'), before);
 });
@@ -152,7 +152,7 @@ async function cluster(t) {
 }
 
 /** Two free neighbouring loopback ports, the Tower's and its door's, below
- * every OS's ephemeral range and never the NoticeOS stack's. */
+ * every OS's ephemeral range and never the Notice stack's. */
 async function freePair() {
   const hold = (port) =>
     new Promise((resolve) => {

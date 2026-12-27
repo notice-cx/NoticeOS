@@ -92,10 +92,10 @@ export function containerCommand(argv, profile = 'standalone') {
 
 export async function main(argv = process.argv.slice(2), { environment = containerEnvironment,
   runningProfile = runningContainerProfile, err = process.stderr, out = process.stdout } = {}) {
-  // `docker run --rm <image> launcher | sh -s -- setup` installs NoticeOS with Docker alone.
+  // `docker run --rm <image> launcher | sh -s -- setup` installs Notice with Docker alone.
   if (argv.length === 1 && argv[0] === 'launcher') { out.write(fs.readFileSync(new URL('./noticeos', import.meta.url))); return 0; }
   let command = containerCommand(argv);
-  if (command === null) { err.write('NoticeOS container refused: run it with no job, or launcher, backup, run-job "<cron>" or run-job --id <job-id>, collect --asset <id> [--families <a,b>], capacity [--json], customer-check, refresh-anomalies --asset <id> [--apply <preview-token>], refresh-comparison, customer-archive --plan or --prepare <workspace UUID> --backup-bytes <bytes>, mcp [--actor <name>], report-delivery, setup or seed-settings.\n'); return 2; }
+  if (command === null) { err.write('Notice container refused: run it with no job, or launcher, backup, run-job "<cron>" or run-job --id <job-id>, collect --asset <id> [--families <a,b>], capacity [--json], customer-check, refresh-anomalies --asset <id> [--apply <preview-token>], refresh-comparison, customer-archive --plan or --prepare <workspace UUID> --backup-bytes <bytes>, mcp [--actor <name>], report-delivery, setup or seed-settings.\n'); return 2; }
   let env;
   try {
     env = environment();
@@ -107,13 +107,13 @@ export async function main(argv = process.argv.slice(2), { environment = contain
     }
     if (argv.length === 0) { recordContainerProfile(profile); recordWorkerd(); }
     command = containerCommand(argv, profile);
-    if (!command) { err.write('NoticeOS customer runtime uses the Tower and scoped agent access for supported operations. This standalone job is unavailable.\n'); return 2; }
+    if (!command) { err.write('Notice customer runtime uses the Tower and scoped agent access for supported operations. This standalone job is unavailable.\n'); return 2; }
     // An installation made before the app's home was in the layout gains it here.
     fs.mkdirSync(APP_HOME, { recursive: true, mode: 0o700 });
   }
   catch (error) {
     const reason = error instanceof ContainerRefusal ? error.message : 'prepare its mounted installation and internal service credentials.';
-    err.write(`NoticeOS container refused: ${reason}\n`);
+    err.write(`Notice container refused: ${reason}\n`);
     return 1;
   }
   const child = spawn(process.execPath, command, { cwd: '/opt/noticeos', env, stdio: 'inherit' });

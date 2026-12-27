@@ -117,7 +117,7 @@ export async function rehearse({ t, base, state, project, image, ownerSql, north
   t.diagnostic(docker('exec', app, 'node', 'deploy/compose/entrypoint.mjs', 'customer-check').trim());
   fs.renameSync(list, `${list}.away`);
   docker('restart', app);
-  await until(() => log().includes('NoticeOS customer runtime refused. The existing database must contain exactly the prepared customer workspace.'), 'the app stops when the deletion is not on the list');
+  await until(() => log().includes('Notice customer runtime refused. The existing database must contain exactly the prepared customer workspace.'), 'the app stops when the deletion is not on the list');
   assert.notEqual(health(), 'running healthy');
   fs.renameSync(`${list}.away`, list);
   docker('restart', app);

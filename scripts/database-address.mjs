@@ -42,7 +42,7 @@ export function readDatabaseAddress(bindings, where) {
     const raw = bindings?.[DATABASE_URL];
     const value = typeof raw === 'string' ? raw.trim() : '';
     if (value === '') {
-        return refused(`${DATABASE_URL} is not set in ${where}: add your NoticeOS database's connection string there (${DATABASE_SETUP} sets one up)`);
+        return refused(`${DATABASE_URL} is not set in ${where}: add your Notice database's connection string there (${DATABASE_SETUP} sets one up)`);
     }
     const form = `(${DATABASE_SETUP} shows its form)`;
     let url;
@@ -56,7 +56,7 @@ export function readDatabaseAddress(bindings, where) {
         return refused(`${DATABASE_URL} in ${where} is not a postgresql:// connection string ${form}`);
     }
     if (url.username === '') {
-        return refused(`${DATABASE_URL} in ${where} names no login; NoticeOS logs in as ${APPLICATION_LOGIN} ${form}`);
+        return refused(`${DATABASE_URL} in ${where} names no login; Notice logs in as ${APPLICATION_LOGIN} ${form}`);
     }
     if (url.password === '') {
         return refused(`${DATABASE_URL} in ${where} has no password, and the Workers' database binding needs one ${form}`);
@@ -95,7 +95,7 @@ export function codeMigrationVersions(dir = MIGRATIONS_DIR) {
 const UNANSWERED = new Set(['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN']);
 /** SQLSTATEs of a login the server refused (bad password, no such role, pg_hba). */
 const LOGIN_REFUSED = new Set(['28P01', '28000']);
-/** SQLSTATEs of a database with no NoticeOS schema its login can read. */
+/** SQLSTATEs of a database with no Notice schema its login can read. */
 const NO_SCHEMA = new Set(['42883', '3F000', '42P01', '42501']);
 async function openHelperStore(url) {
     // Loaded only here, so importing this module for its names never loads the
@@ -170,7 +170,7 @@ function checkFailure(error, named, where) {
         return `${named} has no workspace yet; pnpm os:migrate -- --bootstrap creates it (db/postgres/README.md)`;
     }
     if (name === 'TransactionRefused') {
-        return `${DATABASE_URL} in ${where} logs in as another role; NoticeOS logs in as ${APPLICATION_LOGIN} (${DATABASE_SETUP})`;
+        return `${DATABASE_URL} in ${where} logs in as another role; Notice logs in as ${APPLICATION_LOGIN} (${DATABASE_SETUP})`;
     }
     if (UNANSWERED.has(code) || /timeout/iu.test(message)) {
         return `${named} does not answer; start it (${DATABASE_SETUP}), then try again`;
@@ -182,7 +182,7 @@ function checkFailure(error, named, where) {
         return `${named} does not exist (${DATABASE_SETUP} creates it)`;
     }
     if (NO_SCHEMA.has(code)) {
-        return `${named} has no NoticeOS schema its login can read; pnpm os:migrate -- --apply creates it (db/postgres/README.md)`;
+        return `${named} has no Notice schema its login can read; pnpm os:migrate -- --apply creates it (db/postgres/README.md)`;
     }
     const said = /^[0-9A-Z]{5}$/u.test(code) || /^E[A-Z_]+$/u.test(code) ? ` (${code})` : '';
     return `${named} could not be checked${said}; see ${DATABASE_SETUP}`;

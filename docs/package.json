@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The hosted documentation site: how to install, use and operate NoticeOS, written for the person who runs NoticeOS.",
+  "description": "The hosted documentation site: how to install, use and operate Notice, written for the person who runs Notice.",
   "scripts": {
     "dev": "vitepress dev",
     "build": "vitepress build",

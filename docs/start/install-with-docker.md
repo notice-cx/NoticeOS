@@ -30,7 +30,7 @@ The app image includes Docker Compose and the PostgreSQL client. For shared task
 The image prints its launcher and `sh` runs it. Setup ends with:
 
 ```text
-NoticeOS is running: http://127.0.0.1:5173/
+Notice is running: http://127.0.0.1:5173/
 Its installation is /home/you/noticeos; /home/you/noticeos/noticeos status shows it.
 ```
 

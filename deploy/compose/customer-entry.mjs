@@ -261,7 +261,7 @@ async function runCustomer(stop) {
     let backupProblem;
     try {
       backupProblem = await backup?.check(db.signal);
-      if (backupProblem) process.stderr.write(`NoticeOS backup unavailable. ${backupProblem} Checking again until it works.\n`);
+      if (backupProblem) process.stderr.write(`Notice backup unavailable. ${backupProblem} Checking again until it works.\n`);
     } catch (error) { await db.close(); throw error; }
     const app = await startPreparedCustomer(plan, db, { deployment: {
       artifactRoot, archiveBucket, workerState, listenPort: 5173, bridgePeer, backup, operatorToken,
@@ -345,7 +345,7 @@ export async function readCustomerCapacityCommand({ operatorToken, send } = {}) 
 
 function reportRefusal(error) {
   const documented = ['ContainerRefusal', 'CustomerOperatingRefused'].includes(error?.constructor?.name);
-  process.stderr.write(`NoticeOS customer runtime refused. ${documented ? error.message : 'Check the prepared app, database roles and scheduler grant.'}\n`);
+  process.stderr.write(`Notice customer runtime refused. ${documented ? error.message : 'Check the prepared app, database roles and scheduler grant.'}\n`);
 }
 
 async function launchWorker() {
@@ -363,7 +363,7 @@ async function launchWorker() {
     return await new Promise(resolve => {
       let status = 1;
       runtime.on('message', code => { status = code; });
-      runtime.once('error', () => { print(process.stderr, 'NoticeOS customer runtime stopped before it became ready.\n'); });
+      runtime.once('error', () => { print(process.stderr, 'Notice customer runtime stopped before it became ready.\n'); });
       runtime.once('exit', code => resolve(code || status));
     });
   } finally { process.off('SIGINT', stop); process.off('SIGTERM', stop); }

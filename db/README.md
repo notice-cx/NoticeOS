@@ -1,6 +1,6 @@
 # Operational store: Postgres
 
-Postgres is NoticeOS's only operational database. Both Workers use the
+Postgres is Notice's only operational database. Both Workers use the
 shared [`packages/postgres`](../packages/postgres/README.md) helper; there is
 no alternative ORM.
 

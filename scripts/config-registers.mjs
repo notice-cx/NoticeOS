@@ -706,7 +706,7 @@ export const CONFIG_REGISTERS = {
         label: 'Data-source catalog',
         describe: 'one data source the product can collect',
         owner: 'config/integrations.README.md',
-        surface: 'none — it ships with NoticeOS and changes with a product update',
+        surface: 'none — it ships with Notice and changes with a product update',
         fields: [
             {
                 name: 'id',

@@ -81,7 +81,7 @@ This local rehearsal changes no hosted service or customer product.
 
 ## Run the existing public demo with Docker Compose
 
-This stack runs the compiled, read-only NoticeOS demo on a Linux server or VM,
+This stack runs the compiled, read-only Notice demo on a Linux server or VM,
 including a Proxmox VM. PostgreSQL and the demo's own Ntasks store its
 persistent synthetic data; a separate simulator supplies activity. This is a
 public preview, not customer account hosting. It uses no Vite development
@@ -95,7 +95,7 @@ read it with no credential; every change they send is refused. The demo
 reaches no other Ntasks.
 
 Run the demo with its own PostgreSQL server and volumes. A customer database
-can then suspend while the demo continues to advance. Use the same NoticeOS
+can then suspend while the demo continues to advance. Use the same Notice
 release for both deployments. The disposable setup test runs two separate
 PostgreSQL servers and compares customer sessions and transactions while the
 demo publishes a synthetic day.

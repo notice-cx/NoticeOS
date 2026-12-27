@@ -39,7 +39,7 @@ The database address in the secrets file is unusable, or the database is behind 
 **Exit code 3, with an `lsof` line.**
 Another scheduler already holds the data port (8791), and two would fire every schedule twice. Restart the app with `pnpm os:restart`.
 
-**`REFUSING to start Tower: prepared dependencies are unavailable or stale`, or `NoticeOS container refused: The checkout's packages changed since this image was built`.**
+**`REFUSING to start Tower: prepared dependencies are unavailable or stale`, or `Notice container refused: The checkout's packages changed since this image was built`.**
 For live source, follow [Development after a pull](#development-after-a-pull). For a prepared image, follow [Upgrade](/start/upgrade).
 
 **`pnpm os:restart` or `pnpm os:update` names a service that is not healthy.**

@@ -9,7 +9,7 @@ Follow this page to move a running installation to a newer release without losin
 
 ## Upgrading from NoticeOS
 
-Notice is the new product name. Keep your existing installation folder, settings and connections. Use the same `pnpm os:*` commands or `~/noticeos/noticeos` launcher. The `notice-cx/NoticeOS` repository, `@noticeos/*` packages, Docker image, `NOTICEOS_*` settings and `X-NoticeOS-Actor` header retain their names. Older links still work. Setup and recovery messages can still say `NoticeOS`.
+Notice is the new product name. Keep your existing installation folder, settings and connections. Use the same `pnpm os:*` commands or `~/noticeos/noticeos` launcher. The `notice-cx/NoticeOS` repository, `@noticeos/*` packages, Docker image, `NOTICEOS_*` settings and `X-NoticeOS-Actor` header retain their names. Older links still work.
 
 ## Before you begin
 
