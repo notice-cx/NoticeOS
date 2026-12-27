@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { beginReleaseReview } from '../packages/contract/src/release-impact.ts';
+import { admitsRecoveryStep, changeSuspended, changeSuspension, releaseRecovery } from '../packages/contract/src/release-recovery.ts';
 import { rehearseImpact } from './trail-notes-impact.mjs';
 
 test('identical totals can justify expansion, retirement or stopping', () => {
@@ -68,4 +69,38 @@ test('missing permission, later edits and failed verification keep recovery stop
   assert.equal(failed.running, failed.plan.original);
   assert.equal(failed.directionsOpen, false);
   assert.equal(failed.recovery.verdict, 'failed');
+});
+
+test('a rehearsed undo is recorded as restored, refused or failed', () => {
+  // Each step comes from a real local release: the links on disk were checked
+  // before and after the rehearsal changed them.
+  const recorded = (name, steps) => {
+    const run = rehearseImpact(name);
+    const release = id => ({ id, version: id === 2 ? run.plan.changed : run.plan.original, title: null, at: new Date(Date.UTC(2026, 0, id)).toISOString() });
+    const events = [...run.entries.map(({ check }) => ({ type: 'check', releaseWorks: check.changedWorks, previousWorks: check.originalWorks,
+      ownerOnly: false, named: { release: null, previous: null } })), ...steps(run)].map((step, index) => ({ ...step, at: Date.UTC(2026, 0, 2) + index, by: 'owner' }));
+    const item = { release: release(2), previous: release(1), action: run.plan.criticalAction, kind: 'template', events };
+    return { item, suspension: changeSuspension([item]), status: releaseRecovery(item, { newest: item.release, newestChecked: true, declined: false }) };
+  };
+  const allow = { type: 'answer', allow: true };
+  const found = run => ({ type: 'result', previousRuns: run.running === run.plan.original, works: run.directionsOpen, numbers: null });
+
+  const asked = recorded('broken', () => []);
+  assert.equal(asked.status.ask, 'approve');
+  assert.deepEqual([asked.status.undo.reverses, asked.status.undo.restores], ['save-first', 'directions-first']);
+  const restored = recorded('broken', run => [allow, found(run)]);
+  assert.equal(restored.status.state, 'restored');
+  assert.equal(changeSuspended(restored.suspension, 'template'), false);
+
+  const refused = recorded('no-permission', () => [{ type: 'answer', allow: false }]);
+  assert.equal(refused.status.state, 'kept');
+  assert.equal(admitsRecoveryStep(refused.status, found(rehearseImpact('no-permission')), Date.now()), false);
+
+  const failed = recorded('failed-recovery', run => [allow, found(run)]);
+  assert.equal(failed.status.state, 'failed');
+  assert.equal(changeSuspended(failed.suspension, 'template'), true);
+  assert.equal(changeSuspended(failed.suspension, 'copy'), false);
+
+  // A change that made no useful difference, or an uncertain one, never opens an undo.
+  for (const name of ['small', 'uncertain']) assert.deepEqual([recorded(name, () => []).status.state, recorded(name, () => []).status.undo], ['working', null]);
 });

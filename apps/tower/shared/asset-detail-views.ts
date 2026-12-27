@@ -68,13 +68,15 @@ interface SectionFields {
   fetchFailures: Pick<AssetDetailPayload, "fetchFailures">;
   /** Lines of code, one figure per code report. */
   codeLines: Pick<AssetDetailPayload, "codeLines">;
+  /** Releases that need an undo or an answer, and the changes held by one. */
+  recovery: Pick<AssetDetailPayload, "releaseRecovery">;
 }
 
 export type AssetDetailSection = keyof SectionFields;
 
 /** Which sections each tab draws. `AssetDetailFor<V>` is derived from this. */
 export const ASSET_VIEW_SECTIONS = {
-  overview: ["performance", "executive", "metrics", "counters", "ledger", "dailyRevenue", "revenueRates", "decisions", "tasks", "annotations"],
+  overview: ["performance", "executive", "metrics", "counters", "ledger", "dailyRevenue", "revenueRates", "decisions", "tasks", "annotations", "recovery"],
   growth: ["stripe", "performance", "executive", "decisions", "tasks", "annotations"],
   journeys: ["journeys"],
   financials: ["ledger", "dailyRevenue", "stripe", "annotations"],
@@ -86,7 +88,7 @@ export const ASSET_VIEW_SECTIONS = {
   health: ["executive", "codeLines", "hygiene"],
   alerts: [],
   tasks: [],
-  activity: ["annotations", "watchHistory", "reclamation", "tasks"],
+  activity: ["annotations", "watchHistory", "reclamation", "tasks", "recovery"],
   // The daily series each source delivered, for its last 30 days.
   sources: ["metrics", "performance", "executive", "dailyRevenue", "fetchFailures"],
   settings: ["annotations"],
@@ -112,6 +114,7 @@ export const ASSET_SECTION_FIELDS: { [S in AssetDetailSection]: readonly (keyof 
   hygiene: ["hygiene"],
   fetchFailures: ["fetchFailures"],
   codeLines: ["codeLines"],
+  recovery: ["releaseRecovery"],
 };
 
 /** Every section: what the whole page carries. */

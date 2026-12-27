@@ -171,6 +171,11 @@ minute, the number this ladder is meant to improve.
   Learn label. When later changes build on it and a clean revert is no longer
   possible, the registry shows that and offers revert-via-new-change; the UI
   never shows an undo as cleaner than it is.
+- **In this release** Notice reverts nothing. The **Results** tab records the
+  checks of a release, prepares an undo of that one release for an owner to
+  allow, and records whether it worked. A failed undo suspends that kind of
+  change on that product until an owner clears it
+  ([guide](guides/record-your-releases.md#if-a-release-breaks-something)).
 - **Incident model.** Sev-1: user-facing breakage, compliance/consent
   regression, a change that switches revenue off (such as ads.txt removed),
   suspected tampering with a guard. Sev-2: outcome regression caught by the

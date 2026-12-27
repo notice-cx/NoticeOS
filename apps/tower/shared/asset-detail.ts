@@ -1724,6 +1724,8 @@ export interface AssetDetailPayload {
    * `counters` below, resolved to their freshest lane. */
   metrics: PulseMetric[];
   productGoal: import("./product-goal").WorkspaceGoal | null;
+  /** Null for the System and an archived product, which ship nothing. */
+  releaseRecovery: import("./release-recovery").ReleaseRecoveryView | null;
   productEvidence: {
     code: { generatedAt: string; build: boolean | null; tests: boolean | null } | null;
     reportedAt: string | null;

@@ -2873,6 +2873,60 @@ test("two releases recorded on one day share one mark on the visitors chart, and
   await testInfo.attach('release-marks', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
 });
 
+// Two failed checks prepare one bounded undo, its owner allows it, and an undo
+// that fails suspends that kind of change until the owner clears it.
+test("a harmful release asks its owner for one undo, and a failed undo suspends that kind of change", { tag: PHONE_NIGHTLY }, async ({ page }, testInfo) => {
+  await addAssetByApi(page);
+  const headers = { origin: new URL((await page.request.get("/api/settings")).url()).origin };
+  for (const [ref, note, day] of [["1111111", "Directions first", "03"], ["2222222", "Save first", "05"]]) {
+    const logged = await page.request.post(`/api/assets/${JOURNEY_ASSET}/annotations`, { headers, data: { kind: "deploy", ref, note, at: `2026-09-${day}T09:00:00.000Z` } });
+    expect(logged.status(), await logged.text()).toBe(201);
+  }
+  await page.goto(`/assets/${JOURNEY_ASSET}/activity`);
+  const show = async (name: string) => {
+    await assertNoPageOverflow(page);
+    await testInfo.attach(name, { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+  };
+  await page.getByRole("button", { name: "Check this release", exact: true }).click();
+  const form = page.getByRole("form", { name: "2222222 · Save first" });
+  await form.getByLabel("What should customers be able to do?").fill("Open Directions");
+  await form.getByLabel("What kind of change was it?").selectOption("Template");
+  await form.getByLabel("Does it work on this release?").selectOption("No");
+  await form.getByLabel("Does it work on the version before it?").selectOption("Yes");
+  await form.getByLabel(/^Does this release change sign-in/).selectOption("No");
+  await show("release-check");
+  await form.getByRole("button", { name: "Save check", exact: true }).click();
+  const recovery = page.locator("[data-release-recovery]");
+  await expect(recovery.getByRole("heading", { name: "“Open Directions” failed once on this release." })).toBeVisible();
+  await expect(recovery.getByRole("button", { name: "Allow this undo", exact: true })).toHaveCount(0);
+
+  await recovery.getByRole("button", { name: "Record a check", exact: true }).click();
+  await recovery.getByLabel("Does it work on this release?").selectOption("No");
+  await recovery.getByLabel("Does it work on the version before it?").selectOption("Yes");
+  await recovery.getByRole("button", { name: "Save check", exact: true }).click();
+  await expect(recovery).toContainText("Decide whether to restore 1111111.");
+  await expect(recovery).toContainText("Nobody yet");
+  await show("release-owner-request");
+  await recovery.getByRole("button", { name: "Allow this undo", exact: true }).click();
+  await expect(recovery).toContainText("Restore 1111111, then record whether customers recovered.");
+  await expect(recovery).toContainText("Notice does not carry out the undo.");
+  await show("release-undo-ready");
+
+  await recovery.getByRole("button", { name: "Record the result", exact: true }).click();
+  await recovery.getByLabel("Is 1111111 running?").selectOption("Yes");
+  await recovery.getByLabel("Does “Open Directions” work?").selectOption("No");
+  await recovery.getByRole("button", { name: "Save result", exact: true }).click();
+  await expect(recovery).toContainText("Further template changes to this product are suspended.");
+  await show("release-undo-failed");
+  await page.goto(`/assets/${JOURNEY_ASSET}`);
+  await expect(page.locator(`[data-status-for="release-recovery:${JOURNEY_ASSET}"]`)).toContainText("“Open Directions” still fails after the undo.");
+  await show("release-overview-notice");
+  await page.getByRole("link", { name: /^Review release/ }).click();
+  await recovery.getByRole("button", { name: "Allow template changes again", exact: true }).click();
+  await expect(recovery).toContainText("The owner cleared this recovery.");
+  await expect(recovery).not.toContainText("suspended");
+});
+
 // Uptime needs no account and no connect step. The OS checks each site's home
 // page itself every hour (the production ingest lane, over the fixture store;
 // only the site's answer is the fixture's). The Data sources row reads Up
