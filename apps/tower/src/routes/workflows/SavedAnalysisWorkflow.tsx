@@ -1,17 +1,18 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import type { AnalysisFinding, AnalysisResult, AnalysisRun, AnalysisRunbook } from '@shared/analysis-workflows';
+import type { AnalysisExtraAnswer, AnalysisFinding, AnalysisResult, AnalysisRun, AnalysisRunbook, AnalysisStart } from '@shared/analysis-workflows';
 import { useCachedSite } from '@/hooks/useSiteIcons';
 import { PropertyFavicon } from '@/components/PropertyFavicon';
 import { ReadFailed } from '@/components/ReadFailed';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { fieldClass } from '@/components/ui/field';
-import { useOwnerMutation, useTowerApi } from '@/lib/browser-context';
+import { useBrowserContext, useOwnerMutation, useTowerApi } from '@/lib/browser-context';
 import { formatTimestamp } from '@/lib/format';
 import { ANALYSIS_QUERY, analysisWorkflowHref, triggerLabel, useAnalysisRequestKey } from './analysis-workflow-links';
 import { AnalysisRunAssignment } from './AnalysisRunAssignment';
+import { WaitingRun } from './WaitingRun';
 
 const OUTCOME = { findings: 'Findings recorded', 'no-action': 'No action recommended', 'insufficient-evidence': 'Insufficient evidence', failed: 'Could not complete' };
 
@@ -44,17 +45,28 @@ export function SavedAnalysisWorkflow({ id, runId, runbooks, writable, open }: {
   const queryKey = [...ANALYSIS_QUERY, id];
   const query = useQuery({ queryKey, queryFn: ({ signal }) => api.fetchAnalysisWorkflow(id, signal), retry: false });
   const requestKey = useAnalysisRequestKey();
+  const owner = useBrowserContext().workspaceRole === 'owner';
+  const started = ({ run }: AnalysisStart) => {
+    void cache.invalidateQueries({ queryKey: ANALYSIS_QUERY, exact: true });
+    void cache.invalidateQueries({ queryKey });
+    if (!run) return;
+    cache.setQueryData([...queryKey, run.id], { run });
+    open(id, run.id);
+  };
   const start = useOwnerMutation({
     mutationFn: (retryOf?: string) => {
       const body = retryOf ? { retryOf } : {};
       return api.startAnalysisRun(id, body, requestKey.for(body));
     },
-    onSuccess: ({ run }) => {
+    onSuccess: (response) => {
       requestKey.confirmed();
-      cache.setQueryData([...queryKey, run.id], { run });
-      void cache.invalidateQueries({ queryKey });
-      open(id, run.id);
+      started(response);
     },
+  });
+  const extra = useOwnerMutation({
+    mutationFn: (body: AnalysisExtraAnswer) => api.answerAnalysisExtra(id, body),
+    onSuccess: started,
+    onError: () => void cache.invalidateQueries({ queryKey, exact: true }),
   });
   const pause = useOwnerMutation({ mutationFn: (body: { enabled: boolean; expectedVersion: number }) => api.setAnalysisWorkflowEnabled(id, body),
     onSettled: () => void cache.invalidateQueries({ queryKey: ANALYSIS_QUERY }),
@@ -62,7 +74,9 @@ export function SavedAnalysisWorkflow({ id, runId, runbooks, writable, open }: {
 
   if (query.isError) return <ReadFailed title="Couldn’t open workflow" subject="read:analysis-workflow" error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />;
   if (!query.data) return <p role="status" data-status-for="read:analysis-workflow" className="text-sm text-muted-foreground">Loading workflow…</p>;
-  const { workflow, runs } = query.data;
+  const { workflow, runs, waiting } = query.data;
+  // Asking again changes nothing while an owner's answer or free agent work is what the run needs.
+  const asked = (retryOf: string | null) => waiting.some(item => item.retryOf === retryOf && item.extra !== null);
   const book = runbooks.find(template => template.id === workflow.template);
   const error = start.error ?? pause.error;
 
@@ -71,7 +85,7 @@ export function SavedAnalysisWorkflow({ id, runId, runbooks, writable, open }: {
       <div className="space-y-1"><h2 id="workflow-name" className="text-xl font-semibold tracking-tight wrap-anywhere">{workflow.name}</h2>
         <p className="text-sm text-muted-foreground">{triggerLabel(workflow.trigger)} · {workflow.enabled ? 'Enabled' : 'Paused'}</p></div>
       {writable ? <div className="flex flex-wrap gap-2">
-        <Button type="button" onClick={() => start.mutate(undefined)} disabled={!workflow.enabled || start.isPending || pause.isPending}>{start.isPending ? 'Starting…' : 'Start run'}</Button>
+        <Button type="button" onClick={() => start.mutate(undefined)} disabled={!workflow.enabled || asked(null) || start.isPending || pause.isPending}>{start.isPending ? 'Starting…' : 'Start run'}</Button>
         <Button type="button" variant="outline" disabled={pause.isPending || start.isPending}
           onClick={() => pause.mutate({ enabled: !workflow.enabled, expectedVersion: workflow.version })}>{workflow.enabled ? 'Pause workflow' : 'Resume workflow'}</Button>
       </div> : null}
@@ -87,8 +101,10 @@ export function SavedAnalysisWorkflow({ id, runId, runbooks, writable, open }: {
       })}
     </ul>
     {error ? <p role="alert" className="text-sm text-error">{error.message}</p> : null}
+    {waiting.map(item => <WaitingRun key={item.retryOf ?? 'run'} waiting={item} owner={owner} pending={extra.isPending || start.isPending}
+      error={extra.variables?.retryOf === item.retryOf ? extra.error?.message : undefined} answer={extra.mutate} />)}
     {runId ? <AnalysisRunDetails key={runId} id={id} runId={runId} writable={writable}
-      retry={writable && workflow.enabled ? () => start.mutate(runId) : undefined} starting={start.isPending} /> : book ? <RunbookSteps book={book} /> : null}
+      retry={writable && workflow.enabled && !asked(runId) ? () => start.mutate(runId) : undefined} starting={start.isPending} /> : book ? <RunbookSteps book={book} /> : null}
     <section aria-labelledby="workflow-run-history" className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="workflow-run-history" className="font-semibold">Run history</h3>
