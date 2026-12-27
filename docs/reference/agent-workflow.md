@@ -58,13 +58,15 @@ second agent.
 
 `main` requires an approval of the final commit on GitHub, from CodeRabbit,
 Claude or a person who did not write the change. The second agent's answer is
-not that approval, and neither is a read after the merge. When the second agent
-has answered, turn auto-merge on and stop: GitHub merges the pull request once it
-has the approval.
+not that approval, and neither is a read after the merge. After the second
+agent's answer, turn auto-merge on and keep monitoring until the pull request has
+the approval too. GitHub then merges it.
 
 Claude never approves a change to
 [the rules that reviewers and agents follow](#when-coderabbit-did-not-review-the-final-commit).
-That change waits for CodeRabbit or a person. Leave auto-merge on and stop.
+That change waits for CodeRabbit or a person. Leave auto-merge on, and request the
+CodeRabbit review as that section describes. Do not merge around the missing
+approval.
 
 Only the owner can allow a merge without the approval, such as one with
 `gh pr merge --admin`. The owner and the agents use the same GitHub account, so
@@ -73,8 +75,12 @@ the merge does not show who decided. Write the exception down before the merge:
 1. Ask on the task with `request_human_approval`. Name the pull request, the
    commit and what is missing. Leave out the `pr` field, which turns auto-merge
    on.
-2. After the owner's yes, comment on the pull request: `Owner exception for
-   <commit>: merges without <what is missing>. Approved on <task id>.`
+2. After the owner's yes, comment on the pull request:
+
+   ```text
+   Owner exception for <commit>: merges without <what is missing>. Approved on <task id>.
+   ```
+
 3. Merge that commit only. A new commit needs a new exception.
 
 Without that comment there is no exception, and the pull request waits.
