@@ -1,3 +1,4 @@
+import type { TaskChangeClass } from './task-change-class.mjs';
 import type { TaskChoice, TaskChoices } from './task-choices.mjs';
 import type { TaskResolution } from './task-resolution.mjs';
 
@@ -251,6 +252,11 @@ export interface BeadsHandoffInput {
    * NOT proven — only a watch-window verdict retires a finding. */
   status: 'open' | 'closed';
   closedAt?: string | null;
+  /** The kind of change the task makes and its card's chance of paying off,
+   * which a later result is learned by. Absent when the task records none, and
+   * from an older poller. */
+  changeClass?: TaskChangeClass;
+  likelihood?: number;
 }
 
 export interface BeadsSnapshotInput {

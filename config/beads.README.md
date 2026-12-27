@@ -211,7 +211,9 @@ renders a finding's task — id and open/closed — on the card that raised it.
 The label and those three fields are therefore a contract with a rendered
 surface; the key must stay byte-exact in metadata (the `key:` label is a lossy
 slug); and a task filed in the wrong project is dropped rather than shown,
-since finding keys are rule ids every asset shares.
+since finding keys are rule ids every asset shares. The snapshot also carries
+the task's change class and its card's `likelihood`, when it records them, so
+that a later result can be read against them.
 
 ### What a task is worth
 

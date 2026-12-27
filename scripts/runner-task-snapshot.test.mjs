@@ -139,6 +139,17 @@ test('the handoff join keeps one task per finding, open first, and only this ass
     { k1: 'shop-8', ' k1 ': 'shop-6' });
 });
 
+test('a handoff carries the kind of change and the chance of paying off its task records, and nothing it cannot read', () => {
+  const card = { valuePerMonth: 100, likelihood: 0.6, reviewMinutes: 5, daysToSignal: 28, measurability: 'holdout' };
+  const facts = metadata => {
+    const [entry] = handoffEntries([{ id: 'shop-1', status: 'open', metadata: { noticeos_key: 'k1', noticeos_kind: 'finding', ...metadata } }], 'shop.example');
+    return [entry.changeClass, entry.likelihood];
+  };
+  assert.deepEqual(facts({ noticeos_change_class: 'copy', noticeos_card: card }), ['copy', 0.6]);
+  assert.deepEqual(facts({ noticeos_change_class: 'headlines', noticeos_card: { ...card, likelihood: 60 } }), [undefined, undefined]);
+  assert.deepEqual(facts({}), [undefined, undefined]);
+});
+
 test('a snapshot is filed at the given door, and a down runtime is one line, not one per tick', async (t) => {
   const lines = [];
   const posted = [];

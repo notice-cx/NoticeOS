@@ -88,6 +88,9 @@ export function handoffEntries(rows: unknown, asset: string): BeadsHandoffInput[
     const rule = taskMetadataValue(metadata, 'rule');
     const shared = kind === 'query' || kind === 'page';
     if (shared && typeof rule === 'string' && rule.trim() !== '') entry.rule = rule;
+    const { card, changeClass } = taskCard(row);
+    if (changeClass) entry.changeClass = changeClass;
+    if (card) entry.likelihood = card.likelihood;
     const mapKey = shared ? beadId : `${kind}\0${key}`;
     const held = byKey.get(mapKey);
     if (!held || handoffRank(entry, held) < 0) byKey.set(mapKey, entry);

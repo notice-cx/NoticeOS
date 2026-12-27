@@ -920,6 +920,14 @@ describe('POST /api/task-snapshot — handoff tasks', () => {
     expect(stored.handoffs).toEqual(handoffs);
   });
 
+  it('keeps the kind of change and the chance of paying off, and leaves out one it cannot read', async () => {
+    const handoffs = [{ ...HANDOFF, changeClass: 'copy', likelihood: 0.6 }];
+    const stored = await storedProject({ projects: [project({ handoffs })] });
+    expect(stored.handoffs).toEqual(handoffs);
+    const unread = await storedProject({ projects: [project({ handoffs: [{ ...HANDOFF, changeClass: 'headlines', likelihood: 60 }] })] });
+    expect(unread.handoffs).toEqual([HANDOFF]);
+  });
+
   it('stores a closed task with the instant the work shipped', async () => {
     const stored = await storedProject({
       projects: [

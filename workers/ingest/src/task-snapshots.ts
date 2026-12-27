@@ -17,7 +17,7 @@ import { BEADS_ATTENTION_TASKS_MAX, BEADS_CLOSES_MAX, BEADS_DEPENDENCIES_MAX, BE
 import { TASK_CHOICE_KEYS, TASK_CHOICE_LIMITS, taskChoiceOf, taskChoicesOf, type TaskChoice, type TaskChoiceKey, type TaskChoices } from '@noticeos/contract/task-choices';
 import { isTaskResolution, TASK_RESOLUTIONS, type TaskResolution } from '@noticeos/contract/task-resolution';
 import type { TaskClaim } from '../../../scripts/task-claims.mjs';
-import { taskCardOf, type TaskCard } from '@noticeos/contract/task-card';
+import { TASK_CARD_LIMITS, taskCardOf, type TaskCard } from '@noticeos/contract/task-card';
 import { isTaskChangeClass, TASK_CHANGE_CLASSES, type TaskChangeClass } from '@noticeos/contract/task-change-class';
 import type { BeadsIssueInput, BeadsEpicInput, BeadsCountsInput, BeadsProjectInput, BeadsPanelReviewInput, BeadsHandoffInput, BeadsSnapshotInput, BeadsHandoffKind, BeadsWorkerInput, BeadsWorkEventInput } from '@noticeos/contract/task-snapshot';
 export type { BeadsIssueInput, BeadsEpicInput, BeadsCountsInput, BeadsProjectInput, BeadsPanelReviewInput, BeadsHandoffInput, BeadsSnapshotInput, BeadsHandoffKind } from '@noticeos/contract/task-snapshot';
@@ -230,6 +230,8 @@ interface StoredHandoff {
   beadId: string;
   status: 'open' | 'closed';
   closedAt: string | null;
+  changeClass?: TaskChangeClass;
+  likelihood?: number;
 }
 
 /** Who did the work, normalized: `model` is always a key, null when none was named. */
@@ -643,7 +645,13 @@ function parseHandoff(
     issues.add(`${path}.closedAt`, 'custom', `${path}.closedAt must be absent on an open task`);
     return null;
   }
-  return { kind, key, ...(rule === null ? {} : { rule }), beadId, status, closedAt };
+  // Facts a later result is learned by, never what joins the task to its row:
+  // one this Worker cannot read is left out and the row stands.
+  const { min, max } = TASK_CARD_LIMITS.likelihood;
+  const likelihood = typeof raw.likelihood === 'number' && raw.likelihood >= min && raw.likelihood <= max ? raw.likelihood : null;
+  return { kind, key, ...(rule === null ? {} : { rule }), beadId, status, closedAt,
+    ...(isTaskChangeClass(raw.changeClass) ? { changeClass: raw.changeClass } : {}),
+    ...(likelihood === null ? {} : { likelihood }) };
 }
 
 /** The handoff list, or undefined when this poller does not send one. Absent
