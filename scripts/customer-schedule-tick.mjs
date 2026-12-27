@@ -599,9 +599,10 @@ async function readBackupSchedule(store) {
  *
  * `workspaces` are the bindings the host declares. A workspace the store lists
  * with a schedule service is scheduled beside them. The backup job runs only
- * for a declared workspace, because one backup covers the whole store. */
+ * for a declared workspace, because one backup covers the whole store. `operator`
+ * is how the server writes to the person who runs it (`origin`, `send`). */
 export function createCustomerSchedules({ workspaces = [], connectionString, grantConnectionString, worker, paidWorker, reports, now = Date.now,
-  resumeSince, backupResumeSince, collection, backup, taskFollowups, analysis, effectLimits = {}, limits = CUSTOMER_SCHEDULE_LIMITS,
+  resumeSince, backupResumeSince, collection, backup, operator, taskFollowups, analysis, effectLimits = {}, limits = CUSTOMER_SCHEDULE_LIMITS,
   log = writeCustomerLog }) {
   if (collection?.paidDataForSeo?.length && !paidWorker) throw new Error('Paid DataForSEO requires its private scheduling Worker.');
   if (backup && !(effectLimits.backup > 0) || reports && !(effectLimits.report > 0)) throw new Error('Customer schedule time limits are missing.');
@@ -617,6 +618,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
   // The temporary replacement has no authority over the server's backup. Its
   // settings, grants, job history and requests are separate from this clock.
   const serverClosing = new AbortController();
+  const notice = backup?.serverOnly && operator ? backup.operatorNotice({ ...operator, now, log }) : null;
   async function serverBackup(scheduledAt) {
     const signal = AbortSignal.any([serverClosing.signal, AbortSignal.timeout(effectLimits.backup)]);
     const started = performance.now();
@@ -625,8 +627,11 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       result = await (scheduledAt ? backup.serverNightly(scheduledAt, signal, now) : backup.run(signal));
       return result;
     } finally {
-      if (result !== null && !serverClosing.signal.aborted && !result?.waiting) log({ event: 'job', job: 'backup', occurrence: scheduledAt ?? 'manual', manual: !scheduledAt,
-        state: result?.ok ? 'succeeded' : 'failed', ms: Math.round(performance.now() - started), ...backupLogFields(result) });
+      if (result !== null && !serverClosing.signal.aborted && !result?.waiting) {
+        log({ event: 'job', job: 'backup', occurrence: scheduledAt ?? 'manual', manual: !scheduledAt,
+          state: result?.ok ? 'succeeded' : 'failed', ms: Math.round(performance.now() - started), ...backupLogFields(result) });
+        void notice?.record(result, scheduledAt);
+      }
     }
   }
   const serverClock = backup?.serverOnly ? customerScheduleClock({
@@ -818,8 +823,8 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     } finally { active.delete(runner); await runner.close(); }
   }
   const erasedFiles = reports?.deleteFolders && customerErasedFiles({ worker, bindings: clock.bindings, deleteFolders: reports.deleteFolders, log, now });
-  return { async tick() { await Promise.all([clock.tick(), serverClock?.tick()]); erasedFiles?.tick(); }, status: clock.status, start: clock.start,
-    async whenIdle() { await Promise.all([clock.whenIdle(), serverClock?.whenIdle()]); await erasedFiles?.whenIdle(); },
+  return { async tick() { await Promise.all([clock.tick(), serverClock?.tick()]); void notice?.tick(); erasedFiles?.tick(); }, status: clock.status, start: clock.start,
+    async whenIdle() { await Promise.all([clock.whenIdle(), serverClock?.whenIdle()]); await notice?.whenIdle(); await erasedFiles?.whenIdle(); },
     ...(reports ? { rebuildPanels: clock.rebuildPanels, panelRebuilds: clock.panelRebuilds } : {}),
     pastDays: workspaces.length === 1 ? async input => {
       const { asset, families: [report, ...others] = [], start, end, ...rest } = input ?? {};
@@ -835,5 +840,6 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     async close() {
       serverClosing.abort();
       await Promise.all([clock.close(), serverClock?.close(), erasedFiles?.close(), ...Array.from(active, runner => runner.close())]);
+      await notice?.whenIdle();
     } };
 }

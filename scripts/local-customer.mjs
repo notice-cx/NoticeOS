@@ -401,8 +401,15 @@ export async function startLocalCustomer(plan, development, { startSchedules, nt
     grantConnectionString, startSchedules, fixtureProvider, demo, build });
 }
 
+/** The workspace that shows the server's backups and gets their alerts. It stays
+ * the declared one while the backup worker is not set up, so that an open alert
+ * stays and a missed backup is reported. One that stands in for a deleted workspace owns none. */
+export function customerBackupOwner({ deployment, leftOut, workspaces }) {
+  return deployment && !leftOut && !deployment.backup?.serverOnly && workspaces.length === 1 ? workspaces[0].workspaceId : undefined;
+}
+
 /** Runtime composition shared by the disposable fixture and its read-only shadow. */
-export async function startCustomerRuntime(plan, { customer, outbox, workerState, deliver, mailFrom = MAIL_SENDER, membershipMail = false, connectionString,
+export async function startCustomerRuntime(plan, { customer, outbox, workerState, deliver, mailFrom = MAIL_SENDER, membershipMail = false, tellOperator, connectionString,
   identityDatabase, identitySecret, credentialsKey, hostGoogleClient, workspaces, ntasksOrigin = null, grantConnectionString,
   startSchedules, fixtureProvider, shadowAdmission, resumeSince, backupResumeSince, operating, deployment, demo, previewOnly = false, build = buildCustomer,
   log = writeCustomerLog }) {
@@ -504,7 +511,8 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const backup = deployment?.backup;
     const workspaceBackup = backup && !backup.serverOnly;
     if (backup && (!startSchedules || serviceWorkspaces.length !== 1)) throw new Error('Customer backup requires one declared workspace.');
-    const backupBinding = workspaceBackup ? { NOTICEOS_BACKUP_WORKSPACE: serviceWorkspaces[0].workspaceId } : {};
+    const backupOwner = customerBackupOwner({ deployment, leftOut: operating?.leftOut, workspaces: serviceWorkspaces });
+    const backupBinding = backupOwner ? { NOTICEOS_BACKUP_WORKSPACE: backupOwner } : {};
     const scheduleBindings = { ...backupBinding,
       ...(grantConnectionString && collection ? { NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify(freeCollection) } : {}) };
     const scheduleTransport = grantConnectionString ? { hyperdrives: { NOTICEOS_SCHEDULE_GRANT_DB: grantConnectionString } } : {};
@@ -637,7 +645,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       const bucket = await runtime.getR2Bucket('RAW_SIGNALS', 'ingest');
       const reportRoot = privateDirectory(reports, !existsSync(reports));
       schedules = await startSchedules({ sourceRoot: plan.root, workspaces: serviceWorkspaces, connectionString,
-        resumeSince, backupResumeSince, collection, backup, log,
+        resumeSince, backupResumeSince, collection, backup, operator: tellOperator && { origin: publicOrigin, send: tellOperator }, log,
         taskFollowups: collection?.taskFollowups.length ? localCustomerTaskFollowups({ sourceRoot: plan.root,
           root: reportRoot, credentialsKey, ntasksOrigin, transport: operating.collectorTransport }) : undefined,
         grantConnectionString, credentialsKey, analysis: localCustomerAnalysisWorkflows({ sourceRoot: plan.root, root: reportRoot }),
