@@ -383,7 +383,10 @@ export async function deletePerson(action, { live, settings, credentialsKey, wit
     (SELECT count(*) FROM noticeos_identity.auth_session WHERE user_id IN (SELECT id FROM ${people} p)) AS sessions,
     (SELECT count(*) FROM noticeos_identity.auth_oauth_consent WHERE user_id IN (SELECT id FROM ${people} p)) AS agents,
     (SELECT count(*) FROM noticeos_identity.auth_invitation WHERE lower(email) = ${literal(email)}) AS invitations,
-    (SELECT count(*) FROM noticeos_identity.platform_enrollment WHERE email = ${literal(email)}) AS enrollments`);
+    (SELECT count(*) FROM noticeos_identity.platform_enrollment WHERE email = ${literal(email)}) AS enrollments,
+    (SELECT string_agg(DISTINCT w.display_name, ', ' ORDER BY w.display_name) FROM noticeos_identity.auth_invitation i JOIN noticeos.workspaces w ON w.workspace_id = i.organization_id
+      WHERE i.status = 'pending' AND i.expires_at > now() AND i.inviter_id IN (SELECT id FROM ${people} p)
+        AND NOT EXISTS (SELECT FROM noticeos_identity.auth_member m WHERE m.organization_id = i.organization_id AND m.role = 'owner' AND m.user_id <> i.inviter_id)) AS "invitationsLost"`);
   const signIns = googleSignIns(live, `lower(c.account) = ${literal(email)}`, null), names = settingsNaming(readSettings(settings), email);
   const mentioned = mentions(live, database, email);
   // Google does not always say whose account it is, so such a connection could be theirs.
@@ -393,6 +396,8 @@ export async function deletePerson(action, { live, settings, credentialsKey, wit
   say([action === 'check' ? 'Nothing was changed. A deletion would remove this:' : 'This will be deleted:',
     `Accounts: ${found.accounts}. Sign-ins: ${found.sessions}. Agents they allowed: ${found.agents}. Invitations to this address: ${found.invitations}.`,
     ...(found.memberships ? [`Memberships: ${found.memberships}. Those workspaces stay.`] : []),
+    // Every other invitation they sent passes to another owner of its workspace.
+    ...(found.invitationsLost ? [`Open invitations they sent to the first owner of: ${found.invitationsLost}. Those links stop working. Another operator sends a new one under Settings > Customers.`] : []),
     ...signIns.map(row => `The ${row.provider} connection of ${row.workspace}, which is signed in with this address. To keep its collection going, ask an owner there to connect another Google account first.`),
     ...unnamed.map(row => `Stays: the ${row.provider} connection of ${row.workspace}. Its Google address is not recorded, so ask an owner there whether it is this one.`),
     'The record of past changes keeps an id number, which leads to nobody.',

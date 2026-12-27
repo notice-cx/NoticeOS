@@ -38,9 +38,7 @@ function detail(workspace: CustomerWorkspace): string | null {
   if (workspace.status === 'suspended') return 'Suspended';
   if (workspace.status === 'provisioning') return 'Not open yet';
   if (owner === 'other') return 'Not created on this page';
-  if (owner === 'joined' || !email) return email;
-  if (owner === 'canceled') return email;
-  if (!expiresAt) return email;
+  if (!email || owner === 'canceled' || !expiresAt) return email;
   return [email, owner === 'invited' && sentAt ? `Sent ${day(sentAt)}` : null,
     owner === 'expired' ? `Expired ${day(expiresAt)}` : `Expires ${day(expiresAt)}`].filter(Boolean).join(' · ');
 }

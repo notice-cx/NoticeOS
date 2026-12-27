@@ -210,12 +210,14 @@ test('a deleted customer is gone from the server, and the other one is unchanged
         UPDATE noticeos_identity.auth_invitation SET role='${email ? 'owner' : 'viewer'}' WHERE id='${south.invitation}';`);
       invited(true);
       await assert.rejects(person('guest@south.example'), /only owner of South & Co/u, 'they were invited as the first owner of a workspace created in the Tower');
+      assert.equal((await person(agency.email, 'check')).found.invitationsLost, south.name, 'nobody else can keep an invitation to a first owner');
       invited(false);
       await assert.rejects(person('not an address'), /not an email address/u);
       const answers = [agency.email, south.email];
       await assert.rejects(person('', 'delete', { ask: async () => answers.shift() }), /another address\. Nothing was changed/u);
       live.run(`UPDATE noticeos.annotations SET note='Ask ${agency.email.toUpperCase()}'; UPDATE noticeos.integration_connections SET account=NULL WHERE provider='google';`);
       const found = await person(agency.email.toUpperCase(), 'check');
+      assert.equal(found.found.invitationsLost, null, 'another owner keeps the invitation they sent');
       assert.deepEqual(found.signIns.map(row => [row.workspace, row.provider]), [[south.name, 'adsense']]);
       assert.deepEqual(found.mentioned, [{ subject: 'noticeos.annotations', workspace: south.name, changed: '1' }]);
       assert.deepEqual(found.unnamed, [{ provider: 'google', workspace: south.name }]);

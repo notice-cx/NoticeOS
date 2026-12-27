@@ -188,8 +188,11 @@ test('the installation operator creates a workspace and invites its first owner'
       const invited = [], members = openMembershipLifecycle({ ...options, mailWorkspaceIds: [existing], authorize: () => undefined, deliver: async message => { invited.push(message); } });
       clients.push(members);
       assert.equal((await members.accept(evidence(joined), invitation)).status, 200);
-      assert.equal((await listed(created)).owner, 'joined');
+      const known = async () => { const row = await listed(created); return [row.owner, row.email, row.expiresAt, row.sentAt]; };
+      assert.deepEqual(await known(), ['joined', null, null, null]);
       assert.equal((await members.execute(evidence(joined), created, { kind: 'invite', email: 'colleague@example.com', role: 'viewer' })).status, 200);
+      assert.equal((await members.execute(evidence(joined), created, { kind: 'invite', email: 'second.owner@example.com', role: 'owner' })).status, 200);
+      assert.deepEqual(await known(), ['joined', null, null, null], 'the operator does not see whom the owner invites');
       assert.equal(invited[0].workspaceId, created);
       assert.ok(await signIn('north.owner@example.com', scope), 'later sign-in mail follows the created workspace');
       await refused(run(north, { who: joined }));

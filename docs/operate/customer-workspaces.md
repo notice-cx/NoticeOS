@@ -50,7 +50,7 @@ The list shows the newest workspace first, with one state for each:
 | **Invitation expired** | Six days passed without an answer. | **New invitation** |
 | **Invitation canceled** | You ended it. | **New invitation**, also to another address |
 | **No invitation** | The invitation is gone, for example because its account was deleted. | **New invitation** |
-| **Owner joined** | A person has joined as owner. | Nothing. The owner invites everyone else under **Members**. |
+| **Owner joined** | A person has joined as owner. Their address is no longer shown. | Nothing. The owner invites everyone else under **Members**. |
 | **No owner** | The workspace was not created on this page and has no owner. | Finish its setup with the command that began it. |
 
 A mistyped address: cancel the invitation first, then send a new one to the right address. One workspace never has two open invitations from this page.

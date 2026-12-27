@@ -16,8 +16,9 @@ export interface CustomerWorkspace {
   readonly displayName: string;
   readonly status: 'active' | 'provisioning' | 'suspended';
   readonly owner: FirstOwnerState;
-  /** These four are null for a workspace that was not created in the Tower. */
+  /** Null for a workspace that was not created in the Tower. */
   readonly createdAt: string | null;
+  /** The first owner's invitation. Null once an owner joined, and for a workspace that was not created in the Tower. */
   readonly email: string | null;
   readonly expiresAt: string | null;
   readonly sentAt: string | null;

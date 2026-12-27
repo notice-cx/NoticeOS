@@ -86,7 +86,9 @@ same address and name, it answers with the workspace it made. The
 invitation the mail service accepted; the identity role reads it and can change
 only that second fact. Who counts as the operator is decided by the server's
 configuration before the function is called, not by the database. The migration
-is additive: an earlier app release runs unchanged. Without it, the Tower's page
+is additive, and an earlier app release keeps running until somebody creates a
+second workspace. After that, an earlier release refuses to start, because it
+accepts exactly one. Without the migration, the Tower's page
 answers that the database needs this update, and
 [deleting a customer](../../deploy/cloud/delete-a-customer.md) refuses to start.
 

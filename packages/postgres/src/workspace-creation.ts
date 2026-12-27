@@ -103,14 +103,15 @@ async function invite(trx: Transaction<IdentityDatabase>, workspaceId: string, r
   return Object.freeze({ invitationId: uuid(row?.id), workspaceId, email: recipient });
 }
 
+/** The operator's list. A workspace with an owner shows no address: its owners invite each other from then on. */
 async function overview(trx: Transaction<IdentityDatabase>): Promise<WorkspaceCreationResult> {
   const { rows } = await sql<{ workspace_id: string; address: string; display_name: string; status: string; owner: FirstOwnerState;
     created_at: Date | null; email: string | null; expires_at: Date | null; sent_at: Date | null }>`
     SELECT o.id AS workspace_id, noticeos_identity.workspace_address(o.id) AS address, w.display_name, w.status, c.created_at,
-      CASE WHEN c.workspace_id IS NOT NULL THEN i.email END AS email,
-      CASE WHEN c.workspace_id IS NOT NULL THEN i.expires_at END AS expires_at,
-      CASE WHEN c.sent_invitation_id=i.id THEN c.sent_at END AS sent_at,
-      CASE WHEN EXISTS (SELECT FROM noticeos_identity.auth_member m WHERE m.organization_id=o.id AND m.role='owner') THEN 'joined'
+      CASE WHEN c.workspace_id IS NOT NULL AND NOT joined.yes THEN i.email END AS email,
+      CASE WHEN c.workspace_id IS NOT NULL AND NOT joined.yes THEN i.expires_at END AS expires_at,
+      CASE WHEN c.sent_invitation_id=i.id AND NOT joined.yes THEN c.sent_at END AS sent_at,
+      CASE WHEN joined.yes THEN 'joined'
         WHEN c.workspace_id IS NULL OR i.status='accepted' THEN 'other'
         WHEN i.id IS NULL THEN 'none'
         WHEN i.status<>'pending' THEN 'canceled'
@@ -119,6 +120,7 @@ async function overview(trx: Transaction<IdentityDatabase>): Promise<WorkspaceCr
     FROM noticeos_identity.auth_organization o
     JOIN LATERAL noticeos_identity.workspace_summary(o.id) w ON true
     LEFT JOIN noticeos_identity.created_workspaces c ON c.workspace_id=o.id
+    CROSS JOIN LATERAL (SELECT EXISTS (SELECT FROM noticeos_identity.auth_member m WHERE m.organization_id=o.id AND m.role='owner') AS yes) joined
     LEFT JOIN LATERAL (SELECT n.* FROM noticeos_identity.auth_invitation n
       WHERE n.organization_id=o.id AND n.role='owner' ORDER BY (n.status='accepted') DESC, n.created_at DESC, n.id LIMIT 1) i ON true
     ORDER BY c.created_at DESC NULLS LAST, w.display_name, o.id LIMIT ${CREATED_WORKSPACES_LIMIT + 1}`.execute(trx);

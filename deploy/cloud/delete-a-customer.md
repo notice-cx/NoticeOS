@@ -198,8 +198,10 @@ before the app starts: the command needs only the database.
 `~/noticeos/state/installation/customer-runtime.json` lists workspaces and people
 by hand, and the command does not change it. Change it on the same day:
 
-- Remove the entries that name the deleted workspace, and a deleted person's
-  address from the mailbox recipients.
+- Remove the entries that name the deleted workspace. Remove a deleted person's
+  address from `mailRecipients`, `operatorEmail` and `installationOperators`.
+  Whoever signs in later with an address left in `installationOperators` can
+  create customer workspaces.
 - `workspaces` needs exactly one customer. When you deleted that one, put the next
   customer there. When there is none, stop the server with
   `~/noticeos/noticeos stop`. No nightly backup then replaces the old ones, so
