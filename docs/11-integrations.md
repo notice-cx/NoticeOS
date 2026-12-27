@@ -128,7 +128,7 @@ If the model spends the full budget on thinking and returns no final answer,
 the run identifies that failure. Increase **Generation budget** or reduce
 thinking in the model server, then retry.
 
-The selected stage under **Execution details** contains collapsed **Inputs**
+The selected stage under **Run details** contains collapsed **Inputs**
 and **Output** sections. They include the model request, supplied
 context, raw response and validation error when captured. Diagnostic text is
 bounded and redacted; truncation is marked. Older runs without captured text

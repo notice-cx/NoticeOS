@@ -18,7 +18,7 @@ In a customer workspace, **Workflows** opens your saved analysis workflows. Sele
 
 ## What you see
 
-**The summary.** **1 of 5 workflows need attention** counts the ones that failed or whose state cannot be confirmed; otherwise **No workflows need attention**. The line under it counts every other state once, such as **3 succeeded · 1 paused**. The header shows which time zone every time on the page is in: **Times in** your browser's zone.
+**The summary.** **1 of 5 workflows failed** counts the known failures and comes first, also while the scheduler is silent. With none, **Workflow status is unknown** means no state can be confirmed, with the reason under it and **Check system health**; **Status unknown for 1 of 5 workflows** counts the ones that cannot. Otherwise it reads **No workflows need attention**. The line under it counts every other state once, such as **3 succeeded · 1 paused**. A workflow whose state cannot be confirmed and whose last run on record failed is marked **Last run failed**. The header shows which time zone every time on the page is in: **Times in** your browser's zone.
 
 **Two tabs.** **Activity** shows the last 24 hours; **Schedule** (`/workflows/schedule`) shows the next 24.
 
@@ -34,7 +34,7 @@ In a customer workspace, **Workflows** opens your saved analysis workflows. Sele
 
 A count under the list shows how many of the installed workflows are listed.
 
-**A workflow's page.** Its name and state, then **Schedule · Local time**, **Next execution** and **Category**. **Execution stages** draws the steps of one run, with its state, start time, how long it took and whether you started it by hand (**Manual**); **Run** selects which run is shown. **Recent runs** lists the latest 10, each opening its stages. The page opens on the run in progress, then on an asset's failure that is still open or its run that was cut off, then on the latest run.
+**A workflow's page.** Its name and state, then **Schedule · Local time**, **Next run** and **Category**. **Steps** draws the steps of one run, with its state, start time, how long it took and whether you started it by hand (**Manual**); **Run** selects which run is shown. **Recent runs** lists the latest 10, each opening its stages. The page opens on the run in progress, then on an asset's failure that is still open or its run that was cut off, then on the latest run.
 
 ## What you can do
 
@@ -52,7 +52,7 @@ A count under the list shows how many of the installed workflows are listed.
 - A banner over the list shows why a state is unconfirmed, such as **Live operation is unconfirmed. The scheduler has not reported recently.**, with **Check system health**.
 - **Next run** shows **Unconfirmed** when the scheduler has not confirmed the schedule, **No upcoming run** when the workflow is paused, and **Saved change pending** when a schedule you saved has not reached the scheduler yet.
 - **No workflows run here yet.** means none is installed; **No workflows match these filters.** means your filters hide them.
-- **This run is not in the retained execution history.** means a link pointed to a run old enough to have been dropped from the page's history.
+- **This run is no longer in the history.** means a link pointed to a run old enough to have been dropped from the page's history.
 
 ## Portfolio briefing
 

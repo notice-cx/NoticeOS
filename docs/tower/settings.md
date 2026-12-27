@@ -31,7 +31,7 @@ The **All products** label marks rules that apply across your portfolio. Lower *
 
 The schedules of the collections no connection feeds, one row each, such as **Nightly reports** and **Live traffic and counters**. A collection fed by a connection is scheduled on its **Manage** panel on **Integrations**.
 
-Under the schedules are the search panels' history window (**Each pass requests**, **Cost per pass**) and freshness bar. **Nightly report pulls** lists each asset whose report the product fetches.
+Under the schedules, **Search history to read** sets how many days of search history each refresh reads (**Each refresh reads**, **Cost per refresh**), and **Stale after** sets how old a source may get before it is marked stale. **Nightly report pulls** lists each asset whose report the product fetches.
 
 ### TV dashboard
 

@@ -1,10 +1,10 @@
 import { Link } from 'react-router-dom';
 import { SCHEDULES_WAITING } from '@shared/scheduled-jobs';
-import { ArrowUpRight, CalendarClock, FileChartColumn, ScanSearch } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, CalendarClock, CircleAlert, CircleHelp, FileChartColumn, ScanSearch } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { PageAnswer } from '@/components/surface/PageAnswer';
 import { Button } from '@/components/ui/button';
-import { WORKFLOW_STATE_LABEL, type WorkflowsPayload, type WorkflowState } from '@shared/workflows';
+import { WORKFLOW_STATE_LABEL, decidingRun, type WorkflowsPayload, type WorkflowState, type WorkflowSummary } from '@shared/workflows';
 import '../../../public/brand/workspace.css';
 
 export function RuntimeNotice({ data }: { data: WorkflowsPayload }) {
@@ -21,37 +21,78 @@ export function RuntimeNotice({ data }: { data: WorkflowsPayload }) {
 
 export const ATTENTION = new Set<WorkflowState>(['failed', 'unknown']);
 
-/** The index's one sentence: how many need you (failed or unknown), else
- * that none do; the detail counts every other state once, in its label. */
-export function workflowsAnswer(states: readonly WorkflowState[], noun: string): { answer: string; detail: string; mark: 'attention' | 'clear' | 'empty' } {
-  const counts = new Map<WorkflowState, number>();
-  for (const state of states) counts.set(state, (counts.get(state) ?? 0) + 1);
-  const tally = (order: readonly WorkflowState[]) => order.filter((state) => counts.get(state)).map((state) => `${counts.get(state)} ${WORKFLOW_STATE_LABEL[state].toLowerCase()}`).join(' · ');
-  if (states.length === 0) return { answer: `No ${noun} installed`, detail: '', mark: 'empty' };
-  const attention = states.filter((state) => ATTENTION.has(state)).length;
-  if (attention > 0) {
-    return { answer: `${attention} of ${states.length} ${noun} need attention`, detail: tally(['failed', 'unknown', 'running', 'waiting', 'succeeded', 'skipped', 'paused', 'never']), mark: 'attention' };
-  }
-  return { answer: `No ${noun} need attention`, detail: tally(['running', 'waiting', 'succeeded', 'skipped', 'paused', 'never']), mark: 'clear' };
+/** Why no state on the page can be confirmed, or null when they can. */
+export function unconfirmedReason(data: Pick<WorkflowsPayload, 'runtimeFresh' | 'historyAvailable' | 'observationsFresh'>): string | null {
+  return !data.runtimeFresh ? 'The scheduler hasn’t reported recently'
+    : !data.historyAvailable ? 'Run history is unavailable'
+    : !data.observationsFresh ? 'The last run reports are too old'
+    : null;
 }
 
-export function WorkflowsAnswer({ states, noun, attentionOnly, inspect }: {
-  states: readonly WorkflowState[]; noun: string; attentionOnly: boolean; inspect: () => void;
+/** A failure stays known while its state can no longer be confirmed: the last
+ * run on record failed and nothing newer replaced it. */
+export function knownFailure(summary: WorkflowSummary, state: WorkflowState, data: Pick<WorkflowsPayload, 'runtime'>): boolean {
+  return state === 'failed' || state === 'unknown' && decidingRun(summary)?.state === 'failed'
+    && data.runtime?.jobs.find((job) => job.id === summary.id)?.enabled !== false;
+}
+
+const ORDER: readonly WorkflowState[] = ['failed', 'unknown', 'running', 'waiting', 'succeeded', 'skipped', 'paused', 'never'];
+
+export interface WorkflowsSummary {
+  answer: string;
+  detail: string;
+  mark: 'failed' | 'unknown' | 'clear' | 'empty';
+}
+
+/** The index's one sentence. Known failures come first. A state nobody can
+ * confirm reads as unknown, never as a count of problems. The detail counts
+ * every other state once, or says why none can be confirmed. */
+export function workflowsAnswer(rows: readonly { state: WorkflowState; failed: boolean }[], noun: 'workflows' | 'operations', reason: string | null = null): WorkflowsSummary {
+  const total = rows.length;
+  if (total === 0) return { answer: `No ${noun} installed`, detail: '', mark: 'empty' };
+  const failed = rows.filter((row) => row.failed).length;
+  const tally = ORDER.flatMap((state) => {
+    const count = rows.filter((row) => row.state === state && !row.failed).length;
+    return count ? [`${count} ${WORKFLOW_STATE_LABEL[state].toLowerCase()}`] : [];
+  }).join(' · ');
+  if (failed > 0) return { answer: `${failed} of ${total} ${noun} failed`, detail: tally, mark: 'failed' };
+  const unknown = rows.filter((row) => row.state === 'unknown').length;
+  if (unknown === total) return { answer: `${noun === 'workflows' ? 'Workflow' : 'Operation'} status is unknown`, detail: reason ?? tally, mark: 'unknown' };
+  if (unknown > 0) return { answer: `Status unknown for ${unknown} of ${total} ${noun}`, detail: tally, mark: 'unknown' };
+  return { answer: `No ${noun} need attention`, detail: tally, mark: 'clear' };
+}
+
+export function WorkflowsAnswer({ rows, data, noun, attentionOnly, inspect }: {
+  rows: readonly { state: WorkflowState; summary: WorkflowSummary }[]; data: WorkflowsPayload;
+  noun: 'workflows' | 'operations'; attentionOnly: boolean; inspect: () => void;
 }) {
-  const answer = workflowsAnswer(states, noun);
-  return <WorkflowLead {...answer} action={answer.mark === 'attention' &&
-    <Button className="min-h-11" variant="outline" aria-pressed={attentionOnly} onClick={inspect}>
-      {attentionOnly ? 'Show all' : 'Review issues'}
-    </Button>} />;
+  const reason = unconfirmedReason(data);
+  const answer = workflowsAnswer(rows.map(({ state, summary }) => ({ state, failed: knownFailure(summary, state, data) })), noun, reason);
+  // One place says why nothing can be confirmed: the heading, or the notice
+  // above it while the heading reports a failure.
+  if (answer.mark === 'unknown' && reason) return <div role="status" data-status-for="system:scheduler">
+    <WorkflowLead {...answer} action={<Button asChild className="min-h-11" variant="outline">
+      <Link to="/health">Check system health <ArrowRight aria-hidden /></Link>
+    </Button>} />
+  </div>;
+  return <>
+    <RuntimeNotice data={data} />
+    <WorkflowLead {...answer} action={(answer.mark === 'failed' || answer.mark === 'unknown') &&
+      <Button className="min-h-11" variant="outline" aria-pressed={attentionOnly} onClick={inspect}>
+        {attentionOnly ? 'Show all' : 'Review issues'}
+      </Button>} />
+  </>;
 }
 
 export function WorkflowLead({ answer, detail, mark, action, id }: {
-  answer: string; detail?: string; mark?: 'attention' | 'clear' | 'empty'; action?: ReactNode; id?: string;
+  answer: string; detail?: string; mark?: WorkflowsSummary['mark']; action?: ReactNode; id?: string;
 }) {
-  return <div className="workspace-feature" data-tone={mark === 'attention' ? 'attention' : undefined}>
+  return <div className="workspace-feature" data-tone={mark === 'failed' || mark === 'unknown' ? 'attention' : undefined}>
     <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5 py-3 @2xl:py-4">
       <div className="flex min-w-0 flex-1 basis-64 flex-col items-start gap-4">
         <PageAnswer id={id} answer={answer} detail={detail} className="max-w-prose"
+          mark={mark === 'failed' ? <CircleAlert aria-hidden className="size-6 shrink-0 text-error" />
+            : mark === 'unknown' ? <CircleHelp aria-hidden className="size-6 shrink-0 text-warn" /> : undefined}
           marks={mark ? { 'data-workflows-answer': mark } : {}} />
         {action}
       </div>

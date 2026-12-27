@@ -106,7 +106,7 @@ export function createWorkflowRecorder({ now = Date.now, changed = () => { }, fa
             catch (error) {
                 if (!diagnostics.error)
                     capture.error(error);
-                Object.assign(step, { state: 'failed', summary: diagnostics.error ? 'This step failed. Open Execution details, then Output in the failed stage.' : 'This step failed. Error diagnostics were not recorded.', finishedAt: new Date(now()).toISOString() });
+                Object.assign(step, { state: 'failed', summary: diagnostics.error ? 'This step failed. Open Run details, then Output in the failed stage.' : 'This step failed. Error diagnostics were not recorded.', finishedAt: new Date(now()).toISOString() });
                 try {
                     failed(id, error);
                 }
