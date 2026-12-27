@@ -1,7 +1,7 @@
 # Cloud development setup
 
 These scripts prepare an isolated development host for the checked-out
-NoticeOS revision. `deploy/compose/Dockerfile` builds the application image;
+Notice revision. `deploy/compose/Dockerfile` builds the application image;
 it does not configure an agent's development host.
 
 ## Supported host

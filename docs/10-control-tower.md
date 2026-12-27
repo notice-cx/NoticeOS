@@ -133,7 +133,7 @@ decision rows exist only with a task source connected.
   because the countdown is a control for a screen in another room.
 - **Until an asset has its first number, Home is a first-run guide instead of all
   of the above** (`firstRunSite`, `apps/tower/shared/first-run.ts`): one card —
-  a sentence describing what NoticeOS does, then three steps for the newest asset
+  a sentence describing what Notice does, then three steps for the newest asset
   (add an asset, connect its first source, see the first number) — and no tile,
   list or table around it, because a zero would imply that something was measured.
 - **Every quantity on the page has a small visual beside it that makes it quick
@@ -502,7 +502,7 @@ detail rather than scanning: the month-by-month trajectory, the per-asset split,
 cost figure came from, the domain schedule behind the summed `infra` rows, and
 which figures are missing. It has two tiers by design — asset nets
 include DIRECT cost only, and portfolio overhead is subtracted once, visibly, on
-NoticeOS's own line — and it opens on the latest month that has rows, with the
+Notice's own line — and it opens on the latest month that has rows, with the
 month in the URL (`?period=YYYY-MM`) so a figure being checked against a receipt
 is a link somebody can send.
 
@@ -641,7 +641,7 @@ the `credentials` table has to exist (the migration is operator-applied — DB
 migrations are operator-only forever, AGENTS.md — so a checkout that has
 pulled this feature has the code but not the table), and `CREDENTIALS_KEY` has
 to be set and usable. The page shows each **once at the top**, in the order they have to
-be fixed, each with NoticeOS's own message and its exact command — a fact
+be fixed, each with Notice's own message and its exact command — a fact
 about the deployment goes above the cards, not repeated on each of them.
 Showing them one at a time would make the operator fix one and then return
 for the next.
@@ -652,7 +652,7 @@ then**, because deleting a credential that can no longer be read is exactly what
 operator may need to do in that state.
 
 One more designed state is easy to miss. For a provider that connects in the panel,
-NoticeOS sends the details to the provider first and stores them only once the provider accepts them,
+Notice sends the details to the provider first and stores them only once the provider accepts them,
 marked **Key accepted** (`workers/ingest/src/credential-connect.ts`); any other
 provider's newly stored credential shows
 **not tested yet**, because a save clears the stored test results —
@@ -848,7 +848,7 @@ no section, such as an old `/codebase` link, opens **Overview**.
 | **Alerts** | Open alerts, those no longer current, and history |
 | **Tasks** | This asset's open and waiting task counts, with links into the Tasks board on its project |
 | **Results** | **Outcome checks**, then **Deploys with no outcome check** (`DeploysWithoutCheck.tsx`), before **Timeline**, with actions to log a change or register a check, and link outreach for products with a campaign |
-| **Data sources** | Data sources, the setup checklist, the scheduled jobs (on NoticeOS's own page only), daily metrics, and each source's last 30 days |
+| **Data sources** | Data sources, the setup checklist, the scheduled jobs (on Notice's own page only), daily metrics, and each source's last 30 days |
 | **Settings** | Asset management — see below, including **Tracked search terms** |
 
 **Why tabs**: grouping sections by question (*"Where is growth moving?"*, *"What
@@ -1191,7 +1191,7 @@ doc-14 disclosure order puts configuration below the status — each card has a
   set up* and *Skipped*, offered as **Not using** (with its reason) and **Use
   again**. **This choice does not change the state chip above.** Working, Overdue
   and Failing are read from the latest collector run and Not applicable from
-  the catalog's scope rule, so none is offered as a choice — NoticeOS has
+  the catalog's scope rule, so none is offered as a choice — Notice has
   no manual health toggle and this does not add one. Choosing Not using is rejected
   until a reason is entered, which enforces `config/integrations.json`'s own
   invariant before the write rather than after it.
@@ -1247,7 +1247,7 @@ pointer never creates the structure that contains it. On a build with no config 
 message **once** above both, rather than once in each table.
 
 Two facts about evidence. First, the **nightly archive collection** —
-the largest collector NoticeOS runs — shows its per-provider
+the largest collector Notice runs — shows its per-provider
 health as an additional evidence line on the GA4, Search Console, and
 Bing Webmaster data sources it belongs to, in the integrations matrix (`IntegrationMatrix`) and on the asset page. It
 is supporting evidence and does not set the state: the 15-minute collector is the fresher and more direct
@@ -1258,7 +1258,7 @@ it shows nothing at all where it has none. Second, **System health** and
 **Data spend**, $X of $Y in the month, against the portfolio `monthly_caps.data_usd`
 that fails closed. When that cap is what stopped a pull, the DataForSEO data source shows
 that reason in those words rather than reporting a provider error — a limit that
-worked and an outage are different events, and showing NoticeOS's own
+worked and an outage are different events, and showing Notice's own
 limit as a provider error would send the operator to the wrong place.
 
 Each executive finding keeps its source report, evidence window, primary

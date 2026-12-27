@@ -3,10 +3,10 @@
 *The earlier docs improve what the portfolio already does. This doc adds the
 function that looks outside the portfolio: finding what it **could** do — new
 opportunities, new methods, unexpected advantages, time-sensitive
-opportunities. It also states the principle directly: **NoticeOS's main
+opportunities. It also states the principle directly: **Notice's main
 capability is continuously updating its estimates and methods from recorded
 outcomes; continuous improvement is the result of those updates**, not a
-separate feature. The calibration loop (doc 03/04) checks NoticeOS's own
+separate feature. The calibration loop (doc 03/04) checks Notice's own
 predictions against outcomes; this doc covers gathering new information about
 the world outside the portfolio.*
 
@@ -17,7 +17,7 @@ hand, outside the portfolio: a federal asset's retirement (the case for an
 entire asset from one policy event), the orphaned-demand opportunities (two
 assets — Wayback mining), the Raptive threshold drop (an eligibility change
 worth a step increase in revenue), a vendor pricing change that made the
-reclamation program viable overnight. People found those. NoticeOS's
+reclamation program viable overnight. People found those. Notice's
 objective is compounding ROI, so its highest-expected-value kind of discovery
 cannot depend on the operator finding things by chance.
 
@@ -25,10 +25,10 @@ cannot depend on the operator finding things by chance.
 
 - **Calibration loop:** predicted-vs-realized per change class →
   better priors ([docs 03](03-attribution.md)/[04](04-decision-policy.md)).
-  Makes NoticeOS better at *what it already does*.
+  Makes Notice better at *what it already does*.
 - **Knowledge-acquisition loop:** scouting + recording which methods work →
   new hypothesis cards and new playbook entries. Expands *what it can do*.
-  Without this loop NoticeOS keeps refining what it already does until no
+  Without this loop Notice keeps refining what it already does until no
   further gain is left there (a local maximum); with it, the explore sleeve
   ([doc 04](04-decision-policy.md)) gets a steady supply of new candidates.
 
@@ -66,11 +66,11 @@ cannot depend on the operator finding things by chance.
 HackerNews, tech/general news, **AI product announcements**, and industry
 analysis are the raw input to the scouting categories — one HN post can be a
 demand event (category 1), a method (category 3), a competitive threat
-(category 4), or a change to NoticeOS's own cost structure (a new model/tool →
+(category 4), or a change to Notice's own cost structure (a new model/tool →
 [doc 06](06-operations.md) model annotations + [doc 11](11-integrations.md)
 catalog updates). AI announcements matter in two ways: as changes to the
 surfaces the assets appear on (new answer engines, AIO behavior shifts — GEO
-opportunities and threats) and as changes to NoticeOS's own capabilities and
+opportunities and threats) and as changes to Notice's own capabilities and
 costs.
 
 How it works — three tiers, each more expensive and applied to fewer items

@@ -7,7 +7,7 @@ import { FlowGraph, type FlowEdge, type FlowNode } from "@/components/viz/FlowGr
 import { operatorWaiting } from "@/lib/operator-posture";
 import { WallHealthStamp } from "./WallHealthStamp";
 
-// The loop NoticeOS runs, Sense → Attribute → Decide → Act → Learn and back,
+// The loop Notice runs, Sense → Attribute → Decide → Act → Learn and back,
 // each stage with the one live count the payload has for it, so the room sees
 // where the business is in its own cycle. A stage nothing measures yet says
 // so; no stage draws a number its read did not produce.

@@ -1601,7 +1601,7 @@ stays floor-to-floor.
   `failed_tries: 2`. If either attempt received an HTTP error on either host,
   the second failure can open an alert immediately.
 - **Connection loss needs a separate check.** When neither attempt receives
-  any HTTP response and NoticeOS can reach the network, the first failed check
+  any HTTP response and Notice can reach the network, the first failed check
   records `connection_pending_since`. Uptime shows “Not checked” and no alert
   opens. Another failed check of the same home page 30 minutes to two hours
   later confirms the outage. Earlier repeats keep the original timestamp.
@@ -1870,7 +1870,7 @@ it, one per kind of provider:
   `retryNotAsked`; the flag closes only when every dated entry has been asked.
   Nor is a date the provider answered and this machine failed to save: a Postgres
   or R2 failure while archiving is `local_store_failed` on every archive lane,
-  which the page files as NoticeOS's own fault (`monitoring`), never as the
+  which the page files as Notice's own fault (`monitoring`), never as the
   provider unreachable.
 - **PostHog bounds every query to its window, so a window end is asked again
   too.** The `30 12 * * *` run owes a window end whose latest attempt failed for
@@ -1949,7 +1949,7 @@ query, and only in an hour that has something stale to explain.
 
 ## Pull mode (local-first pull adapter)
 
-NoticeOS runs **local-first**: the OS itself is not a public push target, so a
+Notice runs **local-first**: the OS itself is not a public push target, so a
 prod asset that cannot reach it to *push* its nightly pulse is **pulled** instead.
 The `30 2 * * *` cron fetches each enabled pull-mode asset's own self-report
 endpoint, turns the response into a signal-contract envelope, and writes it

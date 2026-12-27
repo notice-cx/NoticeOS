@@ -56,10 +56,10 @@ export function doorHeldMessage(door = DEFAULT_DOOR) {
   return [
     `refusing to start: something already answers on ${host}, this repo's ingest door.`,
     '  A second runtime could open the same local R2 metadata.',
-    "  When NoticeOS is running (`pnpm os:status`), the ingest already runs inside the Tower's runtime.",
+    "  When Notice is running (`pnpm os:status`), the ingest already runs inside the Tower's runtime.",
     '  Use its ingest door and `pnpm os:run-job` for scheduled work.',
     '  For standalone development, stop the OS first (`pnpm os:stop`), then run `pnpm --filter @noticeos/ingest dev`.',
-    '  Use the `pnpm os:*` controls for the NoticeOS stack; do not kill an unknown process.',
+    '  Use the `pnpm os:*` controls for the Notice stack; do not kill an unknown process.',
     '  Nothing was started here.',
   ].join('\n');
 }
@@ -78,7 +78,7 @@ export async function ingestDev({
   }
 
   log('nothing holds the local store — starting a standalone `wrangler dev` on the ingest.');
-  log('(under the NoticeOS runner this Worker runs inside the Tower runtime instead; this is the isolation path.)');
+  log('(under the Notice runner this Worker runs inside the Tower runtime instead; this is the isolation path.)');
   const result = await start(args);
   if (result.error) {
     fail(`wrangler could not be started — ${result.error}`);

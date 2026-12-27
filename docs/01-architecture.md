@@ -9,10 +9,10 @@ outcome of every action must be fed back into the policy that selected it.*
 
 ### Product direction
 
-NoticeOS is an **agentic operating system for a startup and its assets**. Its
-value proposition combines health, traffic, revenue and expense monitoring with
-projections, alerts, project/task management and a realtime TV view of the whole
-business. Workflows connect those capabilities and show what ran: an operator
+Notice is a **Product Harness**: it connects a startup's goals, product data and
+AI agents. Its value proposition combines health, traffic, revenue and expense
+monitoring with projections, alerts, project/task management and a realtime TV
+view of the whole business. Workflows connect those capabilities and show what ran: an operator
 can move from a signal to the work it triggered, inspect execution, and return
 to the resulting business evidence.
 
@@ -70,7 +70,7 @@ not by themselves create a lasting advantage.
 The **Control Tower** shows the state of the loop *and* is where the operator
 controls it ([doc 10](10-control-tower.md)): the Wall (TV mode) for
 statuses and trends, the queue for reviewing/overriding planned work, the
-registry for auditing/undoing shipped work, and NoticeOS's own report
+registry for auditing/undoing shipped work, and Notice's own report
 ([doc 06](06-operations.md)). Operator actions there (vetoes, boosts, undos)
 are Learn inputs, not side effects. The third-party data that agents may
 cite, and what it costs, is listed in [doc 11](11-integrations.md).
@@ -79,7 +79,7 @@ cite, and what it costs, is listed in [doc 11](11-integrations.md).
 
 - **Asset reports go to the central store.** Each asset's worker pushes its
   nightly report (server-observable metrics only) to the central store. Assets
-  never query external analytics about themselves; NoticeOS pulls
+  never query external analytics about themselves; Notice pulls
   GSC/GA4/SEO/revenue centrally and joins on asset id. Service bindings are
   used for occasional drill-downs.
 - **Revenue & cost ingestion is a core Sense input**: ad network
@@ -92,17 +92,17 @@ cite, and what it costs, is listed in [doc 11](11-integrations.md).
   Postgres store. Live Tower aggregates remain separate; offline scripts
   flatten the immutable archive for page/query/rank/link/AI/funnel analysis. Assets still
   never query external analytics about themselves.
-- **Outbound: PRs via the NoticeOS GitHub App**, plus **flag/canary controls
+- **Outbound: PRs via the Notice GitHub App**, plus **flag/canary controls
   and revert automation** — the Act stage must be able to revert a change as
   cheaply as it ships one ([doc 05](05-execution-and-accountability.md)).
 - **Ntasks holds the tasks.** [Ntasks](https://github.com/notice-cx/Ntasks)
-  is required NoticeOS infrastructure for all work it coordinates: its own
+  is required Notice infrastructure for all work it coordinates: its own
   operations, managed assets/projects, and work originating in external tools.
   People and agents use the same model for task status, ownership,
   dependencies, approval gates and completion evidence. Future Jira or Linear
   integrations map work into this model; they do not replace it. Ntasks runs
   as a Cloudflare Worker outside the installation, so tasks stay available
-  while the NoticeOS application restarts or its machine is off; the connection
+  while the Notice application restarts or its machine is off; the connection
   is described in [doc 06](06-operations.md#tasks) and
   [Keep tasks in Ntasks](guides/keep-tasks-in-ntasks.md).
   Operators manage tasks on the Tower's **Tasks** pages, which are the Ntasks
@@ -176,9 +176,9 @@ before it ([doc 05](05-execution-and-accountability.md)).
 The lasting advantage is in the contract, the context and the orchestration;
 the hard parts include attribution, calibration and accountability.
 
-## NoticeOS reports on itself
+## Notice reports on itself {#noticeos-reports-on-itself}
 
-NoticeOS is one of its own assets and sends the same report it requires from
+Notice is one of its own assets and sends the same report it requires from
 the others: ingest freshness, cron success, spend per stage, PR throughput,
 reliability-ledger stats, budget-cap events. A control plane that monitors
 everything except itself can fail the way its assets do: for weeks, with no

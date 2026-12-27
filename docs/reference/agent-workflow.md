@@ -400,7 +400,7 @@ closures; repeated coordination summaries must not displace implementation.
 
 ## Local OS health and recovery
 
-NoticeOS runs as one Docker Compose stack of the app (`noticeos`: Tower, ingest
+Notice runs as one Docker Compose stack of the app (`noticeos`: Tower, ingest
 and the runner), `postgres` and an optional `backup` worker; its tasks live in
 Ntasks. The ignored `.local/stack.json` selects it, and every `pnpm os:*`
 command acts on that stack ([Docker guide](../../deploy/compose/README.md)).

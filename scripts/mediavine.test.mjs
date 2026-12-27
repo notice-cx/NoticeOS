@@ -12,7 +12,7 @@ test('CLI reads saved status without requesting a provider refresh', async () =>
   });
   assert.equal(result.reportedThrough, '2026-09-08');
 });
-test('CLI backfill calls the same NoticeOS collector exactly once', async () => {
+test('CLI backfill calls the same Notice collector exactly once', async () => {
   let calls = 0;
   await run(parseArgs(['sync', '--asset', 'meadow.example', '--start', '2026-09-01', '--end', '2026-09-08']), async (url, init) => {
     calls++;

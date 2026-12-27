@@ -16,7 +16,7 @@ assets' `AGENTS.md` written dated, with facts separated from rules.
 
 **Exit (all numeric):** 2 assets × 14 consecutive days of reports with zero
 ingest-freshness flags; the ledger has revenue + cost rows for a full calendar
-month; NoticeOS's own report live.
+month; Notice's own report live.
 **Learn artifact:** the first monthly P&L per asset, however small.
 
 ## Phase 1 — Tower + attribution primitives
@@ -87,7 +87,7 @@ numbers. T3 only for classes with proven auto-revert, stable calibration, and
 a full year of history. This phase is also where the **portfolio kill
 criteria** get their first scheduled review.
 
-## Standing kill criteria (state + date, pre-committed, applied to NoticeOS itself)
+## Standing kill criteria (state + date, pre-committed, applied to Notice itself) {#standing-kill-criteria-state-date-pre-committed-applied-to-noticeos-itself}
 
 - If by **two quarters after Phase 3**, cost-per-landed-change × landed
   changes exceeds the ledger value they created (system ROI-negative and the
@@ -101,7 +101,7 @@ criteria** get their first scheduled review.
 
 ## Product scope
 
-Selling NoticeOS is deferred until portfolio ROI and inbound demand are
+Selling Notice is deferred until portfolio ROI and inbound demand are
 demonstrated. Open-source readiness includes hosted tenant isolation and a
 real public demo workspace. Customer onboarding is initially invitation-only;
 public demo exploration is read-only. [Doc 23](23-configuration-ownership.md)

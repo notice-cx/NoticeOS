@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install or remove the NoticeOS Bash initialization block in owned profiles."""
+"""Install or remove the Notice Bash initialization block in owned profiles."""
 import argparse
 import os
 from pathlib import Path

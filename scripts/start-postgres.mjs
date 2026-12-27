@@ -54,7 +54,7 @@ export function startPostgresPlan(plan) {
 }
 
 /** Empty means no user schema, relation, function or type, even outside
- * NoticeOS. Only the extension objects created by this profile are allowed. */
+ * Notice. Only the extension objects created by this profile are allowed. */
 export function databaseEmpty(own) {
   return ownerDatabaseEmpty(readFileSync(path.join(own.secrets, 'owner.url'), 'utf8').trim());
 }
@@ -137,7 +137,7 @@ export async function prepareFreshPostgres(plan, {
       return refusal('the Postgres baseline is not fully frozen; freeze and commit db/postgres/frozen-migrations.sha256 before first startup.');
     }
     if (!Number.isInteger(own.port) || own.port < 1024 || own.port > 65535 || MANAGED_START_PORTS.includes(own.port)) {
-      return refusal('the derived Postgres port (--port + 2) is invalid or belongs to the NoticeOS stack; choose another --port.');
+      return refusal('the derived Postgres port (--port + 2) is invalid or belongs to the Notice stack; choose another --port.');
     }
     if (await held(`http://127.0.0.1:${own.port}`)) {
       return refusal('the derived Postgres port (--port + 2) is in use; choose another --port.');
@@ -169,7 +169,7 @@ export async function prepareFreshPostgres(plan, {
     active = pidFile;
     // Provenance permits ordinary startup after an explicit operator repair.
     // The active record above keeps concurrent starts out during preparation.
-    writeFileSync(plan.mark, 'NoticeOS runtime files; operational data lives in this installation’s Postgres.\n', { flag: 'wx' });
+    writeFileSync(plan.mark, 'Notice runtime files; operational data lives in this installation’s Postgres.\n', { flag: 'wx' });
     writeSecrets(own.secrets, { port: own.port });
     writeFileSync(path.join(plan.home, 'postgres', 'profile.json'), `${JSON.stringify({ project: own.project, composeFile: own.compose, secretsDir: own.secrets, port: own.port }, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
     const started = await execute([...args, 'up', '--detach', '--wait', '--wait-timeout', '180', 'postgres'], 240_000);

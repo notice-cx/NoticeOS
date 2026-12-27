@@ -1,13 +1,13 @@
 # 06 — Operations & self-observability
 
-*NoticeOS is itself one of the assets it monitors, and it is held to every
+*Notice is itself one of the assets it monitors, and it is held to every
 standard it applies to the others. This doc describes the routine mechanisms
-that automation depends on: NoticeOS's own report, its spend meter, its kill
+that automation depends on: Notice's own report, its spend meter, its kill
 switch and its plan for vendor failures.*
 
 ## The NoticeOS report
 
-NoticeOS sends the same nightly report as every other asset, under the same
+Notice sends the same nightly report as every other asset, under the same
 contract ([doc 02](02-signal-contract.md)):
 
 - **Ingest freshness** per asset per data source (the asset's report, GSC, GA4,
@@ -35,12 +35,12 @@ contract ([doc 02](02-signal-contract.md)):
   accept rate, reliability-ledger movements, open deferrals, audit findings.
 - **Cron/system health**: run successes, retries, queue depth, store size.
 
-The Tower shows NoticeOS's own health first. If NoticeOS is unhealthy, none of
+The Tower shows Notice's own health first. If Notice is unhealthy, none of
 the other data it displays can be relied on.
 
 ## Running the installation
 
-NoticeOS runs as one Docker Compose stack of three services: `noticeos` (the
+Notice runs as one Docker Compose stack of three services: `noticeos` (the
 app: Tower, ingest and the runner), `postgres` and an optional `backup` worker;
 its tasks live in Ntasks ([Docker guide](../deploy/compose/README.md)). A development
 stack's app runs a checkout's live source; a production stack's app runs a
@@ -169,11 +169,11 @@ requires a tested stop control first. A local demonstration on disposable
 pages grants no permission to change a live product.
 
 The future operating contract requires one documented, rehearsed action to
-stop the system: disable all NoticeOS crons
+stop the system: disable all Notice crons
 + revoke the GitHub App installation token + disable the gateway keys. Target:
 executable in under two minutes from a phone; **drilled quarterly** (the drill
-is a scheduled task in NoticeOS's own task list, and the drill result is a
-metric in NoticeOS's own report). Partial switches per stage (pause Act, keep
+is a scheduled task in Notice's own task list, and the drill result is a
+metric in Notice's own report). Partial switches per stage (pause Act, keep
 Sense) allow smaller interventions.
 
 ## Secrets & access
@@ -187,7 +187,7 @@ Sense) allow smaller interventions.
   without raising an error; the ingest freshness check catches it).
 - Least privilege: if the OS org is compromised, the exposure is limited to
   the App key and read credentials; asset production secrets are never stored
-  in NoticeOS.
+  in Notice.
 
 ### Bootstrap secrets vs. integration credentials
 
@@ -307,7 +307,7 @@ The daily GA4 and Search Console series refresh hourly and show as stale
 after two hours without a successful collection. Bing Webmaster's rank-and-traffic dataset updates daily, so it runs
 at 02:30 UTC and degrades after two missed daily cadences (48 hours); polling
 it every 15 minutes would not make the provider data fresher. The broader flag
-and notification job for NoticeOS's own report is still outstanding. GA4 marks
+and notification job for Notice's own report is still outstanding. GA4 marks
 today and yesterday provisional in the daily chart. GSC also treats today as provisional when
 response metadata is absent and moves the boundary earlier when the provider
 supplies `first_incomplete_date`. Bing is final through the last date it
@@ -441,11 +441,25 @@ warning.
 ## Legacy names
 
 <!-- legacy-names:begin -->
-The product was once called ReindexOS and is NoticeOS now. Everything a
-person or a contributor reads, every package (`@noticeos/*`) and every code
-and wire name uses NoticeOS, and `scripts/product-name.test.mjs` fails if one
-does not. Two kinds of old name remain on purpose, and no other old name may
-remain.
+The product is Notice. It was called ReindexOS first and NoticeOS after that.
+Everything a person reads says Notice. The names machines use still say
+`noticeos`, because an installation, a workflow or stored data finds its part by
+that name:
+
+| Name | What finds its part by it |
+|---|---|
+| `notice-cx/NoticeOS`, the repository | clone links, and the path of the codebase report Action in other repositories' workflows |
+| `ghcr.io/notice-cx/noticeos`, `ghcr.io/notice-cx/noticeos-codebase-report` | every installation that updates from a published image |
+| the `noticeos` launcher, the `~/noticeos` folder and the `noticeos` Compose service | the commands of an installation without a checkout, and its containers |
+| `@noticeos/*` | imports between the repository's private packages |
+| `NOTICEOS_*` settings, `X-NoticeOS-*` headers, `noticeos_*` task metadata | installations, connected agents and the tasks they filed |
+| the Postgres database, schema and roles, and the R2 bucket | the stored data (its names are listed below) |
+| `NoticeOS-Hygiene/1.0` and the other request names | a site's firewall rules and logs |
+| `NoticeOS Tower`, the Tower's name as a connected app of Ntasks | Ntasks, which finds the app it already has by this name and the Tower's address |
+| `/start/what-is-noticeos`, `/concepts/how-noticeos-thinks` | links to these documentation pages |
+
+`scripts/product-name.test.mjs` fails when the first name, ReindexOS, comes back.
+Two kinds of that name remain on purpose, and no other may remain.
 
 **Read for compatibility, never written.** A running installation and the
 tasks it filed still contain these; the product reads the old name when the
@@ -457,9 +471,9 @@ new one is absent, and each old spelling appears in exactly one module:
 | `reindex_key`, `reindex_kind`, `reindex_asset`, `reindex_rule`, `reindex_source`, the `reindex-handoff` label | `noticeos_*`, `noticeos-handoff` | handoff tasks in every project's tracker | `packages/contract/src/task-metadata.mts` |
 | `reindex_panel_asset`, `reindex_panel_date`, `reindex_task_map_asset` | `noticeos_*` | panel-review and task-map tasks | `packages/contract/src/task-metadata.mts` |
 
-**Created with NoticeOS names.** Naming a resource that does not exist yet
-costs nothing, so everything a new installation creates is named in
-one place, [`scripts/resource-names.mts`](../scripts/resource-names.mts), and
+**Created with `noticeos` names.** Everything a new installation creates is
+named in one place,
+[`scripts/resource-names.mts`](../scripts/resource-names.mts), and
 `scripts/new-install-names.test.mjs` checks that none of it uses the old name:
 
 | New resource | Name | Created by |
@@ -479,7 +493,7 @@ system, for no benefit to anyone using the product:
 
 | Name | What it is | Why it stays |
 |---|---|---|
-| the product's old slug, as an id | the id of NoticeOS's own asset row (a historical row) | an id that every stored row, report and token is keyed on. The row is always shown as System and identified by `is_os`, never by this id; the `ReindexOS` its `display_name` still stores is legacy data that no screen displays |
+| the product's old slug, as an id | the id of Notice's own asset row (a historical row) | an id that every stored row, report and token is keyed on. The row is always shown as System and identified by `is_os`, never by this id; the `ReindexOS` its `display_name` still stores is legacy data that no screen displays |
 | `reindex-os-raw-signals` | the R2 bucket an older store was made under, named in that installation's own `resource-names.json`, never in the checked-in Worker configs | the local R2 store is kept under the bucket's name; resource names are operator-only |
 | the `ro-` task prefix | the maintainers' task project in Ntasks | every task id carries it |
 | the private repository's remote | the maintainers' repository | agents never rename or move a repository or a remote |
@@ -548,5 +562,5 @@ Reports, normalized signals, raw provider archives and their manifests, ledger,
 annotations: append-only, kept indefinitely (they are the calibration corpus).
 Content hashes prevent unchanged rolling re-fetches from duplicating R2 bytes.
 Run transcripts: 90 days in hot storage, then sampled archives (audit trail
-for the reliability ledger). Storage costs are ledger entries for NoticeOS's
+for the reliability ledger). Storage costs are ledger entries for Notice's
 own asset, like every other cost.
