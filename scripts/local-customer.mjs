@@ -26,7 +26,7 @@ import { localCustomerAnalysisWorkflows } from './local-customer-analysis-workfl
 import { v4Miniflare } from './miniflare-v4.mjs';
 import { releasedDefaultDocuments } from './released-defaults.mjs';
 import { isPrivateTowerOrigin } from './browser-request-policy.mjs';
-import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled } from './workspace-operations.mjs';
+import { SITE_REPORT_INTAKE_PATH, siteReportsEnabled } from './workspace-operations.mjs';
 import { CUSTOMER_BACKUP_PATH, customerBackupBearer, customerBackupGateway } from './customer-backup.mjs';
 import { CUSTOMER_CAPACITY_PATH, CUSTOMER_COLLECT_PATH } from './customer-collection.mjs';
 import { readCustomerCapacity } from './customer-capacity.mjs';
@@ -424,9 +424,9 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     throw new Error('Preview requires only the isolated demo workspace.');
   }
   const localBindings = localTowerOrigin ? { NOTICEOS_LOCAL_TOWER_ORIGIN: localTowerOrigin } : {};
-  const siteReports = operating?.siteReports ? { NOTICEOS_LOCAL_SITE_REPORTS: '1' } : {};
-  if (operating?.siteReports && !localSiteReportsEnabled({ ...siteReports, ...localBindings, NOTICEOS_WORKSPACE_ORIGIN: publicOrigin })) {
-    throw new Error('Site reports require the same explicit loopback address as the customer Tower.');
+  const siteReports = operating?.siteReports ? { [tunnelOrigin ? 'NOTICEOS_PUBLIC_SITE_REPORTS' : 'NOTICEOS_LOCAL_SITE_REPORTS']: '1' } : {};
+  if (operating?.siteReports && !siteReportsEnabled({ ...siteReports, ...localBindings, NOTICEOS_WORKSPACE_ORIGIN: publicOrigin })) {
+    throw new Error('Site reports require the same explicit address as the customer Tower.');
   }
   const state = deployment ? null : mkdtempSync(path.join(customer, 'build-'));
   const artifactRoot = deployment ? deployment.artifactRoot : path.join(state, 'app');

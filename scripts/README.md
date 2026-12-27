@@ -1211,8 +1211,8 @@ pull sends its bearer. Both the Prometheus and JSON report formats use the
 same importer as standalone.
 
 Set `siteReports` to `true` to allow site credentials and report intake on
-the exact loopback Tower address. From the site's settings, a workspace
-owner can issue and revoke a credential scoped to that site. Send the report
+the exact Tower address. From the site's settings, a workspace owner or operator
+can issue and revoke a credential scoped to that site. Send the report
 to the same address using the [site report guide](../docs/guides/send-your-own-report.md).
 
 The scheduler ticks once a minute and holds no database connection between

@@ -7,6 +7,7 @@ import os from 'node:os';
 import test from 'node:test';
 import { openEmailCodeLogin } from '../packages/postgres/src/email-code.mjs';
 import { openIdentity } from '../packages/postgres/src/identity.mjs';
+import { FAILURE_LIMITS } from '../packages/postgres/src/request-failures.ts';
 import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
 import { EMAIL_CODE_PATHS } from './identity-protocol.mjs';
 import { LOOPBACK_HBA, findPostgres } from './postgres-dev.mjs';
@@ -17,7 +18,11 @@ import { REPO_ROOT } from './test-config-isolation.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { bundleWorkerFixture, Miniflare } from './worker-entry-test-fixture.mjs';
 
-test('local hosted site reports use scoped, revocable grants and the existing daily revisions', { timeout: 90_000 }, async t => {
+// What the customer server's gateway puts on every request it lets through.
+const peerProof = randomBytes(32).toString('base64url');
+const through = peer => ({ 'x-noticeos-local-peer-proof': peerProof, 'cf-connecting-ip': peer });
+
+test('local hosted site reports use scoped, revocable grants and the existing daily revisions', { timeout: 150_000 }, async t => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'noticeos-site-report-'));
   let postgres, runtime;
   try {
@@ -83,13 +88,20 @@ test('local hosted site reports use scoped, revocable grants and the existing da
     let outbound = 0;
     const { NOTICEOS_LOCAL_SITE_REPORTS: _optIn, ...disabled } = enabled;
     const nonLocal = { ...enabled, NOTICEOS_WORKSPACE_ORIGIN: shadowOrigin };
-    runtime = new Miniflare({ workers: [
-      { ...tower, name: 'tower', bindings: enabled, serviceBindings: { INGEST: 'ingest' } },
-      { ...tower, name: 'disabled', bindings: disabled, serviceBindings: { INGEST: 'ingest' } },
-      { ...tower, name: 'non-local', bindings: nonLocal, serviceBindings: { INGEST: 'ingest' } },
-      { ...ingest, name: 'ingest', bindings: { ...enabled, CREDENTIALS_KEY: randomBytes(32).toString('base64') },
-        async outboundService() { outbound++; return new Response(null, { status: 403 }); } },
+    const open = { ...disabled, NOTICEOS_WORKSPACE_ORIGIN: shadowOrigin, NOTICEOS_PUBLIC_SITE_REPORTS: '1' };
+    const edge = { NOTICEOS_IDENTITY_EDGE: 'local-loopback', NOTICEOS_LOCAL_PEER_PROOF: peerProof };
+    const tunnel = { ...edge, NOTICEOS_IDENTITY_EDGE: 'local-tunnel' };
+    const CREDENTIALS_KEY = randomBytes(32).toString('base64');
+    const outboundService = async () => { outbound++; return new Response(null, { status: 403 }); };
+    const start = () => new Miniflare({ workers: [
+      { ...tower, name: 'tower', bindings: { ...enabled, ...edge }, serviceBindings: { INGEST: 'ingest' } },
+      { ...tower, name: 'disabled', bindings: { ...disabled, ...edge }, serviceBindings: { INGEST: 'ingest' } },
+      { ...tower, name: 'non-local', bindings: { ...nonLocal, ...tunnel }, serviceBindings: { INGEST: 'public-ingest' } },
+      { ...tower, name: 'public', bindings: { ...open, ...tunnel }, serviceBindings: { INGEST: 'public-ingest' } },
+      { ...ingest, name: 'ingest', bindings: { ...enabled, CREDENTIALS_KEY }, outboundService },
+      { ...ingest, name: 'public-ingest', bindings: { ...open, CREDENTIALS_KEY }, outboundService },
     ] });
+    runtime = start();
     const worker = await runtime.getWorker('tower');
     const manage = (method, workspace, asset = slug, session = ownerSession, source = origin) =>
       worker.fetch(origin + '/api/assets/' + asset + '/report-token', { method, headers: { ...session, origin: source,
@@ -106,7 +118,7 @@ test('local hosted site reports use scoped, revocable grants and the existing da
       capabilities: ['signups'], metrics: { signups: { last24h: count, avg7d: 3, total: count + 100 } },
       flags: [{ severity: 'info', kind: 'milestone', metric: 'signups', msg: 'A site milestone' }] });
     const obtain = (instance, address, token, body, headers = {}) => instance.fetch(address + '/api/pulse', { method: 'POST',
-      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+      headers: { ...through('127.0.0.1'), authorization: 'Bearer ' + token, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
     const report = (token, body, headers) => obtain(worker, origin, token, body, headers);
     const day = async (token, payload) => {
       const response = await report(token, payload);
@@ -126,6 +138,7 @@ test('local hosted site reports use scoped, revocable grants and the existing da
     assert.equal((await report(first.replace(a, b), envelope(1))).status, 401);
     assert.equal((await report(first, envelope(1), { [WORKSPACE_SELECTION_HEADER]: b })).status, 401);
     assert.equal((await report(ownerSession.cookie, envelope(1))).status, 401);
+    assert.equal((await report(first, envelope(1), { origin })).status, 401, 'a page in a browser is no sender');
     const inactive = await runtime.getWorker('disabled');
     assert.equal((await obtain(inactive, origin, first, envelope(1))).status, 404);
     assert.equal((await obtain(await runtime.getWorker('non-local'), shadowOrigin, first, envelope(1))).status, 404);
@@ -163,6 +176,117 @@ test('local hosted site reports use scoped, revocable grants and the existing da
     const hex = Buffer.from(other).toString('hex');
     const secretHash = createHash('sha256').update(other).digest('hex');
     assert.ok(vault.every(row => !row.ciphertext.includes(hex) && !row.ciphertext.includes(secretHash)));
+
+    postgres.run("UPDATE noticeos.workspaces SET status='active';");
+    const mine = await issue(a), revoked = onOtherAsset, neighbour = await issue(b);
+    assert.equal((await manage('DELETE', a, different)).status, 204);
+    const send = async (token, body, { peer = '192.0.2.10', method = 'POST', headers = {} } = {}) => {
+      const instance = await runtime.getWorker('public');
+      return instance.fetch(shadowOrigin + '/api/pulse', { method, headers: { ...through(peer), 'content-type': 'application/json',
+        ...(token === null ? {} : { authorization: 'Bearer ' + token }), ...headers },
+      ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) });
+    };
+    const answer = async response => [response.status, await response.text()];
+    const refusal = [401, JSON.stringify({ error: 'unauthorized' })];
+    const latest = () => Object.fromEntries(postgres.sql(`SELECT workspace_id, envelope->'metrics'->'signups'->>'last24h' AS latest
+      FROM noticeos.current_pulses WHERE asset_id='shared.example'`).map(row => [row.workspace_id, row.latest]));
+    const failures = (kind = '') => postgres.sql('SELECT key, count FROM noticeos_identity.auth_rate_limit ORDER BY key')
+      .filter(row => row.key.startsWith('site-token|' + kind));
+
+    await t.test('a report to the public address is stored for the site its token was issued for', async () => {
+      const stored = await send(mine, envelope(41));
+      assert.equal(stored.status, 201, await stored.clone().text());
+      assert.equal(stored.headers.get('cache-control'), 'no-store');
+      assert.deepEqual(latest(), { [a]: '41', [b]: '17' });
+      assert.equal((await send(neighbour, envelope(42))).status, 201);
+      assert.deepEqual(latest(), { [a]: '41', [b]: '42' });
+    });
+
+    await t.test('every refusal at the public address is the same answer', async () => {
+      const before = latest();
+      const forged = 'noticeos_site_v1.' + a + '.' + randomBytes(32).toString('base64url');
+      for (const [why, token, body, headers] of [
+        ['no token', null, envelope(99)], ['no known token', 'nope', envelope(99)], ['a made-up token', forged, envelope(99)],
+        ['a revoked token', revoked, envelope(99, different)], ['a replaced token', rotated, envelope(99)],
+        ["another site's token", mine, envelope(99, different)], ['a site that does not exist', mine, envelope(99, 'nowhere.example')],
+        ['no site', mine, {}], ["another workspace's token", neighbour, envelope(99, different)],
+        ['a token moved to another workspace', mine.replace(a, b), envelope(99)], ['a workspace that does not exist', mine.replace(a, randomUUID()), envelope(99)],
+        ['another workspace named beside the token', mine, envelope(99), { [WORKSPACE_SELECTION_HEADER]: b }],
+        ['a session beside the token', mine, envelope(99), { cookie: ownerSession.cookie }],
+      ]) {
+        const response = await send(token, body, { peer: '192.0.2.20', headers });
+        assert.equal(response.headers.get('set-cookie'), null, why);
+        assert.deepEqual([...response.headers.keys()].filter(name => name.startsWith('access-control-')), [], why);
+        assert.deepEqual(await answer(response), refusal, why);
+      }
+      assert.deepEqual(latest(), before);
+    });
+
+    await t.test('the public address takes one bounded JSON report and nothing else', async () => {
+      const before = latest(), counted = failures();
+      for (const headers of [{ 'content-type': 'text/plain' }, { 'content-type': 'application/x-www-form-urlencoded' }]) {
+        assert.equal((await send(mine, envelope(99), { headers })).status, 400);
+      }
+      assert.equal((await send(mine, 'not json')).status, 400);
+      assert.equal((await send(mine, { ...envelope(99), padding: 'x'.repeat(256 * 1024) })).status, 400);
+      for (const method of ['GET', 'PUT', 'DELETE', 'OPTIONS']) {
+        const response = await send(mine, undefined, { method, headers: { 'access-control-request-method': 'POST' } });
+        assert.equal(response.status, 404, method);
+        assert.deepEqual([...response.headers.keys()].filter(name => name.startsWith('access-control-')), []);
+      }
+      const instance = await runtime.getWorker('public');
+      const direct = (address, headers) => instance.fetch(address, { method: 'POST', body: JSON.stringify(envelope(99)),
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + mine, ...headers } });
+      assert.equal((await direct(shadowOrigin + '/api/pulse?workspace=' + b, through('192.0.2.10'))).status, 404);
+      // Only the gateway can say which address a request came from.
+      assert.equal((await direct(shadowOrigin + '/api/pulse', { 'cf-connecting-ip': '192.0.2.10' })).status, 503);
+      assert.equal((await direct(shadowOrigin + '/api/pulse', { ...through('192.0.2.10'), 'x-noticeos-local-peer-proof': 'x'.repeat(43) })).status, 503);
+      assert.deepEqual([latest(), failures()], [before, counted]);
+    });
+
+    await t.test('repeated failures have to wait, also after a restart, and stop no other sender', async () => {
+      const { windowSeconds, perSecret, perAddress } = FAILURE_LIMITS;
+      const peer = '192.0.2.30';
+      postgres.run('DELETE FROM noticeos_identity.auth_rate_limit;');
+      const waits = async response => {
+        assert.deepEqual(await answer(response.clone()), [429, JSON.stringify({ error: 'too_many_requests' })]);
+        const seconds = Number(response.headers.get('retry-after'));
+        assert.ok(seconds > 0 && seconds <= windowSeconds, String(seconds));
+      };
+      // One site's token in another site's sender.
+      for (let count = 0; count < perSecret; count++) assert.deepEqual(await answer(await send(mine, envelope(1, different), { peer })), refusal);
+      await waits(await send(mine, envelope(1, different), { peer }));
+      await waits(await send(mine, envelope(1, different), { peer: '192.0.2.31' }));
+      assert.equal((await send(mine, envelope(51), { peer })).status, 201);
+      assert.deepEqual(await answer(await send(neighbour, envelope(1, different), { peer })), refusal);
+
+      const madeUp = () => 'noticeos_site_v1.' + a + '.' + randomBytes(32).toString('base64url');
+      const count = () => Number(failures('address|' + peer)[0].count);
+      while (count() < perAddress) {
+        await Promise.all(Array.from({ length: Math.min(8, perAddress - count()) }, async () => {
+          assert.deepEqual(await answer(await send(madeUp(), envelope(1), { peer })), refusal);
+        }));
+      }
+      const full = failures();
+      await waits(await send(madeUp(), envelope(1), { peer }));
+      await waits(await send(null, envelope(1), { peer }));
+      assert.deepEqual(failures(), full, 'a full address adds no more counters');
+      assert.deepEqual(await answer(await send(madeUp(), envelope(1), { peer: '192.0.2.32' })), refusal);
+      // Behind a tunnel every site has this address too.
+      for (const [token, value] of [[mine, 52], [neighbour, 53]]) assert.equal((await send(token, envelope(value), { peer })).status, 201);
+      assert.deepEqual(latest(), { [a]: '52', [b]: '53' });
+
+      await runtime.dispose();
+      runtime = start();
+      await waits(await send(madeUp(), envelope(1), { peer }));
+      await waits(await send(mine, envelope(1, different), { peer }));
+      assert.equal((await send(mine, envelope(54), { peer })).status, 201);
+
+      assert.ok(failures().every(row => !row.key.includes(mine) && !row.key.includes(createHash('sha256').update(mine).digest('hex'))));
+      postgres.run(`UPDATE noticeos_identity.auth_rate_limit SET last_request = last_request - ${windowSeconds * 1000}`);
+      assert.deepEqual(await answer(await send(mine, envelope(1, different), { peer })), refusal);
+      assert.equal(count(), 1);
+    });
     assert.equal(outbound, 0);
   } finally {
     try { await runtime?.dispose(); }

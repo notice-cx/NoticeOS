@@ -12,7 +12,7 @@ Most of the data Notice has about an asset comes from data sources you connect o
 ## Before you begin
 
 - The asset added in Notice. Its id is its domain as added in the product.
-- In a local customer workspace, enable `siteReports` in the private customer configuration. The local runtime supplies the exact origin to both Workers. Once enabled, open the asset's **Settings** tab and choose **Create token** under **Daily reports**. Copy the token to your server when it appears. One token authorizes reports for one asset in one workspace. **Replace token** and **Revoke token** invalidate the previous token.
+- In a customer workspace, the server's administrator turns this on with `siteReports` in the [private customer configuration](https://github.com/notice-cx/NoticeOS/blob/main/deploy/compose/README.md#customer-mode-on-the-existing-app-service). It is off without that setting. Once it is on, open the asset's **Settings** tab and choose **Create token** under **Daily reports**. Copy the token to your server when it appears. One token authorizes reports for one asset in one workspace. **Replace token** and **Revoke token** invalidate the previous token.
 - In a standalone installation, the operator keeps the token map under `ASSET_TOKENS` in `workers/ingest/.dev.secrets.json`. The token authenticates a push and, when configured, Notice presents it to the asset's metrics endpoint for a fetch. See [the bootstrap secrets](/operate/secrets-and-credentials#four-bootstrap-secrets-stay-in-the-environment).
 
 ### What belongs in a report
@@ -57,7 +57,9 @@ Without `period`, Notice uses the count as you send it, so a zero from a failed 
 ## Push the report each night
 
 1. In your product, build the report in the shape each night.
-2. Send it to `POST /api/pulse` with the header `Authorization: Bearer <token>`. Use the configured local sender address or the standalone ingest origin.
+2. Send it to `POST /api/pulse` with the header `Authorization: Bearer <token>`. In a customer workspace, use the HTTPS address you sign in at, such as `https://cloud.example.com`, or the configured local sender address. In a standalone installation, use the ingest origin.
+
+In a customer workspace the token decides which workspace and which asset a report is for. The address takes JSON of at most 256 KB from a server. It refuses a request that carries a browser's cookie or `Origin` header.
 
 A loopback-only Tower accepts the sender on the same machine. When the Tower uses a home-network hostname, a sender runs inside the app container, connects to `127.0.0.1:5173`, and supplies the configured Tower hostname and published port in the Host header.
 
@@ -72,7 +74,7 @@ The same panel shows **Report endpoint** and **Auth source** for push, **Schedul
 
 ## Push by hand once
 
-1. In a terminal with the report saved as `report.json`, replace `<origin>` with the configured address, such as `http://127.0.0.1:5173` for a local customer workspace or the ingest origin for a standalone installation.
+1. In a terminal with the report saved as `report.json`, replace `<origin>` with the configured address, such as `https://cloud.example.com` for a customer workspace, `http://127.0.0.1:5173` for a local one or the ingest origin for a standalone installation.
 
    ```sh
    curl -sS -X POST '<origin>/api/pulse' \
@@ -92,8 +94,10 @@ The same panel shows **Report endpoint** and **Auth source** for push, **Schedul
 ## If it didn't work
 
 - The ingest returns `401` when the report's asset and current token fail to match. Use the exact asset id from Notice and the current token issued for it.
+- A customer workspace returns `401` for every refused token: a wrong, replaced or revoked one, one of another asset, and one for an archived asset. It gives the same answer for an asset that does not exist.
+- A customer workspace returns `429` after ten refused requests with the same token and asset id within 15 minutes, or sixty from one network address. Correct the token or the asset id, then wait the number of seconds in the `Retry-After` header. A new token works at once. Failures of one sender never stop a report with the right token.
 - The ingest returns `422` with a list of issues: the shape is wrong. A rejected report stores nothing. Fix the listed fields and send it again.
-- The ingest returns `409` with `asset_archived`: the asset is archived, and Notice stores none of its reports. Restore it on its **Settings** tab to send reports again.
+- A standalone ingest returns `409` with `asset_archived`: the asset is archived, and Notice stores none of its reports. Restore it on its **Settings** tab to send reports again.
 - The report stops arriving: the product raises an alert when a nightly fetch fails, and marks the asset's report stale on the **Data sources** tab. See [Troubleshooting](/operate/troubleshooting).
 
 The contract is in [doc 02, Signal contract](../02-signal-contract.md). Onboarding an asset, including counting without a database: [doc 09, Onboarding an asset](../09-onboarding-a-site.md). The four bootstrap secrets: [doc 06, Operations & self-observability](../06-operations.md#bootstrap-secrets-vs-integration-credentials).

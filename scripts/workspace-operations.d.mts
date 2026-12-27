@@ -101,7 +101,10 @@ export declare function siteReportGrantRequest(request: Request): {
     readonly asset: string;
     readonly method: 'GET' | 'POST' | 'DELETE';
 } | null;
-export declare function localSiteReportsEnabled(env: object): boolean;
+/** Whether this installation takes what its sites send with their own tokens. It is
+ * off without the binding for its kind of address: this computer or the home
+ * network, or the one public HTTPS address of a server behind a tunnel. */
+export declare function siteReportsEnabled(env: object): boolean;
 export type ProviderCollectionMethod = 'collectNow' | 'syncMediavine';
 /** These existing workflow effects have fixed paths and bounded asset inputs;
  * the original message, never a caller's lane/service claim, selects the edge. */

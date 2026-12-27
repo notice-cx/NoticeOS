@@ -33,7 +33,8 @@ export { workspaceProfile, type WorkspaceProfile };
 export type WorkspaceEntryBindings = Partial<Record<
   typeof PRODUCT_ENV.workspaceProfile.name | typeof PRODUCT_ENV.workspaceOrigin.name |
   typeof PRODUCT_ENV.workspaceDatabase.name | typeof PRODUCT_ENV.identityDatabase.name |
-  typeof PRODUCT_ENV.identitySecret.name | typeof PRODUCT_ENV.demoWorkspace.name | 'NOTICEOS_LOCAL_SITE_REPORTS', string>>;
+  typeof PRODUCT_ENV.identitySecret.name | typeof PRODUCT_ENV.demoWorkspace.name |
+  'NOTICEOS_LOCAL_SITE_REPORTS' | 'NOTICEOS_PUBLIC_SITE_REPORTS', string>>;
 export class WorkspaceEntryRefused extends Error {
   override name = 'WorkspaceEntryRefused';
   constructor() { super('Workspace entry is unavailable or unauthorized.'); }

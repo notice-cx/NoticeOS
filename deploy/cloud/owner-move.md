@@ -346,7 +346,7 @@ docker exec -u postgres noticeos-postgres-1 psql -X -q -At -d noticeos \
 | Extra Google or Bing reports | `"extendedArchives": true` |
 | Mediavine, Stripe, Bing, PostHog, Clarity | Their names in `"collectorProviders"` |
 | DataForSEO | `"paidDataForSeo"`, with its approved monthly limit, and the sites and reports from the list above |
-| Sites that send their own reports | `"siteReports": true` |
+| Sites that send their own reports | `"siteReports": true`, which lets the public address take them with each site's own token |
 | Calendar feeds on the Wall | `"calendars"`, with each feed's HTTPS origin |
 | A model for Home's AI briefing | `"models"`, at a public HTTPS address; a model on the original's computer cannot be reached |
 | Pulled site reports and product counters, site checks, messages to a webhook, automatic tasks | `"sitePulls"`, `"siteChecks"`, `"revenueNotices"`, `"taskFollowups"` |

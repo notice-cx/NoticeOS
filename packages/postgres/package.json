@@ -57,6 +57,10 @@
     "./mutation-audit": {
       "types": "./src/mutation-audit.d.mts",
       "default": "./src/mutation-audit.mjs"
+    },
+    "./request-failures": {
+      "types": "./src/request-failures.ts",
+      "default": "./src/request-failures.ts"
     }
   },
   "scripts": {
