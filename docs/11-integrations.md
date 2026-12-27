@@ -186,7 +186,9 @@ dash, and the 28-day and 90-day totals that include it.
 
 When you map an asset to another AdSense site or set it to **Not using**, the
 next collection reads the old site one last time. The move then leaves no
-missing day, and the days of a break do not count as missing.
+missing day, and the days of a break do not count as missing. When another
+asset uses the old site by then and the first one never earned anything there,
+the site's earnings go to the asset that uses it now.
 
 A day stays missing when:
 
@@ -198,6 +200,9 @@ time, while those days are in this calendar month or the previous one:
 
 1. Under **Manage → Product mappings**, map the asset to the old site. Select **Choose what to collect**, then **Collect now**.
 2. Map the asset to the new site and collect it the same way.
+
+If another asset uses the old site now, set that asset to **Not using** before
+step 1 and map it to the site again after step 2.
 
 A reconciled payment replaces the dash of its month. The 28-day and 90-day
 totals keep theirs.

@@ -197,34 +197,50 @@ async function savedRegister(tx: Transaction, lock: '' | ' FOR SHARE'): Promise<
 const uses = (register: LaneRegister, { asset, site }: Target) =>
   adSenseAssignments(register).some(row => row.asset === asset && row.site === site && !row.paused);
 
-/** Whether the product stopped using the site and no other product has it. */
-const left = (register: LaneRegister, target: Target) => !uses(register, target) &&
-  !adSenseAssignments(register).some(row => row.asset !== target.asset && row.site === target.site);
+/** The product that uses the site now. */
+const userOf = (register: LaneRegister, site: string) =>
+  adSenseAssignments(register).find(row => row.site === site && !row.paused)?.asset;
 
 /** The sites products have left since their last read, so that the days until
  * then are still read. A read goes back 28 days or more: after one that is
- * newer, it leaves no day between them. */
+ * newer, it leaves no day between them. After an older one it could give the
+ * product what the site earned later, so it is then read only where those
+ * earnings go to the product that uses it now. */
 async function leftSites(env: IngestEnv, at: string): Promise<Target[]> {
   return env.STORE.read(async tx => {
     if (!await savesReads(tx)) return [];
     const register = await savedRegister(tx, '');
     if (!register) return [];
-    const read = await tx.query<Target>(
-      `SELECT asset, site FROM (
+    const read = await tx.query<Target & { recent: boolean; earned: boolean }>(
+      `WITH newest AS (
          SELECT DISTINCT ON (asset_id, account_ref) asset_id AS asset, account_ref AS site, read_at, account_left
-           FROM noticeos.revenue_reads WHERE source = $1 ORDER BY asset_id, account_ref, read_at DESC) AS newest
-        WHERE NOT account_left AND read_at > $2::timestamptz - interval '28 days' ORDER BY asset, site`, [ADSENSE_REVENUE_SOURCE, at]);
-    return read.filter(target => left(register, target));
+           FROM noticeos.revenue_reads WHERE source = $1 ORDER BY asset_id, account_ref, read_at DESC
+       )
+       SELECT asset, site, read_at > $2::timestamptz - interval '28 days' AS recent,
+              EXISTS (SELECT 1 FROM noticeos.revenue_observations o
+                       WHERE o.source = $1 AND o.account_ref = site AND o.asset_id = asset) AS earned
+         FROM newest WHERE NOT account_left ORDER BY asset, site`, [ADSENSE_REVENUE_SOURCE, at]);
+    return read.filter(target => !uses(register, target) && (target.recent || (!target.earned && userOf(register, target.site) !== undefined)));
   });
 }
 
-/** The report's earnings, if it has any, and the days it was asked for. */
+/** The product a site's earnings belong to: the one that has some already, or
+ * else the one that uses the site now. */
+async function siteOwner(tx: Transaction, register: LaneRegister, site: string): Promise<string | undefined> {
+  const [earned] = await tx.query<{ asset: string }>(
+    'SELECT asset_id AS asset FROM noticeos.revenue_observations WHERE source = $1 AND account_ref = $2 LIMIT 1', [ADSENSE_REVENUE_SOURCE, site]);
+  return earned?.asset ?? userOf(register, site);
+}
+
+/** The report's earnings, if it has any, and the days it was asked for. A last
+ * read leaves earnings that are another product's to that product's own reads. */
 async function persistRead(tx: Transaction, target: Target, last: boolean, range: Window, report: Report | null, owner: string, at: string): Promise<void> {
   const register = await savedRegister(tx, ' FOR SHARE');
-  if (last ? !register || !left(register, target) : register && !uses(register, target)) {
+  if (last ? !register || uses(register, target) : register && !uses(register, target)) {
     throw new SignalError('adsense_mapping_changed', 'The AdSense mapping changed during collection.');
   }
-  if (report) await persistReport(tx, target, report, owner, at);
+  const earner = last ? await siteOwner(tx, register!, target.site) ?? target.asset : target.asset;
+  if (report && earner === target.asset) await persistReport(tx, target, report, owner, at);
   if (await savesReads(tx)) await tx.execute(
     `INSERT INTO noticeos.revenue_reads (workspace_id, asset_id, source, account_ref, read_at, first_day, last_day, account_left)
      VALUES ($1::uuid, $2, $3, $4, $5::timestamptz, $6::date, $7::date, $8) ON CONFLICT DO NOTHING`,
