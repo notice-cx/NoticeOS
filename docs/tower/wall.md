@@ -76,7 +76,7 @@ On a landscape laptop the television's layout is scaled by one factor, with smal
 - The first and last date are shown beside each small chart. Portfolio has a shared legend for current and reference series.
 - Each colour has one meaning: cyan is money, azure is people, red and amber are severity, green is a win, and on a change chip green and red are a move for the better and for the worse. Nothing else is coloured. State is never shown by colour alone; every colour has a word or a symbol beside it.
 - A metric without a reading shows a dash and an unavailable label. An asset still setting up shows **No data yet**; missing history is never drawn as zero.
-- **DEV** in the caption means the app runs from a checkout in development mode.
+- The Wall shows no version. In a standalone installation, **Settings** > **Installation** shows the commit the app runs, and **Live source** when it runs from a checkout in development mode.
 
 ## Related guides
 

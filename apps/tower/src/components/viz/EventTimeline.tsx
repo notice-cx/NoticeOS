@@ -782,7 +782,7 @@ function SpanMark({ p, index, below, open, plotWidth, panelId, bind, onPress, st
             style={{ "--viz-i": index } as CSSProperties}>{p.span.label}</span>
         ) : null}
         {p.labelAt === "above" ? (
-          <span aria-hidden data-span-label-above className={clsx(besideTone, "viz-arrive absolute bottom-full whitespace-nowrap bg-background pr-1 text-xs leading-4")}
+          <span aria-hidden data-span-label-above className={clsx(besideTone, "viz-arrive absolute bottom-full whitespace-nowrap bg-background pr-1 text-xs")}
             style={{ "--viz-i": index, right: (p.x2 - p.labelX) * plotWidth, translate: "100%" } as CSSProperties}>{p.span.label}</span>
         ) : null}
       </Trigger>
@@ -885,6 +885,35 @@ function MarkGroup({ group, index, below, open, panelId, bind, onPress, still }:
       ) : null}
     </div>
   );
+}
+
+/** An empty line of the bars' type. Bars and their words are placed over their
+ * row and give it no height, so this is what makes a row taller where the
+ * reader enlarges text, and keeps one row's words off the next. */
+function TypeLine({ className }: { className?: string }) {
+  return <span aria-hidden className={clsx("invisible block select-none text-xs", className)}>&nbsp;</span>;
+}
+
+/** A tick's label is centred on it, except at the plot's ends, where it stays inside. */
+function tickEdge(tick: TimelineTick, plotWidth: number): "start" | "centre" | "end" {
+  return tick.x * plotWidth < 20 ? "start" : (1 - tick.x) * plotWidth < 20 ? "end" : "centre";
+}
+
+/** The ticks whose words fit side by side, from the newest back: one that
+ * would run into the next keeps its rule and drops its words. */
+function apart(ticks: readonly TimelineTick[], plotWidth: number, grow: number): TimelineTick[] {
+  const kept: TimelineTick[] = [];
+  let limit = Number.POSITIVE_INFINITY;
+  for (const tick of [...ticks].reverse()) {
+    const at = tick.x * plotWidth;
+    const label = textPx(tick.label) * grow;
+    const edge = tickEdge(tick, plotWidth);
+    const left = edge === "start" ? at : edge === "end" ? at - label : at - label / 2;
+    if (left + label > limit) continue;
+    kept.unshift(tick);
+    limit = left - 4;
+  }
+  return kept;
 }
 
 /** Ticks, the "since you last looked" band and rule, and the NOW line, ruled
@@ -1014,8 +1043,10 @@ export function EventTimeline(props: EventTimelineProps) {
               <div className="relative min-w-0 flex-1">
                 <Furniture layout={layout} />
                 {subRows.map((row, rowIndex) => (
-                  <div key={rowIndex} className={clsx(row.some((p) => p.labelAt === "above") && "pt-4")}>
-                    <div className="relative h-7">
+                  <div key={rowIndex}>
+                    {row.some((p) => p.labelAt === "above") ? <TypeLine /> : null}
+                    <div className="relative min-h-7">
+                      <TypeLine className="py-0.5" />
                       {row.map((p) => {
                         const key = p.span.id;
                         const panelId = `${uid}-p${panel++}`;
@@ -1045,9 +1076,11 @@ export function EventTimeline(props: EventTimelineProps) {
         })}
       </div>
 
-      <div ref={plot} aria-hidden className={clsx("relative h-5", offset)}>
-        {ticks.map((tick) => {
-          const edge = tick.x * plotWidth < 20 ? "start" : (1 - tick.x) * plotWidth < 20 ? "end" : "centre";
+      <div ref={plot} aria-hidden className={clsx("relative min-h-5", offset)}>
+        {/* The words sit 4px down. The TV's tile keeps that room under the axis itself. */}
+        <TypeLine className={readOnly ? undefined : "pt-1"} />
+        {apart(ticks, plotWidth, grow).map((tick) => {
+          const edge = tickEdge(tick, plotWidth);
           return (
             <span key={tick.ms} data-tick={tick.label}
               className={clsx("absolute top-1 whitespace-nowrap text-micro tabular-nums",
