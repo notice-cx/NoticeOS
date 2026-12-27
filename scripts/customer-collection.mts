@@ -23,7 +23,7 @@ const ARCHIVE_REPORTS = {
   gsc: ['query', 'page', 'page-query'],
 } as const;
 const EXTENDED_ARCHIVE_REPORTS = {
-  ga4: [...ARCHIVE_REPORTS.ga4, 'content-groups', 'event-source', 'event-state', 'traffic-sources', 'js-errors', 'landing-page-acquisition',
+  ga4: [...ARCHIVE_REPORTS.ga4, 'content-groups', 'event-source', 'event-state', 'purchases', 'traffic-sources', 'js-errors', 'landing-page-acquisition',
     ...GA4_VISITOR_REPORTS],
   gsc: [...ARCHIVE_REPORTS.gsc, 'country', 'device', 'page-country', 'page-device', 'search-appearance-pages', 'image-page-query', 'discover-page'],
 } as const;
