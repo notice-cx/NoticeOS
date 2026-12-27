@@ -229,6 +229,31 @@ describe('backup alerts', () => {
     expect(await open()).toEqual([]);
   });
 
+  it.each([['fails', 'Operational database failed'], ['is missed', 'Scheduled backup did not finish']])('sends a second message when the backup %s after nights where only the cleanup failed', async (night, cause) => {
+    const discord = discordFetch();
+    const day = async (days: number, record?: ReturnType<typeof run>) => {
+      const now = NOW + days * 24 * HOUR;
+      if (record) await writeJobRuns(env, { runs: [record] }, now);
+      // The hourly check reads the same night again.
+      for (const nowMs of [now, now + HOUR]) {
+        await env.STORE.write(tx => checkBackupAlert(tx, nowMs));
+        await runNotifier(env, { nowMs, fetchImpl: discord.fetchImpl, recover: true });
+      }
+      return discord.posts.length;
+    };
+    const lost = (days: number) => night === 'fails' ? failedAt(9 - 24 * days, 'backup-copy:partial-both · backup-failure:postgres:stage_failed') : undefined;
+    await writeJobRuns(env, { runs: [run(33, 'ran')] }, NOW - 24 * HOUR);
+    expect(await day(0, saved(9, 'retention'))).toBe(1);
+    await env.STORE.write(tx => tx.execute("UPDATE noticeos.flags SET disposition = 'ack', disposition_at = now() WHERE rule_id = 'backup-failed'"));
+    expect(await day(1, saved(9 - 24, 'retention'))).toBe(1);
+    expect(await day(2, lost(2))).toBe(2);
+    expect(discord.posts[1]?.content).toContain(`${cause}. Last complete backup 2026-09-06 04:05 UTC.`);
+    expect(await open()).toHaveLength(1);
+    expect(await day(3, lost(3))).toBe(2);
+    expect(await day(4, saved(9 - 24 * 4, 'retention'))).toBe(2);
+    expect(await day(5, lost(5))).toBe(3);
+  });
+
   it('says when the last complete backup is only on this machine, and keeps its date after an incomplete one', async () => {
     await writeJobRuns(env, { runs: [run(57, 'ran'), failedAt(33, `startup catch-up · ${saved(33, 'offsite').detail}`)] }, NOW - 32 * HOUR);
     expect(await open()).toEqual([{ message: 'Offsite copy failed. Last complete backup 2026-09-04 04:05 UTC, only on this machine.' }]);
