@@ -55,6 +55,7 @@ import type { AssetDetailResponse, AssetDetailView } from "@shared/asset-detail-
 import type { DelegationWrite, ProductDelegation } from "@noticeos/contract/delegation";
 import type { GoalWrite, WorkspaceGoal } from "@shared/product-goal";
 import type { RecoveryWrite, ReleaseRecoveryView } from "@shared/release-recovery";
+import type { FirstCheckHandoff, FirstCheckWrite } from "@shared/first-check";
 import type {
   CollectNowResult,
   ConnectVerdict,
@@ -888,6 +889,20 @@ async function refusalBody(res: Response): Promise<Record<string, unknown>> {
     // A refusal with no body is still a refusal; the status line carries it.
     return {};
   }
+}
+
+const firstCheckPath = (asset: string) => "/api/assets/" + encodeURIComponent(asset) + "/first-check";
+async function firstCheckAnswer(res: Response, fallback: string): Promise<FirstCheckHandoff> {
+  if (!res.ok) {
+    // Only a refusal that explains itself is shown: a bare code says nothing to a person.
+    const { detail, error } = await refusalBody(res);
+    throw new ApiError(typeof detail === "string" ? detail : fallback, res.status, typeof error === "string" ? error : null);
+  }
+  const handoff = await res.json() as FirstCheckHandoff;
+  if (typeof handoff.version !== "number" || handoff.allows !== "investigation" || handoff.mayPublish !== false) {
+    throw new ApiError(fallback, res.status);
+  }
+  return handoff;
 }
 
 function refusalOf(record: Record<string, unknown>, status: number, fallback: string): ApiError {
@@ -1890,6 +1905,12 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
       }
       return saved;
     }),
+    fetchFirstCheck: bind(async (fetch: ApiTransport, asset: string, signal?: AbortSignal) =>
+      firstCheckAnswer(await fetch(firstCheckPath(asset), { headers: { accept: "application/json" }, signal }), "Couldn’t read this check.")),
+    sendFirstCheck: bind(async (fetch: ApiTransport, asset: string, change: FirstCheckWrite) =>
+      firstCheckAnswer(await fetch(firstCheckPath(asset), {
+        method: "POST", headers: JSON_WRITE_HEADERS, body: JSON.stringify(change),
+      }), "Couldn’t confirm this check.")),
     createAnnotation: bind(createAnnotationRequest),
     createWatchWindow: bind(createWatchWindowRequest),
     fetchConfigWritable: bind(fetchConfigWritableRequest),
@@ -1994,6 +2015,8 @@ export const {
   saveProductGoal,
   saveReleaseRecovery,
   saveDelegation,
+  fetchFirstCheck,
+  sendFirstCheck,
   createAnnotation,
   createWatchWindow,
   fetchConfigWritable,

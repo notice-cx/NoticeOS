@@ -23,7 +23,7 @@ export async function handleHostedAssetMutation(request: Request,
   env: { INGEST: AssetLifecycleWriter & AssetColumnWriter & AssetOrderWriter & AnnotationWriter & WatchWindowWriter },
   ctx: CallContext): Promise<Response | null> {
   const selected = assetMutationRequest(request);
-  if (!selected) return null;
+  if (!selected || selected.kind === 'first-check') return null;
   try {
     const proof = request.clone(), message = proof.clone(), url = new URL(proof.url);
     return await withWorkspaceEntry(env, proof, async call => {

@@ -63,6 +63,26 @@ The copied section gives the agent these steps:
 
 The labels and the five `noticeos_*` metadata fields connect the task to the row it came from, so keep them as copied. [Handoff metadata](https://github.com/notice-cx/NoticeOS/blob/main/config/beads.README.md#handoff-metadata) lists them.
 
+## Hand a first check to an agent
+
+In a hosted workspace, **Your goal** on a product's **Overview** shows a suggested check. An owner or operator selects **Approve and send to an agent**. Notice saves the approval and then creates one Ntasks task in the project whose prefix matches the product's **Task prefix**. The button is absent when the suggestion already has a task or says to wait.
+
+The task holds the check, the goal, the evidence shown at the time, the correction in force with its note, the number of changes being measured, and a link to the product. It allows investigation only: the agent must not publish, deploy, merge or change the product, and closes the task with its result.
+
+Each saved goal has one task. Selecting the button again, reloading, a second tab or a second person shows the same task. A check for an earlier goal is listed below it.
+
+| The page shows | What to do |
+|---|---|
+| **Approved, not sent** | The approval is saved. The next sentence names what is missing: a connection, a valid service credential, the product's row in **Settings** > **Task projects**, access to its project, or write access. Fix it, then select **Send to an agent**. |
+| **Sending this check to Ntasks…** | Wait. The page updates by itself. |
+| **Sent, not confirmed** | Ntasks did not confirm the task. Select **Check again**. Notice first searches Ntasks for the task and sends the same request again only when Ntasks answers that it has none. |
+| **This check waits for a correction.** | The correction in force conflicts with the check. Send the correction's own check, or undo the correction. |
+| **The goal or its correction changed after a check was approved.** | Nothing was sent. Read the current check and approve it. |
+
+A service credential with read access cannot create the task. Ntasks fixes a credential's access when it is made, so make one with write access to the project and replace the saved one with **Manage**.
+
+On a standalone installation the button is absent: its goals stay in the browser, so there is no saved approval to share.
+
 ## Who Ntasks records
 
 The Tower and the runner make their changes through the installation's one credential. Each request names who it is for, and Ntasks records the change as `service:<credential name>/<name>`: a change made on the Tower's pages is recorded as `service:noticeos/tower`. The Tower's task boards, task pages and Wall show such a change under the name after the credential's, `tower`, and the task's history in Ntasks keeps the full name. An agent connected to Ntasks is recorded under its own Ntasks sign-in, such as `agent:Claude Code (ntasks)`. The Tower and the Wall show every spelling of one agent under one name, such as Claude Code or Codex, and every spelling of one model under one name, such as Claude Opus 5.5 for `claude-opus-5-5`, by the naming rule Ntasks applies; each task keeps the actor and model as recorded.
