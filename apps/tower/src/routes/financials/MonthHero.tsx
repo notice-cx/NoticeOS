@@ -163,6 +163,13 @@ export function Coverage({ reading }: { reading: RevenueReading }) {
  * names whose source it is, where the page is about more than one. */
 export function FailedSources({ reading, products = false }: { reading: RevenueReading; products?: boolean }) {
   if (reading.failed.length === 0) return null;
+  // One read answers for every source, so its failure is stated once.
+  if (reading.failed.every((failure) => failure.fault === "unchecked")) return (
+    <p className="m-0 inline-flex items-center gap-1.5 text-sm text-secondary-foreground" data-revenue-failed="">
+      <SeverityDot severity="warn" size="sm" />
+      Could not check estimated revenue for missing days
+    </p>
+  );
   return (
     <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-sm" data-revenue-failed="">
       {reading.failed.map((failure) => (

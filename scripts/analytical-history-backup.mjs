@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { reportNamesRecord } from './backup-retention.mjs';
 
 const FORMAT = 'noticeos-analytical-history-backup/1';
 const MANIFEST = /^\d{8}\.json$/u;
@@ -158,28 +159,38 @@ export class DamagedSetError extends Error {
   }
 }
 
-/** The archived table files that a set holds, each checked. An error names the set. */
-export async function heldCoverage(directory, { io = fs } = {}) {
+/** The damage of a set whose `backup.json` is gone, although it had one. */
+export const missingRecord = directory =>
+  new DamagedSetError(directory, `The backup.json of the set ${path.basename(directory)} is missing.`);
+
+/** The archived table files that a set holds, each checked. An error names the set.
+ * `recorded` has the sets whose `backup.json` this run has read. */
+export async function heldCoverage(directory, { io = fs, recorded = new Set() } = {}) {
   const name = path.basename(directory);
-  try { return await readHeldCoverage(directory, io); }
+  try { return await readHeldCoverage(directory, io, recorded); }
   catch (error) {
     if (error instanceof DamagedSetError) throw error;
     // A missing file is damage too. Any other code tells that the disk did not answer.
     if (!error.code || ['ENOENT', 'ENOTDIR'].includes(error.code)) {
-      const reason = error.path ? `${path.relative(directory, error.path)} is missing` : error.message.replace(/\.$/u, '');
+      const reason = error.path ? `${path.relative(directory, error.path) || 'its folder'} is missing` : error.message.replace(/\.$/u, '');
       throw new DamagedSetError(directory, `The archived history of the set ${name} can't be checked (${reason}).`, { cause: error });
     }
     throw Object.assign(new Error(`${name}: ${error.message}`, { cause: error }), { code: error.code, directory });
   }
 }
 
-async function readHeldCoverage(directory, io) {
-  let historyExists = false;
-  try { await io.lstat(path.join(directory, 'history')); historyExists = true; }
-  catch (error) { if (error.code !== 'ENOENT') throw error; }
-  let record;
-  try { record = await io.readFile(path.join(directory, 'backup.json'), 'utf8'); }
-  catch (error) { if (error.code === 'ENOENT' && !historyExists) return []; throw error; }
+async function readHeldCoverage(directory, io, recorded) {
+  // Only a listing of the folder shows that a set holds nothing. A file that
+  // is not found can also be on a disk that is away for a moment.
+  const names = await io.readdir(directory);
+  const historyExists = names.includes('history');
+  if (!historyExists && !names.includes('backup.json')) {
+    if (recorded.has(directory) || (names.includes('RESTORE.md')
+      && reportNamesRecord(await io.readFile(path.join(directory, 'RESTORE.md'), 'utf8')))) throw missingRecord(directory);
+    return [];
+  }
+  const record = await io.readFile(path.join(directory, 'backup.json'), 'utf8');
+  recorded.add(directory);
   let marker;
   try { marker = JSON.parse(record); }
   catch (error) { throw new DamagedSetError(directory, `The backup.json of the set ${path.basename(directory)} is damaged.`, { cause: error }); }
@@ -196,9 +207,9 @@ async function readHeldCoverage(directory, io) {
 }
 
 /** Whether `next` holds every archived table file of `previous`, so that `previous` can go. */
-export async function coversAnalyticalHistory(previous, next, { io = fs } = {}) {
-  const required = await heldCoverage(previous, { io });
-  const replacement = new Set(await heldCoverage(next, { io }));
+export async function coversAnalyticalHistory(previous, next, options) {
+  const required = await heldCoverage(previous, options);
+  const replacement = new Set(await heldCoverage(next, options));
   return required.every(key => replacement.has(key));
 }
 

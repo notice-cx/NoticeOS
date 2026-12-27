@@ -208,8 +208,9 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
       }
       const signal = request.signal;
       signal?.throwIfAborted();
+      const hideBackups = this.env.NOTICEOS_BACKUP_WORKSPACE !== workspaceId;
       if (job === 'asset-zero') {
-        const report = await runAssetZeroPulse({ STORE: store });
+        const report = await runAssetZeroPulse({ STORE: store }, Date.now(), { hideBackups });
         return Response.json({ outcome: report ? 'ran' : 'skipped' });
       }
       const env = { ...this.env, STORE: store };
@@ -279,7 +280,6 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
       if ((job === 'hygiene' || job === 'freshness') && policy && asset !== null) {
         return Response.json(await runCustomerSiteCheck(env, policy, workspaceId, asset, job, fetchImpl));
       }
-      const hideBackups = this.env.NOTICEOS_BACKUP_WORKSPACE !== workspaceId;
       if (job === 'notifications') {
         const approves = approvedWebhook(policy, workspaceId);
         if (!approves) return denied();

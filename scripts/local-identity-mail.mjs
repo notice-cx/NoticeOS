@@ -7,7 +7,7 @@ import path from 'node:path';
 const FORMAT = 'noticeos-identity-smtp/1';
 const MAIL_ADDRESS = /^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z0-9-]+$/u;
 const clean = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/u.test(value);
-const mailAddress = value => clean(value, 320) && MAIL_ADDRESS.test(value);
+export const mailAddress = value => clean(value, 320) && MAIL_ADDRESS.test(value);
 const failure = () => new Error('Identity mail delivery unavailable.');
 
 /** The reference names a private bootstrap file beside the operator's own plan. */

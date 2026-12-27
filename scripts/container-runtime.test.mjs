@@ -228,6 +228,10 @@ test('the same container explicitly selects one customer clock, exact loopback i
   for (const mailRecipients of [null, [], ['invalid']]) {
     assert.throws(() => read({ mailDelivery: 'relay.json', mailRecipients }), /existing database/u);
   }
+  assert.equal(read({ operatorEmail: 'operator@example.test' }).operatorEmail, 'operator@example.test');
+  for (const operatorEmail of [null, '', 'operator', 'operator@example', ['operator@example.test']]) {
+    assert.throws(() => read({ operatorEmail }), /existing database/u);
+  }
 });
 
 test('customer readiness does not fall back to stale standalone state or ignore a declared backup', async () => {
