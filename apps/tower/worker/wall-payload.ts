@@ -20,7 +20,7 @@ import { loadDataForSeoSpend } from "./metered-spend";
 import { alertHandoffsOf, type TaskSnapshotRefresh, loadLatestTaskSnapshot } from "./task-snapshot";
 import { snapshotReading } from "./task-source";
 import { loadWorkWeeks } from "./work-payload";
-import { readBackupLastGoodAt, readLatestJobRuns } from "./job-runs";
+import { readLastGoodBackup, readLatestJobRuns } from "./job-runs";
 import { cardPanelReviewsOf, loadLatestPanelLandings } from "./panel-review";
 import { cardIcons, loadSiteIcons } from "./site-icons";
 import { loadCardCodebases, loadCardInsights } from "./card-readings";
@@ -466,7 +466,7 @@ export async function buildWallPayload(
     ingest,
     scheduledLanes: await readLatestJobRuns(store, hideBackups),
     ...(!hideBackups && {
-      backupLastGoodAt: await readBackupLastGoodAt(store),
+      ...await readLastGoodBackup(store),
       backupSchedule: scheduleFor(SCHEDULED_JOBS.find((job) => job.id === "backup")!, schedules ?? {}),
     }),
   };

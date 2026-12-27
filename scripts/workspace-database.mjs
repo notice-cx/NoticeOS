@@ -70,11 +70,13 @@ export function describeDatabase(session) {
 
 const MINUTE = 60_000;
 
-/** Waits until the workspace runs nothing, or no workspace does when none is named. */
+/** Waits until the workspace runs nothing, or no workspace does when none is
+ * named. A person can start a copy of a Cloudflare database outside any job. */
 export const waitForJobs = async (live, workspaceId, { minutes, pause, say, otherwise = 'The workspace is closed and unchanged. Try again, or run open.' }) => {
   const own = workspaceId ? `workspace_id = '${workspaceId}' AND` : '';
   const busy = () => live.sql(`SELECT lane AS job FROM noticeos.hosted_job_occurrences WHERE ${own} state = 'running' AND lease_expires_at > clock_timestamp()
-    UNION ALL SELECT 'a message' FROM noticeos.notification_events WHERE ${own} state = 'pending' AND lease_until > clock_timestamp()`).map(row => row.job);
+    UNION ALL SELECT 'a message' FROM noticeos.notification_events WHERE ${own} state = 'pending' AND lease_until > clock_timestamp()
+    UNION ALL SELECT 'a copy of a Cloudflare database' FROM noticeos.integration_leases WHERE ${own} starts_with(lease_key, 'cloudflare-d1:') AND expires_at > clock_timestamp()`).map(row => row.job);
   const until = Date.now() + minutes * MINUTE;
   for (let jobs = busy(), told = false; jobs.length; jobs = busy()) {
     if (!told) say(`Waiting for what ${workspaceId ? 'the workspace is' : 'other workspaces are'} still running: ${jobs.join(', ')}.`);

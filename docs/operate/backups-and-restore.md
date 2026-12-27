@@ -48,7 +48,7 @@ A second complete backup on the same UTC day keeps the first. The day's first se
 
 An incomplete run cannot replace an existing dated set or prune older copies. If a folder for that day already exists, Notice adds `-incomplete-<id>` to the new folder name. The backup report lists the local and sync paths separately. A later complete run replaces an incomplete `<YYYY-MM-DD>` set. If cleanup of failed output or writing the recovery instructions fails, the worker withholds the set.
 
-The first recorded failure opens an alert. The hourly check also looks for a missed enabled backup after allowing 15 minutes for completion. The alert names the cause and last known successful run. A later successful backup resolves it. Under **Settings → Notifications → Manage webhooks**, choose a default channel or assign **Backup failures and missed backups** to a specific webhook. See [notification routing](../11-integrations.md#what-the-notification-channel-carries).
+The first recorded failure opens an alert. The hourly check also looks for a missed enabled backup after allowing 15 minutes for completion. The alert names the cause and the date of the last complete backup. That date moves on when a scheduled run saves a complete backup and only its offsite copy or its cleanup fails; after a failed offsite copy the alert adds that the backup is only on this machine. The alert closes when a later backup finishes every step. Under **Settings → Notifications → Manage webhooks**, choose a default channel or assign **Backup failures and missed backups** to a specific webhook. See [notification routing](../11-integrations.md#what-the-notification-channel-carries).
 
 ### Asset database file names
 

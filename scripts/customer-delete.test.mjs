@@ -44,6 +44,17 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       await bucket.put(key, text);
       live.run(`INSERT INTO noticeos.archive_objects (workspace_id,object_key,content_sha256,object_bytes,first_stored_at) VALUES ('${who.id}','${key}','${sha(text)}',${text.length},now());`);
     };
+    /** Two finished copies of a workspace's own Cloudflare database and one that was cut off, as the app stores them. */
+    const databaseCopies = async who => {
+      const account = randomBytes(16).toString('hex'), database = randomUUID();
+      for (const state of ['current', 'previous', 'unfinished']) {
+        const upload = await bucket.createMultipartUpload(`cloudflare-d1/${who.id}/${account}/${database}/${randomUUID()}.sql`);
+        const part = await upload.uploadPart(1, `${who.slug} ${state} database copy`);
+        if (state !== 'unfinished') await upload.complete([part]);
+        else who.finishUpload = () => upload.complete([part]);
+      }
+      live.run(`INSERT INTO noticeos.integration_leases (workspace_id,lease_key,owner,expires_at,sites) VALUES ('${who.id}','cloudflare-d1:${account}:${database}','${randomUUID()}','epoch','{}');`);
+    };
     live.run(`INSERT INTO noticeos_identity.auth_user (id,name,email,email_verified) VALUES ('${agency.id}','Agency','${agency.email}',true);`);
     for (const who of [north, south]) {
       who.email = `owner@${who.slug}.example`;
@@ -91,6 +102,7 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       const large = await bucket.createMultipartUpload(`workspaces/${who.id}/raw/large.json`);
       await large.complete([await large.uploadPart(1, `${who.slug} large file`)]);
       await (await bucket.createMultipartUpload(`workspaces/${who.id}/raw/unfinished.json`)).uploadPart(1, `${who.slug} unfinished file`);
+      await databaseCopies(who);
       for (const folder of [reports, restored]) {
         mkdirSync(path.join(folder, who.id, 'shop'), { recursive: true });
         writeFileSync(path.join(folder, who.id, 'shop', 'report.json'), `${who.slug} folder`);
@@ -114,6 +126,7 @@ test('a deleted customer is gone from the server, and the other one is unchanged
     const running = who => `INSERT INTO noticeos.hosted_job_occurrences (workspace_id,lane,occurrence,service_id,definition_hash,input_hash,state,attempt,lease_id,lease_expires_at,steps,created_at,updated_at)
         VALUES ('${who.id}','pull','${new Date().toISOString()}/shop','${who.service}','${sha('a')}','${sha('b')}','running',1,gen_random_uuid(),now() + interval '1 hour','{}',now(),now());`;
     const finished = 'SET session_replication_role = replica; DELETE FROM noticeos.hosted_job_occurrences;';
+    const copying = (who, until) => `UPDATE noticeos.integration_leases SET expires_at = ${until} WHERE workspace_id = '${who.id}' AND lease_key LIKE 'cloudflare-d1:%';`;
     const start = await everything();
 
     await t.test('every table has a rule', () => {
@@ -124,7 +137,9 @@ test('a deleted customer is gone from the server, and the other one is unchanged
     await t.test('nothing changes before the name is typed and Google has answered', async () => {
       const found = await workspace('check', { ask: () => assert.fail('a check asks nothing') });
       assert.deepEqual([found.products, found.connections, found.leaving, found.staying], [['Shop'], ['adsense', 'google'], [north.email], [agency.email]]);
-      assert.deepEqual([found.stored.files, found.kept.map(folder => folder.files)], [4 + MANY, [1, 1]]);
+      assert.deepEqual([found.stored.files, found.stored.databases, found.kept.map(folder => folder.files)],
+        [4 + MANY, { files: 2, bytes: 'north current database copynorth previous database copy'.length }, [1, 1]]);
+      assert.match(said.at(-1), /\. Copies of its Cloudflare databases: 2 files, 55 bytes\./u);
       assert.match(said.at(-1), /^Nothing was changed\.[\s\S]*customer-runtime\.json names it in workspaces, and[^.]*\. The app leaves the workspace out at its next start and puts South & Co in its place\./u);
       await assert.rejects(workspace('check', { workspaceId: randomUUID() }), /no workspace with that id/u);
       await assert.rejects(workspace('delete', { workspaceId: demo }), /This is the public demo[^.]*\.[^.]*\.json first\. Nothing was changed/u);
@@ -137,6 +152,17 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       live.run(running(north));
       await assert.rejects(workspace('delete', { waitMinutes: 0 }), /Still running after 0 minutes: pull\. Nothing was deleted/u);
       live.run(finished);
+      live.run(copying(north, "now() + interval '1 hour'"));
+      await assert.rejects(workspace('delete', { waitMinutes: 0 }), /Still running after 0 minutes: a copy of a Cloudflare database\. Nothing was deleted/u);
+      live.run(copying(north, "'epoch'"));
+      // Nothing says whose a file in a folder without a rule is, also when a record of this workspace names it.
+      const unruled = `new-kind/${south.id}/one.json`;
+      for (const named of [false, true]) {
+        await (named ? store(north, unruled, 'new kind') : bucket.put(unruled, 'new kind'));
+        for (const action of ['check', 'delete']) await assert.rejects(workspace(action), /no rule for the stored files below new-kind\. Nothing was changed/u);
+      }
+      live.run(`SET session_replication_role = replica; DELETE FROM noticeos.archive_objects WHERE object_key = '${unruled}';`);
+      await bucket.delete(unruled);
       assert.deepEqual(await everything(), start);
       assert.deepEqual([cancelled, deletedOn(deleted, north.id)], [[], null]);
       // All older files are one customer's when no other customer has any.
@@ -171,7 +197,7 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       assert.deepEqual(now.contents, Object.fromEntries(Object.entries(start.contents).filter(([key]) => key.includes(south.id) || key.includes('south'))));
       assert.deepEqual(now.folders, Object.fromEntries(Object.entries(start.folders).filter(([file]) => file.includes(south.id))));
       const stored = filesIn(files).filter(file => file.includes(`${path.sep}blobs${path.sep}`)).map(file => readFileSync(file, 'utf8'));
-      assert.deepEqual(stored.sort(), [...Object.values(now.contents), 'south unfinished file'].sort());
+      assert.deepEqual(stored.sort(), [...Object.values(now.contents), 'south unfinished file', 'south unfinished database copy'].sort());
       assert.deepEqual(live.sql(`SELECT email FROM noticeos_identity.auth_user ORDER BY 1`).map(row => row.email), [agency.email, south.email]);
     });
 
@@ -219,11 +245,28 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       assert.deepEqual(live.sql(`SELECT status FROM noticeos.workspaces WHERE workspace_id='${south.id}'`), [{ status: 'active' }]);
     });
 
-    await t.test('the file store keeps no trace of the deleted customer', async () => {
+    const west = customer('west');
+    await t.test('older files of only the deleted customer take nothing from the one that stays', async () => {
+      live.run(`INSERT INTO noticeos.workspaces (workspace_id,slug,display_name,status) VALUES ('${west.id}','${west.slug}','${west.name}','active');`);
+      await databaseCopies(west);
+      await store(west, `workspaces/${west.id}/raw/ga4/shop/one.json`, 'west report');
+      const theirs = Object.fromEntries(Object.entries(await contents()).filter(([key]) => key.includes(west.id)));
+      assert.equal(Object.keys(theirs).length, 3);
+      // Files from before workspaces had folders that no record names.
+      for (const key of ['checkpoints/dataforseo/shop/one.json', 'signals/shop/one.json']) await bucket.put(key, 'south older file');
+      await workspace('delete', { workspaceId: south.id, ask: async () => south.name });
+      assert.deepEqual(await contents(), theirs);
+      const finished = await west.finishUpload();
+      assert.equal(await (await bucket.get(finished.key)).text(), 'west unfinished database copy', 'an upload of the one that stays goes on');
+      assert.match(said.join('\n'), /Workspace: South & Co [\s\S]*Copies of its Cloudflare databases: 2 files, 55 bytes\./u);
+      assert.deepEqual(live.sql('SELECT workspace_id FROM noticeos.integration_leases'), [{ workspace_id: west.id }]);
+    });
+
+    await t.test('the file store keeps no trace of a deleted customer', async () => {
       await host.dispose();
       host = null;
       const holding = who => filesIn(state).filter(file => readFileSync(file).includes(who.id)).length;
-      assert.deepEqual([holding(north), holding(south) > 0], [0, true]);
+      assert.deepEqual([holding(north), holding(south), holding(west) > 0], [0, 0, true]);
     });
   } finally {
     await host?.dispose();

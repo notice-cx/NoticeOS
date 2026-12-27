@@ -89,7 +89,7 @@ const FAILED_STAGES = {
     preparation: 'Backup preparation', postgres: 'Operational database', r2: 'Stored files', taskHub: 'Tasks',
     assets: 'Product databases', history: 'Analytical history', recovery: 'Recovery credentials',
     instructions: 'Restore instructions', publication: 'Save to this installation', offsite: 'Offsite copy',
-    retention: 'Backup retention', cleanup: 'Backup cleanup',
+    retention: 'Cleanup of old backups', cleanup: 'Backup cleanup',
 };
 /** The recorded reason as the Tower's pages show it. */
 export function backupFailureLabel({ stage, cause, provider }) {
