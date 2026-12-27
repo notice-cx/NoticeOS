@@ -213,7 +213,10 @@ redirect intact.
   the list, `OneSiteLead` is omitted. Portfolio compares displayed assets (those
   with the Home and Sites list switch enabled, via `PortfolioRows`) with
   URL-backed filters and sorting, while portfolio-wide money and visitor
-  figures still include all assets; Money shows portfolio revenue − cost = net.
+  figures still include all assets. With two or more displayed
+  assets, Portfolio also shows **What to work on next**: one task or finding
+  across all assets, why it goes first, and what each other asset waits for.
+  Money shows portfolio revenue − cost = net.
 - **Alerts, Tasks & Agents:** Alerts draws the 7-day `EventTimeline` and an
   asset-grouped `NormalBand` board with `FinishLine`. Tasks embeds Ntasks
   (`@notice-cx/ntasks-ui`, Precise), with **File a task** rendering Markdown via
