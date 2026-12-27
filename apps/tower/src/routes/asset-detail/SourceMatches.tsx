@@ -73,14 +73,14 @@ export function SourceMatches({ asset, readings, matches: { sources, answer, sav
         const { label, answer: given } = row;
         const provider = readings.find(reading => reading.id === row.source)?.provider;
         return <li key={row.source} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2" data-source-match={row.source}>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1 basis-48">
             <p><span className="font-medium">{label}</span>
               <span className="ml-2 text-xs text-muted-foreground">{given?.match === false ? "Not used" : list(row.uses)}</span></p>
             <p className="break-words text-xs text-muted-foreground">{row.reads}</p>
             {given?.match === false && provider && <Link to={connectHref(provider, asset)}
               className="inline-flex min-h-11 items-center text-xs font-medium underline underline-offset-4 sm:min-h-0">Change what {label} reads</Link>}
           </div>
-          <div className="flex gap-2">
+          <div className="flex shrink-0 gap-2">
             {row.unclear && !given && <Button variant="outline" size="sm" disabled={saving} aria-label={`Use ${label} for this product`}
               onClick={() => send(row, true)}>Use it</Button>}
             {given?.match === false

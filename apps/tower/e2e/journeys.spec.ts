@@ -3090,6 +3090,7 @@ test("a first goal starts from measured visitors, and rejecting their source rem
   await testInfo.attach("goal-saved", { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
   await saved.getByRole("button", { name: "Google Analytics is not this product" }).click();
   await expect(saved.getByText("Google Analytics was marked as not this product.")).toBeVisible();
+  await expect(saved.getByRole("link", { name: "Change Google Analytics" })).toBeVisible();
   await expect(saved).not.toContainText("visitors a day");
   await expect(saved.locator('[data-goal-work="maintain"]')).toContainText("Can start now");
   await expect(saved.locator('[data-goal-work="improve"]')).toContainText("Waits for a baseline");

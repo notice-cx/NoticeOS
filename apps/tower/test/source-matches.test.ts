@@ -46,6 +46,9 @@ it("drops everything a rejected source supplied, keeps the rest, and can be undo
   const own = ownEvidence(data, find(data, rejected));
   expect(own.performance.webSearchClicks.google.series).toEqual([]);
   expect(own.executive?.items.filter(item => item.sources.some(source => source.startsWith("gsc/")))).toEqual([]);
+  expect(baselineGap({ goal: "More search clicks", measurements: goalMeasurements(own, now), sources: find(data, rejected),
+    readings: [], asset: data.asset.id, editing: false }).link).toEqual({ label: "Change Google Search Console",
+    to: "/integrations?connect=google&asset=shop.example.com" });
   expect(own.metrics).toEqual(data.metrics);
   expect(own.flags).toBe(data.flags);
   expect(data).toEqual(before);
