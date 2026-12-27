@@ -6,7 +6,7 @@ import { useCopyFlash } from '@/hooks/useCopyFlash';
 import { copyText } from '@/lib/clipboard';
 import { InfoTooltip } from './InfoTooltip';
 import { cn } from '@/lib/utils';
-import { OUTCOME_WORDS } from '@/lib/agents-week';
+import { isWatchOutcome, WATCH_OUTCOME_LABEL } from '@shared/watch-windows';
 import { WORKFLOW_STATE_LABEL, type WorkflowState, type WorkflowBucket, type WorkflowDefinition, type WorkflowRun } from '@shared/workflows';
 import { formatClock, formatNextRun, utcRunReference, localTimezoneLabel } from '@shared/scheduled-jobs';
 import type { WorkflowStepOutput, WorkflowOutputValue, WorkflowDiagnostic } from '@noticeos/contract';
@@ -142,7 +142,7 @@ function DiagnosticText({ label, snapshot, heading = false }: { label: string; s
 function outputValue(field: WorkflowOutputValue): string {
   if (typeof field.value === 'boolean') return field.value ? 'Yes' : 'No';
   if (typeof field.value === 'number') return new Intl.NumberFormat('en', field.unit === 'USD' ? { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 6 } : { maximumFractionDigits: 6 }).format(field.value);
-  if (field.key === 'verdict' && Object.hasOwn(OUTCOME_WORDS, field.value)) return OUTCOME_WORDS[field.value as keyof typeof OUTCOME_WORDS];
+  if (field.key === 'verdict' && isWatchOutcome(field.value)) return WATCH_OUTCOME_LABEL[field.value];
   return field.value;
 }
 

@@ -23,7 +23,7 @@ export function FactoryModule({ cards, work, nowMs }: { cards: readonly AssetCar
     <section aria-label="Work outcomes" className="flex flex-col gap-4" data-home-factory="">
       <SectionLabel title="Work outcomes"
         caption={hasWatches ? <>
-          {formatInt(week.proven)} confirmed · {formatInt(week.watching)} being watched
+          {formatInt(week.proven)} proven · {formatInt(week.watching)} being watched
           {week.checks.undated > 0 ? <> · {formatInt(week.checks.undated)} with no check date</> : null}
           {week.checks.overdue > 0 ? <> · <OverdueMark className="font-medium">{overdueChecksText(week.checks)}</OverdueMark></> : null}
         </> : undefined}

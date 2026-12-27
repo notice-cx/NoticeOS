@@ -445,6 +445,7 @@ export function everyTabPayload(): AssetDetailPayload {
     },
     counters: null,
     productGoal: null,
+    releaseRecovery: null,
     productEvidence: { code: null, reportedAt: null, negativeFeedback: null },
     metrics: [
       {
@@ -546,6 +547,7 @@ export function everyTabPayload(): AssetDetailPayload {
       urgent: 0,
       items: [],
     },
+    delegation: null,
     annotations: {
       items: [
         {

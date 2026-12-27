@@ -84,6 +84,12 @@ In a hosted workspace, owners and operators share the goal and corrections acros
 
 On a standalone installation, goals and corrections stay in the current browser.
 
+## Send the first check to an agent
+
+In a hosted workspace, an owner or operator can select **Approve and send to an agent** under the suggested check on **Overview**. This creates one task in the product's Ntasks project. The task asks an agent to investigate and report. It does not allow a release.
+
+The product page then shows the task, who works on it, whether the work stopped, and the result. See [Hand a first check to an agent](/guides/keep-tasks-in-ntasks#hand-a-first-check-to-an-agent) for the brief and for what to do when Ntasks cannot take the task.
+
 ## Verify
 
 - **Data sources** shows which sources are connected and which need attention.

@@ -3,6 +3,7 @@ import type {
   AnalysisResult, AnalysisRun, AnalysisRunSource, AnalysisRunSummary, AnalysisTrigger, AnalysisWorkflow,
   AnalysisWorkflowResponse, CreateAnalysisWorkflow,
 } from "../shared/analysis-workflows";
+import { assertRunHolder, openRunForAgent, readRunControlView, retryRunControl } from "./agent-run-control";
 import { analysisRunbook, buildAnalysisEvidence } from "./analysis-workflow-evidence";
 
 const MAX_WORKFLOWS = 64;
@@ -22,7 +23,7 @@ type RunSummaryRow = {
 };
 type RunRow = RunSummaryRow & { input: string; result: string | null };
 type RunInput = Pick<AnalysisRun, "workflow" | "runbook" | "evidence">;
-type StartAnalysisRun = { source: "manual"; key: string; retryOf?: string } | { source: "weekly"; scheduledAt: string };
+type StartAnalysisRun = { source: "manual"; key: string; retryOf?: string; assignment?: number } | { source: "weekly"; scheduledAt: string };
 export interface AnalysisActor { principalId: string; clientId?: string }
 
 export class AnalysisWorkflowRefused extends Error {
@@ -139,6 +140,7 @@ export async function startAnalysisWorkflowRun(store: WorkspaceStore, workflowId
   const weekly = request.source === "weekly";
   const scheduledAt = weekly ? request.scheduledAt : null;
   const retryOf = request.source === "manual" ? request.retryOf ?? null : null;
+  const assignment = request.source === "manual" ? request.assignment : undefined;
   const snapshot = await store.read(async tx => {
     const workflow = await findWorkflow(tx, workflowId);
     const key = request.source === "weekly" ? `weekly:${weeklyDay(workflow.trigger, request.scheduledAt)}` : `manual:${request.key}`;
@@ -166,18 +168,37 @@ export async function startAnalysisWorkflowRun(store: WorkspaceStore, workflowId
     if (existing) return existing;
     if (!current.enabled) refuse(409, "analysis_workflow_paused");
     if (current.version !== workflow.version) refuse(409, "analysis_workflow_changed");
+    const runId = crypto.randomUUID();
     if (!retryOf) await requireAssets(tx, workflow.assetIds);
+    else await retryRunControl(tx, { id: retryOf, finished: (await findRun(tx, workflowId, retryOf, true)).result !== null }, runId, actor.principalId, assignment);
     const [row] = await tx.query<RunRow>(`INSERT INTO noticeos.analysis_workflow_runs
         (workspace_id, workflow_id, run_id, request_key, source, retry_of, scheduled_at, input, created_by)
       VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::uuid,$7::timestamptz,$8::jsonb,$9::uuid) RETURNING ${RUN_COLUMNS}`,
-    [tx.workspaceId, workflowId, crypto.randomUUID(), snapshot.key, weekly ? "weekly" : retryOf ? "retry" : "manual", retryOf,
+    [tx.workspaceId, workflowId, runId, snapshot.key, weekly ? "weekly" : retryOf ? "retry" : "manual", retryOf,
       scheduledAt, inputJson, actor.principalId]);
     return runFrom(row!);
   });
 }
 
-export async function readAnalysisWorkflowRun(store: WorkspaceStore, workflowId: string, runId: string): Promise<AnalysisRun> {
-  return store.read(async tx => runFrom(await findRun(tx, workflowId, runId)));
+export async function readAnalysisWorkflowRun(store: WorkspaceStore, workflowId: string, runId: string, viewer: string) {
+  return store.read(async tx => ({ ...runFrom(await findRun(tx, workflowId, runId)), control: await readRunControlView(tx, runId, viewer) }));
+}
+
+/** What an agent reads: the run, the assignment to submit under and what a
+ * person asked for. The call is noted only for an agent that may finish it. */
+export async function openAnalysisWorkflowRun(store: WorkspaceStore, workflowId: string, runId: string, agent: Required<AnalysisActor>, mayFinish: boolean) {
+  const open = async (tx: Transaction) => {
+    const row = await findRun(tx, workflowId, runId, mayFinish);
+    const control = await openRunForAgent(tx, { id: runId, products: await runProducts(tx, workflowId), finished: row.result !== null }, agent, mayFinish);
+    return { ...runFrom(row), control };
+  };
+  return mayFinish ? store.write(open) : store.read(open);
+}
+
+async function runProducts(tx: Transaction, workflowId: string): Promise<string[]> {
+  const [row] = await tx.query<{ asset_ids: string[] }>(`SELECT asset_ids FROM noticeos.analysis_workflows
+    WHERE workspace_id=$1::uuid AND workflow_id=$2::uuid`, [tx.workspaceId, workflowId]);
+  return row?.asset_ids ?? refuse(404, "analysis_workflow_not_found");
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -223,7 +244,7 @@ function resultFrom(input: unknown, known: ReadonlySet<string>): AnalysisResult 
 }
 
 export async function completeAnalysisWorkflowRun(store: WorkspaceStore, workflowId: string, runId: string,
-  input: unknown, actor: AnalysisActor): Promise<AnalysisRun> {
+  input: unknown, actor: AnalysisActor, assignment: number): Promise<AnalysisRun> {
   return store.write(async tx => {
     const row = await findRun(tx, workflowId, runId, true);
     const run = runFrom(row);
@@ -233,6 +254,7 @@ export async function completeAnalysisWorkflowRun(store: WorkspaceStore, workflo
       const [match] = await tx.query<{ same: boolean }>("SELECT $1::jsonb = $2::jsonb AS same", [row.result, json]);
       return match?.same ? run : refuse(409, "analysis_result_already_recorded");
     }
+    await assertRunHolder(tx, { id: runId, products: await runProducts(tx, workflowId) }, { ...actor, assignment, outcome: result.outcome });
     const [completed] = await tx.query<RunRow>(`UPDATE noticeos.analysis_workflow_runs
       SET result=$4::jsonb,completed_by=$5::uuid,completed_client_id=$6,completed_at=now()
       WHERE workspace_id=$1::uuid AND workflow_id=$2::uuid AND run_id=$3::uuid RETURNING ${RUN_COLUMNS}`,

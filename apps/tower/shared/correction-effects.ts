@@ -32,6 +32,11 @@ export function appliesTo(correction: Pick<Scope, "audience">, work: Pick<Work, 
   return correction.audience === "Everyone" || work.audiences.length === 0 || work.audiences.includes(correction.audience);
 }
 
+/** The check a correction asks for itself. */
+export function correctionCheck({ audience, reason }: Scope): string {
+  return `${audience} · ${corrections[reason].next}`;
+}
+
 /** Which tasks wait for a correction, and why. It is worked out on every read, so
  * a task continues once the correction is undone or ends. Pausing is all it can
  * do: nothing here starts, approves or releases work. */

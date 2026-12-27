@@ -33,16 +33,33 @@ An outcome check records:
 
 On the final check day, Notice compares the days after the change with the baseline and closes the check with one of four verdicts:
 
-- **Improvement confirmed**: the improvement threshold was met.
-- **Decline confirmed**: the decline threshold was met. This one raises a warning alert.
+- **Improved past the goal**: the improvement threshold was met.
+- **Got worse**: the decline threshold was met. This one raises a warning alert.
 - **No clear result**: neither threshold was met, or no thresholds were set. The numbers are shown.
 - **Could not be measured**: the baseline was empty, too many days were missing, or the archive has no data for the scope.
 
 The checks before the final one are interim readings. They show the numbers and close nothing.
 
-![A line chart of daily Search Console clicks: 28 baseline days, titles rewritten on day 0, interim readings on days 7 and 14, and a final reading on day 28 above the +5% threshold set in advance, which closes the check as Improvement confirmed.](../images/outcome-check.svg)
+![A line chart of daily Search Console clicks: 28 baseline days, titles rewritten on day 0, interim readings on days 7 and 14, and a final reading on day 28 above the +5% threshold set in advance, which closes the check as Improved past the goal.](../images/outcome-check.svg)
+
+A verdict about before and after does not show what caused the difference, so the result also says **Effect not proven**. To find out whether the change caused it, save a prediction with a comparison before the change ships.
 
 The verdict is posted as a comment on the task you named, so the result is recorded on the task that caused the change.
+
+## Save the prediction before the change ships
+
+Choose **Log a change**, then **Plan a change**. Name the change, then set the metric, the baseline, the days until the verdict, the improvement you predict and what to compare it with. **Compare with** offers your other products. For a check on one page or one search, enter another page or search that the change leaves alone.
+
+**Planned changes** lists what you saved as **Not shipped yet**. Until the change ships, saving again under the same name replaces the prediction. Choose **Record the deploy** when it goes live, or let the product's release step record it under the same name or task. The check days count from that deploy, and the prediction can no longer be changed.
+
+When the last check day passes, the row under **Outcome checks** shows the measured effect beside the prediction. Expand it for the likely range, how it was measured, the totals for both sides and what to do next:
+
+- **Better than the comparison**, **No meaningful difference** or **Worse than the comparison**: the comparison settled the question.
+- **Too uncertain to call**: the difference is within the normal movement between weeks.
+- **Effect not proven**: there was no comparison, another change was recorded in the same days, or the prediction was saved after the change shipped.
+- **Not measured**: days are missing for the product or for the comparison. It is never shown as zero.
+
+If another check is still measuring the same surface, the form and the planned row ask you to hold the change until that check is finished.
 
 ## What a measurement window is
 
@@ -56,7 +73,7 @@ A threshold is a prediction you set in advance. If it is too low, normal variati
 
 A holdout is a slice you deliberately leave unchanged so you have something to compare against. If you change the titles on 180 of the 200 recipe pages and leave 20 alone, the 20 are the holdout. If the 180 go up and the 20 do not, you have a reason to credit the titles; if all 200 go up together, something else caused the rise.
 
-Notice does not pick a holdout for you today, and no automated process may change which pages are held out. You choose the slice, change the rest, and register scoped outcome checks on each.
+Notice does not pick a holdout for you today, and no automated process may change which pages are held out. You choose the slice and change the rest. When you plan the change to a page, name a page you left alone in **Compare with**.
 
 ## Cohorts
 

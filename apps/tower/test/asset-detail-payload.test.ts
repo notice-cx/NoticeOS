@@ -3573,11 +3573,13 @@ const SECTION_FIELD_SPEC: Record<string, string[]> = {
   decisions: ["decisions"],
   tasks: ["handoffTasks", "operator"],
   annotations: ["annotations"],
+  delegation: ["delegation"],
   watchHistory: [],
   reclamation: ["reclamation"],
   hygiene: ["hygiene"],
   fetchFailures: ["fetchFailures"],
   codeLines: ["codeLines"],
+  recovery: ["releaseRecovery"],
 };
 
 /** Something on every section, so "present" and "absent" both mean something. */

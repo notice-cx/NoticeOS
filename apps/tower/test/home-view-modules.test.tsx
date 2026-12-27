@@ -114,9 +114,11 @@ import { wallIssues } from "@/lib/wall-issues";
 import { HomeRoute } from "@/routes/HomeRoute";
 import { ChannelsModule, channelShares } from "@/routes/home/ChannelsModule";
 import { FactoryModule } from "@/routes/home/FactoryModule";
+import { HomeWeeklyReview } from "@/routes/home/HomeWeeklyReview";
 import { GapsModule } from "@/routes/home/GapsModule";
 import { HealthModule } from "@/routes/home/HealthModule";
 import { storageKey } from "@/lib/browser-storage";
+import { wallFixturePayload } from "../e2e/wall-fixture";
 
 afterEach(() => {
   window.localStorage.removeItem(storageKey("view"));
@@ -295,16 +297,32 @@ describe("the agents' week", () => {
     expect(container.querySelector("[data-home-factory]")).toBeNull();
   });
 
-  it("counts the bets that worked and lists the newest lines", () => {
+  it("counts no bet as proven without a comparison and lists the newest lines", () => {
     const watched = card("first.example.com", {
       displayName: "First Asset",
       watches: { open: 2, latest: { id: "w-1", ref: "abc", outcome: "ship_confirmed", nextCheckDate: null, closedAt: "2026-10-17T00:00:00.000Z" } },
     });
     const { container } = render(tree(<FactoryModule cards={[watched]} work={null} nowMs={Date.parse("2026-10-19T12:00:00.000Z")} />));
 
-    expect(container.querySelector("[data-home-factory]")).toHaveTextContent("1 confirmed · 2 being watched");
-    expect(container.querySelector("[data-factory-latest]")).toHaveTextContent("Worked");
+    expect(container.querySelector("[data-home-factory]")).toHaveTextContent("0 proven · 2 being watched");
+    expect(container.querySelector("[data-factory-latest]")).toHaveTextContent("Improved past the goal, effect not proven");
     expect(screen.getByRole("link", { name: "First Asset" })).toHaveAttribute("href", "/assets/first.example.com/activity");
+  });
+
+  it("tells an owner to extend only what beat its comparison", () => {
+    const effect = { method: "comparison", verdict: "benefit", reason: null, pct: 20, low: 8, high: 33, proven: true } as const;
+    const latest = { id: "w-1", ref: "abc", outcome: "ship_confirmed", nextCheckDate: null, closedAt: "2026-10-17T00:00:00.000Z" } as const;
+    const assets = [
+      card("proven.example.com", { watches: { open: 0, latest: { ...latest, effect } } }),
+      card("plain.example.com", { watches: { open: 0, latest } }),
+    ];
+    const { container } = render(tree(<HomeWeeklyReview work={undefined} nowMs={Date.parse("2026-10-19T12:00:00.000Z")} assets={assets}
+      wall={{ ...wallFixturePayload("one"), assets }} />));
+    fireEvent.click(screen.getByText("Weekly review"));
+    const lines = [...container.querySelectorAll("p")].map((line) => line.textContent ?? "");
+    expect(lines.find((line) => line.startsWith("proven.example.com"))).toMatch(/Better than the comparison.*gain lasts/);
+    expect(lines.find((line) => line.startsWith("plain.example.com"))).toMatch(/Effect not proven/);
+    expect(lines.find((line) => line.startsWith("plain.example.com"))).not.toMatch(/gain lasts/);
   });
 
   it("marks overdue checks beside the count and links the worst to the product's Results", () => {
@@ -317,7 +335,7 @@ describe("the agents' week", () => {
     });
     const { container } = render(tree(<FactoryModule cards={[watched]} work={null} nowMs={Date.parse("2026-10-19T12:00:00.000Z")} />));
 
-    expect(container.querySelector("[data-home-factory]")).toHaveTextContent("0 confirmed · 4 being watched · 1 with no check date · 1 final · 1 interim checks overdue");
+    expect(container.querySelector("[data-home-factory]")).toHaveTextContent("0 proven · 4 being watched · 1 with no check date · 1 final · 1 interim checks overdue");
     const line = screen.getByRole("link", { name: "First Asset" }).closest("li")!;
     expect(line).toHaveTextContent("Final check 3 days overdue");
     expect(screen.getByRole("link", { name: "First Asset" })).toHaveAttribute("href", "/assets/first.example.com/activity");

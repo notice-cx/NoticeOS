@@ -14,8 +14,8 @@ import { parseWatchScope, watchScopeLabel, watchScopeSelector, type WatchOutcome
 /** The first line is all a task list shows of the comment, so it says the
  * verdict in the words the Tower uses, not the stored value. */
 const VERDICT: Record<WatchOutcome, (asset: string) => string> = {
-  ship_confirmed: (asset) => `improvement confirmed on ${asset}`,
-  kill_confirmed: (asset) => `decline confirmed on ${asset}`,
+  ship_confirmed: (asset) => `improved past the goal on ${asset}`,
+  kill_confirmed: (asset) => `got worse on ${asset}`,
   inconclusive: (asset) => `no clear result on ${asset}`,
   unmeasurable: (asset) => `${asset} could not be measured`,
 };
@@ -51,7 +51,11 @@ interface ReadbackRow extends Record<string, unknown> {
   outcome_note: string | null;
   readback_bead: string;
   review_required: boolean;
+  compared: boolean;
 }
+
+/** Whether the check was measured against something that did not change. */
+const COMPARED = `coalesce(jsonb_typeof(w.thresholds #> '{plan,comparison}') = 'object', false) AS compared`;
 
 export type WatchProjectScope = readonly { asset: string; prefix: string }[];
 const inProjectScope = `($2::jsonb IS NULL OR EXISTS (
@@ -67,7 +71,7 @@ export async function readPendingWatchReadbacks(
   const records = await env.STORE.read((tx) =>
     tx.query<ReadbackRow>(
       `SELECT window_id AS id, asset_id AS asset, ref, note, metric_integration, metric,
-              scope::text AS scope_json, registered_at, closed_at, outcome, outcome_note, readback_bead,
+              scope::text AS scope_json, registered_at, closed_at, outcome, outcome_note, readback_bead, ${COMPARED},
               EXISTS (SELECT 1 FROM noticeos.current_flags f WHERE f.asset_id = w.asset_id
                 AND f.rule_id = 'watch-window-closed' AND f.rule_inputs->>'watchWindowId' = w.window_id
                 AND NOT ${settledFlagsSql('f')}) AS review_required
@@ -115,6 +119,8 @@ function readbackComment(row: ReadbackRow): string {
     `Watching: ${what}`,
     `Measured: ${measured}`,
     row.outcome_note ? `Reading: ${row.outcome_note}` : 'Reading: no note recorded.',
+    ...(row.compared || row.outcome === 'unmeasurable' ? []
+      : ['Effect: not proven. Before and after only; nothing shows what would have happened without the change.']),
     '',
     'Close this task with the review decision and evidence after reviewing this result. ' +
       'Completing the review marks its alert read; the measured outcome stays unchanged.',
@@ -165,7 +171,7 @@ export async function readWatchReviews(env: IngestEnv, after: number = 0, scope?
     `SELECT f.flag_number::int AS "flagNumber", w.window_id AS id, w.asset_id AS asset,
             w.ref, w.note, w.metric_integration, w.metric, w.scope::text AS scope_json,
             w.registered_at, w.closed_at, w.outcome, w.outcome_note,
-            w.readback_bead, w.readback_posted_at AS "postedAt", true AS review_required
+            w.readback_bead, w.readback_posted_at AS "postedAt", true AS review_required, ${COMPARED}
        FROM noticeos.watch_windows w
        JOIN noticeos.current_flags f ON f.asset_id = w.asset_id
         AND f.rule_id = 'watch-window-closed' AND f.rule_inputs->>'watchWindowId' = w.window_id

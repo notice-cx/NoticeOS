@@ -64,6 +64,19 @@ A release that names one task opens that task's outcome check when Google clicks
 - The step prints one line, such as `Notice recorded this deploy of example.com, commit a1b2c3d4e5f6. Tasks: shop-a1b. The outcome check for shop-a1b is open.`
 - The asset's **Results** tab shows the deploy on its timeline. Its note ends with **Recorded with the key of example.com**, which tells it apart from one recorded by hand.
 
+## If a release breaks something
+
+On the asset's **Results** tab, **Check this release** records whether customers can still do what the release changed. Notice records what people find and what an owner answers. It does not deploy, restore or stop anything.
+
+1. Say what customers should be able to do, what kind of change it was, and whether it works on this release. If it does not, say whether it works on the version before it and whether the release changes sign-in, billing, consent, tracking, security headers, the database, holdout groups or alert thresholds.
+2. After one failure, Notice asks for a second check. **Not sure**, or a failure followed by a pass, leads to another check and never to an undo.
+3. After two failures in a row with the earlier version working, a workspace owner sees what would be reversed, what would be restored and how to check it. The owner selects **Allow this undo** or **Leave it running**. When the release changes one of the areas listed in step 1, Notice prepares no undo and asks the owner to decide.
+4. Restore the version where you deploy, or ask your agent to. Then select **Record the result**. Check it again after seven days.
+
+An outcome check that closes as a confirmed decline also opens this request, as a question: the numbers fell after the release, and something else may have caused it. A result that only missed its goal opens nothing.
+
+If the undo did not work, further changes of that kind to the product are suspended until an owner selects **Allow … changes again**. While nobody knows whether the undo worked, they are suspended until somebody confirms it. If the saved record cannot be read, treat every change to the product as suspended. Notice shows the suspension on **Overview** and **Results**. It cannot stop a release made in another tool.
+
 ## If it didn't work
 
 A deploy that cannot be recorded never fails the release. The step ends normally and prints `Notice did not record this deploy`, with the reason. On GitHub, the same line shows as a warning on the run's page. A passing failure is tried three times. After a fix, run the step again for the same commit.

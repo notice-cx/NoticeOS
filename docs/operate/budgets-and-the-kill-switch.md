@@ -46,6 +46,8 @@ On a standalone installation, **stop the agent in the tool that runs it**. Notic
 
 Pausing a schedule stops that collection job. It leaves external agents running.
 
+In a customer workspace, [**Pause all agent work**](/tower/agents#work-history) makes Notice refuse agents' results and proposals until you resume. The agent's program keeps running until you stop it in its own app.
+
 ::: info Planned internal agents
 Live maintenance and shipping by agents running inside Notice are planned. A tested way to stop them is required before live execution.
 :::
@@ -57,6 +59,8 @@ Live maintenance and shipping by agents running inside Notice are planned. A tes
 | One job | **System health** > **Background operations** > the job > **Edit schedule** > **Paused** |
 | One provider's spend | **Integrations** > the connection > **Disconnect**; or pause its job |
 | All metered spend | Set the Monthly data cap to the amount already spent this month |
+| What agents submit to a customer workspace | **Agents** > **Pause all agent work**, or **Pause work on** one product |
+| One agent's access to a customer workspace | **Settings** > **Connected agents** > **Disconnect** |
 | The whole installation | `pnpm os:stop` |
 
 Stopping the installation stops collection and notifications; it does not touch your assets or any external service.

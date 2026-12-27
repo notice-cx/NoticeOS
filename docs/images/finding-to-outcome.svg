@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 450" width="760" height="450" role="img" aria-labelledby="title desc">
 <title id="title">From a finding to its outcome</title>
-<desc id="desc">Seven steps linked by one task id, ex-14: 1 a finding appears (a query lost its ranking); 2 File task creates ex-14 on the asset's project; 3 every commit names ex-14; 4 the task closes with a commit as evidence; 5 the change is logged on the Results tab with reference ex-14; 6 an outcome check is registered against the change; 7 the verdict, here Improvement confirmed, is posted back onto ex-14. Closing a task records a decision; the verdict is the result.</desc>
+<desc id="desc">Seven steps linked by one task id, ex-14: 1 a finding appears (a query lost its ranking); 2 File task creates ex-14 on the asset's project; 3 every commit names ex-14; 4 the task closes with a commit as evidence; 5 the change is logged on the Results tab with reference ex-14; 6 an outcome check is registered against the change; 7 the verdict, here Improved past the goal, is posted back onto ex-14. Closing a task records a decision; the verdict is the result.</desc>
 <style>
 text { font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; }

@@ -1,4 +1,6 @@
 export const ANALYSIS_WORKFLOWS_PATH = '/api/analysis-workflows';
+/** Every run's holder and state in one read; a post pauses or resumes agent work. */
+export const AGENT_WORK_PATH = ANALYSIS_WORKFLOWS_PATH + '/agent-work';
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 export const analysisId = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
 export type AnalysisWorkflowRequest =
@@ -8,7 +10,10 @@ export type AnalysisWorkflowRequest =
   | { kind: 'pause'; workflowId: string }
   | { kind: 'start'; workflowId: string }
   | { kind: 'run'; workflowId: string; runId: string }
-  | { kind: 'complete'; workflowId: string; runId: string };
+  | { kind: 'complete'; workflowId: string; runId: string }
+  | { kind: 'control'; workflowId: string; runId: string }
+  | { kind: 'agent-work' }
+  | { kind: 'agent-pause' };
 
 export function analysisWorkflowRequest(request: Request): AnalysisWorkflowRequest | null {
   if (!(request instanceof Request) || request.url.length > 2048) return null;
@@ -19,6 +24,7 @@ export function analysisWorkflowRequest(request: Request): AnalysisWorkflowReque
   if (!read && !write) return null;
   if (url.pathname === ANALYSIS_WORKFLOWS_PATH) return { kind: read ? 'list' : 'create' };
   if (!url.pathname.startsWith(ANALYSIS_WORKFLOWS_PATH + '/')) return null;
+  if (url.pathname === AGENT_WORK_PATH) return read ? { kind: 'agent-work' } : { kind: 'agent-pause' };
   const [workflowId, next, runId, last, ...more] = url.pathname.slice(ANALYSIS_WORKFLOWS_PATH.length + 1).split('/');
   if (!analysisId(workflowId) || more.length) return null;
   if (read && next === undefined) return { kind: 'workflow', workflowId };
@@ -28,6 +34,7 @@ export function analysisWorkflowRequest(request: Request): AnalysisWorkflowReque
   if (!analysisId(runId)) return null;
   if (read && last === undefined) return { kind: 'run', workflowId, runId };
   if (write && last === 'complete') return { kind: 'complete', workflowId, runId };
+  if (write && last === 'control') return { kind: 'control', workflowId, runId };
   return null;
 }
 

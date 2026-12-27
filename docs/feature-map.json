@@ -104,11 +104,13 @@
         "apps/tower/src/routes/tasks/NtasksSignedInRoute.tsx"
       ],
       "sharedModules": [
+        "apps/tower/shared/agent-runs.ts",
         "apps/tower/shared/task-source.ts",
         "apps/tower/shared/tasks.ts",
         "apps/tower/shared/work.ts"
       ],
       "workerModules": [
+        "apps/tower/worker/agent-run-control.ts",
         "apps/tower/worker/task-daily.ts",
         "apps/tower/worker/task-snapshot.ts",
         "apps/tower/worker/task-source.ts",
@@ -119,6 +121,7 @@
         "command": "pnpm tower:verify /tasks",
         "path": "/tasks",
         "journeys": [
+          "apps/tower/e2e/agent-work/journeys.spec.ts",
           "apps/tower/e2e/ntasks-sign-in/journeys.spec.ts",
           "apps/tower/e2e/task-connection/journeys.spec.ts"
         ]

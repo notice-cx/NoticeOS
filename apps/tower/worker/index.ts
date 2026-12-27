@@ -33,7 +33,7 @@ import { handleFiguresExportRequest } from "./figures-export-route";
 import { type AssetOrderWriter, handleAssetOrderRequest } from './asset-order-route';
 import { type AssetLifecycleWriter, handleCreateAssetRequest } from "./asset-lifecycle-route";
 import { type CalendarReader, handleCalendarUpcomingRequest } from "./calendar-upcoming-route";
-import { handleConfigRequest } from "./config-route";
+import { CONFIG_ACTOR, handleConfigRequest } from "./config-route";
 import { handleStoredRead } from "./stored-read-route";
 import { handleIntegrationSummaryRead } from './integration-summary-route';
 import { handleTempoMppSetup } from './tempo-mpp-route';
@@ -52,8 +52,10 @@ import {
 import { handleIntegrationHealthRequest } from "./connection-status-daily";
 import { handleHostedAnalysisWorkflow } from "./analysis-workflow-route";
 import { analysisAssignmentRequest } from '../../../scripts/analysis-workflow-request.mjs';
+import { handleFirstCheckRequest } from './first-check-route';
 import { type CallContext, type StoreBinding, type WorkspaceStore, withWorkspaceStore } from "@noticeos/postgres";
 import { handleDecisionsRequest } from "./decision-route";
+import { handleReleaseRecoveryRequest } from "./release-recovery";
 import { handleFlagRequest } from "./flag-route";
 import { answerHostedFeature } from './hosted-feature';
 import { handleHostedAssetMutation } from './hosted-asset-mutation-route';
@@ -155,6 +157,7 @@ export interface TowerEnv extends WorkspaceEntryBindings, AuthEntryBindings, Dem
       backupCloudflareD1?(original: Request): Promise<Response>;
       hostedTaskRequest?(original: Request): Promise<Response>;
       analysisAssignment?(original: Request): Promise<Response>;
+      firstCheck?(original: Request): Promise<Response>;
       refreshHostedTaskSummary?(original: Request): Promise<boolean>;
       siteReport?(original: Request): Promise<Response>;
       siteReportGrant?(original: Request): Promise<Response>;
@@ -275,6 +278,10 @@ async function route(request: Request, env: CallEnv): Promise<Response> {
       new Date().toISOString(),
     );
   }
+
+  // What somebody found after a release, and the operator's answer about undoing it.
+  const recoveryMatch = url.pathname.match(/^\/api\/assets\/([^/]+)\/recovery$/);
+  if (recoveryMatch) return handleReleaseRecoveryRequest(request, url, env.STORE, decodeURIComponent(recoveryMatch[1]!), CONFIG_ACTOR);
 
   // Timeline events the operator records from the asset page, written by
   // ingest over the Service Binding. Same ordering rule as the decisions
@@ -503,6 +510,8 @@ const towerHandler = {
           ? env.INGEST.analysisAssignment!(request.clone()) : Promise.resolve(jsonError('person_required', 403)));
       } catch { return jsonError('workspace_entry_unavailable', 403); }
     }
+    const firstCheck = await handleFirstCheckRequest(request, env, profile);
+    if (firstCheck) return firstCheck;
     const analysisWorkflow = await handleHostedAnalysisWorkflow(request, env, ctx, profile);
     if (analysisWorkflow) return analysisWorkflow;
     if (profile === 'hosted' && path === SITE_REPORT_INTAKE_PATH) {

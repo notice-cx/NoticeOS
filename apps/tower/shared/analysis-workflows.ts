@@ -1,3 +1,4 @@
+import type { RunControlView } from "./agent-runs";
 import type { AnalysisEvidence, AnalysisRunbook, AnalysisTemplateId } from "./analysis-runbooks";
 
 export type { AnalysisEvidence, AnalysisRunbook, AnalysisTemplateId } from "./analysis-runbooks";
@@ -66,6 +67,8 @@ export interface AnalysisRun extends AnalysisRunSummary {
   evidence: AnalysisEvidence;
   result: AnalysisResult | null;
   assignment?: AnalysisAssignment | null;
+  /** Who holds it and what a person asked for, where the read carries it. */
+  control?: RunControlView;
 }
 
 export interface AnalysisAssignment {

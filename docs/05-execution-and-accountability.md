@@ -117,6 +117,16 @@ operator-only, forever, never promotable.
   per-change human review; the operator controls them through policy, budget,
   and the calibration report.
 
+**The owner's choice.** In a hosted workspace an owner records, per asset and
+change class, how far Notice may go: observe, prepare, ship an approved change
+or maintain. It is an upper limit and is separate from the tiers: it meets no
+promotion criterion, and no tier, streak or measured result raises it. An
+incident lowers it at once and only an owner raises it again. One function,
+`mayProceed` in `packages/contract/src/delegation.ts`, answers whether a kind of
+change may take a step now, and gives the narrowest answer when a setting is
+missing, unreadable, unknown or expired. In this release it refuses every step
+that publishes, and no built-in agent calls it yet.
+
 **Starting tiers:** a newly onboarded asset stays at T0 while its baseline is
 collected, with one exemption: **onboarding runbooks** that the operator starts
 (report endpoint, AGENTS.md) run at T1, because the operator merges those PRs
@@ -171,6 +181,11 @@ minute, the number this ladder is meant to improve.
   Learn label. When later changes build on it and a clean revert is no longer
   possible, the registry shows that and offers revert-via-new-change; the UI
   never shows an undo as cleaner than it is.
+- **In this release** Notice reverts nothing. The **Results** tab records the
+  checks of a release, prepares an undo of that one release for an owner to
+  allow, and records whether it worked. A failed undo suspends that kind of
+  change on that product until an owner clears it
+  ([guide](guides/record-your-releases.md#if-a-release-breaks-something)).
 - **Incident model.** Sev-1: user-facing breakage, compliance/consent
   regression, a change that switches revenue off (such as ads.txt removed),
   suspected tampering with a guard. Sev-2: outcome regression caught by the

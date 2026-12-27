@@ -54,6 +54,15 @@ export type AssetMutationRoute = {
     readonly kind: 'goal';
     readonly asset: string;
 } | {
+    readonly kind: 'recovery';
+    readonly asset: string;
+} | {
+    readonly kind: 'delegation';
+    readonly asset: string;
+} | {
+    readonly kind: 'first-check';
+    readonly asset: string;
+} | {
     readonly kind: 'annotation';
     readonly asset: string;
 } | {
@@ -65,6 +74,10 @@ export type AssetMutationRoute = {
 } | {
     readonly kind: 'plan';
 };
+/** One product's saved hand-off of its first check and the task it became. */
+export declare function firstCheckReadRequest(request: Request): {
+    readonly asset: string;
+} | null;
 /** Fixed existing mutation routes. Query/archive reads need their own reviewed
  * entry. */
 export declare function assetMutationRequest(request: Request): AssetMutationRoute | null;

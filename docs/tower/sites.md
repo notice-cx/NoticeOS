@@ -82,9 +82,9 @@ When a check has a final reading and a numerical goal, the result shows both per
 - **Health** puts problems first. Expand a check to see the readings behind it. **Page checks** follows, with the nightly checks of the home page and sitemap. See [The Health tab](#the-health-tab).
 - **Alerts**: the last 30 days as a timeline, one row per condition, then **Open** with each reading against its normal range, **Snoozed**, **No longer current** and **History**.
 - **Tasks** groups work under **Waiting for you**, **In progress**, **Blocked** and **Ready**. Select a task to open it or choose **Open in Tasks** for the project. See [Tasks](/tower/tasks).
-- **Results** highlights overdue checks before pending ones. When none are pending, it shows the latest verdict if available. **Outcome checks** appears above **Timeline** when a check has been registered. Open checks show progress and the next scheduled date when available. Late checks are marked overdue. Closed checks show the verdict. **Deploys with no outcome check** lists the last 90 days' deploys that name one of the product's tasks when that task has no check, each task once. **Watch the outcome** opens the form with the deploy, its date and the task filled in. The chart appears when there are at least two events in the last 90 days. It shows changes, check registrations and verdicts. Select a mark with a linked task to open it. Existing `/activity` links open **Results**, and `#timeline` takes you to the recorded changes.
+- **Results** highlights overdue checks before pending ones. When none are pending, it shows the latest verdict if available. **Outcome checks** appears above **Timeline** when a check has been registered. Open checks show progress and the next scheduled date when available. Late checks are marked overdue. Closed checks show the verdict. **Planned changes** lists each prediction saved for a change that has not shipped, with **Record the deploy**. Once the change is measured, its row under **Outcome checks** shows the measured effect beside the prediction and expands to the range, the method and the totals. **Effect not proven** marks a result with no comparison, and **Not measured** one with missing days. **Deploys with no outcome check** lists the last 90 days' deploys that name one of the product's tasks when that task has no check, each task once. **Watch the outcome** opens the form with the deploy, its date and the task filled in. The chart appears when there are at least two events in the last 90 days. It shows changes, check registrations and verdicts. Select a mark with a linked task to open it. **Release recovery** comes first when a release needs a check, an owner's answer or an undo. See [If a release breaks something](/guides/record-your-releases#if-a-release-breaks-something). Existing `/activity` links open **Results**, and `#timeline` takes you to the recorded changes.
 - **Data sources** groups working connections and lists setup actions and problems separately. The last 30 days of reporting follow, one row per source. Open a source’s info button for reporting gaps and check times. Expand **Sources turned off** to see recorded reasons.
-- **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **More sections**, **Figures**, **Archive** and **Remove**. **More sections** lists the sections the product does not have yet, each with the step that adds it. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Product type** and **Product ID**. Eligible products also show [cover choices](#product-covers) and previews of the **Light icon** and **Dark icon** on white and black backgrounds. Each icon has a field for a custom address. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange products**, which opens Arrange.
+- **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, [**How far Notice may go**](#how-far-notice-may-go) in a hosted workspace, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **More sections**, **Figures**, **Archive** and **Remove**. **More sections** lists the sections the product does not have yet, each with the step that adds it. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Product type** and **Product ID**. Eligible products also show [cover choices](#product-covers) and previews of the **Light icon** and **Dark icon** on white and black backgrounds. Each icon has a field for a custom address. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange products**, which opens Arrange.
 
 ## The Health tab
 
@@ -120,7 +120,8 @@ If a reading is missing, expand it and choose **Review data sources →**. For *
 - Select a product name for its reports. Select the domain on that page to visit the product.
 - Select a figure on **Overview** to open the tab that draws it in full. Arrow keys step through the days of a chart there.
 - Hover, focus or tap a mark on a **Growth** or **Money** chart to read the change behind it.
-- On **Results**, select **Log a change** in **Timeline**. Choose **Something happened** to record a change or **Watch an outcome** to register an outcome check.
+- On **Results**, select **Log a change** in **Timeline**. Choose **Something happened** to record a change, **Watch an outcome** to register an outcome check, or **Plan a change** to [save a prediction before the change ships](/concepts/attribution-and-measurement#save-the-prediction-before-the-change-ships).
+- On **Results**, select **Check this release** to record whether the latest deploy works.
 - On **Health**, press one of the five buttons to show its readings; press it again to hide them.
 - On **Data sources**, **Connect** opens the connect panel and **Not using** records a reason for skipping a source.
 - On **Settings**, the cards hold everything that applies to this one asset.
@@ -151,6 +152,29 @@ An agent can propose terms ([Connect an agent](/guides/connect-an-agent#what-the
 - **Decline** adds nothing.
 - Nothing is collected or billed while a proposal waits. Both choices can be undone from the message that confirms them.
 - **Accept** is disabled when the end date has passed, every term is already tracked, or the terms would go over the limit. The proposal shows which.
+
+## How far Notice may go
+
+In a hosted workspace, an owner sets this on the product's **Settings** tab, for each kind of change: **Content data**, **Copy**, **Template**, **Feature** and **Infrastructure**. Every kind starts at **Observe**.
+
+| Choice | What it means | What it allows today |
+| --- | --- | --- |
+| **Observe** | Read reports and say what needs attention | The same |
+| **Prepare** | Draft a change for you to review; nothing goes live | The same |
+| **Ship approved changes** | Publish a change after you approve that exact change | **Prepare** |
+| **Maintain** | Repeat this kind of change without asking each time | **Prepare** |
+
+Today the choice is only a record. Saving one starts no agent and publishes nothing. You start and stop every agent in the tool that runs it, and the control that would stop one from Notice is [not built](/operate/budgets-and-the-kill-switch#the-kill-switch). A coding agent you run yourself is not limited by the choice.
+
+- A choice above **Observe** ends after 30, 90 or 180 days. The kind of change then returns to **Observe**.
+- Logging an **Incident** on **Results** limits every kind of change to **Observe** at once. An owner chooses again for each kind to end the limit. Operators can log an incident; they cannot end the limit.
+- Recording that an undo failed, on **Results**, limits that kind of change to **Prepare** when an owner has saved any choice for the product. Clearing the failed undo does not end the limit; an owner chooses again here.
+- **Monitor only**, under **Automation**, limits every kind to **Observe** while it is on.
+- Choices that cannot be read, including ones put back from a backup, count as **Observe** until an owner chooses again.
+- No choice covers sign-in, billing, security headers, database migrations, consent, analytics and tracking, holdouts or guardrail thresholds.
+- Good results never widen a choice. Only an owner does. Operators, viewers and demo readers see the choices without **Change**.
+
+**Earlier choices** lists the 20 latest changes, incidents included. A standalone installation does not show this card, because it has no signed-in owner to record.
 
 ## Where each asset shows
 

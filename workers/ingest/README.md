@@ -486,9 +486,23 @@ cron is what reads it back out.
     "kill": { "direction": "down", "min_delta_pct": 10 }
   },
   "scope": { "query": "my plume" },  // optional; exact GSC query grain only
-  "note": "July title batch"
+  "note": "July title batch",
+  "plan": {                             // optional — a change that has not shipped yet
+    "expected_pct": 20,                 // at least as large as the ship predicate, in its direction
+    "audience": "Everyone",
+    "safety": "Paying",
+    "comparison": { "query": "another plume" }  // { asset } with no scope, { page } or { query } with one; null for none
+  }
 }
 ```
+
+With `plan`, `ref` names the planned change, `ref_kind` is `manual` or
+`decision`, `registered_at` is refused, and the baseline ends before today. The
+check days are counted from the first `deploy` annotation that names the `ref`
+or the `readback_bead`. Sent again before that deploy, a different plan replaces
+the stored one; after it the answer is `409 already_shipped`.
+[Doc 03](../../docs/03-attribution.md#a-prediction-saved-before-the-change-ships)
+has the rules and what the final reading stores.
 
 Registration is rejected (`422`) when it could not be honestly evaluated later:
 an unknown asset, a metric the collectors do not write, a `baseline_end` past
@@ -565,6 +579,10 @@ comparison. Count metrics also carry their window sum; rate metrics (`ctr`,
 | `inconclusive` | no threshold was registered, neither matched, or both matched | `info` / `anomaly` |
 | `unmeasurable` | the comparison could not be made at all | `info` / `anomaly` |
 
+- **A named comparison decides a planned check.** The predicates apply to the
+  effect against the comparison and its whole 95% range, not to the product's own
+  before and after. An overlapping change or a plan saved after the deploy closes
+  `inconclusive`; too few shared weeks close `unmeasurable`.
 - **No verdict without a predicate.** With `thresholds` absent the window can
   only ever close `inconclusive`, with the numbers shown. The OS never invents a
   verdict it was not given.

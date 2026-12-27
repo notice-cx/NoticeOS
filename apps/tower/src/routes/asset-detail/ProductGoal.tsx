@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { AssetDetailFor, AssetDetailResponse } from "@shared/asset-detail-views";
 import { recordCorrection, type GoalChange } from "@shared/product-goal";
@@ -13,6 +13,7 @@ import { useBrowserRuntime, useCanEditWorkspace, useOwnerMutation, useOwnerPrefe
 import { MAX_GOAL, productGoalKey, productStart, readProductGoal } from "@/lib/product-start";
 import { correctionKey, readCorrections, understandProduct } from "@/lib/product-understanding";
 import { useAssetTabPath } from "./AssetTabs";
+import { CheckHandoff } from "./CheckHandoff";
 import { Understanding } from "./Understanding";
 
 interface Props {
@@ -80,7 +81,10 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
       </div>
       <p className="break-words text-lg font-medium">{result.goal}</p>
       {overview && plan && <ProductPlanNote plan={plan} waiting={selected && !suggestion ? selected.title : undefined} />}
-      <NextCheck {...result} work={review.work} />
+      <NextCheck {...result} work={review.work}>
+        {overview && hosted && <CheckHandoff key={version} data={data} goalVersion={version} review={review}
+          held={!suggestion && (plan?.choice === "hold" || plan?.choice === "stop")} />}
+      </NextCheck>
       {!overview && result.partial && <Link to={tabPath(asset.id, "overview")}
         className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">
         Continue without more sources
@@ -148,8 +152,9 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
 
 const headings = { protect: "Immediate risk", check: "What needs checking", prepare: "Finding to explore", wait: "Why this can wait" };
 
-function NextCheck({ next, evidence, access, work }: ReturnType<typeof productStart> & {
+function NextCheck({ next, evidence, access, work, children }: ReturnType<typeof productStart> & {
   work?: ReturnType<typeof nextProductWork>;
+  children?: ReactNode;
 }) {
   const taskPath = useProductTaskPath();
   return <div className="max-w-3xl space-y-1 break-words border-l-2 border-primary pl-3 text-sm">
@@ -162,5 +167,6 @@ function NextCheck({ next, evidence, access, work }: ReturnType<typeof productSt
       to={taskPath(work.task.taskId)}>
       {work.task.status === "open" ? "Open existing task" : "Review previous task"} {work.task.taskId}
     </Link>}
+    {children}
   </div>;
 }

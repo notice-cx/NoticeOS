@@ -19,6 +19,8 @@ import { fetchToRewrite } from "./rewritten-read.mjs";
 import { buildWorkflowHistory } from "../vite/workflow-history";
 import { SCHEDULED_JOBS, jobRunName } from "../shared/scheduled-jobs";
 import { captureWorkflowOutput } from "../../../scripts/workflow-output.mjs";
+import { chooseDelegation, type ProductDelegation } from "@noticeos/contract/delegation";
+import type { FirstCheckHandoff } from "@shared/first-check";
 import type { WorkflowRun, WorkflowsPayload } from "@shared/workflows";
 import { planWrites, siteDraft } from "@shared/asset-wizard";
 import type { SettingsPayload } from "@shared/settings";
@@ -2197,7 +2199,7 @@ test("a finding becomes a scored task, its release opens the outcome check by it
   await expect(closed).toContainText("+50%");
   await expect(closed).toContainText("Goal reached");
   await closed.click();
-  await expect(checks).toContainText("Improvement confirmed");
+  await expect(checks).toContainText("Improved past the goal");
   await expect(checks.getByRole("link", { name: `Readback ${task.id}`, exact: true })).toHaveAttribute("href", new RegExp(`/tasks/${task.id}(\\?|$)`));
   await page.goto(overview);
   await expect(page.locator('[data-bet="closed"]')).toContainText("Goal reached");
@@ -2205,6 +2207,52 @@ test("a finding becomes a scored task, its release opens the outcome check by it
 
   // Nobody typed the deploy or the check in: no screen wrote either.
   expect((await status()).requests.filter(({ method, path }) => method !== "GET" && /annotations|watch/.test(path))).toEqual([]);
+});
+
+test("a prediction saved before a change ships waits for its deploy, then shows the measured effect beside it", desktopOnly("follows one prediction through its deploy; the rows have their own checks"), async ({ page, baseURL }) => {
+  test.setTimeout(120_000);
+  const comparison = "steady.example";
+  await page.clock.setFixedTime(new Date(JOURNEY_NOW));
+  await addAssetByApi(page);
+  const added = await page.request.post("/api/assets", { headers: { origin: new URL(baseURL!).origin },
+    data: { id: comparison, displayName: "Steady Site", domain: comparison } });
+  expect(added.status(), await added.text()).toBe(201);
+
+  // The whole prediction is typed before anything ships.
+  await page.goto(`/assets/${JOURNEY_ASSET}/activity`);
+  await page.getByRole("button", { name: /^Log a change/ }).click();
+  await page.getByRole("button", { name: "Plan a change", exact: true }).click();
+  await page.getByLabel("Name the change").fill("Shorter signup form");
+  await page.getByLabel("Which number").selectOption("ga4:sessions");
+  await page.getByLabel("Predicted improvement %").fill("20");
+  await page.getByLabel("Compare with").selectOption({ label: "Steady Site" });
+  await page.getByLabel("Who gets it").fill("Every visitor");
+  await page.getByRole("button", { name: "Save prediction" }).click();
+  const planned = page.getByRole("region", { name: "Planned changes" });
+  await expect(planned).toContainText("Predicted +20%");
+  await expect(planned).toContainText("Not shipped yet");
+  await expect(page.locator('[data-results="planned"]')).toContainText("No measured result yet");
+  await expect(page.getByRole("region", { name: "Outcome checks" })).toHaveCount(0);
+
+  // Recording the deploy starts the check days.
+  await planned.getByRole("button", { name: "Record the deploy of Shorter signup form" }).click();
+  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await expect(planned).toHaveCount(0);
+  const checks = page.getByRole("region", { name: "Outcome checks" });
+  await expect(checks.locator("[data-watch-progress]")).toHaveCount(1);
+
+  // Four weeks on, the scheduled job measures it against the other product.
+  const read = await page.request.post(`/__journey/compared-visits?asset=${comparison}&days=29`);
+  expect(read.ok(), await read.text()).toBe(true);
+  await page.clock.setFixedTime(new Date(((await read.json()) as { now: string }).now));
+  await page.goto(`/assets/${JOURNEY_ASSET}/activity`);
+  const result = checks.getByRole("button", { name: /Analytics sessions/ });
+  await expect(result).toContainText("+30%");
+  await expect(result).toContainText("Predicted +20%");
+  await expect(result).toContainText("Better than the comparison");
+  await result.click();
+  await expect(checks.locator('[data-planned-result="benefit"]')).toContainText("Measured against something that did not get the change.");
+  await expect(checks.getByRole("row", { name: /Steady Site/ })).toBeVisible();
 });
 
 // Everything inside a Sources row that is drawn past the row's own right edge.
@@ -2947,6 +2995,60 @@ test("two releases recorded on one day share one mark on the visitors chart, and
   await testInfo.attach('release-marks', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
 });
 
+// Two failed checks prepare one bounded undo, its owner allows it, and an undo
+// that fails suspends that kind of change until the owner clears it.
+test("a harmful release asks its owner for one undo, and a failed undo suspends that kind of change", { tag: PHONE_NIGHTLY }, async ({ page }, testInfo) => {
+  await addAssetByApi(page);
+  const headers = { origin: new URL((await page.request.get("/api/settings")).url()).origin };
+  for (const [ref, note, day] of [["1111111", "Directions first", "03"], ["2222222", "Save first", "05"]]) {
+    const logged = await page.request.post(`/api/assets/${JOURNEY_ASSET}/annotations`, { headers, data: { kind: "deploy", ref, note, at: `2026-09-${day}T09:00:00.000Z` } });
+    expect(logged.status(), await logged.text()).toBe(201);
+  }
+  await page.goto(`/assets/${JOURNEY_ASSET}/activity`);
+  const show = async (name: string) => {
+    await assertNoPageOverflow(page);
+    await testInfo.attach(name, { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+  };
+  await page.getByRole("button", { name: "Check this release", exact: true }).click();
+  const form = page.getByRole("form", { name: "2222222 · Save first" });
+  await form.getByLabel("What should customers be able to do?").fill("Open Directions");
+  await form.getByLabel("What kind of change was it?").selectOption("Template");
+  await form.getByLabel("Does it work on this release?").selectOption("No");
+  await form.getByLabel("Does it work on the version before it?").selectOption("Yes");
+  await form.getByLabel(/^Does this release change sign-in/).selectOption("No");
+  await show("release-check");
+  await form.getByRole("button", { name: "Save check", exact: true }).click();
+  const recovery = page.locator("[data-release-recovery]");
+  await expect(recovery.getByRole("heading", { name: "“Open Directions” failed once on this release." })).toBeVisible();
+  await expect(recovery.getByRole("button", { name: "Allow this undo", exact: true })).toHaveCount(0);
+
+  await recovery.getByRole("button", { name: "Record a check", exact: true }).click();
+  await recovery.getByLabel("Does it work on this release?").selectOption("No");
+  await recovery.getByLabel("Does it work on the version before it?").selectOption("Yes");
+  await recovery.getByRole("button", { name: "Save check", exact: true }).click();
+  await expect(recovery).toContainText("Decide whether to restore 1111111.");
+  await expect(recovery).toContainText("Nobody yet");
+  await show("release-owner-request");
+  await recovery.getByRole("button", { name: "Allow this undo", exact: true }).click();
+  await expect(recovery).toContainText("Restore 1111111, then record whether customers recovered.");
+  await expect(recovery).toContainText("Notice does not carry out the undo.");
+  await show("release-undo-ready");
+
+  await recovery.getByRole("button", { name: "Record the result", exact: true }).click();
+  await recovery.getByLabel("Is 1111111 running?").selectOption("Yes");
+  await recovery.getByLabel("Does “Open Directions” work?").selectOption("No");
+  await recovery.getByRole("button", { name: "Save result", exact: true }).click();
+  await expect(recovery).toContainText("Further template changes to this product are suspended.");
+  await show("release-undo-failed");
+  await page.goto(`/assets/${JOURNEY_ASSET}`);
+  await expect(page.locator(`[data-status-for="release-recovery:${JOURNEY_ASSET}"]`)).toContainText("“Open Directions” still fails after the undo.");
+  await show("release-overview-notice");
+  await page.getByRole("link", { name: /^Review release/ }).click();
+  await recovery.getByRole("button", { name: "Allow template changes again", exact: true }).click();
+  await expect(recovery).toContainText("The owner cleared this recovery.");
+  await expect(recovery).not.toContainText("suspended");
+});
+
 // Uptime needs no account and no connect step. The OS checks each site's home
 // page itself every hour (the production ingest lane, over the fixture store;
 // only the site's answer is the fixture's). The Data sources row reads Up
@@ -3089,6 +3191,36 @@ test("a new asset's Settings fits a tablet, a laptop and a phone, and names its 
   }
 });
 
+test("an owner sets how far Notice may go with each kind of change on a desk and a phone", desktopOnly("walks the desk and phone widths itself"), async ({ page }, testInfo) => {
+  await addAssetByApi(page);
+  await mockHostedOwner(page);
+  // The journey server is a standalone installation, which has no owner to save as.
+  let stored: ProductDelegation = { version: 0, saved: null, monitorOnly: false, history: [], mayPublish: false };
+  await page.route(`/api/assets/${JOURNEY_ASSET}/delegation`, route => {
+    const { kind, level, days } = route.request().postDataJSON();
+    const saved = chooseDelegation(stored, { kind, level, until: days ? Date.parse(JOURNEY_NOW) + days * 86_400_000 : null });
+    stored = { ...stored, saved, version: saved.version };
+    return route.fulfill({ json: stored });
+  });
+  for (const [width, height, kind, choice] of [[1440, 900, "Copy", "Prepare"], [390, 844, "Feature", "Maintain"]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/assets/${JOURNEY_ASSET}/settings`);
+    const panel = page.getByRole("region", { name: "How far Notice may go" });
+    await expect(panel).toContainText("Notice publishes nothing");
+    stored = { ...stored, version: 0, saved: null };
+    await panel.getByRole("button", { name: `Change ${kind}` }).click();
+    await panel.getByRole("radio", { name: new RegExp(`^${choice}`) }).check();
+    await testInfo.attach(`delegation-form-${width}`, { body: await panel.screenshot({ animations: "disabled" }), contentType: "image/png" });
+    await panel.getByRole("button", { name: "Save choice" }).click();
+    const row = panel.getByRole("listitem").filter({ has: page.getByRole("heading", { name: kind, exact: true }) });
+    await expect(row).toContainText("Today Observe");
+    // A new product starts at Monitor only, which limits the choice until it is turned off.
+    await expect(row).toContainText(`${choice} chosen. Limited to Observe while this product is set to Monitor only.`);
+    await assertNoPageOverflow(page);
+    await testInfo.attach(`delegation-${width}`, { body: await panel.screenshot({ animations: "disabled" }), contentType: "image/png" });
+  }
+});
+
 test("a failed setup save is recoverable without duplicate creation or false success", { tag: PR_SMOKE }, async ({ page }, testInfo) => {
   await createAsset(page, true);
   const firstGoal = page.getByRole("textbox", { name: /Product goal/ });
@@ -3177,6 +3309,56 @@ test("a correction shows the open task it would pause, pauses it once saved and 
   await saved.getByRole("button", { name: "Undo correction" }).click();
   await expect(paused).toHaveCount(0);
   await expect(corrected).toHaveCount(0);
+});
+
+test("an approved first check stays saved while Ntasks refuses it and then becomes one task", async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(new Date(JOURNEY_NOW));
+  await addAssetByApi(page);
+  await mockHostedOwner(page);
+  const goal = "Help people finish their first booking";
+  const sent: Record<string, unknown>[] = [];
+  let handoff: FirstCheckHandoff = { version: 0, goalVersion: 1, approved: null, task: null, earlier: null, blocker: null, allows: "investigation", mayPublish: false };
+  await page.route(url => url.pathname === `/api/assets/${JOURNEY_ASSET}`, async route => {
+    const { response, headers } = await fetchToRewrite(route);
+    await route.fulfill({ response, headers, json: { ...await response.json(), productGoal: { version: 1, goal, history: [], active: null, mayPublish: false } } });
+  });
+  await page.route(`/api/assets/${JOURNEY_ASSET}/first-check`, async route => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      sent.push(body);
+      const approved = { id: "10000000-0000-4000-8000-000000000001", goal, check: String(body.check), evidence: String(body.evidence), approvedAt: Date.parse(JOURNEY_NOW), outdated: false };
+      handoff = "send" in body
+        ? { ...handoff, blocker: null, approved: { ...handoff.approved!, progress: "filed" }, task: { id: "north-1", project: "north", stage: "working",
+          agent: "agent:Claude Code", since: JOURNEY_NOW, result: null } }
+        : { ...handoff, version: 1, approved: { ...approved, progress: "saved" }, blocker: { kind: "read-only", project: "North" } };
+    }
+    await route.fulfill({ json: handoff });
+  });
+  await page.goto(`/assets/${JOURNEY_ASSET}`);
+  const saved = page.getByRole("region", { name: "Your goal" });
+  const approve = saved.getByRole("button", { name: "Approve and send to an agent" });
+  const shot = async (name: string) => {
+    await assertNoPageOverflow(page);
+    await testInfo.attach(name, { body: await saved.screenshot({ animations: "disabled" }), contentType: "image/png" });
+  };
+  await expect(saved).toContainText("Publishing needs separate approval.");
+  await shot("first-check-offered");
+  await approve.click();
+  await expect(saved).toContainText("The saved credential can read North but cannot add tasks to it.");
+  await shot("first-check-blocked");
+  await page.reload();
+  await expect(saved).toContainText("Approved, not sent");
+  await expect(approve).toHaveCount(0);
+  await expect(saved.getByRole("link", { name: "Open Task projects" })).toHaveAttribute("href", /\/settings\/task-projects$/);
+  await saved.getByRole("button", { name: "Send to an agent" }).click();
+  await expect(saved.getByRole("link", { name: "Open task north-1" })).toBeVisible();
+  await expect(saved).toContainText("Claude Code is working on it.");
+  await shot("first-check-working");
+  await page.reload();
+  await expect(saved.getByRole("link", { name: "Open task north-1" })).toBeVisible();
+  await expect(saved.getByRole("button", { name: /send/i })).toHaveCount(0);
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual({ createdAt: sent[0]!.createdAt, send: "10000000-0000-4000-8000-000000000001" });
 });
 
 // Home keeps the three steps until the first number, each step opens this

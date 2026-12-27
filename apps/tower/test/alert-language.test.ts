@@ -50,6 +50,15 @@ it.each([
   expect(translateAlert(facts({ ruleId, message, metric: "duplication_percent" })).headline).toBe(headline);
 });
 
+it("leads a compared check's result with the comparison, never with the product's own rise", () => {
+  const headline = (pct: number | null) => translateAlert(facts({ ruleId: "watch-window-closed", metric: "sessions", ruleInputs: {
+    outcome: pct === null ? "unmeasurable" : "ship_confirmed", integration: "ga4", metric: "sessions",
+    reading: { delta_pct: 45, evidence: { effect: { method: "comparison", pct } } } } })).headline;
+  expect(headline(21)).toContain("21% higher than the comparison");
+  expect(headline(-21)).toContain("21% lower than the comparison");
+  for (const pct of [21, null]) expect(headline(pct)).not.toContain("45");
+});
+
 describe("a late report's age", () => {
   const now = Date.parse("2026-12-20T12:30:00Z");
   const late = facts({ ruleId: "ingest-freshness", ruleInputs: { state: "stale", ageHours: 25, lastReceivedAt: "2026-12-17T16:00:00Z" } });

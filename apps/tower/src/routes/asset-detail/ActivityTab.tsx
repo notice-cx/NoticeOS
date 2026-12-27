@@ -1,4 +1,4 @@
-import { useCanEditWorkspace, useOwnerToast } from "@/lib/browser-context";
+import { useBrowserRuntime, useCanEditWorkspace, useOwnerToast } from "@/lib/browser-context";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import {
   Ban,
@@ -20,14 +20,14 @@ import type {
   HandoffTask,
   ReclamationSlice,
   ReclamationStatus,
+  WatchWindowItem,
 } from "@shared/asset-detail";
 import { lifecycleMoveSentence, parseLifecycleMoveRef } from "@shared/asset-detail";
 import { ANNOTATION_NOTE_MAX } from "@shared/annotations";
 import { ageMs, formatAge } from "@shared/freshness";
 import { isTaskId } from "@shared/tasks";
-import { countOpenChecks, openCheckTiming, overdueChecksText, watchSeriesLabel, type WatchSeed } from "@shared/watch-windows";
+import { countOpenChecks, openCheckTiming, overdueChecksText, watchResultText, watchSeriesLabel, type WatchSeed } from "@shared/watch-windows";
 import { goalProgress } from "@/components/GoalResult";
-import { watchOutcome } from "@/components/watch-outcome";
 import { HandoffTaskBadge } from "@/components/HandoffTaskBadge";
 import { SEVERITY_SHAPE } from "@/components/SeverityDot";
 import { TaskIdLink } from "@/components/TaskIdLink";
@@ -47,6 +47,8 @@ import { useProductTaskPath } from "@/lib/product-task-links";
 import { Hero, Panel } from "@/routes/asset-detail/shared";
 import { PageAnswer } from "@/components/surface/PageAnswer";
 import { DeploysWithoutCheck } from "@/routes/asset-detail/DeploysWithoutCheck";
+import { ReleaseRecovery } from "@/routes/asset-detail/ReleaseRecovery";
+import { PlannedChanges } from "@/routes/asset-detail/PlannedChange";
 import { WatchComposer, WatchesStrip } from "@/routes/asset-detail/WatchComposer";
 
 /** Keep the activity URL and history anchors for links from alerts and reports. */
@@ -65,6 +67,7 @@ export function ActivityTab({
 }) {
   return (
     <div className="flex flex-col gap-6">
+      <ReleaseRecovery data={data} nowMs={nowMs} />
       <TimelineSection data={data} nowMs={nowMs} seed={seed} onWatch={onWatch} onSeedDone={onSeedDone} />
       <ReclamationSection reclamation={data.reclamation} />
       {/* No "about this history": the timeline's own Record action says it is
@@ -99,7 +102,9 @@ function TimelineSection({
   // ONE composer at a time. Recording what happened and pre-registering how it
   // will be judged are two different sentences, and two open forms on one
   // section is two half-finished thoughts.
-  const [composing, setComposing] = useState<null | "event" | "watch">(null);
+  const [composing, setComposing] = useState<null | "event" | "watch" | "plan">(null);
+  // The planned change whose deploy is being recorded.
+  const [shipping, setShipping] = useState<WatchWindowItem | null>(null);
   const anchor = useRef<HTMLDivElement | null>(null);
   const returnTo = useRef<HTMLElement | null>(null);
 
@@ -119,6 +124,7 @@ function TimelineSection({
    * counts as a new request rather than being swallowed as "already open". */
   function close() {
     setComposing(null);
+    setShipping(null);
     returnTo.current?.focus();
     returnTo.current = null;
     onSeedDone();
@@ -128,14 +134,15 @@ function TimelineSection({
   // What a check can be opened on: the timeline, and the deploys with no check
   // that are older than it.
   const changes = [...items, ...(data.annotations.olderUnchecked ?? [])];
-  const watching = data.watches.open.length;
+  const planned = data.watches.open.filter((watch) => watch.waiting).length;
+  const watching = data.watches.open.length - planned;
   const lastChange = data.freshness.annotationAt ? ageMs(nowMs, data.freshness.annotationAt) : null;
   const last = lastChange !== null ? `Last change ${formatAge(lastChange)} ago`
     : data.freshness.annotationAt ? "Last change date unreadable" : "No changes logged yet";
   const latest = data.watches.closed[0];
   const counts = countOpenChecks(data.watches.open.map(watch => openCheckTiming(watch, nowMs)));
   const late = counts.overdue > 0;
-  const status = watching > 0 ? "pending" : latest ? "closed" : items.length ? "unmeasured" : "empty";
+  const status = watching > 0 ? "pending" : latest ? "closed" : planned > 0 ? "planned" : items.length ? "unmeasured" : "empty";
   let answer = last;
   let detail: string | undefined;
   if (watching > 0) {
@@ -144,9 +151,12 @@ function TimelineSection({
       : `${watching} ${watching === 1 ? "result" : "results"} pending`;
   } else if (latest) {
     const progress = latest.goalComparison && goalProgress(latest.goalComparison);
-    answer = `Latest result · ${progress?.label ?? watchOutcome(latest.outcome)?.label ?? "No conclusion recorded"}`;
-    detail = [watchSeriesLabel(latest.metricIntegration, latest.metric), latest.note,
+    answer = `Latest result · ${progress?.label ?? watchResultText(latest) ?? "No conclusion recorded"}`;
+    detail = [progress && latest.effect?.verdict === "not-proven" ? "Effect not proven" : null, watchSeriesLabel(latest.metricIntegration, latest.metric), latest.note,
       latest.closedAt && formatCalendarDate(latest.closedAt.slice(0, 10))].filter(Boolean).join(" · ");
+  } else if (planned > 0) {
+    answer = `${planned} planned ${planned === 1 ? "change" : "changes"}, not shipped yet`;
+    detail = "No measured result yet";
   } else if (items.length) {
     answer = "No measured result yet";
     detail = last;
@@ -166,6 +176,11 @@ function TimelineSection({
         )}
         marks={{ "data-activity-answer": lastChange !== null ? "logged" : data.freshness.annotationAt ? "unreadable" : "none", "data-results": status }}
       />
+      <PlannedChanges open={data.watches.open} nowMs={nowMs} onShipped={writable ? (watch) => {
+        returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        setShipping(watch);
+        setComposing("event");
+      } : null} />
       <WatchesStrip watches={data.watches} handoffs={data.handoffTasks} nowMs={nowMs} />
       <DeploysWithoutCheck
         unchecked={data.annotations.unchecked}
@@ -213,9 +228,19 @@ function TimelineSection({
               >
                 Watch an outcome
               </button>
+              <button
+                type="button"
+                className={cn(pillChoiceClass, pillChoiceStateClass(composing === "plan"))}
+                aria-pressed={composing === "plan"}
+                onClick={() => setComposing("plan")}
+              >
+                Plan a change
+              </button>
             </div>
             {composing === "event" ? (
               <AnnotationComposer
+                key={shipping?.id ?? "event"}
+                planned={shipping}
                 assetId={data.asset.id}
                 handoffs={data.handoffTasks}
                 onDone={close}
@@ -226,7 +251,7 @@ function TimelineSection({
                 // it gets a fresh form rather than a stale one with one field
                 // changed.
                 key={
-                  seed
+                  composing === "plan" ? "plan" : seed
                     ? `${seed.changeId ?? seed.subject}:${seed.taskId ?? ""}:${seed.series.integration}:${seed.series.metric}`
                     : "timeline"
                 }
@@ -234,6 +259,9 @@ function TimelineSection({
                 changes={changes}
                 lanes={data.integrations.lanes}
                 history={data.watches.history}
+                open={data.watches.open}
+                handoffs={data.handoffTasks}
+                startPlanned={composing === "plan"}
                 seed={seed}
                 nowMs={nowMs}
                 onDone={close}
@@ -424,10 +452,14 @@ const ANNOTATION_KIND_OPTIONS: { value: AnnotationKind; label: string }[] = [
  */
 function AnnotationComposer({
   assetId,
+  planned,
   handoffs,
   onDone,
 }: {
   assetId: string;
+  /** The planned change being shipped. Its name is what the deploy carries, so
+   * its checks start counting. */
+  planned: WatchWindowItem | null;
   /** Tasks filed against this asset, or null when the register could not be
    * asked. Both render the same: no chooser. */
   handoffs: HandoffTask[] | null;
@@ -435,8 +467,9 @@ function AnnotationComposer({
 }) {
   const toast = useOwnerToast();
   const recordAnnotation = useAnnotationWriter(assetId);
+  const hosted = useBrowserRuntime().owner.mode === "hosted";
   const [kind, setKind] = useState<AnnotationKind>("deploy");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(planned?.note ?? planned?.ref ?? "");
   const [at, setAt] = useState(() => toLocalDateTimeInput(Date.now()));
   const [ref, setRef] = useState("");
   const [saving, setSaving] = useState(false);
@@ -461,7 +494,7 @@ function AnnotationComposer({
         note: note.trim(),
         // Absent, not empty: `ref` is part of the store's identity
         // `(asset, at, kind, ref)`, and an empty string is a value.
-        ref: ref.length > 0 ? ref : null,
+        ref: planned ? planned.ref : ref.length > 0 ? ref : null,
       });
       toast.success("Event recorded");
       onDone();
@@ -488,6 +521,7 @@ function AnnotationComposer({
           <select
             className={fieldClass}
             value={kind}
+            disabled={planned !== null}
             onChange={(event) => setKind(event.target.value as AnnotationKind)}
           >
             {ANNOTATION_KIND_OPTIONS.map((option) => (
@@ -510,7 +544,7 @@ function AnnotationComposer({
             onChange={(event) => setAt(event.target.value)}
           />
         </label>
-        {tasks.length > 0 ? (
+        {tasks.length > 0 && !planned ? (
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             Which task
             <select
@@ -546,8 +580,18 @@ function AnnotationComposer({
           {saving ? "Saving…" : "Record"}
         </Button>
       </div>
+      {hosted && kind === "incident" ? (
+        <p className="text-xs text-muted-foreground">
+          This also limits every kind of change to this product to Observe until an owner chooses again on Settings.
+        </p>
+      ) : null}
       {/* Only a refusal, and only while there is one: a time typed into the
           future is the one thing the picker's limit cannot stop. */}
+      {planned ? (
+        <p className="m-0 text-xs text-muted-foreground" data-annotation-plan>
+          Starts the checks of {planned.ref}. The prediction can no longer change after this.
+        </p>
+      ) : null}
       {futureTime ? (
         <span className="text-[11px] text-error" role="alert">
           Pick a time that has already happened.

@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { AssetCard, WallPayload } from "@shared/wall";
 import type { PlanChange } from "@shared/weekly-plan";
 import type { WorkPayload } from "@shared/work";
-import { OUTCOME_WORDS } from "@/lib/agents-week";
+import { watchResultText } from "@shared/watch-windows";
 import { ApiError } from "@/lib/api";
 import { useBrowserRuntime, useCanEditWorkspace } from "@/lib/browser-context";
 import { browserOwnerKey } from "@/lib/browser-owner";
@@ -24,10 +24,10 @@ function recentResults({ assets, nowMs }: Pick<Inputs, "assets" | "nowMs">): Wee
     if (!check?.outcome || !check.closedAt || asset.status !== "live") return [];
     const closed = Date.parse(check.closedAt);
     if (!Number.isFinite(closed) || closed > nowMs || closed <= nowMs - WEEK_MS) return [];
-    const verdict: WeeklyResult["verdict"] = check.outcome === "ship_confirmed" ? "met" :
+    const verdict: WeeklyResult["verdict"] = check.outcome === "ship_confirmed" ? (check.effect?.proven ? "met" : "unproven") :
       check.outcome === "kill_confirmed" ? "missed" : "unclear";
     return [{ id: check.id, product: asset.displayName, closed, verdict, goalComparison: check.goalComparison,
-      detail: check.goalComparison ? check.ref : `${OUTCOME_WORDS[check.outcome]} · ${check.ref}.` }];
+      detail: check.goalComparison ? check.ref : `${watchResultText(check) ?? "Result recorded"} · ${check.ref}.` }];
   }).sort((a, b) => b.closed - a.closed).slice(0, 3);
 }
 

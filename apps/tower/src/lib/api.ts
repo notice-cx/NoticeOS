@@ -12,6 +12,7 @@ import { decodeWallMoney, decodeAssetMoney, decodeFinancials, bankingValue } fro
 import { DEMO_PRESENTATION_PATH, decodeDemoPresentation, type DemoPresentation } from '@shared/demo-presentation';
 import { fetchMembershipsRequest, manageMembershipRequest } from './membership-client';
 import { disconnectAgentRequest, fetchConnectedAgentsRequest } from './agent-access';
+import type { AgentWorkPause, AgentWorkResponse, RunAction, RunControlView } from '@shared/agent-runs';
 import { ANALYSIS_WORKFLOWS_PATH, type AnalysisAssignment, type AnalysisAssignmentProject, type AnalysisWorkflow, type AnalysisRun, type AnalysisResult, type AnalysisWorkflowResponse, type AnalysisWorkflowsResponse, type CreateAnalysisWorkflow } from '@shared/analysis-workflows';
 import { PERSONAL_PROFILE_PATH, type PersonalProfile } from '../../../../scripts/identity-protocol.mjs';
 import {
@@ -52,8 +53,11 @@ import type {
   DecisionStatus,
 } from "@shared/asset-detail";
 import type { AssetDetailResponse, AssetDetailView } from "@shared/asset-detail-views";
+import type { DelegationWrite, ProductDelegation } from "@noticeos/contract/delegation";
 import type { GoalWrite, WorkspaceGoal } from "@shared/product-goal";
 import type { PlanChange, TaskNext, WeeklyPlan } from "@shared/weekly-plan";
+import type { RecoveryWrite, ReleaseRecoveryView } from "@shared/release-recovery";
+import type { FirstCheckHandoff, FirstCheckWrite } from "@shared/first-check";
 import type {
   CollectNowResult,
   ConnectVerdict,
@@ -887,6 +891,20 @@ async function refusalBody(res: Response): Promise<Record<string, unknown>> {
     // A refusal with no body is still a refusal; the status line carries it.
     return {};
   }
+}
+
+const firstCheckPath = (asset: string) => "/api/assets/" + encodeURIComponent(asset) + "/first-check";
+async function firstCheckAnswer(res: Response, fallback: string): Promise<FirstCheckHandoff> {
+  if (!res.ok) {
+    // Only a refusal that explains itself is shown: a bare code says nothing to a person.
+    const { detail, error } = await refusalBody(res);
+    throw new ApiError(typeof detail === "string" ? detail : fallback, res.status, typeof error === "string" ? error : null);
+  }
+  const handoff = await res.json() as FirstCheckHandoff;
+  if (typeof handoff.version !== "number" || handoff.allows !== "investigation" || handoff.mayPublish !== false) {
+    throw new ApiError(fallback, res.status);
+  }
+  return handoff;
 }
 
 function refusalOf(record: Record<string, unknown>, status: number, fallback: string): ApiError {
@@ -1827,8 +1845,11 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     fetchAnalysisRun: bind((fetch: ApiTransport, id: string, run: string, signal?: AbortSignal) => analysisRequest<{ run: AnalysisRun }>(fetch, analysisRunPath(id, run), { signal })),
     createAnalysisWorkflow: bind((fetch: ApiTransport, body: CreateAnalysisWorkflow, key: string) => analysisRequest<{ workflow: AnalysisWorkflow }>(fetch, '', { body, key })),
     setAnalysisWorkflowEnabled: bind((fetch: ApiTransport, id: string, body: { enabled: boolean; expectedVersion: number }) => analysisRequest<{ workflow: AnalysisWorkflow }>(fetch, `${analysisWorkflowPath(id)}/pause`, { body })),
-    startAnalysisRun: bind((fetch: ApiTransport, id: string, body: { retryOf?: string }, key: string) => analysisRequest<{ run: AnalysisRun }>(fetch, `${analysisWorkflowPath(id)}/runs`, { body, key })),
-    completeAnalysisRun: bind((fetch: ApiTransport, id: string, run: string, body: AnalysisResult) => analysisRequest<{ run: AnalysisRun }>(fetch, `${analysisRunPath(id, run)}/complete`, { body })),
+    startAnalysisRun: bind((fetch: ApiTransport, id: string, body: { retryOf?: string; assignment?: number }, key: string) => analysisRequest<{ run: AnalysisRun }>(fetch, `${analysisWorkflowPath(id)}/runs`, { body, key })),
+    completeAnalysisRun: bind((fetch: ApiTransport, id: string, run: string, body: AnalysisResult & { assignment: number }) => analysisRequest<{ run: AnalysisRun }>(fetch, `${analysisRunPath(id, run)}/complete`, { body })),
+    fetchAgentWork: bind((fetch: ApiTransport, signal?: AbortSignal) => analysisRequest<AgentWorkResponse>(fetch, '/agent-work', { signal })),
+    setAgentWorkPause: bind((fetch: ApiTransport, body: { expect: number; paused: boolean; product?: string }) => analysisRequest<{ pause: AgentWorkPause }>(fetch, '/agent-work', { body })),
+    controlAgentRun: bind((fetch: ApiTransport, id: string, run: string, body: { action: RunAction; assignment: number; direction?: string; clientId?: string }) => analysisRequest<{ control: RunControlView }>(fetch, `${analysisRunPath(id, run)}/control`, { body })),
     fetchAnalysisAssignmentProjects: bind((fetch: ApiTransport, signal?: AbortSignal) => analysisRequest<{ projects: AnalysisAssignmentProject[] }>(fetch, '/assignments', { signal })),
     assignAnalysisRun: bind((fetch: ApiTransport, id: string, run: string, projectId: string) => analysisRequest<{ assignment: AnalysisAssignment }>(fetch, `${analysisRunPath(id, run)}/assignment`, { body: { projectId } })),
     reconcileAnalysisAssignment: bind((fetch: ApiTransport, id: string, run: string) => analysisRequest<{ assignment: AnalysisAssignment }>(fetch, `${analysisRunPath(id, run)}/assignment/reconcile`, { body: {} })),
@@ -1886,6 +1907,34 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
       if (!response.ok) throw await refusal(response, "Ntasks did not change Next.");
       await response.body?.cancel();
     }),
+    saveReleaseRecovery: bind(async (fetch: ApiTransport, asset: string, change: RecoveryWrite) => {
+      const response = await fetch("/api/assets/" + encodeURIComponent(asset) + "/recovery", {
+        method: "POST", headers: JSON_WRITE_HEADERS, body: JSON.stringify(change),
+      });
+      if (!response.ok) throw await refusal(response, "Couldn’t save the release check.");
+      const saved = await response.json() as ReleaseRecoveryView;
+      if (saved.version !== change.expect + 1 || !Array.isArray(saved.items) || saved.mayPublish !== false) {
+        throw new ApiError("Couldn’t confirm the release check.", response.status);
+      }
+      return saved;
+    }),
+    saveDelegation: bind(async (fetch: ApiTransport, asset: string, change: DelegationWrite) => {
+      const response = await fetch("/api/assets/" + encodeURIComponent(asset) + "/delegation", {
+        method: "POST", headers: JSON_WRITE_HEADERS, body: JSON.stringify(change),
+      });
+      if (!response.ok) throw await refusal(response, "Couldn’t save how far Notice may go.");
+      const saved = await response.json() as ProductDelegation;
+      if (saved.version !== change.expect + 1 || saved.saved?.choices[change.kind]?.level !== change.level || saved.mayPublish !== false) {
+        throw new ApiError("Couldn’t confirm how far Notice may go.", response.status);
+      }
+      return saved;
+    }),
+    fetchFirstCheck: bind(async (fetch: ApiTransport, asset: string, signal?: AbortSignal) =>
+      firstCheckAnswer(await fetch(firstCheckPath(asset), { headers: { accept: "application/json" }, signal }), "Couldn’t read this check.")),
+    sendFirstCheck: bind(async (fetch: ApiTransport, asset: string, change: FirstCheckWrite) =>
+      firstCheckAnswer(await fetch(firstCheckPath(asset), {
+        method: "POST", headers: JSON_WRITE_HEADERS, body: JSON.stringify(change),
+      }), "Couldn’t confirm this check.")),
     createAnnotation: bind(createAnnotationRequest),
     createWatchWindow: bind(createWatchWindowRequest),
     fetchConfigWritable: bind(fetchConfigWritableRequest),
@@ -1960,6 +2009,9 @@ export const {
   setAnalysisWorkflowEnabled,
   startAnalysisRun,
   completeAnalysisRun,
+  fetchAgentWork,
+  setAgentWorkPause,
+  controlAgentRun,
   fetchAnalysisAssignmentProjects,
   assignAnalysisRun,
   reconcileAnalysisAssignment,
@@ -1991,6 +2043,10 @@ export const {
   saveWeeklyPlan,
   fetchTaskNext,
   setTaskNext,
+  saveReleaseRecovery,
+  saveDelegation,
+  fetchFirstCheck,
+  sendFirstCheck,
   createAnnotation,
   createWatchWindow,
   fetchConfigWritable,
