@@ -38,6 +38,8 @@ On desktop, **Collapse sidebar** gives reports more room. Hover or focus an icon
 
 At the bottom of the sidebar, **TV dashboard** opens the Wall. On a phone the sidebar is hidden behind the menu button. Press **⌘K** (**Ctrl+K**), or the sidebar's **Search**, to jump to any page, asset or task by name.
 
+**Add work**, under **Search** or at the top of the screen on a phone, takes an idea or a problem in your own words and files it as one investigation. See [Add work in your own words](/guides/keep-tasks-in-ntasks#add-work-in-your-own-words).
+
 ## An asset's own page
 
 Select a product on Home or [Portfolio](/tower/sites) to open **Overview**. The tab bar also includes **Growth**, **Money**, **Tasks** and **Results**. Open **Results** to log a change and check its outcome. Use **All sections** to find **Data sources** for connections or **Settings** to rename the product.
