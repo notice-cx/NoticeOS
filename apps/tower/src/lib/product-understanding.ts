@@ -5,7 +5,7 @@ import type { ProductSuggestion } from "./next-work";
 import { formatCalendarDate } from "./format";
 import { deniedSource, productGoalKey, productSignals, productStart, type ProductStart } from "./product-start";
 
-import { appliesTo, describeWork, pauseConflicts, queuedTasks } from "@shared/correction-effects";
+import { appliesTo, correctionCheck, describeWork, pauseConflicts, queuedTasks } from "@shared/correction-effects";
 import { activeCorrection, correctionEnd, corrections, isCorrection, type Correction } from "@shared/product-goal";
 export { audiences, corrections, type Correction } from "@shared/product-goal";
 
@@ -64,7 +64,7 @@ export function understandProduct(data: Product, readings: SourceReading[], now:
   const relevant = !!active && (!suggestion || appliesTo(active, describeWork(data, suggestion.source)));
   const denied = deniedSource(readings);
   const check = (next = start.next, evidence = start.evidence): Plan => ({ ...start, next, evidence, inspectionOnly: true });
-  const correctedCheck = active && `${active.audience} · ${corrections[active.reason].next}`;
+  const correctedCheck = active && correctionCheck(active);
   function advise(): Plan {
     if (denied) return check(`Check access to ${denied.label} before relying on its reports.`,
       "Past readings can’t confirm what’s happening now.");

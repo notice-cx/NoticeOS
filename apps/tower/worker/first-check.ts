@@ -1,5 +1,5 @@
 import type { Transaction, WorkspaceStore } from "@noticeos/postgres";
-import { savedChecks, type CheckDelivery, type CheckProposal, type SavedCheck } from "../shared/first-check";
+import { checkConflict, savedChecks, type CheckDelivery, type CheckProposal, type SavedCheck } from "../shared/first-check";
 import type { WorkspaceGoal } from "../shared/product-goal";
 import { readWorkspaceGoal } from "./product-goal";
 import { assetDocumentKey, lockCurrentAsset, readWorkspaceDocument, saveWorkspaceDocument, type AssetIdentity } from "./workspace-document";
@@ -22,10 +22,20 @@ export async function loadFirstChecks(store: WorkspaceStore, asset: AssetIdentit
   return store.read(async tx => ({ ...await readChecks(tx, key), goal: await readWorkspaceGoal(tx, asset, now) }));
 }
 
+/** Whether the alert behind a check is an open customer problem, which a correction never holds back. */
+async function openIncident(tx: Transaction, asset: string, { source }: CheckProposal): Promise<boolean> {
+  if (source?.noticeos_kind !== "alert" || !/^[1-9]\d{0,14}$/u.test(source.noticeos_key)) return false;
+  const [row] = await tx.query<{ harm: boolean }>(`SELECT severity = 'error'
+      OR (rule_id = 'watch-window-closed' AND rule_inputs->>'outcome' = 'kill_confirmed') AS harm
+    FROM noticeos.flags WHERE workspace_id = $1 AND asset_id = $2 AND flag_number = $3::bigint
+      AND kind = 'anomaly' AND resolved_at IS NULL AND replaced_by_pulse_id IS NULL`, [tx.workspaceId, asset, source.noticeos_key]);
+  return row?.harm === true;
+}
+
 /** Records the approval before anything is sent. One goal has one hand-off, so
  * approving again answers with the check already on its way. */
 export async function approveCheck(store: WorkspaceStore, asset: AssetIdentity,
-  input: CheckProposal & { expect: number; goalVersion: number }, person: string, now: number): Promise<SavedCheck | ApprovalRefused> {
+  input: CheckProposal & { expect: number; goalVersion: number }, person: string, now: number): Promise<SavedCheck | ApprovalRefused | { waits: string }> {
   const key = await assetDocumentKey(KIND, asset);
   return store.write(async tx => {
     if (!await lockCurrentAsset(tx, asset)) return "asset_not_found";
@@ -35,6 +45,8 @@ export async function approveCheck(store: WorkspaceStore, asset: AssetIdentity,
     const existing = checks.find(item => item.goal === goal.goal);
     if (existing?.sent) return existing;
     if (input.goalVersion !== goal.version) return "goal_changed";
+    const waits = checkConflict(goal.active, input, await openIncident(tx, asset.id, input) ? "harm" : null);
+    if (waits) return { waits };
     const { expect, goalVersion, check, evidence, subject, source } = input;
     if (existing?.goalVersion === goalVersion && existing.check === check && existing.evidence === evidence) return existing;
     if (expect !== version) return "first_check_changed";
@@ -57,6 +69,7 @@ export async function claimDelivery(store: WorkspaceStore, asset: AssetIdentity,
     const saved = checks.find(item => item.id === seen.id);
     const attempts = seen.sent?.attempts ?? 0;
     if (!saved || saved.taskId || (saved.sent?.attempts ?? 0) !== attempts) return null;
+    // A correction saves a new version of the goal, so one made since the approval stops it here.
     const goal = await readWorkspaceGoal(tx, asset, delivery.at);
     const current = goal?.goal === saved.goal && goal.version === saved.goalVersion;
     if (!current && !saved.sent) return null;
@@ -69,7 +82,7 @@ export async function claimDelivery(store: WorkspaceStore, asset: AssetIdentity,
 /** Records what became of a request: the task, or the refusal that created none.
  * A product retired in the meantime still keeps its task. */
 export async function settleDelivery(store: WorkspaceStore, asset: AssetIdentity, id: string,
-  outcome: { taskId: string; project: string } | { refused: number }, person: string): Promise<void> {
+  outcome: { taskId: string; project: { projectId: string; logicalKey: string } } | { refused: number }, person: string): Promise<void> {
   const key = await assetDocumentKey(KIND, asset);
   await store.write(async tx => {
     await lockCurrentAsset(tx, asset);
@@ -78,7 +91,7 @@ export async function settleDelivery(store: WorkspaceStore, asset: AssetIdentity
     if (!saved?.sent || saved.taskId) return;
     if ("taskId" in outcome) {
       saved.taskId = outcome.taskId;
-      saved.sent = { ...saved.sent, project: outcome.project, task: null };
+      saved.sent = { ...saved.sent, projectId: outcome.project.projectId, project: outcome.project.logicalKey, task: null };
     } else {
       saved.sent = null;
       saved.refused = outcome.refused;

@@ -891,7 +891,11 @@ async function refusalBody(res: Response): Promise<Record<string, unknown>> {
 
 const firstCheckPath = (asset: string) => "/api/assets/" + encodeURIComponent(asset) + "/first-check";
 async function firstCheckAnswer(res: Response, fallback: string): Promise<FirstCheckHandoff> {
-  if (!res.ok) throw await refusal(res, fallback);
+  if (!res.ok) {
+    // Only a refusal that explains itself is shown: a bare code says nothing to a person.
+    const { detail, error } = await refusalBody(res);
+    throw new ApiError(typeof detail === "string" ? detail : fallback, res.status, typeof error === "string" ? error : null);
+  }
   const handoff = await res.json() as FirstCheckHandoff;
   if (typeof handoff.version !== "number" || handoff.allows !== "investigation" || handoff.mayPublish !== false) {
     throw new ApiError(fallback, res.status);

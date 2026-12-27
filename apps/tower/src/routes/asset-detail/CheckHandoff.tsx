@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
-import { MAX_CHECK, type CheckProposal, type FirstCheckWrite, type HandoffBlocker, type HandoffTask } from "@shared/first-check";
+import { checkConflict, MAX_CHECK, type CheckProposal, type FirstCheckWrite, type HandoffBlocker, type HandoffTask } from "@shared/first-check";
 import { findingTaskKey } from "@shared/finding-task";
+import { corrections } from "@shared/product-goal";
 import { TASK_PROJECTS_PATH, taskActorLabel } from "@shared/tasks";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { useBrowserRuntime, useOwnerMutation } from "@/lib/browser-context";
-import { formatTimestamp } from "@/lib/format";
+import { formatCalendarDate, formatTimestamp } from "@/lib/format";
 import { useProductTaskPath } from "@/lib/product-task-links";
 import type { understandProduct } from "@/lib/product-understanding";
 
@@ -54,7 +55,9 @@ function remedy(blocker: HandoffBlocker, product: string): { missing: string; fi
 }
 
 function progressText({ stage, agent, since }: HandoffTask): string {
-  const who = agent ? taskActorLabel(agent) : "An agent", when = since ? " " + formatTimestamp(since) : "";
+  const name = agent && taskActorLabel(agent);
+  // Ntasks records a person by an account number or an email address, which this page does not show.
+  const who = name && !/@|[0-9a-f]{8}-/iu.test(name) ? name : "Someone", when = since ? " " + formatTimestamp(since) : "";
   switch (stage) {
     case "waiting": return "Waiting for an agent to pick it up.";
     case "working": return `${who} is working on it.${when && " Started" + when + "."}`;
@@ -77,7 +80,7 @@ export function CheckHandoff({ data, goalVersion, review }: { data: Data; goalVe
   const queryKey = ["first-check", id, createdAt, goalVersion];
   const read = useQuery({ queryKey, queryFn: ({ signal }) => api.fetchFirstCheck(id, signal), retry: false,
     refetchInterval: ({ state }) => state.data?.approved?.progress === "sending" ? 4_000
-      : state.data?.task && LIVE.has(state.data.task.stage) ? 60_000 : false });
+      : state.data?.task && LIVE.has(state.data.task.stage) ? 60_000 : false }, queries);
   const write = useOwnerMutation({
     mutationFn: (change: Unstamped<FirstCheckWrite>) => api.sendFirstCheck(id, { createdAt, ...change } as FirstCheckWrite),
     onSuccess: value => { queries.setQueryData(queryKey, value); },
@@ -95,14 +98,18 @@ export function CheckHandoff({ data, goalVersion, review }: { data: Data; goalVe
   const { approved, task, blocker, earlier } = handoff;
   const suggested = proposal(data, review);
   const current = approved && !approved.outdated ? approved : null;
+  const waits = checkConflict(review.active, suggested, review.work?.mode === "protect" ? "harm" : null);
+  const next: CheckProposal | null = !waits ? suggested : review.active && review.later ? { check: review.later, subject: null, source: null,
+    evidence: `A correction on ${formatCalendarDate(new Date(review.active.at).toISOString().slice(0, 10))} · ${corrections[review.active.reason].label}.` } : null;
   const offered = !current && review.work?.mode !== "wait" && !review.work?.task;
   const fix = current && blocker ? remedy(blocker, id) : null;
   const send = (label: string) => <Button disabled={write.isPending} variant={fix ? "outline" : "default"}
     onClick={() => write.mutate({ send: current!.id })}>{write.isPending ? "Sending…" : label}</Button>;
   return <div className="space-y-2 pt-2" aria-live="polite">
     {approved?.outdated && <p>The goal or its correction changed after a check was approved. That check was not sent.</p>}
-    {offered && <>
-      <Button disabled={write.isPending} onClick={() => write.mutate({ expect: handoff.version, goalVersion, ...suggested })}>
+    {offered && waits && <p>This check waits for a correction. {waits}{next && " The correction’s own check can go first: " + next.check}</p>}
+    {offered && next && <>
+      <Button disabled={write.isPending} onClick={() => write.mutate({ expect: handoff.version, goalVersion, ...next })}>
         {write.isPending ? "Sending…" : "Approve and send to an agent"}</Button>
       <p className="text-xs text-muted-foreground">Creates one task in Ntasks to investigate and report back. Publishing needs separate approval.</p>
     </>}

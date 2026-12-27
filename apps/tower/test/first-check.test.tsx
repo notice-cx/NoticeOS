@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { checkProposal, firstCheckHandoff, firstCheckTask, handoffTask, savedChecks, type CheckProposal, type FirstCheckHandoff, type HandoffBlocker, type SavedCheck } from "@shared/first-check";
+import { checkConflict, checkProposal, firstCheckHandoff, firstCheckTask, handoffTask, savedChecks, type CheckProposal, type FirstCheckHandoff, type HandoffBlocker, type SavedCheck } from "@shared/first-check";
+import { correctionCheck } from "@shared/correction-effects";
+import type { WorkspaceGoal } from "@shared/product-goal";
 import { RecommendationEvidenceProvider } from "@/components/AnalysisEvidence";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
@@ -9,7 +11,7 @@ import { ProductGoal } from "@/routes/asset-detail/ProductGoal";
 import { everyTabPayload } from "./asset-detail-fixture";
 
 const now = Date.parse("2026-07-05T12:00:00Z");
-const goal = { version: 3, goal: "Increase impressions", history: [], active: null, mayPublish: false as const };
+const goal: WorkspaceGoal = { version: 3, goal: "Increase impressions", history: [], active: null, mayPublish: false };
 const proposal: CheckProposal = { check: "Check the booking form.", evidence: "Three bookings yesterday.", subject: null, source: null };
 const saved = (change: Partial<SavedCheck> = {}): SavedCheck => ({ ...proposal, id: crypto.randomUUID(), goal: goal.goal, goalVersion: 3,
   approvedAt: now, approvedBy: "person", sent: null, refused: null, taskId: null, ...change });
@@ -49,14 +51,27 @@ it("reads pickup, interruption, a question, the result and an unfinished close f
   expect(handoffTask({ id: "north-1" }, "north")).toBeNull();
 });
 
+it("lets a correction hold a check back, except its own check, a check of other people and an open problem", () => {
+  const active = { audience: "People on phones", reason: "measurement", at: now } as const;
+  const why = (change: Partial<CheckProposal>, concern: "harm" | null = null) => checkConflict(active, { ...proposal, ...change }, concern);
+  expect(checkConflict(null, proposal, null)).toBeNull();
+  expect(why({})).toMatch(/^The count looks wrong\./u);
+  expect(why({ check: "Check the form on a desktop." })).toBeNull();
+  expect(why({ subject: "Checkout failed" }, "harm")).toBeNull();
+  const own = correctionCheck(active);
+  expect(why({ check: own })).toBeNull();
+  expect(why({ check: own, subject: "Another suggestion" })).not.toBeNull();
+});
+
 const state = (check: SavedCheck | null, blocker: HandoffBlocker | null = null, task: FirstCheckHandoff["task"] = null, at = now) =>
   firstCheckHandoff({ version: check ? 1 : 0, checks: check ? [check] : [], goal, blocker, task, now: at });
 
-function open(answers: (body: Record<string, unknown> | null) => FirstCheckHandoff | Response) {
+function open(answers: (body: Record<string, unknown> | null) => FirstCheckHandoff | Response, productGoal = goal, prepare: (data: ReturnType<typeof everyTabPayload>) => void = () => {}) {
   const data = everyTabPayload();
   data.flags.open = [];
   data.executive = null;
-  data.productGoal = goal;
+  data.productGoal = productGoal;
+  prepare(data);
   const id = crypto.randomUUID(), sent: Record<string, unknown>[] = [];
   const runtime = createBrowserRuntime({ mode: "hosted", workspaceId: id, principalId: id, sessionId: crypto.randomUUID(), clientGeneration: 1 }, {
     origin: window.location.origin, sendAnswer: async () => {},
@@ -127,4 +142,20 @@ it("asks for a new approval when the goal changed first, and offers a retry when
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Approve and send to an agent" })).toBeTruthy());
   } finally { broken.close(); }
+});
+
+it("says why a check waits for a correction and offers the correction's own check", async () => {
+  const correction = { audience: "Everyone", reason: "timing", at: now - 1000, previous: "" } as const;
+  // A running comparison stays the check on screen while the correction is in force.
+  const page = open(() => state(null), { ...goal, history: [correction], active: correction }, data => data.watches.open.push({
+    id: "trial", metricIntegration: "gsc", metric: "impressions", scope: null, refKind: "manual", ref: "trial",
+    registeredAt: "2026-06-01T00:00:00Z", nextCheckDate: "2026-07-06", readings: 0, checks: 1, status: "open",
+    outcome: null, outcomeNote: null, closedAt: null, note: null,
+  }));
+  try {
+    expect(await screen.findByText(/This check waits for a correction\. This week is unusual\./u)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve and send to an agent" }));
+    await waitFor(() => expect(page.sent).toHaveLength(1));
+    expect(page.sent[0]).toMatchObject({ check: correctionCheck(correction), subject: null, source: null });
+  } finally { page.close(); }
 });

@@ -58,7 +58,8 @@ async function findTask(connection: HostedTaskConnection, id: string, fetchImpl:
     && isTaskId(task.id) && connection.catalog.some(project => project.logicalKey === task.project)
     && typeof task.description === 'string' && task.description.split('\n').includes(line))
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
-  return found ? { taskId: found.id, project: found.project } : null;
+  const holder = connection.catalog.find(project => project.logicalKey === found?.project);
+  return found && holder ? { taskId: found.id, project: holder } : null;
 }
 
 /** Reads and changes one product's hand-off. A person approves, the product's
@@ -115,7 +116,7 @@ export async function handleFirstCheck(request: Request, env: IngestEnv, context
     const filed = reply && [200, 201].includes(reply.status) && isRecord(reply.body) ? reply.body : null;
     if (filed && typeof filed.id === 'string' && isTaskId(filed.id) && filed.project === project.logicalKey
       && filed.id.toLowerCase().startsWith(project.prefix.toLowerCase() + '-')) {
-      return settleDelivery(store, asset, saved.id, { taskId: filed.id, project: project.logicalKey }, person);
+      return settleDelivery(store, asset, saved.id, { taskId: filed.id, project }, person);
     }
     if (reply && claimed.sent.attempts === 1 && [400, 401, 403, 404, 413, 422].includes(reply.status)) {
       return settleDelivery(store, asset, saved.id, { refused: reply.status }, person);
@@ -147,6 +148,7 @@ export async function handleFirstCheck(request: Request, env: IngestEnv, context
     if (!proposal || !Number.isSafeInteger(expect) || Number(expect) < 0 || !Number.isSafeInteger(goalVersion)) return json({ error: 'invalid_body' }, 400);
     const approved = await approveCheck(store, asset, { ...proposal, expect: Number(expect), goalVersion: Number(goalVersion) }, person, now());
     if (typeof approved === 'string') return refuse(approved);
+    if ('waits' in approved) return json({ error: 'correction_conflict', detail: 'This check waits for a correction. ' + approved.waits }, 409);
     saved = approved;
   }
   const progress = checkProgress(saved, now());
