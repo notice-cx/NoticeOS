@@ -68,8 +68,9 @@ import { useWall } from "@/hooks/useWall";
 import { ScheduleRows } from "@/routes/workflows/ScheduleEditor";
 import { backupStatus, lastGoodCopy } from "@/lib/backups";
 import { cn } from "@/lib/utils";
-import { useCanManageMembers, useBrowserContext, useHasConnectedAgents } from "@/lib/browser-context";
+import { useCanManageMembers, useBrowserContext, useHasConnectedAgents, useInstallationOperator } from "@/lib/browser-context";
 import { MembersSection } from "@/routes/settings/MembersSection";
+import { CustomerWorkspacesSection } from "@/routes/settings/CustomerWorkspacesSection";
 import { ConnectedAgentsSection } from "@/routes/settings/ConnectedAgentsSection";
 import { PanelLock, SettingsPanel } from "@/routes/settings/SettingsPanel";
 import { WallLayoutPanel } from "@/routes/settings/WallLayoutPanel";
@@ -112,10 +113,12 @@ export function SettingsRoute() {
   const { runtime, workspaceLabel } = context;
   const managesMembers = useCanManageMembers();
   const hasAgents = useHasConnectedAgents();
+  const operator = useInstallationOperator();
   // Only a standalone installation has a folder, ports and versions of its own to show.
   const showsInstallation = runtime.owner.mode === 'standalone';
   const shown = SETTINGS_TABS.filter(
-    (key) => (key !== 'members' || managesMembers) && (key !== 'agents' || hasAgents) && (key !== 'installation' || showsInstallation),
+    (key) => (key !== 'members' || managesMembers) && (key !== 'agents' || hasAgents) && (key !== 'installation' || showsInstallation)
+      && (key !== 'customer-workspaces' || operator),
   );
   const { tab: tabParam } = useParams();
   const { hash, search } = useLocation();
@@ -130,7 +133,7 @@ export function SettingsRoute() {
     return <Navigate to={`${settingsPath(tab)}${search}${hash}`} replace />;
   }
 
-  // Members, Connected agents and Installation read their own data; every other tab is drawn
+  // Members, Connected agents, Customer workspaces and Installation read their own data; every other tab is drawn
   // from the settings read, and a failed first read is the desk's one failure
   // state, never a sentence of this page's own.
   const body =
@@ -138,6 +141,8 @@ export function SettingsRoute() {
       <MembersSection />
     ) : tab === 'agents' ? (
       <ConnectedAgentsSection />
+    ) : tab === 'customer-workspaces' ? (
+      <CustomerWorkspacesSection />
     ) : tab === 'installation' ? (
       <InstallationSection />
     ) : !data ? (

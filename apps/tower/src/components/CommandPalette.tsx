@@ -1,4 +1,4 @@
-import { useBrowserRuntime, useCanManageMembers, useHasConnectedAgents, useOwnerPreferences, useWorkspaceReadOnlyReason } from '@/lib/browser-context';
+import { useBrowserRuntime, useCanManageMembers, useHasConnectedAgents, useInstallationOperator, useOwnerPreferences, useWorkspaceReadOnlyReason } from '@/lib/browser-context';
 import { ListTodo } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -7,7 +7,7 @@ import { isRetired } from "@shared/asset-setup";
 import type { AssetCard } from "@shared/wall";
 import { PropertyFavicon } from "@/components/PropertyFavicon";
 import { SeverityDot } from "@/components/SeverityDot";
-import { CONNECTED_AGENTS_ITEM, MEMBERS_ITEM, PAGE_ITEMS, SITES_ARRANGE_ITEM } from "@/components/nav-items";
+import { CONNECTED_AGENTS_ITEM, CUSTOMER_WORKSPACES_ITEM, MEMBERS_ITEM, PAGE_ITEMS, SITES_ARRANGE_ITEM } from "@/components/nav-items";
 import { ACCOUNT_PROFILE_PAGE } from "@/components/AccountMenu";
 import {
   Command,
@@ -155,11 +155,13 @@ function PaletteBody({
   const [recent, setRecent] = useState<string[]>(() => readRecent(preferences));
   const managesMembers = useCanManageMembers();
   const hasAgents = useHasConnectedAgents();
+  const operator = useInstallationOperator();
   const readOnly = useWorkspaceReadOnlyReason();
   const pages = useMemo(() => {
     const items = readOnly ? PAGE_ITEMS.filter(item => item !== SITES_ARRANGE_ITEM) : PAGE_ITEMS;
-    return [...items, ...(managesMembers ? [MEMBERS_ITEM] : []), ...(hasAgents ? [CONNECTED_AGENTS_ITEM] : []), ...(hosted ? [ACCOUNT_PROFILE_PAGE] : [])];
-  }, [hasAgents, hosted, managesMembers, readOnly]);
+    return [...items, ...(managesMembers ? [MEMBERS_ITEM] : []), ...(hasAgents ? [CONNECTED_AGENTS_ITEM] : []),
+      ...(operator ? [CUSTOMER_WORKSPACES_ITEM] : []), ...(hosted ? [ACCOUNT_PROFILE_PAGE] : [])];
+  }, [hasAgents, hosted, managesMembers, operator, readOnly]);
   const destinations = useMemo(() => {
     const map = new Map<string, { to: string; label: string }>();
     for (const page of pages) {
