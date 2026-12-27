@@ -208,6 +208,34 @@ describe('backup alerts', () => {
     if (enabled) expect(discord.posts[0]?.content).toContain('Scheduled backup did not finish');
   });
 
+  const failedAt = (hours: number, detail: string) => ({ ...run(hours, 'failed'), detail });
+  const saved = (hours: number, stage: 'retention' | 'cleanup' | 'offsite') => failedAt(hours, `backup-copy:full-local · backup-failure:${stage}:stage_failed`);
+
+  it('dates the last complete backup by a run that failed only at its cleanup, and stays open until one runs to its end', async () => {
+    const night = 9 + 5 / 60;
+    await writeJobRuns(env, { runs: [run(31 * 24 + night, 'ran')] }, NOW - 31 * 24 * HOUR);
+    for (const nights of [2, 1, 0]) {
+      await writeJobRuns(env, { runs: [saved(nights * 24 + night, 'retention')] }, NOW - nights * 24 * HOUR);
+      const day = new Date(NOW - nights * 24 * HOUR).toISOString().slice(0, 10);
+      expect(await open()).toEqual([{ message: `Cleanup of old backups failed. Last complete backup ${day} 04:00 UTC.` }]);
+    }
+    const discord = discordFetch();
+    await runNotifier(env, { nowMs: NOW, fetchImpl: discord.fetchImpl });
+    expect(discord.posts.map(post => post.content)).toEqual([expect.stringContaining('Cleanup of old backups failed. Last complete backup 2026-09-05 04:00 UTC.')]);
+    // The next night no backup runs at all.
+    await env.STORE.write(tx => checkBackupAlert(tx, NOW + 24 * HOUR));
+    expect(await open()).toEqual([{ message: 'Scheduled backup did not finish. Last complete backup 2026-09-05 04:00 UTC.' }]);
+    await writeJobRuns(env, { runs: [run(-48 + night, 'ran')] }, NOW + 48 * HOUR);
+    expect(await open()).toEqual([]);
+  });
+
+  it('says when the last complete backup is only on this machine, and keeps its date after an incomplete one', async () => {
+    await writeJobRuns(env, { runs: [run(57, 'ran'), failedAt(33, `startup catch-up · ${saved(33, 'offsite').detail}`)] }, NOW - 32 * HOUR);
+    expect(await open()).toEqual([{ message: 'Offsite copy failed. Last complete backup 2026-09-04 04:05 UTC, only on this machine.' }]);
+    await writeJobRuns(env, { runs: [failedAt(9, 'backup-copy:partial-both · backup-failure:postgres:stage_failed')] }, NOW);
+    expect(await open()).toEqual([{ message: 'Operational database failed. Last complete backup 2026-09-04 04:05 UTC, only on this machine. Partial copy saved locally and in sync folder.' }]);
+  });
+
   it('infers no missed backup for a workspace the server has never backed up', async () => {
     await writeJobRuns(env, { runs: [run(40, 'ran', 'unrelated')] }, NOW);
     await env.STORE.write(tx => checkBackupAlert(tx, NOW, { onlyIfBackedUpBefore: true }));

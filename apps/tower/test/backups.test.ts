@@ -4,6 +4,7 @@ import type { JobSchedule } from "@shared/scheduled-jobs";
 import type { ScheduledLane, SystemBand } from "@shared/wall";
 import { backupStatus } from "@/lib/backups";
 import { systemFlow } from "@/lib/system-flow";
+import { backupFailureLabel } from "../../../packages/contract/src/backup-evidence.mjs";
 import { withSystemIssues } from "@/lib/wall-system-state";
 
 const DAILY: JobSchedule = { enabled: true, cron: "0 4 * * *" };
@@ -105,6 +106,41 @@ describe("missed scheduled backups", () => {
     expect(status(SECOND, { outcome: "skipped", lastRanAt: null })).toMatchObject({ state: "none", missedRuns: 0 });
     expect(backupStatus([lane()], nowMs)).toMatchObject({ state: "working", missedRuns: 0 });
     expect(status(SECOND, { lastRanAt: null, failedRuns: 2, failingSince: FIRST })).toMatchObject({ state: "failing", missedRuns: 2, failingSince: FIRST });
+  });
+
+  it.each([
+    ["retention", "Backup cleanup failed", "last good copy 1h ago"],
+    ["offsite", "Offsite copy failed", "last good copy 1h ago, only on this machine"],
+  ] as const)("dates the good copy by a run that failed at %s after saving it", (stage, mark, copy) => {
+    const failure = { stage, cause: "stage_failed" };
+    const nowMs = Date.parse(SECOND) + 3_600_000;
+    const read = (patch: Partial<ScheduledLane>, lastGood = SECOND, at = nowMs) => {
+      const band = { ...system(lane({ outcome: "failed", startedAt: lastGood, failingSince: FIRST, ...patch }), DAILY, SECOND),
+        backupLastGoodAt: lastGood, backupLastGoodFailure: failure };
+      const flow = systemFlow({ credentials: new Map(), items: [], system: band, nowMs: at });
+      return { status: backupStatus(band.scheduledLanes, at, DAILY, lastGood, failure), issues: withSystemIssues([], band, at),
+        node: flow.nodes.find((node) => node.id === "backups"), edge: flow.edges.find((edge) => edge.to === "backups")?.state };
+    };
+    // The run still counts as failed: amber after one night, red after two.
+    const one = read({ lastRanAt: FIRST, failedRuns: 1, failingSince: SECOND });
+    expect(one.status).toMatchObject({ state: "missed", lastGoodAt: SECOND, failingSince: SECOND, failedAfterSaving: failure });
+    expect(one.issues).toEqual([]);
+    const two = read({ failedRuns: 2 });
+    expect(two.status).toMatchObject({ state: "failing", failingSince: FIRST });
+    expect(two.issues).toMatchObject([{ key: "system-backups-failing", line: `${mark} · ${copy}`, mark, since: FIRST }]);
+    expect(two.node).toMatchObject({ state: "error", caption: backupFailureLabel(failure) });
+    expect(two.edge).toBe("flowing");
+    // A night without a copy after it counts on, whether that run failed or never started.
+    for (const next of [{ startedAt: SECOND, failedRuns: 2 }, { failedRuns: 1 }]) {
+      const worse = read(next, FIRST);
+      expect(worse.status).toMatchObject({ state: "failing", lastGoodAt: FIRST, failingSince: FIRST });
+      expect(worse.status.failedAfterSaving).toBeUndefined();
+      expect(worse.issues).toMatchObject([{ line: `Backups failing · ${copy.replace("1h", "1d")}`, mark: "Backups failing" }]);
+    }
+    const early = backupStatus([lane({ outcome: "failed", startedAt: "2026-10-02T12:00:00.000Z", failedRuns: 2, failingSince: FIRST })],
+      Date.parse("2026-10-02T13:00:00.000Z"), DAILY, FIRST, failure);
+    expect(early).toMatchObject({ state: "failing", lastGoodAt: FIRST });
+    expect(early.failedAfterSaving).toBeUndefined();
   });
 
   it("does not double count failures that already represent due opportunities", () => {
