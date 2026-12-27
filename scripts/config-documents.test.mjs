@@ -4,7 +4,7 @@
 //
 // Two properties are load-bearing here and nowhere else:
 //
-//   1. config-documents.mts imports NOTHING from `node:`. The whole reason it
+//   1. config-documents.mjs imports NOTHING from `node:`. The whole reason it
 //      exists is that `workers/ingest` bundles it, and workerd has no
 //      filesystem; a stray `import path from 'node:path'` would pass every test
 //      in this repo and fail at `wrangler deploy`.
@@ -28,10 +28,10 @@ import {
   resolveOps,
   serializeDocument,
   validateSchemaAndSafety,
-} from './config-documents.mts';
-import { CONFIG_DOCUMENT_FILES as VIA_CORE } from './config-apply-core.mts';
-import { SCHEDULED_JOBS, scheduleFor } from './scheduled-jobs.mts';
-import { DEFAULT_WALL_LAYOUT } from './wall-layout.mts';
+} from './config-documents.mjs';
+import { CONFIG_DOCUMENT_FILES as VIA_CORE } from './config-apply-core.mjs';
+import { SCHEDULED_JOBS, scheduleFor } from './scheduled-jobs.mjs';
+import { DEFAULT_WALL_LAYOUT } from './wall-layout.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -50,15 +50,15 @@ function changeset(ops) {
   return { version: 1, slug: 'test-change', createdAt: '2026-09-04T12:00:00.000Z', ops };
 }
 
-test('config-documents.mts imports nothing from node:', async () => {
-  const source = await readFile(path.join(REPO_ROOT, 'scripts/config-documents.mts'), 'utf8');
+test('config-documents.mjs imports nothing from node:', async () => {
+  const source = await readFile(path.join(REPO_ROOT, 'scripts/config-documents.mjs'), 'utf8');
   const imports = [...source.matchAll(/\bfrom\s+'([^']+)'/g)].map((m) => m[1]);
   assert.deepEqual(
     imports.filter((spec) => spec.startsWith('node:')),
     [],
     'a node: import here would break the ingest Worker bundle, not this test run',
   );
-  assert.ok(imports.includes('./config-registers.mts'), 'the declaration map is still the source');
+  assert.ok(imports.includes('./config-registers.mjs'), 'the declaration map is still the source');
 });
 
 test('the seed list is derived and carries the four settable files', () => {
@@ -981,7 +981,7 @@ test('journeys save as a guarded list and semantic validation covers whole asset
 });
 
  test('AI review selection saves whole nullable lists and fails closed on malformed stored values', async () => {
-   const {portfolioReviewAssetIds} = await import('../packages/contract/src/configuration.mts');
+   const {portfolioReviewAssetIds} = await import('../packages/contract/src/configuration.mjs');
    assert.equal(portfolioReviewAssetIds({}), null);
    assert.equal(portfolioReviewAssetIds({portfolio_brief:{asset_ids:null}}), null);
    assert.deepEqual(portfolioReviewAssetIds({portfolio_brief:{asset_ids:['second','example.com']}}), ['second','example.com']);

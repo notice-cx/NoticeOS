@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { demoInspectionEnvironment, demoViewerEnvironment, main, parseDemoViewerArgs, prepareDemoViewerRuntime, serveDemoViewer, verifyDemoResources, verifyDemoStore } from './demo-viewer.mjs';
 import { runCommand } from './run-command.mjs';
-import { PRODUCT_ENV } from './product-env.mts';
+import { PRODUCT_ENV } from './product-env.mjs';
 
 function resources(t) {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'noticeos-demo-resource-proof-')));

@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { relocatedWorkerConfig } from '../../scripts/worker-config-folder.mts';
+import { relocatedWorkerConfig } from '../../scripts/worker-config-folder.mjs';
 
 export const DEPENDENCY_PATHS = ['node_modules','apps/tower/node_modules','workers/ingest/node_modules',
   'packages/contract/node_modules','packages/mediavine/node_modules','packages/postgres/node_modules'];

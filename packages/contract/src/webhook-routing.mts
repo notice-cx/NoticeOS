@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_WEBHOOKS, webhookLabelValid, type WebhookRouting, type WebhookFormat, type NotificationRoute } from './provider-requests.mts';
+import { MAX_WEBHOOKS, webhookLabelValid, type WebhookRouting, type WebhookFormat, type NotificationRoute } from './provider-requests.mjs';
 
 const id = z.union([z.literal('default'), z.string().uuid()]);
 const webhookPlan = z.object({

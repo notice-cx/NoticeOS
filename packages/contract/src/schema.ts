@@ -7,8 +7,8 @@
 // worker writes and the Tower reads.
 
 import { z } from 'zod';
-import { readSessionExplorationReports, type SessionExplorationReport } from './session-exploration.mts';
-import { readFirstPartyFunnelReports, type FirstPartyFunnelReport } from './first-party-funnels.mts';
+import { readSessionExplorationReports, type SessionExplorationReport } from './session-exploration.mjs';
+import { readFirstPartyFunnelReports, type FirstPartyFunnelReport } from './first-party-funnels.mjs';
 import { isSupportedCurrency, majorToMinorUnits } from './money.js';
 
 // ISO-8601 datetime, accepting a trailing Z or a numeric offset.

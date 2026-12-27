@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createHostedMcp } from './hosted-mcp.mts';
-import { openStandaloneMcp } from './standalone-mcp.mts';
-import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mts';
-import { AGENT_SCOPES } from './agent-access.mts';
+import { createHostedMcp } from './hosted-mcp.mjs';
+import { openStandaloneMcp } from './standalone-mcp.mjs';
+import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
+import { AGENT_SCOPES } from './agent-access.mjs';
 
 const WORKSPACE = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-1111-4111-8111-111111111111';

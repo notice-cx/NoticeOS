@@ -2,9 +2,9 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import { openWorkspaceStore } from '@noticeos/postgres';
 import { openWorkspaceServiceGrant } from '@noticeos/postgres/service-grant';
 import { CLOUDFLARE_D1_BACKUP_PATH, CLOUDFLARE_D1_PATH } from '@noticeos/contract/cloudflare-d1';
-import { workspaceProfile } from '../../../scripts/product-env.mts';
-import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mts';
-import { cloudflareD1Request } from '../../../scripts/workspace-operations.mts';
+import { workspaceProfile } from '../../../scripts/product-env.mjs';
+import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mjs';
+import { cloudflareD1Request } from '../../../scripts/workspace-operations.mjs';
 import { handleD1Request } from './cloudflare-d1.js';
 import { customerFetch } from './customer-egress-failure.js';
 

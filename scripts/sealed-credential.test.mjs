@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 import { customerCredentialFields } from './customer-stored-connection.mjs';
-import { credentialBinding, unsealCredential } from './sealed-credential.mts';
+import { credentialBinding, unsealCredential } from './sealed-credential.mjs';
 
 const EAST = '00000000-0000-4000-8000-00000000000a';
 const WEST = '00000000-0000-4000-8000-00000000000b';

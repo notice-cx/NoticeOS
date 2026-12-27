@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { WorkspaceStore } from '../packages/postgres/src/store.mts';
-import type { WorkspaceServiceGrant } from '../packages/postgres/src/service-grant.mts';
-import { createHostedJobRunner, type HostedJobDefinition, type HostedJobRunner } from './hosted-job-runner.mts';
-import { createWorkspaceAdmission } from './workspace-admission.mts';
-import { createScheduledJobRunner, type ScheduledTimer, type ScheduledJobRunner } from './scheduled-job-runner.mts';
-import { SCHEDULED_JOBS, schedulesRefusal, type ScheduledJob, type ScheduleOverrides, type ScheduleStatus } from './scheduled-jobs.mts';
+import type { WorkspaceStore } from '../packages/postgres/src/store.mjs';
+import type { WorkspaceServiceGrant } from '../packages/postgres/src/service-grant.mjs';
+import { createHostedJobRunner, type HostedJobDefinition, type HostedJobRunner } from './hosted-job-runner.mjs';
+import { createWorkspaceAdmission } from './workspace-admission.mjs';
+import { createScheduledJobRunner, type ScheduledTimer, type ScheduledJobRunner } from './scheduled-job-runner.mjs';
+import { SCHEDULED_JOBS, schedulesRefusal, type ScheduledJob, type ScheduleOverrides, type ScheduleStatus } from './scheduled-jobs.mjs';
 
 /** Deployment code supplies executable lanes. Neither settings nor a request
  * can add code, a workspace, service identity, or a maintenance operation. */

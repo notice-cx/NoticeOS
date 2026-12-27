@@ -7,8 +7,8 @@
  * needs its own emailed code, then the ordinary activation.
  */
 import { Client } from 'pg';
-import { releasedDefaultDocuments } from '../../../scripts/released-defaults.mts';
-import type { TaskProjectMapping } from './task-directory.mts';
+import { releasedDefaultDocuments } from '../../../scripts/released-defaults.mjs';
+import type { TaskProjectMapping } from './task-directory.mjs';
 
 export interface PendingWorkspace {
   readonly workspaceId: string;

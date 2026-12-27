@@ -4,11 +4,11 @@
  * (workers/ingest/src/routes/task-service.ts) with the operator bearer, and
  * the ingest adds the service credential, which only a Worker opens.
  */
-import { configStoreRequest, DEFAULT_DOOR } from './config-store-client.mts';
-import { TaskServiceUnavailable } from './task-records.mts';
-export { TaskServiceUnavailable, withNoticeosRecords } from './task-records.mts';
-import type { NtasksProject } from './task-projects.mts';
-export { mapTaskProjects, type NtasksProject, type MappedTaskProject } from './task-projects.mts';
+import { configStoreRequest, DEFAULT_DOOR } from './config-store-client.mjs';
+import { TaskServiceUnavailable } from './task-records.mjs';
+export { TaskServiceUnavailable, withNoticeosRecords } from './task-records.mjs';
+import type { NtasksProject } from './task-projects.mjs';
+export { mapTaskProjects, type NtasksProject, type MappedTaskProject } from './task-projects.mjs';
 
 export const TASK_SERVICE_ROUTE = 'api/task-service';
 /** The ingest's route that answers the Tower's app in Ntasks for one address, registering it the first time. */

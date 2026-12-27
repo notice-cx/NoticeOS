@@ -4,16 +4,16 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, rmS
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { IdentityRefused, openIdentityDatabase } from '../packages/postgres/src/identity-engine.mts';
-import { openWorkspaceStore } from '../packages/postgres/src/store.mts';
-import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mts';
+import { IdentityRefused, openIdentityDatabase } from '../packages/postgres/src/identity-engine.mjs';
+import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { verifyShadowTargetReceipt } from './customer-shadow-receipt.mjs';
-import { EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, PERSONAL_PROFILE_PATH } from './identity-protocol.mts';
+import { EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, PERSONAL_PROFILE_PATH } from './identity-protocol.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 import { privateDirectory, startCustomerRuntime } from './local-customer.mjs';
 import { localMailbox } from './local-identity-mail.mjs';
 import { findPsql } from './postgres-tools.mjs';
-import { isHostedStoredRead, siteIconsReadRequest } from './workspace-operations.mts';
+import { isHostedStoredRead, siteIconsReadRequest } from './workspace-operations.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const format = 'noticeos-customer-shadow/1';

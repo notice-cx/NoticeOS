@@ -70,7 +70,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     init: true
-    entrypoint: [node, scripts/hosted-demo-setup.mts, --request, /setup/bootstrap.json]
+    entrypoint: [node, scripts/hosted-demo-setup.mjs, --request, /setup/bootstrap.json]
     network_mode: service:ntasks
     read_only: true
     environment:

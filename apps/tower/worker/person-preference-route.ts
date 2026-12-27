@@ -18,9 +18,9 @@
 
 import type { CallContext, WorkspaceStore } from "@noticeos/postgres";
 import { parseViewChoice, serializeViewChoice, type ViewChoice } from "@noticeos/contract/views";
-import { PERSON_VIEW_PREFERENCE_PATH, personPreferenceRequest } from "../../../scripts/workspace-operations.mts";
-import { withWorkspaceEntry, type WorkspaceProfile } from "../../../scripts/workspace-entry.mts";
-import type { WorkspaceContext } from "../../../scripts/workspace-admission.mts";
+import { PERSON_VIEW_PREFERENCE_PATH, personPreferenceRequest } from "../../../scripts/workspace-operations.mjs";
+import { withWorkspaceEntry, type WorkspaceProfile } from "../../../scripts/workspace-entry.mjs";
+import type { WorkspaceContext } from "../../../scripts/workspace-admission.mjs";
 import { JSON_HEADERS, crossOrigin, isJsonRequest, jsonError } from "./http";
 
 export { PERSON_VIEW_PREFERENCE_PATH };

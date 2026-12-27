@@ -3,10 +3,10 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { WorkflowRun, WorkflowStepOutput, WorkflowStepRun } from '../packages/contract/src/workflows.js';
-import { demoScenarioHash, shiftDemoDay, type DemoScenario } from './demo-scenario.mts';
-import { WORKFLOW_DEFINITIONS } from './workflow-definitions.mts';
-import { jobRunName } from './scheduled-jobs.mts';
-import { captureWorkflowOutput } from './workflow-output.mts';
+import { demoScenarioHash, shiftDemoDay, type DemoScenario } from './demo-scenario.mjs';
+import { WORKFLOW_DEFINITIONS } from './workflow-definitions.mjs';
+import { jobRunName } from './scheduled-jobs.mjs';
+import { captureWorkflowOutput } from './workflow-output.mjs';
 
 export interface DemoTaskRunEvidence {
   synthetic: boolean; scenarioHash: string; workspaceId: string; release: string;

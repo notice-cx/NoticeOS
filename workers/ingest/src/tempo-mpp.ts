@@ -4,7 +4,7 @@ import {
 } from '@noticeos/contract/configuration';
 import { TEMPO_MPP_SOURCE, tempoMppScope } from '@noticeos/contract/tempo-mpp';
 import type { Transaction } from '@noticeos/postgres';
-import { configDocumentKey } from '../../../scripts/config-documents.mts';
+import { configDocumentKey } from '../../../scripts/config-documents.mjs';
 import { readTempoRange, type TempoDelivery, type TempoScanCursor } from './tempo-mpp-rpc.js';
 import { pullTempoSales, tempoSaleTokens, type TempoSaleKey, type TempoSaleRecord } from './tempo-mpp-sales.js';
 

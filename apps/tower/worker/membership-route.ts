@@ -1,10 +1,10 @@
 import { openMembershipLifecycle, InvitationDeliveryFailed, type MembershipCommand, type MembershipOptions,
   type MembershipLifecycle } from '@noticeos/postgres/membership';
-import { MEMBERSHIP_PATH, ACCEPT_INVITATION_PATH, emailEnrollmentUrl } from '../../../scripts/identity-protocol.mts';
-import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
-import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mts';
-import { localTowerOrigin, workspaceEntryOrigin, workspaceProfile, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mts';
-import { PRODUCT_ENV } from '../../../scripts/product-env.mts';
+import { MEMBERSHIP_PATH, ACCEPT_INVITATION_PATH, emailEnrollmentUrl } from '../../../scripts/identity-protocol.mjs';
+import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
+import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mjs';
+import { localTowerOrigin, workspaceEntryOrigin, workspaceProfile, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mjs';
+import { PRODUCT_ENV } from '../../../scripts/product-env.mjs';
 import { captureIdentityMail, identityMailWorkspaces, type IdentityMailBindings } from './identity-mail';
 
 type Bindings = WorkspaceEntryBindings & IdentityMailBindings;

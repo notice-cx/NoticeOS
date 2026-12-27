@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { guardedOutbound, localCustomerOutbound } from './local-customer-egress.mjs';
-import { v4Miniflare } from './miniflare-v4.mts';
+import { v4Miniflare } from './miniflare-v4.mjs';
 
 const require = createRequire(new URL('../workers/ingest/package.json', import.meta.url));
 const wrangler = createRequire(require.resolve('wrangler/package.json'));

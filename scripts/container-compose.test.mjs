@@ -14,12 +14,12 @@ import { createFreshOsAsset, writeInstallationDocuments } from './os-setup-conta
 import { localDockerEndpoint } from './postgres-compose.mjs';
 import { runCommand } from './run-command.mjs';
 import { containerProofCleanup } from './container-proof-cleanup.mjs';
-import { openStore } from '../packages/postgres/src/store.mts';
-import { CONFIG_DOCUMENT_FILES, configDocumentKey } from './config-documents.mts';
-import { SCHEDULED_JOBS } from './scheduled-jobs.mts';
+import { openStore } from '../packages/postgres/src/store.mjs';
+import { CONFIG_DOCUMENT_FILES, configDocumentKey } from './config-documents.mjs';
+import { SCHEDULED_JOBS } from './scheduled-jobs.mjs';
 import { INITIAL_DOCUMENTS } from '../apps/tower/e2e/fixtures.ts';
-import { EMAIL_CODE_PATHS } from './identity-protocol.mts';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mts';
+import { EMAIL_CODE_PATHS } from './identity-protocol.mjs';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
 import { prepareContainerContext } from './container-context.mjs';
 import { developStack } from './stack-development.mjs';
 import { DEPENDENCY_PATHS } from '../deploy/compose/development.mjs';

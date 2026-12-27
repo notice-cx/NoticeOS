@@ -1,7 +1,7 @@
-import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mts';
-import { googleOAuthRequest } from './workspace-operations.mts';
-import { agentActions, bearerToken } from './agent-access.mts';
-import { readReportReturn, type ReportReturn } from '../packages/contract/src/report-return.mts';
+import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
+import { googleOAuthRequest } from './workspace-operations.mjs';
+import { agentActions, bearerToken } from './agent-access.mjs';
+import { readReportReturn, type ReportReturn } from '../packages/contract/src/report-return.mjs';
 
 /** Shared workspace admission.
  * Server composition selects this entry and its fresh authority readers.

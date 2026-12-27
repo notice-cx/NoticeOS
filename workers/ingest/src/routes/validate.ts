@@ -11,11 +11,11 @@ export interface Issue {
 
 /** Asset ids are domains or short slugs ('example.com', 'home-os'). */
 import { ASSET_ID_MAX } from '@noticeos/contract/configuration';
-import { fieldRefusal, type RegisterField } from '../../../../scripts/config-registers.mts';
+import { fieldRefusal, type RegisterField } from '../../../../scripts/config-registers.mjs';
 import { json } from '../responses.js';
 import { asRecord } from '../shared.js';
 export { ASSET_ID_MAX } from '@noticeos/contract/configuration';
-export { SITE_ROW_FIELDS } from '../../../../scripts/config-registers.mts';
+export { SITE_ROW_FIELDS } from '../../../../scripts/config-registers.mjs';
 /** Tolerance for a caller's clock running ahead of ours; not a scheduling window. */
 export const FUTURE_SKEW_MS = 60_000;
 

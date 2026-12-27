@@ -8,8 +8,8 @@ import { runCommand } from './run-command.mjs';
 import { backupSetDay, isBackupRetry } from './backup-retention.mjs';
 import { BACKUP_PATHS, readBackupWorker, privateBackupFile, backupWorkerEnvironment } from './container-backup-profile.mjs';
 import { FILES as POSTGRES_SECRET_FILES, VERIFIERS } from './postgres-secrets.mjs';
-import { RESOURCE_NAMES_FILE } from './installation.mts';
-import { resourceNamesRefusal } from './resource-names.mts';
+import { RESOURCE_NAMES_FILE } from './installation.mjs';
+import { resourceNamesRefusal } from './resource-names.mjs';
 import { readLocalIdentityMailFile } from './local-identity-mail.mjs';
 
 const refusal = () => { throw new Error('The declared container snapshot failed; no complete backup was published.'); };

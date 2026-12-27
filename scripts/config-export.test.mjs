@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { serializeDocument } from './config-documents.mts';
+import { serializeDocument } from './config-documents.mjs';
 import { exportReport, parseArgs, planExport, runExport } from './config-export.mjs';
 
 async function tempRepo(files) {

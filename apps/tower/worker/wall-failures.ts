@@ -11,7 +11,7 @@
 //   during it account for every failure the run reported. A run that reported
 //   no count (it was refused, threw or was cut off) always keeps its line.
 
-import { ALL_SCHEDULED_JOBS, jobRunName } from "../../../scripts/scheduled-jobs.mts";
+import { ALL_SCHEDULED_JOBS, jobRunName } from "../../../scripts/scheduled-jobs.mjs";
 import { WALL_FEED_FOLD_MS } from "../shared/wall-feed";
 import type { JobSubject } from "./job-subjects";
 

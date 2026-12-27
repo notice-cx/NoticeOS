@@ -10,7 +10,7 @@
 // status, and down only when every one fails at the transport level. Requests
 // go out under this OS's own honest User-Agent.
 
-import { HEALTH_BEACONS } from '../../../scripts/customer-collection-policy.mts';
+import { HEALTH_BEACONS } from '../../../scripts/customer-collection-policy.mjs';
 import { type ConditionChange, type ConditionInputs, type OngoingCondition, observeCondition, readCondition } from './ongoing-condition.js';
 import { readOsAssetId } from './os-asset.js';
 import { isRecord } from './shared.js';

@@ -19,7 +19,7 @@ import {
   integrationProvider,
   providerReportingTimeZone,
 } from '@noticeos/contract';
-import { workspaceProfile } from '../../../scripts/product-env.mts';
+import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import {
   recordCredentialOutcome,
   resolveCredential as resolveStoredCredential,

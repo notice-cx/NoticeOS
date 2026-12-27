@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PulseEnvelope } from '../src/schema';
-import { buildFirstPartyFunnelResult, readFirstPartyFunnelReport, readFirstPartyFunnelReports, type FirstPartyFunnelReceipt, type FirstPartyFunnelReport } from '../src/first-party-funnels.mts';
-import { journeyDefinitionId, journeyDefinitionsRefusal, readJourneyPeriod, readJourneySnapshot, type JourneyDefinition } from '../src/journeys.mts';
+import { buildFirstPartyFunnelResult, readFirstPartyFunnelReport, readFirstPartyFunnelReports, type FirstPartyFunnelReceipt, type FirstPartyFunnelReport } from '../src/first-party-funnels.mjs';
+import { journeyDefinitionId, journeyDefinitionsRefusal, readJourneyPeriod, readJourneySnapshot, type JourneyDefinition } from '../src/journeys.mjs';
 
 const now = new Date('2026-11-10T12:00:00Z');
 const definition: JourneyDefinition = { id: 'contribution', label: 'Contribution offer to payment', goal: 'One-time contribution', kind: 'funnel', source: 'first-party',

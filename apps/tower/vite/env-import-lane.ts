@@ -1,5 +1,5 @@
 // The env-import lane: what "Import from this machine" on a Legacy env card
-// presses. It calls `importDevSecrets` (scripts/dev-secrets.mts) in process
+// presses. It calls `importDevSecrets` (scripts/dev-secrets.mjs) in process
 // rather than spawning anything. The request carries no
 // argument: the file on this machine is the whole input, and the answer names
 // providers and field names, never a value.
@@ -7,7 +7,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { Connect, Plugin, ViteDevServer } from "vite";
-import { importDevSecrets } from "../../../scripts/dev-secrets.mts";
+import { importDevSecrets } from "../../../scripts/dev-secrets.mjs";
 import {
   ENV_IMPORT_NO_FILE_DETAIL,
   ENV_IMPORT_PATH,

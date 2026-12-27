@@ -1,6 +1,6 @@
 import type { Connect, Plugin } from "vite";
-import { createJourneyManagement, type JourneyManagementSource } from "../../../scripts/journey-management.mts";
-import { configStoreRequest, readConfigSnapshot } from "../../../scripts/config-store-client.mts";
+import { createJourneyManagement, type JourneyManagementSource } from "../../../scripts/journey-management.mjs";
+import { configStoreRequest, readConfigSnapshot } from "../../../scripts/config-store-client.mjs";
 import { doorConfigStore, handleConfigRequest, type ConfigWriteLaneOptions } from "./config-write-lane";
 import { crossOrigin, isJson, laneMiddleware, type LaneRequest, type LaneReply } from "./lane";
 import { assetRemoved } from "../shared/asset-removal";

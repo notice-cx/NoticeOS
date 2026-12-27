@@ -106,7 +106,7 @@ function scopeRoot(job, file) {
  * store schema (db/ but its Markdown) reach every job; the shared TypeScript
  * base every typecheck and build; the config contract's settings the contract
  * package's typecheck; config/ only the seed-validation tests, since every
- * other test reads fixture copies (scripts/test-config-isolation.mts). */
+ * other test reads fixture copies (scripts/test-config-isolation.mjs). */
 const REACHES = [
   [/^(?:pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.github\/workflows\/ci\.yml)$|^db\/.*(?<!\.md)$/u, SCOPED],
   [/^tsconfig\.base\.json$/u, ['tower-unit', 'ingest-unit', 'smoke']],

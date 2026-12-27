@@ -1,7 +1,7 @@
 /** One server-side watch of validated reads, shared by every listening page. */
 import type { ServerResponse } from 'node:http';
-import { CHANGE_CHECK_MS, CHANGE_TOPICS, type ChangeEvent, type ChangeTopic } from './change-topics.mts';
-import { ANSWER_TIMES_HEADER } from './read-validator.mts';
+import { CHANGE_CHECK_MS, CHANGE_TOPICS, type ChangeEvent, type ChangeTopic } from './change-topics.mjs';
+import { ANSWER_TIMES_HEADER } from './read-validator.mjs';
 
 export type TopicRead = (path: string, validator: string | null, signal: AbortSignal) => Promise<{
   status: number; validator: string | null; times: Record<string, string>;

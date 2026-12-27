@@ -1,5 +1,5 @@
-import { CONFIG_REGISTERS, rowRefusal } from './config-registers.mts';
-import { parseWallConfig, WALL_LAYOUT_HISTORY_MAX } from './wall-layout.mts';
+import { CONFIG_REGISTERS, rowRefusal } from './config-registers.mjs';
+import { parseWallConfig, WALL_LAYOUT_HISTORY_MAX } from './wall-layout.mjs';
 
 export const SHADOW_DISPLAY_DOCUMENTS = Object.freeze(['tower', 'recurring-costs', 'domain-costs']);
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);

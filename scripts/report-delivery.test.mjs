@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { containerCommand } from '../deploy/compose/entrypoint.mjs';
 import { deliveryInput, main, reportDelivery, REPORTER, SIGNAL_COMMITS } from './report-delivery.mjs';
-import { TaskServiceToolRefused, TaskServiceUnavailable } from './task-service.mts';
+import { TaskServiceToolRefused, TaskServiceUnavailable } from './task-service.mjs';
 
 const commit = index => index.toString(16).padStart(40, '0');
 const signal = count => ({ repository: 'example/repo', stage: 'live', commits: Array.from({ length: count }, (_, index) => commit(index + 1)) });

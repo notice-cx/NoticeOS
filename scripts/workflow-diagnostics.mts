@@ -1,5 +1,5 @@
 import type { WorkflowDiagnostic, WorkflowStepDiagnostics } from '../packages/contract/src/workflows.js';
-import { redactLogText } from './os-log.mts';
+import { redactLogText } from './os-log.mjs';
 
 const MAX_BYTES = 65_536;
 const encoder = new TextEncoder();

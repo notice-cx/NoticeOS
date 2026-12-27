@@ -6,19 +6,58 @@
   "type": "module",
   "description": "The one Postgres connection and transaction helper the Workers and the scripts share: the application role, one named workspace per transaction, exact values.",
   "exports": {
-    ".": "./src/store.mts",
-    "./identity": "./src/identity.mts",
-    "./email-code": "./src/email-code.mts",
-    "./agent-sign-in": "./src/agent-sign-in.mts",
-    "./membership": "./src/membership.mts",
-    "./browser-session": "./src/browser-session.mts",
-    "./task-directory": "./src/task-directory.mts",
-    "./task-catalog": "./src/task-catalog.mts",
-    "./platform-provisioning": "./src/platform-provisioning.mts",
-    "./integration-oauth-custody": "./src/integration-oauth-custody.mts",
-    "./service-grant": "./src/service-grant.mts",
-    "./analysis-assignment": "./src/analysis-assignment.mts",
-    "./mutation-audit": "./src/mutation-audit.mts"
+    ".": {
+      "types": "./src/store.d.mts",
+      "default": "./src/store.mjs"
+    },
+    "./identity": {
+      "types": "./src/identity.d.mts",
+      "default": "./src/identity.mjs"
+    },
+    "./email-code": {
+      "types": "./src/email-code.d.mts",
+      "default": "./src/email-code.mjs"
+    },
+    "./agent-sign-in": {
+      "types": "./src/agent-sign-in.d.mts",
+      "default": "./src/agent-sign-in.mjs"
+    },
+    "./membership": {
+      "types": "./src/membership.d.mts",
+      "default": "./src/membership.mjs"
+    },
+    "./browser-session": {
+      "types": "./src/browser-session.d.mts",
+      "default": "./src/browser-session.mjs"
+    },
+    "./task-directory": {
+      "types": "./src/task-directory.d.mts",
+      "default": "./src/task-directory.mjs"
+    },
+    "./task-catalog": {
+      "types": "./src/task-catalog.d.mts",
+      "default": "./src/task-catalog.mjs"
+    },
+    "./platform-provisioning": {
+      "types": "./src/platform-provisioning.d.mts",
+      "default": "./src/platform-provisioning.mjs"
+    },
+    "./integration-oauth-custody": {
+      "types": "./src/integration-oauth-custody.d.mts",
+      "default": "./src/integration-oauth-custody.mjs"
+    },
+    "./service-grant": {
+      "types": "./src/service-grant.d.mts",
+      "default": "./src/service-grant.mjs"
+    },
+    "./analysis-assignment": {
+      "types": "./src/analysis-assignment.d.mts",
+      "default": "./src/analysis-assignment.mjs"
+    },
+    "./mutation-audit": {
+      "types": "./src/mutation-audit.d.mts",
+      "default": "./src/mutation-audit.mjs"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

@@ -1,4 +1,4 @@
-import type { Transaction } from './store.mts';
+import type { Transaction } from './store.mjs';
 
 /** Evidence only. The receiver authorizes first and supplies fresh person
  * facts; this recorder grants no capability and opens no transaction. */

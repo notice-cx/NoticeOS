@@ -23,12 +23,12 @@ import { ORDERED_JOURNEY_DEFINITIONS, orderedJourneyFixture } from './ordered-jo
 import type { PortfolioBriefRead } from '@noticeos/contract/portfolio-brief';
 import { importCodebaseHistory } from '../../../workers/ingest/src/codebase-history';
 import { seedRevenueHistory, syntheticRevenueDay, syntheticRevenueHolidays } from '../test/revenue-fixture';
-import { MISSING, applyDocumentOps, configDocumentKey, resolveOps, validateSchemaAndSafety, type Changeset, type Mismatch } from "../../../scripts/config-documents.mts";
-import { attachTestCluster, type TestClusterHandle } from "../../../scripts/postgres-test-copies.mts";
+import { MISSING, applyDocumentOps, configDocumentKey, resolveOps, validateSchemaAndSafety, type Changeset, type Mismatch } from "../../../scripts/config-documents.mjs";
+import { attachTestCluster, type TestClusterHandle } from "../../../scripts/postgres-test-copies.mjs";
 import { openWorkspaceStore, type WorkspaceStore } from "@noticeos/postgres";
 import worker, { type TowerEnv } from "../worker/index";
-import { handoffEntries } from "../../../scripts/task-snapshot-summary.mts";
-import { bingAiExportRequest } from "../../../scripts/workspace-operations.mts";
+import { handoffEntries } from "../../../scripts/task-snapshot-summary.mjs";
+import { bingAiExportRequest } from "../../../scripts/workspace-operations.mjs";
 import type { BingAiExportRequest } from "@noticeos/contract/bing-ai-export-files";
 import { compiledConfig } from "../worker/compiled-config";
 import { configWriteStatus } from "../worker/config-route";
@@ -559,7 +559,7 @@ export function journeyBingDays(): { date: string; clicks: number; impressions: 
 }
 
 /** The task lane reads saved project membership from the configuration store
- * through the ingest door (scripts/config-store-client.mts), with the
+ * through the ingest door (scripts/config-store-client.mjs), with the
  * operator's bearer from the secrets file. Here the door is an in-process
  * handler on a non-routable origin and the bearer is synthetic, so the lane's
  * real snapshot parsing and host-link resolution run over fixed synthetic

@@ -5,7 +5,7 @@
 // Rows come back as `runnerRow` (task-service-poll.mjs) makes them, the shape
 // the lanes' rules read.
 
-import { mapTaskProjects, TaskServiceUnavailable } from '../task-service.mts';
+import { mapTaskProjects, TaskServiceUnavailable } from '../task-service.mjs';
 import { runnerRow, readLabelled } from './task-service-poll.mjs';
 
 function failed(what, reply) {

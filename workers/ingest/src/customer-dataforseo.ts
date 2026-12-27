@@ -1,6 +1,6 @@
 import { OS_TIME_ZONE, savedOsTimeZone } from '@noticeos/contract';
-import { workspaceProfile } from '../../../scripts/product-env.mts';
-import { isCustomerDataForSeoJob, type CustomerDataForSeoApproval, type CustomerDataForSeoJob } from '../../../scripts/customer-collection-policy.mts';
+import { workspaceProfile } from '../../../scripts/product-env.mjs';
+import { isCustomerDataForSeoJob, type CustomerDataForSeoApproval, type CustomerDataForSeoJob } from '../../../scripts/customer-collection-policy.mjs';
 import { readCollectorConfigs, schedulePaused } from './config-store.js';
 import { dataForSeoMonthlyCap, runDataForSeoDumps, runDataForSeoRecovery, type DataForSeoCollection, type SerpPanelConfig } from './dataforseo-dumps.js';
 import type { LaneRegister } from './lane-mapping.js';

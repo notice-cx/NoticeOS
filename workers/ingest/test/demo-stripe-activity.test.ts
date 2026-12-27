@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, expect, it } from 'vitest';
-import { createDemoActivity } from '../../../scripts/demo-activity.mts';
-import { generateDemoScenario } from '../../../scripts/demo-scenario.mts';
+import { createDemoActivity } from '../../../scripts/demo-activity.mjs';
+import { generateDemoScenario } from '../../../scripts/demo-scenario.mjs';
 import { writeDemoActivity } from '../src/demo-activity';
 import { pgRows, reset } from './helpers';
 

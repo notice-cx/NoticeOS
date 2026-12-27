@@ -1,5 +1,5 @@
 import { readErasedFiles } from '@noticeos/contract/erased-history';
-import { workspaceProfile } from '../../../scripts/product-env.mts';
+import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { signalObjectScope, type SignalObjectScope } from './signal-objects.js';
 import { boundedResponseJson } from './signal-store.js';
 import { isRecord, sha256Hex } from './shared.js';

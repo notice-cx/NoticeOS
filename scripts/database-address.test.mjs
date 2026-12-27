@@ -24,9 +24,9 @@ import {
   readDatabaseAddress,
   readRecordedMigrations,
   towerDatabase,
-} from './database-address.mts';
-import { LOCAL_CONNECTION_VARIABLE as TESTS_VARIABLE } from './postgres-test-copies.mts';
-import { postgresRequired, startTestCluster, unavailableReason } from './postgres-test-cluster.mts';
+} from './database-address.mjs';
+import { LOCAL_CONNECTION_VARIABLE as TESTS_VARIABLE } from './postgres-test-copies.mjs';
+import { postgresRequired, startTestCluster, unavailableReason } from './postgres-test-cluster.mjs';
 
 const WHERE = 'home/workers/ingest/.dev.secrets.json';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

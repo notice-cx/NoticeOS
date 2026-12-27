@@ -33,7 +33,7 @@ export {
   wallWeatherSettings,
   wallMetricTiles,
   withSavedWallLayout,
-} from "../../../scripts/wall-layout.mts";
+} from "../../../scripts/wall-layout.mjs";
 
 export type {
   WallColumn,
@@ -50,4 +50,4 @@ export type {
   WallWidgetType,
   WallMetricTile,
   WallMetricSource,
-} from "../../../scripts/wall-layout.mts";
+} from "../../../scripts/wall-layout.mjs";

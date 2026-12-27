@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { REPO_ROOT } from './test-config-isolation.mts';
+import { REPO_ROOT } from './test-config-isolation.mjs';
 
 // Module-level state in the ingest Worker is registered or declared pure. The
 // ingest suite reuses one Workers runtime from file to file rather than

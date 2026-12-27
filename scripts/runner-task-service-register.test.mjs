@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { fileNtasksPanelReview, PANEL_REVIEW_ACTOR, panelReviewDueDate, runPanelReviewFiler } from './runner/panel-review.mjs';
 import { ntasksRegister } from './runner/task-service-register.mjs';
 import { runWatchReadbackFiler } from './runner/watch-readbacks.mjs';
-import { withNoticeosRecords } from './task-service.mts';
+import { withNoticeosRecords } from './task-service.mjs';
 
 // The runner's filing lanes while tasks live in Ntasks: panel reviews,
 // verdict comments and outcome reviews are read and written there, each named

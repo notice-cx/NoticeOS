@@ -6,21 +6,21 @@ import { appendFileSync, existsSync, mkdtempSync, rmSync, writeFileSync, readFil
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
-import { openOnLoopbackPort } from './postgres-test-cluster.mts';
+import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
 import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
-import { REPO_ROOT } from './test-config-isolation.mts';
-import { openWorkspaceStore } from '../packages/postgres/src/store.mts';
-import { openWorkspaceServiceGrant } from '../packages/postgres/src/service-grant.mts';
-import { createHostedDemo } from './hosted-demo.mts';
-import { applyDemoNtasksProvision, createDemoTaskService, demoNtasks, demoNtasksProvisionRequest, demoNtasksWorker, DEMO_NTASKS_CREDENTIALS } from './demo-ntasks.mts';
-import { demoNtasksSeed } from './demo-ntasks-seed.mts';
-import { v4Miniflare } from './miniflare-v4.mts';
-import { openHostedDemo, startHostedDemo } from './hosted-demo-runtime.mts';
+import { REPO_ROOT } from './test-config-isolation.mjs';
+import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { openWorkspaceServiceGrant } from '../packages/postgres/src/service-grant.mjs';
+import { createHostedDemo } from './hosted-demo.mjs';
+import { applyDemoNtasksProvision, createDemoTaskService, demoNtasks, demoNtasksProvisionRequest, demoNtasksWorker, DEMO_NTASKS_CREDENTIALS } from './demo-ntasks.mjs';
+import { demoNtasksSeed } from './demo-ntasks-seed.mjs';
+import { v4Miniflare } from './miniflare-v4.mjs';
+import { openHostedDemo, startHostedDemo } from './hosted-demo-runtime.mjs';
 import { buildDemoWorkerHelpers } from './demo-evaluator.mjs';
-import { generateDemoScenario, shiftDemoDay } from './demo-scenario.mts';
-import { createDemoActivity } from './demo-activity.mts';
-import { fillDemo } from './demo-store.mts';
+import { generateDemoScenario, shiftDemoDay } from './demo-scenario.mjs';
+import { createDemoActivity } from './demo-activity.mjs';
+import { fillDemo } from './demo-store.mjs';
 import { trackFixturePool } from './test-fixtures/postgres-pool.mjs';
 
 // The persistent demo against its real task store: the demo's own Ntasks, the

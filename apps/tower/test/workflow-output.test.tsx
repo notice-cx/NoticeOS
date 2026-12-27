@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from './render';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WorkflowStepOutputView, WorkflowStages } from '@/components/WorkflowVisuals';
 import { OUTCOME_WORDS } from '@/lib/agents-week';
-import { captureWorkflowOutput } from '../../../scripts/workflow-output.mts';
+import { captureWorkflowOutput } from '../../../scripts/workflow-output.mjs';
 
 vi.mock('@/lib/clipboard', () => ({ copyText: vi.fn(async () => {}) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });

@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { openWorkspaceStore } from '../../packages/postgres/src/store.mts';
-import { releasedDefaultDocuments } from '../released-defaults.mts';
+import { openWorkspaceStore } from '../../packages/postgres/src/store.mjs';
+import { releasedDefaultDocuments } from '../released-defaults.mjs';
 import { openWorkspace, scenarioForDemo } from './workspace.mjs';
 import { Conflict, rehearsal } from './session.mjs';
 import { serveVisitor } from '../customer-demo.mjs';

@@ -1,11 +1,11 @@
 /** Pure execution-history projection, shared by standalone files and hosted rows. */
 import type { WorkflowRun } from '../packages/contract/src/workflows.js';
-import { backupFailureLabel, readBackupFailureDetail } from '../packages/contract/src/backup-evidence.mts';
-import { PORTFOLIO_BRIEF_FAILURES } from './portfolio-brief-failure.mts';
-import { boundWorkflowRunDiagnostics, isWorkflowStepDiagnostics } from './workflow-diagnostics.mts';
-import { isWorkflowStepOutput } from './workflow-output.mts';
-import { jobRunName } from './scheduled-jobs.mts';
-import { WORKFLOW_DEFINITIONS, type WorkflowDefinition } from './workflow-definitions.mts';
+import { backupFailureLabel, readBackupFailureDetail } from '../packages/contract/src/backup-evidence.mjs';
+import { PORTFOLIO_BRIEF_FAILURES } from './portfolio-brief-failure.mjs';
+import { boundWorkflowRunDiagnostics, isWorkflowStepDiagnostics } from './workflow-diagnostics.mjs';
+import { isWorkflowStepOutput } from './workflow-output.mjs';
+import { jobRunName } from './scheduled-jobs.mjs';
+import { WORKFLOW_DEFINITIONS, type WorkflowDefinition } from './workflow-definitions.mjs';
 
 const STANDALONE_WORKFLOWS = WORKFLOW_DEFINITIONS.filter(workflow => !workflow.customerOnly);
 export interface WorkflowBucket {

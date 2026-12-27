@@ -7,8 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { openStore } from '../packages/postgres/src/store.mts';
-import { REPO_ROOT } from './test-config-isolation.mts';
+import { openStore } from '../packages/postgres/src/store.mjs';
+import { REPO_ROOT } from './test-config-isolation.mjs';
 import { main as migrate } from './postgres-apply.mjs';
 import {
   LOOPBACK_HBA,

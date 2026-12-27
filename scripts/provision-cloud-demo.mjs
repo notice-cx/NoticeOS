@@ -1,6 +1,6 @@
 // An operator can inspect and pipe the shared-host SQL into psql. This
 // command never chooses a database or opens a connection on its own.
-import { HOSTED_DEMO_ASSETS } from './demo-scenario.mts';
+import { HOSTED_DEMO_ASSETS } from './demo-scenario.mjs';
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const assets = HOSTED_DEMO_ASSETS.map(({ id, name }) => ({ id, name }));

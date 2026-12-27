@@ -4,8 +4,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { HANDOFF_KINDS } from './task-snapshot-summary.mts';
-import { BEADS_HANDOFF_KINDS } from '../packages/contract/src/task-snapshot.mts';
+import { HANDOFF_KINDS } from './task-snapshot-summary.mjs';
+import { BEADS_HANDOFF_KINDS } from '../packages/contract/src/task-snapshot.mjs';
 
 // The drift guard behind `noticeos_kind`.
 //

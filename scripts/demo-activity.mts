@@ -1,14 +1,14 @@
 // Dated continuations of a fixed fictional portfolio. These are inputs to the
 // ordinary writers, never precomputed alerts, deliveries or business outcomes.
 import { createHash } from 'node:crypto';
-import { demoActivityPrefix } from './demo-activity-definition.mts';
-import { DEMO_BUILDER, DEMO_VERIFIER } from './demo-task-facts.mts';
-import { STRIPE_REVENUE_SOURCE } from '../packages/contract/src/revenue-sources.mts';
-import { SCHEDULED_JOBS } from './scheduled-jobs.mts';
-import { demoJourneySnapshot } from './demo-journeys.mts';
-import type { JourneySnapshot } from '../packages/contract/src/journeys.mts';
+import { demoActivityPrefix } from './demo-activity-definition.mjs';
+import { DEMO_BUILDER, DEMO_VERIFIER } from './demo-task-facts.mjs';
+import { STRIPE_REVENUE_SOURCE } from '../packages/contract/src/revenue-sources.mjs';
+import { SCHEDULED_JOBS } from './scheduled-jobs.mjs';
+import { demoJourneySnapshot } from './demo-journeys.mjs';
+import type { JourneySnapshot } from '../packages/contract/src/journeys.mjs';
 import { demoAdPayment, demoAdRevenueMinor, demoCodebaseEnvelope, demoCodebaseReporting, demoCodebaseWeekday, demoProperties, demoScenarioHash, demoSeason, demoSeasonAngle,
-  demoTrafficShape, demoWeekShape, generateDemoScenario, shiftDemoDay, shiftDemoMonth, DEMO_BING_SHARE, DEMO_INFERENCE_SOURCE, DEMO_REPORT_GAP_DAYS, demoRecurringCost, demoInferenceCostMinor, demoSubscriptionMinor, type DemoCodebaseEnvelope, type DemoScenario } from './demo-scenario.mts';
+  demoTrafficShape, demoWeekShape, generateDemoScenario, shiftDemoDay, shiftDemoMonth, DEMO_BING_SHARE, DEMO_INFERENCE_SOURCE, DEMO_REPORT_GAP_DAYS, demoRecurringCost, demoInferenceCostMinor, demoSubscriptionMinor, type DemoCodebaseEnvelope, type DemoScenario } from './demo-scenario.mjs';
 
 export const DEMO_ACTIVITY_VERSION = 2;
 export const DEMO_ACTIVITY_LIMITS = Object.freeze({ daysPerBatch: 7, daysFromAnchor: 36_525 });

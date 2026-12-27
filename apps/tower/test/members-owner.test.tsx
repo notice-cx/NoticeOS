@@ -6,8 +6,8 @@ import { BrowserRuntimeProvider } from '@/lib/browser-context';
 import { createBrowserRuntime, BrowserRetiredError } from '@/lib/browser-runtime';
 import type { ApiTransport } from '@/lib/api';
 import { MembershipRefused } from '@/lib/membership-client';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
-import { MEMBERSHIP_PATH } from '../../../scripts/identity-protocol.mts';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
+import { MEMBERSHIP_PATH } from '../../../scripts/identity-protocol.mjs';
 import { deferred } from './deferred';
 
 const id = '11111111-1111-4111-8111-111111111111';

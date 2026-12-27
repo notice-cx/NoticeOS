@@ -36,7 +36,7 @@ import { cents, loadAssetMonths } from "./ledger-history";
 import { flagDbRow } from "./flag-records";
 import { readPulseCoverage } from "./pulse-history";
 import { countersCadenceHours, readCounterReadings, readLatestCounterTotals, resolveWallCounters, type CountersConfig } from "./counters";
-import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mts";
+import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { revenueCalendarDate } from '../shared/daily-revenue';
 import { loadWallLedger, previousLedgerPeriod } from './wall-ledger';
 import { loadRevenueCoverage } from './unread-revenue';

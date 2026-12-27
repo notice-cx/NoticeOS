@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FINDING_TRAFFIC, readFindingTraffic, usualRate } from '../src/finding-traffic.mts';
+import { FINDING_TRAFFIC, readFindingTraffic, usualRate } from '../src/finding-traffic.mjs';
 
 const HALF = 'The estimate is half of the difference over 30 days.';
 

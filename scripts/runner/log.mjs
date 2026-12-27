@@ -6,7 +6,7 @@
 import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import { skipIsNew } from '../job-runs.mjs';
-import { redactLogText } from '../os-log.mts';
+import { redactLogText } from '../os-log.mjs';
 import { LOG_FILE } from './config.mjs';
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { expect, it } from 'vitest';
-import { ANALYSIS_WORKFLOWS_PATH } from '../../../scripts/analysis-workflow-request.mts';
-import type { WorkspaceContext } from '../../../scripts/workspace-admission.mts';
+import { ANALYSIS_WORKFLOWS_PATH } from '../../../scripts/analysis-workflow-request.mjs';
+import type { WorkspaceContext } from '../../../scripts/workspace-admission.mjs';
 import { seedConfigDocuments } from '../src/config-store.js';
 import { putCredential } from '../src/credentials.js';
 import { handleAnalysisAssignment } from '../src/routes/analysis-assignment.js';

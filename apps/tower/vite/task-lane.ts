@@ -6,10 +6,10 @@
 // answers these paths read-only from worker/tasks-route.ts.
 
 import type { Plugin, ViteDevServer } from "vite";
-import { readTaskProjects, type TaskProjectReadOptions } from "../../../scripts/task-project-config.mts";
+import { readTaskProjects, type TaskProjectReadOptions } from "../../../scripts/task-project-config.mjs";
 import { TASK_SERVICE_APP_PATH, TASK_SERVICE_NOT_CONNECTED, TASK_SERVICE_STATUS_PATH } from "../shared/tasks";
-import type { TaskService } from "../../../scripts/task-service.mts";
-import { taskCacheDir } from "../../../scripts/task-service-cache.mts";
+import type { TaskService } from "../../../scripts/task-service.mjs";
+import { taskCacheDir } from "../../../scripts/task-service-cache.mjs";
 import { handleTaskServiceRequest, registerTowerApp, taskServiceStatus } from "./task-service-lane";
 import { DEFAULT_REPO_ROOT, crossOrigin, laneMiddleware, type LaneReply, type LaneRequest } from "./lane";
 

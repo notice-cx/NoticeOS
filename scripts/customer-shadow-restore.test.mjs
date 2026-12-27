@@ -4,11 +4,11 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { openPlatformProvisioning } from '../packages/postgres/src/platform-provisioning.mts';
-import { openWorkspaceStore } from '../packages/postgres/src/store.mts';
+import { openPlatformProvisioning } from '../packages/postgres/src/platform-provisioning.mjs';
+import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
 import { applyMigrations, bootstrapWorkspace } from './postgres-migrate.mjs';
-import { openOnLoopbackPort } from './postgres-test-cluster.mts';
+import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 

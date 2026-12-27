@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { LIFECYCLE_ANNOTATION_KIND } from '../packages/contract/src/configuration.mts';
+import { LIFECYCLE_ANNOTATION_KIND } from '../packages/contract/src/configuration.mjs';
 
 // A stage move is recorded on the annotation timeline under one kind, and the
 // store refuses a kind its CHECK constraint does not list, so the kind both

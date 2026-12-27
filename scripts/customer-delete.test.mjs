@@ -8,7 +8,7 @@ import { deletedOn } from './customer-deleted-workspaces.mjs';
 import { deletePerson, deleteWorkspace, reportFiles, SIGN_IN_TABLES } from './customer-delete.mjs';
 import { findPostgres } from './postgres-dev.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
-import { openOnLoopbackPort } from './postgres-test-cluster.mts';
+import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 import { sealedProviderSql } from './test-fixtures/customer-backup.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';

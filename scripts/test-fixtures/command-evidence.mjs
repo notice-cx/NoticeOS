@@ -2,7 +2,7 @@
 // They are diagnostic evidence, never migration consent or a retry policy.
 import * as fs from 'node:fs';
 import path from 'node:path';
-import { redactLogText } from '../os-log.mts';
+import { redactLogText } from '../os-log.mjs';
 
 export function commandEvidence(directory, { secrets = [] } = {}) {
   if (!path.isAbsolute(directory) || !Array.isArray(secrets) || secrets.some(value => typeof value !== 'string' || !value)) {

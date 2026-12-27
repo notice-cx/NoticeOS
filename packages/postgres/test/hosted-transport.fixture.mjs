@@ -1,7 +1,7 @@
 // Disposable transport qualification only; never exposed as a product entry.
 import pg from 'pg';
-import { openStore, runInWorkspace, withHostedWorkspaceStore } from '../src/store.mts';
-import { openIdentity } from '../src/identity.mts';
+import { openStore, runInWorkspace, withHostedWorkspaceStore } from '../src/store.mjs';
+import { openIdentity } from '../src/identity.mjs';
 const { Pool } = pg;
 
 export async function observeTransport(connectionString, workspaces) {

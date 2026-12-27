@@ -3,9 +3,9 @@
  * fallback and no public arbitrary workspace-summary lookup. */
 import { sql } from 'kysely';
 import { identityEngine, identityMembership, openIdentityDatabase, validateIdentityOptions, UUID,
-  IdentityRefused, type IdentityOptions } from './identity-engine.mts';
-import type { MembershipRole, SessionFacts, WorkspaceStatus } from './identity.mts';
-import { normalizedDisplayName, type PersonalProfile } from '../../../scripts/identity-protocol.mts';
+  IdentityRefused, type IdentityOptions } from './identity-engine.mjs';
+import type { MembershipRole, SessionFacts, WorkspaceStatus } from './identity.mjs';
+import { normalizedDisplayName, type PersonalProfile } from '../../../scripts/identity-protocol.mjs';
 
 export const WORKSPACE_CHOICES_PAGE_SIZE = 100;
 export interface BrowserWorkspaceChoice {

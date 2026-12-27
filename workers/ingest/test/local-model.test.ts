@@ -1,7 +1,7 @@
 import { PORTFOLIO_BRIEF_MAX_BYTES, portfolioBriefEvidenceSchema, type PortfolioBriefEvidence } from '@noticeos/contract/portfolio-brief';
 import { portfolioBriefPrompt } from '../src/portfolio-brief-prompt.js';
-import { MODEL_GENERATION_TIMEOUT_MS } from '../../../scripts/portfolio-brief-failure.mts';
-import { captureWorkflowDiagnostic } from '../../../scripts/workflow-diagnostics.mts';
+import { MODEL_GENERATION_TIMEOUT_MS } from '../../../scripts/portfolio-brief-failure.mjs';
+import { captureWorkflowDiagnostic } from '../../../scripts/workflow-diagnostics.mjs';
 import { DEFAULT_LOCAL_MODEL_OUTPUT_TOKENS, LOCAL_MODEL_OUTPUT_TOKENS } from '@noticeos/contract/local-model-settings';
 import { env } from 'cloudflare:test';
 import { expect, it, vi } from 'vitest';

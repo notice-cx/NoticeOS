@@ -1,5 +1,5 @@
-import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mts';
-import { WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
+import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mjs';
+import { WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBrowserRuntime, BrowserRetiredError } from '@/lib/browser-runtime';
 import { createApi, ApiError, renameAsset, fetchWall } from '@/lib/api';
