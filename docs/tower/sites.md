@@ -43,7 +43,7 @@ The order is the same every time for the same reports and tasks:
 3. **Upkeep**: other bugs and maintenance tasks. A low-priority one moves up here after 28 days.
 4. **Improvement**: ideas from tasks and reports, the highest estimated return first.
 
-Between two problems, the product that earned more this month goes first. Notice keeps an improvement waiting while another improvement is underway on that product or a result is being measured there. An idea stays out while its finding is dismissed. After its task closes without being done, it stays out until later reports support it. A product set to monitor only gets problems and upkeep, never improvements.
+Between two problems, the product that earned more this month goes first. Notice keeps an improvement waiting while another improvement is underway on that product or a result is being measured there. An idea stays out while its finding is dismissed. After its task closes without being done, it stays out until later reports support it. A task that [your correction](../guides/add-your-first-site.md#tasks-a-correction-pauses) has paused waits until the correction ends or you undo it. A product set to monitor only gets problems and upkeep, never improvements.
 
 **Medium confidence** means one piece of evidence is missing and **Low confidence** means two or more are. The text beside it names them, such as **Nobody has estimated its value**. A missing estimate is not counted as zero. When a product's reports can't be read, the list says so.
 

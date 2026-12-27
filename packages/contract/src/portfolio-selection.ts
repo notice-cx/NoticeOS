@@ -48,6 +48,8 @@ export interface PortfolioProduct {
   underway: readonly Pick<PortfolioTask, 'taskId' | 'title' | 'kind'>[];
   /** Ideas that were turned down, by the task that holds each one. */
   setAside: readonly { taskId: string; title: string; at: string }[];
+  /** Tasks the person's active correction holds back, and when it ends. */
+  paused?: { tasks: readonly { taskId: string; why: string }[]; until: string } | null;
   /** A running outcome check, with the date it is next read. */
   measuring: { next: string | null } | null;
   /** The parked task that returns first. */
@@ -181,6 +183,8 @@ function holdOf(input: PortfolioInput, product: PortfolioProduct, plan: Portfoli
     return { why: suggestion.work.why,
       reconsider: product.measuring ? checkOf(product, nowMs) : { on: null, when: 'when a new report arrives from the same source' } };
   }
+  const pause = candidate.urgency === 'incident' ? undefined : product.paused?.tasks.find(row => row.taskId === candidate.taskId);
+  if (pause) return { why: pause.why, reconsider: { on: upcoming(product.paused!.until, nowMs), when: 'when your correction ends or you undo it' } };
   if (candidate.urgency !== 'improvement') return null;
   if (!product.read) {
     return { why: 'Its reports couldn’t be read, so a problem there would not show here.',

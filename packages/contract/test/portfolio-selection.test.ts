@@ -218,3 +218,14 @@ it('gives the same answer for the same facts in any order, without permission to
   expect(result.mayPublish).toBe(false);
   expect(choose([])).toEqual({ next: null, waiting: [], policy: 'v1.0', mayPublish: false });
 });
+
+it('leaves a task the owner paused with a correction, but never a customer problem', () => {
+  const paused = { tasks: [{ taskId: 'a-1', why: 'The count looks wrong. Check the numbers it relies on first.' }], until: '2026-07-12T12:00:00.000Z' };
+  const other = product('beta', { tasks: [task('b-1', { card: card(10) })] });
+  const pick = (facts: Partial<PortfolioTask>) => choose([product('alpha', { paused, tasks: [task('a-1', { card: card(90_000), ...facts })] }), other]);
+  expect(pick({}).next).toMatchObject({ taskId: 'b-1' });
+  expect(waits(pick({}), 'alpha')).toMatchObject({ state: 'held', taskId: 'a-1', why: paused.tasks[0]!.why,
+    reconsider: { on: '2026-07-12', when: 'when your correction ends or you undo it' } });
+  expect(pick({ kind: 'upkeep', priority: 1 }).next).toMatchObject({ taskId: 'b-1' });
+  expect(pick({ kind: 'repair', priority: 0 }).next).toMatchObject({ taskId: 'a-1', urgency: 'incident' });
+});
