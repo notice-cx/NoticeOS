@@ -2,7 +2,7 @@
 . "$(dirname -- "${BASH_SOURCE[0]}")/paths.sh" || return 1
 noticeos_toolchain=$(python3 "$NOTICEOS_CLOUD_SOURCE/requirements.py" tools) || return 1
 if [ ! -x "$noticeos_toolchain/node_modules/.bin/node" ] || [ ! -x "$noticeos_toolchain/node_modules/.bin/pnpm" ]; then
-  printf '%s\n' 'NoticeOS toolchain needs preparation: run bash dev/cloud/prepare.sh' >&2
+  printf '%s\n' 'Notice toolchain needs preparation: run bash dev/cloud/prepare.sh' >&2
   unset noticeos_toolchain
   return 1
 fi

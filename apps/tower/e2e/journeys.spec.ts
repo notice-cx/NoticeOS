@@ -287,7 +287,7 @@ test("desk pages share the same content edges", { tag: LAYOUT_REVIEW }, async ({
     await page.route("**/api/workflows*", route => route.fulfill({ json: payload }));
     await page.goto(`/workflows/panel-review?run=${encodeURIComponent(trace.id)}`);
     await expect(page.locator("html")).not.toHaveClass(/light/);
-    await page.getByText("Execution details", { exact: true }).click();
+    await page.getByText("Run details", { exact: true }).click();
     const output = page.getByRole("region", { name: "Step output", exact: true });
     const strip = output.locator("[data-kpi-strip]");
     await expect(strip.locator("[data-kpi]")).toHaveCount(4);
@@ -3821,7 +3821,7 @@ for (const [jobId, label] of [['panel-refresh', 'Local research summaries'], ['p
       await page.screenshot({ path: testInfo.outputPath(`local-job-pending-${theme}.png`), fullPage: true });
       await assertNoPageOverflow(page);
       finish();
-      if (jobId === 'backup') await page.getByText('Execution details', { exact: true }).click();
+      if (jobId === 'backup') await page.getByText('Run details', { exact: true }).click();
       const picker = page.getByRole('combobox', { name: 'Run', exact: true });
       await expect(picker).toHaveValue(`${jobId}@manual/${JOURNEY_NOW}`);
       await expect(picker.locator('option:checked')).toContainText('Manual');

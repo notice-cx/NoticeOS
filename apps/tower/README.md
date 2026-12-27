@@ -124,7 +124,7 @@ dispatcher in `worker/stored-read-route.ts`. Paths that exist today:
 - `/api/assets/:id` — one asset's read model; `?view=` returns one tab.
 - `/api/financials?period=YYYY-MM` — one accounting period's ledger, with
   `periods[]` on every answer including the `400`/`404` ones.
-  `?view=notice&period=YYYY-MM` is what NoticeOS cost and achieved that month and
+  `?view=notice&period=YYYY-MM` is what Notice cost and achieved that month and
   `?view=run&run=<id>` one workflow run's cost (`shared/notice-value.ts`).
 - `/api/alerts/history` — settled alerts, offset-paged with a `total`.
 - `/api/alerts/rules` — what each rule has cost over the last 90 days.

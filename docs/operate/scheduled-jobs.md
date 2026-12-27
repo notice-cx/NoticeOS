@@ -87,7 +87,7 @@ On a hosted server, owners and operators can run every job the server schedules 
 
 Backups use the installation's existing backup worker and retention settings. A deployment without manual execution support shows a disabled action with its reason.
 
-For scheduled and manual runs, **Execution details** shows each recorded stage's
+For scheduled and manual runs, **Run details** shows each recorded stage's
 **Inputs** and **Output**, including returned results and errors. Text is
 copyable, size limits are marked, and credential fields are redacted. Older
 runs show when inputs or output were not captured.

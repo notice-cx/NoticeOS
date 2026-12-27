@@ -58,7 +58,7 @@ async function readHead(tx: Transaction, key: string): Promise<(Stored & { versi
   return row && { ...stored(row.body), version: row.version };
 }
 
-/** The product at this address now. One that was archived, or is NoticeOS
+/** The product at this address now. One that was archived, or is Notice
  * itself, has no brief to read or save. */
 async function currentAsset(store: WorkspaceStore, id: string): Promise<AssetIdentity | null> {
   const [row] = await store.read(tx => tx.query<{ createdAt: string }>(

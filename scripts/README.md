@@ -166,7 +166,7 @@ source, or built here when none is published
 [fresh-install exception](../AGENTS.md#hard-invariants): it refuses existing
 folder content, project containers, volumes or network, and an existing
 selector, before it makes anything. The frozen schema, the one
-workspace and the NoticeOS task project are applied inside a one-off app
+workspace and the Notice task project are applied inside a one-off app
 container (`scripts/os-setup-container.mjs`).
 
 `scripts/os-convert-legacy.mjs` moves a legacy installation, one with Compose
@@ -180,7 +180,7 @@ never changes the old files and never migrates. Both are described in the
 # Prepare an asset repository's context
 
 Follow [the task project guide](../docs/guides/connect-a-task-project.md), then from the
-NoticeOS checkout:
+Notice checkout:
 
 ```sh
 pnpm project:prepare -- --repo /absolute/project-checkout --check
@@ -397,7 +397,7 @@ login whose account permits local forwarding only to the Tower's loopback
 port (`NOTICEOS_TOWER_PORT`; 5173 below), as `127.0.0.1:5173`
 (`AuthenticationMethods publickey`, `PasswordAuthentication no`,
 `KbdInteractiveAuthentication no`, `AllowTcpForwarding local`,
-`PermitOpen 127.0.0.1:5173`, `GatewayPorts no`, `MaxSessions 0`); NoticeOS
+`PermitOpen 127.0.0.1:5173`, `GatewayPorts no`, `MaxSessions 0`); Notice
 does not configure the machine's SSH service.
 
 ```sh
@@ -511,7 +511,7 @@ can conclude that no action is warranted. See
 ## The MCP endpoint
 
 **One MCP connection.** The demo deployment answers `POST /api/mcp`
-([`hosted-mcp.mts`](hosted-mcp.mts)) with every NoticeOS tool:
+([`hosted-mcp.mts`](hosted-mcp.mts)) with every Notice tool:
 `list_workspaces`, `get_task_guide`, the task tools, which it runs in the
 demo's own Ntasks as a visitor, and the Tower's read-model tools
 ([`read-model-tools.mts`](read-model-tools.mts)). A standalone installation
@@ -962,7 +962,7 @@ when they target the same database.
    Use a port outside the Tower's own ports and the reserved development ports.
    Prepare the team's workspace and project there. Create a service
    credential with write access to exactly the new team's project. Choose
-   a project that another NoticeOS workspace has never reserved.
+   a project that another Notice workspace has never reserved.
 2. Make a separate operator-owned plan file with mode `0600`. Use the fields
    in the [owner plan above](#enroll-the-owner-of-an-existing-standalone-workspace),
    with these values:
@@ -1260,7 +1260,7 @@ settings and store.
 ### Preview a workspace from an offline backup
 
 Use PostgreSQL 18 and an explicitly selected, owner-only custom-format
-Postgres dump. A NoticeOS backup folder can be selected with `--backup-dir`
+Postgres dump. A Notice backup folder can be selected with `--backup-dir`
 instead of `--dump`. Run the command without `--out` to identify the sole
 workspace and review the selected evidence counts. For a backup containing
 several workspaces, replace `--only-workspace` with `--workspace <uuid>`.

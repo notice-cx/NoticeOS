@@ -146,9 +146,7 @@ function SiteMonth({
           {booked ? null : <FailedSources reading={reading} />}
           {forecast ? (
             <p className="m-0 text-sm text-muted-foreground" data-site-money-forecast="">
-              <span className="whitespace-nowrap">
-                forecast <b className="font-semibold text-foreground">{formatSignedMoney(forecast.net, forecast.currency)}</b> not booked yet
-              </span>
+              forecast <b className="font-semibold text-foreground">{formatSignedMoney(forecast.net, forecast.currency)}</b> not booked yet
             </p>
           ) : null}
         </div>

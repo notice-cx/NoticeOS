@@ -1152,7 +1152,7 @@ describe("AgeBadge amber threshold", () => {
       <AgeBadge iso={hoursAgo(3)} cadenceHours={24} nowMs={NOW} />,
     );
     const badge = container.querySelector("span");
-    expect(badge?.className).toContain("text-muted-foreground");
+    expect(badge?.className).toContain("text-secondary-foreground");
     expect(badge?.className).not.toContain("text-warn");
     expect(badge?.textContent).toContain("3h");
   });
@@ -1221,7 +1221,7 @@ describe("StateChip — tone maps to a palette token (no bare state prose)", () 
     expect(getByText("Enabled")).toHaveAttribute("data-status-for", "collection:example.com");
     expect(getByText("Retired")).toHaveAttribute("data-status-for", "lifecycle:example.com");
     expect(getByText("Paused").className).toContain("text-info");
-    expect(getByText("Retired").className).toContain("text-muted-foreground");
+    expect(getByText("Retired").className).toContain("text-secondary-foreground");
   });
 });
 

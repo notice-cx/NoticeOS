@@ -31,7 +31,7 @@ The **All products** label marks rules that apply across your portfolio. Lower *
 
 The schedules of the collections no connection feeds, one row each, such as **Nightly reports** and **Live traffic and counters**. A collection fed by a connection is scheduled on its **Manage** panel on **Integrations**.
 
-Under the schedules are the search panels' history window (**Each pass requests**, **Cost per pass**) and freshness bar. **Nightly report pulls** lists each asset whose report the product fetches.
+Under the schedules, **Search history to read** sets how many days of search history each refresh reads (**Each refresh reads**, **Cost per refresh**), and **Stale after** sets how old a source may get before it is marked stale. **Nightly report pulls** lists each asset whose report the product fetches.
 
 ### TV dashboard
 
@@ -101,7 +101,7 @@ Select **Disconnect** and **Confirm disconnect** to end an agent's access to Not
 - An unresolvable zone shows **Unknown zone · UTC used**.
 - **not read yet** means the spend has not been read this session.
 - Before any reports exist the alert-rules replay shows **No reports to replay yet**.
-- The freshness bar shows **Fits the window** or **Outside the window**.
+- **Stale after** shows **Within the history** when it is no longer than **Search history to read**, or **Longer than the history** when it is.
 - **Nightly report pulls** shows each asset as **Enabled** or **Paused**, or **None · assets send their own**.
 - **No countdown set.** means the top strip shows none; **Saved countdown is invalid** shows why a saved countdown cannot be drawn.
 - Unclaimed assets are marked **No owner**.

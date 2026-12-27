@@ -1,5 +1,5 @@
 // `pnpm db:try-tower`: the Tower on a throwaway development database in a
-// folder of its own, which never reaches the NoticeOS stack's store,
+// folder of its own, which never reaches the Notice stack's store,
 // installation folder, secrets, logs or ports.
 //
 // The first tests pin the plan (every path it writes, every variable its Tower
@@ -60,7 +60,7 @@ const inside = (child, parent) => {
 
 // ─── The plan ────────────────────────────────────────────────────────────────
 
-test('everything a run keeps is inside its own folder, and none of it is the NoticeOS stack’s', () => {
+test('everything a run keeps is inside its own folder, and none of it is the Notice stack’s', () => {
   const plan = startPlan({ root: REPO_ROOT, dir: path.join('.local', 'try-tower') });
   assert.equal(plan.home, path.join(REPO_ROOT, '.local', 'try-tower'));
   const owner = statePaths(REPO_ROOT);
@@ -149,7 +149,7 @@ test('a lane reaches the door and the bearer of the installation its dev server 
   ]);
 });
 
-test('the NoticeOS stack’s ports are the runner’s own port map', () => {
+test('the Notice stack’s ports are the runner’s own port map', () => {
   assert.deepEqual([...MANAGED_PORTS].sort(), [CONFIG.towerPort, CONFIG.ingestPort, POSTGRES_PORT].sort());
 });
 
@@ -165,7 +165,7 @@ test('a run refuses, in one line, a missing folder, a stack port, the checkout, 
   const root = tempDir(t, 'start-root-');
   const refusal = (options, fsView) => planRefusal(startPlan({ root, dir: path.join(root, 'runtime'), ...options }), fsView);
   for (const port of [5173, 8790, 8791, 5431, 5432]) {
-    assert.match(refusal({ port }), /belongs to the NoticeOS stack/);
+    assert.match(refusal({ port }), /belongs to the Notice stack/);
   }
   assert.match(refusal({ port: 80 }), /1024 to 65534/);
   assert.match(refusal({ port: 65535 }), /1024 to 65534/);
@@ -451,7 +451,7 @@ test('two developer commands seed a real Tower on its own new database, then sto
     const exited = new Promise((resolve, reject) => { child.once('exit', resolve); child.once('error', reject); });
     const started = new Promise((resolve, reject) => {
       const timer = setTimeout(() => done(new Error('development start readiness timed out')), 120_000);
-      const check = () => { if (output.includes('NoticeOS is running:')) done(); };
+      const check = () => { if (output.includes('Notice is running:')) done(); };
       const done = error => {
         clearTimeout(timer);
         child.stdout.off('data', check);

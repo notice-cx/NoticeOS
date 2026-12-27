@@ -89,11 +89,11 @@ export function BarStrip({
   return (
     <>
     <div
-      className={cn("@container/strip relative flex h-12 flex-col", className)}
+      className={cn("@container/strip relative flex h-12 min-h-max flex-col", className)}
       data-bar-strip=""
       onPointerLeave={() => setHover(null)}
     >
-        <div role="img" aria-label={[stripSummary(ariaLabel, data, nowPoint, baseline, format, partialDays.size), nowPoint ? split(nowPoint) : ""].filter(Boolean).join("; ")} className={cn("relative flex min-h-0 flex-1 items-end", data.length > 20 ? "gap-0.5" : "gap-1")}>
+        <div role="img" aria-label={[stripSummary(ariaLabel, data, nowPoint, baseline, format, partialDays.size), nowPoint ? split(nowPoint) : ""].filter(Boolean).join("; ")} className={cn("relative flex min-h-4.5 flex-1 items-end", data.length > 20 ? "gap-0.5" : "gap-1")}>
           {data.map((point, index) => {
             const provisional = provisionalFrom !== null && point.t >= provisionalFrom;
             const incomplete = !provisional && point.v !== null && partialDays.has(point.t);
@@ -147,7 +147,7 @@ export function BarStrip({
             />
           ) : null}
         </div>
-        <div className="mt-1 flex shrink-0 items-baseline justify-between gap-2 text-micro tabular-nums text-muted-foreground" aria-hidden>
+        <div className="mt-1 flex shrink-0 items-start justify-between gap-2 text-micro tabular-nums text-muted-foreground" aria-hidden>
           {shown ? (
             <span className="flex min-w-0 flex-wrap gap-x-[0.35em] text-foreground">
               <span className="whitespace-nowrap">{formatSeriesDate(shown.t)} · {shown.v === null ? "not reported" : format(shown.v)}</span>
@@ -157,9 +157,13 @@ export function BarStrip({
           ) : (
             <>
               <span className="whitespace-nowrap">{data[0] ? formatSeriesDate(data[0].t) : ""}</span>
-              {/* Shown only where the strip has room for it beside both dates; the
+              {/* Shown only where the strip has room for it beside both dates: with
+                  larger text it wraps below the one line this box keeps. The
                   dashed rule and the strip's name still carry it. */}
-              {baseline ? <span className="hidden whitespace-nowrap @[15rem]/strip:inline">{baseline.label}</span> : null}
+              {baseline ? <span className="hidden h-[1lh] min-w-0 flex-1 flex-wrap justify-center overflow-hidden @[15rem]/strip:flex">
+                <span className="h-full w-px" />
+                <span className="whitespace-nowrap">{baseline.label}</span>
+              </span> : null}
               <span className="whitespace-nowrap">{data.at(-1) ? formatSeriesDate(data.at(-1)!.t) : ""}</span>
             </>
           )}

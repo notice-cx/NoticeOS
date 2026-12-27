@@ -103,7 +103,7 @@ test('refuses external URLs, non-HTTP schemes, and origin mismatches', () => {
   );
 });
 
-test('refuses managed NoticeOS stack ports and colliding blocks', () => {
+test('refuses managed Notice stack ports and colliding blocks', () => {
   for (const managedPort of MANAGED_START_PORTS) {
     assert.throws(() => assertThrowawayPort(managedPort), /MANAGED_START_PORTS/u);
     assert.throws(() => assertThrowawayPort(managedPort - 1), /MANAGED_START_PORTS/u);
@@ -118,7 +118,7 @@ test('refuses managed NoticeOS stack ports and colliding blocks', () => {
     );
     assert.throws(
       () => resolveTarget(parseArgs([`http://127.0.0.1:${managedPort}/`]), { spawnedPort: 6100 }),
-      /NoticeOS stack port/u,
+      /Notice stack port/u,
     );
   }
 });

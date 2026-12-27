@@ -3,7 +3,7 @@
 *One capability-agnostic contract covering everything the Sense stage
 ingests: asset reports, centrally-pulled external signals, revenue & cost, and
 timeline annotations. Every asset sends data in the same **shapes**, so adding
-an asset means pointing NoticeOS at its report, not writing an integration.*
+an asset means pointing Notice at its report, not writing an integration.*
 
 ## Glossary
 
@@ -12,7 +12,7 @@ an asset means pointing NoticeOS at its report, not writing an integration.*
   (worker counters, first-party DB rows, storage counts). It never contains
   client-side analytics or external API data about the asset. From here on,
   this doc uses "report" for it.
-- **Signal** — anything NoticeOS pulls centrally about an asset: GSC, GA4,
+- **Signal** — anything Notice pulls centrally about an asset: GSC, GA4,
   SERP panels, backlinks, revenue reports. Signals are joined to reports on
   asset id.
 - **Metric** — one named series inside a report or signal.
@@ -255,7 +255,7 @@ repository at one commit, sent to `POST /api/codebase-report` with the same
 ## Central signals
 
 GSC, GA4, DataForSEO ranking/SERP/LLM signals, backlinks and CrUX, pulled by
-NoticeOS crons with portfolio credentials, plus the revenue and cost data
+Notice crons with portfolio credentials, plus the revenue and cost data
 below.
 
 The ingest Worker collects the latest seven dates of Search Console
@@ -427,7 +427,7 @@ run, because the alert must describe the latest night, and appends every
 run's own reading to `flag_evidence` — the summary is a current view, never
 the only copy. The store's own ingest freshness is a Tower metric
 ([doc 06](06-operations.md)) — a push cron that stopped three weeks ago with
-no alert must raise an `error` flag on NoticeOS's own asset (`is_os`), not be
+no alert must raise an `error` flag on Notice's own asset (`is_os`), not be
 found later by chance.
 
 ## Session exploration

@@ -18,10 +18,10 @@ answer engines, asset-agnostic from day one, same as the signal contract.
 2. **Brand mentions predict AI visibility ~3× better than backlinks do**
    (Ahrefs, 75k brands). So brand-demand and mention signals are KPIs, not vanity metrics.
 
-## Signals live in NoticeOS, not in asset workers
+## Signals live in Notice, not in asset workers {#signals-live-in-noticeos-not-in-asset-workers}
 
 Unlike the asset's report (each asset reports on itself), SEO signals are
-pulled **centrally** by NoticeOS crons: the external APIs (GSC, GA4,
+pulled **centrally** by Notice crons: the external APIs (GSC, GA4,
 DataForSEO) need portfolio-level credentials and a shared spend budget, and
 none of it requires code inside the asset. Assets contain no search-signal
 code; the Tower joins the asset's report × search signals on the asset id. One table family in the store, one row per (asset, date, signal).

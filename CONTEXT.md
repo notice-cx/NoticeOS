@@ -1,6 +1,6 @@
-# NoticeOS
+# Notice
 
-The language of the portfolio operating system and its evidence. This glossary is for operators and contributors; it changes when a domain term is resolved and is retired when the context it describes is retired.
+The language of Notice, a Product Harness, and its evidence. This glossary is for operators and contributors; it changes when a domain term is resolved and is retired when the context it describes is retired.
 
 ## Language
 
@@ -22,7 +22,7 @@ A person's current role in one workspace. Membership in one workspace does not g
 A service identity authorized for specific work in a workspace. A queued job retains its owner but must still be authorized when it runs.
 
 **Deployment**:
-A running installation of NoticeOS and its supporting services. Platform maintenance belongs to the deployment, not to a customer workspace.
+A running installation of Notice and its supporting services. Platform maintenance belongs to the deployment, not to a customer workspace.
 
 **Demo workspace**:
 A real workspace containing explicitly synthetic assets and evidence. Public visitors can explore it; a separate simulator supplies its ongoing activity.
@@ -82,15 +82,15 @@ How current an observation's reporting period is when it is read, under the appl
 ### Work and task evidence
 
 **Task**:
-A piece of work coordinated by NoticeOS, whether it concerns the system itself or a managed project. Tasks share a model for status, ownership, dependencies, approval gates and completion evidence; completing a task does not establish a business outcome.
+A piece of work coordinated by Notice, whether it concerns the system itself or a managed project. Tasks share a model for status, ownership, dependencies, approval gates and completion evidence; completing a task does not establish a business outcome.
 _Avoid_: External ticket as the universal work model
 
 **Task hub**:
-The central authority for all work coordinated by NoticeOS, including work originating in an external tool. Projects organize work within this authority.
+The central authority for all work coordinated by Notice, including work originating in an external tool. Projects organize work within this authority.
 _Avoid_: Optional task source
 
 **External task integration**:
-A connection that maps work between an external tool and the NoticeOS task model. The external tool's workflow does not replace the common model.
+A connection that maps work between an external tool and the Notice task model. The external tool's workflow does not replace the common model.
 
 **Task handoff**:
 The transfer of responsibility for a task between people or agents, including agents using different tools. The same task record preserves its identity, current state, dependencies and evidence across the handoff.

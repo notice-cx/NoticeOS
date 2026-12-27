@@ -170,7 +170,7 @@ export default function FinancialsRoute() {
       ) : null}
 
       {isPending ? (
-        <EmptyState title="Loading the ledger…" />
+        <EmptyState title="Loading money…" />
       ) : missingPeriod ? (
         <MissingPeriod period={requestedPeriod ?? ""} periods={missingPeriod.periods} hasBanking={banking?.state === 'recorded'} />
       ) : !data ? (
@@ -848,6 +848,7 @@ function Costs({
 
       <CollectionEditor
         register="recurring-costs"
+        describe="Subscriptions with a fixed price, counted every month they run"
         statesReadOnly={false}
         rows={recurringCosts}
         slug="financials-recurring-cost"
@@ -900,7 +901,7 @@ function Costs({
            orders, the cash already spent, and how many are still being spread
            across the shown month. */
         describe={
-          domainOrders.length === 0 ? undefined : (
+          domainOrders.length === 0 ? "Domains paid for in advance" : (
             <span className="tabular-nums" data-domain-terms>
               {domainOrders.length} {domainOrders.length === 1 ? "order" : "orders"} ·{" "}
               {formatUsd(paid, CENTS)} paid · {amortizing} amortizing this month

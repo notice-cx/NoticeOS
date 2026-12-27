@@ -276,7 +276,7 @@ function FunnelBlock({ funnel }: { funnel: ProductFunnel }) {
               // A fixed number column: every row is its own grid, and an `auto`
               // column would end each bar at a different x — bars that do not
               // share a right edge cannot be compared by length.
-              className="grid grid-cols-[minmax(0,1fr)_7.5rem] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_7.5rem]"
+              className="grid grid-cols-[minmax(0,1fr)_minmax(7.5rem,max-content)] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_7.5rem]"
               data-funnel-step={step.step}
               {...(isDrop ? { "data-largest-drop": "" } : {})}
             >

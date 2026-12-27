@@ -138,10 +138,10 @@ export function panelPublicationGap(freshness, landing) {
 }
 
 /** Where the reviewer reads the evidence: the version this review covers,
- * through NoticeOS's panel tools, and the same files on the OS's own machine. */
+ * through Notice's panel tools, and the same files on the OS's own machine. */
 function panelSource(landing, osCheckout) {
   const version = landing.version ? ` version=${landing.version}` : '';
-  if (osCheckout === null) return `In NoticeOS, open the published search report for ${landing.asset}, version ${landing.version}. Review the figures for the collection date.`;
+  if (osCheckout === null) return `In Notice, open the published search report for ${landing.asset}, version ${landing.version}. Review the figures for the collection date.`;
   return `On the Notice MCP server (\`notice\`), open get_panel asset=${landing.asset}${version} and read its attention list first. ` +
     `Use get_search_review if available and query_panel for detail on the same version. On the OS's own machine the files are in ${osCheckout} ` +
     `(${panelReportRelativePath(landing.asset)}/), and docs/20-signal-panels.md there is the read contract.`;
@@ -170,7 +170,7 @@ export function panelReviewDescription(landing, { osCheckout = OS_CHECKOUT } = {
     `WHERE: ${panelSource(landing, osCheckout)} Start with signal_trend_daily and the gsc_*, ga4_* and bing_webmaster_* tables. Use ${table}dataforseo_ranked_keywords, dataforseo_competitor_*, dataforseo_backlinks_* and dataforseo_llm_mentions_* as context. Work from stored evidence.`,
     [
       'FIX: Follow the weekly search review workflow in the panel read contract.',
-      `1. Check freshness and coverage for each source. Compare equal, complete measured periods at the same level of detail. Record provisional, stale, capped and suspect evidence and omit it from conclusions it cannot support.${roster} Route material collection defects to the NoticeOS tracker and continue with independent evidence.`,
+      `1. Check freshness and coverage for each source. Compare equal, complete measured periods at the same level of detail. Record provisional, stale, capped and suspect evidence and omit it from conclusions it cannot support.${roster} Route material collection defects to the Notice tracker and continue with independent evidence.`,
       '2. Check due readback tasks and standing protections. For each candidate surface, use git log on its content sources and record its measurement state and last content ship date and commit. Add evidence to the existing readback when an active window or recent change makes a verdict premature.',
       '3. Rank candidates by observed lost or attainable clicks, relevant outcomes, confidence and effort. Use modeled demand as a lead. For each selected action state the upside range, smallest test, success measure and stop rule. Include dollars only where supported. Annotate existing work before filing anything new.',
       `4. Record coverage and reasons for leaving groups alone, plus material exceptions. Read backlink and AI mention detail only when it changes a decision. ${termDecision}`,

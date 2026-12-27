@@ -1383,7 +1383,7 @@ export async function probeStoreLane(lane, store, { fetchImpl = fetch } = {}) {
           state: 'fail',
           label: lane.label,
           detail: `the OS answered nothing at ${url} — ${r.networkError}`,
-          sub: ['fix: the credential is stored; re-run once NoticeOS is serving again (`pnpm os:status`).'],
+          sub: ['fix: the credential is stored; re-run once Notice is serving again (`pnpm os:status`).'],
         },
       ],
       proofs: [],
@@ -1636,7 +1636,7 @@ async function main() {
       : c.dim(
           `  env only: ${secretSource ?? 'none on this machine'}` +
             ` — the OS is not answering at ${store.origin}, so a credential connected in the` +
-            ' product is invisible here. Start NoticeOS (`pnpm os:start`) for the full answer.',
+            ' product is invisible here. Start Notice (`pnpm os:start`) for the full answer.',
         ),
   );
   if (secretsError !== null && !store.reachable) {

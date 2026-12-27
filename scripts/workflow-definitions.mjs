@@ -46,7 +46,7 @@ const localSteps = {
 export const WORKFLOW_DEFINITIONS = ALL_SCHEDULED_JOBS.map((job) => {
     const stages = job.local
         ? [action('execute', job.label, localSteps[job.id] ?? 'Runs in the local service on this machine.', job.group === 'Monitoring' ? 'check' : 'task', [])]
-        : [action('config', 'Load collection settings', 'Reads the saved configuration for this execution.', 'task', []), ...workerSteps[job.id]];
+        : [action('config', 'Load collection settings', 'Reads the saved settings for this run.', 'task', []), ...workerSteps[job.id]];
     return { ...job, version: job.id === 'notifications' ? 2 : 1, triggerKind: job.manualOnly ? 'manual' : job.id === 'notifications' ? 'event' : 'schedule', stages: [...stages,
-            action('record', 'Record execution', 'Persists this run’s result for operational history.', 'storage', job.local ? ['execute'] : workerSteps[job.id].map((s) => s.id))] };
+            action('record', 'Save the result', 'Keeps this run’s result in the history.', 'storage', job.local ? ['execute'] : workerSteps[job.id].map((s) => s.id))] };
 });

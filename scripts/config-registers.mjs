@@ -979,13 +979,13 @@ export const CONFIG_KNOBS = {
     'panel-refresh-window': {
         file: 'config/signal-panels.json',
         pointer: '/refresh/windowDays',
-        label: 'Panel history window',
+        label: 'Search history to read',
         unit: 'Days',
         owner: 'config/signal-panels.README.md',
         surface: '/settings',
         field: {
             name: 'windowDays',
-            label: 'Panel history window',
+            label: 'Search history to read',
             type: 'integer',
             required: true,
             min: 1,
@@ -998,13 +998,13 @@ export const CONFIG_KNOBS = {
     'panel-freshness-bar': {
         file: 'config/signal-panels.json',
         pointer: '/refresh/freshnessMaxAgeDays',
-        label: 'Panel freshness bar',
+        label: 'Stale after',
         unit: 'Days',
         owner: 'config/signal-panels.README.md',
         surface: '/settings',
         field: {
             name: 'freshnessMaxAgeDays',
-            label: 'Panel freshness bar',
+            label: 'Stale after',
             type: 'integer',
             required: true,
             min: 1,

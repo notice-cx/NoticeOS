@@ -401,8 +401,8 @@ async function supervise({ exposeTowerToLan }) {
   log(
     'INFO',
     samePath(REPO_ROOT, HOME_ROOT)
-      ? `starting NoticeOS local runner (repo: ${REPO_ROOT} · commit ${runnerState.commit?.slice(0, 8) ?? 'unknown'})`
-      : `starting NoticeOS local runner from its code folder (code: ${REPO_ROOT} · commit ${
+      ? `starting Notice local runner (repo: ${REPO_ROOT} · commit ${runnerState.commit?.slice(0, 8) ?? 'unknown'})`
+      : `starting Notice local runner from its code folder (code: ${REPO_ROOT} · commit ${
           runnerState.commit?.slice(0, 8) ?? 'unknown'
         } · state: ${HOME_ROOT})`,
   );
