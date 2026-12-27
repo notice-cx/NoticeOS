@@ -181,7 +181,7 @@ async function paidSchedule(root, db, clock, release, { startAt, sites, families
     await spend(otherMs);
     return { outcome: 'ran' };
   }, targets: async () => [{ job: 'panel-refresh', schedule: { enabled: true, cron: '10 13 * * *' }, assets: names }] };
-  const backup = own('backup', { ok: true });
+  const backup = { ...own('backup', { ok: true }), operatorNotice: () => null, ownerless: async () => false };
   /** The app starts, as after a restart, with `resumeSince` as its settings file's date. */
   const start = async ({ resumeSince = startAt } = {}) => {
     forgetIsolateState();
