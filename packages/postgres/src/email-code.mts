@@ -67,7 +67,7 @@ async function input(request: Request): Promise<{ email: string; otp?: string }>
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   let value: { email?: unknown; otp?: unknown };
-  try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+  try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes)); }
   catch { throw new IdentityRefused('Identity input refused'); }
   if (!value || typeof value.email !== 'string' || value.email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value.email)) {
     throw new IdentityRefused('Identity input refused');

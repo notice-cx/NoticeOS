@@ -111,7 +111,7 @@ async function value(response: Response): Promise<Record<string, unknown>> {
   const joined = new Uint8Array(size); let offset = 0;
   for (const chunk of bytes) { joined.set(chunk, offset); offset += chunk.byteLength; }
   let data: unknown;
-  try { data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(joined)); } catch { refuse(); }
+  try { data = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(joined)); } catch { refuse(); }
   if (!data || typeof data !== 'object' || Array.isArray(data)) refuse();
   return data as Record<string, unknown>;
 }
