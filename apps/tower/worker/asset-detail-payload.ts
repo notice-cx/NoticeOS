@@ -9,6 +9,7 @@ import { pendingSearchTerms } from "@noticeos/contract/search-terms";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSite, type SiteRecord } from "./asset-registry";
 import { loadWorkspaceGoal } from "./product-goal";
+import { loadSourceMatches } from "./source-match";
 import { loadDailyRevenue, readSiteNames } from "./daily-revenue";
 import { loadRevenueCoverage } from "./unread-revenue";
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
@@ -1832,6 +1833,7 @@ async function assembleAssetDetail(
     codeLines,
     codeChecks,
     productGoal,
+    sourceMatches,
   ] = await Promise.all([
     // One read and evidence selection supplies both rows and condition counts.
     (async () => {
@@ -1969,6 +1971,7 @@ async function assembleAssetDetail(
     wants("codeLines") ? readCodeLines(store, id, now) : null,
     wants("metrics") ? readLatestChecks(store, id) : null,
     wants("metrics") && !asset.isOs && asset.status !== "retired" ? loadWorkspaceGoal(store, asset, nowMs) : null,
+    wants("metrics") && !asset.isOs && asset.status !== "retired" ? loadSourceMatches(store, asset) : null,
   ]);
 
   const { rows: openFlagRows, reviewed } = openRead;
@@ -2192,6 +2195,7 @@ async function assembleAssetDetail(
     ...(wants("metrics") ? {
       metrics,
       productGoal,
+      sourceMatches,
       productEvidence: {
         code: codeChecks,
         ...feedbackSummary(latest?.envelope),

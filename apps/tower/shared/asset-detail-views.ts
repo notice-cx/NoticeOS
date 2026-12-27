@@ -45,7 +45,7 @@ interface SectionFields {
   /** Drawn on no tab: the whole page, which agents read, is what carries it. */
   pageFaults: Pick<AssetDetailPayload, "pageFaults">;
   /** The 30 newest nightly reports, per metric. */
-  metrics: Pick<AssetDetailPayload, "metrics" | "productEvidence" | "productGoal">;
+  metrics: Pick<AssetDetailPayload, "metrics" | "productEvidence" | "productGoal" | "sourceMatches">;
   /** The site's all-time totals, resolved against its counter readings. */
   counters: Pick<AssetDetailPayload, "counters">;
   /** Period totals and the 20 most recent ledger rows. */
@@ -87,8 +87,9 @@ export const ASSET_VIEW_SECTIONS = {
   alerts: [],
   tasks: [],
   activity: ["annotations", "watchHistory", "reclamation", "tasks"],
-  // The daily series each source delivered, for its last 30 days.
-  sources: ["metrics", "performance", "executive", "dailyRevenue", "fetchFailures"],
+  // The daily series each source delivered, for its last 30 days, and whether
+  // the product has a task project.
+  sources: ["metrics", "performance", "executive", "dailyRevenue", "fetchFailures", "tasks"],
   settings: ["annotations"],
 } as const satisfies Record<AssetDetailView, readonly AssetDetailSection[]>;
 
@@ -98,7 +99,7 @@ export const ASSET_SECTION_FIELDS: { [S in AssetDetailSection]: readonly (keyof 
   performance: ["performance"],
   executive: ["executive", "recommendationEvidence"],
   pageFaults: ["pageFaults"],
-  metrics: ["metrics", "productEvidence", "productGoal"],
+  metrics: ["metrics", "productEvidence", "productGoal", "sourceMatches"],
   counters: ["counters"],
   ledger: ["ledger"],
   dailyRevenue: ["dailyRevenue"],

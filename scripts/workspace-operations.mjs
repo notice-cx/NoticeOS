@@ -112,6 +112,9 @@ export function assetMutationRequest(request) {
     const flag = /^\/api\/flags\/([1-9]\d*)$/u.exec(url.pathname);
     if (flag && request.method === 'PATCH' && Number.isSafeInteger(Number(flag[1])))
         return Object.freeze({ kind: 'flag', number: Number(flag[1]) });
+    const match = /^\/api\/assets\/([^/]+)\/source-match$/u.exec(url.pathname);
+    if (match)
+        return request.method === 'POST' ? Object.freeze({ kind: 'source-match', asset: match[1] }) : null;
     const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|watch-windows|order|goal|erase))?$/u.exec(url.pathname);
     if (!asset)
         return null;
@@ -146,7 +149,9 @@ export async function assetMutationInput(request) {
             refuse();
     }
     else if (route.kind === 'goal')
-        onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction']);
+        onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction', 'plan']);
+    else if (route.kind === 'source-match')
+        onlyKeys(body, ['createdAt', 'expect', 'source', 'ref', 'match']);
     else if (route.kind === 'annotation')
         onlyKeys(body, ['kind', 'at', 'ref', 'note']);
     else if (route.kind === 'watch')
@@ -1016,6 +1021,8 @@ export async function towerOperation(request) {
         if (mutation.kind === 'erase')
             return operation('assets.write');
         if (mutation.kind === 'goal')
+            return operation('assets.write');
+        if (mutation.kind === 'source-match')
             return operation('assets.write');
         if (mutation.kind === 'annotation')
             return operation('annotations.write', ['createAnnotation']);

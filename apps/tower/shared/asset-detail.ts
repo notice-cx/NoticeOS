@@ -1724,6 +1724,8 @@ export interface AssetDetailPayload {
    * `counters` below, resolved to their freshest lane. */
   metrics: PulseMetric[];
   productGoal: import("./product-goal").WorkspaceGoal | null;
+  /** Which sources a person confirmed or rejected for this product. Null: none yet. */
+  sourceMatches: import("./source-match").SourceMatches | null;
   productEvidence: {
     code: { generatedAt: string; build: boolean | null; tests: boolean | null } | null;
     reportedAt: string | null;

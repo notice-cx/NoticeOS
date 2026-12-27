@@ -1560,6 +1560,84 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       const edits = await Promise.all(['Improve bookings', 'Improve visits'].map(goal => save({ expect: 5, goal })));
       assert.deepEqual(edits.map(response => response.status).sort(), [200, 409]);
     });
+    await t.test('a goal keeps its baseline, target and check date, and refuses an invented or empowered one', async () => {
+      const product = '/api/assets/example.test';
+      const read = async (workspace, evidence = headers(workspace)) => {
+        const response = await towerFetch.fetch(origin + product + '?view=sources', { headers: evidence });
+        assert.equal(response.status, 200);
+        return response.json();
+      };
+      const { asset: { createdAt }, productGoal } = await read(a);
+      let expect = productGoal?.version ?? 0;
+      const save = body => mutate(a, product + '/goal', 'POST', { createdAt, expect, ...body });
+      const day = back => new Date(Date.now() + back * 86_400_000).toISOString().slice(0, 10);
+      const baseline = { measure: 'gsc/clicks', value: 70, from: day(-30), to: day(-3), days: 28 };
+      const plan = { audience: 'People on phones', baseline, target: 80, checkOn: day(31) };
+      const goal = 'More search clicks';
+      for (const invalid of [{ ...plan, mayPublish: true }, { ...plan, baseline: { ...baseline, canPublish: true } },
+        { ...plan, baseline: null }, { ...plan, baseline: { ...baseline, value: null } }, { ...plan, audience: 'Robots' },
+        { ...plan, baseline: { ...baseline, from: day(5), to: day(32) }, checkOn: day(90) }]) {
+        assert.equal((await save({ goal, plan: invalid })).status, 422, JSON.stringify(invalid));
+      }
+      const saved = await save({ goal, plan });
+      assert.equal(saved.status, 200, await saved.clone().text());
+      assert.deepEqual((await saved.json()).plan, plan);
+      const other = { ...headers(a), cookie: otherCookie, [WORKSPACE_SESSION_HEADER]: otherSession };
+      const current = (await read(a, other)).productGoal;
+      assert.deepEqual(current.plan, plan);
+      assert.equal(current.mayPublish, false);
+      assert.equal((await save({ goal, plan })).status, 409);
+      assert.equal((await read(b)).productGoal, null);
+      expect += 1;
+      const correction = { audience: 'Everyone', reason: 'timing', previous: 'Check the home page.' };
+      assert.equal((await save({ correction, plan })).status, 422);
+      assert.equal((await save({ correction })).status, 200);
+      assert.deepEqual((await read(a)).productGoal.plan, plan);
+      expect += 1;
+      // An older tab saves the text alone.
+      assert.equal((await save({ goal })).status, 200);
+      assert.deepEqual((await read(a)).productGoal.plan, plan);
+      expect += 1;
+      const unmeasured = { audience: 'Returning visitors', baseline: null, target: null, checkOn: null };
+      assert.equal((await save({ goal, plan: unmeasured })).status, 200);
+      assert.deepEqual((await read(a)).productGoal.plan, unmeasured);
+      expect += 1;
+      assert.equal((await save({ goal: 'A different goal' })).status, 200);
+      assert.equal((await read(a)).productGoal.plan, undefined);
+    });
+    await t.test('a rejected source stays rejected across sessions and changes no connection', async () => {
+      const product = '/api/assets/example.test';
+      const read = async (workspace, evidence = headers(workspace)) => {
+        const response = await towerFetch.fetch(origin + product + '?view=sources', { headers: evidence });
+        assert.equal(response.status, 200);
+        return response.json();
+      };
+      const configuration = async () => (await admin.query(
+        "SELECT document_key,version,body::text FROM noticeos.config_documents WHERE workspace_id=$1 AND document_key NOT LIKE 'source-match%' ORDER BY document_key", [a])).rows;
+      const before = await configuration();
+      const page = await read(a);
+      assert.equal(page.sourceMatches, null);
+      const { asset: { createdAt } } = page;
+      const answer = { source: 'gsc', ref: 'siteUrl=https://wrong.example.test/', match: false };
+      const save = (body, workspace = a) => mutate(workspace, product + '/source-match', 'POST', { createdAt, expect: 0, ...answer, ...body });
+      assert.equal((await save({ mayPublish: true })).status, 403);
+      assert.equal((await save({ source: 'billing' })).status, 422);
+      assert.equal((await save({ match: 'no' })).status, 422);
+      assert.equal((await save({ createdAt: '2000-01-01' })).status, 404);
+      const saved = await save({});
+      assert.equal(saved.status, 200, await saved.clone().text());
+      assert.equal((await save({ match: true })).status, 409);
+      const other = { ...headers(a), cookie: otherCookie, [WORKSPACE_SESSION_HEADER]: otherSession };
+      const { version, decisions: [{ at, ...kept }, ...more] } = (await read(a, other)).sourceMatches;
+      assert.equal(version, 1);
+      assert.deepEqual(more, []);
+      assert.deepEqual(kept, answer);
+      assert.ok(Math.abs(Date.now() - at) < 60_000);
+      assert.equal((await read(b)).sourceMatches, null);
+      assert.deepEqual(await configuration(), before);
+      assert.equal((await save({ expect: 1, match: null })).status, 200);
+      assert.deepEqual((await read(a)).sourceMatches, { version: 2, decisions: [] });
+    });
     await t.test("a hosted deploy opens its task's outcome check in the selected workspace, recorded to the person who logged it", async () => {
       const handoff = { kind: 'page', key: 'https://example.test/menus', beadId: 'ex-7', status: 'open', closedAt: null };
       for (const [workspace, handoffs] of [[a, [handoff]], [b, []]]) {
@@ -1597,6 +1675,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       ['/api/assets/example.test/decisions', 'POST', { kind: 'query', key: 'refused', status: 'marked' }],
       ['/api/flags/900', 'PATCH', { action: 'acknowledge' }],
       ['/api/assets/example.test/goal', 'POST', { goal: 'Forbidden goal', expect: 0, createdAt: '2026-01-01' }],
+      ['/api/assets/example.test/source-match', 'POST', { source: 'gsc', ref: 'account', match: false, expect: 0, createdAt: '2026-01-01' }],
     ];
     await t.test('mutation browser evidence session selectors role and demo refusals leave effects and audits unchanged', async () => {
       const before = await mutationAudit(a), outbound = providerCalls.length;

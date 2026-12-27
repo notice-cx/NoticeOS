@@ -1,3 +1,5 @@
+import type { GoalPlan } from "./goal-plan";
+
 export const MAX_GOAL = 180;
 export const audiences = ["Everyone", "First-time visitors", "Returning visitors", "People on phones"] as const;
 export const corrections = {
@@ -24,6 +26,8 @@ export type Correction = {
 export interface WorkspaceGoal {
   version: number;
   goal: string;
+  /** Who the goal is for and how it is measured. Absent on a goal saved without them. */
+  plan?: GoalPlan;
   history: Correction[];
   active: Pick<Correction, "audience" | "reason" | "at"> | null;
   mayPublish: false;
@@ -33,7 +37,7 @@ export function activeCorrection(history: Correction[], now: number) {
   const last = history.at(-1);
   return last?.reason && last.at <= now && last.at + correctionDuration > now ? last : null;
 }
-export type GoalChange = { goal: string } | { correction: Omit<Correction, "at"> };
+export type GoalChange = { goal: string; plan?: GoalPlan } | { correction: Omit<Correction, "at"> };
 export type GoalWrite = { createdAt: string; expect: number } & GoalChange;
 
 export function isCorrection(input: unknown): input is Omit<Correction, "at"> {

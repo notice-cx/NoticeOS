@@ -445,6 +445,7 @@ export function everyTabPayload(): AssetDetailPayload {
     },
     counters: null,
     productGoal: null,
+    sourceMatches: null,
     productEvidence: { code: null, reportedAt: null, negativeFeedback: null },
     metrics: [
       {

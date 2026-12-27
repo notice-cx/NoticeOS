@@ -245,7 +245,8 @@ it("retains the version the owner started editing and shows a conflict without c
     fireEvent.change(screen.getByRole("textbox"), { target: { value: goal } });
     fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
     expect(await screen.findByText(goal, { selector: "p" })).toBeTruthy();
-    expect(writes[0]).toEqual({ createdAt: data.asset.createdAt, expect: 0, goal });
+    expect(writes[0]).toEqual({ createdAt: data.asset.createdAt, expect: 0, goal,
+      plan: { audience: "Everyone", baseline: null, target: null, checkOn: null } });
     fireEvent.click(screen.getByRole("button", { name: "Edit goal" }));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "A different goal" } });
     data.productGoal = { ...remote, version: 2, goal: "A newer change" };
