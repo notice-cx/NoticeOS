@@ -112,6 +112,8 @@ export function ReturnRecap({ visit, failed, nowMs }: { visit: ReturnVisit; fail
     try { await markRead(); setOpen(false); setUnsaved(false); } catch { setUnsaved(true); } finally { setSaving(false); }
   };
   const { decisions, measuring } = recap;
+  // Tasks that are old or left a project out cannot say that nothing waits.
+  const whole = !recap.gaps.some((gap) => gap.kind === "tasks" || gap.kind === "projects");
   const fresh = decisions?.rows.filter((row) => row.isNew).length ?? 0;
   return <section aria-labelledby="return-title" className="@container flex min-w-0 flex-col gap-4 border-y border-border/60 py-5 [overflow-wrap:anywhere]" data-home-return={read ? "read" : "open"}>
     <SectionLabel id="return-title" title="Since your last visit" caption={since}>
@@ -127,7 +129,7 @@ export function ReturnRecap({ visit, failed, nowMs }: { visit: ReturnVisit; fail
         <Group title="Still being measured" empty={measuring.length === 0 ? "No measurement is running." : null}>
           <Rows rows={measuring} id={(row) => row.asset} draw={(row) => <Entry to={siteAddress(row.asset, "/activity")} title={row.product} note={measurementLine(row)} />} />
         </Group>
-        <Group title="Open decisions" empty={!decisions ? "No tasks have been read, so open decisions aren’t known." : decisions.total > 0 ? null : "No decision waits for you."}>
+        <Group title="Open decisions" empty={!decisions ? "No tasks have been read, so open decisions aren’t known." : decisions.total > 0 ? null : whole ? "No decision waits for you." : "None in what could be read."}>
           {decisions && <>
             <Rows label={fresh > 0 ? `${formatInt(fresh)} new` : undefined} rows={decisions.rows} id={(row) => `${row.asset} ${row.item.id}`} draw={(row) => <Entry to={taskPath(row.item.id, row.asset)}
               title={row.item.choices?.question || row.item.title} note={<>{row.isNew && <b className="font-semibold text-accent-text">New · </b>}{row.project}</>} />} />

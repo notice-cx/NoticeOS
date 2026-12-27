@@ -486,7 +486,9 @@ The hosted Wall and Work pages return the saved task summary, which counts only
 the mapped projects. Each read also
 requests a background refresh for its selected workspace. A visible hosted
 Wall or Home checks for completed reports every five minutes and when the
-viewer returns to the tab. Hidden tabs skip that check. Ingest limits Ntasks
+viewer returns to the tab. Home, **Portfolio** and **Agents** read the saved
+task summary at the same times, and every 30 seconds while Ntasks has not
+answered. Hidden tabs skip these checks. Ingest limits Ntasks
 change-feed reads to one per minute per workspace in each running Worker. It reads the project
 boards again after a relevant change, when the mapping changes, or after 15
 minutes to account for date-based changes such as the end of a deferral. It

@@ -39,7 +39,7 @@ const products = (change: (list: RecapProduct[]) => void = () => {}): RecapProdu
 const asked = (work: WorkPayload): DecisionRow[] => work.projects.flatMap((entry) => entry.ok ? entry.waiting.map((request) => ({ item: request, asset: entry.asset, project: entry.name })) : []);
 function inputs(over: Partial<RecapInputs> = {}): RecapInputs {
   const work = over.work ?? portfolio();
-  return { seenAt: ago(3 * DAY), nowMs: NOW, work, workFailed: false, products: products(), productsAt: ago(20_000), productsFailed: false,
+  return { seenAt: ago(3 * DAY), nowMs: NOW, work, workFailed: false, workOld: false, products: products(), productsAt: ago(20_000), productsFailed: false,
     problems: [], decisions: asked(work), asideCount: 0, ...over };
 }
 const closed = (id: string, ms: number, over: Partial<WorkItem> = {}) => item({ id, title: `Closed ${id}`, status: "closed", closedAt: ago(ms), ...over });
@@ -62,7 +62,7 @@ describe("four absences from sixteen products", () => {
   });
 
   it.each([
-    ["an old read", { work: { ...portfolio(), capturedAt: ago(2 * DAY) } }, { kind: "tasks", reading: "stale", asOf: ago(2 * DAY) }],
+    ["an old read", { work: { ...portfolio(), capturedAt: ago(2 * DAY) }, workOld: true }, { kind: "tasks", reading: "stale", asOf: ago(2 * DAY) }],
     ["a failed read", { workFailed: true }, { kind: "tasks", reading: "failed", asOf: ago(30_000) }],
     ["no read ever", { work: { ...payload([]), capturedAt: null } }, { kind: "tasks", reading: "never", asOf: null }],
     ["a failed product read", { productsFailed: true }, { kind: "products", asOf: ago(20_000) }],
@@ -229,9 +229,8 @@ it("puts an overdue check first and leaves out retired products", () => {
   expect(rows.map((row) => [row.product, row.checks.overdue, row.timing?.state ?? null])).toEqual([["Product 6", 1, "overdue"], ["Product 1", 0, "timely"], ["Product 7", 0, null]]);
 });
 
-it("reads the task snapshot's age as Home does", () => {
+it("says what the newest task read is worth", () => {
   const work = portfolio();
-  expect([taskReading(work, false, NOW), taskReading(work, true, NOW), taskReading(undefined, false, NOW),
-    taskReading({ ...work, capturedAt: ago(HOUR) }, false, NOW), taskReading({ ...work, capturedAt: ago(-HOUR) }, false, NOW)])
-    .toEqual(["current", "failed", "never", "stale", "stale"]);
+  expect([taskReading(work, false, false), taskReading(work, true, false), taskReading(undefined, false, true), taskReading(work, false, true)])
+    .toEqual(["current", "failed", "never", "stale"]);
 });

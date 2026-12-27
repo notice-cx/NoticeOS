@@ -107,7 +107,7 @@ The same panel shows **Report endpoint** and **Signs in with** for push, **Sched
 
 - The ingest returns `401` when the report's asset and current token fail to match. Use the exact asset id from Notice and the current token issued for it.
 - A customer workspace returns `401` for every refused token: a wrong, replaced or revoked one, one of another asset, and one for an archived asset. It gives the same answer for an asset that does not exist.
-- A customer workspace returns `429` with `too_many_requests` instead of `401` after ten refused requests with the same token and asset id within 15 minutes, or sixty from one network address. Correct the token or the asset id. A request with the right token and asset id works at once. Refused requests from another asset's server never stop yours.
+- A customer workspace returns `429` with `too_many_requests` instead of `401` after ten refused requests with the same token and asset id within 15 minutes, or sixty from one network address. Correct the token or the asset id. A request with the right token and asset id works at once. These counts never stop a right token.
 - A customer workspace returns `429` with `too_many_reports` when the asset has reached the limit on stored reports. Wait the number of seconds in the `Retry-After` header.
 - A customer workspace returns `503` with `busy` when more requests arrive than it can work on. Send the same report again after the seconds in `Retry-After`. If this happens often, choose **Replace token** on the asset's **Settings** tab: a token created by an earlier version of Notice waits together with invalid ones.
 - Any other `503` means that Notice could not reach its database. Send the same report again later.

@@ -37,7 +37,10 @@ export function useReturnVisit({ state, change }: ReturnStateRead, inputs: Omit<
   const pinned = kept !== null && kept.at === seenAt && nowMs - kept.savedMs < RETURN_AFTER_MS ? kept : null;
   const recap = state === null ? null : returnRecap({ ...inputs, seenAt: pinned?.since ?? seenAt });
   const through = readThrough(inputs);
-  const next = state === null || refused ? null : visitToSave(seenAt, through, pinned ? null : recap);
+  // Newer tasks are still on their way: a visit saved now would date from the
+  // old ones, and what they bring would pass for news from this visit.
+  const arriving = inputs.workOld && !!inputs.work?.capturedAt;
+  const next = state === null || refused || arriving ? null : visitToSave(seenAt, through, pinned ? null : recap);
   const quietSince = !pinned && recap?.quiet ? recap.since : null;
 
   useEffect(() => {

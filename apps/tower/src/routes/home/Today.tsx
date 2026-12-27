@@ -4,10 +4,9 @@ import { Link, useLocation } from "react-router-dom";
 import { ArrowRight, CheckCircle2, CircleAlert, Clock3, RotateCcw } from "lucide-react";
 import { taskPath } from "@/lib/task-path";
 import { cn } from "@/lib/utils";
-import { isAmber } from "@shared/freshness";
 import { interrupts, whatContinues, whyFirst, type RunningMeasurement } from "@shared/return-recap";
-import { WORK_POLL_CADENCE_HOURS, type WorkPayload } from "@shared/work";
 import { decisionKey } from "@shared/return-state";
+import type { WorkPayload } from "@shared/work";
 import type { WaitingRow } from "@/routes/assets/product-work";
 import { shortHeadline } from "@/lib/alerts-board";
 import type { WallIssue } from "@/lib/wall-issues";
@@ -31,6 +30,10 @@ interface FocusProps {
   rows: WaitingRow[];
   work?: WorkPayload;
   failed: boolean;
+  /** The tasks are too old to speak for now. */
+  outdated: boolean;
+  /** The tasks can name a decision, but not say that none is waiting. */
+  late: boolean;
   issues: WallIssue[];
   destination: (issue: WallIssue) => string;
   nowMs: number;
@@ -69,7 +72,7 @@ function issueFigures(line: string): string | null {
   return rest ? `${rest.charAt(0).toUpperCase()}${rest.slice(1)}.` : null;
 }
 
-function todayFocus({ work, failed, issues, rows, nowMs, destination, systemId, reminders, inHand = NONE }: FocusProps, later: Set<string>): Focus {
+function todayFocus({ work, failed, outdated, late, issues, rows, destination, systemId, reminders, inHand = NONE }: FocusProps, later: Set<string>): Focus {
   const urgent = issues.find(issue => interrupts(issue, inHand));
   const waits = issues[0];
   const issue = (problem: WallIssue) => ({
@@ -83,13 +86,10 @@ function todayFocus({ work, failed, issues, rows, nowMs, destination, systemId, 
   });
   if (urgent) return issue(urgent);
   const missing = !work?.projects.length || work.projects.some(project => !project.ok || project.counts.waiting === null);
-  const old = Date.parse(work?.capturedAt ?? "") > nowMs || isAmber(nowMs, work?.capturedAt, WORK_POLL_CADENCE_HOURS);
-  if (failed || old || missing) {
-    return {
-      label: "Decisions", title: failed ? "Couldn’t check your decisions" :
-        old && work?.capturedAt ? "The last task update is out of date" : "Some decisions may be missing",
-      to: "/tasks?view=waiting", action: "Check requests",
-    };
+  const unsure = (title: string) => ({ label: "Decisions", title, to: "/tasks?view=waiting", action: "Check requests" });
+  if (failed || outdated || missing) {
+    return unsure(failed ? "Couldn’t check your decisions" :
+      outdated && work?.capturedAt ? "The last task update is out of date" : "Some decisions may be missing");
   }
   const left = rows.filter(candidate => !later.has(identity(candidate)));
   const row = left[0];
@@ -109,6 +109,7 @@ function todayFocus({ work, failed, issues, rows, nowMs, destination, systemId, 
       row, why: whyFirst(left),
     };
   }
+  if (late) return unsure("Checking for new decisions");
   if (waits) return issue(waits);
   const aside = reminders?.aside ?? [];
   const count = work?.projects.reduce((sum, project) => sum + (project.counts.waiting ?? 0), 0) ?? 0;
@@ -144,9 +145,9 @@ export function Today(props: FocusProps) {
   const { work, reminders, measuring = [] } = props;
   const aside = reminders?.aside ?? [];
   const open = [...props.rows, ...aside.map(entry => entry.row)];
-  // Only a whole, current read decides the lead, so only then do the links
-  // behind a decision or a set of pending ones speak for now.
-  const links = work && (row || focus.label === "Pending" || focus.label === "Set aside") ? work : null;
+  // A late list can name a decision, but the links behind it speak for now
+  // only in a whole, current one.
+  const links = work && !props.late && (row || focus.label === "Pending" || focus.label === "Set aside") ? work : null;
   const leave = (left: WaitingRow) => {
     setLater(old => new Set(old).add(identity(left)));
     setContinues(true);

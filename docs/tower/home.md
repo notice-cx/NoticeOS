@@ -17,7 +17,7 @@ description: "Review the next decision or urgent problem, check weekly prioritie
 
 **What continues while you decide** lists the tasks in progress that wait for no open request, the products still being measured and the tasks that wait for your answers. It shows what is under way now and promises no result.
 
-If the task list is incomplete or out of date, choose **Check requests**. **Nothing needs your decision** means there is no request to answer. Open **Help** for the order Notice uses.
+If the task list is incomplete or out of date, choose **Check requests**. **Checking for new decisions** means the saved task list is old and Notice is reading a newer one. **Nothing needs your decision** means there is no request to answer. Open **Help** for the order Notice uses.
 
 **Since your last visit** appears when you have not used Home for four hours or more. It groups:
 

@@ -4,7 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import { sourceReadings, type ConnectionReads } from "@shared/connection-status";
 import { firstRunSite, firstRunSteps, sitePath, type FirstRunStep, type FirstRunStepKey } from "@shared/first-run";
 import { viewCovers } from "@shared/asset-detail-views";
-import { ageMs, isAmber } from "@shared/freshness";
+import { ageMs } from "@shared/freshness";
 import { siteDisplayOf, sitesShownOn } from "@shared/site-display";
 import { actorKey, actorName } from "@shared/tasks";
 import { alertsInHand, measurementsRunning, taskReading } from "@shared/return-recap";
@@ -12,7 +12,7 @@ import { decisionKey, setAside } from "@shared/return-state";
 import { DEFAULT_RANGE_DAYS } from "@shared/surface";
 import type { AssetCard, WallPayload } from "@shared/wall";
 import type { WallFeedPayload } from "@shared/wall-feed";
-import { WORK_POLL_CADENCE_HOURS, type WorkPayload } from "@shared/work";
+import type { WorkPayload } from "@shared/work";
 import { AgentMark } from "@/components/AgentMark";
 import { AddSiteButton } from "@/components/AddSite";
 import { DataSourceIcons } from "@/components/DataSourceIcons";
@@ -59,6 +59,7 @@ import { homeMoney } from "@/lib/home-money";
 import { openAlertsLabel } from "@/lib/severity";
 import { siteHealth } from "@/lib/site-health";
 import { taskPath } from "@/lib/task-path";
+import { workLate, workOutdated } from "@/lib/work-age";
 import { cn } from "@/lib/utils";
 import { incidentsFromIssues, timelineFromWall } from "@/lib/viz-adapters";
 import { portfolioAudience, yesterdayFigures } from "@/lib/sites-index";
@@ -88,7 +89,7 @@ export function HomeRoute() {
   // once they have answered, so its counts do not change as reads land. The
   // task capability read starts with them; it only enables Decide's verbs.
   const work = useWork({ watch });
-  const now = useNow(30_000, work.data?.capturedAt);
+  const now = useNow(30_000, work.data?.generatedAt);
   const returning = useReturnState();
   useTasksLive();
   const drawn = useFirstDraw([wall, feed, connections.providers, connections.monitoring, work, returning.read]);
@@ -131,7 +132,7 @@ export function HomeRoute() {
           footer={<ClockProposal />}
         />
       ) : (
-        <Board data={data} feed={feed.data ?? null} connections={connections} work={work} nowMs={now} watch={watch}
+        <Board data={data} feed={feed.data ?? null} connections={connections} work={{ data: work.data, isError: work.isError, outdated: workOutdated(work, now, watch), late: workLate(work.data, now) }} nowMs={now} watch={watch}
           returning={returning} wallFailed={isError} />
       )}
     </div>
@@ -180,7 +181,7 @@ const DAY_MS = 86_400_000;
 
 function Board({ data, feed, connections, work, nowMs, watch, returning, wallFailed }: {
   data: WallPayload; feed: WallFeedPayload | null; connections: ConnectionReads;
-  work: Pick<ReturnType<typeof useWork>, "data" | "isError">; nowMs: number; watch: boolean;
+  work: Pick<ReturnType<typeof useWork>, "data" | "isError"> & { outdated: boolean; late: boolean }; nowMs: number; watch: boolean;
   returning: ReturnStateRead; wallFailed: boolean;
 }) {
   const location = useLocation();
@@ -198,8 +199,9 @@ function Board({ data, feed, connections, work, nowMs, watch, returning, wallFai
     unreadTasks: work.data ? unreadProjects(work.data) : data.operator?.unreadProjects });
   const requests = waitingRows(work.data);
   const own = setAside(requests, returning.state?.reminders ?? [], nowMs);
-  const current = taskReading(work.data, work.isError, nowMs) === "current";
-  const visit = useReturnVisit(returning, { nowMs, work: work.data, workFailed: work.isError, products: data.assets,
+  const workOld = work.outdated || work.late;
+  const current = taskReading(work.data, work.isError, workOld) === "current";
+  const visit = useReturnVisit(returning, { nowMs, work: work.data, workFailed: work.isError, workOld, products: data.assets,
     productsAt: data.generatedAt, productsFailed: wallFailed, problems: issues, decisions: own.shown, asideCount: own.aside.length });
   const recapListsDecisions = visit.recap !== null && !visit.recap.quiet && !visit.read;
   const money = homeMoney(comparablePortfolio(data.portfolio, connections, nowMs), data.assets);
@@ -229,7 +231,7 @@ function Board({ data, feed, connections, work, nowMs, watch, returning, wallFai
     // monitor or a narrow window all leave Home less than the viewport, and
     // the twelve columns need room to be twelve.
     <div className="@container flex flex-col gap-6 md:gap-8" data-home-brief={issues.length} data-material-condition={[...conditions].join(" ")}>
-      <Today rows={own.shown} work={work.data} failed={work.isError} issues={issues}
+      <Today rows={own.shown} work={work.data} failed={work.isError} outdated={work.outdated} late={work.late} issues={issues}
         destination={issue => issueDestination(issue, data.assets)} nowMs={nowMs} systemId={data.system?.assetId}
         reminders={returning.state ? { aside: own.aside, due: own.due,
           remind: (row, until) => returning.change({ remind: { item: decisionKey(row), until } }),
@@ -239,7 +241,7 @@ function Board({ data, feed, connections, work, nowMs, watch, returning, wallFai
       <ReturnRecap visit={visit} failed={returning.failed} nowMs={nowMs} />
       <ReadingColumn className="empty:hidden">
         <HomeWeeklyReview assets={listed.filter(asset => asset.id !== data.system?.assetId)}
-          work={work.isError ? undefined : work.data} nowMs={nowMs} />
+          work={work.isError || work.outdated ? undefined : work.data} nowMs={nowMs} />
       </ReadingColumn>
       <div className="grid gap-8 @3xl:grid-cols-2 @6xl:grid-cols-12 [&>*]:min-w-0">
         {money ? (
@@ -252,10 +254,10 @@ function Board({ data, feed, connections, work, nowMs, watch, returning, wallFai
           (issues.length > 0 || linkedModule) && "@5xl:grid-cols-2")} data-home-overview="">
           {timeline && <>
             <div className="min-w-0" data-home-visitors=""><VisitorsLast28Days assets={data.assets} connections={connections} nowMs={nowMs} /></div>
-            <AgentsLine work={work.data} failed={work.isError} nowMs={nowMs} />
+            <AgentsLine work={work.data} failed={work.isError} outdated={workOld} />
           </>}
           {/* The recap lists the open decisions itself. */}
-          {!recapListsDecisions && <DecidePanel work={work.data} failed={work.isError} nowMs={nowMs} rows={own.shown} asideCount={own.aside.length} />}
+          {!recapListsDecisions && <DecidePanel work={work.data} failed={work.isError} outdated={workOld} nowMs={nowMs} rows={own.shown} asideCount={own.aside.length} />}
           {(issues.length > 0 || linkedModule === "problems") && <IncidentList
             id="home-problems"
             tabIndex={-1}
@@ -358,7 +360,7 @@ const DECIDE_ROWS = 3;
 export { byWaitingUrgency } from "@/routes/assets/product-work";
 
 /** The agents' completed and active work, from the same snapshot as Decisions. */
-export function AgentsLine({ work, failed = false, nowMs = Date.now() }: { work: WorkPayload | undefined; failed?: boolean; nowMs?: number }) {
+export function AgentsLine({ work, failed = false, outdated = false }: { work: WorkPayload | undefined; failed?: boolean; outdated?: boolean }) {
   const totals = new Map<string, { key: string; name: string; closed: number; active: number; models: Set<string> }>();
   const projects = work?.projects ?? [];
   for (const project of projects) {
@@ -373,7 +375,6 @@ export function AgentsLine({ work, failed = false, nowMs = Date.now() }: { work:
   const hasSnapshot = work?.capturedAt != null;
   // A project that names no agents had none at work.
   const complete = projects.length > 0 && projects.every((project) => project.ok);
-  const outdated = complete && (failed || (hasSnapshot && isAmber(nowMs, work.capturedAt, WORK_POLL_CADENCE_HOURS)));
   const closed = agents.reduce((sum, entry) => sum + entry.closed, 0);
   const active = agents.reduce((sum, entry) => sum + entry.active, 0);
   const figure = (count: number) => complete ? formatInt(count) : "—";
@@ -387,7 +388,7 @@ export function AgentsLine({ work, failed = false, nowMs = Date.now() }: { work:
             <div><span className="block text-figure tabular-nums" data-agents-closed="">{figure(closed)}</span><span className="text-xs text-muted-foreground">Closed in 7 days</span></div>
             <div><span className="block text-figure tabular-nums" data-agents-active="">{figure(active)}</span><span className="text-xs text-muted-foreground">In progress</span></div>
           </div>
-          {outdated ? <span className="text-xs text-muted-foreground">outdated</span> : null}
+          {complete && (failed || outdated) ? <span className="text-xs text-muted-foreground">outdated</span> : null}
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {agents.slice(0, 3).map((entry) => (
               <li key={entry.key} className="flex min-w-0 items-center gap-2 text-xs" aria-label={`${entry.name}: ${figure(entry.closed)} closed, ${figure(entry.active)} in progress`}>
@@ -420,8 +421,8 @@ function queueItem(row: WaitingRow, nowMs: number): QueueItem {
 }
 
 /** Home's bounded decision summary; full requests and their actions open on Tasks. */
-export function DecidePanel({ work, failed, nowMs, rows, asideCount = 0 }: {
-  work: WorkPayload | undefined; failed: boolean; nowMs: number;
+export function DecidePanel({ work, failed, outdated, nowMs, rows, asideCount = 0 }: {
+  work: WorkPayload | undefined; failed: boolean; outdated: boolean; nowMs: number;
   /** The requests to list; every one when absent. */
   rows?: readonly WaitingRow[];
   /** How many this person set aside, left out of the list and its count. */
@@ -434,7 +435,7 @@ export function DecidePanel({ work, failed, nowMs, rows, asideCount = 0 }: {
   const complete = projects.length > 0 && unread === 0;
   const total = Math.max(0, projects.reduce((sum, project) => sum + (project.counts.waiting ?? 0), 0) - asideCount);
   const hasSnapshot = work !== undefined && work.capturedAt !== null;
-  const stale = hasSnapshot && isAmber(nowMs, work.capturedAt, WORK_POLL_CADENCE_HOURS);
+  const stale = hasSnapshot && outdated;
   if (!failed && hasSnapshot && !stale && complete && !total && !ordered.length) return null;
   const empty =
     failed && !hasSnapshot

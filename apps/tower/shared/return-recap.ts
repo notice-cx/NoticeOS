@@ -8,11 +8,10 @@
 import { TASK_BLOCKING_DEPENDENCIES } from "@noticeos/contract/task-gate";
 import type { TaskResolution } from "@noticeos/contract/task-resolution";
 import { isRetired } from "./asset-setup";
-import { isAmber } from "./freshness";
 import { TASKS_CLOSED_WINDOW_DAYS } from "./tasks";
 import type { AssetCard, AttentionItem, CardWatches } from "./wall";
 import { countOpenChecks, openCheckTiming, type OpenCheckCounts, type OpenCheckTiming } from "./watch-windows";
-import { WORK_POLL_CADENCE_HOURS, type WorkItem, type WorkPayload, type WorkProject } from "./work";
+import type { WorkItem, WorkPayload, WorkProject } from "./work";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -44,13 +43,14 @@ export type RecapProduct = Pick<AssetCard, "id" | "displayName" | "status" | "wa
 
 // --- the task read ------------------------------------------------------------
 
-/** Whether the task read can speak for now. `never`: no task was ever read. */
+/** Whether the task read can speak for now. `never`: no task was ever read.
+ * The page says when a read is `old`: how often it reads decides that. */
 export type TaskReading = "current" | "stale" | "failed" | "never";
 
-export function taskReading(work: WorkPayload | undefined, failed: boolean, nowMs: number): TaskReading {
+export function taskReading(work: WorkPayload | undefined, failed: boolean, old: boolean): TaskReading {
   if (failed) return "failed";
   if (!work?.capturedAt) return "never";
-  return Date.parse(work.capturedAt) > nowMs || isAmber(nowMs, work.capturedAt, WORK_POLL_CADENCE_HOURS) ? "stale" : "current";
+  return old ? "stale" : "current";
 }
 
 const after = (at: string | null | undefined, sinceMs: number) => Date.parse(at ?? "") > sinceMs;
@@ -152,6 +152,8 @@ export interface RecapInputs {
   nowMs: number;
   work: WorkPayload | undefined;
   workFailed: boolean;
+  /** The tasks are too old to say that nothing came after them. */
+  workOld: boolean;
   products: readonly RecapProduct[];
   /** When the product and problem reads were made, and whether the newest failed. */
   productsAt: string;
@@ -182,7 +184,7 @@ export function returnRecap(inputs: RecapInputs): ReturnRecap | null {
   const sinceMs = Date.parse(seenAt ?? "");
   if (seenAt === null || !Number.isFinite(sinceMs) || nowMs - sinceMs < RETURN_AFTER_MS) return null;
 
-  const reading = taskReading(work, inputs.workFailed, nowMs);
+  const reading = taskReading(work, inputs.workFailed, inputs.workOld);
   const projects = work?.capturedAt ? work.projects.filter((project) => project.ok) : [];
   const unreadNames = [...work?.refusedProjects ?? [],
     ...(work?.projects ?? []).filter((project) => !project.ok || project.counts.waiting === null).map((project) => project.name)];

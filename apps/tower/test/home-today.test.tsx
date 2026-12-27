@@ -4,7 +4,6 @@ import { expect, it } from "vitest";
 import type { WallIssue } from "@/lib/wall-issues";
 import { Today } from "@/routes/home/Today";
 
-const NOW = Date.parse("2026-12-20T12:00:00Z");
 const problem = (over: Partial<WallIssue>): WallIssue => ({
   site: "System", line: "Backup failed — last complete backup Dec 19", severity: "error", assets: ["os.example"], conditions: [], ...over,
 } as WallIssue);
@@ -12,7 +11,7 @@ const problem = (over: Partial<WallIssue>): WallIssue => ({
 function draw(issue: WallIssue) {
   return render(
     <MemoryRouter>
-      <Today rows={[]} failed={false} issues={[issue]} destination={() => "/alerts"} nowMs={NOW} systemId="os.example" />
+      <Today rows={[]} failed={false} outdated={false} late={false} issues={[issue]} destination={() => "/alerts"} nowMs={Date.parse("2026-12-20T12:00:00Z")} systemId="os.example" />
     </MemoryRouter>,
   );
 }

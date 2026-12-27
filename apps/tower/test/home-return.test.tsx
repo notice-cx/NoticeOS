@@ -49,6 +49,8 @@ function server() {
     /** Every request that was not a read. */
     writes: [] as string[],
     reads: [] as string[],
+    /** When the tasks the server answers with were saved; null for just now. */
+    savedAt: null as number | null,
     attention: [] as Record<string, unknown>[],
     review: null as Record<string, unknown> | null,
     projects: [
@@ -73,7 +75,7 @@ function server() {
     switch (path) {
       case "/api/wall": return Response.json(wallMoneyResponse({ generatedAt, osTimeZone: "UTC", attention: state.attention,
         assets: [card("meadow.example", "Meadow Board"), card("harbor.example", "Harbor Notes")] }));
-      case "/api/work": return Response.json({ ...payload(state.projects), generatedAt, capturedAt: generatedAt });
+      case "/api/work": return Response.json({ ...payload(state.projects), generatedAt, capturedAt: state.savedAt === null ? generatedAt : iso(state.savedAt) });
       case "/api/wall/feed": return Response.json({ generatedAt, since: generatedAt, items: [] });
       case "/api/integrations/health": return Response.json({ generatedAt, available: true, items: [], events: [] });
       case "/api/integrations/providers": return Response.json({ generatedAt, keyPresent: true, blockers: [], keyReason: null,
@@ -164,6 +166,47 @@ it("says a quiet absence in one line, and takes the person's first press as the 
   const again = await open(from);
   expect(again.recap()).toBeNull();
   again.close();
+});
+
+it("waits for newer tasks before it takes a visit or says that nothing waits", async () => {
+  const from = server();
+  const newest = async () => { from.state.savedAt = null; await elapsed(31_000); };
+  // The server answers first with the tasks it saved before the night.
+  from.state.savedAt = START - 9 * HOUR;
+  let home = await open(from);
+  expect(home.recap()).toBeNull();
+  expect(from.preferences.rows).toHaveLength(0);
+  await newest();
+  expect(from.preferences.rows).toHaveLength(1);
+  expect(home.recap()).toBeNull();
+  home.close();
+
+  vi.setSystemTime(START + 3 * DAY);
+  from.state.savedAt = START + 2 * DAY;
+  home = await open(from);
+  expect(home.recap()).toHaveTextContent("No change was found since your last visit");
+  expect(home.recap()).toHaveTextContent("so later changes are missing.");
+  expect(home.lead()).toHaveTextContent("Keep the free plan?");
+  expect(home.lead()).not.toHaveTextContent("Speed up search");
+  fireEvent.pointerDown(document.body);
+  await elapsed(100);
+  expect(from.preferences.rows).toHaveLength(1);
+  closeTask(from, "hn-done", "Fix the export");
+  await newest();
+  expect(home.recap()).toHaveTextContent("1 task closed");
+  await home.press("Mark as read");
+  home.close();
+
+  vi.setSystemTime(START + 6 * DAY);
+  from.state.savedAt = START + 5 * DAY;
+  from.state.attention = [alert()];
+  from.state.projects[0]!.waiting = [];
+  from.state.projects[0]!.counts.waiting = 0;
+  home = await open(from);
+  expect(home.recap()).toHaveTextContent("Open decisionsNone in what could be read.");
+  await newest();
+  expect(home.recap()).toHaveTextContent("Open decisionsNo decision waits for you.");
+  home.close();
 });
 
 it("drops what was resolved, and what was read or answered elsewhere, on every device", async () => {
