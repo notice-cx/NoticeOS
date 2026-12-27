@@ -204,7 +204,8 @@ palette. Legacy routes (`/properties`, `/properties/:id`) and deep-link hashes
 redirect intact.
 
 - **Home & Portfolio:** Home opens with the most urgent problem or decision.
-  The weekly review shows recent results and a draft order for new ideas.
+  The weekly review shows recent results and saves a focus, hold or stop choice
+  for each product until the week ends.
   Home shows revenue when available, waiting decisions, open problems and
   `PortfolioRows`. “Recent activity” opens visitors, agent work and the 24-hour
   `EventTimeline`. The portfolio briefing opens from its operation page. When a workspace has one

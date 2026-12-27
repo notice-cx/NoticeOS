@@ -11,6 +11,7 @@ import { calendarDateIn, revenueCalendarDate } from "./daily-revenue";
 import { shiftRevenueDate } from "./revenue-projection";
 import type { SeriesPoint } from "./wall";
 import type { SeriesPointOrGap } from "./surface";
+import type { WeeklyPlan } from "./weekly-plan";
 
 /** The file that owns the asset ↔ prefix ↔ repo map the board joins on. */
 export const WORK_OWNER = "config/beads.json";
@@ -266,6 +267,9 @@ export interface WorkPayload {
   archivedProjects?: readonly { asset: string; prefix: string }[];
   /** How many calendar days the daily rollup holds. */
   historyDays: number;
+  /** What the owner chose for each product this week. Absent from a server
+   * that saves no plan. */
+  weeklyPlan?: WeeklyPlan;
 }
 
 /** The five priority bands, P0..P4, as the operator's own words. Index is
@@ -425,6 +429,14 @@ function isoWeekday(day: string): number {
   return ((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
 }
 
+/** The day this week started on, on the installation's clock. The one place
+ * that says which weekday a week starts on: the week's figures and the weekly
+ * plan both read it, so they always cover the same days. */
+export function workWeekStart(now: Date, timeZone: string): string {
+  const today = revenueCalendarDate(now, timeZone);
+  return shiftRevenueDate(today, 1 - isoWeekday(today));
+}
+
 const DAY_MS = 86_400_000;
 
 function doneWeek(closes: WorkCloses | undefined, now: Date, weekStart: string, timeZone: string): WorkDoneWeek {
@@ -501,9 +513,8 @@ function stateWeek(metric: WorkWeekMetric, series: readonly SeriesPoint[], utcTo
 /** One project's week on the installation's clock: done from its closes
  * (absent when the snapshot carried none), the states from its daily history. */
 export function workWeeks(history: WorkCountsHistory, closes: WorkCloses | undefined, now: Date, timeZone: string): WorkWeeks {
-  const today = revenueCalendarDate(now, timeZone);
-  const daysIn = isoWeekday(today);
-  const weekStart = shiftRevenueDate(today, -(daysIn - 1));
+  const daysIn = isoWeekday(revenueCalendarDate(now, timeZone));
+  const weekStart = workWeekStart(now, timeZone);
   const utcToday = now.toISOString().slice(0, 10);
   return {
     timeZone,

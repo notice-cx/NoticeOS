@@ -2328,6 +2328,62 @@ async function recordDraws(page: Page, read: string) {
   });
 }
 
+test("a weekly focus is previewed, saved for every browser, kept after a reload and undone", { tag: PHONE_NIGHTLY }, async ({ page, context }, testInfo) => {
+  const wall = wallFixturePayload();
+  const products = wall.assets.filter(asset => asset.status === "live" && !asset.senseOnly && !asset.openError && !asset.watches?.open).slice(0, 2);
+  const [usual, chosen] = products as [typeof wall.assets[number], typeof wall.assets[number]];
+  const headers = { origin: new URL((await page.request.get("/api/settings")).url()).origin };
+  for (const { id, displayName } of products) {
+    expect((await page.request.post("/api/assets", { headers, data: { id, displayName, domain: id } })).status()).toBe(201);
+  }
+  // The plan is the server's own. Only the task list and the Wall are synthetic.
+  const improvements = new Map([[usual.id, "Shorten the first checkout step"], [chosen.id, "Show saved places on the first page"]]);
+  await context.route("**/api/wall", route => route.fulfill({ json: wall }));
+  await context.route("**/api/work", async route => {
+    const { response, headers: reply } = await fetchToRewrite(route);
+    const work = await response.json() as WorkPayload;
+    const row = (id: string, title: string, priority: number, issueType: string) => ({ id, title, priority, issueType, status: "open",
+      assignee: null, updatedAt: null, closedAt: null, parent: null, deferUntil: null });
+    await route.fulfill({ response, headers: reply, json: { ...work, capturedAt: new Date(Date.now() - 10_000).toISOString(), projects: products.map(({ id, displayName }, index) => ({
+      asset: id, prefix: `p${index}`, name: displayName, ok: true, error: null, history: emptyWorkHistory(), priorities: null, epics: null,
+      counts: { open: 2, highPriority: 0, ready: 2, inProgress: 0, blocked: 0, closedRecent: 0, deferred: 0, waiting: 0 },
+      ready: [row(`p${index}-1`, improvements.get(id)!, index + 1, "feature"), row(`p${index}-2`, "Renew the certificate", 3, "chore")],
+      inProgress: [], recentlyClosed: [], deferred: [], waiting: [] })) } });
+  });
+  const open = async (browser: Page) => {
+    await browser.goto("/");
+    await browser.getByText("Weekly review", { exact: true }).click();
+    return browser.locator("details").filter({ has: browser.getByText("Weekly review", { exact: true }) });
+  };
+  let review = await open(page);
+  await expect(review.getByRole("region").first()).toHaveAccessibleName(usual.displayName);
+  await review.getByRole("region", { name: chosen.displayName }).getByRole("button", { name: "Focus", exact: true }).click();
+  await expect(review.getByRole("status")).toContainText(`“${improvements.get(usual.id)}” for ${usual.displayName} moves later.`);
+  await expect(review.getByRole("status")).toContainText("including “Renew the certificate”");
+  await assertNoPageOverflow(page);
+  await testInfo.attach("weekly-review-preview", { body: await review.screenshot(), contentType: "image/png" });
+  await review.getByRole("button", { name: "Save for this week", exact: true }).click();
+  await expect(review.getByRole("region").first()).toHaveAccessibleName(chosen.displayName);
+
+  await page.reload();
+  review = await open(page);
+  await expect(review.getByRole("region", { name: chosen.displayName })).toContainText("In focus until");
+  await testInfo.attach("weekly-review-saved", { body: await review.screenshot(), contentType: "image/png" });
+
+  // Another browser holds the same plan and its older copy cannot overwrite a newer one.
+  const other = await context.newPage();
+  await other.route("**/api/changes", route => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  const second = await open(other);
+  await expect(second.getByRole("region").first()).toHaveAccessibleName(chosen.displayName);
+  await second.getByRole("region", { name: usual.displayName }).getByRole("button", { name: "Hold", exact: true }).click();
+  await review.getByRole("button", { name: "Undo last change", exact: true }).click();
+  await expect(review.getByRole("region").first()).toHaveAccessibleName(usual.displayName);
+  await second.getByRole("button", { name: "Save for this week", exact: true }).click();
+  await expect(second.getByRole("alert")).toContainText("Someone changed the plan");
+  await expect(second.getByRole("region").first()).toHaveAccessibleName(usual.displayName);
+  await expect(second).not.toContainText("On hold until");
+});
+
 test("Home draws once from all its reads: no saved rows before the live ones, and no read sent twice", { tag: PHONE_NIGHTLY }, async ({ page }) => {
   await addAssetByApi(page);
   for (const route of ["/__journey/task-source", "/__journey/more-decisions"]) expect((await page.request.post(route)).ok()).toBe(true);

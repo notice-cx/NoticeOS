@@ -1560,6 +1560,40 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       const edits = await Promise.all(['Improve bookings', 'Improve visits'].map(goal => save({ expect: 5, goal })));
       assert.deepEqual(edits.map(response => response.status).sort(), [200, 409]);
     });
+    await t.test('a weekly plan is shared across sessions, undone once and never grants a release', async () => {
+      const read = async (workspace, evidence = headers(workspace), client = towerFetch) => {
+        const response = await client.fetch(origin + '/api/work', { headers: evidence });
+        assert.equal(response.status, 200, await response.clone().text());
+        return (await response.json()).weeklyPlan;
+      };
+      const other = { ...headers(a), cookie: otherCookie, [WORKSPACE_SESSION_HEADER]: otherSession };
+      const empty = await read(a);
+      assert.deepEqual([empty.version, empty.choices, empty.canUndo, empty.mayPublish], [0, [], false, false]);
+      const { week } = empty;
+      const save = (body, workspace = a, evidence) => mutate(workspace, '/api/weekly-plan', 'POST', { week, ...body }, evidence);
+      const focus = { expect: 0, productId: 'example.test', choice: 'focus', task: 'ex-7' };
+      assert.equal((await save({ ...focus, mayPublish: true })).status, 403);
+      assert.equal((await save({ ...focus, choice: 'release' })).status, 422);
+      assert.equal((await save({ ...focus, week: '2020-01-06' })).status, 409);
+      assert.equal((await save({ ...focus, productId: 'foreign.test' })).status, 404);
+      const saved = await save(focus);
+      assert.equal(saved.status, 200, await saved.clone().text());
+      assert.equal((await save({ ...focus, choice: 'stop', task: undefined })).status, 409, 'an older tab cannot overwrite the plan');
+      const shared = await read(a, other);
+      assert.deepEqual(shared.choices, [{ productId: 'example.test', choice: 'focus', until: empty.until,
+        place: { productId: 'example.test', task: 'ex-7', source: `Weekly review ${week} r1` } }]);
+      assert.equal(shared.mayPublish, false);
+      assert.deepEqual([(await read(b)).version, (await read(b)).choices], [0, []]);
+      assert.deepEqual((await read(demo, headers(demo), demoFetch)).choices, []);
+      const [document] = (await admin.query("SELECT workspace_id,version,updated_by FROM noticeos.config_documents WHERE document_key=$1", ['weekly-plan-' + week])).rows;
+      assert.deepEqual(document, { workspace_id: a, version: 1, updated_by: person.id });
+      const edits = await Promise.all(['hold', 'stop'].map(choice => save({ expect: 1, productId: 'example.test', choice })));
+      assert.deepEqual(edits.map(response => response.status).sort(), [200, 409]);
+      assert.equal((await save({ expect: 2, undo: true }, a, other)).status, 200);
+      const undone = await read(a);
+      assert.deepEqual([undone.choices[0].choice, undone.choices[0].place.source, undone.canUndo], ['focus', `Weekly review ${week} r3`, false]);
+      assert.equal((await save({ expect: 3, undo: true })).status, 409);
+    });
     await t.test("a hosted deploy opens its task's outcome check in the selected workspace, recorded to the person who logged it", async () => {
       const handoff = { kind: 'page', key: 'https://example.test/menus', beadId: 'ex-7', status: 'open', closedAt: null };
       for (const [workspace, handoffs] of [[a, [handoff]], [b, []]]) {
@@ -1597,6 +1631,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       ['/api/assets/example.test/decisions', 'POST', { kind: 'query', key: 'refused', status: 'marked' }],
       ['/api/flags/900', 'PATCH', { action: 'acknowledge' }],
       ['/api/assets/example.test/goal', 'POST', { goal: 'Forbidden goal', expect: 0, createdAt: '2026-01-01' }],
+      ['/api/weekly-plan', 'POST', { week: '2026-01-05', expect: 0, productId: 'example.test', choice: 'hold' }],
     ];
     await t.test('mutation browser evidence session selectors role and demo refusals leave effects and audits unchanged', async () => {
       const before = await mutationAudit(a), outbound = providerCalls.length;

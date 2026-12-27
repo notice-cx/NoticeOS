@@ -62,6 +62,8 @@ export type AssetMutationRoute = {
 } | {
     readonly kind: 'flag';
     readonly number: number;
+} | {
+    readonly kind: 'plan';
 };
 /** Fixed existing mutation routes. Query/archive reads need their own reviewed
  * entry. */

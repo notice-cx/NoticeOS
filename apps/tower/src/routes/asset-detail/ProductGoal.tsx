@@ -6,6 +6,7 @@ import type { SourceReading } from "@shared/connection-status";
 import { useRecommendationAssessor } from "@/components/AnalysisEvidence";
 import { nextProductWork } from "@/lib/next-work";
 import { useProductTaskPath } from "@/lib/product-task-links";
+import { ProductPlanNote, plannedSuggestion, useProductPlan } from "@/components/ProductPlanNote";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { useBrowserRuntime, useCanEditWorkspace, useOwnerMutation, useOwnerPreferences } from "@/lib/browser-context";
@@ -61,7 +62,9 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
     },
   }, queries);
   const assess = useRecommendationAssessor();
-  const suggestion = overview && saved && "decisions" in data ? nextProductWork(data, saved, nowMs, assess) : null;
+  const plan = useProductPlan(asset.id, nowMs);
+  const selected = overview && saved && "decisions" in data ? nextProductWork(data, saved, nowMs, assess) : null;
+  const suggestion = "decisions" in data ? plannedSuggestion(data, selected, plan?.choice) : null;
   const review = understandProduct(data, readings, Math.max(nowMs, hosted ? remote?.active?.at ?? 0 : 0), saved, history, suggestion);
   const result = review.plan;
   const editing = !overview && (!saved || draft !== null);
@@ -75,6 +78,7 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
           : <Button variant="ghost" onClick={() => edit(saved)}>Edit goal</Button>}
       </div>
       <p className="break-words text-lg font-medium">{result.goal}</p>
+      {overview && plan && <ProductPlanNote plan={plan} waiting={selected && !suggestion ? selected.title : undefined} />}
       <NextCheck {...result} work={review.work} />
       {!overview && result.partial && <Link to={tabPath(asset.id, "overview")}
         className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">

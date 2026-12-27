@@ -108,7 +108,8 @@ export type AssetMutationRoute =
   | { readonly kind: 'goal'; readonly asset: string }
   | { readonly kind: 'annotation'; readonly asset: string }
   | { readonly kind: 'watch'; readonly asset: string }
-  | { readonly kind: 'flag'; readonly number: number };
+  | { readonly kind: 'flag'; readonly number: number }
+  | { readonly kind: 'plan' };
 /** Fixed existing mutation routes. Query/archive reads need their own reviewed
  * entry. */
 export function assetMutationRequest(request: Request): AssetMutationRoute | null {
@@ -119,6 +120,7 @@ export function assetMutationRequest(request: Request): AssetMutationRoute | nul
   const flag = /^\/api\/flags\/([1-9]\d*)$/u.exec(url.pathname);
   if (flag && request.method === 'PATCH' && Number.isSafeInteger(Number(flag[1])))
     return Object.freeze({ kind: 'flag', number: Number(flag[1]) });
+  if (url.pathname === '/api/weekly-plan' && request.method === 'POST') return Object.freeze({ kind: 'plan' });
   const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|watch-windows|order|goal|erase))?$/u.exec(url.pathname);
   if (!asset) return null;
   const kind = asset[2] === 'decisions' && ['POST', 'DELETE'].includes(request.method) ? 'decision'
@@ -149,6 +151,7 @@ export async function assetMutationInput(request: Request): Promise<{
     if (body.confirm !== route.asset) refuse();
   }
   else if (route.kind === 'goal') onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction']);
+  else if (route.kind === 'plan') onlyKeys(body, ['week', 'expect', 'productId', 'choice', 'task', 'undo']);
   else if (route.kind === 'annotation') onlyKeys(body, ['kind', 'at', 'ref', 'note']);
   else if (route.kind === 'watch') onlyKeys(body, WATCH_WINDOW_FIELDS);
   else if (route.kind === 'decision') onlyKeys(body, request.method === 'POST' ? ['kind', 'key', 'status', 'note'] : ['kind', 'key', 'note']);
@@ -881,6 +884,7 @@ export async function towerOperation(request: Request): Promise<WorkspaceOperati
     if (mutation.kind === 'order') return operation('assets.write', ['moveAsset']);
     if (mutation.kind === 'erase') return operation('assets.write');
     if (mutation.kind === 'goal') return operation('assets.write');
+    if (mutation.kind === 'plan') return operation('assets.write');
     if (mutation.kind === 'annotation') return operation('annotations.write', ['createAnnotation']);
     if (mutation.kind === 'watch') return operation('measurement.write', ['createWatchWindow']);
     return operation(mutation.kind === 'flag' && body.action === 'tune' ? 'measurement.write' : 'findings.write');

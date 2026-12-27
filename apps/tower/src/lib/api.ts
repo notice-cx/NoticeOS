@@ -53,6 +53,7 @@ import type {
 } from "@shared/asset-detail";
 import type { AssetDetailResponse, AssetDetailView } from "@shared/asset-detail-views";
 import type { GoalWrite, WorkspaceGoal } from "@shared/product-goal";
+import type { PlanChange, TaskNext, WeeklyPlan } from "@shared/weekly-plan";
 import type {
   CollectNowResult,
   ConnectVerdict,
@@ -1866,6 +1867,25 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
       }
       return saved;
     }),
+    saveWeeklyPlan: bind(async (fetch: ApiTransport, change: PlanChange & { week: string; expect: number }) => {
+      const response = await fetch("/api/weekly-plan", { method: "POST", headers: JSON_WRITE_HEADERS, body: JSON.stringify(change) });
+      if (!response.ok) throw await refusal(response, "Couldn’t save the plan.");
+      const saved = await response.json() as WeeklyPlan;
+      if (saved.version !== change.expect + 1 || saved.week !== change.week || !Array.isArray(saved.choices) || saved.mayPublish !== false) {
+        throw new ApiError("Couldn’t confirm the plan.", response.status);
+      }
+      return saved;
+    }),
+    fetchTaskNext: bind(async (fetch: ApiTransport, id: string, project: string, signal?: AbortSignal): Promise<TaskNext> => {
+      const { task } = await fetchTaskRequest(fetch, id, signal, project);
+      return { status: task.status, inNext: task.labels.includes("ntasks:next"), source: task.nextPlace?.source ?? null };
+    }),
+    setTaskNext: bind(async (fetch: ApiTransport, id: string, project: string, next: { queued: boolean; source: string; until?: string }, key: string) => {
+      const response = await fetch(`/api/tasks/${encodeURIComponent(id)}`, { method: "PATCH",
+        headers: { ...JSON_WRITE_HEADERS, "idempotency-key": key }, body: JSON.stringify({ project, next }) });
+      if (!response.ok) throw await refusal(response, "Ntasks did not change Next.");
+      await response.body?.cancel();
+    }),
     createAnnotation: bind(createAnnotationRequest),
     createWatchWindow: bind(createWatchWindowRequest),
     fetchConfigWritable: bind(fetchConfigWritableRequest),
@@ -1968,6 +1988,9 @@ export const {
   updateFlag,
   recordDecision,
   saveProductGoal,
+  saveWeeklyPlan,
+  fetchTaskNext,
+  setTaskNext,
   createAnnotation,
   createWatchWindow,
   fetchConfigWritable,

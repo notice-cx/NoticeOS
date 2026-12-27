@@ -15,11 +15,18 @@ description: "Review the next decision or urgent problem, check weekly prioritie
 
 If the task list is incomplete or out of date, choose **Check requests**. **Nothing needs your decision** means there is no request to answer. Open **Help** for the order Notice uses.
 
-**Weekly review** appears when there are ready improvements or recent results. Expand it to see up to three suggestions across products and up to three recent checks from the past seven days. For completed checks with a numerical goal, the highlighted percentage shows [progress toward the goal](/tower/sites). An unclear result means there is too little evidence to tell whether the change helped.
+**Weekly review** appears when there are ready improvements, a plan for this week or recent results. Expand it to see each live product with the improvement that would come next, and up to three recent checks from the past seven days. The first three products are listed; **Show more products** lists the rest. For completed checks with a numerical goal, the highlighted percentage shows [progress toward the goal](/tower/sites). An unclear result means there is too little evidence to tell whether the change helped.
 
-Choose **Put first** to preview what moves later for a week. **Wait a week** brings the idea back after seven days. **Stop idea** leaves it out until you choose **Bring back**. Confirm with **Update draft** or use **Undo** to reverse your last edit.
+Choose what each product does this week. Each button first shows what the choice moves, and nothing changes until you choose **Save for this week**.
 
-The draft stays in this browser for this sign-in. It leaves the shared Ntasks order and maintenance unchanged. Extra spending and releases need their own approval. You can leave the plan alone when nothing needs to change.
+- **Focus** puts the product's next improvement first. When the workspace's Ntasks key can write, it also adds that task to **Next** in Ntasks, the list agents take work from first, until the week ends.
+- **Hold** starts no new improvement for the product. Improvements already in progress continue.
+- **Stop** also ends Notice's checks of new ideas for the product and lists the improvements already started. It does not end them: do that in Ntasks.
+- **Clear choice** returns the product to its suggested place, and **Undo last change** takes back the last saved change once, from any device.
+
+Every choice ends by itself when the week does, on the date shown beside it. A week starts on Monday in the time zone saved in Settings. Fixes, incidents, alerts and maintenance keep running whatever you choose, and so does any task that is not recorded as an improvement. Extra spending and releases need their own approval.
+
+The plan is saved for the whole workspace and also decides which suggestion a product's own page shows. If somebody else changed it first, your change is refused and you see theirs. A plan changes only the places in **Next** that it set itself: a task you added to **Next** stays there, and one you take out is not put back. Holding or stopping a product does not lock its open tasks in Ntasks, so an agent can still pick one up there. A standalone installation, or a key that can only read, saves the plan but leaves **Next** as it is, and the review says so.
 
 **Money** shows revenue for the month so far and **Yesterday** when a revenue source is available. **est.** marks an estimate. When a source has not published its newest days yet, the total stays and names the last day it covers, such as **through Dec 23**. When a source fails, or skipped a day it has since reported past, the total is a dash with **See the problem**, and **Problems** names the source. A month counted from confirmed payments keeps its total. **Yesterday** follows the same rule, and a total still being published tells you how many products reported.
 
