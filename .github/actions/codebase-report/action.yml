@@ -1,8 +1,8 @@
-name: Notice codebase report
-description: Measure this repository's code with the Notice codebase report image and send the report to a Notice installation.
+name: NoticeOS codebase report
+description: Measure this repository's code with the NoticeOS codebase report image and send the report to a NoticeOS installation.
 inputs:
   asset:
-    description: The site's id in Notice, as the Tower's site page shows it, such as example.com.
+    description: The site's id in NoticeOS, as the Tower's site page shows it, such as example.com.
     required: true
   ingest-url:
     description: The installation's ingest address, such as https://ingest.example.com. With token, the report is sent there; without either, it is kept as a workflow artifact.

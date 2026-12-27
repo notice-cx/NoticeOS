@@ -1,6 +1,6 @@
 # Codebase report GitHub Action
 
-This action measures a repository's code and sends the result to a Notice
+This action measures a repository's code and sends the result to a NoticeOS
 installation: lines of code, repeated code, unused code, hard-to-change
 functions, the size of the tests and how much changed in the last 30 days. The
 asset's **Health** tab shows the lines of code over time. It reads the files and the git history
