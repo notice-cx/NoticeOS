@@ -66,6 +66,22 @@ allowed event, `watch.create`, and changes no row; an earlier app release keeps
 writing its own events. Opening an outcome check fails on a database that has
 not applied it, so apply it before updating the app.
 
+[`0046_tower_created_workspaces.sql`](migrations/0046_tower_created_workspaces.sql)
+lets the installation's operator create a customer workspace from the Tower. The
+identity role may call one function, `noticeos_identity.create_workspace`, which
+adds one new, empty, active workspace with the released default settings and its
+one-year schedule grant. It needs the open sign-in of a person with a verified
+address and refuses an address that any workspace has or had. It cannot change,
+adopt or delete a workspace, and it makes nobody a member. Asked again for the
+same address and name, it answers with the workspace it made. The
+`created_workspaces` table records who created each workspace and which
+invitation the mail service accepted; the identity role reads it and can change
+only that second fact. Who counts as the operator is decided by the server's
+configuration before the function is called, not by the database. The migration
+is additive: an earlier app release runs unchanged. Without it, the Tower's page
+answers that the database needs this update, and
+[deleting a customer](../../deploy/cloud/delete-a-customer.md) refuses to start.
+
 [`0004_email_code.sql`](migrations/0004_email_code.sql) adds the maintained
 database rate-limit schema and one non-revoked platform enrollment per canonical
 workspace. Login can update only the paired verified-person/time columns;

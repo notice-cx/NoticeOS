@@ -26,6 +26,8 @@ export const SIGN_IN_TABLES = Object.freeze({
   'noticeos_platform.standalone_owner_handoffs': 'workspace and person', 'noticeos_platform.workspace_service_grants': 'workspace',
   'noticeos_platform.task_project_catalog_changes': 'workspace', 'noticeos_platform.task_project_directory': 'workspace',
   'noticeos_identity.auth_organization': 'workspace', 'noticeos_identity.auth_member': 'workspace and person',
+  // The link to the person who created a workspace in the Tower is emptied with their account.
+  'noticeos_identity.created_workspaces': 'workspace',
   'noticeos_identity.auth_invitation': 'workspace and person', 'noticeos_identity.platform_enrollment': 'workspace and person',
   'noticeos_identity.auth_verification': 'workspace and person', 'noticeos_identity.auth_session': 'workspace and person',
   'noticeos_identity.auth_user': 'person', 'noticeos_identity.auth_account': 'person', 'noticeos_identity.auth_oauth_client': 'person',
@@ -48,9 +50,11 @@ const several = (count, one, many = `${one}s`) => `${Number(count).toLocaleStrin
 
 function describeStore(live) {
   const database = describeDatabase(live);
-  const undecided = live.sql(`SELECT c.relnamespace::regnamespace || '.' || c.relname AS name FROM pg_class c
-    WHERE c.relkind IN ('r', 'p') AND c.relnamespace::regnamespace::text IN ('noticeos_identity', 'noticeos_platform', 'noticeos_schedule')`)
-    .map(row => row.name).filter(table => !Object.hasOwn(SIGN_IN_TABLES, table));
+  const tables = live.sql(`SELECT c.relnamespace::regnamespace || '.' || c.relname AS name FROM pg_class c
+    WHERE c.relkind IN ('r', 'p') AND c.relnamespace::regnamespace::text IN ('noticeos_identity', 'noticeos_platform', 'noticeos_schedule')`).map(row => row.name);
+  // The files go before the records, so a store the records' deletion cannot run on is refused first.
+  if (Object.keys(SIGN_IN_TABLES).some(table => !tables.includes(table))) refuse('This version cannot delete a customer from an older database. Apply the pending database migrations first.');
+  const undecided = tables.filter(table => !Object.hasOwn(SIGN_IN_TABLES, table));
   if (undecided.length) refuse(`This version cannot delete a customer: it has no rule for ${undecided.join(', ')}.`);
   const loose = database.links.find(link => link.schema === 'noticeos' && !(link.columns.includes('workspace_id') && link.keys.includes('workspace_id')));
   if (loose) refuse(`This version cannot delete a customer: ${loose.child} is linked to ${loose.parent} without its workspace.`);
@@ -70,7 +74,9 @@ const leavingWith = workspaceId => `SELECT u.id, lower(u.email) AS email FROM no
 const ownedAlone = people => `SELECT w.workspace_id, w.display_name FROM noticeos.workspaces w WHERE (
      EXISTS (SELECT FROM noticeos_identity.auth_member m WHERE m.organization_id = w.workspace_id AND m.role = 'owner' AND m.user_id IN (SELECT id FROM ${people} p))
      OR EXISTS (SELECT FROM noticeos_identity.platform_enrollment e WHERE e.workspace_id = w.workspace_id AND e.revoked_at IS NULL AND e.activated_at IS NULL
-       AND e.email IN (SELECT email FROM ${people} p)))
+       AND e.email IN (SELECT email FROM ${people} p))
+     OR EXISTS (SELECT FROM noticeos_identity.created_workspaces c JOIN noticeos_identity.auth_invitation i ON i.organization_id = c.workspace_id
+       WHERE c.workspace_id = w.workspace_id AND i.role = 'owner' AND i.status = 'pending' AND i.expires_at > now() AND lower(i.email) IN (SELECT email FROM ${people} p)))
    AND NOT EXISTS (SELECT FROM noticeos_identity.auth_member m WHERE m.organization_id = w.workspace_id AND m.role = 'owner'
      AND NOT EXISTS (SELECT FROM ${people} p WHERE p.id = m.user_id))`;
 
@@ -113,7 +119,7 @@ export function deleteWorkspaceScript(workspaceId, database) {
     `UPDATE noticeos_identity.auth_session SET active_organization_id = NULL WHERE active_organization_id = '${workspaceId}';`,
     ...['standalone_owner_handoffs', 'workspace_service_grants', 'task_project_catalog_changes', 'task_project_directory'].map(table =>
       counted(`noticeos_platform.${table}`, `DELETE FROM noticeos_platform.${table} WHERE ${own}`)),
-    counted('noticeos_identity.platform_enrollment', `DELETE FROM noticeos_identity.platform_enrollment WHERE ${own}`),
+    ...['platform_enrollment', 'created_workspaces'].map(table => counted(`noticeos_identity.${table}`, `DELETE FROM noticeos_identity.${table} WHERE ${own}`)),
     ...['auth_invitation', 'auth_member'].map(table => counted(`noticeos_identity.${table}`, `DELETE FROM noticeos_identity.${table} WHERE ${organization}`)),
     ...deletePeople(),
     counted('noticeos_identity.auth_organization', `DELETE FROM noticeos_identity.auth_organization WHERE id = '${workspaceId}'`),
