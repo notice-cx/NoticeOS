@@ -58,9 +58,27 @@ For portfolio settings, including your time zone, open [Settings](/tower/setting
 
 Open **Why this check?** under **Your goal**. When available, the panel shows dated code checks, usage, customer feedback and a previous decision. **Proposed agent instructions** shows what the agent would check. Saving a goal or a correction does not start an agent or approve publication.
 
-If the advice misses something, choose **Correct this**, select what happened and who it affects, then select **Save correction**. Use **Edit correction** or **Undo correction** to change it. **Correction history** keeps the earlier checks. An urgent customer problem can still take priority.
+If the advice misses something, choose **Correct this**:
 
-A correction applies to that goal for seven days. Select **Edit goal** to change the goal itself.
+1. Select what happened, who it affects and how long the correction applies: **One day**, **Seven days**, **30 days** or **90 days**. You can add a note in your own words.
+2. Read **What saving changes**. It shows the end date, the next check, and which open tasks would pause, continue or stop being paused.
+3. Select **Save correction**.
+
+Use **Edit correction** or **Undo correction** to change it. **Correction history** keeps the earlier corrections, their end dates and notes. An urgent customer problem can still take priority. The correction's own check then appears as **After that**.
+
+A correction applies to one goal. Select **Edit goal** to change the goal itself.
+
+### Tasks a correction pauses
+
+On **Overview**, **Paused by the correction** lists the open tasks that wait, each with the reason. They stop being paused when the correction ends or you undo it.
+
+- Notice checks the open tasks filed from this product's findings and alerts. Tasks filed any other way are not checked.
+- A task pauses only if it could affect the people you selected. Notice reads that from the words of its finding or alert. A task that names nobody pauses too, because it could include them.
+- **People get stuck before finishing** pauses proposed changes and leaves checks of reported problems running. The other two reasons pause both.
+- A task about an open error alert is never paused.
+- Notice does not change the task in Ntasks or stop an agent that is already working on it. On a hosted workspace, an agent that reads `property_report` sees the correction and the paused tasks under `productGoal`.
+
+A correction or its note never approves a release.
 
 In a hosted workspace, owners and operators share the goal and corrections across sign-ins. The product keeps the most recent 100 corrections, including edits and reversals. Only corrections for the current goal appear in **Correction history**. If another person changes the goal while you edit it, reload and review their changes before saving.
 

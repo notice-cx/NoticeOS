@@ -3089,6 +3089,12 @@ test("a failed setup save is recoverable without duplicate creation or false suc
   await disclosure.click();
   await saved.getByRole("button", { name: "Correct this" }).click();
   await saved.getByRole("combobox", { name: "Who does this affect?" }).selectOption("People on phones");
+  await saved.getByRole("combobox", { name: "How long does it apply?" }).selectOption("30 days");
+  await saved.getByRole("textbox", { name: /In your own words/ }).fill("The keyboard covers the last button");
+  const effects = saved.getByRole("region", { name: "What saving changes" });
+  await expect(effects).toContainText("Next check · People on phones");
+  await expect(effects).toContainText("Publishing still needs separate approval.");
+  await expect(saved.getByRole("status")).toHaveCount(0);
   await saved.getByRole("button", { name: "Save correction" }).click();
   await expect(saved.getByRole("status")).toContainText("People on phones");
   await page.reload();
@@ -3110,6 +3116,49 @@ test("a failed setup save is recoverable without duplicate creation or false suc
   expect(state.requests.filter((row: { path: string; status: number }) => row.path === "/api/config" && row.status === 503)).toHaveLength(1);
   expect(state.documents["config/integrations.json"].assets[JOURNEY_ASSET]).toBeDefined();
   await testInfo.attach("recovered-asset", { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
+});
+
+test("a correction shows the open task it would pause, pauses it once saved and lets it continue when undone", async ({ page }, testInfo) => {
+  const post = async (path: string) => {
+    const response = await page.request.post(`/__journey/${path}`);
+    expect(response.ok(), `${path} answered ${response.status()}`).toBe(true);
+  };
+  await page.clock.setFixedTime(new Date(JOURNEY_NOW));
+  await addAssetByApi(page);
+  for (const step of ["revenue-history", "ntasks", "task-source", "finding?about=search"]) await post(step);
+  await page.goto(`/assets/${JOURNEY_ASSET}/sources`);
+  await page.getByRole("textbox", { name: /Product goal/ }).fill("Get more clicks from search");
+  await page.getByRole("button", { name: "Save goal" }).click();
+  await page.goto(`/assets/${JOURNEY_ASSET}`);
+  await page.locator(`[data-finding-row="${JOURNEY_SEARCH_FINDING_KEY}"]`).getByRole("button", { name: /^File task for Move/ }).click();
+  await page.getByRole("dialog", { name: "File a task" }).locator("[data-composer-submit]").click();
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: /^Filed jt-f/ })).toBeVisible();
+  await page.reload();
+
+  const saved = page.getByRole("region", { name: "Your goal" });
+  const corrected = saved.getByText(/^People on phones · Check whether each/);
+  const paused = saved.getByRole("region", { name: "Paused tasks" });
+  await saved.locator("summary").first().click();
+  await saved.getByRole("button", { name: "Correct this" }).click();
+  await saved.getByRole("combobox", { name: "Who does this affect?" }).selectOption("People on phones");
+  const effects = saved.getByRole("region", { name: "What saving changes" });
+  await expect(effects).toContainText("Pauses one open task");
+  await expect(effects.getByRole("link", { name: /^jt-f/ })).toBeVisible();
+  await expect(paused).toHaveCount(0);
+  await expect(corrected).toHaveCount(0);
+  await assertNoPageOverflow(page);
+  await testInfo.attach("correction-effects", { body: await saved.screenshot(), contentType: "image/png" });
+  await saved.getByRole("button", { name: "Save correction" }).click();
+  await expect(paused).toContainText("The count looks wrong.");
+  await expect(corrected.first()).toBeVisible();
+  await page.reload();
+  await expect(paused.getByRole("link", { name: /^jt-f/ })).toBeVisible();
+  await assertNoPageOverflow(page);
+  await testInfo.attach("paused-task", { body: await saved.screenshot(), contentType: "image/png" });
+  await saved.locator("summary").first().click();
+  await saved.getByRole("button", { name: "Undo correction" }).click();
+  await expect(paused).toHaveCount(0);
+  await expect(corrected).toHaveCount(0);
 });
 
 // Home keeps the three steps until the first number, each step opens this
