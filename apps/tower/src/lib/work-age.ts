@@ -53,5 +53,5 @@ export function workOutdated({ data, fetchStatus }: { data: WorkAnswer | undefin
  * which the change stream moves without a read, and not from `lateSince`.
  */
 export function workLate(data: WorkAnswer | undefined, nowMs: number): boolean {
-  return data !== undefined && (answeredLate(data) || isAmber(nowMs, data.capturedAt, PASSIVE_READ_HOURS, 3));
+  return data !== undefined && (answeredLate(data) || tasksOutdated(data.capturedAt, nowMs, true));
 }

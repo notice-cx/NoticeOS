@@ -50,18 +50,20 @@ async function elapsed(ms: number) {
  * the task board ask Ntasks for newer ones, behind that answer: at most once a
  * minute, and never within a minute of the last reply. */
 function fixture(mode: 'hosted' | 'standalone' = 'hosted') {
-  const server = { savedAt: Date.now(), askedAt: -Infinity, ntasksUp: true, failing: new Set<string>(), reads: [] as string[] };
+  const server = { savedAt: Date.now(), askedAt: -Infinity, ntasksUp: true, savedBeforeDecision: false, failing: new Set<string>(), reads: [] as string[] };
   const ask = () => {
     if (Date.now() - server.askedAt < MINUTE) return;
     server.askedAt = Date.now();
-    if (server.ntasksUp && Date.now() - server.savedAt >= MINUTE) setTimeout(() => { server.savedAt = Date.now(); }, 2_000);
+    if (server.ntasksUp && Date.now() - server.savedAt >= MINUTE) setTimeout(() => { Object.assign(server, { savedAt: Date.now(), savedBeforeDecision: false }); }, 2_000);
   };
   const decision = item({ id: 'md-gate', title: question, issueType: 'gate', priority: 1, createdAt: '2026-07-01T12:00:00.000Z' });
   const blocked = item({ id: 'md-held', title: 'Ship the invented page', status: 'blocked', assignee: 'agent:Claude', dependencies: [{ id: 'md-gate', type: 'blocks', status: 'open' }] });
   const counts = { open: 3, highPriority: 1, ready: 0, inProgress: 0, blocked: 1, closedRecent: 0, deferred: 0, waiting: 1 };
-  const board = project({ asset: site, name: 'Meadow Board', counts, waiting: [decision], blocked: [blocked] });
-  const reading = (): TaskReading => ({ capturedAt: new Date(server.savedAt).toISOString(), projects: [{ ...board, waitingUrgent: 1,
-    attentionTasks: { items: [{ ...decision, decision: true }], complete: true } }] });
+  const board = () => project(server.savedBeforeDecision
+    ? { asset: site, name: 'Meadow Board', counts: { ...counts, open: 0, highPriority: 0, blocked: 0, waiting: 0 } }
+    : { asset: site, name: 'Meadow Board', counts, waiting: [decision], blocked: [blocked] });
+  const reading = (): TaskReading => ({ capturedAt: new Date(server.savedAt).toISOString(), projects: [{ ...board(), waitingUrgent: server.savedBeforeDecision ? 0 : 1,
+    attentionTasks: { items: server.savedBeforeDecision ? [] : [{ ...decision, decision: true }], complete: true } }] });
   const wall = (generatedAt: string, tasks: TaskReading) => {
     const cards = cardWorkOf(tasks);
     return wallMoneyResponse({ generatedAt, osTimeZone: 'UTC', attention: [], snoozed: [], dashboard: { wall: { layout, history: [] } },
@@ -84,7 +86,7 @@ function fixture(mode: 'hosted' | 'standalone' = 'hosted') {
       if (['/api/wall', '/api/work'].includes(path)) ask();
       switch (path) {
         case '/api/wall': return Response.json(wall(generatedAt, tasks));
-        case '/api/work': return Response.json({ ...payload([board]), generatedAt, capturedAt: tasks.capturedAt });
+        case '/api/work': return Response.json({ ...payload([board()]), generatedAt, capturedAt: tasks.capturedAt });
         case `/api/assets/${site}`: {
           const report = everyTabPayload();
           return Response.json(viewOf({ ...report, generatedAt, operator: snapshotInbox(tasks, site), flags: { ...report.flags, openError: 0 } }, url.searchParams.get('view') as AssetDetailView));
@@ -212,4 +214,31 @@ it.each([
     await elapsed((seconds + 5) * 1000);
     await stays('current', 5);
   } finally { ui.unmount(); f.runtime.retire(); }
+});
+
+it.each([
+  { page: 'Portfolio', path: '/assets', seconds: 30, clear: null },
+  { page: 'Agents', path: '/agents', seconds: 30, clear: null },
+  { page: 'a product page', path: `/assets/${site}`, seconds: 60, clear: 'Nothing waiting' },
+  { page: 'the TV dashboard', path: '/wall', seconds: HOSTED_WALL_REFRESH_MS / 1000, clear: 'Nothing needs attention' },
+])('does not say on $page that nothing waits, from last night’s empty list', async ({ path, seconds, clear }) => {
+  const text = () => document.body.textContent ?? '';
+  const f = fixture();
+  Object.assign(f.server, { savedBeforeDecision: true, savedAt: Date.now() - 9 * 60 * MINUTE });
+  const ui = f.open(path);
+  try {
+    await elapsed(200);
+    expect(text()).not.toMatch(/Nothing (waiting|needs)/u);
+    await elapsed((seconds + 5) * 1000);
+    await stays('current', 1);
+  } finally { ui.unmount(); f.runtime.retire(); }
+
+  if (!clear) return;
+  const fresh = fixture();
+  fresh.server.savedBeforeDecision = true;
+  const recent = fresh.open(path);
+  try {
+    await elapsed(200);
+    expect(text()).toContain(clear);
+  } finally { recent.unmount(); fresh.runtime.retire(); }
 });
