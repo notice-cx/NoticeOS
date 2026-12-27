@@ -123,7 +123,7 @@ function ConnectedTasks({ app }: { app: Pick<NtasksAppProps, "basePath" | "theme
   );
   if (hosted && status.data?.reason) return <Notice><p role="alert" className="m-0 text-sm">{status.data.reason}</p></Notice>;
   if (origin === null) return status.isPending ? null : status.isError && !status.data
-    ? <ReadFailed title="Couldn't load tasks" subject="read:task-service" error={status.error} retrying={status.isFetching} onRetry={() => void status.refetch()} />
+    ? <Notice><ReadFailed title="Couldn't load tasks" subject="read:task-service" error={status.error} retrying={status.isFetching} onRetry={() => void status.refetch()} /></Notice>
     : <Notice><TaskHubUnavailable /></Notice>;
   const problem = versionProblem(version.data);
   if (problem) return <Notice><p className="m-0 text-sm" role="alert">{problem}</p></Notice>;
