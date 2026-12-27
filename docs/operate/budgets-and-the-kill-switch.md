@@ -16,6 +16,8 @@ Notice enforces **one hard cap**: the monthly metered data spend.
 - The Budget section shows a meter of this month's metered spend against the cap, and what happens when it is reached.
 - Erasing a removed asset's history does not lower this month's spend. The amount stays counted without the asset's name.
 
+In a customer workspace, the agent work of saved analyses has a fixed monthly amount too. A run that does not fit [waits](/tower/workflows#when-a-run-waits), and only an owner can allow extra work for it.
+
 On standalone installations, [Portfolio briefing](/tower/workflows#portfolio-briefing) uses the **OpenAI-compatible model** connected on **Integrations**. Refreshing the briefing can incur provider charges. Set a limit with the provider. Notice does not cap model use or measure provider bills and local computing costs. Disconnecting the model prevents new briefings.
 
 ## Other budget settings

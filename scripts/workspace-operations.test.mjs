@@ -494,6 +494,10 @@ test('MCP helper selection inspects the bounded actual tool request', async () =
   assert.equal((await towerOperation(mcp('complete_analysis_run', { ...selection, result }))).action, 'analysis.complete');
   await assert.rejects(towerOperation(mcp('read_analysis_run', { ...selection, workspace: runId })), OperationRefused);
   await assert.rejects(towerOperation(mcp('complete_analysis_run', { ...selection, result: [] })), OperationRefused);
+  const workflow = `/api/analysis-workflows/${workflowId}`;
+  assert.equal((await towerOperation(request(`${workflow}/runs`, 'POST', {}))).action, 'workflows.run');
+  assert.equal((await towerOperation(request(`${workflow}/extra`, 'POST', {}))).action, 'spending.allow');
+  await assert.rejects(towerOperation(request(`${workflow}/extra`)), OperationRefused);
   const assignment = request(`/api/analysis-workflows/${workflowId}/runs/${runId}/assignment`, 'POST', { projectId: runId });
   assert.equal((await ingestOperation('analysisAssignment', assignment)).action, 'analysis.assign');
   await assert.rejects(ingestOperation('hostedTaskRequest', assignment), OperationRefused);

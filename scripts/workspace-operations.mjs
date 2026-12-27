@@ -987,7 +987,7 @@ export async function towerOperation(request) {
         return operation('analysis.assign', ['analysisAssignment']);
     const workflow = analysisWorkflowRequest(request);
     if (workflow)
-        return operation(method === 'GET' ? 'workflows.read' : 'workflows.run');
+        return operation(workflow.kind === 'extra' ? 'spending.allow' : method === 'GET' ? 'workflows.read' : 'workflows.run');
     if (pathname === '/api/alerts/backtest') {
         if ((await storedResearchReadRequest(request))?.method !== 'backtestRule')
             refuse();
