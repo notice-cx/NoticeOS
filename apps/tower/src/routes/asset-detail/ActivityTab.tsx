@@ -47,6 +47,7 @@ import { useProductTaskPath } from "@/lib/product-task-links";
 import { Hero, Panel } from "@/routes/asset-detail/shared";
 import { PageAnswer } from "@/components/surface/PageAnswer";
 import { DeploysWithoutCheck } from "@/routes/asset-detail/DeploysWithoutCheck";
+import { ReleaseRecovery } from "@/routes/asset-detail/ReleaseRecovery";
 import { WatchComposer, WatchesStrip } from "@/routes/asset-detail/WatchComposer";
 
 /** Keep the activity URL and history anchors for links from alerts and reports. */
@@ -65,6 +66,7 @@ export function ActivityTab({
 }) {
   return (
     <div className="flex flex-col gap-6">
+      <ReleaseRecovery data={data} nowMs={nowMs} />
       <TimelineSection data={data} nowMs={nowMs} seed={seed} onWatch={onWatch} onSeedDone={onSeedDone} />
       <ReclamationSection reclamation={data.reclamation} />
       {/* No "about this history": the timeline's own Record action says it is

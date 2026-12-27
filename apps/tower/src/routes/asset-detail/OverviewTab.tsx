@@ -72,6 +72,7 @@ import {
 } from "@/routes/asset-detail/overview-measures";
 import { GoalResult } from "@/components/GoalResult";
 import { ProductGoal } from "./ProductGoal";
+import { RecoveryNotice } from "./ReleaseRecovery";
 import { reportMetrics, SIGNED_IN_USERS, signedInCaption } from "./report-metrics";
 import { OverviewNumbers, overviewMeasuresForSite } from "./OverviewNumbers";
 import { SiteLead, siteLead } from "@/routes/asset-detail/SiteLead";
@@ -150,6 +151,7 @@ export function OverviewTab({
 
   return (
     <div className="@container flex flex-col gap-8" data-site-overview="">
+      <RecoveryNotice data={data} />
       {leadWithRequests && inbox}
       <ProductGoal data={data} readings={readings} nowMs={nowMs} overview />
       {/* `#setup` lands here (`HASH_TAB`): the checklist is on Sources, so the

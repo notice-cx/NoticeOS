@@ -33,7 +33,7 @@ import { handleFiguresExportRequest } from "./figures-export-route";
 import { type AssetOrderWriter, handleAssetOrderRequest } from './asset-order-route';
 import { type AssetLifecycleWriter, handleCreateAssetRequest } from "./asset-lifecycle-route";
 import { type CalendarReader, handleCalendarUpcomingRequest } from "./calendar-upcoming-route";
-import { handleConfigRequest } from "./config-route";
+import { CONFIG_ACTOR, handleConfigRequest } from "./config-route";
 import { handleStoredRead } from "./stored-read-route";
 import { handleIntegrationSummaryRead } from './integration-summary-route';
 import { handleTempoMppSetup } from './tempo-mpp-route';
@@ -54,6 +54,7 @@ import { handleHostedAnalysisWorkflow } from "./analysis-workflow-route";
 import { analysisAssignmentRequest } from '../../../scripts/analysis-workflow-request.mjs';
 import { type CallContext, type StoreBinding, type WorkspaceStore, withWorkspaceStore } from "@noticeos/postgres";
 import { handleDecisionsRequest } from "./decision-route";
+import { handleReleaseRecoveryRequest } from "./release-recovery";
 import { handleFlagRequest } from "./flag-route";
 import { answerHostedFeature } from './hosted-feature';
 import { handleHostedAssetMutation } from './hosted-asset-mutation-route';
@@ -272,6 +273,10 @@ async function route(request: Request, env: CallEnv): Promise<Response> {
       new Date().toISOString(),
     );
   }
+
+  // What somebody found after a release, and the operator's answer about undoing it.
+  const recoveryMatch = url.pathname.match(/^\/api\/assets\/([^/]+)\/recovery$/);
+  if (recoveryMatch) return handleReleaseRecoveryRequest(request, url, env.STORE, decodeURIComponent(recoveryMatch[1]!), CONFIG_ACTOR);
 
   // Timeline events the operator records from the asset page, written by
   // ingest over the Service Binding. Same ordering rule as the decisions

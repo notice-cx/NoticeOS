@@ -9,6 +9,7 @@ import { pendingSearchTerms } from "@noticeos/contract/search-terms";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSite, type SiteRecord } from "./asset-registry";
 import { loadWorkspaceGoal } from "./product-goal";
+import { loadReleaseRecovery } from "./release-recovery";
 import { loadDailyRevenue, readSiteNames } from "./daily-revenue";
 import { loadRevenueCoverage } from "./unread-revenue";
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
@@ -1832,6 +1833,7 @@ async function assembleAssetDetail(
     codeLines,
     codeChecks,
     productGoal,
+    releaseRecovery,
   ] = await Promise.all([
     // One read and evidence selection supplies both rows and condition counts.
     (async () => {
@@ -1969,6 +1971,7 @@ async function assembleAssetDetail(
     wants("codeLines") ? readCodeLines(store, id, now) : null,
     wants("metrics") ? readLatestChecks(store, id) : null,
     wants("metrics") && !asset.isOs && asset.status !== "retired" ? loadWorkspaceGoal(store, asset, nowMs) : null,
+    wants("recovery") && !asset.isOs && asset.status !== "retired" ? loadReleaseRecovery(store, asset, nowMs) : null,
   ]);
 
   const { rows: openFlagRows, reviewed } = openRead;
@@ -2197,6 +2200,7 @@ async function assembleAssetDetail(
         ...feedbackSummary(latest?.envelope),
       },
     } : {}),
+    ...(wants("recovery") ? { releaseRecovery } : {}),
     ...(wants("counters") ? { counters: siteCounters } : {}),
     flags,
     ...(ledgerRead.slice ? { ledger: { ...ledgerRead.slice, periods: ledgerRead.slice.periods.map((month) =>

@@ -229,6 +229,7 @@ export const ASSET_PAYLOAD_INVENTORY = {
   metrics: { class: "supporting-evidence", placement: "primary-content", destination: "SourcesTab / PulseMetricsSection; figures on OverviewTab / OverviewNumbers" },
   productEvidence: { class: "supporting-evidence", placement: "primary-content", destination: "ProductGoal on Overview and Sources" },
   productGoal: { class: "configuration", placement: "primary-content", destination: "ProductGoal on Overview and Sources" },
+  releaseRecovery: { class: "material-current", placement: "primary-content", destination: "ActivityTab / ReleaseRecovery; one line on Overview" },
   counters: { class: "supporting-evidence", placement: "primary-content", destination: "Overview tab SiteTotals" },
   flags: { class: "material-current", placement: "primary-content", destination: "Overview open-alert count and AlertsTab queues" },
   stripeSubscriptions: { class: "material-current", placement: "primary-content", destination: "Growth and Money subscription reports" },
