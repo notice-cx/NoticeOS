@@ -6,7 +6,7 @@ import {
   cronIntervalMinutes,
   scheduleFor,
   type ScheduleOverrides,
-} from "../../../scripts/scheduled-jobs.mjs";
+} from "../../../scripts/scheduled-jobs.mts";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import type { CounterCard, WallCounters } from "../shared/wall";
 import { humanizeMetric } from "../shared/alert-language";

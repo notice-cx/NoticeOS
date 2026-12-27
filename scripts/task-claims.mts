@@ -4,7 +4,7 @@
  * these claims beside the feed's position, so a restart loses none and a change
  * read twice still counts once.
  */
-import { taskInstant, taskRecord, taskText } from './task-snapshot-values.mjs';
+import { taskInstant, taskRecord, taskText } from './task-snapshot-values.mts';
 
 /** One task's newest claim. `version` is the task's version the claim made;
  * Ntasks's boards name the version that began the hold in effect as its

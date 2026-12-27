@@ -7,18 +7,18 @@ import { checkedSession } from './postgres-dev.mjs';
 import { applyMigrations, bootstrapWorkspace, frozenMigrationProblems, readMigrations, ROLES } from './postgres-migrate.mjs';
 import { EMPTY_INSTALLATION_SQL } from './postgres-empty.mjs';
 import { runCommand } from './run-command.mjs';
-import { generateDemoScenario, demoScenarioHash } from './demo-scenario.mjs';
-import { fillDemo } from './demo-store.mjs';
+import { generateDemoScenario, demoScenarioHash } from './demo-scenario.mts';
+import { fillDemo } from './demo-store.mts';
 import { buildDemoWorkerHelpers, demoStoreCapability } from './demo-evaluator.mjs';
 import { evaluateDemoWatch, demoFlagJoins, recordDemoFreshness, recordDemoUptime, recordDemoSiteChecks, recordDemoSearchReports, recordDemoOsObservation } from './demo-seed.mjs';
 import { configureDemoTasks, writeDemoTaskReceipt } from './demo-tasks.mjs';
-import { addDemoChecklistSteps, demoNtasksSeed } from './demo-ntasks-seed.mjs';
-import { demoTaskHistory } from './demo-task-history.mjs';
-import { DEMO_NTASKS_CREDENTIALS, demoNtasks, demoNtasksOrigin, type DemoNtasksProvision } from './demo-ntasks.mjs';
-import { seedDemoDisplay } from './demo-display.mjs';
-import { generateDemoWorkflows, writeDemoWorkflowHistory } from './demo-workflows.mjs';
-import { openStore } from '../packages/postgres/src/store.mjs';
-import { hostedDemoRuntimeFileContent, readDemoArtifact, type HostedDemoServerOptions } from './hosted-demo-server.mjs';
+import { addDemoChecklistSteps, demoNtasksSeed } from './demo-ntasks-seed.mts';
+import { demoTaskHistory } from './demo-task-history.mts';
+import { DEMO_NTASKS_CREDENTIALS, demoNtasks, demoNtasksOrigin, type DemoNtasksProvision } from './demo-ntasks.mts';
+import { seedDemoDisplay } from './demo-display.mts';
+import { generateDemoWorkflows, writeDemoWorkflowHistory } from './demo-workflows.mts';
+import { openStore } from '../packages/postgres/src/store.mts';
+import { hostedDemoRuntimeFileContent, readDemoArtifact, type HostedDemoServerOptions } from './hosted-demo-server.mts';
 import { invokedDirectly } from './invoked-directly.mjs';
 
 export interface HostedDemoSetupRequest {

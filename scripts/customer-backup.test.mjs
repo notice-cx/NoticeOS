@@ -21,7 +21,7 @@ import { openDevelopmentStart } from './start-development.mjs';
 import { availableCustomerPort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
-import { demoNtasks } from './demo-ntasks.mjs';
+import { demoNtasks } from './demo-ntasks.mts';
 import { openBackupNtasks, privateJson, sealedProviderSql } from './test-fixtures/customer-backup.mjs';
 
 const pinned = process.env.NOTICEOS_NTASKS_ROOT;

@@ -17,8 +17,8 @@
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { describeBingAiExportFile } from '../packages/contract/src/bing-ai-export-files.mjs';
-import { isCalendarDate } from './config-registers.mjs';
+import { describeBingAiExportFile } from '../packages/contract/src/bing-ai-export-files.mts';
+import { isCalendarDate } from './config-registers.mts';
 import { DEFAULT_DOOR, doorRequest, doorUrl, operatorToken } from './ingest-door.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 import {

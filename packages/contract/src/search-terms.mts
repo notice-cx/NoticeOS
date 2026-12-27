@@ -3,7 +3,7 @@
 // One rule for the collector, the settings write, the agent tools and the
 // Tower.
 
-import type { FileJsonDeleteOp, FileJsonInsertOp, FileJsonSetOp, JsonValue } from './configuration.mjs';
+import type { FileJsonDeleteOp, FileJsonInsertOp, FileJsonSetOp, JsonValue } from './configuration.mts';
 
 /** The settings document that holds both lists: `/assets/<asset>/queries` is
  * what the collector asks for, `/proposals/<id>` is what waits for an answer. */

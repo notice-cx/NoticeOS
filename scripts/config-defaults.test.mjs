@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { CONFIG_DOCUMENT_FILES } from './config-documents.mjs';
-import { collectorDefaultDocument } from './config-defaults.mjs';
-import { releasedDefaultDocuments } from './released-defaults.mjs';
+import { CONFIG_DOCUMENT_FILES } from './config-documents.mts';
+import { collectorDefaultDocument } from './config-defaults.mts';
+import { releasedDefaultDocuments } from './released-defaults.mts';
 
 test('released defaults cover the exact register and preserve each generic document', () => {
   const documents = releasedDefaultDocuments();

@@ -6,17 +6,17 @@ import path from 'node:path';
 import test from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { INTEGRATION_MONITORS } from '../packages/contract/src/integration-health.ts';
-import { createHostedMcp } from './hosted-mcp.mjs';
-import { PANEL_MCP_TOOL_NAMES } from './panel-mcp.mjs';
-import { PanelQueryError, queryPanel } from './panel-query.mjs';
-import { createPanelStore, panelTableName } from './panel-store.mjs';
-import { PANEL_VERSION_KEEP_DAYS, panelVersionId, panelVersionTime, retainPanelVersions } from './panel-versions.mjs';
+import { createHostedMcp } from './hosted-mcp.mts';
+import { PANEL_MCP_TOOL_NAMES } from './panel-mcp.mts';
+import { PanelQueryError, queryPanel } from './panel-query.mts';
+import { createPanelStore, panelTableName } from './panel-store.mts';
+import { PANEL_VERSION_KEEP_DAYS, panelVersionId, panelVersionTime, retainPanelVersions } from './panel-versions.mts';
 import { analyzeSignalHistory } from './signal-history-analyze.mjs';
 import { ARCHIVE_MONITORS, familyCollection, freshnessReport, refreshAsset } from './signal-panels-refresh.mjs';
-import { openStandaloneMcp } from './standalone-mcp.mjs';
-import { openStore, openWorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { openStandaloneMcp } from './standalone-mcp.mts';
+import { openStore, openWorkspaceStore } from '../packages/postgres/src/store.mts';
 import { customerAgentHandle } from './local-customer-agents.mjs';
-import { startTestCluster, unavailableReason } from './postgres-test-cluster.mjs';
+import { startTestCluster, unavailableReason } from './postgres-test-cluster.mts';
 
 // Site panels for agents: versions kept and gzipped (panel-versions.mts), each
 // report family's collection recorded at publication (signal-panels-refresh),

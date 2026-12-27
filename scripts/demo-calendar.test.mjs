@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateDemoScenario, shiftDemoDay } from './demo-scenario.mjs';
-import { createDemoCalendar } from './demo-calendar.mjs';
-import { demoCountdown } from './demo-display.mjs';
+import { generateDemoScenario, shiftDemoDay } from './demo-scenario.mts';
+import { createDemoCalendar } from './demo-calendar.mts';
+import { demoCountdown } from './demo-display.mts';
 
 const scenario = generateDemoScenario({ seed: 'calendar-test', cutoff: '2026-10-05T12:00:00.000Z', release: 'a'.repeat(40) });
 const calendar = createDemoCalendar(scenario);

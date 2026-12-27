@@ -1,9 +1,9 @@
 import type { ConnectionFailure, DiscoverModelProviderInput, DiscoverModelProviderResult } from '@noticeos/contract';
 import { LOCAL_MODEL_OUTPUT_TOKENS, parseLocalModelOutputTokens } from '@noticeos/contract/local-model-settings';
-import { MODEL_GENERATION_TIMEOUT_MS } from '../../../scripts/portfolio-brief-failure.mjs';
+import { MODEL_GENERATION_TIMEOUT_MS } from '../../../scripts/portfolio-brief-failure.mts';
 import { PORTFOLIO_BRIEF_MAX_BYTES } from '@noticeos/contract/portfolio-brief';
-import { approvedModel, customerCollectionPolicy, type CustomerConnections } from '../../../scripts/customer-collection-policy.mjs';
-import { workspaceProfile } from '../../../scripts/product-env.mjs';
+import { approvedModel, customerCollectionPolicy, type CustomerConnections } from '../../../scripts/customer-collection-policy.mts';
+import { workspaceProfile } from '../../../scripts/product-env.mts';
 
 export const LOCAL_MODEL_BASE_URL = 'LOCAL_MODEL_BASE_URL';
 export const LOCAL_MODEL_ID = 'LOCAL_MODEL_ID';

@@ -7,7 +7,7 @@
 // mapping fields the asset's Data sources tab would write for it (the
 // `asset-lane` register fields in `scripts/config-registers.mts`).
 
-import type { PosthogFunnel } from './configuration.mjs';
+import type { PosthogFunnel } from './configuration.mts';
 
 /** A saved funnel that is not picked up, and why, as one sentence. */
 export interface SkippedFunnel {

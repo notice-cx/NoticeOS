@@ -1,5 +1,5 @@
 import type { Plugin } from 'vite';
-import { publishedRevision } from '../../../scripts/published-image.mjs';
+import { publishedRevision } from '../../../scripts/published-image.mts';
 import type { InstallationFacts } from '../shared/installation';
 import { laneMiddleware, type LaneReply, type LaneRequest } from './lane';
 

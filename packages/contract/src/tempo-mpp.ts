@@ -1,4 +1,4 @@
-import type { TempoMppChain, TempoMppSettings } from './configuration.mjs';
+import type { TempoMppChain, TempoMppSettings } from './configuration.mts';
 
 export const TEMPO_MPP_SETTINGS_PATH = '/api/integrations/tempo-mpp';
 export const TEMPO_MPP_SALE_PATH = '/api/tempo-mpp/sales';

@@ -1,5 +1,5 @@
 import type { MoveAssetInput, MoveAssetResult } from '@noticeos/contract';
-import { assetMutationInput } from '../../../scripts/workspace-operations.mjs';
+import { assetMutationInput } from '../../../scripts/workspace-operations.mts';
 import { JSON_HEADERS, crossOrigin, isJsonRequest, jsonError } from './http';
 
 export interface AssetOrderWriter {

@@ -42,7 +42,7 @@ without replacing the portfolio overview. Workflows holds the operator
 automations; Tasks remains the list of human and agent work. System health
 covers collection, refreshes, backups, service checks and connection evidence.
 Integrations is where provider access is managed. The catalog in
-[`scripts/scheduled-jobs.mjs`](../scripts/scheduled-jobs.mjs) gives each job a
+[`scripts/scheduled-jobs.mts`](../scripts/scheduled-jobs.mts) gives each job a
 `workflow` or `system` surface; both surfaces share the scheduler, trace,
 output inspector and editor. Older workflow URLs redirect to the right surface
 with the requested run intact.

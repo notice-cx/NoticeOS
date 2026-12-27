@@ -8,13 +8,13 @@
  * summarized as the board refresh summarizes the live boards
  * (scripts/demo-ntasks.mts).
  */
-import type { NtasksSeed, NtasksSeedTask } from './demo-ntasks-seed.mjs';
+import type { NtasksSeed, NtasksSeedTask } from './demo-ntasks-seed.mts';
 import { boardReads, LABEL_READS } from './runner/task-service-poll.mjs';
-import { claimsAfter } from './task-claims.mjs';
-import { TASK_CLOSES_DAYS, tasksClosedSince, tasksClosesSince, summarizeTaskProject } from './task-snapshot-summary.mjs';
-import type { BeadsProjectInput } from '../packages/contract/src/task-snapshot.mjs';
-import type { generateDemoScenario } from './demo-scenario.mjs';
-import { shiftDemoDay } from './demo-scenario.mjs';
+import { claimsAfter } from './task-claims.mts';
+import { TASK_CLOSES_DAYS, tasksClosedSince, tasksClosesSince, summarizeTaskProject } from './task-snapshot-summary.mts';
+import type { BeadsProjectInput } from '../packages/contract/src/task-snapshot.mts';
+import type { generateDemoScenario } from './demo-scenario.mts';
+import { shiftDemoDay } from './demo-scenario.mts';
 
 type Scenario = ReturnType<typeof generateDemoScenario>;
 const DAY_MS = 86_400_000;

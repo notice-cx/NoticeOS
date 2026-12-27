@@ -9,13 +9,13 @@ import path from 'node:path';
 import os from 'node:os';
 import net from 'node:net';
 import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
-import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
+import { openOnLoopbackPort } from './postgres-test-cluster.mts';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
-import { REPO_ROOT } from './test-config-isolation.mjs';
+import { REPO_ROOT } from './test-config-isolation.mts';
 import { bundleWorkerFixture, Miniflare } from './worker-entry-test-fixture.mjs';
-import { openWorkspaceServiceGrant } from '../packages/postgres/src/service-grant.mjs';
-import { createWorkspaceAdmission, AdmissionRefused } from './workspace-admission.mjs';
+import { openWorkspaceServiceGrant } from '../packages/postgres/src/service-grant.mts';
+import { createWorkspaceAdmission, AdmissionRefused } from './workspace-admission.mts';
 import { closingPool } from './test/postgres-pool-retirement.mjs';
 
 const require = createRequire(path.join(REPO_ROOT, 'packages/postgres/package.json'));

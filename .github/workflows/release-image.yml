@@ -5,7 +5,7 @@ name: Release image
 # provenance attestation. pnpm os:setup and pnpm os:update pull it and use it
 # only when its labels match the commit, schema and public build inputs the
 # checkout prepares for the same commit (scripts/stack-deploy.mjs). The
-# image's name is RELEASE_REPOSITORY in scripts/published-image.mjs. Each platform is built on
+# image's name is RELEASE_REPOSITORY in scripts/published-image.mts. Each platform is built on
 # its own native runner with the same command an installation builds with and
 # pushed under a name no installation pulls. The commit and main tags name it
 # only after it was pulled back there, a new installation started from it and an

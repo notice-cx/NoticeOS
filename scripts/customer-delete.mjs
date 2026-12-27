@@ -13,7 +13,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import { forgetDeletion, noteDeletion } from './customer-deleted-workspaces.mjs';
 import { findPsql } from './postgres-tools.mjs';
-import { unsealCredential } from './sealed-credential.mjs';
+import { unsealCredential } from './sealed-credential.mts';
 import { ARCHIVE_STORE, describeDatabase, isBucket, RestoreRefused, restoreSession, waitForJobs } from './workspace-database.mjs';
 
 export class DeleteRefused extends Error {}

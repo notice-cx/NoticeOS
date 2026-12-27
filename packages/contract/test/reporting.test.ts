@@ -15,7 +15,7 @@ import {
   worstReportingState,
   type ReportingState,
 } from '../src/reporting.js';
-import { noNightlyReportAssets } from '../src/configuration.mjs';
+import { noNightlyReportAssets } from '../src/configuration.mts';
 
 const NOW = Date.parse('2026-07-05T12:00:00.000Z');
 const HOUR = 3_600_000;

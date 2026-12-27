@@ -6,7 +6,7 @@ import path from 'node:path';
 import { holdLock } from './history-files.mjs';
 import { readLocalIdentityMail } from './local-identity-mail.mjs';
 import { MANAGED_START_PORTS } from './start-ports.mjs';
-import { customerCollectionPolicy } from './customer-collection-policy.mjs';
+import { customerCollectionPolicy } from './customer-collection-policy.mts';
 import { deletedOn, forgetDeletion } from './customer-deleted-workspaces.mjs';
 
 const FORMAT = 'noticeos-customer-operating/1';
@@ -120,8 +120,8 @@ export function readComposeCustomerOperating(file, plan, bootstrap) {
 export async function withoutDeletedWorkspace(operating, list, trustedOrigin, localTowerOrigin) {
   const [{ workspaceId }] = operating.workspaces, day = deletedOn(list, workspaceId);
   if (!day) return operating;
-  const { openIdentity } = await import('../packages/postgres/src/identity.mjs');
-  const { readScheduleServices } = await import('../packages/postgres/src/service-grant.mjs');
+  const { openIdentity } = await import('../packages/postgres/src/identity.mts');
+  const { readScheduleServices } = await import('../packages/postgres/src/service-grant.mts');
   const identity = await openIdentity({ connectionString: operating.identityAddress, sessionSecret: operating.identitySecret, trustedOrigin, localTowerOrigin });
   let found;
   try { found = await identity.workspaceSummary(workspaceId); }

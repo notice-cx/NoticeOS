@@ -69,9 +69,9 @@ import { runSearchReviewCheck } from './search-review-check.js';
 import { runSiteIcons } from './site-icons.js';
 import { dateInTimeZone } from './time-zone.js';
 import { runWatchWindows } from './watch-windows.js';
-import { createWorkflowRecorder, settleWorkflowSteps, type WorkflowRecorder } from '../../../scripts/workflow-trace.mjs';
-import { redactLogText } from '../../../scripts/os-log.mjs';
-import { SCHEDULED_JOBS, collectNowStep, ingestJobForCron, jobRunName } from '../../../scripts/scheduled-jobs.mjs';
+import { createWorkflowRecorder, settleWorkflowSteps, type WorkflowRecorder } from '../../../scripts/workflow-trace.mts';
+import { redactLogText } from '../../../scripts/os-log.mts';
+import { SCHEDULED_JOBS, collectNowStep, ingestJobForCron, jobRunName } from '../../../scripts/scheduled-jobs.mts';
 import { recordManualRun, type JobRunOutcome } from './job-runs.js';
 
 /**

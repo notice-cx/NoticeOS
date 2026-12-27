@@ -1,9 +1,9 @@
 /** Standalone journey management uses the Tower's typed HTTP resource.
  * Saving changes definitions only; collection runs on its existing schedule.
  * A hosted workspace offers only the read, which its Tower Worker answers. */
-import { journeyDefinitionsRefusal } from '../packages/contract/src/journeys.mjs';
-import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
-import { McpToolError, type McpTool } from './mcp-protocol.mjs';
+import { journeyDefinitionsRefusal } from '../packages/contract/src/journeys.mts';
+import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mts';
+import { McpToolError, type McpTool } from './mcp-protocol.mts';
 
 type Args = Record<string, unknown>;
 export interface JourneyToolContext {

@@ -9,7 +9,7 @@
 // replaced before the text leaves the handler, and the shared log scrubber
 // (scripts/os-log.mts) takes whatever credential shape is left.
 
-import { redactLogText } from "../../../scripts/os-log.mjs";
+import { redactLogText } from "../../../scripts/os-log.mts";
 
 /** The mark on the one line the server prints for a failed handler. */
 export const HANDLER_FAILURE_MARK = "JOURNEY_HANDLER_FAILED";

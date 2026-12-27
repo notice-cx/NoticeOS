@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Plugin } from 'vite';
-import { readStoredSchedules } from '../../../scripts/scheduled-job-runner.mjs';
-import { configStoreRequest } from '../../../scripts/config-store-client.mjs';
-import { requestLocalJob, requestPanelRebuilds } from '../../../scripts/local-job-control.mjs';
-import { panelRebuildAsk } from '../../../scripts/panel-rebuilds.mjs';
+import { readStoredSchedules } from '../../../scripts/scheduled-job-runner.mts';
+import { configStoreRequest } from '../../../scripts/config-store-client.mts';
+import { requestLocalJob, requestPanelRebuilds } from '../../../scripts/local-job-control.mts';
+import { panelRebuildAsk } from '../../../scripts/panel-rebuilds.mts';
 import { RUNNER_PANEL_REBUILDS_PATH } from '../shared/runner-lane';
 import { SCHEDULE_STATUS_FILE, parseLocalJobRequest, type ScheduleStatus } from '../shared/scheduled-jobs';
 import { demoViewerReply, type DemoViewerDescriptor } from '../shared/demo-viewer';

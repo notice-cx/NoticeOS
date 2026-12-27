@@ -8,7 +8,7 @@
 // which CI sets, turns the skip back into a failure.
 
 import { PostgresUnavailable } from '../postgres-dev.mjs';
-import { postgresRequired } from '../postgres-test-cluster.mjs';
+import { postgresRequired } from '../postgres-test-cluster.mts';
 
 /**
  * What `open()` answers; or, where Postgres cannot start here, null after

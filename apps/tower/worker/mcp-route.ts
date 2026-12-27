@@ -16,7 +16,7 @@
 // private Service Binding is transport, never hosted authority.
 
 import type { TowerConfig } from "./config-source";
-import type { ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
+import type { ScheduleOverrides } from "../../../scripts/scheduled-jobs.mts";
 import type {
   Ga4EventParamsConfig,
   PullConfigEntry,
@@ -39,19 +39,19 @@ import type { CountersConfig } from "./counters";
 import type { DashboardConfig } from "../shared/dashboard";
 import type { IntegrationsConfig } from "../shared/integrations";
 import { DEMO_READ_ONLY, demoMcpRequestAllowed, type DemoViewerDescriptor } from '../shared/demo-viewer';
-import { AGENT_SERVER_INFO } from "../../../scripts/agent-access.mjs";
-import { ACTOR_HEADER, actorOf, McpToolError, serveMcp } from "../../../scripts/mcp-protocol.mjs";
-import { READ_MODEL_TOOLS } from "../../../scripts/read-model-tools.mjs";
-import { ANALYSIS_RUN_TOOLS, isAnalysisRunTool, READ_ANALYSIS_RUN } from "../../../scripts/analysis-run-tools.mjs";
-import { PROPOSE_SEARCH_TERMS, PROPOSE_SEARCH_TERMS_TOOL } from "../../../scripts/search-term-tools.mjs";
+import { AGENT_SERVER_INFO } from "../../../scripts/agent-access.mts";
+import { ACTOR_HEADER, actorOf, McpToolError, serveMcp } from "../../../scripts/mcp-protocol.mts";
+import { READ_MODEL_TOOLS } from "../../../scripts/read-model-tools.mts";
+import { ANALYSIS_RUN_TOOLS, isAnalysisRunTool, READ_ANALYSIS_RUN } from "../../../scripts/analysis-run-tools.mts";
+import { PROPOSE_SEARCH_TERMS, PROPOSE_SEARCH_TERMS_TOOL } from "../../../scripts/search-term-tools.mts";
 import {
   SEARCH_TERM_COLLECTION, searchTermSettingsPath, searchTermsReport,
   type ProposeSearchTermsInput, type ProposeSearchTermsResult, type SearchTermRequest,
 } from "@noticeos/contract/search-terms";
-import { JOURNEY_READ_TOOL, journeyRefusal } from "../../../scripts/journey-mcp.mjs";
-import { createJourneyManagement, type JourneyDocument } from "../../../scripts/journey-management.mjs";
-import { analysisId } from "../../../scripts/analysis-workflow-request.mjs";
-import type { WorkspaceContext } from "../../../scripts/workspace-admission.mjs";
+import { JOURNEY_READ_TOOL, journeyRefusal } from "../../../scripts/journey-mcp.mts";
+import { createJourneyManagement, type JourneyDocument } from "../../../scripts/journey-management.mts";
+import { analysisId } from "../../../scripts/analysis-workflow-request.mts";
+import type { WorkspaceContext } from "../../../scripts/workspace-admission.mts";
 import { AnalysisWorkflowRefused, completeAnalysisWorkflowRun, readAnalysisWorkflowRun } from "./analysis-workflow-store";
 
 /** The transport, both MCP protocol eras, is shared with the hosted task

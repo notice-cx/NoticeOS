@@ -6,7 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { createTestViteServer } from "../../../scripts/test-vite-server.mjs";
+import { createTestViteServer } from "../../../scripts/test-vite-server.mts";
 import { installIsolationGuard } from "./isolation-guard.mjs";
 import { journeyPostgres } from "./fixture-server.mjs";
 import { HANDLER_FAILURE_MARK, handlerFailureText } from "./handler-failure.mjs";

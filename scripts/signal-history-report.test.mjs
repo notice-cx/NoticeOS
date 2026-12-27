@@ -3,7 +3,7 @@ import test from 'node:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { panelTableName } from './panel-store.mjs';
+import { panelTableName } from './panel-store.mts';
 import { storedSearchMarket } from './signal-history-analyze.mjs';
 import { analyzeArchiveFixture } from './test-fixtures/signal-report.mjs';
 

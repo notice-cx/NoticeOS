@@ -1,4 +1,4 @@
-import type { BackupRunEvidence } from './backup-evidence.mjs';
+import type { BackupRunEvidence } from './backup-evidence.mts';
 /** Execution evidence is separate from pulse metrics and outcome evaluations. */
 export type WorkflowStepKind = 'task' | 'collection' | 'check' | 'storage' | 'llm' | 'tool' | 'approval';
 export type WorkflowStepState = 'running' | 'succeeded' | 'failed' | 'skipped' | 'waiting';

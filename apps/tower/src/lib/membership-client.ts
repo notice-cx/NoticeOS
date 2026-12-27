@@ -1,4 +1,4 @@
-import { MEMBERSHIP_PATH } from '../../../../scripts/identity-protocol.mjs';
+import { MEMBERSHIP_PATH } from '../../../../scripts/identity-protocol.mts';
 import type { ApiTransport } from './api';
 import { responseInstant, responseJson } from './response-value';
 

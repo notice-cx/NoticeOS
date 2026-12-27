@@ -3,9 +3,9 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { installationDir } from './installation.mjs';
+import { installationDir } from './installation.mts';
 import { HOME_ENV, resolveHomeRoot } from './os-runtime.mjs';
-import { PRODUCT_ENV, readProductEnv } from './product-env.mjs';
+import { PRODUCT_ENV, readProductEnv } from './product-env.mts';
 
 // An operator's shell may still set a name from before the product became
 // NoticeOS. These prove every legacy name still reaches the same answer, and

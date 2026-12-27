@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { TEMPO_MPP_TESTNET, TOWER_CONFIG_FILES, type TempoMppSettings } from "@noticeos/contract/configuration";
 import { tempoMppScope } from "@noticeos/contract/tempo-mpp";
-import { configDocumentKey } from "../../../scripts/config-documents.mjs";
+import { configDocumentKey } from "../../../scripts/config-documents.mts";
 import { loadRevenueCoverage } from "../worker/unread-revenue";
 import { addSites } from "./sites";
 import { bookLedger, writeRevenue, type LedgerRow, type RevenueRow } from "./money";

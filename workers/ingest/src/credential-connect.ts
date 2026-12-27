@@ -8,7 +8,7 @@
 
 import { assertLocalModelAvailable, checkLocalModel, localModelFailure, LocalModelError } from './local-model.js';
 import { checkHostedNtasks, checkNtasks } from './ntasks.js';
-import { workspaceProfile } from '../../../scripts/product-env.mjs';
+import { workspaceProfile } from '../../../scripts/product-env.mts';
 import type {
   ConnectCredentialResult,
   ConnectionFailure,
