@@ -3,7 +3,7 @@ import { Cron } from "croner";
 import { ageMs, formatAge } from "@shared/freshness";
 import { scheduleTimezone, type JobSchedule } from "@shared/scheduled-jobs";
 import type { ScheduledLane } from "@shared/wall";
-import { backupFailureLabel, isBackupFailure } from "../../../../packages/contract/src/backup-evidence.mjs";
+import { backupFailureLabel, isBackupFailure, type BackupFailure } from "../../../../packages/contract/src/backup-evidence.mjs";
 
 /** Missed scheduled opportunities before backups count as failing. */
 export const BACKUP_FAILING_RUNS = 2;
@@ -18,6 +18,11 @@ export interface BackupStatus {
   failingSince: string | null;
   /** At least this many misses; schedule inference stops at the failing threshold. */
   missedRuns: number;
+  /** Set while the good copy is the newest one owed and the runs fail only after
+   * saving it: what failed, the offsite copy or the cleanup. */
+  failedAfterSaving?: BackupFailure;
+  /** The good copy never reached the offsite folder. */
+  onlyHere?: boolean;
 }
 
 export function isBackupLane(lane: Pick<ScheduledLane, "job">): boolean {
@@ -26,12 +31,14 @@ export function isBackupLane(lane: Pick<ScheduledLane, "job">): boolean {
 
 /** Missing history cannot establish a missed firing. Recorded failures still
  * count without a good copy or a schedule (including older payloads). */
-export function backupStatus(lanes: readonly ScheduledLane[], nowMs: number, schedule?: JobSchedule, lastGoodAt?: string | null): BackupStatus {
-  const histories = lanes.filter(isBackupLane).map((lane) => {
+export function backupStatus(lanes: readonly ScheduledLane[], nowMs: number, schedule?: JobSchedule, lastGoodAt?: string | null, lastGoodFailure?: BackupFailure): BackupStatus {
+  const afterSaving = isBackupFailure(lastGoodFailure) ? lastGoodFailure : undefined;
+  type Copy = Pick<ScheduledLane, "lastRanAt" | "failedRuns" | "failingSince"> & { unfinished?: ScheduledLane };
+  const histories = lanes.filter(isBackupLane).map((lane): ScheduledLane & Copy => {
     if (lane.job !== "backup" || !lastGoodAt || (lane.lastRanAt !== null && lane.lastRanAt >= lastGoodAt)) return lane;
-    return { ...lane, lastRanAt: lastGoodAt, failedRuns: 0, failingSince: null };
+    return { ...lane, lastRanAt: lastGoodAt, failedRuns: 0, failingSince: null, ...(afterSaving ? { unfinished: lane } : {}) };
   });
-  const copies: Pick<ScheduledLane, "lastRanAt" | "failedRuns" | "failingSince">[] = [...histories];
+  const copies: Copy[] = [...histories];
   if (lastGoodAt && !histories.some((lane) => lane.job === "backup")) {
     copies.push({ lastRanAt: lastGoodAt, failedRuns: 0, failingSince: null });
   }
@@ -53,9 +60,14 @@ export function backupStatus(lanes: readonly ScheduledLane[], nowMs: number, sch
         timer.stop();
       }
     }
+    // No copy is owed, but the runs since the last one that ended well failed.
+    const failedAfterSaving = lane.unfinished && missedRuns === 0 ? afterSaving : undefined;
+    if (lane.unfinished && failedAfterSaving) ({ failedRuns: missedRuns, failingSince } = lane.unfinished);
     return {
       state: missedRuns >= BACKUP_FAILING_RUNS ? "failing" : missedRuns > 0 ? "missed" : lane.lastRanAt === null ? "none" : "working",
       lastGoodAt: lane.lastRanAt, failingSince, missedRuns,
+      ...(failedAfterSaving ? { failedAfterSaving } : {}),
+      ...(lane.unfinished && afterSaving?.stage === "offsite" ? { onlyHere: true } : {}),
     };
   });
   const worst = statuses.sort((a, b) => b.missedRuns - a.missedRuns || (a.lastGoodAt ?? "").localeCompare(b.lastGoodAt ?? ""))[0]
@@ -64,13 +76,20 @@ export function backupStatus(lanes: readonly ScheduledLane[], nowMs: number, sch
 }
 
 /** "last good copy 12d ago", or "no good copy yet". */
-export function lastGoodCopy(status: Pick<BackupStatus, "lastGoodAt">, nowMs: number): string {
+export function lastGoodCopy(status: Pick<BackupStatus, "lastGoodAt" | "onlyHere">, nowMs: number): string {
   const age = ageMs(nowMs, status.lastGoodAt);
-  return age === null ? "no good copy yet" : `last good copy ${formatAge(age)} ago`;
+  return age === null ? "no good copy yet" : `last good copy ${formatAge(age)} ago${status.onlyHere ? ", only on this machine" : ""}`;
+}
+
+/** The problem in at most three words, for a chip or a site row's mark. */
+export function backupMark(status: Pick<BackupStatus, "failedAfterSaving">): string {
+  if (!status.failedAfterSaving) return "Backups failing";
+  return status.failedAfterSaving.stage === "offsite" ? "Offsite copy failed" : "Backup cleanup failed";
 }
 
 export function backupFailureLine(lanes: readonly ScheduledLane[], status: BackupStatus): string | undefined {
   if (status.state !== "missed" && status.state !== "failing") return;
+  if (status.failedAfterSaving) return backupFailureLabel(status.failedAfterSaving);
   const latest = lanes.filter(isBackupLane).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
   if (latest?.outcome !== "failed" || status.lastGoodAt !== null && status.lastGoodAt >= latest.startedAt
     || !isBackupFailure(latest.backupFailure)) return;
