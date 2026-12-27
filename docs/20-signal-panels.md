@@ -1,13 +1,13 @@
 # 20 — Signal panels: the read contract for asset repos
 
 *Each asset has a panel: its GA4, Google Search Console, Bing Webmaster,
-DataForSEO, PostHog and Clarity reports, which NoticeOS collects centrally,
+DataForSEO, PostHog and Clarity reports, which Notice collects centrally,
 flattens into one table per report family and rebuilds every day. **An agent
-working on an asset reads its panel through NoticeOS's MCP panel tools. It
+working on an asset reads its panel through Notice's MCP panel tools. It
 never calls a provider about the asset.***
 
 This doc is written for the agent working in an asset's repo, not for
-NoticeOS. If you are here to change how panels are produced, the code is
+Notice. If you are here to change how panels are produced, the code is
 `scripts/signal-panels-refresh.mjs`, the roster is the stored
 `signal-panels` config document (seeded from
 [`config/signal-panels.json`](../config/signal-panels.json)), and the
@@ -102,7 +102,7 @@ with its size and sha256.
   stored as written; older ones are stored gzipped and return the same rows.
 - Consecutive versions share disk space for identical CSVs when the filesystem supports hard links. The analyzer checks the previous file's bytes before reusing it. A changed CSV gets a separate file.
 - **Cite the version you read in a finding**, so a later reader opens the same
-  evidence. A review task filed by NoticeOS records the version it covers in
+  evidence. A review task filed by Notice records the version it covers in
   `noticeos_panel_version` and names it in its description.
 - A version that is no longer kept is refused with the latest version's name.
   No tool substitutes another version for the one you asked for.
@@ -136,7 +136,7 @@ raw rows page by page.
 
 ## On the OS's own machine
 
-The same versions are files on the machine NoticeOS runs on, under the
+The same versions are files on the machine Notice runs on, under the
 installation's `state/.local/signal-dumps/reports/` (in a checkout without
 Docker, the checkout's `.local/signal-dumps/reports/`). `<asset>` there is a
 link to the latest version in `<asset>.reports/`. The files are working data,
@@ -474,7 +474,7 @@ second question, using data the nightly Bing collection already archived.
 
 | | |
 |---|---|
-| **Provider** | **Bing Webmaster Tools**, and only Bing. Derived from the `crawl-stats` and `feeds` families this directory already carries — `GetCrawlStats` reports `InIndex`, Bing's count of this asset's pages in its index, and `GetFeeds` reports each submitted sitemap's `UrlCount`. **Google has no Index Coverage API**; its per-URL Inspection endpoint would need a separate, quota-limited collection that NoticeOS does not have yet. |
+| **Provider** | **Bing Webmaster Tools**, and only Bing. Derived from the `crawl-stats` and `feeds` families this directory already carries — `GetCrawlStats` reports `InIndex`, Bing's count of this asset's pages in its index, and `GetFeeds` reports each submitted sitemap's `UrlCount`. **Google has no Index Coverage API**; its per-URL Inspection endpoint would need a separate, quota-limited collection that Notice does not have yet. |
 | **Cost** | Zero. No request, no quota, no credential: it is a view over archives the `15 12 * * *` cron already wrote. |
 | **Grain** | Two, separated by `row_grain`. `site-day` — one row per day Bing measured: `pages_in_index`, `pages_crawled`, `crawl_errors`, `blocked_by_robots_txt`. `sitemap` — one row per submitted sitemap from the **newest collection only**: `urls_submitted`, `sitemap_status`, `sitemap_last_crawled`. |
 | **Refresh** | Daily, with the Bing collection. Bing re-sends the whole daily series every collection, so a repeated day is a **revision**: the newest collection is kept and nothing is summed across runs. |
@@ -518,7 +518,7 @@ Tower's **Home** page with a link to its task.
    that collection when available. Report expected coverage as unknown if the
    roster was unavailable. Assess organic results and AI Overview citations
    separately. If full coverage arrives with implausible organic domains, hold
-   rank and competitor conclusions, link the issue in the NoticeOS tracker,
+   rank and competitor conclusions, link the issue in the Notice tracker,
    and continue with independent evidence.
 2. **Read due experiments and check protections.** Find the asset's open
    measurement readbacks and standing protections. Check `git log` on the
@@ -722,10 +722,10 @@ links to this doc instead of copying it, so it does not need to change when this
 doc changes.
 
 ```markdown
-## Search, traffic and product data come from NoticeOS
+## Search, traffic and product data come from Notice
 
 Never call GA4, Search Console, Bing Webmaster, DataForSEO, PostHog or Clarity
-about this asset. NoticeOS collects them centrally and rebuilds this asset's
+about this asset. Notice collects them centrally and rebuilds this asset's
 panel every day. Read it through the `notice` MCP server's panel tools:
 `get_panel` with `asset: "<asset>"` first (its `attention` list names what is
 failing, missing or old), then `query_panel` for SQL over its tables. Cite the
@@ -733,7 +733,7 @@ panel version you read in any finding.
 
 Absent rows are unknown, never zero; `provisional=1` days are still filling in;
 read one `report_date` at a time and never add `people` across rows.
-Full contract and reading rules: docs/20-signal-panels.md in the NoticeOS repository.
+Full contract and reading rules: docs/20-signal-panels.md in the Notice repository.
 Missing a report family you need? File it in the OS's own task project — do not
 add a collector here.
 ```

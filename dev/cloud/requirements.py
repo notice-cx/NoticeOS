@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read NoticeOS tool pins and dependency inputs without using its node_modules."""
+"""Read Notice tool pins and dependency inputs without using its node_modules."""
 import hashlib
 import json
 import os
@@ -13,7 +13,7 @@ if len(sys.argv) > 2:
     repo = Path(sys.argv[2]).resolve()
 manifest = json.loads((repo / "package.json").read_text())
 if manifest.get("name") != "noticeos":
-    raise SystemExit("Expected a NoticeOS checkout")
+    raise SystemExit("Expected a Notice checkout")
 node = (repo / ".node-version").read_text().strip()
 if not re.fullmatch(r"\d+\.\d+\.\d+", node):
     raise SystemExit(".node-version must contain one exact Node version")
