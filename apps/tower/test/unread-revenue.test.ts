@@ -88,8 +88,8 @@ describe("the revenue sources a month's total is missing", () => {
   });
 
   /** What one Stripe read covered, filed on the first day of it. */
-  const stripeRead = (from: string, until: string, asset = ASSET): RevenueRow =>
-    ({ asset, account: "acct_1", date: from.slice(0, 10), amountMinor: 0, source: "stripe", item: `read-${from}`, coverage: { from, until } });
+  const stripeRead = (from: string, until: string, asset = ASSET, account = "acct_1"): RevenueRow =>
+    ({ asset, account, date: from.slice(0, 10), amountMinor: 0, source: "stripe", item: `read-${from}`, coverage: { from, until } });
 
   it("finds the days of a Stripe outage longer than one read goes back", async () => {
     const reads = [stripeRead("2026-07-01T00:00:00.000Z", "2026-08-11T00:00:00.000Z"), stripeRead("2026-09-14T00:00:00.000Z", "2026-09-23T00:00:00.000Z")];
@@ -112,6 +112,13 @@ describe("the revenue sources a month's total is missing", () => {
     const whole = await coverage([stripeRead("2026-07-01T00:00:00.000Z", "2026-09-23T00:00:00.000Z", OTHER),
       stripeRead("2026-07-01T00:00:00.000Z", "2026-08-11T00:00:00.000Z"), stripeRead("2026-09-14T00:00:00.000Z", "2026-09-23T00:00:00.000Z")]);
     expect(whole("2026-09").usd).toEqual([]);
+  });
+
+  it("asks a product for no Stripe day between leaving one account and joining another", async () => {
+    const month = await coverage([stripeRead("2026-06-01T00:00:00.000Z", "2026-07-11T00:00:00.000Z"),
+      stripeRead("2026-06-01T00:00:00.000Z", "2026-09-23T00:00:00.000Z", OTHER, "acct_2"),
+      stripeRead("2026-09-10T00:00:00.000Z", "2026-09-23T00:00:00.000Z", ASSET, "acct_2")]);
+    expect(["2026-07", "2026-08", "2026-09"].flatMap((period) => month(period).usd)).toEqual([]);
   });
 
   it("says when Tempo was last scanned, as nothing else records it", async () => {

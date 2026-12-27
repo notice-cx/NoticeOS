@@ -1,6 +1,6 @@
 # Session exploration reports
 
-An asset can send daily session-path counts in its report. NoticeOS checks them and stores them with the report. No Tower page draws them: the Journeys tab shows ordered user funnels, and lists a saved exploration journey without a chart. The paths of one day are mutually exclusive. These counts are not GA4 active users, page views, ad impressions or revenue.
+An asset can send daily session-path counts in its report. Notice checks them and stores them with the report. No Tower page draws them: the Journeys tab shows ordered user funnels, and lists a saved exploration journey without a chart. The paths of one day are mutually exclusive. These counts are not GA4 active users, page views, ad impressions or revenue.
 
 ## Publisher contract
 

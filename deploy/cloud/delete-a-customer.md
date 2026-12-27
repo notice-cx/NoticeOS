@@ -82,6 +82,11 @@ WORKSPACE=<workspace id>
 
 4. Do [After each deletion](#after-each-deletion).
 
+**A workspace that was deleted with a version from before December 27, 2026** can
+still have copies of its Cloudflare databases on the server, because the command
+did not delete them then. Run `check` with its id. When it counts any copies, run the deletion
+again. It asks for the workspace's address, because the name is gone.
+
 ## Delete a person's account
 
 1. See what would be deleted. The command asks for the email address, so that it

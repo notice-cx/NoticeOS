@@ -1,6 +1,6 @@
 # Third-party notices
 
-NoticeOS's own source is covered by [AGPL-3.0-only](LICENSE). Third-party
+Notice's own source is covered by [AGPL-3.0-only](LICENSE). Third-party
 software, fonts and vendor marks retain their original terms.
 
 ## JavaScript packages
@@ -32,11 +32,11 @@ sources. Keep the full license and attributions with that data.
 | Integration provider marks | [Sources and vendor terms](apps/tower/public/integrations/README.md) |
 
 The downloadable design-system archive includes these font notices and provider
-attributions. Vendor marks are not relicensed under the NoticeOS source license.
+attributions. Vendor marks are not relicensed under the Notice source license.
 
 ## Application container
 
-The image includes this document, the NoticeOS license and the pinned tool
+The image includes this document, the Notice license and the pinned tool
 licenses below. Keep distribution notices when repackaging the image.
 
 | Tool | Version | Upstream license |
@@ -49,5 +49,5 @@ identify these exact license texts. The image also retains installed Node
 package licenses and Debian package notices under `/usr/share/doc`.
 SQLite is built from its [public-domain source](https://www.sqlite.org/copyright.html).
 The Postgres service image retains its upstream distribution notices. The demo
-Dolt service uses the same pinned NoticeOS image; the standalone Dolt service
+Dolt service uses the same pinned Notice image; the standalone Dolt service
 image retains its own upstream notices.

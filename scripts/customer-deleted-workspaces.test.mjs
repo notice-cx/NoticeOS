@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { verifyComposeCustomerWorkspace } from '../deploy/compose/customer-entry.mjs';
@@ -9,7 +9,7 @@ import { createCustomerSchedules } from './customer-schedule-tick.mjs';
 import { createCustomerBackup, customerBackupGateway, CUSTOMER_BACKUP_EFFECT_MS } from './customer-backup.mjs';
 import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { deleteWorkspace } from './customer-delete.mjs';
-import { DELETED_WORKSPACES, deletedOn, leftOutLine } from './customer-deleted-workspaces.mjs';
+import { DELETED_WORKSPACES, deletedOn, forgetDeletion, leftOutLine, noteDeletion } from './customer-deleted-workspaces.mjs';
 import { withoutDeletedWorkspace } from './local-customer-operating.mjs';
 import { findPostgres } from './postgres-dev.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
@@ -51,6 +51,59 @@ test('a server whose settings file names a workspace without records', { timeout
       writeFileSync(list, 'not a list');
       await assert.rejects(start(naming(west)), /exactly the prepared customer workspace/u);
       rmSync(list);
+    });
+
+    await t.test('a running app goes on with the backups when their owner is deleted', async () => {
+      const east = customer('East'), state = path.join(root, 'running'), deletions = path.join(state, DELETED_WORKSPACES), lastNightly = path.join(state, 'staging.last-nightly');
+      const day = 86_400_000, first = Date.parse('2026-12-14T04:00:00Z'), emails = [], logs = [];
+      let clock, asked = 0, answer = { ok: true };
+      add(east);
+      mkdirSync(state, { mode: 0o700 });
+      const backup = createCustomerBackup({ address: db.address, grantAddress: db.grantConnectionString, workspaceId: east.id, credentialsKey: key, client: '/fixture',
+        staging: path.join(state, 'staging'), backupStatus: async () => ({ available: true }), requestBackup: async () => { asked++; return answer; } });
+      const app = createCustomerSchedules({ workspaces: [{ workspaceId: east.id, serviceId: east.service }], connectionString: db.address,
+        grantConnectionString: db.grantConnectionString, backup, now: () => clock, effectLimits: { backup: CUSTOMER_BACKUP_EFFECT_MS }, log: entry => logs.push(entry),
+        operator: { origin, to: 'operator@example.test', async send(message) { emails.push(message); } } });
+      const at = async time => { clock = time; await app.tick(); await app.whenIdle(); };
+      const owned = () => live.sql(`SELECT state FROM noticeos.hosted_job_occurrences WHERE workspace_id='${east.id}' AND lane='backup' ORDER BY occurrence`).map(row => row.state);
+      const gateway = customerBackupGateway(backup, { fetch: async () => new Response('owner') }, 'x-proof', 'proof');
+      const inventory = () => gateway(new Request('https://backup.internal/'));
+      try {
+        await at(first);
+        noteDeletion(deletions, east.id, new Date(first));
+        await at(first + day);
+        assert.deepEqual([asked, owned()], [2, ['succeeded', 'succeeded']], 'an open workspace keeps the backups');
+        assert.equal(await (await inventory()).text(), 'owner');
+        forgetDeletion(deletions, east.id);
+
+        clock = first + day + 8 * 3_600_000;
+        await deleteWorkspace('delete', { live, workspaceId: east.id, files: path.join(state, 'files'), deleted: deletions, pause: 50,
+          ask: async () => east.name, say: () => {}, now: () => clock });
+        await at(clock + 60_000);
+        assert.equal(asked, 2, 'the deletion itself starts no backup');
+        await at(first + 2 * day);
+        assert.equal(asked, 3, 'the next night has its backup without a restart');
+        assert.deepEqual(await app.manualBackup(), { ok: true });
+        assert.equal(asked, 4);
+        assert.equal((await inventory()).status, 409);
+        answer = { ok: false, stage: 'postgres', cause: 'stage_failed' };
+        await at(first + 3 * day);
+        await at(first + 4 * day);
+        assert.equal(emails.length, 1);
+        assert.match(emails[0].text, /Backup of: 2026-12-17 04:00 UTC\n.*\nLast nightly backup that finished: 2026-12-16 04:00 UTC\n/u);
+
+        answer = { ok: true };
+        rmSync(lastNightly);
+        mkdirSync(lastNightly);
+        await at(first + 5 * day);
+        assert.equal(asked, 7);
+        assert.equal(logs.findLast(row => row.job === 'backup').state, 'succeeded', 'a backup counts although its date cannot be saved');
+        answer = { ok: false, stage: 'postgres', cause: 'stage_failed' };
+        await at(first + 6 * day);
+        assert.equal(emails.length, 2);
+        assert.match(emails[1].text, /The date of the last nightly backup that finished could not be read\./u);
+        assert.deepEqual(live.sql(`SELECT count(*)::int AS n FROM noticeos.job_runs WHERE job='backup'`), [{ n: '0' }]);
+      } finally { await app.close(); }
     });
 
     await t.test('the app starts with another customer when the workspace was deleted on purpose', async () => {

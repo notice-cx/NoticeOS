@@ -37,8 +37,8 @@ So these hold after a restore:
 
 The command refuses and changes nothing when the backup is incomplete, when its
 report files differ from its record, when it does not hold the workspace, when
-its copy of a report file that has to come back is damaged, or when a product was
-erased after it and then added again.
+its copy of a report file that has to come back is damaged or missing, or when a
+product was erased after it and then added again.
 
 ## Before you begin
 
@@ -132,12 +132,13 @@ If the customer did not disconnect it, add `--connection <name>`, such as
 this server's key as this workspace's connection. Otherwise the customer
 connects it again in **Integrations**.
 
-The backup's copy of a report file can be damaged too. `check` reads every copy
-and names the damaged ones. One that is whole on the server needs nothing. When
-the server's file is missing or damaged as well, `apply` refuses before it closes
-the workspace. Use another backup from before the damage. If no backup has a
-whole copy, add `--without-damaged-files` in steps 1 and 2: everything else comes
-back, and those files stay as they are on the server.
+The backup's copy of a report file can be damaged too, or missing when the server
+had lost the file before the backup. `check` reads every copy and names these
+files. One that is whole on the server needs nothing. When the server's file is
+missing or damaged as well, `apply` refuses before it closes the workspace. Use
+another backup from before the damage. If no backup has a whole copy, add
+`--without-damaged-files` in steps 1 and 2: everything else comes back, and those
+files stay as they are on the server.
 
 A product whose history was erased after the backup stays erased, and the command
 prints its id. If the customer asked for that history, add

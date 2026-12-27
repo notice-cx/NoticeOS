@@ -9,7 +9,7 @@ export NOTICEOS_TEST_RUNTIME_ROOT="${NOTICEOS_TEST_RUNTIME_ROOT:-/var/tmp/notice
 for noticeos_path in "$NOTICEOS_REPO" "$NOTICEOS_CLOUD_CACHE" "$NOTICEOS_CLOUD_TOOLS" "$NOTICEOS_CLOUD_STATE" "$NOTICEOS_TEST_RUNTIME_ROOT"; do
   case "$noticeos_path" in
     /*) ;;
-    *) printf 'NoticeOS cloud paths must be absolute: %s\n' "$noticeos_path" >&2; return 1;;
+    *) printf 'Notice cloud paths must be absolute: %s\n' "$noticeos_path" >&2; return 1;;
   esac
 done
 unset noticeos_path

@@ -31,9 +31,9 @@ export function KnobRow({ label, value, explain, scope, className }: KnobRowProp
         ) : null}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-        <span className="text-sm font-medium tabular-nums text-foreground">{value}</span>
+        <span className="max-w-full text-sm font-medium tabular-nums text-foreground">{value}</span>
         {scope ? (
-          <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+          <span className="rounded-tag bg-muted px-1.5 py-0.5 text-xs text-secondary-foreground">
             {scope}
           </span>
         ) : null}

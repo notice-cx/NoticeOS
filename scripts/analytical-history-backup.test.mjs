@@ -216,6 +216,18 @@ test('only a set that never had a backup.json holds no table files without one',
   await assert.rejects(heldCoverage(set), damaged('The backup.json of the set 2026-08-01 is missing.'));
 });
 
+test('a set whose folder is listed as empty still holds the table files its record names', async t => {
+  const f = await fixture(t);
+  const set = path.join(f.installation, '2026-08-01');
+  const custody = await f.capture();
+  await fs.cp(f.output, path.join(set, 'history'), { recursive: true });
+  await fs.writeFile(path.join(set, 'backup.json'), JSON.stringify({ format: 'noticeos-backup-v1', complete: true, analyticalHistory: custody }));
+  const io = { ...fs, readdir: (file, ...rest) => file === set ? Promise.resolve([]) : fs.readdir(file, ...rest) };
+  const held = await heldCoverage(set);
+  assert.ok(held.length > 0);
+  assert.deepEqual(await heldCoverage(set, { io }), held);
+});
+
 for (const code of ['EIO', 'EACCES']) for (const call of ['open', 'lstat']) {
   test(`${code} on ${call} of a history file is no damage`, async t => {
     const f = await fixture(t);
