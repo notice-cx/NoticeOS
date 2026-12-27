@@ -24,7 +24,8 @@ export interface WatchWindowWriter {
  * watch on the asset it is showing and on nothing else.
  *
  * 403 forbidden · 415 unsupported_media_type · 400 bad_request ·
- * 422 invalid_watch_window · 404 asset_not_found · 500 watch_window_write_failed.
+ * 422 invalid_watch_window · 404 asset_not_found · 409 already_shipped ·
+ * 500 watch_window_write_failed.
  */
 export async function handleWatchWindowRequest(
   request: Request,
@@ -75,6 +76,7 @@ export async function handleWatchWindowRequest(
       ...(record.scope !== undefined ? { scope: record.scope } : {}),
       note: blankToNull(record.note),
       ...(record.readback_bead !== undefined ? { readback_bead: record.readback_bead } : {}),
+      ...(record.plan !== undefined ? { plan: record.plan } : {}),
     } as CreateWatchWindowInput);
   } catch {
     // Keep the service boundary opaque: the browser gets a code, not ingest's
@@ -85,6 +87,9 @@ export async function handleWatchWindowRequest(
   if (!result.ok) {
     if (result.error === "unknown_asset") {
       return jsonError("asset_not_found", 404, { id: asset });
+    }
+    if (result.error === "already_shipped") {
+      return jsonError("already_shipped", 409, { detail: "This change already shipped. What was saved before it stays as it is." });
     }
     // The composer highlights one rule at a time, and carries ingest's own
     // sentence: a refusal the operator cannot read is a refusal they will

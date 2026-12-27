@@ -1,7 +1,7 @@
 import { isAmber } from "@shared/freshness";
 import type { AssetCard } from "@shared/wall";
 import { WORK_POLL_CADENCE_HOURS, type WorkPayload } from "@shared/work";
-import { OUTCOME_WORDS } from "@/lib/agents-week";
+import { watchResultText } from "@shared/watch-windows";
 import { useBrowserRuntime, useCanEditWorkspace, useOwnerPreferences } from "@/lib/browser-context";
 import { browserOwnerKey } from "@/lib/browser-owner";
 import { WEEK_MS, WeeklyReview, type WeeklyIdea, type WeeklyResult } from "./WeeklyReview";
@@ -47,10 +47,10 @@ function recentResults({ assets, nowMs }: Inputs): WeeklyResult[] {
     if (!check?.outcome || !check.closedAt || asset.status !== "live") return [];
     const closed = Date.parse(check.closedAt);
     if (!Number.isFinite(closed) || closed > nowMs || closed <= nowMs - WEEK_MS) return [];
-    const verdict: WeeklyResult["verdict"] = check.outcome === "ship_confirmed" ? "met" :
+    const verdict: WeeklyResult["verdict"] = check.outcome === "ship_confirmed" ? (check.effect?.proven ? "met" : "unproven") :
       check.outcome === "kill_confirmed" ? "missed" : "unclear";
     return [{ id: check.id, product: asset.displayName, closed, verdict, goalComparison: check.goalComparison,
-      detail: check.goalComparison ? check.ref : `${OUTCOME_WORDS[check.outcome]} · ${check.ref}.` }];
+      detail: check.goalComparison ? check.ref : `${watchResultText(check) ?? "Result recorded"} · ${check.ref}.` }];
   }).sort((a, b) => b.closed - a.closed).slice(0, 3);
 }
 

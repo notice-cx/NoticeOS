@@ -3,7 +3,7 @@ import { RefreshCw, Target, Timer } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 
-import type { HandoffTask, WatchSlice } from "@shared/asset-detail";
+import type { HandoffTask, WatchSlice, WatchWindowItem } from "@shared/asset-detail";
 import { isTaskId } from "@shared/tasks";
 import { type AssetIntegrationLane } from "@shared/integrations";
 import { type AnnotationItem } from "@shared/annotations";
@@ -14,6 +14,7 @@ import {
   watchCalibration,
   watchCalibrationBasis,
   watchCheckDates,
+  watchCheckOffsets,
   watchDayOf,
   watchDaySpan,
   watchDraftBody,
@@ -48,6 +49,7 @@ import { useWatchWindowWriter } from "@/hooks/useWatchWindowWriter";
 import { Button } from "@/components/ui/button";
 import { formatCalendarDate, formatCalendarRange, formatInt, formatSeriesDate } from "@/lib/format";
 import { useProductTaskPath } from "@/lib/product-task-links";
+import { effectFigure, EffectChip, EMPTY_PLAN, HoldNotice, PlanFields, PlannedResult, predictedText } from "@/routes/asset-detail/PlannedChange";
 import { CheckLabel, openCheck } from "@/routes/asset-detail/shared";
 
 // --- the outcome check an operator opens on a change -----------------------
@@ -75,6 +77,9 @@ export function WatchComposer({
   changes,
   lanes,
   history,
+  open = [],
+  handoffs = null,
+  startPlanned = false,
   seed,
   nowMs,
   onDone,
@@ -83,6 +88,12 @@ export function WatchComposer({
   changes: AnnotationItem[];
   lanes: AssetIntegrationLane[];
   history: WatchSeriesHistory[];
+  /** The product's open checks, which a new change could disturb. */
+  open?: readonly WatchWindowItem[];
+  /** The product's filed tasks, for a change that belongs to one. */
+  handoffs?: HandoffTask[] | null;
+  /** Open on a change that has not shipped. */
+  startPlanned?: boolean;
   /** What a query row or finding card asked to watch, or null when the operator
    * opened the form from the section header. */
   seed: WatchSeed | null;
@@ -97,8 +108,8 @@ export function WatchComposer({
   // event: the operator is watching a query or a finding, and quietly attaching
   // their check to yesterday's unrelated deploy would give the window a ref that
   // names the wrong change. A check opened from a deploy names its change.
-  const [changeId, setChangeId] = useState<number | "manual">(
-    seed ? (seed.changeId ?? "manual") : (changes[0]?.id ?? "manual"),
+  const [changeId, setChangeId] = useState<number | "manual" | "planned">(
+    startPlanned ? "planned" : seed ? (seed.changeId ?? "manual") : (changes[0]?.id ?? "manual"),
   );
   // The ref is the task when the surface knew one, and the operator's own
   // words otherwise. The subject still travels as the note, so the pending
@@ -122,8 +133,11 @@ export function WatchComposer({
   // Same prefill-with-edit shape as the baseline: null means "whatever this
   // asset's own history says", a number means the operator has overruled it.
   const [deltaEdit, setDeltaEdit] = useState<number | null>(null);
+  const [plan, setPlan] = useState(EMPTY_PLAN);
+  const [planTask, setPlanTask] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const planned = changeId === "planned";
   const change = changes.find((item) => item.id === changeId) ?? null;
   const changeDay = change ? watchDayOf(change.at) : today;
   const baseline = baselineEdit ?? watchBaselineFor(changeDay);
@@ -164,7 +178,7 @@ export function WatchComposer({
     deltaEdit ?? (basis.kind === "none" ? WATCH_DEFAULT_DELTA_PCT : basis.calibration.suggestedPct);
 
   function pickChange(value: string) {
-    setChangeId(value === "manual" ? "manual" : Number(value));
+    setChangeId(value === "manual" || value === "planned" ? value : Number(value));
     setBaselineEdit(null);
     setNoteEdit(null);
   }
@@ -182,7 +196,8 @@ export function WatchComposer({
 
   // The task belongs to the deploy the form was opened on, not to whichever
   // change the operator picks instead.
-  const taskId = change && change.id === seed?.changeId ? seed.taskId : null;
+  const taskId = planned ? planTask : change && change.id === seed?.changeId ? seed.taskId : null;
+  const tasks = [...new Map((handoffs ?? []).map((handoff) => [handoff.taskId, handoff])).values()];
 
   const draft: WatchDraft = {
     refKind: change ? "annotation" : "manual",
@@ -195,6 +210,7 @@ export function WatchComposer({
     note,
     scope: selected,
     taskId,
+    plan: planned ? plan : null,
   };
   const issues = watchDraftIssues(draft, today);
   const canSave = issues.length === 0 && !saving;
@@ -226,7 +242,7 @@ export function WatchComposer({
     setSaving(true);
     try {
       await registerWatch(watchDraftBody(draft));
-      toast.success("Outcome check registered");
+      toast.success(planned ? "Prediction saved" : "Outcome check registered");
       onDone();
     } catch (err) {
       // The operator's choices stay exactly where they are: a refused
@@ -255,7 +271,7 @@ export function WatchComposer({
           What changed
           <select
             className="h-8 max-w-[18rem] rounded-md border border-border bg-card px-2 pe-9 text-sm text-foreground"
-            value={change ? String(change.id) : "manual"}
+            value={change ? String(change.id) : planned ? "planned" : "manual"}
             onChange={(event) => pickChange(event.target.value)}
           >
             {changes.map((item) => (
@@ -263,12 +279,13 @@ export function WatchComposer({
                 {watchChangeLabel(item)}
               </option>
             ))}
+            <option value="planned">A change that has not shipped yet</option>
             <option value="manual">Something else…</option>
           </select>
         </label>
         {change ? null : (
           <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-xs text-muted-foreground">
-            What are you watching
+            {planned ? "Name the change" : "What are you watching"}
             <input
               type="text"
               className="h-8 rounded-md border border-border bg-card px-2 text-sm text-foreground"
@@ -317,7 +334,7 @@ export function WatchComposer({
             type="date"
             className="h-8 rounded-md border border-border bg-card px-2 text-sm tabular-nums text-foreground"
             value={baseline.end}
-            max={today}
+            max={planned ? baselineMax(today) : today}
             onChange={(event) =>
               setBaselineEdit({ ...baseline, end: event.target.value })
             }
@@ -351,6 +368,10 @@ export function WatchComposer({
             onChange={(event) => setDeltaEdit(Number(event.target.value))}
           />
         </label>
+        {planned ? (
+          <PlanFields assetId={assetId} plan={plan} scope={selected} tasks={tasks} taskId={planTask}
+            onPlan={setPlan} onTask={setPlanTask} />
+        ) : null}
         <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-xs text-muted-foreground">
           Note
           {/* A deploy's note can have several lines, and a one-line field drops
@@ -371,7 +392,7 @@ export function WatchComposer({
           className="h-8"
           disabled={!canSave}
         >
-          {saving ? "Registering…" : "Register"}
+          {planned ? (saving ? "Saving…" : "Save prediction") : saving ? "Registering…" : "Register"}
         </Button>
       </div>
       {/* The first thing standing in the way, if anything is: one short guard
@@ -385,7 +406,9 @@ export function WatchComposer({
         improvesWhen={series.improvesWhen}
         minDeltaPct={minDeltaPct}
         checkDates={watchCheckDates(today, verdictDays)}
+        shipsInDays={planned ? watchCheckOffsets(verdictDays) : null}
       />
+      {planned ? <HoldNotice open={open} scope={selected} nowMs={nowMs} /> : null}
       <CalibrationLine
         state={calibrationState}
         basis={basis}
@@ -467,10 +490,13 @@ function WatchPlan({
   improvesWhen,
   minDeltaPct,
   checkDates,
+  shipsInDays,
 }: {
   improvesWhen: "up" | "down";
   minDeltaPct: number;
   checkDates: string[];
+  /** The checks of a change that has not shipped, in days from its deploy. */
+  shipsInDays: number[] | null;
 }) {
   const up = `▲ +${minDeltaPct}%`;
   const down = `▼ −${minDeltaPct}%`;
@@ -480,10 +506,12 @@ function WatchPlan({
     <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs" data-watch-summary>
       <PlanFact label="Win">{improvesWhen === "up" ? up : down}</PlanFact>
       <PlanFact label="Loss">{improvesWhen === "up" ? down : up}</PlanFact>
-      {interim.length > 0 ? (
+      {shipsInDays ? (
+        <PlanFact label="Checks">{shipsInDays.join(", ")} days after it ships</PlanFact>
+      ) : interim.length > 0 ? (
         <PlanFact label="Checks">{interim.map(formatSeriesDate).join(" · ")}</PlanFact>
       ) : null}
-      {final ? <PlanFact label="Final check">{formatCalendarDate(final)}</PlanFact> : null}
+      {final && !shipsInDays ? <PlanFact label="Final check">{formatCalendarDate(final)}</PlanFact> : null}
     </div>
   );
 }
@@ -620,6 +648,12 @@ export function defaultWatchSeries(lanes: AssetIntegrationLane[]): WatchSeries {
   );
 }
 
+/** A plan's baseline ends before the day it is saved, so its change cannot
+ * already be in it. */
+function baselineMax(today: string): string {
+  return new Date(Date.parse(`${today}T00:00:00.000Z`) - 86_400_000).toISOString().slice(0, 10);
+}
+
 /** A timeline event as one option: when, what kind, and the operator's own
  * words for it. Same date and kind vocabulary the timeline below uses. */
 function watchChangeLabel(item: AnnotationItem): string {
@@ -691,11 +725,13 @@ export function WatchesStrip({
   handoffs: HandoffTask[] | null;
   nowMs: number;
 }) {
-  if (watches.open.length === 0 && watches.closed.length === 0) return null;
+  // A plan that has not shipped is listed apart: it has no check to be late.
+  const running = watches.open.filter((watch) => !watch.waiting);
+  if (running.length === 0 && watches.closed.length === 0) return null;
   const byId = new Map((handoffs ?? []).map((handoff) => [handoff.taskId, handoff]));
   return (
     <ListPanel title="Outcome checks" limit={5}>
-      {watches.open.map((watch) => {
+      {running.map((watch) => {
         const check = openCheck(watch, nowMs);
         return <ListRow
           key={watch.id}
@@ -731,6 +767,8 @@ export function WatchesStrip({
       })}
       {watches.closed.map((watch) => {
         const outcome = watch.outcome ? WATCH_OUTCOME[watch.outcome] : null;
+        const planned = watch.plan && watch.effect ? { plan: watch.plan, effect: watch.effect } : null;
+        const closedOn = watch.closedAt ? formatCalendarDate(watch.closedAt.slice(0, 10)) : null;
         return (
           <ListRow
             key={watch.id}
@@ -739,7 +777,7 @@ export function WatchesStrip({
             title={
               <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
                 {watchSubject(watch)}
-                {outcome && !watch.goalComparison ? (
+                {outcome && !watch.goalComparison && !planned ? (
                   <StateChip
                     label={outcome.label}
                     tone={outcome.chip}
@@ -747,20 +785,22 @@ export function WatchesStrip({
                     subject={`watch:${watch.id}`}
                   />
                 ) : null}
+                {watch.effect && (planned || watch.effect.verdict === "not-proven") ? <EffectChip effect={watch.effect} id={watch.id} /> : null}
               </span>
             }
-            caption={watch.note ?? undefined}
-            value={watch.goalComparison ? <GoalResult comparison={watch.goalComparison} /> : watch.closedAt ? formatCalendarDate(watch.closedAt.slice(0, 10)) : "—"}
-            valueLabel={watch.goalComparison && watch.closedAt ? formatCalendarDate(watch.closedAt.slice(0, 10)) : "closed"}
+            caption={watch.note ?? (planned ? watch.ref : undefined)}
+            value={planned ? effectFigure(planned.effect) : watch.goalComparison ? <GoalResult comparison={watch.goalComparison} /> : closedOn ?? "—"}
+            valueLabel={planned ? predictedText(planned.plan.expected_pct) : (watch.goalComparison && closedOn) || "closed"}
           >
             <span className="flex flex-wrap items-center gap-2" data-watch-id={watch.id}>
               {watchRef(watch, byId)}
             </span>
             {/* The evaluator's own figure for the verdict — the evidence behind
                 the chip. */}
-            {watch.goalComparison && outcome && <span className="font-medium">{outcome.label}</span>}
+            {planned ? <PlannedResult watch={watch} effect={planned.effect} /> : null}
+            {watch.goalComparison && !planned && outcome && <span className="font-medium">{outcome.label}</span>}
             {watch.outcomeNote ? <span className="tabular-nums">{watch.outcomeNote}</span> : null}
-            {watch.outcome && <span className="block">{watchNextStep[watch.outcome]}</span>}
+            {watch.outcome && !planned ? <span className="block">{watchNextStep[watch.outcome]}</span> : null}
             <ReadbackLink id={watch.readbackTaskId} />
           </ListRow>
         );

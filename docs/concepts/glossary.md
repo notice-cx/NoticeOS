@@ -52,9 +52,6 @@ This page defines the words used on Notice screens and in these docs, so other p
 **Data source**
 : Something Notice collects about an asset: Google Analytics, Search Console, Bing, an ad network, or the asset's own nightly report. Listed on an asset's Data sources tab.
 
-**Decline confirmed**
-: An outcome check verdict: the decline threshold was met. It raises a warning alert.
-
 **Error / Warning / Info**
 : The three alert severities. Error means broken or missing; warning means an unlikely move; info means worth knowing, nothing to do.
 
@@ -64,14 +61,17 @@ This page defines the words used on Notice screens and in these docs, so other p
 **Gate**
 : A hold on a task that keeps it out of the ready list until you resolve it. Approval is a gate you open.
 
+**Got worse**
+: An outcome check verdict: the decline threshold was met. It raises a warning alert.
+
 **Holdout**
 : A slice of an asset you leave unchanged on purpose, to compare against. Which pages are held out is never changed by automation.
 
 **Home**
 : The first page: what needs your attention today, across every asset.
 
-**Improvement confirmed**
-: An outcome check verdict: the improvement threshold was met. It raises an opportunity alert.
+**Improved past the goal**
+: An outcome check verdict: the improvement threshold was met. It raises an opportunity alert. Without a comparison it does not show that the change caused the improvement.
 
 **Installation**
 : One running copy of Notice, on your machine or server, with its own data and settings. Setup makes a new one; nothing is shared between two installations.
@@ -200,7 +200,7 @@ This page defines the words used on Notice screens and in these docs, so other p
 : Shipped, with no value claimed, because the effect could not be told apart from noise. The normal state of most small changes.
 
 **Verdict**
-: The result an outcome check closes with: improvement confirmed, decline confirmed, no clear result, or could not be measured.
+: The result an outcome check closes with: improved past the goal, got worse, no clear result, or could not be measured.
 
 **Wall**
 : The TV view: statuses and trends for every asset on one screen, meant to be read from across a room. The sidebar labels it **TV dashboard**.

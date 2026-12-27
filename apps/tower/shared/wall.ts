@@ -16,6 +16,7 @@ import type { FlagReading } from "./alert-language";
 import type { CollectionVerification } from "./integrations";
 import type { SignalVerification } from "./signal-liveness";
 import type { GoalComparison, OpenCheckDates } from "./watch-windows";
+import type { MeasuredEffect } from "@noticeos/contract/release-plan";
 // Type-only, and it has to stay that way: `./surface` imports this module's
 // `SeriesPoint`, so a value import either way would close a runtime cycle.
 import type { SeriesPointOrGap } from "./surface";
@@ -816,6 +817,7 @@ export interface CardCodebase {
 }
 
 export interface CardWatches {
+  /** Checks that are running. A plan whose change has not shipped is not one. */
   open: number;
   /** Each open check's stored dates, soonest first, for `openCheckTiming`.
    * Absent on an older payload. */
@@ -825,6 +827,8 @@ export interface CardWatches {
     ref: string;
     outcome: "ship_confirmed" | "kill_confirmed" | "inconclusive" | "unmeasurable" | null;
     goalComparison?: GoalComparison;
+    /** `WatchWindowItem.effect`: absent when nothing was measured. */
+    effect?: MeasuredEffect;
     nextCheckDate: string | null;
     closedAt: string | null;
   } | null;

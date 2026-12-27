@@ -12,6 +12,7 @@ import type { ConfigWriteMismatch, JsonValue } from "@noticeos/contract/configur
 import { savedOsTimeZone } from "@noticeos/contract/time-zone-setting";
 import { gateTitle } from "@noticeos/contract/task-gate";
 import { TASK_METADATA } from "@noticeos/contract/task-metadata";
+import type { CreateWatchWindowInput, CreateWatchWindowResult } from "@noticeos/contract/create-watch-window";
 import { defaultAssetEntryOps } from "../shared/asset-wizard";
 import { revenueCalendarDate } from "../shared/daily-revenue";
 import type { LaneScope } from "../shared/integrations";
@@ -186,7 +187,7 @@ export interface JourneyIngest {
       providerRows: number; observations: { date: string; metric: string; value: number }[];
       dataState: "final"; provisionalFrom: null; timeZone: string;
     }): Promise<unknown>;
-  writeWatchWindow?(env: JourneyIngestEnv, input: Record<string, unknown>, nowMs: number): Promise<{ ok: boolean }>;
+  writeWatchWindow?(env: JourneyIngestEnv, input: CreateWatchWindowInput, nowMs: number): Promise<CreateWatchWindowResult>;
   runWatchWindows?(env: JourneyIngestEnv, nowMs: number): Promise<unknown>;
   /** workers/ingest/src/dispatch.ts: one scheduled fire, as the runner asks
    * for it, at the server's clock. */
@@ -848,7 +849,11 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
     createAnnotation: (input) => ingestCode.recordAnnotation(ingestEnv(), input, Date.now()),
     calendarUpcoming: refuse, researchLookup: refuse, readSiteIcons: refuse,
     runScheduled: refuse, fetch: refuse, watchQueryHistory: refuse,
-    createWatchWindow: refuse, backtestRule: refuse, proposeSearchTerms: refuse,
+    async createWatchWindow(input) {
+      if (ingestCode.writeWatchWindow === undefined) throw new Error("server.mjs did not hand the harness writeWatchWindow");
+      return ingestCode.writeWatchWindow(ingestEnv(), input, Date.now());
+    },
+    backtestRule: refuse, proposeSearchTerms: refuse,
     // Signing in to Google: the production start and callback, the account's
     // lists, over the fixture's Google network.
     beginGoogleOAuth: (input) => ingestCode.beginGoogleOAuth(ingestEnv(), { ...input, nowMs: Date.parse(JOURNEY_NOW) }),
@@ -1426,6 +1431,28 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
         await collectSearchClicks(shiftRevenueDate(searchCollectedThrough, 1), shiftRevenueDate(night, -1), 60);
         response = Response.json({ now, run: await ingestCode.runScheduledCron("30 3 * * *", ingestEnv(), "event") });
       }
+    } else if (url.pathname === "/__journey/compared-visits" && request.method === "POST") {
+      // `?asset=&days=`: Google Analytics visits for the site and the product
+      // it is compared with, from 40 days before JOURNEY_NOW to that many days
+      // after it. The site earns 30% more from the day after JOURNEY_NOW, the
+      // other product does not, and the scheduled job reads the checks.
+      const start = JOURNEY_NOW.slice(0, 10);
+      const night = shiftRevenueDate(start, Number(url.searchParams.get("days")));
+      const now = `${night}T03:30:00.000Z`;
+      setNow(Date.parse(now));
+      const dates: string[] = [];
+      for (let date = shiftRevenueDate(start, -40); date < night; date = shiftRevenueDate(date, 1)) dates.push(date);
+      const env = ingestEnv();
+      for (const [asset, before, after] of [[JOURNEY_ASSET, 1_000, 1_300], [url.searchParams.get("asset")!, 2_000, 2_000]] as const) {
+        if (ingestCode.recordSignalSuccess === undefined) throw new Error("server.mjs did not hand the harness recordSignalSuccess");
+        await ingestCode.recordSignalSuccess(env, { asset, integration: "ga4", credentialRef: "journey-google", propertyRef: asset },
+          { start: dates[0]!, end: dates.at(-1)! }, now,
+          { providerRows: dates.length, dataState: "final", provisionalFrom: null, timeZone: "UTC",
+            // Weekends are quieter on both.
+            observations: dates.map((date) => ({ date, metric: "sessions",
+              value: (date > start ? after : before) * ([0, 6].includes(new Date(date).getUTCDay()) ? 0.6 : 1) })) });
+      }
+      response = Response.json({ now, run: await ingestCode.runScheduledCron("30 3 * * *", env, "event") });
     } else if (url.pathname === "/__journey/release-history" && request.method === "POST") {
       // Three release records of one day, one replaced by the next, with a
       // week of visitors ending that day.

@@ -8,6 +8,8 @@ import {
   WATCH_MIN_WINDOW_COVERAGE,
   WATCH_SERIES,
   watchScopeRequired,
+  WATCH_PLAN_TEXT_MAX,
+  type WatchPlanInput,
   type WatchQueryHistory,
   type WatchScopeInput,
   type WatchSeries,
@@ -18,6 +20,8 @@ import {
   watchThresholdPair,
   type WatchCalibration,
 } from "@noticeos/contract/watch-proposal";
+
+import { effectWords, type MeasuredEffect } from "@noticeos/contract/release-plan";
 
 export type {
   WatchQueryHistory,
@@ -190,10 +194,14 @@ export interface OpenCheckDates {
   finalCheckDate?: string | null;
   /** The site is archived: the daily job leaves its checks open and unread. */
   archived?: boolean;
+  /** Saved with a plan whose change has not shipped: no check has a date yet. */
+  waiting?: boolean;
 }
 
 export type OpenCheckTiming =
   | { state: "undated" }
+  /** The days start at the deploy, so nothing is due or late. */
+  | { state: "waiting" }
   | {
       state: "timely" | "overdue" | "archived";
       /** The check described: the final one once its own date has passed. */
@@ -216,6 +224,7 @@ export function openCheckTiming(watch: OpenCheckDates, nowMs: number): OpenCheck
   const today = watchDayOf(new Date(nowMs).toISOString());
   const daysTo = (day: string) => watchDaySpan(today, day) - 1;
   const { nextCheckDate: next, finalCheckDate: final } = watch;
+  if (watch.waiting) return { state: "waiting" };
   if (next === null || !isDay(next)) return { state: "undated" };
   const finalMissed = final != null && daysTo(final) < 0;
   const date = finalMissed ? final : next;
@@ -227,6 +236,7 @@ export function openCheckTiming(watch: OpenCheckDates, nowMs: number): OpenCheck
 /** "final check 3 days overdue", "check due today", "check in 4 days". */
 export function openCheckText(timing: OpenCheckTiming): string {
   if (timing.state === "undated") return "no check date";
+  if (timing.state === "waiting") return "not shipped yet";
   if (timing.state === "archived") return "not read while archived";
   const { days, check } = timing;
   if (days === 0) return "check due today";
@@ -257,6 +267,49 @@ export function countOpenChecks(timings: readonly OpenCheckTiming[]): OpenCheckC
 export function overdueChecksText({ overdue, interim, final }: OpenCheckCounts): string {
   const kinds = [final > 0 ? `${final} final` : null, interim > 0 ? `${interim} interim` : null].filter(Boolean).join(" · ");
   return `${interim + final === overdue ? kinds : overdue} ${overdue === 1 ? "check" : "checks"} overdue`;
+}
+
+/**
+ * What a new change to a product, page or query would disturb: the running
+ * check it overlaps that ends last. A whole-product check is disturbed by any
+ * change on the product. Null when nothing is being measured there.
+ */
+export function measurementHold<T extends OpenCheckDates & { id: string; scope: WatchScopeInput | null }>(
+  open: readonly T[],
+  scope: WatchScopeInput | null,
+): T | null {
+  const same = (a: WatchScopeInput, b: WatchScopeInput) => JSON.stringify(a) === JSON.stringify(b);
+  return open
+    .filter((watch) => !watch.waiting && !watch.archived && (scope === null || watch.scope === null || same(watch.scope, scope)))
+    .sort((a, b) => (b.finalCheckDate ?? "").localeCompare(a.finalCheckDate ?? ""))[0] ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// What a closed check found
+// ---------------------------------------------------------------------------
+
+/** The evaluator's four stored outcomes in the operator's words. Each says what
+ * the number did, not why. `inconclusive` says that there is no verdict, not
+ * that nothing moved: a check with no thresholds closes this way beside a large
+ * change. */
+export const WATCH_OUTCOME_LABEL = {
+  ship_confirmed: "Improved past the goal",
+  kill_confirmed: "Got worse",
+  inconclusive: "No clear result",
+  unmeasurable: "Could not be measured",
+} as const;
+
+export function isWatchOutcome(value: unknown): value is keyof typeof WATCH_OUTCOME_LABEL {
+  return typeof value === "string" && Object.hasOwn(WATCH_OUTCOME_LABEL, value);
+}
+
+/** A closed check in one phrase. Only a comparison says what the change did; any
+ * other rise or fall is named with what it does not show. */
+export function watchResultText({ outcome, effect }: { outcome: string | null; effect?: MeasuredEffect }): string | null {
+  if (effect?.method === "comparison") return effectWords(effect).label;
+  if (!isWatchOutcome(outcome)) return null;
+  const moved = outcome === "ship_confirmed" || outcome === "kill_confirmed";
+  return moved ? `${WATCH_OUTCOME_LABEL[outcome]}, effect not proven` : WATCH_OUTCOME_LABEL[outcome];
 }
 
 // ---------------------------------------------------------------------------
@@ -367,13 +420,16 @@ export interface WatchDraft {
   scope: WatchScopeInput | null;
   /** The task that receives the result, or null. */
   taskId?: string | null;
+  /** The prediction, on a change that has not shipped. `safety` and `audience`
+   * are the operator's own words, empty when left out. */
+  plan?: { expectedPct: number; audience: string; safety: string; comparison: string } | null;
 }
 
 /** One reason a draft cannot be registered, in the operator's words. `field`
  * names the control to point at; the sentence is what the route would have
  * said, said earlier. */
 export interface WatchDraftIssue {
-  field: "ref" | "baseline" | "verdict" | "threshold" | "series";
+  field: "ref" | "baseline" | "verdict" | "threshold" | "series" | "plan";
   message: string;
 }
 
@@ -408,7 +464,9 @@ export function watchDraftIssues(
     issues.push({ field: "baseline", message: "The baseline starts after it ends." });
     return issues;
   }
-  if (draft.baselineEnd > today) {
+  if (draft.plan && draft.baselineEnd >= today) {
+    issues.push({ field: "baseline", message: `Baseline must end before ${today}` });
+  } else if (draft.baselineEnd > today) {
     // A baseline running past the registration measures the change against
     // itself. The date pickers stop at today; this catches a typed date.
     issues.push({
@@ -431,7 +489,30 @@ export function watchDraftIssues(
       message: "Pick a percentage above 0",
     });
   }
+  if (draft.plan) {
+    const { expectedPct, comparison } = draft.plan;
+    const own = draft.scope === null ? "" : "query" in draft.scope ? draft.scope.query : draft.scope.page;
+    if (!(expectedPct >= draft.minDeltaPct)) {
+      issues.push({ field: "plan", message: `Predict an improvement of at least ${draft.minDeltaPct}%` });
+    } else if (comparison.trim() && comparison.trim().toLowerCase() === own.trim().toLowerCase()) {
+      issues.push({ field: "plan", message: "Compare with something this change does not touch" });
+    }
+  }
   return issues;
+}
+
+/** The prediction as the route takes it. The form asks how much better, so the
+ * sign comes from the series: a lower position is the improvement. */
+function planBody({ plan, series, scope }: WatchDraft): WatchPlanInput | null {
+  if (!plan) return null;
+  const compared = plan.comparison.trim();
+  return {
+    expected_pct: series.improvesWhen === "up" ? plan.expectedPct : -plan.expectedPct,
+    audience: plan.audience.trim().slice(0, WATCH_PLAN_TEXT_MAX) || null,
+    safety: plan.safety.trim().slice(0, WATCH_PLAN_TEXT_MAX) || null,
+    comparison: !compared ? null
+      : scope === null ? { asset: compared } : "query" in scope ? { query: compared } : { page: compared },
+  };
 }
 
 /**
@@ -457,7 +538,9 @@ export function watchDraftBody(draft: WatchDraft): {
   scope?: WatchScopeInput;
   note: string | null;
   readback_bead?: string;
+  plan?: WatchPlanInput;
 } {
+  const plan = planBody(draft);
   return {
     ref_kind: draft.refKind,
     ref: draft.ref.trim(),
@@ -470,6 +553,7 @@ export function watchDraftBody(draft: WatchDraft): {
     ...(draft.scope ? { scope: draft.scope } : {}),
     note: draft.note.trim().length > 0 ? draft.note.trim() : null,
     ...(draft.taskId ? { readback_bead: draft.taskId } : {}),
+    ...(plan ? { plan } : {}),
   };
 }
 

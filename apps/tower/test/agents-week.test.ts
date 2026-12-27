@@ -79,10 +79,12 @@ describe("agentsWeek counts", () => {
     expect(agentsWeek([card("a.example.com", { work: work(2, weeks(null)) })], null, NOW).shipped).toBeNull();
   });
 
-  it("counts proven assets and the bets still being watched", () => {
+  it("counts as proven only what beat its comparison, and the bets still being watched", () => {
+    const effect = { method: "comparison", verdict: "benefit", reason: null, pct: 20, low: 8, high: 33, proven: true } as const;
     const week = agentsWeek(
       [
-        card("a.example.com", { watches: watches(1, { outcome: "ship_confirmed", closedAt: "2026-10-17T00:00:00.000Z" }) }),
+        card("a.example.com", { watches: watches(1, { outcome: "ship_confirmed", effect, closedAt: "2026-10-17T00:00:00.000Z" }) }),
+        card("f.example.com", { watches: watches(0, { outcome: "ship_confirmed", closedAt: "2026-10-17T00:00:00.000Z" }) }),
         card("b.example.com", { watches: watches(2, { outcome: "kill_confirmed", closedAt: "2026-10-16T00:00:00.000Z" }) }),
         card("c.example.com", { watches: watches(0, null) }),
         card("d.example.com", { watches: null }),
@@ -144,10 +146,10 @@ describe("agentsWeek lines", () => {
     expect(week.latest).toEqual([
       { title: "Dropped idea", site: "Acorn", line: "Codex · duplicate of another task", project: "a.example.com", task: "t-Dropped idea" },
       { title: "Faster sign-up page", site: "Acorn", line: "Claude Code · Sign-up loads in half the time", project: "a.example.com", task: "t-Faster sign-up page" },
-      { title: "Latest check", site: "Acorn", project: "a.example.com", line: "Worked" },
+      { title: "Latest check", site: "Acorn", project: "a.example.com", line: "Improved past the goal, effect not proven" },
     ]);
     expect(agentsWeek(cards, null, NOW).latest).toEqual([
-      { title: "Latest check", site: "Acorn", project: "a.example.com", line: "Worked" },
+      { title: "Latest check", site: "Acorn", project: "a.example.com", line: "Improved past the goal, effect not proven" },
       { title: "Latest check", site: "Birch", project: "b.example.com", line: "Next check in 3 days" },
     ]);
   });
@@ -164,7 +166,7 @@ describe("agentsWeek lines", () => {
     const line = (latest: Partial<NonNullable<CardWatches["latest"]>>) =>
       agentsWeek([card("a.example.com", { watches: watches(0, latest) })], null, NOW).latest[0]!.line;
     const closedAt = "2026-10-18T00:00:00.000Z";
-    expect(line({ outcome: "kill_confirmed", closedAt })).toBe("Did not help");
+    expect(line({ outcome: "kill_confirmed", closedAt })).toBe("Got worse, effect not proven");
     expect(line({ outcome: "inconclusive", closedAt })).toBe("No clear result");
     expect(line({ outcome: "unmeasurable", closedAt })).toBe("Could not be measured");
     expect(line({ nextCheckDate: "2026-10-20" })).toBe("Next check in 1 day");

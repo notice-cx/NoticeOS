@@ -911,8 +911,14 @@ function watchWindowClosed(facts: AlertFacts): AlertLanguage {
   const reading = record(inputs.reading);
   const delta = num(reading?.delta_pct);
   const label = metricName(metric);
-  const movement =
-    delta === null ? null : movementPhrase(delta, improvesWhen(integration, metric));
+  // A check measured against a comparison was not decided by the product's own
+  // rise or fall, so the headline does not lead with that number.
+  const effect = record(record(reading?.evidence)?.effect);
+  const compared = effect?.method === "comparison";
+  const gap = num(effect?.pct);
+  const movement = compared
+    ? gap === null ? null : `${Math.abs(gap)}% ${gap < 0 ? "lower" : "higher"} than the comparison`
+    : delta === null ? null : movementPhrase(delta, improvesWhen(integration, metric));
   const measured = movement ? ` — ${label} ${movement}` : "";
 
   const evidence: AlertEvidence[] = [];

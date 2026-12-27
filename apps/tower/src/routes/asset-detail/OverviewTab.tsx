@@ -20,7 +20,7 @@ import { sourceReadings } from "@shared/connection-status";
 import { compareFindings, hiddenFindings } from "@shared/finding-value";
 import { ageMs, formatAge, isAmber, pulseAmber } from "@shared/freshness";
 import { productReportSummary } from "@shared/product-reports";
-import { countOpenChecks, openCheckTiming, overdueChecksText, watchScopeText, watchSeriesForSources, watchSeriesLabel, watchVerdictFigures, type WatchSeed } from "@shared/watch-windows";
+import { countOpenChecks, openCheckTiming, overdueChecksText, watchResultText, watchScopeText, watchSeriesForSources, watchSeriesLabel, watchVerdictFigures, type WatchSeed } from "@shared/watch-windows";
 import { WATCH_SERIES } from "@noticeos/contract/create-watch-window";
 import { WORK_POLL_CADENCE_HOURS } from "@shared/work";
 import { AgeBadge } from "@/components/AgeBadge";
@@ -258,11 +258,12 @@ function OutcomeChecks({ watches, handoffs, assetId, nowMs }: {
     ...watches.closed.map((watch) => ({ watch, open: false })),
   ];
   const counts = countOpenChecks(watches.open.map((watch) => openCheckTiming(watch, nowMs)));
+  const running = watches.open.filter((watch) => !watch.waiting).length;
   return (
     <ListPanel
       title="Outcome checks"
-      count={watches.open.length > 0 ? <>
-        {watches.open.length} open{counts.overdue > 0 ? <> · <OverdueMark className="font-medium">{overdueChecksText(counts)}</OverdueMark></> : null}
+      count={running > 0 ? <>
+        {running} open{counts.overdue > 0 ? <> · <OverdueMark className="font-medium">{overdueChecksText(counts)}</OverdueMark></> : null}
       </> : undefined}
       action={{ label: "Results", to: assetTabPath(assetId, "activity") }}
       empty="No outcome checks yet"
@@ -280,11 +281,11 @@ function OutcomeChecks({ watches, handoffs, assetId, nowMs }: {
             glyph={check?.state === "overdue" ? "!" : open ? "◦" : watch.goalComparison ? "✓" : (outcome?.glyph ?? "?")}
             title={watch.note ?? `${series}${scope}`}
             caption={watch.note ? `${series}${scope}` : `registered ${formatCalendarDate(watch.registeredAt.slice(0, 10))}`}
-            value={!open && watch.goalComparison ? <GoalResult comparison={watch.goalComparison} /> : check?.value ?? outcome?.label ?? "Check closed"}
+            value={!open && watch.goalComparison ? <GoalResult comparison={watch.goalComparison} /> : check?.value ?? watchResultText(watch) ?? "Check closed"}
             valueLabel={check ? <CheckLabel check={check} /> : (watch.closedAt ? formatCalendarDate(watch.closedAt.slice(0, 10)) : undefined)}
           >
             <span className="flex flex-wrap items-center gap-2" data-watch-id={watch.id}>{watchRef(watch, byId)}</span>
-            {!open && watch.goalComparison && outcome && <span className="font-medium">{outcome.label}</span>}
+            {!open && watch.goalComparison && outcome && <span className="font-medium">{watchResultText(watch)}</span>}
             {watch.outcomeNote ? <span>{watchVerdictFigures(watch.outcomeNote, watch.metricIntegration, watch.metric)}</span> : null}
             {open ? null : <ReadbackLink id={watch.readbackTaskId} />}
           </ListRow>
