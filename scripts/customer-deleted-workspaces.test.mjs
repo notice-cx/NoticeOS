@@ -101,7 +101,7 @@ test('a server whose settings file names a workspace without records', { timeout
         answer = { ok: false, stage: 'postgres', cause: 'stage_failed' };
         await at(first + 6 * day);
         assert.equal(emails.length, 2);
-        assert.match(emails[1].text, /The date of the last nightly backup that finished could not be read\./u);
+        assert.match(emails[1].text, /Backup of: 2026-12-20 04:00 UTC\n.*\nLast nightly backup that finished: 2026-12-19 04:00 UTC\n/u);
         assert.deepEqual(live.sql(`SELECT count(*)::int AS n FROM noticeos.job_runs WHERE job='backup'`), [{ n: '0' }]);
       } finally { await app.close(); }
     });
@@ -139,8 +139,8 @@ test('a server whose settings file names a workspace without records', { timeout
       live.run(`INSERT INTO noticeos.config_documents(workspace_id,document_key,version,body,updated_at,updated_by)
         VALUES ('${south.id}','constants',1,'{"schedules":{"backup":{"enabled":false,"cron":"0 8 * * *"}}}',now(),'fixture')`);
       const logs = [], due = Date.parse('2026-12-24T04:00:00Z');
-      const scheduled = () => startLocalCustomerSchedules({ workspaces: used.workspaces, connectionString: db.address,
-        grantConnectionString: db.grantConnectionString, backup, now: () => due, backupResumeSince: due - 60000, log: entry => logs.push(entry) });
+      const scheduled = (by = backup) => startLocalCustomerSchedules({ workspaces: used.workspaces, connectionString: db.address,
+        grantConnectionString: db.grantConnectionString, backup: by, now: () => due, backupResumeSince: due - 60000, log: entry => logs.push(entry) });
       const scheduler = await scheduled();
       try {
         await scheduler.whenIdle();
@@ -151,7 +151,7 @@ test('a server whose settings file names a workspace without records', { timeout
         assert.deepEqual(logs.filter(row => row.job === 'backup').map(row => [row.manual, row.ok]), [[false, true], [true, true]]);
         assert.deepEqual(live.sql(`SELECT lane FROM noticeos.hosted_job_occurrences WHERE workspace_id='${south.id}' AND lane='backup'`), []);
       } finally { await scheduler.close(); }
-      const restarted = await scheduled();
+      const restarted = await scheduled(serverCopy(used.leftOut));
       try {
         await restarted.whenIdle();
         assert.equal(asked.length, 4, 'a restart does not repeat the nightly backup');
@@ -269,6 +269,13 @@ test('a server whose settings file names a workspace without records', { timeout
       await watched(failing, undefined, { ...second, by: serverCopy({ ...used.leftOut, day: '2027-01-05' }) });
       assert.equal(emails.length, 6, 'the next deletion starts anew');
       assert.match(emails[5].text, /Backup of: 2027-01-05 04:00 UTC\n.*\nNo nightly backup has finished since the workspace that owned the backups was deleted\.\n/u);
+
+      writeFileSync(path.join(root, 'staging.last-nightly'), 'not a date');
+      const undated = { ...second, by: serverCopy({ ...used.leftOut, day: '2027-01-06' }) };
+      await watched(failing, undefined, undated);
+      await watched(failing, undefined, undated);
+      assert.equal(emails.length, 7, 'text that is not a date sends no email a night');
+      assert.match(emails[6].text, /The date of the last nightly backup that finished could not be read\./u);
       assert.deepEqual(live.sql(`SELECT count(*)::int AS n FROM noticeos.job_runs WHERE job='backup'`), [{ n: '0' }]);
     });
 

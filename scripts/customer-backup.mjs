@@ -130,9 +130,15 @@ export function createCustomerBackup({ address, grantAddress, workspaceId, crede
   let gone = connections ? null : leftOut ?? {};
 
   const lastNightly = staging + '.last-nightly';
+  // The last one since the app started. On a full disk the file keeps an older one.
+  let finished;
   /** Null when no nightly backup finished, undefined when that cannot be read. */
   const lastGood = async () => {
-    try { return await readFile(lastNightly, 'utf8') || undefined; }
+    if (finished) return finished;
+    try {
+      const at = await readFile(lastNightly, 'utf8');
+      return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(at) ? at : undefined;
+    }
     catch (error) { return error.code === 'ENOENT' ? null : undefined; }
   };
 
@@ -228,6 +234,7 @@ export function createCustomerBackup({ address, grantAddress, workspaceId, crede
       }
       busySince = reportedBusyAt = undefined;
       if (result.ok) {
+        finished = scheduledAt;
         try {
           await writeFile(lastNightly + '.next', scheduledAt, { mode: 0o600 });
           await rename(lastNightly + '.next', lastNightly);
