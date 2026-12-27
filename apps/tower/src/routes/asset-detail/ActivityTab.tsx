@@ -1,4 +1,4 @@
-import { useCanEditWorkspace, useOwnerToast } from "@/lib/browser-context";
+import { useBrowserRuntime, useCanEditWorkspace, useOwnerToast } from "@/lib/browser-context";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import {
   Ban,
@@ -437,6 +437,7 @@ function AnnotationComposer({
 }) {
   const toast = useOwnerToast();
   const recordAnnotation = useAnnotationWriter(assetId);
+  const hosted = useBrowserRuntime().owner.mode === "hosted";
   const [kind, setKind] = useState<AnnotationKind>("deploy");
   const [note, setNote] = useState("");
   const [at, setAt] = useState(() => toLocalDateTimeInput(Date.now()));
@@ -548,6 +549,11 @@ function AnnotationComposer({
           {saving ? "Saving…" : "Record"}
         </Button>
       </div>
+      {hosted && kind === "incident" ? (
+        <p className="text-xs text-muted-foreground">
+          This also limits every kind of change to this product to Observe until an owner chooses again on Settings.
+        </p>
+      ) : null}
       {/* Only a refusal, and only while there is one: a time typed into the
           future is the one thing the picker's limit cannot stop. */}
       {futureTime ? (

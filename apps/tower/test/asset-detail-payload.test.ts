@@ -3573,6 +3573,7 @@ const SECTION_FIELD_SPEC: Record<string, string[]> = {
   decisions: ["decisions"],
   tasks: ["handoffTasks", "operator"],
   annotations: ["annotations"],
+  delegation: ["delegation"],
   watchHistory: [],
   reclamation: ["reclamation"],
   hygiene: ["hygiene"],

@@ -112,7 +112,7 @@ export function assetMutationRequest(request) {
     const flag = /^\/api\/flags\/([1-9]\d*)$/u.exec(url.pathname);
     if (flag && request.method === 'PATCH' && Number.isSafeInteger(Number(flag[1])))
         return Object.freeze({ kind: 'flag', number: Number(flag[1]) });
-    const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|watch-windows|order|goal|recovery|erase))?$/u.exec(url.pathname);
+    const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|watch-windows|order|goal|recovery|delegation|erase))?$/u.exec(url.pathname);
     if (!asset)
         return null;
     const kind = asset[2] === 'decisions' && ['POST', 'DELETE'].includes(request.method) ? 'decision'
@@ -120,9 +120,10 @@ export function assetMutationRequest(request) {
             : asset[2] === 'watch-windows' && request.method === 'POST' ? 'watch'
                 : asset[2] === 'goal' && request.method === 'POST' ? 'goal'
                     : asset[2] === 'recovery' && request.method === 'POST' ? 'recovery'
-                        : asset[2] === 'order' && request.method === 'PATCH' ? 'order'
-                            : asset[2] === 'erase' && request.method === 'POST' ? 'erase'
-                                : asset[2] === undefined && request.method === 'PATCH' ? 'column' : null;
+                        : asset[2] === 'delegation' && request.method === 'POST' ? 'delegation'
+                            : asset[2] === 'order' && request.method === 'PATCH' ? 'order'
+                                : asset[2] === 'erase' && request.method === 'POST' ? 'erase'
+                                    : asset[2] === undefined && request.method === 'PATCH' ? 'column' : null;
     return kind ? Object.freeze({ kind, asset: asset[1] }) : null;
 }
 /** Exact public envelope, bounded by the same catalog parser as other hosted
@@ -150,6 +151,8 @@ export async function assetMutationInput(request) {
         onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction']);
     else if (route.kind === 'recovery')
         onlyKeys(body, ['createdAt', 'expect', 'release', 'subject', 'step']);
+    else if (route.kind === 'delegation')
+        onlyKeys(body, ['createdAt', 'expect', 'kind', 'level', 'days']);
     else if (route.kind === 'annotation')
         onlyKeys(body, ['kind', 'at', 'ref', 'note']);
     else if (route.kind === 'watch')
@@ -1022,6 +1025,9 @@ export async function towerOperation(request) {
             return operation('assets.write');
         if (mutation.kind === 'recovery')
             return operation('assets.write');
+        // Widening what agents may do is an owner's act, like admitting a member.
+        if (mutation.kind === 'delegation')
+            return operation('memberships.manage');
         if (mutation.kind === 'annotation')
             return operation('annotations.write', ['createAnnotation']);
         if (mutation.kind === 'watch')

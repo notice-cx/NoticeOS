@@ -117,6 +117,16 @@ operator-only, forever, never promotable.
   per-change human review; the operator controls them through policy, budget,
   and the calibration report.
 
+**The owner's choice.** In a hosted workspace an owner records, per asset and
+change class, how far Notice may go: observe, prepare, ship an approved change
+or maintain. It is an upper limit and is separate from the tiers: it meets no
+promotion criterion, and no tier, streak or measured result raises it. An
+incident lowers it at once and only an owner raises it again. One function,
+`mayProceed` in `packages/contract/src/delegation.ts`, answers whether a kind of
+change may take a step now, and gives the narrowest answer when a setting is
+missing, unreadable, unknown or expired. In this release it refuses every step
+that publishes, and no built-in agent calls it yet.
+
 **Starting tiers:** a newly onboarded asset stays at T0 while its baseline is
 collected, with one exemption: **onboarding runbooks** that the operator starts
 (report endpoint, AGENTS.md) run at T1, because the operator merges those PRs

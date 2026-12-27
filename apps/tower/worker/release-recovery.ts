@@ -5,6 +5,7 @@ import { admitsRecoveryStep, changeSuspension, ownerStep, readRecoveryCases, rea
   uncheckedDecline, type RecordedRelease, type RecoveryCase, type RecoveryFacts, type RecoveryStatus } from "@noticeos/contract/release-recovery";
 import { javascriptInstant, type Transaction, type WorkspaceStore } from "@noticeos/postgres";
 import type { RecoveryItem, ReleaseRecoveryView } from "../shared/release-recovery";
+import { narrowForFailedUndo } from "./delegation";
 import { crossOrigin, isJsonRequest, JSON_HEADERS, jsonError } from "./http";
 import { assetDocumentKey, lockCurrentAsset, readWorkspaceDocument, saveWorkspaceDocument, type AssetIdentity } from "./workspace-document";
 
@@ -126,6 +127,9 @@ export async function writeReleaseRecovery(request: Request, store: WorkspaceSto
       if (cases.length > MAX_CASES && settled >= 0) cases.splice(settled, 1);
     }
     if (!await saveWorkspaceDocument(tx, key, { cases }, expect, person.id)) return jsonError("recovery_changed", 409);
+    if (step.type === "result" && statusOf(cases[index]!, evidence, cases).state === "failed") {
+      await narrowForFailedUndo(tx, { id, createdAt }, cases[index]!.kind, now, person.id);
+    }
     return Response.json(view(cases, expect + 1, evidence, now), { headers: JSON_HEADERS });
   });
 }

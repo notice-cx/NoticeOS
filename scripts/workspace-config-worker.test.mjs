@@ -1681,7 +1681,14 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         const plan = (await saved({ expect: 2, step: allow }, 'ready')).items[0].status.undo;
         assert.deepEqual([plan.reverses, plan.restores, plan.allowed.by, plan.mayPublish], ['2222222', '1111111', person.id, false]);
 
+        const delegation = async () => (await (await towerFetch.fetch(origin + product + '?view=settings', { headers: headers(a) })).json()).delegation;
+        for (const [index, kind] of ['template', 'copy'].entries()) {
+          assert.equal((await mutate(a, product + '/delegation', 'POST', { createdAt, expect: index, kind, level: 'ship-approved', days: 30 })).status, 200);
+        }
         const failed = await saved({ expect: 3, step: { type: 'result', previousRuns: true, works: false, numbers: null } }, 'failed');
+        const { saved: held, version: narrowed } = await delegation();
+        assert.deepEqual(Object.entries(held.holds).map(([kind, { to }]) => [kind, to]), [['template', 'prepare']], 'a failed undo narrows its own kind of change');
+        assert.equal(held.choices.copy.level, 'ship-approved');
         assert.deepEqual(failed.suspension.kinds.map(({ kind, reason }) => [kind, reason]), [['template', 'failed']]);
         assert.equal((await save({ expect: 4, step: { type: 'result', previousRuns: true, works: true, numbers: null } })).status, 409);
         await role(a, 'operator');
@@ -1700,10 +1707,77 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         assert.equal((await save({ expect: 4, step: { type: 'clear' } })).status, 409);
         await setBody(body);
         assert.deepEqual((await saved({ expect: 4, step: { type: 'clear' } }, 'closed')).suspension, { known: true, kinds: [] });
+        assert.equal((await delegation()).version, narrowed, 'clearing the recovery widens nothing');
       } finally {
         await role(a, 'owner');
         for (const table of ['annotations', 'config_documents']) await admin.query(`DELETE FROM noticeos.${table} WHERE workspace_id=ANY($1)${
           table === 'annotations' ? '' : " AND document_key LIKE 'release-recovery-%'"}`, [[a, b]]);
+        for (const table of ['config_changes', 'config_documents']) await admin.query(`DELETE FROM noticeos.${table} WHERE document_key LIKE 'delegation-%'`);
+      }
+    });
+    await t.test('only an owner widens what Notice may do, an incident narrows it at once and nothing grants a release', async () => {
+      const product = '/api/assets/example.test', path = product + '/delegation';
+      const read = async (workspace, evidence = headers(workspace), client = towerFetch) => {
+        const response = await client.fetch(origin + product + '?view=settings', { headers: evidence });
+        assert.equal(response.status, 200);
+        return response.json();
+      };
+      const { asset: { createdAt } } = await read(a);
+      const choice = { createdAt, expect: 0, kind: 'copy', level: 'prepare', days: 30 };
+      const save = (body, evidence) => mutate(a, path, 'POST', { ...choice, ...body }, evidence);
+      const audited = (await mutationAudit(a)).length;
+      try {
+        assert.equal((await save({ mayPublish: true })).status, 403);
+        assert.equal((await save({ actor: person.id })).status, 403);
+        assert.equal((await save({ days: 3650 })).status, 422);
+        assert.equal((await save({ createdAt: '2000-01-01' })).status, 404);
+        // The same person is a member, not an owner, of the other workspace.
+        const { asset: { createdAt: createdAtB } } = await read(b);
+        assert.equal((await mutate(b, path, 'POST', { ...choice, createdAt: createdAtB })).status, 403);
+        assert.equal((await mutate(demo, path, 'POST', choice, headers(demo), demoFetch)).status, 403);
+        const { cookie: _cookie, ...signedOut } = headers(a);
+        assert.equal((await save({}, { ...signedOut, authorization: 'Bearer fixture-agent-token-0123456789' })).status, 403);
+        assert.equal((await read(a)).delegation.version, 0);
+
+        assert.equal((await save({})).status, 200);
+        const feature = await save({ expect: 1, kind: 'feature', level: 'maintain' });
+        assert.equal(feature.status, 200, await feature.clone().text());
+        assert.equal((await save({ kind: 'feature' })).status, 409);
+        const other = { ...headers(a), cookie: otherCookie, [WORKSPACE_SESSION_HEADER]: otherSession };
+        const chosen = (await read(a, other)).delegation;
+        assert.equal(chosen.saved.choices.copy.level, 'prepare'); assert.equal(chosen.saved.choices.feature.level, 'maintain');
+        assert.equal(chosen.mayPublish, false); assert.equal(chosen.version, 2);
+        assert.equal((await read(b)).delegation.version, 0);
+        const saves = await Promise.all(['copy', 'infra'].map(kind => save({ expect: 2, kind, level: 'observe', days: undefined })));
+        assert.deepEqual(saves.map(response => response.status).sort(), [200, 409]);
+
+        const incident = { kind: 'incident', at: new Date().toISOString(), note: 'Checkout failed' };
+        assert.equal((await mutate(a, product + '/annotations', 'POST', { ...incident, kind: 'external' })).status, 201);
+        assert.equal((await read(a)).delegation.version, 3);
+        assert.equal((await mutate(a, product + '/annotations', 'POST', incident)).status, 201);
+        const hurt = (await read(a)).delegation;
+        assert.equal(hurt.version, 4);
+        assert.deepEqual(new Set(Object.values(hurt.saved.holds).map(({ to, reason }) => to + ': ' + reason)), new Set(['observe: Checkout failed']));
+        assert.equal(Object.keys(hurt.saved.holds).length, 5);
+        assert.equal((await save({ expect: 3, kind: 'feature' })).status, 409);
+
+        // A member may report the incident, and cannot undo what it did.
+        assert.equal((await mutate(b, product + '/annotations', 'POST', incident)).status, 201);
+        assert.equal((await read(b)).delegation.version, 1);
+        assert.equal((await mutate(b, path, 'POST', { ...choice, createdAt: createdAtB, expect: 1 })).status, 403);
+
+        assert.equal((await save({ expect: 4, kind: 'feature' })).status, 200);
+        const again = (await read(a)).delegation;
+        assert.equal(again.saved.holds.feature, undefined); assert.equal(again.saved.holds.copy.to, 'observe');
+        assert.equal(again.history.length, 5);
+        const actors = (await admin.query("SELECT DISTINCT actor FROM noticeos.config_changes WHERE document_key LIKE 'delegation-%'")).rows;
+        assert.deepEqual(actors, [{ actor: person.id }]);
+        assert.deepEqual((await mutationAudit(a)).slice(audited).map(row => row.event), ['annotation.create', 'annotation.create']);
+      } finally {
+        // The later cases count these workspaces' changes and settings history.
+        await admin.query('DELETE FROM noticeos.annotations WHERE workspace_id=ANY($1)', [[a, b]]);
+        for (const table of ['config_changes', 'config_documents'])
+          await admin.query(`DELETE FROM noticeos.${table} WHERE document_key LIKE 'delegation-%'`);
       }
     });
     await t.test("a hosted deploy opens its task's outcome check in the selected workspace, recorded to the person who logged it", async () => {
@@ -1746,6 +1820,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       ['/api/assets/example.test/goal', 'POST', { expect: 0, createdAt: '2026-01-01',
         correction: { audience: 'Everyone', reason: 'timing', previous: '', days: 7 } }],
       ['/api/assets/example.test/recovery', 'POST', { step: { type: 'clear' }, release: 1, expect: 0, createdAt: '2026-01-01' }],
+      ['/api/assets/example.test/delegation', 'POST', { createdAt: '2026-01-01', expect: 0, kind: 'copy', level: 'prepare', days: 30 }],
     ];
     await t.test('mutation browser evidence session selectors role and demo refusals leave effects and audits unchanged', async () => {
       const before = await mutationAudit(a), outbound = providerCalls.length;

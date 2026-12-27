@@ -19,6 +19,7 @@ import { fetchToRewrite } from "./rewritten-read.mjs";
 import { buildWorkflowHistory } from "../vite/workflow-history";
 import { SCHEDULED_JOBS, jobRunName } from "../shared/scheduled-jobs";
 import { captureWorkflowOutput } from "../../../scripts/workflow-output.mjs";
+import { chooseDelegation, type ProductDelegation } from "@noticeos/contract/delegation";
 import type { WorkflowRun, WorkflowsPayload } from "@shared/workflows";
 import { planWrites, siteDraft } from "@shared/asset-wizard";
 import type { SettingsPayload } from "@shared/settings";
@@ -3066,6 +3067,36 @@ test("a new asset's Settings fits a tablet, a laptop and a phone, and names its 
     await expect(page.locator("table[data-stacked]").filter({ has: page.locator('td[data-label="Since"]') })).toHaveCount(0);
     const link = await needsSearch.boundingBox();
     expect(link && link.x + link.width, `the search link is off the right edge at ${width}px`).toBeLessThanOrEqual(width);
+  }
+});
+
+test("an owner sets how far Notice may go with each kind of change on a desk and a phone", desktopOnly("walks the desk and phone widths itself"), async ({ page }, testInfo) => {
+  await addAssetByApi(page);
+  await mockHostedOwner(page);
+  // The journey server is a standalone installation, which has no owner to save as.
+  let stored: ProductDelegation = { version: 0, saved: null, monitorOnly: false, history: [], mayPublish: false };
+  await page.route(`/api/assets/${JOURNEY_ASSET}/delegation`, route => {
+    const { kind, level, days } = route.request().postDataJSON();
+    const saved = chooseDelegation(stored, { kind, level, until: days ? Date.parse(JOURNEY_NOW) + days * 86_400_000 : null });
+    stored = { ...stored, saved, version: saved.version };
+    return route.fulfill({ json: stored });
+  });
+  for (const [width, height, kind, choice] of [[1440, 900, "Copy", "Prepare"], [390, 844, "Feature", "Maintain"]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/assets/${JOURNEY_ASSET}/settings`);
+    const panel = page.getByRole("region", { name: "How far Notice may go" });
+    await expect(panel).toContainText("Notice publishes nothing");
+    stored = { ...stored, version: 0, saved: null };
+    await panel.getByRole("button", { name: `Change ${kind}` }).click();
+    await panel.getByRole("radio", { name: new RegExp(`^${choice}`) }).check();
+    await testInfo.attach(`delegation-form-${width}`, { body: await panel.screenshot({ animations: "disabled" }), contentType: "image/png" });
+    await panel.getByRole("button", { name: "Save choice" }).click();
+    const row = panel.getByRole("listitem").filter({ has: page.getByRole("heading", { name: kind, exact: true }) });
+    await expect(row).toContainText("Today Observe");
+    // A new product starts at Monitor only, which limits the choice until it is turned off.
+    await expect(row).toContainText(`${choice} chosen. Limited to Observe while this product is set to Monitor only.`);
+    await assertNoPageOverflow(page);
+    await testInfo.attach(`delegation-${width}`, { body: await panel.screenshot({ animations: "disabled" }), contentType: "image/png" });
   }
 });
 

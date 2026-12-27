@@ -57,6 +57,9 @@ export type AssetMutationRoute = {
     readonly kind: 'recovery';
     readonly asset: string;
 } | {
+    readonly kind: 'delegation';
+    readonly asset: string;
+} | {
     readonly kind: 'annotation';
     readonly asset: string;
 } | {

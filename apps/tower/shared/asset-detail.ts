@@ -1764,6 +1764,8 @@ export interface AssetDetailPayload {
    * read did not carry: a capped timeline that does not say it is capped
    * reads as the whole history. */
   annotations: AnnotationTimeline;
+  /** Null for the System product and an archived one: nothing is delegated there. */
+  delegation: import("@noticeos/contract/delegation").ProductDelegation | null;
   /** Pre-registered outcome checks for this asset. The strip is read-only — a
    * registered comparison must survive learning the answer, and evaluation
    * belongs to the scheduled job — but the Timeline section can open one

@@ -241,6 +241,7 @@ export const ASSET_PAYLOAD_INVENTORY = {
   handoffTasks: { class: "supporting-evidence", placement: "primary-content", destination: "Handoff badges" },
   operator: { class: "material-current", placement: "primary-content", destination: "OverviewTab / NeedsYou preview linking to task details and Tasks" },
   annotations: { class: "history", placement: "primary-content", destination: "ActivityTab / Timeline" },
+  delegation: { class: "configuration", placement: "primary-content", destination: "SettingsTab / DelegationPanel" },
   watches: { class: "material-current", placement: "primary-content", destination: "ActivityTab / WatchesStrip" },
   reclamation: { class: "supporting-evidence", placement: "progressive-disclosure", destination: "ReclamationSection" },
   hygiene: { class: "supporting-evidence", placement: "progressive-disclosure", destination: "HealthTab / SiteHealthSection" },
