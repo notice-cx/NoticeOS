@@ -38,12 +38,14 @@ docker volume inspect "$socket" >/dev/null 2>&1 || fail 'This installation has n
 [ -z "$(docker ps --all --quiet --filter "name=^/$project-restore\$")" ] || fail 'A restore is running on this server. Wait until it has finished.'
 
 state="$folder/state"
+cache="$state/.wrangler/state/v3/cache"
 app="$state/.local/compose-customer"
 reports="$app/customer/reports"
 settings="$state/installation/customer-runtime.json"
 # A server that was just restored has no such folder before the app's first start.
 if [ "$action" = delete ] && [ -f "$settings" ]; then mkdir -p "$app"; fi
 [ -d "$app" ] || app=
+[ -d "$cache" ] || cache=
 [ -d "$reports" ] || reports=
 [ -d "$folder/restored-workspaces" ] && restored="$folder/restored-workspaces" || restored=
 [ -f "$settings" ] || settings=
@@ -53,7 +55,7 @@ if [ "$action" = delete ] && [ -f "$settings" ]; then mkdir -p "$app"; fi
 # workspaces, which the app reads at its next start.
 exec docker run --rm --init --interactive --network "$network" --user "$(id -u):$(id -g)" --env HOME=/tmp \
   -v "$socket:/live:ro" -v "$state/.wrangler/state/v3/r2:/files" -v "$state/workers/ingest/.dev.secrets.json:/secrets.json:ro" \
-  ${app:+-v "$app:/app"} ${reports:+-v "$reports:/reports"} ${restored:+-v "$restored:/restored"} ${settings:+-v "$settings:/settings.json:ro"} \
+  ${cache:+-v "$cache:/cache"} ${app:+-v "$app:/app"} ${reports:+-v "$reports:/reports"} ${restored:+-v "$restored:/restored"} ${settings:+-v "$settings:/settings.json:ro"} \
   --entrypoint node "$image" --disable-warning=ExperimentalWarning scripts/customer-delete.mjs \
-  "$action" "$subject" --live /live --files /files --secrets /secrets.json \
+  "$action" "$subject" --live /live --files /files ${cache:+--cache /cache} --secrets /secrets.json \
   ${app:+--deleted /app/deleted-workspaces.json} ${reports:+--reports /reports} ${restored:+--restored /restored} ${settings:+--settings /settings.json} "$@"

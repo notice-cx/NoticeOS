@@ -14,7 +14,7 @@ To remove one product of a workspace, use **Settings** on the product instead.
 
 | | A workspace | A person's account |
 | --- | --- | --- |
-| Deleted | Products, readings, settings, notes, money entries, history, connections and their keys, members, invitations, job permissions, report files, the copies the server keeps of its own Cloudflare databases, and what an earlier restore saved of it | The account with its email address, sign-ins, codes, memberships, invitations to the address, saved display choices, and the agents they allowed |
+| Deleted | Products, readings, settings, notes, money entries, history, connections and their keys, members, invitations, job permissions, report files, the copies the server keeps of its own Cloudflare databases, the calendar events and visitor numbers the app keeps on disk to show its pages quickly, and what an earlier restore saved of it | The account with its email address, sign-ins, codes, memberships, invitations to the address, saved display choices, and the agents they allowed |
 | Also deleted | The account of each member who is in no other workspace and invited to none | The Google and AdSense connections that are signed in with the address |
 | Canceled at Google | Its Google and AdSense sign-ins, unless another workspace may use the same Google account | The same sign-ins |
 | Stays | The id and the web address, so that nobody else can get it. Its tasks in Ntasks, which is a separate service | The workspaces they were in. An id number in the record of past changes, and their address where a change wrote it down, such as [a handover after a lost mailbox](lost-mailbox.md) |
@@ -25,7 +25,8 @@ Backups hold the deleted data until they expire. See
 ## Before you begin
 
 - The server runs a version that has this command, and its backup worker is on.
-- `delete-customer.sh` from a merged commit, in a folder of its own on the server.
+- `delete-customer.sh` from the commit of the server's version, in a folder of its
+  own on the server.
 - The request came from an owner of the workspace, or from the person's own
   email address.
 - For a workspace: its id. List them:
@@ -48,7 +49,8 @@ WORKSPACE=<workspace id>
    ```
 
    **Check** the name, the products and the accounts it lists. It also counts the
-   report files and the copies of the customer's Cloudflare databases. The
+   report files, the copies of the customer's Cloudflare databases, and the
+   calendar events and visitor numbers kept for the customer's pages. The
    databases at Cloudflare stay as they are.
 
 2. Delete it. The command shows the same list and asks for the workspace's name:
@@ -60,8 +62,10 @@ WORKSPACE=<workspace id>
    It closes the workspace, waits up to 20 minutes for its running jobs and
    database copies, and cancels its Google sign-ins. Then it waits for a moment
    when no other workspace runs a job or copies a database, because the app
-   cannot save a file while files are deleted. It deletes the files, and then the
-   records in one step.
+   cannot save a file while files are deleted. It deletes the files. Before
+   it deletes the kept calendar events and visitor numbers, it waits for a moment
+   when the app is fetching none. The other workspaces keep theirs. Then it
+   deletes the records in one step.
 
    - **If it is interrupted,** run the same command again. The workspace stays
      closed until then.
