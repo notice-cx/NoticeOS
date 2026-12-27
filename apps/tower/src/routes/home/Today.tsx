@@ -27,6 +27,8 @@ interface FocusProps {
   failed: boolean;
   /** The tasks are too old to speak for now. */
   outdated: boolean;
+  /** The tasks can name a decision, but not say that none is waiting. */
+  late: boolean;
   issues: WallIssue[];
   destination: (issue: WallIssue) => string;
   /** The installation's own row: it has problems, never a product picture. */
@@ -53,7 +55,7 @@ function issueFigures(line: string): string | null {
   return rest ? `${rest.charAt(0).toUpperCase()}${rest.slice(1)}.` : null;
 }
 
-function todayFocus({ work, failed, outdated, issues, rows, destination, systemId }: FocusProps, later: Set<string>): Focus {
+function todayFocus({ work, failed, outdated, late, issues, rows, destination, systemId }: FocusProps, later: Set<string>): Focus {
   const urgent = issues.find(issue => issue.severity === "error");
   const warning = issues.find(issue => issue.severity === "warn");
   const issue = (problem: WallIssue) => ({
@@ -67,12 +69,10 @@ function todayFocus({ work, failed, outdated, issues, rows, destination, systemI
   });
   if (urgent) return issue(urgent);
   const missing = !work?.projects.length || work.projects.some(project => !project.ok || project.counts.waiting === null);
+  const unsure = (title: string) => ({ label: "Decisions", title, to: "/tasks?view=waiting", action: "Check requests" });
   if (failed || outdated || missing) {
-    return {
-      label: "Decisions", title: failed ? "Couldn’t check your decisions" :
-        outdated && work?.capturedAt ? "The last task update is out of date" : "Some decisions may be missing",
-      to: "/tasks?view=waiting", action: "Check requests",
-    };
+    return unsure(failed ? "Couldn’t check your decisions" :
+      outdated && work?.capturedAt ? "The last task update is out of date" : "Some decisions may be missing");
   }
   const row = rows.find(candidate => !later.has(identity(candidate)));
   if (row) {
@@ -91,6 +91,7 @@ function todayFocus({ work, failed, outdated, issues, rows, destination, systemI
       hold: identity(row),
     };
   }
+  if (late) return unsure("Checking for new decisions");
   if (warning) return issue(warning);
   const count = work?.projects.reduce((sum, project) => sum + (project.counts.waiting ?? 0), 0) ?? 0;
   if (count > rows.length) return {

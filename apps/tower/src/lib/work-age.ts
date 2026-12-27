@@ -32,3 +32,13 @@ export function workOutdated({ data, fetchStatus }: { data: WorkAnswer | undefin
   return fetchStatus === "paused"
     || (data.lateSince !== null && Date.parse(data.generatedAt) - Date.parse(data.lateSince) >= WORK_READ_MS);
 }
+
+/**
+ * Whether tasks may have been filed since the ones a surface holds: Ntasks is
+ * still being asked behind a late answer, or no answer has come for longer
+ * than a passive surface waits. What such a list names can be shown. That
+ * nothing else waits cannot be said from it.
+ */
+export function workLate(data: WorkAnswer | undefined, nowMs: number): boolean {
+  return data !== undefined && (Boolean(data.lateSince) || isAmber(nowMs, data.capturedAt, PASSIVE_READ_HOURS, 3));
+}

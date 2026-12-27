@@ -67,12 +67,12 @@ function fixture({ sites = 1, mode = 'hosted' }: { sites?: number; mode?: 'hoste
   let answered = false;
   // A customer server answers with the tasks it saved and asks Ntasks behind
   // that answer, once a minute at most.
-  const tasks = { savedAt: Date.now(), askedAt: -Infinity, ntasksUp: true };
+  const tasks = { savedAt: Date.now(), savedBeforeDecision: false, askedAt: -Infinity, ntasksUp: true };
   const savedTasks = () => {
     const capturedAt = new Date(tasks.savedAt).toISOString();
     if (Date.now() - tasks.askedAt >= 60_000) {
       tasks.askedAt = Date.now();
-      if (tasks.ntasksUp) setTimeout(() => { tasks.savedAt = Date.now(); }, 2_000);
+      if (tasks.ntasksUp) setTimeout(() => { Object.assign(tasks, { savedAt: Date.now(), savedBeforeDecision: false }); }, 2_000);
     }
     return capturedAt;
   };
@@ -95,8 +95,8 @@ function fixture({ sites = 1, mode = 'hosted' }: { sites?: number; mode?: 'hoste
           assets: [card(primary, 'First portfolio asset'), ...(sites > 1 ? [card('second.example', 'Second portfolio asset')] : [])] }));
         case feed: return Response.json({ generatedAt, since: generatedAt, items: [] });
         case work: {
-          const waiting = answered ? [] : [item({ id: 'fixture-decision', title: actionSaved ? 'Task after action' : 'Private decision before action', issueType: 'gate' })];
-          return Response.json({ ...payload([project({ asset: primary, waiting })]), generatedAt, capturedAt });
+          const waiting = answered || tasks.savedBeforeDecision ? [] : [item({ id: 'fixture-decision', title: actionSaved ? 'Task after action' : 'Private decision before action', issueType: 'gate' })];
+          return Response.json({ ...payload([project({ asset: primary, waiting, workers: [{ id: 'agent-a', model: 'example-model', closedRecent: 4, inProgress: 1 }] })]), generatedAt, capturedAt });
         }
         case health: return Response.json({ generatedAt, available: true, items: [], events: [] });
         case providers: return Response.json({ generatedAt, keyPresent: true, blockers: [], keyReason: null, providers: [{
@@ -137,8 +137,8 @@ function FileFixtureTask() {
   return <button type="button" onClick={() => create.mutate({ project: 'fixture', title: 'Create fixture task' })}>File fixture task</button>;
 }
 
-function home(f: ReturnType<typeof fixture>) {
-  return render(<MemoryRouter><Routes><Route element={<AppShell />}>
+function home(f: ReturnType<typeof fixture>, at = '/') {
+  return render(<MemoryRouter initialEntries={[at]}><Routes><Route element={<AppShell />}>
     <Route index element={<><HomeRoute /><FileFixtureTask /></>} />
   </Route></Routes></MemoryRouter>, { wrapper: f.wrapper });
 }
@@ -234,6 +234,39 @@ describe('the next decision on a customer Home', () => {
       f.tasks.ntasksUp = true;
       await elapsed(100_000);
       expect(lead()).toBe(decision);
+    } finally { ui.unmount(); f.runtime.retire(); }
+  });
+
+  it('is not ruled out by an empty list from before the night', async () => {
+    const f = fixture({ sites: 2 });
+    Object.assign(f.tasks, { savedAt: Date.now() - 9 * 3_600_000, savedBeforeDecision: true });
+    const ui = home(f, '/#home-activity');
+    const agents = () => ui.container.querySelector('[data-home-agents]');
+    try {
+      await elapsed(100);
+      expect(lead()).toBe('Checking for new decisions');
+      expect(screen.getByRole('link', { name: 'Check requests' })).toBeVisible();
+      expect(screen.getByText('Queue not fully read.')).toBeVisible();
+      expect(agents()).toHaveTextContent('outdated');
+      await elapsed(30_000);
+      expect(lead()).toBe(decision);
+      expect(agents()).not.toHaveTextContent('outdated');
+
+      // Once a recent list is empty, Home says so, and a hidden page that
+      // keeps it overnight does not say it on return.
+      f.answer();
+      await elapsed(HOSTED_WALL_REFRESH_MS);
+      expect(lead()).toBe('Nothing needs your decision');
+      expect(screen.queryByText('Queue not fully read.')).toBeNull();
+      await keeps('Nothing needs your decision', 600);
+      focusManager.setFocused(false);
+      await elapsed(9 * 3_600_000);
+      act(() => focusManager.setFocused(true));
+      expect(lead()).toBe('Checking for new decisions');
+      await elapsed(100);
+      expect(lead()).toBe('Checking for new decisions');
+      await elapsed(30_000);
+      expect(lead()).toBe('Nothing needs your decision');
     } finally { ui.unmount(); f.runtime.retire(); }
   });
 

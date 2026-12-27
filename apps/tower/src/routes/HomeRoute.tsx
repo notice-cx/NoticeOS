@@ -54,7 +54,7 @@ import { homeMoney } from "@/lib/home-money";
 import { openAlertsLabel } from "@/lib/severity";
 import { siteHealth } from "@/lib/site-health";
 import { taskPath } from "@/lib/task-path";
-import { workOutdated } from "@/lib/work-age";
+import { workLate, workOutdated } from "@/lib/work-age";
 import { cn } from "@/lib/utils";
 import { incidentsFromIssues, timelineFromWall } from "@/lib/viz-adapters";
 import { portfolioAudience, yesterdayFigures } from "@/lib/sites-index";
@@ -126,7 +126,7 @@ export function HomeRoute() {
           footer={<ClockProposal />}
         />
       ) : (
-        <Board data={data} feed={feed.data ?? null} connections={connections} work={{ data: work.data, isError: work.isError, outdated: workOutdated(work, now, watch) }} nowMs={now} watch={watch} />
+        <Board data={data} feed={feed.data ?? null} connections={connections} work={{ data: work.data, isError: work.isError, outdated: workOutdated(work, now, watch), late: workLate(work.data, now) }} nowMs={now} watch={watch} />
       )}
     </div>
   );
@@ -173,7 +173,7 @@ const DAY_MS = 86_400_000;
 
 function Board({ data, feed, connections, work, nowMs, watch }: {
   data: WallPayload; feed: WallFeedPayload | null; connections: ConnectionReads;
-  work: Pick<ReturnType<typeof useWork>, "data" | "isError"> & { outdated: boolean }; nowMs: number; watch: boolean;
+  work: Pick<ReturnType<typeof useWork>, "data" | "isError"> & { outdated: boolean; late: boolean }; nowMs: number; watch: boolean;
 }) {
   const location = useLocation();
   const linkedModule = location.hash === "#home-problems" ? "problems" : location.hash === "#home-timeline" || location.hash === "#home-activity" ? "timeline" : null;
@@ -215,7 +215,7 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
     // monitor or a narrow window all leave Home less than the viewport, and
     // the twelve columns need room to be twelve.
     <div className="@container flex flex-col gap-6 md:gap-8" data-home-brief={issues.length} data-material-condition={[...conditions].join(" ")}>
-      <Today rows={waitingRows(work.data)} work={work.data} failed={work.isError} outdated={work.outdated} issues={issues}
+      <Today rows={waitingRows(work.data)} work={work.data} failed={work.isError} outdated={work.outdated} late={work.late} issues={issues}
         destination={issue => issueDestination(issue, data.assets)} systemId={data.system?.assetId} />
       <ReadingColumn className="empty:hidden">
         <HomeWeeklyReview assets={listed.filter(asset => asset.id !== data.system?.assetId)}
@@ -232,9 +232,9 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
           (issues.length > 0 || linkedModule) && "@5xl:grid-cols-2")} data-home-overview="">
           {timeline && <>
             <div className="min-w-0" data-home-visitors=""><VisitorsLast28Days assets={data.assets} connections={connections} nowMs={nowMs} /></div>
-            <AgentsLine work={work.data} failed={work.isError} outdated={work.outdated} />
+            <AgentsLine work={work.data} failed={work.isError} outdated={work.outdated || work.late} />
           </>}
-          <DecidePanel work={work.data} failed={work.isError} outdated={work.outdated} nowMs={nowMs} />
+          <DecidePanel work={work.data} failed={work.isError} outdated={work.outdated || work.late} nowMs={nowMs} />
           {(issues.length > 0 || linkedModule === "problems") && <IncidentList
             id="home-problems"
             tabIndex={-1}

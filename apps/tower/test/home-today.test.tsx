@@ -11,7 +11,7 @@ const problem = (over: Partial<WallIssue>): WallIssue => ({
 function draw(issue: WallIssue) {
   return render(
     <MemoryRouter>
-      <Today rows={[]} failed={false} outdated={false} issues={[issue]} destination={() => "/alerts"} systemId="os.example" />
+      <Today rows={[]} failed={false} outdated={false} late={false} issues={[issue]} destination={() => "/alerts"} systemId="os.example" />
     </MemoryRouter>,
   );
 }
