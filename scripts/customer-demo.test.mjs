@@ -5,6 +5,7 @@ import { request } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
 import { composeCustomerPlan, verifyComposeCustomerWorkspace } from '../deploy/compose/customer-entry.mjs';
+import { markedTokenWorkspace } from '../packages/postgres/src/site-token.ts';
 import { parseAgentAccessLanding } from './agent-access.mjs';
 import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
 import { startCloudPreview } from './cloud-preview.mjs';
@@ -279,20 +280,22 @@ async function checkSiteSender(http, person, workspaceId, cluster) {
   const issued = await http(`/api/assets/${asset}/report-token`, person, undefined, 'POST');
   assert.equal(issued.status, 201);
   const { token } = await issued.json();
+  assert.equal(markedTokenWorkspace('fixture'.repeat(8), token), workspaceId, 'the server can tell its own token from a made-up one');
   const report = { asset, generatedAt: '2026-10-10T02:00:00Z', capabilities: ['signups'], metrics: { signups: { last24h: 4, avg7d: 3, total: 40 } } };
   const send = (key, headers = {}, body = report) => http('/api/pulse', { authorization: `Bearer ${key}`, ...headers }, body);
   assert.equal((await send(token)).status, 201);
   assert.deepEqual(cluster.sql('SELECT workspace_id, asset_id FROM noticeos.pulses'), [{ workspace_id: workspaceId, asset_id: asset }]);
+  const madeUp = `noticeos_site_v1.${workspaceId}.${'A'.repeat(43)}`;
   for (const headers of [{ 'cf-connecting-ip': '198.51.100.1' }, { 'x-forwarded-for': '198.51.100.2' }, { 'x-noticeos-local-peer-proof': 'x'.repeat(43) }, { origin }]) {
-    const refused = await send(headers.origin ? token : 'wrong', headers);
+    const refused = await send(headers.origin ? token : madeUp, headers);
     assert.equal(refused.status, 401);
     assert.equal(refused.headers.get('set-cookie'), null);
   }
   assert.equal((await send(token, { 'x-forwarded-proto': 'http' })).status, 403);
   const release = await http('/api/annotations', { authorization: `Bearer ${token}` }, { asset, kind: 'deploy', ref: 'a'.repeat(40) });
   assert.deepEqual([release.status, await release.json()], [201, { created: true, duplicate: false, check: 'no_task' }]);
-  assert.deepEqual(cluster.sql("SELECT key, count FROM noticeos_identity.auth_rate_limit WHERE starts_with(key, 'site-token|')"),
-    [{ key: 'site-token|address|127.0.0.1', count: '4' }]);
+  assert.deepEqual(cluster.sql("SELECT key, count FROM noticeos_identity.auth_rate_limit WHERE starts_with(key, 'site-token|address|')"),
+    [{ key: 'site-token|address|127.0.0.1', count: '3' }]);
 }
 
 async function checkTunnel(app, port, workspaceId, cluster) {

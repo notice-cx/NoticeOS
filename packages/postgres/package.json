@@ -61,6 +61,10 @@
     "./request-failures": {
       "types": "./src/request-failures.ts",
       "default": "./src/request-failures.ts"
+    },
+    "./site-token": {
+      "types": "./src/site-token.ts",
+      "default": "./src/site-token.ts"
     }
   },
   "scripts": {

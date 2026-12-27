@@ -20,6 +20,12 @@ import { closingPool } from './test/postgres-pool-retirement.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { bundleWorkerFixture, Miniflare } from './worker-entry-test-fixture.mjs';
 
+const until = async holds => {
+  for (let tries = 0; !holds(); tries++) {
+    assert.ok(tries < 200, 'waited too long');
+    await new Promise(resolve => { setTimeout(resolve, 25); });
+  }
+};
 const { Pool } = createRequire(new URL('../packages/postgres/package.json', import.meta.url))('pg');
 
 // What the customer server's gateway puts on every request it lets through.
@@ -102,6 +108,9 @@ test('local hosted site reports use scoped, revocable grants and the existing da
       { ...tower, name: 'disabled', bindings: { ...disabled, ...edge }, serviceBindings: { INGEST: 'ingest' } },
       { ...tower, name: 'non-local', bindings: { ...nonLocal, ...tunnel }, serviceBindings: { INGEST: 'public-ingest' } },
       { ...tower, name: 'public', bindings: { ...open, ...tunnel }, serviceBindings: { INGEST: 'public-ingest' } },
+      { ...tower, name: 'no-database', bindings: { ...open, ...tunnel }, serviceBindings: { INGEST: 'no-database-ingest' } },
+      { ...ingest, name: 'no-database-ingest', bindings: { ...open, CREDENTIALS_KEY, NOTICEOS_WORKSPACE_DATABASE_URL: 'postgresql://noticeos_app:none@127.0.0.1:1/none',
+        NOTICEOS_IDENTITY_DATABASE_URL: 'postgresql://noticeos_identity:none@127.0.0.1:1/none' }, outboundService },
       { ...ingest, name: 'ingest', bindings: { ...enabled, CREDENTIALS_KEY }, outboundService },
       { ...ingest, name: 'public-ingest', bindings: { ...open, CREDENTIALS_KEY }, outboundService },
     ] });
@@ -185,18 +194,37 @@ test('local hosted site reports use scoped, revocable grants and the existing da
     let mine = await issue(a);
     const revoked = onOtherAsset, neighbour = await issue(b);
     assert.equal((await manage('DELETE', a, different)).status, 204);
-    const send = async (token, body, { to = '/api/pulse', peer = '192.0.2.10', method = 'POST', headers = {} } = {}) => {
-      const instance = await runtime.getWorker('public');
+    const send = async (token, body, { to = '/api/pulse', peer = '192.0.2.10', method = 'POST', headers = {}, at = 'public' } = {}) => {
+      const instance = await runtime.getWorker(at);
       return instance.fetch(shadowOrigin + to, { method, headers: { ...through(peer), 'content-type': 'application/json',
         ...(token === null ? {} : { authorization: 'Bearer ' + token }), ...headers },
       ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) });
     };
     const answer = async response => [response.status, await response.text()];
     const refusal = [401, JSON.stringify({ error: 'unauthorized' })];
+    const madeUp = () => 'noticeos_site_v1.' + a + '.' + randomBytes(32).toString('base64url');
     const latest = () => Object.fromEntries(postgres.sql(`SELECT workspace_id, envelope->'metrics'->'signups'->>'last24h' AS latest
-      FROM noticeos.current_pulses WHERE asset_id='shared.example'`).map(row => [row.workspace_id, row.latest]));
+      FROM noticeos.current_pulses WHERE asset_id='shared.example' AND pulse_date='2026-10-10'`).map(row => [row.workspace_id, row.latest]));
     const failures = (kind = '') => postgres.sql('SELECT key, count FROM noticeos_identity.auth_rate_limit ORDER BY key')
       .filter(row => row.key.startsWith('site-token|' + kind));
+
+    // Runs `work` while another session holds one lock the request will ask for.
+    const whileHeld = async (lock, work) => {
+      const blocker = closingPool(new Pool({ host: postgres.socketDir, port: postgres.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 }));
+      const client = await blocker.connect();
+      const waiting = async count => {
+        for (let tries = 0; tries < 200; tries++) {
+          const { rows: [row] } = await client.query("SELECT count(*)::int AS n FROM pg_locks WHERE locktype='advisory' AND NOT granted");
+          if (row.n >= count) return;
+          await new Promise(resolve => { setTimeout(resolve, 25); });
+        }
+        assert.fail('nothing waits for the lock');
+      };
+      try {
+        await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [lock]);
+        return await work(waiting, () => client.query('SELECT pg_advisory_unlock_all()'));
+      } finally { client.release(); await blocker.end(); }
+    };
 
     await t.test('a report to the public address is stored for the site its token was issued for', async () => {
       const stored = await send(mine, envelope(41));
@@ -310,31 +338,67 @@ test('local hosted site reports use scoped, revocable grants and the existing da
     await t.test('a token revoked while its release is being recorded writes nothing more', async () => {
       finding(a, 'ex-8');
       const held = [deploys().length, checks().length];
-      const blocker = closingPool(new Pool({ host: postgres.socketDir, port: postgres.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 }));
-      const client = await blocker.connect();
-      const waiting = async count => {
-        for (let tries = 0; tries < 200; tries++) {
-          const { rows: [row] } = await client.query("SELECT count(*)::int AS n FROM pg_locks WHERE locktype='advisory' AND NOT granted");
-          if (row.n >= count) return;
-          await new Promise(resolve => { setTimeout(resolve, 25); });
-        }
-        assert.fail('nothing waits for the lock');
-      };
-      try {
-        await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [`noticeos.annotation:${a}:${JSON.stringify([slug, 'newest', 'deploy'])}`]);
+      await whileHeld(`noticeos.annotation:${a}:${JSON.stringify([slug, 'newest', 'deploy'])}`, async (waiting, letGo) => {
         const recording = deploy(mine, release('d', { note: 'Shorter menus\nRefs: ex-8' }));
         await waiting(1);
         const revoking = manage('DELETE', a);
         await waiting(2);
-        await client.query('SELECT pg_advisory_unlock_all()');
+        await letGo();
         const recorded = await recording;
         assert.deepEqual([recorded.status, await recorded.json()], [201, { created: true, duplicate: false, check: 'failed' }]);
         assert.equal((await revoking).status, 204);
-      } finally { client.release(); await blocker.end(); }
+      });
       assert.deepEqual([deploys().length, checks().length], [held[0] + 1, held[1]]);
       assert.deepEqual(await answer(await deploy(mine, release('e'))), refusal);
       assert.equal(deploys().length, held[0] + 1);
       mine = await issue(a);
+    });
+
+    await t.test('what is refused for its form alone asks no database and is not counted', async () => {
+      const at = 'no-database', before = failures();
+      for (const [why, token, body, options] of [
+        ['no token', null, envelope(1)], ['a malformed token', 'nope', envelope(1)], ['no site', mine, {}],
+        ['a session beside the token', mine, envelope(1), { headers: { cookie: ownerSession.cookie } }],
+        ['another workspace beside the token', mine, envelope(1), { headers: { [WORKSPACE_SELECTION_HEADER]: b } }],
+        ['another kind of event', mine, release('c', { kind: 'external' }), { to: '/api/annotations' }],
+      ]) assert.deepEqual(await answer(await send(token, body, { at, ...options })), refusal, why);
+      assert.equal((await send(mine, envelope(1), { at })).status, 503, 'this instance has no database');
+
+      // Its own mistakes at one address do not close the other one to a site.
+      for (let count = 0; count < FAILURE_LIMITS.perSecret; count++) {
+        for (const token of [mine, mine.replace(/.$/u, 'x')]) {
+          assert.deepEqual(await answer(await deploy(token, release('c', { kind: 'external' }))), refusal);
+        }
+      }
+      assert.deepEqual(failures(), before);
+      assert.equal((await send(mine, envelope(46))).status, 201);
+    });
+
+    await t.test('a request holds one database connection at a time', async () => {
+      const connections = () => Object.fromEntries(postgres.sql(`SELECT usename, count(*)::int AS n FROM pg_stat_activity
+        WHERE usename IN ('noticeos_app', 'noticeos_identity') AND application_name <> 'psql' GROUP BY usename`).map(row => [row.usename, Number(row.n)]));
+      await until(() => Object.keys(connections()).length === 0);
+      const sending = await whileHeld(['noticeos.site-report', a, slug].join('\n'), async (waiting, letGo) => {
+        const sent = send(mine.replace(/.$/u, mine.endsWith('A') ? 'E' : 'A'), envelope(1), { peer: '192.0.2.22' });
+        await waiting(1);
+        assert.deepEqual(connections(), { noticeos_app: 1 });
+        await letGo();
+        return sent;
+      });
+      assert.deepEqual(await answer(sending), refusal);
+    });
+
+    await t.test('a site that does not exist costs the same statements as one that does', async () => {
+      postgres.run('CREATE EXTENSION IF NOT EXISTS pg_stat_statements;');
+      const statements = async asset => {
+        postgres.run('SELECT pg_stat_statements_reset();');
+        assert.deepEqual(await answer(await send(madeUp(), envelope(1, asset), { peer: '192.0.2.23' })), refusal);
+        return postgres.sql(`SELECT queryid, calls FROM pg_stat_statements JOIN pg_roles ON pg_roles.oid = userid
+          WHERE rolname = 'noticeos_app' ORDER BY queryid`);
+      };
+      const existing = await statements(slug);
+      assert.ok(existing.length > 3);
+      assert.deepEqual(await statements('nowhere.example'), existing);
     });
 
     await t.test('repeated failures have to wait, also after a restart, and stop no other sender', async () => {
@@ -354,7 +418,6 @@ test('local hosted site reports use scoped, revocable grants and the existing da
       assert.equal((await send(mine, envelope(51), { peer })).status, 201);
       assert.deepEqual(await answer(await send(neighbour, envelope(1, different), { peer })), refusal);
 
-      const madeUp = () => 'noticeos_site_v1.' + a + '.' + randomBytes(32).toString('base64url');
       const count = () => Number(failures('address|' + peer)[0].count);
       while (count() < perAddress) {
         await Promise.all(Array.from({ length: Math.min(8, perAddress - count()) }, async () => {
@@ -363,7 +426,7 @@ test('local hosted site reports use scoped, revocable grants and the existing da
       }
       const full = failures();
       await waits(await send(madeUp(), envelope(1), { peer }));
-      await waits(await send(null, envelope(1), { peer }));
+      assert.deepEqual(await answer(await send(null, envelope(1), { peer })), refusal);
       assert.deepEqual(failures(), full, 'a full address adds no more counters');
       assert.deepEqual(await answer(await send(madeUp(), envelope(1), { peer: '192.0.2.32' })), refusal);
       // Behind a tunnel every site has this address too.

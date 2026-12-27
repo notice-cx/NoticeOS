@@ -27,6 +27,8 @@ import { v4Miniflare } from './miniflare-v4.mjs';
 import { releasedDefaultDocuments } from './released-defaults.mjs';
 import { isPrivateTowerOrigin } from './browser-request-policy.mjs';
 import { isSiteIntakePath, siteReportsEnabled } from './workspace-operations.mjs';
+import { SITE_INTAKE_LIMITS, siteIntakeQueue } from './site-intake-queue.mjs';
+import { markedTokenWorkspace } from '../packages/postgres/src/site-token.ts';
 import { CUSTOMER_BACKUP_PATH, customerBackupBearer, customerBackupGateway } from './customer-backup.mjs';
 import { CUSTOMER_CAPACITY_PATH, CUSTOMER_COLLECT_PATH } from './customer-collection.mjs';
 import { readCustomerCapacity } from './customer-capacity.mjs';
@@ -147,8 +149,13 @@ function listenCustomer(server, plan, deployment) {
   });
 }
 
-function customerServer(publicOrigin, runtime, peerProof, admits,
-  { release, bridgePeer, ready, localTowerOrigin, backup, pastDays, capacity, demo, visitor, previewOnly, samples, agents }) {
+export function customerServer(publicOrigin, runtime, peerProof, admits,
+  { release, bridgePeer, ready, localTowerOrigin, backup, pastDays, capacity, demo, visitor, previewOnly, samples, agents, siteTokenSecret }) {
+  const intake = siteIntakeQueue();
+  const siteSender = authorization => (siteTokenSecret
+    && markedTokenWorkspace(siteTokenSecret, /^Bearer[ \t]+(\S+)$/iu.exec(authorization ?? '')?.[1] ?? '')) || 'unmarked';
+  const intakeBusy = reply => reply.writeHead(503, { 'cache-control': 'no-store', 'content-type': 'application/json',
+    'retry-after': String(SITE_INTAKE_LIMITS.retryAfterSeconds) }).end(JSON.stringify({ error: 'busy' }));
   // The operator's own commands, run inside the app's container. A request
   // through the published port or the tunnel never has this address and host.
   const fromOperator = (request, operatorToken) => request.socket.remoteAddress === HOST && request.headers.host === '127.0.0.1:5173'
@@ -157,6 +164,7 @@ function customerServer(publicOrigin, runtime, peerProof, admits,
   const server = createServer(async (request, reply) => {
     const abort = new AbortController();
     let timeout = setTimeout(() => abort.abort(), 30000);
+    let endTurn;
     const stop = () => abort.abort();
     reply.once('close', stop);
     try {
@@ -255,8 +263,17 @@ function customerServer(publicOrigin, runtime, peerProof, admits,
         }
       }
       if (url.pathname.startsWith('/cdn-cgi/')) throw new Error('Internal runtime path.');
+      const sender = isSiteIntakePath(url.pathname) ? siteSender(request.headers.authorization) : null;
+      if (sender !== null && intake.full(sender)) { intakeBusy(reply); return; }
       const input = { method: request.method, redirect: 'manual',
         headers: gatewayHeaders(request, peerProof), body: await requestBody(request, requestBodyMax(request.method, url.pathname)), signal: abort.signal };
+      if (sender !== null) {
+        endTurn = await intake.turn(sender, abort.signal);
+        if (endTurn === null) { if (!reply.destroyed) intakeBusy(reply); return; }
+        // Its turn lasts as long as the app works on it, not as long as the
+        // sender waits: hanging up must not make room for one more at once.
+        input.signal = AbortSignal.timeout(30000);
+      }
       const dispatch = ({ anonymous, sample } = {}) => {
         if (sample) return (previewOnly ? runtime : samples).dispatchFetch(url.href);
         if (anonymous) return runtime.dispatchFetch(publicOrigin + '/', { headers: { accept: 'text/html' }, signal: abort.signal });
@@ -289,6 +306,7 @@ function customerServer(publicOrigin, runtime, peerProof, admits,
       if (reply.headersSent) reply.destroy();
       else if (!reply.destroyed) reply.writeHead(400, { 'cache-control': 'no-store' }).end();
     } finally {
+      endTurn?.();
       clearTimeout(timeout);
       reply.off('close', stop);
     }
@@ -605,7 +623,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     }
     const listen = async () => {
       server = customerServer(publicOrigin, runtime, peerProof, shadowAdmission,
-        { release: artifact.release, bridgePeer: deployment?.bridgePeer, ready, localTowerOrigin, demo, visitor, agents,
+        { release: artifact.release, bridgePeer: deployment?.bridgePeer, ready, localTowerOrigin, demo, visitor, agents, siteTokenSecret: identitySecret,
           samples: (demo || visitor) && previewClient(artifactRoot, artifact, { samplesOnly: true }),
           pastDays: deployment?.operatorToken && { operatorToken: deployment.operatorToken,
             run: input => schedules?.pastDays?.(input) ?? { error: 'runner_unavailable', detail: 'The collector is not ready. Try again in a minute.' } },

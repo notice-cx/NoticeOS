@@ -303,7 +303,7 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
 
   /** `peerAddress` is the client address the Tower had from its own gateway. */
   async siteIntake(original: Request, peerAddress: string): Promise<Response> {
-    return handleSiteIntake(original, this.env, this.ctx, peerAddress);
+    return handleSiteIntake(original, this.env, peerAddress);
   }
 
   async siteReportGrant(original: Request): Promise<Response> {

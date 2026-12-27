@@ -1,19 +1,20 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { openWorkspaceStore, type CallContext, type Transaction, type WorkspaceStore } from '@noticeos/postgres';
-import { openRequestFailures } from '@noticeos/postgres/request-failures';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { openWorkspaceStore, type Transaction, type WorkspaceStore } from '@noticeos/postgres';
+import { countRefusedRequest } from '@noticeos/postgres/request-failures';
+import { issueSiteToken, siteTokenWorkspace } from '@noticeos/postgres/site-token';
 import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../../scripts/browser-request-policy.mjs';
 import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
 import { localTowerOrigin, workspaceEntryOrigin, workspaceProfile, type WorkspaceEntryBindings } from '../../../../scripts/workspace-entry.mjs';
 import { SITE_REPORT_INTAKE_PATH, isSiteIntakePath, siteReportsEnabled, type siteReportGrantRequest } from '../../../../scripts/workspace-operations.mjs';
 import { bearer } from '../auth.js';
 import { hasSiteReportVerifier, saveSiteReportVerifier, siteReportVerifier } from '../credentials.js';
-import { AssetArchivedError, ingestAuthorizedPulse } from '../db.js';
+import { PulseEnvelope } from '@noticeos/contract';
+import { AssetArchivedError, pulseTransaction } from '../db.js';
 import { recordProductDeploy } from '../product-deploys.js';
 import { zodIssues } from '../responses.js';
 import { asRecord } from '../shared.js';
 import { PRODUCT_BODY_MAX_BYTES, productDeployAnswer } from './annotations.js';
 
-const TOKEN = /^noticeos_site_v1\.([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.[A-Za-z0-9_-]{43}$/u;
 const REPORT_MAX_BYTES = 256 * 1024;
 const absentVerifier = '0'.repeat(64);
 const headers = { 'cache-control': 'no-store' };
@@ -56,7 +57,7 @@ export async function handleSiteReportGrant(env: IngestEnv, route: NonNullable<R
       return new Response(null, { status: 204, headers });
     }
     if (!asset.writable) return json({ error: 'report_token_unavailable' }, 409);
-    const token = 'noticeos_site_v1.' + tx.workspaceId + '.' + randomBytes(32).toString('base64url');
+    const token = issueSiteToken((env as WorkspaceEntryBindings).NOTICEOS_IDENTITY_SESSION_SECRET ?? '', tx.workspaceId);
     await saveSiteReportVerifier(tx, env, route.asset, digest(token));
     return json({ token }, 201);
   });
@@ -66,12 +67,15 @@ type Authorize = (tx: Transaction) => Promise<boolean>;
 /** The token stopped being the site's own while its request was under way. */
 class GrantEnded extends Error { override name = 'GrantEnded'; }
 
-/** Null when the token is not the one issued for the site the report names. */
-async function takeReport(store: WorkspaceStore, body: unknown, authorize: Authorize): Promise<Response | null> {
-  const received = await ingestAuthorizedPulse(store, body, authorize);
-  if (received === null) return null;
-  if (!received.ok) return json({ error: 'unprocessable_entity', issues: zodIssues(received.error) }, 422);
-  return json({ ok: true, ...received.result }, 201);
+/** Null when the token is not the one issued for the site the report names. The
+ * grant, the site's limits and the report are one transaction. */
+async function takeReport(store: WorkspaceStore, asset: string, body: unknown, authorize: Authorize): Promise<Response | null> {
+  return store.write(async tx => {
+    if (!await authorize(tx)) return null;
+    const report = PulseEnvelope.safeParse(body);
+    if (!report.success) return json({ error: 'unprocessable_entity', issues: zodIssues(report.error) }, 422);
+    return json({ ok: true, ...await pulseTransaction(report.data)(tx) }, 201);
+  });
 }
 
 /** Null as for a report. The release and its check are stored in transactions of
@@ -98,10 +102,12 @@ async function takeDeploy(env: IngestEnv, store: WorkspaceStore, asset: string, 
  * so is any event but a deploy. Every refusal is the same answer, whether or not
  * that site exists, and says "wait" once a limit is reached.
  *
- * A token that is right is taken however often others failed from the same
- * address: behind a tunnel all of them share one.
+ * Only a token that was checked and found wrong is counted, and a token that is
+ * right is taken whatever the counts say. What is refused for its form alone
+ * tells nothing about any token and costs no database connection. No request
+ * holds two connections at once.
  */
-export async function handleSiteIntake(request: Request, env: IngestEnv, ctx: CallContext, peerAddress: string): Promise<Response> {
+export async function handleSiteIntake(request: Request, env: IngestEnv, peerAddress: string): Promise<Response> {
   const url = new URL(request.url);
   if (workspaceProfile(env) !== 'hosted' || !siteReportsEnabled(env)
     || url.origin !== workspaceEntryOrigin(env) || !isSiteIntakePath(url.pathname) || request.url !== url.origin + url.pathname
@@ -110,45 +116,41 @@ export async function handleSiteIntake(request: Request, env: IngestEnv, ctx: Ca
     NOTICEOS_IDENTITY_SESSION_SECRET: sessionSecret } = env as WorkspaceEntryBindings;
   if (!connectionString || !identityDatabase || !sessionSecret) return json({ error: 'site_report_unavailable' }, 503);
   const isReport = url.pathname === SITE_REPORT_INTAKE_PATH;
-  const failures = openRequestFailures({ scope: 'site-token', peerAddress, connectionString: identityDatabase, sessionSecret,
-    trustedOrigin: workspaceEntryOrigin(env), localTowerOrigin: localTowerOrigin(env) });
-  const refuse = async (secret: string | null) => {
-    const seconds = await failures.refused(secret);
-    return seconds === null ? denied() : later(seconds);
+  if (['cookie', 'origin', WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER].some(name => request.headers.has(name))) return denied();
+  const token = bearer(request);
+  const workspaceId = token && siteTokenWorkspace(token);
+  if (!token || !workspaceId) return denied();
+  let sent: unknown;
+  try { sent = JSON.parse(await readBoundedJsonText(request, isReport ? REPORT_MAX_BYTES : PRODUCT_BODY_MAX_BYTES)); }
+  catch { return json({ error: 'bad_request' }, 400); }
+  const body = asRecord(sent);
+  const asset = body?.asset;
+  if (!body || typeof asset !== 'string' || asset.length === 0 || asset.length > 253 || /[\s/\\\u0000-\u001f\u007f]/u.test(asset)) return denied();
+  if (!isReport && body.kind !== 'deploy') return denied();
+  const authorize: Authorize = async tx => {
+    await holdReportGrant(tx, asset);
+    const target = await reportAsset(tx, asset);
+    // Looked up for a site that does not exist too, so that both take as long.
+    const verifier = await siteReportVerifier(tx, env, asset);
+    const matches = timingSafeEqual(Buffer.from(digest(token), 'hex'), Buffer.from(verifier ?? absentVerifier, 'hex'));
+    return target?.writable === true && verifier !== null && matches;
   };
   try {
-    if (['cookie', 'origin', WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER].some(name => request.headers.has(name))) return await refuse(null);
-    const token = bearer(request);
-    const workspaceId = token ? TOKEN.exec(token)?.[1] : undefined;
-    if (!token || !workspaceId) return await refuse(null);
-    let sent: unknown;
-    try { sent = JSON.parse(await readBoundedJsonText(request, isReport ? REPORT_MAX_BYTES : PRODUCT_BODY_MAX_BYTES)); }
-    catch { return json({ error: 'bad_request' }, 400); }
-    const body = asRecord(sent);
-    const asset = body?.asset;
-    if (!body || typeof asset !== 'string' || asset.length === 0 || asset.length > 253 || /[\s/\\\u0000-\u001f\u007f]/u.test(asset)) return await refuse(null);
-    // Counted with the site it names, so one site's token pasted into another
-    // site's sender stops only that sender.
-    const secret = `${token}\n${asset}`;
-    const seconds = await failures.blocked(secret);
-    if (seconds !== null) return later(seconds);
-    if (!isReport && body.kind !== 'deploy') return await refuse(secret);
-    const authorize: Authorize = async tx => {
-      await holdReportGrant(tx, asset);
-      const target = await reportAsset(tx, asset);
-      const verifier = target?.writable ? await siteReportVerifier(tx, env, asset) : null;
-      const matches = timingSafeEqual(Buffer.from(digest(token), 'hex'), Buffer.from(verifier ?? absentVerifier, 'hex'));
-      return verifier !== null && matches;
-    };
     const store = openWorkspaceStore(connectionString, { workspaceId, maxConnections: 1 });
+    let answer: Response | null;
     try {
-      return await (isReport ? takeReport(store, body, authorize) : takeDeploy(env, store, asset, body, authorize)) ?? await refuse(secret);
+      answer = await (isReport ? takeReport(store, asset, body, authorize) : takeDeploy(env, store, asset, body, authorize));
     } catch (error) {
       // Archived or revoked between the grant check and the write: the same
       // answer as an archived site's grant.
-      if (error instanceof AssetArchivedError || error instanceof GrantEnded) return await refuse(secret);
-      throw error;
-    } finally { ctx.waitUntil(store.close()); }
+      if (!(error instanceof AssetArchivedError || error instanceof GrantEnded)) throw error;
+      answer = null;
+    } finally { await store.close(); }
+    if (answer) return answer;
+    // Counted with the site it names, so one site's token pasted into another
+    // site's sender makes only that sender wait.
+    const seconds = await countRefusedRequest({ scope: 'site-token', peerAddress, secret: `${token}\n${asset}`, connectionString: identityDatabase,
+      sessionSecret, trustedOrigin: workspaceEntryOrigin(env), localTowerOrigin: localTowerOrigin(env) });
+    return seconds === null ? denied() : later(seconds);
   } catch { return json({ error: 'site_report_unavailable' }, 503); }
-  finally { ctx.waitUntil(failures.close()); }
 }
