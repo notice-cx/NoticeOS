@@ -4,8 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import { ArrowRight, CheckCircle2, CircleAlert, Clock3, RotateCcw } from "lucide-react";
 import { taskPath } from "@/lib/task-path";
 import { cn } from "@/lib/utils";
-import { isAmber } from "@shared/freshness";
-import { WORK_POLL_CADENCE_HOURS, type WorkPayload } from "@shared/work";
+import type { WorkPayload } from "@shared/work";
 import type { WaitingRow } from "@/routes/assets/product-work";
 import { shortHeadline } from "@/lib/alerts-board";
 import type { WallIssue } from "@/lib/wall-issues";
@@ -26,9 +25,10 @@ interface FocusProps {
   rows: WaitingRow[];
   work?: WorkPayload;
   failed: boolean;
+  /** The tasks are too old to speak for now. */
+  outdated: boolean;
   issues: WallIssue[];
   destination: (issue: WallIssue) => string;
-  nowMs: number;
   /** The installation's own row: it has problems, never a product picture. */
   systemId?: string | null;
 }
@@ -53,7 +53,7 @@ function issueFigures(line: string): string | null {
   return rest ? `${rest.charAt(0).toUpperCase()}${rest.slice(1)}.` : null;
 }
 
-function todayFocus({ work, failed, issues, rows, nowMs, destination, systemId }: FocusProps, later: Set<string>): Focus {
+function todayFocus({ work, failed, outdated, issues, rows, destination, systemId }: FocusProps, later: Set<string>): Focus {
   const urgent = issues.find(issue => issue.severity === "error");
   const warning = issues.find(issue => issue.severity === "warn");
   const issue = (problem: WallIssue) => ({
@@ -67,11 +67,10 @@ function todayFocus({ work, failed, issues, rows, nowMs, destination, systemId }
   });
   if (urgent) return issue(urgent);
   const missing = !work?.projects.length || work.projects.some(project => !project.ok || project.counts.waiting === null);
-  const old = Date.parse(work?.capturedAt ?? "") > nowMs || isAmber(nowMs, work?.capturedAt, WORK_POLL_CADENCE_HOURS);
-  if (failed || old || missing) {
+  if (failed || outdated || missing) {
     return {
       label: "Decisions", title: failed ? "Couldn’t check your decisions" :
-        old && work?.capturedAt ? "The last task update is out of date" : "Some decisions may be missing",
+        outdated && work?.capturedAt ? "The last task update is out of date" : "Some decisions may be missing",
       to: "/tasks?view=waiting", action: "Check requests",
     };
   }

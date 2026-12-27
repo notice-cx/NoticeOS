@@ -1,0 +1,34 @@
+import { isAmber } from "@shared/freshness";
+import { HOSTED_WALL_REFRESH_MS } from "@shared/wall";
+import { WORK_POLL_CADENCE_HOURS, type WorkPayload } from "@shared/work";
+
+/** How often a surface that watches the tasks reads them. */
+export const WORK_READ_MS = 30_000;
+const PASSIVE_READ_HOURS = HOSTED_WALL_REFRESH_MS / 3_600_000;
+
+/** `lateSince` is when answers began to carry tasks older than a passive
+ * surface reads them, null while they are recent. A customer server answers
+ * with the tasks it saved and asks Ntasks behind that answer, so the first
+ * late answer says only that nobody looked for a while. */
+export type WorkAnswer = WorkPayload & { lateSince: string | null };
+
+export function datedWork(work: WorkPayload, held: WorkAnswer | undefined): WorkAnswer {
+  const answeredMs = Date.parse(work.generatedAt);
+  const late = work.projects.length > 0 && isAmber(answeredMs, work.capturedAt, PASSIVE_READ_HOURS);
+  // An answer from before the page was left says nothing about this visit.
+  const since = held && !isAmber(answeredMs, held.generatedAt, PASSIVE_READ_HOURS) ? held.lateSince : null;
+  return { ...work, lateSince: late ? since ?? work.generatedAt : null };
+}
+
+/**
+ * Whether the tasks a surface holds are too old to speak for now. A surface
+ * that watches them judges the snapshot against the clock. A passive one reads
+ * less often than snapshots are taken, so their age alone says nothing: they
+ * are out of date once Ntasks has left the server without an answer, or while
+ * the browser is offline and a read cannot run.
+ */
+export function workOutdated({ data, fetchStatus }: { data: WorkAnswer | undefined; fetchStatus: "fetching" | "paused" | "idle" }, nowMs: number, watch: boolean): boolean {
+  if (watch || !data) return Date.parse(data?.capturedAt ?? "") > nowMs || isAmber(nowMs, data?.capturedAt, WORK_POLL_CADENCE_HOURS);
+  return fetchStatus === "paused"
+    || (data.lateSince !== null && Date.parse(data.generatedAt) - Date.parse(data.lateSince) >= WORK_READ_MS);
+}
