@@ -26,9 +26,9 @@ export interface FamilyNotAvailable {
 }
 
 const REASONS: Record<FamilyNotAvailable['code'], string> = {
-  'dimension-not-recorded': `The asset's Data sources tab does not list ${GA4_PURCHASE_KIND_PARAM} as a parameter registered in Google Analytics, so this report is not requested.`,
-  'dimension-unregistered': `Google Analytics answered that this property has no event-scoped custom dimension ${GA4_PURCHASE_KIND_PARAM}. The asset's Data sources tab lists it as registered.`,
-  'nothing-reported': `Google Analytics has reported no purchase or refund for this asset yet. Until the first one, an empty day is unknown, not zero.`,
+  'dimension-not-recorded': `The asset's Data sources tab does not list ${GA4_PURCHASE_KIND_PARAM} under "Registered event parameters", so this report is not requested.`,
+  'dimension-unregistered': `The asset's Data sources tab lists ${GA4_PURCHASE_KIND_PARAM} as registered, but Google Analytics answered that this property has no such event-scoped custom dimension.`,
+  'nothing-reported': 'Google Analytics has reported no purchase or refund for this asset yet. Until the first one, an empty day is unknown, not zero.',
 };
 
 /** The first day a GA4 property reported a row of one report for, on or before `through`. */
