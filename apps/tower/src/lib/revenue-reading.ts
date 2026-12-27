@@ -81,6 +81,9 @@ export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connec
   for (const source of unread ?? []) {
     const name = sourceName(source.provider);
     if (source.unchecked) {
+      // Nothing came from it since the product stopped using it, so it owes
+      // nothing. Only a saved scan says so for Tempo, and none was read.
+      if (source.late && source.provider !== TEMPO_MPP_SOURCE && sourceState(source, connections).kind === "unused") continue;
       failed.push({ ...source, fault: "unchecked", name, began: null });
       continue;
     }
@@ -137,10 +140,10 @@ export const comparablePortfolio = (portfolio: PortfolioBand, connections: Conne
  * each has had time to publish. */
 export function unreadWindow({ id, displayName }: { id: string; displayName: string }, { from, to, bySource = [], archived }: DailyRevenueHistory, nowMs: number): UnreadRevenue[] {
   if (archivedNow(archived)) return [];
-  return bySource.flatMap(({ source, provider, clock, since, days, reportedThrough, scan, reads }) => {
+  return bySource.flatMap(({ source, provider, clock, since, days, reportedThrough, readThrough, scan, skipped = [] }) => {
     const expected = revenueExpectedThrough(new Date(nowMs), clock);
     const unread = unreadDays({ everyDay: statesEveryDay(source), since, days: days.map((day) => day.date),
-      latest: answeredThrough(reportedThrough, reads), skipped: new Set(reads?.skipped.flatMap(eachDay)), archived },
+      latest: answeredThrough(reportedThrough, readThrough), skipped: new Set(skipped.flatMap(eachDay)), archived },
       from, expected < to ? expected : to);
     return unread ? [{ asset: id, product: displayName, source, provider, timeZone: clock.timeZone,
       ...(scan === undefined ? {} : { scan }), ...unread }] : [];

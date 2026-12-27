@@ -25,7 +25,8 @@ export interface UnreadRevenue extends UnreadDays {
   /** The clock its days are counted on. */
   timeZone: string;
   scan?: SourceScan | null;
-  /** Its days could not be read, so which of them are missing is unknown. */
+  /** Its days could not be read, so which of them are missing is unknown.
+   * `late` then says that it reported nothing from that month on. */
   unchecked?: true;
 }
 
@@ -37,13 +38,8 @@ export interface SourceScan {
   completedAt: string | null;
 }
 
-/** The days a source that leaves out quiet ones was read for. */
-export interface SourceReads {
-  /** The newest day a read asked for. */
-  through: string;
-  /** The stretches before it that no read asked for. */
-  skipped: { from: string; to: string }[];
-}
+/** The days from `from` through `to`. */
+export interface DayStretch { from: string; to: string }
 
 /** What a source has reported, of revenue or of traffic. */
 export interface ReportedDays {
@@ -72,15 +68,15 @@ export const statesEveryDay = (source: string) => EVERY_DAY_SOURCES.includes(sou
  * its days, says when it was last read. */
 export const omitsQuietDays = (source: string) => !statesEveryDay(source) && source !== STRIPE_REVENUE_SOURCE;
 
-export function eachDay({ from, to }: { from: string; to: string }): string[] {
+export function eachDay({ from, to }: DayStretch): string[] {
   const days: string[] = [];
   for (let date = from; date <= to; date = shiftRevenueDate(date, 1)) days.push(date);
   return days;
 }
 
 /** The newest day a source answered for: read, or with earnings on it. */
-export const answeredThrough = (reported: string | null, reads: SourceReads | undefined): string | null =>
-  reads && (reported === null || reads.through > reported) ? reads.through : reported;
+export const answeredThrough = (reported: string | null, readThrough: string | undefined): string | null =>
+  readThrough !== undefined && (reported === null || readThrough > reported) ? readThrough : reported;
 
 /** What a source owes from `from` through `due` and has not reported, or null
  * when nothing is missing. */

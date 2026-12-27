@@ -8,7 +8,7 @@ Two hard rules: (1) **hypothesis cards must cite their data sources** from
 this catalog ([doc 10](10-control-tower.md)'s "why this rank" expander shows them); an agent
 that couldn't reach a source says so in its contract report — it never guesses
 ([doc 05](05-execution-and-accountability.md)). (2) Every metered integration
-has a budget line on NoticeOS's own ledger and fails closed as described in
+has a budget line on Notice's own ledger and fails closed as described in
 [doc 06](06-operations.md).*
 
 ## The catalog
@@ -18,7 +18,7 @@ has a budget line on NoticeOS's own ledger and fails closed as described in
 | **GSC API** | live collector: daily Google-search clicks, impressions, CTR, average position; daily archive: ten report families ([doc 02](02-signal-contract.md#central-signals)) | Sense (S2), Attribute | service account; Full-user grant per property; read-only API scope | Free | live total query runs 96/day/site; the archive adds 40 base requests/day/property (ten report families × four dates), search-appearance expansion, and pagination. Search Analytics exposes at most 50k rows/day/search type and does not guarantee every row, so an archive is analysis-grade evidence, not a complete log | retain last good snapshot/archive, record the failed report manifest, suppress dependent flags |
 | **GA4 Data API** | daily active users, sessions, page views and events; scheduled realtime distinct users in trailing 30- and 5-minute windows and retained per-minute activity; daily report archives ([doc 02](02-signal-contract.md#central-signals)) | Sense, Attribute | service account or Google sign-in; Viewer grant per property; read-only API scope | Free tier, separate token quotas per property and request category | daily-series queries run up to 24/day/property; realtime makes two requests/property/minute independently of open displays and slows when quota is low; browser reads use saved data; the Wall refreshes today’s Core minute history hourly and reuses last week’s comparison for the rest of the day; archives collect the newest completed date and a later revision | retain successful readings; failed or missing collection leaves gaps; show Core and Realtime quota warnings separately in remaining tokens; no sum of minute counts becomes a daily unique-user total |
 | **Bing Webmaster Tools API** | live: asset-level daily clicks/impressions; archive: six report families ([doc 02](02-signal-contract.md#central-signals)). The separate AI Performance UI report is not exposed by the documented API | Sense (S2 complement), Attribute | user-level API key on one central BWT account; sites verified per asset (GSC import supported) | Free | one live request/site/day plus one shared site-list request and four archive requests/verified site/day — six on the day the two weekly families come due. Microsoft publishes no read-quota figure; query/page reports update weekly, are collected weekly, and can lag behind the current date | retain last good live snapshot; record each failed archive family independently; never fill an absent trailing day with zero or relabel undifferentiated impressions as AI citations |
-| **MS Clarity data-export API** | session behavior aggregates (rage/dead clicks, quickbacks, script errors, scroll) | Sense (UX signals), hypothesis grounding | API token per project | Free, but **10 calls/project/DAY hard cap**; trailing 72h only; ≤3 dims; 1,000 rows, no pagination | one call returns ALL metric blocks per dimension split, so URL + Device = full read in 2 calls; ALWAYS snapshot to store and analyze from disk; counts only — element detail needs dashboard replays; `clarity.ms` is adblock-DNS-listed (undercounts ~15–25%, rankings stay valid; can also block NoticeOS's own probes) | optional data source — degrade without an error, flag staleness |
+| **MS Clarity data-export API** | session behavior aggregates (rage/dead clicks, quickbacks, script errors, scroll) | Sense (UX signals), hypothesis grounding | API token per project | Free, but **10 calls/project/DAY hard cap**; trailing 72h only; ≤3 dims; 1,000 rows, no pagination | one call returns ALL metric blocks per dimension split, so URL + Device = full read in 2 calls; ALWAYS snapshot to store and analyze from disk; counts only — element detail needs dashboard replays; `clarity.ms` is adblock-DNS-listed (undercounts ~15–25%, rankings stay valid; can also block Notice's own probes) | optional data source — degrade without an error, flag staleness |
 | **PostHog query API** ([below](#posthog)) | product behaviour: daily visits, event taxonomy, errors, rage clicks, real-visitor page speed (LCP/INP/CLS/FCP p75), declared funnels | Sense (UX and product signals), Decide (hypothesis grounding) | one read-only personal API key for the account (Project, Insight and Query read), connected on `/integrations`; region, projects and saved funnels discovered | Free per query | 2,400 requests/hour, 240/minute, 3 concurrent queries, a 10-second execution cap and an hourly bytes-read budget per project; seven bounded, server-aggregated queries per asset per day, run one at a time | keep the last archive, mark the source degraded, record the rejected or skipped family; a 429 stops the run and stores a project retry delay; missing rows are not zeros |
 | **Chrome UX Report API** ([below](#chrome-ux-report)) | page speed by origin: the 75th percentile of LCP, INP and CLS that real Chrome users saw over the trailing 28 days, for phones and desktops | Sense (S5 asset checks) | one Google Cloud API key with the Chrome UX Report API enabled, connected on `/integrations` | Free | 150 queries/minute per Google Cloud project; two queries per asset per day, four when the bare domain has no data and its `www.` host is asked, and two for each of at most five pages | keep the last reading; an asset with too little Chrome traffic is recorded as no data, never as zero; a refused key stops the run |
 | **DataForSEO** | top ranked keywords with demand/difficulty/CPC/SERP features, backlink stock + 90-day new/lost movement, Google/ChatGPT mention metrics, and live result pages for an operator-chosen head-term panel | Sense (S1/S1b/S3/S4), Decide (opportunity sizing, the AI-Overview gate) | one shared API login/password; launched domains are discovered from Postgres; tracked terms from `config/serp-panel.json` | Metered: roughly $0.26–$0.29 per asset per weekly run, plus at most $0.008 per tracked panel term per device; each report records exact provider cost | five bounded calls/week/launched asset plus one per tracked query **per device**; the asset's saved market (United States · English by default), phone and desktop; up to 1,000 ranked keywords in one call (the largest page the provider returns), a 31-term panel ceiling and a 20-result panel depth. A $0.25/report reserve makes the $25/month portfolio data cap fail closed before a call, and the provider card shows how much of that cap is left this month, counted from the costs the reports themselves recorded, plus the prepaid account credit with the date it was read — refreshed by ONE free `appendix/user_data` read at the end of every successful sweep, which is metered spend of zero and is never retried | retain the latest stored snapshot, mark the data source degraded, and never interpolate missing rankings, links, AI mentions, or AI-Overview state |
@@ -53,7 +53,7 @@ server and loading the list again.
 
 Both local servers and remote HTTPS endpoints are supported. Enter the API
 base path supplied by the provider, commonly `/v1`; custom base paths also work.
-The server must be reachable from the NoticeOS application container. For
+The server must be reachable from the Notice application container. For
 LM Studio on the Docker host, use `http://host.docker.internal:1234/v1`, replacing
 the port with the one configured in LM Studio. `localhost` inside the container
 refers to the container itself. HTTP is accepted for local addresses; remote
@@ -65,7 +65,7 @@ prove that a model can generate a useful briefing. Connection
 errors distinguish timeouts, access denial, missing endpoints and invalid responses.
 Other network errors show **Connection failed** because the runtime cannot reliably
 identify their cause. Check the API address and whether the server is reachable
-from the NoticeOS application container. The **Portfolio briefing** operation runs
+from the Notice application container. The **Portfolio briefing** operation runs
 only on request. Select **Refresh AI insights** on Home, or open **System health** >
 **Background operations** > **Portfolio briefing** and select **Run now**.
 Opening Home reads the saved briefing and makes no model request. Overlapping
@@ -110,7 +110,7 @@ or replacing the connection hides its previous briefing. Saved briefings persist
 The server must support OpenAI-compatible `/chat/completions`, such as
 LM Studio's [chat endpoint](https://lmstudio.ai/docs/developer/openai-compat/chat-completions).
 The model writes plain text with short section labels; JSON-schema output is
-not required. NoticeOS builds the cards, checks source references and adds
+not required. Notice builds the cards, checks source references and adds
 reporting periods from the cited observations. Generation has a ten-minute
 timeout. Missing sections, unknown sources, incompatible periods and incomplete
 responses have separate failure messages.
@@ -119,7 +119,7 @@ responses have separate failure messages.
 final answer. The default is 8,192 tokens; the connection accepts 1,024–32,768.
 The model connection's budget can be changed without replacing its API address,
 token or selected model. Higher budgets can take longer and increase remote
-provider charges. The briefing itself remains limited to 360 words. NoticeOS
+provider charges. The briefing itself remains limited to 360 words. Notice
 leaves sampling temperature at the server's default.
 Legacy environment connections must be replaced in Integrations before their
 budget can be edited there.
@@ -128,7 +128,7 @@ If the model spends the full budget on thinking and returns no final answer,
 the run identifies that failure. Increase **Generation budget** or reduce
 thinking in the model server, then retry.
 
-The selected stage under **Execution details** contains collapsed **Inputs**
+The selected stage under **Run details** contains collapsed **Inputs**
 and **Output** sections. They include the model request, supplied
 context, raw response and validation error when captured. Diagnostic text is
 bounded and redacted; truncation is marked. Older runs without captured text
@@ -145,7 +145,7 @@ takes its id out of a saved selection
 ([doc 10](10-control-tower.md)).
 
 The selected server receives the portfolio and task summaries described above.
-A remote provider may charge for each requested generation. NoticeOS does not meter
+A remote provider may charge for each requested generation. Notice does not meter
 these charges or enforce an inference spending cap. Configure a limit with the
 provider. Disconnecting the model prevents generation.
 
@@ -155,7 +155,7 @@ In **Settings** > **Task projects**, connect **Ntasks** with the address of an
 Ntasks Worker and a service credential from it. Ntasks then holds the
 installation's tasks: the **Tasks** pages and the runner read and change them
 there, through the ingest Worker, which adds the credential to each call.
-Agents connect to Ntasks's own MCP endpoint, and NoticeOS's MCP server lists
+Agents connect to Ntasks's own MCP endpoint, and Notice's MCP server lists
 no task tools. The connection test lists the projects the service credential reaches.
 Local customer backups use a separate backup-only credential for that Ntasks
 workspace. A standalone connection can use a service credential that also has
@@ -203,15 +203,15 @@ A reconciled payment replaces the dash of its month. The 28-day and 90-day
 totals keep theirs.
 
 1. Open **Integrations → Google AdSense → Connect**.
-2. Create a Google Cloud project dedicated to NoticeOS AdSense and enable **AdSense Management API** using the setup link. In **Google Auth Platform → Data Access**, add `https://www.googleapis.com/auth/adsense.readonly`.
-3. Create an OAuth client with **Application type** set to **Web application**. Paste the callback address shown in NoticeOS into **Authorized redirect URIs**. Leave **Authorized JavaScript origins** empty and **Use this client for an AI-powered agent** unchecked.
-4. Download the client's JSON file from Google Cloud and select or drop it into NoticeOS. This is the installation's one-time client setup. AdSense uses its own client, stored separately from the Analytics and Search Console client.
-5. Select **Continue with Google**, choose the account that can read your AdSense domains, and grant read-only access. NoticeOS exchanges the authorization code and stores the refresh token encrypted.
+2. Create a Google Cloud project dedicated to Notice AdSense and enable **AdSense Management API** using the setup link. Enter **Notice** as the **App name** when Google asks for the app's details. In **Google Auth Platform → Data Access**, add `https://www.googleapis.com/auth/adsense.readonly`.
+3. Create an OAuth client with **Application type** set to **Web application**. Paste the callback address shown in Notice into **Authorized redirect URIs**. Leave **Authorized JavaScript origins** empty and **Use this client for an AI-powered agent** unchecked.
+4. Download the client's JSON file from Google Cloud and select or drop it into Notice. This is the installation's one-time client setup. AdSense uses its own client, stored separately from the Analytics and Search Console client.
+5. Select **Continue with Google**, choose the account that can read your AdSense domains, and grant read-only access. Notice exchanges the authorization code and stores the refresh token encrypted.
 6. Review the domain matches and select **Start collecting**. The asset's **Money** tab shows collected figures. **Manage → Product mappings** changes a match, and **Collection schedule** changes when collection runs.
 
 Publish the external app under **Google Auth Platform → Audience** for recurring collection. While the app is in Testing, add your Google account under **Test users**. Google's Testing grants expire after seven days. If Google displays an unverified-app screen, continue only for the client you created for this installation. Publishing removes Testing's seven-day refresh-token expiry. Google's verification requirements depend on the app's audience and requested scopes.
 
-AdSense requires OAuth authorization from a person. Its API does not support service accounts or API-key access to earnings. NoticeOS requests the read-only AdSense scope together with account identity. Existing connections made with a client ID, secret and refresh token continue collecting. **Manage → Reconnect with Google** replaces that connection through sign-in. Disconnect removes the stored grant and attempts revocation at Google. Google applies revocation across all OAuth clients in that project for the same Google account, so the AdSense project must be separate from projects containing Analytics, Search Console or other Google sign-in clients. [Google’s token revocation documentation](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke) describes this scope.
+AdSense requires OAuth authorization from a person. Its API does not support service accounts or API-key access to earnings. Notice requests the read-only AdSense scope together with account identity. Existing connections made with a client ID, secret and refresh token continue collecting. **Manage → Reconnect with Google** replaces that connection through sign-in. Disconnect removes the stored grant and attempts revocation at Google. Google applies revocation across all OAuth clients in that project for the same Google account, so the AdSense project must be separate from projects containing Analytics, Search Console or other Google sign-in clients. [Google’s token revocation documentation](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke) describes this scope.
 
 For a manual import of an older month, set the revenue source to
 `adsense-report`. When the collected daily figures cover at least the same
@@ -220,24 +220,24 @@ their precedence.
 
 ## Mediavine revenue
 
-Mediavine ships with NoticeOS as `packages/mediavine`; no separate installation,
+Mediavine ships with Notice as `packages/mediavine`; no separate installation,
 Go binary, browser automation, or external CLI dependency is required. Its
-private publisher GraphQL interface is isolated in that package. NoticeOS
+private publisher GraphQL interface is isolated in that package. Notice
 handles the credential store, scheduling, retries, settings, and financial
 reads. This is the pattern for bundled integrations: a provider client with a small typed
-interface, plus an adapter to the existing NoticeOS services. A general plugin
+interface, plus an adapter to the existing Notice services. A general plugin
 loader is unnecessary for this integration.
 
 1. On **Integrations**, Mediavine's **Connect** (or the asset's **Ad revenue**
    row's Connect) opens the connect panel: your publisher email and password,
-   then **Connect**. NoticeOS signs in and lists the account's assets before it
+   then **Connect**. Notice signs in and lists the account's assets before it
    saves the login; a rejected login is never stored.
    Credentials and access/refresh tokens use the existing encrypted credential
    store and key rotation, and the session and asset list the sign-in produced
    are kept with them, so showing the list that follows makes no further
    request to Mediavine.
 2. Each asset is matched to the Mediavine site on its own domain and ticked; a
-   Mediavine site in the account that matches no NoticeOS asset is listed
+   Mediavine site in the account that matches no Notice asset is listed
    below them.
    **Start collecting** saves the asset id on the asset's ad revenue entry — the
    only field it writes — and runs the first sync at once: the current month
@@ -291,7 +291,7 @@ coverage requires the full month. Reconciled payments, including their
 superseding lineage, take precedence. Original ledger rows are never rewritten.
 
 Use **Backfill or recheck dates** to retrieve older reports or revisions. The
-small command-line interface uses the same NoticeOS collector and session:
+small command-line interface uses the same Notice collector and session:
 
 ```sh
 pnpm mediavine status --asset example.com
@@ -300,9 +300,9 @@ pnpm mediavine sync --asset example.com
 pnpm mediavine sync --asset example.com --start 2026-08-01 --end 2026-08-31
 ```
 
-All commands return JSON; `--url` selects a different NoticeOS origin. Credentials
+All commands return JSON; `--url` selects a different Notice origin. Credentials
 are configured in the UI. The earlier standalone `mediavine-cli` is a prototype,
-not a NoticeOS runtime dependency. The tables are included in the
+not a Notice runtime dependency. The tables are included in the
 [Postgres schema](../db/postgres/migrations/0001_baseline.sql); schema changes
 follow the operator-only maintenance sequence in
 [AGENTS.md](../AGENTS.md#local-os-health-and-recovery).
@@ -505,7 +505,7 @@ how the round trip, the signed state, the expiry and the revoke are built is in
 
 **What it costs.** Nothing at Google: the sign-in, *Test connection* and the
 property listing are free read calls, and no reporting token is spent until a
-collector runs (the [catalog](#the-catalog) rows list those quotas). NoticeOS
+collector runs (the [catalog](#the-catalog) rows list those quotas). Notice
 requests exactly two read-only scopes plus the operator's address:
 `analytics.readonly`, `webmasters.readonly` (deliberately **not**
 `webmasters`, which can also verify and delete assets) and `openid` + `email`,
@@ -554,7 +554,7 @@ to notice a sign-in with the wrong Google account.
 - **Cost attribution:** metered calls made *for* a change bill to that
   change-id; sweep calls bill to `os-overhead`. The monthly integration
   budget (target: **≤ low tens of dollars/mo** for the data plane at current
-  scale; inference is by far the largest cost) is a budget on NoticeOS's own
+  scale; inference is by far the largest cost) is a budget on Notice's own
   ledger with the same fail-closed treatment as inference.
 - **Setup state is tracked in the Tower** (asset detail → integrations tile):
   `live | degraded | needs-setup | skipped | not-applicable` per asset per
@@ -592,9 +592,9 @@ history (`POST /api/codebase-report` and `POST /api/codebase-history`,
 the same token authenticates all of them. On that last route it records deploys
 of that one asset and nothing else: every other kind of event, every other asset
 and every other operator route refuses it. **No other
-credential names exist between an asset and NoticeOS.** A third-party provider
+credential names exist between an asset and Notice.** A third-party provider
 credential (GA4, Bing, Clarity, DataForSEO) is a different thing entirely and
-keeps its own slot; this section covers only the tokens NoticeOS and its own
+keeps its own slot; this section covers only the tokens Notice and its own
 assets use with each other.
 
 **One token per asset covering *both* directions is deliberate**, not an
@@ -633,7 +633,7 @@ mentions one, should lead here, not to a live credential:
 |---|---|---|
 | `PULL_TOKENS` (ingest Worker) | a second per-asset map holding the outbound scrape bearers | deleted — `ASSET_TOKENS` serves both directions |
 | `METRICS_SCRAPE_TOKEN` (one asset) | the per-asset secret gating `GET /api/internal/metrics` | renamed to that asset's `ASSET_TOKEN` |
-| `ADMIN_TOKEN` (another asset), and the copy of it the OS kept under its own name | the secret gating `GET /api/admin/overview`, shared with NoticeOS so a cron could read it | renamed to that asset's `ASSET_TOKEN`; the OS's copy is gone (`scripts/pulse-relay.mjs` reads that asset's `ASSET_TOKENS` entry for both hops) |
+| `ADMIN_TOKEN` (another asset), and the copy of it the OS kept under its own name | the secret gating `GET /api/admin/overview`, shared with Notice so a cron could read it | renamed to that asset's `ASSET_TOKEN`; the OS's copy is gone (`scripts/pulse-relay.mjs` reads that asset's `ASSET_TOKENS` entry for both hops) |
 
 **Onboarding a new asset — three steps.**
 
@@ -668,7 +668,7 @@ or added to the map on that day.
 [`workers/ingest/README.md`](../workers/ingest/README.md) — the **Pulse** entry
 of its Auth model and the pull's `Auth — env.ASSET_TOKENS` section — which link
 back here for the rationale instead of repeating it. `scripts/creds-check.mjs`
-names this section in its fix messages when a property rejects NoticeOS's
+names this section in its fix messages when a property rejects Notice's
 bearer token.
 
 ## Central Google signal collector
@@ -874,7 +874,7 @@ machine cannot reach the network, the assets are named on the one
 
 Connect a live restricted key on **Integrations → Stripe**. Grant **Read** on
 **Accounts**, **Balance**, **Charges and Refunds**, **Products**, **Checkout Sessions**, and **Invoices**.
-Select **Map products** and choose the NoticeOS asset that earns each product’s
+Select **Map products** and choose the Notice asset that earns each product’s
 revenue. **Manage** opens the saved mappings. The asset’s **Stripe** row in
 **Data sources** shows its collection status and links to the integration.
 
@@ -885,9 +885,9 @@ and **Accounts v2** are separate permissions in Stripe, and Notice needs
 **Accounts**. Find the request ID in Stripe's request logs to see Stripe's own
 reason; Notice does not show or save Stripe's error text.
 
-NoticeOS uses product IDs on Checkout or invoice line items, including
+Notice uses product IDs on Checkout or invoice line items, including
 one-time contributions paid through Stripe Payment Links. All paid lines
-must map to the same asset before NoticeOS credits the receipt. The job
+must map to the same asset before Notice credits the receipt. The job
 reports a count of transactions it could not assign. Refunds follow their
 original receipt, including after you move or unassign a product.
 The asset’s **Money** tab shows gross sales, refunds, fees, and net receipts.
@@ -896,8 +896,9 @@ The **Stripe revenue** job runs at 20 minutes past each hour and checks for
 completed days. A UTC day is complete from 01:00 UTC. The first run reads up
 to 35 completed days. Later runs start after the newest saved day for that
 account and never go back more than 35 days. After a longer outage the older
-days stay unread, and estimated revenue for their months is a dash. Saved
-receipts retain their original assignments. An asset with no mapped activity on
+days stay unread. Estimated revenue is a dash for a month with such a day, and
+for an **Overview** range that includes one. Saved receipts retain their
+original assignments. An asset with no mapped activity on
 a collected day has zero mapped revenue for the day.
 
 **Existing whole-account assignments.** Saving a product mapping switches the
@@ -1060,12 +1061,12 @@ no row:
 - A response whose columns or values do not match the query is
   `posthog_invalid_response`.
 - A response this machine could not save (a Postgres or R2 failure while archiving
-  it) is `local_store_failed`, on every archive collection, not just PostHog. The Integrations page shows it as NoticeOS's fault, not the
+  it) is `local_store_failed`, on every archive collection, not just PostHog. The Integrations page shows it as Notice's fault, not the
   provider's. PostHog's key status does not count it, and the daily run never requests
   it again: the provider already responded.
 
 **An offline night.** When a PostHog call gets no response, the collector
-first checks NoticeOS's egress gate. When this machine is the one offline, no
+first checks Notice's egress gate. When this machine is the one offline, no
 row is written for the window and it is listed on the one `os-egress-down`
 alert instead. A window end listed on that alert, or whose latest attempt
 failed at the network (`posthog_request_failed`, `posthog_timeout`), is
@@ -1107,7 +1108,7 @@ pnpm os:collect -- --asset example.com --families 'posthog-*' [--start 2026-09-0
 ```
 
 `pnpm os:collect` runs `pnpm signals:collect` inside the app container, where
-the ingest's door is; in a checkout that runs NoticeOS without Docker, run
+the ingest's door is; in a checkout that runs Notice without Docker, run
 `pnpm signals:collect` with the same arguments.
 
 Quote `posthog-*` in zsh, or write `posthog`. With `--start`/`--end`, every
@@ -1473,7 +1474,7 @@ operator can export it as CSV/Excel from the Bing UI.
 Those dimensions are absent from the documented
 [`IWebmasterApi` method surface](https://learn.microsoft.com/en-us/dotnet/api/microsoft.bing.webmaster.api.interfaces.iwebmasterapi?view=bing-webmaster-dotnet).
 Search Performance impressions can include a chat response, but the standard
-API does not identify that subset. NoticeOS therefore keeps AI Performance as
+API does not identify that subset. Notice therefore keeps AI Performance as
 a separate data source that the operator imports, and does not derive AI
 citations from ordinary BWT query or traffic rows.
 
@@ -1617,7 +1618,7 @@ Connect and Check read the account's database list. A token with **D1 → Read**
 passes both, and its first export then fails with **Review D1 export permission**.
 The token uses the existing encrypted workspace store; it is never returned to
 the browser. The account connection is separate from any Cloudflare credential
-used to host NoticeOS itself.
+used to host Notice itself.
 
 Choose each D1 database and its portfolio asset in the same connection panel,
 then press **Back up selected**. No asset is inferred from a database name.
@@ -1675,13 +1676,13 @@ be labeled with provider origin, retain the affected URL/site and provider
 evidence, and have first-seen/last-seen lifecycle fields so a disappeared issue
 auto-resolves without erasing history.
 
-| Provider | What is actually available | Practical NoticeOS approach |
+| Provider | What is actually available | Practical Notice approach |
 |---|---|---|
 | Bing Webmaster | [`GetCrawlIssues`](https://learn.microsoft.com/en-us/dotnet/api/microsoft.bing.webmaster.api.interfaces.iwebmasterapi.getcrawlissues?view=bing-webmaster-dotnet) returns crawl-issue records for an asset | Implemented in the daily archive. The latest snapshot can produce an executive warning with affected URLs and crawl evidence; promoting it into mutable Needs Attention lifecycle records still requires first-seen/last-seen deduplication |
 | Google Search Console | No asset-wide Recommendations/Issues feed appears in the [API surface](https://developers.google.com/webmaster-tools/v1/api_reference_index). [URL Inspection](https://developers.google.com/webmaster-tools/v1/urlInspection.index/UrlInspectionResult) returns indexing/fetch/robots/canonical/mobile/rich-result state for a requested URL | Inspect a bounded, evidence-selected priority URL set; never present it as a whole-asset health scan |
 | Google Analytics 4 | The [Data API](https://developers.google.com/analytics/devguides/reporting/data/v1/basics) reports metrics and the [Admin API](https://developers.google.com/analytics/devguides/config/admin/v1) manages configuration/change history; neither documents a Recommendations/Insights feed | Continue deriving anomalies centrally from finalized reporting data; do not claim GA UI recommendations through the API |
 
-GSC URL Inspection should not be added until NoticeOS has an explicit
+GSC URL Inspection should not be added until Notice has an explicit
 priority-URL selector and quota budget. GA4 remains an evidence source for OS rules, not a
 provider-advice source.
 
@@ -1697,7 +1698,7 @@ cards cite it.
 *Bank balances and activity. Collector: `workers/ingest/src/mercury.ts`.*
 
 Create a **Read Only** token in Mercury’s **Settings → Tokens**, then connect
-it on the **Mercury (banking)** card on `/integrations`. NoticeOS checks account
+it on the **Mercury (banking)** card on `/integrations`. Notice checks account
 access before storing the token encrypted. The **Test** action repeats this
 read. No asset mapping is required: the connection belongs to the workspace.
 [Mercury’s token guide](https://docs.mercury.com/docs/getting-started) describes

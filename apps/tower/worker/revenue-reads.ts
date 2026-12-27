@@ -1,5 +1,13 @@
 import type { WorkspaceStore } from '@noticeos/postgres';
-import type { SourceReads } from '../shared/revenue-coverage';
+import type { DayStretch } from '../shared/revenue-coverage';
+
+/** The days a source that leaves out quiet ones was read for. */
+export interface SourceReads {
+  /** The newest day a read asked for. */
+  through: string;
+  /** The stretches before it that no read asked for. */
+  skipped: DayStretch[];
+}
 
 export const revenueReadsKey = (asset: string, source: string) => JSON.stringify([asset, source]);
 
@@ -36,6 +44,6 @@ export async function loadRevenueReads(store: WorkspaceStore, assets: readonly s
                 FILTER (WHERE skipped_to >= skipped_from))::text AS skipped
          FROM judged GROUP BY asset_id, source`, [assets === null ? null : [...assets]]);
     return new Map(rows.map(({ asset, source, through, skipped }) =>
-      [revenueReadsKey(asset, source), { through, skipped: skipped === null ? [] : JSON.parse(skipped) as SourceReads['skipped'] }]));
+      [revenueReadsKey(asset, source), { through, skipped: skipped === null ? [] : JSON.parse(skipped) as DayStretch[] }]));
   });
 }

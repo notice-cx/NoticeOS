@@ -41,7 +41,7 @@ test('check mode changes no files and explicit preparation copies the canonical 
   const agents = fs.readFileSync(path.join(f.repo, 'AGENTS.md'), 'utf8');
   assert.ok(agents.includes(STANZA));
   assert.match(agents, /open readback tasks for an active measurement window/u);
-  // A pointer to the server's guide, never a path into a NoticeOS checkout a remote agent does not have.
+  // A pointer to the server's guide, never a path into a Notice checkout a remote agent does not have.
   assert.doesNotMatch(agents, /\]\([^)]*beads\.README\.md\)/u);
   assert.equal(fs.existsSync(path.join(f.repo, '.beads')), false);
   assert.equal(fs.existsSync(path.join(f.repo, 'CLAUDE.md')), false);
@@ -118,6 +118,10 @@ const EARLIER_STANZAS = [TASK_RULES('Tasks and site data'), TASK_RULES('Tasks an
   `- Asset data comes from the \`noticeos\` MCP server. Before task work, call its \`get_task_guide\`: it returns this installation's task rules and which MCP server serves its task tools. When it directs you to Ntasks's MCP endpoint, also call \`get_task_guide\` on the \`ntasks\` MCP server and use its task tools. When it says no task service is connected, stop task work and ask the owner to connect one in the Tower. Otherwise use the \`noticeos\` task tools.
 - Never run \`bd\`, \`bv\` or \`br\`: the MCP task tools are the task interface. If the server the guide names is missing from your session, ask the owner to connect it.
 - Work only a person can do carries the \`human\` label; a step that must wait for approval uses \`request_human_approval\`.`];
+EARLIER_STANZAS.push(EARLIER_STANZAS.at(-1).replaceAll('`noticeos`', '`notice`'));
+/** Every earlier section called the product by its previous name. */
+const underEarlierName = text => text.replace('## Notice project context', '## NoticeOS project context')
+  .replace('connected in Notice.', 'connected in NoticeOS.');
 
 test('an earlier section is brought up to date and the rest of each file stays as it was', async t => {
   for (const earlier of EARLIER_STANZAS) {
@@ -131,12 +135,14 @@ test('an earlier section is brought up to date and the rest of each file stays a
     const names = ['AGENTS.md', 'CLAUDE.md'];
     const read = name => fs.readFileSync(path.join(f.repo, name), 'utf8');
     for (const name of names) fs.appendFileSync(path.join(f.repo, name), '\nOwner text after the section, with no final newline');
+    const brought = names.map(name => read(name).replace(earlier, () => STANZA));
+    for (const name of names) f.write(name, underEarlierName(read(name)));
     const before = names.map(read);
     fs.writeFileSync(contract, current);
     assert.deepEqual((await prepareProjectContext(f.repo, f.options)).files, names);
     assert.deepEqual(names.map(read), before, 'a check writes nothing');
     await prepareProjectContext(f.repo, { ...f.options, write: true });
-    assert.deepEqual(names.map(read), before.map(text => text.replace(earlier, () => STANZA)));
+    assert.deepEqual(names.map(read), brought);
     assert.equal(fs.statSync(path.join(f.repo, 'AGENTS.md')).mode & 0o777, 0o600);
     assert.deepEqual((await prepareProjectContext(f.repo, { ...f.options, write: true })).files, []);
   }
@@ -150,7 +156,7 @@ test('an earlier section with one edited word is refused with the file and the n
   await prepareProjectContext(f.repo, { ...f.options, write: true });
   fs.writeFileSync(contract, current);
   const file = path.join(f.repo, 'AGENTS.md');
-  const edited = fs.readFileSync(file, 'utf8').replace('stop task work', 'pause task work');
+  const edited = underEarlierName(fs.readFileSync(file, 'utf8')).replace('stop task work', 'pause task work');
   fs.writeFileSync(file, edited);
   f.write('CLAUDE.md', '# Build commands\n');
   let output = ''; const sink = { write: text => { output += text; } };

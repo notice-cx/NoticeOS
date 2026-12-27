@@ -100,7 +100,7 @@ export function JobRunGrid({ week, nowMs, state }: { week: JobRunWeek | null; no
                 <span
                   key={date}
                   role="columnheader"
-                  className={cn("text-center text-micro font-medium whitespace-nowrap tabular-nums", date === today ? "text-foreground" : "text-muted-foreground")}
+                  className={cn("text-center text-micro font-medium tabular-nums", date === today ? "text-foreground" : "text-muted-foreground")}
                 >
                   {dayHeading(date, today)}
                 </span>

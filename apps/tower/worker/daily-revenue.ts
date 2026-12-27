@@ -14,7 +14,8 @@ import { calendarDayStart } from '../shared/reporting-calendar';
 import type { AssetCard } from '../shared/wall';
 import { cents } from './ledger-history';
 import { loadRevenueReads, revenueReadsKey } from './revenue-reads';
-import { loadStripeCalendar, stripeCalendarKey } from './stripe-calendar';
+import { inSnapshot } from './snapshot';
+import { loadStripeCalendar, loadStripeHoles, stripeCalendarKey } from './stripe-calendar';
 import { loadTempoScan } from './tempo-scan';
 
 // Daily revenue from the revenue ledger (`noticeos.current_revenue`). Stripe
@@ -106,10 +107,13 @@ export interface RevenueHistoryOptions {
  * Each site's daily revenue for `days` ending yesterday on its sources'
  * clock, per source and summed, from the newest figure of each day. Only
  * sites with a source have an entry; `emptyRevenueHistory` stands for the
- * rest. Three reads in one transaction: the sites' sources, their days in
- * each site's window, and each source's newest day at or before it.
+ * rest. All of it is read as it was at one moment, so a read saved meanwhile
+ * never makes a short total look whole.
  */
-export async function loadRevenueHistories(store: WorkspaceStore, options: RevenueHistoryOptions): Promise<Map<string, SiteRevenueHistory & { clock: RevenueClock }>> {
+export const loadRevenueHistories = (store: WorkspaceStore, options: RevenueHistoryOptions): Promise<Map<string, SiteRevenueHistory & { clock: RevenueClock }>> =>
+  inSnapshot(store, (at) => readRevenueHistories(at, options));
+
+async function readRevenueHistories(store: WorkspaceStore, options: RevenueHistoryOptions): Promise<Map<string, SiteRevenueHistory & { clock: RevenueClock }>> {
   const { now, days, fallback } = options;
   const assets = options.assets ?? null;
   if (assets !== null && assets.length === 0) return new Map();
@@ -134,13 +138,11 @@ export async function loadRevenueHistories(store: WorkspaceStore, options: Reven
   const fromDates = plans.map((plan) => plan.window.from);
   const stripeWindow = windowOn(fallback, now, days);
   const stripeAssets = [...new Set(pairs.filter(pair => pair.source === STRIPE_REVENUE_SOURCE).map(pair => pair.asset))];
-  // Before the days: they then hold everything the scan and the reads found.
-  const [tempoScan, reads] = await Promise.all([
+  const [tempoScan, reads, stripe, stripeHoles, { dayRows, throughRows }] = await Promise.all([
     pairs.some(({ source }) => source === TEMPO_MPP_SOURCE) ? loadTempoScan(store, now) : null,
     pairs.some(({ source }) => source === ADSENSE_REVENUE_SOURCE) ? loadRevenueReads(store, assetIds) : null,
-  ]);
-  const [stripe, { dayRows, throughRows }] = await Promise.all([
     loadStripeCalendar(store, fallback.timeZone, stripeWindow.from, stripeWindow.to, stripeAssets),
+    stripeAssets.length > 0 ? loadStripeHoles(store, fallback.timeZone, stripeAssets) : null,
     store.read(async (tx) => ({
       dayRows: await tx.query<{ asset: string; source: string; currency: string; date: string; amountMinor: bigint; salesMinor: bigint | null; refundsMinor: bigint | null; feesMinor: bigint | null; payments: number | null; refunds: number | null }>(
         `SELECT r.asset_id AS asset, r.source, r.currency, r.revenue_date::text AS date, SUM(r.amount_minor)::bigint AS "amountMinor",
@@ -177,13 +179,14 @@ export async function loadRevenueHistories(store: WorkspaceStore, options: Reven
     if (pair.source === STRIPE_REVENUE_SOURCE) {
       const calendar = stripe.get(stripeCalendarKey(pair.asset, pair.currency));
       return { ...source, clock: fallback, currency: pair.currency, since: pair.since, days: calendar?.days ?? [],
-        reportedThrough: calendar?.reportedThrough ?? null, partialDates: calendar?.partialDates };
+        reportedThrough: calendar?.reportedThrough ?? null, partialDates: calendar?.partialDates,
+        skipped: stripeHoles?.get(pair.asset) };
     }
     const read = reads?.get(revenueReadsKey(pair.asset, pair.source));
     return { ...source, currency: pair.currency, since: pair.since,
       days: daysOf.get(key(pair)) ?? [], reportedThrough: throughOf.get(key(pair)) ?? null,
       ...(tempoScan && pair.source === TEMPO_MPP_SOURCE ? { scan: tempoScan(pair.asset) } : {}),
-      ...(read ? { reads: read } : {}) };
+      ...(read ? { readThrough: read.through, skipped: read.skipped } : {}) };
   }))]));
 }
 
@@ -218,10 +221,10 @@ export function wallYesterdayRevenue(history: SiteRevenueHistory, today: string,
     if (source.since > last) continue;
     due = true;
     const whole = source.days.map((reading) => reading.date).filter((day) => !source.partialDates?.includes(day));
-    const latest = answeredThrough([source.reportedThrough ?? '', ...whole].sort().at(-1) || null, source.reads);
+    const latest = answeredThrough([source.reportedThrough ?? '', ...whole].sort().at(-1) || null, source.readThrough);
     const expected = revenueExpectedThrough(now, source.clock);
     const missing = unreadDays({ everyDay: statesEveryDay(source.source), since: source.since, days: whole, latest,
-      skipped: new Set(source.reads?.skipped.flatMap(eachDay)), archived }, first, last < expected ? last : expected);
+      skipped: new Set(source.skipped?.flatMap(eachDay)), archived }, first, last < expected ? last : expected);
     if (missing) unread.push({ source: source.source, provider: source.provider, timeZone: zone,
       ...(source.scan === undefined ? {} : { scan: source.scan }), ...missing, through: missing.through ?? latest });
     const sourceToday = revenueCalendarDate(now, zone);

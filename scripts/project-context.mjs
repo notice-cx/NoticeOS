@@ -20,6 +20,7 @@ export const SECTION_VERSIONS = Object.freeze([
   'e8c8e3fba86c3d55587512df0c55d31c8b7ed5dbc8ce5a440eff8783078fee76',
   'e30f0f232718241852733e8d30a8f005a4650c89cd75d3d97fa64a5490a7300b',
   '10a76c8124943561b7c2c158e3e98ed7222080a63d2365939d80d5db513241c6',
+  'ac2d77ec0061112d96cca81c31535ae42abdf97d0c5797a0819f51127670329c',
 ]);
 export const sectionVersion = section => createHash('sha256').update(section).digest('hex');
 /** `advice` is what the person can do about it, and never quotes their file. */
@@ -51,11 +52,11 @@ export function agentBlock(sourceRoot = SOURCE) {
   const contract = fs.readFileSync(path.join(sourceRoot, 'config/beads.README.md'), 'utf8');
   const match = /<!-- spoke-stanza:begin -->\n([\s\S]+?)\n<!-- spoke-stanza:end -->/u.exec(contract);
   if (!match) refuse();
-  return `${BEGIN}\n## NoticeOS project context\n\n` +
+  return `${BEGIN}\n## Notice project context\n\n` +
     'Before changing a measured surface, check the project\'s open readback tasks for an active measurement window.\n' +
     'Keep this project\'s goals, verification commands, protected operations and dated STATE in its own context pack.\n' +
     'Production reads and writes require the owner\'s explicit approval for the exact target, action and verification.\n' +
-    'Provider credentials are connected in NoticeOS. This repository never pulls external analytics about itself.\n\n' +
+    'Provider credentials are connected in Notice. This repository never pulls external analytics about itself.\n\n' +
     `<!-- spoke-stanza:begin -->\n${match[1]}\n<!-- spoke-stanza:end -->\n${END}\n`;
 }
 

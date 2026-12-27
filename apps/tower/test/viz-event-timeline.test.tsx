@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   EventTimeline,
   layoutEventTimeline,
@@ -272,6 +272,41 @@ describe("EventTimeline", () => {
     expect(within(panel).getByRole("link", { name: "Title tags updated" })).toHaveAttribute("href", "/assets/area-code.example/activity");
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole("group", { name: "3 events on Acorn Atlas around 1:15 PM today" })).toBeNull();
+  });
+
+  describe("once the browser has measured the type", () => {
+    // jsdom lays nothing out: a plot of the given width, "Now" as wide as Inter
+    // draws it, and on a scaled-down page every box smaller on the screen.
+    const named = (fontSize: number, plotWidth = 343, pageScale = 1) => {
+      const own = (node: HTMLElement) => node.textContent?.trim() === "Now" && node.tagName === "SPAN" ? (32 * fontSize) / 12 : plotWidth;
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) { return own(this); });
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { return new DOMRect(0, 0, own(this) * pageScale, 20); });
+      const style = document.head.appendChild(document.createElement("style"));
+      style.textContent = `.text-xs { font-size: ${fontSize}px }`;
+      try {
+        const { container } = draw({
+          lanes: [{ id: "a", label: "A" }], nowMs: NOW, nameAll: true, ariaLabel: "x", window: { from: iso(NOW - 7 * DAY), to: iso(NOW) },
+          spans: [{ id: "s", lane: "a", from: iso(NOW - 2 * DAY), to: null, severity: "warn", label: "No review task for the Dec 14 search report" }],
+        });
+        return container.querySelector("[data-span-label-above]")?.textContent ?? null;
+      } finally {
+        style.remove();
+        vi.restoreAllMocks();
+      }
+    };
+
+    it("prints a name that fits a phone at the normal text size", () => {
+      expect(named(12)).toBe("No review task for the Dec 14 search report");
+    });
+
+    it("leaves out a name that enlarged text makes too long", () => {
+      expect(named(24)).toBeNull();
+    });
+
+    it("prints the same name on a TV page as on one scaled down to a laptop", () => {
+      expect(named(16, 440)).toBe("No review task for the Dec 14 search report");
+      expect(named(16, 440, 0.75)).toBe("No review task for the Dec 14 search report");
+    });
   });
 
   it("draws one track without a name column when compact", () => {

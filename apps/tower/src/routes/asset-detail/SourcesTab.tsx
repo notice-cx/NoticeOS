@@ -444,7 +444,7 @@ function NextRun({ provider, nowMs }: { provider: string; nowMs: number }) {
 function UptimeCheck({ evidence, nowMs }: { evidence: IntegrationEvidence; nowMs: number }) {
   const age = formatAge(ageMs(nowMs, evidence.at));
   const down = evidence.polarity === "against";
-  // The check may be awaiting confirmation even when NoticeOS is online.
+  // The check may be awaiting confirmation even when Notice is online.
   const unverified = !down && evidence.verification === undefined;
   return (
     <span className={cn("tabular-nums", down && "text-error")}>

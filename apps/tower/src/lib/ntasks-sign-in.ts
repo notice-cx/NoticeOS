@@ -156,7 +156,7 @@ interface PendingSignIn {
   returnTo: string;
   /** Whether Ntasks held this Tower address when the sign-in began. */
   held: boolean;
-  /** Captured NoticeOS workspace and session, for a hosted sign-in. */
+  /** Captured Notice workspace and session, for a hosted sign-in. */
   workspaceSession?: string;
 }
 

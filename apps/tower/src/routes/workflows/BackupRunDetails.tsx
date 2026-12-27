@@ -56,7 +56,7 @@ function Leftovers({ folders, unreadable, oldest, administrator }: OffsiteLeftov
   </StatusBanner>;
 }
 export function BackupExecutionDetails({ children }: { children: ReactNode }) {
-  return <details className="border-t border-border pt-4"><summary className="cursor-pointer text-sm font-medium">Execution details</summary><div className="mt-4">{children}</div></details>;
+  return <details className="border-t border-border pt-4"><summary className="cursor-pointer text-sm font-medium">Run details</summary><div className="mt-4">{children}</div></details>;
 }
 export function BackupRunDetails({ run, captured, pending }: { run: WorkflowRun | null; captured: WorkflowsPayload['backup']; pending: boolean }) {
   const recorded = run && captured?.runId === run.id ? captured : null;
