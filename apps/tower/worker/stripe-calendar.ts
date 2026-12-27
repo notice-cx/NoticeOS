@@ -127,7 +127,7 @@ export async function loadStripeCalendar(
  * is read at once: one added later leaves no such days. An older row states a
  * whole UTC day. */
 export async function loadStripeHoles(store: WorkspaceStore, timeZone: string, assets: readonly string[] | null = null): Promise<Map<string, DayStretch[]>> {
-  const rows = await store.read((tx) => tx.query<DayStretch & { asset: string }>(
+  const rows = await store.read((tx) => tx.query<{ asset: string; from: string; to: string }>(
     `WITH reads AS (
        SELECT r.asset_id, r.account_ref,
               COALESCE((to_jsonb(r)->>'covered_from')::timestamptz, r.revenue_date::timestamp AT TIME ZONE 'UTC') AS starts,
