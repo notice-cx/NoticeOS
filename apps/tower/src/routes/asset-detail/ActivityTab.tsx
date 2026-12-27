@@ -1,4 +1,4 @@
-import { useCanEditWorkspace, useOwnerToast } from "@/lib/browser-context";
+import { useBrowserRuntime, useCanEditWorkspace, useOwnerToast } from "@/lib/browser-context";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import {
   Ban,
@@ -47,6 +47,7 @@ import { useProductTaskPath } from "@/lib/product-task-links";
 import { Hero, Panel } from "@/routes/asset-detail/shared";
 import { PageAnswer } from "@/components/surface/PageAnswer";
 import { DeploysWithoutCheck } from "@/routes/asset-detail/DeploysWithoutCheck";
+import { ReleaseRecovery } from "@/routes/asset-detail/ReleaseRecovery";
 import { WatchComposer, WatchesStrip } from "@/routes/asset-detail/WatchComposer";
 
 /** Keep the activity URL and history anchors for links from alerts and reports. */
@@ -65,6 +66,7 @@ export function ActivityTab({
 }) {
   return (
     <div className="flex flex-col gap-6">
+      <ReleaseRecovery data={data} nowMs={nowMs} />
       <TimelineSection data={data} nowMs={nowMs} seed={seed} onWatch={onWatch} onSeedDone={onSeedDone} />
       <ReclamationSection reclamation={data.reclamation} />
       {/* No "about this history": the timeline's own Record action says it is
@@ -435,6 +437,7 @@ function AnnotationComposer({
 }) {
   const toast = useOwnerToast();
   const recordAnnotation = useAnnotationWriter(assetId);
+  const hosted = useBrowserRuntime().owner.mode === "hosted";
   const [kind, setKind] = useState<AnnotationKind>("deploy");
   const [note, setNote] = useState("");
   const [at, setAt] = useState(() => toLocalDateTimeInput(Date.now()));
@@ -546,6 +549,11 @@ function AnnotationComposer({
           {saving ? "Saving…" : "Record"}
         </Button>
       </div>
+      {hosted && kind === "incident" ? (
+        <p className="text-xs text-muted-foreground">
+          This also limits every kind of change to this product to Observe until an owner chooses again on Settings.
+        </p>
+      ) : null}
       {/* Only a refusal, and only while there is one: a time typed into the
           future is the one thing the picker's limit cannot stop. */}
       {futureTime ? (

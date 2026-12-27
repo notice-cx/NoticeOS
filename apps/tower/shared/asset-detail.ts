@@ -1726,6 +1726,8 @@ export interface AssetDetailPayload {
   productGoal: import("./product-goal").WorkspaceGoal | null;
   /** Which sources a person confirmed or rejected for this product. Null: none yet. */
   sourceMatches: import("./source-match").SourceMatches | null;
+  /** Null for the System and an archived product, which ship nothing. */
+  releaseRecovery: import("./release-recovery").ReleaseRecoveryView | null;
   productEvidence: {
     code: { generatedAt: string; build: boolean | null; tests: boolean | null } | null;
     reportedAt: string | null;
@@ -1764,6 +1766,8 @@ export interface AssetDetailPayload {
    * read did not carry: a capped timeline that does not say it is capped
    * reads as the whole history. */
   annotations: AnnotationTimeline;
+  /** Null for the System product and an archived one: nothing is delegated there. */
+  delegation: import("@noticeos/contract/delegation").ProductDelegation | null;
   /** Pre-registered outcome checks for this asset. The strip is read-only — a
    * registered comparison must survive learning the answer, and evaluation
    * belongs to the scheduled job — but the Timeline section can open one

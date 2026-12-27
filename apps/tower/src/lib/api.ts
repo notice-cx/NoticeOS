@@ -52,8 +52,10 @@ import type {
   DecisionStatus,
 } from "@shared/asset-detail";
 import type { AssetDetailResponse, AssetDetailView } from "@shared/asset-detail-views";
+import type { DelegationWrite, ProductDelegation } from "@noticeos/contract/delegation";
 import type { GoalWrite, WorkspaceGoal } from "@shared/product-goal";
 import type { SourceMatches, SourceMatchWrite } from "@shared/source-match";
+import type { RecoveryWrite, ReleaseRecoveryView } from "@shared/release-recovery";
 import type {
   CollectNowResult,
   ConnectVerdict,
@@ -1878,6 +1880,28 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
       }
       return saved;
     }),
+    saveReleaseRecovery: bind(async (fetch: ApiTransport, asset: string, change: RecoveryWrite) => {
+      const response = await fetch("/api/assets/" + encodeURIComponent(asset) + "/recovery", {
+        method: "POST", headers: JSON_WRITE_HEADERS, body: JSON.stringify(change),
+      });
+      if (!response.ok) throw await refusal(response, "Couldn’t save the release check.");
+      const saved = await response.json() as ReleaseRecoveryView;
+      if (saved.version !== change.expect + 1 || !Array.isArray(saved.items) || saved.mayPublish !== false) {
+        throw new ApiError("Couldn’t confirm the release check.", response.status);
+      }
+      return saved;
+    }),
+    saveDelegation: bind(async (fetch: ApiTransport, asset: string, change: DelegationWrite) => {
+      const response = await fetch("/api/assets/" + encodeURIComponent(asset) + "/delegation", {
+        method: "POST", headers: JSON_WRITE_HEADERS, body: JSON.stringify(change),
+      });
+      if (!response.ok) throw await refusal(response, "Couldn’t save how far Notice may go.");
+      const saved = await response.json() as ProductDelegation;
+      if (saved.version !== change.expect + 1 || saved.saved?.choices[change.kind]?.level !== change.level || saved.mayPublish !== false) {
+        throw new ApiError("Couldn’t confirm how far Notice may go.", response.status);
+      }
+      return saved;
+    }),
     createAnnotation: bind(createAnnotationRequest),
     createWatchWindow: bind(createWatchWindowRequest),
     fetchConfigWritable: bind(fetchConfigWritableRequest),
@@ -1981,6 +2005,8 @@ export const {
   recordDecision,
   saveProductGoal,
   saveSourceMatch,
+  saveReleaseRecovery,
+  saveDelegation,
   createAnnotation,
   createWatchWindow,
   fetchConfigWritable,

@@ -107,6 +107,8 @@ export type AssetMutationRoute =
   | { readonly kind: 'decision'; readonly asset: string }
   | { readonly kind: 'goal'; readonly asset: string }
   | { readonly kind: 'source-match'; readonly asset: string }
+  | { readonly kind: 'recovery'; readonly asset: string }
+  | { readonly kind: 'delegation'; readonly asset: string }
   | { readonly kind: 'annotation'; readonly asset: string }
   | { readonly kind: 'watch'; readonly asset: string }
   | { readonly kind: 'flag'; readonly number: number };
@@ -122,12 +124,14 @@ export function assetMutationRequest(request: Request): AssetMutationRoute | nul
     return Object.freeze({ kind: 'flag', number: Number(flag[1]) });
   const match = /^\/api\/assets\/([^/]+)\/source-match$/u.exec(url.pathname);
   if (match) return request.method === 'POST' ? Object.freeze({ kind: 'source-match', asset: match[1]! }) : null;
-  const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|watch-windows|order|goal|erase))?$/u.exec(url.pathname);
+  const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|watch-windows|order|goal|recovery|delegation|erase))?$/u.exec(url.pathname);
   if (!asset) return null;
   const kind = asset[2] === 'decisions' && ['POST', 'DELETE'].includes(request.method) ? 'decision'
     : asset[2] === 'annotations' && request.method === 'POST' ? 'annotation'
     : asset[2] === 'watch-windows' && request.method === 'POST' ? 'watch'
     : asset[2] === 'goal' && request.method === 'POST' ? 'goal'
+    : asset[2] === 'recovery' && request.method === 'POST' ? 'recovery'
+    : asset[2] === 'delegation' && request.method === 'POST' ? 'delegation'
     : asset[2] === 'order' && request.method === 'PATCH' ? 'order'
     : asset[2] === 'erase' && request.method === 'POST' ? 'erase'
     : asset[2] === undefined && request.method === 'PATCH' ? 'column' : null;
@@ -153,6 +157,8 @@ export async function assetMutationInput(request: Request): Promise<{
   }
   else if (route.kind === 'goal') onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction', 'plan']);
   else if (route.kind === 'source-match') onlyKeys(body, ['createdAt', 'expect', 'source', 'ref', 'match']);
+  else if (route.kind === 'recovery') onlyKeys(body, ['createdAt', 'expect', 'release', 'subject', 'step']);
+  else if (route.kind === 'delegation') onlyKeys(body, ['createdAt', 'expect', 'kind', 'level', 'days']);
   else if (route.kind === 'annotation') onlyKeys(body, ['kind', 'at', 'ref', 'note']);
   else if (route.kind === 'watch') onlyKeys(body, WATCH_WINDOW_FIELDS);
   else if (route.kind === 'decision') onlyKeys(body, request.method === 'POST' ? ['kind', 'key', 'status', 'note'] : ['kind', 'key', 'note']);
@@ -886,6 +892,9 @@ export async function towerOperation(request: Request): Promise<WorkspaceOperati
     if (mutation.kind === 'erase') return operation('assets.write');
     if (mutation.kind === 'goal') return operation('assets.write');
     if (mutation.kind === 'source-match') return operation('assets.write');
+    if (mutation.kind === 'recovery') return operation('assets.write');
+    // Widening what agents may do is an owner's act, like admitting a member.
+    if (mutation.kind === 'delegation') return operation('memberships.manage');
     if (mutation.kind === 'annotation') return operation('annotations.write', ['createAnnotation']);
     if (mutation.kind === 'watch') return operation('measurement.write', ['createWatchWindow']);
     return operation(mutation.kind === 'flag' && body.action === 'tune' ? 'measurement.write' : 'findings.write');
