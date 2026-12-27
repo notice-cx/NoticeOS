@@ -152,14 +152,20 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   leftOut("GET /api/runner/ingest/api/capacity", "Commands on the same computer use this door; COMMAND_PATHS lists what covers each one."),
 ];
 
+/** Addresses only customer mode answers, held to the same roles. */
+export const CUSTOMER_ROUTES: readonly StandaloneRoute[] = [
+  served("viewer", "GET /api/collection-sources"),
+  served("owner", "POST /api/collection-sources", { body: { source: "google", on: false, expect: 0 } }),
+  ownCheck("POST /api/customer-workspaces", "The server's settings name who may use it, whatever their role; customer-workspaces-route.test.ts covers that person.",
+    { body: { kind: "list" } }),
+];
+
 /** Read before a workspace is chosen, or only in customer mode. They are not
  * standalone features, so nothing can be missing from them. */
 export const NOT_STANDALONE_FEATURES: Readonly<Record<string, string>> = {
   "/api/app-release": "The version of the app a page was loaded from, in every profile.",
   "/api/session": "Who is signed in, in every profile.",
   "/api/demo/presentation": "The public demo's own page.",
-  "/api/customer-workspaces": "The page of the person who runs a customer server; its own route tests cover who may use it.",
-  "/api/collection-sources": "The sources a customer workspace's owner switches on and off; standalone names them in its own settings.",
   "/api/me/preferences/view": "A signed-in person's saved view; standalone keeps it in the browser.",
   "/api/me/preferences/return": "A signed-in person's last visit to Home and their reminders; standalone keeps them in the browser.",
   "/api/pulse": "Where a site sends its own report; standalone takes it through the command door.",

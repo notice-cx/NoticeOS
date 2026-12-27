@@ -356,6 +356,13 @@ describe("the Worker's fetch switch", () => {
       expect(body).toEqual({ ok: true });
     });
 
+    it.each([["/api/collection-sources", undefined], ["/api/collection-sources", { source: "google", on: false, expect: 0 }],
+      ["/api/customer-workspaces", { kind: "list" }]])("has no customer-mode address %s", async (address, body) => {
+      const { status } = await call(new Request(`https://tower.test${address}`, body && { method: "POST",
+        headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+      expect(status).toBe(404);
+    });
+
     it("answers an unknown /api/* path 404 not_found", async () => {
       const { status, body } = await call(get("/api/nothing-here"));
 
