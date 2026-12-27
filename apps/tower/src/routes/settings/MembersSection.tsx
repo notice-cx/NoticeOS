@@ -137,7 +137,7 @@ function OwnerMembers() {
           <label htmlFor="invite-role" className="block text-sm font-medium">Role</label>
           <RoleSelect id="invite-role" value={role} disabled={busy} onChange={setRole} />
         </div>
-        <Button type="submit" disabled={busy || !roster}>Invite</Button>
+        <Button type="submit" size="sm" disabled={busy || !roster}>Invite</Button>
       </form>
       {notice ? <div role="status" data-status-for="members" className={`mt-3 text-sm ${notice.error ? 'text-error' : 'text-muted-foreground'}`}>{notice.text}</div> : null}
     </SettingsPanel>

@@ -943,7 +943,7 @@ function CollectionSection({ settings }: { settings: SettingsPayload }) {
         {collection.pullAssets.length === 0 ? (
           // A state, not a sentence: nothing is fetched, so every asset sends its own.
           <p data-pull-none>
-            <StateChip tone="na" label="Products send their own reports" subject="collection:portfolio" />
+            <StateChip tone="na" label="Products send their own reports" subject="collection:portfolio" className="whitespace-normal" />
           </p>
         ) : (
           collection.pullAssets.map((entry) => (
@@ -1300,7 +1300,7 @@ function BoardProjects() {
       : <ul className="divide-y divide-border">
         {projects.map(({ asset, project, prefix }) => <li key={asset} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <ProjectSite id={asset} name={project?.displayName ?? asset} />
-          <span className="rounded-tag bg-muted px-2 py-1 text-xs text-muted-foreground">
+          <span className="rounded-tag bg-muted px-2 py-1 text-xs text-secondary-foreground">
             <span className="sr-only">Task prefix </span>{prefix}
           </span>
         </li>)}

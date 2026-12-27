@@ -120,7 +120,7 @@ function SystemMap({ credentials, items, nowMs }: { credentials: Parameters<type
   return (
     <section aria-label="How the System runs" className="min-w-0 pt-3" data-surface-hero="" data-system-map="">
       <SectionLabel title="How the System runs" className="mb-4" />
-      <FlowGraph nodes={graph.nodes} edges={graph.edges} nowMs={nowMs} ariaLabel="How the System runs: data sources, collectors, store, the Tower and backups" />
+      <FlowGraph nodes={graph.nodes} edges={graph.edges} nowMs={nowMs} ariaLabel="How the System runs: data sources, data collection, saved data, the app and TV, and backups" />
     </section>
   );
 }

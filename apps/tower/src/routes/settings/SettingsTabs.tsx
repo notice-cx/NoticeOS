@@ -110,7 +110,7 @@ export function SettingsTabs({ shown, current }: { shown: readonly SettingsTab[]
     const Icon = TAB_ICON[key];
     return {
       group: GROUP[key], key, to: settingsPath(key), label: TAB_LABEL[key], end: key === "general",
-      glyph: <Icon aria-hidden className="order-first size-4 shrink-0" />,
+      glyph: <Icon aria-hidden className="size-4 shrink-0" />,
     };
   });
   return <>

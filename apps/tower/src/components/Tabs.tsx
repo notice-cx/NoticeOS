@@ -226,17 +226,18 @@ export function Tabs({ label, tabs, idBase, panelId, retainKeyboardFocus = false
                   : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
+              {vertical ? tab.glyph : null}
               <span>{tab.label}</span>
-              {(!!tab.glyph || tab.count !== undefined) && (
+              {((!vertical && !!tab.glyph) || tab.count !== undefined) && (
                 <span key={vertical ? "column" : "row"} data-tab-mark className="inline-flex items-center gap-2">
-                  {tab.glyph}
+                  {vertical ? null : tab.glyph}
                   {tab.count === undefined ? null : (
                     <span
                       className={cn(
                         "rounded-tag px-1.5 text-xs tabular-nums",
                         selected
                           ? "bg-muted text-foreground"
-                          : "bg-muted text-muted-foreground",
+                          : "bg-muted text-secondary-foreground",
                       )}
                     >
                       {tab.count}

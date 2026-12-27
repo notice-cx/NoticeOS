@@ -101,7 +101,7 @@ describe('workflow operating surface', () => {
     data.runtime = { ...data.runtime!, onlyListedJobs: true, registeredJobs: ['asset-zero'],
       jobs: [{ id: 'asset-zero', enabled: false, cron: '0 3 * * *', nextRun: null }] };
     mount('/health/operations/schedule');
-    expect(await screen.findByRole('link', { name: 'NoticeOS report' })).toBeVisible();
+    expect(await screen.findByRole('link', { name: 'Notice report' })).toBeVisible();
     expect(screen.getByText('No upcoming run')).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Live traffic and counters' })).toBeNull();
     cleanup();

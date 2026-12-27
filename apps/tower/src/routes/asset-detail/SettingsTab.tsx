@@ -278,7 +278,7 @@ function IdentityCard({ asset, nowMs }: { asset: AssetInfo; nowMs: number }) {
     <Panel title="Identity">
       {asset.isOs ? null : !canEdit ? <KnobRow label="Product type" value={ASSET_TYPE_LABEL[assetType]} /> : (
         <KnobRow label="Product type" value={
-          <select aria-label="Product type" value={askedType ?? assetType} className={fieldClass}
+          <select aria-label="Product type" value={askedType ?? assetType} className={`${fieldClass} max-w-full`}
             disabled={savingType || !writable.writable || wall.data === undefined || wall.data.dashboard?.refused?.sites !== undefined}
             onChange={(event) => void changeType(event.target.value)}>
             {ASSET_TYPES.map((type) => <option key={type} value={type}>{ASSET_TYPE_LABEL[type]}</option>)}
