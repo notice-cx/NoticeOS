@@ -13,19 +13,24 @@ import {
 
 const EvidenceContext = createContext<{ context: RecommendationContext; nowMs: number } | null>(null);
 
-/** All asset recommendation surfaces read one request-scoped snapshot; the
- * tabs that show recommendations mount it. Callers without it stay unverified. */
-export function RecommendationEvidenceProvider({ data, nowMs, children }: {
-  data: Pick<AssetDetailPayload, "executive" | "recommendationEvidence" | "handoffTasks" | "operator" | "decisions" | "annotations">;
-  nowMs: number;
-  children: ReactNode;
-}) {
-  const context: RecommendationContext = {
+type EvidenceSource = Pick<AssetDetailPayload, "executive" | "recommendationEvidence" | "handoffTasks" | "operator" | "decisions" | "annotations">;
+
+export function recommendationContext(data: EvidenceSource): RecommendationContext {
+  return {
     generatedAt: data.executive?.generatedAt ?? null, sources: data.recommendationEvidence ?? null,
     handoffs: data.handoffTasks, taskSnapshotAt: data.operator.capturedAt,
     decisions: data.decisions, annotations: data.annotations,
   };
-  return <EvidenceContext.Provider value={{ context, nowMs }}>{children}</EvidenceContext.Provider>;
+}
+
+/** All asset recommendation surfaces read one request-scoped snapshot; the
+ * tabs that show recommendations mount it. Callers without it stay unverified. */
+export function RecommendationEvidenceProvider({ data, nowMs, children }: {
+  data: EvidenceSource;
+  nowMs: number;
+  children: ReactNode;
+}) {
+  return <EvidenceContext.Provider value={{ context: recommendationContext(data), nowMs }}>{children}</EvidenceContext.Provider>;
 }
 
 export function useRecommendationValidity(subject: RecommendationSubject): RecommendationValidity {

@@ -42,6 +42,7 @@ import { AssetsTable } from "@/routes/assets/AssetsTable";
 import { HealthSplit } from "@/routes/assets/HealthSplit";
 import { PortfolioDecision } from "@/routes/assets/PortfolioDecision";
 import { useRecentWork, withReportedWork } from "@/routes/assets/product-work";
+import { PortfolioNext } from "@/routes/assets/PortfolioNext";
 import { PortfolioPage } from "@/routes/assets/PortfolioPage";
 import { ChannelsModule } from "@/routes/home/ChannelsModule";
 import { GapsModule } from "@/routes/home/GapsModule";
@@ -235,6 +236,7 @@ export function AssetsRoute() {
             </div>
             {decision}
           </div>
+          {backupPreview ? null : <PortfolioNext wall={data} nowMs={now} />}
 
           <div className="flex flex-col gap-3">
             <FilterFold active={status === "all" ? 0 : 1} label="Order & stage">
