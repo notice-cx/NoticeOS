@@ -45,6 +45,9 @@ for (const tab of ['', '/workspace', '/projects', '/members', '/apps', '/you']) 
 for (const { id, surface } of ALL_SCHEDULED_JOBS) {
   pages.set(`/demo/${surface === 'system' ? 'health/operations' : 'workflows'}/${id}`, 'run');
 }
+// A job's run, such as `backup@2026-10-16T04:00:00.000Z/1`: the job, its time
+// or `manual`, then up to two ids. No other filter accepts a slash.
+const jobRun = /^[a-z\d-]{1,40}@(?:manual|\d{4}-\d\d-\d\dT[\d:.]{8,12}Z)(?:\/[\da-f-]{1,64}){1,2}$/u;
 for (const { id } of catalog) {
   pages.set(`/demo/tasks/projects/${id}`, '');
   pages.set(`/demo/tasks/projects/${id}/tasks`, taskFilters);
@@ -71,7 +74,8 @@ function pageAllowed({ pathname, search, searchParams }) {
   if (!filters || !searchParams.size) return false;
   const keys = new Set(filters.split(' '));
   for (const [key, value] of searchParams) {
-    if (!keys.delete(key) || !/^[\p{L}\p{M}\p{N} ._:@,+&'()-]{1,128}$/u.test(value)) return false;
+    if (!keys.delete(key)) return false;
+    if (!/^[\p{L}\p{M}\p{N} ._:@,+&'()-]{1,128}$/u.test(value) && !(key === 'run' && jobRun.test(value))) return false;
     if (key === 'project' && !catalog.some(item => item.id === value)) return false;
     if (key === 'task' && !task(value, project)) return false;
     if (key === 'asset' && !product(value)) return false;

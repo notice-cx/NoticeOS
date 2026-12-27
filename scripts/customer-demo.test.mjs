@@ -104,10 +104,12 @@ test('rehearsals start with fresh task boards for exactly the two public product
 // Split requests between the two customer fixtures to stay within each
 // server's initial allowance. The preview can accept both sets at once.
 const workspacePages = ['/demo', '/demo/assets?product=Trail+Notes&health=all', '/demo/agents',
-  '/demo/tasks?view=waiting', '/demo/tasks/tn-map1?project=trailnotes.example', '/demo/financials?period=2026-10'];
+  '/demo/tasks?view=waiting', '/demo/tasks/tn-map1?project=trailnotes.example', '/demo/financials?period=2026-10',
+  '/demo/health/operations/backup?run=backup%402026-10-16T04%3A00%3A00.000Z%2F1'];
 const productPages = ['/demo/assets/trailnotes.example/growth?range=28', '/demo/assets/pinwell.example',
   '/demo/assets/pinwell.example/tasks', '/demo/assets/trailnotes.example/settings', '/demo/tasks/pw-help?project=pinwell.example'];
-const unsupportedPages = ['/demo/agents?workspace=east', '/demo/tasks/tn-1', '/demo/results/',
+const unsupportedPages = ['/demo/health/operations/backup?run=..%2Fprivate', '/demo/workflows?q=backup%402026-10-16T04%3A00%3A00.000Z%2F1',
+  '/demo/health/operations/backup?run=backup%402026-10-16T04%3A00%3A00.000Z%2F..%2F1', '/demo/agents?workspace=east', '/demo/tasks/tn-1', '/demo/results/',
   '/demo/products/light-brief', '/demo/products/weeknight-pantry', '/demo/products/fresh-rows',
   '/demo/assets/lightbrief.example/tasks', '/demo/assets/weeknightpantry.example/settings', '/demo/assets/freshrows.example',
   '/demo/tasks/lb-map1', '/demo/tasks?project=freshrows.example', '/demo/tasks/projects/weeknightpantry.example',
