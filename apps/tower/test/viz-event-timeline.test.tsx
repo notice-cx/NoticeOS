@@ -274,11 +274,13 @@ describe("EventTimeline", () => {
     expect(screen.queryByRole("group", { name: "3 events on Acorn Atlas around 1:15 PM today" })).toBeNull();
   });
 
-  describe("on a phone, once the browser has measured the type", () => {
-    // jsdom lays nothing out: a 343px plot, and "Now" as wide as Inter draws it.
-    const named = (fontSize: number) => {
-      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 343, 20));
-      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue((32 * fontSize) / 12);
+  describe("once the browser has measured the type", () => {
+    // jsdom lays nothing out: a plot of the given width, "Now" as wide as Inter
+    // draws it, and on a scaled-down page every box smaller on the screen.
+    const named = (fontSize: number, plotWidth = 343, pageScale = 1) => {
+      const own = (node: HTMLElement) => node.textContent?.trim() === "Now" && node.tagName === "SPAN" ? (32 * fontSize) / 12 : plotWidth;
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) { return own(this); });
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { return new DOMRect(0, 0, own(this) * pageScale, 20); });
       const style = document.head.appendChild(document.createElement("style"));
       style.textContent = `.text-xs { font-size: ${fontSize}px }`;
       try {
@@ -293,12 +295,17 @@ describe("EventTimeline", () => {
       }
     };
 
-    it("prints a name that fits at the normal text size", () => {
+    it("prints a name that fits a phone at the normal text size", () => {
       expect(named(12)).toBe("No review task for the Dec 14 search report");
     });
 
     it("leaves out a name that enlarged text makes too long", () => {
       expect(named(24)).toBeNull();
+    });
+
+    it("prints the same name on a TV page as on one scaled down to a laptop", () => {
+      expect(named(16, 440)).toBe("No review task for the Dec 14 search report");
+      expect(named(16, 440, 0.75)).toBe("No review task for the Dec 14 search report");
     });
   });
 

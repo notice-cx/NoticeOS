@@ -571,12 +571,15 @@ export function layoutEventTimeline(props: EventTimelineProps, plotWidth: number
 
 const pct = (share: number) => `${(share * 100).toFixed(3)}%`;
 
+/** A box's width in its own pixels. A scaled-down TV page draws its type and
+ * its boxes smaller alike, so the width is taken before that scale, as the
+ * type size is. */
 function useWidth(ref: RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node) return;
-    const measure = () => setWidth(Math.round(node.getBoundingClientRect().width));
+    const measure = () => setWidth(node.offsetWidth);
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
