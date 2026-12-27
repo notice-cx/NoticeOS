@@ -178,14 +178,15 @@ it('places model activity and measured work outcomes on the Agents report', () =
   stats.work.velocity.keys = ['Other'];
   stats.work.velocity.names = { Other: 'Other' };
   state.read.mockReturnValue(stats);
-  state.assets = [{ id: 'example.com', displayName: 'Example', work: null,
-    watches: { open: 2, latest: { outcome: 'ship_confirmed', nextCheckDate: null, closedAt: '2026-10-14T10:00:00Z' } },
-  } as unknown as AssetCard];
+  const measured = (id: string, proven: boolean) => ({ id, displayName: id, work: null, watches: { open: 1, latest: { outcome: 'ship_confirmed',
+    nextCheckDate: null, closedAt: '2026-10-14T10:00:00Z', effect: { method: proven ? 'comparison' : 'before-after', verdict: proven ? 'benefit' : 'not-proven',
+      reason: proven ? null : 'no-comparison', pct: 12, low: proven ? 8 : null, high: proven ? 16 : null, proven } } } }) as unknown as AssetCard;
+  state.assets = [measured('compared.example', true), measured('before-after.example', false)];
   const page = render(<MemoryRouter><AgentsRoute /></MemoryRouter>);
   expect(page.container.querySelector('[data-agents-blocked]')).toHaveTextContent('3');
   expect([...page.container.querySelectorAll('[data-agent-row]')].map(row => row.getAttribute('data-agent-row'))).toEqual(['Claude Opus 5.5', 'Other']);
   expect(screen.getByRole('region', { name: 'Velocity' })).toBeInTheDocument();
-  expect(screen.getByRole('region', { name: 'Work outcomes' })).toHaveTextContent('1 confirmed · 2 being watched');
+  expect(screen.getByRole('region', { name: 'Work outcomes' })).toHaveTextContent('1 proven · 2 being watched');
 });
 
 it('keeps outside work attached to its product and treats an old assignment as unconfirmed', () => {
