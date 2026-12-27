@@ -159,7 +159,7 @@ For a demo installation, the procedure is a stopped backup of its four volumes; 
 - The finished set is copied under `<offsiteBackupDir>`, at the sync folder path that the backup report lists. Its name can differ from the local one.
 - Open **System health** > **Background operations** > **Backups** and select a run. Its contents table shows captured counts, selected asset and task database identifiers, omissions, and separate local-set and sync-folder results. The destination panels show the folders recorded during that run. On a customer server the page shows the same results without folder names and paths, because the members of a workspace cannot open the server's folders.
 
-New backup workers attach this metadata to execution history. An older run can show the latest private backup report only when its timestamps match that run. Missing contents or host paths remain unavailable; the page does not substitute today's settings. Workers without recorded host paths display their internal paths instead. **Execution details** expands the recorded stages.
+New backup workers attach this metadata to execution history. An older run can show the latest private backup report only when its timestamps match that run. Missing contents or host paths remain unavailable; the page does not substitute today's settings. Workers without recorded host paths display their internal paths instead. **Run details** expands the recorded stages.
 
 A complete set does not prove the offsite copy is synchronized or restorable; a completed offsite handoff proves the local copy was made, not that the sync client finished uploading. Only your rehearsal proves a restore. A backup never deletes any source rows; a complete backup is never a reason to delete rows from the store.
 

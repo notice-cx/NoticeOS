@@ -1026,13 +1026,13 @@ function collectionVisual(knob: KnobValueSetting, windowDays: number | null) {
     return (
       <dl className="m-0 flex flex-col gap-1 text-xs" data-collection-scale="panel-refresh-window">
         <div className="flex items-baseline justify-between gap-2">
-          <dt className="text-muted-foreground">Each pass requests</dt>
+          <dt className="text-muted-foreground">Each refresh reads</dt>
           <dd className="m-0 shrink-0 tabular-nums text-foreground">
             {weeks} {weeks === 1 ? "week" : "weeks"}
           </dd>
         </div>
         <div className="flex items-baseline justify-between gap-2">
-          <dt className="text-muted-foreground">Cost per pass</dt>
+          <dt className="text-muted-foreground">Cost per refresh</dt>
           <dd className="m-0 shrink-0 tabular-nums text-foreground" data-collection-cost>
             {formatUsd(0, { cents: true })}
           </dd>
@@ -1048,7 +1048,7 @@ function collectionVisual(knob: KnobValueSetting, windowDays: number | null) {
     return (
       <div data-collection-scale="panel-freshness-bar">
         <div className="flex items-baseline justify-between gap-2 text-xs">
-          <span className="text-muted-foreground">Of the history window</span>
+          <span className="text-muted-foreground">Of the history read</span>
           <span className="shrink-0 tabular-nums text-foreground">
             {n} of {windowDays} d
           </span>
@@ -1057,12 +1057,12 @@ function collectionVisual(knob: KnobValueSetting, windowDays: number | null) {
           className="mt-1.5"
           value={n}
           max={windowDays}
-          ariaLabel="Panel freshness bar as a share of the history window one pass requests"
+          ariaLabel="Days until stale as a share of the history each refresh reads"
         />
         <StateChip
           className="mt-1.5"
           tone={fits ? "affirmative" : "critical"}
-          label={fits ? "Fits the window" : "Outside the window"}
+          label={fits ? "Within the history" : "Longer than the history"}
           glyph={fits ? <Check className="size-3" /> : <X className="size-3" />}
           subject={`field:portfolio:${knob.key}`}
         />

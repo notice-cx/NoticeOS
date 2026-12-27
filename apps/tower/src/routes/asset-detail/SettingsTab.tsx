@@ -341,7 +341,7 @@ function OwningEntity({ asset }: { asset: AssetInfo }) {
   const rows = settings?.entities?.rows ?? [];
   if (!canEdit) {
     const owner = entityOfAsset(rows, asset.id);
-    return owner ? <KnobRow label="Owning entity" value={entityLabel(owner)} /> : null;
+    return owner ? <KnobRow label="Owner" value={entityLabel(owner)} /> : null;
   }
 
   // No entity declared yet: the row's value is the way to declare one, a link
@@ -349,7 +349,7 @@ function OwningEntity({ asset }: { asset: AssetInfo }) {
   if (settings === undefined || rows.length === 0) {
     return (
       <KnobRow
-        label="Owning entity"
+        label="Owner"
         value={
           settings === undefined ? (
             <span className="text-muted-foreground">—</span>
@@ -371,7 +371,7 @@ function OwningEntity({ asset }: { asset: AssetInfo }) {
   return (
     <KnobEditor
       statesReadOnly={false}
-      label="Owning entity"
+      label="Owner"
       assetId={asset.id}
       current={owner?.slug ?? ""}
       format={(value) => rows.find((row) => row.slug === value)?.name ?? "Nobody has said"}
@@ -483,11 +483,11 @@ function DataCollectionCard({ wiring, asset, nowMs }: { wiring: Wiring; asset: A
                 }}
               />
               <KnobRow
-                label="Wire format"
+                label="Report format"
                 value={pull.format}
               />
               <KnobRow
-                label="Auth source"
+                label="Signs in with"
                 value={<SecretPointer>{pull.auth}</SecretPointer>}
               />
             </>
@@ -500,7 +500,7 @@ function DataCollectionCard({ wiring, asset, nowMs }: { wiring: Wiring; asset: A
                 value={<span className="font-mono text-xs">{wiring.push.endpoint}</span>}
               />
               <KnobRow
-                label="Auth source"
+                label="Signs in with"
                 value={<SecretPointer>{wiring.push.auth}</SecretPointer>}
               />
             </>

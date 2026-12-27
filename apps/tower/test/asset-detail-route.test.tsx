@@ -6526,7 +6526,7 @@ describe("the Settings tab — the owning entity", () => {
     stubWithEntities();
     renderRoute("meadow.example", "", "settings");
 
-    const picker = (await screen.findByLabelText("Owning entity")) as HTMLSelectElement;
+    const picker = (await screen.findByLabelText("Owner")) as HTMLSelectElement;
     expect(picker.value).toBe("example-ventures");
     expect([...picker.options].map((o) => o.textContent)).toEqual([
       "Nobody has said",
@@ -6539,7 +6539,7 @@ describe("the Settings tab — the owning entity", () => {
     const fetchMock = stubWithEntities();
     renderRoute("meadow.example", "", "settings");
 
-    const picker = await screen.findByLabelText("Owning entity");
+    const picker = await screen.findByLabelText("Owner");
     fireEvent.change(picker, { target: { value: "second-co" } });
     const save = within(picker.closest("[data-knob-editor]") as HTMLElement).getByRole("button", {
       name: "Save",
@@ -6572,7 +6572,7 @@ describe("the Settings tab — the owning entity", () => {
 
     await screen.findByText("Identity");
     const declare = await screen.findByRole("link", { name: "Add an owner" });
-    expect(screen.queryByLabelText("Owning entity")).toBeNull();
+    expect(screen.queryByLabelText("Owner")).toBeNull();
     expect(declare.getAttribute("href")).toBe("/settings#entities");
   });
 });
