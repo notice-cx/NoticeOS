@@ -1,5 +1,6 @@
 // Build the public sample from a new development database on a private socket.
 // Only explicit local GET responses cross into the browser artifact.
+import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -12,6 +13,7 @@ import { createDemoActivity } from './demo-activity.mjs';
 import { demoIntegrationAssets, demoSchedules, generateDemoDisplay } from './demo-display.mjs';
 import { generateDemoScenario, shiftDemoDay } from './demo-scenario.mjs';
 import { fillDemo } from './demo-store.mjs';
+import { SCHEDULED_JOBS } from './scheduled-jobs.mjs';
 import { withSampleWorkspace } from './start-development.mjs';
 
 const cutoff = '2026-10-16T12:00:00.000Z';
@@ -83,6 +85,30 @@ async function seedGuideResult(tx, scenario) {
   [workspaceId, id, after.end, checked, JSON.stringify(before), JSON.stringify(after), delta]);
 }
 
+// Three weeks of nightly backups, one of them failed. The Wall reads a
+// workspace's runs from one table and Workflows from the other two.
+async function seedBackups(tx, { workspaceId, referenceDate }) {
+  for (let night = 20; night >= 0; night--) {
+    const at = shiftDemoDay(referenceDate, -night) + 'T04:00:00.000Z', failed = night === 6;
+    const finished = new Date(Date.parse(at) + (failed ? 41 : 96 + night) * 1000).toISOString();
+    const state = failed ? 'exhausted' : 'succeeded', lease = randomUUID();
+    await tx.execute(`INSERT INTO noticeos.job_runs(workspace_id,job,started_at,finished_at,outcome,recorded_at)
+      VALUES($1::uuid,'backup',$2::timestamptz,$3::timestamptz,$4,$3::timestamptz)`,
+    [workspaceId, at, finished, failed ? 'failed' : 'ran']);
+    await tx.execute(`INSERT INTO noticeos.hosted_job_occurrences(workspace_id,lane,occurrence,service_id,definition_hash,input_hash,state,attempt,lease_id,lease_expires_at)
+      VALUES($1::uuid,'backup',$2,$3::uuid,$4,$4,$5,1,$6::uuid,$7::timestamptz)`,
+    [workspaceId, at, randomUUID(), 'a'.repeat(64), state, lease, finished]);
+    await tx.execute(`INSERT INTO noticeos.hosted_job_attempts(workspace_id,lane,occurrence,attempt,lease_id,state,started_at,finished_at)
+      VALUES($1::uuid,'backup',$2,1,$3::uuid,$4,$5::timestamptz,$6::timestamptz)`, [workspaceId, at, lease, state, at, finished]);
+  }
+  // Without a scheduler's report the page calls every job's state unknown.
+  const { cron } = SCHEDULED_JOBS.find(job => job.id === 'backup');
+  await tx.execute(`INSERT INTO noticeos.hosted_scheduler_status(workspace_id,service_id,session_id,observed_at,running,payload)
+    VALUES($1::uuid,$2::uuid,$3::uuid,$4::timestamptz,true,$5::jsonb)`,
+  [workspaceId, randomUUID(), randomUUID(), cutoff, JSON.stringify({ updatedAt: cutoff, error: null, overrides: null, onlyListedJobs: true,
+    registeredJobs: ['backup'], jobs: [{ id: 'backup', enabled: true, cron, nextRun: shiftDemoDay(referenceDate, 1) + 'T04:00:00.000Z' }] })]);
+}
+
 async function sample(store, scenario, readers, developmentProfile) {
   const { workspaceId } = scenario.manifest;
   const env = { STORE: store, NOTICEOS_WORKSPACE_PROFILE: 'demo', NOTICEOS_DEMO_WORKSPACE_ID: workspaceId };
@@ -96,6 +122,7 @@ async function sample(store, scenario, readers, developmentProfile) {
     if (!result.ok) throw new Error(`Could not seed a sample report for ${report.asset}.`);
   }
   if (!await readers.runAssetZeroPulse(env, now.getTime())) throw new Error('Missing sample system report.');
+  await store.write(tx => seedBackups(tx, scenario.manifest));
   const register = { catalog: integrations.catalog, assets: demoIntegrationAssets(scenario) };
   const documents = {
     ...generateDemoDisplay(scenario),
@@ -140,8 +167,10 @@ async function sample(store, scenario, readers, developmentProfile) {
     if (reads[route].period !== period) throw new Error('Unexpected sample financial period.');
   }
   for (const route of ['/api/workflows', '/api/scheduled-jobs']) {
-    await record(route, await readers.handleHostedWorkflowRead(request(route), store, now.getTime()));
+    await record(route, await readers.handleHostedWorkflowRead(request(route), store, now.getTime(), undefined, workspaceId));
   }
+  const backups = reads['/api/workflows'].workflows.find(({ id }) => id === 'backup');
+  if (backups?.runs.length !== 21) throw new Error('Missing sample backups on Workflows.');
   for (const { id } of scenario.assets.filter(asset => !asset.isOs)) {
     reads[`/api/integrations/mediavine/status?asset=${encodeURIComponent(id)}`] = {
       ok: true, value: await readers.mediavineStatus(env, id),
