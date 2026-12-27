@@ -7,6 +7,8 @@ import { viewCovers } from "@shared/asset-detail-views";
 import { ageMs, isAmber } from "@shared/freshness";
 import { siteDisplayOf, sitesShownOn } from "@shared/site-display";
 import { actorKey, actorName } from "@shared/tasks";
+import { alertsInHand, measurementsRunning, taskReading } from "@shared/return-recap";
+import { decisionKey, setAside } from "@shared/return-state";
 import { DEFAULT_RANGE_DAYS } from "@shared/surface";
 import type { AssetCard, WallPayload } from "@shared/wall";
 import type { WallFeedPayload } from "@shared/wall-feed";
@@ -37,7 +39,10 @@ import { useConnections } from "@/hooks/useConnections";
 import { useFirstDraw } from "@/hooks/useFirstDraw";
 import { useNow } from "@/hooks/useNow";
 import { usePortfolioBrief } from "@/hooks/usePortfolioBrief";
+import { useReturnState, type ReturnStateRead } from "@/hooks/useReturnState";
+import { useReturnVisit } from "@/hooks/useReturnVisit";
 import { ExecutiveBrief } from "@/routes/home/ExecutiveBrief";
+import { ReturnRecap } from "@/routes/home/ReturnRecap";
 import { Today } from "@/routes/home/Today";
 import { waitingRows, type WaitingRow } from "@/routes/assets/product-work";
 import { HomeWeeklyReview } from "@/routes/home/HomeWeeklyReview";
@@ -78,14 +83,15 @@ export function HomeRoute() {
   const activity = location.hash === "#home-activity" || location.hash === "#home-timeline";
   const briefing = watch && location.hash === "#home-briefing";
   const feed = useWallFeed(activity);
-  const now = useNow();
   const connections = useConnections(watch);
   // Every read the first screen draws from starts now and the screen is drawn
   // once they have answered, so its counts do not change as reads land. The
   // task capability read starts with them; it only enables Decide's verbs.
   const work = useWork({ watch });
+  const now = useNow(30_000, work.data?.capturedAt);
+  const returning = useReturnState();
   useTasksLive();
-  const drawn = useFirstDraw([wall, feed, connections.providers, connections.monitoring, work]);
+  const drawn = useFirstDraw([wall, feed, connections.providers, connections.monitoring, work, returning.read]);
   // Setup is done at the first collected number; until then Home is the
   // guide, following the newest site.
   const guide = data ? firstRunSite(data.assets) : null;
@@ -125,7 +131,8 @@ export function HomeRoute() {
           footer={<ClockProposal />}
         />
       ) : (
-        <Board data={data} feed={feed.data ?? null} connections={connections} work={work} nowMs={now} watch={watch} />
+        <Board data={data} feed={feed.data ?? null} connections={connections} work={work} nowMs={now} watch={watch}
+          returning={returning} wallFailed={isError} />
       )}
     </div>
   );
@@ -155,7 +162,8 @@ function HomeHelp({ setup }: { setup: boolean }) {
         <p>Your portfolio appears here when a connected source sends its first report for a product.</p>
       ) : <>
         <p>Urgent problems come first, then approvals that hold up work, then other decisions.</p>
-        <p>Each request includes the latest details and a place to answer. “Leave pending” sets it aside for this visit.</p>
+        <p>Each request includes the latest details and a place to answer. “Leave pending” keeps it out of the way for this visit, and “Remind me” until a day you pick. Neither changes the request for anyone else.</p>
+        <p>After four hours away, Home lists what changed since your last visit until you mark it as read.</p>
       </>}
       <div className="flex flex-wrap gap-x-4 border-t">
         <Link className={link} to={INTEGRATIONS_ROUTE}>Integrations</Link>
@@ -170,9 +178,10 @@ function HomeHelp({ setup }: { setup: boolean }) {
 const cents = (value: number) => formatUsd(value, { cents: true });
 const DAY_MS = 86_400_000;
 
-function Board({ data, feed, connections, work, nowMs, watch }: {
+function Board({ data, feed, connections, work, nowMs, watch, returning, wallFailed }: {
   data: WallPayload; feed: WallFeedPayload | null; connections: ConnectionReads;
   work: Pick<ReturnType<typeof useWork>, "data" | "isError">; nowMs: number; watch: boolean;
+  returning: ReturnStateRead; wallFailed: boolean;
 }) {
   const location = useLocation();
   const linkedModule = location.hash === "#home-problems" ? "problems" : location.hash === "#home-timeline" || location.hash === "#home-activity" ? "timeline" : null;
@@ -187,6 +196,12 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
     portfolio: data.portfolio,
     // A failed task read says nothing newer than the last one the page has.
     unreadTasks: work.data ? unreadProjects(work.data) : data.operator?.unreadProjects });
+  const requests = waitingRows(work.data);
+  const own = setAside(requests, returning.state?.reminders ?? [], nowMs);
+  const current = taskReading(work.data, work.isError, nowMs) === "current";
+  const visit = useReturnVisit(returning, { nowMs, work: work.data, workFailed: work.isError, products: data.assets,
+    productsAt: data.generatedAt, productsFailed: wallFailed, problems: issues, decisions: own.shown, asideCount: own.aside.length });
+  const recapListsDecisions = visit.recap !== null && !visit.recap.quiet && !visit.read;
   const money = homeMoney(comparablePortfolio(data.portfolio, connections, nowMs), data.assets);
   const yesterday = yesterdayTotal(data.assets, nowMs, data.osTimeZone);
   // The site rows (the sites compared and the day's lanes)
@@ -214,8 +229,14 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
     // monitor or a narrow window all leave Home less than the viewport, and
     // the twelve columns need room to be twelve.
     <div className="@container flex flex-col gap-6 md:gap-8" data-home-brief={issues.length} data-material-condition={[...conditions].join(" ")}>
-      <Today rows={waitingRows(work.data)} work={work.data} failed={work.isError} issues={issues}
-        destination={issue => issueDestination(issue, data.assets)} nowMs={nowMs} systemId={data.system?.assetId} />
+      <Today rows={own.shown} work={work.data} failed={work.isError} issues={issues}
+        destination={issue => issueDestination(issue, data.assets)} nowMs={nowMs} systemId={data.system?.assetId}
+        reminders={returning.state ? { aside: own.aside, due: own.due,
+          remind: (row, until) => returning.change({ remind: { item: decisionKey(row), until } }),
+          end: (key) => returning.change({ forget: key }) } : undefined}
+        inHand={current && work.data ? alertsInHand(data.attention, work.data) : undefined}
+        measuring={measurementsRunning(data.assets, nowMs)} />
+      <ReturnRecap visit={visit} failed={returning.failed} nowMs={nowMs} />
       <ReadingColumn className="empty:hidden">
         <HomeWeeklyReview assets={listed.filter(asset => asset.id !== data.system?.assetId)}
           work={work.isError ? undefined : work.data} nowMs={nowMs} />
@@ -233,7 +254,8 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
             <div className="min-w-0" data-home-visitors=""><VisitorsLast28Days assets={data.assets} connections={connections} nowMs={nowMs} /></div>
             <AgentsLine work={work.data} failed={work.isError} nowMs={nowMs} />
           </>}
-          <DecidePanel work={work.data} failed={work.isError} nowMs={nowMs} />
+          {/* The recap lists the open decisions itself. */}
+          {!recapListsDecisions && <DecidePanel work={work.data} failed={work.isError} nowMs={nowMs} rows={own.shown} asideCount={own.aside.length} />}
           {(issues.length > 0 || linkedModule === "problems") && <IncidentList
             id="home-problems"
             tabIndex={-1}
@@ -398,13 +420,19 @@ function queueItem(row: WaitingRow, nowMs: number): QueueItem {
 }
 
 /** Home's bounded decision summary; full requests and their actions open on Tasks. */
-export function DecidePanel({ work, failed, nowMs }: { work: WorkPayload | undefined; failed: boolean; nowMs: number }) {
+export function DecidePanel({ work, failed, nowMs, rows, asideCount = 0 }: {
+  work: WorkPayload | undefined; failed: boolean; nowMs: number;
+  /** The requests to list; every one when absent. */
+  rows?: readonly WaitingRow[];
+  /** How many this person set aside, left out of the list and its count. */
+  asideCount?: number;
+}) {
   const location = useLocation();
   const projects = work?.projects ?? [];
-  const ordered = waitingRows(work);
+  const ordered = rows ?? waitingRows(work);
   const unread = work ? unreadProjects(work).length : 0;
   const complete = projects.length > 0 && unread === 0;
-  const total = projects.reduce((sum, project) => sum + (project.counts.waiting ?? 0), 0);
+  const total = Math.max(0, projects.reduce((sum, project) => sum + (project.counts.waiting ?? 0), 0) - asideCount);
   const hasSnapshot = work !== undefined && work.capturedAt !== null;
   const stale = hasSnapshot && isAmber(nowMs, work.capturedAt, WORK_POLL_CADENCE_HOURS);
   if (!failed && hasSnapshot && !stale && complete && !total && !ordered.length) return null;

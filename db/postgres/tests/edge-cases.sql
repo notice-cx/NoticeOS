@@ -795,6 +795,10 @@ BEGIN
    WHERE person_id = '00000000-0000-4000-8000-0000000000aa' AND name = 'view'
    ORDER BY preference_id DESC LIMIT 1;
   ASSERT newest = '{"view":"everything","focus":[]}'::jsonb, 'the newest save is the current value';
+  -- ACCEPTED: the same person's last visit to Home and reminders.
+  INSERT INTO noticeos.person_preferences (workspace_id, person_id, name, value)
+  VALUES (noticeos.current_workspace_id(), '00000000-0000-4000-8000-0000000000aa', 'return',
+    '{"seenAt":"2026-07-29T12:00:00.000Z","reminders":[]}');
   -- REFUSED: a name outside the list, a value that is not an object, and a
   -- value over 2 KiB.
   BEGIN

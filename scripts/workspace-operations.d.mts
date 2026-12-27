@@ -72,9 +72,11 @@ export declare function assetMutationInput(request: Request): Promise<{
     readonly route: AssetMutationRoute;
     readonly body: Readonly<Record<string, unknown>>;
 }>;
-/** A signed-in person's own saved view. The person is the admitted session's,
- * never a path segment or body field; the body is validated by the route. */
+/** A signed-in person's own saved view, and what Home remembers between their
+ * visits. The person is the admitted session's, never a path segment or body
+ * field; the body is validated by the route. */
 export declare const PERSON_VIEW_PREFERENCE_PATH = "/api/me/preferences/view";
+export declare const PERSON_RETURN_PREFERENCE_PATH = "/api/me/preferences/return";
 export declare function personPreferenceRequest(request: Request): {
     readonly method: 'GET' | 'PUT';
 } | null;

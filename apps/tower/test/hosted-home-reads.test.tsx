@@ -11,6 +11,7 @@ import { useWork } from '@/hooks/useWork';
 import { BrowserRuntimeProvider } from '@/lib/browser-context';
 import { createBrowserRuntime } from '@/lib/browser-runtime';
 import { HomeRoute } from '@/routes/HomeRoute';
+import { RETURN_STATE_PATH } from '@shared/return-state';
 import { HOSTED_WALL_REFRESH_MS } from '@shared/wall';
 import { assetMoneyResponse, wallMoneyResponse } from './critical-response-fixtures';
 import { sentSelection } from './sent-selection';
@@ -28,7 +29,7 @@ const wall = '/api/wall';
 const feed = '/api/wall/feed';
 const work = '/api/work';
 const briefing = '/api/portfolio-brief';
-const watched = [wall, work, health, providers];
+const watched = [wall, work, health, providers, RETURN_STATE_PATH];
 const windowMs = 11 * 60_000;
 const empty = { series: [], provisionalFrom: null, collectedAt: null, timeZoneChanges: [] };
 const projectId = '44444444-4444-4444-8444-444444444444';
@@ -105,6 +106,7 @@ function fixture({ sites = 1, mode = 'hosted' }: { sites?: number; mode?: 'hoste
           actionSaved = true;
           return Response.json({ id: 'fixture-created' }, { status: 201 });
         case briefing: return Response.json({ state: 'unsupported' });
+        case RETURN_STATE_PATH: return Response.json({ state: { seenAt: initialTime, reminders: [] } });
         default:
           deniedOrUnknown.push({ path, status: 404 });
           return new Response(null, { status: 404 });

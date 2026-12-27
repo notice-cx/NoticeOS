@@ -77,6 +77,7 @@ import type {
 } from "@shared/integrations-page";
 import { type GoogleOAuthProvider, ADSENSE_OAUTH_START_PATH, GOOGLE_PROPERTIES_PATH, GOOGLE_OAUTH_START_PATH, GOOGLE_OAUTH_AUTHORIZE_URL, googleOAuthRedirectUri } from "@noticeos/contract/google-oauth";
 import { setReportReturnParams, type ReportReturn } from '@noticeos/contract/report-return';
+import { RETURN_STATE_PATH, parseReturnState, type ReturnChange, type ReturnState } from "@shared/return-state";
 import type { SettingsPayload } from "@shared/settings";
 import type { SitesPayload } from "@shared/site-discovery";
 import { SITE_NAME_PATH } from "@shared/site-name";
@@ -1543,6 +1544,19 @@ async function fetchViewPreferenceRequest(fetch: ApiTransport, signal?: AbortSig
   return isRecord(body) ? parseViewChoice(body.choice) : null;
 }
 
+/** What Home remembers for a hosted person between visits. A stored value this
+ * release cannot read is a failed read, never a first visit. */
+async function returnStateRequest(fetch: ApiTransport, init: { signal?: AbortSignal; change?: ReturnChange } = {}): Promise<ReturnState> {
+  const res = await fetch(RETURN_STATE_PATH, init.change
+    ? { method: "PUT", headers: JSON_WRITE_HEADERS, body: JSON.stringify(init.change) }
+    : { signal: init.signal, headers: { accept: "application/json" } });
+  if (!res.ok) throw await refusal(res, `${init.change ? "PUT" : "GET"} ${RETURN_STATE_PATH} failed: ${res.status}`);
+  const body: unknown = await res.json();
+  const state = isRecord(body) ? parseReturnState(body.state) : null;
+  if (!state) throw new ApiError(`${RETURN_STATE_PATH} answered no state`, res.status);
+  return state;
+}
+
 /** Save a hosted person's own view; answers the choice as stored. */
 async function saveViewPreferenceRequest(fetch: ApiTransport, choice: ViewChoice): Promise<ViewChoice> {
   const res = await fetch(VIEW_PREFERENCE_PATH, {
@@ -1903,6 +1917,8 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     readSiteIcons: bind(readSiteIconsRequest),
     fetchViewPreference: bind(fetchViewPreferenceRequest),
     saveViewPreference: bind(saveViewPreferenceRequest),
+    fetchReturnState: bind((fetch: ApiTransport, signal?: AbortSignal) => returnStateRequest(fetch, { signal })),
+    changeReturnState: bind((fetch: ApiTransport, change: ReturnChange) => returnStateRequest(fetch, { change })),
     fetchGoogleProperties: bind(fetchGooglePropertiesRequest),
     fetchEnvImportAvailability: bind(fetchEnvImportAvailabilityRequest),
     importEnvCredentials: bind(importEnvCredentialsRequest),
@@ -2006,6 +2022,8 @@ export const {
   readSiteIcons,
   fetchViewPreference,
   saveViewPreference,
+  fetchReturnState,
+  changeReturnState,
   fetchGoogleProperties,
   fetchEnvImportAvailability,
   importEnvCredentials,
