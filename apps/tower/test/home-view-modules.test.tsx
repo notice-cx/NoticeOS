@@ -57,6 +57,7 @@ const healthy = (id: string, over: Partial<AssetCard> = {}) =>
 const state = vi.hoisted(() => ({
   payload: null as unknown as WallPayload,
   work: undefined as WorkPayload | undefined,
+  ntasks: true,
 }));
 
 function wall(assets: AssetCard[]): WallPayload {
@@ -88,7 +89,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/api")>(),
   fetchTasksCapabilities: async () => ({ live: true, reason: null }),
   fetchTaskProjects: async () => [],
-  fetchTaskService: async () => ({ required: true, connected: true }),
+  fetchTaskService: async () => ({ required: true, connected: state.ntasks }),
 }));
 
 vi.mock("@/hooks/useWall", () => ({ useWall: () => ({ data: state.payload, isError: false, isPending: false }) }));
@@ -121,6 +122,7 @@ import { storageKey } from "@/lib/browser-storage";
 afterEach(() => {
   window.localStorage.removeItem(storageKey("view"));
   state.work = undefined;
+  state.ntasks = true;
 });
 
 function storeView(view: string, focus: string[] = []) {
@@ -452,6 +454,18 @@ describe("worth a look", () => {
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     expect(onFileTask).toHaveBeenCalledWith({ project: product.id, title });
+  });
+
+  it("asks once to connect Ntasks, in place of a button on every row", async () => {
+    state.ntasks = false;
+    const cards = ["a", "b", "c"].map((name) => card(`${name}.example.com`, { displayName: name, codebase: null }));
+    const { container } = render(tree(<GapsModule cards={cards} />));
+
+    const connect = await screen.findAllByRole("link", { name: /Connect Ntasks/ });
+    expect(connect).toHaveLength(1);
+    expect(connect[0]).toHaveAttribute("href", "/settings/task-projects");
+    expect(container.querySelectorAll("[data-business-gap]")).toHaveLength(3);
+    expect(container.querySelector("[data-file-task]")).toBeNull();
   });
 
   it("omits the opportunity list on a complete portfolio", () => {

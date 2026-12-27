@@ -1,4 +1,4 @@
-import { CalendarDays, Cloud, ListTodo, MessageSquare, Plug } from "lucide-react";
+import { Bell, Brain, CalendarDays, Cloud, ListTodo, Plug } from "lucide-react";
 import { TASK_SNAPSHOTS } from "@shared/task-source";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
@@ -36,11 +36,13 @@ export function IntegrationLogo({
     : undefined;
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const showLogo = source !== undefined && source !== failedSource;
-  // The task hub wears the Tasks glyph the sidebar uses.
+  // The task hub wears the Tasks glyph the sidebar uses; the alert webhooks and
+  // the model wear their own Settings tabs' glyphs.
   const Icon = provider === "calendar" ? CalendarDays
     : provider === TASK_SNAPSHOTS || provider === "ntasks" ? ListTodo
     : provider === "cloudflare" ? Cloud
-    : provider === "local-model" || provider === "discord" ? MessageSquare
+    : provider === "discord" ? Bell
+    : provider === "local-model" ? Brain
     : Plug;
   return (
     <span
