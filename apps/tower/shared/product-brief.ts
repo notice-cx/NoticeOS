@@ -67,6 +67,8 @@ export interface Belief {
   recheck: RecheckReason[];
   /** Keys of conclusions in this brief that say otherwise. */
   contradictedBy: string[];
+  /** No stored fact supports it any more. It stays until a person removes it. */
+  carried?: true;
   /** The statement this one replaced, with the evidence it rested on then. */
   replaced?: Pick<Belief, "kind" | "statement" | "sources" | "since">;
   /** The account that stated it; the reader answers a name. */
@@ -315,7 +317,9 @@ function constraints(facts: BriefFacts): Draft[] {
       sources: [{ id: `${id}/access`, label, at: lastReadAt, scope: "Whole product", detail: lastReadAt ? "Last read on this date" : "Never read" }] });
   }
   if (facts.paidDataCap) {
-    found.push({ key: "constraints.paid-data", section: "constraints", kind: "instruction",
+    // Setup saves a limit before anybody chooses one, so this is read from the
+    // settings and is not something a founder said.
+    found.push({ key: "constraints.paid-data", section: "constraints", kind: "observation",
       statement: `Paid data stops at $${count(facts.paidDataCap.usd)} a month for the workspace.`,
       sources: [{ id: "settings/paid-data", label: "Settings", at: facts.paidDataCap.at, scope: "Workspace", detail: "Saved monthly limit" }] });
   }
@@ -423,7 +427,7 @@ export function reviseBrief(prior: Brief | null, facts: BriefFacts, statements: 
   for (const belief of before.values()) {
     if (drawn.has(belief.key) || !lostItsSource(belief.key, facts)) continue;
     const known = reasons(evidenceOf(belief), facts, belief);
-    beliefs.push({ ...belief, contradictedBy: [], recheck: [...known, ...(known.some(reason => reason.code === "refused" || reason.code === "off") ? []
+    beliefs.push({ ...belief, carried: true, contradictedBy: [], recheck: [...known, ...(known.some(reason => reason.code === "refused" || reason.code === "off") ? []
       : [{ code: "missing" as const, label: belief.sources[0]?.label ?? "Its source" }])] });
   }
   const conflicts = disagreements(beliefs);

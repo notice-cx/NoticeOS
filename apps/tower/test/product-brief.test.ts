@@ -97,7 +97,7 @@ describe("what makes a conclusion need another look", () => {
   it("keeps the statement, dates and evidence of a conclusion whose source is gone", () => {
     const first = read(measured);
     const later = read({ now: "2026-03-22T09:00:00.000Z", journeys: [JOURNEY], journeysSavedAt: NOW }, first);
-    expect(at(later, "business.revenue.ads")).toEqual({ ...at(first, "business.revenue.ads"), recheck: [{ code: "missing", label: "Mediavine ad revenue" }] });
+    expect(at(later, "business.revenue.ads")).toEqual({ ...at(first, "business.revenue.ads"), carried: true, recheck: [{ code: "missing", label: "Mediavine ad revenue" }] });
     expect(at(later, "journeys.drop.order").recheck).toEqual([{ code: "missing", label: "Google Analytics" }]);
     expect(briefChanges(first, later).map(row => row.change)).toEqual(["recheck", "recheck"]);
     // Reading it again an hour later says nothing new, so it saves nothing.
