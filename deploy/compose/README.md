@@ -697,8 +697,10 @@ pnpm os:status
 
 This is an explicit development mode for that installation. The app mounts
 the checkout read-only and serves the existing Tower port. In standalone mode,
-Vite refreshes UI, styles, Workers and shared source. The Wall shows **DEV**,
-the checkout commit and time, and **live source**.
+Vite refreshes UI, styles, Workers and shared source. **Settings** >
+**Installation** shows the checkout commit and **Live source**. `pnpm os:status`
+prints `mode: development (mounted checkout)` and the commit on its
+`app source:` line.
 
 In customer mode, the app builds saved Tower and Worker source changes into
 new files in its private installation state. It tracks shared modules imported
