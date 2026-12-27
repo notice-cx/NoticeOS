@@ -1,5 +1,5 @@
 import { retireExpiredGoogleOAuth } from '@noticeos/postgres/integration-oauth-custody';
-import { PRODUCT_ENV, workspaceProfile } from '../../../scripts/product-env.mjs';
+import { PRODUCT_ENV, workspaceProfile } from '../../../scripts/product-env.mts';
 import type { IdentityOptions } from '@noticeos/postgres/identity';
 
 /** Platform-only cron, deliberately absent from standalone default triggers.

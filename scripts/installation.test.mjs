@@ -22,8 +22,8 @@ import {
   installationPath,
   productDefaultPath,
   readablePath,
-} from './installation.mjs';
-import { readDocumentFile } from './config-apply-core.mjs';
+} from './installation.mts';
+import { readDocumentFile } from './config-apply-core.mts';
 
 /** A throwaway checkout: `defaults` into config/, `installed` into installation/. */
 async function checkout(t, { defaults = {}, installed = {} } = {}) {

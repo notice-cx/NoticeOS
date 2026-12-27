@@ -22,7 +22,7 @@ import { RouterNavigationProgress } from '@/components/NavigationProgress';
 import { lazyPart } from '@/lib/lazy-route';
 import { RouteLoadFailure, RouteLoading } from '@/components/RouteLoading';
 import { BootSplashDismiss } from '@/lib/boot-splash';
-import { parseAgentAccessLanding } from '../../../scripts/agent-access.mjs';
+import { parseAgentAccessLanding } from '../../../scripts/agent-access.mts';
 
 const SignInRoute = lazyPart(
   () => import('@/routes/SignInRoute').then(module => module.SignInRoute),

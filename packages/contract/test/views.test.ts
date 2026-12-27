@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_VIEW, FOCUS_LIBRARY, HOME_MODULES, SITE_TABS, VIEW_IDS, VIEW_LIBRARY, VIEW_NAV_PATHS,
   homeModulesFor, normalizeViewId, parseViewChoice, parseWorkspaceView, serializeViewChoice, viewSpec, workspaceViewRefusal,
-} from '../src/views.mjs';
+} from '../src/views.mts';
 
 describe('purpose views', () => {
   it('declares the five purposes and preserves every navigation and evidence destination', () => {

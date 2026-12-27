@@ -1,8 +1,8 @@
 import type { FinancialsPayload } from '../../shared/financials';
 import { test, expect } from '../journey-test';
 import { PHONE_NIGHTLY } from '../fixtures';
-import { demoBankingReading } from '../../../../scripts/demo-banking.mjs';
-import { generateDemoScenario } from '../../../../scripts/demo-scenario.mjs';
+import { demoBankingReading } from '../../../../scripts/demo-banking.mts';
+import { generateDemoScenario } from '../../../../scripts/demo-scenario.mts';
 
 test('Mercury banking shows dated cash and pending activity independently of an empty revenue ledger @pull-request', { tag: PHONE_NIGHTLY }, async ({ page, request, baseURL }, info) => {
   expect((await request.post('/__journey/reset')).ok()).toBe(true);

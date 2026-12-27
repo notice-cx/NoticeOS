@@ -11,9 +11,9 @@ import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createGunzip } from 'node:zlib';
-import { assessSerpOrganicQuality, SERP_PANEL_FAMILY, unansweredSearchesLine, type SerpOrganicQuality, type SerpUnanswered } from './panel-serp-organic.mjs';
-import { PANEL_QUERY_LIMITS, queryPanel } from './panel-query.mjs';
-import { GZIP_SUFFIX, PANEL_VERSION_KEEP_DAYS, isPanelVersion, panelVersionTime, storedPanelFile } from './panel-versions.mjs';
+import { assessSerpOrganicQuality, SERP_PANEL_FAMILY, unansweredSearchesLine, type SerpOrganicQuality, type SerpUnanswered } from './panel-serp-organic.mts';
+import { PANEL_QUERY_LIMITS, queryPanel } from './panel-query.mts';
+import { GZIP_SUFFIX, PANEL_VERSION_KEEP_DAYS, isPanelVersion, panelVersionTime, storedPanelFile } from './panel-versions.mts';
 
 const ASSET = /^[a-z0-9.-]+$/u;
 const HOUR_MS = 3_600_000;

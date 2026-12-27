@@ -1,5 +1,5 @@
 // Released generic defaults. No filesystem, installation resolver or provider I/O.
-import type { JsonValue } from './config-documents.mjs';
+import type { JsonValue } from './config-documents.mts';
 import constantsJson from '../config/constants.json' with { type: 'json' };
 import countersJson from '../config/counters.json' with { type: 'json' };
 import domainCostsJson from '../config/domain-costs.json' with { type: 'json' };

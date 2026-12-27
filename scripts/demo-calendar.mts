@@ -2,8 +2,8 @@
 // holding the fictional operator's fixed weekly schedule, in UTC, answered in
 // the ordinary calendar read's shape and window. Display data only, as the
 // demo's live traffic is: no feed is fetched and nothing is written.
-import { demoScenarioHash, generateDemoScenario, shiftDemoDay, type DemoScenario } from './demo-scenario.mjs';
-import { demoCountdown } from './demo-display.mjs';
+import { demoScenarioHash, generateDemoScenario, shiftDemoDay, type DemoScenario } from './demo-scenario.mts';
+import { demoCountdown } from './demo-display.mts';
 import type { CalendarUpcoming, UpcomingMeeting } from '../packages/contract/src/calendar-upcoming.js';
 
 /** The ordinary read's window and cap (workers/ingest/src/calendar.ts). */

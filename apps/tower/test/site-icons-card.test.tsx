@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SiteIcons } from "@noticeos/contract/site-icons";
 import type { AssetCard, WallPayload } from "@shared/wall";
 import { siteDisplayChange, type SiteDisplay } from "@shared/site-display";
-import { validateSchemaAndSafety } from "../../../scripts/config-documents.mjs";
+import { validateSchemaAndSafety } from "../../../scripts/config-documents.mts";
 import { configSaveReply } from "./config-save-reply";
 
 const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));

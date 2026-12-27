@@ -1,7 +1,7 @@
 // The changeset contract — the exact document both entry points apply: the
 // Tower's write lane (apps/tower/vite/config-write-lane.ts) and
 // `pnpm config:apply` (scripts/config-apply.mjs). This module mints the
-// document; applying is scripts/config-apply-core.mjs. The format's prose
+// document; applying is scripts/config-apply-core.mts. The format's prose
 // spec is config/changesets/README.md — keep them in lockstep.
 
 import type * as Configuration from '@noticeos/contract/configuration';
@@ -36,7 +36,7 @@ export type AssetRegisterFile =
 /**
  * Every file holding a declared register — a container whose rows may be
  * added and removed, and whose declared fields may be set. The declaration
- * itself is `scripts/config-registers.mjs`, read by this app through
+ * itself is `scripts/config-registers.mts`, read by this app through
  * `shared/config-registers.ts`; this union is only the file names.
  */
 export type RegisterFile =
@@ -51,7 +51,7 @@ export type RegisterFile =
 
 /** The files holding a declared document — one whole optional block, at one
  * exact pointer, that may be added and removed but never grown into
- * (`ADDABLE_DOCUMENTS` in `scripts/config-documents.mjs`): the Wall's saved
+ * (`ADDABLE_DOCUMENTS` in `scripts/config-documents.mts`): the Wall's saved
  * layout at `/wall`, and the countdown at `/countdown`. */
 export type DocumentFile = "config/tower.json" | "config/constants.json" | "config/integrations.json";
 
@@ -86,7 +86,7 @@ export type Changeset = Configuration.Changeset<ChangesetOp>;
 
 // ---------------------------------------------------------------------------
 // RFC 6901 JSON Pointer — resolve (read) only. Writing a pointer is the shared
-// pipeline's job (scripts/config-apply-core.mjs); the browser only ever needs to
+// pipeline's job (scripts/config-apply-core.mts); the browser only ever needs to
 // READ a current value to compute `expect`.
 // ---------------------------------------------------------------------------
 function unescapeToken(token: string): string {

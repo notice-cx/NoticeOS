@@ -1,4 +1,4 @@
-import { CONFIG_ASSET_KEY_RE } from './configuration.mjs';
+import { CONFIG_ASSET_KEY_RE } from './configuration.mts';
 import { z } from 'zod';
 import type { ConnectionFailure } from './integrations.js';
 import type { WorkflowStepDiagnostics } from './workflows.js';

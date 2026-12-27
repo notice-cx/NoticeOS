@@ -39,8 +39,8 @@ import fs from "node:fs";
 import path from "node:path";
 import * as nodeModule from "node:module";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_INSTALLATION_DIR, installationDir } from "./installation.mjs";
-import { CONFIG_DOCUMENT_FILES } from "./config-documents.mjs";
+import { DEFAULT_INSTALLATION_DIR, installationDir } from "./installation.mts";
+import { CONFIG_DOCUMENT_FILES } from "./config-documents.mts";
 
 const { syncBuiltinESMExports } = nodeModule;
 
@@ -321,8 +321,8 @@ export function installScriptTestConfigGuard({ testFile = process.argv[1], allow
           // The released-defaults modules use static JSON imports. Exercise the
           // same loaders against the frozen inputs used by the ingest suite.
           const configFile = ownerConfigFile(resolved.url);
-          const defaults = new URL("./config-defaults.mjs", import.meta.url).href;
-          const released = new URL("./released-defaults.mjs", import.meta.url).href;
+          const defaults = new URL("./config-defaults.mts", import.meta.url).href;
+          const released = new URL("./released-defaults.mts", import.meta.url).href;
           if (configFile?.startsWith("config/") && CONFIG_DOCUMENT_FILES.includes(configFile)
             && (context.parentURL === defaults || context.parentURL === released)) {
             const name = path.basename(configFile);

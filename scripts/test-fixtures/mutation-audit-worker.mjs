@@ -1,9 +1,9 @@
 // Synthetic composition only: the released writers and central admission are
 // exercised before their separate production HTTP/RPC entry leaf is enabled.
-import { openIdentity } from '../../packages/postgres/src/identity.mjs';
-import { openWorkspaceStore } from '../../packages/postgres/src/store.mjs';
-import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER } from '../browser-request-policy.mjs';
-import { createWorkspaceAdmission } from '../workspace-admission.mjs';
+import { openIdentity } from '../../packages/postgres/src/identity.mts';
+import { openWorkspaceStore } from '../../packages/postgres/src/store.mts';
+import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER } from '../browser-request-policy.mts';
+import { createWorkspaceAdmission } from '../workspace-admission.mts';
 import { createAsset, writeAssetColumn, moveAsset } from '../../workers/ingest/src/asset-state.ts';
 import { writeAnnotation } from '../../workers/ingest/src/annotations.ts';
 import { writeWatchWindow } from '../../workers/ingest/src/routes/watch-windows.ts';

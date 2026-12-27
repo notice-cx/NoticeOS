@@ -3,7 +3,7 @@
  * against another or awards one, since closes, close times and runs of days
  * are counts an agent can raise by splitting or rushing work. */
 import { modelIdentity } from '@notice-cx/ntasks-ui/actors';
-import { recordsClose, TASK_METADATA } from './task-metadata.mjs';
+import { recordsClose, TASK_METADATA } from './task-metadata.mts';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;

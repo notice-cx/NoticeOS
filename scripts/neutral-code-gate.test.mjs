@@ -20,7 +20,7 @@ import {
   productFiles,
   testFiles,
 } from './neutral-code-gate.mjs';
-import { readablePath } from './installation.mjs';
+import { readablePath } from './installation.mts';
 
 const GATE = path.join(REPO_ROOT, 'scripts', 'neutral-code-gate.mjs');
 

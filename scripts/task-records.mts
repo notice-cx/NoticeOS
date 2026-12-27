@@ -1,4 +1,4 @@
-import { TASK_METADATA } from '../packages/contract/src/task-metadata.mjs';
+import { TASK_METADATA } from '../packages/contract/src/task-metadata.mts';
 
 /** Ntasks gave no answer. `reason` is the ingest's: `not-connected`, `network`,
  * `timeout`, `redirect`, `too-large`, `invalid-response`, or `ingest` when the

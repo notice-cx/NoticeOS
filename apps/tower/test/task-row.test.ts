@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
-import { toLiveTask } from "../../../scripts/task-row.mjs";
+import { toLiveTask } from "../../../scripts/task-row.mts";
 
 /** One task row as a list read reports it, with every field the conversion reads. */
 const LIST_ROW = {

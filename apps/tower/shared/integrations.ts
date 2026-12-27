@@ -178,7 +178,7 @@ export interface IntegrationsConfigCell {
   /**
    * The per-asset provider mapping, sparse: only the lanes that have one carry
    * any of these. Declared once, in `asset-lane`
-   * (`scripts/config-registers.mjs`), which the Sources tab renders and the
+   * (`scripts/config-registers.mts`), which the Sources tab renders and the
    * write lane validates against.
    */
   propertyId?: string;
@@ -459,7 +459,7 @@ export interface IntegrationsMatrix {
 /**
  * One mapping field of one lane, as the asset page hands it to the card. The
  * rule for the value is the `asset-lane` field declaration in
- * `scripts/config-registers.mjs`; this carries only what the file holds.
+ * `scripts/config-registers.mts`; this carries only what the file holds.
  */
 export interface LaneMappingValue {
   /** The `asset-lane` field name, and the last token of its pointer. */

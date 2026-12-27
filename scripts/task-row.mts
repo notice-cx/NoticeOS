@@ -1,10 +1,10 @@
 // Pure task row normalization: a snake_case task row into the Tower's live task.
 import type { LiveTask, LiveEpic, TaskDependency, TaskComment } from "../apps/tower/shared/tasks";
-import { gateTitle } from "../packages/contract/src/task-gate.mjs";
-import { readTaskChoice, readTaskChoices } from "../packages/contract/src/task-choices.mjs";
-import { readTaskCard, readTaskCardShipped } from "../packages/contract/src/task-card.mjs";
-import { readTaskChangeClass } from "../packages/contract/src/task-change-class.mjs";
-import { readTaskResolution } from "../packages/contract/src/task-resolution.mjs";
+import { gateTitle } from "../packages/contract/src/task-gate.mts";
+import { readTaskChoice, readTaskChoices } from "../packages/contract/src/task-choices.mts";
+import { readTaskCard, readTaskCardShipped } from "../packages/contract/src/task-card.mts";
+import { readTaskChangeClass } from "../packages/contract/src/task-change-class.mts";
+import { readTaskResolution } from "../packages/contract/src/task-resolution.mts";
 
 function text(value: unknown, fallback = ""): string {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : fallback;

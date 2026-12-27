@@ -3,8 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { validateSchemaAndSafety } from './config-apply-core.mjs';
-import { installationPath } from './installation.mjs';
+import { validateSchemaAndSafety } from './config-apply-core.mts';
+import { installationPath } from './installation.mts';
 import {
   CONFIG_KNOBS,
   SETTABLE_FILES,
@@ -12,7 +12,7 @@ import {
   knobEntries,
   knobsForFile,
   matchKnob,
-} from './config-registers.mjs';
+} from './config-registers.mts';
 
 // The scalar knobs are only declared if the pipeline actually licenses them.
 //

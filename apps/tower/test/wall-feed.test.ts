@@ -33,7 +33,7 @@ import {
   handleWallFeedRequest,
 } from "../worker/wall-feed";
 import { WALL_FEED_KINDS, WALL_FEED_TASK_MAX_WORDS, feedSentence, feedWindowStart, feedWordCount, type WallFeedItem } from "../shared/wall-feed";
-import { osDeployAnnotation } from "../../../scripts/os-deploy-events.mjs";
+import { osDeployAnnotation } from "../../../scripts/os-deploy-events.mts";
 import { REALTIME_ATTEMPT_EVIDENCE, declineSearchTermsChange, proposeSearchTermsOp } from "@noticeos/contract";
 import { type AlertRow, storeAlerts, storeReports } from "./alert-rows";
 import { writeSignalRun } from "./collected-metrics";

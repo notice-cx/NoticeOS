@@ -1,5 +1,5 @@
 import type { WorkspaceStore } from '@noticeos/postgres';
-import type { DemoBankingReading } from '../../../scripts/demo-banking.mjs';
+import type { DemoBankingReading } from '../../../scripts/demo-banking.mts';
 import { mercurySnapshotSchema } from '@noticeos/contract/banking-schema';
 import { healthConnection, observeIntegration } from './integration-health-context.js';
 import { persistMercuryReading, MERCURY_CAPABILITY } from './mercury.js';

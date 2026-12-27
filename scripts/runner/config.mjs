@@ -7,7 +7,7 @@
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SCHEDULE_STATUS_FILE } from '../scheduled-jobs.mjs';
+import { SCHEDULE_STATUS_FILE } from '../scheduled-jobs.mts';
 import { resolveHomeRoot, runtimeChildEnv, statePaths } from '../os-runtime.mjs';
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -17,19 +17,19 @@
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { syncDevVarsIfPresent } from './dev-secrets.mjs';
-import { LOCAL_CONNECTION_VARIABLE } from './database-address.mjs';
+import { syncDevVarsIfPresent } from './dev-secrets.mts';
+import { LOCAL_CONNECTION_VARIABLE } from './database-address.mts';
 import { runBackup as backupHost, backupRunOutcome } from './host-backup.mjs';
 import { requestContainerBackup } from './container-backup-channel.mjs';
 import { takeNtasksExport } from './ntasks-backup.mjs';
 import { doorErrorCode, localDoorFetch, fireScheduledTrigger } from './ingest-door.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 import { runtimeChildEnv, samePath } from './os-runtime.mjs';
-import { SCHEDULED_JOBS, jobRunName, manualLocalJob } from './scheduled-jobs.mjs';
-import { requestLocalJob, startLocalJobControl } from './local-job-control.mjs';
+import { SCHEDULED_JOBS, jobRunName, manualLocalJob } from './scheduled-jobs.mts';
+import { requestLocalJob, startLocalJobControl } from './local-job-control.mts';
 import { ERASED_FILES_EVERY_MS } from './erased-files.mjs';
-import { createPanelRebuilds } from './panel-rebuilds.mjs';
-import { startNotificationEvents } from '../packages/postgres/src/notification-events.mjs';
+import { createPanelRebuilds } from './panel-rebuilds.mts';
+import { startNotificationEvents } from '../packages/postgres/src/notification-events.mts';
 import { runtimeDoorOwnership } from './runner/door-ownership.mjs';
 // One responsibility per module under scripts/runner/; the port map and every
 // knob live in scripts/runner/config.mjs.

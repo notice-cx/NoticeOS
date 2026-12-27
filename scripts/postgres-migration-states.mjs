@@ -9,7 +9,7 @@
 // (from a folder, or from a commit through git) and the records (read in a READ
 // ONLY transaction), so loading it can never reach a write.
 
-export { MIGRATION_FILE } from './postgres-migration-files.mjs';
+export { MIGRATION_FILE } from './postgres-migration-files.mts';
 
 /** The states that stop an apply: a recorded migration whose file changed or is
  * gone, and a pending one older than the newest applied. */

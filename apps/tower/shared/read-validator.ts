@@ -9,9 +9,9 @@
  */
 
 import { isAppApiPath } from './app-release';
-import { ANSWER_TIMES_HEADER, namesValidator, splitAnswerTimes } from '../../../scripts/read-validator.mjs';
+import { ANSWER_TIMES_HEADER, namesValidator, splitAnswerTimes } from '../../../scripts/read-validator.mts';
 
-export { ANSWER_TIME_FIELDS, ANSWER_TIMES_HEADER, namesValidator, splitAnswerTimes, withAnswerTimes } from '../../../scripts/read-validator.mjs';
+export { ANSWER_TIME_FIELDS, ANSWER_TIMES_HEADER, namesValidator, splitAnswerTimes, withAnswerTimes } from '../../../scripts/read-validator.mts';
 
 /** The validator of what a body says: a strong ETag naming the first 16
  * bytes of its SHA-256, in hex (`vite/lane.ts` computes the same in Node). */

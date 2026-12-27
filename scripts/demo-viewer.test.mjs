@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { demoMcpRequestAllowed, demoRequestPolicy, demoViewerCapabilities, validateDemoViewer, viewerWritable } from './demo-viewer-policy.mjs';
+import { demoMcpRequestAllowed, demoRequestPolicy, demoViewerCapabilities, validateDemoViewer, viewerWritable } from './demo-viewer-policy.mts';
 
 const input = () => ({ version: 1, synthetic: true, release: '1'.repeat(40), scenarioHash: '2'.repeat(64),
   workspaceId: '11111111-1111-4111-8111-111111111111', cutoff: '2026-09-15T12:00:00.000Z', generatedAt: null });

@@ -20,7 +20,7 @@ import { DEFAULT_WALL_LAYOUT } from "../shared/wall-layout";
 // asserted is every way it can refuse and the exact state of a temp repo after
 // it accepts. The last case runs both entry points, this lane and
 // `pnpm config:apply`, over identical throwaway repos and compares what each
-// left behind; they share scripts/config-apply-core.mjs.
+// left behind; they share scripts/config-apply-core.mts.
 
 const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -1282,7 +1282,7 @@ describe("taking a declared optional field back off", () => {
 });
 
 // What the lane may do to the list-shaped registers is declared in
-// scripts/config-registers.mjs; the lane holds no list of its own.
+// scripts/config-registers.mts; the lane holds no list of its own.
 const DOMAIN_COSTS = {
   domains: [
     { domain: "ferns.example", asset: "ferns.example", kind: "registration", paidUsd: 36.32, paidOn: "2026-06-28" },
@@ -1541,7 +1541,7 @@ async function seedTowerRepo(): Promise<string> {
 
 // `config/tower.json` may be set at any pointer, so nothing in the safety
 // allowlist has an opinion about `/wall`. The Wall's own validator in
-// `scripts/wall-layout.mjs` supplies one, run by `validateSchemaAndSafety`, so
+// `scripts/wall-layout.mts` supplies one, run by `validateSchemaAndSafety`, so
 // every write door refuses the identical layout in the identical sentence.
 describe("a layout the Wall could not draw", () => {
   const savesWall = (value: unknown) => ({

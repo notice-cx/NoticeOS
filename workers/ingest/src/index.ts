@@ -6,12 +6,12 @@ import { authenticateOperator } from './auth.js';
 import { GOOGLE_OAUTH_MAINTENANCE_CRON, runOAuthMaintenance } from './oauth-maintenance.js';
 import { readIntegrationHealth } from './integration-health-read.js';
 import { readCredentialSummaries } from './credential-summaries-read.js';
-import { configReadFiles, assetMutationArguments, searchTermProposalArguments, storedResearchArguments, watchQueryHistoryArguments, configWriteArguments, connectionReadinessArguments, credentialWriteArguments, mediavineCardArguments, modelSettingsArguments, providerCollectionArguments, siteIconsReadArguments, googleOAuthArguments, localTowerOrigin, withGoogleWorkspaceEntry, withIntegrationSummaryEntry, withLiveProviderReadEntry, workspaceEntryOrigin, withWorkspaceEntry, workspaceProfile, WorkspaceEntryRefused } from '../../../scripts/workspace-entry.mjs';
-import { createBrowserRequestPolicy } from '../../../scripts/browser-request-policy.mjs';
+import { configReadFiles, assetMutationArguments, searchTermProposalArguments, storedResearchArguments, watchQueryHistoryArguments, configWriteArguments, connectionReadinessArguments, credentialWriteArguments, mediavineCardArguments, modelSettingsArguments, providerCollectionArguments, siteIconsReadArguments, googleOAuthArguments, localTowerOrigin, withGoogleWorkspaceEntry, withIntegrationSummaryEntry, withLiveProviderReadEntry, workspaceEntryOrigin, withWorkspaceEntry, workspaceProfile, WorkspaceEntryRefused } from '../../../scripts/workspace-entry.mts';
+import { createBrowserRequestPolicy } from '../../../scripts/browser-request-policy.mts';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { googleRedirectVerdict, integrationProvider } from '@noticeos/contract';
-import { ingestOperation, localSiteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mjs';
-import { bingAiExportRequest, cloudflareD1Request } from '../../../scripts/workspace-operations.mjs';
+import { ingestOperation, localSiteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mts';
+import { bingAiExportRequest, cloudflareD1Request } from '../../../scripts/workspace-operations.mts';
 import { handleD1Request } from './cloudflare-d1.js';
 
 /** The selected store must own every requested portfolio target before

@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../journey-test';
 import { WALL_FIXTURE_NOW, wallFixturePayload, wallFixtureRealtime, wallFixtureCalendar, wallFixtureHealth, wallFixtureProviders } from '../wall-fixture';
-import { buildWorkflowHistory } from '../../../../scripts/workflow-history-view.mjs';
-import { jobRunName } from '../../../../scripts/scheduled-jobs.mjs';
-import { WORKFLOW_DEFINITIONS } from '../../../../scripts/workflow-definitions.mjs';
+import { buildWorkflowHistory } from '../../../../scripts/workflow-history-view.mts';
+import { jobRunName } from '../../../../scripts/scheduled-jobs.mts';
+import { WORKFLOW_DEFINITIONS } from '../../../../scripts/workflow-definitions.mts';
 import { APP_RELEASE_HEADER } from '../../shared/app-release';
 import { DESKTOP_ONLY, PHONE_NIGHTLY } from '../fixtures';
 

@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { createLogger, createServer, type ViteDevServer } from "vite";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createTestViteServer } from "../../../scripts/test-vite-server.mjs";
+import { createTestViteServer } from "../../../scripts/test-vite-server.mts";
 import { guardListen, ownPort } from "../vite/own-port";
 
 // A Tower started on a port listens there after every restart or stops: it

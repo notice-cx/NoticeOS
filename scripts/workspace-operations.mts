@@ -3,24 +3,24 @@
  * its own fixed method; never accept a serialized result, action, actor or profile.
  * Admission, identity, capabilities and standalone compatibility live elsewhere.
  */
-import { analysisAssignmentRequest, analysisId, analysisWorkflowRequest } from './analysis-workflow-request.mjs';
-import { isPrivateTowerOrigin, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
-import { DISCORD_REVENUE_KEY, FINDING_FLOOR_KEY, NO_NIGHTLY_REPORT_POINTER, PORTFOLIO_REVIEW_POINTER, STRIPE_PRODUCTS_POINTER, TEMPO_MPP_POINTER, TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
-import type { WorkspaceAction } from './workspace-admission.mjs';
-import { parsePointer, validateSchemaAndSafety } from './config-documents.mjs';
-import { fieldOf, fieldRefusal, isRowToken, matchKnob, matchRegister, rowRefusal } from './config-registers.mjs';
-import { ALL_SCHEDULED_JOBS, parseLocalJobRequest } from './scheduled-jobs.mjs';
-import { MCP_METHODS, parseMcpMessage, type McpMessage } from './mcp-protocol.mjs';
-import { COMPLETE_ANALYSIS_RUN, READ_ANALYSIS_RUN } from './analysis-run-tools.mjs';
-import { PROPOSE_SEARCH_TERMS } from './search-term-tools.mjs';
+import { analysisAssignmentRequest, analysisId, analysisWorkflowRequest } from './analysis-workflow-request.mts';
+import { isPrivateTowerOrigin, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mts';
+import { DISCORD_REVENUE_KEY, FINDING_FLOOR_KEY, NO_NIGHTLY_REPORT_POINTER, PORTFOLIO_REVIEW_POINTER, STRIPE_PRODUCTS_POINTER, TEMPO_MPP_POINTER, TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mts';
+import type { WorkspaceAction } from './workspace-admission.mts';
+import { parsePointer, validateSchemaAndSafety } from './config-documents.mts';
+import { fieldOf, fieldRefusal, isRowToken, matchKnob, matchRegister, rowRefusal } from './config-registers.mts';
+import { ALL_SCHEDULED_JOBS, parseLocalJobRequest } from './scheduled-jobs.mts';
+import { MCP_METHODS, parseMcpMessage, type McpMessage } from './mcp-protocol.mts';
+import { COMPLETE_ANALYSIS_RUN, READ_ANALYSIS_RUN } from './analysis-run-tools.mts';
+import { PROPOSE_SEARCH_TERMS } from './search-term-tools.mts';
 import type { MediavineSettings } from '../packages/contract/src/mediavine.js';
 import type { RuleBacktestInput } from '../packages/contract/src/rule-backtest.js';
-import { WATCH_QUERY_MAX_CHARS, WATCH_SERIES } from '../packages/contract/src/watch-series.mjs';
-import { VIEW_PREFERENCE_PATH } from '../packages/contract/src/views.mjs';
-import { CLOUDFLARE_D1_PATH, cloudflareAccountId, d1DatabaseId, d1Selection, type D1Request } from '../packages/contract/src/cloudflare-d1.mjs';
-import { BING_AI_EXPORTS_PATH, BING_AI_EXPORT_BODY_MAX, BING_AI_EXPORT_FILE_NAME_MAX, isBingAiExportBatchId, type BingAiExportRequest } from '../packages/contract/src/bing-ai-export-files.mjs';
-import { REPORT_RETURN_PARAMETERS, reportReturnFromParams, type ReportReturn } from '../packages/contract/src/report-return.mjs';
-export { watchQueryHistoryRange } from '../packages/contract/src/watch-series.mjs';
+import { WATCH_QUERY_MAX_CHARS, WATCH_SERIES } from '../packages/contract/src/watch-series.mts';
+import { VIEW_PREFERENCE_PATH } from '../packages/contract/src/views.mts';
+import { CLOUDFLARE_D1_PATH, cloudflareAccountId, d1DatabaseId, d1Selection, type D1Request } from '../packages/contract/src/cloudflare-d1.mts';
+import { BING_AI_EXPORTS_PATH, BING_AI_EXPORT_BODY_MAX, BING_AI_EXPORT_FILE_NAME_MAX, isBingAiExportBatchId, type BingAiExportRequest } from '../packages/contract/src/bing-ai-export-files.mts';
+import { REPORT_RETURN_PARAMETERS, reportReturnFromParams, type ReportReturn } from '../packages/contract/src/report-return.mts';
+export { watchQueryHistoryRange } from '../packages/contract/src/watch-series.mts';
 
 export interface WorkspaceOperation {
   /** Classification only: neither caller authorization nor RPC argument,
@@ -963,5 +963,5 @@ export async function ingestOperation(method: string, originalRequest: Request):
   if (!selected.rpcMethods.includes(method)) refuse();
   return selected;
 }
-import { productUseStagesRefusal } from '../packages/contract/src/product-use.mjs';
-import { hostedTaskRequest } from './hosted-task-request.mjs';
+import { productUseStagesRefusal } from '../packages/contract/src/product-use.mts';
+import { hostedTaskRequest } from './hosted-task-request.mts';

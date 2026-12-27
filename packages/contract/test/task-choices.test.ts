@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { choiceName, readTaskChoice, readTaskChoices, TASK_CHOICE_LIMITS, taskChoicesOf, taskChoicesProblem } from '../src/task-choices.mjs';
-import { SERVER_TASK_METADATA, TASK_METADATA } from '../src/task-metadata.mjs';
+import { choiceName, readTaskChoice, readTaskChoices, TASK_CHOICE_LIMITS, taskChoicesOf, taskChoicesProblem } from '../src/task-choices.mts';
+import { SERVER_TASK_METADATA, TASK_METADATA } from '../src/task-metadata.mts';
 
 const THREE = {
   question: 'Which page keeps the traffic?',

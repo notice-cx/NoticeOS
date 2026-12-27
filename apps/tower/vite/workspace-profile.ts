@@ -2,7 +2,7 @@
 // Worker bindings. Local secrets cannot replace this reserved plain variable.
 import { unstable_getVarsForDev } from 'wrangler';
 import type { WorkerConfig } from '@cloudflare/vite-plugin';
-import { PRODUCT_ENV, workspaceProfile, type WorkspaceProfile } from '../../../scripts/product-env.mjs';
+import { PRODUCT_ENV, workspaceProfile, type WorkspaceProfile } from '../../../scripts/product-env.mts';
 
 const selector = PRODUCT_ENV.workspaceProfile.name;
 function refused(): never { throw new Error('Workspace server configuration is inconsistent.'); }

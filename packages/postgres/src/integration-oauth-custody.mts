@@ -4,12 +4,12 @@
 import { sql, type Transaction } from 'kysely';
 import { googleOAuthRedirectUri, googleRedirectVerdict } from '@noticeos/contract/google-oauth';
 import { readReportReturn, reportReturnFromParams, type ReportReturn } from '@noticeos/contract/report-return';
-import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER } from '../../../scripts/browser-request-policy.mjs';
+import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER } from '../../../scripts/browser-request-policy.mts';
 import { identityEngine, identityMembership, openIdentityDatabase, validateIdentityOptions,
   UUID, IdentityRefused, type IdentityDatabase, type IdentityOptions,
-  type IdentityMembershipFacts } from './identity-engine.mjs';
+  type IdentityMembershipFacts } from './identity-engine.mts';
 
-import { googleOAuthRequest, googleOAuthProvider, GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK } from '../../../scripts/workspace-operations.mjs';
+import { googleOAuthRequest, googleOAuthProvider, GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK } from '../../../scripts/workspace-operations.mts';
 export { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK };
 export const GOOGLE_INTEGRATION_TTL_MS = 10 * 60 * 1000;
 const NAMESPACE = 'noticeos:integration-google:v1:';

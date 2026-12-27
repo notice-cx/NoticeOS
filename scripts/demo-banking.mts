@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { BankTransaction, MercurySnapshot } from '../packages/contract/src/banking.js';
-import { createDemoActivity, DEMO_ACTIVITY_LIMITS } from './demo-activity.mjs';
-import { demoAdPayment, demoInferenceCostMinor, demoSubscriptionMinor, shiftDemoDay, shiftDemoMonth, type DemoScenario } from './demo-scenario.mjs';
+import { createDemoActivity, DEMO_ACTIVITY_LIMITS } from './demo-activity.mts';
+import { demoAdPayment, demoInferenceCostMinor, demoSubscriptionMinor, shiftDemoDay, shiftDemoMonth, type DemoScenario } from './demo-scenario.mts';
 
 export interface DemoBankingReading {
   id: string; at: string; connectionId: string; connectionUpdatedAt: string; snapshot: MercurySnapshot;

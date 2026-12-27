@@ -6,15 +6,15 @@ import path from 'node:path';
 import test from 'node:test';
 import { projectShadowJourneys, validShadowJourneys } from './customer-shadow-journeys.mjs';
 import { importShadowEvidence } from './customer-shadow-import.mjs';
-import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
+import { openOnLoopbackPort } from './postgres-test-cluster.mts';
 import { findPostgres } from './postgres-dev.mjs';
 import { applyMigrations, bootstrapWorkspace } from './postgres-migrate.mjs';
 import { POSTGRES_DUMP_FILE } from './postgres-backup.mjs';
-import { releasedDefaultDocuments } from './released-defaults.mjs';
+import { releasedDefaultDocuments } from './released-defaults.mts';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { prepareShadowDisplay } from './test-fixtures/customer-shadow-display.mjs';
-import { parseWallConfig } from './wall-layout.mjs';
+import { parseWallConfig } from './wall-layout.mts';
 
 const executable = path.join(import.meta.dirname, 'customer-shadow-export.mjs');
 const digest = value => createHash('sha256').update(value).digest('hex');
