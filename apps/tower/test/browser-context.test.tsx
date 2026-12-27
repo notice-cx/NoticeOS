@@ -92,8 +92,8 @@ it('verified hosted demo is read-only before capability arrives and invents no g
   }); runtimes.push(runtime);
   const Owner = wrapper(runtime);
   render(<Owner><DemoViewerStatus /><PropertyFavicon domain="example.com" displayName="Example" /></Owner>);
-  expect(screen.getByRole('status')).toHaveTextContent('Synthetic demo · Read only');
-  expect(screen.queryByText(/Generated|Scenario through/u)).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent('Sample data · Read only');
+  expect(screen.queryByText(/Generated|Data through/u)).toBeNull();
   expect(screen.getByText('Generation time unknown')).toBeInTheDocument();
   const capability = renderHook(useConfigWritable, { wrapper: Owner });
   expect(capability.result.current.writable).toBe(false);

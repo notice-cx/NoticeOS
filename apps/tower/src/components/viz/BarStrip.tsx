@@ -147,7 +147,7 @@ export function BarStrip({
             />
           ) : null}
         </div>
-        <div className="mt-1 flex shrink-0 items-baseline justify-between gap-2 text-micro tabular-nums text-muted-foreground" aria-hidden>
+        <div className="mt-1 flex shrink-0 flex-wrap items-baseline justify-between gap-x-2 text-micro tabular-nums text-muted-foreground" aria-hidden>
           {shown ? (
             <span className="flex min-w-0 flex-wrap gap-x-[0.35em] text-foreground">
               <span className="whitespace-nowrap">{formatSeriesDate(shown.t)} · {shown.v === null ? "not reported" : format(shown.v)}</span>

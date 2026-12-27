@@ -6,10 +6,14 @@ import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-/** Why a read failed, in two words: the status the Tower answered with, or no
- * answer at all (the browser's fetch itself failed). */
+/** Why a read failed, in words, with the status beside them for whoever fixes
+ * it, or no answer at all (the browser's fetch itself failed). */
 export function readFailureReason(error: unknown): string {
-  return error instanceof ApiError ? `HTTP ${error.status}` : "No answer";
+  if (!(error instanceof ApiError)) return "No answer";
+  const { status } = error;
+  const cause = status >= 500 ? "Server error" : status === 404 ? "Not found"
+    : status === 401 || status === 403 ? "No access" : "Request refused";
+  return `${cause} · HTTP ${status}`;
 }
 
 export interface ReadFailedProps {

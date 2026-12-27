@@ -362,7 +362,7 @@ describe("/financials — picking a period", () => {
     state.placeholder = true;
     try {
       const { container } = renderPage(payload({ period: "2026-08" }), "/financials?period=2026-07");
-      expect(screen.queryByText("Loading the ledger…")).toBeNull();
+      expect(screen.queryByText("Loading money…")).toBeNull();
       // The figures and the selector both still say August.
       expect(picker()).toHaveValue("2026-08");
       expect(container.querySelector("[data-period-loading=\"2026-07\"]")).toHaveTextContent("Loading July 2026");

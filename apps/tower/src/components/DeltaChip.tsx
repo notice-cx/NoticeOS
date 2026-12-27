@@ -75,13 +75,13 @@ export type ChipTone = PerformanceTone | PaceTone | "wall-traffic-decline";
 const TONE_CLASS: Record<ChipTone, string> = {
   neutral: "data-[tone=neutral]:text-foreground",
   "positive-subtle":
-    "data-[tone=positive-subtle]:text-trend-positive/55",
-  positive: "data-[tone=positive]:text-trend-positive/80",
+    "data-[tone=positive-subtle]:text-trend-positive-subtle",
+  positive: "data-[tone=positive]:text-trend-positive-medium",
   "positive-strong":
     "data-[tone=positive-strong]:text-trend-positive",
   "negative-subtle":
-    "data-[tone=negative-subtle]:text-trend-negative/55",
-  negative: "data-[tone=negative]:text-trend-negative/80",
+    "data-[tone=negative-subtle]:text-trend-negative-subtle",
+  negative: "data-[tone=negative]:text-trend-negative-medium",
   "negative-strong":
     "data-[tone=negative-strong]:text-trend-negative",
   "wall-traffic-decline": "data-[tone=wall-traffic-decline]:text-urgent",

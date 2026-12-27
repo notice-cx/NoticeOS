@@ -89,7 +89,7 @@ function PersonalProfile() {
           <dt id="current-workspace" className="text-sm text-muted-foreground">Current workspace</dt>
           <dd className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium wrap-anywhere">
             {workspaceLabel && <span>{workspaceLabel}</span>}
-            {workspaceRole && <span className="rounded-tag bg-muted px-2 py-0.5 text-xs capitalize text-muted-foreground">{workspaceRole}</span>}
+            {workspaceRole && <span className="rounded-tag bg-muted px-2 py-0.5 text-xs capitalize text-secondary-foreground">{workspaceRole}</span>}
           </dd>
         </dl>
       </section>}

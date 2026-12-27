@@ -5,6 +5,7 @@ import "../../public/brand/tasks.css";
 import "../../public/brand/task-pages.css";
 import { useContext, useCallback, useMemo, type ReactNode } from "react";
 import { PageHeader } from "@/components/PageHeader";
+import { ReadFailed } from "@/components/ReadFailed";
 import { ConnectNtasks, TaskHubUnavailable } from "@/components/TaskSourceSection";
 import { useNtasksSignIn, type NtasksSignIn } from "@/hooks/useNtasksSignIn";
 import { needsNtasks, useTaskService } from "@/hooks/useTaskService";
@@ -121,7 +122,9 @@ function ConnectedTasks({ app }: { app: Pick<NtasksAppProps, "basePath" | "theme
     </>
   );
   if (hosted && status.data?.reason) return <Notice><p role="alert" className="m-0 text-sm">{status.data.reason}</p></Notice>;
-  if (origin === null) return status.isPending ? null : <Notice><TaskHubUnavailable /></Notice>;
+  if (origin === null) return status.isPending ? null : status.isError && !status.data
+    ? <ReadFailed title="Couldn't load tasks" subject="read:task-service" error={status.error} retrying={status.isFetching} onRetry={() => void status.refetch()} />
+    : <Notice><TaskHubUnavailable /></Notice>;
   const problem = versionProblem(version.data);
   if (problem) return <Notice><p className="m-0 text-sm" role="alert">{problem}</p></Notice>;
   if (version.isPending) return null;
