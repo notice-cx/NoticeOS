@@ -3,6 +3,7 @@ import type { WorkspaceStore } from '@noticeos/postgres';
 import { calendarDayStart } from '../shared/reporting-calendar';
 import { shiftRevenueDate } from '../shared/revenue-projection';
 import type { RevenueSourceHistory } from '../shared/daily-revenue';
+import type { DayStretch } from '../shared/revenue-coverage';
 import { cents } from './ledger-history';
 
 type StripeDay = RevenueSourceHistory['days'][number];
@@ -117,6 +118,42 @@ export async function loadStripeCalendar(
     }
     return [key, { asset: group.asset, currency: group.currency, days, partialDates, reportedThrough }];
   }));
+}
+
+/** The days each product's Stripe reads left out for good, on the operator's
+ * clock. One read of an account goes back 35 days at most, so a longer outage
+ * leaves days no later read asks for, and so does a long wait between the last
+ * read of one account and the first of the next. Every product of an account
+ * is read at once: one added later leaves no such days. An older row states a
+ * whole UTC day. */
+export async function loadStripeHoles(store: WorkspaceStore, timeZone: string, assets: readonly string[] | null = null): Promise<Map<string, DayStretch[]>> {
+  const rows = await store.read((tx) => tx.query<DayStretch & { asset: string }>(
+    `WITH reads AS (
+       SELECT r.asset_id, r.account_ref,
+              COALESCE((to_jsonb(r)->>'covered_from')::timestamptz, r.revenue_date::timestamp AT TIME ZONE 'UTC') AS starts,
+              COALESCE((to_jsonb(r)->>'covered_until')::timestamptz, (r.revenue_date + 1)::timestamp AT TIME ZONE 'UTC') AS ends
+         FROM noticeos.current_revenue r WHERE r.source = $1 AND to_jsonb(r)->>'occurred_at' IS NULL
+     ), account_reads AS (
+       SELECT account_ref, starts, MAX(ends) OVER (PARTITION BY account_ref ORDER BY starts ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS read_until
+         FROM reads
+     ), spans AS (
+       SELECT asset_id, account_ref, MIN(starts) AS starts, MAX(ends) AS ends FROM reads GROUP BY asset_id, account_ref
+     ), asset_spans AS (
+       SELECT asset_id, starts, MAX(ends) OVER (PARTITION BY asset_id ORDER BY starts ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS read_until
+         FROM spans
+     ), holes AS (
+       SELECT s.asset_id, GREATEST(r.read_until, s.starts) AS hole_from, LEAST(r.starts, s.ends) AS hole_to
+         FROM spans s JOIN account_reads r ON r.account_ref = s.account_ref AND r.starts > r.read_until
+       UNION ALL
+       SELECT asset_id, read_until, starts FROM asset_spans WHERE starts > read_until
+     )
+     SELECT asset_id AS asset, (hole_from AT TIME ZONE $2)::date::text AS "from",
+            (hole_to AT TIME ZONE $2 - interval '1 microsecond')::date::text AS "to"
+       FROM holes WHERE hole_to > hole_from AND ($3::text[] IS NULL OR asset_id = ANY($3::text[]))
+      ORDER BY asset_id COLLATE "C", hole_from`, [STRIPE_REVENUE_SOURCE, timeZone, assets === null ? null : [...assets]]));
+  const holes = new Map<string, DayStretch[]>();
+  for (const { asset, from, to } of rows) holes.set(asset, [...(holes.get(asset) ?? []), { from, to }]);
+  return holes;
 }
 
 /** Only receipts that contribute to the accounting view can move between

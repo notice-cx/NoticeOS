@@ -88,8 +88,8 @@ describe("the revenue sources a month's total is missing", () => {
   });
 
   /** What one Stripe read covered, filed on the first day of it. */
-  const stripeRead = (from: string, until: string, asset = ASSET): RevenueRow =>
-    ({ asset, account: "acct_1", date: from.slice(0, 10), amountMinor: 0, source: "stripe", item: `read-${from}`, coverage: { from, until } });
+  const stripeRead = (from: string, until: string, asset = ASSET, account = "acct_1"): RevenueRow =>
+    ({ asset, account, date: from.slice(0, 10), amountMinor: 0, source: "stripe", item: `read-${from}`, coverage: { from, until } });
 
   it("finds the days of a Stripe outage longer than one read goes back", async () => {
     const reads = [stripeRead("2026-07-01T00:00:00.000Z", "2026-08-11T00:00:00.000Z"), stripeRead("2026-09-14T00:00:00.000Z", "2026-09-23T00:00:00.000Z")];
@@ -112,6 +112,18 @@ describe("the revenue sources a month's total is missing", () => {
     const whole = await coverage([stripeRead("2026-07-01T00:00:00.000Z", "2026-09-23T00:00:00.000Z", OTHER),
       stripeRead("2026-07-01T00:00:00.000Z", "2026-08-11T00:00:00.000Z"), stripeRead("2026-09-14T00:00:00.000Z", "2026-09-23T00:00:00.000Z")]);
     expect(whole("2026-09").usd).toEqual([]);
+  });
+
+  it("finds the days between a product's two Stripe accounts that neither was read for", async () => {
+    const until = (end: string) => stripeRead("2026-07-01T00:00:00.000Z", end);
+    const next = stripeRead("2026-08-20T00:00:00.000Z", "2026-09-23T00:00:00.000Z", ASSET, "acct_2");
+    const gaps = async (rows: RevenueRow[]) => (await coverage(rows))("2026-08").usd.map((source) => [source.gaps[0], source.gaps.at(-1), source.gaps.length, source.late]);
+    expect(await gaps([until("2026-08-11T00:00:00.000Z"), next])).toEqual([["2026-08-11", "2026-08-19", 9, false]]);
+    expect(await gaps([until("2026-08-20T00:00:00.000Z"), next])).toEqual([]);
+    expect(await gaps([until("2026-08-25T00:00:00.000Z"), next])).toEqual([]);
+    // Another product's reads of the old account say nothing of this one's.
+    expect(await gaps([until("2026-08-11T00:00:00.000Z"), next, stripeRead("2026-07-01T00:00:00.000Z", "2026-09-23T00:00:00.000Z", OTHER)]))
+      .toEqual([["2026-08-11", "2026-08-19", 9, false]]);
   });
 
   it("says when Tempo was last scanned, as nothing else records it", async () => {

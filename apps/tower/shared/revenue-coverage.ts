@@ -37,6 +37,9 @@ export interface SourceScan {
   completedAt: string | null;
 }
 
+/** The days from `from` through `to`. */
+export interface DayStretch { from: string; to: string }
+
 /** What a source has reported, of revenue or of traffic. */
 export interface ReportedDays {
   /** Whether it states every day, zero included: a day it left out was then
@@ -63,6 +66,12 @@ export const statesEveryDay = (source: string) => EVERY_DAY_SOURCES.includes(sou
 /** Whether its newest days can be days with no earnings: its connection, not
  * its days, says when it was last read. */
 export const omitsQuietDays = (source: string) => !statesEveryDay(source) && source !== STRIPE_REVENUE_SOURCE;
+
+export function eachDay({ from, to }: DayStretch): string[] {
+  const days: string[] = [];
+  for (let date = from; date <= to; date = shiftRevenueDate(date, 1)) days.push(date);
+  return days;
+}
 
 /** What a source owes from `from` through `due` and has not reported, or null
  * when nothing is missing. */
