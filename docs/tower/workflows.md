@@ -16,6 +16,18 @@ In a customer workspace, **Workflows** opens your saved analysis workflows. Sele
 - Select **Assign analysis** to create a review task in a connected task project. The task and its run stay linked, and the task has the steps for [an agent that reviews the run](/guides/connect-an-agent#let-an-agent-review-a-saved-run). Record findings with citations from the run, a reason to take no action, insufficient evidence, or the reason the analysis could not complete.
 - Workspace owners and operators create, pause and run analyses, assign reviews and record results. Viewers can open saved workflows and runs.
 
+### When a run waits
+
+Each workspace includes a fixed amount of agent work every calendar month (UTC), and more with each product. A run takes its share when it starts and gives back what it did not use when its result is recorded. A run without a result keeps its whole share, because its cost is not known yet.
+
+The scheduled weekly search reviews still due that month keep their share first, and the first retry of a failed run is already counted. Other runs start only from what is left. A run that does not fit is not lost:
+
+- The list shows **Run waiting** or **Retry waiting** with the reason, and the workflow's page shows when more is included.
+- Notice checks every hour and starts what fits: search reviews first, then retries, then **SEO & AI search visibility** runs, each in the order they were requested. A run that waited uses the reports of the day it starts.
+- When a person requested the run, or a search review would be missed, the workflow's page asks the workspace owner whether to start it now with extra work, up to an amount. **Allow up to** that amount starts the run. **Keep waiting** leaves it waiting, and the owner is not asked about it again that month.
+
+The answer covers that run, that amount and that month. It gives no permission to change or publish a product. This release charges nothing for extra work: Notice records the answer. A scheduled **SEO & AI search visibility** run waits without asking. Pausing a workflow cancels the scheduled run that waits.
+
 ## What you see
 
 **The summary.** **1 of 5 workflows need attention** counts the ones that failed or whose state cannot be confirmed; otherwise **No workflows need attention**. The line under it counts every other state once, such as **3 succeeded · 1 paused**. The header shows which time zone every time on the page is in: **Times in** your browser's zone.
