@@ -497,6 +497,14 @@ test('MCP helper selection inspects the bounded actual tool request', async () =
   const assignment = request(`/api/analysis-workflows/${workflowId}/runs/${runId}/assignment`, 'POST', { projectId: runId });
   assert.equal((await ingestOperation('analysisAssignment', assignment)).action, 'analysis.assign');
   await assert.rejects(ingestOperation('hostedTaskRequest', assignment), OperationRefused);
+  const check = '/api/assets/example.com/first-check', approval = { createdAt: '2026-01-01', expect: 0, goalVersion: 1, check: 'Check', evidence: 'Why' };
+  assert.equal((await ingestOperation('firstCheck', request(check))).action, 'tasks.read');
+  for (const body of [approval, { createdAt: '2026-01-01', send: runId }]) {
+    assert.equal((await ingestOperation('firstCheck', request(check, 'POST', body))).action, 'tasks.write');
+    await assert.rejects(ingestOperation('firstCheck', request(check, 'POST', { ...body, mayPublish: true })), OperationRefused);
+  }
+  await assert.rejects(towerOperation(request(check, 'POST', { ...approval, send: runId })), OperationRefused);
+  await assert.rejects(towerOperation(request(check + '?workspace=' + runId)), OperationRefused);
   for (const args of [{}, { asset: 'example.com', days: 365, months: 0 }, { days: 1, months: 120 }]) {
     assert.equal((await towerOperation(mcp('property_history', args))).action, 'evidence.read', JSON.stringify(args));
   }

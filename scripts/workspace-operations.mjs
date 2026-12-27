@@ -99,6 +99,17 @@ export function watchQueryHistoryRequest(request) {
 /** What a person may send to open an outcome check; the writer validates each. */
 export const WATCH_WINDOW_FIELDS = ['ref_kind', 'ref', 'metric_integration', 'metric', 'baseline_start', 'baseline_end',
     'check_offsets', 'thresholds', 'scope', 'note', 'readback_bead'];
+const FIRST_CHECK_PATH = /^\/api\/assets\/([^/]+)\/first-check$/u;
+/** One product's saved hand-off of its first check and the task it became. */
+export function firstCheckReadRequest(request) {
+    if (!(request instanceof Request) || request.method !== 'GET' || request.body !== null || request.url.length > 2048)
+        return null;
+    const url = new URL(request.url);
+    if (url.search || url.hash || url.username || url.password || /%|\\/u.test(url.pathname))
+        return null;
+    const asset = FIRST_CHECK_PATH.exec(url.pathname)?.[1];
+    return asset === undefined ? null : Object.freeze({ asset });
+}
 /** Fixed existing mutation routes. Query/archive reads need their own reviewed
  * entry. */
 export function assetMutationRequest(request) {
@@ -112,6 +123,9 @@ export function assetMutationRequest(request) {
     const flag = /^\/api\/flags\/([1-9]\d*)$/u.exec(url.pathname);
     if (flag && request.method === 'PATCH' && Number.isSafeInteger(Number(flag[1])))
         return Object.freeze({ kind: 'flag', number: Number(flag[1]) });
+    const firstCheck = FIRST_CHECK_PATH.exec(url.pathname);
+    if (firstCheck)
+        return request.method === 'POST' ? Object.freeze({ kind: 'first-check', asset: firstCheck[1] }) : null;
     const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|watch-windows|order|goal|erase))?$/u.exec(url.pathname);
     if (!asset)
         return null;
@@ -147,6 +161,9 @@ export async function assetMutationInput(request) {
     }
     else if (route.kind === 'goal')
         onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction']);
+    else if (route.kind === 'first-check')
+        onlyKeys(body, Object.hasOwn(body, 'send') ? ['createdAt', 'send']
+            : ['createdAt', 'expect', 'goalVersion', 'check', 'evidence', 'subject', 'source']);
     else if (route.kind === 'annotation')
         onlyKeys(body, ['kind', 'at', 'ref', 'note']);
     else if (route.kind === 'watch')
@@ -1017,12 +1034,16 @@ export async function towerOperation(request) {
             return operation('assets.write');
         if (mutation.kind === 'goal')
             return operation('assets.write');
+        if (mutation.kind === 'first-check')
+            return operation('tasks.write', ['firstCheck']);
         if (mutation.kind === 'annotation')
             return operation('annotations.write', ['createAnnotation']);
         if (mutation.kind === 'watch')
             return operation('measurement.write', ['createWatchWindow']);
         return operation(mutation.kind === 'flag' && body.action === 'tune' ? 'measurement.write' : 'findings.write');
     }
+    if (firstCheckReadRequest(request))
+        return operation('tasks.read', ['firstCheck']);
     const grant = siteReportGrantRequest(request);
     if (grant) {
         await emptyRequestBody(request);

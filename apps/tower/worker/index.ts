@@ -52,6 +52,7 @@ import {
 import { handleIntegrationHealthRequest } from "./connection-status-daily";
 import { handleHostedAnalysisWorkflow } from "./analysis-workflow-route";
 import { analysisAssignmentRequest } from '../../../scripts/analysis-workflow-request.mjs';
+import { handleFirstCheckRequest } from './first-check-route';
 import { type CallContext, type StoreBinding, type WorkspaceStore, withWorkspaceStore } from "@noticeos/postgres";
 import { handleDecisionsRequest } from "./decision-route";
 import { handleFlagRequest } from "./flag-route";
@@ -154,6 +155,7 @@ export interface TowerEnv extends WorkspaceEntryBindings, AuthEntryBindings, Dem
       backupCloudflareD1?(original: Request): Promise<Response>;
       hostedTaskRequest?(original: Request): Promise<Response>;
       analysisAssignment?(original: Request): Promise<Response>;
+      firstCheck?(original: Request): Promise<Response>;
       refreshHostedTaskSummary?(original: Request): Promise<boolean>;
       siteReport?(original: Request): Promise<Response>;
       siteReportGrant?(original: Request): Promise<Response>;
@@ -500,6 +502,8 @@ const towerHandler = {
           ? env.INGEST.analysisAssignment!(request.clone()) : Promise.resolve(jsonError('person_required', 403)));
       } catch { return jsonError('workspace_entry_unavailable', 403); }
     }
+    const firstCheck = await handleFirstCheckRequest(request, env, profile);
+    if (firstCheck) return firstCheck;
     const analysisWorkflow = await handleHostedAnalysisWorkflow(request, env, ctx, profile);
     if (analysisWorkflow) return analysisWorkflow;
     if (profile === 'hosted' && path === SITE_REPORT_INTAKE_PATH) {
