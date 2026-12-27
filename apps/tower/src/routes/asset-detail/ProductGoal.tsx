@@ -75,7 +75,7 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
           : <Button variant="ghost" onClick={() => edit(saved)}>Edit goal</Button>}
       </div>
       <p className="break-words text-lg font-medium">{result.goal}</p>
-      <NextCheck {...result} work={review.work} />
+      <NextCheck {...result} work={review.work} results={tabPath(asset.id, "activity")} />
       {!overview && result.partial && <Link to={tabPath(asset.id, "overview")}
         className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">
         Continue without more sources
@@ -144,16 +144,28 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
 
 const headings = { protect: "Immediate risk", check: "What needs checking", prepare: "Finding to explore", wait: "Why this can wait" };
 
-function NextCheck({ next, evidence, access, work }: ReturnType<typeof productStart> & {
+function NextCheck({ next, evidence, access, work, results }: ReturnType<typeof productStart> & {
   work?: ReturnType<typeof nextProductWork>;
+  /** Where the past results behind the suggestion are listed. */
+  results?: string;
 }) {
   const taskPath = useProductTaskPath();
+  const [dropped, ...others] = work?.setAside ?? [];
   return <div className="max-w-3xl space-y-1 break-words border-l-2 border-primary pl-3 text-sm">
     <h3 className="font-semibold">{work ? headings[work.mode] : "First check"}</h3>
     {work && <p>{work.title}</p>}
     <p className="text-muted-foreground">{evidence} {access}</p>
     <p>{next}</p>
     {work && <p className="text-muted-foreground">{work.why} {work.stop}</p>}
+    {work?.prediction && <p className="text-muted-foreground">{work.prediction.note}</p>}
+    {dropped && <p className="text-muted-foreground">
+      Not repeating “{dropped.title}”. {dropped.past.summary} That is too little to try again.
+      {others.length > 0 && ` ${others.length} more ${others.length === 1 ? "idea was" : "ideas were"} set aside the same way.`}
+    </p>}
+    {results && (work?.past || work?.prediction || dropped) && <Link
+      className="me-4 inline-flex min-h-11 items-center font-medium underline underline-offset-4" to={results}>
+      See past results
+    </Link>}
     {work?.task && <Link className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
       to={taskPath(work.task.taskId)}>
       {work.task.status === "open" ? "Open existing task" : "Review previous task"} {work.task.taskId}

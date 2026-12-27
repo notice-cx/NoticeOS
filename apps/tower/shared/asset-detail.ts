@@ -29,6 +29,7 @@ import type { GoalComparison, WatchSeriesHistory } from "./watch-windows";
 import type { WorkItem } from "./work";
 import type { WatchScopeInput } from "@noticeos/contract/create-watch-window";
 import type { SearchMarket } from "@noticeos/contract/dataforseo";
+import type { TaskChangeClass } from "@noticeos/contract/task-change-class";
 import type { FindingTraffic } from "@noticeos/contract/finding-traffic";
 import type { PendingSearchTerms } from "@noticeos/contract/search-terms";
 import { LIFECYCLE_ANNOTATION_KIND, LIFECYCLE_REF_PREFIX } from "@noticeos/contract/configuration";
@@ -187,6 +188,10 @@ export interface HandoffTask {
   /** When it was closed. Null on an open task, and on a closed one whose
    * timestamp the poller could not read. */
   closedAt: string | null;
+  /** The kind of change the task makes, and the chance of paying off on its
+   * card. Absent when the task records none. */
+  changeClass?: TaskChangeClass;
+  likelihood?: number;
 }
 
 /** An owner pointer: the repo file or store table where a fact is changed. */
@@ -577,6 +582,10 @@ export interface WatchSlice {
   open: WatchWindowItem[];
   /** Recently closed, most recently closed first (last few). */
   closed: WatchWindowItem[];
+  /** The results before `closed`, newest first: what stops a failed idea from
+   * coming back once newer checks close. Absent when there are none, and on a
+   * tab that carries no tasks to match them by. */
+  earlier?: WatchWindowItem[];
   /**
    * This asset's own recent daily values for every measurable series it
    * reports, so a registration's threshold can be calibrated from what this

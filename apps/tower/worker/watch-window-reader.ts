@@ -33,6 +33,8 @@ interface WatchWindowStoreRow extends Record<string, unknown> {
 
 /** A few recent answers contextualize open watches without becoming history. */
 const CLOSED_WATCH_LIMIT = 4;
+/** How many results before those are kept for choosing the next work. */
+const EARLIER_WATCH_LIMIT = 50;
 
 function addDaysUTC(iso: string, days: number): string | null {
   const time = Date.parse(`${iso.slice(0, 10)}T00:00:00.000Z`);
@@ -141,9 +143,9 @@ export async function readWatchWindows(store: WorkspaceStore, asset: string, arc
   const closed = rows
     .filter((row) => row.status === "closed")
     .map(toWatchWindowItem)
-    .sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""))
-    .slice(0, CLOSED_WATCH_LIMIT);
-  return { open, closed, history: [] };
+    .sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""));
+  const earlier = closed.splice(CLOSED_WATCH_LIMIT).slice(0, EARLIER_WATCH_LIMIT);
+  return { open, closed, ...(earlier.length > 0 && { earlier }), history: [] };
 }
 
 /** Each site's watches for its Wall card; a site with none registered is

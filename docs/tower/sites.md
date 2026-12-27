@@ -54,6 +54,8 @@ A finding estimated under the amount in **Settings** > **General** > **Smallest 
 
 When a check has a final reading and a numerical goal, the result shows both percentages. Green means the change reached the goal. Amber means it moved toward the goal but fell short, such as +4% against a +10% goal. Red means it moved the other way. Zero change stays neutral. For a goal of −10%, a decrease of 4% is partial progress. The comparison describes what changed. The evidence in the expanded row helps you judge why.
 
+When the idea under **Your goal** was tried before, the last result decides the next step, and the text names the check’s date and figures. **See past results** opens **Results**, which lists that check. An idea that made too little difference is not suggested again until somebody files a new task for it; a line starting **Not repeating** names it. After three or more changes of one kind fall short of their predictions, the panel says so and lists that kind later. See [how past results change the next step](/04-decision-policy#how-past-results-change-the-next-step).
+
 ### Other tabs
 
 - **Growth** compares audience, search and engagement with the preceding period. Tracked searches and product use each show their own reporting dates.

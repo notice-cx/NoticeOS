@@ -3056,6 +3056,51 @@ test("a failed setup save is recoverable without duplicate creation or false suc
   await testInfo.attach("recovered-asset", { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
 });
 
+test("a past result sets an idea aside, lowers the next prediction and can be opened", { tag: PHONE_NIGHTLY }, async ({ page }, testInfo) => {
+  await addAssetByApi(page);
+  await page.goto(`/assets/${JOURNEY_ASSET}/sources`);
+  await page.getByRole("textbox", { name: /Product goal/ }).fill("Get more clicks from search");
+  await page.getByRole("button", { name: "Save goal" }).click();
+  await expect(page.getByRole("button", { name: "Edit goal" })).toBeVisible();
+
+  const snapshot = journeyFindingSnapshot();
+  const finding = (key: string, summary: string) => ({ ...snapshot.items[0]!, key, title: summary, summary, kind: "recommendation" as const,
+    primary: { value: "40", label: "Clicks a day" }, scope: undefined });
+  const task = (key: string, taskId: string, status: "open" | "closed") => ({ kind: "finding", key, taskId, status,
+    closedAt: status === "closed" ? "2026-06-01T00:00:00.000Z" : null, changeClass: "copy", likelihood: 0.6 });
+  const check = (ref: string, day: number, pct: number) => ({
+    id: `check-${ref}`, metricIntegration: "gsc", metric: "clicks", scope: null, refKind: "decision", ref,
+    registeredAt: "2026-06-01T00:00:00.000Z", nextCheckDate: null, finalCheckDate: "2026-06-29", readings: 1, checks: 1,
+    status: "closed", outcome: "inconclusive", outcomeNote: null, closedAt: `2026-06-${day}T03:30:00.000Z`, note: null,
+    plan: { expected_pct: 10, audience: null, safety: null, comparison: { asset: "other.example" } },
+    effect: { method: "comparison", verdict: "small", reason: null, pct, low: pct - 1, high: pct + 1, proven: true },
+  });
+  await page.route(new RegExp(`/api/assets/${JOURNEY_ASSET.replace(".", "\\.")}\\?view=(?:overview|activity)$`, "u"), async (route) => {
+    const { response, headers } = await fetchToRewrite(route);
+    const actual = await response.json();
+    const checks = [check("shorter-titles", 30, 1), check("older-one", 28, 0.5), check("older-two", 26, 0)];
+    await route.fulfill({ response, headers, json: { ...actual,
+      freshness: { ...actual.freshness, pulseReceivedAt: snapshot.generatedAt },
+      executive: { ...snapshot, items: [finding("shorter-titles", "Shorten the guide titles"), finding("clearer-titles", "Say who each guide is for in its title")] },
+      handoffTasks: [task("shorter-titles", "jt-1", "closed"), task("older-one", "jt-2", "closed"), task("older-two", "jt-3", "closed"), task("clearer-titles", "jt-4", "open")],
+      watches: { ...actual.watches, closed: checks.slice(0, 2), earlier: checks.slice(2) },
+    } });
+  });
+  await page.goto(`/assets/${JOURNEY_ASSET}`);
+  const goal = page.getByRole("region", { name: "Your goal" });
+  await expect(goal.getByText("Say who each guide is for in its title", { exact: true })).toBeVisible();
+  await expect(goal.getByText(/^Not repeating “Shorten the guide titles”/)).toContainText("On Jun 30, 2026, Google clicks measured +1%");
+  await expect(goal.getByText(/The chance that this pays off is now 42%, down from 60%/)).toBeVisible();
+  await assertNoPageOverflow(page);
+  await testInfo.attach("past-results", { body: await goal.screenshot(), contentType: "image/png" });
+  await goal.getByRole("link", { name: "See past results" }).click();
+  await expect(page.getByRole("tab", { name: "Results", exact: true })).toHaveAttribute("aria-selected", "true");
+  // Also the one before the checks the tab used to stop at.
+  await expect(page.getByRole("region", { name: "Outcome checks" }).getByRole("listitem")).toHaveCount(3);
+  await assertNoPageOverflow(page);
+  await testInfo.attach("results", { body: await page.locator("main").first().screenshot(), contentType: "image/png" });
+});
+
 // Home keeps the three steps until the first number, each step opens this
 // site's own next screen, and the number lands on a chart of itself.
 test("Home first-run actions keep their destinations and phone touch targets in every state", { tag: PR_SMOKE }, async ({ page }, testInfo) => {

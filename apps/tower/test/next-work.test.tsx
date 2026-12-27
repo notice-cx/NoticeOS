@@ -6,7 +6,8 @@ import { RecommendationEvidenceProvider } from "@/components/AnalysisEvidence";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
 import { understandProduct } from "@/lib/product-understanding";
-import { nextProductWork } from "@/lib/next-work";
+import type { WatchWindowItem } from "@shared/asset-detail";
+import { nextProductWork, type Learned } from "@/lib/next-work";
 import { ProductGoal } from "@/routes/asset-detail/ProductGoal";
 import { everyTabPayload } from "./asset-detail-fixture";
 
@@ -156,6 +157,143 @@ it("holds the measured search, offers inspection elsewhere and remembers the out
   expect(after()).toBeNull();
   data.annotations.items.unshift({ id: 123, at: watch.registeredAt, kind: "deploy", ref: "ex-2", note: null });
   expect(after()).toMatchObject({ mode: "check", mayPublish: false });
+});
+
+const closedCheck = (id: string, more: Partial<WatchWindowItem> & { effect?: unknown; plan?: unknown } = {}): WatchWindowItem => ({
+  id, metricIntegration: "gsc", metric: "clicks", scope: null, refKind: "annotation", ref: "ex-2", registeredAt: "2026-06-01T00:00:00Z",
+  nextCheckDate: null, readings: 3, checks: 3, status: "closed", outcome: "ship_confirmed", outcomeNote: null,
+  closedAt: "2026-07-01T00:00:00Z", note: null, ...more,
+} as WatchWindowItem);
+const measured = (pct: number, expected?: number) => ({
+  effect: { method: "comparison", verdict: pct > 1 ? "benefit" : pct < -1 ? "harm" : "small", reason: null, pct, low: pct - 0.5, high: pct + 0.5, proven: true },
+  ...(expected !== undefined && { plan: { expected_pct: expected, comparison: { page: "/other" } } }),
+});
+
+it("gives each past result its own next step and says which check it came from", () => {
+  const { data, finding, assess } = input();
+  data.flags.open = [];
+  data.handoffTasks = [{ kind: "finding", key: finding.key, taskId: "ex-2", status: "closed", closedAt: "2026-06-01T00:00:00Z" }];
+  const after = (...checks: WatchWindowItem[]) => {
+    data.watches.closed = checks;
+    return nextProductWork(data, goal, now, assess)!;
+  };
+  const gain = after(closedCheck("gain", measured(3)));
+  expect(gain).toMatchObject({ mode: "prepare", past: { id: "gain", compared: true }, mayPublish: false });
+  expect(gain.why).toContain("+3% against something that did not get the change (likely between +2.5% and +3.5%)");
+  expect(after(closedCheck("miss", measured(0)))).toMatchObject({ mode: "wait", past: { id: "miss" }, mayPublish: false });
+  const harm = after(closedCheck("harm", measured(-3)));
+  expect(harm).toMatchObject({ mode: "check", past: { id: "harm" }, mayPublish: false });
+  expect(harm.why).toContain("On Jul 1, 2026, Google clicks measured −3%");
+
+  // A rise with nothing to compare against is not a gain, however large.
+  const rise = after(closedCheck("rise", { goalComparison: { actualPct: 80, goalPct: 10 } }));
+  expect(rise).toMatchObject({ mode: "check", past: { id: "rise", compared: false } });
+  expect(rise.why).toContain("rose 80% after the change. Nothing without the change was measured beside it.");
+  const unproven = (reason: string, method = "comparison") =>
+    after(closedCheck("unproven", { effect: { method, verdict: "not-proven", reason, pct: 80, low: 70, high: 90, proven: false } }));
+  expect(unproven("no-comparison", "before-after").success).toBe(rise.success);
+  expect(unproven("overlapping-change")).toMatchObject({ mode: "check", success: rise.success, why: expect.stringContaining("Another change was recorded") });
+  const missing = after(closedCheck("missing", { outcome: "unmeasurable" }));
+  expect(missing.why).toContain("couldn’t be measured");
+  expect(new Set([gain, harm, rise, missing].map(work => work.success)).size).toBe(4);
+});
+
+it("keeps an earlier harm or miss when a later check can't tell, also after newer checks push it off the list", () => {
+  const { data, finding, assess } = input();
+  data.flags.open = [];
+  data.handoffTasks = [{ kind: "finding", key: finding.key, taskId: "ex-2", status: "closed", closedAt: "2026-06-01T00:00:00Z" }];
+  const pick = () => nextProductWork(data, goal, now, assess)!;
+  const missing = closedCheck("missing", { outcome: "unmeasurable" }), unclear = closedCheck("unclear");
+  data.watches.closed = [missing, unclear, closedCheck("miss", measured(0))];
+  expect(pick()).toMatchObject({ mode: "wait", past: { id: "miss" } });
+  data.watches.closed = [missing, unclear, closedCheck("gain", measured(3))];
+  expect(pick()).toMatchObject({ mode: "check", past: { id: "unclear" } });
+  data.watches.closed = ["a", "b", "c", "d"].map(id => closedCheck(id, { ref: "ex-9" }));
+  data.watches.earlier = [closedCheck("miss", measured(0))];
+  expect(pick()).toMatchObject({ mode: "wait", past: { id: "miss" } });
+  // Someone filed the finding again after the result.
+  data.handoffTasks = [{ kind: "finding", key: finding.key, taskId: "ex-5", status: "open", closedAt: null }];
+  data.watches.earlier[0]!.refKind = "decision";
+  data.watches.earlier[0]!.ref = finding.key;
+  data.watches.earlier[0]!.readbackTaskId = "ex-2";
+  expect(pick()).toMatchObject({ mode: "check", past: { id: "miss" }, task: { taskId: "ex-5" } });
+});
+
+it("lowers the prediction after three overestimates of one kind of change, and holds a kind the owner has not cleared", () => {
+  const { data, finding, assess } = input();
+  data.flags.open = [];
+  const task = { kind: "query" as const, status: "closed" as const, closedAt: "2026-06-01T00:00:00Z", rule: "another" };
+  data.handoffTasks = [
+    { kind: "finding", key: finding.key, taskId: "ex-2", status: "open", closedAt: null, changeClass: "copy", likelihood: 0.6 },
+    ...["ex-3", "ex-4", "ex-5"].map(taskId => ({ ...task, key: taskId, taskId, changeClass: "copy" as const })),
+  ];
+  const checks = ["ex-3", "ex-4", "ex-5"].map(ref => closedCheck(ref, { ref, ...measured(0, 4) }));
+  const pick = (learned?: Learned) => nextProductWork(data, goal, now, assess, learned)!;
+  data.watches.closed = checks.slice(1);
+  expect(pick()).toMatchObject({ mode: "prepare" });
+  expect(pick().prediction).toBeUndefined();
+  // The third can be another product's: predictions are kept by kind of change.
+  const elsewhere = { id: "elsewhere", change: "copy" as const, closedAt: "2026-06-20T00:00:00Z",
+    expectedPct: 4, pct: 0 };
+  expect(pick({ history: [elsewhere] }).prediction).toMatchObject({ stated: 0.6, adjusted: 0.4 });
+  data.watches.closed = checks;
+  expect(pick()).toMatchObject({ mode: "prepare", prediction: { stated: 0.6, adjusted: 0.4 }, mayPublish: false });
+  // A result whose kind of change nobody recorded grades nothing.
+  delete data.handoffTasks[3]!.changeClass;
+  expect(pick().prediction).toBeUndefined();
+
+  const reason = "Bookings failed after the headline change on Jul 2.";
+  expect(pick({ held: [{ change: "copy", reason }] })).toMatchObject({ mode: "wait", why: expect.stringContaining(reason), mayPublish: false });
+  expect(pick({ held: [{ change: "infra", reason }] }).mode).toBe("prepare");
+  expect(pick({ held: [] }).mode).toBe("prepare");
+
+  // The product's own recovery record holds the same way, and an unreadable one never looks clear.
+  const recorded = (releaseRecovery: unknown) => {
+    Object.assign(data, { releaseRecovery });
+    return pick();
+  };
+  const suspended = (kind: string, reason = "failed") => ({ suspension: { known: true, kinds: [{ kind, releaseId: 7, since: Date.parse("2026-07-02T09:00:00Z"), reason }] } });
+  expect(recorded(suspended("copy"))).toMatchObject({ mode: "wait", why: expect.stringContaining("Undoing a release didn’t work. That was recorded on Jul 2, 2026.") });
+  expect(recorded(suspended("copy", "unverified")).why).toContain("Nobody has confirmed that undoing a release worked.");
+  expect(recorded(suspended("infra")).mode).toBe("prepare");
+  for (const unread of [{ suspension: { known: false } }, {}, suspended("headlines")]) expect(recorded(unread).mode).toBe("wait");
+  for (const clear of [null, { suspension: { known: true, kinds: [] } }]) expect(recorded(clear).mode).toBe("prepare");
+});
+
+it("shows what was set aside and why, beside the next idea, with a way to the result", () => {
+  const { data, finding } = input();
+  // Saved goals are kept per product and creation time for the whole page.
+  data.asset.createdAt = "2026-01-02T00:00:00Z";
+  data.flags.open = [];
+  const other = { ...finding, key: "another", summary: "Shorten the guide titles" };
+  data.executive!.items.push(other);
+  data.handoffTasks = [
+    { kind: "finding", key: finding.key, taskId: "ex-2", status: "closed", closedAt: "2026-06-01T00:00:00Z" },
+    { kind: "finding", key: other.key, taskId: "ex-6", status: "open", closedAt: null },
+  ];
+  data.watches.closed = [closedCheck("miss", measured(0))];
+  const store = new Map<string, string>();
+  const runtime = createBrowserRuntime({ mode: "standalone", clientGeneration: 1 }, {
+    origin: window.location.origin, fetch: vi.fn(), sendAnswer: async () => {},
+    storage: { getItem: key => store.get(key) ?? null, setItem: (key, value) => { store.set(key, value); }, removeItem: key => { store.delete(key); } },
+  });
+  const ui = (overview: boolean) => <BrowserRuntimeProvider value={{ runtime, workspaceLabel: null }}>
+    <MemoryRouter><RecommendationEvidenceProvider data={data} nowMs={now}>
+      <ProductGoal data={data} readings={[]} nowMs={now} overview={overview} />
+    </RecommendationEvidenceProvider></MemoryRouter>
+  </BrowserRuntimeProvider>;
+  const view = render(ui(false));
+  try {
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: goal } });
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+    view.rerender(ui(true));
+    expect(screen.getByRole("link", { name: /ex-6/ })).toBeTruthy();
+    expect(screen.getByText(/^Not repeating/).textContent).toContain(finding.summary);
+    expect(screen.getByRole("link", { name: "See past results" }).getAttribute("href")).toBe(`/assets/${data.asset.id}/activity`);
+  } finally {
+    view.unmount();
+    runtime.retire();
+  }
 });
 
 it("moves from a saved goal to one linked task, changing focus as the issue clears, without requesting a release", () => {

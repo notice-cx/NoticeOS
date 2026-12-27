@@ -9,7 +9,7 @@ import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { isRetired } from "../shared/asset-setup";
 import { TASK_CHOICE_KEYS, taskChoiceOf, taskChoicesOf, type TaskChoiceKey } from "@noticeos/contract/task-choices";
 import { isTaskResolution, type TaskResolution } from "@noticeos/contract/task-resolution";
-import { taskCardOf } from "@noticeos/contract/task-card";
+import { TASK_CARD_LIMITS, taskCardOf } from "@noticeos/contract/task-card";
 import { isTaskChangeClass } from "@noticeos/contract/task-change-class";
 import { BEADS_ATTENTION_TASKS_MAX, BEADS_PRIORITY_MAX } from "@noticeos/contract/task-snapshot";
 import type { HandoffTask } from "../shared/asset-detail";
@@ -281,7 +281,11 @@ function readHandoff(value: unknown): HandoffTask | null {
   if (typeof key !== "string" || key.trim() === "" || !taskId) return null;
   if (status !== "open" && status !== "closed") return null;
   const rule = text(value.rule);
-  return { kind, key, ...(rule ? { rule } : {}), taskId, status, closedAt: nullableText(value.closedAt) };
+  const { min, max } = TASK_CARD_LIMITS.likelihood;
+  const likelihood = typeof value.likelihood === "number" && value.likelihood >= min && value.likelihood <= max ? value.likelihood : null;
+  return { kind, key, ...(rule ? { rule } : {}), taskId, status, closedAt: nullableText(value.closedAt),
+    ...(isTaskChangeClass(value.changeClass) ? { changeClass: value.changeClass } : {}),
+    ...(likelihood === null ? {} : { likelihood }) };
 }
 
 /**

@@ -2253,6 +2253,22 @@ describe("buildAssetDetailPayload", () => {
     });
   });
 
+  it("keeps the results before the newest four for choosing the next work, only where tasks can match them", async () => {
+    for (let day = 1; day <= 6; day += 1) {
+      await insertWatchWindow(ctx, {
+        id: `watch-${day}`, asset: "meadow.example", metric_integration: "gsc", metric: "clicks",
+        registered_at: "2026-05-01T09:00:00.000Z", check_offsets: [7], readings: [{ offset_days: 7, check_date: `2026-06-0${day}` }],
+        status: "closed", outcome: "inconclusive", closed_at: `2026-06-0${day}T03:30:00.000Z`,
+      });
+    }
+    const read = async (view: "overview" | "health") =>
+      ((await buildAssetDetailView(ctx.call, "meadow.example", DEPS, view))! as AssetDetailFor<"overview">).watches;
+    const overview = await read("overview");
+    expect(overview.closed.map((watch) => watch.id)).toEqual(["watch-6", "watch-5", "watch-4", "watch-3"]);
+    expect(overview.earlier?.map((watch) => watch.id)).toEqual(["watch-2", "watch-1"]);
+    expect(await read("health")).not.toHaveProperty("earlier");
+  });
+
   it("has no link-outreach section for an asset that runs no campaign", async () => {
     const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
     // null, not an empty slice: the Tower has no way to start a campaign here.
@@ -2544,7 +2560,7 @@ describe("buildAssetDetailPayload", () => {
               status: "closed",
               closedAt: "2026-07-04T18:00:00.000Z",
             },
-            { kind: "query", key: "weekly meal plan", beadId: "md-88x", status: "open", closedAt: null },
+            { kind: "query", key: "weekly meal plan", beadId: "md-88x", status: "open", closedAt: null, changeClass: "copy", likelihood: 0.6 },
             {
               kind: "page",
               key: "https://meadow.example/recipes",
@@ -2579,7 +2595,7 @@ describe("buildAssetDetailPayload", () => {
           status: "closed",
           closedAt: "2026-07-04T18:00:00.000Z",
         },
-        { kind: "query", key: "weekly meal plan", taskId: "md-88x", status: "open", closedAt: null },
+        { kind: "query", key: "weekly meal plan", taskId: "md-88x", status: "open", closedAt: null, changeClass: "copy", likelihood: 0.6 },
         {
           kind: "page",
           key: "https://meadow.example/recipes",

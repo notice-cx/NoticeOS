@@ -1,4 +1,5 @@
 import { deployReferences } from "@noticeos/contract/deploy-references";
+import type { GradedResult, HeldChange } from "@noticeos/contract/outcome-learning";
 import { selectNextWork, type NextWork, type WorkLink, type WorkSignal, type WorkSource } from "@noticeos/contract/work-selection";
 import type { WatchScopeInput } from "@noticeos/contract/create-watch-window";
 import { translateAlert } from "@shared/alert-language";
@@ -10,6 +11,7 @@ import { findingBasis, type RecommendationSubject, type RecommendationValidity }
 import { evidenceInstant } from "@shared/signal-liveness";
 import { isTaskId } from "@shared/tasks";
 import { WORK_POLL_CADENCE_HOURS } from "@shared/work";
+import { gradedResults, heldChanges, lastResult, type ClosedCheck } from "./past-results";
 
 // Only match the topic of a read-only check. The goal can be an instruction
 // not to increase a metric, so never infer a desired direction or target.
@@ -20,6 +22,13 @@ const topics = [
 ];
 
 export type ProductSuggestion = NextWork & { separateInspection?: true };
+
+/** What the page's own record can't say: other products' compared releases, and
+ * further kinds of change on hold. */
+export interface Learned {
+  history?: readonly GradedResult[];
+  held?: readonly HeldChange[];
+}
 
 // Two searches can lead to one page. A different series permits reading its
 // reports, never a change to the experience while the comparison is open.
@@ -46,8 +55,22 @@ function separateSeries(a: WatchScopeInput, b: WatchScopeInput | undefined): boo
 export function nextProductWork(
   data: AssetDetailFor<"overview">, goal: string, nowMs: number,
   assess: (subject: RecommendationSubject) => RecommendationValidity,
+  learned: Learned = {},
 ): ProductSuggestion | null {
   const productId = data.asset.id;
+  // A result can be delivered to a new review task after the original closes.
+  // Keep the change that opened the check as an independent link.
+  const changes = new Map(data.annotations.items.map(change => [String(change.id), change]));
+  const filed = new Set(data.handoffTasks?.map(task => task.taskId));
+  const tasksOf = (w: typeof data.watches.open[number]) => {
+    if (w.refKind === "manual") return [];
+    const change = w.refKind === "annotation" ? changes.get(w.ref) : undefined;
+    // A decision's ref is usually a finding key, which can look like a task id.
+    const named = w.refKind === "annotation" || filed.has(w.ref) ? w.ref : null;
+    return [named, w.readbackTaskId, change && deployReferences(change).task].filter(isTaskId);
+  };
+  const finished: ClosedCheck[] = [...data.watches.closed, ...data.watches.earlier ?? []]
+    .map(watch => ({ watch, tasks: tasksOf(watch) }));
   const signals: WorkSignal[] = [];
   const measured = new Set<string>();
   for (const flag of data.flags.open) {
@@ -64,9 +87,6 @@ export function nextProductWork(
   }
   const snapshot = data.executive?.asset === productId ? data.executive : null;
   if (snapshot) {
-    // A result can be delivered to a new review task after the original closes.
-    // Keep the change that opened the check as an independent link.
-    const changes = new Map(data.annotations.items.map(change => [String(change.id), change]));
     const hidden = new Set(hiddenFindings(snapshot, data.decisions));
     for (const finding of snapshot.items) {
       if (hidden.has(finding)) continue;
@@ -78,20 +98,14 @@ export function nextProductWork(
           source.window?.end === source.latest.reportDate) &&
         !pulseAmber(nowMs, validity.generatedAt) && !pulseAmber(nowMs, validity.evidenceThrough);
       const topic = topics.some(pattern => pattern.test(goal) && pattern.test(finding.primary.label));
-      const matchesTask = (w: typeof data.watches.open[number]) => {
-        if (w.refKind === "manual") return false;
-        const change = w.refKind === "annotation" ? changes.get(w.ref) : undefined;
-        const original = change && deployReferences(change).task;
-        return validity.tasks.linked.some(({ taskId }) =>
-          taskId === w.ref || taskId === w.readbackTaskId || taskId === original);
-      };
+      const matchesTask = (tasks: readonly string[]) => validity.tasks.linked.some(({ taskId }) => tasks.includes(taskId));
       if (data.watches.open.some(w => w.refKind === "annotation" && w.scope &&
-        (!separateSeries(w.scope, finding.scope) || matchesTask(w)))) {
+        (!separateSeries(w.scope, finding.scope) || matchesTask(tasksOf(w))))) {
         measured.add(finding.key);
       }
-      const previous = data.watches.closed.find(w =>
-        (w.refKind === "decision" && w.ref === finding.key) ||
-        matchesTask(w));
+      const previous = lastResult(finished.filter(({ watch: w, tasks }) =>
+        (w.refKind === "decision" && w.ref === finding.key) || matchesTask(tasks)));
+      const task = findingTasks(data.handoffTasks, finding)[0];
       signals.push({
         kind: "finding", key: finding.key, productId, title: finding.summary,
         evidence: `${finding.primary.value} ${finding.primary.label} · ${finding.windowEnd}. ${finding.caveat}`.trim(),
@@ -99,7 +113,7 @@ export function nextProductWork(
           : recent && finding.confidence === "high" ? "current" : "partial",
         concern: finding.kind === "warning" ? "risk" : "improvement",
         supports: topic ? goal : null,
-        prior: previous?.outcome === "kill_confirmed" ? "harm" : previous ? "unclear" : undefined,
+        ...previous, change: task?.changeClass, likelihood: task?.likelihood,
       });
     }
   }
@@ -126,6 +140,9 @@ export function nextProductWork(
     stopped: data.decisions.flatMap(d => d.kind === "finding" && d.status === "dismissed"
       ? [{ kind: "finding" as const, key: d.key }] : []),
     measuring,
+    history: [...gradedResults(finished, ({ watch, tasks }) => data.handoffTasks?.find(task => tasks.includes(task.taskId) ||
+      (watch.refKind === "decision" && task.kind === "finding" && task.key === watch.ref))?.changeClass), ...learned.history ?? []],
+    held: [...heldChanges((data as { releaseRecovery?: unknown }).releaseRecovery), ...learned.held ?? []],
   });
   // Keep the initial inspection of direct feedback or failures ahead of
   // improvements. A current problem still interrupts a running comparison.

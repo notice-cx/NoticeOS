@@ -58,8 +58,9 @@ names, and from then on every writer stops a change to that task's card, also af
 the task is reopened. A close with any other resolution keeps no card. Not
 built yet: the change entry. No code books a `change` row in
 `ledger_entries`, so the figures as they stood at ship are recorded on the
-task and not in the ledger, and nothing grades a prediction yet. When the
-booking is built, it reads the entry's prediction from the shipped card: ΔV
+task and not in the ledger. [Finished outcome checks](#how-past-results-change-the-next-step)
+grade predictions for the next step on a product's **Overview**; they change
+no card and no score. When the booking is built, it reads the entry's prediction from the shipped card: ΔV
 per month from `valuePerMonth` in minor units, P_success from `likelihood`,
 C from `reviewMinutes` at the operator rate, and T_signal from
 `daysToSignal`. Also not built: the scheduled batch reallocation below, so
@@ -155,9 +156,58 @@ fix the cause of the pattern, not only record the labels. Hypothesis cards
 must list their data sources from the integrations catalog ([doc 11](11-integrations.md)) — a card
 whose evidence can't be shown in the "why this rank" expander fails intake.
 
+## How past results change the next step
+
+**Your goal** on a product's **Overview** suggests one next step. When the idea
+behind it was tried before, the newest closed outcome check that belongs to it
+decides the step, and the panel names that check's date and figures. The check
+belongs to the idea when it is registered on the finding or on a task filed
+from the finding.
+
+| Last result | What the check found | Next step |
+|---|---|---|
+| Gain | better than something that did not get the change | prepare the same change for a larger group, and keep a similar group without it |
+| Little effect | a difference too small to matter against that comparison | not suggested again until somebody files a new task for it |
+| Unclear | a comparison too uncertain to call, or a before and after difference that did not fall past its limit | plan a comparison that can settle it |
+| Not measured | no usable numbers | recover the missing days or repair the source, then read the result |
+| Harm | worse than the comparison, or a before and after fall past its limit | confirm that the earlier version works; only the owner decides to try again |
+
+A before and after rise is never a gain, because nothing shows what would have
+happened without the change. A newer check with no usable numbers does not
+replace an older result. When a newer check is unclear, an earlier harm or
+little effect still stands and an earlier gain does not.
+
+**Predictions.** A closed check grades a prediction when it settled a
+comparison, stored the predicted change, and its task records a change-class.
+Its share is the measured change divided by the predicted one, from 0 to 1.
+
+- Fewer than **3** graded results of one change-class change nothing. The
+  newest **10** count.
+- The result with the lowest share is left out, so one bad result lowers
+  nothing. A share above 1 counts as 1, so one very good result does not make
+  up for several misses.
+- The factor is `(4 + the other shares) / (4 + how many there are)`, and never
+  under **0.5**. Above **0.95** it is ignored. A prediction is never raised.
+- The task's `likelihood` is shown multiplied by the factor, and among ideas
+  that are equally urgent the one with the lower factor comes later. The task,
+  its card and `scoreTaskCard` do not change.
+
+The panel grades with the product's own checks. It does not pool results across
+products yet.
+
+**Holds.** After an undo that did not work, changes of the same change-class are
+not suggested for that product until the owner clears the hold. After an undo
+nobody has confirmed, they wait until a check confirms it. A task with no
+recorded change-class needs one first. A problem customers may be having is
+still suggested for checking. A later good result does not end a hold.
+
+No result raises what an agent may do: every suggestion still stops before
+publishing, and a larger grant is the owner's decision
+([doc 05](05-autonomy.md)).
+
 ## What Learn changes here
 
-Quarterly (or after every 20 closed changes per class): P_success priors re-fit
+Not built. Planned: quarterly (or after every 20 closed changes per class): P_success priors re-fit
 from realized outcomes; F multipliers re-examined against revenue durability;
 surrogate metrics re-validated or retired; scoring-policy version bumped with a
 changelog entry — the policy itself is under version control and its diffs are

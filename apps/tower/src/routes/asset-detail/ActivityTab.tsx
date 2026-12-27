@@ -166,7 +166,7 @@ function TimelineSection({
         )}
         marks={{ "data-activity-answer": lastChange !== null ? "logged" : data.freshness.annotationAt ? "unreadable" : "none", "data-results": status }}
       />
-      <WatchesStrip watches={data.watches} handoffs={data.handoffTasks} nowMs={nowMs} />
+      <WatchesStrip watches={{ ...data.watches, closed: [...data.watches.closed, ...data.watches.earlier ?? []] }} handoffs={data.handoffTasks} nowMs={nowMs} />
       <DeploysWithoutCheck
         unchecked={data.annotations.unchecked}
         changes={changes}

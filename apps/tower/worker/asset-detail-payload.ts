@@ -2214,7 +2214,11 @@ async function assembleAssetDetail(
         }
       : {}),
     ...(annotations ? { annotations: { ...annotations, ...unchecked } } : {}),
-    watches: watchHistory ? { ...watchList, history: watchHistory } : { open: watchList.open, closed: watchList.closed },
+    watches: {
+      open: watchList.open, closed: watchList.closed,
+      ...(wants("tasks") && watchList.earlier ? { earlier: watchList.earlier } : {}),
+      ...(watchHistory ? { history: watchHistory } : {}),
+    },
     ...(wants("reclamation") ? { reclamation } : {}),
     ...(wants("hygiene") ? { hygiene } : {}),
     ...(wants("fetchFailures") ? { fetchFailures } : {}),
