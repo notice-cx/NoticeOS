@@ -10,6 +10,7 @@ import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSite, type SiteRecord } from "./asset-registry";
 import { loadWorkspaceGoal } from "./product-goal";
 import { loadSourceMatches } from "./source-match";
+import { pauseConflicts, queuedTasks } from "../shared/correction-effects";
 import { loadDailyRevenue, readSiteNames } from "./daily-revenue";
 import { loadRevenueCoverage } from "./unread-revenue";
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
@@ -2239,6 +2240,10 @@ async function assembleAssetDetail(
       annotationAt: annTs?.ts ?? null,
     },
   };
+  if (payload.productGoal && wants("tasks")) {
+    const queued = queuedTasks(payload);
+    payload.productGoal = { ...payload.productGoal, paused: queued && pauseConflicts(payload.productGoal.active, queued).paused };
+  }
   return payload;
 }
 

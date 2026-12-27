@@ -1,5 +1,8 @@
 import type { Transaction, WorkspaceStore } from "@noticeos/postgres";
-import { activeCorrection, isCorrection, MAX_GOAL, type Correction, type WorkspaceGoal } from "../shared/product-goal";
+import {
+  activeCorrection, correctionEnd, corrections, isCorrection, isCorrectionInput, MAX_GOAL, recordCorrection,
+  type Correction, type WorkspaceGoal,
+} from "../shared/product-goal";
 import { isGoalPlan, type GoalPlan } from "../shared/goal-plan";
 import { JSON_HEADERS, jsonError } from "./http";
 import { assetDocumentKey, lockCurrentAsset, readWorkspaceDocument, saveWorkspaceDocument, type AssetIdentity } from "./workspace-document";
@@ -22,9 +25,11 @@ async function readDocument(tx: Transaction, key: string): Promise<Document | nu
 
 function current({ goal, changes, version, plan }: Document, now: number): WorkspaceGoal {
   const history = changes.filter(item => item.goal === goal)
-    .map(({ at, audience, reason, previous }) => ({ at, audience, reason, previous }));
+    .map(({ at, audience, reason, previous, until, note }) => ({ at, audience, reason, previous,
+      ...(until !== undefined && { until }), ...(note !== undefined && { note }) }));
   const last = activeCorrection(history, now);
-  const active = last && { reason: last.reason, audience: last.audience, at: last.at };
+  const active = last && { reason: last.reason, audience: last.audience, at: last.at, until: correctionEnd(last),
+    ...(last.note !== undefined && { note: last.note }), instruction: corrections[last.reason].next };
   return { goal, version, ...(plan ? { plan } : {}), history, active, mayPublish: false };
 }
 
@@ -45,7 +50,7 @@ export async function writeWorkspaceGoal(request: Request, store: WorkspaceStore
   const text = typeof goal === "string" ? goal.trim() : "";
   if (typeof createdAt !== "string" || createdAt.length > 40 || typeof expect !== "number" || !Number.isSafeInteger(expect) || expect < 0 ||
       (goal !== undefined ? !text || text.length > MAX_GOAL || correction !== undefined || !isNewPlan(plan, Date.now()) :
-        plan !== undefined || !isCorrection(correction) || correction.previous.length > 500 || Object.keys(correction).length !== 3)) {
+        plan !== undefined || !isCorrectionInput(correction))) {
     return jsonError("invalid_goal", 422);
   }
   const key = await assetDocumentKey(KIND, { id, createdAt });
@@ -54,10 +59,9 @@ export async function writeWorkspaceGoal(request: Request, store: WorkspaceStore
     const prior = await readDocument(tx, key);
     if ((prior?.version ?? 0) !== expect) return jsonError("goal_changed", 409);
     const changes = prior?.changes ?? [];
-    if (isCorrection(correction)) {
+    if (isCorrectionInput(correction)) {
       if (!prior) return jsonError("missing_goal", 409);
-      const { reason, audience, previous } = correction;
-      changes.push({ goal: prior.goal, at: Date.now(), reason, audience, previous });
+      changes.push({ goal: prior.goal, ...recordCorrection(correction, Date.now()) });
     }
     const next = text || prior?.goal;
     if (!next) return jsonError("missing_goal", 409);

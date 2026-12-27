@@ -193,15 +193,20 @@ it("moves from a saved goal to one linked task, changing focus as the issue clea
     fireEvent.click(panel);
     fireEvent.click(screen.getByRole("button", { name: "Correct this" }));
     fireEvent.click(screen.getByRole("button", { name: "Save correction" }));
-    expect(screen.queryByRole("link", { name: /ex-2/ })).toBeNull();
+    const offered = () => screen.queryByRole("link", { name: "Open existing task ex-2" });
+    const paused = () => screen.queryByRole("region", { name: "Paused tasks" })?.textContent;
+    expect(offered()).toBeNull();
+    expect(paused()).toMatch(/ex-2.*count looks wrong/u);
     data.flags.open = [incident];
     view.rerender(ui(true));
     expect(screen.getByRole("link", { name: /ex-1/ })).toBeTruthy();
+    expect(paused()).not.toContain("ex-1");
     data.flags.open = [];
     view.rerender(ui(true));
-    expect(screen.queryByRole("link", { name: /ex-2/ })).toBeNull();
+    expect(offered()).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Undo correction" }));
-    expect(screen.getByRole("link", { name: /ex-2/ })).toBeTruthy();
+    expect(offered()).toBeTruthy();
+    expect(paused()).toBeUndefined();
     const finding = data.executive!.items[0]!;
     finding.scope = { query: "weekly meal plan" };
     data.watches.open.push({

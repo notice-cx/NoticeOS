@@ -3,7 +3,7 @@ import { assetTypeOf } from "@noticeos/contract/configuration";
 import { Link } from "react-router-dom";
 import type { AssetDetailFor, AssetDetailResponse } from "@shared/asset-detail-views";
 import { goalMeasure, isGoalPlan } from "@shared/goal-plan";
-import type { GoalChange } from "@shared/product-goal";
+import { recordCorrection, type GoalChange } from "@shared/product-goal";
 import type { SourceReading } from "@shared/connection-status";
 import { useRecommendationAssessor } from "@/components/AnalysisEvidence";
 import { baselineGap } from "@/lib/goal-gap";
@@ -78,14 +78,14 @@ function GoalEditor({ data: page, readings: allReadings, nowMs, overview }: Prop
   }, queries);
   const assess = useRecommendationAssessor();
   const suggestion = overview && saved && "decisions" in data ? nextProductWork(data, saved, nowMs, assess) : null;
-  const now = Math.max(nowMs, hosted ? remote?.active?.at ?? 0 : 0);
+  const at = Math.max(nowMs, hosted ? remote?.active?.at ?? 0 : 0);
   const savedPlan = hosted ? remote?.plan : localPlan;
-  const review = understandProduct(data, readings, now, saved, history, suggestion, savedPlan?.audience);
+  const review = understandProduct(data, readings, at, saved, history, suggestion, savedPlan?.audience);
   const result = review.plan;
   const editing = !overview && (!saved || draft !== null);
   const goal = draft?.value ?? result.goal;
   if (overview && !saved) return null;
-  const today = dayInZone(now, data.osTimeZone);
+  const today = dayInZone(at, data.osTimeZone);
   const measurements = goalMeasurements(data, nowMs);
   const baseline = savedPlan?.baseline ?? null;
   const origin = baseline && goalMeasure(baseline.measure);
@@ -114,15 +114,14 @@ function GoalEditor({ data: page, readings: allReadings, nowMs, overview }: Prop
         Continue without more sources
       </Link>}
       <Understanding key={saved} hosted={hosted} version={version} saving={update.isPending}
-        review={review} history={history} save={(audience, reason, expect) => {
-        if (hosted) {
-          const previous = (result.next + " " + result.evidence).slice(0, 500);
-          return update.mutateAsync({ expect, correction: { audience, reason, previous } }).then(() => true, () => false);
-        }
+        review={review} history={history} preview={input => understandProduct(data, readings, at, saved,
+          [...history, recordCorrection({ ...input, previous: "" }, at)], suggestion, savedPlan?.audience)} save={(input, expect) => {
+        const correction = { ...input, previous: (result.next + " " + result.evidence).slice(0, 500) };
+        if (hosted) return update.mutateAsync({ expect, correction }).then(() => true, () => false);
         if (!saved || readProductGoal(preferences, asset) !== saved) return false;
         const key = correctionKey(asset, saved);
         if (JSON.stringify(readCorrections(preferences.read(key))) !== JSON.stringify(history)) return false;
-        const updated = [...history, { audience, reason, at: nowMs, previous: result.next + " " + result.evidence }];
+        const updated = [...history, recordCorrection(correction, nowMs)];
         const encoded = JSON.stringify(updated);
         preferences.write(key, encoded);
         if (preferences.read(key) !== encoded) return false;
@@ -134,7 +133,7 @@ function GoalEditor({ data: page, readings: allReadings, nowMs, overview }: Prop
   );
   const { plan, hint } = planGoal({ goal: goal.trim(), draft: choices, measurements, today,
     saved: saved ? { goal: saved, plan: trusted } : null, suggested: saved ? "Everyone" : result.audience });
-  const preview = understandProduct(data, readings, now, goal.trim() || null, goal.trim() === saved ? history : [], null, plan.audience).plan;
+  const preview = understandProduct(data, readings, at, goal.trim() || null, goal.trim() === saved ? history : [], null, plan.audience).plan;
   return (
     <div className="min-w-0 space-y-4">
     <form aria-labelledby={input + "-title"} className="@container min-w-0"

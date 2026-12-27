@@ -6,7 +6,8 @@ import type { ProductSuggestion } from "./next-work";
 import { formatCalendarDate } from "./format";
 import { deniedSource, productGoalKey, productSignals, productStart, type ProductStart } from "./product-start";
 
-import { activeCorrection, correctionDuration, corrections, isCorrection, type Correction } from "@shared/product-goal";
+import { appliesTo, describeWork, pauseConflicts, queuedTasks } from "@shared/correction-effects";
+import { activeCorrection, correctionEnd, corrections, isCorrection, type Correction } from "@shared/product-goal";
 export { audiences, corrections, type Correction } from "@shared/product-goal";
 
 type Product = AssetDetailFor<"sources"> | AssetDetailFor<"overview">;
@@ -26,7 +27,7 @@ export function readCorrections(raw: string | null): Correction[] {
 
 const date = (at: string | number) => new Date(at).toISOString().slice(0, 10);
 type Observation = { source: string; day: string; detail: string };
-type Plan = ProductStart & { inspectionOnly?: true };
+type Plan = ProductStart & { inspectionOnly?: true; note?: string };
 
 export function understandProduct(data: Product, readings: SourceReading[], now: number, goal: string | null,
   history: Correction[], suggestion: ProductSuggestion | null = null, audience?: Audience) {
@@ -58,8 +59,13 @@ export function understandProduct(data: Product, readings: SourceReading[], now:
   }
 
   const active = activeCorrection(history, now);
+  const tasks = queuedTasks(data);
+  const { paused, continuing } = pauseConflicts(active, tasks ?? []);
+  // Work for other people keeps its place as the next check.
+  const relevant = !!active && (!suggestion || appliesTo(active, describeWork(data, suggestion.source)));
   const denied = deniedSource(readings);
   const check = (next = start.next, evidence = start.evidence): Plan => ({ ...start, next, evidence, inspectionOnly: true });
+  const correctedCheck = active && `${active.audience} · ${corrections[active.reason].next}`;
   function advise(): Plan {
     if (denied) return check(`Check access to ${denied.label} before relying on its reports.`,
       "Past readings can’t confirm what’s happening now.");
@@ -68,9 +74,9 @@ export function understandProduct(data: Product, readings: SourceReading[], now:
       "Identify which customer actions the failed check affects before planning improvements.",
       code.build === false ? "The latest build failed." : "The latest tests failed.");
     if (failed || stale) return check();
-    if (active?.reason) {
-      const instruction = corrections[active.reason];
-      return check(`${active.audience} · ${instruction.next}`, `Your correction on ${formatCalendarDate(date(active.at))} · ${instruction.label}.`);
+    if (active && correctedCheck && relevant) {
+      const evidence = `Your correction on ${formatCalendarDate(date(active.at))} · ${corrections[active.reason].label}.`;
+      return { ...check(correctedCheck, evidence), note: active.note };
     }
     if (feedback && metric && metric.last24h !== null && metric.avg7d !== null && metric.last24h > metric.avg7d) {
       return check("Check which customers reported trouble and whether they could finish.",
@@ -84,7 +90,25 @@ export function understandProduct(data: Product, readings: SourceReading[], now:
   const plan = work ? { ...advice, next: work.success, evidence: work.evidence,
     ...(work.separateInspection ? { inspectionOnly: true as const } : {}) } : advice;
   return {
-    observations, plan, work, active, until: active ? date(active.at + correctionDuration) : null,
-    agent: { instruction: work ? `${work.title} ${plan.next} ${work.stop}` : plan.next, canPublish: false as const },
+    observations, plan, work, active,
+    // An incident, a lost source or work for other people can come first. The correction's own check still waits its turn.
+    later: plan.next === correctedCheck ? null : correctedCheck,
+    until: active ? date(correctionEnd(active)) : null,
+    paused, continuing, tasks: "handoffTasks" in data ? tasks ? "read" as const : "unread" as const : "elsewhere" as const,
+    agent: {
+      instruction: work ? `${work.title} ${plan.next} ${work.stop}`
+        : plan.note ? `${plan.next} The person who corrected this wrote: “${plan.note}”` : plan.next,
+      canPublish: false as const,
+    },
+  };
+}
+export type ProductReview = ReturnType<typeof understandProduct>;
+
+/** What saving a correction would change, from the same rules that apply it once saved. */
+export function compareReviews(before: ProductReview, after: ProductReview) {
+  return {
+    next: after.plan.next === before.plan.next ? null : after.plan.next,
+    later: after.later, until: after.until, tasks: after.tasks, paused: after.paused, continuing: after.continuing,
+    resumed: before.paused.filter(task => !after.paused.some(({ taskId }) => taskId === task.taskId)),
   };
 }
