@@ -1,3 +1,4 @@
+import { emailEnrollmentUrl } from '../../../scripts/identity-protocol.mjs';
 import { PRODUCT_ENV } from '../../../scripts/product-env.mjs';
 
 export interface IdentityMailBindings {
@@ -28,4 +29,11 @@ export function captureIdentityMail(env: IdentityMailBindings): (message: Identi
   if (typeof from !== 'string' || from.length > 320 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/u.test(from)
     || !mail || typeof mail.send !== 'function') throw new Error('Identity delivery unavailable');
   return async message => { await mail.send({ from, ...message }); };
+}
+const html = (text: string) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+/** The one mail that invites a person into a workspace. */
+export function invitationMail(origin: string, invitation: { readonly email: string; readonly invitationId: string }): IdentityMail {
+  const link = emailEnrollmentUrl(origin, { kind: 'invitation', id: invitation.invitationId });
+  return { to: invitation.email, subject: 'Join your Notice workspace', text: `Join your workspace: ${link}`,
+    html: `<p><a href="${html(link)}">Join your Notice workspace</a></p>` };
 }

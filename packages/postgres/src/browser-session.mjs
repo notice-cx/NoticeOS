@@ -103,12 +103,12 @@ export async function renewSignIn(options, headers, session, workspace) {
  * only an ordering marker, not authority. Selection is read in the same SQL
  * snapshot even when it is on another page; it must be active to be selected.
  * A verified person without memberships has an empty list and no selection. */
-export async function readBrowserSession(input, headers, requestedWorkspaceId = null, afterWorkspaceId = null) {
+export async function readBrowserSession(input, headers, requestedWorkspaceId = null, afterWorkspaceId = null, installationOperators = []) {
     const options = Object.freeze({ connectionString: input.connectionString,
         trustedOrigin: input.trustedOrigin, localTowerOrigin: input.localTowerOrigin, sessionSecret: input.sessionSecret });
     validateIdentityOptions(options);
     const selected = selector(requestedWorkspaceId), after = selector(afterWorkspaceId);
-    const proof = new Headers(headers);
+    const proof = new Headers(headers), operators = [...installationOperators];
     const { database } = await openIdentityDatabase(options);
     try {
         const auth = identityEngine(database, options, { transaction: true, validateSchema: true });
@@ -128,7 +128,7 @@ export async function readBrowserSession(input, headers, requestedWorkspaceId = 
             const address = schema?.addresses ? sql `noticeos_identity.workspace_address(m.organization_id)` : sql `NULL::text`;
             return sql `
         WITH current_person AS (
-          SELECT s.user_id, s.id AS session_id, s.expires_at
+          SELECT s.user_id, s.id AS session_id, s.expires_at, lower(u.email)=ANY(${operators}::text[]) AS operates
           FROM noticeos_identity.auth_session s
           JOIN noticeos_identity.auth_user u ON u.id=s.user_id
           WHERE s.id=${verified.session.id}::uuid AND s.user_id=${verified.user.id}::uuid
@@ -141,7 +141,7 @@ export async function readBrowserSession(input, headers, requestedWorkspaceId = 
           WHERE (${after}::uuid IS NULL OR m.organization_id>${after}::uuid)
           ORDER BY m.organization_id LIMIT ${WORKSPACE_CHOICES_PAGE_SIZE + 1}
         )
-        SELECT p.user_id, p.session_id, p.expires_at,
+        SELECT p.user_id, p.session_id, p.expires_at, p.operates,
           COALESCE((SELECT jsonb_agg(to_jsonb(c) ORDER BY c.workspace_id) FROM choices c),'[]'::jsonb) AS choices,
           (SELECT jsonb_build_object('workspace_id',w.workspace_id,'slug',${address},'display_name',w.display_name,
               'status',w.status,'role',m.role)
@@ -167,6 +167,7 @@ export async function readBrowserSession(input, headers, requestedWorkspaceId = 
             workspaces: Object.freeze(workspaces),
             nextCursor: row.choices.length > WORKSPACE_CHOICES_PAGE_SIZE ? workspaces.at(-1).workspaceId : null,
             selectedWorkspace,
+            ...(row.operates === true ? { installationOperator: true } : {}),
         });
     }
     catch {

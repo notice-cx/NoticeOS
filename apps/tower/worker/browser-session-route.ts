@@ -1,5 +1,7 @@
 import { openIdentity, type IdentityOptions, type WorkspaceSummary } from '@noticeos/postgres/identity';
 import { personalProfile, readBrowserSession, renewSignIn, type BrowserSessionSnapshot } from '@noticeos/postgres/browser-session';
+import { installationOperators } from '@noticeos/postgres/workspace-creation';
+import type { InstallationOperatorBindings } from './customer-workspaces-route';
 import { PRODUCT_ENV } from '../../../scripts/product-env.mjs';
 import { PERSONAL_PROFILE_PATH, normalizedDisplayName } from '../../../scripts/identity-protocol.mjs';
 import { readBoundedJsonText } from '../../../scripts/bounded-json-body.mjs';
@@ -11,7 +13,8 @@ export const BROWSER_SESSION_PATH = '/api/session';
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const RESPONSE_HEADERS = { 'cache-control': 'no-store', vary: 'Cookie' };
 export interface BrowserSessionReaders {
-  session(options: IdentityOptions, headers: Headers, selected: string | null, after: string | null): Promise<BrowserSessionSnapshot | null>;
+  session(options: IdentityOptions, headers: Headers, selected: string | null, after: string | null,
+    operators: readonly string[]): Promise<BrowserSessionSnapshot | null>;
   demo(options: IdentityOptions, workspaceId: string): Promise<WorkspaceSummary | null>;
 }
 
@@ -103,7 +106,7 @@ export async function handleSignInUseRequest(request: Request,
  * The returned identifiers select UI state; each subsequent action must still
  * pass its own current workspace admission. No active-org cookie is written. */
 export async function handleBrowserSessionRequest(request: Request,
-  env: WorkspaceEntryBindings & { NOTICEOS_CUSTOMER_SHADOW?: boolean; NOTICEOS_GOOGLE_SETUP_REQUIRED?: boolean },
+  env: WorkspaceEntryBindings & { NOTICEOS_CUSTOMER_SHADOW?: boolean; NOTICEOS_GOOGLE_SETUP_REQUIRED?: boolean } & InstallationOperatorBindings,
   adapters: BrowserSessionReaders = readers): Promise<Response> {
   try {
     if (!(request instanceof Request) || request.method !== 'GET' || request.url.length > 8192) refuse();
@@ -135,7 +138,9 @@ export async function handleBrowserSessionRequest(request: Request,
       return Response.json({ mode, workspace: { workspaceId: fixed, displayName: workspace.displayName } },
         { headers: RESPONSE_HEADERS });
     }
-    const snapshot = await adapters.session(options, new Headers(request.headers), selected, after);
+    // A copy opened to look at a backup offers nobody the operator's page.
+    const operators = env.NOTICEOS_CUSTOMER_SHADOW === true ? [] : installationOperators(env.NOTICEOS_INSTALLATION_OPERATORS);
+    const snapshot = await adapters.session(options, new Headers(request.headers), selected, after, operators);
     return Response.json({ mode, ...(snapshot ?? { session: null, workspaces: [], nextCursor: null, selectedWorkspace: null }),
       ...(env.NOTICEOS_CUSTOMER_SHADOW === true ? { backupPreview: true } : {}),
       ...(snapshot?.session && env.NOTICEOS_GOOGLE_SETUP_REQUIRED === true ? { googleSetupRequired: true } : {}) },

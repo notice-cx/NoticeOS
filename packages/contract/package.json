@@ -30,6 +30,10 @@
       "types": "./src/local-model-settings.d.mts",
       "default": "./src/local-model-settings.mjs"
     },
+    "./customer-workspaces": {
+      "types": "./src/customer-workspaces.ts",
+      "default": "./src/customer-workspaces.ts"
+    },
     "./portfolio-brief": {
       "types": "./src/portfolio-brief.ts",
       "default": "./src/portfolio-brief.ts"

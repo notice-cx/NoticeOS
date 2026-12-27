@@ -111,6 +111,26 @@ export async function hasConflictingLegacyMailbox(db: Kysely<IdentityDatabase>, 
   return existing.rows.length > 0;
 }
 
+/** Holds a workspace's organization and then its own row, the order every
+ * membership and login change takes. Answers whether it is there and active. */
+export async function lockActiveWorkspace(trx: Transaction<IdentityDatabase>, workspaceId: string): Promise<boolean> {
+  const held = await sql`SELECT id FROM noticeos_identity.auth_organization WHERE id=${workspaceId}::uuid FOR UPDATE`.execute(trx);
+  if (held.rows.length !== 1) return false;
+  const { rows: [workspace] } = await sql<{ status: string }>`SELECT status FROM noticeos_identity.lock_login_workspace(${workspaceId}::uuid)`.execute(trx);
+  return workspace?.status === 'active';
+}
+
+/** The workspaces whose people may get sign-in mail: those the installation's
+ * configuration lists, and those its operator created in the Tower since. A
+ * store without that record has only the first kind. */
+export async function mailWorkspaces(trx: Transaction<IdentityDatabase>, listed: readonly string[]): Promise<readonly string[]> {
+  const { rows: [store] } = await sql<{ ready: boolean }>`SELECT
+    to_regclass('noticeos_identity.created_workspaces') IS NOT NULL AS ready`.execute(trx);
+  if (!store?.ready) return listed;
+  const created = await sql<{ id: string }>`SELECT workspace_id AS id FROM noticeos_identity.created_workspaces`.execute(trx);
+  return [...listed, ...created.rows.map(row => row.id)];
+}
+
 /** Which limit refused a connection, as a code: the driver's own words may name the address or the role. */
 function connectionProblem(error: unknown): string {
   const { code, message } = error as { code?: unknown; message?: unknown };

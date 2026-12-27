@@ -18,6 +18,8 @@ import { edgePeer, handleAuthRequest, type AuthEntryBindings } from './auth-rout
 import { handleAgentSignInRequest, isAgentSignInPath } from './agent-sign-in-route';
 import { bearerChallenge, bearerToken } from '../../../scripts/agent-access.mjs';
 import { handleMembershipRequest } from './membership-route';
+import { CUSTOMER_WORKSPACES_PATH } from '@noticeos/contract/customer-workspaces';
+import { handleCustomerWorkspacesRequest } from './customer-workspaces-route';
 import { MEMBERSHIP_PATH, ACCEPT_INVITATION_PATH, PERSONAL_PROFILE_PATH } from '../../../scripts/identity-protocol.mjs';
 import { demoViewer } from '../shared/demo-viewer';
 import { demoViewerReadResponse, demoViewerResponse } from './demo-viewer-route';
@@ -129,6 +131,7 @@ export interface TowerEnv extends WorkspaceEntryBindings, AuthEntryBindings, Dem
   NOTICEOS_CUSTOMER_SHADOW?: boolean;
   NOTICEOS_BACKUP_WORKSPACE?: string;
   NOTICEOS_GOOGLE_SETUP_REQUIRED?: boolean;
+  NOTICEOS_INSTALLATION_OPERATORS?: readonly string[];
   NOTICEOS_CUSTOMER_SCHEDULES?: { fetch(request: Request): Promise<Response> };
   INGEST: AnnotationWriter & PortfolioBriefIngest & ModelDiscoveryReader & ModelBudgetWriter &
     ConfigDocumentReader &
@@ -493,6 +496,7 @@ const towerHandler = {
     catch { return Response.json({ error: 'workspace_entry_unavailable' }, { status: 403 }); }
     const path = new URL(request.url).pathname;
     if (profile === 'hosted' && path === PERSONAL_PROFILE_PATH) return handlePersonalProfileRequest(request, env);
+    if (path === CUSTOMER_WORKSPACES_PATH) return handleCustomerWorkspacesRequest(request, env);
     if (analysisAssignmentRequest(request)) {
       if (profile !== 'hosted' || env.NOTICEOS_CUSTOMER_SHADOW || !env.INGEST.analysisAssignment) return jsonError('not_found', 404);
       try {

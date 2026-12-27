@@ -141,6 +141,13 @@ export declare const AGENT_NAMES: {
 export declare const UUID: RegExp;
 export declare function validateIdentityOptions(input: IdentityOptions): string;
 export declare function hasConflictingLegacyMailbox(db: Kysely<IdentityDatabase>, email: string): Promise<boolean>;
+/** Holds a workspace's organization and then its own row, the order every
+ * membership and login change takes. Answers whether it is there and active. */
+export declare function lockActiveWorkspace(trx: Transaction<IdentityDatabase>, workspaceId: string): Promise<boolean>;
+/** The workspaces whose people may get sign-in mail: those the installation's
+ * configuration lists, and those its operator created in the Tower since. A
+ * store without that record has only the first kind. */
+export declare function mailWorkspaces(trx: Transaction<IdentityDatabase>, listed: readonly string[]): Promise<readonly string[]>;
 export declare function openIdentityDatabase(input: IdentityOptions): Promise<{
     pool: Pool;
     database: Kysely<IdentityDatabase>;

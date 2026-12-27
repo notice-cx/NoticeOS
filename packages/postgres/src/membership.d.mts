@@ -34,6 +34,9 @@ export interface MembershipOptions extends IdentityOptions {
      * with one immutable, transaction-fresh fact snapshot; returned values are
      * ignored. This callback must only decide permission, not run capabilities. */
     readonly authorize: (request: Request, facts: MembershipAuthority) => void | Promise<void>;
+    /** Set by the attached customer runtime when mail follows workspace access:
+     * the listed workspaces, and those created in the Tower, may invite people. */
+    readonly mailWorkspaceIds?: readonly string[];
     /** Capture during the library call, deliver only after commit. No sender is
      * selected here. Retry uses the same maintained pending invitation ID. */
     readonly deliver: (message: InvitationMessage) => Promise<void>;

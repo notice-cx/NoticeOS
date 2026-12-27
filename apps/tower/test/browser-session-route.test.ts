@@ -97,9 +97,9 @@ describe('fixed browser session bootstrap', () => {
     const adapters = readers();
     const response = await handleBrowserSessionRequest(request(), env(), adapters);
     expect(await response.json()).toEqual({ mode: 'hosted', ...snapshot });
-    expect(adapters.session).toHaveBeenLastCalledWith(expect.any(Object), expect.any(Headers), null, null);
+    expect(adapters.session).toHaveBeenLastCalledWith(expect.any(Object), expect.any(Headers), null, null, []);
     await handleBrowserSessionRequest(request(`?after=${foreign}`, { [WORKSPACE_SELECTION_HEADER]: workspaceId, cookie: 'captured-cookie' }), env(), adapters);
-    expect(adapters.session).toHaveBeenLastCalledWith(expect.objectContaining({ trustedOrigin: origin }), expect.any(Headers), workspaceId, foreign);
+    expect(adapters.session).toHaveBeenLastCalledWith(expect.objectContaining({ trustedOrigin: origin }), expect.any(Headers), workspaceId, foreign, []);
     const proof = vi.mocked(adapters.session).mock.calls.at(-1)![1];
     expect(proof.get('cookie')).toBe('captured-cookie');
     expect(adapters.demo).not.toHaveBeenCalled();
@@ -112,6 +112,16 @@ describe('fixed browser session bootstrap', () => {
     expect(response.headers.has('set-cookie')).toBe(false);
     vi.mocked(adapters.session).mockRejectedValueOnce(new Error('private connection secret'));
     await refused(await handleBrowserSessionRequest(request(), env(), adapters));
+  });
+  it('passes on the operators the deployment names, and none in a backup preview', async () => {
+    const adapters = readers(), operators = ['operator@example.com'];
+    vi.mocked(adapters.session).mockResolvedValue({ ...snapshot, installationOperator: true });
+    const response = await handleBrowserSessionRequest(request('', { 'x-noticeos-installation-operators': 'other@example.com' }), { ...env(), NOTICEOS_INSTALLATION_OPERATORS: operators }, adapters);
+    expect(await response.json()).toMatchObject({ installationOperator: true });
+    expect(vi.mocked(adapters.session).mock.lastCall![4]).toEqual(operators);
+    await handleBrowserSessionRequest(request(), { ...env(), NOTICEOS_INSTALLATION_OPERATORS: operators, NOTICEOS_CUSTOMER_SHADOW: true }, adapters);
+    expect(vi.mocked(adapters.session).mock.lastCall![4]).toEqual([]);
+    await refused(await handleBrowserSessionRequest(request(), { ...env(), NOTICEOS_INSTALLATION_OPERATORS: ['Not An Address'] }, adapters));
   });
   it('attaches backup preview status from the deployment only', async () => {
     const forged = request('', { 'x-noticeos-customer-shadow': 'true' });
