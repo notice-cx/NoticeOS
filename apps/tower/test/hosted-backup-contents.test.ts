@@ -91,6 +91,7 @@ describe.skipIf(postgresUnavailable() !== null)("a backup run on a customer serv
       const view = await read("workflows"), jobs = (await read("scheduled-jobs")).runtime?.jobs;
       expect(jobs).toEqual(view.runtime?.jobs);
       expect(view.runtime?.manualJobs).toEqual(["freshness"]);
+      expect(view.listedOnly).toEqual(jobs!.some(({ id }) => id === "backup") ? ["backup"] : undefined);
       expect(installedWorkflows(view, true).some(({ id }) => id === "backup")).toBe(jobs!.some(({ id }) => id === "backup"));
       return [jobs!.find(({ id }) => id === "backup"), view.workflows.some(({ id }) => id === "backup")];
     };

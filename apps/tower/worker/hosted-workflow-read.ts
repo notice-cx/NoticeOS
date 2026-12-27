@@ -140,14 +140,16 @@ export async function handleHostedWorkflowRead(request: Request, store: Workspac
     // A server without a backup worker plans no backup. The workspace that had
     // them still gets the alert about a missed one, so the schedule stays listed
     // and its owner can pause it.
+    let listedOnly: string[] | undefined;
     if (showBackup && runtime?.error === null && !runtime.registeredJobs?.includes('backup')
       && (await tx.query(`SELECT 1 FROM noticeos.job_runs WHERE workspace_id=$1::uuid AND job='backup' LIMIT 1`, [tx.workspaceId])).length) {
       runtime.registeredJobs = [...runtime.registeredJobs ?? [], 'backup'];
       runtime.jobs = [...runtime.jobs, { id: 'backup', ...scheduleFor(manualScheduledJob('backup')!, overrides ?? {}), nextRun: null }];
+      listedOnly = ['backup'];
     }
     // Keep the workspace's saved settings intact. The editor compares the whole
     // schedules object on save, even for jobs this server no longer runs.
-    const summary = { overrides, runtime, runtimeFresh: fresh };
+    const summary = { overrides, runtime, runtimeFresh: fresh, ...(listedOnly ? { listedOnly } : {}) };
     if (url.pathname === '/api/scheduled-jobs') return summary;
     // A manual collection can exist before any scheduler is configured. Keep
     // that recorded work visible without inventing timer registration/health.

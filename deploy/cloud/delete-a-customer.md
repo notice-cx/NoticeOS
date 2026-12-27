@@ -211,8 +211,9 @@ by hand, and the command does not change it. Change it on the same day:
   delete the backup folders that hold the customer by hand, with approval.
 - Set `operatorEmail` to the address of the person who runs the server. While
   `workspaces` still names a deleted customer, the app emails that address when a
-  nightly backup fails. A version of the app that does not know this setting does
-  not start with it, so take it out before `~/noticeos/noticeos rollback`.
+  nightly backup fails. One email covers every failed night until a backup
+  finishes. A version of the app that does not know this setting does not start
+  with it, so take it out before `~/noticeos/noticeos rollback`.
 
 Then restart the app and check it:
 

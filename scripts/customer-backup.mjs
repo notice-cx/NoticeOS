@@ -106,7 +106,7 @@ function serverBackupNotice({ file, deletion, lastGood, origin, to, send, now, l
     /** Only a nightly failure starts one: whoever asks for a backup reads its result. */
     record: (result, scheduledAt) => inTurn(async () => {
       await load();
-      if (result?.ok) { if (state) await save(null); return; }
+      if (result?.ok) { await save(null); return; }
       if (!scheduledAt || !deletion()) return;
       retryAt = -Infinity;
       await save({ deletion: deletion(), failedAt: scheduledAt, detail: backupRunOutcome(result).detail, sentTo: state?.sentTo ?? null });
@@ -133,11 +133,12 @@ export function createCustomerBackup({ address, grantAddress, workspaceId, crede
   // The last one since the app started. On a full disk the file keeps an older one.
   let finished;
   /** Null when no nightly backup finished, undefined when that cannot be read. */
-  const lastGood = async () => {
+  const lastGood = async now => {
     if (finished) return finished;
     try {
       const at = await readFile(lastNightly, 'utf8');
-      return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(at) ? at : undefined;
+      const time = Date.parse(at);
+      return time <= now() && new Date(time).toISOString() === at ? at : undefined;
     }
     catch (error) { return error.code === 'ENOENT' ? null : undefined; }
   };
@@ -218,7 +219,7 @@ export function createCustomerBackup({ address, grantAddress, workspaceId, crede
     // Without a designated workspace the server has no customer journal to use for
     // restart catch-up. Keep only the last completed nightly occurrence beside staging.
     async serverNightly(scheduledAt, signal, now = Date.now) {
-      if (await lastGood() === scheduledAt) return null;
+      if (await lastGood(now) === scheduledAt) return null;
       const result = await this.run(signal);
       if (result.cause === 'worker_busy') {
         // An interrupted app can leave the worker finishing its copy. A stale
@@ -245,7 +246,7 @@ export function createCustomerBackup({ address, grantAddress, workspaceId, crede
     operatorNotice: ({ origin, to, send, now, log }) => serverBackupNotice({ file: staging + '.operator-notice', origin, to, send, now, log,
       deletion: () => gone && `${gone.workspaceId} ${gone.day}`,
       // A backup under a named workspace leaves no date here, so one from before this deletion is not the last.
-      async lastGood() { const at = await lastGood(); return at && at < gone?.day ? null : at; } }),
+      async lastGood() { const at = await lastGood(now); return at && at < gone?.day ? null : at; } }),
     healthy: () => healthy,
     check,
     /** The worker or Ntasks can be away for a moment while the app starts, so

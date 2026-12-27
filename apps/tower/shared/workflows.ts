@@ -51,12 +51,13 @@ export const decidingRun = (summary: Pick<WorkflowSummary, 'latest' | 'unresolve
   summary.unresolved ?? summary.latest;
 
 export type WorkflowState = WorkflowRun['state'] | 'paused' | 'unknown' | 'never';
-export function workflowState(summary: WorkflowSummary, data: Pick<WorkflowsPayload, 'historyAvailable' | 'observationsFresh' | 'runtimeFresh' | 'runtime'>): WorkflowState {
+export function workflowState(summary: WorkflowSummary, data: Pick<WorkflowsPayload, 'historyAvailable' | 'observationsFresh' | 'runtimeFresh' | 'runtime' | 'listedOnly'>): WorkflowState {
   if (!data.historyAvailable || !data.observationsFresh || !data.runtimeFresh) return 'unknown';
   if (summary.active) return 'running';
   const activeSchedule = data.runtime?.jobs.find((j) => j.id === summary.id);
   if (!activeSchedule) return 'unknown';
   if (!activeSchedule.enabled) return 'paused';
+  if (data.listedOnly?.includes(summary.id)) return 'unknown';
   return decidingRun(summary)?.state ?? 'never';
 }
 /** The sites a job's state is about: those it is failing for, "Alpha, Beta and

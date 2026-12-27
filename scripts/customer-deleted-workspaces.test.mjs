@@ -270,12 +270,27 @@ test('a server whose settings file names a workspace without records', { timeout
       assert.equal(emails.length, 6, 'the next deletion starts anew');
       assert.match(emails[5].text, /Backup of: 2027-01-05 04:00 UTC\n.*\nNo nightly backup has finished since the workspace that owned the backups was deleted\.\n/u);
 
-      writeFileSync(path.join(root, 'staging.last-nightly'), 'not a date');
-      const undated = { ...second, by: serverCopy({ ...used.leftOut, day: '2027-01-06' }) };
-      await watched(failing, undefined, undated);
-      await watched(failing, undefined, undated);
-      assert.equal(emails.length, 7, 'text that is not a date sends no email a night');
-      assert.match(emails[6].text, /The date of the last nightly backup that finished could not be read\./u);
+      const dated = path.join(root, 'staging.last-nightly');
+      const nextDeletion = () => ({ ...used.leftOut, day: new Date(due + (night + 1) * 86_400_000).toISOString().slice(0, 10) });
+      for (const wrong of ['not a date', '2027-13-45T99:99:99.999Z', '2031-01-01T04:00:00.000Z']) {
+        const before = emails.length;
+        writeFileSync(dated, wrong);
+        const undated = { ...second, by: serverCopy(nextDeletion()) };
+        await watched(failing, undefined, undated);
+        await watched(failing, undefined, undated);
+        assert.equal(emails.length, before + 1, `${wrong} sends no email a night`);
+        assert.match(emails.at(-1).text, /The date of the last nightly backup that finished could not be read\./u);
+      }
+
+      const full = nextDeletion(), sent = emails.length;
+      writeFileSync(dated, '2026-12-26T04:00:00.000Z');
+      await watched(failing, undefined, { ...second, by: serverCopy(full) });
+      mkdirSync(dated + '.next');
+      await watched({ ok: true }, undefined, { ...second, by: serverCopy(full) });
+      const restartedCopy = { ...second, by: serverCopy(full) };
+      await watched(failing, undefined, restartedCopy);
+      await watched(failing, undefined, restartedCopy);
+      assert.equal(emails.length, sent + 2, 'failures after a good night whose date could not be saved get their own email, also after a restart');
       assert.deepEqual(live.sql(`SELECT count(*)::int AS n FROM noticeos.job_runs WHERE job='backup'`), [{ n: '0' }]);
     });
 
