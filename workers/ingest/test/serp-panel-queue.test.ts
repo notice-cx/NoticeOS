@@ -406,6 +406,28 @@ it('collects in parts what an outage kept from the collection, under the day it 
   expect(monday.handedIn.toSorted()).toEqual(SEARCHES);
 });
 
+it.each([
+  ['when the collection itself ends it', true, true, { rows: 8, code: null }],
+  ['when DataForSEO can only be reached the day after that', true, false, { rows: 8, code: null }],
+  ['without the search that was not collected when a repair comes first', false, true, { rows: 6, code: 'dataforseo_partial_checkpoint_incomplete' }],
+] as const)('stores a panel at no further cost after the server stopped before the last answer was collected, %s', async (_, ends, reached, { rows, code }) => {
+  const monday = await weekly({ sites: SITES.slice(0, 1) });
+  await monday.part({ recoveryFollows: true });
+  monday.tasks[3]!.readyAt = monday.now + HOUR;
+  monday.wait(5 * MINUTE);
+  expect(await monday.part({ recoveryFollows: true })).toMatchObject({ unfinished: 1 });
+  monday.wait(DAY);
+  monday.connect(reached);
+  if (ends) await monday.part({ closing: true, recoveryFollows: true });
+  monday.connect(true);
+  monday.wait(12 * HOUR);
+  await monday.recover(monday.now, 1);
+  expect((await archives()).filter(row => row.status === 'success')).toMatchObject([{ rows, date: '2026-08-03' }]);
+  expect((await archives()).at(-1)!.code).toBe(code);
+  expect([monday.bodies.length, monday.live.length]).toEqual([4, 0]);
+  expect(await spent(monday.now)).toBeCloseTo(4 * PRICE);
+});
+
 it.each(['live', 'queue'] as const)('buys a panel paid for through the queue no second time %s while its saved answers cannot be read', async (delivery) => {
   const monday = await weekly({ sites: SITES.slice(0, 1) });
   await monday.part();
