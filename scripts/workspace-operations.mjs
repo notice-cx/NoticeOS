@@ -98,7 +98,7 @@ export function watchQueryHistoryRequest(request) {
 }
 /** What a person may send to open an outcome check; the writer validates each. */
 export const WATCH_WINDOW_FIELDS = ['ref_kind', 'ref', 'metric_integration', 'metric', 'baseline_start', 'baseline_end',
-    'check_offsets', 'thresholds', 'scope', 'note', 'readback_bead'];
+    'check_offsets', 'thresholds', 'scope', 'note', 'readback_bead', 'plan'];
 const FIRST_CHECK_PATH = /^\/api\/assets\/([^/]+)\/first-check$/u;
 /** One product's saved hand-off of its first check and the task it became. */
 export function firstCheckReadRequest(request) {
@@ -123,6 +123,9 @@ export function assetMutationRequest(request) {
     const flag = /^\/api\/flags\/([1-9]\d*)$/u.exec(url.pathname);
     if (flag && request.method === 'PATCH' && Number.isSafeInteger(Number(flag[1])))
         return Object.freeze({ kind: 'flag', number: Number(flag[1]) });
+    const match = /^\/api\/assets\/([^/]+)\/source-match$/u.exec(url.pathname);
+    if (match)
+        return request.method === 'POST' ? Object.freeze({ kind: 'source-match', asset: match[1] }) : null;
     const firstCheck = FIRST_CHECK_PATH.exec(url.pathname);
     if (firstCheck)
         return request.method === 'POST' ? Object.freeze({ kind: 'first-check', asset: firstCheck[1] }) : null;
@@ -162,7 +165,9 @@ export async function assetMutationInput(request) {
             refuse();
     }
     else if (route.kind === 'goal')
-        onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction']);
+        onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction', 'plan']);
+    else if (route.kind === 'source-match')
+        onlyKeys(body, ['createdAt', 'expect', 'source', 'ref', 'match']);
     else if (route.kind === 'recovery')
         onlyKeys(body, ['createdAt', 'expect', 'release', 'subject', 'step']);
     else if (route.kind === 'delegation')
@@ -1039,6 +1044,8 @@ export async function towerOperation(request) {
         if (mutation.kind === 'erase')
             return operation('assets.write');
         if (mutation.kind === 'goal')
+            return operation('assets.write');
+        if (mutation.kind === 'source-match')
             return operation('assets.write');
         if (mutation.kind === 'recovery')
             return operation('assets.write');

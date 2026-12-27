@@ -2199,7 +2199,7 @@ test("a finding becomes a scored task, its release opens the outcome check by it
   await expect(closed).toContainText("+50%");
   await expect(closed).toContainText("Goal reached");
   await closed.click();
-  await expect(checks).toContainText("Improvement confirmed");
+  await expect(checks).toContainText("Improved past the goal");
   await expect(checks.getByRole("link", { name: `Readback ${task.id}`, exact: true })).toHaveAttribute("href", new RegExp(`/tasks/${task.id}(\\?|$)`));
   await page.goto(overview);
   await expect(page.locator('[data-bet="closed"]')).toContainText("Goal reached");
@@ -2207,6 +2207,52 @@ test("a finding becomes a scored task, its release opens the outcome check by it
 
   // Nobody typed the deploy or the check in: no screen wrote either.
   expect((await status()).requests.filter(({ method, path }) => method !== "GET" && /annotations|watch/.test(path))).toEqual([]);
+});
+
+test("a prediction saved before a change ships waits for its deploy, then shows the measured effect beside it", desktopOnly("follows one prediction through its deploy; the rows have their own checks"), async ({ page, baseURL }) => {
+  test.setTimeout(120_000);
+  const comparison = "steady.example";
+  await page.clock.setFixedTime(new Date(JOURNEY_NOW));
+  await addAssetByApi(page);
+  const added = await page.request.post("/api/assets", { headers: { origin: new URL(baseURL!).origin },
+    data: { id: comparison, displayName: "Steady Site", domain: comparison } });
+  expect(added.status(), await added.text()).toBe(201);
+
+  // The whole prediction is typed before anything ships.
+  await page.goto(`/assets/${JOURNEY_ASSET}/activity`);
+  await page.getByRole("button", { name: /^Log a change/ }).click();
+  await page.getByRole("button", { name: "Plan a change", exact: true }).click();
+  await page.getByLabel("Name the change").fill("Shorter signup form");
+  await page.getByLabel("Which number").selectOption("ga4:sessions");
+  await page.getByLabel("Predicted improvement %").fill("20");
+  await page.getByLabel("Compare with").selectOption({ label: "Steady Site" });
+  await page.getByLabel("Who gets it").fill("Every visitor");
+  await page.getByRole("button", { name: "Save prediction" }).click();
+  const planned = page.getByRole("region", { name: "Planned changes" });
+  await expect(planned).toContainText("Predicted +20%");
+  await expect(planned).toContainText("Not shipped yet");
+  await expect(page.locator('[data-results="planned"]')).toContainText("No measured result yet");
+  await expect(page.getByRole("region", { name: "Outcome checks" })).toHaveCount(0);
+
+  // Recording the deploy starts the check days.
+  await planned.getByRole("button", { name: "Record the deploy of Shorter signup form" }).click();
+  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await expect(planned).toHaveCount(0);
+  const checks = page.getByRole("region", { name: "Outcome checks" });
+  await expect(checks.locator("[data-watch-progress]")).toHaveCount(1);
+
+  // Four weeks on, the scheduled job measures it against the other product.
+  const read = await page.request.post(`/__journey/compared-visits?asset=${comparison}&days=29`);
+  expect(read.ok(), await read.text()).toBe(true);
+  await page.clock.setFixedTime(new Date(((await read.json()) as { now: string }).now));
+  await page.goto(`/assets/${JOURNEY_ASSET}/activity`);
+  const result = checks.getByRole("button", { name: /Analytics sessions/ });
+  await expect(result).toContainText("+30%");
+  await expect(result).toContainText("Predicted +20%");
+  await expect(result).toContainText("Better than the comparison");
+  await result.click();
+  await expect(checks.locator('[data-planned-result="benefit"]')).toContainText("Measured against something that did not get the change.");
+  await expect(checks.getByRole("row", { name: /Steady Site/ })).toBeVisible();
 });
 
 // Everything inside a Sources row that is drawn past the row's own right edge.
@@ -3192,6 +3238,46 @@ test("a past result sets an idea aside, lowers the next prediction and can be op
   await expect(page.getByRole("region", { name: "Outcome checks" }).getByRole("listitem")).toHaveCount(3);
   await assertNoPageOverflow(page);
   await testInfo.attach("results", { body: await page.locator("main").first().screenshot(), contentType: "image/png" });
+});
+
+test("a first goal starts from measured visitors, and rejecting their source removes the number", { tag: PR_SMOKE }, async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(new Date(JOURNEY_NOW));
+  await addAssetByApi(page);
+  expect((await page.request.post("/__journey/revenue-history")).ok()).toBe(true);
+  await page.goto(`/assets/${JOURNEY_ASSET}/sources`);
+  const form = page.getByRole("form", { name: "What should improve first?" });
+  const baseline = form.getByRole("group", { name: "Baseline" });
+  await expect(form.getByRole("textbox", { name: /Product goal/ })).toHaveValue(/visitors/);
+  await expect(baseline).toContainText(/\d visitors a day.*Google Analytics · .* reported/);
+  const target = await form.getByRole("spinbutton", { name: "Daily target" }).inputValue();
+  expect(Number(target)).toBeGreaterThan(0);
+  await form.getByRole("combobox", { name: "Who is it for?" }).selectOption("Returning visitors");
+  await expect(baseline).toContainText("This count includes everyone, not only returning visitors.");
+  await assertNoPageOverflow(page);
+  await testInfo.attach("goal-form", { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
+  await form.getByRole("button", { name: "Save goal" }).click();
+  await page.reload();
+
+  const saved = page.getByRole("region", { name: "Your goal" });
+  await expect(saved).toContainText(`${Number(target).toLocaleString("en-US")} a day`);
+  await expect(saved.locator('[data-goal-work="maintain"]')).toContainText("returning visitors");
+  await expect(saved.locator('[data-goal-work="improve"]')).toContainText("returning visitors");
+  await saved.getByText("Sources for this product").click();
+  await expect(saved.locator("[data-source-match]").first()).toBeVisible();
+  await assertNoPageOverflow(page);
+  await testInfo.attach("goal-saved", { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
+  await saved.getByRole("button", { name: "Google Analytics is not this product" }).click();
+  await expect(saved.getByText("Google Analytics was marked as not this product.")).toBeVisible();
+  await expect(saved.getByRole("link", { name: "Change Google Analytics" })).toBeVisible();
+  await expect(saved).not.toContainText("visitors a day");
+  await expect(saved.locator('[data-goal-work="maintain"]')).toContainText("Can start now");
+  await expect(saved.locator('[data-goal-work="improve"]')).toContainText("Waits for a baseline");
+  await testInfo.attach("source-rejected", { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
+  await page.reload();
+  await expect(saved).not.toContainText("visitors a day");
+  await saved.getByText("Sources for this product").click();
+  await saved.getByRole("button", { name: /^Undo: Google Analytics/ }).click();
+  await expect(saved).toContainText("visitors a day");
 });
 
 test("a correction shows the open task it would pause, pauses it once saved and lets it continue when undone", async ({ page }, testInfo) => {

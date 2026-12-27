@@ -4,6 +4,7 @@ import {
   parseLifecycleMoveRef,
 } from "@shared/asset-detail";
 import { openCheckText, openCheckTiming, watchDayOf, watchScopeText, watchSeriesLabel, type OpenCheckDates } from "@shared/watch-windows";
+import { planStartDay } from "@noticeos/contract/release-plan";
 import type { WatchWindowItem } from "@shared/asset-detail";
 import type { SurfaceSpan } from "@shared/surface";
 import type { AnnotationItem } from "@shared/annotations";
@@ -95,10 +96,11 @@ function releaseMarkerDetail(release: ReleaseRecord, at: string, timeZone: strin
  */
 export function watchSpans(open: readonly WatchWindowItem[], nowMs: number): SurfaceSpan[] {
   const today = new Date(nowMs).toISOString().slice(0, 10);
-  return open.map((watch) => {
-    const start = watchDayOf(watch.registeredAt);
+  // A plan that has not shipped measures nothing yet, so it marks no days.
+  return open.filter((watch) => !watch.waiting).map((watch) => {
+    const start = watch.releasedAt ? planStartDay(watch.registeredAt, watch.releasedAt) : watchDayOf(watch.registeredAt);
     const timing = openCheckTiming(watch, nowMs);
-    const end = timing.state === "undated" ? today : timing.date;
+    const end = "date" in timing ? timing.date : today;
     const series = watchSeriesLabel(watch.metricIntegration, watch.metric);
     const scope = watch.scope ? ` ${watchScopeText(watch.scope)}` : "";
     return { start, end: end < start ? start : end, label: `Watching ${series}${scope} · ${spanCheckText(watch, nowMs)}`,
@@ -225,9 +227,10 @@ export function LaneAge({
 }
 
 /** An open window can have no scheduled checks or have finished all its readings. */
-export function openCheck(watch: Pick<WatchWindowItem, "nextCheckDate" | "finalCheckDate" | "archived" | "readings" | "checks">, nowMs: number) {
+export function openCheck(watch: Pick<WatchWindowItem, "nextCheckDate" | "finalCheckDate" | "archived" | "waiting" | "readings" | "checks">, nowMs: number) {
   const timing = openCheckTiming(watch, nowMs);
   const { state } = timing;
+  if (state === "waiting") return { state, value: "Planned", label: openCheckText(timing) };
   if (state !== "undated") return { state, value: formatCalendarDate(timing.date), label: openCheckText(timing) };
   return watch.checks > 0
     ? { state, value: `${watch.readings} of ${watch.checks}`, label: "checks read" }

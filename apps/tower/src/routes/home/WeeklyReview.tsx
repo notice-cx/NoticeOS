@@ -18,7 +18,7 @@ export interface WeeklyIdea {
 export interface WeeklyResult {
   id: string;
   product: string;
-  verdict: "met" | "missed" | "unclear" | "pending";
+  verdict: "met" | "unproven" | "missed" | "unclear" | "pending";
   detail: string;
   goalComparison?: GoalComparison;
 }
@@ -63,6 +63,7 @@ function current(plan: Placement[], now: number) {
 
 const guidance = {
   met: "Check that the gain lasts.",
+  unproven: "Effect not proven. Save a comparison before the next change ships.",
   missed: "Review the change before expanding it.",
   unclear: "Check again before repeating the change.",
   pending: "Wait for the check to finish.",

@@ -11,9 +11,7 @@ export interface ClosedCheck {
   tasks: readonly string[];
 }
 
-// Read by name and validated: a check from an earlier release carries neither.
-const stored = (watch: WatchWindowItem) => watch as WatchWindowItem & { effect?: { reason?: unknown }; plan?: unknown };
-const effectOf = (watch: WatchWindowItem) => readCheckedEffect(stored(watch).effect, stored(watch).plan);
+const effectOf = (watch: WatchWindowItem) => readCheckedEffect(watch.effect, watch.plan);
 
 const signed = (pct: number) => `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${formatPercent(Math.abs(pct))}%`;
 
@@ -32,7 +30,7 @@ function read({ watch, tasks }: ClosedCheck): { prior: PriorResult; past: PastRe
   const moved = pct === undefined || !Number.isFinite(pct)
     ? { ship_confirmed: "improved", kill_confirmed: "got worse", inconclusive: "gave no clear result" }[watch.outcome]
     : pct === 0 ? "didn’t change" : `${pct > 0 ? "rose" : "fell"} ${formatPercent(Math.abs(pct))}%`;
-  const reason = stored(watch).effect?.reason;
+  const reason = watch.effect?.reason;
   // Before against after: other things changed too, so a rise is never a gain.
   // A fall still earns a check, since customers may be affected.
   return result(watch.outcome === "kill_confirmed" ? "harm" : "unclear", `${subject} ${moved} after the change. ${

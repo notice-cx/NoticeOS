@@ -307,6 +307,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         async writeAssetColumn(input, proof) { await this.env.CONTROL.fetch('https://fixture-control/mutation'); return this.env.INGEST.writeAssetColumn(input, proof); }
         async moveAsset(input, proof) { await this.env.CONTROL.fetch('https://fixture-control/mutation'); return this.env.INGEST.moveAsset(input, proof); }
         async createAnnotation(input, proof) { await this.env.CONTROL.fetch('https://fixture-control/mutation'); return this.env.INGEST.createAnnotation(input, proof); }
+        async createWatchWindow(input, proof) { await this.env.CONTROL.fetch('https://fixture-control/mutation'); return this.env.INGEST.createWatchWindow(input, proof); }
         bingAiExports(original) { return this.env.INGEST.bingAiExports(original); }
         async firstCheck(original) { await this.env.CONTROL.fetch('https://fixture-control/mutation'); return this.env.INGEST.firstCheck(original); }
 
@@ -1575,6 +1576,87 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       const edits = await Promise.all(['Improve bookings', 'Improve visits'].map(goal => save({ expect: 5, goal })));
       assert.deepEqual(edits.map(response => response.status).sort(), [200, 409]);
     });
+    await t.test('a goal keeps its baseline, target and check date, and refuses an invented or empowered one', async () => {
+      const product = '/api/assets/example.test';
+      const read = async (workspace, evidence = headers(workspace)) => {
+        const response = await towerFetch.fetch(origin + product + '?view=sources', { headers: evidence });
+        assert.equal(response.status, 200);
+        return response.json();
+      };
+      const { asset: { createdAt }, productGoal } = await read(a);
+      let expect = productGoal?.version ?? 0;
+      const save = body => mutate(a, product + '/goal', 'POST', { createdAt, expect, ...body });
+      const day = back => new Date(Date.now() + back * 86_400_000).toISOString().slice(0, 10);
+      const baseline = { measure: 'gsc/clicks', value: 70, from: day(-30), to: day(-3), days: 28 };
+      const plan = { audience: 'People on phones', baseline, target: 80, checkOn: day(31) };
+      const goal = 'More search clicks';
+      for (const invalid of [{ ...plan, mayPublish: true }, { ...plan, baseline: { ...baseline, canPublish: true } },
+        { ...plan, baseline: null }, { ...plan, baseline: { ...baseline, value: null } }, { ...plan, audience: 'Robots' },
+        { ...plan, baseline: { ...baseline, from: day(5), to: day(32) }, checkOn: day(90) }]) {
+        assert.equal((await save({ goal, plan: invalid })).status, 422, JSON.stringify(invalid));
+      }
+      const saved = await save({ goal, plan });
+      assert.equal(saved.status, 200, await saved.clone().text());
+      assert.deepEqual((await saved.json()).plan, plan);
+      const other = { ...headers(a), cookie: otherCookie, [WORKSPACE_SESSION_HEADER]: otherSession };
+      const current = (await read(a, other)).productGoal;
+      assert.deepEqual(current.plan, plan);
+      assert.equal(current.mayPublish, false);
+      assert.equal((await save({ goal, plan })).status, 409);
+      assert.equal((await read(b)).productGoal, null);
+      expect += 1;
+      const correction = { audience: 'Everyone', reason: 'timing', previous: 'Check the home page.' };
+      assert.equal((await save({ correction, plan })).status, 422);
+      assert.equal((await save({ correction })).status, 200);
+      assert.deepEqual((await read(a)).productGoal.plan, plan);
+      expect += 1;
+      // An older tab saves the text alone.
+      assert.equal((await save({ goal })).status, 200);
+      assert.deepEqual((await read(a)).productGoal.plan, plan);
+      expect += 1;
+      const unmeasured = { audience: 'Returning visitors', baseline: null, target: null, checkOn: null };
+      assert.equal((await save({ goal, plan: unmeasured })).status, 200);
+      assert.deepEqual((await read(a)).productGoal.plan, unmeasured);
+      expect += 1;
+      assert.equal((await save({ goal: 'A different goal' })).status, 200);
+      assert.equal((await read(a)).productGoal.plan, undefined);
+    });
+    await t.test('a rejected source stays rejected across sessions and changes no connection', async () => {
+      const product = '/api/assets/example.test';
+      const read = async (workspace, evidence = headers(workspace)) => {
+        const response = await towerFetch.fetch(origin + product + '?view=sources', { headers: evidence });
+        assert.equal(response.status, 200);
+        return response.json();
+      };
+      const configuration = async () => (await admin.query(
+        "SELECT document_key,version,body::text FROM noticeos.config_documents WHERE workspace_id=$1 AND document_key NOT LIKE 'source-match%' ORDER BY document_key", [a])).rows;
+      const before = await configuration();
+      const page = await read(a);
+      assert.equal(page.sourceMatches, null);
+      const { asset: { createdAt } } = page;
+      const answer = { source: 'gsc', ref: 'siteUrl=https://wrong.example.test/', match: false };
+      const save = (body, workspace = a) => mutate(workspace, product + '/source-match', 'POST', { createdAt, expect: 0, ...answer, ...body });
+      assert.equal((await save({ mayPublish: true })).status, 403);
+      assert.equal((await save({ source: 'billing' })).status, 422);
+      assert.equal((await save({ match: 'no' })).status, 422);
+      assert.equal((await save({ createdAt: '2000-01-01' })).status, 404);
+      const saved = await save({});
+      assert.equal(saved.status, 200, await saved.clone().text());
+      assert.equal((await save({ match: true })).status, 409);
+      const other = { ...headers(a), cookie: otherCookie, [WORKSPACE_SESSION_HEADER]: otherSession };
+      const { version, decisions: [{ at, ...kept }, ...more] } = (await read(a, other)).sourceMatches;
+      assert.equal(version, 1);
+      assert.deepEqual(more, []);
+      assert.deepEqual(kept, answer);
+      assert.ok(Math.abs(Date.now() - at) < 60_000);
+      assert.equal((await read(b)).sourceMatches, null);
+      const report = await stored(a, '/api/mcp', mcpQuestion('property_report', { asset: 'example.test' }));
+      assert.equal(report.status, 200, await report.clone().text());
+      assert.deepEqual((await report.json()).result.structuredContent.sourceMatches.decisions, [{ at, ...answer }]);
+      assert.deepEqual(await configuration(), before);
+      assert.equal((await save({ expect: 1, match: null })).status, 200);
+      assert.deepEqual((await read(a)).sourceMatches, { version: 2, decisions: [] });
+    });
     await t.test('an approved first check waits for Ntasks, becomes one task and never grants a release', async () => {
       const product = '/api/assets/example.test', path = product + '/first-check';
       const other = { ...headers(a), cookie: otherCookie, [WORKSPACE_SESSION_HEADER]: otherSession };
@@ -1911,6 +1993,46 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         await admin.query("DELETE FROM noticeos.config_documents WHERE document_key LIKE 'agent-%'");
       }
     });
+    await t.test('a prediction is saved before its change ships, stays as saved after it, and never grants a release', async () => {
+      const path = '/api/assets/example.test/watch-windows';
+      const day = days => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+      const plan = { expected_pct: 20, audience: 'Everyone', safety: 'Paying for a booking', comparison: null };
+      const body = { ref_kind: 'manual', ref: 'Shorter booking form', metric_integration: 'ga4', metric: 'sessions',
+        baseline_start: day(28), baseline_end: day(1), check_offsets: [28],
+        thresholds: { ship: { direction: 'up', min_delta_pct: 5 }, kill: { direction: 'down', min_delta_pct: 5 } }, plan };
+      const save = (change = {}, workspace = a) => mutate(workspace, path, 'POST', { ...body, ...change });
+      const stored = async workspace => (await admin.query(
+        "SELECT status, thresholds->'plan'->'expected_pct' AS expected FROM noticeos.watch_windows WHERE workspace_id=$1 ORDER BY created_at", [workspace])).rows;
+      try {
+        assert.equal((await save({ mayPublish: true })).status, 403);
+        assert.equal((await save({ plan: { ...plan, mayPublish: true } })).status, 422);
+        // Another workspace's product is not one this workspace can compare with.
+        assert.equal((await save({ plan: { ...plan, comparison: { asset: 'foreign.test' } } })).status, 422);
+        await enginePool.query("UPDATE noticeos_identity.auth_member SET role='viewer' WHERE organization_id=$1 AND user_id=$2", [b, person.id]);
+        try { assert.equal((await save({}, b)).status, 403); }
+        finally { await enginePool.query("UPDATE noticeos_identity.auth_member SET role='operator' WHERE organization_id=$1 AND user_id=$2", [b, person.id]); }
+        assert.equal((await mutate(demo, path, 'POST', body, headers(demo), demoFetch)).status, 403);
+        assert.deepEqual(await stored(a), []);
+
+        const first = await save();
+        assert.equal(first.status, 201, await first.clone().text());
+        assert.equal((await save({ plan: { ...plan, expected_pct: 12 } })).status, 201);
+        assert.deepEqual(await stored(a), [{ status: 'closed', expected: 20 }, { status: 'open', expected: 12 }]);
+        const { watches } = await (await towerFetch.fetch(origin + '/api/assets/example.test?view=activity', { headers: headers(a) })).json();
+        assert.deepEqual([watches.open.map(watch => [watch.plan.expected_pct, watch.waiting]), watches.closed], [[[12, true]], []]);
+
+        assert.equal((await mutate(a, '/api/assets/example.test/annotations', 'POST', { kind: 'deploy', ref: body.ref, note: 'Live' })).status, 201);
+        const late = await save({ plan: { ...plan, expected_pct: 1000 } });
+        assert.equal(late.status, 409);
+        assert.equal((await late.json()).error, 'already_shipped');
+        assert.deepEqual((await stored(a)).at(-1), { status: 'open', expected: 12 });
+        assert.deepEqual(await stored(b), []);
+      } finally {
+        // The later cases count these workspaces' changes and checks.
+        for (const table of ['watch_windows', 'annotations'])
+          await admin.query(`DELETE FROM noticeos.${table} WHERE workspace_id=ANY($1)`, [[a, b]]);
+      }
+    });
     await t.test("a hosted deploy opens its task's outcome check in the selected workspace, recorded to the person who logged it", async () => {
       const handoff = { kind: 'page', key: 'https://example.test/menus', beadId: 'ex-7', status: 'open', closedAt: null };
       for (const [workspace, handoffs] of [[a, [handoff]], [b, []]]) {
@@ -1948,6 +2070,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       ['/api/assets/example.test/decisions', 'POST', { kind: 'query', key: 'refused', status: 'marked' }],
       ['/api/flags/900', 'PATCH', { action: 'acknowledge' }],
       ['/api/assets/example.test/goal', 'POST', { goal: 'Forbidden goal', expect: 0, createdAt: '2026-01-01' }],
+      ['/api/assets/example.test/source-match', 'POST', { source: 'gsc', ref: 'account', match: false, expect: 0, createdAt: '2026-01-01' }],
       ['/api/assets/example.test/first-check', 'POST', { check: 'Forbidden check', evidence: 'None', expect: 0, goalVersion: 1, createdAt: '2026-01-01' }],
       ['/api/assets/example.test/goal', 'POST', { expect: 0, createdAt: '2026-01-01',
         correction: { audience: 'Everyone', reason: 'timing', previous: '', days: 7 } }],

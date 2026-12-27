@@ -190,7 +190,7 @@ describe("Activity's last ninety days", () => {
       ["watch:w1:verdict", "bets", "problem", "warn"],
     ]);
     expect(events[0]!.label).toBe("Trail page redesign");
-    expect(events.at(-1)!.label).toBe("Trail page redesign · decline confirmed");
+    expect(events.at(-1)!.label).toBe("Trail page redesign · got worse, effect not proven");
   });
 
   it("opens the task a mark names: a change's ref, the task a bet watches, a verdict's readback task", () => {

@@ -3,6 +3,7 @@
 // prediction about the same kind of change (docs/04). Pure reads of stored
 // results. Nothing here grants permission to publish.
 
+import type { MeasuredEffect, WatchPlan } from './release-plan.js';
 import { TASK_CARD_LIMITS } from './task-card.mjs';
 import { TASK_CHANGE_CLASS_LABELS, type TaskChangeClass } from './task-change-class.mjs';
 
@@ -30,21 +31,17 @@ export interface CheckedEffect {
   expectedPct: number | null;
 }
 
-const PRIOR_OF: Readonly<Record<string, PriorResult>> = { benefit: 'gain', small: 'little-effect', harm: 'harm', unclear: 'unclear' };
-const record = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const PRIOR_OF = { benefit: 'gain', small: 'little-effect', harm: 'harm', unclear: 'unclear' } as const;
 
-/** Reads the effect and the plan stored with a check. Null for anything short of
- * a whole comparison with something that did not get the change: a before and
- * after figure, a missing range, or an answer the check itself calls unproven. */
-export function readCheckedEffect(effect: unknown, plan: unknown): CheckedEffect | null {
-  const { method, verdict, proven, pct, low, high } = record(effect);
-  const prior = typeof verdict === 'string' && Object.hasOwn(PRIOR_OF, verdict) ? PRIOR_OF[verdict]! : null;
-  if (method !== 'comparison' || !prior || (prior !== 'unclear' && proven !== true)) return null;
-  if (!finite(pct) || !finite(low) || !finite(high) || !(low <= pct && pct <= high)) return null;
-  const { expected_pct: expected } = record(plan);
-  return { prior, pct, low, high, expectedPct: finite(expected) && expected !== 0 ? expected : null };
+/** What a check's stored effect settles. Null for anything short of a whole
+ * comparison with something that did not get the change: a before and after
+ * figure, a missing range, or an effect the check itself calls not proven. */
+export function readCheckedEffect(effect: MeasuredEffect | undefined, plan: WatchPlan | undefined): CheckedEffect | null {
+  if (!effect || effect.method !== 'comparison' || effect.reason !== null) return null;
+  const { verdict, proven, pct, low, high } = effect;
+  if (verdict === 'not-proven' || verdict === 'not-measured' || (verdict !== 'unclear' && !proven)) return null;
+  if (pct === null || low === null || high === null || !(low <= pct && pct <= high)) return null;
+  return { prior: PRIOR_OF[verdict], pct, low, high, expectedPct: plan?.expected_pct || null };
 }
 
 /** One settled comparison whose size was predicted before the change shipped.

@@ -6,6 +6,7 @@ import { RecommendationEvidenceProvider } from "@/components/AnalysisEvidence";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
 import { understandProduct } from "@/lib/product-understanding";
+import { judgeEffect } from "@noticeos/contract/release-plan";
 import type { WatchWindowItem } from "@shared/asset-detail";
 import { nextProductWork, type Learned } from "@/lib/next-work";
 import { ProductGoal } from "@/routes/asset-detail/ProductGoal";
@@ -159,15 +160,17 @@ it("holds the measured search, offers inspection elsewhere and remembers the out
   expect(after()).toMatchObject({ mode: "check", mayPublish: false });
 });
 
-const closedCheck = (id: string, more: Partial<WatchWindowItem> & { effect?: unknown; plan?: unknown } = {}): WatchWindowItem => ({
+const closedCheck = (id: string, more: Partial<WatchWindowItem> = {}): WatchWindowItem => ({
   id, metricIntegration: "gsc", metric: "clicks", scope: null, refKind: "annotation", ref: "ex-2", registeredAt: "2026-06-01T00:00:00Z",
   nextCheckDate: null, readings: 3, checks: 3, status: "closed", outcome: "ship_confirmed", outcomeNote: null,
   closedAt: "2026-07-01T00:00:00Z", note: null, ...more,
-} as WatchWindowItem);
-const measured = (pct: number, expected?: number) => ({
-  effect: { method: "comparison", verdict: pct > 1 ? "benefit" : pct < -1 ? "harm" : "small", reason: null, pct, low: pct - 0.5, high: pct + 0.5, proven: true },
-  ...(expected !== undefined && { plan: { expected_pct: expected, comparison: { page: "/other" } } }),
 });
+/** A check as it is stored, judged against a 1% goal. */
+const measured = (pct: number, expected = 10, facts: Partial<Parameters<typeof judgeEffect>[0]> = {}) => {
+  const plan = { expected_pct: expected, audience: null, safety: null, comparison: { page: "/other" } };
+  return { plan, effect: judgeEffect({ plan, goal: { direction: "up", min_delta_pct: 1 }, beforeAfterPct: 80,
+    compared: { pct, low: pct - 0.5, high: pct + 0.5 }, savedLate: false, overlapping: false, ...facts }) };
+};
 
 it("gives each past result its own next step and says which check it came from", () => {
   const { data, finding, assess } = input();
@@ -189,10 +192,10 @@ it("gives each past result its own next step and says which check it came from",
   const rise = after(closedCheck("rise", { goalComparison: { actualPct: 80, goalPct: 10 } }));
   expect(rise).toMatchObject({ mode: "check", past: { id: "rise", compared: false } });
   expect(rise.why).toContain("rose 80% after the change. Nothing without the change was measured beside it.");
-  const unproven = (reason: string, method = "comparison") =>
-    after(closedCheck("unproven", { effect: { method, verdict: "not-proven", reason, pct: 80, low: 70, high: 90, proven: false } }));
-  expect(unproven("no-comparison", "before-after").success).toBe(rise.success);
-  expect(unproven("overlapping-change")).toMatchObject({ mode: "check", success: rise.success, why: expect.stringContaining("Another change was recorded") });
+  for (const [facts, why] of [[{ plan: null }, "Nothing without the change was measured beside it."], [{ overlapping: true }, "Another change was recorded in the same days."],
+    [{ savedLate: true }, "The prediction was saved after the change shipped."]] as const) {
+    expect(after(closedCheck("unproven", measured(80, 10, facts)))).toMatchObject({ mode: "check", success: rise.success, why: expect.stringContaining(why), past: { compared: false } });
+  }
   const missing = after(closedCheck("missing", { outcome: "unmeasurable" }));
   expect(missing.why).toContain("couldn’t be measured");
   expect(new Set([gain, harm, rise, missing].map(work => work.success)).size).toBe(4);
@@ -388,7 +391,8 @@ it("retains the version the owner started editing and shows a conflict without c
     fireEvent.change(screen.getByRole("textbox"), { target: { value: goal } });
     fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
     expect(await screen.findByText(goal, { selector: "p" })).toBeTruthy();
-    expect(writes[0]).toEqual({ createdAt: data.asset.createdAt, expect: 0, goal });
+    expect(writes[0]).toEqual({ createdAt: data.asset.createdAt, expect: 0, goal,
+      plan: { audience: "Everyone", baseline: null, target: null, checkOn: null } });
     fireEvent.click(screen.getByRole("button", { name: "Edit goal" }));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "A different goal" } });
     data.productGoal = { ...remote, version: 2, goal: "A newer change" };

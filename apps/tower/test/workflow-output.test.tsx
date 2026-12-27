@@ -3,7 +3,7 @@ import { copyText } from '@/lib/clipboard';
 import { act, cleanup, fireEvent, render, screen, within } from './render';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WorkflowStepOutputView, WorkflowStages } from '@/components/WorkflowVisuals';
-import { OUTCOME_WORDS } from '@/lib/agents-week';
+import { WATCH_OUTCOME_LABEL } from '@shared/watch-windows';
 import { captureWorkflowOutput } from '../../../scripts/workflow-output.mjs';
 
 vi.mock('@/lib/clipboard', () => ({ copyText: vi.fn(async () => {}) }));
@@ -22,7 +22,7 @@ describe('visual step output', () => {
     fireEvent.click(screen.getByText('Captured data'));
     expect(disclosure.open).toBe(true);
   });
-  it.each(Object.entries(OUTCOME_WORDS))('renders %s in product language while keeping captured evidence', (verdict, words) => {
+  it.each(Object.entries(WATCH_OUTCOME_LABEL))('renders %s in product language while keeping captured evidence', (verdict, words) => {
     const output = captureWorkflowOutput({ outcome: verdict, closed: [{ id: 'window-1', outcome: verdict }] })!;
     const saved = JSON.stringify(output);
     render(<WorkflowStepOutputView output={output} />);
@@ -36,12 +36,12 @@ describe('visual step output', () => {
     expect(JSON.stringify(output)).toBe(saved);
   });
   it('keeps each outcome with its window and exposes raw codes only in captured data', () => {
-    const closed = Object.keys(OUTCOME_WORDS).map((outcome, index) => ({ id: `window-${index}`, outcome }));
+    const closed = Object.keys(WATCH_OUTCOME_LABEL).map((outcome, index) => ({ id: `window-${index}`, outcome }));
     render(<WorkflowStepOutputView output={captureWorkflowOutput({ closed })} />);
     const results = screen.getByRole('table', { name: 'Output results' });
     fireEvent.click(screen.getByText('Captured data'));
     const disclosure = screen.getByText('Captured data').closest('details')!;
-    for (const [index, words] of Object.values(OUTCOME_WORDS).entries()) {
+    for (const [index, words] of Object.values(WATCH_OUTCOME_LABEL).entries()) {
       const { id, outcome } = closed[index]!;
       expect(within(results).getByRole('row', { name: new RegExp(id) })).toHaveTextContent(words);
       expect(results).not.toHaveTextContent(outcome);

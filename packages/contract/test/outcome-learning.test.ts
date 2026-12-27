@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { learnedPrediction, PREDICTION_LEARNING, readCheckedEffect, type GradedResult } from '../src/outcome-learning.js';
+import { judgeEffect, type WatchPlan } from '../src/release-plan.js';
 
 /** Results by the share of a 4% prediction each one delivered, oldest first. */
 function results(shares: readonly number[], change: GradedResult['change'] = 'copy'): GradedResult[] {
@@ -11,22 +12,35 @@ function results(shares: readonly number[], change: GradedResult['change'] = 'co
 const factor = (shares: readonly number[]) => learnedPrediction(results(shares), 'copy')?.factor ?? 1;
 
 describe('a finished check', () => {
-  const effect = { method: 'comparison', verdict: 'benefit', reason: null, pct: 3, low: 1.5, high: 4.5, proven: true };
+  const plan: WatchPlan = { expected_pct: 10, audience: null, safety: null, comparison: { asset: 'other.example' } };
+  /** The effect the check itself stores, judged against a 5% goal. */
+  const judged = (input: Partial<Parameters<typeof judgeEffect>[0]>) => judgeEffect({
+    plan, goal: { direction: 'up', min_delta_pct: 5 }, beforeAfterPct: 80, compared: null, savedLate: false, overlapping: false, ...input });
+  const range = (low: number, high: number) => ({ pct: (low + high) / 2, low, high });
 
   it('gives each settled comparison its own answer, with the prediction it was saved with', () => {
-    expect(readCheckedEffect(effect, { expected_pct: 4 })).toEqual({ prior: 'gain', pct: 3, low: 1.5, high: 4.5, expectedPct: 4 });
-    const prior = (verdict: string, proven = true) => readCheckedEffect({ ...effect, verdict, proven }, null)?.prior;
-    expect([prior('small'), prior('harm'), prior('unclear', false)]).toEqual(['little-effect', 'harm', 'unclear']);
-    for (const plan of [null, undefined, {}, { expected_pct: 0 }, { expected_pct: '4' }]) {
-      expect(readCheckedEffect(effect, plan)?.expectedPct).toBeNull();
+    const prior = (low: number, high: number) => readCheckedEffect(judged({ compared: range(low, high) }), plan)?.prior;
+    expect([prior(6, 14), prior(-2, 2), prior(-14, -6), prior(-2, 14)]).toEqual(['gain', 'little-effect', 'harm', 'unclear']);
+    expect(readCheckedEffect(judged({ compared: range(6, 14) }), plan)).toEqual({ prior: 'gain', pct: 10, low: 6, high: 14, expectedPct: 10 });
+    for (const unpredicted of [undefined, { ...plan, expected_pct: 0 }]) {
+      expect(readCheckedEffect(judged({ compared: range(6, 14) }), unpredicted)?.expectedPct).toBeNull();
     }
   });
 
-  it('is not an answer without a comparison, its whole range, or proof', () => {
-    for (const value of [null, undefined, 'benefit', [], {}, { ...effect, method: 'before-after' }, { ...effect, proven: false },
-      { ...effect, verdict: 'not-proven', reason: 'overlapping-change' }, { ...effect, verdict: 'not-measured', pct: null },
-      { ...effect, verdict: 'toString' }, { ...effect, low: null }, { ...effect, low: 4 }, { ...effect, high: Infinity }]) {
-      expect(readCheckedEffect(value, { expected_pct: 4 })).toBeNull();
+  it('settles nothing that the check calls not proven, however large the difference', () => {
+    const compared = range(60, 100);
+    const effects = [
+      judged({ plan: { ...plan, comparison: null } }), judged({ plan: null, compared }), judged({ compared, overlapping: true }),
+      judged({ compared, savedLate: true }), judged({ compared: null }), judged({ compared, beforeAfterPct: null }),
+    ];
+    expect(effects.map(({ reason }) => reason)).toEqual(['no-comparison', 'no-comparison', 'overlapping-change',
+      'saved-after-shipping', 'comparison-missing', 'source-missing']);
+    const gain = judged({ compared });
+    expect(readCheckedEffect(gain, plan)?.prior).toBe('gain');
+    // A stored effect that contradicts itself is not believed either.
+    for (const effect of [undefined, ...effects, { ...gain, proven: false }, { ...gain, reason: 'overlapping-change' as const },
+      { ...gain, method: 'before-after' as const }, { ...gain, low: null }, { ...gain, low: 90 }]) {
+      expect(readCheckedEffect(effect, plan)).toBeNull();
     }
   });
 });

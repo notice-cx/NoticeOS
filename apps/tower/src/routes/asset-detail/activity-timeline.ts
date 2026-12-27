@@ -2,7 +2,7 @@ import type { AnnotationKind, WatchWindowItem } from "@shared/asset-detail";
 import { lifecycleMoveSentence, parseLifecycleMoveRef } from "@shared/asset-detail";
 import type { AnnotationItem } from "@shared/annotations";
 import { isTaskId } from "@shared/tasks";
-import { watchSeriesLabel } from "@shared/watch-windows";
+import { watchResultText, watchSeriesLabel } from "@shared/watch-windows";
 import type { TimelineEvent, TimelineEventKind, TimelineLane } from "@/components/viz/EventTimeline";
 import { taskPath } from "@/lib/task-path";
 import { firstClause } from "@/routes/asset-detail/shared";
@@ -34,20 +34,13 @@ const CHANGE_MARK: Record<AnnotationKind, TimelineEventKind> = {
   external: "note",
 };
 
-/** A verdict's mark: a confirmed improvement is a win, a confirmed decline a
- * warning, and a verdict that could not tell is a note. */
+/** A verdict's mark: an improvement its comparison supports is a win, a decline
+ * a warning, and everything that could not tell is a note. */
 function verdictMark(watch: WatchWindowItem): Pick<TimelineEvent, "kind" | "severity"> {
-  if (watch.outcome === "ship_confirmed") return { kind: "win" };
+  if (watch.outcome === "ship_confirmed" && watch.effect?.proven) return { kind: "win" };
   if (watch.outcome === "kill_confirmed") return { kind: "problem", severity: "warn" };
   return { kind: "note" };
 }
-
-const VERDICT_WORDS: Record<string, string> = {
-  ship_confirmed: "improvement confirmed",
-  kill_confirmed: "decline confirmed",
-  inconclusive: "no clear result",
-  unmeasurable: "could not be measured",
-};
 
 export function activityEvents(
   changes: readonly AnnotationItem[],
@@ -81,7 +74,7 @@ export function activityEvents(
     // An annotation ref is the change's own id, never a task's.
     const watched = watch.refKind === "annotation" ? null : watch.ref;
     if (inWindow(watch.registeredAt)) {
-      events.push({ id: `watch:${watch.id}:start`, lane: "bets", at: watch.registeredAt, kind: "note", label: `Watching ${subject}`, ...taskHref(watched) });
+      events.push({ id: `watch:${watch.id}:start`, lane: "bets", at: watch.registeredAt, kind: "note", label: `${watch.plan ? "Planned" : "Watching"} ${subject}`, ...taskHref(watched) });
     }
     if (watch.status === "closed" && inWindow(watch.closedAt)) {
       events.push({
@@ -89,7 +82,7 @@ export function activityEvents(
         lane: "bets",
         at: watch.closedAt,
         ...verdictMark(watch),
-        label: `${subject} · ${watch.outcome ? (VERDICT_WORDS[watch.outcome] ?? "verdict recorded") : "verdict recorded"}`,
+        label: `${subject} · ${(watchResultText(watch) ?? "Result recorded").replace(/^./, (letter) => letter.toLowerCase())}`,
         ...taskHref(watch.readbackTaskId, watched),
       });
     }

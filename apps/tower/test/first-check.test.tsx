@@ -166,11 +166,11 @@ it("offers no hand-off for an idea its last result set aside", async () => {
   const shown = async (closed: boolean) => {
     const page = open(() => state(null), goal, data => {
       data.executive = everyTabPayload().executive;
-      const effect = { method: "comparison", verdict: "small", reason: null, pct: 0, low: -1, high: 1, proven: true };
       if (closed) data.watches.closed = [{
         id: "miss", metricIntegration: "gsc", metric: "impressions", scope: null, refKind: "decision", ref: data.executive!.items[0]!.key,
         registeredAt: "2026-06-01T00:00:00Z", nextCheckDate: null, readings: 1, checks: 1, status: "closed",
-        outcome: "inconclusive", outcomeNote: null, closedAt: "2026-07-01T00:00:00Z", note: null, ...{ effect },
+        outcome: "inconclusive", outcomeNote: null, closedAt: "2026-07-01T00:00:00Z", note: null,
+        effect: { method: "comparison", verdict: "small", reason: null, pct: 0, low: -1, high: 1, proven: true },
       }];
     });
     try {

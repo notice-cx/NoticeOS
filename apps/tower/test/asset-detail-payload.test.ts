@@ -3580,7 +3580,7 @@ const SECTION_FIELD_SPEC: Record<string, string[]> = {
   performance: ["performance"],
   executive: ["executive", "recommendationEvidence"],
   pageFaults: ["pageFaults"],
-  metrics: ["metrics", "productEvidence", "productGoal"],
+  metrics: ["metrics", "productEvidence", "productGoal", "sourceMatches"],
   counters: ["counters"],
   ledger: ["ledger"],
   dailyRevenue: ["dailyRevenue"],

@@ -167,7 +167,8 @@ whose evidence can't be shown in the "why this rank" expander fails intake.
 behind it was tried before, the newest closed outcome check that belongs to it
 decides the step, and the panel names that check's date and figures. The check
 belongs to the idea when it is registered on the finding or on a task filed
-from the finding.
+from the finding. A check measured by a source marked as not this product is
+left out.
 
 | Last result | What the check found | Next step |
 |---|---|---|

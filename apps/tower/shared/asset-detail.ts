@@ -28,6 +28,7 @@ import type { JsonValue } from "./changeset";
 import type { GoalComparison, WatchSeriesHistory } from "./watch-windows";
 import type { WorkItem } from "./work";
 import type { WatchScopeInput } from "@noticeos/contract/create-watch-window";
+import type { MeasuredEffect, WatchEvidence, WatchPlan, WatchSpan } from "@noticeos/contract/release-plan";
 import type { SearchMarket } from "@noticeos/contract/dataforseo";
 import type { TaskChangeClass } from "@noticeos/contract/task-change-class";
 import type { FindingTraffic } from "@noticeos/contract/finding-traffic";
@@ -560,12 +561,25 @@ export interface WatchWindowItem {
   finalCheckDate?: string | null;
   /** The site is archived: the evaluator leaves the check open and unread. */
   archived?: boolean;
+  /** What was predicted before the change shipped. Absent on a check without a
+   * plan; a check with one has `releasedAt` too. */
+  plan?: WatchPlan;
+  /** When the planned change was recorded as shipped. Null while it waits, and
+   * then no check has a date. */
+  releasedAt?: string | null;
+  /** The plan is waiting for its deploy. */
+  waiting?: boolean;
   /** Checks already recorded, out of the number registration asked for. */
   readings: number;
   checks: number;
   status: "open" | "closed";
   outcome: WatchOutcome | null;
   goalComparison?: GoalComparison;
+  /** The measured effect and how sure it is, once the final check was read.
+   * Absent: nothing was measured, and nothing is proven. */
+  effect?: MeasuredEffect;
+  /** The totals behind `effect`, on a check saved with a plan. */
+  measured?: WatchMeasured;
   /** The evaluator's figures for `outcome`, without the series, scope or
    * offset (`watchVerdictFigures`). */
   outcomeNote: string | null;
@@ -574,6 +588,17 @@ export interface WatchWindowItem {
   note: string | null;
   /** A valid task id already recorded on this watch; not evidence of a decision. */
   readbackTaskId?: string;
+}
+
+/** The two windows a planned check compared, on each side. */
+export interface WatchMeasured {
+  baseline: WatchSpan;
+  post: WatchSpan;
+  comparison: WatchEvidence["comparison"];
+  /** Other recorded changes that could explain the difference. */
+  overlapping: number;
+  /** Recorded changes that name neither side. */
+  others: number;
 }
 
 export interface WatchSlice {
@@ -1733,6 +1758,8 @@ export interface AssetDetailPayload {
    * `counters` below, resolved to their freshest lane. */
   metrics: PulseMetric[];
   productGoal: import("./product-goal").WorkspaceGoal | null;
+  /** Which sources a person confirmed or rejected for this product. Null: none yet. */
+  sourceMatches: import("./source-match").SourceMatches | null;
   /** Null for the System and an archived product, which ship nothing. */
   releaseRecovery: import("./release-recovery").ReleaseRecoveryView | null;
   productEvidence: {

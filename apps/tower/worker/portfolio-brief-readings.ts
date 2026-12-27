@@ -8,7 +8,7 @@ import { storedWatchScope, watchVerdictFigures } from '../shared/watch-windows';
 type Fact = PortfolioBriefFact & { domain: 'finance' | 'product' | 'outcomes' | 'delivery'; basis?: 'current-state' | 'period-observation' };
 interface FinanceRow extends Record<string, unknown> { month: string; currency: string; state: string; kind: string; family: string; amount: string; entries: number; recordedAt: string; isTotal: boolean; currencyCount: number; familyCount: number }
 interface ProductRow extends Record<string, unknown> { asset: string; generatedAt: string; product: unknown }
-interface OutcomeRow extends Record<string, unknown> { asset: string; id: string; metric: string; integration: string; scope: string | null; ref: string; registeredAt: string; nextCheckDate: string | null; readbackTask: string | null; status: string; outcome: string | null; note: string | null; closedAt: string | null; total: number }
+interface OutcomeRow extends Record<string, unknown> { asset: string; id: string; metric: string; integration: string; scope: string | null; ref: string; registeredAt: string; nextCheckDate: string | null; readbackTask: string | null; status: string; outcome: string | null; note: string | null; closedAt: string | null; planned: boolean; total: number }
 interface ChangeRow extends Record<string, unknown> { asset: string; id: number; at: string; kind: string; ref: string; note: string | null; total: number }
 function validDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
@@ -62,8 +62,9 @@ export async function loadPortfolioBriefReadings(store: WorkspaceStore, options:
       SELECT w.asset_id AS asset, w.window_id AS id, w.metric, w.metric_integration AS integration, w.scope::text AS scope,
       w.ref, w.registered_at AS "registeredAt", w.readback_bead AS "readbackTask", w.status, w.outcome,
       w.outcome_note AS note, w.closed_at AS "closedAt",
-      ((w.registered_at AT TIME ZONE 'UTC')::date + (SELECT min(offset_days) FROM unnest(w.check_offsets) AS offsets(offset_days)
-      WHERE NOT EXISTS (SELECT 1 FROM noticeos.watch_window_readings r WHERE r.workspace_id = w.workspace_id AND r.window_id = w.window_id AND r.offset_days = offsets.offset_days AND r.checked_at <= $2::timestamptz)))::text AS "nextCheckDate"
+      coalesce(w.thresholds ? 'plan', false) AS planned,
+      CASE WHEN w.thresholds ? 'plan' THEN NULL ELSE ((w.registered_at AT TIME ZONE 'UTC')::date + (SELECT min(offset_days) FROM unnest(w.check_offsets) AS offsets(offset_days)
+      WHERE NOT EXISTS (SELECT 1 FROM noticeos.watch_window_readings r WHERE r.workspace_id = w.workspace_id AND r.window_id = w.window_id AND r.offset_days = offsets.offset_days AND r.checked_at <= $2::timestamptz)))::text END AS "nextCheckDate"
       FROM noticeos.watch_windows w WHERE w.asset_id = ANY($1::text[]) AND w.registered_at <= $2::timestamptz
       AND (w.status = 'open' OR (w.closed_at >= $3::timestamptz AND w.closed_at <= $2::timestamptz)) AND NOT ${replacedCheckSql('w')}),
       ranked AS (SELECT *, count(*) OVER ()::int AS total, row_number() OVER (PARTITION BY status
@@ -169,6 +170,7 @@ export async function loadPortfolioBriefReadings(store: WorkspaceStore, options:
     href: `/assets/${encodeURIComponent(row.asset)}`, observedAt: asOf, period: null,
     data: { asset: row.asset, metric: row.metric, integration: row.integration, scope: storedWatchScope(row.scope), ref: clip(row.ref),
       registeredAt: instant(row.registeredAt), status: row.status, nextCheckDate: row.nextCheckDate, readbackTask: clip(row.readbackTask),
+      ...(row.planned && { checkDays: 'Counted from the deploy that ships this change.' }),
       outcome: row.outcome, verdict: clip(watchVerdictFigures(row.note, row.integration, row.metric)), closedAt: row.closedAt ? instant(row.closedAt) : null,
       totalMatchingWindows: row.total, returnedWindows: outcomes.length,
       caution: 'A registered outcome check is not a measured effect. Preserve the stored verdict and scope; no independent causal attribution.' },
