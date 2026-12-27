@@ -437,7 +437,8 @@ lane is narrower than the operator's:
 A customer workspace takes the same deploys through its Tower, with the token
 issued on the asset's **Settings** tab (`src/routes/site-report.ts`). The token
 names the workspace. Every refusal there, a `kind` other than `deploy` included, is
-the same `401`, or `429` once a limit on refused requests is reached. The token is
+the same `401`, or `429` once a limit on refused tokens is reached. The bounds on
+what a right token may send and store are in `src/site-report-limits.ts`. The token is
 checked again in every transaction that writes, so a token revoked in between
 writes nothing more.
 

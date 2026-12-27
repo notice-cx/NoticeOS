@@ -61,6 +61,18 @@ Without `period`, Notice uses the count as you send it, so a zero from a failed 
 
 In a customer workspace the token decides which workspace and which asset a report is for. The address takes JSON of at most 256 KB from a server. It refuses a request that carries a browser's cookie or `Origin` header. The same token also [records the asset's releases](/guides/record-your-releases).
 
+A customer workspace also has these limits, which a daily report stays far below:
+
+| What | Limit |
+| --- | --- |
+| Metrics in one report, and names in `capabilities` | 200 each |
+| Flags in one report | 50 |
+| Length of a metric name, and of a flag's `msg` | 100 and 1,000 characters |
+| `generatedAt` | At most 5 minutes ahead of the server's clock |
+| Reports stored for one asset in 24 hours | 400, or 10 MB in the database when that comes first |
+
+Every stored report counts, a repeated one for the same day too. You can send a year of past days at once.
+
 A loopback-only Tower accepts the sender on the same machine. When the Tower uses a home-network hostname, a sender runs inside the app container, connects to `127.0.0.1:5173`, and supplies the configured Tower hostname and published port in the Host header.
 
 ## Fetch reports on a standalone installation
@@ -95,8 +107,12 @@ The same panel shows **Report endpoint** and **Auth source** for push, **Schedul
 
 - The ingest returns `401` when the report's asset and current token fail to match. Use the exact asset id from Notice and the current token issued for it.
 - A customer workspace returns `401` for every refused token: a wrong, replaced or revoked one, one of another asset, and one for an archived asset. It gives the same answer for an asset that does not exist.
-- A customer workspace returns `429` after ten refused requests with the same token and asset id within 15 minutes, or sixty from one network address. Correct the token or the asset id, then wait the number of seconds in the `Retry-After` header. A new token works at once. Refused requests from another asset's server never stop yours.
-- The ingest returns `422` with a list of issues: the shape is wrong. A rejected report stores nothing. Fix the listed fields and send it again.
+- A customer workspace returns `429` with `too_many_requests` instead of `401` after ten refused requests with the same token and asset id within 15 minutes, or sixty from one network address. Correct the token or the asset id. A request with the right token and asset id works at once. Refused requests from another asset's server never stop yours.
+- A customer workspace returns `429` with `too_many_reports` when the asset has reached the limit on stored reports. Wait the number of seconds in the `Retry-After` header.
+- A customer workspace returns `503` with `busy` when more requests arrive than it can work on. Send the same report again after the seconds in `Retry-After`. If this happens often, choose **Replace token** on the asset's **Settings** tab: a token created by an earlier version of Notice waits together with invalid ones.
+- Any other `503` means that Notice could not reach its database. Send the same report again later.
+- The ingest returns `400` when the body is not JSON or is too large.
+- The ingest returns `422` with a list of issues: the shape is wrong, a limit is passed or a text holds a character that cannot be stored. A rejected report stores nothing. Fix the listed fields before you send it again.
 - A standalone ingest returns `409` with `asset_archived`: the asset is archived, and Notice stores none of its reports. Restore it on its **Settings** tab to send reports again.
 - The report stops arriving: the product raises an alert when a nightly fetch fails, and marks the asset's report stale on the **Data sources** tab. See [Troubleshooting](/operate/troubleshooting).
 

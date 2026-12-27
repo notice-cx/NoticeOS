@@ -265,7 +265,26 @@ This setting adds the welcome screen at `/` and opens the Notice app at `/demo`.
 
 On a home-network Tower, local senders of reports and releases run inside the app container and use its loopback socket on port 5173 with the configured Tower Host header. The LAN listener serves the browser.
 
-Use `siteReports: true` to let sites send their own reports and record their own releases, each with a token that a workspace owner or operator issues for that one site. They are sent to the Tower address: the loopback or home-network one, or with an HTTPS `towerOrigin` the public one. **With an HTTPS `towerOrigin` this opens `POST /api/pulse` and `POST /api/annotations` to the internet**, so a server that holds real data needs its owner's approval first. The token is the whole authority: it names the workspace and must belong to the site the request names. The second address records a deploy, dated when it arrives, and no other event. Every other request gets the same `401`. After ten refused requests with one token and site, or sixty from one address, within 15 minutes, a refused request gets `429`. The counts are kept in the database and outlast a restart. Behind a tunnel every sender has the tunnel's address, so a full address count never stops a report with the right token. Use `ntasksOrigin` to name the already connected separate Ntasks service. Use `googleDaily: true` to authorize scheduled Google reads for already connected credentials, including service accounts. Both external connections stay off by default.
+Use `siteReports: true` to let sites send their own reports and record their own releases, each with a token that a workspace owner or operator issues for that one site. They are sent to the Tower address: the loopback or home-network one, or with an HTTPS `towerOrigin` the public one. **With an HTTPS `towerOrigin` this opens `POST /api/pulse` and `POST /api/annotations` to the internet**, so a server that holds real data needs its owner's approval first. The token is the whole authority: it names the workspace and must belong to the site the request names. The second address records a deploy, dated when it arrives, and no other event.
+
+A request that the token does not allow gets the same `401`, whether or not the site exists. These cases have other answers:
+
+| Request | Answer |
+| --- | --- |
+| Another method, or a query in the address | `404` |
+| A `Host` or forwarded address that is not the Tower's, or an `Origin` of another site | `400` or `403` |
+| A body that is not JSON or is too large, with a token of the right form | `400` |
+| The right token, with a report or release whose content is not valid | `422` |
+| A refused token after ten refusals with that token and site, or sixty from one address, within 15 minutes | `429` |
+| The right token, after 400 reports, 10 MB of reports or 200 releases of that site in 24 hours | `429` |
+| More requests at once than the server works on | `503` with `Retry-After` |
+| The database cannot be reached | `503` |
+
+The refusal counts are kept in the database and outlast a restart. They never stop the right token. Behind a tunnel every sender has the tunnel's address, so that is also true when the count of that address is full. A request with no token, a malformed one, a cookie or another kind of event is refused without the database and is not counted.
+
+The server works on at most eight of these requests at once, and three for one workspace. Requests with a made-up or malformed token share three places, so they cannot take the database connections that pages and other sites use. The server recognizes the tokens it issues from a mark made with `identitySecret`. The mark only decides where a request waits, never whether it is accepted. A token issued before this version, or before `identitySecret` was changed, still works but waits with the made-up ones; replace it to have it recognized. Put a limit on the number of requests at the tunnel or proxy too, because the server still has to answer each one.
+
+Use `ntasksOrigin` to name the already connected separate Ntasks service. Use `googleDaily: true` to authorize scheduled Google reads for already connected credentials, including service accounts. Both external connections stay off by default.
 
 To give every workspace one Google sign-in app, set `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` in the bootstrap file, `state/workers/ingest/.dev.secrets.json`, and restart the app. Both values are needed; with one missing, the server has no host app. Register one web client in the Google Cloud console for both sign-ins and list both redirect addresses on it: the address people sign in from followed by `/api/integrations/google/oauth/callback` and by `/api/integrations/adsense/oauth/callback`. With an HTTPS `towerOrigin` that is the public address. Otherwise it is the setup window's `127.0.0.1` address. A workspace that stores no app of its own then has one button, **Continue with Google**, on its Google and AdSense panels. The app passes the two values only to the Workers that start, complete and use those sign-ins, and no workspace can read or change them. A bootstrap file that already holds both values from standalone use supplies the host app from the first start in customer mode. The rule for a workspace that stores its own app is in [Connect Google](../../docs/guides/connect-google.md#which-app-a-sign-in-uses).
 

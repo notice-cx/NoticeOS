@@ -71,7 +71,8 @@ A release that names one task opens that task's outcome check when Google clicks
 A deploy that cannot be recorded never fails the release. The step ends normally and prints `Notice did not record this deploy`, with the reason. On GitHub, the same line shows as a warning on the run's page. A passing failure is tried three times. After a fix, run the step again for the same commit.
 
 - **Notice did not accept the key**: the token belongs to another asset, or it was replaced. Use the exact asset id and its current token.
-- **Notice answered 429**: a customer workspace refused ten requests with this token and asset id, or sixty from one network address, within 15 minutes. Correct the token or the asset id and wait 15 minutes. A new token works at once.
+- **Notice answered 429**: a customer workspace refused ten requests with this token and asset id, or sixty from one network address, within 15 minutes. Correct the token or the asset id; the right pair works at once. With the right pair, it means that 200 releases of this asset were recorded with its token in the last 24 hours. Run the step again later.
+- **Notice answered 503**: the server was busy or could not reach its database, also when the step tried again. Run the step again later.
 - **NOTICEOS_INGEST_URL has no deploy records**: the address is not the one that receives reports, or the customer workspace's server does not have `siteReports` turned on.
 - **NOTICEOS_INGEST_URL leads to another page**: a sign-in page stands in front of the address, or the address is not the exact one. The step does not follow it, so the token goes nowhere else.
 - **NOTICEOS_INGEST_URL answered, but not as Notice does**: the address is another site.

@@ -90,7 +90,9 @@ The failure is specific to that path. Keep the redacted request and log lines, a
 The job failed in its provider, credential or database work. Read its recorded failure under **System health** > **Background operations**, or in `pnpm os:logs`. Do not rerun the job to test health.
 
 **`/api/pulse` returns 401 where it used to work.**
-The data receiver's bootstrap secret is missing or changed. See [bootstrap secrets](../06-operations.md#bootstrap-secrets-vs-integration-credentials). Keep the value out of anything you share.
+In a customer workspace, the site's own token was refused: it was replaced or revoked, it belongs to another asset, or the asset is archived. Compare the asset id the site sends with the one in Notice. Then choose **Replace token** under **Daily reports** on the asset's **Settings** tab and give the new token to the site. See [Send your own report](/guides/send-your-own-report#if-it-didn-t-work). No bootstrap secret of the data receiver is involved.
+
+In a standalone installation, the data receiver's bootstrap secret is missing or changed. See [bootstrap secrets](../06-operations.md#bootstrap-secrets-vs-integration-credentials). Keep the value out of anything you share.
 
 **The Tower loads, but every card is empty.**
 An empty screen does not prove the database is behind. Read the `database:` line of `pnpm os:status` first. A migration is always your own step; see [Upgrade](/start/upgrade).
