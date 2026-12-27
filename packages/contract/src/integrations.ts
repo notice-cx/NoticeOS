@@ -245,9 +245,11 @@ export interface PutSiteTokenInput {
 }
 
 /** The store's answer to one site's token: the credential write's own, or
- * `not_supported` for a provider that does not take tokens per site. */
+ * `not_supported` for a provider that does not take tokens per site. A Tempo
+ * token is its own connection, so its answer has no provider summary. */
 export type PutSiteTokenResult =
-  | PutCredentialResult
+  | { ok: true; summary?: CredentialSummary }
+  | Extract<PutCredentialResult, { ok: false }>
   | { ok: false; error: 'not_supported'; provider: string };
 
 /** Forget one site's key from a provider's per-site map: the operator removed

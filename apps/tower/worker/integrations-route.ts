@@ -41,6 +41,7 @@ import type {
 } from "@noticeos/contract";
 import { holdsSiteKeys, INTEGRATION_PROVIDERS, integrationProvider } from "@noticeos/contract";
 import { STRIPE_REVENUE_LANE, stripeProductTargets, stripeRevenueAssignments } from "@noticeos/contract/configuration";
+import { TEMPO_MPP_SOURCE } from "@noticeos/contract/tempo-mpp";
 import type { IntegrationsConfig } from "../shared/integrations";
 import { ENV_IMPORT_ELSEWHERE_DETAIL, type EnvImportAvailability } from "../shared/env-import";
 import { JSON_HEADERS, crossOrigin, isJsonRequest, jsonError } from "./http";
@@ -410,6 +411,9 @@ export async function handleIntegrationConnectRequest(
  * map the provider keeps (a removed site's Clarity token or PostHog key);
  * answers `{ removed, disconnected }`.
  *
+ * For `tempo-mpp` on a customer server, both write one product's sale-record
+ * token, which is a connection of its own.
+ *
  * Errors: 405 · 403 forbidden · 415 · 400 bad_request · 404
  * provider_not_found · 409 site_tokens_not_supported · 422
  * invalid_credential {field} · 503 credentials_key_missing /
@@ -423,9 +427,11 @@ export async function handleIntegrationSiteTokenRequest(
 ): Promise<Response> {
   if (request.method !== "PUT" && request.method !== "DELETE") return jsonError("method_not_allowed", 405);
   if (crossOrigin(request, url)) return jsonError("forbidden", 403);
+  // Tempo is not in the integration catalog. The ingest says whether this installation keeps its tokens.
+  const tempo = provider === TEMPO_MPP_SOURCE;
   const declared = integrationProvider(provider);
-  if (declared === null) return jsonError("provider_not_found", 404, { provider });
-  const supported = request.method === "DELETE" ? holdsSiteKeys(declared) : declared.connect?.kind === "site-tokens";
+  if (declared === null && !tempo) return jsonError("provider_not_found", 404, { provider });
+  const supported = tempo || declared !== null && (request.method === "DELETE" ? holdsSiteKeys(declared) : declared.connect?.kind === "site-tokens");
   if (!supported) return jsonError("site_tokens_not_supported", 409, { provider });
   if (!isJsonRequest(request)) return jsonError("unsupported_media_type", 415);
   let body: unknown;

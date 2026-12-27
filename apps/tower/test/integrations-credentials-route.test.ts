@@ -738,6 +738,15 @@ describe("PUT /api/integrations/:provider/site-token", () => {
     expect((await handleIntegrationSiteTokenRequest(put({ asset: "example.com", token: SECRET }), url(), keyless.ingest, "clarity")).status).toBe(503);
   });
 
+  it("passes a product's Tempo sale record token to the ingest, to save and to forget", async () => {
+    const { ingest, siteTokens, forgotten } = stubIngest();
+    const send = (method: string, body: unknown) => handleIntegrationSiteTokenRequest(new Request(url("tempo-mpp"), {
+      method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), url("tempo-mpp"), ingest, "tempo-mpp");
+    expect((await send("PUT", { asset: "example.com", token: SECRET })).status).toBe(204);
+    expect((await send("DELETE", { asset: "example.com" })).status).toBe(200);
+    expect([siteTokens, forgotten]).toEqual([[{ provider: "tempo-mpp", asset: "example.com", token: SECRET }], [{ provider: "tempo-mpp", asset: "example.com" }]]);
+  });
+
   it("refuses the one-key connect for a provider whose tokens are pasted per asset", async () => {
     const { ingest, connects } = stubIngest();
     const request = new Request(new URL("https://tower.local/api/integrations/clarity/connect"), {

@@ -7,7 +7,9 @@ import {
 import { TEMPO_MPP_SALE_LOOKUP_PATH, TEMPO_MPP_SALE_PATH, TEMPO_NETWORKS } from '@noticeos/contract/tempo-mpp';
 import { applyConfigOps, forgetConfigCache, getConfigDocument } from '../src/config-store.js';
 import { runTempoMpp } from '../src/tempo-mpp.js';
-import { call, emptyTables, forgetConfigDocuments, pgRows } from './helpers.js';
+import { deleteSiteToken, putSiteToken } from '../src/site-tokens.js';
+import { storedTempoSaleSites } from '../src/tempo-sale-tokens.js';
+import { call, emptyTables, forgetConfigDocuments, forgetCredentials, pgRows } from './helpers.js';
 import { ASSET_TOKENS } from './fixtures.js';
 import { handleTempoMppSetup } from '../../../apps/tower/worker/tempo-mpp-route';
 
@@ -43,8 +45,9 @@ function logs({
 
 function rpc(settings: TempoMppSettings, all = logs(), options: {
   fail?: boolean; chain?: number; beforeLogs?: () => Promise<void>; beforeReceipt?: (hash: string) => void;
-  seller?: (request: Request) => Response | Promise<Response>;
+  seller?: (request: Request) => Response | Promise<Response>; tokens?: Record<string, string>;
 } = {}) {
+  const tokens: Record<string, string> = options.tokens ?? ASSET_TOKENS;
   const ranges: number[][] = [];
   const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
     const request = new Request(String(url), init);
@@ -53,8 +56,8 @@ function rpc(settings: TempoMppSettings, all = logs(), options: {
       const endpoint = new URL(request.url);
       expect(endpoint.pathname).toBe(TEMPO_MPP_SALE_LOOKUP_PATH);
       expect(endpoint.protocol).toBe('https:');
-      expect(Object.keys(ASSET_TOKENS)).toContain(endpoint.hostname);
-      expect(request.headers.get('authorization')).toBe(`Bearer ${ASSET_TOKENS[endpoint.hostname as keyof typeof ASSET_TOKENS]}`);
+      expect(Object.keys(tokens)).toContain(endpoint.hostname);
+      expect(request.headers.get('authorization')).toBe(`Bearer ${tokens[endpoint.hostname]}`);
       return options.seller?.(request) ?? new Response(null, { status: 404 });
     }
     expect(url).toBe(TEMPO_NETWORKS[settings.chainId].rpc);
@@ -204,6 +207,48 @@ describe('Tempo MPP reconciliation', () => {
     ]);
     expect(await pgRows(`SELECT log_index AS log, product FROM noticeos.tempo_mpp_sale_records ORDER BY log_index`))
       .toEqual([{ log: 14, product: 'Extra API lookup' }, { log: 16, product: 'Carrier batch' }]);
+  });
+
+  it('reads a customer workspace’s sale records with the token saved there, never the server’s own', async () => {
+    const settings: TempoMppSettings = { ...assetSettings, chainId: TEMPO_MPP_MAINNET };
+    const customer = { ...env, NOTICEOS_WORKSPACE_PROFILE: 'hosted' } as IngestEnv;
+    const provider = 'tempo-mpp', saved = 'SEKRIT-sale-token-do-not-echo', domain = 'shop.example.com';
+    const seller = vi.fn(() => Response.json({ asset: FIRST, chainId: settings.chainId, hash: HASH, logIndex: 14, baseUnits: '500000', product: null }));
+    const chain = rpc(settings, logs(), { seller, tokens: { [domain]: saved } });
+    const collect = (approved = [{ asset: FIRST, domain }]) => runTempoMpp(customer, { ...chain,
+      saleSites: tx => storedTempoSaleSites(tx, customer, approved) });
+    const setup = async () => (await handleTempoMppSetup(new Request('https://tower.example.com/api/integrations/tempo-mpp'), env.STORE, { ownTokens: true })).json();
+    expect(await save(settings)).toMatchObject({ ok: true });
+
+    // Nothing saved yet: the transfer is kept and no product is asked, though ASSET_TOKENS names it.
+    expect(await runTempoMpp(customer, chain)).toMatchObject({ outcome: 'ran', matched: 1, recorded: 0 });
+    expect(await collect()).toMatchObject({ outcome: 'ran', recorded: 0 });
+    expect(seller).not.toHaveBeenCalled();
+    expect(await setup()).toMatchObject({ saleTokens: [], payments: [{ asset: FIRST, state: 'unmatched' }] });
+
+    expect(await putSiteToken(env, { provider, asset: FIRST, token: saved })).toEqual({ ok: false, error: 'not_supported', provider });
+    expect(await putSiteToken(customer, { provider, asset: 'nobody.example', token: saved })).toMatchObject({ ok: false, error: 'validation', issues: [{ path: 'asset' }] });
+    for (const token of ['  ', 'two words', 'x'.repeat(1025)]) {
+      expect(await putSiteToken(customer, { provider, asset: FIRST, token })).toMatchObject({ ok: false, error: 'validation', issues: [{ path: 'token' }] });
+    }
+    expect(await putSiteToken({ ...customer, CREDENTIALS_KEY: '' } as IngestEnv, { provider, asset: FIRST, token: saved })).toMatchObject({ ok: false, error: 'key_missing' });
+    expect(await putSiteToken(customer, { provider, asset: FIRST, token: 'an-older-token' })).toEqual({ ok: true });
+    expect(await putSiteToken(customer, { provider, asset: FIRST, token: ` ${saved} ` })).toEqual({ ok: true });
+    const answered = await setup();
+    expect(answered).toMatchObject({ saleTokens: [FIRST] });
+    expect(JSON.stringify(answered)).not.toContain(saved);
+
+    // Saved, but this server has not approved the product's address.
+    expect(await collect([])).toMatchObject({ outcome: 'ran', recorded: 0 });
+    expect(seller).not.toHaveBeenCalled();
+    expect(await collect()).toMatchObject({ outcome: 'ran', recorded: 1 });
+    expect(seller).toHaveBeenCalledOnce();
+    expect(await money()).toEqual([{ asset: FIRST, cents: '50', month: '2026-11-01' }]);
+
+    expect(await deleteSiteToken(customer, { provider, asset: FIRST })).toEqual({ ok: true, removed: true, disconnected: false });
+    expect(await deleteSiteToken(customer, { provider, asset: FIRST })).toEqual({ ok: true, removed: false, disconnected: false });
+    expect(await setup()).toMatchObject({ saleTokens: [] });
+    await forgetCredentials();
   });
 
   it('can verify a sale after the first four lookups stall', async () => {

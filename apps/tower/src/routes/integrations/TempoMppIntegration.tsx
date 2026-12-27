@@ -12,25 +12,26 @@ import { useConfigSave } from '@/hooks/useConfigSave';
 import { useConfigWritable } from '@/hooks/useConfigWritable';
 import { useTowerApi } from '@/lib/browser-context';
 import { ConnectionSchedule } from './ConnectionSchedule';
-
-const setupKey = ['tempo-mpp-setup'] as const;
+import { TempoSaleTokens } from './TempoSaleTokens';
+import { TEMPO_SETUP_KEY } from './tempo-setup-key';
 
 export function TempoMppIntegration() {
   const api = useTowerApi();
   const [page, setPage] = useState(1);
-  const setup = useQuery({ queryKey: [...setupKey, page], queryFn: ({ signal }) => api.fetchTempoMppSetup(page, signal),
+  const setup = useQuery({ queryKey: [...TEMPO_SETUP_KEY, page], queryFn: ({ signal }) => api.fetchTempoMppSetup(page, signal),
     placeholderData: keepPreviousData });
   if (setup.isError) return <ReadFailed title="Couldn't load Tempo MPP" subject="read:tempo-mpp"
     error={setup.error} retrying={setup.isFetching} onRetry={() => void setup.refetch()} />;
   if (!setup.data) return <p role="status" data-status-for="read:tempo-mpp" className="text-sm text-muted-foreground">Loading Tempo settings…</p>;
   return (
-    <>
+    <div className="flex flex-col gap-6">
       <TempoMppForm key={JSON.stringify(setup.data.settings)} setup={setup.data} />
       {setup.data.settings ? <section aria-label="Tempo collection schedule" className="max-w-3xl">
         <ConnectionSchedule provider="tempo-mpp" />
       </section> : null}
+      <TempoSaleTokens setup={setup.data} />
       <PaymentHistory setup={setup.data} page={page} onPage={setPage} loading={setup.isPlaceholderData} />
-    </>
+    </div>
   );
 }
 
@@ -79,7 +80,7 @@ function TempoMppForm({ setup }: { setup: TempoMppSetup }) {
         label: 'Tempo MPP settings',
         slug: 'tempo-mpp-settings',
       });
-      if (savedSettings) await queries.invalidateQueries({ queryKey: setupKey });
+      if (savedSettings) await queries.invalidateQueries({ queryKey: TEMPO_SETUP_KEY });
     } finally {
       setSaving(false);
     }

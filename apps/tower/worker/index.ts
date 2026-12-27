@@ -37,7 +37,7 @@ import { handleConfigRequest } from "./config-route";
 import { handleStoredRead } from "./stored-read-route";
 import { handleIntegrationSummaryRead } from './integration-summary-route';
 import { handleTempoMppSetup } from './tempo-mpp-route';
-import { TEMPO_MPP_SETTINGS_PATH } from '@noticeos/contract/tempo-mpp';
+import { TEMPO_MPP_SETTINGS_PATH, TEMPO_MPP_SOURCE } from '@noticeos/contract/tempo-mpp';
 import { handleHostedWorkflowRead } from './hosted-workflow-read';
 import { handleHostedWorkflowRun } from './hosted-workflow-run';
 import { handleBingAiExportRequest } from './bing-ai-export-route';
@@ -648,7 +648,8 @@ const towerHandler = {
         }));
       }
       const credentialWrite = credentialWriteRequest(request);
-      if (profile === 'hosted' && credentialWrite && integrationProvider(credentialWrite.provider) !== null) {
+      if (profile === 'hosted' && credentialWrite && (integrationProvider(credentialWrite.provider) !== null
+        || credentialWrite.provider === TEMPO_MPP_SOURCE && ['putSiteToken', 'deleteSiteToken'].includes(credentialWrite.method))) {
         try {
           const proof = request.clone();
           return await withWorkspaceEntry(env, proof, async () => {
@@ -903,7 +904,7 @@ const towerHandler = {
             return value;
           };
           if (pathname === TEMPO_MPP_SETTINGS_PATH) {
-            return call.withStore(ctx, store => handleTempoMppSetup(request, store));
+            return call.withStore(ctx, store => handleTempoMppSetup(request, store, { ownTokens: profile === 'hosted' }));
           }
           const readContext = { hideBackups: profile === 'hosted' && env.NOTICEOS_BACKUP_WORKSPACE !== call.context.workspaceId,
             backupPreview: env.NOTICEOS_CUSTOMER_SHADOW === true, requireSavedCap: profile === 'hosted',
