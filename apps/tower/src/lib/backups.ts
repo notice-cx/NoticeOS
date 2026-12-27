@@ -18,8 +18,8 @@ export interface BackupStatus {
   failingSince: string | null;
   /** At least this many misses; schedule inference stops at the failing threshold. */
   missedRuns: number;
-  /** Set while the good copy is the newest one owed and the runs fail only after
-   * saving it: what failed, the offsite copy or the cleanup. */
+  /** Set while the newest run is the one that saved the good copy and then failed:
+   * what failed, the offsite copy or the cleanup. */
   failedAfterSaving?: BackupFailure;
   /** The good copy never reached the offsite folder. */
   onlyHere?: boolean;
@@ -33,10 +33,12 @@ export function isBackupLane(lane: Pick<ScheduledLane, "job">): boolean {
  * count without a good copy or a schedule (including older payloads). */
 export function backupStatus(lanes: readonly ScheduledLane[], nowMs: number, schedule?: JobSchedule, lastGoodAt?: string | null, lastGoodFailure?: BackupFailure): BackupStatus {
   const afterSaving = isBackupFailure(lastGoodFailure) ? lastGoodFailure : undefined;
-  type Copy = Pick<ScheduledLane, "lastRanAt" | "failedRuns" | "failingSince"> & { unfinished?: ScheduledLane };
+  type Copy = Pick<ScheduledLane, "lastRanAt" | "failedRuns" | "failingSince"> & { startedAt?: string; savedAt?: string };
   const histories = lanes.filter(isBackupLane).map((lane): ScheduledLane & Copy => {
     if (lane.job !== "backup" || !lastGoodAt || (lane.lastRanAt !== null && lane.lastRanAt >= lastGoodAt)) return lane;
-    return { ...lane, lastRanAt: lastGoodAt, failedRuns: 0, failingSince: null, ...(afterSaving ? { unfinished: lane } : {}) };
+    // A run that failed after saving its copy still counts as failed: only the copy is newer.
+    if (afterSaving) return { ...lane, savedAt: lastGoodAt };
+    return { ...lane, lastRanAt: lastGoodAt, failedRuns: 0, failingSince: null };
   });
   const copies: Copy[] = [...histories];
   if (lastGoodAt && !histories.some((lane) => lane.job === "backup")) {
@@ -45,29 +47,32 @@ export function backupStatus(lanes: readonly ScheduledLane[], nowMs: number, sch
   const statuses = copies.map((lane): BackupStatus => {
     let missedRuns = lane.failedRuns;
     let failingSince = lane.failingSince;
-    if (schedule?.enabled && lane.lastRanAt !== null && Number.isFinite(Date.parse(lane.lastRanAt))) {
+    // Off once another run was owed, or failed, after the one that saved the copy.
+    let savedLast = lane.savedAt !== undefined && (lane.startedAt === undefined || lane.startedAt <= lane.savedAt);
+    const countedFrom = lane.lastRanAt ?? lane.savedAt;
+    if (schedule?.enabled && countedFrom && Number.isFinite(Date.parse(countedFrom))) {
       const timer = new Cron(schedule.cron, { timezone: scheduleTimezone(schedule), paused: true });
       try {
         // Only two opportunities are needed to determine health, even after
         // years offline with an every-minute schedule. A good copy at a tick
         // satisfies that tick; only strictly later opportunities are owed.
-        const due = timer.nextRuns(BACKUP_FAILING_RUNS, new Date(lane.lastRanAt))
+        const due = timer.nextRuns(BACKUP_FAILING_RUNS, new Date(countedFrom))
           .filter((at) => at.getTime() <= nowMs);
         missedRuns = Math.max(missedRuns, due.length);
         const first = due[0]?.toISOString();
         if (first && (failingSince === null || first < failingSince)) failingSince = first;
+        const owed = lane.savedAt === undefined ? null : timer.nextRun(new Date(lane.savedAt));
+        if (owed && owed.getTime() <= nowMs) savedLast = false;
       } finally {
         timer.stop();
       }
     }
-    // No copy is owed, but the runs since the last one that ended well failed.
-    const failedAfterSaving = lane.unfinished && missedRuns === 0 ? afterSaving : undefined;
-    if (lane.unfinished && failedAfterSaving) ({ failedRuns: missedRuns, failingSince } = lane.unfinished);
+    const lastGood = lane.savedAt ?? lane.lastRanAt;
     return {
-      state: missedRuns >= BACKUP_FAILING_RUNS ? "failing" : missedRuns > 0 ? "missed" : lane.lastRanAt === null ? "none" : "working",
-      lastGoodAt: lane.lastRanAt, failingSince, missedRuns,
-      ...(failedAfterSaving ? { failedAfterSaving } : {}),
-      ...(lane.unfinished && afterSaving?.stage === "offsite" ? { onlyHere: true } : {}),
+      state: missedRuns >= BACKUP_FAILING_RUNS ? "failing" : missedRuns > 0 ? "missed" : lastGood === null ? "none" : "working",
+      lastGoodAt: lastGood, failingSince, missedRuns,
+      ...(savedLast && afterSaving ? { failedAfterSaving: afterSaving } : {}),
+      ...(lane.savedAt !== undefined && afterSaving?.stage === "offsite" ? { onlyHere: true } : {}),
     };
   });
   const worst = statuses.sort((a, b) => b.missedRuns - a.missedRuns || (a.lastGoodAt ?? "").localeCompare(b.lastGoodAt ?? ""))[0]

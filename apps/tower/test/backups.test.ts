@@ -122,7 +122,7 @@ describe("missed scheduled backups", () => {
         node: flow.nodes.find((node) => node.id === "backups"), edge: flow.edges.find((edge) => edge.to === "backups")?.state };
     };
     // The run still counts as failed: amber after one night, red after two.
-    const one = read({ failedRuns: 1, failingSince: SECOND });
+    const one = read({ lastRanAt: FIRST, failedRuns: 1, failingSince: SECOND });
     expect(one.status).toMatchObject({ state: "missed", lastGoodAt: SECOND, failingSince: SECOND, failedAfterSaving: failure });
     expect(one.issues).toEqual([]);
     const two = read({ failedRuns: 2 });
@@ -130,10 +130,17 @@ describe("missed scheduled backups", () => {
     expect(two.issues).toMatchObject([{ key: "system-backups-failing", line: `${mark} · ${copy}`, mark, since: FIRST }]);
     expect(two.node).toMatchObject({ state: "error", caption: backupFailureLabel(failure) });
     expect(two.edge).toBe("flowing");
-    // A night without any backup after it is a missed backup again.
-    const missed = read({ failedRuns: 1 }, FIRST, Date.parse(SECOND));
-    expect(missed.status).toMatchObject({ state: "missed", lastGoodAt: FIRST, failingSince: SECOND });
-    expect(missed.status.failedAfterSaving).toBeUndefined();
+    // A night without a copy after it counts on, whether that run failed or never started.
+    for (const next of [{ startedAt: SECOND, failedRuns: 2 }, { failedRuns: 1 }]) {
+      const worse = read(next, FIRST);
+      expect(worse.status).toMatchObject({ state: "failing", lastGoodAt: FIRST, failingSince: FIRST });
+      expect(worse.status.failedAfterSaving).toBeUndefined();
+      expect(worse.issues).toMatchObject([{ line: `Backups failing · ${copy.replace("1h", "1d")}`, mark: "Backups failing" }]);
+    }
+    const early = backupStatus([lane({ outcome: "failed", startedAt: "2026-10-02T12:00:00.000Z", failedRuns: 2, failingSince: FIRST })],
+      Date.parse("2026-10-02T13:00:00.000Z"), DAILY, FIRST, failure);
+    expect(early).toMatchObject({ state: "failing", lastGoodAt: FIRST });
+    expect(early.failedAfterSaving).toBeUndefined();
   });
 
   it("does not double count failures that already represent due opportunities", () => {
