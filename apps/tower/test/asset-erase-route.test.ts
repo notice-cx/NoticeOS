@@ -27,6 +27,7 @@ function fakeStore(result: unknown) {
     async query(sql: string, params: unknown[] = []) {
       queries.push({ sql, params });
       if (result instanceof Error) throw result;
+      if (sql.includes('AS "createdAt"')) return [{ createdAt: "2026-01-05T00:00:00.000Z" }];
       if (sql.includes("AS spent")) return [{ spent: "0", held: "0", unknown: "0" }];
       return [{ result }];
     },
@@ -59,10 +60,10 @@ describe("POST /api/assets/:id/erase", () => {
     const response = await handleAssetEraseRequest(post({ confirm: ASSET }), URL_, store, ASSET, ACTOR);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, asset: ASSET, deleted: 4 });
-    expect(queries.at(-1)).toEqual({ sql: "SELECT noticeos.erase_removed_asset($1) AS result", params: [ASSET] });
-    // The spend it keeps, then who erased it.
-    expect(executes).toHaveLength(2);
-    const params = executes[1]!.params;
+    expect(queries).toContainEqual({ sql: "SELECT noticeos.erase_removed_asset($1) AS result", params: [ASSET] });
+    // The spend it keeps, the brief it empties, then who erased it.
+    expect(executes).toHaveLength(3);
+    const params = executes[2]!.params;
     expect(params.slice(1, 6)).toEqual(["person", ACTOR.principalId, ACTOR.sessionId, "asset.erase", ASSET]);
     expect(JSON.parse(String(params[6]))).toEqual({ deletedCount: 4 });
   });
