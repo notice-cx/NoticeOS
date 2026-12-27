@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { openWorkspaceStore } from '../../packages/postgres/src/store.mjs';
+import { openWorkspaceStore } from '../../packages/postgres/src/store.mts';
 import { customerErasedFiles } from '../customer-erased-files.mjs';
 import { readCustomerCollectionHealth } from '../customer-schedule-tick.mjs';
 import { agentToken } from './customer-analysis-assignment.mjs';

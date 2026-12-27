@@ -818,7 +818,7 @@ one place in the Tower — the **Tracked search terms** card on the asset's own
 
 Neither file can be written whole: both stay out of the config write path's
 `ALLOWED_FILES`, and the card's edits are permitted by the register
-declarations in `scripts/config-registers.mjs`, which the write path also
+declarations in `scripts/config-registers.mts`, which the write path also
 checks to reject any other edit. The days of history a refresh reads and
 `freshnessMaxAgeDays` are edited on `/settings`; the cadence is set in
 `scripts/runner/config.mjs`.

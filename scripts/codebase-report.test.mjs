@@ -13,7 +13,7 @@ import {
   CODEBASE_REPORT_REPOSITORY, DEFAULT_IMAGE, LOCAL_IMAGE, assetToken, buildArgs, codebaseReport, main, measureArgs, parseArgs, secretFiles,
 } from './codebase-report.mjs';
 import { renderInstallationEnv } from './installation-layout.mjs';
-import { RELEASE_REPOSITORY } from './published-image.mjs';
+import { RELEASE_REPOSITORY } from './published-image.mts';
 import '../deploy/codebase-report/measure.test.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

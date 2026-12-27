@@ -7,7 +7,7 @@ import test from 'node:test';
 import { handoverMail, handOver, HANDOVER_RECORD, LAST_HOURS } from './owner-handover.mjs';
 import { findPostgres } from './postgres-dev.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
-import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
+import { openOnLoopbackPort } from './postgres-test-cluster.mts';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { restoreSession } from './workspace-database.mjs';

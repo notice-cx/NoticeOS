@@ -1,4 +1,4 @@
-import { readBoundedJsonText } from './bounded-json-body.mjs';
+import { readBoundedJsonText } from './bounded-json-body.mts';
 
 export const DATAFORSEO_ORIGIN = 'https://api.dataforseo.com';
 export const DATAFORSEO_ACCOUNT_PATH = '/v3/appendix/user_data';

@@ -203,7 +203,7 @@ alert, so step 1 lists every date.
    NOTICEOS_IMAGE=$(sed -n 's/^NOTICEOS_APP_IMAGE=//p' ~/noticeos/installation.env | tr -d '"')
    notice_tool --input-type=module - "$MOVE/roles/credentials.json" "$HOME/noticeos/state/installation/customer-runtime.json" <workspace_id> <service_id> <<'JS'
    import { readFileSync } from 'node:fs';
-   import { openPlatformProvisioning } from './packages/postgres/src/platform-provisioning.mjs';
+   import { openPlatformProvisioning } from './packages/postgres/src/platform-provisioning.mts';
    const [, , credentials, runtime, workspaceId, serviceId] = process.argv;
    const logins = JSON.parse(readFileSync(credentials, 'utf8')), settings = JSON.parse(readFileSync(runtime, 'utf8'));
    const provisioning = openPlatformProvisioning({ platformConnectionString: logins.noticeos_platform.loopback,

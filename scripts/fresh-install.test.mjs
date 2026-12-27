@@ -14,8 +14,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { INSTALLATION_DIR_ENV } from './installation.mjs';
-import { CONFIG_DOCUMENT_FILES } from './config-documents.mjs';
+import { INSTALLATION_DIR_ENV } from './installation.mts';
+import { CONFIG_DOCUMENT_FILES } from './config-documents.mts';
 import { runSeed } from './config-seed.mjs';
 import { hostBackupFile, readOffsiteBackupDir } from './host-backup.mjs';
 import { installationNames, isTimeZoneName } from './neutral-code-gate.mjs';

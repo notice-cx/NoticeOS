@@ -5,12 +5,12 @@ import path from 'node:path';
 import test from 'node:test';
 import { configureDemoTasks, createDemoTasks } from './demo-tasks.mjs';
 import { demoStoreCapability } from './demo-evaluator.mjs';
-import { generateDemoScenario } from './demo-scenario.mjs';
-import { demoNtasksProjectId, demoNtasksSeed } from './demo-ntasks-seed.mjs';
-import { demoTaskHistory } from './demo-task-history.mjs';
-import { demoIntegrationAssets, demoSchedules } from './demo-display.mjs';
-import { validateSchemaAndSafety } from './config-documents.mjs';
-import { readStoredSchedules } from './scheduled-job-runner.mjs';
+import { generateDemoScenario } from './demo-scenario.mts';
+import { demoNtasksProjectId, demoNtasksSeed } from './demo-ntasks-seed.mts';
+import { demoTaskHistory } from './demo-task-history.mts';
+import { demoIntegrationAssets, demoSchedules } from './demo-display.mts';
+import { validateSchemaAndSafety } from './config-documents.mts';
+import { readStoredSchedules } from './scheduled-job-runner.mts';
 
 const scenario = generateDemoScenario({ seed: 'task-boundary', cutoff: '2025-10-16T12:00:00.000Z', release: '1'.repeat(40) });
 

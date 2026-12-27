@@ -9,7 +9,7 @@
 // digits the provider sent (`ExactUsd`), stored as numeric(14,6).
 
 import { type ExactUsd, type IntegrationProviderId, exactUsd } from '@noticeos/contract';
-import { DATAFORSEO_ACCOUNT_PATH, DATAFORSEO_ORIGIN } from '../../../scripts/customer-dataforseo-egress.mjs';
+import { DATAFORSEO_ACCOUNT_PATH, DATAFORSEO_ORIGIN } from '../../../scripts/customer-dataforseo-egress.mts';
 import { setCredentialBalance } from './credentials.js';
 import { asRecord } from './shared.js';
 

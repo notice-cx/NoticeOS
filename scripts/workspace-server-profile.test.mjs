@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { serverWorkspaceProfile, workspaceWorkerConfig } from '../apps/tower/vite/workspace-profile.ts';
-import { v4Miniflare } from './miniflare-v4.mjs';
+import { v4Miniflare } from './miniflare-v4.mts';
 
 const towerRequire = createRequire(new URL('../apps/tower/package.json', import.meta.url));
 const { unstable_readConfig, unstable_getMiniflareWorkerOptions } = towerRequire('wrangler');

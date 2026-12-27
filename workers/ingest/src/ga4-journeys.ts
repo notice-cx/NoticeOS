@@ -10,7 +10,7 @@ import { previousTimeZone } from './time-zone-change.js';
 import { confirmGa4Quota, GA4_QUOTA_RESERVE, isQuotaExhausted, parseGa4PropertyQuota, type Ga4QuotaReading } from './ga4-quota.js';
 import { ga4CoreCooldown, readGa4CoreReport } from './ga4-core.js';
 import { signalObjectScope } from './signal-objects.js';
-import { redactLogText } from '../../../scripts/os-log.mjs';
+import { redactLogText } from '../../../scripts/os-log.mts';
 
 export interface JourneyConfig { assets?: Record<string, { journeys?: unknown } | undefined> }
 export interface JourneyWindow { kind: JourneyPeriod['kind']; startDate: string; endDate: string; complete: true }

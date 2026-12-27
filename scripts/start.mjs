@@ -44,17 +44,17 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { DATABASE_URL, LOCAL_CONNECTION_VARIABLE, towerDatabase } from './database-address.mjs';
-import { readDevSecretBindings, syncDevVars } from './dev-secrets.mjs';
+import { DATABASE_URL, LOCAL_CONNECTION_VARIABLE, towerDatabase } from './database-address.mts';
+import { readDevSecretBindings, syncDevVars } from './dev-secrets.mts';
 import { runSeed } from './config-seed.mjs';
 import { doorIsHeld } from './ingest-door.mjs';
-import { DEFAULT_INSTALLATION_DIR, INSTALLATION_DIR_ENV } from './installation.mjs';
-import { redactLogText } from './os-log.mjs';
-import { PRODUCT_ENV } from './product-env.mjs';
+import { DEFAULT_INSTALLATION_DIR, INSTALLATION_DIR_ENV } from './installation.mts';
+import { redactLogText } from './os-log.mts';
+import { PRODUCT_ENV } from './product-env.mts';
 import { developmentRefusal, openDevelopmentStart } from './start-development.mjs';
 import { MANAGED_START_PORTS } from './start-postgres.mjs';
 import { HOME_ENV, invokedDirectly, samePath, statePaths } from './os-runtime.mjs';
-import { WORKER_CONFIGS, WRANGLER_SECRET_SWITCHES, workerConfig } from './worker-config-folder.mjs';
+import { WORKER_CONFIGS, WRANGLER_SECRET_SWITCHES, workerConfig } from './worker-config-folder.mts';
 
 // The folder's Worker configs are written by scripts/worker-config-folder.mts,
 // which the unit tests share for a folder with no secrets.

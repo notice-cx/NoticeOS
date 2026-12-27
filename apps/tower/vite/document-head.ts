@@ -6,7 +6,7 @@
 // image serves whichever origin an operator gives it.
 import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
-import type { WorkspaceProfile } from '../../../scripts/product-env.mjs';
+import type { WorkspaceProfile } from '../../../scripts/product-env.mts';
 
 const BEGIN = '<!-- document-head:begin -->';
 const END = '<!-- document-head:end -->';

@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { backupSetDay } from './backup-retention.mjs';
 import { DEFAULT_DOOR, doorRequest, doorUrl, operatorToken } from './ingest-door.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { redactLogText } from './os-log.mjs';
+import { redactLogText } from './os-log.mts';
 import { resolveHomeRoot, statePaths } from './os-runtime.mjs';
 
 /** Ask the store for its inventory. Throws with a sentence an operator can act on. */

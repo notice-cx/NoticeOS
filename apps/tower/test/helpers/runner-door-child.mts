@@ -5,8 +5,8 @@ import { tracingChannel } from "node:diagnostics_channel";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLogger, createServer, type ViteDevServer } from "vite";
-import { installOwnerConfigReadGuard } from "../../../../scripts/test-config-isolation.mjs";
-import { createTestViteServer } from "../../../../scripts/test-vite-server.mjs";
+import { installOwnerConfigReadGuard } from "../../../../scripts/test-config-isolation.mts";
+import { createTestViteServer } from "../../../../scripts/test-vite-server.mts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 installOwnerConfigReadGuard({ testDir: path.join(root, "test") });

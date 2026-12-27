@@ -1,8 +1,8 @@
-import { WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
+import { WORKSPACE_SESSION_HEADER } from './browser-request-policy.mts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { AdmissionRefused, createWorkspaceAdmission } from './workspace-admission.mjs';
+import { AdmissionRefused, createWorkspaceAdmission } from './workspace-admission.mts';
 
 const [a, b, demo, person, session] = Array.from({ length: 5 }, () => randomUUID());
 const origin = 'https://fixture.example.test';

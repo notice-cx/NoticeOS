@@ -6,8 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { applyDemoNtasksProvision, demoNtasksWorker, DEMO_NTASKS_PORT } from '../../scripts/demo-ntasks.mjs';
-import { v4Miniflare } from '../../scripts/miniflare-v4.mjs';
+import { applyDemoNtasksProvision, demoNtasksWorker, DEMO_NTASKS_PORT } from '../../scripts/demo-ntasks.mts';
+import { v4Miniflare } from '../../scripts/miniflare-v4.mts';
 
 const root = '/ntasks', marker = path.join(root, 'provisioned.json');
 const BUNDLE = '/opt/ntasks/dist';

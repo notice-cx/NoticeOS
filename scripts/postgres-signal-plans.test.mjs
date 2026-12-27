@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { PostgresUnavailable, createWorkspace, withDisposablePostgres } from './postgres-dev.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
-import { REPO_ROOT } from './test-config-isolation.mjs';
+import { REPO_ROOT } from './test-config-isolation.mts';
 
 const require = createRequire(path.join(REPO_ROOT, 'apps/tower/package.json'));
 const ts = require('typescript');

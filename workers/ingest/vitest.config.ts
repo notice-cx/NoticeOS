@@ -6,18 +6,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import { transpileModule, ModuleKind, ScriptTarget } from 'typescript';
-import { stripJsonc } from '../../scripts/jsonc.mjs';
+import { stripJsonc } from '../../scripts/jsonc.mts';
 import {
   startTestCluster,
   unavailableReason,
   workersPoolDriverAliases,
   type TestCluster,
-} from '../../scripts/postgres-test-cluster.mjs';
-import { LOCAL_CONNECTION_VARIABLE, UNREACHABLE_STORE_URL } from '../../scripts/postgres-test-copies.mjs';
-import { fixtureConfigPlugin } from '../../scripts/test-config-isolation.mjs';
-import { unitTestAttribution } from '../../scripts/unit-test-attribution.mjs';
-import { unitTestWorkers } from '../../scripts/unit-test-workers.mjs';
-import { secretFreeWorkerConfigs, stopLocalSecretReads } from '../../scripts/worker-config-folder.mjs';
+} from '../../scripts/postgres-test-cluster.mts';
+import { LOCAL_CONNECTION_VARIABLE, UNREACHABLE_STORE_URL } from '../../scripts/postgres-test-copies.mts';
+import { fixtureConfigPlugin } from '../../scripts/test-config-isolation.mts';
+import { unitTestAttribution } from '../../scripts/unit-test-attribution.mts';
+import { unitTestWorkers } from '../../scripts/unit-test-workers.mts';
+import { secretFreeWorkerConfigs, stopLocalSecretReads } from '../../scripts/worker-config-folder.mts';
 import { ASSET_TOKENS, CREDENTIALS_KEY, OPERATOR_TOKEN } from './test/fixtures';
 
 const WRANGLER_CONFIG = fileURLToPath(new URL('./wrangler.jsonc', import.meta.url));
@@ -204,7 +204,7 @@ export default defineConfig({
     // compiles in as its fallback are answered with test/fixture-config/'s
     // frozen documents, so an operator saving a setting cannot change a result.
     // A test importing a config file is refused, bar the seed-validation tests
-    // listed in scripts/test-config-isolation.mjs.
+    // listed in scripts/test-config-isolation.mts.
     fixtureConfigPlugin({
       fixtureDir: fileURLToPath(new URL('./test/fixture-config', import.meta.url)),
       testDir: fileURLToPath(new URL('./test', import.meta.url)),

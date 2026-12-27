@@ -1,5 +1,5 @@
-import { captureWorkflowOutput } from '../../../../scripts/workflow-output.mjs';
-import { MODEL_GENERATION_TIMEOUT_MS, portfolioBriefFailure } from '../../../../scripts/portfolio-brief-failure.mjs';
+import { captureWorkflowOutput } from '../../../../scripts/workflow-output.mts';
+import { MODEL_GENERATION_TIMEOUT_MS, portfolioBriefFailure } from '../../../../scripts/portfolio-brief-failure.mts';
 import { buildWorkflowHistory } from '../../vite/workflow-history';
 import type { WorkflowsPayload, WorkflowRun } from '../../shared/workflows';
 import { integrationProvider } from '@noticeos/contract/integrations';

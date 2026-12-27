@@ -19,7 +19,7 @@ import {
   resolvesAcrossReportDays,
 } from './signal-archive.mjs';
 import { FIXTURE_ASSET, fixtureArchives, fixtureManifest } from './signal-archive-fixture.mjs';
-import { DATAFORSEO_QUEUE_PATHS, DATAFORSEO_REPORT_PATHS } from './customer-dataforseo-egress.mjs';
+import { DATAFORSEO_QUEUE_PATHS, DATAFORSEO_REPORT_PATHS } from './customer-dataforseo-egress.mts';
 
 // The one reading of the provider archive, shared by the
 // analyzer and the analytical-file writer. These pin the rules a second reader

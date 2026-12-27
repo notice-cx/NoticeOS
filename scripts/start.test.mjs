@@ -19,16 +19,16 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { openStore } from '../packages/postgres/src/store.mjs';
+import { openStore } from '../packages/postgres/src/store.mts';
 
 import { MANAGED_DOOR, doorFromEnv } from './ingest-door.mjs';
-import { installationDir } from './installation.mjs';
-import { LOCAL_CONNECTION_VARIABLE } from './database-address.mjs';
+import { installationDir } from './installation.mts';
+import { LOCAL_CONNECTION_VARIABLE } from './database-address.mts';
 import { ADDRESS_FILE, DEFAULT_PORT as POSTGRES_PORT, SECRETS_DIR_VARIABLE } from './postgres-secrets.mjs';
 import { findPostgres } from './postgres-dev.mjs';
-import { postgresRequired } from './postgres-test-cluster.mjs';
+import { postgresRequired } from './postgres-test-cluster.mts';
 import { processTree } from './test-planted-address.mjs';
-import { stripJsonc } from './jsonc.mjs';
+import { stripJsonc } from './jsonc.mts';
 import { statePaths } from './os-runtime.mjs';
 import { requestTraceFolder } from './request-trace.mjs';
 import { CONFIG } from './runner/config.mjs';
@@ -138,7 +138,7 @@ test('a lane reaches the door and the bearer of the installation its dev server 
   // the config lane inside a started Tower authenticates to its own store.
   const home = path.join(os.tmpdir(), 'a-start-folder');
   const probe = spawnSync(process.execPath, ['--input-type=module', '-e',
-    "import { DEFAULT_DEV_SECRETS, DEFAULT_DEV_VARS } from './scripts/dev-secrets.mjs'; process.stdout.write(JSON.stringify([DEFAULT_DEV_SECRETS, DEFAULT_DEV_VARS]));"], {
+    "import { DEFAULT_DEV_SECRETS, DEFAULT_DEV_VARS } from './scripts/dev-secrets.mts'; process.stdout.write(JSON.stringify([DEFAULT_DEV_SECRETS, DEFAULT_DEV_VARS]));"], {
     cwd: REPO_ROOT,
     env: { ...process.env, NOTICEOS_HOME: home },
     encoding: 'utf8',

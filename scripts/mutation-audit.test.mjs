@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { recordMutation } from '../packages/postgres/src/mutation-audit.mjs';
+import { recordMutation } from '../packages/postgres/src/mutation-audit.mts';
 
 const workspaceId = randomUUID();
 const actor = Object.freeze({ workspaceId, principalId: randomUUID(), sessionId: randomUUID() });

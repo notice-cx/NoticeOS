@@ -5,9 +5,9 @@ import {
   DISCORD_REVENUE_KEY, FINDING_FLOOR_KEY, findingFloorUsd, NO_NIGHTLY_REPORT_POINTER, noNightlyReportOpRefusal, portfolioReviewOpRefusal,
   adSenseAssignments, readStripeProductMapping, STRIPE_PRODUCTS_POINTER, stripeRevenueAssignments, TOWER_CONFIG_FILES,
   readTempoMppSettings, TEMPO_MPP_POINTER,
-} from '../packages/contract/src/configuration.mjs';
-import type { Changeset, ChangesetOp, JsonValue, FileJsonSetOp, FileJsonInsertOp, FileJsonDeleteOp } from '../packages/contract/src/configuration.mjs';
-export type { Changeset, ChangesetOp, JsonValue, FileJsonSetOp, FileJsonSetGuardedOp, FileJsonSetFirstOp, FileJsonInsertOp, FileJsonDeleteOp, StoreAssetSetOp } from '../packages/contract/src/configuration.mjs';
+} from '../packages/contract/src/configuration.mts';
+import type { Changeset, ChangesetOp, JsonValue, FileJsonSetOp, FileJsonInsertOp, FileJsonDeleteOp } from '../packages/contract/src/configuration.mts';
+export type { Changeset, ChangesetOp, JsonValue, FileJsonSetOp, FileJsonSetGuardedOp, FileJsonSetFirstOp, FileJsonInsertOp, FileJsonDeleteOp, StoreAssetSetOp } from '../packages/contract/src/configuration.mts';
 export { ASSET_STATUS, DISPLAY_NAME_MAX, ASSET_ID_RE };
 
 /** `builtIn`: the saved document holds no key at this pointer, so `current` is
@@ -49,18 +49,18 @@ import {
   rosterAssetIds,
   rowRefusal,
   rowValue,
-} from './config-registers.mjs';
+} from './config-registers.mts';
 
-export { CONFIG_KNOBS, CONFIG_REGISTERS, DOCUMENT_STAMPS } from './config-registers.mjs';
+export { CONFIG_KNOBS, CONFIG_REGISTERS, DOCUMENT_STAMPS } from './config-registers.mts';
 
-// The Wall's layout rule is read here so every door runs it; `wall-layout.mjs`
+// The Wall's layout rule is read here so every door runs it; `wall-layout.mts`
 // has no `node:` import, so the bundle is safe.
-import { wallOpRefusal } from './wall-layout.mjs';
-import { schedulesOpRefusal } from './scheduled-jobs.mjs';
-import { journeyDefinitionsRefusal } from '../packages/contract/src/journeys.mjs';
-import { productUseStagesRefusal } from '../packages/contract/src/product-use.mjs';
-import { searchTermListRefusal, searchTermProposalRefusal } from '../packages/contract/src/search-terms.mjs';
-import { WORKSPACE_VIEW_POINTER, workspaceViewRefusal } from '../packages/contract/src/views.mjs';
+import { wallOpRefusal } from './wall-layout.mts';
+import { schedulesOpRefusal } from './scheduled-jobs.mts';
+import { journeyDefinitionsRefusal } from '../packages/contract/src/journeys.mts';
+import { productUseStagesRefusal } from '../packages/contract/src/product-use.mts';
+import { searchTermListRefusal, searchTermProposalRefusal } from '../packages/contract/src/search-terms.mts';
+import { WORKSPACE_VIEW_POINTER, workspaceViewRefusal } from '../packages/contract/src/views.mts';
 
 // The safety allowlist: file ops may only touch these files, store ops only
 // these columns. Explicit, never a config/ glob.

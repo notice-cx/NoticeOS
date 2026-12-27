@@ -1,4 +1,4 @@
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mts';
 
 const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const BOARD_AUTH = new RegExp(`^Bearer noticeos-tasks/(${UUID})/(${UUID})(?:/([A-Za-z0-9._~-]{1,8192}))?$`, 'u');

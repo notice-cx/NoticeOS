@@ -1,5 +1,5 @@
 import { productDataRows } from './product-data-pack.mjs';
-import { serpDomainSource } from './panel-serp-organic.mjs';
+import { serpDomainSource } from './panel-serp-organic.mts';
 // One reading of the provider archive.
 //
 // A signal archive is one provider answer as a collector stored it: an envelope
@@ -84,12 +84,12 @@ import { serpDomainSource } from './panel-serp-organic.mjs';
 // nobody collected.
 
 import { createHash } from 'node:crypto';
-import { readJourneyDefinitions, readJourneyPeriod, journeyDefinitionId } from '../packages/contract/src/journeys.mjs';
+import { readJourneyDefinitions, readJourneyPeriod, journeyDefinitionId } from '../packages/contract/src/journeys.mts';
 
 import {
   POSTHOG_FAMILIES as CONTRACT_POSTHOG_FAMILIES,
   POSTHOG_FAMILY_ROWS,
-} from '../packages/contract/src/posthog-families.mjs';
+} from '../packages/contract/src/posthog-families.mts';
 
 /** The provenance columns every row starts with, in this order: whose site,
  * which report day, when it was collected, the provider's data state, and
@@ -695,7 +695,7 @@ function clarityFieldName(field) {
  * without a field must still produce that column empty, and an empty family
  * still gets its header (`posthogColumns`), so "PostHog answered with nothing"
  * and "nobody collected this family" stay two different files. The list is the
- * contract's (`posthog-families.mjs`), not a copy.
+ * contract's (`posthog-families.mts`), not a copy.
  */
 export const POSTHOG_FAMILIES = new Map(
   CONTRACT_POSTHOG_FAMILIES.map((family) => [family, POSTHOG_FAMILY_ROWS[family]]),

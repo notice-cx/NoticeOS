@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { BrowserRuntimeProvider } from '@/lib/browser-context';
 import { createBrowserRuntime } from '@/lib/browser-runtime';
 import { MediavineSettings } from '@/routes/asset-detail/MediavineSettings';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
 import type { ApiTransport } from '@/lib/api';
 
 const id = '11111111-1111-4111-8111-111111111111';

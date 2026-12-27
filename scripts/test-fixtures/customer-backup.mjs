@@ -4,9 +4,9 @@ import { createCipheriv, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { applyDemoNtasksProvision, demoNtasks, demoNtasksWorker } from '../demo-ntasks.mjs';
-import { v4Miniflare } from '../miniflare-v4.mjs';
-import { credentialBinding } from '../sealed-credential.mjs';
+import { applyDemoNtasksProvision, demoNtasks, demoNtasksWorker } from '../demo-ntasks.mts';
+import { v4Miniflare } from '../miniflare-v4.mts';
+import { credentialBinding } from '../sealed-credential.mts';
 
 const source = new URL('../../deploy/demo/ntasks.json', import.meta.url);
 export const CONTAINER_BACKUP_NTASKS_ORIGIN = 'http://127.0.0.1:17971';

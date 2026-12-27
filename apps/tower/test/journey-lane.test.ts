@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { journeyRequestHandler, journeyRoute, removedInSettings } from "../vite/journey-lane";
 import { handleConfigRequest } from "../vite/config-write-lane";
-import type { JourneyManagementSource } from "../../../scripts/journey-management.mjs";
+import type { JourneyManagementSource } from "../../../scripts/journey-management.mts";
 
 const asset = "example.com";
 const definition = {

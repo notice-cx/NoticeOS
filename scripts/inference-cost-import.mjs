@@ -18,7 +18,7 @@
 
 import { readFileSync } from 'node:fs';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { readProductEnv } from './product-env.mjs';
+import { readProductEnv } from './product-env.mts';
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/u;
 const PROVIDER = /^[a-z0-9][a-z0-9._-]{0,62}$/u;

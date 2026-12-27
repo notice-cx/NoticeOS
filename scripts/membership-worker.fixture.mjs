@@ -1,6 +1,6 @@
 // Generated bindings and captured delivery only; no production entry is exposed.
-import { openMembershipLifecycle } from '../packages/postgres/src/membership.mjs';
-import { createWorkspaceAdmission } from './workspace-admission.mjs';
+import { openMembershipLifecycle } from '../packages/postgres/src/membership.mts';
+import { createWorkspaceAdmission } from './workspace-admission.mts';
 
 export default {
   async fetch(request, env) {

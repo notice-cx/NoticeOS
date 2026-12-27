@@ -1,11 +1,11 @@
 import { openIdentity, type IdentityOptions, type WorkspaceSummary } from '@noticeos/postgres/identity';
 import { personalProfile, readBrowserSession, renewSignIn, type BrowserSessionSnapshot } from '@noticeos/postgres/browser-session';
-import { PRODUCT_ENV } from '../../../scripts/product-env.mjs';
-import { PERSONAL_PROFILE_PATH, normalizedDisplayName } from '../../../scripts/identity-protocol.mjs';
-import { readBoundedJsonText } from '../../../scripts/bounded-json-body.mjs';
-import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
+import { PRODUCT_ENV } from '../../../scripts/product-env.mts';
+import { PERSONAL_PROFILE_PATH, normalizedDisplayName } from '../../../scripts/identity-protocol.mts';
+import { readBoundedJsonText } from '../../../scripts/bounded-json-body.mts';
+import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
 import { localTowerOrigin, workspaceEntryOrigin, workspaceProfile, WORKSPACE_SELECTION_HEADER,
-  type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mjs';
+  type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mts';
 
 export const BROWSER_SESSION_PATH = '/api/session';
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;

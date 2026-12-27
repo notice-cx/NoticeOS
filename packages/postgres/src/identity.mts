@@ -1,10 +1,10 @@
 // Hosted identity facts only. No HTTP handler, provisioning or workspace
 // capabilities escape this module. Standalone callers need not open it.
-import { identityEngine, identityMembership, openIdentityDatabase, UUID, validateIdentityOptions } from './identity-engine.mjs';
-import { IdentityRefused, type IdentityOptions } from './identity-engine.mjs';
+import { identityEngine, identityMembership, openIdentityDatabase, UUID, validateIdentityOptions } from './identity-engine.mts';
+import { IdentityRefused, type IdentityOptions } from './identity-engine.mts';
 import { decodeProtectedHeader, importJWK, jwtVerify, type JWTPayload } from 'jose';
-import { AGENT_SCOPES, agentIssuer, agentResourceUri, bearerToken } from '../../../scripts/agent-access.mjs';
-export { AGENT_NAMES, IDENTITY_NAMES, IDENTITY_ROLE, IDENTITY_SCHEMA, IdentityRefused, agentPlugins, type IdentityOptions } from './identity-engine.mjs';
+import { AGENT_SCOPES, agentIssuer, agentResourceUri, bearerToken } from '../../../scripts/agent-access.mts';
+export { AGENT_NAMES, IDENTITY_NAMES, IDENTITY_ROLE, IDENTITY_SCHEMA, IdentityRefused, agentPlugins, type IdentityOptions } from './identity-engine.mts';
 
 export type MembershipRole = 'owner' | 'operator' | 'viewer';
 export interface SessionFacts {

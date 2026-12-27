@@ -1,9 +1,9 @@
 import type { SetModelOutputTokensInput, SetModelOutputTokensResult } from '@noticeos/contract';
 import { MIN_LOCAL_MODEL_OUTPUT_TOKENS, MAX_LOCAL_MODEL_OUTPUT_TOKENS } from '@noticeos/contract/local-model-settings';
-import { readBoundedJsonText } from '../../../scripts/bounded-json-body.mjs';
+import { readBoundedJsonText } from '../../../scripts/bounded-json-body.mts';
 import { crossOrigin, isJsonRequest, jsonError } from './http';
 
-export { MODEL_BUDGET_PATH } from '../../../scripts/workspace-operations.mjs';
+export { MODEL_BUDGET_PATH } from '../../../scripts/workspace-operations.mts';
 export interface ModelBudgetWriter {
   setModelOutputTokens?(input: SetModelOutputTokensInput, proof?: Request): Promise<SetModelOutputTokensResult>;
 }

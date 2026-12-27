@@ -1,13 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { Transaction, WorkspaceStore } from '../packages/postgres/src/store.mjs';
-import type { WorkspaceServiceGrant } from '../packages/postgres/src/service-grant.mjs';
-import { createWorkspaceAdmission, type WorkspaceAction, type WorkspaceContext, type WorkspaceAdmission } from './workspace-admission.mjs';
-import { boundWorkflowRunDiagnostics, captureWorkflowDiagnostic } from './workflow-diagnostics.mjs';
-import { captureWorkflowOutput } from './workflow-output.mjs';
-import { stepResult } from './workflow-trace.mjs';
+import type { Transaction, WorkspaceStore } from '../packages/postgres/src/store.mts';
+import type { WorkspaceServiceGrant } from '../packages/postgres/src/service-grant.mts';
+import { createWorkspaceAdmission, type WorkspaceAction, type WorkspaceContext, type WorkspaceAdmission } from './workspace-admission.mts';
+import { boundWorkflowRunDiagnostics, captureWorkflowDiagnostic } from './workflow-diagnostics.mts';
+import { captureWorkflowOutput } from './workflow-output.mts';
+import { stepResult } from './workflow-trace.mts';
 import type { WorkflowStepDiagnostics, WorkflowStepOutput } from '../packages/contract/src/workflows.js';
-import { ALL_SCHEDULED_JOBS, jobRunName } from './scheduled-jobs.mjs';
-import { hostedJobDefinitionHash } from './hosted-job-definition.mjs';
+import { ALL_SCHEDULED_JOBS, jobRunName } from './scheduled-jobs.mts';
+import { hostedJobDefinitionHash } from './hosted-job-definition.mts';
 
 /** The registry is executable deployment code, never a request or saved config.
  * Inputs are validated by that code; redacted bounded diagnostics accompany

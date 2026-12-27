@@ -38,7 +38,7 @@ import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
 import { heldSentence } from "@/lib/ntasks-sign-in";
 import { NEWER_NTASKS, OLDER_NTASKS, versionProblem } from "@/routes/TasksRoute";
-import { toLiveTask } from "../../../scripts/task-row.mjs";
+import { toLiveTask } from "../../../scripts/task-row.mts";
 
 /** An Ntasks at ORIGIN of the given API version, where nobody is signed in unless a request carries `person-token`. */
 function ntasks(version = API_VERSION) {

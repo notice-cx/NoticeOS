@@ -14,8 +14,8 @@
 import { realpathSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { stripJsonc } from './jsonc.mjs';
-import { PRODUCT_ENV, readProductEnv } from './product-env.mjs';
+import { stripJsonc } from './jsonc.mts';
+import { PRODUCT_ENV, readProductEnv } from './product-env.mts';
 
 /** The environment variable that names the home checkout
  * (scripts/product-env.mts also reads its legacy name). */

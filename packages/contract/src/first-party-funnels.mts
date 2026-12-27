@@ -1,5 +1,5 @@
 /** Daily ordered step counts an asset reports for its own funnels; no visitor, session or payment identifiers. */
-import { journeyDefinitionId, type JourneyDefinition, type JourneyFunnelResult, type JourneyPeriod } from './journeys.mjs';
+import { journeyDefinitionId, type JourneyDefinition, type JourneyFunnelResult, type JourneyPeriod } from './journeys.mts';
 
 export interface FirstPartyFunnelStepCount { id: string; count: number }
 /** Each entity counts on the date it entered the first step, so days add up and later steps never exceed earlier ones. */

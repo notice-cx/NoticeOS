@@ -3,14 +3,14 @@
 // os:update` runs it in the new app container, as the container's
 // `report-delivery` job, once the new app is healthy (scripts/stack-deploy.mjs):
 // the Ntasks connection and its service credential live in this installation's
-// store, and the ingest adds the credential to each call (scripts/task-service.mjs).
+// store, and the ingest adds the credential to each call (scripts/task-service.mts).
 //
 // It reads `{ repository, stage, commits }` as JSON on stdin and writes one
 // JSON line: `{ told: true, commits, moved }`, or `{ told: false, reason }`
 // with Ntasks's own sentence as `detail` when it refused, and, when Ntasks
 // took some batches before that, `commitsTold` and the `moved` they made.
 import { invokedDirectly } from './invoked-directly.mjs';
-import { createTaskService, TaskServiceToolRefused, TaskServiceUnavailable } from './task-service.mjs';
+import { createTaskService, TaskServiceToolRefused, TaskServiceUnavailable } from './task-service.mts';
 
 /** The most commits one Ntasks delivery signal names (Ntasks docs/api.md, Delivery). */
 export const SIGNAL_COMMITS = 100;

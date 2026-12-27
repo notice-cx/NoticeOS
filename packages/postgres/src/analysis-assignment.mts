@@ -1,4 +1,4 @@
-import type { WorkspaceStore } from './store.mjs';
+import type { WorkspaceStore } from './store.mts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const TASK_ID = /^[a-z0-9]+-[a-z0-9]+(?:\.[a-z0-9]+)*$/u;

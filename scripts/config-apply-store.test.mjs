@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { REMOTE_REFUSED, applyChangeset, prepareChangeset, parseArgs } from './config-apply.mjs';
-import { readConfigSnapshot } from './config-store-client.mjs';
+import { readConfigSnapshot } from './config-store-client.mts';
 
 const FILE = 'config/tower.json';
 // The installation's own export of it (scripts/installation.mts).

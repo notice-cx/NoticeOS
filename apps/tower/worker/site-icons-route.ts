@@ -7,7 +7,7 @@
 // that goes through the egress gate and stores what it found.
 
 import type { SiteIconsReadInput, SiteIconsReadResult } from "@noticeos/contract/site-icons";
-import { siteIconsReadInput } from "../../../scripts/workspace-operations.mjs";
+import { siteIconsReadInput } from "../../../scripts/workspace-operations.mts";
 import { JSON_HEADERS, crossOrigin, isJsonRequest, jsonError } from "./http";
 
 export interface SiteIconsReader {

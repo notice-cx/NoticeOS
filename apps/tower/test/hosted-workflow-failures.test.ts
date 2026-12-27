@@ -5,7 +5,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { customerJobSubject, type CustomerArchive } from "../../../scripts/customer-collection.mjs";
+import { customerJobSubject, type CustomerArchive } from "../../../scripts/customer-collection.mts";
 import { handleHostedWorkflowRead } from "../worker/hosted-workflow-read";
 import type { WorkflowsPayload } from "../shared/workflows";
 import { createTestStore, postgresUnavailable, type TestStore } from "./postgres-store";

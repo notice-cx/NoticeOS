@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { readablePath } from './installation.mjs';
+import { readablePath } from './installation.mts';
 import { agentBlock, SECTION_VERSIONS, sectionVersion } from './project-context.mjs';
 
 // The spoke stanza: the pointer every project repo's CLAUDE.md (and its

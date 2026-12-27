@@ -14,12 +14,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readablePath } from './installation.mjs';
+import { readablePath } from './installation.mts';
 import {
   DEFAULT_TOWER_ORIGIN,
   fetchIntegrationProviders,
   readDevSecretBindings,
-} from './dev-secrets.mjs';
+} from './dev-secrets.mts';
 import { ansi as c } from './ansi.mjs';
 import {
   CALENDAR_ACCEPT,
@@ -28,7 +28,7 @@ import {
   CALENDAR_USER_AGENT,
   DISCORD_TEST_MESSAGE,
   calendarFeedField,
-} from '../packages/contract/src/provider-requests.mjs';
+} from '../packages/contract/src/provider-requests.mts';
 import { invokedDirectly } from './invoked-directly.mjs';
 
 const __filename = fileURLToPath(import.meta.url);

@@ -5,7 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
-import { REPO_ROOT } from './test-config-isolation.mjs';
+import { REPO_ROOT } from './test-config-isolation.mts';
 import {
   APPLICATION_ROLE,
   NoSingleWorkspace,
@@ -20,9 +20,9 @@ import {
   withWorkspaceStore,
   withHostedWorkspaceStore,
   storeLocation,
-} from '../packages/postgres/src/store.mjs';
-import { openTaskCatalogSetup, TaskCatalogRefused } from '../packages/postgres/src/task-catalog.mjs';
-import { openTaskDirectory, TaskDirectoryRefused } from '../packages/postgres/src/task-directory.mjs';
+} from '../packages/postgres/src/store.mts';
+import { openTaskCatalogSetup, TaskCatalogRefused } from '../packages/postgres/src/task-catalog.mts';
+import { openTaskDirectory, TaskDirectoryRefused } from '../packages/postgres/src/task-directory.mts';
 import { PROOF_WORKSPACES, PostgresUnavailable, createWorkspace, openDevelopmentUrl, openThrowaway } from './postgres-dev.mjs';
 import { applyMigrations, bootstrapWorkspace } from './postgres-migrate.mjs';
 
