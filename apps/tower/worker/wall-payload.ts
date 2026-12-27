@@ -39,6 +39,7 @@ import { countersCadenceHours, readCounterReadings, readLatestCounterTotals, res
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { revenueCalendarDate } from '../shared/daily-revenue';
 import { loadWallLedger, previousLedgerPeriod } from './wall-ledger';
+import { inSnapshot } from './snapshot';
 import { loadRevenueCoverage } from './unread-revenue';
 import { loadWallAssetRevenue } from './wall-asset-revenue';
 import {
@@ -280,8 +281,25 @@ export async function buildWallPayload(
     (a) => a.isOs !== 1 && !assetRemoved(a.status, a.id, integrations, assetListSaved),
   );
 
-  const revenueCoverage = await loadRevenueCoverage(store, { now, osTimeZone });
-  const wallLedger = await loadWallLedger(store, currentPeriod, osTimeZone);
+  const { revenueCoverage, wallLedger, netTrendAllRows, ledgerMonthsByAsset } = await inSnapshot(store, async (at) => ({
+    revenueCoverage: await loadRevenueCoverage(at, { now, osTimeZone }),
+    wallLedger: await loadWallLedger(at, currentPeriod, osTimeZone),
+    // The shape of the portfolio, every current row regardless of booking state,
+    // drawn as the card's background and never as a figure.
+    netTrendAllRows: (await at.read((tx) =>
+      tx.query<{ t: string; v: bigint; revenue: bigint | null; currency: string }>(
+        `SELECT to_char(period_month, 'YYYY-MM') AS t, currency,
+                COALESCE(SUM(CASE WHEN kind='revenue' THEN amount_minor ELSE -amount_minor END), 0)::bigint AS v,
+                (SUM(amount_minor) FILTER (WHERE kind = 'revenue'))::bigint AS revenue
+           FROM noticeos.financial_ledger
+          GROUP BY period_month, currency
+          ORDER BY period_month ASC`,
+      ),
+    )).map(row => ({ ...row, v: cents(row.v) })),
+    // The desk's per-asset ledger history, from the same grouping /financials'
+    // by-asset table is built from (`./ledger-history`).
+    ledgerMonthsByAsset: await loadAssetMonths(at),
+  }));
   const { ledgerRows, stripeShift, portfolio: ledgerPortfolio } = wallLedger;
   const { period, booked, forecast, wallRevenueUsd: { period: wallPeriod } } = ledgerPortfolio;
   const assetFigure = (asset: string, bookingState: string): LedgerFigure =>
@@ -325,21 +343,6 @@ export async function buildWallPayload(
   const netTrend = netTrendCurrency === null ? [] : netByPeriodMinor
     .map(row => ({ t: row.t, v: minorToMajorUnits(row.v, row.currency) })).slice(-12);
 
-  // The shape of the portfolio, every current row regardless of booking state,
-  // drawn as the card's background and never as a figure.
-  const netTrendAllRows = (
-    await store.read((tx) =>
-      tx.query<{ t: string; v: bigint; revenue: bigint | null; currency: string }>(
-        `SELECT to_char(period_month, 'YYYY-MM') AS t, currency,
-                COALESCE(SUM(CASE WHEN kind='revenue' THEN amount_minor ELSE -amount_minor END), 0)::bigint AS v,
-                (SUM(amount_minor) FILTER (WHERE kind = 'revenue'))::bigint AS revenue
-           FROM noticeos.financial_ledger
-          GROUP BY period_month, currency
-          ORDER BY period_month ASC`,
-      ),
-    )
-  )
-    .map(row => ({ ...row, v: cents(row.v) }));
   const netTrendAllCurrency = currencyOf(netTrendAllRows);
   const netTrendAll = netTrendAllCurrency === null ? [] : netTrendAllRows
     .map(row => ({ t: row.t, v: minorToMajorUnits(row.v, row.currency) })).slice(-12);
@@ -508,9 +511,6 @@ export async function buildWallPayload(
     reportGa4Today ? loadReportedGa4Days(store, cardAssets.map(asset => asset.id), now) : null,
   ]);
   const revenueByAsset = await loadWallAssetRevenue(store, wallLedger, [...cardAssetIds], { now, osTimeZone, integrations });
-  // The desk's per-asset ledger history, from the same grouping /financials'
-  // by-asset table is built from (`./ledger-history`).
-  const ledgerMonthsByAsset = await loadAssetMonths(store);
   /** The month the store is standing in, for `netByMonth`'s provisional tail:
    * the clock's month, not the ledger's newest. Null when no asset has a
    * ledger month at all. */

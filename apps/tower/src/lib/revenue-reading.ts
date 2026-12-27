@@ -15,7 +15,8 @@ import type { AssetCard, PortfolioBand } from "@shared/wall";
 import { formatSeriesDate } from "@/lib/format";
 import { compareIssues, failureSince, type WallIssue } from "@/lib/wall-issues";
 
-export type RevenueFault = "failing" | "overdue" | "missing";
+/** `unchecked`: nothing says whether a day is missing. */
+export type RevenueFault = "failing" | "overdue" | "missing" | "unchecked";
 
 export interface FailedRevenue extends UnreadRevenue {
   fault: RevenueFault;
@@ -71,13 +72,18 @@ function readThrough({ source, through, timeZone }: UnreadRevenue, readAt: strin
 }
 
 /** `asOf` is when the total was read. The connections are read more often, so
- * a source can have recovered since, with days the total does not hold yet. */
+ * a source can have recovered since, with days the total does not hold yet. A
+ * saved scan comes with the total, which holds what it read. */
 export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connections: ConnectionReads, nowMs: number, asOf?: string): RevenueReading {
   const failed: FailedRevenue[] = [];
   const covered: string[] = [];
   const waiting: string[] = [];
   for (const source of unread ?? []) {
     const name = sourceName(source.provider);
+    if (source.unchecked) {
+      failed.push({ ...source, fault: "unchecked", name, began: null });
+      continue;
+    }
     if (source.gaps.length > 0) {
       failed.push({ ...source, fault: "missing", name, began: `${source.gaps[0]!}T00:00:00.000Z` });
       continue;
@@ -95,7 +101,7 @@ export function readRevenue(unread: readonly UnreadRevenue[] | undefined, connec
     if (omitsQuietDays(source.source)) {
       // Only its last read tells a quiet day from an unread one.
       if (state.readAt === undefined) continue;
-      if (asOf !== undefined && Date.parse(state.readAt ?? "") > Date.parse(asOf)) {
+      if (asOf !== undefined && !source.scan && Date.parse(state.readAt ?? "") > Date.parse(asOf)) {
         waiting.push(name);
         continue;
       }
@@ -169,6 +175,7 @@ export function missingDays(gaps: readonly string[], joint: string): string {
 
 /** What failed, beside the dash it explains: "Mediavine failing · last day Dec 23". */
 export function faultText({ fault, name, gaps, through }: Pick<FailedRevenue, "fault" | "name" | "gaps" | "through">): string {
+  if (fault === "unchecked") return `${name} not checked for missing days`;
   return fault === "missing" ? `${name} ${missingDays(gaps, " · ")}` : `${name} ${fault}${lastDay(through, " · ")}`;
 }
 
