@@ -4,8 +4,8 @@ import type { WorkspaceStore } from '@noticeos/postgres';
 import type { PortfolioBriefRead } from '@noticeos/contract/portfolio-brief';
 import { BRIEFING_TICK, HOURLY_TICK, runTowerCron, type TowerCronEnv } from '../worker/tower-cron';
 import { withTowerSteps } from '../worker/runner-route';
-import { portfolioBriefFailure } from '../../../scripts/portfolio-brief-failure.mts';
-import { buildWorkflowHistory } from '../../../scripts/workflow-history-view.mts';
+import { portfolioBriefFailure } from '../../../scripts/portfolio-brief-failure.mjs';
+import { buildWorkflowHistory } from '../../../scripts/workflow-history-view.mjs';
 
 vi.mock('../worker/connection-status-daily', async importOriginal => ({ ...await importOriginal<typeof import('../worker/connection-status-daily')>(), recordTodaysConnectionCounts: vi.fn(async () => ({ written: 1 })) }));
 vi.mock('../worker/integrations-payload', async importOriginal => ({ ...await importOriginal<typeof import('../worker/integrations-payload')>(), recordTodaysSourceHistory: vi.fn(async () => ({ outcome: 'ran', written: 1 })) }));

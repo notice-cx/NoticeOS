@@ -1,5 +1,5 @@
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
-import { hostedTaskProof, hostedTaskRequest } from '../../../scripts/hosted-task-request.mts';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
+import { hostedTaskProof, hostedTaskRequest } from '../../../scripts/hosted-task-request.mjs';
 
 /** A request a page sent, as the server's admission reads it. */
 export function sentProof(...[input, init]: Parameters<typeof fetch>): Request {

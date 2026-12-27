@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PulseEnvelope } from '../src/schema';
-import { readSessionExplorationReport, readSessionExplorationReports, type SessionExplorationReport } from '../src/session-exploration.mts';
+import { readSessionExplorationReport, readSessionExplorationReports, type SessionExplorationReport } from '../src/session-exploration.mjs';
 const now = new Date('2026-10-26T12:00:00Z');
 function report(date = '2026-10-25'): SessionExplorationReport {
   return {schemaVersion:1, source:'first-party', journeyId:'explore', journeyVersion:1, definitionId:'sections-v1', date, timeZone:'UTC', sessionTimeoutMinutes:30, sessions:100,

@@ -1,10 +1,10 @@
 import type { CallContext, WorkspaceStore } from "@noticeos/postgres";
 import { readAnalysisAssignment } from "@noticeos/postgres/analysis-assignment";
-import { ASSET_ID_MAX, CONFIG_ASSET_KEY_RE } from "../../../packages/contract/src/configuration.mts";
-import { ANALYSIS_WORKFLOWS_PATH, analysisId, analysisWorkflowRequest } from "../../../scripts/analysis-workflow-request.mts";
-import { readBoundedJsonText } from "../../../scripts/bounded-json-body.mts";
-import { withWorkspaceEntry, type WorkspaceProfile } from "../../../scripts/workspace-entry.mts";
-import type { WorkspaceContext } from "../../../scripts/workspace-admission.mts";
+import { ASSET_ID_MAX, CONFIG_ASSET_KEY_RE } from "../../../packages/contract/src/configuration.mjs";
+import { ANALYSIS_WORKFLOWS_PATH, analysisId, analysisWorkflowRequest } from "../../../scripts/analysis-workflow-request.mjs";
+import { readBoundedJsonText } from "../../../scripts/bounded-json-body.mjs";
+import { withWorkspaceEntry, type WorkspaceProfile } from "../../../scripts/workspace-entry.mjs";
+import type { WorkspaceContext } from "../../../scripts/workspace-admission.mjs";
 import { ANALYSIS_RUNBOOKS } from "../shared/analysis-runbooks";
 import type { AnalysisTrigger, CreateAnalysisWorkflow } from "../shared/analysis-workflows";
 import { AnalysisWorkflowRefused, completeAnalysisWorkflowRun, createAnalysisWorkflow, listAnalysisWorkflows,

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createServer } from "vite";
-import { createTestViteServer } from "../../../scripts/test-vite-server.mts";
+import { createTestViteServer } from "../../../scripts/test-vite-server.mjs";
 import { handleTasksRequest, readSpokes, taskLane } from "../vite/task-lane";
 
 // The Tower's task routes on a Tower served from this machine with no task

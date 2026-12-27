@@ -2,13 +2,13 @@
  * Existing installations require operator-approved schema/role maintenance.
  * Preparation grants no membership; activation requires real task verification.
  */
-import { customerAddress, RESERVED_ADDRESSES } from '../../../scripts/identity-protocol.mts';
+import { customerAddress, RESERVED_ADDRESSES } from '../../../scripts/identity-protocol.mjs';
 import { Pool } from 'pg';
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
-import { openIdentity } from './identity.mts';
-import { hasConflictingLegacyMailbox, identityEngine, openIdentityDatabase, validateIdentityOptions, UUID, type IdentityDatabase } from './identity-engine.mts';
-import type { TaskProjectMapping } from './task-directory.mts';
-import { releasedDefaultDocuments } from '../../../scripts/released-defaults.mts';
+import { openIdentity } from './identity.mjs';
+import { hasConflictingLegacyMailbox, identityEngine, openIdentityDatabase, validateIdentityOptions, UUID, type IdentityDatabase } from './identity-engine.mjs';
+import type { TaskProjectMapping } from './task-directory.mjs';
+import { releasedDefaultDocuments } from '../../../scripts/released-defaults.mjs';
 
 export interface PlatformProvisioningOptions {
   readonly platformConnectionString: string;

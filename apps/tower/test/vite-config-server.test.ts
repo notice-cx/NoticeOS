@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfigFromFile } from "vite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { PRODUCT_ENV } from "../../../scripts/product-env.mts";
+import { PRODUCT_ENV } from "../../../scripts/product-env.mjs";
 
 const towerRoot = path.dirname(fileURLToPath(new URL("../vite.config.ts", import.meta.url)));
 let home: string;

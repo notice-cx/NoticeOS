@@ -1,6 +1,6 @@
 // Private shared maintained engine. Public modules expose facts or fixed login
 // actions; the raw library handler and organization administration stay private.
-import { createBrowserRequestPolicy } from '../../../scripts/browser-request-policy.mts';
+import { createBrowserRequestPolicy } from '../../../scripts/browser-request-policy.mjs';
 import { Pool } from 'pg';
 import { betterAuth } from 'better-auth/minimal';
 import { organization, emailOTP, jwt } from 'better-auth/plugins';
@@ -11,7 +11,7 @@ import { kyselyAdapter } from '@better-auth/kysely-adapter';
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
 import type { AuthContext, BetterAuthPlugin } from '@better-auth/core';
 import { AGENT_ACCESS_PAGE, AGENT_ACCESS_SECONDS, AGENT_REFRESH_SECONDS, AGENT_RESOURCE_NAME, AGENT_DEFAULT_SCOPES, AGENT_SCOPES, OFFLINE_ACCESS,
-  agentResourceUri } from '../../../scripts/agent-access.mts';
+  agentResourceUri } from '../../../scripts/agent-access.mjs';
 export const IDENTITY_ROLE = 'noticeos_identity';
 export const IDENTITY_SCHEMA = 'noticeos_identity';
 export interface IdentityOptions {

@@ -4,8 +4,8 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { isBackupFailure, isBackupRunEvidence } from '../packages/contract/src/backup-evidence.mts';
-import { d1ProviderFailure } from '../packages/contract/src/cloudflare-d1.mts';
+import { isBackupFailure, isBackupRunEvidence } from '../packages/contract/src/backup-evidence.mjs';
+import { d1ProviderFailure } from '../packages/contract/src/cloudflare-d1.mjs';
 import { takeFolderLock } from './folder-lock.mjs';
 
 const FORMAT = 'noticeos-backup-request-v1';

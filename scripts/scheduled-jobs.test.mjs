@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { Cron } from 'croner';
-import { CUSTOMER_SCHEDULED_JOBS, SCHEDULED_JOBS, cronIntervalMinutes, scheduleFor, schedulesRefusal, jobRunName } from './scheduled-jobs.mts';
-import { createScheduledJobRunner, readStoredSchedules } from './scheduled-job-runner.mts';
+import { CUSTOMER_SCHEDULED_JOBS, SCHEDULED_JOBS, cronIntervalMinutes, scheduleFor, schedulesRefusal, jobRunName } from './scheduled-jobs.mjs';
+import { createScheduledJobRunner, readStoredSchedules } from './scheduled-job-runner.mjs';
 import { scheduledCatchupPolicies } from './job-runs.mjs';
 import { CONFIG } from './runner/config.mjs';
 import { STARTUP_CATCHUP_POLICIES, startupCatchupPlan } from './runner/scheduler.mjs';
-import { validateSchemaAndSafety, resolveOps, applyDocumentOps } from './config-documents.mts';
-import { WORKFLOW_DEFINITIONS } from './workflow-definitions.mts';
+import { validateSchemaAndSafety, resolveOps, applyDocumentOps } from './config-documents.mjs';
+import { WORKFLOW_DEFINITIONS } from './workflow-definitions.mjs';
 
 const job = SCHEDULED_JOBS.find((item) => item.id === 'dataforseo');
 const backup = SCHEDULED_JOBS.find((item) => item.id === 'backup');

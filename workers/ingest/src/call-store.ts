@@ -4,7 +4,7 @@
 // Nothing connects until a module does a unit of work.
 
 import { type CallContext, type WorkspaceStore, withWorkspaceStore } from '@noticeos/postgres';
-import { requireStandaloneWorkspace } from '../../../scripts/workspace-entry.mts';
+import { requireStandaloneWorkspace } from '../../../scripts/workspace-entry.mjs';
 
 declare global {
   interface IngestEnv {

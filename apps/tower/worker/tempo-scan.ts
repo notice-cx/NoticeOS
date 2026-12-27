@@ -2,8 +2,8 @@ import { readTempoMppSettings, TOWER_CONFIG_FILES } from '@noticeos/contract/con
 import { REPORT_STALE_MULTIPLIER } from '@noticeos/contract/reporting';
 import { tempoMppScope } from '@noticeos/contract/tempo-mpp';
 import type { WorkspaceStore } from '@noticeos/postgres';
-import { configDocumentKey } from '../../../scripts/config-documents.mts';
-import { SCHEDULED_JOBS, cronIntervalMinutes, scheduleFor, type ScheduleOverrides } from '../../../scripts/scheduled-jobs.mts';
+import { configDocumentKey } from '../../../scripts/config-documents.mjs';
+import { SCHEDULED_JOBS, cronIntervalMinutes, scheduleFor, type ScheduleOverrides } from '../../../scripts/scheduled-jobs.mjs';
 import type { SourceScan } from '../shared/revenue-coverage';
 
 const JOB = SCHEDULED_JOBS.find((job) => job.id === 'tempo-mpp')!;

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { atDeadline, fakeClock } from './test-deadline.mjs';
-import { ADDABLE_DOCUMENTS, CONFIG_KNOBS, CONFIG_REGISTERS } from './config-documents.mts';
+import { ADDABLE_DOCUMENTS, CONFIG_KNOBS, CONFIG_REGISTERS } from './config-documents.mjs';
 import { GOOGLE_INTEGRATION_START, figuresExportRequest, googleOAuthRequest, OperationRefused, ingestOperation, towerOperation, providerCollectionInput, liveProviderReadRequest, siteIconsReadInput, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest,
-  PERSON_VIEW_PREFERENCE_PATH, personPreferenceRequest, isHostedStoredRead } from './workspace-operations.mts';
+  PERSON_VIEW_PREFERENCE_PATH, personPreferenceRequest, isHostedStoredRead } from './workspace-operations.mjs';
 
 const origin = 'https://fixture.example.test';
 const request = (path, method = 'GET', body, headers = {}) => new Request(origin + path, {

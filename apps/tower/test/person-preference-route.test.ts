@@ -11,8 +11,8 @@ import {
   handleHostedPersonPreference,
   handlePersonViewPreference,
 } from "../worker/person-preference-route";
-import type { withWorkspaceEntry } from "../../../scripts/workspace-entry.mts";
-import type { WorkspaceContext } from "../../../scripts/workspace-admission.mts";
+import type { withWorkspaceEntry } from "../../../scripts/workspace-entry.mjs";
+import type { WorkspaceContext } from "../../../scripts/workspace-admission.mjs";
 
 const ORIGIN = "https://tower.example.com";
 const WORKSPACE = "0000000a-0000-4000-8000-00000000000a";

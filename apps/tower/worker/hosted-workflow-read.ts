@@ -1,12 +1,12 @@
 import type { Row, WorkspaceStore } from '@noticeos/postgres';
 import { MANUAL_RUN_DETAIL, type WorkflowRun, type WorkflowStepRun } from '@noticeos/contract';
-import { WORKFLOW_DEFINITIONS } from '../../../scripts/workflow-definitions.mts';
-import { summarizeWorkflowHistory } from '../../../scripts/workflow-history-view.mts';
-import { isWorkflowStepDiagnostics } from '../../../scripts/workflow-diagnostics.mts';
-import { isWorkflowStepOutput } from '../../../scripts/workflow-output.mts';
-import { jobRunName, schedulesRefusal, type ScheduleStatus, type ScheduleOverrides } from '../../../scripts/scheduled-jobs.mts';
+import { WORKFLOW_DEFINITIONS } from '../../../scripts/workflow-definitions.mjs';
+import { summarizeWorkflowHistory } from '../../../scripts/workflow-history-view.mjs';
+import { isWorkflowStepDiagnostics } from '../../../scripts/workflow-diagnostics.mjs';
+import { isWorkflowStepOutput } from '../../../scripts/workflow-output.mjs';
+import { jobRunName, schedulesRefusal, type ScheduleStatus, type ScheduleOverrides } from '../../../scripts/scheduled-jobs.mjs';
 import { assetDisplayName } from '@noticeos/contract/asset-name';
-import { withoutBackupPaths } from '../../../packages/contract/src/backup-evidence.mts';
+import { withoutBackupPaths } from '../../../packages/contract/src/backup-evidence.mjs';
 import { JSON_HEADERS } from './http';
 import { jobSubjects } from './job-subjects';
 

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { customerArchives, customerJobSubject, type CustomerArchive } from "../../../scripts/customer-collection.mts";
+import { customerArchives, customerJobSubject, type CustomerArchive } from "../../../scripts/customer-collection.mjs";
 
 /** The site, and for an archive the report, one customer-server run was for. */
 export interface JobSubject {

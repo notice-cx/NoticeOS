@@ -15,7 +15,7 @@ export const PANEL_SOURCE_MAX_WINDOW_DAYS = 400;
 import { ASSET_ID_RE } from '@noticeos/contract/configuration';
 import { GA4_VISITOR_REPORTS } from '@noticeos/contract/signal-families';
 import { javascriptInstant, type Transaction } from '@noticeos/postgres';
-import { workspaceProfile } from '../../../scripts/product-env.mts';
+import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { legacyArchiveThrough, matchesLegacyArchiveCopy } from './legacy-archive.js';
 import { PAGE_SPEED_WINDOW_DAYS, type PanelPageSpeedRow, readPageSpeedRows } from './page-speed-readings.js';
 import { signalObjectScope } from './signal-objects.js';

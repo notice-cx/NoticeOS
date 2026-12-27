@@ -9,7 +9,7 @@ export {
   analysisWorkflowRequest,
   type AnalysisAssignmentRequest,
   type AnalysisWorkflowRequest,
-} from "../../../scripts/analysis-workflow-request.mts";
+} from "../../../scripts/analysis-workflow-request.mjs";
 
 export type AnalysisTrigger = { kind: "manual" } | {
   kind: "weekly";

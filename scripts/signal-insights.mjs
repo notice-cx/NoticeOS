@@ -3,12 +3,12 @@
 // provider reports and carries its own date window, evidence and limitations.
 // Missing rows never imply zero and never produce a deprecation recommendation.
 
-import { ESTIMATE_DAYS, FINDING_TRAFFIC, usualRate } from '../packages/contract/src/finding-traffic.mts';
-import { readJourneyDefinitions, readJourneyPeriod, readJourneySnapshot, journeyDefinitionId } from '../packages/contract/src/journeys.mts';
-import { posthogFunnelDefinitionId } from '../packages/contract/src/posthog-families.mts';
-import { readProductUseStages } from '../packages/contract/src/product-use.mts';
-import { overlapShare, searchTopics } from '../packages/contract/src/search-competitors.mts';
-import { marketLabel } from '../packages/contract/src/search-market.mts';
+import { ESTIMATE_DAYS, FINDING_TRAFFIC, usualRate } from '../packages/contract/src/finding-traffic.mjs';
+import { readJourneyDefinitions, readJourneyPeriod, readJourneySnapshot, journeyDefinitionId } from '../packages/contract/src/journeys.mjs';
+import { posthogFunnelDefinitionId } from '../packages/contract/src/posthog-families.mjs';
+import { readProductUseStages } from '../packages/contract/src/product-use.mjs';
+import { overlapShare, searchTopics } from '../packages/contract/src/search-competitors.mjs';
+import { marketLabel } from '../packages/contract/src/search-market.mjs';
 
 /**
  * The market a site's DataForSEO numbers were asked in, as a finding names it:

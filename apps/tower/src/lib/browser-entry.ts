@@ -3,9 +3,9 @@ import type { ApiTransport } from './api';
 import { createBrowserRuntime } from './browser-runtime';
 import { fetchBrowserSession, tabSelectionKey, type BrowserSession, type WorkspaceChoice } from './browser-session';
 import { createBrowserAuth } from './browser-auth';
-import { customerAddress, parseEmailEnrollmentLanding, type EmailEnrollmentLanding } from '../../../../scripts/identity-protocol.mts';
+import { customerAddress, parseEmailEnrollmentLanding, type EmailEnrollmentLanding } from '../../../../scripts/identity-protocol.mjs';
 import { namedWorkspace } from './workspace-path';
-import type { AgentAccessLanding } from '../../../../scripts/agent-access.mts';
+import type { AgentAccessLanding } from '../../../../scripts/agent-access.mjs';
 
 /** Capture at document entry, outside React's repeated effect setup. */
 export function captureBrowserLanding(page: Window): EmailEnrollmentLanding {

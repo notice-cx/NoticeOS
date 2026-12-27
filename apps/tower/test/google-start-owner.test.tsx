@@ -5,7 +5,7 @@ import { BrowserRuntimeProvider } from '@/lib/browser-context';
 import { createBrowserRuntime, BrowserRetiredError } from '@/lib/browser-runtime';
 import { useGoogleOAuthStart } from '@/hooks/useGoogleOAuthStart';
 import { GoogleStartPress } from '@/components/provider-card/GoogleStartPress';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
 import { GOOGLE_OAUTH_AUTHORIZE_URL, GOOGLE_OAUTH_START_PATH, googleOAuthRedirectUri } from '@noticeos/contract/google-oauth';
 import { createApi, type ApiTransport } from '@/lib/api';
 

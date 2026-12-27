@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_DOOR, doorRequest, doorUrl, operatorToken } from './ingest-door.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { PANEL_REPORTS_DIRECTORY, panelReportPath } from './signal-panel-paths.mts';
+import { PANEL_REPORTS_DIRECTORY, panelReportPath } from './signal-panel-paths.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 

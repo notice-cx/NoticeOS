@@ -57,4 +57,4 @@ export const NOTIFY_WINDOW_HOURS = 24;
 /** The queue key predates named destinations. Preserve pending events and receipts. */
 export const NOTIFICATION_CHANNEL = 'discord';
 
-export { MAX_WEBHOOKS, NOTIFICATION_ROUTES, webhookLabelValid, type NotificationRoute, type WebhookFormat, type WebhookRouting } from './provider-requests.mts';
+export { MAX_WEBHOOKS, NOTIFICATION_ROUTES, webhookLabelValid, type NotificationRoute, type WebhookFormat, type WebhookRouting } from './provider-requests.mjs';

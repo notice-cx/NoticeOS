@@ -3,7 +3,7 @@
  * Existing stores require approved additive migration before using this API.
  */
 import { Pool } from 'pg';
-import type { TaskProjectMapping } from './task-directory.mts';
+import type { TaskProjectMapping } from './task-directory.mjs';
 
 export interface TaskCatalogSetup {
   configure(input: unknown): Promise<void>;

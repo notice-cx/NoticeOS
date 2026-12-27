@@ -5,7 +5,7 @@
 // and every reader goes through `readTaskChangeClass`, which answers null for
 // anything else, so an older or hand-edited value never draws a wrong word.
 
-import { TASK_METADATA } from "./task-metadata.mts";
+import { TASK_METADATA } from "./task-metadata.mjs";
 
 export const TASK_CHANGE_CLASSES = Object.freeze(["content-data", "copy", "template", "feature", "infra"] as const);
 export type TaskChangeClass = (typeof TASK_CHANGE_CLASSES)[number];

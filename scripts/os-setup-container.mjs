@@ -14,7 +14,7 @@ import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openStore } from '../packages/postgres/src/store.mts';
+import { openStore } from '../packages/postgres/src/store.mjs';
 import { applyOwnerFreshSchema, freshWorkspace, frozenBaseline, ownerDatabaseEmpty } from './start-postgres.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 

@@ -1,5 +1,5 @@
-import { AGENT_ACCESS_PATHS } from '../../../../scripts/agent-access.mts';
-import { WORKSPACE_SESSION_HEADER } from '../../../../scripts/browser-request-policy.mts';
+import { AGENT_ACCESS_PATHS } from '../../../../scripts/agent-access.mjs';
+import { WORKSPACE_SESSION_HEADER } from '../../../../scripts/browser-request-policy.mjs';
 import { ApiError, type ApiTransport } from './api';
 import { responseFields, responseInstant, responseList, responseNullable, responseString } from './response-value';
 

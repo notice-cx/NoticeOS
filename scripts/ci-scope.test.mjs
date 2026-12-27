@@ -150,7 +150,7 @@ test('a root package.json change reaches every job unless it changes scripts alo
 test("each job's code reaches the modules it imports, and no root suite test file", () => {
   const reaches = scopeGraph(REPO_ROOT);
   assert.ok(reaches('ingest-unit').has('scripts/postgres-test-cluster.mts'), 'the ingest suite starts its Postgres through the shared cluster');
-  assert.ok(reaches('tower-unit').has('scripts/test-config-isolation.mts'), 'the Tower config imports the isolation guard');
+  assert.ok(reaches('tower-unit').has('scripts/test-config-isolation.mjs'), 'the Tower config imports the isolation guard');
   for (const job of ['tower-unit', 'ingest-unit', 'smoke']) {
     assert.deepEqual([...reaches(job)].filter((file) => /^scripts\/[^/]+\.test\.mjs$/u.test(file)), [], `${job} reaches no root suite test file`);
   }

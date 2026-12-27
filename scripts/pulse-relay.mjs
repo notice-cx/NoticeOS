@@ -25,8 +25,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readDevSecretBindings } from './dev-secrets.mts';
-import { readablePath } from './installation.mts';
+import { readDevSecretBindings } from './dev-secrets.mjs';
+import { readablePath } from './installation.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

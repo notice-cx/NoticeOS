@@ -5,7 +5,7 @@ import { resolveMatrixSettings } from '../../../apps/tower/worker/config-source.
 import { recordTodaysConnectionCounts } from '../../../apps/tower/worker/connection-status-daily.js';
 import { recordTodaysSourceHistory } from '../../../apps/tower/worker/integrations-payload.js';
 import type { IntegrationsConfig } from '../../../apps/tower/shared/integrations.js';
-import { selectedCustomerSite, siteCheckAddress, type CustomerCollectionPolicy } from '../../../scripts/customer-collection-policy.mts';
+import { selectedCustomerSite, siteCheckAddress, type CustomerCollectionPolicy } from '../../../scripts/customer-collection-policy.mjs';
 import { getConfigDocuments } from './config-store.js';
 import { listCredentialSummaries } from './credentials.js';
 import { readIntegrationHealth } from './integration-health-read.js';

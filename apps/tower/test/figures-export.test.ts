@@ -2,9 +2,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_CODEBASE_RULE_THRESHOLDS, evaluateCodebaseRules, evaluatePulse, pickComparisonReport } from "@noticeos/contract";
 import type { WorkspaceStore } from "@noticeos/postgres";
-import type { withWorkspaceEntry, WorkspaceEntryDependencies } from "../../../scripts/workspace-entry.mts";
-import { generateDemoScenario } from "../../../scripts/demo-scenario.mts";
-import { fillDemo } from "../../../scripts/demo-store.mts";
+import type { withWorkspaceEntry, WorkspaceEntryDependencies } from "../../../scripts/workspace-entry.mjs";
+import { generateDemoScenario } from "../../../scripts/demo-scenario.mjs";
+import { fillDemo } from "../../../scripts/demo-store.mjs";
 import { buildAssetDetailPayload, type AssetDetailDeps } from "../worker/asset-detail-payload";
 import { handleFiguresExportRequest, textCell } from "../worker/figures-export-route";
 import worker, { type TowerEnv } from "../worker/index";
@@ -20,7 +20,7 @@ import { addSites } from "./sites";
 // Admission is the real one. Only the two reads behind it are doubles: the one
 // workspace this person owns, and each workspace's own store.
 const hosted = vi.hoisted(() => ({ owned: "", stores: new Map<string, unknown>(), opened: 0 }));
-vi.mock("../../../scripts/workspace-entry.mts", async (original) => {
+vi.mock("../../../scripts/workspace-entry.mjs", async (original) => {
   const actual = await original<{ withWorkspaceEntry: typeof withWorkspaceEntry }>();
   const adapters = {
     openIdentity: async () => ({

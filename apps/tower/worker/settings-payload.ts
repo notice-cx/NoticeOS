@@ -15,7 +15,7 @@ import { resolvePointer, type JsonValue } from "../shared/changeset";
 import { knobEntries } from "../shared/config-registers";
 import { ENTITIES_OWNER, type EntityRow } from "../shared/entities";
 import type { DashboardConfig } from "../shared/dashboard";
-import type { ScheduleOverrides } from "../../../scripts/scheduled-jobs.mts";
+import type { ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { INTEGRATIONS_OWNER, type IntegrationsConfig } from "../shared/integrations";
 import type {
   TaskProjectsConfig,

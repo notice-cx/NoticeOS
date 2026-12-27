@@ -2,7 +2,7 @@
 // store first, then keeps the checkout in step by writing the returned
 // documents to their files, archiving the changeset and committing (never
 // pushing). Validation, the safety allowlist, the expect guard and the archive
-// come from scripts/config-apply-core.mts, the module `pnpm config:apply` runs.
+// come from scripts/config-apply-core.mjs, the module `pnpm config:apply` runs.
 //
 // A configured store is authoritative: a missing table, an unseeded document,
 // an outage and an ambiguous response all refuse the save, and no fallback
@@ -26,12 +26,12 @@ import {
   type Changeset as CoreChangeset,
   type JsonValue,
   type Mismatch,
-} from "../../../scripts/config-apply-core.mts";
+} from "../../../scripts/config-apply-core.mjs";
 import {
   CONFIG_APPLY_PATH,
   CONFIG_DOCUMENTS_PATH,
   configStoreRequest,
-} from "../../../scripts/config-store-client.mts";
+} from "../../../scripts/config-store-client.mjs";
 import { buildChangeset, defaultSlug, type ChangesetOp } from "../shared/changeset";
 import {
   DEFAULT_REPO_ROOT,

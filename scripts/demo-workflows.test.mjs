@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { generateDemoScenario, demoScenarioHash } from './demo-scenario.mts';
-import { generateDemoWorkflows, writeDemoWorkflowHistory } from './demo-workflows.mts';
-import { WORKFLOW_DEFINITIONS } from './workflow-definitions.mts';
-import { isWorkflowStepOutput } from './workflow-output.mts';
+import { generateDemoScenario, demoScenarioHash } from './demo-scenario.mjs';
+import { generateDemoWorkflows, writeDemoWorkflowHistory } from './demo-workflows.mjs';
+import { WORKFLOW_DEFINITIONS } from './workflow-definitions.mjs';
+import { isWorkflowStepOutput } from './workflow-output.mjs';
 
 function fixture(cutoff = '2026-09-15T12:00:00.000Z') {
   const scenario = generateDemoScenario({ seed: 'workflow-proof', cutoff, release: '1'.repeat(40) });

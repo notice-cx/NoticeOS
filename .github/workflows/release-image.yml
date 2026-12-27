@@ -5,7 +5,7 @@ name: Release image
 # provenance attestation. pnpm os:setup and pnpm os:update pull it and use it
 # only when its labels match the commit, schema and public build inputs the
 # checkout prepares for the same commit (scripts/stack-deploy.mjs). The
-# image's name is RELEASE_REPOSITORY in scripts/published-image.mts. Each platform is built on
+# image's name is RELEASE_REPOSITORY in scripts/published-image.mjs. Each platform is built on
 # its own native runner with the same command an installation builds with and
 # pushed under a name no installation pulls. The commit and main tags name it
 # only after it was pulled back there, a new installation started from it and an
@@ -54,7 +54,7 @@ jobs:
       # Image preparation keeps 8 GiB free beside its build.
       - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - id: repository
-        run: echo "name=$(node --input-type=module -e "const m = await import('./scripts/published-image.mts'); console.log(m.RELEASE_REPOSITORY)")" >> "$GITHUB_OUTPUT"
+        run: echo "name=$(node --input-type=module -e "const m = await import('./scripts/published-image.mjs'); console.log(m.RELEASE_REPOSITORY)")" >> "$GITHUB_OUTPUT"
       - run: node scripts/stack-deploy.mjs --build-only --docker-host unix:///var/run/docker.sock --platform ${{ matrix.platform }} --source-url "https://github.com/${{ github.repository }}"
       - env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -89,7 +89,7 @@ jobs:
         with:
           node-version-file: .node-version
       - id: repository
-        run: echo "name=$(node --input-type=module -e "const m = await import('./scripts/published-image.mts'); console.log(m.RELEASE_REPOSITORY)")" >> "$GITHUB_OUTPUT"
+        run: echo "name=$(node --input-type=module -e "const m = await import('./scripts/published-image.mjs'); console.log(m.RELEASE_REPOSITORY)")" >> "$GITHUB_OUTPUT"
       - env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
@@ -138,7 +138,7 @@ jobs:
         with:
           node-version-file: .node-version
       - id: repository
-        run: echo "name=$(node --input-type=module -e "const m = await import('./scripts/published-image.mts'); console.log(m.RELEASE_REPOSITORY)")" >> "$GITHUB_OUTPUT"
+        run: echo "name=$(node --input-type=module -e "const m = await import('./scripts/published-image.mjs'); console.log(m.RELEASE_REPOSITORY)")" >> "$GITHUB_OUTPUT"
       - env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
@@ -167,7 +167,7 @@ jobs:
         with:
           node-version-file: .node-version
       - id: repository
-        run: echo "name=$(node --input-type=module -e "const m = await import('./scripts/published-image.mts'); console.log(m.RELEASE_REPOSITORY)")" >> "$GITHUB_OUTPUT"
+        run: echo "name=$(node --input-type=module -e "const m = await import('./scripts/published-image.mjs'); console.log(m.RELEASE_REPOSITORY)")" >> "$GITHUB_OUTPUT"
       - env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}

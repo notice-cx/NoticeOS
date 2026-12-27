@@ -1,5 +1,5 @@
-import { ASSET_ID_MAX, CONFIG_ASSET_KEY_RE } from '../packages/contract/src/configuration.mts';
-import { readJourneyDefinitions } from '../packages/contract/src/journeys.mts';
+import { ASSET_ID_MAX, CONFIG_ASSET_KEY_RE } from '../packages/contract/src/configuration.mjs';
+import { readJourneyDefinitions } from '../packages/contract/src/journeys.mjs';
 
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const exact = (value, keys) => record(value)

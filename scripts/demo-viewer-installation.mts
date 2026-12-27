@@ -2,11 +2,11 @@
 import * as fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { generateDemoScenario, demoScenarioHash } from './demo-scenario.mts';
-import { demoIntegrationAssets, generateDemoDisplay } from './demo-display.mts';
-import { demoNtasksProjectId } from './demo-ntasks-seed.mts';
-import { validateDemoViewer, type DemoViewerDescriptor } from './demo-viewer-policy.mts';
-import { PRODUCT_ENV } from './product-env.mts';
+import { generateDemoScenario, demoScenarioHash } from './demo-scenario.mjs';
+import { demoIntegrationAssets, generateDemoDisplay } from './demo-display.mjs';
+import { demoNtasksProjectId } from './demo-ntasks-seed.mjs';
+import { validateDemoViewer, type DemoViewerDescriptor } from './demo-viewer-policy.mjs';
+import { PRODUCT_ENV } from './product-env.mjs';
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const GENERATION_KEYS = ['completedAt', 'evaluator', 'manifestSha256', 'release', 'scenarioHash', 'synthetic', 'tasksSha256', 'tree', 'version', 'workspaceId'];

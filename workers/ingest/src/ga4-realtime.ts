@@ -1,5 +1,5 @@
 import { GA4_CORE_BACKOFF_CODE } from './ga4-core.js';
-import { workspaceProfile } from '../../../scripts/product-env.mts';
+import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { collectComparison, updateComparison, type SharedComparisons } from './ga4-comparison.js';
 import { timeZoneChangesFor, type TimeZoneChange } from './time-zone-change.js';
 import { dateInTimeZone } from './time-zone.js';

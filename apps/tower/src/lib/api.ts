@@ -13,7 +13,7 @@ import { DEMO_PRESENTATION_PATH, decodeDemoPresentation, type DemoPresentation }
 import { fetchMembershipsRequest, manageMembershipRequest } from './membership-client';
 import { disconnectAgentRequest, fetchConnectedAgentsRequest } from './agent-access';
 import { ANALYSIS_WORKFLOWS_PATH, type AnalysisAssignment, type AnalysisAssignmentProject, type AnalysisWorkflow, type AnalysisRun, type AnalysisResult, type AnalysisWorkflowResponse, type AnalysisWorkflowsResponse, type CreateAnalysisWorkflow } from '@shared/analysis-workflows';
-import { PERSONAL_PROFILE_PATH, type PersonalProfile } from '../../../../scripts/identity-protocol.mts';
+import { PERSONAL_PROFILE_PATH, type PersonalProfile } from '../../../../scripts/identity-protocol.mjs';
 import {
   ALERT_HISTORY_PAGE,
   type AlertHistoryPayload,
@@ -1600,7 +1600,7 @@ async function fetchEnvImportAvailabilityRequest(fetch: ApiTransport,
 
 /**
  * Move every complete provider in this machine's secrets file into the store,
- * through `importDevSecrets` (scripts/dev-secrets.mts). The whole file moves. The
+ * through `importDevSecrets` (scripts/dev-secrets.mjs). The whole file moves. The
  * answer names providers and field names, so the toast can report what moved
  * without ever holding a value.
  */

@@ -1,4 +1,4 @@
-import { customerAddress } from '../../../../scripts/identity-protocol.mts';
+import { customerAddress } from '../../../../scripts/identity-protocol.mjs';
 
 export function usesWorkspacePaths() {
   return !!document.querySelector('meta[name="notice-cloud"]');

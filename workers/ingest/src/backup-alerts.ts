@@ -1,8 +1,8 @@
 import { Cron } from 'croner';
 import { MANUAL_RUN_DETAIL } from '@noticeos/contract';
 import { javascriptInstant, type Transaction } from '@noticeos/postgres';
-import { backupFailureLabel, readBackupFailureDetail } from '../../../packages/contract/src/backup-evidence.mts';
-import { manualScheduledJob, scheduleFor, schedulesRefusal, scheduleTimezone } from '../../../scripts/scheduled-jobs.mts';
+import { backupFailureLabel, readBackupFailureDetail } from '../../../packages/contract/src/backup-evidence.mjs';
+import { manualScheduledJob, scheduleFor, schedulesRefusal, scheduleTimezone } from '../../../scripts/scheduled-jobs.mjs';
 import { appendReadingToOpen, holdCondition, raiseAlertUnlessOpen, readOpenAlert, resolveOpen } from './alert-store.js';
 import { osAssetIn } from './os-asset.js';
 

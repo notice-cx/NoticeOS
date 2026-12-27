@@ -1,10 +1,10 @@
 import { isIP } from 'node:net';
 import { timingSafeEqual } from 'node:crypto';
 import { openEmailCodeLogin, type EmailCodeLogin, type EmailCodeOptions } from '@noticeos/postgres/email-code';
-import { EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, type EmailEnrollment } from '../../../scripts/identity-protocol.mts';
-import { PRODUCT_ENV } from '../../../scripts/product-env.mts';
-import { createBrowserRequestPolicy, isPrivateTowerOrigin, WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
-import { localTowerOrigin, workspaceEntryOrigin, workspaceProfile, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mts';
+import { EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, type EmailEnrollment } from '../../../scripts/identity-protocol.mjs';
+import { PRODUCT_ENV } from '../../../scripts/product-env.mjs';
+import { createBrowserRequestPolicy, isPrivateTowerOrigin, WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
+import { localTowerOrigin, workspaceEntryOrigin, workspaceProfile, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mjs';
 import { captureIdentityMail, identityMailWorkspaces, type IdentityMailBindings } from './identity-mail';
 
 export interface AuthEntryBindings extends WorkspaceEntryBindings, IdentityMailBindings {

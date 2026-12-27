@@ -19,7 +19,7 @@ exactly as doc 06 wants.
 
 They are not two implementations. Validation, the safety allowlist, the `expect`
 guard, the file read-modify-write and the archive all live in
-[`scripts/config-apply-core.mts`](../../scripts/config-apply-core.mts), which both
+[`scripts/config-apply-core.mjs`](../../scripts/config-apply-core.mjs), which both
 run — so "what may be edited" has one answer, and
 `apps/tower/test/config-write-lane.test.ts` runs both entry points over identical
 temp repos and compares what each left behind.
@@ -114,7 +114,7 @@ model:
 
 1. A **declared field** of a declared register's row. The narrowest permission,
    and the only one that checks the value: `/domains/3/paidUsd` is a
-   non-negative number because `config-registers.mts` says so, and a string
+   non-negative number because `config-registers.mjs` says so, and a string
    there is refused naming the field and the rule it broke. A pointer at the
    **row** rather than a field is a whole-row set, checked as a whole row —
    which is how a row that is one bare string is edited at all, and how an
@@ -247,7 +247,7 @@ does not.
 ## The register map
 
 Editability is **declared**, in
-[`scripts/config-registers.mts`](../../scripts/config-registers.mts), and
+[`scripts/config-registers.mjs`](../../scripts/config-registers.mjs), and
 derived from there by everything that enforces it: the safety allowlists above,
 the pointer rules, the per-field refusals, and the Tower's `CollectionEditor`,
 which builds its columns, its controls and its Add form out of the same
@@ -361,7 +361,7 @@ check uniqueness in the pipeline — the Tower refuses a duplicate key beside th
 field, before sending, because a duplicate `recurring-costs` id would re-book a
 month and the operator should hear that where they typed it.
 
-**Adding a register** is a line in `config-registers.mts` plus a row in the
+**Adding a register** is a line in `config-registers.mjs` plus a row in the
 table above. The refusals, the CLI, the write lane and the Tower's editor all
 follow from the declaration; none of them needs a change.
 
@@ -373,7 +373,7 @@ wholesale-editable — without a declaration of their own they would be
 reachable from nowhere at all.
 
 `CONFIG_KNOBS`, in the same
-[`scripts/config-registers.mts`](../../scripts/config-registers.mts), declares
+[`scripts/config-registers.mjs`](../../scripts/config-registers.mjs), declares
 them **one pointer at a time**:
 
 | knob | file · pointer | rule | edited on |
@@ -399,7 +399,7 @@ than widening `SETTABLE_FILES` for the file: putting `config/counters.json` on
 that list would license rewriting every counter card in it, and no surface asks
 for that.
 
-**Adding a knob** is a line in `config-registers.mts` plus a row in the table
+**Adding a knob** is a line in `config-registers.mjs` plus a row in the table
 above; `scripts/config-knobs.test.mjs` then drives every declared knob through
 the real pipeline — accepted at its pointer, refused with a value its rule
 rejects, refused one level up and one level down — without anybody writing those
@@ -510,7 +510,7 @@ been chosen, and the way back is the Undo in its toast (principle 5).
   write's day. The database audit records the save time; offline seed mode uses
   the changeset's timestamp.
   The pointer is declared once per file (`DOCUMENT_STAMPS` in
-  `scripts/config-registers.mts`) and stamped by the shared pipeline, so the
+  `scripts/config-registers.mjs`) and stamped by the shared pipeline, so the
   terminal, the browser Save and the deployed Worker all do it. It **refreshes
   and never invents**: a file that states no date gains none.
 - **A write also moves a row's decision date** where a register declares one

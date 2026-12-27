@@ -4,11 +4,11 @@ import path from 'node:path';
 import os from 'node:os';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { generateDemoScenario, demoScenarioHash } from './demo-scenario.mts';
-import { demoIntegrationAssets, generateDemoDisplay } from './demo-display.mts';
+import { generateDemoScenario, demoScenarioHash } from './demo-scenario.mjs';
+import { demoIntegrationAssets, generateDemoDisplay } from './demo-display.mjs';
 import { startPostgresPlan } from './start-postgres.mjs';
-import { demoNtasksProjectId } from './demo-ntasks-seed.mts';
-import { readDemoViewerInstallation, readDemoViewerLaunch } from './demo-viewer-installation.mts';
+import { demoNtasksProjectId } from './demo-ntasks-seed.mjs';
+import { readDemoViewerInstallation, readDemoViewerLaunch } from './demo-viewer-installation.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const release = '1'.repeat(40), tree = '2'.repeat(40), artifact = '3'.repeat(64);

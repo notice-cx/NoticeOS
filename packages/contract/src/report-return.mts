@@ -1,4 +1,4 @@
-import { ASSET_ID_MAX, CONFIG_ASSET_KEY_RE } from './configuration.mts';
+import { ASSET_ID_MAX, CONFIG_ASSET_KEY_RE } from './configuration.mjs';
 
 export const REPORT_RANGES = [7, 28, 90] as const;
 const REPORT_TABS = ['journeys', 'growth', 'search', 'financials'] as const;

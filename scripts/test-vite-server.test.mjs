@@ -14,7 +14,7 @@ import {
   optimizerWork,
   testViteCacheDir,
   testViteConfig,
-} from './test-vite-server.mts';
+} from './test-vite-server.mjs';
 
 // A Vite dev server a test starts waits for its dependency optimizer before it
 // closes, runs none when no page is loaded, and keeps its cache in a folder of
@@ -170,5 +170,5 @@ test("every file that imports Vite's createServer starts its server through crea
   const relative = found.map((file) => path.relative(REPO, file)).sort();
   assert.ok(relative.includes(path.join('apps', 'tower', 'e2e', 'server.mjs')), `the scan finds the journey server: ${relative}`);
   const direct = relative.filter((file) => !/createTestViteServer\(\s*createServer\b/u.test(readFileSync(path.join(REPO, file), 'utf8')));
-  assert.deepEqual(direct, [], 'these start a Vite server without scripts/test-vite-server.mts');
+  assert.deepEqual(direct, [], 'these start a Vite server without scripts/test-vite-server.mjs');
 });

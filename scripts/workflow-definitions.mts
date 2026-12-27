@@ -1,7 +1,7 @@
 // The workflow each scheduled job runs, as the stages its trace records.
 
 import type { WorkflowStepDefinition, WorkflowStepKind } from '../packages/contract/src/workflows.js';
-import { ALL_SCHEDULED_JOBS, type ScheduledJob } from './scheduled-jobs.mts';
+import { ALL_SCHEDULED_JOBS, type ScheduledJob } from './scheduled-jobs.mjs';
 
 export interface WorkflowDefinition extends ScheduledJob { version: number; triggerKind: 'schedule' | 'event' | 'manual'; stages: WorkflowStepDefinition[] }
 

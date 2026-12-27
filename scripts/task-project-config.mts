@@ -1,7 +1,7 @@
 // Stored project membership: the task projects the runner and the Tower
 // map to Ntasks projects by their prefix.
 
-import { readConfigSnapshot } from './config-store-client.mts';
+import { readConfigSnapshot } from './config-store-client.mjs';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 

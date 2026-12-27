@@ -3,14 +3,14 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import path from 'node:path';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../browser-request-policy.mts';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../browser-request-policy.mjs';
 import { LOOPBACK_HBA } from '../postgres-dev.mjs';
 import { applyMigrations, bootstrapWorkspace } from '../postgres-migrate.mjs';
-import { openNtasksPlatformProvisioning, ntasksActivationVerifier } from '../ntasks-activation.mts';
-import { REPO_ROOT } from '../test-config-isolation.mts';
+import { openNtasksPlatformProvisioning, ntasksActivationVerifier } from '../ntasks-activation.mjs';
+import { REPO_ROOT } from '../test-config-isolation.mjs';
 import { bundleWorkerFixture, Miniflare } from '../worker-entry-test-fixture.mjs';
-import { openEmailCodeLogin, EMAIL_CODE_PATHS } from '../../packages/postgres/src/email-code.mts';
-import { openIdentity } from '../../packages/postgres/src/identity.mts';
+import { openEmailCodeLogin, EMAIL_CODE_PATHS } from '../../packages/postgres/src/email-code.mjs';
+import { openIdentity } from '../../packages/postgres/src/identity.mjs';
 import { shadowEvidence } from '../test-fixtures/customer-shadow-evidence.mjs';
 
 /** Verify platform activation and restore a narrow evidence sample into that

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
-import { createChangeWatch, topicReader } from './change-watch.mts';
+import { createChangeWatch, topicReader } from './change-watch.mjs';
 
 function client() {
   return Object.assign(new EventEmitter(), { frames: [], statusCode: 0, ended: false, destroyed: false,

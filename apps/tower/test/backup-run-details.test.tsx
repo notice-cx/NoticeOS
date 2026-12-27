@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen, within } from './render';
 import { BackupRunDetails } from '@/routes/workflows/BackupRunDetails';
 import { backupForRun } from '../vite/workflow-history';
-import { BACKUP_PARTS, backupEvidenceFromReport, withoutBackupPaths } from '../../../packages/contract/src/backup-evidence.mts';
+import { BACKUP_PARTS, backupEvidenceFromReport, withoutBackupPaths } from '../../../packages/contract/src/backup-evidence.mjs';
 import type { WorkflowRun } from '@noticeos/contract';
 import { createWorkflowHistoryReader } from '../vite/workflow-history';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';

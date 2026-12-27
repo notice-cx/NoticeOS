@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readJourneySnapshot } from '../packages/contract/src/journeys.mts';
-import { createDemoActivity } from './demo-activity.mts';
-import { generateDemoDisplay } from './demo-display.mts';
-import { generateDemoScenario, demoProperties, shiftDemoDay } from './demo-scenario.mts';
+import { readJourneySnapshot } from '../packages/contract/src/journeys.mjs';
+import { createDemoActivity } from './demo-activity.mjs';
+import { generateDemoDisplay } from './demo-display.mjs';
+import { generateDemoScenario, demoProperties, shiftDemoDay } from './demo-scenario.mjs';
 import { assetJourneys } from '../apps/tower/worker/asset-journeys.ts';
 
 test('seeded and continuing demo journeys survive the current Tower contract and saved definitions', () => {

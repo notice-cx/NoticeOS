@@ -41,7 +41,7 @@ test('an unread human register preserves known urgent rows without complete cove
 });
 
 test('attention above the transport safety bound is unknown rather than a truncated complete list', async () => {
-  const { BEADS_ATTENTION_TASKS_MAX } = await import('../packages/contract/src/task-snapshot.mts');
+  const { BEADS_ATTENTION_TASKS_MAX } = await import('../packages/contract/src/task-snapshot.mjs');
   const active = Array.from({ length: BEADS_ATTENTION_TASKS_MAX + 1 }, (_, index) => ({ id: `shop-${index}`, title: 'Urgent', status: 'open', priority: 1, issue_type: 'task' }));
   const entry = summarizeTaskProject(PROJECT, { active: active, ready: [], blocked: [], closed: [], human: [], gates: [] });
   assert.equal(Object.hasOwn(entry, 'attentionTasks'), false);
@@ -184,7 +184,7 @@ test('a newly filed task names the filer and model the task tools recorded, and 
 });
 
 test('the snapshot names who did the work: each worker and model, and the newest claims and closes', async () => {
-  const { taskWork } = await import('./task-snapshot-summary.mts');
+  const { taskWork } = await import('./task-snapshot-summary.mjs');
   const active = [
     { id: 'ex-1', title: 'Fix the export', status: 'in_progress', issue_type: 'task', assignee: 'claude', started_at: '2026-10-01T09:00:00Z', claimed_at: '2026-10-15T09:00:00Z',
       metadata: { noticeos_claimed_model: 'Opus 5.5' } },
@@ -217,7 +217,7 @@ test('the snapshot names who did the work: each worker and model, and the newest
 });
 
 test('every close counts as work done while its row and event retain the resolution', async () => {
-  const { taskWork } = await import('./task-snapshot-summary.mts');
+  const { taskWork } = await import('./task-snapshot-summary.mjs');
   const closer = (resolution, at, extra = {}) => ({ noticeos_closed_by: 'Dana', noticeos_closed_at: at,
     ...(resolution === undefined ? {} : { noticeos_resolution: resolution }), ...extra });
   const closed = [
@@ -245,7 +245,7 @@ test('every close counts as work done while its row and event retain the resolut
 });
 
 test('the closes reach over this calendar week and last, every close is carried, and the recent lists keep to their week', async () => {
-  const { tasksClosesSince } = await import('./task-snapshot-summary.mts');
+  const { tasksClosesSince } = await import('./task-snapshot-summary.mjs');
   const nowMs = Date.parse('2026-10-17T12:00:00Z');
   const close = (id, at, resolution) => ({ id, title: id, status: 'closed', issue_type: 'task', closed_at: at,
     metadata: resolution === undefined ? {} : { noticeos_closed_by: 'Dana', noticeos_closed_at: at, noticeos_resolution: resolution } });
@@ -271,7 +271,7 @@ test('the closes reach over this calendar week and last, every close is carried,
 });
 
 test('a summary that cannot say how far its read reached, or that read more closes than the store keeps, carries none', async () => {
-  const { BEADS_CLOSES_MAX } = await import('../packages/contract/src/task-snapshot.mts');
+  const { BEADS_CLOSES_MAX } = await import('../packages/contract/src/task-snapshot.mjs');
   const close = (id) => ({ id, title: id, status: 'closed', issue_type: 'task', closed_at: '2026-10-16T09:00:00Z' });
   const reads = (rows) => ({ active: [], ready: [], blocked: [], closed: rows });
   assert.equal(Object.hasOwn(summarizeTaskProject(PROJECT, reads([close('shop-1')])), 'closes'), false);
@@ -285,7 +285,7 @@ const PICK = { question: 'Which page keeps the traffic?', options: [{ key: 'a', 
   { key: 'b', label: 'Redirect to the new page', recommended: true }] };
 
 test('a task row carries its choices and a person\'s pick, and the pick is a line of who did the work', async () => {
-  const { taskWork } = await import('./task-snapshot-summary.mts');
+  const { taskWork } = await import('./task-snapshot-summary.mjs');
   const asking = { id: 'shop-4', title: 'Pick the page', status: 'open', issue_type: 'task', labels: ['human'], metadata: { noticeos_choices: PICK } };
   const handed = { id: 'shop-5', title: 'Pick the copy', status: 'open', issue_type: 'task', metadata: { noticeos_choices: PICK,
     noticeos_choice: { option: 'b', label: 'Redirect to the new page', by: 'Dana', at: '2026-10-16T09:30:00Z', note: 'Ship it Friday' } } };
@@ -310,7 +310,7 @@ test('a task row carries its choices and a person\'s pick, and the pick is a lin
 });
 
 test('every row carries its links as the list read reports them, with the other task\'s status where a read holds it', async () => {
-  const { BEADS_DEPENDENCIES_MAX } = await import('../packages/contract/src/task-snapshot.mts');
+  const { BEADS_DEPENDENCIES_MAX } = await import('../packages/contract/src/task-snapshot.mjs');
   const edge = (from, to, type = 'blocks') => ({ issue_id: from, depends_on_id: to, type, created_at: '2026-10-16T09:00:00Z' });
   const row = (id, over = {}) => ({ id, title: `Task ${id}`, status: 'open', priority: 2, issue_type: 'task', ...over });
   const ask = row('shop-ask', { title: 'Pick the page' });
@@ -340,7 +340,7 @@ test('every row carries its links as the list read reports them, with the other 
 });
 
 test('the blocked list is capped, and the tasks a listed decision holds lead it', async () => {
-  const { TASK_BLOCKED_LIMIT } = await import('./task-snapshot-summary.mts');
+  const { TASK_BLOCKED_LIMIT } = await import('./task-snapshot-summary.mjs');
   const row = (id, over = {}) => ({ id, title: id, status: 'open', priority: 2, issue_type: 'task', ...over });
   const ask = row('shop-ask');
   const others = Array.from({ length: TASK_BLOCKED_LIMIT }, (_, index) => row(`shop-b${index}`, {

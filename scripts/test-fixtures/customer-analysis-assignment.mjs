@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { AGENT_ACCESS_PATHS, AGENT_REVIEW_COMMANDS } from '../agent-access.mts';
-import { WORKSPACE_SELECTION_HEADER } from '../browser-request-policy.mts';
+import { AGENT_ACCESS_PATHS, AGENT_REVIEW_COMMANDS } from '../agent-access.mjs';
+import { WORKSPACE_SELECTION_HEADER } from '../browser-request-policy.mjs';
 
 /** What the command for Codex asks for. */
 export const CODEX_REVIEW_SCOPES = /--scopes (\S+)/u.exec(AGENT_REVIEW_COMMANDS.codex)[1].replaceAll(',', ' ');

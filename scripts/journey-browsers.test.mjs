@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { installSteps } from '../apps/tower/e2e/install-browser.mjs';
 import { JOURNEY_BROWSERS } from '../apps/tower/e2e/journey-browsers.mjs';
-import { REPO_ROOT } from './test-config-isolation.mts';
+import { REPO_ROOT } from './test-config-isolation.mjs';
 
 // The journey browser install puts Chromium where the journeys look, from any
 // checkout or worktree. A relative PLAYWRIGHT_BROWSERS_PATH is resolved by

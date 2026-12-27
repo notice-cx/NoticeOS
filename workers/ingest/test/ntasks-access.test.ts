@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:test';
 import { openWorkspaceStore } from '@noticeos/postgres';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { hostedTaskAuthorization, hostedTaskProof, hostedTaskRequest } from '../../../scripts/hosted-task-request.mts';
-import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mts';
+import { hostedTaskAuthorization, hostedTaskProof, hostedTaskRequest } from '../../../scripts/hosted-task-request.mjs';
+import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mjs';
 import { seedConfigDocuments } from '../src/config-store.js';
 import { putCredential } from '../src/credentials.js';
 import { forgetIsolateState } from '../src/isolate-state.js';

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
-import { createTestViteServer } from "../../../scripts/test-vite-server.mts";
+import { createTestViteServer } from "../../../scripts/test-vite-server.mjs";
 import { EXTRA_HOSTS_ENV, machineHostNames, towerAllowedHosts } from "../vite/allowed-hosts";
 
 describe("the names the Tower answers to", () => {

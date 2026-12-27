@@ -1,7 +1,7 @@
 // Pure panel-review convention; no installation or runtime imports.
-import { TASK_METADATA, taskMetadataValue } from "../packages/contract/src/task-metadata.mts";
-import type { BeadsPanelReviewInput } from "../packages/contract/src/task-snapshot.mts";
-import { taskText, taskInstant, taskRecord } from "./task-snapshot-values.mts";
+import { TASK_METADATA, taskMetadataValue } from "../packages/contract/src/task-metadata.mjs";
+import type { BeadsPanelReviewInput } from "../packages/contract/src/task-snapshot.mjs";
+import { taskText, taskInstant, taskRecord } from "./task-snapshot-values.mjs";
 // The panel-review convention: one task per property per collection day,
 // filed in that property's own tracker when its weekly collection lands, due
 // a week later. The review records evidence coverage, due readbacks and any

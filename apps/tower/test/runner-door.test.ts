@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import net, { type AddressInfo } from "node:net";
 import { createServer, type ViteDevServer } from "vite";
-import { createTestViteServer } from "../../../scripts/test-vite-server.mts";
+import { createTestViteServer } from "../../../scripts/test-vite-server.mjs";
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_DOOR_HOST,

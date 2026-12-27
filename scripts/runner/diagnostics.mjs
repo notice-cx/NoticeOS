@@ -1,4 +1,4 @@
-import { captureWorkflowDiagnostic } from '../workflow-diagnostics.mts';
+import { captureWorkflowDiagnostic } from '../workflow-diagnostics.mjs';
 import { runCommand } from '../run-command.mjs';
 import { log } from './log.mjs';
 

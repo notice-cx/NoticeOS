@@ -8,7 +8,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { storedClaims, type TaskClaim } from './task-claims.mts';
+import { storedClaims, type TaskClaim } from './task-claims.mjs';
 
 /** Every status, the board the Tower asks for when it names none. */
 export const ALL_STATUSES = 'open,in_progress,blocked,deferred,closed';

@@ -1,7 +1,7 @@
 import type { DiscoverModelProviderInput, DiscoverModelProviderResult } from '@noticeos/contract';
 import { JSON_HEADERS, crossOrigin, isJsonRequest, jsonError } from './http';
 
-export { MODEL_DISCOVERY_PATH } from '../../../scripts/workspace-operations.mts';
+export { MODEL_DISCOVERY_PATH } from '../../../scripts/workspace-operations.mjs';
 
 export interface ModelDiscoveryReader {
   discoverModelProvider(input: DiscoverModelProviderInput, proof?: Request): Promise<DiscoverModelProviderResult>;

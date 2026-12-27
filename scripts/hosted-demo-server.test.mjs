@@ -10,11 +10,11 @@ import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
-import { CHANGE_CHECK_MS, CHANGE_TOPICS } from './change-topics.mts';
-import { demoScenarioHash, generateDemoScenario } from './demo-scenario.mts';
-import { captureHostedDemoServerOptions, hostedDemoRuntimeFileContent, PUBLIC_ORIGIN_PLACEHOLDER, publicPage, statcounterTag, readDemoArtifact, readHostedDemoRuntimeFile, startHostedDemoServer } from './hosted-demo-server.mts';
-import { REPO_ROOT } from './test-config-isolation.mts';
-import { v4Miniflare } from './miniflare-v4.mts';
+import { CHANGE_CHECK_MS, CHANGE_TOPICS } from './change-topics.mjs';
+import { demoScenarioHash, generateDemoScenario } from './demo-scenario.mjs';
+import { captureHostedDemoServerOptions, hostedDemoRuntimeFileContent, PUBLIC_ORIGIN_PLACEHOLDER, publicPage, statcounterTag, readDemoArtifact, readHostedDemoRuntimeFile, startHostedDemoServer } from './hosted-demo-server.mjs';
+import { REPO_ROOT } from './test-config-isolation.mjs';
+import { v4Miniflare } from './miniflare-v4.mjs';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
 const origin = 'https://demo.example.com', release = 'a'.repeat(64);
@@ -379,8 +379,8 @@ async function launchFixture(t, mode, { signal = 'SIGTERM', group = false, grace
     import { Server } from 'node:net';
     import { spawn } from 'node:child_process';
     import { runHostedDemoWorker } from ${JSON.stringify(url('hosted-demo-worker.mjs'))};
-    import { startHostedDemoServer } from ${JSON.stringify(url('hosted-demo-server.mts'))};
-    import { v4Miniflare } from ${JSON.stringify(url('miniflare-v4.mts'))};
+    import { startHostedDemoServer } from ${JSON.stringify(url('hosted-demo-server.mjs'))};
+    import { v4Miniflare } from ${JSON.stringify(url('miniflare-v4.mjs'))};
     const mode=${JSON.stringify(mode)}, trace=${JSON.stringify(trace)};
     const note=event=>appendFileSync(trace,JSON.stringify({event,pid:process.pid})+'\\n');
     const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));

@@ -3,10 +3,10 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { RESERVED_ADDRESSES, customerAddress } from './identity-protocol.mts';
+import { RESERVED_ADDRESSES, customerAddress } from './identity-protocol.mjs';
 import { DEV_DATABASE, createWorkspace, findPostgres, withDisposablePostgres } from './postgres-dev.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
-import { REPO_ROOT } from './test-config-isolation.mts';
+import { REPO_ROOT } from './test-config-isolation.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 

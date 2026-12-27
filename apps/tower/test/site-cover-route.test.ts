@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import type { WorkspaceStore } from "@noticeos/postgres";
 import { SITE_COVER_BYTE_LIMIT } from "@noticeos/contract/site-icons";
 import { createApi } from "@/lib/api";
-import { isHostedStoredRead, towerOperation } from "../../../scripts/workspace-operations.mts";
+import { isHostedStoredRead, towerOperation } from "../../../scripts/workspace-operations.mjs";
 import { handleStoredRead } from "../worker/stored-read-route";
 import type { TowerConfig } from "../worker/config-source";
 import { createTwoWorkspaceStores, postgresUnavailable } from "./postgres-store";

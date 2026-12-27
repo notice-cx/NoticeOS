@@ -5,14 +5,14 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { stripJsonc } from './jsonc.mts';
-import { LOCAL_CONNECTION_VARIABLE, UNREACHABLE_STORE_URL } from './postgres-test-copies.mts';
+import { stripJsonc } from './jsonc.mjs';
+import { LOCAL_CONNECTION_VARIABLE, UNREACHABLE_STORE_URL } from './postgres-test-copies.mjs';
 import {
   WORKER_CONFIGS,
   WRANGLER_DOT_ENV_SWITCH,
   secretFreeWorkerConfigs,
   stopLocalSecretReads,
-} from './worker-config-folder.mts';
+} from './worker-config-folder.mjs';
 
 // The unit tests' Worker configs sit in a folder with no local secrets:
 // wrangler reads `.dev.vars` from beside the config it is given,

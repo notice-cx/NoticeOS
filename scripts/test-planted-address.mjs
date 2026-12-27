@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { openStore } from '../packages/postgres/src/store.mts';
+import { openStore } from '../packages/postgres/src/store.mjs';
 
 /** A copy of `cluster`'s store whose application login answers only to a new,
  * recognizable password. Returns the address a secrets file would hold. */

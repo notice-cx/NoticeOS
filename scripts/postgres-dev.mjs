@@ -30,7 +30,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEVELOPMENT, PROFILE_SETTING } from './postgres-profile.mjs';
 import { scramVerifier } from './postgres-scram.mjs';
-import { MIGRATION_FILE } from './postgres-migration-files.mts';
+import { MIGRATION_FILE } from './postgres-migration-files.mjs';
 import { findPsql, findPostgres, MINIMUM_MAJOR } from './postgres-tools.mjs';
 import { checkedSession, OPERATOR_CONNECT_SECONDS, pair, parseCsv, PostgresUnavailable, PsqlError, psqlEnvironment, requireClient, session, THROWAWAY_CONNECT_SECONDS, variableText } from './psql-session.mjs';
 
