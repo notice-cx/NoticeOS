@@ -7,9 +7,36 @@ description: "Changes shipped, active work and completed tasks grouped by model,
 
 The Agents page shows changes shipped, work in progress, blocked work and completed tasks, grouped by model. It ranks no model and gives no award: closes, close times and runs of days are counts an agent can raise by splitting or rushing work.
 
+## Work history {#work-history}
+
+A customer workspace shows **Work history** first. It lists saved analysis runs, tasks an agent holds or recently closed, and the briefings Notice writes with a connected model, for every product. **Stalled**, **Active**, **Waiting** and **Finished** group them. Open an entry for its purpose, changed files, evidence, checks, approval limits, spending and next step. Facts Notice does not receive say **Not reported to Notice**.
+
+| State | What Notice knows |
+| --- | --- |
+| **Reported in progress** | The agent opened the run in the last hour, or its task changed in the last 24 hours |
+| **No recent report** | That time passed without another call or change. The agent may still be running |
+| **Status unknown** | The task snapshot is out of date, or a Notice run ended without a record |
+| **Stop requested** | A person asked for a stop. The agent has not confirmed it |
+| **Confirmed stopped** | The agent working on the run answered the request and ended it. If more than one agent opened the run, this state is not used |
+| **Reported finished**, **Reported unfinished** | The agent's own result or close |
+| **Verified by Notice**, **Checked: missed its target** | An outcome check that names the task closed with that answer |
+
+### Change who does the work
+
+Owners and operators can change a saved analysis run. Every run has an assignment number, which goes up when the work changes hands. An agent submits its result under the number it read, and Notice refuses an earlier one in the same database transaction that would save it.
+
+- **Ask to stop** refuses the agent's result from then on. The agent reads the request the next time it calls Notice.
+- **Take over** ends the agent's assignment at once. You then record the result on the run.
+- **Redirect**, or **Hand to an agent** after you took over, starts a new assignment with an optional direction. Choose one of your connected agents or leave it open to any that may submit reviews.
+- **Start again** replaces an open run with a new one from the same saved evidence. **Retry** does the same for a run that ended unfinished. Sending an interrupted retry again starts no second run.
+- **Pause all agent work** and **Pause work on** a product refuse results and search term proposals from agents until you resume. A result you record yourself is still accepted.
+- **End an agent's access** opens [**Settings** > **Connected agents**](/tower/settings#connected-agents). Disconnecting refuses the agent's next call. It does not confirm that the agent stopped.
+
+Notice cannot stop, pause or redirect the program running an external agent, or work held in Ntasks. Do that in the agent's app, and assign the task to someone else in Ntasks. None of these controls lets an agent publish.
+
 ## What you see
 
-When an agent is blocked, open **Review decision** to see the pending request holding up that task. If no request can be identified, **Review blocked task** opens the task itself. Select another assignment to see its progress. Pause or redirect the agent in the app running it.
+Where there is no **Work history**, the page starts with each agent's current tasks. When an agent is blocked, open **Review decision** to see the pending request holding up that task. If no request can be identified, **Review blocked task** opens the task itself. Select another assignment to see its progress. Pause or redirect the agent in the app running it.
 
 The weekly summary shows changes shipped in the last 7 days compared with the 7 days before, plus **In progress**, **Blocked** and **Time to finish**. A change is shipped when it merged or went live, and a pull request counts once however many tasks closed with it. Where the task source records no merges, the page shows tasks closed in their place and no shipped column. Time to finish is the median task duration across the history, calculated from valid claim and close times.
 

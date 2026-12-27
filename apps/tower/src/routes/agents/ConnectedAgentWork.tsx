@@ -2,7 +2,6 @@ import { Activity, ArrowRight, ArrowUpRight, CircleAlert, CircleHelp } from "luc
 import { useId } from "react";
 import { Link } from "react-router-dom";
 import { actorIdentity } from "@notice-cx/ntasks-ui/actors";
-import { TASK_BLOCKING_DEPENDENCIES } from "@noticeos/contract/task-gate";
 import { ageMs, formatAge, isAmber } from "@shared/freshness";
 import { WORK_POLL_CADENCE_HOURS, type WorkItem, type WorkPayload } from "@shared/work";
 import type { AssetCard } from "@shared/wall";
@@ -16,6 +15,7 @@ import { useVerifiedDemoMode } from "@/lib/browser-context";
 import { taskPath } from "@/lib/task-path";
 import { cn } from "@/lib/utils";
 import { PANEL } from "./agent-panels";
+import { blockingDecision } from "./work-entries";
 
 interface Props {
   work?: Pick<WorkPayload, "capturedAt" | "projects">;
@@ -105,9 +105,7 @@ export function ConnectedAgentWork({ work, failed, nowMs }: Props) {
       const actor = item.assignee && actorIdentity(item.assignee);
       if (!actor || actor.kind !== "agent" || !["in_progress", "blocked"].includes(item.status)) continue;
       const age = item.updatedAt && Date.parse(item.updatedAt) <= nowMs ? ageMs(nowMs, item.updatedAt) : null;
-      const decision = !stale && item.status === "blocked" ? project.waiting?.find(entry =>
-        !entry.closedAt && entry.status !== "closed" && !entry.choice && item.dependencies?.some(edge =>
-          edge.id === entry.id && edge.status !== "closed" && TASK_BLOCKING_DEPENDENCIES.includes(edge.type))) : undefined;
+      const decision = stale ? undefined : blockingDecision(project, item);
       const assignments = agents.get(actor.name) ?? [];
       assignments.push({ item, decision, age, site, product: project.name, asset: project.asset });
       agents.set(actor.name, assignments);
