@@ -114,15 +114,23 @@ test('one workspace goes back to its backup while another keeps working', { time
       rmSync(files, { recursive: true });
       record(startedAt, { archive: 'report-files.tar.gz', sha256: sha(readFileSync(archive)) });
     };
-    const damagedKey = `workspaces/${north.workspaceId}/raw/damaged`, newerKey = `workspaces/${north.workspaceId}/raw/newer`;
+    const damagedKey = `workspaces/${north.workspaceId}/raw/damaged`, newerKey = `workspaces/${north.workspaceId}/raw/newer`, laterKey = `workspaces/${north.workspaceId}/raw/later`;
+    const storedFiles = () => readdirSync(path.join(state, 'r2'), { recursive: true }).filter(file => file.includes('/blobs/')).map(file => path.join(state, 'r2', file));
+    const holding = text => storedFiles().filter(file => readFileSync(file, 'utf8') === text);
+    /** Changes the stored bytes behind the store's back, and not their size. */
+    const damage = (text, bytes) => {
+      assert.deepEqual([holding(text).length, bytes.length], [1, text.length]);
+      writeFileSync(holding(text)[0], bytes);
+    };
+    const textOf = async key => (await bucket.get(key))?.text();
     await bucket.put(damagedKey, 'original bytes');
     await bucket.put(newerKey, 'old');
+    await bucket.put(laterKey, 'at the backup');
     backUp(takenAt);
     await bucket.put(newerKey, 'new');
-    const damagedFile = readdirSync(path.join(state, 'r2'), { recursive: true })
-      .filter(file => file.includes('/blobs/')).map(file => path.join(state, 'r2', file))
-      .find(file => readFileSync(file, 'utf8') === 'original bytes');
-    writeFileSync(damagedFile, 'tampered bytes');
+    await bucket.put(laterKey, 'saved after the backup');
+    damage('original bytes', 'tampered bytes');
+    damage('saved after the backup', 'wreck after the backup');
 
     // Since then both customers worked on. North's data was damaged, and North made decisions that must hold.
     live.run(`UPDATE noticeos.annotations SET note='Damaged' WHERE workspace_id='${north.workspaceId}';
@@ -160,7 +168,7 @@ test('one workspace goes back to its backup while another keeps working', { time
     // The dump names the roles the separate Postgres already has after its first load.
     const again = { ...server, file: () => {} };
     const checked = await step('check');
-    assert.equal(checked.files.returned, 2);
+    assert.deepEqual([checked.files.returned, checked.files.leftOut, checked.files.spare], [3, [], []]);
     assert.equal(await (await bucket.get(damagedKey)).text(), 'tampered bytes');
     assert.deepEqual(everything(live, `workspace_id='${north.workspaceId}'`), atFirst, 'a check changes nothing');
     assert.equal(await bucket.get(north.first), null);
@@ -195,6 +203,7 @@ test('one workspace goes back to its backup while another keeps working', { time
       { document_key: 'integrations', version_before: '2', version_after: '3', actor: 'operator' }]);
     assert.equal(await (await bucket.get(damagedKey)).text(), 'original bytes');
     assert.equal(await (await bucket.get(newerKey)).text(), 'new');
+    assert.deepEqual([await textOf(laterKey), holding('wreck after the backup')], ['at the backup', []], 'no bytes without a name stay in the store');
     const returned = await bucket.get(north.first);
     assert.equal(await returned.text(), 'north report from before the backup');
     assert.deepEqual(returned.customMetadata, { site: 'shop' });
@@ -247,6 +256,10 @@ test('one workspace goes back to its backup while another keeps working', { time
       await assert.rejects(step('apply', { server: again }), /restored already/u);
       await assert.rejects(step('undo'), /opened again at .+ Add --delete-since-open/u);
       const undone = await step('undo', { deleteSinceOpen: true });
+      // A file that no record names is as it was, also when it was damaged.
+      assert.deepEqual([undone.filesAsBefore, await textOf(damagedKey), await textOf(laterKey), holding('at the backup')], [2, 'tampered bytes', 'wreck after the backup', []]);
+      assert.match(describeRestore(undone), /Damaged report files that the restore had replaced, now as they were before it: 2\./u);
+      assert.equal(existsSync(path.join(work, 'replaced')), false);
       assert.deepEqual(rowsOf(north, 'SELECT note FROM noticeos.annotations WHERE workspace_id=$ws'), [{ note: 'Damaged' }]);
       assert.deepEqual(rowsOf(north, 'SELECT asset_id, display_name, domain, status FROM noticeos.assets WHERE workspace_id=$ws ORDER BY asset_id'), [
         { asset_id: 'added', display_name: 'Added', domain: 'shop.north.example', status: 'live' },
@@ -256,6 +269,8 @@ test('one workspace goes back to its backup while another keeps working', { time
       assert.deepEqual(undone.paidNotRepeated, []);
       await assert.rejects(step('open'), /already closed before the restore/u);
       assert.deepEqual(rowsOf(north, 'SELECT status FROM noticeos.workspaces WHERE workspace_id=$ws'), [{ status: 'suspended' }]);
+      await bucket.put(damagedKey, 'original bytes');
+      await bucket.delete(laterKey);
     });
 
     await t.test('a named connection comes back only when it opens as this workspace’s own', async () => {
@@ -388,6 +403,7 @@ test('one workspace goes back to its backup while another keeps working', { time
       const northStep = (action, options) => step(action, { server: again, work: folder, ...options });
       live.run(`UPDATE noticeos.workspaces SET status='active' WHERE workspace_id='${north.workspaceId}';
         UPDATE noticeos.annotations SET note='Damaged again' WHERE workspace_id='${north.workspaceId}'`);
+      await bucket.delete(damagedKey);
       const damaged = note();
       await assert.rejects(northStep('apply', { live: stopping('before') }), /stopped/u);
       reset();
@@ -430,6 +446,53 @@ test('one workspace goes back to its backup while another keeps working', { time
       const undone = await northStep('undo', { deleteSinceOpen: true });
       assert.deepEqual([undone.leftErased, notes()], [['shop'], '0']);
       assert.deepEqual(rowsOf(north, "SELECT status FROM noticeos.assets WHERE workspace_id=$ws AND asset_id='shop'"), [{ status: 'retired' }]);
+      await northStep('open');
+    });
+
+    await t.test('a file that is damaged in the backup is named before the workspace closes, and left out only when asked', async () => {
+      const folder = path.join(root, 'work-damaged'), own = `workspace_id='${north.workspaceId}'`, at = file => `workspaces/${north.workspaceId}/raw/${file}`;
+      const northStep = (action, options) => step(action, { server: again, work: folder, ...options }).finally(() => reset());
+      const lost = await put(north, 'lost whole', 'system'), both = at('both'), spare = at('spare');
+      archived(north, lost, { site: 'system' });
+      for (const file of ['both', 'fixed', 'good', 'spare']) await bucket.put(at(file), `${file} whole`);
+      for (const file of ['both', 'lost', 'spare']) damage(`${file} whole`, `${file} WRONG`);
+      const startedAt = new Date().toISOString();
+      backUp(startedAt);
+      await bucket.put(spare, 'spare whole');
+      await bucket.delete([lost, at('good')]);
+      damage('fixed whole', 'fixed WRONG');
+      const all = async () => [await textOf(both), await textOf(at('fixed')), await textOf(at('good')), await textOf(lost), await textOf(spare), storedFiles().length];
+      const standing = () => live.text(`SELECT status FROM noticeos.workspaces WHERE ${own}`).trim();
+      const start = await all(), rows = everything(live, own);
+      assert.deepEqual([start.slice(0, 5), standing()], [['both WRONG', 'fixed WRONG', undefined, undefined, 'spare whole'], 'active']);
+
+      for (const kind of ['folder', 'archive']) {
+        if (kind === 'archive') packed(startedAt);
+        const checked = await northStep('check');
+        assert.deepEqual([checked.files.returned, checked.files.leftOut, checked.files.spare, checked.files.missing], [2, [both, lost], [spare], 0], kind);
+        const text = describeRestore(checked);
+        assert.ok(text.includes(`stay as they are now: 2.\n  ${both}\n  ${lost}\nApply refuses because of them.`), text);
+        assert.ok(text.includes(`whole on this server, so nothing is lost: 1.\n  ${spare}\n`), text);
+        assert.doesNotMatch(describeRestore(await northStep('check', { withoutDamagedFiles: true })), /Apply refuses/u);
+        await assert.rejects(northStep('apply'), error => error.message.startsWith(`The backup's copy of 2 report files is damaged:\n  ${both}\n  ${lost}\nNothing was changed.`) && /--without-damaged-files/u.test(error.message));
+        assert.deepEqual([await all(), everything(live, own), standing(), existsSync(folder)], [start, rows, 'active', false], 'nothing changed, and the workspace never closed');
+      }
+
+      // Another customer's job keeps the restore from listing its files. Opening the workspace then finds the damaged one as it was.
+      const busy = `workspace_id='${south.workspaceId}' AND occurrence='${new Date(due - 2 * DAY).toISOString()}/workspace'`;
+      paidRun(south, `${new Date(due - 2 * DAY).toISOString()}/workspace`, 'running', { finished: false });
+      live.run(`UPDATE noticeos.hosted_job_occurrences SET lease_expires_at=now()+interval '1 hour' WHERE ${busy}`);
+      await assert.rejects(northStep('apply', { withoutDamagedFiles: true, waitMinutes: 0 }), /Still running after 0 minutes: dataforseo/u);
+      assert.equal(holding('fixed whole').length, 1);
+      await assert.rejects(northStep('open', { waitMinutes: 0 }), /Still running after 0 minutes: dataforseo/u);
+      live.run(`SET session_replication_role = replica; DELETE FROM noticeos.hosted_job_attempts WHERE ${busy}; DELETE FROM noticeos.hosted_job_occurrences WHERE ${busy};`);
+
+      const done = await northStep('apply', { withoutDamagedFiles: true });
+      assert.deepEqual([done.files.returned, done.files.leftOut, done.files.missing], [2, [both, lost], 0]);
+      assert.match(describeRestore(done), /Damaged in the backup, so they cannot come back from it and stay as they are now: 2\.\n {2}workspaces\/.+\/both\n/u);
+      assert.deepEqual((await all()).slice(0, 5), ['both WRONG', 'fixed whole', 'good whole', undefined, 'spare whole']);
+      const undone = await northStep('undo');
+      assert.deepEqual([undone.filesTakenAway, undone.filesAsBefore, await all()], [1, 1, start]);
       await northStep('open');
     });
 
