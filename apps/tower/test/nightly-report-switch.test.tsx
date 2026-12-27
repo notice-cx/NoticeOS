@@ -96,7 +96,7 @@ describe("NightlyReportSwitch", () => {
     mount(asset, { ...wiring, lastPulseReceivedAt: null });
     const notSetUp = screen.getByRole("button", { name: "Not set up" });
     expect(notSetUp).toHaveAttribute("aria-pressed", "true");
-    expect(notSetUp).toHaveClass("text-muted-foreground");
+    expect(notSetUp).toHaveClass("text-secondary-foreground");
     expect(screen.queryByRole("button", { name: "Expected" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "No report" }));

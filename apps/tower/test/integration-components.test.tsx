@@ -456,9 +456,9 @@ describe("IntegrationStateChip — state → palette + affordance", () => {
     expect(getByText("Failing").className).toContain("text-error");
     expect(getByText("Overdue").className).toContain("text-warn");
     expect(getByText("Collecting").className).toContain("text-foreground");
-    expect(getByText("Not connected").className).toContain("text-muted-foreground");
+    expect(getByText("Not connected").className).toContain("text-secondary-foreground");
     expect(getByText("Not using").className).toContain("text-info");
-    expect(getByText("Doesn't apply").className).toContain("text-muted-foreground");
+    expect(getByText("Doesn't apply").className).toContain("text-secondary-foreground");
     expect(getByText("Signed in").className).toContain("text-connected");
   });
 
