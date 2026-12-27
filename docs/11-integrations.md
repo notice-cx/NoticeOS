@@ -1279,11 +1279,13 @@ scheduled collection buys the report again before its next regular date, and a r
 that leaves it out for this reason is marked as failed. Every saved answer names all
 searches of its report, so a search term or a competitor that changed since makes no
 difference. Answers that an earlier version saved do not name them, and the current
-settings then decide which searches belong to the report. An answer that was lost, or a
-search that DataForSEO refused, is left out, and the report is recorded as incomplete. A
-search that was never asked for is no part of the report once its term has ended or was
+settings then decide which searches belong to the report. A paid answer that was lost, or
+a search that DataForSEO refused, is left out, and the report is recorded as incomplete.
+A search panel is also recorded without a search that DataForSEO reported as failed.
+A search that was not paid for is no part of the report once its term has ended or was
 taken off the list. The report is bought again when no usable answer was saved for it, or
-when it still misses a search that was never asked for and no recovery finishes it.
+when it still misses a search that is not known to be paid for and no recovery finishes
+it.
 A list of competitor terms or AI questions that was paid for in full is not bought
 again before its 28 days are over.
 When a search panel or a list of competitor terms is stopped halfway, the daily recovery
@@ -1361,8 +1363,8 @@ When a paid answer cannot be saved, the collector goes on and stores the report 
 the answers it holds. For a search panel or a list of competitor terms it also tries
 to save the answer once more at the end, unless another run has saved one by then.
 After three such answers it buys no more searches for that report. When neither an
-answer nor the report could be stored, the recovery of a later day does not buy that
-search again and stores the report with the other answers.
+answer nor the report could be stored, the next daily recovery does not buy that search
+again, also on the same day, and stores the report with the other answers.
 
 When the app's own storage cannot be read, the collector cannot tell what was paid
 for, so it buys nothing for that report, and a scheduled run is marked as failed.

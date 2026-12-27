@@ -1041,3 +1041,14 @@ it.each([['UTC', '2026-12-22T00:05:00Z', '2026-12-21', '2026-12-21'], ['Pacific/
     expect((await cutReports()).at(-1)).toEqual(unmarked(date, 4));
     expect(panelCalls(provider.calls)).toBe(4);
   });
+
+it.each([['the other terms were replaced', false], ['the other terms were replaced', true]] as const)(
+  'buys the whole panel two days after the credit ran out when %s (a daily recovery follows: %s)', async (_, follows) => {
+    await tracking(terms(3));
+    const provider = connected();
+    await weekly(terms(3), follows)('2026-12-21T12:45:00Z', stoppedAfter(provider, 2));
+    expect(panelCalls(provider.calls)).toBe(2);
+    const replaced = [...terms(1), 'meadow parking', 'meadow opening hours'];
+    expect((await weekly(replaced, follows)('2026-12-23T12:45:00Z', provider.fetchImpl)).outcomes.at(-1)).toMatchObject({ status: 'success', reportDate: '2026-12-23' });
+    expect(await cutReports()).toContainEqual(unmarked('2026-12-23', 6));
+  });

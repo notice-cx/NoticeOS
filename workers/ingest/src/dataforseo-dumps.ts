@@ -1729,6 +1729,12 @@ function isStopped(code: string | null): boolean {
     || /^dataforseo_(?:http_5\d\d|(?:task_)?(?:5\d{4}|4010[13]))$/u.test(code));
 }
 
+/** A list about competitors that asks once for each of them. */
+const isCompetitorList = (spec: ReportSpec) => spec.competitors !== undefined && spec.independentRequests === true;
+
+/** Whether a report waits for a search that failed this way, and is not stored without it. */
+const waitsFor = (spec: ReportSpec, code: string) => isCompetitorList(spec) ? isStopped(code) : refusesAccount(code);
+
 /** The login, the approval for it, the credit or the rate limit: no other search is
  * likely to be answered now. */
 function refusesAccount(code: string): boolean {
@@ -1978,14 +1984,14 @@ async function collectReport(
   // at once. A panel is due again after that week, so it goes on without a search that
   // failed, and waits only when DataForSEO refuses the account: then no other would be
   // answered either.
-  const isList = spec.competitors !== undefined && spec.independentRequests === true;
+  const isList = isCompetitorList(spec);
   const lastDay = lateReportDate(reportDate, reportDateOffset(requestedAt.slice(0, 10), 1)) !== reportDate;
   const waits = budget.finishedLater && !lastDay;
   // The new week's collection buys the whole panel, so after its week the old one is stored
   // with what it has. A run that was due in that week still finishes it after midnight.
   const closes = collection?.closing === true
     || (spec.name === 'serp-panel' && lateReportDate(reportDate, (collection?.dueAt ?? requestedAt).slice(0, 10)) !== reportDate);
-  const leavesOwed = (code: string) => waits && (isList ? isStopped(code) : refusesAccount(code));
+  const leavesOwed = (code: string) => waits && waitsFor(spec, code);
   // Why the report misses a search that a later run can still get an answer for.
   let missed: SignalError | null = null;
   let refused = false;
@@ -2087,9 +2093,10 @@ async function collectReport(
         carriedCostUsd += ticket.costUsd;
         carriedAccountedUsd += ticket.costUsd;
       }
-      // An earlier day can have paid for a search whose answer was then lost. It is not bought again.
-      // Neither is a term that ended since, whose day can end earlier than the report's.
-      const lost = (late || (!queued && termEnded(budget, until))) && !kept && !ticket && await wasPaidFor(env.STORE, target.asset, await dataForSeoRequestIdentity(target.asset, spec.name, reportDate, body));
+      // An earlier run can have paid for a search whose answer was then lost. No later day buys it
+      // again, nor does the daily recovery on the same day. A person still can on that day. Neither
+      // is a term bought that ended since, whose day can end earlier than the report's.
+      const lost = (late || (isPanel && !collection && budget.comesBack /* the daily recovery */) || (!queued && termEnded(budget, until))) && !kept && !ticket && await wasPaidFor(env.STORE, target.asset, await dataForSeoRequestIdentity(target.asset, spec.name, reportDate, body));
       planned.push({ body, label, until, checkpointKey, checkpoint: kept ? checkpoint : null, found, ticket, lost });
     }
     reading = false;
@@ -2575,35 +2582,51 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
 
 /** What a repair can store for this report and date: the answers that were saved for it, in
  * the order they were asked for. The newest of them names every search of the report, so
- * that neither the terms nor the competitors of today decide what belongs to it. Answers
- * of an earlier version name none, and then today's settings do. `without` counts the
- * searches that were asked for and have no answer here. Null when no saved answer can be
- * used, or when a search was never asked for and still could be: one whose term has ended
- * or left the list since is no part of the report. */
+ * that neither the terms nor the competitors of today decide what belongs to it. `without`
+ * counts the searches that it is stored without: one whose paid answer was lost, and one
+ * that failed in a way that the report does not wait for (`waitsFor`). Any other search
+ * without an answer is open: it is not known to be paid for. With an open search, and for
+ * answers of an earlier version, which name no searches, today's settings decide: null
+ * while they ask for an open search, and else it is no part of the report. Null also when
+ * no saved answer can be used. */
 async function savedReport(env: IngestEnv, objects: SignalObjectScope, item: PlannedReport, panel: SerpPanelConfig, date: string, today: string, signal?: AbortSignal): Promise<{
   answers: { key: string; checkpoint: DataForSeoRequestCheckpoint }[]; without: number } | null> {
   const { target, report } = item;
   const prefix = objects.key(`${checkpointPrefix(target.asset, date)}/${report.name}`) + '/';
   const saved = new Map<string, { key: string; checkpoint: DataForSeoRequestCheckpoint }>();
+  const failed = new Set<string>();
   let bytes = 0;
   let plan: DataForSeoRequestCheckpoint['plan'];
   for (const { key } of (await env.RAW_SIGNALS.list({ prefix, limit: CHECKPOINT_OBJECT_LIMIT })).objects) {
     signal?.throwIfAborted();
     const answer = await confirmedDataForSeoCheckpoint(env, objects, key, item, date, ARCHIVE_BYTE_LIMIT - bytes);
     if (!answer) continue;
+    const { checkpoint, identity } = answer;
+    if (checkpoint.taskError) {
+      if (!waitsFor(report, checkpoint.taskError.code)) failed.add(identity);
+      continue;
+    }
     bytes += answer.bytes;
-    saved.set(answer.identity, { key, checkpoint: answer.checkpoint });
-    const own = answer.checkpoint.plan;
-    if (own && (!plan || own.madeAt > plan.madeAt)) plan = own;
+    saved.set(identity, { key, checkpoint });
+    if (checkpoint.plan && (!plan || checkpoint.plan.madeAt > plan.madeAt)) plan = checkpoint.plan;
   }
   if (saved.size === 0) return null;
-  const searches = plan?.searches ?? (await searchesToday(env, item, panel, date, today)).map(({ search }) => search);
-  const missing = searches.filter((search) => !saved.has(search));
-  const asked = await askedFor(env.STORE, target.asset, missing);
-  const never = missing.filter((search) => !asked.has(search));
-  if (never.length > 0 && (await searchesToday(env, item, panel, date, today)).some(({ search, ended }) => !ended && never.includes(search))) return null;
-  const answers = searches.flatMap((search) => saved.get(search) ?? []);
-  return answers.length > 0 ? { answers, without: missing.length - never.length } : null;
+  const openAmong = async (searches: string[]) => {
+    const missing = searches.filter((search) => !saved.has(search) && !failed.has(search));
+    const paid = await paidSearches(env.STORE, target.asset, missing);
+    return new Set(missing.filter((search) => !paid.has(search)));
+  };
+  let searches = plan?.searches ?? [];
+  let open = await openAmong(searches);
+  if (!plan || open.size > 0) {
+    const current = await searchesToday(env, item, panel, date, today), now = current.map(({ search }) => search);
+    const openNow = await openAmong(now);
+    if (current.some(({ search, ended }) => !ended && openNow.has(search))) return null;
+    if (!plan) [searches, open] = [now, openNow];
+  }
+  const settled = searches.filter((search) => !open.has(search));
+  const answers = settled.flatMap((search) => saved.get(search) ?? []);
+  return answers.length > 0 ? { answers, without: settled.length - answers.length } : null;
 }
 
 /** The searches of a report filed under `date` by the settings of `today`, and whether each
@@ -2617,16 +2640,12 @@ async function searchesToday(env: IngestEnv, item: PlannedReport, panel: SerpPan
     search: await dataForSeoRequestIdentity(item.target.asset, item.report.name, date, body), ended: until !== undefined && until <= today })));
 }
 
-/** The searches among these that a customer server sent, live or through the queue. A
- * search is recorded before it is sent, also when its answer is then lost or costs nothing. */
-async function askedFor(store: WorkspaceStore, asset: string, searches: string[]): Promise<Set<string>> {
-  if (searches.length === 0) return new Set();
+/** The searches among these that a customer server is known to have paid for, live or
+ * through the queue. */
+async function paidSearches(store: WorkspaceStore, asset: string, searches: string[]): Promise<Set<string>> {
   const keys = new Map((await Promise.all(searches.map(async (search) => await Promise.all([search, ...queueRequestKeys(search)]
     .map(async (key) => [await customerDataForSeoRequestKey(key), search] as const))))).flat());
-  const rows = await store.read((tx) => tx.query<{ key: string }>(
-    `SELECT DISTINCT request_key AS key FROM noticeos.dataforseo_request_charges WHERE asset_id = $1 AND request_key = ANY($2::text[])`,
-    [asset, [...keys.keys()]]));
-  return new Set(rows.map(({ key }) => keys.get(key)!));
+  return new Set([...await paidRequestKeys(store, asset, [...keys.keys()])].map((key) => keys.get(key)!));
 }
 
 /** Null when the dates to repair could not be found: nothing was repaired, and
@@ -2704,7 +2723,8 @@ async function removeRepairedCheckpoints(env: IngestEnv, objects: SignalObjectSc
   } catch { console.warn('dataforseo_checkpoint_cleanup_failed'); }
 }
 
-/** A saved answer that its own purchase confirms, and the identity of the search it answers. */
+/** A saved answer that its own purchase confirms, or a saved failure (`taskError`), and the
+ * identity of the search that it belongs to. */
 async function confirmedDataForSeoCheckpoint(env: IngestEnv, objects: SignalObjectScope, key: string, { target, report }: PlannedReport,
   date: string, remainingBytes: number): Promise<{ checkpoint: DataForSeoRequestCheckpoint; bytes: number; identity: string } | null> {
   if (!objects.owns(key)) return null;
@@ -2722,9 +2742,8 @@ async function confirmedDataForSeoCheckpoint(env: IngestEnv, objects: SignalObje
   try { value = JSON.parse(text) as Partial<DataForSeoRequestCheckpoint>; }
   catch { return null; }
   if (!value || value.schemaVersion !== 1 || value.asset !== target.asset || value.report !== report.name || value.reportDate !== date
-    || value.costAccounted !== true || value.priceConfirmed !== true || value.taskError !== null
-    || !value.page?.request || typeof value.page.request.attempts !== 'number' || !Number.isSafeInteger(value.page.request.attempts) || value.page.request.attempts < 1
-    || dataForSeoProviderStatus(value.page.response) !== 'completed') return null;
+    || value.costAccounted !== true || value.priceConfirmed !== true || value.taskError === undefined
+    || !value.page?.request || typeof value.page.request.attempts !== 'number' || !Number.isSafeInteger(value.page.request.attempts) || value.page.request.attempts < 1) return null;
   const body = asRecord(value.page.request.body), { label } = value.page.request;
   // The key is a hash of what was asked, so an answer can't pass for one to another search.
   if (!body || (label !== undefined && typeof label !== 'string') || value.requestHash !== hash
@@ -2732,12 +2751,14 @@ async function confirmedDataForSeoCheckpoint(env: IngestEnv, objects: SignalObje
   // A search from the queue was billed when it was handed in, so its answer names no bill.
   const queued = report.name === 'serp-panel' && value.page.request.path === DATAFORSEO_QUEUE_PATHS.handIn;
   if (!queued && value.page.request.path !== report.path) return null;
+  const identity = await dataForSeoRequestIdentity(target.asset, report.name, date, body);
+  if (value.taskError) return { checkpoint: value as DataForSeoRequestCheckpoint, bytes: saved.size, identity };
+  if (dataForSeoProviderStatus(value.page.response) !== 'completed') return null;
   const billed = queued ? null : billedDataForSeoCost(value.page.response);
   if (!queued && billed === null) return null;
   const parsed = parseProviderResponse(200, value.page.response, report.name, report.independentRequests === true);
   if (parsed.taskError || parsed.providerRows !== value.providerRows
     || Boolean(parsed.rankedKeywordsTruncated) !== Boolean(value.rankedKeywordsTruncated)) return null;
-  const identity = await dataForSeoRequestIdentity(target.asset, report.name, date, body);
   const chargeKeys = await Promise.all((queued ? queueRequestKeys(identity) : [identity]).map(customerDataForSeoRequestKey));
   const [charge] = await env.STORE.read(tx => tx.query<{ settled: number; unresolved: number; cost: string | null; billed: string | null }>(`
     SELECT count(*) FILTER (WHERE provider_completed)::int AS settled,

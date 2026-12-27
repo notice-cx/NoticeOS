@@ -820,6 +820,28 @@ describe('the lists about competitors', () => {
     expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example', 'first.example', 'second.example', 'third.example']);
   });
 
+  const timedOut = (async () => { throw new TypeError('Synthetic lost answer'); }) as typeof fetch;
+  it.each<[why: string, instead: (fetchImpl: typeof fetch) => typeof fetch, moved?: boolean]>([
+    ['DataForSEO fails on two of its searches', (fetchImpl) => refusing(fetchImpl, 200, 50401)],
+    ['DataForSEO fails on two of its searches and charges for them', (fetchImpl) => refusing(fetchImpl, 200, 50401, 0.024)],
+    ['two of its searches get no answer', () => timedOut],
+    ['the credit runs out after its first search', (fetchImpl) => refusing(fetchImpl, 402, 40200)],
+    ['the credit runs out after its first search and the country is changed', (fetchImpl) => refusing(fetchImpl, 402, 40200), true]])(
+    'collects the whole list with the next weekly run on a customer server when %s, it is not stored and no recovery finishes it', async (_, instead, moved) => {
+      await saveCap();
+      const { fetchImpl, take } = provider(), terms = ['competitor-terms'];
+      const now = moved ? { ...HOSTED_AND_DAILY, laneRegister: { assets: { [SITE]: { dataforseo: { locationCode: 2826, languageCode: 'en' } } } } } : { ...HOSTED, recoveryFollows: false };
+      await sweep(0, fetchImpl, ['serp-competitors'], HOSTED);
+      await failing('put', (key) => !isSavedAnswer(key), () => sweep(7, ((input, init) => (String(init?.body).includes('first.example') || !String(input).endsWith(TERMS) ? fetchImpl : instead(fetchImpl))(input, init)) as typeof fetch, terms, HOSTED_AND_DAILY));
+      expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example']);
+      if (moved) await recovery(8, fetchImpl, terms, true, now);
+      expect((await sweep(14, fetchImpl, terms, now)).outcomes.at(-1)).toMatchObject({ status: 'success', reportDate: '2026-08-10', providerRows: 3 });
+      expect((await pgAll(`SELECT report_date::text AS date, request_count::int AS searches FROM noticeos.archive_runs WHERE report = 'competitor-terms' AND status <> 'error'`)).results)
+        .toEqual([{ date: '2026-08-10', searches: 3 }]);
+      await sweep(21, fetchImpl, terms, now);
+      expect(take(TERMS).map(({ target1 }) => target1)).toEqual(['first.example', 'first.example', 'second.example', 'third.example']);
+    });
+
   it('leaves a half-bought list to the daily recovery when a second whole collection of the week repairs what it finds (customer server)', async () => {
     await saveCap();
     const { fetchImpl, take } = provider(), terms = ['competitor-terms'], failing = refusing(fetchImpl, 200, 50401);
@@ -1239,6 +1261,25 @@ describe('the lists about competitors', () => {
       expect((await recovery(8, fetchImpl, [report], hosted, mode)).outcomes).toMatchObject([{ report, reportDate: '2026-08-03', status: 'success', costUsd: 0 }]);
       expect((await recovery(9, fetchImpl, [report], hosted, mode)).outcomes).toEqual([]);
       expect(searches()).toBe(paid);
+    });
+
+  // After three answers that could not be saved, the collection buys no more searches of a report.
+  it.each([['competitor-terms', TERMS, 2], ['serp-panel', SERP_PATH, 3]])(
+    'buys no search of a report (%s, %s) again when the recovery runs on the day that %i of its answers were lost (standalone server)', async (report, path, lost) => {
+      await saveCap();
+      const { fetchImpl, asked } = provider(), mode = { serpPanelDelivery: 'live' as const }, searches = () => asked.filter((call) => path.endsWith(call.path)).map(({ task }) => JSON.stringify(task));
+      await sweep(0, fetchImpl, ['serp-competitors'], mode);
+      let first: string | undefined;
+      await failing('put', (key) => !isSavedAnswer(key) || key !== (first ??= key), () => sweep(7, fetchImpl, [report], mode));
+      expect(searches()).toHaveLength(1 + lost);
+      expect((await recovery(7.1, fetchImpl, [report], false, mode)).outcomes).toMatchObject([{ report, reportDate: '2026-08-03', status: 'success' }]);
+      for (const day of [8, 9]) expect((await recovery(day, fetchImpl, [report], false, mode)).outcomes).toEqual([]);
+
+      const all = report === 'serp-panel' ? panelCallCount(PANEL_QUERIES) : 3;
+      expect([searches().length, new Set(searches()).size]).toEqual([all, all]);
+      expect((await pgAll(`SELECT request_count::int AS searches FROM noticeos.archive_runs WHERE report = '${report}' AND status <> 'error'`)).results).toEqual([{ searches: all - lost }]);
+      expect((await pgAll(`SELECT error_message AS message FROM noticeos.archive_runs WHERE report = '${report}' AND error_code LIKE 'dataforseo_partial_%'`)).results)
+        .toEqual([{ message: expect.stringContaining(`${lost} of ${all} calls unanswered`) as string }]);
     });
 
   it.each([['competitor-terms', TERMS, false], ['competitor-terms', TERMS, true], ['serp-panel', SERP_PATH, false], ['serp-panel', SERP_PATH, true]])(
