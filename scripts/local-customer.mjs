@@ -409,7 +409,7 @@ export function customerBackupOwner({ deployment, leftOut, workspaces }) {
 }
 
 /** Runtime composition shared by the disposable fixture and its read-only shadow. */
-export async function startCustomerRuntime(plan, { customer, outbox, workerState, deliver, mailFrom = MAIL_SENDER, membershipMail = false, tellOperator, connectionString,
+export async function startCustomerRuntime(plan, { customer, outbox, workerState, deliver, mailFrom = MAIL_SENDER, membershipMail = false, operator, connectionString,
   identityDatabase, identitySecret, credentialsKey, hostGoogleClient, workspaces, ntasksOrigin = null, grantConnectionString,
   startSchedules, fixtureProvider, shadowAdmission, resumeSince, backupResumeSince, operating, deployment, demo, previewOnly = false, build = buildCustomer,
   log = writeCustomerLog }) {
@@ -645,7 +645,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       const bucket = await runtime.getR2Bucket('RAW_SIGNALS', 'ingest');
       const reportRoot = privateDirectory(reports, !existsSync(reports));
       schedules = await startSchedules({ sourceRoot: plan.root, workspaces: serviceWorkspaces, connectionString,
-        resumeSince, backupResumeSince, collection, backup, operator: tellOperator && { origin: publicOrigin, send: tellOperator }, log,
+        resumeSince, backupResumeSince, collection, backup, operator: operator && { ...operator, origin: publicOrigin }, log,
         taskFollowups: collection?.taskFollowups.length ? localCustomerTaskFollowups({ sourceRoot: plan.root,
           root: reportRoot, credentialsKey, ntasksOrigin, transport: operating.collectorTransport }) : undefined,
         grantConnectionString, credentialsKey, analysis: localCustomerAnalysisWorkflows({ sourceRoot: plan.root, root: reportRoot }),

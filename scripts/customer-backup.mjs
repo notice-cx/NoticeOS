@@ -69,9 +69,10 @@ function serverBackupMessage({ failedAt, detail }, lastGood, origin) {
 
 /** Emails the server's operator that its backups fail, while no workspace owns
  * them. One email covers every failure until a backup finishes. `file` keeps that
- * over a restart, and an email the relay refused is sent again. `owner` is the
- * deleted workspace, so that a later deletion starts anew. */
-function serverBackupNotice({ file, owner, lastGood, origin, send, now, log }) {
+ * over a restart, and an email the relay refused is sent again. The failure is
+ * kept without an address `to` too, and an address that comes later is told of it.
+ * `deletion` names what left the backups without an owner: another one starts anew. */
+function serverBackupNotice({ file, deletion, lastGood, origin, to, send, now, log }) {
   let state, retryAt = -Infinity, work = Promise.resolve();
   const inTurn = step => work = work.then(step).catch(() => log({ event: 'backup-notice', outcome: 'failed' }));
   const save = async next => {
@@ -82,14 +83,18 @@ function serverBackupNotice({ file, owner, lastGood, origin, send, now, log }) {
   };
   const load = async () => {
     if (state !== undefined) return;
-    try { state = JSON.parse(await readFile(file, 'utf8')); } catch { state = null; }
-    if (state?.owner !== owner || typeof state?.failedAt !== 'string') state = null;
+    const finished = await lastGood();
+    let saved = null;
+    try { saved = JSON.parse(await readFile(file, 'utf8')); } catch { /* None was saved, or it cannot be read. */ }
+    // An older version of the app finishes backups without this file.
+    const current = saved?.deletion === deletion && typeof saved.failedAt === 'string' && !(finished && finished >= saved.failedAt);
+    state = current ? saved : null;
   };
   const deliver = async () => {
-    if (!state || state.sent || now() < retryAt) return;
+    if (!to || !state || state.sentTo === to || now() < retryAt) return;
     retryAt = now() + MAIL_RETRY_MS;
     await send(serverBackupMessage(state, await lastGood(), origin));
-    await save({ ...state, sent: true });
+    await save({ ...state, sentTo: to });
     log({ event: 'backup-notice', outcome: 'sent' });
   };
   return {
@@ -97,9 +102,9 @@ function serverBackupNotice({ file, owner, lastGood, origin, send, now, log }) {
     record: (result, scheduledAt) => inTurn(async () => {
       await load();
       if (result?.ok) { if (state) await save(null); return; }
-      if (state || !scheduledAt) return;
+      if (!scheduledAt) return;
       retryAt = -Infinity;
-      await save({ owner, failedAt: scheduledAt, detail: backupRunOutcome(result).detail, sent: false });
+      await save({ deletion, failedAt: scheduledAt, detail: backupRunOutcome(result).detail, sentTo: state?.sentTo ?? null });
       await deliver();
     }),
     tick: () => inTurn(async () => { await load(); await deliver(); }),
@@ -208,7 +213,10 @@ export function createCustomerBackup({ address, workspaceId, credentialsKey, nta
       }
       return result;
     },
-    operatorNotice: ({ origin, send, now, log }) => serverBackupNotice({ file: staging + '.operator-notice', owner: leftOut?.workspaceId ?? null, lastGood, origin, send, now, log }),
+    operatorNotice: ({ origin, to, send, now, log }) => serverBackupNotice({ file: staging + '.operator-notice', origin, to, send, now, log,
+      deletion: leftOut ? `${leftOut.workspaceId} ${leftOut.day}` : null,
+      // A backup under a named workspace leaves no date here, so one from before this deletion is not the last.
+      async lastGood() { const at = await lastGood(); return at && at < leftOut?.day ? null : at; } }),
     healthy: () => healthy,
     check,
     /** The worker or Ntasks can be away for a moment while the app starts, so

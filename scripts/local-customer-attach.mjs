@@ -39,9 +39,10 @@ export async function startPreparedCustomer(plan, db, {
     const deliver = mailer(accepts);
     // The server's own messages have one recipient, whatever `mailRecipients` lists.
     const { operatorEmail } = operating, toOperator = mailer(email => email === operatorEmail);
-    const tellOperator = operatorEmail && (async message => toOperator({ ...message, from: operating.mailDelivery?.from ?? MAIL_SENDER, to: operatorEmail }));
+    const operator = operatorEmail && { to: operatorEmail,
+      send: async message => toOperator({ ...message, from: operating.mailDelivery?.from ?? MAIL_SENDER, to: operatorEmail }) };
     app = await startCustomerRuntime(plan, { customer, outbox, workerState: deployment?.workerState ?? owned(path.join(customer, 'worker-state')),
-      deliver, mailFrom: operating.mailDelivery?.from, membershipMail, tellOperator,
+      deliver, mailFrom: operating.mailDelivery?.from, membershipMail, operator,
       workspaces: operating.workspaces, connectionString: db.address, identityDatabase: operating.identityAddress,
       grantConnectionString: operating.grantAddress, credentialsKey: operating.credentialsKey, hostGoogleClient: operating.hostGoogleClient,
       identitySecret: operating.identitySecret, ntasksOrigin: operating.ntasksOrigin,

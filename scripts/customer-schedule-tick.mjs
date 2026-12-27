@@ -600,7 +600,7 @@ async function readBackupSchedule(store) {
  * `workspaces` are the bindings the host declares. A workspace the store lists
  * with a schedule service is scheduled beside them. The backup job runs only
  * for a declared workspace, because one backup covers the whole store. `operator`
- * is how the server writes to the person who runs it (`origin`, `send`). */
+ * is how the server writes to the person who runs it (`origin`, `to`, `send`). */
 export function createCustomerSchedules({ workspaces = [], connectionString, grantConnectionString, worker, paidWorker, reports, now = Date.now,
   resumeSince, backupResumeSince, collection, backup, operator, taskFollowups, analysis, effectLimits = {}, limits = CUSTOMER_SCHEDULE_LIMITS,
   log = writeCustomerLog }) {
@@ -618,7 +618,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
   // The temporary replacement has no authority over the server's backup. Its
   // settings, grants, job history and requests are separate from this clock.
   const serverClosing = new AbortController();
-  const notice = backup?.serverOnly && operator ? backup.operatorNotice({ ...operator, now, log }) : null;
+  const notice = backup?.serverOnly ? backup.operatorNotice({ ...operator, now, log }) : null;
   async function serverBackup(scheduledAt) {
     const signal = AbortSignal.any([serverClosing.signal, AbortSignal.timeout(effectLimits.backup)]);
     const started = performance.now();
