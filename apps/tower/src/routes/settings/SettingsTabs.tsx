@@ -32,7 +32,7 @@ const TAB_LABEL: Record<SettingsTab, string> = {
   "tv-dashboard": "TV dashboard",
   ownership: "Ownership",
   "task-projects": "Task projects",
-  "customer-workspaces": "Customer workspaces",
+  "customer-workspaces": "Customers",
   installation: "Installation",
   members: "Members",
   agents: "Connected agents",

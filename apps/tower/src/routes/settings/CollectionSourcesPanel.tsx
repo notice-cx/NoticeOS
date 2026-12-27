@@ -48,11 +48,13 @@ function Sources() {
   if (read.isError && !read.data) return <ReadFailed title="Couldn't load collection sources" subject="read:collection-sources" error={read.error}
     retrying={read.isFetching} onRetry={() => void read.refetch()} />;
   if (!read.data) return <PageSkeleton subject="read:collection-sources" shape="form" />;
+  // What this workspace can collect comes first.
+  const sources = read.data.sources.toSorted((left, right) => Number(left.allowed === false) - Number(right.allowed === false));
   return <SettingsPanel title="Sources" caption="Scheduled collection">
-    <ul className="divide-y divide-border">{read.data.sources.map(source =>
+    <ul className="divide-y divide-border">{sources.map(source =>
       <SourceRow key={source.id} source={source} owner={owner} busy={save?.state.state === 'saving'}
         save={save?.source === source.id ? save.state : { state: 'idle' }} choose={choose} />)}</ul>
-    <p className="mt-3 text-sm text-muted-foreground">
+    <p className="text-sm text-muted-foreground">
       {owner ? 'A source also needs its connection on Integrations. Turning one off keeps what was collected.' : 'An owner of this workspace chooses these.'}
     </p>
   </SettingsPanel>;
@@ -62,12 +64,12 @@ function SourceRow({ source, owner, busy, save, choose }: { source: CollectionSo
   choose: (source: string, on: boolean) => Promise<void> }) {
   const { id, label, jobs, on, allowed } = source, name = `collection-source-${id}`;
   const only = jobs.length === 1 && jobs[0] === label;
-  return <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 first:pt-1 last:pb-0" data-collection-source={id}>
+  return <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 first:pt-1" data-collection-source={id}>
     <div className="min-w-0 flex-1 basis-52">
       <div id={name} className="break-words text-sm font-medium">{label}</div>
       {only ? null : <div className="break-words text-xs text-muted-foreground">{jobs.join(' · ')}</div>}
+      <InlineSaveState save={save} subject={`field:${label}`} />
     </div>
-    <InlineSaveState save={save} subject={`field:${label}`} />
     {/* The server collects nothing from it here, whatever the choice, so there is nothing to press. */}
     {allowed === false ? <StateChip label="Not available on this server" tone="na" subject={`collection-source:${id}`} />
       : owner ? <button type="button" role="switch" aria-checked={on} aria-labelledby={name} disabled={busy}
