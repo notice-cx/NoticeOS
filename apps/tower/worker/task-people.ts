@@ -22,7 +22,7 @@ function sendersIn(value: unknown, found = new Map<string, string>()): Map<strin
   return found;
 }
 
-const shownName = (member: WorkspaceActor | undefined): string => {
+export const shownName = (member: WorkspaceActor | undefined): string => {
   if (!member) return FORMER;
   const name = member.displayName.trim();
   return name === '' || /\S@\S/u.test(name) ? UNNAMED : name;

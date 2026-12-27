@@ -76,7 +76,7 @@ describe('Erase history', () => {
     expect(confirm?.textContent).toContain('Its reports and readings');
     expect(confirm?.textContent).toContain('Its alerts');
     expect(confirm?.textContent).toContain('Its revenue and cost records');
-    expect(confirm?.textContent).toContain('Its changes and notes');
+    expect(confirm?.textContent).toContain('Its changes, notes and product brief');
     expect(confirm?.textContent).toContain('Its report files and data panels');
     expect(confirm?.querySelector('[data-erase-files]')?.textContent).toMatch(/deleted within an hour, and backups keep their copies until they expire, 30 days by default/u);
     expect(confirm?.textContent).toContain('Past portfolio totals drop by its amounts');

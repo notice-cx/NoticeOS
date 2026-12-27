@@ -12,12 +12,13 @@ const workerSteps = {
     'tempo-mpp': [action('tempo-sales', 'Reconcile Tempo payments', 'Records settled payments matched to a product’s sale records.', 'collection')],
     adsense: [action('adsense-revenue', 'Collect AdSense revenue', 'Records daily estimated earnings for each mapped site.', 'collection')],
     stripe: [action('subscriptions', 'Collect subscription revenue', 'Records each completed day’s Stripe sales less refunds for the product that names the account.', 'collection')],
-    // `connection-counts` and `source-history` are the Tower's steps of this tick
+    // `connection-counts`, `source-history` and `product-briefs` are the Tower's steps of this tick
     // (apps/tower/worker/tower-cron.ts), run once the ingest's checks are done.
     freshness: [action('freshness', 'Check report freshness', 'Compares received reports with their reporting obligations.', 'check'), action('uptime', 'Check products are up', 'Fetches each product’s home page and records whether it answered.', 'check'),
         action('search-traffic', 'Check for search traffic drops', 'Compares complete Bing and Google Search Console counts with past weeks.', 'check'),
         action('connection-counts', 'Record connection counts', 'Records today’s System health connection counts.', 'storage', ['freshness', 'uptime']),
-        action('source-history', 'Record source history', 'Records today’s state and freshness of each data source.', 'storage', ['freshness', 'uptime'])],
+        action('source-history', 'Record source history', 'Records today’s state and freshness of each data source.', 'storage', ['freshness', 'uptime']),
+        action('product-briefs', 'Revisit product briefs', 'Saves a new version of a saved product brief when a release or a source changed what it concludes.', 'storage', ['freshness', 'uptime'])],
     notifications: [action('notify', 'Deliver notifications', 'Delivers new error alerts and data-source failures, with retries for failed deliveries.')],
     pull: [action('pull', 'Collect product reports', 'Retrieves the reports from products configured for pull collection.', 'collection'), action('bing', 'Refresh Bing signals', 'Retrieves Bing search signals for connected products.', 'collection')],
     'asset-zero': [action('report', 'Record the OS report', 'Summarizes the OS’s own operating evidence.', 'storage')],

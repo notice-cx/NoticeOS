@@ -13,6 +13,7 @@ import { type IntegrationHealthIngest, recordTodaysConnectionCounts } from "./co
 import { type IntegrationsSettings, integrationsDeps, recordTodaysSourceHistory } from "./integrations-payload";
 import type { TowerConfig } from './config-source';
 import type { PortfolioBriefIngest } from './portfolio-brief-route';
+import { recordBriefChanges } from './product-brief';
 import { buildWallPayload } from './wall-payload';
 import { listedAssets } from './asset-registry';
 import { buildWorkPayload } from './work-payload';
@@ -114,6 +115,11 @@ export async function runTowerCron(cron: string, env: TowerCronEnv, now: () => D
       const deps = integrationsDeps(await env.config(), now());
       capture.input({ now: deps.now, assets: Object.keys(deps.integrations.assets).sort() });
       return recordTodaysSourceHistory(env.STORE, deps);
+    });
+    await step("product-briefs", capture => {
+      const at = now();
+      capture.input({ now: at });
+      return recordBriefChanges(env.STORE, at);
     });
   }
   return trace.steps;

@@ -13,6 +13,7 @@ import { eraseRemovedAsset, type EraseOutcome } from "@noticeos/contract/erased-
 import type { WorkspaceStore } from "@noticeos/postgres";
 import { recordMutation, type MutationActor } from "@noticeos/postgres/mutation-audit";
 import { JSON_HEADERS, crossOrigin, isJsonRequest, jsonError } from "./http";
+import { eraseProductBrief } from "./product-brief";
 
 /**
  * 405 method_not_allowed · 403 forbidden · 415 unsupported_media_type ·
@@ -46,6 +47,7 @@ export async function handleAssetEraseRequest(
     result = await store.write(async (tx) => {
       const erased = await eraseRemovedAsset(tx, asset);
       if (erased.outcome === "erased") {
+        await eraseProductBrief(tx, asset);
         await recordMutation(tx, actor, { event: "asset.erase", assetId: asset, subject: { deletedCount: erased.deleted } });
       }
       return erased;

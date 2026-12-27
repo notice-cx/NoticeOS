@@ -839,7 +839,7 @@ no section, such as an old `/codebase` link, opens **Overview**.
 
 | Tab | What it holds |
 |---|---|
-| **Overview** | The data-setup banner with its ring while the asset is being set up, the lead numbers, each opening the tab that draws it in full, the financial snapshot, open alerts, *What matters* (top three) and the asset's totals |
+| **Overview** | The data-setup banner with its ring while the asset is being set up, the lead numbers, each opening the tab that draws it in full, the financial snapshot, open alerts, *What matters* (top three), the product brief and the asset's totals |
 | **Growth** | Audience and search charts over the range, what else is collected, and product use |
 | **Journeys** | The steps people take through the product and where they stop |
 | **Money** | This asset's ledger and P&L |
@@ -1062,7 +1062,7 @@ config write path with an Undo, and a stale write rejected with a visible messag
 - **Erase history** — only on a removed asset, after **Restore**.
   **Erase history…** opens an inline confirmation that lists what is deleted
   as glyph rows (its reports and readings; its report files and data panels;
-  its alerts; its revenue and cost records; its changes and notes), the
+  its alerts; its revenue and cost records; its changes, notes and product brief), the
   sentences *Its files are deleted within an hour, and backups keep their
   copies until they expire, 30 days by default.* and *What it spent on paid
   data this month still counts toward the monthly data cap, without its name.*

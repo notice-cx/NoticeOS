@@ -25,7 +25,7 @@ const ERASE_DELETES: { key: string; icon: typeof Bell; what: string }[] = [
   { key: "files", icon: FolderOpen, what: "Its report files and data panels" },
   { key: "alerts", icon: Bell, what: "Its alerts" },
   { key: "money", icon: CircleDollarSign, what: "Its revenue and cost records" },
-  { key: "notes", icon: NotebookPen, what: "Its changes and notes" },
+  { key: "notes", icon: NotebookPen, what: "Its changes, notes and product brief" },
 ];
 
 const FILES_STATE: Record<NonNullable<AssetInfo["erasedFiles"]>["state"], { tone: StateTone; label: (day: string) => string; next?: string }> = {
