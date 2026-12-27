@@ -487,7 +487,7 @@ function DataCollectionCard({ wiring, asset, nowMs }: { wiring: Wiring; asset: A
                 value={pull.format}
               />
               <KnobRow
-                label="Key saved in"
+                label="Signs in with"
                 value={<SecretPointer>{pull.auth}</SecretPointer>}
               />
             </>
@@ -500,7 +500,7 @@ function DataCollectionCard({ wiring, asset, nowMs }: { wiring: Wiring; asset: A
                 value={<span className="font-mono text-xs">{wiring.push.endpoint}</span>}
               />
               <KnobRow
-                label="Key saved in"
+                label="Signs in with"
                 value={<SecretPointer>{wiring.push.auth}</SecretPointer>}
               />
             </>
