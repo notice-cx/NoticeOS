@@ -754,7 +754,7 @@ export async function storedResearchReadRequest(request: Request): Promise<Store
   const params = message.params;
   if (params.name === READ_ANALYSIS_RUN || params.name === COMPLETE_ANALYSIS_RUN) {
     const args = record(params.arguments);
-    onlyKeys(args, params.name === READ_ANALYSIS_RUN ? ['workflowId', 'runId'] : ['workflowId', 'runId', 'result']);
+    onlyKeys(args, params.name === READ_ANALYSIS_RUN ? ['workflowId', 'runId'] : ['workflowId', 'runId', 'assignment', 'result']);
     if (!analysisId(args.workflowId) || !analysisId(args.runId)) refuse();
     if (params.name === COMPLETE_ANALYSIS_RUN) record(args.result);
     return Object.freeze({ method: 'mcp', body, tool: params.name });

@@ -52,7 +52,8 @@ import { JOURNEY_READ_TOOL, journeyRefusal } from "../../../scripts/journey-mcp.
 import { createJourneyManagement, type JourneyDocument } from "../../../scripts/journey-management.mjs";
 import { analysisId } from "../../../scripts/analysis-workflow-request.mjs";
 import type { WorkspaceContext } from "../../../scripts/workspace-admission.mjs";
-import { AnalysisWorkflowRefused, completeAnalysisWorkflowRun, readAnalysisWorkflowRun } from "./analysis-workflow-store";
+import { AgentRunRefused, agentWorkPaused } from "./agent-run-control";
+import { AnalysisWorkflowRefused, completeAnalysisWorkflowRun, openAnalysisWorkflowRun } from "./analysis-workflow-store";
 
 /** The transport, both MCP protocol eras, is shared with the hosted task
  * endpoint (scripts/mcp-protocol.mts), and so is the name it answers with: the
@@ -323,15 +324,17 @@ export const isJourneyMcpTool = (name: string | null): boolean => name === JOURN
 /** Files a proposal through the ingest, which builds the one settings write it
  * is. `actor` is the standalone caller's name; a hosted ingest takes the
  * actor from the caller's token instead. */
-const proposeSearchTerms = (actor: string | null): ToolDefinition => ({
+const proposeSearchTerms = (actor: string | null, pausable = false): ToolDefinition => ({
   name: PROPOSE_SEARCH_TERMS, description: PROPOSE_SEARCH_TERMS_TOOL.description, inputSchema: PROPOSE_SEARCH_TERMS_TOOL.inputSchema,
-  async run(_store, deps, args) {
+  async run(store, deps, args) {
     if (actor === null) throw new McpToolError(`the ${ACTOR_HEADER} header is not a name a record can hold`);
     if (deps.ingest === null) throw new McpToolError("proposals are not reachable from this deployment");
     const { asset, terms, reason, until } = args;
     if (typeof asset !== "string" || !Array.isArray(terms) || typeof reason !== "string") {
       throw new McpToolError("`asset`, `terms` and `reason` are required");
     }
+    if (pausable && await agentWorkPaused(store, asset))
+      throw new McpToolError("agent_work_paused: a person paused agent work here. Stop until they resume it. Nothing was proposed.");
     const request = { asset, terms, reason, ...(until === undefined ? {} : { until }) } as SearchTermRequest;
     const result = await deps.ingest.proposeSearchTerms({ ...request, actor });
     if (!result.ok) {
@@ -379,7 +382,7 @@ export async function handleMcpRequest(
   // Hosted, only an agent that may submit a review proposes; standalone, whoever
   // reaches the Tower, under the name the request gives; never the demo.
   const proposals = viewer ? null : authority === undefined ? proposeSearchTerms(actorOf(request))
-    : analysis?.allowedActions.includes('analysis.complete') ? proposeSearchTerms(analysis.principalId) : null;
+    : analysis?.allowedActions.includes('analysis.complete') ? proposeSearchTerms(analysis.principalId, true) : null;
   const tools = [
     ...(!allowed || allowed.includes('evidence.read') ? TOOLS : []),
     // The demo offers no journeys, and refuses a request before anything reads its store.
@@ -405,13 +408,15 @@ export async function handleMcpRequest(
       const { workflowId, runId } = args;
       if (!analysis?.agentClientId || !analysisId(workflowId) || !analysisId(runId)) throw new McpToolError('Select the workspace and saved analysis run.');
       try {
-        const run = name === READ_ANALYSIS_RUN ? await readAnalysisWorkflowRun(store, workflowId, runId)
-          : await completeAnalysisWorkflowRun(store, workflowId, runId, args.result, {
-            principalId: analysis.principalId, clientId: analysis.agentClientId,
-          });
-        return { run };
+        const agent = { principalId: analysis.principalId, clientId: analysis.agentClientId };
+        if (name === READ_ANALYSIS_RUN)
+          return { run: await openAnalysisWorkflowRun(store, workflowId, runId, agent, analysis.allowedActions.includes('analysis.complete')) };
+        // An agent that names no assignment read the run before it could change hands.
+        const { assignment = 1 } = args;
+        if (typeof assignment !== 'number' || !Number.isSafeInteger(assignment) || assignment < 1) throw new McpToolError('`assignment` must be the number in run.control.');
+        return { run: await completeAnalysisWorkflowRun(store, workflowId, runId, args.result, agent, assignment) };
       } catch (error) {
-        if (error instanceof AnalysisWorkflowRefused) throw new McpToolError(error.rule ? `${error.code}: ${error.rule} Nothing was recorded.` : error.code);
+        if (error instanceof AnalysisWorkflowRefused || error instanceof AgentRunRefused) throw new McpToolError(error.rule ? `${error.code}: ${error.rule} Nothing was recorded.` : error.code);
         throw error;
       }
     },

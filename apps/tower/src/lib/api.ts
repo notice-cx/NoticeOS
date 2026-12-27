@@ -12,6 +12,7 @@ import { decodeWallMoney, decodeAssetMoney, decodeFinancials, bankingValue } fro
 import { DEMO_PRESENTATION_PATH, decodeDemoPresentation, type DemoPresentation } from '@shared/demo-presentation';
 import { fetchMembershipsRequest, manageMembershipRequest } from './membership-client';
 import { disconnectAgentRequest, fetchConnectedAgentsRequest } from './agent-access';
+import type { AgentWorkPause, AgentWorkResponse, RunAction, RunControlView } from '@shared/agent-runs';
 import { ANALYSIS_WORKFLOWS_PATH, type AnalysisAssignment, type AnalysisAssignmentProject, type AnalysisWorkflow, type AnalysisRun, type AnalysisResult, type AnalysisWorkflowResponse, type AnalysisWorkflowsResponse, type CreateAnalysisWorkflow } from '@shared/analysis-workflows';
 import { PERSONAL_PROFILE_PATH, type PersonalProfile } from '../../../../scripts/identity-protocol.mjs';
 import {
@@ -1843,8 +1844,11 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     fetchAnalysisRun: bind((fetch: ApiTransport, id: string, run: string, signal?: AbortSignal) => analysisRequest<{ run: AnalysisRun }>(fetch, analysisRunPath(id, run), { signal })),
     createAnalysisWorkflow: bind((fetch: ApiTransport, body: CreateAnalysisWorkflow, key: string) => analysisRequest<{ workflow: AnalysisWorkflow }>(fetch, '', { body, key })),
     setAnalysisWorkflowEnabled: bind((fetch: ApiTransport, id: string, body: { enabled: boolean; expectedVersion: number }) => analysisRequest<{ workflow: AnalysisWorkflow }>(fetch, `${analysisWorkflowPath(id)}/pause`, { body })),
-    startAnalysisRun: bind((fetch: ApiTransport, id: string, body: { retryOf?: string }, key: string) => analysisRequest<{ run: AnalysisRun }>(fetch, `${analysisWorkflowPath(id)}/runs`, { body, key })),
-    completeAnalysisRun: bind((fetch: ApiTransport, id: string, run: string, body: AnalysisResult) => analysisRequest<{ run: AnalysisRun }>(fetch, `${analysisRunPath(id, run)}/complete`, { body })),
+    startAnalysisRun: bind((fetch: ApiTransport, id: string, body: { retryOf?: string; assignment?: number }, key: string) => analysisRequest<{ run: AnalysisRun }>(fetch, `${analysisWorkflowPath(id)}/runs`, { body, key })),
+    completeAnalysisRun: bind((fetch: ApiTransport, id: string, run: string, body: AnalysisResult & { assignment: number }) => analysisRequest<{ run: AnalysisRun }>(fetch, `${analysisRunPath(id, run)}/complete`, { body })),
+    fetchAgentWork: bind((fetch: ApiTransport, signal?: AbortSignal) => analysisRequest<AgentWorkResponse>(fetch, '/agent-work', { signal })),
+    setAgentWorkPause: bind((fetch: ApiTransport, body: { expect: number; paused: boolean; product?: string }) => analysisRequest<{ pause: AgentWorkPause }>(fetch, '/agent-work', { body })),
+    controlAgentRun: bind((fetch: ApiTransport, id: string, run: string, body: { action: RunAction; assignment: number; direction?: string; clientId?: string }) => analysisRequest<{ control: RunControlView }>(fetch, `${analysisRunPath(id, run)}/control`, { body })),
     fetchAnalysisAssignmentProjects: bind((fetch: ApiTransport, signal?: AbortSignal) => analysisRequest<{ projects: AnalysisAssignmentProject[] }>(fetch, '/assignments', { signal })),
     assignAnalysisRun: bind((fetch: ApiTransport, id: string, run: string, projectId: string) => analysisRequest<{ assignment: AnalysisAssignment }>(fetch, `${analysisRunPath(id, run)}/assignment`, { body: { projectId } })),
     reconcileAnalysisAssignment: bind((fetch: ApiTransport, id: string, run: string) => analysisRequest<{ assignment: AnalysisAssignment }>(fetch, `${analysisRunPath(id, run)}/assignment/reconcile`, { body: {} })),
@@ -1985,6 +1989,9 @@ export const {
   setAnalysisWorkflowEnabled,
   startAnalysisRun,
   completeAnalysisRun,
+  fetchAgentWork,
+  setAgentWorkPause,
+  controlAgentRun,
   fetchAnalysisAssignmentProjects,
   assignAnalysisRun,
   reconcileAnalysisAssignment,
