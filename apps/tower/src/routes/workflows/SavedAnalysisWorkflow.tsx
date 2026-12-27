@@ -12,6 +12,7 @@ import { useOwnerMutation, useTowerApi } from '@/lib/browser-context';
 import { formatTimestamp } from '@/lib/format';
 import { ANALYSIS_QUERY, analysisWorkflowHref, triggerLabel, useAnalysisRequestKey } from './analysis-workflow-links';
 import { AnalysisRunAssignment } from './AnalysisRunAssignment';
+import { RunCost } from './RunCost';
 
 const OUTCOME = { findings: 'Findings recorded', 'no-action': 'No action recommended', 'insufficient-evidence': 'Insufficient evidence', failed: 'Could not complete' };
 
@@ -134,6 +135,7 @@ function AnalysisRunDetails({ id, runId, writable, retry, starting }: { id: stri
     {run.result ? <RecordedResult run={run} result={run.result} /> : null}
     <RunbookSteps book={run.runbook} />
     <RunEvidence run={run} />
+    <RunCost key={run.completedAt ?? 'open'} runId={run.id} />
     <AnalysisRunAssignment run={run} writable={writable} />
     {writable && !run.result ? <ResultForm run={run} pending={complete.isPending} error={complete.error?.message} save={complete.mutate} /> : null}
   </section>;

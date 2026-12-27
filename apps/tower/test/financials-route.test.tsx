@@ -898,6 +898,7 @@ describe("/financials — the first screen answers the whole question", () => {
     expect(panels.map((panel) => panel.getAttribute("data-panel"))).toEqual([
       "coverage",
       "months",
+      "notice",
       "costs",
     ]);
     // Closed means not rendered, not merely hidden: a closed `<details>` still
