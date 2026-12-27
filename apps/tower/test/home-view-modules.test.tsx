@@ -439,7 +439,7 @@ describe("worth a look", () => {
     expect(within(container).getByRole("region", { name: "Worth a look" })).toHaveTextContent("Worth a look8");
     expect(container.querySelectorAll("[data-business-gap]")).toHaveLength(3);
     expect(screen.getByRole("button", { name: "Show 5 more" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Make a task for No revenue data for Asset 0" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "File task for No revenue data for Asset 0" })).toBeInTheDocument();
   });
 
   it("carries an unavailable report into the right project without diagnosing setup", async () => {
@@ -450,7 +450,7 @@ describe("worth a look", () => {
     });
     render(tree(<GapsModule cards={[product]} onFileTask={onFileTask} />));
     const title = "Analytics reports unavailable for Acorn";
-    const button = screen.getByRole("button", { name: `Make a task for ${title}` });
+    const button = screen.getByRole("button", { name: `File task for ${title}` });
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     expect(onFileTask).toHaveBeenCalledWith({ project: product.id, title });
@@ -477,7 +477,7 @@ describe("worth a look", () => {
     const client = new QueryClient();
     const list = (now: AssetCard[]) => <QueryClientProvider client={client}><MemoryRouter><GapsModule cards={now} /></MemoryRouter></QueryClientProvider>;
     const { container, rerender } = render(list(cards));
-    const trigger = screen.getByRole("button", { name: "Make a task for Two searches rank just off page one" });
+    const trigger = screen.getByRole("button", { name: "File task for Two searches rank just off page one" });
     await waitFor(() => expect(trigger).toBeEnabled());
     fireEvent.click(trigger);
     const form = screen.getByRole("dialog", { name: "File a task" });

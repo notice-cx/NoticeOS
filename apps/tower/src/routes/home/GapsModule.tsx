@@ -37,7 +37,6 @@ export function GapsModule({ cards, readOnly = false, onFileTask }: {
             marks={{ "data-business-gap": gap.key }}
             rowActions={readOnly || connectFirst ? undefined : (
               <FileTaskButton
-                label="Make a task"
                 subject={gap.title}
                 onOpen={() => fileTask({ ...(gap.siteId ? { project: gap.siteId } : {}), title: gap.title })}
               />
