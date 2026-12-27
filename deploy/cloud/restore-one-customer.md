@@ -36,8 +36,9 @@ So these hold after a restore:
   name with `--bring-back-erased`.
 
 The command refuses and changes nothing when the backup is incomplete, when its
-report files differ from its record, when it does not hold the workspace, or
-when a product was erased after it and then added again.
+report files differ from its record, when it does not hold the workspace, when
+its copy of a report file that has to come back is damaged, or when a product was
+erased after it and then added again.
 
 ## Before you begin
 
@@ -47,8 +48,9 @@ when a product was erased after it and then added again.
 - The workspace's id, and the backup's folder with `backup.json`,
   `noticeos-database.dump`, `report-files/` and `report-files.sha256`. A copy
   from the offsite folder works too. It holds the report files as one file,
-  `report-files.tar.gz`. `recovery/` is not needed, because the server still has
-  its key.
+  `report-files.tar.gz`, so the command also needs free disk for a copy of this
+  customer's report files. `recovery/` is not needed, because the server still
+  has its key.
 - `restore-workspace.sh` from a merged commit, in a folder of its own on the server.
 
 List the workspaces and the backups:
@@ -82,10 +84,11 @@ BACKUP=~/noticeos/state/.local/backups/keep-<date>
    sh restore-workspace.sh check ~/noticeos "$WORKSPACE" "$BACKUP"
    ```
 
-   **Check** the date of the backup, the number of rows before and after, and
-   the connections it lists. Tell the customer what they entered since that date
-   and will have to enter again. A check leaves an interrupted restore and
-   its files alone. Use `apply`, `undo` or `open` to finish recovery.
+   **Check** the date of the backup, the number of rows before and after, the
+   connections it lists, and the report files it names as damaged. Tell the
+   customer what they entered since that date and will have to enter again. A
+   check leaves an interrupted restore and its files alone. Use `apply`, `undo`
+   or `open` to finish recovery.
 
 2. Restore it:
 
@@ -129,6 +132,13 @@ If the customer did not disconnect it, add `--connection <name>`, such as
 this server's key as this workspace's connection. Otherwise the customer
 connects it again in **Integrations**.
 
+The backup's copy of a report file can be damaged too. `check` reads every copy
+and names the damaged ones. One that is whole on the server needs nothing. When
+the server's file is missing or damaged as well, `apply` refuses before it closes
+the workspace. Use another backup from before the damage. If no backup has a
+whole copy, add `--without-damaged-files` in steps 1 and 2: everything else comes
+back, and those files stay as they are on the server.
+
 A product whose history was erased after the backup stays erased, and the command
 prints its id. If the customer asked for that history, add
 `--bring-back-erased <product id>` in steps 1 and 2, once for each product. In
@@ -147,17 +157,18 @@ This puts back what the workspace had just before `apply`, and takes away what
 `apply` added: records, report files, a connection, and erased history. Three
 things stay: the record of the paid collections that ran, so that none is bought
 again; a returned report file that the workspace's own records name; and the
-schedules and spending limits of now.
+schedules and spending limits of now. A damaged report file that `apply` replaced
+and no record names is damaged again, as it was before `apply`.
 
 After the workspace was opened again, `undo` refuses and prints when that was. It
 deletes what people entered and jobs collected since, and nothing keeps a copy.
 Add `--delete-since-open` when the customer agreed to lose that. A product whose
 history they erased since then stays erased.
 
-`~/noticeos/restored-workspaces/<workspace id>/` holds those earlier rows and
-the record of the restore. It is customer data that no cleanup removes. Delete
-it, with approval, once the customer has confirmed the result. A second restore
-of the same workspace needs it gone.
+`~/noticeos/restored-workspaces/<workspace id>/` holds those earlier rows, the
+damaged files that were replaced, and the record of the restore. It is customer
+data that no cleanup removes. Delete it, with approval, once the customer has
+confirmed the result. A second restore of the same workspace needs it gone.
 
 ## How long it takes and what can be lost
 

@@ -5,7 +5,7 @@ import test from 'node:test';
 import { atDeadline, fakeClock } from './test-deadline.mjs';
 import { ADDABLE_DOCUMENTS, CONFIG_KNOBS, CONFIG_REGISTERS } from './config-documents.mjs';
 import { GOOGLE_INTEGRATION_START, figuresExportRequest, googleOAuthRequest, OperationRefused, ingestOperation, towerOperation, providerCollectionInput, liveProviderReadRequest, siteIconsReadInput, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest,
-  COLLECTION_SOURCES_ROUTE, collectionSourcesRequest, PERSON_VIEW_PREFERENCE_PATH, personPreferenceRequest, isHostedStoredRead } from './workspace-operations.mjs';
+  COLLECTION_SOURCES_ROUTE, collectionSourcesRequest, PERSON_RETURN_PREFERENCE_PATH, PERSON_VIEW_PREFERENCE_PATH, personPreferenceRequest, isHostedStoredRead } from './workspace-operations.mjs';
 
 const origin = 'https://fixture.example.test';
 const request = (path, method = 'GET', body, headers = {}) => new Request(origin + path, {
@@ -495,6 +495,10 @@ test('MCP helper selection inspects the bounded actual tool request', async () =
   assert.equal((await towerOperation(mcp('complete_analysis_run', { ...selection, result }))).action, 'analysis.complete');
   await assert.rejects(towerOperation(mcp('read_analysis_run', { ...selection, workspace: runId })), OperationRefused);
   await assert.rejects(towerOperation(mcp('complete_analysis_run', { ...selection, result: [] })), OperationRefused);
+  const workflow = `/api/analysis-workflows/${workflowId}`;
+  assert.equal((await towerOperation(request(`${workflow}/runs`, 'POST', {}))).action, 'workflows.run');
+  assert.equal((await towerOperation(request(`${workflow}/extra`, 'POST', {}))).action, 'spending.allow');
+  await assert.rejects(towerOperation(request(`${workflow}/extra`)), OperationRefused);
   const assignment = request(`/api/analysis-workflows/${workflowId}/runs/${runId}/assignment`, 'POST', { projectId: runId });
   assert.equal((await ingestOperation('analysisAssignment', assignment)).action, 'analysis.assign');
   await assert.rejects(ingestOperation('hostedTaskRequest', assignment), OperationRefused);
@@ -722,10 +726,13 @@ test('collection switches are read by anyone in the workspace and changed by a c
   }
 });
 
-test("a person's saved view is one fixed path, read or replaced, naming no person, workspace or receiver", async () => {
-  assert.equal(PERSON_VIEW_PREFERENCE_PATH, '/api/me/preferences/view');
-  const read = request(PERSON_VIEW_PREFERENCE_PATH);
-  const save = request(PERSON_VIEW_PREFERENCE_PATH, 'PUT', { view: 'business', focus: ['money'] });
+for (const [what, path, expected, body] of [
+  ["a person's saved view", PERSON_VIEW_PREFERENCE_PATH, '/api/me/preferences/view', { view: 'business', focus: ['money'] }],
+  ["a person's last visit and reminders", PERSON_RETURN_PREFERENCE_PATH, '/api/me/preferences/return', { seen: '2026-07-29T12:00:00.000Z' }],
+]) test(`${what}: one fixed path, read or replaced, naming no person, workspace or receiver`, async () => {
+  assert.equal(path, expected);
+  const read = request(path);
+  const save = request(path, 'PUT', body);
   assert.deepEqual(personPreferenceRequest(read), { method: 'GET' });
   assert.deepEqual(personPreferenceRequest(save), { method: 'PUT' });
   for (const original of [read, save]) {
@@ -736,9 +743,9 @@ test("a person's saved view is one fixed path, read or replaced, naming no perso
   // Not a stored read: the generic hosted read dispatcher never receives it.
   assert.equal(isHostedStoredRead(read), false);
   for (const refused of [
-    request(PERSON_VIEW_PREFERENCE_PATH, 'POST', {}), request(PERSON_VIEW_PREFERENCE_PATH, 'DELETE'),
-    request(PERSON_VIEW_PREFERENCE_PATH + '?person=' + randomUUID()), request(PERSON_VIEW_PREFERENCE_PATH + '#x'),
-    request('/api/me/preferences/theme'), request('/api/me/preferences/view/'),
+    request(path, 'POST', {}), request(path, 'DELETE'),
+    request(path + '?person=' + randomUUID()), request(path + '#x'),
+    request('/api/me/preferences/theme'), request(path + '/'),
   ]) {
     assert.equal(personPreferenceRequest(refused), null, `${refused.method} ${refused.url}`);
     await assert.rejects(towerOperation(refused), OperationRefused);

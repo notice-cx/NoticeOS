@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { verifyComposeCustomerFollowups } from '../deploy/compose/customer-entry.mjs';
 import { startPlan } from './start.mjs';
 import { startLocalCustomer } from './local-customer.mjs';
-import { startAttachedCustomer } from './local-customer-attach.mjs';
+import { startAttachedCustomer, startPreparedCustomer } from './local-customer-attach.mjs';
+import { openCustomerOperating } from './local-customer-operating.mjs';
 import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { availableCustomerPort } from './test/customer-ports.mjs';
@@ -196,6 +197,32 @@ test('approved sites, revenue notices and alerts run once in their own workspace
     await assert.rejects(preflight(), /webhook/u);
     clock += 60000; await launch();
     assert.equal(messages.length, 2);
+    await app.close(); app = undefined;
+
+    // A server for one workspace, whose backup worker is not set up at this start.
+    const only = ({ workspaceId }) => workspaceId === east.workspaceId, operatorEmail = 'operator@example.test';
+    for (const key of ['workspaces', 'siteChecks', 'revenueNotices']) config[key] = config[key].filter(only);
+    writeFileSync(file, JSON.stringify({ ...config, operatorEmail }), { mode: 0o600 });
+    // The hourly check runs while the workspace has a site.
+    db.cluster.run("UPDATE noticeos.assets SET status='live' WHERE workspace_id=:'ws'::uuid AND asset_id=:'asset'", { vars: { ws: east.workspaceId, asset } });
+    const artifactRoot = path.join(root, 'artifact');
+    await build(root, artifactRoot);
+    const openAlerts = () => db.cluster.sql("SELECT count(*)::int AS n FROM noticeos.current_flags WHERE rule_id='backup-failed' AND workspace_id='" + east.workspaceId + "'::uuid AND resolved_at IS NULL")[0].n;
+    for (const [leftOut, open] of [[undefined, '1'], [{ workspaceId: randomUUID(), day: '2026-12-24' }, '0']]) {
+      let operator;
+      const target = await openCustomerOperating(other, file);
+      clock += 60000;
+      app = await startPreparedCustomer(other, { ...target, operating: { ...target.operating, leftOut } }, { collectorTransport: async () => new Response(null, { status: 503 }),
+        deployment: { artifactRoot, bridgePeer: '127.0.0.1', listenPort: other.port },
+        startSchedules: options => { ({ operator } = options); return startLocalCustomerSchedules({ ...options, now: () => clock }); } });
+      await app.whenIdle();
+      assert.equal(openAlerts(), open, leftOut ? 'a workspace that stands in for a deleted one owns no backups' : 'the owner keeps its alert');
+      const before = readdirSync(app.outbox);
+      await operator.send({ subject: 'Backup failed', text: 'Fixture' });
+      const [sent] = readdirSync(app.outbox).filter(name => !before.includes(name));
+      assert.equal(JSON.parse(readFileSync(path.join(app.outbox, sent), 'utf8')).to, operatorEmail, 'the list of recipients for sign-in mail does not apply');
+      await app.close(); app = undefined;
+    }
   } finally {
     try { await app?.close(); } finally { db?.close(); }
     if (!existsSync(path.join(plan.home, '.local', 'customer-postgres', 'data', 'postmaster.pid'))) rmSync(root, { recursive: true, force: true });

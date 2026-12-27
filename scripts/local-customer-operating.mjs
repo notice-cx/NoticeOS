@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { isIP } from 'node:net';
 import path from 'node:path';
 import { holdLock } from './history-files.mjs';
-import { readLocalIdentityMail } from './local-identity-mail.mjs';
+import { mailAddress, readLocalIdentityMail } from './local-identity-mail.mjs';
 import { MANAGED_START_PORTS } from './start-ports.mjs';
 import { customerCollectionPolicy } from './customer-collection-policy.mjs';
 import { deletedOn, forgetDeletion } from './customer-deleted-workspaces.mjs';
@@ -14,7 +14,7 @@ const MARK = '.noticeos-customer-operating';
 const ROLES = { app: 'noticeos_app', identity: 'noticeos_identity', grant: 'noticeos_service_grant' };
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const EMAIL = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/iu;
-const options = new Set(['format', 'database', 'identitySecret', 'credentialsKey', 'workspaces', 'mailRecipients', 'mailDelivery', 'ntasksOrigin',
+const options = new Set(['format', 'database', 'identitySecret', 'credentialsKey', 'workspaces', 'mailRecipients', 'mailDelivery', 'operatorEmail', 'ntasksOrigin',
   'googleDaily', 'extendedArchives', 'collectorProviders', 'sitePulls', 'siteReports', 'siteChecks', 'calendars', 'models', 'revenueNotices', 'taskFollowups', 'paidDataForSeo', 'demoWorkspaceId', 'installationOperators']);
 
 export class CustomerOperatingRefused extends Error {}
@@ -135,7 +135,7 @@ export async function withoutDeletedWorkspace(operating, list, trustedOrigin, lo
   if (!next) throw new CustomerOperatingRefused(`The workspace in customer-runtime.json was deleted on ${day}, and this server has no other active customer. Put the next customer in its place before starting the app.`);
   const others = Object.fromEntries(Object.entries(operating).map(([key, value]) =>
     [key, Array.isArray(value) ? value.filter(entry => entry.workspaceId !== workspaceId) : value]));
-  return { ...others, workspaces: [{ workspaceId: next.workspaceId, serviceId: next.serviceId }], leftOut: { workspaceId, day } };
+  return { ...others, workspaces: [{ workspaceId: next.workspaceId, serviceId: next.serviceId }], leftOut: { workspaceId, day, emailed: Boolean(operating.operatorEmail) } };
 }
 
 function withDelivery(config, operating, file) {
@@ -162,6 +162,7 @@ function customerOperating(config, plan, compose = false) {
       || config.installationOperators !== undefined && (!Array.isArray(config.installationOperators)
         || config.installationOperators.length < 1 || config.installationOperators.length > 16
         || config.installationOperators.some(email => typeof email !== 'string' || email.length > 320 || !EMAIL.test(email)))
+      || config.operatorEmail !== undefined && !mailAddress(config.operatorEmail)
       || !Array.isArray(config.workspaces) || config.workspaces.length < 1 || config.workspaces.length > 64
       || config.workspaces.some(binding => !binding || typeof binding.workspaceId !== 'string' || !UUID.test(binding.workspaceId)
         || typeof binding.serviceId !== 'string' || !UUID.test(binding.serviceId)
@@ -184,7 +185,7 @@ function customerOperating(config, plan, compose = false) {
       || collection.taskFollowups.some(entry => !approvedWorkspaces.has(entry.workspaceId) || !config.ntasksOrigin
         || workspaces.some(binding => binding.serviceId === entry.serviceId))) throw refused();
     return { target, address: app.href, identityAddress: identity.href, grantAddress: grant.href,
-      mailRecipients: config.mailRecipients?.map(email => email.toLowerCase()), workspaces, demoWorkspaceId,
+      mailRecipients: config.mailRecipients?.map(email => email.toLowerCase()), operatorEmail: config.operatorEmail, workspaces, demoWorkspaceId,
       installationOperators: config.installationOperators && [...new Set(config.installationOperators.map(email => email.toLowerCase()))],
       identitySecret: config.identitySecret, credentialsKey: config.credentialsKey,
       ntasksOrigin: taskOrigin(config.ntasksOrigin, plan, Number(app.port)), ...collection,

@@ -132,7 +132,20 @@ briefing calls an operator-connected OpenAI-compatible model, with a ten-minute 
 limit and bounded input and output. Generation runs only on request. It provides advice and executes no work. It does not
 measure model-provider charges or local computing costs. Requested generation with a remote
 provider may incur charges; configure
-the provider's own limit. Agent sessions are billed outside the OS. There is
+the provider's own limit. Agent sessions are billed outside the OS.
+
+In a customer workspace, saved analysis runs are the agent work Notice starts.
+`packages/contract/src/agent-capacity.ts` limits them per calendar month (UTC),
+at the standard rates of `scripts/service-economics.rates.json`. A run holds its
+full possible cost, including one retry and an undo, until its result settles it
+by the steps it took. No provider bill reaches Notice, so these are estimates,
+not measured charges. Every start takes one lock per workspace, the scheduled
+search reviews still due that month keep their share, and a run that does not
+fit [waits](tower/workflows.md#when-a-run-waits). Only a signed-in owner allows
+an extra, for one run and one month. The included amount is a product default in
+code.
+
+There is
 **no model gateway or inference spending cap** in the running product. The
 requirements below apply before adding automated model execution; the
 operator-connected advisory briefing has bounded requests without automatic generation.

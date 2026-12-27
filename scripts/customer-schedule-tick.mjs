@@ -27,6 +27,11 @@ const BING_ARCHIVE_LIMIT_MS = 3 * MINUTE;
 // The nightly Bing read lists the sites, then reads each in turn, each read
 // allowed 20 seconds: ten minutes covers the list and 28 sites at that limit.
 const BING_PULL_LIMIT_MS = 10 * MINUTE;
+// AdSense reads the sites in turn, two requests of at most 12 seconds each.
+const ADSENSE_LIMIT_MS = 4 * MINUTE;
+// Page speed holds itself to 120 calls a minute and asks at most 14 for one
+// site: ten minutes covers 85 sites. A run cut off keeps the sites it saved.
+const PAGE_SPEED_LIMIT_MS = 10 * MINUTE;
 const ANALYSIS_ATTEMPT_LIMIT = 3;
 // Between two looks at searches in DataForSEO's queue, which takes five minutes on average.
 const PROVIDER_QUEUE_WAIT_MS = 5 * MINUTE;
@@ -133,7 +138,7 @@ export function customerJobProvider({ job, asset, archive }) {
   // GA4's realtime quota is its own, so a daily archive never holds it back.
   if (job === 'ga4-realtime') return 'google-realtime';
   if (job === 'pull') return asset === null ? 'bing-webmaster' : null;
-  if (['mediavine', 'stripe', 'posthog', 'clarity'].includes(job)) return job;
+  if (['mediavine', 'stripe', 'posthog', 'clarity', 'mercury', 'adsense', 'tempo-mpp', 'crux'].includes(job)) return job;
   if (isCustomerDataForSeoJob(job)) return 'dataforseo';
   if (job === 'notifications') return 'discord';
   if (job === 'portfolio-brief') return 'local-model';
@@ -599,9 +604,10 @@ async function readBackupSchedule(store) {
  *
  * `workspaces` are the bindings the host declares. A workspace the store lists
  * with a schedule service is scheduled beside them. The backup job runs only
- * for a declared workspace, because one backup covers the whole store. */
+ * for a declared workspace, because one backup covers the whole store. `operator`
+ * is how the server writes to the person who runs it (`origin`, `to`, `send`). */
 export function createCustomerSchedules({ workspaces = [], connectionString, grantConnectionString, worker, paidWorker, reports, now = Date.now,
-  resumeSince, backupResumeSince, collection, backup, taskFollowups, analysis, effectLimits = {}, limits = CUSTOMER_SCHEDULE_LIMITS,
+  resumeSince, backupResumeSince, collection, backup, operator, taskFollowups, analysis, effectLimits = {}, limits = CUSTOMER_SCHEDULE_LIMITS,
   log = writeCustomerLog }) {
   if (collection?.paidDataForSeo?.length && !paidWorker) throw new Error('Paid DataForSEO requires its private scheduling Worker.');
   if (backup && !(effectLimits.backup > 0) || reports && !(effectLimits.report > 0)) throw new Error('Customer schedule time limits are missing.');
@@ -617,6 +623,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
   // The temporary replacement has no authority over the server's backup. Its
   // settings, grants, job history and requests are separate from this clock.
   const serverClosing = new AbortController();
+  const notice = backup?.serverOnly ? backup.operatorNotice({ ...operator, now, log }) : null;
   async function serverBackup(scheduledAt) {
     const signal = AbortSignal.any([serverClosing.signal, AbortSignal.timeout(effectLimits.backup)]);
     const started = performance.now();
@@ -625,8 +632,11 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       result = await (scheduledAt ? backup.serverNightly(scheduledAt, signal, now) : backup.run(signal));
       return result;
     } finally {
-      if (result !== null && !serverClosing.signal.aborted && !result?.waiting) log({ event: 'job', job: 'backup', occurrence: scheduledAt ?? 'manual', manual: !scheduledAt,
-        state: result?.ok ? 'succeeded' : 'failed', ms: Math.round(performance.now() - started), ...backupLogFields(result) });
+      if (result !== null && !serverClosing.signal.aborted && !result?.waiting) {
+        log({ event: 'job', job: 'backup', occurrence: scheduledAt ?? 'manual', manual: !scheduledAt,
+          state: result?.ok ? 'succeeded' : 'failed', ms: Math.round(performance.now() - started), ...backupLogFields(result) });
+        void notice?.record(result, scheduledAt);
+      }
     }
   }
   const serverClock = backup?.serverOnly ? customerScheduleClock({
@@ -776,6 +786,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       } }] }];
     const effectTimeoutMs = snapshot ? effectLimits.backup : reporting ? effectLimits.report
       : paid ? PAID_PART_LIMIT_MS : job === 'posthog' ? POSTHOG_LIMIT_MS : job === 'portfolio-brief' ? BRIEFING_LIMIT_MS
+      : job === 'adsense' ? ADSENSE_LIMIT_MS : job === 'crux' ? PAGE_SPEED_LIMIT_MS
       : archive?.provider === 'bing-webmaster' ? BING_ARCHIVE_LIMIT_MS
       : collection?.extendedArchives && archive ? GOOGLE_ARCHIVE_LIMIT_MS : job === 'pull' && asset === null ? BING_PULL_LIMIT_MS : 90_000;
     // A paid job's runs stay in full for good, with the charges they recorded.
@@ -818,8 +829,8 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     } finally { active.delete(runner); await runner.close(); }
   }
   const erasedFiles = reports?.deleteFolders && customerErasedFiles({ worker, bindings: clock.bindings, deleteFolders: reports.deleteFolders, log, now });
-  return { async tick() { await Promise.all([clock.tick(), serverClock?.tick()]); erasedFiles?.tick(); }, status: clock.status, start: clock.start,
-    async whenIdle() { await Promise.all([clock.whenIdle(), serverClock?.whenIdle()]); await erasedFiles?.whenIdle(); },
+  return { async tick() { await Promise.all([clock.tick(), serverClock?.tick()]); void notice?.tick(); erasedFiles?.tick(); }, status: clock.status, start: clock.start,
+    async whenIdle() { await Promise.all([clock.whenIdle(), serverClock?.whenIdle()]); await notice?.whenIdle(); await erasedFiles?.whenIdle(); },
     ...(reports ? { rebuildPanels: clock.rebuildPanels, panelRebuilds: clock.panelRebuilds } : {}),
     pastDays: workspaces.length === 1 ? async input => {
       const { asset, families: [report, ...others] = [], start, end, ...rest } = input ?? {};
@@ -835,5 +846,6 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     async close() {
       serverClosing.abort();
       await Promise.all([clock.close(), serverClock?.close(), erasedFiles?.close(), ...Array.from(active, runner => runner.close())]);
+      await notice?.whenIdle();
     } };
 }

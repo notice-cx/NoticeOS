@@ -7,7 +7,7 @@ import { type ReportReturn } from '../packages/contract/src/report-return.mjs';
  */
 export type WorkspaceStatus = 'active' | 'provisioning' | 'suspended';
 export type WorkspaceRole = 'owner' | 'operator' | 'viewer';
-type Category = 'stored-read' | 'provider-read' | 'write' | 'human-decision' | 'membership' | 'self' | 'measurement' | 'owner-export' | 'owner-choice' | 'balance' | 'protected';
+type Category = 'stored-read' | 'provider-read' | 'write' | 'human-decision' | 'membership' | 'self' | 'measurement' | 'owner-export' | 'owner-spend' | 'owner-choice' | 'balance' | 'protected';
 declare const ACTIONS: Readonly<{
     'evidence.read': Readonly<{
         category: Category;
@@ -90,6 +90,10 @@ declare const ACTIONS: Readonly<{
         demo: boolean;
     }>;
     'figures.export': Readonly<{
+        category: Category;
+        demo: boolean;
+    }>;
+    'spending.allow': Readonly<{
         category: Category;
         demo: boolean;
     }>;

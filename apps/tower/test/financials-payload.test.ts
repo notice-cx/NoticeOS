@@ -10,6 +10,7 @@ import {
   buildFinancialsPayload,
 } from "../worker/financials-payload";
 import { buildWallPayload } from "../worker/wall-payload";
+import type { Transaction, WorkspaceStore } from "@noticeos/postgres";
 import { createTestStore, type TestStore } from "./postgres-store";
 import { bookLedger, writeRevenue } from "./money";
 import { addSites } from "./sites";
@@ -80,6 +81,63 @@ beforeEach(async () => {
   await asset(ctx, "northwind.example", "Northwind");
   // The OS row with a stored name no payload shows.
   await asset(ctx, "root-os", "ReindexOS", 1);
+});
+
+/** This store, with `before` run ahead of every statement. */
+const watching = (store: WorkspaceStore, before: (sql: string) => Promise<void>): WorkspaceStore => ({ ...store,
+  read: (work, options) => store.read((tx) => work({ ...tx,
+    query: async <R extends Record<string, unknown>>(sql: string, params?: Parameters<Transaction["query"]>[1]) => { await before(sql); return tx.query<R>(sql, params); },
+  }), options) });
+const WALL = { now: NOW, constants: { dataUsd: 25 }, integrations: { catalog: [], assets: {} }, pullConfig: [], dashboard: {}, serpPanel: { assets: {} }, osTimeZone: OS_TIME_ZONE };
+
+describe("a month's total and its missing days", () => {
+  const day = (date: number) => ({ asset: "meadow.example", date: `2026-08-${String(date).padStart(2, "0")}`, amountMinor: 1_000 });
+  const reported = [10, 11, 12, 13, 14].map(day);
+  /** Older days, the 6th left out, saved while the page is being read. */
+  const imported = [4, 5, 7, 8, 9].map(day);
+  const amountsRead = /FROM noticeos\.financial_ledger\s+(?:l\s+LEFT JOIN|WHERE period_month <=)/;
+
+  it.each(["Money", "the Wall"])("come from one moment on %s, whatever is saved between the two reads", async (page) => {
+    await writeRevenue(ctx.call, reported);
+    let saved = false;
+    let coverageRead = false;
+    const store = watching(ctx.call, async (sql) => {
+      if (coverageRead && !saved && amountsRead.test(sql) && !sql.includes("SELECT DISTINCT")) {
+        saved = true;
+        await writeRevenue(ctx.call, imported);
+      }
+      coverageRead ||= sql.includes("revenue_sources s ON s.source = r.source");
+    });
+    const read = async (from: WorkspaceStore) => {
+      if (page === "Money") {
+        const { months } = await buildFinancialsPayload(from, { osTimeZone: OS_TIME_ZONE, now: NOW, domainOrders: [] });
+        return { revenue: months[0]!.total.revenue, gaps: months[0]!.unread!.flatMap(({ gaps }) => gaps) };
+      }
+      const { portfolio } = await buildWallPayload(from, WALL);
+      return { revenue: portfolio.wallRevenueUsd!.forecast, gaps: portfolio.unreadRevenue!.flatMap(({ gaps }) => gaps) };
+    };
+    expect(await read(store)).toEqual({ revenue: 50, gaps: [] });
+    expect(saved).toBe(true);
+    expect(await read(ctx.call)).toEqual({ revenue: 100, gaps: ["2026-08-06"] });
+  });
+
+  it("leave costs and confirmed payments standing when only the missing days cannot be read", async () => {
+    await writeRevenue(ctx.call, reported);
+    await ledger({ kind: "cost", asset: "root-os", period: "2026-08", family: "inference", minor: 20_000 });
+    await ledger({ kind: "revenue", asset: "northwind.example", period: "2026-08", family: "subs", minor: 7_500, state: "reconciled" });
+    await ledger({ kind: "revenue", asset: "meadow.example", period: "2026-07", family: "ads", minor: 9_900, state: "reconciled" });
+    const refuse = (wanted: string) => watching(ctx.call, async (sql) => { if (sql.includes(wanted)) throw new Error("read refused"); });
+    const options = { osTimeZone: OS_TIME_ZONE, now: NOW, domainOrders: [] };
+    const { months, costLines } = await buildFinancialsPayload(refuse("revenue_sources s ON s.source = r.source"), options);
+    expect(months.map(({ period, unread }) => ({ period, unread: unread!.map(({ asset, source, unchecked }) => ({ asset, source, unchecked })) }))).toEqual([
+      { period: "2026-07", unread: [] },
+      { period: "2026-08", unread: [{ asset: "meadow.example", source: "mediavine-journey", unchecked: true }] },
+    ]);
+    expect(months[1]!.booked.revenue).toBe(75);
+    expect(costLines).toMatchObject([{ amount: 200 }]);
+    // Without the amounts there is no page.
+    await expect(buildFinancialsPayload(refuse("financial_ledger"), options)).rejects.toThrow();
+  });
 });
 
 describe("buildFinancialsPayload", () => {

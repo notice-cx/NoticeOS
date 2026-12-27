@@ -874,7 +874,7 @@ END`; `((lease_id IS NULL) = (lease_until IS NULL))`; `((state = 'pending') = (f
 | `workspace_id` | uuid | yes |  |
 | `preference_id` | bigint, identity | yes |  |
 | `person_id` | uuid | yes |  |
-| `name` | text | yes | `(name = 'view')` |
+| `name` | text | yes | `(name IN ('view', 'return'))` |
 | `value` | jsonb | yes | `((jsonb_typeof(value) = 'object') AND (octet_length((value)) <= 2048))` |
 | `recorded_at` | timestamp with time zone | yes |  |
 

@@ -9,11 +9,25 @@ description: "Review the next decision or urgent problem, check weekly prioritie
 
 ## What you see
 
-**Needs attention** highlights an urgent problem. Figures that follow its name, such as the day of the last complete backup, are in the sentence under it; a figure that is part of the name, as in **No nightly report for 2 days**, stays in the heading. Choose **Review problem** to open the affected item.
+**Needs attention** highlights an urgent problem. Figures that follow its name, such as the day of the last complete backup, are in the sentence under it; a figure that is part of the name, as in **No nightly report for 2 days**, stays in the heading. Choose **Review problem** to open the affected item. A late weekly review never takes this place, and neither does an alert whose own task is in progress with someone working on it, unless a recovery failed. Both stay under **Problems**.
 
-**Your decision** shows an approval holding up work or another request. Choose **Review approval** or **Review decision** to check the latest details and answer on [Tasks](/tower/tasks). **Leave pending** sets it aside for this visit. The request stays open.
+**Your decision** shows an approval holding up work or another request. Choose **Review approval** or **Review decision** to check the latest details and answer on [Tasks](/tower/tasks). The line above the buttons says why this decision comes first and what waiting holds up: the tasks linked to it and the monthly value its card estimates, when it has one. When the last task read does not say which tasks wait, the line says that instead.
+
+**Leave pending** moves on to the next decision for this visit. **Remind me** hides the decision from your Home until 9 AM tomorrow, in 3 days, in a week or in 2 weeks. It comes back sooner if its question, choices or priority change. Neither answers the request or changes its task, its order or who works on it: other people still see it on Home and on Tasks, and so do you on Tasks. **Set aside** lists your reminders, each with **Show now**. You can keep 20 reminders.
+
+**What continues while you decide** lists the tasks in progress that wait for no open request, the products still being measured and the tasks that wait for your answers. It shows what is under way now and promises no result.
 
 If the task list is incomplete or out of date, choose **Check requests**. **Nothing needs your decision** means there is no request to answer. Open **Help** for the order Notice uses.
+
+**Since your last visit** appears when you have not used Home for four hours or more. It groups:
+
+- **What changed**: new problems that are still open, the newest result of each product's outcome checks, decisions that were answered, and the tasks that closed. **At least** marks a count when more tasks closed than the task read can count.
+- **Still being measured**: the products with outcome checks running, late ones first, and when the next check is due.
+- **Open decisions**: the requests waiting for an answer, with **New** on those created since your last visit. While this list shows, it replaces **Decisions** further down.
+
+The lists use the newest data, so a problem that was fixed while you were away does not appear. If tasks or products could not be read, or the last read is old, a sentence says what is missing. Choose **Mark as read** when you are done. **Show again** reopens the lists until you leave Home. Reloading the page or leaving it open marks nothing as read. When nothing changed, one line says so, and your next click, key press or scroll on Home counts as the visit.
+
+In a hosted workspace, your last visit and reminders are stored for you, so every device you sign in on shows the same ones and nobody else sees them. On a standalone installation they stay in this browser. The demo keeps neither.
 
 **Weekly review** appears when there are ready improvements or recent results. Expand it to see up to three suggestions across products and up to three recent checks from the past seven days. For completed checks with a numerical goal, the highlighted percentage shows [progress toward the goal](/tower/sites). An unclear result means there is too little evidence to tell whether the change helped.
 

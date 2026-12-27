@@ -159,6 +159,7 @@ export const NOT_STANDALONE_FEATURES: Readonly<Record<string, string>> = {
   "/api/customer-workspaces": "The page of the person who runs a customer server; its own route tests cover who may use it.",
   "/api/collection-sources": "The sources a customer workspace's owner switches on and off; standalone names them in its own settings.",
   "/api/me/preferences/view": "A signed-in person's saved view; standalone keeps it in the browser.",
+  "/api/me/preferences/return": "A signed-in person's last visit to Home and their reminders; standalone keeps them in the browser.",
   "/api/pulse": "Where a site sends its own report; standalone takes it through the command door.",
   "/api/internal/tempo-sales": "Between the two Workers, never from a page.",
   "/api/tempo-mpp/sales": "Between a site and the ingest Worker, never from a page.",
@@ -204,10 +205,6 @@ export const JOBS_NOT_RUN: Readonly<Record<string, Exclude<CustomerMode, { is: "
   "beads-hub": { is: "left out", why: "Checks the retired local task list; customer tasks live in Ntasks." },
   "beads-snapshot": { is: "left out", why: "Copies the retired local task list; customer tasks live in Ntasks." },
   "panel-refresh": { is: "left out", why: "The customer server publishes the same reports after each archive." },
-  "mercury": { is: "missing", why: "Bank balances are not collected in customer mode." },
-  "adsense": { is: "missing", why: "AdSense revenue is not collected in customer mode." },
-  "tempo-mpp": { is: "missing", why: "Tempo sales are not collected in customer mode." },
-  "crux": { is: "missing", why: "Page speed is not collected in customer mode." },
 };
 
 // Weather on the Wall is read by the browser, so no address shows it missing.

@@ -15,6 +15,7 @@ import { useCachedSite } from '@/hooks/useSiteIcons';
 import { useWall } from '@/hooks/useWall';
 import { useBrowserContext, useOwnerMutation, useTowerApi } from '@/lib/browser-context';
 import { SavedAnalysisWorkflow, RunbookSteps } from './SavedAnalysisWorkflow';
+import { WAITING_REASON } from './WaitingRun';
 import { ANALYSIS_QUERY, WEEKDAYS, analysisWorkflowHref, triggerLabel, useAnalysisRequestKey } from './analysis-workflow-links';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
@@ -64,6 +65,7 @@ export function AnalysisWorkflows() {
                   const first = item.assetIds[0];
                   const site = first ? siteFor(first) : null;
                   const book = runbooks.find(entry => entry.id === item.template);
+                  const waiting = query.data.waiting.find(entry => entry.workflowId === item.id);
                   const Status = !item.enabled ? Pause : item.trigger.kind === 'weekly' ? Repeat2 : Clock3;
                   return <li key={item.id}>
                     <Link to={analysisWorkflowHref(item.id)} aria-label={item.name} aria-describedby={item.id}
@@ -78,6 +80,7 @@ export function AnalysisWorkflows() {
                         <span className="inline-flex items-center gap-1.5"><Status className="size-3.5 shrink-0" aria-hidden />
                           {!item.enabled && 'Paused · '}{triggerLabel(item.trigger)}</span>
                         <span className="text-xs">{item.assetIds.map(id => siteFor(id)?.displayName ?? id).join(', ')}</span>
+                        {waiting && <span className="text-xs text-foreground"><strong className="font-semibold">{waiting.retryOf ? 'Retry waiting' : 'Run waiting'}</strong> · {WAITING_REASON[waiting.reason]}</span>}
                       </span>
                     </Link>
                   </li>;

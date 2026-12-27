@@ -36,6 +36,9 @@ describe.skipIf(postgresUnavailable() !== null)("collection switches", () => {
     expect(off(before)).toEqual([]);
     expect(before.sources.filter((source) => source.allowed).map((source) => source.id).sort()).toEqual(["clarity", "google", "site-checks"]);
     expect((await get()).sources.every((source) => source.allowed === null)).toBe(true);
+    // Listed for the server, these run once for the workspace, with or without an approved site address.
+    const listed = await get({ NOTICEOS_CUSTOMER_SOURCES: policy({ collectorProviders: ["mercury", "adsense", "tempo-mpp", "crux"] }) });
+    expect(listed.sources.filter((source) => source.allowed).map((source) => source.id).sort()).toEqual(["adsense", "crux", "mercury", "tempo-mpp"]);
     expect(await saved()).toEqual([]);
   });
 

@@ -17,7 +17,7 @@ if (["pull_request", "merge_group", "push"].includes(process.env.GITHUB_EVENT_NA
 // reach only that server (journey-test.ts). The run's one throwaway Postgres
 // starts first (postgres-global-setup.mjs); each server takes its own copies.
 export default defineConfig({
-  testDir: ".", testMatch: ["journeys.spec.ts", "wall.spec.ts", "mobile-text-zoom.spec.ts", "site-setup-polish.spec.ts", "health-recovery/journeys.spec.ts"], fullyParallel: true, workers: parallelServers(),
+  testDir: ".", testMatch: ["journeys.spec.ts", "wall.spec.ts", "mobile-text-zoom.spec.ts", "site-setup-polish.spec.ts", "health-recovery/journeys.spec.ts", "add-work/journeys.spec.ts"], fullyParallel: true, workers: parallelServers(),
   globalSetup: "./postgres-global-setup.mjs",
   forbidOnly: Boolean(process.env.CI), retries: 0, timeout: 60_000,
   expect: { timeout: 10_000 },

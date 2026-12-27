@@ -15,6 +15,7 @@ import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { startPlan } from './start.mjs';
 import { PostgresUnavailable } from './postgres-dev.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
+import { verifyAgentCapacity } from './test-fixtures/customer-agent-capacity.mjs';
 import { assertCustomerSchedule, prepareCustomerSchedule } from './test-fixtures/customer-schedule.mjs';
 import { prepareCustomerReports, prepareReportObjects, verifyCustomerErase, verifyCustomerReports, verifyImportRebuild } from './test-fixtures/customer-report.mjs';
 import { assertCustomerAgents } from './test-fixtures/customer-agents.mjs';
@@ -432,6 +433,8 @@ test('local customer Tower uses real invitations, workspace selection and durabl
     }
     await t.test('a viewer is sent no account balance on any route or agent tool', () => verifyBalancesByRole({ origin, db,
       workspace: west.workspaceId, credentialsKey: resources.credentialsKey, owner: westHeaders, viewer: headers, agent: agents.agent }));
+    await t.test('agent work past the month’s included amount waits, and only the owner allows more', () => verifyAgentCapacity({ http, resources,
+      workspace: east, asset: collected.asset, owner: eastHeaders, otherOwner: westHeaders, viewer: headers }));
     const members = await (await member(ownWest, west.workspaceId, { kind: 'list', collection: 'members' })).json();
     const memberId = members.items.find(item => item.email === east.email).id;
     assert.equal((await member(ownWest, west.workspaceId, { kind: 'remove', memberId })).status, 200);

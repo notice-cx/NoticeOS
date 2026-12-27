@@ -195,6 +195,25 @@ test('a file of figures: the signed-in owner and the standalone operator, and no
   assert.equal((await run(standalone, 'figures.export')).principalKind, 'standalone-operator');
 });
 
+test('extra agent work: only the signed-in owner allows it, and nobody who acts for them', async () => {
+  const f = hosted(), effect = request({ origin }, 'POST');
+  assert.equal((await run(f.admission, 'spending.allow', selection(), effect)).principalKind, 'person');
+  await assert.rejects(run(f.admission, 'spending.allow', selection(), request({ origin: 'https://other.example' }, 'POST')), AdmissionRefused);
+  for (const role of ['operator', 'viewer']) {
+    f.memberships.set(a, role);
+    await assert.rejects(run(f.admission, 'spending.allow', selection(), effect), AdmissionRefused);
+  }
+  const facts = { principalId: person, workspaceId: a, workspaceStatus: 'active', expiresAt };
+  const agent = createWorkspaceAdmission({ kind: 'hosted', profile: Symbol(), trustedOrigin: origin, now: () => now, membership: async () => null,
+    agent: async () => ({ ...facts, clientId: 'fixture-client', role: 'owner', scopes: ['tasks:read', 'tasks:write', 'evidence:read', 'analysis:review'] }) });
+  await assert.rejects(run(agent, 'spending.allow', selection(), new Request(origin, { headers: { authorization: 'Bearer fixture-agent-token-0123456789' } })), AdmissionRefused);
+  const service = createWorkspaceAdmission({ kind: 'service', profile: Symbol(), now: () => now, authority: async () => ({ ...facts, actions: ['spending.allow'] }) });
+  await assert.rejects(run(service, 'spending.allow'), AdmissionRefused);
+  const standalone = createWorkspaceAdmission({ kind: 'standalone', profile: Symbol(), authority: async () =>
+    ({ principalId: 'operator', workspaceId: a, workspaceStatus: 'active' }) });
+  await assert.rejects(run(standalone, 'spending.allow'), AdmissionRefused);
+});
+
 test('fresh membership selects one of two workspaces and no active-selection cookie grants role', async () => {
   const fixture = hosted();
   const first = await run(fixture.admission);

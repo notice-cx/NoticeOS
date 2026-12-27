@@ -2426,14 +2426,16 @@ At 12:15 UTC it collects these reports:
   `discover-page` runs in [probe mode](#probe-mode-for-an-always-empty-family).
 - GA4: completed-day `pages-screens`, `landing-pages`,
   `traffic-acquisition`, `traffic-sources`, `events`, `page-events`,
-  `js-errors`, `landing-page-acquisition`, `visitor-devices` and
+  `event-source`, `event-state`, `js-errors`, `purchases`,
+  `landing-page-acquisition`, `visitor-devices` and
   `visitor-landings`, plus one `events-28d` rolling
   aggregate ending on the newest completed date. Standard reports read the
   newest date and the day-four revision, with additional requests for missing
   dates and failed collections. The rolling aggregate runs once. All use
   25k-row pages and a 250k-row/report/day cap. `js-errors` runs in
   [probe mode](#probe-mode-for-an-always-empty-family) and needs
-  [registered custom dimensions](#ga4-event-parameters-need-operator-registration).
+  [registered custom dimensions](#ga4-event-parameters-need-operator-registration),
+  as do `event-source`, `event-state` and [`purchases`](#purchases-and-refunds).
   `visitor-devices` and `visitor-landings` are
   [stored bounded](#bounded-ga4-visitor-reports).
 - BWT: one provider snapshot each for `rank-traffic`, `queries`, `pages`,
@@ -2607,6 +2609,24 @@ probe-on-request, because one probe burns 1 of the project's 10 daily calls.
 Sessions are sampled and `clarity.ms` is on adblock DNS lists (undercounts
 ~15–25%), so these are behavior **rankings**, not population counts.
 
+### Purchases and refunds
+
+`purchases` also needs
+[a registered custom dimension](#ga4-event-parameters-need-operator-registration).
+It asks for `customEvent:purchase_kind` with `ecommercePurchases`,
+`grossPurchaseRevenue`, `refundAmount` and `purchaseRevenue`, filtered to the
+`purchase` and `refund` events. It costs two small requests per listed asset
+and day, four on its first run, and none for an asset that does not list
+`purchase_kind`.
+
+An empty day alone does not say whether the site sold nothing or sends nothing.
+When the property has already reported a purchase or refund for that day or an
+earlier one, the archived page carries `zeroSince`, the first such day, and the
+panel shows the day as a measured zero. Without it the day is unknown. A page
+Google marked `subjectToThresholding` never gets it. `GET /api/panel-source`
+lists the family in `notAvailable` with a reason until the first purchase or
+refund (`src/ga4-purchases.ts`); a failed read is not listed there.
+
 ### GA4 event parameters need operator registration
 
 `js-errors` reads GA4 **event parameters** rather than built-in dimensions. It
@@ -2647,7 +2667,7 @@ GA4 objects are labeled `revision-window` because the Data API does not expose
 a finalization flag. The label is the same for every day, so the flattener adds
 the day's age where it matters: the three attribution families
 (`traffic-acquisition`, `traffic-sources`, `landing-page-acquisition`) and the
-two visitor families (`visitor-devices`, `visitor-landings`) carry
+two visitor families (`visitor-devices`, `visitor-landings`) and `purchases` carry
 `provisional=1` on a report day not yet confirmed by a collection on day D+2 —
 read from the downloads `manifest.json`, whose newest run per day includes an
 `unchanged` re-confirmation, and from the archive's own `collectedAt` without

@@ -158,14 +158,17 @@ export async function assetMutationInput(request) {
             : body.action === 'accept' ? ['action', 'shown'] : ['action']);
     return Object.freeze({ route, body: Object.freeze(body) });
 }
-/** A signed-in person's own saved view. The person is the admitted session's,
- * never a path segment or body field; the body is validated by the route. */
+/** A signed-in person's own saved view, and what Home remembers between their
+ * visits. The person is the admitted session's, never a path segment or body
+ * field; the body is validated by the route. */
 export const PERSON_VIEW_PREFERENCE_PATH = VIEW_PREFERENCE_PATH;
+export const PERSON_RETURN_PREFERENCE_PATH = '/api/me/preferences/return';
+const PERSON_PREFERENCE_PATHS = [PERSON_VIEW_PREFERENCE_PATH, PERSON_RETURN_PREFERENCE_PATH];
 export function personPreferenceRequest(request) {
     if (!(request instanceof Request) || request.url.length > 2048)
         return null;
     const url = new URL(request.url);
-    if (url.pathname !== PERSON_VIEW_PREFERENCE_PATH || url.search || url.hash || url.username || url.password)
+    if (!PERSON_PREFERENCE_PATHS.includes(url.pathname) || url.search || url.hash || url.username || url.password)
         return null;
     if (request.method === 'GET' && request.body === null)
         return Object.freeze({ method: 'GET' });
@@ -1000,7 +1003,7 @@ export async function towerOperation(request) {
         return operation('analysis.assign', ['analysisAssignment']);
     const workflow = analysisWorkflowRequest(request);
     if (workflow)
-        return operation(method === 'GET' ? 'workflows.read' : 'workflows.run');
+        return operation(workflow.kind === 'extra' ? 'spending.allow' : method === 'GET' ? 'workflows.read' : 'workflows.run');
     if (pathname === '/api/alerts/backtest') {
         if ((await storedResearchReadRequest(request))?.method !== 'backtestRule')
             refuse();
@@ -1012,7 +1015,7 @@ export async function towerOperation(request) {
             refuse();
         return operation('provider.read', panel.method === 'siteName' ? [] : [panel.method]);
     }
-    if (pathname === PERSON_VIEW_PREFERENCE_PATH) {
+    if (PERSON_PREFERENCE_PATHS.includes(pathname)) {
         if (!personPreferenceRequest(request))
             refuse();
         return operation('preferences.self');

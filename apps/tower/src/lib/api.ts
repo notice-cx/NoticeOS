@@ -9,12 +9,13 @@ import type { TaskCard } from '@noticeos/contract/task-card';
 import type { TaskChangeClass } from '@noticeos/contract/task-change-class';
 import { responseJson } from './response-value';
 import { decodeWallMoney, decodeAssetMoney, decodeFinancials, bankingValue } from './money-response';
+import { decodeNoticeRun, decodeNoticeValue } from './notice-value-response';
 import { DEMO_PRESENTATION_PATH, decodeDemoPresentation, type DemoPresentation } from '@shared/demo-presentation';
 import { fetchMembershipsRequest, manageMembershipRequest } from './membership-client';
 import { chooseCollectionSourceRequest, fetchCollectionSourcesRequest } from './collection-sources-client';
 import { fetchCustomerWorkspacesRequest, manageCustomerWorkspaceRequest } from './customer-workspaces-client';
 import { disconnectAgentRequest, fetchConnectedAgentsRequest } from './agent-access';
-import { ANALYSIS_WORKFLOWS_PATH, type AnalysisAssignment, type AnalysisAssignmentProject, type AnalysisWorkflow, type AnalysisRun, type AnalysisResult, type AnalysisWorkflowResponse, type AnalysisWorkflowsResponse, type CreateAnalysisWorkflow } from '@shared/analysis-workflows';
+import { ANALYSIS_WORKFLOWS_PATH, type AnalysisAssignment, type AnalysisAssignmentProject, type AnalysisExtraAnswer, type AnalysisStart, type AnalysisWorkflow, type AnalysisRun, type AnalysisResult, type AnalysisWorkflowResponse, type AnalysisWorkflowsResponse, type CreateAnalysisWorkflow } from '@shared/analysis-workflows';
 import { PERSONAL_PROFILE_PATH, type PersonalProfile } from '../../../../scripts/identity-protocol.mjs';
 import {
   ALERT_HISTORY_PAGE,
@@ -79,6 +80,7 @@ import type {
 } from "@shared/integrations-page";
 import { type GoogleOAuthProvider, ADSENSE_OAUTH_START_PATH, GOOGLE_PROPERTIES_PATH, GOOGLE_OAUTH_START_PATH, GOOGLE_OAUTH_AUTHORIZE_URL, googleOAuthRedirectUri } from "@noticeos/contract/google-oauth";
 import { setReportReturnParams, type ReportReturn } from '@noticeos/contract/report-return';
+import { RETURN_STATE_PATH, parseReturnState, type ReturnChange, type ReturnState } from "@shared/return-state";
 import type { SettingsPayload } from "@shared/settings";
 import type { SitesPayload } from "@shared/site-discovery";
 import { SITE_NAME_PATH } from "@shared/site-name";
@@ -1194,6 +1196,20 @@ async function fetchFinancialsRequest(fetch: ApiTransport,
   return decodeFinancials(await responseJson(res, 'Financials'), period);
 }
 
+async function financialsView(fetch: ApiTransport, query: string, signal?: AbortSignal): Promise<unknown> {
+  const res = await fetch(`/api/financials?${query}`, { signal, headers: { accept: "application/json" } });
+  if (!res.ok) throw new ApiError(`GET /api/financials failed: ${res.status}`, res.status);
+  return responseJson(res, "Financials");
+}
+
+/** What Notice cost in one month and what it achieved. */
+const fetchNoticeValueRequest = async (fetch: ApiTransport, period: string, signal?: AbortSignal) =>
+  decodeNoticeValue(await financialsView(fetch, `view=notice&period=${encodeURIComponent(period)}`, signal), period);
+
+/** What one workflow run cost. */
+const fetchNoticeRunRequest = async (fetch: ApiTransport, run: string, signal?: AbortSignal) =>
+  decodeNoticeRun(await financialsView(fetch, `view=run&run=${encodeURIComponent(run)}`, signal), run);
+
 /** The two `/api/financials` refusals about the requested month, read back with
  * the months the ledger does hold. Anything else is `null` — a real failure,
  * which the page renders as one. */
@@ -1545,6 +1561,19 @@ async function fetchViewPreferenceRequest(fetch: ApiTransport, signal?: AbortSig
   return isRecord(body) ? parseViewChoice(body.choice) : null;
 }
 
+/** What Home remembers for a hosted person between visits. A stored value this
+ * release cannot read is a failed read, never a first visit. */
+async function returnStateRequest(fetch: ApiTransport, init: { signal?: AbortSignal; change?: ReturnChange } = {}): Promise<ReturnState> {
+  const res = await fetch(RETURN_STATE_PATH, init.change
+    ? { method: "PUT", headers: JSON_WRITE_HEADERS, body: JSON.stringify(init.change) }
+    : { signal: init.signal, headers: { accept: "application/json" } });
+  if (!res.ok) throw await refusal(res, `${init.change ? "PUT" : "GET"} ${RETURN_STATE_PATH} failed: ${res.status}`);
+  const body: unknown = await res.json();
+  const state = isRecord(body) ? parseReturnState(body.state) : null;
+  if (!state) throw new ApiError(`${RETURN_STATE_PATH} answered no state`, res.status);
+  return state;
+}
+
 /** Save a hosted person's own view; answers the choice as stored. */
 async function saveViewPreferenceRequest(fetch: ApiTransport, choice: ViewChoice): Promise<ViewChoice> {
   const res = await fetch(VIEW_PREFERENCE_PATH, {
@@ -1832,7 +1861,8 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     fetchAnalysisRun: bind((fetch: ApiTransport, id: string, run: string, signal?: AbortSignal) => analysisRequest<{ run: AnalysisRun }>(fetch, analysisRunPath(id, run), { signal })),
     createAnalysisWorkflow: bind((fetch: ApiTransport, body: CreateAnalysisWorkflow, key: string) => analysisRequest<{ workflow: AnalysisWorkflow }>(fetch, '', { body, key })),
     setAnalysisWorkflowEnabled: bind((fetch: ApiTransport, id: string, body: { enabled: boolean; expectedVersion: number }) => analysisRequest<{ workflow: AnalysisWorkflow }>(fetch, `${analysisWorkflowPath(id)}/pause`, { body })),
-    startAnalysisRun: bind((fetch: ApiTransport, id: string, body: { retryOf?: string }, key: string) => analysisRequest<{ run: AnalysisRun }>(fetch, `${analysisWorkflowPath(id)}/runs`, { body, key })),
+    startAnalysisRun: bind((fetch: ApiTransport, id: string, body: { retryOf?: string }, key: string) => analysisRequest<AnalysisStart>(fetch, `${analysisWorkflowPath(id)}/runs`, { body, key })),
+    answerAnalysisExtra: bind((fetch: ApiTransport, id: string, body: AnalysisExtraAnswer) => analysisRequest<AnalysisStart>(fetch, `${analysisWorkflowPath(id)}/extra`, { body })),
     completeAnalysisRun: bind((fetch: ApiTransport, id: string, run: string, body: AnalysisResult) => analysisRequest<{ run: AnalysisRun }>(fetch, `${analysisRunPath(id, run)}/complete`, { body })),
     fetchAnalysisAssignmentProjects: bind((fetch: ApiTransport, signal?: AbortSignal) => analysisRequest<{ projects: AnalysisAssignmentProject[] }>(fetch, '/assignments', { signal })),
     assignAnalysisRun: bind((fetch: ApiTransport, id: string, run: string, projectId: string) => analysisRequest<{ assignment: AnalysisAssignment }>(fetch, `${analysisRunPath(id, run)}/assignment`, { body: { projectId } })),
@@ -1886,6 +1916,8 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     fetchSiteName: bind(fetchSiteNameRequest),
     clearDecision: bind(clearDecisionRequest),
     fetchFinancials: bind(fetchFinancialsRequest),
+    fetchNoticeValue: bind(fetchNoticeValueRequest),
+    fetchNoticeRun: bind(fetchNoticeRunRequest),
     fetchTasksCapabilities: bind(fetchTasksCapabilitiesRequest),
     fetchTaskProjects: bind(fetchTaskProjectsRequest),
     fetchTasks: bind(fetchTasksRequest),
@@ -1908,6 +1940,8 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     readSiteIcons: bind(readSiteIconsRequest),
     fetchViewPreference: bind(fetchViewPreferenceRequest),
     saveViewPreference: bind(saveViewPreferenceRequest),
+    fetchReturnState: bind((fetch: ApiTransport, signal?: AbortSignal) => returnStateRequest(fetch, { signal })),
+    changeReturnState: bind((fetch: ApiTransport, change: ReturnChange) => returnStateRequest(fetch, { change })),
     fetchGoogleProperties: bind(fetchGooglePropertiesRequest),
     fetchEnvImportAvailability: bind(fetchEnvImportAvailabilityRequest),
     importEnvCredentials: bind(importEnvCredentialsRequest),
@@ -1949,6 +1983,7 @@ export const {
   createAnalysisWorkflow,
   setAnalysisWorkflowEnabled,
   startAnalysisRun,
+  answerAnalysisExtra,
   completeAnalysisRun,
   fetchAnalysisAssignmentProjects,
   assignAnalysisRun,
@@ -1992,6 +2027,8 @@ export const {
   fetchSiteName,
   clearDecision,
   fetchFinancials,
+  fetchNoticeValue,
+  fetchNoticeRun,
   fetchTasksCapabilities,
   fetchTaskProjects,
   fetchTasks,
@@ -2014,6 +2051,8 @@ export const {
   readSiteIcons,
   fetchViewPreference,
   saveViewPreference,
+  fetchReturnState,
+  changeReturnState,
   fetchGoogleProperties,
   fetchEnvImportAvailability,
   importEnvCredentials,

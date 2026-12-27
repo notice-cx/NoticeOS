@@ -1082,7 +1082,7 @@ function prefilledMore(prefill: TaskComposerPrefill | null): boolean {
 }
 
 /** Why this person cannot file a task here, or null when they can. */
-function useFilingRefusal(capability: TasksCapabilities): string | null {
+export function useFilingRefusal(capability: TasksCapabilities): string | null {
   const demoReadonly = useDemoReadonly();
   const backup = useBackupPreview();
   const customerServer = useCustomerServer();

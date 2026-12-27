@@ -133,9 +133,10 @@ export async function loadRevenueHistories(store: WorkspaceStore, options: Reven
   const fromDates = plans.map((plan) => plan.window.from);
   const stripeWindow = windowOn(fallback, now, days);
   const stripeAssets = [...new Set(pairs.filter(pair => pair.source === STRIPE_REVENUE_SOURCE).map(pair => pair.asset))];
-  const [stripe, tempoScan, { dayRows, throughRows }] = await Promise.all([
+  // Before the days: they then hold everything the scan read.
+  const tempoScan = pairs.some(({ source }) => source === TEMPO_MPP_SOURCE) ? await loadTempoScan(store, now) : null;
+  const [stripe, { dayRows, throughRows }] = await Promise.all([
     loadStripeCalendar(store, fallback.timeZone, stripeWindow.from, stripeWindow.to, stripeAssets),
-    pairs.some(({ source }) => source === TEMPO_MPP_SOURCE) ? loadTempoScan(store, now) : null,
     store.read(async (tx) => ({
       dayRows: await tx.query<{ asset: string; source: string; currency: string; date: string; amountMinor: bigint; salesMinor: bigint | null; refundsMinor: bigint | null; feesMinor: bigint | null; payments: number | null; refunds: number | null }>(
         `SELECT r.asset_id AS asset, r.source, r.currency, r.revenue_date::text AS date, SUM(r.amount_minor)::bigint AS "amountMinor",

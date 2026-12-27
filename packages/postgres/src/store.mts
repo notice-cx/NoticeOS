@@ -85,6 +85,9 @@ export interface Transaction {
 export interface TransactionOptions {
   /** Open the transaction READ ONLY: a reader that cannot write by mistake. */
   readonly readOnly?: boolean;
+  /** Open it REPEATABLE READ: every statement sees the store as the first one
+   * found it, so figures read one after another belong together. */
+  readonly snapshot?: boolean;
 }
 
 export interface PostgresStore {
@@ -302,9 +305,9 @@ const CONNECTED_AS = [
 
 /** BEGIN and the transaction's settings in one round trip. The id was checked
  * against WORKSPACE_ID, so it is safe inside the literal. */
-function openingSql(workspaceId: string, readOnly: boolean): string {
+function openingSql(workspaceId: string, { readOnly, snapshot }: TransactionOptions): string {
   return [
-    readOnly ? 'BEGIN READ ONLY;' : 'BEGIN;',
+    `BEGIN${snapshot ? ' ISOLATION LEVEL REPEATABLE READ' : ''}${readOnly ? ' READ ONLY' : ''};`,
     'SELECT',
     `  set_config('${WORKSPACE_SETTING}', '${workspaceId}', true) AS workspace_id,`,
     "  set_config('TimeZone', 'UTC', true) AS time_zone,",
@@ -400,7 +403,7 @@ export async function runInWorkspace<T>(
     execute: async (sql, params) => (await run(sql, params)).rowCount ?? 0,
   };
   try {
-    const opened = lastResult(await client.query({ text: openingSql(workspaceId, options.readOnly === true), types: EXACT_TYPES }));
+    const opened = lastResult(await client.query({ text: openingSql(workspaceId, options), types: EXACT_TYPES }));
     checkOpened(opened.rows[0] as Row | undefined, workspaceId);
     let value: T;
     try {
@@ -535,8 +538,9 @@ export interface WorkspaceStore {
   /** The workspace this store acts for: the one the caller named, or the
    * store's only one, asked once. */
   workspaceId(): Promise<string>;
-  /** `work` in one READ ONLY transaction in the workspace. */
-  read<T>(work: (tx: Transaction) => Promise<T>): Promise<T>;
+  /** `work` in one READ ONLY transaction in the workspace. With `snapshot`,
+   * a write that lands between its statements shows in none of them. */
+  read<T>(work: (tx: Transaction) => Promise<T>, options?: Pick<TransactionOptions, 'snapshot'>): Promise<T>;
   /** `work` in one transaction in the workspace, committed whole or not at all. */
   write<T>(work: (tx: Transaction) => Promise<T>): Promise<T>;
   /** Close every connection; a closed store runs no more work. */
@@ -662,7 +666,7 @@ export function openWorkspaceStore(connectionString: string, options: WorkspaceS
   return {
     where: storeLocation(connectionString),
     workspaceId,
-    read: async (work) => store.inWorkspace(await workspaceId(), work, { readOnly: true }),
+    read: async (work, options) => store.inWorkspace(await workspaceId(), work, { ...options, readOnly: true }),
     write: async (work) => store.inWorkspace(await workspaceId(), work),
     close: () => store.close(),
   };
