@@ -6,7 +6,7 @@ import type { ConnectionReads } from "@shared/connection-status";
 import type { MaterialCondition } from "@shared/materiality";
 import { osReportMissing, type AssetCard, type ScheduledLane, type SystemBand } from "@shared/wall";
 import { schedulerSilent } from "@/components/ScheduledLanes";
-import { backupStatus, isBackupLane, lastGoodCopy } from "@/lib/backups";
+import { backupMark, backupStatus, isBackupLane, lastGoodCopy } from "@/lib/backups";
 import { compareIssues, failingSources, type WallIssue, type WallIssueCondition } from "@/lib/wall-issues";
 import { SCHEDULED_JOBS, jobRunName } from "@shared/scheduled-jobs";
 
@@ -126,12 +126,13 @@ export function withSystemIssues(issues: readonly WallIssue[], system: SystemBan
       site: SYSTEM_NAME, line, mark: state.label, since: latest, conditions: [condition],
     });
   }
-  // One row however many nights failed; it goes when a backup runs.
-  const backups = backupStatus(system.scheduledLanes, nowMs, system.backupSchedule, system.backupLastGoodAt);
+  // One row however many nights failed; it goes when a backup runs to its end.
+  const backups = backupStatus(system.scheduledLanes, nowMs, system.backupSchedule, system.backupLastGoodAt, system.backupLastGoodFailure);
   if (backups.state === "failing" && !merged.some((issue) => issue.key === "system-backups-failing")) {
+    const mark = backupMark(backups);
     merged.push({
       key: "system-backups-failing", severity: "error", assets: system.assetId ? [system.assetId] : [],
-      site: SYSTEM_NAME, line: `Backups failing · ${lastGoodCopy(backups, nowMs)}`, mark: "Backups failing",
+      site: SYSTEM_NAME, line: `${mark} · ${lastGoodCopy(backups, nowMs)}`, mark,
       since: backups.failingSince, conditions: ["scheduled-lane-health"],
     });
   }

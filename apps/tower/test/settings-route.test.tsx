@@ -427,6 +427,24 @@ describe("/settings", () => {
     expect(container.querySelector('[data-age-glyph="stale"]')).toBeNull();
   });
 
+  it.each([
+    ["retention", "Backup cleanup failed", /^last good copy \S+ ago$/],
+    ["offsite", "Offsite copy failed", /^last good copy \S+ ago, only on this machine$/],
+  ] as const)("ages the last good backup by a run that failed at %s after saving it", (stage, label, copy) => {
+    stubFetch();
+    state.installation = { folder: null, tower: null, postgresPort: null, launcher: null, commit: null, live: false, published: null };
+    const night = "2026-09-03T04:00:00.000Z", backupFailure = { stage, cause: "stage_failed" };
+    state.wall = { ...wall([]), system: {
+      assetId: null, hasPulse: false, spendTodayUsd: 0, dailyCapUsd: 1,
+      ingest: { fresh: 0, stale: 0, notExpected: 0, expected: 0 },
+      scheduledLanes: [{ job: "backup", outcome: "failed", startedAt: night, lastRanAt: null, failedRuns: 1, failingSince: night, backupFailure }],
+      backupLastGoodAt: night, backupLastGoodFailure: backupFailure, backupSchedule: { enabled: true, cron: "0 4 * * 4" },
+    } };
+    const { container } = renderPage("installation");
+    expect(container.querySelector('[data-status-for="installation:backup"]')).toHaveTextContent(label);
+    expect(within(container.querySelector("#installation") as HTMLElement).getByText(copy)).toBeVisible();
+  });
+
   it("is sectioned by the desk's tabs, one tab and one URL per section, with no second navigator", () => {
     stubFetch();
     const { container } = renderPage();

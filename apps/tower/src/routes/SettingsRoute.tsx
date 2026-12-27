@@ -66,7 +66,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { useSiteIcons } from "@/hooks/useSiteIcons";
 import { useWall } from "@/hooks/useWall";
 import { ScheduleRows } from "@/routes/workflows/ScheduleEditor";
-import { backupStatus, lastGoodCopy } from "@/lib/backups";
+import { backupMark, backupStatus, lastGoodCopy } from "@/lib/backups";
 import { cn } from "@/lib/utils";
 import { useCanManageMembers, useBrowserContext, useHasConnectedAgents } from "@/lib/browser-context";
 import { MembersSection } from "@/routes/settings/MembersSection";
@@ -1217,7 +1217,7 @@ function InstallationSection() {
       <PageSkeleton subject="read:installation" shape="form" />
     );
   }
-  const backup = backupStatus(wall?.system.scheduledLanes ?? [], nowMs, wall?.system.backupSchedule, wall?.system.backupLastGoodAt);
+  const backup = backupStatus(wall?.system.scheduledLanes ?? [], nowMs, wall?.system.backupSchedule, wall?.system.backupLastGoodAt, wall?.system.backupLastGoodFailure);
   const backupFailed = backup.state === "missed" || backup.state === "failing";
   const update = updateState(facts);
   return (
@@ -1261,7 +1261,7 @@ function InstallationSection() {
           label="Last good backup"
           value={
             <span className="flex items-center gap-2">
-              {backupFailed ? <StateChip tone={backup.state === "failing" ? "critical" : "caution"} label={backup.state === "missed" ? "Missed" : "Failed"} subject="installation:backup" /> : null}
+              {backupFailed ? <StateChip tone={backup.state === "failing" ? "critical" : "caution"} label={backup.failedAfterSaving ? backupMark(backup) : backup.state === "missed" ? "Missed" : "Failed"} subject="installation:backup" /> : null}
               {backup.state === "off" ? <span className="text-sm text-muted-foreground">Off</span> : <span className="text-sm text-muted-foreground">{lastGoodCopy(backup, nowMs)}</span>}
             </span>
           }
