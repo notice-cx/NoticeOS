@@ -66,7 +66,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { useSiteIcons } from "@/hooks/useSiteIcons";
 import { useWall } from "@/hooks/useWall";
 import { ScheduleRows } from "@/routes/workflows/ScheduleEditor";
-import { backupStatus, lastGoodCopy } from "@/lib/backups";
+import { backupMark, backupStatus, lastGoodCopy } from "@/lib/backups";
 import { cn } from "@/lib/utils";
 import { useCanManageMembers, useBrowserContext, useHasConnectedAgents } from "@/lib/browser-context";
 import { MembersSection } from "@/routes/settings/MembersSection";
@@ -943,7 +943,7 @@ function CollectionSection({ settings }: { settings: SettingsPayload }) {
         {collection.pullAssets.length === 0 ? (
           // A state, not a sentence: nothing is fetched, so every asset sends its own.
           <p data-pull-none>
-            <StateChip tone="na" label="Products send their own reports" subject="collection:portfolio" />
+            <StateChip tone="na" label="Products send their own reports" subject="collection:portfolio" className="whitespace-normal" />
           </p>
         ) : (
           collection.pullAssets.map((entry) => (
@@ -1026,13 +1026,13 @@ function collectionVisual(knob: KnobValueSetting, windowDays: number | null) {
     return (
       <dl className="m-0 flex flex-col gap-1 text-xs" data-collection-scale="panel-refresh-window">
         <div className="flex items-baseline justify-between gap-2">
-          <dt className="text-muted-foreground">Each pass requests</dt>
+          <dt className="text-muted-foreground">Each refresh reads</dt>
           <dd className="m-0 shrink-0 tabular-nums text-foreground">
             {weeks} {weeks === 1 ? "week" : "weeks"}
           </dd>
         </div>
         <div className="flex items-baseline justify-between gap-2">
-          <dt className="text-muted-foreground">Cost per pass</dt>
+          <dt className="text-muted-foreground">Cost per refresh</dt>
           <dd className="m-0 shrink-0 tabular-nums text-foreground" data-collection-cost>
             {formatUsd(0, { cents: true })}
           </dd>
@@ -1048,7 +1048,7 @@ function collectionVisual(knob: KnobValueSetting, windowDays: number | null) {
     return (
       <div data-collection-scale="panel-freshness-bar">
         <div className="flex items-baseline justify-between gap-2 text-xs">
-          <span className="text-muted-foreground">Of the history window</span>
+          <span className="text-muted-foreground">Of the history read</span>
           <span className="shrink-0 tabular-nums text-foreground">
             {n} of {windowDays} d
           </span>
@@ -1057,12 +1057,12 @@ function collectionVisual(knob: KnobValueSetting, windowDays: number | null) {
           className="mt-1.5"
           value={n}
           max={windowDays}
-          ariaLabel="Panel freshness bar as a share of the history window one pass requests"
+          ariaLabel="Days until stale as a share of the history each refresh reads"
         />
         <StateChip
           className="mt-1.5"
           tone={fits ? "affirmative" : "critical"}
-          label={fits ? "Fits the window" : "Outside the window"}
+          label={fits ? "Within the history" : "Longer than the history"}
           glyph={fits ? <Check className="size-3" /> : <X className="size-3" />}
           subject={`field:portfolio:${knob.key}`}
         />
@@ -1217,7 +1217,7 @@ function InstallationSection() {
       <PageSkeleton subject="read:installation" shape="form" />
     );
   }
-  const backup = backupStatus(wall?.system.scheduledLanes ?? [], nowMs, wall?.system.backupSchedule, wall?.system.backupLastGoodAt);
+  const backup = backupStatus(wall?.system.scheduledLanes ?? [], nowMs, wall?.system.backupSchedule, wall?.system.backupLastGoodAt, wall?.system.backupLastGoodFailure);
   const backupFailed = backup.state === "missed" || backup.state === "failing";
   const update = updateState(facts);
   return (
@@ -1261,7 +1261,7 @@ function InstallationSection() {
           label="Last good backup"
           value={
             <span className="flex items-center gap-2">
-              {backupFailed ? <StateChip tone={backup.state === "failing" ? "critical" : "caution"} label={backup.state === "missed" ? "Missed" : "Failed"} subject="installation:backup" /> : null}
+              {backupFailed ? <StateChip tone={backup.state === "failing" ? "critical" : "caution"} label={backup.failedAfterSaving ? backupMark(backup) : backup.state === "missed" ? "Missed" : "Failed"} subject="installation:backup" /> : null}
               {backup.state === "off" ? <span className="text-sm text-muted-foreground">Off</span> : <span className="text-sm text-muted-foreground">{lastGoodCopy(backup, nowMs)}</span>}
             </span>
           }
@@ -1300,7 +1300,7 @@ function BoardProjects() {
       : <ul className="divide-y divide-border">
         {projects.map(({ asset, project, prefix }) => <li key={asset} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <ProjectSite id={asset} name={project?.displayName ?? asset} />
-          <span className="rounded-tag bg-muted px-2 py-1 text-xs text-muted-foreground">
+          <span className="rounded-tag bg-muted px-2 py-1 text-xs text-secondary-foreground">
             <span className="sr-only">Task prefix </span>{prefix}
           </span>
         </li>)}

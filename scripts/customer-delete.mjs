@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util';
 import { forgetDeletion, noteDeletion } from './customer-deleted-workspaces.mjs';
 import { findPsql } from './postgres-tools.mjs';
 import { unsealCredential } from './sealed-credential.mjs';
-import { ARCHIVE_STORE, describeDatabase, isBucket, RestoreRefused, restoreSession, waitForJobs } from './workspace-database.mjs';
+import { ARCHIVE_STORE, describeDatabase, FILES_PUT_BACK, isBucket, leftByRestore, RestoreRefused, restoreSession, waitForJobs } from './workspace-database.mjs';
 
 export class DeleteRefused extends Error {}
 const refuse = message => { throw new DeleteRefused(message); };
@@ -142,29 +142,41 @@ export function deletePersonScript(email) {
 const personRows = email => `SELECT id, lower(email) AS email FROM noticeos_identity.auth_user WHERE lower(email) = ${literal(email)}
   UNION ALL SELECT NULL, ${literal(email)} WHERE NOT EXISTS (SELECT FROM noticeos_identity.auth_user WHERE lower(email) = ${literal(email)})`;
 
-/** The report files of one workspace: those below its own folder, and files
- * from before workspaces had folders. Records name the older ones; when no
- * other workspace has any, all of them are this one's. */
+/** Where the app keeps the copies of a workspace's own Cloudflare databases. */
+const DATABASE_COPIES = 'cloudflare-d1';
+/** The first folder of every key in the file store. Below an owned one comes the
+ * id of the workspace whose files these are. The older ones are from before
+ * workspaces had folders. A file in any other folder stops the command, because
+ * nothing says whose it is. */
+const FILE_FOLDERS = Object.freeze({ workspaces: 'owned', [DATABASE_COPIES]: 'owned', raw: 'older', signals: 'older', checkpoints: 'older' });
+const foldersOf = rule => Object.keys(FILE_FOLDERS).filter(folder => FILE_FOLDERS[folder] === rule);
+/** The keys below a folder: "0" is the character after "/". */
+const below = folder => `(key >= '${folder}/' AND key < '${folder}0')`;
+
+/** The files of one workspace from before workspaces had folders. Records name
+ * them; when no other workspace has any, all of them are this one's. */
 function olderFiles(live, workspaceId) {
-  const named = live.sql(`SELECT object_key AS key FROM noticeos.archive_objects WHERE workspace_id = '${workspaceId}' AND NOT starts_with(object_key, 'workspaces/')
-    UNION SELECT object_key FROM noticeos.research_log WHERE workspace_id = '${workspaceId}' AND object_key IS NOT NULL AND NOT starts_with(object_key, 'workspaces/')`).map(row => row.key);
+  const older = foldersOf('owned').map(folder => `NOT starts_with(object_key, '${folder}/')`).join(' AND ');
+  const named = live.sql(`SELECT object_key AS key FROM noticeos.archive_objects WHERE workspace_id = '${workspaceId}' AND ${older}
+    UNION SELECT object_key FROM noticeos.research_log WHERE workspace_id = '${workspaceId}' AND object_key IS NOT NULL AND ${older}`).map(row => row.key);
   if (!named.length) return { all: false, named };
-  const shared = live.sql(`SELECT 1 FROM noticeos.archive_objects WHERE workspace_id <> '${workspaceId}' AND NOT starts_with(object_key, 'workspaces/')
-    UNION ALL SELECT 1 FROM noticeos.research_log WHERE workspace_id <> '${workspaceId}' AND NOT starts_with(object_key, 'workspaces/') LIMIT 1`).length > 0;
-  return { all: !shared, named: shared ? named : [] };
+  const shared = live.sql(`SELECT 1 FROM noticeos.archive_objects WHERE workspace_id <> '${workspaceId}' AND ${older}
+    UNION ALL SELECT 1 FROM noticeos.research_log WHERE workspace_id <> '${workspaceId}' AND ${older} LIMIT 1`).length > 0;
+  return { all: !shared, named };
 }
 
-/** Counts, and on `commit` deletes, a workspace's report files. The bytes go
+/** Counts, and on `commit` deletes, a workspace's files: its reports, and the
+ * copies of its Cloudflare databases, which `databases` counts. The bytes go
  * before the entry that names them, so an interrupted run finds them again.
  * Every workspace's files share one index, and the app fails a save while it is
  * locked, so `quiet` waits for a moment without jobs. `late` is the second look,
  * which leaves the index alone when nothing new is in it. */
 export async function reportFiles({ files, workspaceId, older, commit, late = false, quiet = async () => {}, before = async () => {} }) {
-  const result = { files: 0, bytes: 0 }, stores = path.join(files, ARCHIVE_STORE);
+  const result = { files: 0, bytes: 0, databases: { files: 0, bytes: 0 } }, stores = path.join(files, ARCHIVE_STORE);
   if (!fs.existsSync(stores)) return result;
   const folders = fs.readdirSync(files).map(folder => path.join(files, folder, 'blobs')).filter(folder => fs.existsSync(folder));
-  const own = `key >= 'workspaces/${workspaceId}/' AND key < 'workspaces/${workspaceId}0'`;
-  const wanted = older.all ? `((${own}) OR key NOT GLOB 'workspaces/*')` : `(${own} OR key IN (SELECT key FROM temp.older))`;
+  const wanted = `(${[...foldersOf('owned').map(folder => `${folder}/${workspaceId}`), ...(older.all ? foldersOf('older') : [])].map(below).join(' OR ')}
+    OR key IN (SELECT key FROM temp.older))`;
   for (const entry of fs.readdirSync(stores).filter(file => file.endsWith('.sqlite'))) {
     const store = new DatabaseSync(path.join(stores, entry), { readOnly: !commit });
     try {
@@ -172,9 +184,15 @@ export async function reportFiles({ files, workspaceId, older, commit, late = fa
       store.exec('PRAGMA busy_timeout = 30000; PRAGMA secure_delete = ON; CREATE TEMP TABLE older (key TEXT PRIMARY KEY);');
       const add = store.prepare('INSERT OR IGNORE INTO temp.older VALUES (?)');
       for (const key of older.named) add.run(key);
-      const total = store.prepare(`SELECT count(*) AS files, coalesce(sum(size), 0) AS bytes FROM _mf_objects WHERE ${wanted}`).get();
-      result.files += total.files; result.bytes += total.bytes;
-      if (!commit) continue;
+      const count = where => store.prepare(`SELECT count(*) AS files, coalesce(sum(size), 0) AS bytes FROM _mf_objects WHERE ${where}`).get();
+      const total = count(wanted), databases = count(`${wanted} AND ${below(DATABASE_COPIES)}`);
+      result.files += total.files - databases.files; result.bytes += total.bytes - databases.bytes;
+      result.databases.files += databases.files; result.databases.bytes += databases.bytes;
+      if (!commit) {
+        const unknown = store.prepare(`SELECT DISTINCT substr(key, 1, instr(key || '/', '/') - 1) AS folder FROM (SELECT key FROM _mf_objects UNION ALL SELECT key FROM _mf_multipart_uploads)`).all().map(row => row.folder).filter(folder => !Object.hasOwn(FILE_FOLDERS, folder));
+        if (unknown.length) refuse(`This version cannot delete a customer: it has no rule for the stored files below ${unknown.join(', ')}. Nothing was changed.`);
+        continue;
+      }
       const parts = `SELECT blob_id, upload_id, part_number FROM _mf_multipart_parts WHERE upload_id IN (SELECT upload_id FROM _mf_multipart_uploads WHERE ${wanted})
         OR object_key IN (SELECT key FROM _mf_objects WHERE ${wanted})`;
       if (late && !total.files && !store.prepare(parts).get()) continue;
@@ -288,7 +306,8 @@ export async function deleteWorkspace(action, { live, workspaceId, files, report
     ...(products.length ? [`Products: ${products.join(', ')}.`] : []),
     ...(connections.length ? [`Connections: ${connections.join(', ')}.`] : []),
     ...(rows.length ? [`Records: ${several(rows.reduce((sum, row) => sum + Number(row.changed), 0), 'row')} in ${several(rows.length, 'table')}.`, ...recordLines(rows)] : []),
-    `Report files: ${several(stored.files, 'file')}, ${several(stored.bytes, 'byte')}. Report folders: ${several(kept[0]?.files ?? 0, 'file')}. Saved by an earlier restore: ${several(kept[1]?.files ?? 0, 'file')}.`,
+    `Report files: ${several(stored.files, 'file')}, ${several(stored.bytes, 'byte')}. Copies of its Cloudflare databases: ${several(stored.databases.files, 'file')}, ${several(stored.databases.bytes, 'byte')}.`,
+    `Report folders: ${several(kept[0]?.files ?? 0, 'file')}. Saved by an earlier restore: ${several(kept[1]?.files ?? 0, 'file')}.`,
     ...(leaving.length ? [`Accounts, because they are in no other workspace: ${leaving.join(', ')}.`] : []),
     ...(staying.length ? [`Members who keep their account, because they have or expect another workspace: ${staying.join(', ')}.`] : []),
     ...signIns.filter(row => row.shared).map(row => `Not cancelled at Google: ${row.provider}. Another workspace may use the same Google account.`),
@@ -321,6 +340,9 @@ export async function deleteWorkspace(action, { live, workspaceId, files, report
   const quiet = () => waitForJobs(live, null, { minutes: waitMinutes, pause, say, otherwise: 'Run the same command again to finish the deletion.' });
   const deleteFiles = async (older, late) => {
     await reportFiles({ files, workspaceId, older, commit: true, late, quiet, before });
+    // A restore of the workspace that stopped can leave bytes that no entry names. Its own list, which goes with the folders, leads to them.
+    const putBack = restored && path.join(restored, workspaceId, FILES_PUT_BACK);
+    if (putBack && fs.existsSync(putBack)) for (const file of JSON.parse(fs.readFileSync(putBack, 'utf8')).flatMap(leftByRestore)) fs.rmSync(path.join(files, file), { force: true });
     for (const folder of folders) { await before('folders'); fs.rmSync(folder, { recursive: true, force: true }); }
   };
   await deleteFiles(older);

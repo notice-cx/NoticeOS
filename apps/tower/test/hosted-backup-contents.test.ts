@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BACKUP_PARTS, backupEvidenceFromReport } from "../../../packages/contract/src/backup-evidence.mjs";
 import { captureWorkflowDiagnostic } from "../../../scripts/workflow-diagnostics.mjs";
 import { captureWorkflowOutput } from "../../../scripts/workflow-output.mjs";
+import { stepResult } from "../../../scripts/workflow-trace.mjs";
 import { handleHostedWorkflowRead } from "../worker/hosted-workflow-read";
 import { WORKFLOW_DEFINITIONS, type WorkflowsPayload } from "../shared/workflows";
 import { createTestStore, postgresUnavailable, type TestStore } from "./postgres-store";
@@ -80,11 +81,18 @@ describe.skipIf(postgresUnavailable() !== null)("a backup run on a customer serv
   });
 
   it("sends no folder name and no path, in the contents, the captured output or a diagnostic", async () => {
-    const { text, selectedRun } = await run("exhausted", { state: "failed", summary: "The operation reported a failure.",
+    const { text, selectedRun } = await run("exhausted", { state: "failed", summary: `Could not write private-name to ${OFFSITE}.`,
       output: stored({ folders: 2, unreadable: 1, oldest: null, names: ["private-name"] }),
       diagnostics: { output: captureWorkflowDiagnostic({ folder: OFFSITE, leftovers: ["private-name"] }) } });
     expect(selectedRun?.steps?.[0]?.output?.backup?.offsiteLeftovers?.folders).toBe(2);
     for (const secret of [LOCAL, OFFSITE, "/state", "/srv", "private-sync", "private-name"]) expect(text).not.toContain(secret);
+  });
+
+  it.each([{ ok: true }, { ok: false }, { outcome: "skipped" }])("keeps the fixed sentence of a backup that answered %j", async (answer) => {
+    const { state, summary } = stepResult(answer);
+    const { selectedRun } = await run(state === "failed" ? "exhausted" : "succeeded", { state, summary });
+    expect(summary).toBeTruthy();
+    expect(selectedRun?.steps?.[0]?.summary).toBe(summary);
   });
 
   it.each([["running", null], ["exhausted", { state: "failed" }]] as const)("claims no contents for a run that is %s without a record", async (state, step) => {

@@ -22,7 +22,7 @@ import { applyMigrations } from './postgres-migrate.mjs';
 import { findPsql } from './postgres-tools.mjs';
 import { ALL_SCHEDULED_JOBS, scheduleFor, schedulesRefusal, scheduleTimezone } from './scheduled-jobs.mjs';
 import { unsealCredential } from './sealed-credential.mjs';
-import { ARCHIVE_STORE, BACKUP, BOTH, describeDatabase, isBucket, refuse, RESTORE_TABLES, RestoreRefused, restoreSession, TODAY, waitForJobs } from './workspace-database.mjs';
+import { ARCHIVE_STORE, BACKUP, BOTH, describeDatabase, FILES_PUT_BACK, isBucket, leftByRestore, refuse, RESTORE_TABLES, RestoreRefused, restoreSession, TODAY, waitForJobs } from './workspace-database.mjs';
 
 /** The settings that say when jobs run and what may be spent stay as they are now. */
 const SETTINGS_OF_TODAY = ['schedules', 'monthly_caps'];
@@ -131,11 +131,16 @@ function productsWithHistory(session, workspaceId) {
 }
 
 /** The report files that the stored records of these products, or of no product, name. */
-const namedFiles = (session, workspaceId, without = []) => {
+const namedFiles = (session, workspaceId, without = [], among = null) => {
   const kept = without.length ? `AND (asset_id IS NULL OR asset_id NOT IN (${without.map(literal).join(', ')}))` : '';
-  return session.sql(`SELECT object_key AS key FROM noticeos.archive_objects WHERE workspace_id = '${workspaceId}'
+  const only = among ? 'AND object_key IN (SELECT key FROM asked)' : '';
+  const query = `SELECT object_key AS key FROM noticeos.archive_objects WHERE workspace_id = '${workspaceId}' ${only}
       AND object_seq IN (SELECT object_seq FROM noticeos.archive_runs WHERE workspace_id = '${workspaceId}' ${kept})
-    UNION SELECT object_key FROM noticeos.research_log WHERE workspace_id = '${workspaceId}' AND object_key IS NOT NULL ${kept}`).map(row => row.key);
+    UNION SELECT object_key FROM noticeos.research_log WHERE workspace_id = '${workspaceId}' AND object_key IS NOT NULL ${kept} ${only}`;
+  if (!among) return session.sql(query).map(row => row.key);
+  // Through psql's input, because Linux refuses the keys of a few hundred files as one argument.
+  const asked = new Set(among.flatMap(key => [key, key.replace(legacyCopy(workspaceId, ''), '')]));
+  return session.script(`WITH asked AS (SELECT unnest(ARRAY[${[...asked].map(literal).join(', ')}]::text[]) AS key) ${query};`).map(row => row.key);
 };
 /** A file from before each workspace had its own folder is stored under this copy's key. */
 const legacyCopy = (workspaceId, key) => `workspaces/${workspaceId}/raw/legacy/${key}`;
@@ -334,10 +339,10 @@ function fileOf(row, products) {
   return products.some(product => label === product || parts.includes(encodeURIComponent(product)));
 }
 
-/** The report files of a backup, checked against its record: their names, and how to
- * copy some of them into a folder. A set from the server's own backups folder holds
- * them as files with a list of their hashes. An offsite copy, and a set of an older
- * version, holds one archive. */
+/** The report files of a backup, checked against its record: their names, how to
+ * copy some of them into a folder, and how to read some, which answers with the place
+ * of each. A set from the server's own backups folder holds them as files with a list
+ * of their hashes. An offsite copy, and a set of an older version, holds one archive. */
 function savedReportFiles(set, record) {
   const changed = () => refuse('The report files differ from the backup record. Copy the backup again.');
   const checked = (name, hash) => {
@@ -348,12 +353,15 @@ function savedReportFiles(set, record) {
   };
   if (record?.sha256) {
     const archive = checked(REPORT_FILES_ARCHIVE, record.sha256);
+    const copy = (names, folder) => {
+      if (!names.length) return;
+      fs.writeFileSync(path.join(folder, 'names'), names.join('\n'));
+      command('tar', ['-xzf', archive, '-C', folder, '-T', path.join(folder, 'names')]);
+    };
     return {
       names: command('tar', ['-tzf', archive]).split('\n').filter(entry => entry && !entry.endsWith('/')),
-      copy(names, folder) {
-        fs.writeFileSync(path.join(folder, 'names'), names.join('\n'));
-        command('tar', ['-xzf', archive, '-C', folder, '-T', path.join(folder, 'names')]);
-      },
+      copy,
+      read(names, folder) { copy(names, folder); return name => path.join(folder, name); },
     };
   }
   if (!record?.list) refuse('The backup has no report files.');
@@ -369,8 +377,25 @@ function savedReportFiles(set, record) {
         fs.copyFileSync(path.join(set, name), path.join(folder, name));
       }
     },
+    read: () => name => path.join(set, name),
   };
 }
+
+const MD5 = /^[0-9a-f]{32}$/u;
+/** Whether the bytes in `file` are the ones that its entry in an index describes. */
+const sound = (file, row) => fs.statSync(file).size === row.size && (!MD5.test(row.etag) || fileDigest(file, 'md5') === row.etag);
+/** Puts a file in its place in one step, so that nobody reads half of it. */
+function placeFile(source, destination) {
+  fs.writeFileSync(`${destination}.next`, fs.readFileSync(source), { mode: 0o600 });
+  fs.renameSync(`${destination}.next`, destination);
+}
+function enterFiles(store, rows) {
+  if (!rows.length) return;
+  const columns = Object.keys(rows[0]);
+  const entry = store.prepare(`INSERT OR REPLACE INTO _mf_objects (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`);
+  for (const row of rows) entry.run(...columns.map(column => row[column]));
+}
+const damagedInBackup = keys => `The backup's copy of ${keys.length === 1 ? 'a report file is' : `${keys.length} report files is`} damaged or missing:\n${keys.map(key => `  ${key}`).join('\n')}\n`;
 
 /** Puts back the workspace's report files that this server no longer has. A file
  * that is still whole stays as it is, and no other workspace's file is read. An
@@ -379,16 +404,21 @@ function savedReportFiles(set, record) {
  * older than the erase. The running app sees a returned file at once: its bytes are in
  * place before its entry. `planned` hears of the files before the first is put.
  *
+ * `leftOut` names the files that cannot come back, because the backup's copy is damaged
+ * or the backup has only their entry. They stay as they are here, and only `withoutDamaged`
+ * allows that. Without `commit` every copy of the backup is read, and `spare` names the
+ * damaged ones that this server does not need. What a returned file replaces is kept in
+ * the folder `replaced`.
+ *
  * Every workspace's files share one index, and the app fails a save while another
  * process writes to it. So all entries go in together, in milliseconds, after `quiet`. */
-export async function restoreFiles({ saved: { names, copy }, live, workspaceId, erased = [], broughtBack = [], named = new Set(), planned = () => {}, quiet = () => {}, commit, scratch }) {
+export async function restoreFiles({ saved: { names, copy, read }, live, workspaceId, erased = [], broughtBack = [], named = new Set(), planned = () => {}, quiet = () => {}, withoutDamaged = false, replaced, commit, scratch }) {
   const indexes = names.filter(entry => path.posix.basename(path.posix.dirname(entry)) === ARCHIVE_STORE);
   const blobs = new Map(names.filter(entry => entry.includes('/blobs/')).map(entry => [path.posix.basename(entry), entry]));
   const folder = fs.mkdtempSync(path.join(scratch, 'files-'));
-  const extract = entries => { if (entries.length) copy(entries, folder); };
-  const result = { returned: 0, bytes: 0, whole: 0, keys: new Set() };
+  const result = { returned: 0, bytes: 0, whole: 0, leftOut: [], spare: [], keys: new Set() };
   try {
-    extract(indexes);
+    copy(indexes, folder);
     for (const entry of indexes.filter(file => file.endsWith('.sqlite'))) {
       const saved = new DatabaseSync(path.join(folder, entry));
       const target = path.join(live, ARCHIVE_STORE, path.posix.basename(entry));
@@ -396,50 +426,46 @@ export async function restoreFiles({ saved: { names, copy }, live, workspaceId, 
         if (!isBucket(saved)) continue;
         const wanted = ownObjects(saved, workspaceId).filter(row => named.has(row.key) || !fileOf(row, erased));
         if (!wanted.length) continue;
-        const lost = wanted.find(row => !blobs.has(row.blob_id));
-        if (lost) refuse(`The backup names the report file ${lost.key} but does not hold it.`);
-        // Every file of a bucket is in one folder, below the backup's own.
-        const bucket = path.join(live, ...path.posix.dirname(blobs.get(wanted[0].blob_id)).split('/').slice(1));
         if (!fs.existsSync(target)) refuse('This server has no store for the report files of the backup.');
         const store = new DatabaseSync(target, { readOnly: !commit });
         try {
           store.exec('PRAGMA busy_timeout = 30000');
           const now = new Map(ownObjects(store, workspaceId).map(row => [row.key, row]));
+          // Every file of a bucket is in one folder, below the backup's own. A backup that holds none of these files does not tell which.
+          const held = wanted.find(row => blobs.has(row.blob_id));
+          const bucket = held ? path.join(live, ...path.posix.dirname(blobs.get(held.blob_id)).split('/').slice(1))
+            : fs.readdirSync(live).map(name => path.join(live, name, 'blobs')).find(place => [...now.values()].some(row => row.blob_id && fs.existsSync(path.join(place, row.blob_id))));
           const whole = row => {
-            const file = path.join(bucket, row.blob_id);
-            if (!fs.existsSync(file) || fs.statSync(file).size !== row.size) return false;
+            const file = path.join(bucket ?? live, row.blob_id ?? '');
+            if (row.blob_id && (!fs.existsSync(file) || fs.statSync(file).size !== row.size)) return false;
             // A newer file can legitimately have the same key. Verify its own recorded digest.
-            if (!/^[0-9a-f]{32}$/u.test(row.etag)) refuse(`Cannot verify the current report file ${row.key}. Nothing was replaced.`);
-            return fileDigest(file, 'md5') === row.etag;
+            if (!row.blob_id || !MD5.test(row.etag)) refuse(`Cannot verify the current report file ${row.key}. Nothing was replaced.`);
+            return sound(file, row);
           };
           for (const row of now.values()) result.keys.add(row.key);
           const missing = wanted.filter(row => !(now.has(row.key) && whole(now.get(row.key))));
           result.whole += wanted.length - missing.length;
-          if (commit) {
-            planned(missing.map(row => ({ key: row.key, blob: row.blob_id, store: path.posix.basename(entry), folder: path.relative(live, bucket) })));
-            extract(missing.map(row => blobs.get(row.blob_id)));
-          }
-          for (const row of missing) {
-            if (commit) {
-              const source = path.join(folder, blobs.get(row.blob_id)), destination = path.join(bucket, row.blob_id);
-              const bytes = fs.readFileSync(source);
-              if (bytes.length !== row.size || (/^[0-9a-f]{32}$/u.test(row.etag) && createHash('md5').update(bytes).digest('hex') !== row.etag)) {
-                refuse(`The backup's copy of the report file ${row.key} is damaged.`);
-              }
-              fs.writeFileSync(`${destination}.next`, bytes, { mode: 0o600 });
-              fs.renameSync(`${destination}.next`, destination);
-              if (fileOf(row, broughtBack)) row.uploaded = Date.now();
-            }
-            result.returned++; result.bytes += Number(row.size); result.keys.add(row.key);
-          }
-          if (commit && missing.length) {
-            const columns = Object.keys(missing[0]);
-            const entry = store.prepare(`INSERT OR REPLACE INTO _mf_objects (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`);
+          // While the workspace is closed, only the copies that are needed are read.
+          const inQuestion = commit ? missing : wanted, place = read(inQuestion.map(row => blobs.get(row.blob_id)).filter(Boolean), folder);
+          const copyOf = row => place(blobs.get(row.blob_id)), damaged = new Set(inQuestion.filter(row => !blobs.has(row.blob_id) || !sound(copyOf(row), row)));
+          const leftOut = missing.filter(row => damaged.has(row)).map(row => row.key), returning = missing.filter(row => !damaged.has(row));
+          if (commit && leftOut.length && !withoutDamaged) refuse(`${damagedInBackup(leftOut)}The workspace is closed and its records are unchanged. Run check again, or run open.`);
+          result.leftOut.push(...leftOut);
+          result.spare.push(...[...damaged].map(row => row.key).filter(key => !leftOut.includes(key)));
+          if (commit && returning.length) {
+            const had = row => now.get(row.key), at = row => path.join(bucket, row.blob_id);
+            fs.mkdirSync(replaced, { recursive: true, mode: 0o700 });
+            for (const row of returning) if (had(row) && fs.existsSync(at(had(row)))) placeFile(at(had(row)), path.join(replaced, had(row).blob_id));
+            planned(returning.map(row => ({ key: row.key, blob: row.blob_id, store: path.posix.basename(entry), folder: path.relative(live, bucket), ...(had(row) ? { had: had(row) } : {}) })));
+            for (const row of returning) placeFile(copyOf(row), at(row));
             await quiet();
             store.exec('BEGIN IMMEDIATE');
-            for (const row of missing) entry.run(...columns.map(column => row[column]));
+            enterFiles(store, returning.map(row => fileOf(row, broughtBack) ? { ...row, uploaded: Date.now() } : row));
             store.exec('COMMIT');
+            // Nothing names the bytes of an entry that was replaced any more.
+            for (const row of returning) if (had(row) && had(row).blob_id !== row.blob_id) fs.rmSync(at(had(row)), { force: true });
           }
+          for (const row of returning) { result.returned++; result.bytes += Number(row.size); result.keys.add(row.key); }
         } finally { store.close(); }
       } finally { saved.close(); }
     }
@@ -447,9 +473,13 @@ export async function restoreFiles({ saved: { names, copy }, live, workspaceId, 
   } finally { fs.rmSync(folder, { recursive: true, force: true }); }
 }
 
-/** Takes away the files a restore put back, unless a stored record names one or something newer replaced it. */
-export async function takeFilesAway({ live, files, named, quiet = () => {} }) {
-  let gone = 0;
+/** Takes away the files a restore put back, unless a stored record names one or something
+ * newer replaced it. One that replaced a damaged file makes way for that file again.
+ * The workspace can be open and at work during `quiet`, so what to change is decided
+ * after it, and the entries and records are looked at once more while the index is
+ * locked. `named` answers which files the records name, of all or of the given keys. */
+export async function takeFilesAway({ live, files, named, replaced, quiet = () => {} }) {
+  const result = { gone: 0, asBefore: 0 };
   for (const file of new Set(files.map(entry => entry.store))) {
     const store = new DatabaseSync(path.join(live, ARCHIVE_STORE, file));
     try {
@@ -457,18 +487,29 @@ export async function takeFilesAway({ live, files, named, quiet = () => {} }) {
       const put = files.filter(row => row.store === file);
       const entered = store.prepare('SELECT 1 FROM _mf_objects WHERE key = ? AND blob_id = ?');
       const entry = store.prepare('DELETE FROM _mf_objects WHERE key = ? AND blob_id = ?');
-      const listed = put.filter(row => !named.has(row.key) && entered.get(row.key, row.blob));
-      if (listed.length) {
+      const ours = row => entered.get(row.key, row.blob), listed = names => put.filter(row => !names.has(row.key) && ours(row));
+      if (listed(named()).length) {
         await quiet();
+        const leaving = listed(named()), place = ({ folder, had }) => path.join(live, folder, had.blob_id), kept = ({ had }) => path.join(replaced, had.blob_id);
+        const waiting = leaving.filter(row => row.had && fs.existsSync(kept(row)));
+        // The bytes are copied before the index is locked, and only renamed while it is.
+        for (const row of waiting) fs.writeFileSync(`${place(row)}.next`, fs.readFileSync(kept(row)), { mode: 0o600 });
         store.exec('BEGIN IMMEDIATE');
-        for (const { key, blob } of listed) gone += Number(entry.run(key, blob).changes);
+        const unchanged = leaving.filter(ours), recorded = unchanged.length ? named(unchanged.map(row => row.key)) : new Set();
+        const still = unchanged.filter(row => !recorded.has(row.key)), before = still.filter(row => row.had);
+        for (const row of before) waiting.includes(row) ? fs.renameSync(`${place(row)}.next`, place(row)) : fs.rmSync(place(row), { force: true });
+        enterFiles(store, before.map(row => row.had));
+        for (const { key, blob, had } of still) if (!had) result.gone += Number(entry.run(key, blob).changes);
         store.exec('COMMIT');
+        result.asBefore += before.length;
       }
-      // Bytes without an entry are also what a restore leaves when it stops before the entries.
-      for (const { key, blob, folder } of put) if (!entered.get(key, blob)) fs.rmSync(path.join(live, folder, blob), { force: true });
+      // Bytes without an entry are also what a restore leaves when it stops. Only its own list is looked through, and what any entry names stays.
+      const left = new Map(put.flatMap(leftByRestore).map(place => [path.basename(place), place]));
+      for (const { id } of store.prepare('SELECT blob_id AS id FROM _mf_objects UNION ALL SELECT blob_id FROM _mf_multipart_parts').iterate()) left.delete(id);
+      for (const place of left.values()) fs.rmSync(path.join(live, place), { force: true });
     } finally { store.close(); }
   }
-  return gone;
+  return result;
 }
 
 /** The cleanup after Erase history asks whether the workspace is open before each part of its work. */
@@ -483,21 +524,21 @@ const waitForCleanup = async (live, workspaceId, { closedAt, now, part }) => {
  * on the empty Postgres of this restore; `work` is the private folder that keeps
  * the record of the restore and what the workspace had before. */
 export async function restoreWorkspace(action, { live, server, psql, workspaceId, set, files, work, credentialsKey, providers = [],
-  bringBackErased = [], deleteSinceOpen = false, now = Date.now, waitMinutes = 20, pause = 5000, cleanupPart = CLEANUP_PART_MS, say = console.log }) {
+  bringBackErased = [], deleteSinceOpen = false, withoutDamagedFiles = false, now = Date.now, waitMinutes = 20, pause = 5000, cleanupPart = CLEANUP_PART_MS, say = console.log }) {
   if (!UUID.test(workspaceId)) refuse('Name the workspace by its id.');
   const recordFile = path.join(work, 'restore.json'), before = path.join(work, 'before'), transaction = path.join(work, 'transaction'),
-    added = path.join(work, 'added.rows'), filesPut = path.join(work, 'files.json');
+    added = path.join(work, 'added.rows'), filesPut = path.join(work, FILES_PUT_BACK), replaced = path.join(work, 'replaced');
   let record = fs.existsSync(recordFile) ? readJson(recordFile) : null;
   if (record && (record.format !== RECORD_FORMAT || record.workspaceId !== workspaceId)) refuse('The restore folder belongs to another workspace.');
   const keep = fields => { record = { ...record, ...fields }; writeJson(recordFile, record); };
   const named = (...from) => new Set(from.flat().flatMap(key => [key, legacyCopy(workspaceId, key)]));
   const quiet = otherwise => () => waitForJobs(live, null, { minutes: waitMinutes, pause, say, otherwise });
   const undoFiles = async () => {
-    if (!fs.existsSync(filesPut)) return 0;
-    const gone = await takeFilesAway({ live: files, files: readJson(filesPut), named: named(namedFiles(live, workspaceId)),
+    const away = await takeFilesAway({ live: files, files: fs.existsSync(filesPut) ? readJson(filesPut) : [], named: among => named(namedFiles(live, workspaceId, [], among)), replaced,
       quiet: quiet('Report files that the restore put back are still there. Run apply or undo again to finish cleanup.') });
-    fs.rmSync(filesPut);
-    return gone;
+    fs.rmSync(filesPut, { force: true });
+    fs.rmSync(replaced, { recursive: true, force: true });
+    return away;
   };
   const status = () => live.sql(`SELECT status FROM noticeos.workspaces WHERE workspace_id = '${workspaceId}'`)[0]?.status;
 
@@ -574,6 +615,14 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
     const erased = today.filter(row => row.stands && !broughtBack.includes(row.product)).map(row => row.product);
     const leftErased = inQuestion.map(row => row.product).filter(product => erased.includes(product));
     if (manifest.versions.join() !== versions(live).join()) refuse('The database of this server and the saved rows are of different versions.');
+    // A first look at the files changes nothing, so a damaged copy is found while the workspace is still open.
+    const reportFiles = committing => restoreFiles({ saved: report.saved, live: files, workspaceId, erased, broughtBack, named: named(namedFiles(report.copy, workspaceId, erased), namedFiles(live, workspaceId)),
+      quiet: quiet(), withoutDamaged: withoutDamagedFiles, replaced, commit: committing, scratch,
+      planned: rows => writeJson(filesPut, [...(fs.existsSync(filesPut) ? readJson(filesPut) : []), ...rows]) });
+    let objects = report && await timed('check the report files', () => reportFiles(false));
+    if (commit && objects?.leftOut.length && !withoutDamagedFiles) {
+      refuse(`${damagedInBackup(objects.leftOut)}Nothing was changed. Use a backup with a whole copy, or add --without-damaged-files to restore everything else.`);
+    }
 
     if (commit) {
       fs.mkdirSync(work, { recursive: true, mode: 0o700 });
@@ -597,15 +646,13 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
         await timed('save what it has now', () => saveRows(live, { workspaceId, folder: before, tables, database, takenAt: new Date(now()).toISOString() }));
       }
     }
-    if (report) report.named = named(namedFiles(report.copy, workspaceId, erased), namedFiles(live, workspaceId));
     const settings = settingsOf(live, workspaceId);
     if (commit && !undo) writeJson(path.join(before, 'workspace.json'), { constants: settings, products: productsWithHistory(live, workspaceId) });
     const constants = saved && settings ? Object.fromEntries([...Object.entries(saved).filter(([key]) => !SETTINGS_OF_TODAY.includes(key)),
       ...SETTINGS_OF_TODAY.filter(key => key in settings).map(key => [key, settings[key]])]) : saved;
 
     // Files first: a file without a row does nothing, and a row must not name a missing file.
-    const objects = report && await timed('put report files back', () => restoreFiles({ saved: report.saved, live: files, workspaceId, erased, broughtBack, named: report.named, quiet: quiet(), commit, scratch,
-      planned: rows => writeJson(filesPut, [...(fs.existsSync(filesPut) ? readJson(filesPut) : []), ...rows]) }));
+    if (commit && report) objects = await timed('put report files back', () => reportFiles(true));
     const due = paidTimesSince(manifest.takenAt, now(), [saved?.schedules ?? {}, settings?.schedules ?? {}]);
     if (commit) {
       fs.rmSync(transaction, { force: true });
@@ -615,13 +662,14 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
       erasureRevisions: today.map(row => row.revision), undo: undo ? { erasedAgain: record.broughtBack.filter(product => !products.includes(product)), connected: record.connected } : null, transaction, added, commit })));
     const of = kind => outcome.filter(row => row.kind === kind);
     const rows = Object.fromEntries(of('rows').map(({ subject, before: had, saved: from, after }) => [subject, { before: Number(had), saved: Number(from), after: Number(after) }]));
-    const lost = report ? [...new Set([...namedFiles(report.copy, workspaceId, erased), ...namedFiles(live, workspaceId)])].filter(key => !objects.keys.has(key) && !objects.keys.has(legacyCopy(workspaceId, key))) : [];
+    const lost = report ? [...new Set([...namedFiles(report.copy, workspaceId, erased), ...namedFiles(live, workspaceId)])]
+      .filter(key => ![key, legacyCopy(workspaceId, key)].some(stored => objects.keys.has(stored) || objects.leftOut.includes(stored))) : [];
     const summary = { action, workspaceId, takenAt: manifest.takenAt, rows, settings: of('settings').map(row => row.subject),
       archivedSites: of('archived-site').map(row => row.subject), paidNotRepeated: of('paid-not-repeated').map(row => row.subject),
       connectionsReturned: of('connection').map(row => row.subject), connectionsLeftOut: report?.left ?? [], leftErased, broughtBack,
-      files: objects ? { returned: objects.returned, bytes: objects.bytes, whole: objects.whole, missing: lost.length } : null,
+      files: objects ? { returned: objects.returned, bytes: objects.bytes, whole: objects.whole, missing: lost.length, leftOut: objects.leftOut, spare: objects.spare } : null, withoutDamagedFiles,
       seconds: { ...took, total: Math.round(performance.now() - started) / 1000 } };
-    if (undo) summary.filesTakenAway = await undoFiles();
+    if (undo) ({ gone: summary.filesTakenAway, asBefore: summary.filesAsBefore } = await undoFiles());
     if (commit) keep({ state: record.finishing, finishing: null, restoredAt: new Date(now()).toISOString(), summary });
     return summary;
   } finally { fs.rmSync(scratch, { recursive: true, force: true }); }
@@ -638,6 +686,12 @@ export function describeRestore(summary, now = Date.now()) {
   if (summary.settings.length) lines.push(`Settings put back: ${summary.settings.join(', ')}. Schedules and spending limits stay as they are now.`);
   if (files) lines.push(`Report files put back: ${files.returned} (${files.bytes} bytes). Still in place: ${files.whole}.`);
   if (files?.missing) lines.push(`${files.missing} report files that the backup's records name are neither on this server nor in the backup.`);
+  if (files?.leftOut.length) {
+    lines.push(`Damaged or missing in the backup, so they cannot come back from it and stay as they are now: ${files.leftOut.length}.`, ...files.leftOut.map(key => `  ${key}`));
+    if (!summary.withoutDamagedFiles) lines.push('Apply refuses because of them. Use a backup with a whole copy, or add --without-damaged-files to restore everything else.');
+  }
+  if (files?.spare.length) lines.push(`Damaged or missing in the backup, but whole on this server, so nothing is lost: ${files.spare.length}.`, ...files.spare.map(key => `  ${key}`));
+  if (summary.filesAsBefore) lines.push(`Damaged report files that the restore had replaced, now as they were before it: ${summary.filesAsBefore}.`);
   if (summary.filesTakenAway) lines.push(`Report files taken away again, because no record names them: ${summary.filesTakenAway}.`);
   if (summary.leftErased.length) lines.push(`Erased since then, and left erased: ${summary.leftErased.join(', ')}.`);
   if (summary.broughtBack.length) lines.push(`Erased history brought back, as you asked: ${summary.broughtBack.join(', ')}.`);
@@ -654,16 +708,17 @@ export async function main(argv = process.argv.slice(2)) {
   const { positionals: [action], values } = parseArgs({ args: argv, allowPositionals: true, options: {
     workspace: { type: 'string' }, live: { type: 'string' }, copy: { type: 'string' }, set: { type: 'string' }, files: { type: 'string' },
     work: { type: 'string' }, secrets: { type: 'string' }, connection: { type: 'string', multiple: true, default: [] }, 'bring-back-erased': { type: 'string', multiple: true, default: [] },
-    'delete-since-open': { type: 'boolean', default: false } } });
+    'delete-since-open': { type: 'boolean', default: false }, 'without-damaged-files': { type: 'boolean', default: false } } });
   if (!['check', 'apply', 'open', 'undo'].includes(action)) refuse('Use check, apply, open or undo.');
   if (action === 'undo' && values.connection.length) refuse('Undo puts no connection back.');
   if (action !== 'undo' && values['delete-since-open']) refuse('Only undo takes --delete-since-open.');
+  if (!['check', 'apply'].includes(action) && values['without-damaged-files']) refuse('Only check and apply take --without-damaged-files.');
   const tools = findPsql() ?? refuse('This needs the app image, which has the Postgres client.');
   const summary = await restoreWorkspace(action, { live: restoreSession(tools, { host: values.live, database: 'noticeos' }),
     server: values.copy ? restoreSession(tools, { host: values.copy, database: 'postgres' }) : null, psql: tools.psql,
     workspaceId: values.workspace ?? '', set: values.set, files: values.files, work: values.work, providers: values.connection,
     credentialsKey: values.secrets ? readJson(values.secrets).CREDENTIALS_KEY : null, bringBackErased: values['bring-back-erased'],
-    deleteSinceOpen: values['delete-since-open'] });
+    deleteSinceOpen: values['delete-since-open'], withoutDamagedFiles: values['without-damaged-files'] });
   if (action !== 'open') console.log(describeRestore(summary));
 }
 

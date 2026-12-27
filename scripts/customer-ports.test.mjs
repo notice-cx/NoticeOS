@@ -45,7 +45,7 @@ test('a Tower whose port is taken before or while it starts gets another port', 
   mkdirSync(path.join(root, 'scripts'));
   writeFileSync(path.join(root, 'scripts', 'start.mjs'), `
     if (process.argv.includes('${late}')) { console.error('port ${late} is in use; stop what holds it, or choose another with --port.'); process.exit(1); }
-    console.log('NoticeOS is running:'); setInterval(() => {}, 60_000);
+    console.log('Notice is running:'); setInterval(() => {}, 60_000);
   `);
 
   const asked = [];

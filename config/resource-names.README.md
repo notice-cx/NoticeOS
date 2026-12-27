@@ -4,7 +4,7 @@
 R2 bucket was created under a name other than the one the
 checked-in Worker configs carry (`workers/ingest/wrangler.jsonc`,
 `apps/tower/wrangler.jsonc`). A new installation has no such file and needs
-none: it is born with the NoticeOS names
+none: it starts with the `noticeos` names
 ([`scripts/resource-names.mts`](../scripts/resource-names.mts)).
 
 ```json

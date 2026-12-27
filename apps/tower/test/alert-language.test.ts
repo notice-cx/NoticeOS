@@ -23,6 +23,14 @@ describe("a failed backup", () => {
     ]);
   });
 
+  it("says that the last complete backup is only on this machine", () => {
+    const { headline, evidence } = translateAlert(facts({ ruleId: "backup-failed",
+      ruleInputs: { failedAt: "2026-12-20T04:00:00Z", lastGoodAt: "2026-12-20T04:00:00Z", lastGoodOnlyLocal: true },
+      message: "Offsite copy failed. Last complete backup 2026-12-20 04:00 UTC, only on this machine." }));
+    expect(headline).toBe("Offsite copy failed — last complete backup Dec\u00a020, only on this machine");
+    expect(evidence.at(-1)).toMatchObject({ source: "Last complete backup", detail: "only on this machine" });
+  });
+
   it("keeps the stored cause, and says when no complete backup is on record", () => {
     expect(translateAlert(facts({ ruleId: "backup-failed", ruleInputs: { ...ruleInputs, lastGoodAt: null },
       message: "Cloudflare check returned HTTP 404. No complete backup is recorded." })).headline)

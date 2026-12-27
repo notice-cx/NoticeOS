@@ -43,7 +43,7 @@ export function WorkflowRunTrigger({ run }: { run: Pick<WorkflowRun, 'trigger'> 
 }
 
 export function WorkflowActivity({ history, name }: { history: WorkflowBucket[]; name: string }) {
-  return <div className="flex h-9 w-full items-center gap-1" aria-label={`${name}: hourly execution history`}>
+  return <div className="flex h-9 w-full items-center gap-1" aria-label={`${name}: runs each hour`}>
     {history.map((bucket) => {
       const total = bucket.succeeded + bucket.failed + bucket.skipped;
       const state = bucket.failed ? 'failed' : bucket.succeeded ? 'succeeded' : bucket.skipped ? 'skipped' : 'never';
@@ -74,8 +74,8 @@ export function WorkflowStages({ definition, run, fresh = true, summarizedFailur
   const groups = Array.from({ length: Math.max(...levels.values()) + 1 }, (_, i) => definition.stages.filter((s) => levels.get(s.id) === i));
   const kindIcon = { collection: Database, storage: Database, check: ShieldCheck, task: GitBranch, llm: Sparkles, tool: GitBranch, approval: ShieldCheck };
   return <div className="space-y-4">
-    {run?.state === 'running' && fresh && !definition.local && <p className="text-sm text-muted-foreground">The collection is running. Individual stage results arrive when the worker responds.</p>}
-    {run?.state === 'running' && !fresh && <p className="text-sm text-muted-foreground">Live stage progress is unconfirmed.</p>}
+    {run?.state === 'running' && fresh && !definition.local && <p className="text-sm text-muted-foreground">Running. The steps fill in when the run finishes.</p>}
+    {run?.state === 'running' && !fresh && <p className="text-sm text-muted-foreground">Progress can’t be confirmed right now.</p>}
     <div data-selection-group="stage" className="grid min-w-0 gap-4 rounded-panel border border-border bg-card p-3 sm:p-5">
       <div className="min-w-0 overflow-x-auto p-1">
         <div className="flex min-h-48 flex-col items-stretch justify-center gap-3 md:flex-row md:items-center">
@@ -97,10 +97,10 @@ export function WorkflowStages({ definition, run, fresh = true, summarizedFailur
           </div>)}
         </div>
       </div>
-      <aside className="min-w-0 space-y-3 border-t border-border pt-4" aria-label="Stage details">
+      <aside className="min-w-0 space-y-3 border-t border-border pt-4" aria-label="Step details">
         <h3 className="text-sm font-semibold">{stage.label}</h3>
         <p className="text-sm leading-relaxed text-muted-foreground">{stage.description}</p>
-        {!attempts.length ? <p className="text-xs text-muted-foreground">No execution evidence was recorded for this stage.</p> : attempts.map((attempt) => {
+        {!attempts.length ? <p className="text-xs text-muted-foreground">Nothing was recorded for this step.</p> : attempts.map((attempt) => {
           const summarized = stage.id === summarizedFailure?.id && attempt.attempt === summarizedFailure.attempt;
           const output = attempt.output && summarized ? { ...attempt.output, fields: attempt.output.fields.filter(field => !['reason', 'nextAction'].includes(field.key)) } : attempt.output;
           return <div key={attempt.attempt} className="space-y-2 border-t border-border pt-3" data-stage-attempt={attempt.attempt}>
@@ -110,11 +110,11 @@ export function WorkflowStages({ definition, run, fresh = true, summarizedFailur
           <dl className="space-y-1 text-xs tabular-nums"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Started</dt><dd title={utcRunReference(attempt.startedAt)}>{formatNextRun(attempt.startedAt)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Duration</dt><dd>{!fresh && !attempt.finishedAt ? 'Unconfirmed' : workflowDuration(attempt.startedAt, attempt.finishedAt)}</dd></div></dl>
           {output && (output.metrics.length > 0 || output.items.length > 0 || output.fields.length > 0 || output.backup) ? <WorkflowStepOutputView output={output} heading={false} /> : null}
           <details className="min-w-0 border-t border-border pt-3"><summary className="cursor-pointer text-sm font-medium">Inputs</summary>
-            <div className="mt-2">{attempt.diagnostics?.input ? <DiagnosticText label="Inputs" snapshot={attempt.diagnostics.input} /> : <p className="text-sm text-muted-foreground">Inputs were not captured for this step.</p>}</div>
+            <div className="mt-2">{attempt.diagnostics?.input ? <DiagnosticText label="Inputs" snapshot={attempt.diagnostics.input} /> : <p className="text-sm text-muted-foreground">No inputs were recorded for this step.</p>}</div>
           </details>
           <details className="min-w-0 border-t border-border pt-3"><summary className="cursor-pointer text-sm font-medium">Output</summary>
             <div className="mt-2 space-y-3">
-              {attempt.diagnostics?.output ? <DiagnosticText label="Output" snapshot={attempt.diagnostics.output} /> : !attempt.diagnostics?.error ? <p className="text-sm text-muted-foreground">Output was not captured for this step.</p> : null}
+              {attempt.diagnostics?.output ? <DiagnosticText label="Output" snapshot={attempt.diagnostics.output} /> : !attempt.diagnostics?.error ? <p className="text-sm text-muted-foreground">No output was recorded for this step.</p> : null}
               {attempt.diagnostics?.error ? <DiagnosticText label="Error" snapshot={attempt.diagnostics.error} heading /> : null}
             </div>
           </details>
@@ -153,11 +153,11 @@ function OutputFields({ fields }: { fields: WorkflowOutputValue[] }) {
 export function WorkflowStepOutputView({ output, pending = false, heading = true }: { output?: WorkflowStepOutput; pending?: boolean; heading?: boolean }) {
   return <section className="space-y-4 pt-4" aria-label="Step output">
     {heading ? <div className="flex items-center justify-between gap-3"><h4 className="text-sm font-semibold">Output</h4>{output && output.totalItems > 0 && <span className="text-xs text-muted-foreground tabular-nums">{output.totalItems} results</span>}</div> : null}
-    {!output ? <p className="text-sm text-muted-foreground">{pending ? 'Output will appear when this step finishes.' : 'Output was not captured for this execution.'}</p> : <>
+    {!output ? <p className="text-sm text-muted-foreground">{pending ? 'Output will appear when this step finishes.' : 'No output was recorded for this run.'}</p> : <>
       {output.metrics.length > 0 && <KpiStrip columns={Math.min(output.metrics.length, 4)}>{output.metrics.map((metric) => <Kpi key={metric.key} label={metric.label} value={outputValue(metric)} valueTone={['failed', 'projectsFailed'].includes(metric.key) && Number(metric.value) > 0 ? 'error' : ['succeeded', 'projectsRead'].includes(metric.key) && Number(metric.value) > 0 ? 'healthy' : 'default'} />)}</KpiStrip>}
       {output.fields.length > 0 && <OutputFields fields={output.fields} />}
       {output.items.length > 0 && <Table stacked aria-label="Output results"><TableHeader><TableRow><TableHead>Item</TableHead><TableHead>Result</TableHead><TableHead>Details</TableHead></TableRow></TableHeader><TableBody>{output.items.map((item, index) => <TableRow key={`${item.label}-${index}`}><TableCell label="Item" className="font-medium">{item.label}</TableCell><TableCell label="Result"><WorkflowStateLabel state={item.state} /></TableCell><TableCell label="Details"><OutputFields fields={item.fields} /></TableCell></TableRow>)}</TableBody></Table>}
-      {output.truncated && <p className="text-xs text-muted-foreground tabular-nums">Showing {output.items.length} of {output.totalItems} results. The execution captured a bounded sample.</p>}
+      {output.truncated && <p className="text-xs text-muted-foreground tabular-nums">Showing {output.items.length} of {output.totalItems} results. The run saved only these.</p>}
       <details className="border-t border-border pt-3"><summary className="cursor-pointer text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">Captured data</summary><pre className="mt-3 max-h-96 overflow-auto rounded-md bg-muted/40 p-3 text-xs tabular-nums">{JSON.stringify(output, null, 2)}</pre></details>
     </>}
   </section>;

@@ -101,7 +101,7 @@ describe('workflow operating surface', () => {
     data.runtime = { ...data.runtime!, onlyListedJobs: true, registeredJobs: ['asset-zero'],
       jobs: [{ id: 'asset-zero', enabled: false, cron: '0 3 * * *', nextRun: null }] };
     mount('/health/operations/schedule');
-    expect(await screen.findByRole('link', { name: 'NoticeOS report' })).toBeVisible();
+    expect(await screen.findByRole('link', { name: 'Notice report' })).toBeVisible();
     expect(screen.getByText('No upcoming run')).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Live traffic and counters' })).toBeNull();
     cleanup();
@@ -192,6 +192,36 @@ describe('workflow operating surface', () => {
     const listed = WORKFLOW_DEFINITIONS.filter((workflow) => !workflow.customerOnly && workflow.surface === 'system');
     expect(screen.getAllByText('Unconfirmed')).toHaveLength(listed.filter(workflow => !workflow.manualOnly).length);
     expect(screen.getAllByText('Unknown')).toHaveLength(listed.length);
+    // A failure on record stays first while no state can be confirmed.
+    expect(screen.getByRole('heading', { name: /^[1-9]\d* of \d+ operations failed$/ })).toBeVisible();
+    expect(screen.getAllByText('Last run failed').length).toBeGreaterThan(0);
+  });
+  it('names the product a silent scheduler’s open failure is for, not the later run that succeeded', async () => {
+    const later: WorkflowRun = { ...trace, id: 'later', site: 'Beta', state: 'succeeded', steps: null,
+      startedAt: '2026-09-09T16:30:00.000Z', finishedAt: '2026-09-09T16:30:01.000Z' };
+    const earlier: WorkflowRun = { ...trace, site: 'Alpha' };
+    data = { ...data, ...buildWorkflowHistory([], [later], [], now), runtimeFresh: false };
+    data.workflows = data.workflows.map((summary) => summary.id === trace.workflowId
+      ? { ...summary, unresolved: earlier, failingSites: ['Alpha'] } : summary);
+    mount();
+    expect(await screen.findByRole('heading', { name: /^1 of \d+ operations failed$/ })).toBeVisible();
+    expect(screen.getByText('Failed for Alpha')).toBeVisible();
+    expect(screen.queryByText('Last run failed')).toBeNull();
+    cleanup(); client.clear();
+    data.workflows = data.workflows.map(({ failingSites: _sites, ...summary }) => summary);
+    mount();
+    expect(await screen.findByText('An earlier run failed')).toBeVisible();
+    expect(screen.queryByText('Last run failed')).toBeNull();
+  });
+  it('says the status is unknown, once, when the scheduler is silent and no failure is on record', async () => {
+    data = { ...data, ...buildWorkflowHistory([], [], [], now), runtimeFresh: false };
+    mount('/workflows');
+    expect(await screen.findByRole('heading', { name: 'Workflow status is unknown' })).toBeVisible();
+    expect(screen.getAllByText(/scheduler hasn’t reported recently/)).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Check system health' })).toHaveAttribute('href', '/health');
+    expect(screen.queryByText(/need attention/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Review issues' })).toBeNull();
+    expect(screen.queryByText('Last run failed')).toBeNull();
   });
   it('lists only the ingest’s jobs for an installation whose runner runs no host lanes', async () => {
     // A runner without host lanes (the hosted scheduler): no task hub, push state or offsite
@@ -299,13 +329,13 @@ describe('workflow operating surface', () => {
     expect(within(lead).getByText(reason)).toBeVisible();
     expect(within(lead).getByText(action)).toBeVisible();
     expect(screen.getAllByText(reason)).toHaveLength(1);
-    const execution = screen.getByText('Execution details').closest('details')!;
+    const execution = screen.getByText('Run details').closest('details')!;
     expect(screen.queryByText('Schedule and settings')).toBeNull();
     expect(execution).not.toHaveAttribute('open');
-    expect(screen.getByText('Execution stages')).not.toBeVisible();
-    expect(screen.queryByText('Output was not captured for this execution.')).toBeNull();
-    fireEvent.click(screen.getByText('Execution details'));
-    expect(screen.getByText('Execution stages')).toBeVisible();
+    expect(screen.getByText('Steps')).not.toBeVisible();
+    expect(screen.queryByText('No output was recorded for this run.')).toBeNull();
+    fireEvent.click(screen.getByText('Run details'));
+    expect(screen.getByText('Steps')).toBeVisible();
     expect(screen.getAllByText(reason)).toHaveLength(1);
   });
   it.each(['failed', 'succeeded'] as const)('keeps actual %s inputs and output inside the selected execution stage', async state => {
@@ -315,11 +345,11 @@ describe('workflow operating surface', () => {
     }] };
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ...data, selectedRun: run }))));
     mount(`/health/operations/counters?run=${encodeURIComponent(run.id)}`);
-    await screen.findByText('Execution stages');
+    await screen.findByText('Steps');
     expect(screen.queryByText('Run diagnostics')).toBeNull();
-    if (state === 'failed') fireEvent.click(screen.getByText('Execution details'));
+    if (state === 'failed') fireEvent.click(screen.getByText('Run details'));
     fireEvent.click(screen.getByRole('button', { name: /Refresh Google signals/ }));
-    const stage = screen.getByRole('complementary', { name: 'Stage details' });
+    const stage = screen.getByRole('complementary', { name: 'Step details' });
     expect(within(stage).getAllByText('Inputs', { exact: true })).toHaveLength(1);
     expect(within(stage).getAllByText('Output', { exact: true })).toHaveLength(1);
     expect(within(stage).getByText('{"written":2}')).not.toBeVisible();
@@ -384,8 +414,8 @@ describe('workflow operating surface', () => {
   it('opens a failed step with real evidence and retains the requested run', async () => {
     mount(`/health/operations/counters?run=${encodeURIComponent(trace.id)}`);
     expect(await screen.findByRole('region', { name: 'Run failure' })).toHaveTextContent('One collection failed.');
-    fireEvent.click(screen.getByText('Execution details', { exact: true }));
-    const details = await screen.findByRole('complementary', { name: 'Stage details' });
+    fireEvent.click(screen.getByText('Run details', { exact: true }));
+    const details = await screen.findByRole('complementary', { name: 'Step details' });
     expect(within(details).getByRole('heading', { level: 3 })).toHaveTextContent('Refresh Google signals');
     expect(within(details).queryByText('One collection failed.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Load collection settings/ }));
@@ -458,7 +488,7 @@ describe('workflow operating surface', () => {
   });
   it('keeps an unavailable deep-linked run distinct from the latest run', async () => {
     mount('/health/operations/backup?run=not-retained');
-    expect(await screen.findByText(/not in the retained execution history/)).toBeInTheDocument();
+    expect(await screen.findByText(/no longer in the history/)).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Run' })).toHaveValue('not-retained');
   });
   it('shows an uncertain hosted attempt as Unknown in the run picker', async () => {
@@ -480,11 +510,11 @@ describe('workflow operating surface', () => {
     mount(`/health/operations/counters?run=${encodeURIComponent(trace.id)}`);
     expect(await screen.findByText('One collection failed.')).toBeInTheDocument();
     fireEvent.change(screen.getByRole('combobox', { name: 'Run' }), { target: { value: nextRun.id } });
-    expect(await screen.findByText('Loading execution…')).toBeInTheDocument();
+    expect(await screen.findByText('Loading run…')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Edit in Settings' })).toBeInTheDocument();
     expect(screen.queryByText('One collection failed.')).toBeNull();
     release(new Response(JSON.stringify({ ...data, selectedRun: nextRun })));
-    await waitFor(() => expect(screen.queryByText('Loading execution…')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Loading run…')).toBeNull());
     expect(screen.getAllByText('Not observed').length).toBeGreaterThan(0);
   });
 });

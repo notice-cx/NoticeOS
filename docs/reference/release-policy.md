@@ -1,6 +1,6 @@
 # Release and upgrade policy
 
-NoticeOS release evidence identifies the source commit, toolchain, schema and
+Notice release evidence identifies the source commit, toolchain, schema and
 the checks actually executed. A package version or successful build alone does
 not establish a qualified release. Package metadata alone does not state a
 support or upgrade guarantee.

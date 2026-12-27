@@ -316,7 +316,7 @@ describe("the agents' week", () => {
       card("proven.example.com", { watches: { open: 0, latest: { ...latest, effect } } }),
       card("plain.example.com", { watches: { open: 0, latest } }),
     ];
-    const { container } = render(tree(<HomeWeeklyReview work={undefined} nowMs={Date.parse("2026-10-19T12:00:00.000Z")} assets={assets}
+    const { container } = render(tree(<HomeWeeklyReview work={undefined} outdated={false} nowMs={Date.parse("2026-10-19T12:00:00.000Z")} assets={assets}
       wall={{ ...wallFixturePayload("one"), assets }} />));
     fireEvent.click(screen.getByText("Weekly review"));
     const lines = [...container.querySelectorAll("p")].map((line) => line.textContent ?? "");
@@ -455,7 +455,7 @@ describe("worth a look", () => {
     expect(within(container).getByRole("region", { name: "Worth a look" })).toHaveTextContent("Worth a look8");
     expect(container.querySelectorAll("[data-business-gap]")).toHaveLength(3);
     expect(screen.getByRole("button", { name: "Show 5 more" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Make a task for No revenue data for Asset 0" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "File task for No revenue data for Asset 0" })).toBeInTheDocument();
   });
 
   it("carries an unavailable report into the right project without diagnosing setup", async () => {
@@ -466,7 +466,7 @@ describe("worth a look", () => {
     });
     render(tree(<GapsModule cards={[product]} onFileTask={onFileTask} />));
     const title = "Analytics reports unavailable for Acorn";
-    const button = screen.getByRole("button", { name: `Make a task for ${title}` });
+    const button = screen.getByRole("button", { name: `File task for ${title}` });
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     expect(onFileTask).toHaveBeenCalledWith({ project: product.id, title });

@@ -15,6 +15,8 @@ interface Inputs {
   /** The products Home lists. The comparison also covers the ones it hides. */
   assets: readonly AssetCard[];
   work: WorkPayload | undefined;
+  /** The tasks are too old to offer one. The saved plan still stands. */
+  outdated: boolean;
   nowMs: number;
 }
 
@@ -50,7 +52,7 @@ export function HomeWeeklyReview(props: Inputs) {
   return <SharedReview key={browserOwnerKey(owner)} {...props} />;
 }
 
-function SharedReview({ wall, assets, work, nowMs }: Inputs) {
+function SharedReview({ wall, assets, work, outdated, nowMs }: Inputs) {
   const editable = useCanEditWorkspace();
   const { api, queries } = useBrowserRuntime();
   const [open, setOpen] = useState(false);
@@ -76,7 +78,7 @@ function SharedReview({ wall, assets, work, nowMs }: Inputs) {
     }
   }
   return <WeeklyReview products={products.map(({ id, displayName }) => ({ id, name: displayName }))} compared={open ? compared : null}
-    ready={improvementReady(work, products)} results={recentResults({ assets, nowMs })} nowMs={nowMs}
+    ready={!outdated && improvementReady(work, products)} results={recentResults({ assets, nowMs })} nowMs={nowMs}
     readOnly={!editable || !plan} plan={plan} save={save} agents={editable && plan ? agents : undefined}
     titleOf={id => taskTitle(work, id)} onOpen={setOpen} />;
 }

@@ -19,7 +19,7 @@
 // mail folder printed at startup. Optional `--ntasks-origin` names a separate
 // loopback Ntasks service. Restart with the same folder, profile and Tower port.
 //
-// It never reaches the NoticeOS stack: not its Postgres, its `.wrangler/state`,
+// It never reaches the Notice stack: not its Postgres, its `.wrangler/state`,
 // its `installation/` or its secret files, and it refuses the stack's ports
 // outright. The folder holds the generated secrets, the Worker configs beside
 // them (wrangler reads a Worker's secrets from beside its config), the
@@ -67,13 +67,13 @@ export const DEFAULT_PORT = 4747;
 /** How to run it, as every refusal of a missing folder says it. */
 export const USAGE = 'pnpm db:try-tower -- --dir <folder> [--port <n>] [--no-open] [--profile hosted [--ntasks-origin <url> | --customer-config <file>]]';
 /**
- * The NoticeOS stack's ports: its Tower (scripts/runner/config.mjs CONFIG.towerPort),
+ * The Notice stack's ports: its Tower (scripts/runner/config.mjs CONFIG.towerPort),
  * its ingest door (CONFIG.ingestPort) and the shipped Postgres host port (postgres-secrets.mjs DEFAULT_PORT).
  * Refused even when free — a started Tower holding one would stop the stack
  * from coming back. scripts/start.test.mjs pins them to CONFIG.
  */
 export const MANAGED_PORTS = MANAGED_START_PORTS;
-/** The file that says NoticeOS made a folder: `planRefusal` accepts a folder holding it. */
+/** The file that says Notice made a folder: `planRefusal` accepts a folder holding it. */
 export const FOLDER_MARK = '.made-by-pnpm-start';
 /** Wrangler's older name for the database address, which it still reads when
  * the current one is unset: never inherited by a started Tower. */
@@ -187,7 +187,7 @@ export function planRefusal(plan, { exists = existsSync, list = readdirSync } = 
       return `--port needs a number from 1024 to 65534, not ${plan.port}.`;
     }
     if (MANAGED_PORTS.includes(port)) {
-      return `port ${port} belongs to the NoticeOS stack; choose another with --port.`;
+      return `port ${port} belongs to the Notice stack; choose another with --port.`;
     }
   }
   const relative = path.relative(plan.home, plan.root);
@@ -195,7 +195,7 @@ export function planRefusal(plan, { exists = existsSync, list = readdirSync } = 
     return `${plan.home} holds this checkout; choose a folder of its own with --dir.`;
   }
   if (exists(plan.home) && !exists(plan.mark) && list(plan.home).length > 0) {
-    return `${shown(plan.home)} holds files NoticeOS did not make; choose an empty folder with --dir.`;
+    return `${shown(plan.home)} holds files Notice did not make; choose an empty folder with --dir.`;
   }
   return null;
 }
@@ -207,7 +207,7 @@ export function planRefusal(plan, { exists = existsSync, list = readdirSync } = 
  * key is what opens every credential the store holds. */
 export async function prepareFolder(plan) {
   await fs.mkdir(plan.home, { recursive: true });
-  await fs.writeFile(plan.mark, 'Local runtime files for one NoticeOS installation. Postgres data is stored separately.\n');
+  await fs.writeFile(plan.mark, 'Local runtime files for one Notice installation. Postgres data is stored separately.\n');
   await fs.mkdir(plan.logsDir, { recursive: true });
   for (const { source, target } of plan.configs) {
     await fs.mkdir(path.dirname(target), { recursive: true });
@@ -404,13 +404,13 @@ async function runCustomerStart(plan, opts) {
   process.on('SIGTERM', stop);
   worker.on('message', customer => {
     if (customer.problem) { say(customer.problem); return; }
-    say(`NoticeOS customer workspaces are running at ${customer.publicOrigin}/`);
+    say(`Notice customer workspaces are running at ${customer.publicOrigin}/`);
     if (opts.customerConfig) {
       say(`Sign in with your workspace email and find the code in ${shown(customer.outbox)}.`);
-      say('Ctrl-C stops NoticeOS and releases the customer database scheduler.');
+      say('Ctrl-C stops Notice and releases the customer database scheduler.');
     } else {
       say(`Open an invitation message in ${shown(customer.outbox)} and sign in with the address it lists.`);
-      say('Ctrl-C stops NoticeOS. The workspaces and sessions are saved in this folder.');
+      say('Ctrl-C stops Notice. The workspaces and sessions are saved in this folder.');
     }
     if (opts.open) openBrowser(plan.url);
   });
@@ -496,7 +496,7 @@ async function runPreparedStart(plan, opts, development) {
     return 1;
   }
 
-  say(`NoticeOS is running: ${plan.url}`);
+  say(`Notice is running: ${plan.url}`);
   say(`Its database is discarded when it stops; pnpm db:seed-demo -- --dir ${shown(plan.home)} fills it with invented history.`);
   say(`Its settings and log are in ${shown(plan.home)}. Ctrl-C stops it.`);
   if (opts.open) openBrowser(plan.url);

@@ -8,13 +8,13 @@ import { viewCovers, type AssetDetailFor, type AssetDetailResponse } from "@shar
 import { pauseConflicts, queuedTasks } from "@shared/correction-effects";
 import { findingTasks } from "@shared/finding-task";
 import { NO_READS, sourceReadings } from "@shared/connection-status";
-import { isAmber, pulseAmber } from "@shared/freshness";
+import { pulseAmber } from "@shared/freshness";
 import { activeCorrection, correctionEnd, type Correction } from "@shared/product-goal";
 import { recommendationValidity } from "@shared/recommendation-validity";
 import type { SourceDecision } from "@shared/source-match";
 import type { AssetCard, WallPayload } from "@shared/wall";
 import { runningChecks } from "@shared/watch-windows";
-import { WORK_POLL_CADENCE_HOURS, type WorkItem, type WorkPayload, type WorkProject } from "@shared/work";
+import type { WorkItem, WorkPayload, WorkProject } from "@shared/work";
 import { recommendationContext } from "@/components/AnalysisEvidence";
 import { assetDetailKey } from "@/hooks/useAssetDetail";
 import { useOperatorRate } from "@/hooks/useOperatorRate";
@@ -27,6 +27,7 @@ import { heldChanges } from "@/lib/past-results";
 import { productSignals, readProductGoal } from "@/lib/product-start";
 import { correctionKey, readCorrections } from "@/lib/product-understanding";
 import { findSources, ownEvidence, savedDecisions, sourceMatchKey } from "@/lib/source-matches";
+import { workOutdated } from "@/lib/work-age";
 
 type Detail = AssetDetailFor<"overview">;
 
@@ -49,7 +50,7 @@ function readyTasks({ ready, waiting }: WorkProject): PortfolioTask[] {
 /** Whether the task list alone names an improvement ready on any of these
  * products. It needs none of the reads the comparison does. */
 export function improvementReady(work: WorkPayload | undefined, products: readonly Pick<AssetCard, "id">[]): boolean {
-  if (!work || isAmber(Date.parse(work.generatedAt), work.capturedAt, WORK_POLL_CADENCE_HOURS)) return false;
+  if (!work?.capturedAt) return false;
   const ids = new Set(products.map(({ id }) => id));
   return work.projects.some(project => project.ok && ids.has(project.asset) && readyTasks(project).some(({ kind }) => kind === "improvement"));
 }
@@ -135,12 +136,13 @@ export function portfolioProduct({ card, detail: read, goal, correction = null, 
   correction?: CorrectionInForce | null;
   /** What a person answered about this product's sources. */
   decisions?: SourceDecision[];
+  /** Undefined too while the tasks are out of date. */
   work: WorkPayload | undefined;
   revenueUsd: number | null;
 }): PortfolioProduct {
   const { detail, linked } = read ? matched(read, decisions) : { detail: null, linked: true };
   const workMs = Date.parse(work?.generatedAt ?? "");
-  const project = linked && work && !isAmber(workMs, work.capturedAt, WORK_POLL_CADENCE_HOURS)
+  const project = linked && work?.capturedAt
     ? work.projects.find(row => row.asset === card.id && row.ok) : undefined;
   const checks = runningChecks(detail?.watches.open ?? []);
   return {
@@ -207,6 +209,7 @@ export function usePortfolioNext({ wall, nowMs, enabled, plan }: {
   });
   if (!wall || board.isLoading || details.some(({ isLoading }) => isLoading)) return { selection: null, compared: null, readAt: null };
 
+  const tasks = board.isError || workOutdated(board, nowMs, false) ? undefined : board.data;
   const earned = homeMoney(wall.portfolio, wall.assets)?.bySite ?? [];
   const reads = details.map(({ data, error }) => {
     const read: AssetDetailResponse | undefined = workspaceReadDenied(error) ? undefined : data;
@@ -217,7 +220,7 @@ export function usePortfolioNext({ wall, nowMs, enabled, plan }: {
     const hosted = owner.mode === "hosted";
     const goal = !detail ? null : hosted ? detail.productGoal?.goal ?? null : readProductGoal(preferences, detail.asset);
     return portfolioProduct({
-      card, detail, goal, work: board.data,
+      card, detail, goal, work: tasks,
       decisions: !detail ? [] : hosted ? detail.sourceMatches?.decisions ?? [] : savedDecisions(preferences.read(sourceMatchKey(detail.asset))),
       revenueUsd: earned.find(({ id }) => id === card.id)?.amount ?? null,
       correction: !detail || !goal ? null : hosted ? detail.productGoal?.active ?? null

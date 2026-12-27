@@ -343,7 +343,7 @@ describe("the config write lane", () => {
       { repoRoot: root },
     );
     expect(tooSmall.status).toBe(422);
-    expect(String(tooSmall.body.detail)).toContain("/refresh/windowDays — Panel history window must be at least 1");
+    expect(String(tooSmall.body.detail)).toContain("/refresh/windowDays — Search history to read must be at least 1");
   });
 
   it("sends a store column to the route that owns it, rather than half-applying a mixed set", async () => {

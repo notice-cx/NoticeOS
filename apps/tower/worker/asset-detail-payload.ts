@@ -14,6 +14,7 @@ import { loadSourceMatches } from "./source-match";
 import { pauseConflicts, queuedTasks } from "../shared/correction-effects";
 import { loadReleaseRecovery } from "./release-recovery";
 import { loadDailyRevenue, readSiteNames } from "./daily-revenue";
+import { inSnapshot } from "./snapshot";
 import { loadRevenueCoverage } from "./unread-revenue";
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { operatorRevenueClock, revenueCalendarDate } from "../shared/daily-revenue";
@@ -1807,8 +1808,6 @@ async function assembleAssetDetail(
   const declaredNoReport = new Set(noNightlyReport ?? []);
   const declared = declaredNoReport.has(id);
 
-  const revenueCoverage = wants("ledger") ? await loadRevenueCoverage(store, { now, osTimeZone, asset: id }) : null;
-
   // Every read that needs only the asset row, issued together. A section the
   // view does not draw is not read at all.
   const [
@@ -1898,7 +1897,10 @@ async function assembleAssetDetail(
     })(),
     // Read on every view: the data-source section in the header needs the
     // recent revenue rows, and the ledger's age rides with them.
-    readLedger(store, id, recentSincePeriod(now), wants("ledger")),
+    inSnapshot(store, async (at) => ({
+      ...await readLedger(at, id, recentSincePeriod(now), wants("ledger")),
+      unread: wants("ledger") ? await loadRevenueCoverage(at, { now, osTimeZone, asset: id }) : null,
+    })),
     // Operator decisions, unjoined: a decision's `key` is the query/finding
     // identity the client already renders. A missing row means untouched.
     wants("decisions") ? loadDecisions(store, id) : null,
@@ -2212,7 +2214,7 @@ async function assembleAssetDetail(
     ...(wants("counters") ? { counters: siteCounters } : {}),
     flags,
     ...(ledgerRead.slice ? { ledger: { ...ledgerRead.slice, periods: ledgerRead.slice.periods.map((month) =>
-      ({ ...month, unread: Object.values(revenueCoverage!(month.period)).flat() })) } } : {}),
+      ({ ...month, unread: Object.values(ledgerRead.unread!(month.period)).flat() })) } } : {}),
     ...(dailyRevenue ? { dailyRevenue: { ...dailyRevenue, ...(archived.length ? { archived } : {}) } } : {}),
     ...(wants("revenueRates") ? { revenueRates: rates } : {}),
     ...(wants("stripe") ? { stripeSubscriptions } : {}),

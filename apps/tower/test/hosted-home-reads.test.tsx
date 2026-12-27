@@ -1,9 +1,9 @@
 import { INTEGRATION_PROVIDERS } from '@noticeos/contract';
-import { focusManager, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '@/components/AppShell';
 import { useConnections } from '@/hooks/useConnections';
 import { useCreateTask } from '@/hooks/useTasks';
@@ -58,14 +58,27 @@ function card(id: string, displayName: string) {
     netByMonthCurrency: 'USD', netByMonth: [], netByMonthProvisionalFrom: null };
 }
 
-function fixture({ sites = 1, mode = 'hosted' }: { sites?: number; mode?: 'hosted' | 'standalone' } = {}) {
+function fixture({ sites = 1, mode = 'hosted', page }: { sites?: number; mode?: 'hosted' | 'standalone'; page?: Window } = {}) {
   const denied = new Set<string>();
+  const failing = new Set<string>();
   const reads: string[] = [];
   const deniedOrUnknown: { path: string; status: number }[] = [];
   let actionSaved = false;
   let answered = false;
+  // A customer server answers with the tasks it saved and asks Ntasks behind
+  // that answer, once a minute at most.
+  const tasks = { savedAt: Date.now(), savedBeforeDecision: false, askedAt: -Infinity, ntasksUp: true };
+  const savedTasks = () => {
+    const capturedAt = new Date(tasks.savedAt).toISOString();
+    if (Date.now() - tasks.askedAt >= 60_000) {
+      tasks.askedAt = Date.now();
+      if (tasks.ntasksUp) setTimeout(() => { Object.assign(tasks, { savedAt: Date.now(), savedBeforeDecision: false }); }, 2_000);
+    }
+    return capturedAt;
+  };
   const runtime = createBrowserRuntime(mode === 'hosted' ? owner : { mode, clientGeneration: 1 }, {
     origin: location.origin,
+    page,
     fetch: async (input, init) => {
       const url = new URL(String(input));
       const path = url.pathname;
@@ -75,14 +88,16 @@ function fixture({ sites = 1, mode = 'hosted' }: { sites?: number; mode?: 'hoste
         deniedOrUnknown.push({ path, status: 403 });
         return Response.json({ error: 'access_lost' }, { status: 403 });
       }
+      if (failing.has(path)) return new Response(null, { status: 500 });
       const generatedAt = new Date().toISOString();
+      const capturedAt = [wall, work].includes(path) ? savedTasks() : null;
       switch (path) {
         case wall: return Response.json(wallMoneyResponse({ generatedAt, osTimeZone: 'UTC', attention: [],
           assets: [card(primary, 'First portfolio asset'), ...(sites > 1 ? [card('second.example', 'Second portfolio asset')] : [])] }));
         case feed: return Response.json({ generatedAt, since: generatedAt, items: [] });
         case work: {
-          const waiting = answered ? [] : [item({ id: 'fixture-decision', title: actionSaved ? 'Task after action' : 'Private decision before action', issueType: 'gate' })];
-          return Response.json({ ...payload([project({ asset: primary, waiting })]), capturedAt: generatedAt });
+          const waiting = answered || tasks.savedBeforeDecision ? [] : [item({ id: 'fixture-decision', title: actionSaved ? 'Task after action' : 'Private decision before action', issueType: 'gate' })];
+          return Response.json({ ...payload([project({ asset: primary, waiting, workers: [{ id: 'agent-a', model: 'example-model', closedRecent: 4, inProgress: 1 }] })]), generatedAt, capturedAt });
         }
         case health: return Response.json({ generatedAt, available: true, items: [], events: [] });
         case providers: return Response.json({ generatedAt, keyPresent: true, blockers: [], keyReason: null, providers: [{
@@ -115,7 +130,7 @@ function fixture({ sites = 1, mode = 'hosted' }: { sites?: number; mode?: 'hoste
   const wrapper = ({ children }: { children: ReactNode }) => <BrowserRuntimeProvider value={{ runtime, workspaceLabel: 'Synthetic' }}>
     <QueryClientProvider client={runtime.queries}>{children}</QueryClientProvider>
   </BrowserRuntimeProvider>;
-  return { runtime, wrapper, reads, denied, deniedOrUnknown, answer: () => { answered = true; }, count: (path: string) => reads.filter(read => read === path).length };
+  return { runtime, wrapper, reads, tasks, denied, failing, deniedOrUnknown, answer: () => { answered = true; }, count: (path: string) => reads.filter(read => read === path).length };
 }
 
 function FileFixtureTask() {
@@ -123,13 +138,13 @@ function FileFixtureTask() {
   return <button type="button" onClick={() => create.mutate({ project: 'fixture', title: 'Create fixture task' })}>File fixture task</button>;
 }
 
-function home(f: ReturnType<typeof fixture>) {
-  return render(<MemoryRouter><Routes><Route element={<AppShell />}>
+function home(f: ReturnType<typeof fixture>, at = '/') {
+  return render(<MemoryRouter initialEntries={[at]}><Routes><Route element={<AppShell />}>
     <Route index element={<><HomeRoute /><FileFixtureTask /></>} />
   </Route></Routes></MemoryRouter>, { wrapper: f.wrapper });
 }
 
-it.each([1, 2])('reads only the Wall and source health again while customer Home with %i assets is visible', async sites => {
+it.each([1, 2])('reads the Wall, tasks and source health again while customer Home with %i assets is visible', async sites => {
   const f = fixture({ sites });
   const ui = home(f);
   try {
@@ -152,7 +167,7 @@ it.each([1, 2])('reads only the Wall and source health again while customer Home
     expect(entry.slice().sort()).toEqual([...paths, '/api/tasks/capabilities'].sort());
     await elapsed(windowMs);
     const refreshed = Math.floor(windowMs / HOSTED_WALL_REFRESH_MS);
-    expect(core().slice(entry.length).sort()).toEqual([...Array(refreshed).fill(health), ...Array(refreshed).fill(wall)].sort());
+    expect(core().slice(entry.length).sort()).toEqual([health, wall, work].flatMap(path => Array(refreshed).fill(path)));
     const visible = core().slice();
     focusManager.setFocused(false);
     await elapsed(windowMs);
@@ -168,11 +183,146 @@ it.each([1, 2])('reads only the Wall and source health again while customer Home
       await elapsed(100);
       expect(screen.getByRole('link', { name: 'Task after action' })).toBeVisible();
       expect(screen.queryByText('Private decision before action')).toBeNull();
-      expect(f.count(work)).toBe(3);
+      expect(f.count(work)).toBe(3 + refreshed);
       expect(f.count(detail)).toBe(3);
     }
     expect(f.deniedOrUnknown).toEqual([]);
   } finally { ui.unmount(); f.runtime.retire(); }
+});
+
+describe('the next decision on a customer Home', () => {
+  const decision = 'Private decision before action';
+  const lead = () => document.getElementById('today-title')?.textContent;
+  async function keeps(title: string, seconds: number) {
+    for (let at = 10; at <= seconds; at += 10) {
+      await elapsed(10_000);
+      expect(lead(), `after ${at} seconds`).toBe(title);
+    }
+  }
+
+  it('stays while the page is open, and on return to it', async () => {
+    const f = fixture({ sites: 2 });
+    const ui = home(f);
+    try {
+      await elapsed(100);
+      expect(lead()).toBe(decision);
+      await keeps(decision, 600);
+      focusManager.setFocused(false);
+      await elapsed(9 * 3_600_000);
+      act(() => focusManager.setFocused(true));
+      expect(lead()).toBe(decision);
+      await elapsed(100);
+      expect(lead()).toBe(decision);
+      await keeps(decision, 60);
+    } finally { ui.unmount(); f.runtime.retire(); }
+  });
+
+  it('shows on entry after a night away, and gives way once Ntasks has not answered the server', async () => {
+    const f = fixture({ sites: 2 });
+    Object.assign(f.tasks, { savedAt: Date.now() - 9 * 3_600_000, ntasksUp: false });
+    let ui = home(f);
+    try {
+      await elapsed(100);
+      expect(lead()).toBe(decision);
+      // Coming straight back is no sign that Ntasks failed.
+      ui.unmount();
+      ui = home(f);
+      await elapsed(20_000);
+      expect(lead()).toBe(decision);
+      await elapsed(20_000);
+      expect(lead()).toBe('The last task update is out of date');
+      await keeps('The last task update is out of date', 300);
+      f.tasks.ntasksUp = true;
+      await elapsed(100_000);
+      expect(lead()).toBe(decision);
+    } finally { ui.unmount(); f.runtime.retire(); }
+  });
+
+  it('is not ruled out by an empty list from before the night', async () => {
+    const f = fixture({ sites: 2 });
+    Object.assign(f.tasks, { savedAt: Date.now() - 9 * 3_600_000, savedBeforeDecision: true });
+    const ui = home(f, '/#home-activity');
+    const agents = () => ui.container.querySelector('[data-home-agents]');
+    try {
+      await elapsed(100);
+      expect(lead()).toBe('Checking for new decisions');
+      expect(screen.getByRole('link', { name: 'Check requests' })).toBeVisible();
+      expect(screen.getByText('Queue not fully read.')).toBeVisible();
+      expect(agents()).toHaveTextContent('outdated');
+      await elapsed(30_000);
+      expect(lead()).toBe(decision);
+      expect(agents()).not.toHaveTextContent('outdated');
+
+      // Once a recent list is empty, Home says so, and a hidden page that
+      // keeps it overnight does not say it on return.
+      f.answer();
+      await elapsed(HOSTED_WALL_REFRESH_MS);
+      expect(lead()).toBe('Nothing needs your decision');
+      expect(screen.queryByText('Queue not fully read.')).toBeNull();
+      await keeps('Nothing needs your decision', 600);
+      focusManager.setFocused(false);
+      await elapsed(9 * 3_600_000);
+      act(() => focusManager.setFocused(true));
+      expect(lead()).toBe('Checking for new decisions');
+      await elapsed(100);
+      expect(lead()).toBe('Checking for new decisions');
+      await elapsed(30_000);
+      expect(lead()).toBe('Nothing needs your decision');
+    } finally { ui.unmount(); f.runtime.retire(); }
+  });
+
+  it('is ruled out once the change stream says that an old, empty list is still right', async () => {
+    let source!: EventTarget;
+    const page = Object.assign(new EventTarget(), { document: { readyState: 'complete' }, navigator: {},
+      EventSource: class extends EventTarget { constructor() { super(); source = this; } close() {} } }) as unknown as Window;
+    const f = fixture({ sites: 2, mode: 'standalone', page });
+    Object.assign(f.tasks, { savedAt: Date.now() - 9 * 3_600_000, savedBeforeDecision: true, ntasksUp: false });
+    const ui = home(f);
+    try {
+      act(() => { source.dispatchEvent(new Event('open')); });
+      await elapsed(100);
+      expect(lead()).toBe('The last task update is out of date');
+      const reads = f.count(work);
+      const now = new Date().toISOString();
+      act(() => { source.dispatchEvent(new MessageEvent('fresh', { data: JSON.stringify({ topic: 'work', times: { generatedAt: now, capturedAt: now } }) })); });
+      await elapsed(100);
+      expect(lead()).toBe('Nothing needs your decision');
+      expect(screen.queryByText('Queue not fully read.')).toBeNull();
+      expect(f.count(work)).toBe(reads);
+    } finally { ui.unmount(); f.runtime.retire(); }
+  });
+
+  it('gives way to a read that failed or could not run', async () => {
+    const f = fixture({ sites: 2 });
+    const ui = home(f);
+    try {
+      await elapsed(100);
+      f.failing.add(work);
+      await elapsed(HOSTED_WALL_REFRESH_MS + 2_000);
+      expect(lead()).toBe('Couldn’t check your decisions');
+      f.failing.clear();
+      await elapsed(HOSTED_WALL_REFRESH_MS);
+      expect(lead()).toBe(decision);
+      act(() => onlineManager.setOnline(false));
+      await elapsed(windowMs);
+      expect(lead()).toBe('The last task update is out of date');
+      act(() => onlineManager.setOnline(true));
+      await elapsed(100);
+      expect(lead()).toBe(decision);
+    } finally { onlineManager.setOnline(true); ui.unmount(); f.runtime.retire(); }
+  });
+
+  it('stays when an answer is newer than the last tick of the clock', async () => {
+    const f = fixture({ sites: 2, mode: 'standalone' });
+    const ui = home(f);
+    try {
+      await elapsed(20_000);
+      f.tasks.savedAt = Date.now();
+      await act(() => f.runtime.queries.invalidateQueries({ queryKey: ['work'] }));
+      await elapsed(100);
+      expect(lead()).toBe(decision);
+    } finally { ui.unmount(); f.runtime.retire(); }
+  });
 });
 
 it('clears a decision in both places on a quick return from the embedded task page', async () => {

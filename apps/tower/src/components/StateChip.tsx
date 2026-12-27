@@ -26,7 +26,7 @@ export const STATE_TONE: Record<StateTone, { chip: string; dot: string; ring: st
   caution: { chip: "border-warn/30 bg-warn-soft text-warn", dot: "bg-warn", ring: "ring-warn/40", text: "text-warn" },
   critical: { chip: "border-error/30 bg-error-soft text-error", dot: "bg-error", ring: "ring-error/40", text: "text-error" },
   declined: { chip: "border-info/40 bg-info/10 text-info", dot: "bg-info", ring: "ring-info/40", text: "text-info" },
-  na: { chip: "border-border bg-muted text-muted-foreground", dot: "bg-muted-foreground/50", ring: "ring-muted-foreground/30", text: "text-muted-foreground" },
+  na: { chip: "border-border bg-muted text-secondary-foreground", dot: "bg-muted-foreground/50", ring: "ring-muted-foreground/30", text: "text-muted-foreground" },
   neutral: { chip: "border-border text-foreground", dot: "bg-muted-foreground", ring: "ring-muted-foreground/30", text: "text-foreground" },
 };
 

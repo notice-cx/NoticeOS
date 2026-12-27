@@ -2,8 +2,8 @@ import { useChangesPushed, useTowerApi } from '@/lib/browser-context';
 import { workspaceReadDenied } from '@/lib/api';
 import { AppReleaseError } from '@/lib/app-release';
 import { useQuery } from "@tanstack/react-query";
-import type { WorkPayload } from "@shared/work";
-
+import { HOSTED_WALL_REFRESH_MS } from "@shared/wall";
+import { datedWork, WORK_READ_MS, type WorkAnswer } from "@/lib/work-age";
 
 /**
  * Polling read for the work board (desk-only). Faster than the Wall's 60s
@@ -12,7 +12,9 @@ import type { WorkPayload } from "@shared/work";
  * truth without ever being the reason it is stale. The last-good payload is
  * kept on a failed poll, so the board ages its age chip rather than blanking.
  * While the change stream delivers it, it is read only when it changed.
- * Passive surfaces read on entry, return or task actions.
+ * Passive surfaces read on entry, return or task actions, and with the rest of
+ * a hosted report while they are visible. A late answer is read again soon,
+ * once Ntasks has had time to answer the server.
  *
  * `enabled: false` where the surface asking draws nothing without a task source
  * connected, so an installation with none never polls for a board.
@@ -20,10 +22,11 @@ import type { WorkPayload } from "@shared/work";
 export function useWork({ enabled = true, watch = true }: { enabled?: boolean; watch?: boolean } = {}) {
   const { fetchWork } = useTowerApi();
   const pushed = useChangesPushed();
-  const query = useQuery<WorkPayload>({
+  const query = useQuery<WorkAnswer>({
     queryKey: ["work"],
-    queryFn: ({ signal }) => fetchWork(signal),
-    refetchInterval: watch && !pushed ? 30_000 : false,
+    queryFn: async ({ client, queryKey, signal }) => datedWork(await fetchWork(signal), client.getQueryData<WorkAnswer>(queryKey)),
+    refetchInterval: ({ state }) => pushed ? false : watch || state.data?.lateSince ? WORK_READ_MS : HOSTED_WALL_REFRESH_MS,
+    refetchIntervalInBackground: false,
     staleTime: 15_000,
     enabled,
     ...(watch ? {} : {

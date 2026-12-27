@@ -208,8 +208,10 @@ export interface SystemBand {
   scheduledLanes: ScheduledLane[];
   /** Effective saved backup schedule; absent on older payloads. */
   backupSchedule?: JobSchedule;
-  /** Newest successful backup, including histories containing only manual runs. */
+  /** Newest complete backup, including histories containing only manual runs. */
   backupLastGoodAt?: string | null;
+  /** What failed after that backup was saved: its offsite copy or the cleanup. */
+  backupLastGoodFailure?: BackupFailure;
 }
 
 /**

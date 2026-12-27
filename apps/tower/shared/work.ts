@@ -227,7 +227,7 @@ export interface WorkProject {
 }
 
 /** One worker and the model it named: its closes in the closed window and the
- * work it holds. A close belongs to the closer NoticeOS recorded, else to the
+ * work it holds. A close belongs to the closer Notice recorded, else to the
  * task's holder. */
 export interface WorkWorker {
   id: string;

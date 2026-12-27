@@ -94,7 +94,7 @@ const wall = { ...template, assets };
 function Home({ nowMs }: { nowMs: number }) {
   const { data } = useWork();
   const plan = productChoices(useWeeklyPlan(), nowMs);
-  return data ? <><HomeWeeklyReview wall={wall} assets={assets} work={data} nowMs={nowMs} /><PortfolioNext wall={wall} nowMs={nowMs} plan={plan} /></> : null;
+  return data ? <><HomeWeeklyReview wall={wall} assets={assets} work={data} outdated={false} nowMs={nowMs} /><PortfolioNext wall={wall} nowMs={nowMs} plan={plan} /></> : null;
 }
 /** A healthy product with no findings: only its tasks compete. */
 function overview(asset: string) {

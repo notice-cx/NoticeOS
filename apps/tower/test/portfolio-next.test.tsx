@@ -122,9 +122,9 @@ it("keeps the task of a dismissed finding out, and a closed duplicate says nothi
   expect(choose(shop("dismissed"))).toMatchObject({ next: null, waiting: [{ taskId: "x-2", why: "This idea was set aside before." }] });
 });
 
-it("says a task list is missing when it is old, failed or absent, not that it is empty", () => {
+it("says a task list is missing when it failed or was never read, not that it is empty", () => {
   const id = "shop.example";
-  for (const work of [undefined, board([]), board([{ ...ready(id), ok: false }]), { ...board([ready(id)]), capturedAt: "2026-07-05T09:00:00Z" }]) {
+  for (const work of [undefined, board([]), board([{ ...ready(id), ok: false }]), { ...board([ready(id)]), capturedAt: null }]) {
     expect(read(id, { work }).tasks).toBeNull();
   }
   expect(read(id).tasks).toEqual([]);
@@ -135,7 +135,7 @@ beforeEach(() => localStorage.clear());
 afterEach(() => { globalThis.fetch = originalFetch; vi.restoreAllMocks(); });
 
 /** The section over a portfolio whose every read is answered here. */
-function open(details: Record<string, AssetDetailFor<"overview"> | null>, work = board([]), plan?: PortfolioPlanEntry[], status = "live") {
+function open(details: Record<string, AssetDetailFor<"overview"> | null>, work: ReturnType<typeof board> | null = board([]), plan?: PortfolioPlanEntry[], status = "live") {
   const requests: { method: string; url: string }[] = [];
   globalThis.fetch = vi.fn(async (request: RequestInfo | URL, init?: RequestInit) => {
     const url = String(request instanceof Request ? request.url : request);
@@ -179,6 +179,19 @@ it("shows the job, why it is first, what waits and when each is looked at again"
   expect(requests.every(({ method }) => method === "GET")).toBe(true);
   expect(within(region).queryAllByRole("textbox")).toEqual([]);
   expect(within(region).getAllByRole("button").map(button => button.textContent)).toEqual(["Show fewer"]);
+});
+
+it("offers a task from the list a server saved at the last read, and says when the list could not be read", async () => {
+  const quiet = (id: string) => detail(id, data => { data.executive = null; });
+  const details = { "a.example": quiet("a.example"), "b.example": quiet("b.example") };
+  const saved = { ...board([ready("a.example", { id: "x-2", title: "Shorten the form" }), ready("b.example")]), capturedAt: "2026-07-05T11:55:00.000Z" };
+  open(details, saved);
+  expect(await screen.findByRole("link", { name: "Open task x-2" })).toBeInTheDocument();
+  cleanup();
+
+  open(details, null);
+  expect(await screen.findAllByText(/The task list is missing or out of date\./)).not.toEqual([]);
+  expect(screen.queryByRole("link", { name: "Open task x-2" })).toBeNull();
 });
 
 it("settles without a read when every product is retired", () => {

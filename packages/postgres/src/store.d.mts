@@ -21,6 +21,9 @@ export interface Transaction {
 export interface TransactionOptions {
     /** Open the transaction READ ONLY: a reader that cannot write by mistake. */
     readonly readOnly?: boolean;
+    /** Open it REPEATABLE READ: every statement sees the store as the first one
+     * found it, so figures read one after another belong together. */
+    readonly snapshot?: boolean;
 }
 export interface PostgresStore {
     /** The installation's one workspace id, named by the store; see the header.
@@ -109,8 +112,9 @@ export interface WorkspaceStore {
     /** The workspace this store acts for: the one the caller named, or the
      * store's only one, asked once. */
     workspaceId(): Promise<string>;
-    /** `work` in one READ ONLY transaction in the workspace. */
-    read<T>(work: (tx: Transaction) => Promise<T>): Promise<T>;
+    /** `work` in one READ ONLY transaction in the workspace. With `snapshot`,
+     * a write that lands between its statements shows in none of them. */
+    read<T>(work: (tx: Transaction) => Promise<T>, options?: Pick<TransactionOptions, 'snapshot'>): Promise<T>;
     /** `work` in one transaction in the workspace, committed whole or not at all. */
     write<T>(work: (tx: Transaction) => Promise<T>): Promise<T>;
     /** Close every connection; a closed store runs no more work. */

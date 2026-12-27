@@ -13,7 +13,7 @@ description: "Review the next decision or urgent problem, check weekly prioritie
 
 **Your decision** shows an approval holding up work or another request. Choose **Review approval** or **Review decision** to check the latest details and answer on [Tasks](/tower/tasks). **Leave pending** sets it aside for this visit. The request stays open.
 
-If the task list is incomplete or out of date, choose **Check requests**. **Nothing needs your decision** means there is no request to answer. Open **Help** for the order Notice uses.
+If the task list is incomplete or out of date, choose **Check requests**. **Checking for new decisions** means the saved task list is old and Notice is reading a newer one. **Nothing needs your decision** means there is no request to answer. Open **Help** for the order Notice uses.
 
 **Weekly review** appears when a task for an improvement is ready, a choice is saved for this week or there are recent results. It first lists up to three checks from the past seven days. For completed checks with a numerical goal, the highlighted percentage shows [progress toward the goal](/tower/sites). An unclear result means there is too little evidence to tell whether the change helped.
 

@@ -1,5 +1,5 @@
 // The task hub's health as the Tower reads it. Tasks is always part of
-// NoticeOS: these readings describe hub availability and never gate navigation.
+// Notice: these readings describe hub availability and never gate navigation.
 
 import { isAmber } from "./freshness";
 import type { ConnectionKind } from "./connection-status";

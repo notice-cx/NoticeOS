@@ -816,6 +816,22 @@ describe("buildWallPayload — populated store", () => {
       .toMatchObject({ state: "failing", lastGoodAt: at, failingSince: "2026-07-02T04:00:00.000Z" });
   });
 
+  it("SYSTEM: a run that failed only after saving a complete set dates the good copy; an incomplete one does not", async () => {
+    const insert = (at: string, outcome: string, detail: string | null) => ctx.call.write((tx) => tx.execute(
+      `INSERT INTO noticeos.job_runs (workspace_id, job, started_at, finished_at, outcome, detail, recorded_at)
+       VALUES ($1::uuid, 'backup', $2::timestamptz, $2::timestamptz + interval '1 minute', $3, $4, $2::timestamptz + interval '1 minute')`,
+      [tx.workspaceId, at, outcome, detail],
+    ));
+    await insert("2026-07-02T04:00:00.000Z", "ran", null);
+    await insert("2026-07-03T04:00:00.000Z", "failed", "backup-copy:partial-both · backup-failure:assets:stage_failed");
+    expect((await buildWallPayload(ctx.call, OPTIONS)).system).toMatchObject({ backupLastGoodAt: "2026-07-02T04:00:00.000Z" });
+    await insert("2026-07-04T04:00:00.000Z", "failed", "startup catch-up · backup-copy:full-local · backup-failure:retention:stage_failed");
+    await insert("2026-07-05T04:00:00.000Z", "failed", "backup-failure:preparation:worker_busy");
+    expect((await buildWallPayload(ctx.call, OPTIONS)).system).toMatchObject({
+      backupLastGoodAt: "2026-07-04T04:00:00.000Z", backupLastGoodFailure: { stage: "retention", cause: "stage_failed" },
+    });
+  });
+
   it("SYSTEM: Wall and asset #0 read the same latest firing for every scheduled lane", async () => {
     const runs: [string, string, string, string, string, string][] = [
       ["backup", "2026-07-05T08:00:00.000Z", "2026-07-05T08:01:00.000Z", "failed", "copy failed", "2026-07-05T08:01:01.000Z"],

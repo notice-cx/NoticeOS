@@ -427,6 +427,24 @@ describe("/settings", () => {
     expect(container.querySelector('[data-age-glyph="stale"]')).toBeNull();
   });
 
+  it.each([
+    ["retention", "Backup cleanup failed", /^last good copy \S+ ago$/],
+    ["offsite", "Offsite copy failed", /^last good copy \S+ ago, only on this machine$/],
+  ] as const)("ages the last good backup by a run that failed at %s after saving it", (stage, label, copy) => {
+    stubFetch();
+    state.installation = { folder: null, tower: null, postgresPort: null, launcher: null, commit: null, live: false, published: null };
+    const night = "2026-09-03T04:00:00.000Z", backupFailure = { stage, cause: "stage_failed" };
+    state.wall = { ...wall([]), system: {
+      assetId: null, hasPulse: false, spendTodayUsd: 0, dailyCapUsd: 1,
+      ingest: { fresh: 0, stale: 0, notExpected: 0, expected: 0 },
+      scheduledLanes: [{ job: "backup", outcome: "failed", startedAt: night, lastRanAt: null, failedRuns: 1, failingSince: night, backupFailure }],
+      backupLastGoodAt: night, backupLastGoodFailure: backupFailure, backupSchedule: { enabled: true, cron: "0 4 * * 4" },
+    } };
+    const { container } = renderPage("installation");
+    expect(container.querySelector('[data-status-for="installation:backup"]')).toHaveTextContent(label);
+    expect(within(container.querySelector("#installation") as HTMLElement).getByText(copy)).toBeVisible();
+  });
+
   it("is sectioned by the desk's tabs, one tab and one URL per section, with no second navigator", () => {
     stubFetch();
     const { container } = renderPage();
@@ -956,7 +974,7 @@ describe("/settings", () => {
     pickSection("data-collection");
     expect(screen.queryByRole("spinbutton", { name: /Counter read interval/ })).toBeNull();
     expect(screen.getByRole("combobox", { name: "Nightly reports · how often" })).toHaveValue("daily");
-    expect(screen.getByRole("spinbutton", { name: /Panel history window/ })).toHaveValue(35);
+    expect(screen.getByRole("spinbutton", { name: /Search history to read/ })).toHaveValue(35);
     expect(within(document.querySelector('[data-pull-asset="meadow.example"]') as HTMLElement).getByText("Enabled")).toBeTruthy();
     expect(within(document.querySelector('[data-pull-asset="northwind.example"]') as HTMLElement).getByText("Paused")).toBeTruthy();
     pickSection("task-projects");
@@ -1631,8 +1649,8 @@ describe("/settings — the collection cadence", () => {
     try {
       const calls = stubFetch();
       renderPage();
-      const history = screen.getByRole("spinbutton", { name: "Panel history window" });
-      const freshness = screen.getByRole("spinbutton", { name: "Panel freshness bar" });
+      const history = screen.getByRole("spinbutton", { name: "Search history to read" });
+      const freshness = screen.getByRole("spinbutton", { name: "Stale after" });
       expect(history).toHaveValue(35);
       expect(freshness).toHaveValue(7);
       const historyHeading = document.querySelector(`label[for="${history.id}"]`)!.parentElement!.parentElement!;
@@ -1774,7 +1792,7 @@ describe("/settings — the collection cadence", () => {
     const calls = stubFetch();
     renderPage();
 
-    const field = screen.getByRole("spinbutton", { name: /Panel history window/ });
+    const field = screen.getByRole("spinbutton", { name: /Search history to read/ });
     fireEvent.change(field, { target: { value: "60" } });
     fireEvent.click(saveBeside(field));
 
@@ -1795,12 +1813,12 @@ describe("/settings — the collection cadence", () => {
     const calls = stubFetch();
     renderPage();
 
-    const field = screen.getByRole("spinbutton", { name: /Panel history window/ });
+    const field = screen.getByRole("spinbutton", { name: /Search history to read/ });
     fireEvent.change(field, { target: { value: "0" } });
     fireEvent.click(saveBeside(field));
 
     // The declaration's own sentence, the same one a 422 would have carried.
-    expect(screen.getByText("Panel history window must be at least 1")).toBeTruthy();
+    expect(screen.getByText("Search history to read must be at least 1")).toBeTruthy();
     expect(calls.some((c) => c.method === "PUT")).toBe(false);
   });
 
@@ -1816,7 +1834,7 @@ describe("/settings — the collection cadence", () => {
     const meter = within(bar as HTMLElement).getByRole("progressbar");
     expect(meter.getAttribute("aria-valuenow")).toBe("7");
     expect(meter.getAttribute("aria-valuemax")).toBe("35");
-    expect(bar).toHaveTextContent("Fits the window");
+    expect(bar).toHaveTextContent("Within the history");
   });
 
   it("marks a freshness bar that falls outside the window", () => {
@@ -1834,7 +1852,7 @@ describe("/settings — the collection cadence", () => {
     stubFetch();
     renderPage();
     const bar = document.querySelector('[data-collection-scale="panel-freshness-bar"]')!;
-    expect(bar).toHaveTextContent("Outside the window");
+    expect(bar).toHaveTextContent("Longer than the history");
   });
 
   it("renders no row for a knob the payload does not carry", () => {
@@ -1850,7 +1868,7 @@ describe("/settings — the collection cadence", () => {
     renderPage();
 
     expect(screen.queryByRole("spinbutton", { name: /Counter read interval/ })).toBeNull();
-    expect(screen.queryByRole("spinbutton", { name: /Panel history window/ })).toBeNull();
+    expect(screen.queryByRole("spinbutton", { name: /Search history to read/ })).toBeNull();
     expect(document.querySelector('[data-collection-scale="panel-refresh-window"]')).toBeNull();
   });
 
@@ -1859,7 +1877,7 @@ describe("/settings — the collection cadence", () => {
     stubFetch();
     renderPage();
 
-    const field = screen.getByRole("spinbutton", { name: /Panel history window/ });
+    const field = screen.getByRole("spinbutton", { name: /Search history to read/ });
     expect((field as HTMLInputElement).disabled).toBe(true);
     expect(pausedStatements()).toBe(1);
     expect(document.querySelector("[data-saves-paused]")).toHaveTextContent(READ_ONLY_REASON);
