@@ -18,7 +18,7 @@ In a customer workspace, **Workflows** opens your saved analysis workflows. Sele
 
 ## What you see
 
-**The summary.** **1 of 5 workflows failed** counts the known failures and comes first, also while the scheduler is silent. With none, **Workflow status is unknown** means no state can be confirmed, with the reason under it and **Check system health**; **Status unknown for 1 of 5 workflows** counts the ones that cannot. Otherwise it reads **No workflows need attention**. The line under it counts every other state once, such as **3 succeeded · 1 paused**. A workflow whose state cannot be confirmed and whose last run on record failed is marked **Last run failed**. The header shows which time zone every time on the page is in: **Times in** your browser's zone.
+**The summary.** **1 of 5 workflows failed** counts the known failures and comes first, also while the scheduler is silent. With none, **Workflow status is unknown** means no state can be confirmed, with the reason under it and **Check system health**; **Status unknown for 1 of 5 workflows** counts the ones that cannot. Otherwise it reads **No workflows need attention**. The line under it counts every other state once, such as **3 succeeded · 1 paused**. A workflow whose state cannot be confirmed still shows a failure on record: **Failed for** with the names of the products it failed for, or **Last run failed** or **An earlier run failed** when the failed run names no product. The header shows which time zone every time on the page is in: **Times in** your browser's zone.
 
 **Two tabs.** **Activity** shows the last 24 hours; **Schedule** (`/workflows/schedule`) shows the next 24.
 

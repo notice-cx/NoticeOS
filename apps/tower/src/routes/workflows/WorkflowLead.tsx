@@ -4,7 +4,7 @@ import { ArrowRight, ArrowUpRight, CalendarClock, CircleAlert, CircleHelp, FileC
 import { type ReactNode } from 'react';
 import { PageAnswer } from '@/components/surface/PageAnswer';
 import { Button } from '@/components/ui/button';
-import { WORKFLOW_STATE_LABEL, decidingRun, type WorkflowsPayload, type WorkflowState, type WorkflowSummary } from '@shared/workflows';
+import { WORKFLOW_STATE_LABEL, decidingRun, failingSiteNames, type WorkflowsPayload, type WorkflowState, type WorkflowSummary } from '@shared/workflows';
 import '../../../public/brand/workspace.css';
 
 export function RuntimeNotice({ data }: { data: WorkflowsPayload }) {
@@ -29,11 +29,19 @@ export function unconfirmedReason(data: Pick<WorkflowsPayload, 'runtimeFresh' | 
     : null;
 }
 
-/** A failure stays known while its state can no longer be confirmed: the last
- * run on record failed and nothing newer replaced it. */
+/** A failure stays known while its state can no longer be confirmed: the run
+ * that decides the state failed and nothing has settled it since. */
 export function knownFailure(summary: WorkflowSummary, state: WorkflowState, data: Pick<WorkflowsPayload, 'runtime'>): boolean {
   return state === 'failed' || state === 'unknown' && decidingRun(summary)?.state === 'failed'
     && data.runtime?.jobs.find((job) => job.id === summary.id)?.enabled !== false;
+}
+
+/** What a row says about its known failure. The run that failed can be older
+ * than the latest one, which another product's run may have passed, so only a
+ * failed latest run is called the last run. */
+export function failureNote(summary: Pick<WorkflowSummary, 'failingSites' | 'latest' | 'unresolved'>): string {
+  const names = failingSiteNames(summary);
+  return names ? `Failed for ${names}` : summary.unresolved ? 'An earlier run failed' : 'Last run failed';
 }
 
 const ORDER: readonly WorkflowState[] = ['failed', 'unknown', 'running', 'waiting', 'succeeded', 'skipped', 'paused', 'never'];

@@ -196,6 +196,23 @@ describe('workflow operating surface', () => {
     expect(screen.getByRole('heading', { name: /^[1-9]\d* of \d+ operations failed$/ })).toBeVisible();
     expect(screen.getAllByText('Last run failed').length).toBeGreaterThan(0);
   });
+  it('names the product a silent scheduler’s open failure is for, not the later run that succeeded', async () => {
+    const later: WorkflowRun = { ...trace, id: 'later', site: 'Beta', state: 'succeeded', steps: null,
+      startedAt: '2026-09-09T16:30:00.000Z', finishedAt: '2026-09-09T16:30:01.000Z' };
+    const earlier: WorkflowRun = { ...trace, site: 'Alpha' };
+    data = { ...data, ...buildWorkflowHistory([], [later], [], now), runtimeFresh: false };
+    data.workflows = data.workflows.map((summary) => summary.id === trace.workflowId
+      ? { ...summary, unresolved: earlier, failingSites: ['Alpha'] } : summary);
+    mount();
+    expect(await screen.findByRole('heading', { name: /^1 of \d+ operations failed$/ })).toBeVisible();
+    expect(screen.getByText('Failed for Alpha')).toBeVisible();
+    expect(screen.queryByText('Last run failed')).toBeNull();
+    cleanup(); client.clear();
+    data.workflows = data.workflows.map(({ failingSites: _sites, ...summary }) => summary);
+    mount();
+    expect(await screen.findByText('An earlier run failed')).toBeVisible();
+    expect(screen.queryByText('Last run failed')).toBeNull();
+  });
   it('says the status is unknown, once, when the scheduler is silent and no failure is on record', async () => {
     data = { ...data, ...buildWorkflowHistory([], [], [], now), runtimeFresh: false };
     mount('/workflows');

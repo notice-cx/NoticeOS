@@ -101,7 +101,7 @@ Select **Disconnect** and **Confirm disconnect** to end an agent's access to Not
 - An unresolvable zone shows **Unknown zone · UTC used**.
 - **not read yet** means the spend has not been read this session.
 - Before any reports exist the alert-rules replay shows **No reports to replay yet**.
-- The freshness bar shows **Fits the window** or **Outside the window**.
+- **Stale after** shows **Within the history** when it is no longer than **Search history to read**, or **Longer than the history** when it is.
 - **Nightly report pulls** shows each asset as **Enabled** or **Paused**, or **None · assets send their own**.
 - **No countdown set.** means the top strip shows none; **Saved countdown is invalid** shows why a saved countdown cannot be drawn.
 - Unclaimed assets are marked **No owner**.
