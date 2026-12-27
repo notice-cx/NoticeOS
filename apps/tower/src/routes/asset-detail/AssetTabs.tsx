@@ -81,6 +81,7 @@ export const HASH_TAB: Record<string, AssetTab> = {
   "#insights": "overview",
   "#query-visibility": "overview",
   "#page-decisions": "overview",
+  "#brief": "overview",
   "#growth-evidence": "growth",
   "#performance": "growth",
   "#search-performance": "growth",

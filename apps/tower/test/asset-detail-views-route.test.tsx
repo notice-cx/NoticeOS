@@ -23,6 +23,10 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const NOW = Date.parse("2026-07-05T14:00:00.000Z");
 
+/** Overview's own second read, the same whichever view the page asked for. */
+const BRIEF = { version: 0, saved: null, changes: [], versions: [],
+  current: { asOf: "2026-07-05T14:00:00.000Z", beliefs: [], conflicts: [], unknown: [] } };
+
 interface Held {
   release: () => void;
   signal: AbortSignal | undefined;
@@ -43,6 +47,7 @@ function storeStub({
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "http://tower.test");
     requests.push(`${url.pathname}${url.search}`);
+    if (url.pathname.endsWith("/brief")) return answer(BRIEF);
     const view = url.searchParams.get("view") as AssetDetailView | null;
     if (view && fail.includes(view)) return answer({ error: "asset_detail_failed" }, 500);
     if (view && hold.includes(view) && !held.has(view)) {
@@ -54,8 +59,9 @@ function storeStub({
     return answer(wholePage || !view ? payload : viewOf(payload, view));
   });
   vi.stubGlobal("fetch", fetchMock);
-  // Only the asset reads: the tab bar also asks the task snapshot.
-  const assetReads = () => requests.filter((r) => r.startsWith("/api/assets/"));
+  // Only the asset reads: the tab bar also asks the task snapshot, and
+  // Overview the product brief.
+  const assetReads = () => requests.filter((r) => r.startsWith("/api/assets/") && !r.endsWith("/brief"));
   return {
     requests: assetReads,
     held,
