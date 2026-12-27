@@ -46,9 +46,12 @@ export interface ValueAttempt {
   state: AttemptState;
 }
 
-/** `improved` is the only verified improvement. `missed`: neither the agreed
- * improvement nor the agreed decline was reached. `unclear`: the figures cannot
- * decide. `unmeasured`: the check closed without enough figures. */
+/** `improved`: a before-and-after check reached its agreed improvement. Other
+ * changes in the same days can explain it, so it is not the verified
+ * improvement that `founder-attention.ts` counts, which needs a comparison
+ * group. `missed`: neither the agreed improvement nor the agreed decline was
+ * reached. `unclear`: the figures cannot decide. `unmeasured`: the check closed
+ * without enough figures. */
 export type CheckResult = 'improved' | 'worse' | 'missed' | 'unclear' | 'unmeasured';
 export const CHECK_RESULTS: readonly CheckResult[] = ['improved', 'worse', 'missed', 'unclear', 'unmeasured'];
 
