@@ -32,6 +32,23 @@ On a phone, visitor history and any available work figures appear below the prod
 
 The summary and filters cover products with **Home and Portfolio** turned on. **6 shown · 2 hidden** means two products are left out. Monthly revenue and yesterday’s visitors cover the whole portfolio. When a source failed, the figure is a dash and the line beside it names the product and the source. **1 of 2 products** beside yesterday’s visitors means the other product has not reported that day yet.
 
+### What to work on next
+
+With two or more products listed, Notice compares every product you haven't retired, including products hidden from this page, and shows one piece of work to do next. It says why that goes first, what evidence it uses and what to do. **Waiting** lists the other products, the reason each one waits and when it is reconsidered. A date appears only when a check, a parked task or your own choice has one.
+
+The order is the same every time for the same reports and tasks:
+
+1. **Customer problem**: a serious open alert, or a top-priority bug in Ntasks.
+2. **Possible problem**: a warning, failed checks or negative feedback that nobody has confirmed yet.
+3. **Upkeep**: other bugs and maintenance tasks. A low-priority one moves up here after 28 days.
+4. **Improvement**: ideas from tasks and reports, the highest estimated return first.
+
+Between two problems, the product that earned more this month goes first. Notice keeps an improvement waiting while another improvement is underway on that product or a result is being measured there. An idea stays out while its finding is dismissed. After its task closes without being done, it stays out until later reports support it. A task that [your correction](../guides/add-your-first-site.md#tasks-a-correction-pauses) has paused waits until the correction ends or you undo it. A product set to monitor only gets problems and upkeep, never improvements.
+
+**Medium confidence** means one piece of evidence is missing and **Low confidence** means two or more are. The text beside it names them, such as **Nobody has estimated its value**. A missing estimate is not counted as zero. When a product's reports can't be read, the list says so.
+
+This section only suggests work. It doesn't assign anyone, set a budget, start a task or publish a change.
+
 **A product's page** shows its name, domain and current status. The tab bar always includes **Overview**, **Growth**, **Money**, **Tasks** and **Results**. Open alerts and late or failed data sources bring their tabs into view.
 
 Choose **All sections** (**All** on a phone) to see every section, grouped under **Performance**, **Operations** and **Setup**. **Journeys** joins them when the product has a journey, and **Search** when it has a search source or a tracked term. Each section has its own address. The period selector applies to the figures and charts inside its outline. The selection carries over between tabs that use it.
