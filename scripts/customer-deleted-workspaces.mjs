@@ -40,4 +40,4 @@ export function deletedOn(file, workspaceId, io) {
  * `emailed` says whether a failed backup is emailed, when the caller knows. */
 export const leftOutLine = ({ workspaceId, day, emailed }, { backup }) => `customer-runtime.json still names workspace ${workspaceId}, whose deletion began on ${day}. The app leaves it out and starts with another customer in its place.${
   backup ? ` Backups go on, but without the copies of Ntasks tasks and Cloudflare databases.${
-    emailed === undefined ? '' : emailed ? ' When one fails, operatorEmail gets an email.' : ' Set operatorEmail there to get an email when one fails.'}` : ''} Put a customer you choose there.`;
+    emailed === undefined ? '' : emailed ? ' When one fails, operatorEmail gets an email.' : ' Set operatorEmail there to get an email when one fails.'}` : ' The server has no backup worker, so it makes no backups.'} Put a customer you choose there.`;

@@ -77,6 +77,8 @@ test('status names a deleted workspace that the customer settings still name', a
     writeFileSync(path.join(state, 'installation/customer-runtime.json'), JSON.stringify({ workspaces: [{ workspaceId: id }] }));
     assert.deepEqual(await customers(), []);
     writeFileSync(path.join(state, '.local/compose-customer/deleted-workspaces.json'), JSON.stringify({ [id]: '2026-12-24' }));
+    assert.match((await customers())[0], /The server has no backup worker, so it makes no backups\./u, 'its container runs, but the app has no file that names it');
+    writeFileSync(path.join(state, 'backup-client.json'), '{}');
     const [line] = await customers();
     assert.match(line, new RegExp(`still names workspace ${id}, whose deletion began on 2026-12-24\\..* Backups go on`, 'u'));
   } finally { rmSync(folder, { recursive: true, force: true }); }

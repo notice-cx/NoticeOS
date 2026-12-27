@@ -67,6 +67,9 @@ test('a server whose settings file names a workspace without records', { timeout
       assert.equal((await start({ ...naming(north), operatorEmail: 'operator@example.test' })).leftOut.emailed, true);
       assert.match(leftOutLine(used.leftOut, { backup: true }), new RegExp(`still names workspace ${north.id}, whose deletion began on ${day}\\..* Set operatorEmail there to get an email when one fails\\.`, 'u'));
       assert.match(leftOutLine({ ...used.leftOut, emailed: true }, { backup: true }), /When one fails, operatorEmail gets an email\./u);
+      const without = leftOutLine(used.leftOut, { backup: undefined });
+      assert.match(without, /in its place\. The server has no backup worker, so it makes no backups\. Put a customer/u);
+      assert.doesNotMatch(without, /go on|operatorEmail/u);
 
       const asked = [];
       let respond = async () => ({ ok: true });
