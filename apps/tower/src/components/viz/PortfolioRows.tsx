@@ -250,12 +250,12 @@ function SiteRow({ row, formatMoney, index, columns, layout, span, showSources, 
           size="wide"
           className="min-w-0"
         />
-        {span ? null : <span aria-hidden className="flex justify-between gap-2 whitespace-nowrap text-micro tabular-nums text-muted-foreground" data-portfolio-dates="">
+        {span ? null : <span aria-hidden className="flex flex-wrap justify-between gap-x-2 text-micro tabular-nums text-muted-foreground [&>time]:whitespace-nowrap" data-portfolio-dates="">
           <time dateTime={first}>{formatSeriesDate(first)}</time>
           <time dateTime={last}>{formatSeriesDate(last)}</time>
         </span>}
       </span>
-      <span className="flex w-14 shrink-0 flex-col items-end tabular-nums">
+      <span className="flex min-w-14 shrink-0 flex-col items-end tabular-nums">
         {row.latestVisitorDate && row.latestVisitorDate !== (span?.to ?? last) && (
           <time className="text-micro text-muted-foreground" dateTime={row.latestVisitorDate}>{formatSeriesDate(row.latestVisitorDate)}</time>
         )}
