@@ -10,6 +10,7 @@ import { handleAlertHistoryRequest } from "./alert-history";
 import { handleAlertRuleStatsRequest } from "./alert-rules";
 import { timeZoneChosen } from "@noticeos/contract/time-zone-setting";
 import { PeriodNotFound, buildFinancialsPayload } from "./financials-payload";
+import { handleNoticeValueRequest } from "./notice-value";
 import { BANKING_WITHHELD, loadBanking } from './banking';
 import { buildIntegrationsMatrix, integrationsDeps } from "./integrations-payload";
 import { buildSettingsPayload } from "./settings-payload";
@@ -58,6 +59,8 @@ export async function handleStoredRead(request: Request, {
 
   // The portfolio's accounting, in full; the Wall's ROI card links here.
   if (url.pathname === "/api/financials") {
+    // What Notice cost and achieved, or one run's cost: read only when opened.
+    if (url.searchParams.has("view")) return handleNoticeValueRequest(request, url, store, config, new Date());
     // `?period=YYYY-MM` makes a month a link. Absent, the payload picks the
     // latest month with rows.
     const requestedPeriod = url.searchParams.get("period");

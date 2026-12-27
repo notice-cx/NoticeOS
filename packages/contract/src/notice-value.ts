@@ -37,6 +37,7 @@ export type AttemptState = 'done' | 'failed' | 'running' | 'unconfirmed';
 
 /** One try at one piece of work. A retry is another try at the same work. */
 export interface ValueAttempt {
+  /** Its own among every attempt, whatever its kind. */
   id: string;
   work: string;
   kind: WorkKind;
@@ -56,7 +57,7 @@ export interface ValueCheck {
   id: string;
   /** The change it measures, the same for every check of that change. */
   change: string;
-  product: string;
+  product: string | null;
   /** The measured series: a later check of it replaces an earlier one's result. */
   measure: string;
   openedAt: string;
@@ -65,9 +66,14 @@ export interface ValueCheck {
   result: CheckResult | null;
 }
 
-export interface ValueRelease { change: string; product: string }
+export interface ValueRelease { change: string; product: string | null }
 
-export interface CostTotal { currency: string; billed: number; pending: number }
+export interface CostTotal {
+  currency: string;
+  /** Null when no charge has that state; a measured zero is 0. */
+  billed: number | null;
+  pending: number | null;
+}
 export interface CostSum {
   /** One entry per currency; amounts are never converted or added across them. */
   amounts: CostTotal[];
@@ -102,7 +108,7 @@ export interface ValueTotals {
 
 export interface ChangeResult {
   change: string;
-  product: string;
+  product: string | null;
   result: CheckResult;
   /** The checks closed in the period that this result rests on. */
   checks: string[];
@@ -171,9 +177,10 @@ export function sumCharges(charges: readonly ValueCharge[]): CostSum {
   let unavailable = 0;
   for (const { state, micros, currency } of charges) {
     if (state === 'unavailable' || micros === null || currency === null) { unavailable += 1; continue; }
-    const total = amounts.get(currency) ?? { currency, billed: 0, pending: 0 };
-    total[state] += micros;
-    if (!Number.isSafeInteger(total[state])) throw new RangeError('A cost total is no longer exact.');
+    const total = amounts.get(currency) ?? { currency, billed: null, pending: null };
+    const sum = (total[state] ?? 0) + micros;
+    if (!Number.isSafeInteger(sum)) throw new RangeError('A cost total is no longer exact.');
+    total[state] = sum;
     amounts.set(currency, total);
   }
   return { amounts: [...amounts.values()].sort((a, b) => a.currency < b.currency ? -1 : 1), unavailable };
