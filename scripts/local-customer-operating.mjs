@@ -139,6 +139,9 @@ export async function withoutDeletedWorkspace(operating, list, trustedOrigin, lo
 }
 
 function withDelivery(config, operating, file) {
+  if (config.operatorEmail !== undefined && !mailAddress(config.operatorEmail)) {
+    throw new CustomerOperatingRefused('operatorEmail in customer-runtime.json must be one plain email address, such as operator@example.com. Correct it or take it out before starting the app.');
+  }
   if (config.mailDelivery === undefined) {
     if (operating.mailRecipients === undefined) {
       throw new CustomerOperatingRefused('Configure SMTP to deliver mail for workspace members and invitations, or list recipients for the local mailbox.');
@@ -159,7 +162,6 @@ function customerOperating(config, plan, compose = false) {
       || config.mailRecipients !== undefined && (!Array.isArray(config.mailRecipients)
         || config.mailRecipients.length < 1 || config.mailRecipients.length > 64
         || config.mailRecipients.some(email => typeof email !== 'string' || email.length > 320 || !EMAIL.test(email)))
-      || config.operatorEmail !== undefined && !mailAddress(config.operatorEmail)
       || !Array.isArray(config.workspaces) || config.workspaces.length < 1 || config.workspaces.length > 64
       || config.workspaces.some(binding => !binding || typeof binding.workspaceId !== 'string' || !UUID.test(binding.workspaceId)
         || typeof binding.serviceId !== 'string' || !UUID.test(binding.serviceId)
