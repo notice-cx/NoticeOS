@@ -38,8 +38,10 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 /** The width the layout assumes before (or without) a measurement. */
 const FALLBACK_WIDTH = 560;
-/** Text widths are estimated, never measured: an average glyph at text-xs. */
+/** Text widths are estimated, never measured: an average glyph at text-xs,
+ * whose size at the desk is `TEXT_XS_PX`. */
 const CHAR_PX = 6.4;
+const TEXT_XS_PX = 12;
 /** A span shorter than this on screen is drawn this wide; its age says the truth. */
 const MIN_BAR_PX = 6;
 /** Marks whose centres are closer than this share one bubble. */
@@ -933,15 +935,18 @@ export function EventTimeline(props: EventTimelineProps) {
   const nowLabel = useRef<HTMLSpanElement>(null);
   const width = useWidth(plot);
   const [nowPx, setNowPx] = useState(0);
-  // After every draw: the label's width follows the type the screen sets.
+  // Text widths are estimated at the desk's type; where the screen sets "Now"
+  // larger (the TV's larger steps, a phone with enlarged text), every estimate
+  // grows by the same ratio. It is read from the type size, not from the
+  // word's width: "Now" is wider than an average word at any size.
+  const [grow, setGrow] = useState(1);
+  // After every draw: the label follows the type the screen sets.
   useLayoutEffect(() => {
-    const measured = nowLabel.current?.offsetWidth ?? 0;
-    if (measured !== nowPx) setNowPx(measured);
+    const label = nowLabel.current;
+    if (!label?.offsetWidth) return;
+    setNowPx(label.offsetWidth);
+    setGrow(Math.max(1, parseFloat(getComputedStyle(label).fontSize) / TEXT_XS_PX || 1));
   });
-  // Text widths are estimated at the desk's type; where "Now" measures wider
-  // (the TV's larger steps, a phone with enlarged text), every estimate grows
-  // by the same ratio.
-  const grow = nowPx > 0 ? Math.max(1, nowPx / (textPx("Now") + 6)) : 1;
   const layout = useMemo(
     () => layoutEventTimeline({ lanes, spans, events, window: range, nowMs, marker, compact, nameAll, timeZone, ariaLabel }, width, grow),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a window or marker is read by value, not identity
