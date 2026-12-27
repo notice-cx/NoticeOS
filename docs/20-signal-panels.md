@@ -146,7 +146,7 @@ asset repo.
 ## Repeated report evidence
 
 A refresh records `stability` inside `freshness.json`, separately from collection
-health. It reads only local downloaded archives, with up to four report dates
+health. It reads only reports that are already stored, with up to four report dates
 per family, 64 archives per refresh and 8 MiB per archive. Tracked-search
 archives go first to retain the request roster. The other families follow
 in name order. Inputs outside those limits, unreadable inputs, empty normalized
@@ -164,9 +164,7 @@ normalized value do. Equal summary totals can accompany changed query rows.
 
 This assessment compares distinct report dates. Same-report-date replacement
 continues to use the archive and manifest rules. Repeated provider answers do
-not change collection health or establish a collection failure. Manual download
-and refresh use one path rule:
-`<root>/<asset>/<integration>/<report>/<reportDate>.json`.
+not change collection health or establish a collection failure.
 
 Backlink findings keep provider-observed new, lost and raw net domain totals.
 A same-report-date referring-domain sample records assessed spam scores using
@@ -777,8 +775,7 @@ add a collector here.
   collections have started. The weekly search collection can end hours later. When
   it ends, the refresh runs once more, unless the next one is due within the
   hour. It goes through each asset in the stored `signal-panels`
-  roster, fetches only
-  archives this machine does not already hold, publishes Parquet history and
+  roster, reads the stored reports in place, publishes Parquet history and
   analyzes that exact generation in a bounded DuckDB child. Reports,
   `signal-trend-daily.csv`, `crux-page-speed.csv` and `freshness.json` become
   visible together at
@@ -789,6 +786,13 @@ add a collector here.
   Integrations page) and records each family's state in that asset's
   `freshness.json`; a failed read is recorded as unavailable and the panel
   still publishes.
+- **It keeps no copy of a report.** Notice stores every collected report
+  compressed, and the refresh reads it from there. An earlier version also kept
+  each report as a plain file under `.local/signal-dumps/downloads/<asset>/`.
+  After a refresh has published an asset's panel, it deletes those files: each
+  one only after the stored report was read again and had the same content. Every
+  other file stays. The panel uses such a file only where the store cannot give
+  its report.
 - **It costs nothing.** A pass makes **zero provider calls**. Every byte it
   writes was already fetched by the collectors above; the refresh reads them
   back out of R2 and Postgres through the running ingest Worker

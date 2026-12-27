@@ -357,7 +357,7 @@ const MANIFEST_ROW = {
   providerTruncated: 0,
 };
 
-test('refreshAsset: writes the archive, the trend csv and the freshness stamp', async () => {
+test('refreshAsset: records the report without a copy of it, and writes the trend csv and the freshness stamp', async () => {
   const { dir, options } = await scratch();
   const { get } = stubDoor(
     {
@@ -389,11 +389,7 @@ test('refreshAsset: writes the archive, the trend csv and the freshness stamp', 
   assert.equal(analyzed.generation, 1);
   assert.equal(analyzed.output, path.join(options.analysisRoot, 'northwind.example'));
 
-  const archive = await fs.readFile(
-    path.join(options.downloadsRoot, 'northwind.example', 'gsc', 'query', '2026-08-01.json'),
-    'utf8',
-  );
-  assert.deepEqual(JSON.parse(archive), { schemaVersion: 1, pages: [] });
+  assert.deepEqual(await fs.readdir(path.join(options.downloadsRoot, 'northwind.example')), ['manifest.json']);
 
   const trend = await fs.readFile(path.join(options.analysisRoot, 'northwind.example', TREND_FILE), 'utf8');
   assert.match(trend, /2026-08-01,gsc,clicks,12,0/);
@@ -407,9 +403,7 @@ test('refreshAsset: writes the archive, the trend csv and the freshness stamp', 
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-// This is what keeps a nightly pass O(the new day) instead of O(the window), and
-// therefore what makes a daily cadence free.
-test('refreshAsset: does not re-fetch an archive it already holds', async () => {
+test('refreshAsset: a report it recorded before is not new', async () => {
   const { dir, options } = await scratch();
   const objects = { 'signals/northwind.example/aaa.json.gz': { schemaVersion: 1, pages: [] } };
   const source = { from: '2026-06-29', manifest: [MANIFEST_ROW], trend: [] };
@@ -427,10 +421,6 @@ test('refreshAsset: does not re-fetch an archive it already holds', async () => 
   const second = stubDoor(source, objects);
   const result = await refreshAsset('northwind.example', options, { ...deps, get: second.get });
   assert.equal(result.archivesFetched, 0);
-  assert.deepEqual(
-    second.calls.filter((url) => url.includes('/api/panel-object')),
-    [],
-  );
 
   await fs.rm(dir, { recursive: true, force: true });
 });
@@ -464,9 +454,8 @@ test('refreshAsset: recovers from a killed refresh, also when the next one is ki
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-// A revised archive gets a new object key (the key carries the content hash), so
-// the same report day must come down again.
-test('refreshAsset: re-fetches a report day the collector revised', async () => {
+// A revised archive gets a new object key (the key carries the content hash).
+test('refreshAsset: reads the new report of a day the collector revised', async () => {
   const { dir, options } = await scratch();
   const deps = {
     token: 'op',
@@ -489,12 +478,8 @@ test('refreshAsset: re-fetches a report day the collector revised', async () => 
   );
   const result = await refreshAsset('northwind.example', options, { ...deps, get: second.get });
   assert.equal(result.archivesFetched, 1);
-
-  const archive = await fs.readFile(
-    path.join(options.downloadsRoot, 'northwind.example', 'gsc', 'query', '2026-08-01.json'),
-    'utf8',
-  );
-  assert.deepEqual(JSON.parse(archive), { revision: 2 });
+  assert.deepEqual(second.calls.filter((url) => url.includes('/api/panel-object')).map((url) => new URL(url).searchParams.get('key')),
+    ['signals/northwind.example/bbb.json.gz']);
 
   await fs.rm(dir, { recursive: true, force: true });
 });
@@ -542,8 +527,9 @@ test('refreshAsset: the record file keeps earlier report days and takes this pas
 
 // The panel dir is the contract; a half-written archive would flatten into rows
 // that read as real provider data.
-test('refreshAsset: refuses to write an archive that is not JSON', async () => {
+test('refreshAsset: a report that is not JSON fails the pass before its analysis', async () => {
   const { dir, options } = await scratch();
+  let analyzed = false;
   const get = async (url) => {
     if (new URL(url).pathname === '/api/panel-source') {
       return {
@@ -560,12 +546,11 @@ test('refreshAsset: refuses to write an archive that is not JSON', async () => {
       token: 'op',
       windowDays: 35,
       freshnessMaxAgeDays: 7,
-      analyze: async () => {},
+      analyze: async () => { analyzed = true; },
     }),
+    SyntaxError,
   );
-  await assert.rejects(
-    fs.access(path.join(options.downloadsRoot, 'northwind.example', 'gsc', 'query', '2026-08-01.json')),
-  );
+  assert.equal(analyzed, false);
   await fs.rm(dir, { recursive: true, force: true });
 });
 

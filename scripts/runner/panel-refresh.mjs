@@ -20,7 +20,8 @@ import { laneSkips, log, writeLine } from './log.mjs';
 // operator-authed read routes. See scripts/signal-panels-refresh.mjs.
 
 /** How long one full-portfolio refresh may take before it is killed. Generous:
- * a first pass on a property with no local archives downloads a whole window. */
+ * a first pass on a property reads a whole window of stored reports, and the
+ * first one after an update that changed the row rules reads every report. */
 const PANEL_REFRESH_TIMEOUT_MS = 15 * 60_000;
 
 const panelRefreshState = { skipping: null, running: false };

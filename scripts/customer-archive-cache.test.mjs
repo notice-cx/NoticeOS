@@ -57,7 +57,9 @@ async function reportFixture(t, { limitBytes, queryRows }) {
     fixtures.set(object.row.objectKey, object);
     current.set(`${day}-${kind}`, object.row);
   }
-  const counts = { plainGets: 0, cachedGets: 0, heads: 0, cachedReadBytes: 0 };
+  const counts = { cachedGets: 0, heads: 0, cachedReadBytes: 0 };
+  // What keeping a plain copy of every report would take: the size to beat.
+  const copies = path.join(root, 'copies');
   const options = name => ({ door: 'http://source.invalid', analysisRoot: path.join(root, name, 'reports'),
     downloadsRoot: path.join(root, name, 'downloads'), historyRoot: path.join(root, name, 'history') });
   const valueEvents = { body: { assets: {} }, version: 1 };
@@ -75,13 +77,16 @@ async function reportFixture(t, { limitBytes, queryRows }) {
   const published = {};
   async function run(name, day, { from = day - 5, reader } = {}) {
     const selected = [...current.values()].filter(row => row.reportDate >= dayOf(from) && row.reportDate <= dayOf(day));
+    for (const { objectKey } of name === 'plain' ? selected : []) {
+      await fs.mkdir(copies, { recursive: true });
+      await fs.writeFile(path.join(copies, `${hash(objectKey)}.json`), fixtures.get(objectKey).bytes);
+    }
     return refreshAsset(asset, options(name), {
       now: () => clock(day), windowDays: 5, freshnessMaxAgeDays: 7,
       ...(reader ? { readArchive: row => reader(row.objectKey, row.reportDate) } : {}),
       async get(url) {
         const { pathname, searchParams } = new URL(url);
         if (pathname === '/api/panel-source') return Response.json({ asset, from: dayOf(from), manifest: selected, trend: [] });
-        counts.plainGets++;
         const object = fixtures.get(searchParams.get('key'));
         return new Response(object?.bytes, { status: object ? 200 : 404 });
       },
@@ -93,7 +98,7 @@ async function reportFixture(t, { limitBytes, queryRows }) {
   async function footprint() {
     const cache = await storageBytes(archiveRoot);
     const cachedDownloads = await storageBytes(options('cached').downloadsRoot);
-    const plainDownloads = await storageBytes(options('plain').downloadsRoot);
+    const plainCopies = await storageBytes(copies);
     const cachedHistory = await storageBytes(options('cached').historyRoot);
     const plainHistory = await storageBytes(options('plain').historyRoot);
     const cached = {
@@ -101,14 +106,14 @@ async function reportFixture(t, { limitBytes, queryRows }) {
       allocated: cache.allocated + cachedDownloads.allocated + cachedHistory.allocated,
     };
     const plain = {
-      logical: plainDownloads.logical + plainHistory.logical, allocated: plainDownloads.allocated + plainHistory.allocated,
+      logical: plainCopies.logical + plainHistory.logical, allocated: plainCopies.allocated + plainHistory.allocated,
     };
-    return { cache, cachedDownloads, plainDownloads, cachedHistory, plainHistory, cached, plain };
+    return { cache, cachedDownloads, plainCopies, cachedHistory, plainHistory, cached, plain };
   }
   return { workspaceId, archiveRoot, current, fixtures, counts, options, connectCache, published, run, footprint };
 }
 
-test('a bounded customer report matches retained full downloads across windows, correction and recovery', { timeout: 120000 }, async t => {
+test('a bounded customer report matches one read without a cache across windows, correction and recovery', { timeout: 120000 }, async t => {
   const limits = 36000;
   const { workspaceId, archiveRoot, current, fixtures, counts, options, connectCache, published, run, footprint } =
     await reportFixture(t, { limitBytes: limits, queryRows: 80 });
@@ -129,7 +134,7 @@ test('a bounded customer report matches retained full downloads across windows, 
     const before = { ...counts };
     currentReport = await run('cached', day, { reader: connectCache() });
     const baseline = await run('plain', day);
-    windowGets.push({ cached: counts.cachedGets - before.cachedGets, baseline: counts.plainGets - before.plainGets });
+    windowGets.push({ cached: counts.cachedGets - before.cachedGets, baseline: baseline.archivesFetched });
     assert.equal(published.cached, published.plain, `day ${day} findings`);
     assert.deepEqual(currentReport.freshness, baseline.freshness, `day ${day} evidence`);
     assert.equal(JSON.parse(published.cached).sourceArchiveCount, day * 2);
@@ -178,10 +183,10 @@ test('a bounded customer report matches retained full downloads across windows, 
   assert.deepEqual(await storageBytes(path.join(options('cached').historyRoot, asset, 'data')),
     await storageBytes(path.join(options('plain').historyRoot, asset, 'data')));
   assert.ok(windowGets.every(({ cached, baseline }) => cached <= 3 * baseline));
-  t.diagnostic(`Cold cached ${cold.elapsedMs} ms, ${cold.cachedGets} GET, ${cold.cachedReadBytes} decoded bytes. Cold full downloads ${plainColdMs} ms. Warm cached ${warm.elapsedMs} ms, ${warm.gets} GET and ${warm.heads} HEAD. Rolling-window GETs ${JSON.stringify(windowGets)}. Footprint ${JSON.stringify(sizes)}. ${counts.heads} eviction HEAD checks across the run.`);
+  t.diagnostic(`Cold cached ${cold.elapsedMs} ms, ${cold.cachedGets} GET, ${cold.cachedReadBytes} decoded bytes. Cold without a cache ${plainColdMs} ms. Warm cached ${warm.elapsedMs} ms, ${warm.gets} GET and ${warm.heads} HEAD. Rolling-window GETs ${JSON.stringify(windowGets)}. Footprint ${JSON.stringify(sizes)}. ${counts.heads} eviction HEAD checks across the run.`);
 });
 
-test('provider-sized query archives use less total local storage without more routine GETs', { timeout: 120000 }, async t => {
+test('provider-sized query archives take less local storage than plain copies, with one GET per new report', { timeout: 120000 }, async t => {
   const { counts, connectCache, published, run, footprint } = await reportFixture(t, { queryRows: 2500 });
   const windowGets = [];
   let coldMs, coldDecodedBytes;
@@ -192,8 +197,8 @@ test('provider-sized query archives use less total local storage without more ro
       coldMs = Math.round(performance.now() - started);
       coldDecodedBytes = counts.cachedReadBytes;
     }
-    await run('plain', day);
-    windowGets.push({ cached: counts.cachedGets - before.cachedGets, baseline: counts.plainGets - before.plainGets });
+    const { archivesFetched } = await run('plain', day);
+    windowGets.push({ cached: counts.cachedGets - before.cachedGets, baseline: archivesFetched });
     assert.equal(published.cached, published.plain);
   }
   const beforeWarm = { ...counts }, started = performance.now();

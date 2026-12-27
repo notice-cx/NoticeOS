@@ -46,7 +46,8 @@ Filters:
   --to <YYYY-MM-DD>     latest report date
   --integration <id>    ga4, gsc, bing-webmaster, dataforseo, clarity, or posthog
   --report <name>       one report family
-  --out <directory>     default .local/signal-dumps/downloads
+  --out <directory>     default .local/signal-dumps/downloads, where the next
+                        panel refresh deletes the files again
   --door <url>          local ingest base url (default ${DEFAULT_DOOR})
 `);
 }
@@ -136,8 +137,8 @@ async function queryManifests(options, deps) {
  * runtime read out of R2 — the same bytes, unwrapped by the process that owns
  * the bucket binding. Parsed before it is written, because a truncated body
  * would flatten into a CSV that reads as real missing rows. The trailing
- * newline matches `signal-panels-refresh.mjs`, so a hand download and a standing
- * refresh leave byte-identical files.
+ * newline matches how `signal-panels-refresh.mjs` reads the same report, so the
+ * refresh can tell that the file is a plain copy of it.
  */
 async function downloadObject(row, options, deps) {
   const destination = archivePath(options.out, row.asset, row);
