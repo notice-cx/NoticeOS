@@ -351,9 +351,10 @@ merged indistinguishably with a statistical anomaly.
   licensing invoices. Ingested per asset per period into ledger `revenue` rows
   ([doc 00](00-objective-and-roi.md)).
 - **Cost**: the OS measures its own costs — inference spend per run (tagged to
-  change-id or `os-overhead`), external API spend, operator minutes (from
-  review/triage timestamps, priced at `OPERATOR_RATE`). Without cost data there
-  is no ROI, and without ROI the objective cannot be measured.
+  change-id or `os-overhead`) and external API spend. The cost of operator time
+  is an `operator` amount a person enters; nothing measures the minutes
+  ([doc 28](28-founder-attention.md)). Without cost data there is no ROI, and
+  without ROI the objective cannot be measured.
 
 Ledger amounts are integer minor units of their stated supported uppercase
 currency. Uploads may omit `currency` only for legacy USD compatibility. Currency
