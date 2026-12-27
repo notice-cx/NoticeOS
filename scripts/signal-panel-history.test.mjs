@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { archiveComparisonEvidence } from './signal-archive.mjs';
 import { analyzeSignalHistory } from './signal-history-analyze.mjs';
 import { publishSignalHistory } from './signal-history.mjs';
+import { downloadSignalDumps } from './signal-dumps-download.mjs';
 import { createPanelStore } from './panel-store.mjs';
 import { queryPanel } from './panel-query.mjs';
 import { panelReportPath, panelReportRelativePath } from './signal-panel-paths.mjs';
@@ -263,11 +264,12 @@ test('past days older than the panel’s window are in the next panel, and stay 
 
 /** A store of invented reports behind the door: `reports` is what it can give,
  * by key; `listed` is its own list, newest report per day; `window` the days
- * one pass asks for. Every other option is the fixture's. */
+ * one pass asks for; `failing` the keys it answers HTTP 500 for. Every other
+ * option is the fixture's. */
 async function storeFixture(t) {
   const f = await fixture(t);
   const folder = path.join(f.options.downloadsRoot, ASSET);
-  const door = { reports: new Map(), listed: new Map(), window: [], asked: [] };
+  const door = { reports: new Map(), listed: new Map(), window: [], asked: [], failing: new Set() };
   const row = (report, reportDate, revision) => ({ ...SOURCE_ROW, report, reportDate, objectKey: `${report}-${reportDate}-${revision}` });
   const store = (report, reportDate, clicks, revision = 'a') => {
     const stored = row(report, reportDate, revision);
@@ -282,9 +284,13 @@ async function storeFixture(t) {
     get: async (url) => {
       const { pathname, searchParams } = new URL(url);
       if (pathname === '/api/panel-source') return Response.json({ asset: ASSET, manifest: door.window, trend: TREND });
-      if (pathname === '/api/signal-archives') return Response.json({ asset: ASSET, manifest: [...door.listed.values()] });
+      if (pathname === '/api/signal-archives') {
+        const [from, to] = ['from', 'to'].map((name) => searchParams.get(name));
+        return Response.json({ asset: ASSET, manifest: [...door.listed.values()].filter(({ reportDate }) => (!from || reportDate >= from) && (!to || reportDate <= to)) });
+      }
       const key = searchParams.get('key');
       door.asked.push(key);
+      if (door.failing.has(key)) return Response.json({ error: 'internal' }, { status: 500 });
       return door.reports.has(key) ? new Response(JSON.stringify(door.reports.get(key))) : Response.json({ error: 'unknown_object' }, { status: 404 });
     },
     fetchImpl: async () => Response.json({ ready: true, documents: [
@@ -295,6 +301,8 @@ async function storeFixture(t) {
   return { ...f, folder, door, deps, store, file,
     /** One scheduled pass over the one site. */
     pass: (options = {}, overrides = {}) => refreshPanels({ ...f.options, asset: null, all: false, windowDays: null, ...options }, { ...deps, ...overrides }),
+    /** `signals:download` by hand, of one day or of every day. */
+    download: (day = null) => downloadSignalDumps({ asset: ASSET, from: day, to: day, integration: null, report: null, out: f.options.downloadsRoot, door: f.options.door }, deps),
     /** What an earlier version left: each report as a plain file, and the record. */
     async keepCopies(rows) {
       for (const stored of rows) {
@@ -476,4 +484,119 @@ test('after a restored database the panel follows the store’s list, and a list
   assert.deepEqual(stopped.failures.map(({ message }) => message), [`archive gsc/query/${first.reportDate} for ${ASSET} answered HTTP 404`]);
   assert.deepEqual(await f.clicks(), after);
   assert.ok(JSON.parse(await fs.readFile(path.join(f.folder, 'manifest.json'), 'utf8')).objects.some((row) => row.objectKey === first.objectKey));
+});
+
+/** The store as an older backup had it: only the first two days. */
+function olderStore(f) {
+  const right = { reports: new Map(f.door.reports), listed: new Map(f.door.listed) };
+  for (const day of EARLIER.slice(2)) {
+    f.door.reports.delete(f.door.listed.get(`query/${day}`).objectKey);
+    f.door.listed.delete(`query/${day}`);
+  }
+  f.door.window = [];
+  return () => Object.assign(f.door, right);
+}
+
+for (const by of [null, 'one day', 'every day']) test(`days that left the panel follow the store’s list when it names them again, also with a newer report${by ? `, after a hand download of ${by}` : ''}`, async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const f = await storeFixture(t);
+  const expected = Object.fromEntries(EARLIER.map((day, index) => [day, 10 + index]));
+  f.door.window = EARLIER.map((day, index) => f.store('query', day, 10 + index));
+  assert.deepEqual((await f.pass()).failures, []);
+  const right = olderStore(f);
+  assert.deepEqual((await f.pass()).failures, []);
+  assert.deepEqual(await f.clicks(), { [EARLIER[0]]: 10, [EARLIER[1]]: 11 });
+  if (by) await f.download(by === 'one day' ? EARLIER[0] : null);
+  right();
+  f.store('query', EARLIER[2], 70, 'b');
+  f.door.window = [f.door.listed.get(`query/${EARLIER[5]}`)];
+  for (let passes = 0; passes < 2; passes++) {
+    assert.deepEqual((await f.pass()).failures, []);
+    assert.deepEqual(await f.clicks(), { ...expected, [EARLIER[2]]: 70 });
+  }
+  assert.deepEqual(await f.files(), ['manifest.json']);
+});
+
+test('a hand download of one day does not stand for the whole record when that is damaged or gone', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const f = await storeFixture(t), record = path.join(f.folder, 'manifest.json');
+  const rows = EARLIER.map((day, index) => f.store('query', day, 10 + index));
+  f.door.window = rows;
+  assert.deepEqual((await f.pass()).failures, []);
+  f.door.window = [rows[5]];
+  for (const lose of [() => fs.rm(record), () => fs.writeFile(record, '{"objects": [')]) {
+    await lose();
+    for (const day of EARLIER.slice(0, 2)) await f.download(day);
+    assert.deepEqual((await f.pass()).failures, []);
+    assert.deepEqual(await f.clicks(), Object.fromEntries(EARLIER.map((day, index) => [day, 10 + index])));
+    assert.deepEqual(await f.files(), ['manifest.json']);
+  }
+});
+
+test('a new site starts with the days of its window and of a hand download', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const f = await storeFixture(t);
+  const rows = EARLIER.map((day, index) => f.store('query', day, 10 + index));
+  await f.download(EARLIER[0]);
+  f.door.window = [rows[5]];
+  for (let passes = 0; passes < 2; passes++) {
+    assert.deepEqual((await f.pass()).failures, []);
+    assert.deepEqual(await f.clicks(), { [EARLIER[0]]: 10, [EARLIER[5]]: 15 });
+  }
+});
+
+test('an older copy never stands in for the newer report of a day that comes back', async (t) => {
+  const f = await storeFixture(t);
+  const rows = EARLIER.map((day, index) => f.store('query', day, 10 + index));
+  await f.keepCopies(rows);
+  const before = { reports: new Map(f.door.reports), listed: new Map(f.door.listed) };
+  const publish = async () => { throw new Error('the Tower did not answer'); };
+  // The day has a second report, and no pass publishes, so its first copy stays.
+  f.door.window = [f.store('query', EARLIER[3], 52, 'b')];
+  assert.equal((await f.pass({}, { publish })).failures.length, 1);
+  const right = { reports: new Map(f.door.reports), listed: new Map(f.door.listed) };
+  Object.assign(f.door, before, { window: [] });
+  await f.pass({}, { publish });
+
+  Object.assign(f.door, right, { window: [rows[5]] });
+  f.door.failing.add(`query-${EARLIER[3]}-b`);
+  assert.deepEqual((await f.pass()).failures.map(({ message }) => message), [`archive gsc/query/${EARLIER[3]} for ${ASSET} answered HTTP 500`]);
+  f.door.failing.clear();
+  assert.deepEqual((await f.pass()).failures, []);
+  assert.equal((await f.clicks())[EARLIER[3]], 52);
+  assert.deepEqual(await f.files(), ['manifest.json']);
+});
+
+test('the stored report takes the place of an edited copy that stood in for it once, also in a month that is over', async (t) => {
+  const f = await storeFixture(t), over = '2026-08-20';
+  const rows = [over, ...EARLIER.slice(0, 2)].map((day, index) => f.store('query', day, 10 + index));
+  await f.keepCopies(rows);
+  await fs.writeFile(f.file(rows[0]), JSON.stringify({ ...archive(99), reportDate: over }));
+  f.door.window = [rows[2]];
+  f.door.failing.add(rows[0].objectKey);
+  assert.deepEqual((await f.pass()).failures, []);
+  assert.equal((await f.clicks())[over], 99);
+  f.door.failing.clear();
+  assert.deepEqual((await f.pass()).failures, []);
+  assert.deepEqual(await f.clicks(), { [over]: 10, [EARLIER[0]]: 11, [EARLIER[1]]: 12 });
+  // One pass reads everything again, not every pass from then on.
+  f.door.asked.length = 0;
+  assert.deepEqual((await f.pass()).failures, []);
+  assert.ok(f.door.asked.length < 2 * rows.length);
+});
+
+test('a pass that stopped on an edited copy leaves the next one to read every stored report', async (t) => {
+  const f = await storeFixture(t), over = '2026-08-20';
+  const rows = [over, ...EARLIER.slice(0, 2)].map((day, index) => f.store('query', day, 10 + index));
+  await f.keepCopies(rows);
+  await fs.writeFile(f.file(rows[0]), JSON.stringify({ ...archive(99), reportDate: over }));
+  await publishSignalHistory({ asset: ASSET, input: f.folder, output: path.join(f.options.historyRoot, ASSET) }, { now: () => NOW });
+  f.door.window = [rows[2]];
+  let asked = 0;
+  // Every second answer for that day fails, so its copy and its report take turns.
+  f.door.failing = { has: (key) => key === rows[0].objectKey && ++asked % 2 === 1 };
+  assert.match((await f.pass()).failures[0].message, /changed while this run read it/u);
+  f.door.failing = new Set();
+  assert.deepEqual((await f.pass()).failures, []);
+  assert.deepEqual(await f.clicks(), { [over]: 10, [EARLIER[0]]: 11, [EARLIER[1]]: 12 });
 });

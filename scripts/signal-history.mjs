@@ -225,7 +225,7 @@ const UNREADABLE = 'unreadable';
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Where a run keeps the marks of the archives it read. */
-const MARKS = '.archive-marks.json';
+export const ARCHIVE_MARKS = '.archive-marks.json';
 /** How long before a run a file must have been written for its mark to tell a
  * later write apart: the coarsest file systems step their clock by 2 seconds. */
 const MARK_AGE_MS = 2_000;
@@ -414,16 +414,16 @@ async function markOf(file) {
  * when the file is missing or damaged, and then every archive is read. */
 async function readMarks(output) {
   try {
-    return new Map(Object.entries(JSON.parse(await fs.readFile(path.join(output, MARKS), 'utf8'))));
+    return new Map(Object.entries(JSON.parse(await fs.readFile(path.join(output, ARCHIVE_MARKS), 'utf8'))));
   } catch {
     return new Map();
   }
 }
 
 async function writeMarks(output, marks) {
-  const temporary = path.join(output, `${MARKS}.tmp`);
+  const temporary = path.join(output, `${ARCHIVE_MARKS}.tmp`);
   await fs.writeFile(temporary, `${JSON.stringify(Object.fromEntries(marks))}\n`);
-  await fs.rename(temporary, path.join(output, MARKS));
+  await fs.rename(temporary, path.join(output, ARCHIVE_MARKS));
 }
 
 /**
@@ -689,7 +689,7 @@ export async function publishSignalHistory(
     else {
       // Marks are kept only by a run over local files. One of those can have been
       // edited, so its checksum says nothing about the stored report.
-      const marks = path.join(to, MARKS);
+      const marks = path.join(to, ARCHIVE_MARKS);
       try {
         result = await publish(!(await fs.access(marks).then(() => true, () => false)));
       } catch (error) {
@@ -886,7 +886,9 @@ async function publishGeneration({ asset, from, to, output, now, readArchive, tr
     await publishManifest(to, manifest);
     return { published: true, generation: manifest.generation, manifest, ...summary };
   } catch (error) {
-    if (error instanceof ArchiveChanged) await fs.rm(path.join(to, MARKS), { force: true });
+    // Emptied, not removed: the next run reads every archive, and one that reads
+    // the report store still sees that local files came before it.
+    if (error instanceof ArchiveChanged) await writeMarks(to, new Map());
     throw error;
   } finally {
     connection.closeSync();

@@ -22,11 +22,10 @@
 
 import { invokedDirectly } from './invoked-directly.mjs';
 import { applyProductDataAvailability, productDataRows } from './product-data-pack.mjs';
-import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { holdLock, publishSignalHistory, readCurrentGeneration } from './signal-history.mjs';
+import { ARCHIVE_MARKS, holdLock, publishSignalHistory, readCurrentGeneration } from './signal-history.mjs';
 import { DEFAULT_LIMITS, analyzeSignalHistory, storedSearchMarket } from './signal-history-analyze.mjs';
 import { PANEL_FRESHNESS_FILE, PANEL_HISTORY_ROOT, PANEL_REPORTS_DIRECTORY, PANEL_REPORTS_ROOT, panelReportPath } from './signal-panel-paths.mjs';
 import { publishExecutiveSnapshot } from './signal-insights-publish.mjs';
@@ -34,7 +33,7 @@ import { DEFAULT_DOOR, doorUrl, operatorToken } from './ingest-door.mjs';
 import { readConfigSnapshot } from './config-store-client.mjs';
 import { BING_AI_INTEGRATION, BING_AI_REPORTS } from '../packages/contract/src/signal-families.mjs';
 import { archiveComparisonEvidence, comparablePeriodStability, parseArchive, reportDayKey } from './signal-archive.mjs';
-import { archivePath, mergeManifest } from './signal-downloads.mjs';
+import { archivePath, mergeManifest, writeDownloadsManifest } from './signal-downloads.mjs';
 import { readJsonFile } from './json-file.mjs';
 import { DEFAULT_TOWER_ORIGIN } from './dev-secrets.mjs';
 
@@ -638,17 +637,6 @@ async function hostedDownloadManifest(file, asset) {
   return manifest;
 }
 
-/** Written whole or not at all: it is the only record of the report days that
- * lie before the window a pass asks for. */
-async function writeManifest(file, json, mode) {
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  try {
-    const handle = await fs.open(temporary, 'wx', mode);
-    try { await handle.writeFile(json); await handle.sync(); } finally { await handle.close(); }
-    await fs.rename(temporary, file);
-  } finally { await fs.rm(temporary, { force: true }); }
-}
-
 /** Every report day the report store lists for a site, each with its newest
  * report. */
 async function listedReports({ get, door, token, asset }) {
@@ -809,25 +797,32 @@ async function refreshAssetLocked(asset, options, deps, historyDir) {
 
   const door = { get, door: options.door, token, asset };
   const previousManifest = customerArchive ? await hostedDownloadManifest(manifestFile, asset)
-    : await readJsonFile(manifestFile).catch(async (error) => (
-      error.code === 'ENOENT' && (await readCurrentGeneration(historyDir))?.asset !== asset ? { objects: [] } : null));
+    : await readJsonFile(manifestFile).catch((error) => (error.code === 'ENOENT' ? { objects: [], partial: true } : null));
+  const recordedRows = mergeManifest(Array.isArray(previousManifest?.objects) ? previousManifest.objects : [], []);
   // Nothing else names the days before this pass's window, so a record that is
-  // damaged, or gone from beside a site's history, is made again from the
-  // store's list.
-  const recordedRows = Array.isArray(previousManifest?.objects) ? previousManifest.objects
-    : (await listedReports(door)).map((row) => ({ ...row, plainCopyOf: '' }));
-  // Reports that left the panel because the store did not list them come back
-  // once it does, as when the right database follows an older one.
+  // damaged, or names only some days beside a site's history, is made again
+  // from the store's list.
+  const remake = !Array.isArray(previousManifest?.objects)
+    || (previousManifest.partial === true && (await readCurrentGeneration(historyDir))?.asset === asset);
+  // The days that left the panel, or went back to an older report, because the
+  // store did not list the recorded one. Each follows the store's list from
+  // then on, as when the right database comes after an older one.
   const unlisted = Array.isArray(previousManifest?.notListed) ? previousManifest.notListed : [];
-  const unlistedKeys = new Set(unlisted.map((row) => row.objectKey));
-  const backAgain = unlisted.length === 0 ? [] : (await listedReports(door)).filter((row) => unlistedKeys.has(row.objectKey));
-  const previousRows = mergeManifest(recordedRows, backAgain);
+  const unlistedDays = new Set(unlisted.map(reportDayKey));
+  const listed = remake || unlisted.length > 0
+    ? (await listedReports(door)).filter((row) => remake || unlistedDays.has(reportDayKey(row))) : [];
+  // A row from the list says which report the day's file holds, as far as the
+  // record knows it.
+  const held = new Map([...unlisted.map((row) => [reportDayKey(row), row.plainCopyOf ?? '']),
+    ...recordedRows.map((row) => [reportDayKey(row), row.plainCopyOf ?? row.objectKey])]);
+  const previousRows = mergeManifest(recordedRows, listed.map((row) => ({ ...row, plainCopyOf: held.get(reportDayKey(row)) ?? '' })));
   // The object key carries the content hash, so a report the collector revised
   // has a new key, and one it confirmed unchanged keeps its key.
   const recorded = new Map(previousRows.map((row) => [reportDayKey(row), row.objectKey]));
   const newReports = manifestRows.filter((row) => recorded.get(reportDayKey(row)) !== row.objectKey).length;
   const copies = customerArchive ? new Map() : await plainCopies(options.downloadsRoot, asset, previousRows);
   const stored = storedReportReader(door);
+  let storeFailed = false;
   const readArchive = customerArchive ?? (async (row) => {
     try {
       return await stored(row);
@@ -835,6 +830,7 @@ async function refreshAssetLocked(asset, options, deps, historyDir) {
       // The copy an earlier version kept stands in for a report the store
       // cannot give.
       if (copies.get(reportDayKey(row)) !== row.objectKey) throw error;
+      storeFailed ||= !(error instanceof StoredReportMissing);
       return fs.readFile(archivePath(options.downloadsRoot, asset, row));
     }
   });
@@ -844,21 +840,16 @@ async function refreshAssetLocked(asset, options, deps, historyDir) {
    * naming the reports of `before` that `rows` has not. */
   const readReports = async (rows, before) => {
     const keys = new Set(rows.map((row) => row.objectKey));
-    const notListed = before.filter((row) => !keys.has(row.objectKey));
+    const notListed = [...new Map(before.map((row) => [row.objectKey, row])).values()].filter((row) => !keys.has(row.objectKey));
     validateArchives?.(rows);
-    await fs.mkdir(downloadsDir, { recursive: true });
-    await writeManifest(manifestFile, `${JSON.stringify(
-      {
-        downloadedAt: refreshedAt,
-        source: 'panel-refresh',
-        asset,
-        filters: { from: source?.from ?? null, to: null, integration: null, report: null },
-        objects: rows,
-        ...(notListed.length > 0 ? { notListed } : {}),
-      },
-      null,
-      2,
-    )}\n`, customerArchive ? 0o600 : 0o644);
+    await writeDownloadsManifest(downloadsDir, {
+      downloadedAt: refreshedAt,
+      source: 'panel-refresh',
+      asset,
+      filters: { from: source?.from ?? null, to: null, integration: null, report: null },
+      objects: rows,
+      ...(notListed.length > 0 ? { notListed } : {}),
+    }, customerArchive ? 0o600 : 0o644);
     const freshness = freshnessReport({
       asset,
       manifest: rows,
@@ -873,6 +864,9 @@ async function refreshAssetLocked(asset, options, deps, historyDir) {
     freshness.stability = stability;
     if (trackedSearchRosters.length) freshness.trackedSearchRosters = trackedSearchRosters;
     const history = await writeHistory({ asset, input: downloadsDir, output: historyDir, readArchive });
+    // The copy can have been edited. The next pass reads every report again, as
+    // after a run over files.
+    if (storeFailed) await fs.writeFile(path.join(historyDir, ARCHIVE_MARKS), '{}\n');
     return { freshness, history };
   };
 

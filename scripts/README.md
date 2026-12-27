@@ -1503,11 +1503,12 @@ modification time. The limits:
   archive to write its month, it fails and publishes nothing, and the next run
   reads every archive.
 
-To have every archive read, delete `.archive-marks.json`. A change to the archive
-rules does the same.
+To have every archive read, delete `.archive-marks.json` and run `signals:history`
+again. A change to the archive rules does the same.
 
 `signals:refresh` reads stored reports instead of files and keeps no marks. The
-first refresh after a run over files reads every stored report again.
+first refresh after a run over files reads every stored report again. So does the
+refresh after one in which a plain copy stood in because the store failed.
 
 `signals:analyze-history` reads one generation into one CSV per report
 family, `executive.json`, `summary.json` and `report.json`, bounded in a
@@ -1598,10 +1599,11 @@ What an asset repo may conclude from a panel is
 `.local/signal-dumps/downloads/<asset>/manifest.json` records the reports a
 panel is made from, also those from before the window. When the store no longer
 lists a recorded report, as after a restored database, the record follows the
-store's list, and the pass says how many reports left the panel. They return when
-the store lists them again. A record that is damaged, or gone although the asset
-has a history, is made again from that list. A report the store lists and cannot
-give stops that asset's refresh, and the previous panel stays.
+store's list, and the pass says how many reports left the panel. A day returns
+when the store lists it again, with the report the store then has for it. A record
+that is damaged, or gone although the asset has a history, is made again from that
+list, also when a filtered `signals:download` ran in between. A report the store
+lists and cannot give stops that asset's refresh, and the previous panel stays.
 
 An earlier version kept a plain copy of each report beside that file. After the
 last asset, a pass deletes the copies of each asset it refreshed, for up to 10

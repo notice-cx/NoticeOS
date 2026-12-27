@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_DOOR, doorRequest, doorUrl, operatorToken } from './ingest-door.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { archivePath, mergeManifest, readDownloadsManifest } from './signal-downloads.mjs';
+import { DOWNLOADS_MANIFEST, archivePath, mergeManifest, readDownloadsManifest, writeDownloadsManifest } from './signal-downloads.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -186,29 +186,25 @@ export async function downloadSignalDumps(options, deps = {}) {
   // confirmation that settles a GA4 day, so it would read provisional again.
   const assetDir = path.join(options.out, options.asset);
   const previous = await readDownloadsManifest(assetDir);
-  const objects = mergeManifest(Array.isArray(previous?.objects) ? previous.objects : [], rows);
-  const manifestPath = path.join(assetDir, 'manifest.json');
-  await fs.mkdir(path.dirname(manifestPath), { recursive: true });
-  await fs.writeFile(
-    manifestPath,
-    `${JSON.stringify(
-      {
-        downloadedAt: new Date().toISOString(),
-        source: 'local',
-        asset: options.asset,
-        filters: {
-          from: options.from,
-          to: options.to,
-          integration: options.integration,
-          report: options.report,
-        },
-        objects,
-      },
-      null,
-      2,
-    )}\n`,
-  );
-  console.log(`Wrote ${rows.length} archive(s) and ${path.relative(REPO_ROOT, manifestPath)}.`);
+  const recorded = Array.isArray(previous?.objects);
+  const objects = mergeManifest(recorded ? previous.objects : [], rows);
+  const filters = { from: options.from, to: options.to, integration: options.integration, report: options.report };
+  // What a refresh noted for its next pass stays noted: the reports that left
+  // the panel. A filtered download beside no readable record names only some
+  // days, and says so, or the refresh would take them for all there are.
+  const keys = new Set(objects.map((row) => row.objectKey));
+  const notListed = (Array.isArray(previous?.notListed) ? previous.notListed : []).filter((row) => !keys.has(row?.objectKey));
+  const partial = Object.values(filters).some(Boolean) && (!recorded || previous.partial === true);
+  await writeDownloadsManifest(assetDir, {
+    downloadedAt: new Date().toISOString(),
+    source: 'local',
+    asset: options.asset,
+    filters,
+    ...(partial ? { partial } : {}),
+    objects,
+    ...(notListed.length > 0 ? { notListed } : {}),
+  });
+  console.log(`Wrote ${rows.length} archive(s) and ${path.relative(REPO_ROOT, path.join(assetDir, DOWNLOADS_MANIFEST))}.`);
   return { rows, files };
 }
 
