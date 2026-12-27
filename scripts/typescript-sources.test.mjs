@@ -46,7 +46,7 @@ test('a TypeScript source has no compiled copy beside it', () => {
 test('whatever loads a TypeScript source names its .mts file', () => {
   const PATH = /(?<![\w./-])(?:\.{1,2}\/)*[\w@/-]+(?:\.[\w-]+)*\.mjs\b/gu;
   const wrong = [];
-  for (const file of tracked.filter((name) => /\.(?:[cm]?[jt]s|tsx|json|md|sh|ya?ml)$|(?:^|\/)(?:Dockerfile|noticeos|pre-commit)$/u.test(name))) {
+  for (const file of tracked.filter((name) => /\.(?:[cm]?[jt]s|tsx|json|md|sh|ya?ml)$|(?:^|\/)(?:Dockerfile|noticeos|pre-commit)$/u.test(name) && !/^config\/.*\.json$/u.test(name))) {
     for (const [named] of readFileSync(path.join(repo, file), 'utf8').matchAll(PATH)) {
       if (!named.includes('/')) continue;
       for (const target of [path.posix.join(path.posix.dirname(file), named), path.posix.normalize(named)]) {

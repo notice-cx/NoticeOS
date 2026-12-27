@@ -126,6 +126,10 @@ export const SEED_VALIDATION_TESTS: Readonly<Record<string, SeedValidationTest>>
     files: Object.freeze(["config/**/*.md"]),
     why: "It reads every living document for the product's old name; config/'s READMEs are prose a stranger reads. It reads no setting.",
   }),
+  "scripts/typescript-sources.test.mjs": Object.freeze({
+    files: Object.freeze(["config/**/*.md"]),
+    why: "It reads every document for a command that names a module by the wrong extension; config/'s READMEs hold such commands. It reads no setting.",
+  }),
   "scripts/ui-lexicon.test.mjs": Object.freeze({
     files: Object.freeze(["config/integrations.json"]),
     why: "The Tower renders this shipped seed file's prose verbatim; this lints that copy for the retired words.",
