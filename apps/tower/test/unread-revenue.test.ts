@@ -1,11 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import type { WorkspaceStore } from "@noticeos/postgres";
 import { TEMPO_MPP_TESTNET, TOWER_CONFIG_FILES, type TempoMppSettings } from "@noticeos/contract/configuration";
 import { tempoMppScope } from "@noticeos/contract/tempo-mpp";
 import { configDocumentKey } from "../../../scripts/config-documents.mjs";
 import { loadRevenueCoverage } from "../worker/unread-revenue";
 import { addSites } from "./sites";
-import { bookLedger, writeRevenue, type LedgerRow, type RevenueRow } from "./money";
+import { bookLedger, writeReads, writeRevenue, type LedgerRow, type ReadRow, type RevenueRow } from "./money";
 import { createTestStore } from "./postgres-store";
 
 const ASSET = "meadow.example";
@@ -22,7 +23,7 @@ const tempo: TempoMppSettings = {
 };
 type Scan = { failed: boolean; attempted: string; completed: string | null; settings?: TempoMppSettings };
 
-type Seed = { book?: LedgerRow; scan?: Scan; status?: string; timeZone?: string };
+type Seed = { book?: LedgerRow; scan?: Scan; reads?: ReadRow[]; status?: string; timeZone?: string };
 
 const unread = async (rows: RevenueRow[], options: Seed = {}) => Object.values((await coverage(rows, options))("2026-09")).flat();
 
@@ -32,6 +33,7 @@ async function coverage(rows: RevenueRow[], options: Seed = {}) {
     await addSites(ctx, [{ id: ASSET, displayName: "Meadow Board", status: options.status ?? "live", updatedAt: NOW.toISOString() }, { id: OTHER, displayName: "Northwind", status: "live" }]);
     await writeRevenue(ctx.call, rows);
     if (options.book) await bookLedger(ctx.call, [options.book]);
+    if (options.reads) await writeReads(ctx.call, options.reads);
     const { scan } = options;
     if (scan) {
       await ctx.call.write(async (tx) => {
@@ -43,7 +45,10 @@ async function coverage(rows: RevenueRow[], options: Seed = {}) {
         [tx.workspaceId, tempoMppScope(tempo), scan.completed, scan.attempted, scan.failed]);
       });
     }
-    return await loadRevenueCoverage(ctx.call, { now: NOW, osTimeZone: options.timeZone ?? "UTC" });
+    // A database from before the table that keeps the reads.
+    const store: WorkspaceStore = options.reads ? ctx.call : { ...ctx.call, read: (work) => ctx.call.read((tx) => work({ ...tx,
+      query: (text, params) => tx.query(text.replace("to_regclass('noticeos.revenue_reads')", "to_regclass('noticeos.no_such_table')"), params) })) };
+    return await loadRevenueCoverage(store, { now: NOW, osTimeZone: options.timeZone ?? "UTC" });
   } finally { await ctx.close(); }
 }
 
@@ -112,6 +117,45 @@ describe("the revenue sources a month's total is missing", () => {
     const whole = await coverage([stripeRead("2026-07-01T00:00:00.000Z", "2026-09-23T00:00:00.000Z", OTHER),
       stripeRead("2026-07-01T00:00:00.000Z", "2026-08-11T00:00:00.000Z"), stripeRead("2026-09-14T00:00:00.000Z", "2026-09-23T00:00:00.000Z")]);
     expect(whole("2026-09").usd).toEqual([]);
+  });
+
+  describe("of AdSense, which leaves out quiet days", () => {
+    const OLD_SITE = "accounts/pub-1/sites/old";
+    const NEW_SITE = "accounts/pub-1/sites/new";
+    const earned = (rows: RevenueRow[]) => rows.map((row) => ({ ...row, source: "adsense", account: OLD_SITE }));
+    /** One read on a September day: the previous month and this one, up to the day before. */
+    const read = (day: number, account = OLD_SITE, hour = "15"): ReadRow => ({ asset: ASSET, account, at: `2026-09-${String(day).padStart(2, "0")}T${hour}:35:00.000Z`,
+      from: "2026-08-01", through: day === 1 ? "2026-08-31" : `2026-09-${String(day - 1).padStart(2, "0")}` });
+    const gaps = async (reads: ReadRow[]) => (await unread(earned(days(1, 9)), { reads })).map((source) => [source.gaps[0], source.gaps.at(-1), source.late]);
+
+    it("owes nothing for two weeks without earnings", async () => {
+      expect(await gaps([read(10), read(23)])).toEqual([]);
+      // The newest day waits for the next read.
+      expect(await unread(earned(days(1, 9)), { reads: [read(10), read(22)] })).toMatchObject([{ through: "2026-09-21", due: "2026-09-22", gaps: [], late: true }]);
+    });
+
+    it("misses the days the old site was not read for, once the product moved to another", async () => {
+      expect(await gaps([read(10), read(20, NEW_SITE), read(23, NEW_SITE)])).toEqual([["2026-09-10", "2026-09-19", false]]);
+      // The one day before the move.
+      expect(await gaps([read(22), read(23, NEW_SITE)])).toEqual([["2026-09-22", "2026-09-22", false]]);
+      // Moved after that day's read, or back to a site that was then read again.
+      expect(await gaps([read(23), read(23, NEW_SITE, "18")])).toEqual([]);
+      expect(await gaps([read(10), read(20, NEW_SITE), read(23)])).toEqual([["2026-09-20", "2026-09-22", false]]);
+      expect(await gaps([read(10), read(23, NEW_SITE), read(23, OLD_SITE, "18")])).toEqual([]);
+    });
+
+    it("misses the days older than the first read after an outage asks for", async () => {
+      const july = earned([{ asset: ASSET, date: "2026-07-01", amountMinor: 1_000 }, { asset: ASSET, date: "2026-07-09", amountMinor: 1_000 }]);
+      const later = read(23);
+      const month = await coverage(july, { reads: [{ ...later, at: "2026-07-10T15:35:00.000Z", from: "2026-06-01", through: "2026-07-09" }, later] });
+      expect(["2026-07", "2026-08", "2026-09"].map((period) => month(period).usd.map((source) => [source.gaps[0], source.gaps.length])))
+        .toEqual([[["2026-07-10", 22]], [], []]);
+      // An earlier release saved no reads: its months stay as they were.
+      const before = await coverage(july, { reads: [later] });
+      expect(["2026-07", "2026-08", "2026-09"].map((period) => before(period).usd)).toEqual([[], [], []]);
+      // Without the table, only the connection says when it was last read.
+      expect((await coverage(july))("2026-07").usd).toMatchObject([{ through: "2026-07-09", gaps: [], late: true }]);
+    });
   });
 
   it("says when Tempo was last scanned, as nothing else records it", async () => {

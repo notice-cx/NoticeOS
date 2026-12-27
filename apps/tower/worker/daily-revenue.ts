@@ -1,4 +1,4 @@
-import { STRIPE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
+import { ADSENSE_REVENUE_SOURCE, STRIPE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
 import { assetDisplayName } from '@noticeos/contract/asset-name';
 import { LIFECYCLE_ANNOTATION_KIND, LIFECYCLE_REF_PREFIX } from '@noticeos/contract/configuration';
 import { TEMPO_MPP_SOURCE } from '@noticeos/contract/tempo-mpp';
@@ -7,12 +7,13 @@ import {
   archivedOn, commonRevenueClock, operatorRevenueClock, revenueCalendarDate,
   type ArchivedStretch, type PortfolioDailyRevenue, type RevenueClock, type RevenueSource, type RevenueSourceHistory, type SiteRevenueHistory,
 } from '../shared/daily-revenue';
-import { statesEveryDay, unreadDays } from '../shared/revenue-coverage';
+import { answeredThrough, eachDay, statesEveryDay, unreadDays } from '../shared/revenue-coverage';
 import { revenueExpectedThrough, shiftRevenueDate } from '../shared/revenue-projection';
 import type { RevenueDay } from '../shared/revenue-projection';
 import { calendarDayStart } from '../shared/reporting-calendar';
 import type { AssetCard } from '../shared/wall';
 import { cents } from './ledger-history';
+import { loadRevenueReads, revenueReadsKey } from './revenue-reads';
 import { loadStripeCalendar, stripeCalendarKey } from './stripe-calendar';
 import { loadTempoScan } from './tempo-scan';
 
@@ -133,8 +134,11 @@ export async function loadRevenueHistories(store: WorkspaceStore, options: Reven
   const fromDates = plans.map((plan) => plan.window.from);
   const stripeWindow = windowOn(fallback, now, days);
   const stripeAssets = [...new Set(pairs.filter(pair => pair.source === STRIPE_REVENUE_SOURCE).map(pair => pair.asset))];
-  // Before the days: they then hold everything the scan read.
-  const tempoScan = pairs.some(({ source }) => source === TEMPO_MPP_SOURCE) ? await loadTempoScan(store, now) : null;
+  // Before the days: they then hold everything the scan and the reads found.
+  const [tempoScan, reads] = await Promise.all([
+    pairs.some(({ source }) => source === TEMPO_MPP_SOURCE) ? loadTempoScan(store, now) : null,
+    pairs.some(({ source }) => source === ADSENSE_REVENUE_SOURCE) ? loadRevenueReads(store, assetIds) : null,
+  ]);
   const [stripe, { dayRows, throughRows }] = await Promise.all([
     loadStripeCalendar(store, fallback.timeZone, stripeWindow.from, stripeWindow.to, stripeAssets),
     store.read(async (tx) => ({
@@ -175,9 +179,11 @@ export async function loadRevenueHistories(store: WorkspaceStore, options: Reven
       return { ...source, clock: fallback, currency: pair.currency, since: pair.since, days: calendar?.days ?? [],
         reportedThrough: calendar?.reportedThrough ?? null, partialDates: calendar?.partialDates };
     }
+    const read = reads?.get(revenueReadsKey(pair.asset, pair.source));
     return { ...source, currency: pair.currency, since: pair.since,
       days: daysOf.get(key(pair)) ?? [], reportedThrough: throughOf.get(key(pair)) ?? null,
-      ...(tempoScan && pair.source === TEMPO_MPP_SOURCE ? { scan: tempoScan(pair.asset) } : {}) };
+      ...(tempoScan && pair.source === TEMPO_MPP_SOURCE ? { scan: tempoScan(pair.asset) } : {}),
+      ...(read ? { reads: read } : {}) };
   }))]));
 }
 
@@ -212,9 +218,10 @@ export function wallYesterdayRevenue(history: SiteRevenueHistory, today: string,
     if (source.since > last) continue;
     due = true;
     const whole = source.days.map((reading) => reading.date).filter((day) => !source.partialDates?.includes(day));
-    const latest = [source.reportedThrough ?? '', ...whole].sort().at(-1) || null;
+    const latest = answeredThrough([source.reportedThrough ?? '', ...whole].sort().at(-1) || null, source.reads);
     const expected = revenueExpectedThrough(now, source.clock);
-    const missing = unreadDays({ everyDay: statesEveryDay(source.source), since: source.since, days: whole, latest, archived }, first, last < expected ? last : expected);
+    const missing = unreadDays({ everyDay: statesEveryDay(source.source), since: source.since, days: whole, latest,
+      skipped: new Set(source.reads?.skipped.flatMap(eachDay)), archived }, first, last < expected ? last : expected);
     if (missing) unread.push({ source: source.source, provider: source.provider, timeZone: zone,
       ...(source.scan === undefined ? {} : { scan: source.scan }), ...missing, through: missing.through ?? latest });
     const sourceToday = revenueCalendarDate(now, zone);

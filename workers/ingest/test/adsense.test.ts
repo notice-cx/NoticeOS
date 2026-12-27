@@ -111,6 +111,11 @@ it('collects only the mapped site, refreshes changed earnings and keeps one curr
   reports.length = 0;
   options.nowMs += 3_600_000;
   expect(await run()).toMatchObject({ ok: true, sites: [{ asset: ASSET, outcome: 'skipped', code: 'unpublished' }] });
+  // Every read that worked says which days it asked for, one without earnings too.
+  expect(await pgRows(
+    `SELECT asset_id, account_ref, read_at = $1::timestamptz AS newest, first_day::text AS first, last_day::text AS last
+       FROM noticeos.revenue_reads WHERE source = 'adsense' ORDER BY read_at`, [new Date(options.nowMs).toISOString()],
+  )).toEqual([false, true].map(newest => ({ asset_id: ASSET, account_ref: SITE, newest, first: '2026-08-01', last: '2026-09-08' })));
   // A report with no earnings is still a completed read, so the source is not overdue.
   expect(await pgRows(
     `SELECT s.outcome, s.last_success_finished_at = $1::timestamptz AS current
@@ -145,5 +150,18 @@ it('reports a missing revenue-source migration before requesting a report', asyn
     expect(fetchImpl).not.toHaveBeenCalled();
   } finally {
     await asOwner("UPDATE noticeos_ref.revenue_sources SET source = 'adsense' WHERE source = 'adsense-withheld-test'");
+  }
+});
+
+it('collects from a database that cannot save the days of a read yet', async () => {
+  const { fetchImpl } = google();
+  const options = { fetchImpl, nowMs: NOW };
+  expect(await connectCredential(env, credential, options)).toMatchObject({ ok: true, verdict: 'accepted' });
+  await mapSite();
+  await asOwner('ALTER TABLE noticeos.revenue_reads RENAME TO revenue_reads_withheld');
+  try {
+    expect(await runCollectNow(env, { provider: 'adsense', assets: [ASSET] }, options)).toMatchObject({ ok: true, sites: [{ asset: ASSET, outcome: 'collected' }] });
+  } finally {
+    await asOwner('ALTER TABLE noticeos.revenue_reads_withheld RENAME TO revenue_reads');
   }
 });

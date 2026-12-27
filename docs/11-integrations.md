@@ -179,6 +179,16 @@ yesterday on Google’s Pacific reporting calendar. Later runs refresh the same
 window so Google’s revisions reach **Money**. Dates with no figure stay blank.
 The **Daily revenue** panel shows the last reported date.
 
+AdSense leaves out days without earnings, so each completed read also saves the
+first and last day it asked for. A day that was read and has no figure earned
+nothing. A day that was never read makes the month's estimated revenue a dash.
+This happens when:
+
+- Collection fails until the day is older than the previous calendar month.
+- The product is mapped to another AdSense site before the old site's last days are read. While those days are in this calendar month or the previous one, map the old site again, collect, then return to the new site.
+
+A reconciled payment for the month replaces the estimate and the dash.
+
 1. Open **Integrations → Google AdSense → Connect**.
 2. Create a Google Cloud project dedicated to NoticeOS AdSense and enable **AdSense Management API** using the setup link. In **Google Auth Platform → Data Access**, add `https://www.googleapis.com/auth/adsense.readonly`.
 3. Create an OAuth client with **Application type** set to **Web application**. Paste the callback address shown in NoticeOS into **Authorized redirect URIs**. Leave **Authorized JavaScript origins** empty and **Use this client for an AI-powered agent** unchecked.

@@ -170,6 +170,9 @@ INSERT INTO noticeos.revenue_observations (workspace_id, asset_id, source, accou
 VALUES (:'ws', :'site', 'mediavine-journey', 'mv-' || :'slug', '2026-09-02', 600, 'USD', 'mv-run-2',
   '2026-09-03T05:00:00Z');
 
+INSERT INTO noticeos.revenue_reads (workspace_id, asset_id, source, account_ref, read_at, first_day, last_day)
+VALUES (:'ws', :'site', 'adsense', 'accounts/pub-1/sites/synthetic', '2026-09-03T16:35:00Z', '2026-08-01', '2026-09-02');
+
 INSERT INTO noticeos.stripe_subscription_snapshots (workspace_id, asset_id, account_ref, observed_at, snapshot)
 VALUES (:'ws', :'site', 'acct_synthetic', '2026-09-03T05:00:00Z', '{"version":1,"currency":"USD","activeSubscriptions":0,"trials":0,"pastDue":0,"canceling":0,"unmeasuredSubscriptions":0,"customers":[]}');
 

@@ -180,12 +180,23 @@ async function siteReport(target: Target, range: Window, token: string, fetchImp
   return { currency, days };
 }
 
-async function persistReport(tx: Transaction, target: Target, report: Report, owner: string, at: string): Promise<void> {
+/** The report's earnings, if it has any, and the days it was asked for. */
+async function persistRead(tx: Transaction, target: Target, range: Window, report: Report | null, owner: string, at: string): Promise<void> {
   const [document] = await tx.query<{ body: LaneRegister }>(
     "SELECT body FROM noticeos.config_documents WHERE document_key = 'config/integrations.json' FOR SHARE");
   if (document && !adSenseAssignments(document.body).some(row => row.asset === target.asset && row.site === target.site && !row.paused)) {
     throw new SignalError('adsense_mapping_changed', 'The AdSense mapping changed during collection.');
   }
+  if (report) await persistReport(tx, target, report, owner, at);
+
+  const [table] = await tx.query<{ present: boolean }>("SELECT to_regclass('noticeos.revenue_reads') IS NOT NULL AS present");
+  if (table?.present) await tx.execute(
+    `INSERT INTO noticeos.revenue_reads (workspace_id, asset_id, source, account_ref, read_at, first_day, last_day)
+     VALUES ($1::uuid, $2, $3, $4, $5::timestamptz, $6::date, $7::date) ON CONFLICT DO NOTHING`,
+    [tx.workspaceId, target.asset, ADSENSE_REVENUE_SOURCE, target.site, at, range.start, range.end]);
+}
+
+async function persistReport(tx: Transaction, target: Target, report: Report, owner: string, at: string): Promise<void> {
   const [other] = await tx.query(
     'SELECT 1 FROM noticeos.revenue_observations WHERE source = $1 AND account_ref = $2 AND asset_id <> $3 LIMIT 1',
     [ADSENSE_REVENUE_SOURCE, target.site, target.asset]);
@@ -260,12 +271,11 @@ export async function runAdSenseRevenue(env: IngestEnv, options: Options): Promi
       }
       try {
         const report = await siteReport(target, range, token, fetchImpl);
-        if (report) {
-          const published = await publishCurrentIntegration(env, 'adsense', credential, lease, owner,
-            tx => persistReport(tx, target, report, owner, at));
-          if (published) outcome = 'collected';
-          else code = 'connection-changed';
-        } else code = 'unpublished';
+        const published = await publishCurrentIntegration(env, 'adsense', credential, lease, owner,
+          tx => persistRead(tx, target, range, report, owner, at));
+        if (!published) code = 'connection-changed';
+        else if (report) outcome = 'collected';
+        else code = 'unpublished';
       } finally {
         await releaseLease(env.STORE, lease, owner);
       }
