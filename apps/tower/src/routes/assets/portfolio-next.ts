@@ -7,10 +7,13 @@ import { isRetired } from "@shared/asset-setup";
 import { viewCovers, type AssetDetailFor, type AssetDetailResponse } from "@shared/asset-detail-views";
 import { pauseConflicts, queuedTasks } from "@shared/correction-effects";
 import { findingTasks } from "@shared/finding-task";
+import { NO_READS, sourceReadings } from "@shared/connection-status";
 import { isAmber, pulseAmber } from "@shared/freshness";
 import { activeCorrection, correctionEnd, type Correction } from "@shared/product-goal";
 import { recommendationValidity } from "@shared/recommendation-validity";
+import type { SourceDecision } from "@shared/source-match";
 import type { AssetCard, WallPayload } from "@shared/wall";
+import { runningChecks } from "@shared/watch-windows";
 import { WORK_POLL_CADENCE_HOURS, type WorkItem, type WorkPayload, type WorkProject } from "@shared/work";
 import { recommendationContext } from "@/components/AnalysisEvidence";
 import { assetDetailKey } from "@/hooks/useAssetDetail";
@@ -23,7 +26,7 @@ import { nextProductWork } from "@/lib/next-work";
 import { heldChanges } from "@/lib/past-results";
 import { productSignals, readProductGoal } from "@/lib/product-start";
 import { correctionKey, readCorrections } from "@/lib/product-understanding";
-import { runningChecks } from "@shared/watch-windows";
+import { findSources, ownEvidence, savedDecisions, sourceMatchKey } from "@/lib/source-matches";
 
 type Detail = AssetDetailFor<"overview">;
 
@@ -115,24 +118,35 @@ function pausedBy(correction: CorrectionInForce | null, detail: Detail | null): 
   return queued ? { tasks: pauseConflicts(correction, queued).paused, until: new Date(correctionEnd(correction)).toISOString() } : null;
 }
 
+/** The evidence the product's own page uses: without the sources a person said
+ * belong to something else. */
+function matched(read: Detail, decisions: SourceDecision[]) {
+  const readings = sourceReadings(read.asset.id, read.integrations.sources, NO_READS, Date.parse(read.generatedAt));
+  const sources = findSources(read, readings, decisions);
+  return { detail: ownEvidence(read, sources), linked: !sources.some(({ source, answer }) => source === "tasks" && answer?.match === false) };
+}
+
 /** One product as the comparison reads it. Each read is judged at the time its
  * server built it, so the same reads give the same choice on any clock. */
-export function portfolioProduct({ card, detail, goal, correction = null, work, revenueUsd }: {
+export function portfolioProduct({ card, detail: read, goal, correction = null, decisions = [], work, revenueUsd }: {
   card: Pick<AssetCard, "id" | "displayName" | "senseOnly">;
   detail: Detail | null;
   goal: string | null;
   correction?: CorrectionInForce | null;
+  /** What a person answered about this product's sources. */
+  decisions?: SourceDecision[];
   work: WorkPayload | undefined;
   revenueUsd: number | null;
 }): PortfolioProduct {
+  const { detail, linked } = read ? matched(read, decisions) : { detail: null, linked: true };
   const workMs = Date.parse(work?.generatedAt ?? "");
-  const project = work && !isAmber(workMs, work.capturedAt, WORK_POLL_CADENCE_HOURS)
+  const project = linked && work && !isAmber(workMs, work.capturedAt, WORK_POLL_CADENCE_HOURS)
     ? work.projects.find(row => row.asset === card.id && row.ok) : undefined;
   const checks = runningChecks(detail?.watches.open ?? []);
   return {
     productId: card.id, name: card.displayName, read: detail !== null, monitorOnly: card.senseOnly, goal, revenueUsd,
     suggestions: detail ? suggestions(detail, goal, Date.parse(detail.generatedAt)) : [],
-    tasks: project ? readyTasks(project) : null,
+    tasks: project ? readyTasks(project) : linked ? null : [],
     underway: (project?.inProgress ?? []).filter(item => !item.updatedAt || workMs - Date.parse(item.updatedAt) < STALLED_MS)
       .map(item => ({ taskId: item.id, title: item.title, kind: taskKind(item) })),
     setAside: [...closedUndone(project), ...dismissed(detail)],
@@ -203,7 +217,9 @@ export function usePortfolioNext({ wall, nowMs, enabled, plan }: {
     const hosted = owner.mode === "hosted";
     const goal = !detail ? null : hosted ? detail.productGoal?.goal ?? null : readProductGoal(preferences, detail.asset);
     return portfolioProduct({
-      card, detail, goal, work: board.data, revenueUsd: earned.find(({ id }) => id === card.id)?.amount ?? null,
+      card, detail, goal, work: board.data,
+      decisions: !detail ? [] : hosted ? detail.sourceMatches?.decisions ?? [] : savedDecisions(preferences.read(sourceMatchKey(detail.asset))),
+      revenueUsd: earned.find(({ id }) => id === card.id)?.amount ?? null,
       correction: !detail || !goal ? null : hosted ? detail.productGoal?.active ?? null
         : activeCorrection(readCorrections(preferences.read(correctionKey(detail.asset, goal))), Date.parse(detail.generatedAt)),
     });

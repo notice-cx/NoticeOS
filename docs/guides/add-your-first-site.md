@@ -77,7 +77,7 @@ From the check date, **Check due** replaces **Check on**, and **Since then** sho
 Open **Sources for this product** under the goal to see what Notice found: visitors, search, customer feedback, code checks and a linked task project. Each source shows what it reads.
 
 - A search source for the product's own address is used. If its address is different, or covers a whole domain that can include other products, Notice does not use its history until you select **Use it**.
-- Select **Not this product** to reject a source. Its numbers and findings stop counting toward the goal, the first check and the proposed work. Alerts from it still appear. Collection does not change.
+- Select **Not this product** to reject a source. Its numbers and findings stop counting toward the goal, the first check, the proposed work and the comparison on **Portfolio**. Alerts from it still appear. Collection does not change.
 - Select **Undo** to use it again. If the source is later pointed somewhere else, your earlier answer no longer applies.
 
 The list also names what was not found. The first check can start without it.

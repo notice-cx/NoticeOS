@@ -3,9 +3,11 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { selectPortfolioWork, type PortfolioPlanEntry } from "@noticeos/contract/portfolio-selection";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
+import { NO_READS, sourceReadings } from "@shared/connection-status";
 import type { AssetCard } from "@shared/wall";
 import { productGoalKey } from "@/lib/product-start";
 import { correctionKey } from "@/lib/product-understanding";
+import { findSources } from "@/lib/source-matches";
 import { PortfolioNext } from "@/routes/assets/PortfolioNext";
 import { portfolioProduct } from "@/routes/assets/portfolio-next";
 import { wallFixturePayload } from "../e2e/wall-fixture";
@@ -49,6 +51,20 @@ it("puts a failing journey before the same product's experiment and names what i
     ["shop.example", "A customer problem on shop.example comes first."],
     ["blog.example", "A customer problem on shop.example comes first."],
   ]));
+});
+
+it("leaves out the findings and tasks of a source marked as not this product", () => {
+  const id = "shop.example", data = detail(id);
+  const work = board([ready(id, { id: "x-1", title: "Shorten the form" })]);
+  const from = data.executive!.items[0]!.sources[0]!.split("/")[0]!;
+  const product = (...rejected: string[]) => read(id, { detail: data, work, decisions:
+    findSources(data, sourceReadings(id, data.integrations.sources, NO_READS, now), [])
+      .filter(row => rejected.includes(row.source)).map(({ source, ref }) => ({ source, ref, match: false, at: now })) });
+  expect(product().suggestions).toHaveLength(1);
+  expect(product(from).suggestions).toEqual([]);
+  expect(product(from).tasks).toHaveLength(1);
+  expect(product("tasks").tasks).toEqual([]);
+  expect(choose(product(from, "tasks")).next).toBeNull();
 });
 
 it("counts a planned change as measured only once it has shipped", () => {
