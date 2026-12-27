@@ -2,6 +2,7 @@ import { hostedTaskProviderOperation } from './hosted-task-request.mjs';
 import { cloudflareD1DownloadAddress } from './cloudflare-d1-download.mjs';
 import { approvedNotice, siteCheckAddress } from './customer-collection-policy.mjs';
 import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mjs';
+import { TEMPO_MPP_SALE_LOOKUP_PATH, TEMPO_NETWORKS } from '../packages/contract/src/tempo-mpp.ts';
 import { EGRESS_CAUSE_HEADER, EGRESS_FAILURE_HEADER, EGRESS_LENGTH_HEADER, EGRESS_REQUEST_HEADER, EGRESS_STOP_URL } from '../workers/ingest/src/customer-egress-failure.ts';
 
 function googleDailyQuery(url, method, extendedArchives) {
@@ -61,6 +62,48 @@ function clarityReport(url, method) {
     && url.searchParams.size === 2 && url.searchParams.get('numOfDays') === '3' && url.searchParams.get('dimension1') === 'URL';
 }
 
+const bearer = request => /^Bearer [\x21-\x7e]+$/u.test(request.headers.get('authorization') ?? '');
+const onlyParams = (url, names) => [...url.searchParams.keys()].every(name => names.includes(name));
+
+/** Balances and transactions, read only. No other path of the bank's API is reachable. */
+function mercuryReport(url, request) {
+  if (request.method !== 'GET' || url.origin !== 'https://api.mercury.com' || !bearer(request)) return false;
+  return url.pathname === '/api/v1/accounts' && onlyParams(url, ['limit', 'order', 'start_after'])
+    || url.pathname === '/api/v1/transactions' && onlyParams(url, ['limit', 'order', 'start_after', 'start', 'end']);
+}
+
+const ADSENSE_REPORT_PARAMS = ['dateRange', 'reportingTimeZone', 'metrics', 'filters', 'limit', 'dimensions',
+  'startDate.year', 'startDate.month', 'startDate.day', 'endDate.year', 'endDate.month', 'endDate.day'];
+/** The sign-in's refresh, one mapped site, and that site's earnings report. */
+async function adsenseReport(url, request) {
+  if (request.method === 'POST' && url.href === 'https://oauth2.googleapis.com/token') {
+    return Boolean(request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))
+      && new URLSearchParams(await request.clone().text()).get('grant_type') === 'refresh_token';
+  }
+  if (request.method !== 'GET' || url.origin !== 'https://adsense.googleapis.com' || !bearer(request)) return false;
+  return /^\/v2\/accounts\/pub-[0-9]+\/sites\/[A-Za-z0-9_-]+$/u.test(url.pathname) && !url.search
+    || /^\/v2\/accounts\/pub-[0-9]+\/reports:generate$/u.test(url.pathname) && onlyParams(url, ADSENSE_REPORT_PARAMS);
+}
+
+function pageSpeedReport(url, request) {
+  return request.method === 'POST' && url.href === 'https://chromeuxreport.googleapis.com/v1/records:queryRecord'
+    && request.headers.has('x-goog-api-key');
+}
+
+const TEMPO_RPC = new Set(Object.values(TEMPO_NETWORKS).map(network => new URL(network.rpc).href));
+const TEMPO_READS = new Set(['eth_chainId', 'eth_getBlockByNumber', 'eth_call', 'eth_getLogs', 'eth_getTransactionReceipt']);
+/** One public-chain read. The same address also accepts transactions, so the call itself is checked. */
+async function tempoRead(url, request) {
+  if (request.method !== 'POST' || !TEMPO_RPC.has(url.href)) return false;
+  try { return TEMPO_READS.has(JSON.parse(await request.clone().text())?.method); }
+  catch { return false; }
+}
+/** A product's own answer about one payment, at an address this server approved, with that product's token. */
+function tempoSaleRecord(url, request, origins) {
+  return request.method === 'GET' && origins.includes(url.origin) && url.pathname === TEMPO_MPP_SALE_LOOKUP_PATH
+    && url.searchParams.size === 3 && ['chainId', 'hash', 'logIndex'].every(name => url.searchParams.has(name)) && bearer(request);
+}
+
 /** An approved OpenAI-compatible model address: listing its models, or one
  * generation. The connection names the address; the host settings approve it. */
 function modelRequest(url, method, bases) {
@@ -105,6 +148,11 @@ export function localCustomerOutbound({ ntasksOrigin, googleDaily = false, googl
     const posthogAllowed = allowed.has('posthog') && posthogReport(url, request.method);
     const clarityAllowed = allowed.has('clarity') && clarityReport(url, request.method);
     const mediavineAllowed = allowed.has('mediavine') && request.method === 'POST' && url.href === 'https://api-publishers.mediavine.com/graphql';
+    const mercuryAllowed = allowed.has('mercury') && mercuryReport(url, request);
+    const adsenseAllowed = allowed.has('adsense') && await adsenseReport(url, request);
+    const pageSpeedAllowed = allowed.has('crux') && pageSpeedReport(url, request);
+    const tempoAllowed = allowed.has('tempo-mpp') && await tempoRead(url, request);
+    const saleAllowed = allowed.has('tempo-mpp') && tempoSaleRecord(url, request, siteOrigins);
     const pullAllowed = request.method === 'GET' && pullUrls.has(url.href);
     const modelAllowed = modelRequest(url, request.method, modelBases);
     const website = siteOrigins.length > 0 && request.method === 'GET' && siteCheckAddress(url, siteOrigins)
@@ -112,7 +160,8 @@ export function localCustomerOutbound({ ntasksOrigin, googleDaily = false, googl
     const calendar = request.method === 'GET' && calendarOrigins.has(url.origin)
       && !request.headers.has('authorization') && !request.headers.has('cookie');
     const discord = request.method === 'POST' && approvedNotice(revenueNotices, url);
-    if (!(website || calendar || discord || ntasksAllowed || googleAllowed || setupAllowed || connectionAllowed || stripeAllowed || bingAllowed || mediavineAllowed || posthogAllowed || clarityAllowed || pullAllowed || modelAllowed)) return new Response(null, { status: 403 });
+    if (!(website || calendar || discord || ntasksAllowed || googleAllowed || setupAllowed || connectionAllowed || stripeAllowed || bingAllowed || mediavineAllowed || posthogAllowed || clarityAllowed
+      || mercuryAllowed || adsenseAllowed || pageSpeedAllowed || tempoAllowed || saleAllowed || pullAllowed || modelAllowed)) return new Response(null, { status: 403 });
     const timeout = AbortSignal.timeout(modelAllowed && request.method === 'POST' ? MODEL_GENERATION_TIMEOUT_MS : COLLECTOR_REQUEST_LIMIT_MS);
     const bounded = AbortSignal.any([timeout, ...(signal ? [signal] : []), ...(request.signal ? [request.signal] : [])]);
     bounded.throwIfAborted();
@@ -130,7 +179,7 @@ export function localCustomerOutbound({ ntasksOrigin, googleDaily = false, googl
     }
     // Miniflare ends a streamed answer early, as if complete, when its body
     // fails. A provider's answer is read here, so that failure is caught as one.
-    if (website || calendar || pullAllowed) return response;
+    if (website || calendar || pullAllowed || saleAllowed) return response;
     return new Response(NULL_BODY.has(response.status) ? null : await response.arrayBuffer(), response);
   };
 }
@@ -171,7 +220,8 @@ export function egressProvider(url) {
   if (host.endsWith('.r2.cloudflarestorage.com')) return 'cloudflare';
   const known = { 'ssl.bing.com': 'bing', 'api.stripe.com': 'stripe', 'us.posthog.com': 'posthog', 'eu.posthog.com': 'posthog',
     'www.clarity.ms': 'clarity', 'api-publishers.mediavine.com': 'mediavine', 'api.cloudflare.com': 'cloudflare',
-    'api.dataforseo.com': 'dataforseo', 'discord.com': 'discord' };
+    'api.dataforseo.com': 'dataforseo', 'discord.com': 'discord', 'api.mercury.com': 'mercury',
+    ...Object.fromEntries([...TEMPO_RPC].map(address => [new URL(address).hostname, 'tempo'])) };
   return known[host] ?? 'other';
 }
 

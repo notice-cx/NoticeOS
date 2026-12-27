@@ -29,7 +29,8 @@ The button is the row's only control:
 
 - **Connect**, when nothing is connected, opens the connect panel: paste the credential, select **Connect**, tick the assets, select **Start collecting**.
 - **Reconnect**, when the key is failing, opens the key field again.
-- **Manage** opens the connection and its available settings. Edit Google and PostHog **Product mappings** here, assign Mediavine assets or map Stripe products. **Collection schedule** shows when collection runs. **Replace API key** tests a key before saving it. **Disconnect** shows what stops before deleting the credential.
+- **Manage** opens the connection and its available settings. Edit Google and PostHog **Product mappings** here, assign Mediavine assets or map Stripe products. **Collection schedule** shows when collection runs. On a customer server, **Not running on this server** under a schedule means that the job does not run yet: the server's administrator has not turned the source on, or the connection has nothing to collect. **Replace API key** tests a key before saving it. **Disconnect** shows what stops before deleting the credential.
+- **Sale record tokens**, on the **Tempo MPP** page of a customer server, holds the token each product accepts when Notice asks it to confirm a sale. **Save token** adds or replaces one, and **Remove** deletes it.
 - **Import from this machine**, on a card marked **Legacy env**, moves the whole secrets file into the store.
 
 ## States and labels

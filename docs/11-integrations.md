@@ -1667,6 +1667,34 @@ budget line → quota/latency/distortions entry (doc 02 table) → behaviour on
 failure (doc 06 table) → Tower setup-state tile → only then may hypothesis
 cards cite it.
 
+## Tempo
+
+*Payments to a Tempo wallet. Collector: `workers/ingest/src/tempo-mpp.ts`.*
+
+Open **Integrations → Tempo MPP** and save the network, the receiving wallet,
+the token contract, the first block to read and which product each MPP realm
+belongs to. The **Tempo MPP sales** job reads new payments to that wallet at 22
+past each hour by default, from Tempo's public address. It needs no key and is free.
+
+A payment on the chain says how much arrived and when, and not what was sold. So the
+collector asks the product, at `GET /api/internal/tempo-sales`, for the sale
+behind each payment, and books revenue only when the answer matches the
+payment. Until then the payment is listed as **Awaiting a sale record**. A test
+network payment never becomes revenue.
+
+The product's answer is protected by a bearer token:
+
+- **Standalone:** the token is the product's entry in `ASSET_TOKENS`.
+- **Customer server:** an owner or operator saves the token under **Sale record
+  tokens** on the **Tempo MPP** page, one for each product. It is stored encrypted in
+  that workspace, is never shown again and can be replaced or removed there.
+  The server's administrator must also have approved the product's web address.
+  `ASSET_TOKENS` is never used, so one workspace's payments cannot be confirmed
+  with another's token.
+
+A failed read keeps the payments already saved and is repeated on the next run,
+from the same block.
+
 ## Mercury
 
 *Bank balances and activity. Collector: `workers/ingest/src/mercury.ts`.*

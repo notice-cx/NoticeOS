@@ -345,6 +345,8 @@ docker exec -u postgres noticeos-postgres-1 psql -X -q -At -d noticeos \
 | Google | `"googleDaily": true` |
 | Extra Google or Bing reports | `"extendedArchives": true` |
 | Mediavine, Stripe, Bing, PostHog, Clarity | Their names in `"collectorProviders"` |
+| Mercury, AdSense, page speed | `mercury`, `adsense` or `crux` in `"collectorProviders"` |
+| Tempo | `tempo-mpp` in `"collectorProviders"`, and each product's HTTPS origin in `"siteChecks"`. Then save each product's token on the **Tempo MPP** page: the ones in `ASSET_TOKENS` are not used for sale records |
 | DataForSEO | `"paidDataForSeo"`, with its approved monthly limit, and the sites and reports from the list above |
 | Sites that send their own reports | `"siteReports": true` |
 | Calendar feeds on the Wall | `"calendars"`, with each feed's HTTPS origin |

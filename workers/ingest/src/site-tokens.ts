@@ -11,6 +11,7 @@ import type { DeleteSiteTokenInput, DeleteSiteTokenResult, IntegrationProvider, 
 import { credentialAuthState, holdsSiteKeys, integrationProvider } from '@noticeos/contract';
 import { putCredential, resolveCredential } from './credentials.js';
 import { disconnectCredential } from './credential-probes.js';
+import { deleteTempoSaleToken, isTempoSaleTokenProvider, putTempoSaleToken } from './tempo-sale-tokens.js';
 
 /** The per-site map field a `site-tokens` provider stores its tokens in. */
 export function siteTokenField(provider: IntegrationProvider): string | null {
@@ -24,6 +25,7 @@ export function siteTokenField(provider: IntegrationProvider): string | null {
  * is the store's own validation, run by `putCredential` on the merged map.
  */
 export async function putSiteToken(env: IngestEnv, input: PutSiteTokenInput): Promise<PutSiteTokenResult> {
+  if (isTempoSaleTokenProvider(input?.provider)) return putTempoSaleToken(env, input);
   const provider = integrationProvider(String(input?.provider));
   if (provider === null) return { ok: false, error: 'unknown_provider', provider: String(input?.provider) };
   const field = siteTokenField(provider);
@@ -81,6 +83,7 @@ function siteKeyMap(held: unknown): Record<string, string> | null {
  * a row that answers for no site is not a connection.
  */
 export async function deleteSiteToken(env: IngestEnv, input: DeleteSiteTokenInput): Promise<DeleteSiteTokenResult> {
+  if (isTempoSaleTokenProvider(input?.provider)) return deleteTempoSaleToken(env, input);
   const provider = integrationProvider(String(input?.provider));
   if (provider === null) return { ok: false, error: 'unknown_provider', provider: String(input?.provider) };
   if (!holdsSiteKeys(provider)) return { ok: false, error: 'not_supported', provider: provider.id };

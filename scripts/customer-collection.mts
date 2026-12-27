@@ -1,6 +1,7 @@
 import { scheduleFor, schedulesRefusal, ALL_SCHEDULED_JOBS, type JobSchedule, type ScheduleOverrides } from './scheduled-jobs.mjs';
 import type { WorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { GA4_VISITOR_REPORTS, isGa4VisitorReport, pastDaysRefusal } from '../packages/contract/src/signal-families.mjs';
+import { adSenseAssignments, readTempoMppSettings } from '../packages/contract/src/configuration.mjs';
 import { CUSTOMER_DATAFORSEO_JOBS, approvedModel, customerDataForSeoFacts, isCustomerDataForSeoJob,
   selectedCustomerSite, selectedCustomerCounter, selectedCustomerPull, type CustomerCollectionPolicy } from './customer-collection-policy.mjs';
 
@@ -12,11 +13,12 @@ export const CUSTOMER_CAPACITY_PATH = '/_noticeos/capacity';
 export const CUSTOMER_CAPACITY_URL = 'https://scheduler.internal/capacity';
 export const CUSTOMER_ERASED_FILES_URL = 'https://scheduler.internal/erased-files';
 const CUSTOMER_JOBS = ['freshness', 'counters', 'site-counters', 'signal-dumps', 'mediavine', 'stripe', 'pull', 'asset-zero', 'posthog', 'clarity',
-  'hygiene', 'notifications', 'watch-windows', 'panel-review', 'watch-readbacks', 'portfolio-brief', 'ga4-realtime', ...CUSTOMER_DATAFORSEO_JOBS] as const;
+  'mercury', 'adsense', 'tempo-mpp', 'crux', 'hygiene', 'notifications', 'watch-windows', 'panel-review', 'watch-readbacks', 'portfolio-brief', 'ga4-realtime', ...CUSTOMER_DATAFORSEO_JOBS] as const;
 export type CustomerJob = typeof CUSTOMER_JOBS[number];
 export const isCustomerJob = (value: unknown): value is CustomerJob => CUSTOMER_JOBS.some(job => job === value);
 export const customerJobStep = (job: CustomerJob) => job === 'asset-zero' ? 'report' : job === 'site-counters' ? 'counters'
   : job === 'posthog' ? 'product' : job === 'clarity' ? 'clarity' : job === 'portfolio-brief' ? 'briefing'
+  : job === 'mercury' ? 'banking' : job === 'adsense' ? 'adsense-revenue' : job === 'tempo-mpp' ? 'tempo-sales' : job === 'crux' ? 'crux'
   : isCustomerDataForSeoJob(job) ? 'search' : 'collect';
 const ARCHIVE_REPORTS = {
   ga4: ['pages-screens', 'landing-pages', 'traffic-acquisition', 'events', 'events-28d', 'page-events'],
@@ -77,14 +79,16 @@ export async function customerSchedules(store: WorkspaceStore, asset: string | n
   const enrolled = await store.read(tx => tx.query<{
     workspace: string; overrides: string; asset: string | null; isOs: boolean; domain: string | null; status: string;
     connected: string[]; sources: string; pulls: string; counter: string | null; journeys: string | null;
+    tempo: string | null;
   }>(`SELECT COALESCE(c.body->'schedules','{}'::json)::text AS overrides,
       c.workspace_id::text AS workspace,a.asset_id AS asset,a.is_os AS "isOs",a.domain,a.status,
       COALESCE(i.body->'assets'->a.asset_id,'{}'::json)::text AS sources, COALESCE(p.body,'[]'::json)::text AS pulls,
       (n.body->'assets'->a.asset_id)::text AS counter,
-      (v.body->'assets'->a.asset_id->'journeys')::text AS journeys,
+      (v.body->'assets'->a.asset_id->'journeys')::text AS journeys, (i.body->'tempoMpp')::text AS tempo,
       ARRAY (SELECT DISTINCT g.provider FROM noticeos.integration_connections g
         JOIN noticeos.connection_secrets s USING(workspace_id,connection_id)
-        WHERE g.provider IN ('google','mediavine','stripe','bing-webmaster','discord','ntasks','posthog','clarity','local-model')
+        WHERE g.provider IN ('google','mediavine','stripe','bing-webmaster','discord','ntasks','posthog','clarity','local-model',
+            'mercury','adsense','crux')
           AND g.workspace_id=c.workspace_id) AS connected
     FROM noticeos.config_documents c
     LEFT JOIN noticeos.assets a ON a.workspace_id=c.workspace_id AND (
@@ -119,12 +123,16 @@ export async function customerSchedules(store: WorkspaceStore, asset: string | n
       if (job === 'watch-windows' || connected.has('ntasks')) planned.push({ job, schedule: settings(job), assets: [null] });
     }
   }
+  const allowed = new Set(policy?.collectorProviders);
+  // A bank balance belongs to the workspace, so it needs no product.
+  if (asset === null && allowed.has('mercury') && connected.has('mercury')) {
+    planned.push({ job: 'mercury', schedule: settings('mercury'), assets: [null] });
+  }
   const rows = enrolled.filter((row): row is typeof row & { asset: string } => !row.isOs && row.asset !== null);
   if (!rows.length) return planned;
   const sites = rows.filter(row => policy ? selectedCustomerSite(policy, workspace, row.asset, row.domain) : row.domain).map(row => row.asset);
   if (policy && sites.length) planned.push({ job: 'hygiene', schedule: settings('hygiene'), assets: sites });
   const portfolioAssets = rows.map(row => row.asset);
-  const allowed = new Set(policy?.collectorProviders);
   const domainRows = rows.filter(row => row.domain);
   const providerSites = domainRows.filter(row => row.status !== 'pre-launch');
   const bingAssets = domainRows.filter(row => {
@@ -194,6 +202,24 @@ export async function customerSchedules(store: WorkspaceStore, asset: string | n
       return source?.status !== 'skipped' && source?.status !== 'not-applicable';
     }).map(row => row.asset) : portfolioAssets;
     if (scopedAssets.length) planned.push({ job, schedule, assets: [null], portfolioAssets: scopedAssets });
+  }
+  if (asset === null) {
+    // One sign-in, wallet or key covers every product, so each of these runs once for the workspace.
+    const registered = Object.fromEntries(rows.map(row => [row.asset, JSON.parse(row.sources)]));
+    const earning = new Set(adSenseAssignments({ assets: registered }).filter(row => !row.paused).map(row => row.asset));
+    const tempo = readTempoMppSettings(JSON.parse(rows[0]!.tempo ?? 'null'));
+    // Tempo payments are public: the saved wallet, with collection turned on, is the connection.
+    const selling = new Set(tempo?.enabled ? tempo.mappings.map(mapping => mapping.asset) : []);
+    const products = {
+      adsense: connected.has('adsense') ? domainRows.filter(row => earning.has(row.asset)) : [],
+      'tempo-mpp': rows.filter(row => selling.has(row.asset)),
+      crux: connected.has('crux') ? domainRows.filter(row => !['skipped', 'not-applicable'].includes(registered[row.asset]?.crux?.status)) : [],
+    };
+    for (const job of ['adsense', 'tempo-mpp', 'crux'] as const) {
+      if (allowed.has(job) && products[job].length) {
+        planned.push({ job, schedule: settings(job), assets: [null], portfolioAssets: products[job].map(row => row.asset) });
+      }
+    }
   }
   const pulls: unknown[] = JSON.parse(rows[0]!.pulls);
   const pullAssets: Array<string | null> = rows.filter(row => selectedCustomerPull(policy, row.workspace, row.asset, pulls)).map(row => row.asset);

@@ -18,13 +18,17 @@ export type TempoSaleKey = Pick<TempoDelivery, 'asset' | 'hash' | 'logIndex' | '
 const ASSET_HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$/;
 const MAX_BODY_BYTES = 4096;
 
-export function tempoSaleTokens(assetTokens: string | undefined, assets: Iterable<string>) {
-  const tokens = new Map<string, string>();
+/** Where a product answers for its own sales, and the token it accepts. */
+export interface TempoSaleSite { origin: string; token: string }
+
+/** A standalone installation's products, from the tokens its operator keeps in `ASSET_TOKENS`. */
+export function tempoSaleSites(assetTokens: string | undefined, assets: Iterable<string>) {
+  const sites = new Map<string, TempoSaleSite>();
   for (const asset of assets) {
     const token = ASSET_HOST.test(asset) && tokenFor(assetTokens, asset);
-    if (token) tokens.set(asset, token);
+    if (token) sites.set(asset, { origin: `https://${asset}`, token });
   }
-  return tokens;
+  return sites;
 }
 
 export function isTempoSaleProduct(value: unknown): value is string | null {
@@ -59,12 +63,12 @@ async function saleBody(response: Response): Promise<Record<string, unknown> | n
 }
 
 export async function pullTempoSales(
-  chainId: TempoMppChain, keys: TempoSaleKey[], tokens: Map<string, string>, fetchImpl: typeof fetch, deadline?: AbortSignal,
+  chainId: TempoMppChain, keys: TempoSaleKey[], sites: ReadonlyMap<string, TempoSaleSite>, fetchImpl: typeof fetch, deadline?: AbortSignal,
 ) {
   const batchDeadline = AbortSignal.any([AbortSignal.timeout(8_000), ...(deadline ? [deadline] : [])]);
   const candidates = new Map<string, TempoSaleKey>();
   for (const key of keys) {
-    if (tokens.has(key.asset)) candidates.set(`${key.asset}:${key.hash}:${key.logIndex}`, key);
+    if (sites.has(key.asset)) candidates.set(`${key.asset}:${key.hash}:${key.logIndex}`, key);
   }
   const sales: TempoSaleRecord[] = [];
   const pending = candidates.values();
@@ -72,12 +76,13 @@ export async function pullTempoSales(
     for (const key of pending) {
       if (batchDeadline.aborted) return;
       const signal = AbortSignal.any([batchDeadline, AbortSignal.timeout(2_000)]);
-      const url = new URL(TEMPO_MPP_SALE_LOOKUP_PATH, `https://${key.asset}`);
+      const { origin, token } = sites.get(key.asset)!;
+      const url = new URL(TEMPO_MPP_SALE_LOOKUP_PATH, origin);
       url.search = new URLSearchParams({ chainId: String(chainId), hash: key.hash, logIndex: String(key.logIndex) }).toString();
       try {
         const response = await fetchImpl(url.href, {
           method: 'GET',
-          headers: { authorization: `Bearer ${tokens.get(key.asset)}`, accept: 'application/json' },
+          headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
           redirect: 'manual',
           signal,
         });

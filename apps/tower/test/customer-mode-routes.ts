@@ -203,10 +203,6 @@ export const JOBS_NOT_RUN: Readonly<Record<string, Exclude<CustomerMode, { is: "
   "beads-hub": { is: "left out", why: "Checks the retired local task list; customer tasks live in Ntasks." },
   "beads-snapshot": { is: "left out", why: "Copies the retired local task list; customer tasks live in Ntasks." },
   "panel-refresh": { is: "left out", why: "The customer server publishes the same reports after each archive." },
-  "mercury": { is: "missing", why: "Bank balances are not collected in customer mode." },
-  "adsense": { is: "missing", why: "AdSense revenue is not collected in customer mode." },
-  "tempo-mpp": { is: "missing", why: "Tempo sales are not collected in customer mode." },
-  "crux": { is: "missing", why: "Page speed is not collected in customer mode." },
 };
 
 // Weather on the Wall is read by the browser, so no address shows it missing.

@@ -1203,6 +1203,12 @@ account read for the workspace, and keeps Bing under **Nightly reports**.
 A Stripe account waits when an active mapped site's collection is disabled, so a
 later run can still record that site's receipts.
 
+`mercury`, `adsense`, `tempo-mpp` and `crux` (page speed) add the bank account,
+AdSense revenue, Tempo sales and page speed in the same way: one run for the
+workspace, and none until it has connected that source. Tempo sale records also
+need the product's origin in `siteChecks` and the token its workspace saves on
+the **Tempo MPP** page.
+
 For a site that the standalone app already pulls, add a `sitePulls` entry
 with its `workspaceId`, asset ID in `asset`, existing bearer in `token` and the
 approved HTTPS endpoints in `urls`. Use the exact URLs saved under the
