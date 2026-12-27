@@ -25,7 +25,8 @@ export interface DeltaChipProps {
   className?: string;
 }
 
-/** A trend indicator. The caller chooses its color scale; the glyph always carries direction. */
+/** A trend indicator. The caller chooses its color scale; the glyph always
+ * carries direction. A change that prints as zero reads as no change. */
 export function DeltaChip({
   value,
   render = (n) => formatUsd(n),
@@ -34,21 +35,24 @@ export function DeltaChip({
   directionLabel,
   className,
 }: DeltaChipProps) {
-  const dir = direction(value);
-  const Icon = ICON[dir];
+  const magnitude = render(Math.abs(value));
+  // An arrow or a colour beside a printed zero would contradict it.
+  const level = magnitude === render(0);
+  const Icon = ICON[level ? "flat" : direction(value)];
+  const shownTone = level ? "neutral" : tone;
   return (
     <span
       className={cn(
         "inline-flex items-center gap-0.5 text-sm font-medium tabular-nums text-foreground",
-        TONE_CLASS[tone],
+        TONE_CLASS[shownTone],
         className,
       )}
-      data-tone={tone}
+      data-tone={shownTone}
       title={meaning}
       aria-label={meaning}
     >
       <Icon className="size-3.5" aria-hidden />
-      {render(Math.abs(value))}
+      {magnitude}
       {directionLabel ? ` ${directionLabel}` : null}
     </span>
   );
