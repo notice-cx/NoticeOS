@@ -46,6 +46,24 @@ claude mcp add --scope user --transport http ntasks https://ntasks.example.com/a
 
 On first use, a person must allow the agent in Ntasks. Notice's server keeps its asset report, panel and journey tools; its instructions and its `get_task_guide` name the Ntasks endpoint, and a task tool an agent listed before the switch is refused with the same address.
 
+## Add work in your own words
+
+**Add work** is under **Search** in the sidebar, and in the bar at the top of the screen on a phone. An owner or operator can use it from every page except the TV dashboard. It files one investigation and leaves you on the page you were on.
+
+1. Select **Add work** and describe an idea or a problem, up to 2,500 characters. Select **Continue**, or press **⌘Enter** (**Ctrl+Enter**). Nothing is sent yet.
+2. Check the product. Notice looks for a product's name or address in your text, then uses the product page you are on, then compares your words with stored alerts, findings and open tasks. Each suggestion says what it matched. When several products match, when you name a product other than the one on screen, or when a single word is shared, you choose.
+3. Read **Open tasks that may cover this**. **Use this task** files nothing.
+4. Check **Stored evidence to include**: alerts, findings and pages that share your words. Two or more shared words select a row. Clear any that do not belong.
+5. Select **File investigation**. A notice with the task's ID and **Open task** stays until you close it.
+
+The task goes to the project saved for that product in **Settings** > **Task projects**. It holds your words, the evidence you kept with its dates, and a link to the product. It says that it is an investigation and gives no permission to change, publish or release anything, whatever your text asks for. Notice compares words only: it asks no AI model and no provider, and it does not claim that the evidence is the cause.
+
+When the work cannot be filed, the panel says why and your text stays in that browser tab, also after a reload:
+
+- Ntasks is not connected, the product has no task project, or Ntasks has no project with the saved prefix. **Open Task projects** opens the setting.
+- The open tasks could not be read. Notice files nothing, because it cannot show whether the work is already there. Select **Try again**.
+- No answer arrived. The task may already be saved. **Send again** repeats the same request, and Ntasks saves it once. **Edit it as a new task** starts a separate one.
+
 ## File a finding as a task
 
 Findings and alert rows can each become one task in Ntasks. Both ways start from the same title, labels and metadata.
