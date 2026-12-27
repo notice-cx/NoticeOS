@@ -8,6 +8,7 @@ import { deniedSource, productGoalKey, productSignals, productStart, type Produc
 
 import { appliesTo, correctionCheck, describeWork, pauseConflicts, queuedTasks } from "@shared/correction-effects";
 import { activeCorrection, correctionEnd, corrections, isCorrection, type Correction } from "@shared/product-goal";
+import { runningChecks } from "@shared/watch-windows";
 export { audiences, corrections, type Correction } from "@shared/product-goal";
 
 type Product = AssetDetailFor<"sources"> | AssetDetailFor<"overview">;
@@ -69,7 +70,7 @@ export function understandProduct(data: Product, readings: SourceReading[], now:
   function advise(): Plan {
     if (denied) return check(`Check access to ${denied.label} before relying on its reports.`,
       "Past readings can’t confirm what’s happening now.");
-    if (data.watches.open.length && !suggestion?.separateInspection) return check();
+    if (runningChecks(data.watches.open).length && !suggestion?.separateInspection) return check();
     if (currentCode && (code.build === false || code.tests === false)) return check(
       "Identify which customer actions the failed check affects before planning improvements.",
       code.build === false ? "The latest build failed." : "The latest tests failed.");

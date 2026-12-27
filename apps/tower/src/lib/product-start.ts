@@ -6,6 +6,7 @@ import { isGoalPlan, type Audience, type GoalPlan } from "@shared/goal-plan";
 import { MAX_GOAL } from "@shared/product-goal";
 import { actions, goalMeasurements, goalTopic } from "./goal-measures";
 import { asAudience } from "./goal-work";
+import { runningChecks } from "@shared/watch-windows";
 
 type Identity = { id: string; createdAt: string };
 type Preferences = { read(key: string): string | null };
@@ -113,7 +114,7 @@ export function productStart(data: Snapshot, readings: SourceReading[], nowMs: n
   const access = accessState(readings, !!reportTime || !!traffic);
   const partial = stale || access !== null || readings.some(row => row.kind === "not-connected");
   const plan = { purpose, goal, audience: suggested, access, partial };
-  if (watches.open.length) return { ...plan, evidence: "A change is already being measured.",
+  if (runningChecks(watches.open).length) return { ...plan, evidence: "A change is already being measured.",
     next: "Check its result before proposing another change to the same experience." };
   if (failed) return { ...plan, evidence: `The latest daily report counted ${failed.last24h} ${failed.name.replaceAll("_", " ")}.`,
     next: "Check which user actions the failures affect before trying an improvement." };

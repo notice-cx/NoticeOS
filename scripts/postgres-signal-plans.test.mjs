@@ -28,7 +28,7 @@ function statement(file, declaration, includes) {
 const cases = [
   ['collector prior values', 'workers/ingest/src/signal-store.ts', 'PRIOR_VALUES_SQL', 'SELECT o.observed_date',
     "'asset-1.example', 'ga4', 'property-1', 'UTC', '2026-09-03', '2026-09-30'"],
-  ['watch aggregate', 'workers/ingest/src/watch-windows.ts', 'aggregateMetric', 'SELECT o.observed_date',
+  ['watch aggregate', 'workers/ingest/src/watch-windows.ts', 'readMetricDays', 'SELECT o.observed_date',
     "'asset-1.example', 'ga4', 'active_users', '2026-09-03', '2026-09-30'"],
   ['daily signal trend', 'workers/ingest/src/panel-source.ts', 'readDailySignalTrend', 'WITH current_property',
     "'asset-1.example', '2026-09-03', ARRAY['ga4', 'gsc', 'bing-webmaster'], '2026-09-30'"],

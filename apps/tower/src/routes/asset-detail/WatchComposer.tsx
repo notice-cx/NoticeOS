@@ -16,6 +16,7 @@ import {
   watchCheckDates,
   watchCheckOffsets,
   watchDayOf,
+  runningChecks,
   watchDaySpan,
   watchDraftBody,
   watchDraftIssues,
@@ -726,7 +727,7 @@ export function WatchesStrip({
   nowMs: number;
 }) {
   // A plan that has not shipped is listed apart: it has no check to be late.
-  const running = watches.open.filter((watch) => !watch.waiting);
+  const running = runningChecks(watches.open);
   if (running.length === 0 && watches.closed.length === 0) return null;
   const byId = new Map((handoffs ?? []).map((handoff) => [handoff.taskId, handoff]));
   return (

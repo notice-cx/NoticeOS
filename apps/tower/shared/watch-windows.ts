@@ -198,6 +198,12 @@ export interface OpenCheckDates {
   waiting?: boolean;
 }
 
+/** The open checks whose change has shipped. A plan still waiting for its deploy
+ * measures nothing yet, so it holds no other work back. */
+export function runningChecks<W extends { waiting?: boolean }>(open: readonly W[]): W[] {
+  return open.filter((watch) => !watch.waiting);
+}
+
 export type OpenCheckTiming =
   | { state: "undated" }
   /** The days start at the deploy, so nothing is due or late. */

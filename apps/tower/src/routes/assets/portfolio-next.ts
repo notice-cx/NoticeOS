@@ -23,6 +23,7 @@ import { nextProductWork } from "@/lib/next-work";
 import { heldChanges } from "@/lib/past-results";
 import { productSignals, readProductGoal } from "@/lib/product-start";
 import { correctionKey, readCorrections } from "@/lib/product-understanding";
+import { runningChecks } from "@shared/watch-windows";
 
 type Detail = AssetDetailFor<"overview">;
 
@@ -119,7 +120,7 @@ export function portfolioProduct({ card, detail, goal, correction = null, work, 
   const workMs = Date.parse(work?.generatedAt ?? "");
   const project = work && !isAmber(workMs, work.capturedAt, WORK_POLL_CADENCE_HOURS)
     ? work.projects.find(row => row.asset === card.id && row.ok) : undefined;
-  const checks = detail?.watches.open ?? [];
+  const checks = runningChecks(detail?.watches.open ?? []);
   return {
     productId: card.id, name: card.displayName, read: detail !== null, monitorOnly: card.senseOnly, goal, revenueUsd,
     suggestions: detail ? suggestions(detail, goal, Date.parse(detail.generatedAt)) : [],

@@ -160,6 +160,24 @@ it("holds the measured search, offers inspection elsewhere and remembers the out
   expect(after()).toMatchObject({ mode: "check", mayPublish: false });
 });
 
+it("lets other work go ahead while a planned change waits for its deploy", () => {
+  const { data, finding, assess } = input();
+  data.flags.open = [];
+  const plan: WatchWindowItem = {
+    id: "plan-1", metricIntegration: "ga4", metric: "sessions", scope: null, refKind: "manual", ref: "Shorter booking form",
+    registeredAt: "2026-07-01T00:00:00Z", nextCheckDate: null, readings: 0, checks: 1, status: "open",
+    outcome: null, outcomeNote: null, closedAt: null, note: null, waiting: true,
+  };
+  data.watches.open = [plan];
+  const review = () => understandProduct(data, [], now, goal, [], nextProductWork(data, goal, now, assess));
+  const measured = "A change is already being measured.";
+  expect(review()).toMatchObject({ work: { source: { key: finding.key } } });
+  expect(review().work?.mode).not.toBe("wait");
+  expect(review().plan.evidence).not.toBe(measured);
+  delete plan.waiting;
+  expect(review()).toMatchObject({ work: null, plan: { evidence: measured } });
+});
+
 const closedCheck = (id: string, more: Partial<WatchWindowItem> = {}): WatchWindowItem => ({
   id, metricIntegration: "gsc", metric: "clicks", scope: null, refKind: "annotation", ref: "ex-2", registeredAt: "2026-06-01T00:00:00Z",
   nextCheckDate: null, readings: 3, checks: 3, status: "closed", outcome: "ship_confirmed", outcomeNote: null,

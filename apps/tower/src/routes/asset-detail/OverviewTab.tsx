@@ -20,7 +20,7 @@ import { sourceReadings } from "@shared/connection-status";
 import { compareFindings, hiddenFindings } from "@shared/finding-value";
 import { ageMs, formatAge, isAmber, pulseAmber } from "@shared/freshness";
 import { productReportSummary } from "@shared/product-reports";
-import { countOpenChecks, openCheckTiming, overdueChecksText, watchResultText, watchScopeText, watchSeriesForSources, watchSeriesLabel, watchVerdictFigures, type WatchSeed } from "@shared/watch-windows";
+import { countOpenChecks, openCheckTiming, overdueChecksText, runningChecks, watchResultText, watchScopeText, watchSeriesForSources, watchSeriesLabel, watchVerdictFigures, type WatchSeed } from "@shared/watch-windows";
 import { WATCH_SERIES } from "@noticeos/contract/create-watch-window";
 import { WORK_POLL_CADENCE_HOURS } from "@shared/work";
 import { AgeBadge } from "@/components/AgeBadge";
@@ -260,7 +260,7 @@ function OutcomeChecks({ watches, handoffs, assetId, nowMs }: {
     ...watches.closed.map((watch) => ({ watch, open: false })),
   ];
   const counts = countOpenChecks(watches.open.map((watch) => openCheckTiming(watch, nowMs)));
-  const running = watches.open.filter((watch) => !watch.waiting).length;
+  const running = runningChecks(watches.open).length;
   return (
     <ListPanel
       title="Outcome checks"

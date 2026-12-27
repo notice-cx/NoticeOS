@@ -12,6 +12,7 @@ import { evidenceInstant } from "@shared/signal-liveness";
 import { isTaskId } from "@shared/tasks";
 import { WORK_POLL_CADENCE_HOURS } from "@shared/work";
 import { gradedResults, heldChanges, lastResult, type ClosedCheck } from "./past-results";
+import { runningChecks } from "@shared/watch-windows";
 
 // Only match the topic of a read-only check. The goal can be an instruction
 // not to increase a metric, so never infer a desired direction or target.
@@ -71,6 +72,7 @@ export function nextProductWork(
   };
   const finished: ClosedCheck[] = [...data.watches.closed, ...data.watches.earlier ?? []]
     .map(watch => ({ watch, tasks: tasksOf(watch) }));
+  const running = runningChecks(data.watches.open);
   const signals: WorkSignal[] = [];
   const measured = new Set<string>();
   for (const flag of data.flags.open) {
@@ -99,7 +101,7 @@ export function nextProductWork(
         !pulseAmber(nowMs, validity.generatedAt) && !pulseAmber(nowMs, validity.evidenceThrough);
       const topic = topics.some(pattern => pattern.test(goal) && pattern.test(finding.primary.label));
       const matchesTask = (tasks: readonly string[]) => validity.tasks.linked.some(({ taskId }) => tasks.includes(taskId));
-      if (data.watches.open.some(w => w.refKind === "annotation" && w.scope &&
+      if (running.some(w => w.refKind === "annotation" && w.scope &&
         (!separateSeries(w.scope, finding.scope) || matchesTask(tasksOf(w))))) {
         measured.add(finding.key);
       }
@@ -126,14 +128,14 @@ export function nextProductWork(
     ].filter(({ taskId }) => isTaskId(taskId))
     : null;
   const measuring: (WorkSource | null)[] = [];
-  for (const watch of data.watches.open) {
+  for (const watch of running) {
     if (watch.refKind === "decision" && snapshot?.items.some(item => item.key === watch.ref)) {
       measuring.push({ kind: "finding", key: watch.ref });
     } else if (watch.refKind !== "annotation" || !watch.scope) {
       measuring.push(null);
     }
   }
-  const scopedDeploy = data.watches.open.some(w => w.refKind === "annotation" && w.scope);
+  const scopedDeploy = running.some(w => w.refKind === "annotation" && w.scope);
   if (scopedDeploy) measuring.push(...signals.filter(s => s.kind === "alert" || measured.has(s.key)));
   const selected = selectNextWork({
     productId, goal, signals, tasks,

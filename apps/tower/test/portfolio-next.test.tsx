@@ -51,6 +51,14 @@ it("puts a failing journey before the same product's experiment and names what i
   ]));
 });
 
+it("counts a planned change as measured only once it has shipped", () => {
+  const measuring = (waiting: boolean) => read("shop.example", { detail: detail("shop.example", data => {
+    data.watches.open = [{ ...everyTabPayload().watches.open[0]!, nextCheckDate: waiting ? null : "2026-07-20", ...(waiting && { waiting }) }];
+  }) }).measuring;
+  expect(measuring(true)).toBeNull();
+  expect(measuring(false)).toEqual({ next: "2026-07-20" });
+});
+
 it("keeps a failed check in the running when no alert was raised for it", () => {
   const metric = (name: string) => ({ name, last24h: 3, avg7d: 0, total: null, series: [] }) as never;
   const failing = (name: string) => read("shop.example", { detail: detail("shop.example", data => { data.metrics.push(metric(name)); }) });

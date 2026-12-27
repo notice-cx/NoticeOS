@@ -22,6 +22,7 @@ import { CheckHandoff } from "./CheckHandoff";
 import { GoalPlanFields, GoalPlanSummary, GoalWorkList } from "./GoalPlan";
 import { SourceMatches, useSourceMatches } from "./SourceMatches";
 import { Understanding } from "./Understanding";
+import { runningChecks } from "@shared/watch-windows";
 
 interface Props {
   data: AssetDetailFor<"sources"> | AssetDetailFor<"overview">;
@@ -111,7 +112,7 @@ function GoalEditor({ data: page, readings: allReadings, nowMs, overview }: Prop
         goal: result.goal,
         plan: trusted ?? { audience: "Everyone", baseline: null, target: null, checkOn: null },
         purpose: result.purpose, website: assetTypeOf(asset) === "website",
-        measuring: data.watches.open.length > 0, urgent: !!result.inspectionOnly,
+        measuring: runningChecks(data.watches.open).length > 0, urgent: !!result.inspectionOnly,
       })} />}
       {!overview && result.partial && <Link to={tabPath(asset.id, "overview")}
         className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">
