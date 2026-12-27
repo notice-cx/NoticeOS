@@ -246,8 +246,8 @@ export function Ga4LaneConfig({ asset, config }: { asset: string; config: AssetG
         params={{ asset }}
         rows={config.eventParams}
         statesReadOnly={false}
-        describe="Read by the error report"
-        emptyHint="JavaScript-error report skips this product"
+        describe="Read by the error, event and purchase reports"
+        emptyHint="Reports by event parameter skip this product"
       />
     </div>
   );

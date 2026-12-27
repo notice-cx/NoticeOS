@@ -35,6 +35,7 @@ interface SourceBody {
     provisional: number;
   }[];
   pageSpeed: PanelPageSpeedRow[];
+  notAvailable: { integration: string; report: string; code: string; reason: string }[];
 }
 
 function today(offsetDays = 0): string {
@@ -188,6 +189,18 @@ describe('GET /api/panel-source — auth and arguments', () => {
     const body = await source('?asset=northwind.example&windowDays=7');
     expect(body.windowDays).toBe(7);
     expect(body.from).toBe(panelSourceCutoff(Date.now(), 7));
+  });
+});
+
+describe('GET /api/panel-source — families with nothing to read yet', () => {
+  it('says why an asset with GA4 reports has no purchase totals, and nothing for one without GA4', async () => {
+    await seedArchive();
+    expect((await source()).notAvailable).toEqual([]);
+    await seedArchive({ integration: 'ga4', report: 'events' });
+    expect((await source()).notAvailable).toMatchObject([{ integration: 'ga4', report: 'purchases', code: 'dimension-not-recorded',
+      reason: expect.stringContaining('purchase_kind') }]);
+    await seedArchive({ integration: 'ga4', report: 'purchases', providerRows: 2 });
+    expect((await source()).notAvailable).toEqual([]);
   });
 });
 

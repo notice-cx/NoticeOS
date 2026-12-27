@@ -64,6 +64,7 @@ import valueEventsJson from '../../../config/value-events.json';
 import { arrayField, asRecord, sha256Hex, stringField, wholeUtcDaysBetween } from './shared.js';
 import { withoutArchived } from './asset-registry.js';
 import { isGa4VisitorReport, newestCompletedDay, pastDays, type Ga4VisitorReport, type PastDaysResult } from '@noticeos/contract/signal-families';
+import { GA4_DIMENSION_UNREGISTERED, GA4_PURCHASE_KIND_PARAM, GA4_PURCHASES_REPORT, firstGa4DayWithRows } from './ga4-purchases.js';
 import { assetJourneyDefinitions, GA4_JOURNEY_REQUEST_LIMIT, runGa4Journeys, type JourneyConfig } from './ga4-journeys.js';
 
 const SCHEMA_VERSION = 1;
@@ -162,6 +163,9 @@ interface Ga4ReportSpec extends DumpReportSpec {
   /** Keep this many rows, those with the most of the first metric, and add the
    * rest up into one remainder, so a day stays small and its totals still add up. */
   topRows?: number;
+  /** An empty day is a measured zero once the property has reported a row for
+   * the same or an earlier day, and unknown before that. See {@link DumpPage.zeroSince}. */
+  zeroOnceSeen?: boolean;
 }
 
 interface BingReportSpec {
@@ -229,6 +233,25 @@ const GA4_REPORTS: Ga4ReportSpec[] = [
     name: 'event-state',
     dimensions: ['eventName', `${GA4_CUSTOM_EVENT_PREFIX}state`],
     metrics: [{ name: 'eventCount' }, { name: 'totalUsers' }],
+  },
+  {
+    // The filter keeps every other event out, so `(not set)` is a purchase or
+    // refund sent without the parameter. `purchaseRevenue` is net of refunds;
+    // the gross figure beside it shows what was subtracted.
+    name: GA4_PURCHASES_REPORT,
+    dimensions: [`${GA4_CUSTOM_EVENT_PREFIX}${GA4_PURCHASE_KIND_PARAM}`],
+    metrics: [
+      { name: 'ecommercePurchases' },
+      { name: 'grossPurchaseRevenue' },
+      { name: 'refundAmount' },
+      { name: 'purchaseRevenue' },
+    ],
+    dimensionFilter: {
+      filter: { fieldName: 'eventName', inListFilter: { values: ['purchase', 'refund'] } },
+    },
+    // Not `probeWhenAlwaysEmpty`: a sale can reach Google after the day's first
+    // read, and a probe would never ask for that day again.
+    zeroOnceSeen: true,
   },
   {
     name: 'pages-screens',
@@ -398,6 +421,10 @@ export interface DumpPage {
   /** On a bounded GA4 report's first page: how many rows were not kept, and each
    * metric's sum over them, in the response's metric order. */
   remainder?: { rows: number; metricValues: { value: string }[] };
+  /** On an empty `zeroOnceSeen` report: the first day this property reported a
+   * row for. The archive then says itself that the day is a measured zero; an
+   * empty page without it is unknown. */
+  zeroSince?: string;
 }
 
 export interface CollectedDump {
@@ -1298,7 +1325,8 @@ async function collectAndArchive(
       reportDate,
       requestedAt,
       dataState,
-      collected,
+      collected: target.integration === 'ga4' && reportSpec(GA4_REPORTS, report).zeroOnceSeen
+        ? await markMeasuredZero(env.STORE, target, report, reportDate, collected) : collected,
     });
     return quotaPressure(quota).length > 0 ? { ...outcome, allowanceLow: true } : outcome;
   } catch (error) {
@@ -1876,6 +1904,19 @@ function keepTopRows(pages: DumpPage[], { topRows, metrics: asked }: { topRows: 
   }));
 }
 
+/** An empty day of a `zeroOnceSeen` report, marked as a measured zero where an
+ * earlier read shows the property was reporting by then. Left unmarked where
+ * Google says it withheld rows. */
+async function markMeasuredZero(store: WorkspaceStore, target: GooglePropertyTarget, report: string, reportDate: string,
+  collected: CollectedDump): Promise<CollectedDump> {
+  const [page] = collected.pages;
+  if (collected.providerRows > 0 || !page) return collected;
+  if (asRecord(asRecord(page.response)?.metadata)?.subjectToThresholding === true) return collected;
+  const zeroSince = await firstGa4DayWithRows(store, target.asset, target.propertyRef, report, reportDate)
+    .catch((error: unknown) => { throw localStoreError(error, 'google', report); });
+  return zeroSince === null ? collected : { ...collected, pages: [{ ...page, zeroSince }, ...collected.pages.slice(1)] };
+}
+
 /**
  * A GA4 archive failure, with an exhausted budget told apart from an ordinary
  * rate limit. Both arrive as 429; only one needs an operator.
@@ -1912,7 +1953,7 @@ function unregisteredCustomDimensionError(
   if (named.length === 0) return null;
   // The state and its one fix, then Google's own words.
   return new SignalError(
-    'ga4_custom_dimension_unregistered',
+    GA4_DIMENSION_UNREGISTERED,
     `No GA4 custom dimension ${named.join(', ')} · register it in GA4 admin · Google: ${message}`,
   );
 }

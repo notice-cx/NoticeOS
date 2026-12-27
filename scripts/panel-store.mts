@@ -36,6 +36,7 @@ export const PANEL_RULES: readonly string[] = Object.freeze([
   'Rows with provisional=1 are days the provider is still filling in; leave them out of a change you compute.',
   'Read one report_date at a time: daily reads overlap, so never add rows or people across report dates.',
   'Except ga4_visitor_devices and ga4_visitor_landings: each report_date there is that one day, so their metrics add up across rows and days. row_grain=remainder is every combination too small to list: keep it in totals, and read a share computed from detail rows as a minimum. Where provider_truncated is true, the day had more rows than were read: its totals are floors and its shares are not minimums. Both tables count the same sessions: never add one to the other.',
+  'Except ga4_purchases, whose report_date is also that one day: its counts and amounts add up across purchase_kind and days within one currency. Amounts are Google Analytics figures in the currency of the row, and purchaseRevenue is already grossPurchaseRevenue minus refundAmount; never add any of them to booked revenue. purchase_kind (not set) was sent without the parameter, (no purchases or refunds) is a day measured as zero, and a day with no row is unknown.',
   'Bing weekly snapshots are revisions of each other; never sum them across collections.',
   'GSC page and query tables are top rows only; their totals never match signal_trend_daily.',
   'dataforseo_serp_panel, posthog_web_vitals, posthog_inp_targets and crux_page_speed rows are per device; filter to one device before counting.',
@@ -64,7 +65,7 @@ export interface PanelTableInfo {
   readonly sha256: string | null;
   readonly columns: readonly string[];
 }
-export type FamilyStatus = 'ok' | 'failing' | 'overdue' | 'missing' | 'imported' | 'paused' | 'unchecked';
+export type FamilyStatus = 'ok' | 'failing' | 'overdue' | 'missing' | 'imported' | 'paused' | 'unchecked' | 'not-available';
 export interface FamilyCollection {
   readonly state: string;
   readonly reportDate: string | null;
@@ -84,7 +85,10 @@ export interface FamilyReadiness {
   readonly newestReportDate: string | null;
   readonly ageDays: number | null;
   readonly collection: FamilyCollection | null;
+  /** Why there is nothing to read yet; only on a `not-available` family. */
+  readonly notAvailable?: NotAvailable;
 }
+interface NotAvailable { readonly code: string; readonly reason: string }
 
 type Json = Record<string, unknown>;
 const record = (value: unknown): Json | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Json : null;
@@ -160,7 +164,10 @@ async function legacyOrganicQuality(ref: PanelRef, tables: readonly PanelTableIn
 }
 
 /** A family's status from what the panel holds and how its collection stood. */
-function familyStatus(newestReportDate: string | null, role: 'collected' | 'imported', collection: FamilyCollection | null): FamilyStatus {
+function familyStatus({ newestReportDate, role, collection, notAvailable }: ReturnType<typeof familiesOf>[number]): FamilyStatus {
+  // Its archived reports, if any, are empty ones, so neither their age nor
+  // their collection says how the family stands.
+  if (notAvailable) return 'not-available';
   if (newestReportDate === null) return 'missing';
   if (role === 'imported') return 'imported';
   switch (collection?.state) {
@@ -181,6 +188,8 @@ function familyAttention(family: FamilyReadiness): { status: string; detail: str
   const failing = family.collection?.failing ?? [];
   switch (family.status) {
     case 'ok': return failing.length ? { status: 'earlier-failures', detail: `Newest day collected; failing days: ${days(failing)}.` } : null;
+    // Waiting for a first purchase needs nobody; a failed day does.
+    case 'not-available': return failing.length ? { status: 'not-available', detail: `${family.notAvailable!.reason} Failing days: ${days(failing)}.` } : null;
     case 'missing': return { status: 'missing', detail: `No report in this panel; collection is ${state}.` };
     case 'imported': return { status: 'imported', detail: `Imported by hand; newest report ${family.newestReportDate}, ${family.ageDays} days old.` };
     case 'failing': return { status: 'failing', detail: `Collection failing: ${days(failing)}. Newest report held: ${family.newestReportDate}.` };
@@ -192,13 +201,15 @@ function familyAttention(family: FamilyReadiness): { status: string; detail: str
 
 /** Each family a version's freshness.json records. A version published
  * before families were recorded lists the ones its sources name, unchecked. */
-function familiesOf(freshness: Json | null): { family: string; role: 'collected' | 'imported'; newestReportDate: string | null; collection: FamilyCollection | null }[] {
+function familiesOf(freshness: Json | null): { family: string; role: 'collected' | 'imported'; newestReportDate: string | null; collection: FamilyCollection | null; notAvailable?: NotAvailable }[] {
   if (Array.isArray(freshness?.families)) {
     return (freshness.families as unknown[]).flatMap(entry => {
       const row = record(entry), family = text(row?.family);
       if (!row || !family) return [];
+      const waiting = record(row.notAvailable), code = text(waiting?.code), reason = text(waiting?.reason);
       return [{ family, role: row.role === 'imported' ? 'imported' as const : 'collected' as const,
-        newestReportDate: text(row.newestReportDate), collection: record(row.collection) as FamilyCollection | null }];
+        newestReportDate: text(row.newestReportDate), collection: record(row.collection) as FamilyCollection | null,
+        ...(code && reason ? { notAvailable: { code, reason } } : {}) }];
     });
   }
   const families: ReturnType<typeof familiesOf> = [];
@@ -300,10 +311,11 @@ export function createPanelStore(root: string) {
         family: family.family,
         table: tableOf.has(`${family.family}.csv`) ? panelTableName(`${family.family}.csv`) : null,
         role: family.role,
-        status: familyStatus(family.newestReportDate, family.role, family.collection),
+        status: familyStatus(family),
         newestReportDate: family.newestReportDate,
         ageDays: family.newestReportDate === null ? null : daysSince(family.newestReportDate, asOf),
         collection: family.collection,
+        ...(family.notAvailable ? { notAvailable: family.notAvailable } : {}),
       }));
       const collection = record(freshness?.collection);
       const attention: { family: string | null; status: string; detail: string }[] = [];
