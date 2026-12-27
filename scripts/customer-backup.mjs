@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
+import { backupFailureLabel, backupRunOutcome, readBackupFailureDetail } from '../packages/contract/src/backup-evidence.mjs';
 import { cloudflareAccountId, storedD1Selection, CLOUDFLARE_D1_TARGETS } from '../packages/contract/src/cloudflare-d1.mjs';
 import { containerBackupStatus, requestContainerBackup } from './container-backup-channel.mjs';
 import { ntasksBackupAccess, ntasksBackupCredential, ntasksEndpoint, NTASKS_BACKUP_SCOPE_QUERY } from './ntasks-backup-access.mjs';
@@ -13,6 +14,7 @@ export const CUSTOMER_BACKUP_EFFECT_MS = 900_000;
 const EXPORT_MS = 180_000;
 const REQUEST_MS = 10_000;
 const WAKE_MS = 60_000;
+const MAIL_RETRY_MS = 5 * 60_000;
 const FAIL_TASKS = Object.freeze({ ok: false, stage: 'taskHub', cause: 'stage_failed' });
 const FAIL_WORKER = Object.freeze({ ok: false, stage: 'preparation', cause: 'worker_unavailable' });
 const BUSY = Object.freeze({ ok: false, stage: 'preparation', cause: 'worker_busy' });
@@ -49,13 +51,80 @@ export function customerBackupGateway(backup, trigger, header, proof) {
   };
 }
 
+const utc = at => `${at.slice(0, 16).replace('T', ' ')} UTC`;
+
+/** Fixed words, times and the server's own address. Nothing here comes from a workspace. */
+function serverBackupMessage({ failedAt, detail }, lastGood, origin) {
+  const failure = readBackupFailureDetail(detail);
+  return { subject: `Backup failed on ${new URL(origin).hostname}`.slice(0, 128), text: [
+    `The nightly backup of your Notice server ${origin} failed.`, '',
+    `Backup of: ${utc(failedAt)}`,
+    `What failed: ${failure ? backupFailureLabel(failure) : 'The cause was not recorded'}`,
+    ...(detail?.startsWith('backup-copy:full-local') ? ['A complete backup was saved on the server before that.'] : []),
+    lastGood ? `Last nightly backup that finished: ${utc(lastGood)}` : 'No nightly backup has finished since the workspace that owned the backups was deleted.', '',
+    'You get this email because the workspace named in customer-runtime.json was deleted, so no workspace shows the backups.', '',
+    'When the cause is fixed, make a backup with: noticeos backup',
+    'The next email comes when a backup fails after one that finished.', ''].join('\n') };
+}
+
+/** Emails the server's operator that its backups fail, while no workspace owns
+ * them. One email covers every failure until a backup finishes. `file` keeps that
+ * over a restart, and an email the relay refused is sent again. The failure is
+ * kept without an address `to` too, and an address that comes later is told of it.
+ * `deletion` names what left the backups without an owner: another one starts anew. */
+function serverBackupNotice({ file, deletion, lastGood, origin, to, send, now, log }) {
+  let state, retryAt = -Infinity, work = Promise.resolve();
+  const inTurn = step => work = work.then(step).catch(() => log({ event: 'backup-notice', outcome: 'failed' }));
+  const save = async next => {
+    state = next;
+    if (next === null) return rm(file, { force: true });
+    await writeFile(file + '.next', JSON.stringify(next), { mode: 0o600 });
+    await rename(file + '.next', file);
+  };
+  const load = async () => {
+    if (state !== undefined) return;
+    const finished = await lastGood();
+    let saved = null;
+    try { saved = JSON.parse(await readFile(file, 'utf8')); } catch { /* None was saved, or it cannot be read. */ }
+    // An older version of the app finishes backups without this file.
+    const current = saved?.deletion === deletion && typeof saved.failedAt === 'string' && !(finished && finished >= saved.failedAt);
+    state = current ? saved : null;
+  };
+  const deliver = async () => {
+    if (!to || !state || state.sentTo === to || now() < retryAt) return;
+    retryAt = now() + MAIL_RETRY_MS;
+    await send(serverBackupMessage(state, await lastGood(), origin));
+    await save({ ...state, sentTo: to });
+    log({ event: 'backup-notice', outcome: 'sent' });
+  };
+  return {
+    /** Only a nightly failure starts one: whoever asks for a backup reads its result. */
+    record: (result, scheduledAt) => inTurn(async () => {
+      await load();
+      if (result?.ok) { if (state) await save(null); return; }
+      if (!scheduledAt) return;
+      retryAt = -Infinity;
+      await save({ deletion, failedAt: scheduledAt, detail: backupRunOutcome(result).detail, sentTo: state?.sentTo ?? null });
+      await deliver();
+    }),
+    tick: () => inTurn(async () => { await load(); await deliver(); }),
+    whenIdle: () => work,
+  };
+}
+
 /** `connections` is false when the workspace only stands in for a deleted one:
  * its tasks and databases were never part of this server's backup. */
-export function createCustomerBackup({ address, workspaceId, credentialsKey, ntasksOrigin, client, staging, connections = true,
+export function createCustomerBackup({ address, workspaceId, credentialsKey, ntasksOrigin, client, staging, connections = true, leftOut,
   fetchImpl = fetch, requestBackup = requestContainerBackup, backupStatus = containerBackupStatus, wait = delay }) {
   let active = false, healthy = false, runs = 0;
   let busySince, reportedBusyAt;
   let revision;
+
+  const lastNightly = staging + '.last-nightly';
+  const lastGood = async () => {
+    try { return await readFile(lastNightly, 'utf8'); }
+    catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+  };
 
   const connection = async provider => connections ? readCustomerConnection({ address, workspaceId }, provider) : null;
 
@@ -123,10 +192,7 @@ export function createCustomerBackup({ address, workspaceId, credentialsKey, nta
     // restart catch-up. Keep only the last completed nightly occurrence beside staging.
     serverOnly: !connections,
     async serverNightly(scheduledAt, signal, now = Date.now) {
-      const last = staging + '.last-nightly';
-      try {
-        if ((await readFile(last, 'utf8')) === scheduledAt) return null;
-      } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      if (await lastGood() === scheduledAt) return null;
       const result = await this.run(signal);
       if (result.cause === 'worker_busy') {
         // An interrupted app can leave the worker finishing its copy. A stale
@@ -142,11 +208,15 @@ export function createCustomerBackup({ address, workspaceId, credentialsKey, nta
       }
       busySince = reportedBusyAt = undefined;
       if (result.ok) {
-        await writeFile(last + '.next', scheduledAt, { mode: 0o600 });
-        await rename(last + '.next', last);
+        await writeFile(lastNightly + '.next', scheduledAt, { mode: 0o600 });
+        await rename(lastNightly + '.next', lastNightly);
       }
       return result;
     },
+    operatorNotice: ({ origin, to, send, now, log }) => serverBackupNotice({ file: staging + '.operator-notice', origin, to, send, now, log,
+      deletion: leftOut ? `${leftOut.workspaceId} ${leftOut.day}` : null,
+      // A backup under a named workspace leaves no date here, so one from before this deletion is not the last.
+      async lastGood() { const at = await lastGood(); return at && at < leftOut?.day ? null : at; } }),
     healthy: () => healthy,
     check,
     /** The worker or Ntasks can be away for a moment while the app starts, so

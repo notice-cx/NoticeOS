@@ -58,18 +58,21 @@ test('a server whose settings file names a workspace without records', { timeout
       writeFileSync(settings, JSON.stringify({ workspaces: [{ workspaceId: north.id }] }));
       const remove = before => deleteWorkspace('delete', { live, workspaceId: north.id, files: path.join(root, 'files'), settings, deleted: list, pause: 50, before,
         ask: async () => north.name, say: line => said.push(line), now: () => Date.parse(`${day}T12:00:00Z`) });
-      const used = { ...naming(south), siteChecks: [], leftOut: { workspaceId: north.id, day } };
+      const used = { ...naming(south), siteChecks: [], leftOut: { workspaceId: north.id, day, emailed: false } };
       await assert.rejects(remove(async step => { if (step === 'records') throw new Error('stopped'); }), /stopped/u);
       assert.deepEqual(await start(naming(north)), used, 'after an interrupted deletion');
       await remove();
       assert.match(said[0], /names it in workspaces, and this command does not change that file\. The app leaves the workspace out at its next start and puts South in its place/u);
       assert.deepEqual(await start(naming(north)), used);
-      assert.match(leftOutLine(used.leftOut, { backup: true }), new RegExp(`still names workspace ${north.id}, whose deletion began on ${day}\\.`, 'u'));
+      assert.equal((await start({ ...naming(north), operatorEmail: 'operator@example.test' })).leftOut.emailed, true);
+      assert.match(leftOutLine(used.leftOut, { backup: true }), new RegExp(`still names workspace ${north.id}, whose deletion began on ${day}\\..* Set operatorEmail there to get an email when one fails\\.`, 'u'));
+      assert.match(leftOutLine({ ...used.leftOut, emailed: true }, { backup: true }), /When one fails, operatorEmail gets an email\./u);
 
       const asked = [];
       let respond = async () => ({ ok: true });
-      const backup = createCustomerBackup({ address: db.address, workspaceId: south.id, credentialsKey: key, ntasksOrigin: 'https://tasks.example', connections: false,
+      const serverCopy = leftOut => createCustomerBackup({ address: db.address, workspaceId: south.id, credentialsKey: key, ntasksOrigin: 'https://tasks.example', connections: false, leftOut,
         client: '/fixture', staging: path.join(root, 'staging'), backupStatus: async () => ({ available: true }), requestBackup: async (_client, { signal, ...request }) => { asked.push(request, await backup.sameTaskRevision()); return respond(signal); } });
+      const backup = serverCopy(used.leftOut);
       const gateway = customerBackupGateway(backup, { fetch: () => assert.fail('no replacement workspace credentials') });
       const client = createCloudflareD1BackupClient({ repoRoot: '/state', transport: 'container', readBootstrap: () => ({ OPERATOR_TOKEN: 'example' }),
         fetchImpl: (url, init) => gateway(new Request(url, init)) });
@@ -149,6 +152,68 @@ test('a server whose settings file names a workspace without records', { timeout
         assert.equal(backup.healthy(), true);
         assert.equal(logs.filter(row => row.job === 'backup').at(-1).ok, true);
       } finally { await blocked.close(); }
+
+      // Nobody's pages show these backups, so the person who runs the server gets an email.
+      const emails = [];
+      let relay = true, night = 3;
+      const failing = { ok: false, stage: 'postgres', cause: 'stage_failed' };
+      const opened = async (act, { to = 'operator@example.test', by = backup } = {}) => {
+        const run = createCustomerSchedules({ workspaces: used.workspaces, connectionString: db.address, grantConnectionString: db.grantConnectionString,
+          backup: by, now: () => clock, backupResumeSince: clock - 60000, effectLimits: { backup: CUSTOMER_BACKUP_EFFECT_MS }, log: entry => logs.push(entry),
+          operator: to && { origin, to, async send(message) { if (!relay) throw new Error('relay away'); emails.push(message); } } });
+        const at = async time => { clock = time; await run.tick(); await run.whenIdle(); };
+        try { await act(run, at); } finally { await run.close(); }
+      };
+      const watched = (answer, act, options) => opened(async (run, at) => {
+        respond = async () => answer;
+        await at(due + ++night * 86_400_000);
+        await act?.(run, at);
+      }, options);
+      const reopened = options => opened((_run, at) => at(clock + 60_000), options);
+      await watched(failing, run => run.manualBackup());
+      await watched(failing);
+      assert.equal(emails.length, 1, 'one email for every failure since the last backup that finished, also after a restart');
+      assert.deepEqual(Object.keys(emails[0]), ['subject', 'text']);
+      assert.equal(emails[0].subject, 'Backup failed on 127.0.0.1');
+      assert.match(emails[0].text, /Backup of: 2026-12-28 04:00 UTC\nWhat failed: Operational database failed\nLast nightly backup that finished: 2026-12-26 04:00 UTC\n/u);
+      for (const who of [north, south]) for (const value of [who.name, who.name.toLowerCase(), who.id, who.service]) {
+        assert.equal(JSON.stringify(emails).includes(value), false, 'the email names no customer');
+      }
+      await watched({ ok: true }, async run => { respond = async () => failing; await run.manualBackup(); });
+      assert.equal(emails.length, 1, 'a person who asked for the backup reads its result');
+      relay = false;
+      await watched({ ok: false, stage: 'retention', cause: 'stage_failed', backup: { complete: true, local: { status: 'completed' } } }, async (run, at) => {
+        assert.equal(emails.length, 1);
+        relay = true;
+        await at(clock + 60_000);
+        assert.equal(emails.length, 1);
+        await at(clock + 5 * 60_000);
+      });
+      assert.equal(emails.length, 2, 'an email the relay refused is sent later');
+      assert.match(emails[1].text, /A complete backup was saved on the server before that\./u);
+      assert.deepEqual(logs.filter(row => row.event === 'backup-notice').map(row => row.outcome), ['sent', 'failed', 'sent']);
+
+      const older = { ...backup, operatorNotice: () => null };
+      await watched({ ok: true }, undefined, { by: older });
+      await watched(failing);
+      assert.equal(emails.length, 3, 'an older version of the app finished a backup in between');
+      assert.match(emails[2].text, /Backup of: 2027-01-02 04:00 UTC\n.*\nLast nightly backup that finished: 2027-01-01 04:00 UTC\n/u);
+
+      await watched(failing, async run => { respond = async () => ({ ok: true }); await run.manualBackup(); }, { to: null });
+      await watched(failing, undefined, { to: null });
+      assert.equal(emails.length, 3, 'without an address nothing is sent');
+      await reopened();
+      assert.equal(emails.length, 4, 'an address set while backups fail is told at the next start');
+      assert.match(emails[3].text, /Backup of: 2027-01-04 04:00 UTC\n/u);
+      const second = { to: 'second@example.test' };
+      await reopened(second);
+      await reopened(second);
+      assert.equal(emails.length, 5, 'a changed address gets its own email, once');
+
+      await watched(failing, undefined, { ...second, by: serverCopy({ ...used.leftOut, day: '2027-01-05' }) });
+      assert.equal(emails.length, 6, 'the next deletion starts anew');
+      assert.match(emails[5].text, /Backup of: 2027-01-05 04:00 UTC\n.*\nNo nightly backup has finished since the workspace that owned the backups was deleted\.\n/u);
+      assert.deepEqual(live.sql(`SELECT count(*)::int AS n FROM noticeos.job_runs WHERE job='backup'`), [{ n: '0' }]);
     });
 
     await t.test('without another active customer the app says so and stops', async () => {
