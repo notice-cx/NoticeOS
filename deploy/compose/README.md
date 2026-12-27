@@ -387,17 +387,24 @@ response makes no DataForSEO request. The job checks recorded archive failures
 and up to seven recent days of confirmed purchases for interrupted writes
 without a failure record. Recovery checks the currently approved assets.
 
-The saved responses decide which searches belong to a report, not the current
-settings. A report is published for the tracked terms, competitors, location and
-language it was bought with, also when they have changed since. Responses saved
-by an earlier release do not name the searches of their report, and the current
-settings then decide. A report with a lost or refused search is published
-without that search and recorded as incomplete. A search panel is also published
-without a search that DataForSEO reported as failed. When no saved response can
-be used, or when the current settings still ask for a missing search that is not
-known to be paid for, nothing is published: the saved responses stay in storage
-and the date is recorded as failed. Temporary copies are removed only after the
-report is recorded and its archive is verified.
+Each saved response names all searches of its report. A report is therefore
+published for the tracked terms, competitors, location and language it was bought
+with, also when they have changed since. Responses saved by an earlier release do
+not name the searches, and the current settings then decide. A site that has no
+tracked term left has no search panel, and none is published for it.
+
+A search is left out, and the report is recorded as incomplete, when its paid
+response was lost or cannot be used, when DataForSEO refused the search as
+invalid, or, in a search panel, when DataForSEO named an error of its own servers
+for that search. Any other missing search is not known to be paid for. The report
+is published without it only when the current settings ask for no such search: its
+term has ended or was removed, and no term was added since. Otherwise, and when no
+saved response can be used, nothing is published: the saved responses stay in
+storage and the date is recorded as failed. For a search panel or a list of
+competitor terms that was stopped halfway, the job buys the missing searches
+instead, as the [integrations guide](../../docs/11-integrations.md) describes.
+Temporary copies are removed only after the report is recorded and its archive is
+verified.
 
 For each enabled nightly site report or counter feed already pulled by this
 app, add a `sitePulls` entry with the

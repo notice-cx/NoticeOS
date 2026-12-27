@@ -1276,18 +1276,27 @@ On a customer server, a report that was paid for on an earlier day and never
 archived is archived from its saved answers, at no cost. The daily recovery does
 this, and so does the weekly collection when it starts. Until it has worked, no
 scheduled collection buys the report again before its next regular date, and a run
-that leaves it out for this reason is marked as failed. Every saved answer names all
-searches of its report, so a search term or a competitor that changed since makes no
-difference. Answers that an earlier version saved do not name them, and the current
-settings then decide which searches belong to the report. A paid answer that was lost, or
-a search that DataForSEO refused, is left out, and the report is recorded as incomplete.
-A search panel is also recorded without a search that DataForSEO reported as failed.
-A search that was not paid for is no part of the report once its term has ended or was
-taken off the list. The report is bought again when no usable answer was saved for it, or
-when it still misses a search that is not known to be paid for and no recovery finishes
-it.
-A list of competitor terms or AI questions that was paid for in full is not bought
-again before its 28 days are over.
+that leaves it out for this reason is marked as failed.
+
+Each saved answer names all searches of its report, so a search term or a competitor that
+changed since makes no difference to the searches that were paid for. An answer that an
+earlier version saved does not name them, and the current settings then decide which
+searches belong to the report. A site that has no tracked search term left has no search
+panel, and none is archived for it.
+
+The report is archived without these searches, and recorded as incomplete:
+
+- a search whose paid answer was lost or cannot be used
+- a search that DataForSEO refused as invalid
+- in a search panel, a search for which DataForSEO named an error of its own servers
+
+Any other search without an answer is not known to be paid for. The report is archived
+without it only when the current settings ask for no such search: its term has ended or
+was taken off the list, and no term was added since. Otherwise the report is bought
+again, unless the daily recovery finishes it as described below. It is also bought again
+when no usable answer was saved for it. A list of competitor terms or AI questions that
+was paid for in full is not bought again before its 28 days are over.
+
 When a search panel or a list of competitor terms is stopped halfway, the daily recovery
 finishes it: it reads the saved answers and buys only the missing searches. It does this
 whether the weekly collection, a collection that a person started or an earlier recovery
@@ -1297,18 +1306,31 @@ own servers, or no answer from DataForSEO can stop a report. The recovery tries 
 each day for a week from the day the report was due. It works on the reports of one
 day at a time and takes the oldest day first, also before reports of a later day that an
 outage left owed. When two collections of one report were stopped after something was
-paid for, it finishes only the newer one, also when an outage stopped one of them. When
-every search was paid for but the report could not be stored, it stores the report from
-the answers that were saved. Search terms that have ended since are not bought. When the
-purchase records of a report cannot be read, or its search panel has too many terms by
-then, the report waits for the next recovery. The recovery is then marked as failed, and
-its log names the site, the report and an error code in an entry
-`dataforseo_stopped_report_waits`. A report for
-which DataForSEO answered no search waits for its next collection, unless an outage left
-it owed.
+paid for, it finishes only the newer one, also when an outage stopped one of them. It
+goes by the current search terms: it also buys one that was added since, leaves out one
+that was removed, and buys none that has ended. When the **Bet** of a term was changed
+since, it neither uses the answers saved for that term nor buys them again, and records
+the report as incomplete. When every search was paid for but the report could not be
+stored, a standalone installation stores it the same way from the answers that were
+saved, and a customer server archives it as described above. A report for which
+DataForSEO answered no search waits for its next collection, unless an outage left it
+owed.
 
-This needs a daily recovery that runs. A standalone installation runs it with the job
-**Traffic and search archives**, and not while that job or **Search rankings and
+A report that the recovery still has to finish waits for the next one when its purchase
+records, its saved answers or the competitor report that it started from cannot be read.
+A search panel also waits when the site tracks more than 31 search terms by then. The
+recovery buys nothing for a report that waits, and is marked as failed. The log then has
+an entry `dataforseo_stopped_report_waits`:
+
+- On a standalone installation, the entry names the site, the report and an error code.
+- On a customer server, it gives only the error code, because the log there holds no site
+  names. With the code `config_invalid`, look for the site that tracks more than 31 terms:
+  the **Tracked search terms** card on each site's **Settings** tab shows the number.
+
+The recovery goes on with the search panel once the site tracks 31 terms or fewer.
+
+All of this needs a daily recovery that runs. A standalone installation runs it with the
+job **Traffic and search archives**, and not while that job or **Search rankings and
 backlinks** is paused. On a customer server it is the job **Missed search reports**,
 which needs its own approval and does not run while it is paused.
 
@@ -1363,8 +1385,10 @@ When a paid answer cannot be saved, the collector goes on and stores the report 
 the answers it holds. For a search panel or a list of competitor terms it also tries
 to save the answer once more at the end, unless another run has saved one by then.
 After three such answers it buys no more searches for that report. When neither an
-answer nor the report could be stored, the next daily recovery does not buy that search
-again, also on the same day, and stores the report with the other answers.
+answer nor the report could be stored, the daily recovery does not buy that search again.
+When other answers were saved, it stores a search panel or a list of competitor terms with
+them: a standalone installation also on the same day, a customer server from the next day
+on.
 
 When the app's own storage cannot be read, the collector cannot tell what was paid
 for, so it buys nothing for that report, and a scheduled run is marked as failed.
