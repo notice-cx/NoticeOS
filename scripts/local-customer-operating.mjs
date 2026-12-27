@@ -159,8 +159,9 @@ function customerOperating(config, plan, compose = false) {
       || config.mailRecipients !== undefined && (!Array.isArray(config.mailRecipients)
         || config.mailRecipients.length < 1 || config.mailRecipients.length > 64
         || config.mailRecipients.some(email => typeof email !== 'string' || email.length > 320 || !EMAIL.test(email)))
+      // An empty list names nobody, so taking the last operator out never stops the server from starting.
       || config.installationOperators !== undefined && (!Array.isArray(config.installationOperators)
-        || config.installationOperators.length < 1 || config.installationOperators.length > 16
+        || config.installationOperators.length > 16
         || config.installationOperators.some(email => typeof email !== 'string' || email.length > 320 || !EMAIL.test(email)))
       || config.operatorEmail !== undefined && !mailAddress(config.operatorEmail)
       || !Array.isArray(config.workspaces) || config.workspaces.length < 1 || config.workspaces.length > 64

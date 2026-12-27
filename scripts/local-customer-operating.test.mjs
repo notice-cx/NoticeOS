@@ -59,7 +59,8 @@ test('the operator chooses the one loopback database and only explicit providers
   ]) assert.throws(() => read(override), /private customer config/u);
   assert.equal(read().installationOperators, undefined, 'no one is the operator until the host names a person');
   assert.deepEqual(read({ installationOperators: ['Operator@example.test', 'operator@example.test'] }).installationOperators, ['operator@example.test']);
-  for (const installationOperators of [[], 'operator@example.test', ['*'], [null], ['@example.test'], Array.from({ length: 17 }, (_, i) => `p${i}@example.test`)]) {
+  assert.deepEqual(read({ installationOperators: [] }).installationOperators, [], 'the last operator can be taken out');
+  for (const installationOperators of ['operator@example.test', ['*'], [null], ['@example.test'], Array.from({ length: 17 }, (_, i) => `p${i}@example.test`)]) {
     assert.throws(() => read({ installationOperators }), /private customer config/u, JSON.stringify(installationOperators));
   }
   const calendars = [{ workspaceId: config.workspaces[0].workspaceId, origins: ['https://calendar.example.test'] }];
