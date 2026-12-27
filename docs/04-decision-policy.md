@@ -48,9 +48,14 @@ score = (P_success × ΔV_predicted × F) / C_fully_loaded / max(T_signal, 2wk)
 ([the fields and their limits](../config/beads.README.md#what-a-task-is-worth)).
 An agent writes both through the task tools' `card` and `change_class`
 arguments on `create_task`, `create_tasks` and `update_task`; the operator
-writes them in the Tower's New task and on a task's page in Tasks. No
-surface ranks tasks by this function today: the Tasks page is the Ntasks UI,
-which lists tasks by status. When a task with a card
+writes them in the Tower's New task and on a task's page in Tasks. The Tasks
+page is the Ntasks UI, which lists tasks by status. **What to work on next** in
+[Portfolio](tower/sites.md#what-to-work-on-next) ranks ready improvements by this
+function (`selectPortfolioWork` in
+`packages/contract/src/portfolio-selection.ts`). Customer problems, then
+possible problems, then necessary upkeep go ahead of every improvement and are
+not scored. An improvement without a card is placed below the scored ones and
+says that nobody has estimated its value. When a task with a card
 closes as done, through the task tools, the hosted Tasks API or the Tower's
 task lane, the server keeps the card as it stood in the task's metadata as
 `noticeos_card_shipped`, with the close time and the commit the close reason
