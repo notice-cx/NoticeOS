@@ -26,6 +26,8 @@ Three parts of that sentence need definition:
   system's core efficiency metric is **retained improvement per operator-minute**,
   and a system that routes every change through four manual steps has failed the
   objective regardless of how good the changes are.
+  **State:** nothing measures those minutes yet.
+  [Doc 28](28-founder-attention.md) defines them and plans the pilot.
 
 ## Value contribution and ROI, defined
 
