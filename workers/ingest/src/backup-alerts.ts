@@ -94,15 +94,18 @@ export async function checkBackupAlert(tx: Transaction, nowMs: number, options: 
   // successful run after that incident can resolve it. A replay can also
   // contain a recovery and the next failure together.
   const open = await readOpenAlert(tx, asset, RULE);
-  if (open && ran) {
-    const previous = JSON.parse(open.ruleInputs ?? '{}');
-    const observed = previous.failedAt ?? previous.missedAt;
-    if (observed && lastRan >= Date.parse(observed)) await resolveOpen(tx, asset, RULE, now);
-  }
+  const reported = JSON.parse(open?.ruleInputs ?? '{}');
+  const observed = reported.failedAt ?? reported.missedAt;
+  if (ran && observed && lastRan >= Date.parse(observed)) await resolveOpen(tx, asset, RULE, now);
   if (!schedule.enabled || (!failure && !missed)) return;
   const reason = failure ? readBackupFailureDetail(state.detail) : null;
   const cause = reason ? backupFailureLabel(reason) : failure ? 'Backup failed' : 'Scheduled backup did not finish';
   const at = failure ?? missed!;
+  // Each alert sends one message. While every night still saves a complete
+  // backup, a person may leave the alert open or acknowledge it, so the first
+  // night that saves none closes it and raises another.
+  const savedBefore = reported.failedAt && reported.failedAt === reported.lastGoodAt;
+  if (savedBefore && at !== good) await resolveOpen(tx, asset, RULE, now);
   const copy = failure ? COPIES.get(state.detail?.split(' · ').at(-2) ?? '') : undefined;
   const lastGoodOnlyLocal = readBackupFailureDetail(state.good_detail)?.stage === 'offsite';
   const previous = good ? 'Last complete backup ' + good.slice(0, 16).replace('T', ' ') + ` UTC${lastGoodOnlyLocal ? ', only on this machine' : ''}.`

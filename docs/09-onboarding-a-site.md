@@ -11,7 +11,7 @@ break, and what its own repository's agents must read instead of pulling data
 from providers themselves.
 
 For the first release, the operator implements the report endpoint and writes
-the asset's `AGENTS.md`. NoticeOS shows observed report coverage; asset
+the asset's `AGENTS.md`. Notice shows observed report coverage; asset
 agent execution stays manual, and its pause check is unavailable.
 Completing data setup does not grant agent execution authority. See
 [doc 14](14-design.md) for the onboarding screen as built and the kill-switch
@@ -30,7 +30,7 @@ Two rules follow, and they belong in the contract, not in one asset:
 
 1. **The asset's report contains only what its own infrastructure can measure**
    (worker requests, storage counts, first-party database rows). Client-side
-   analytics (GA4) are an *external* signal — NoticeOS pulls them centrally
+   analytics (GA4) are an *external* signal — Notice pulls them centrally
    (the same collection path as Search Console), and the Tower joins them on
    the asset id.
    Never make an asset call the GA4 API to report on itself.
@@ -141,7 +141,7 @@ consent check it shares with S5.
 ## Deploy annotation
 
 An asset whose deploy pipeline already posts a deploy notification (a Discord
-webhook, for example) sends the same notification to the NoticeOS ingest to
+webhook, for example) sends the same notification to the Notice ingest to
 mark deploys on its S1/S2 timelines — no new integration code in the asset. Its
 first natural experiment is then already set up: the first deploy batch after
 the panel baseline, compared against that baseline.

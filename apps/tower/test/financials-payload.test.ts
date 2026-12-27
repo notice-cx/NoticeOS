@@ -95,6 +95,9 @@ describe("a month's total and its missing days", () => {
   const reported = [10, 11, 12, 13, 14].map(day);
   /** Older days, the 6th left out, saved while the page is being read. */
   const imported = [4, 5, 7, 8, 9].map(day);
+  /** Only the check for missing days names each account. */
+  const missingDaysRead = "r.account_ref AS account";
+  const refuse = (wanted: string) => watching(ctx.call, async (sql) => { if (sql.includes(wanted)) throw new Error("read refused"); });
   const amountsRead = /FROM noticeos\.financial_ledger\s+(?:l\s+LEFT JOIN|WHERE period_month <=)/;
 
   it.each(["Money", "the Wall"])("come from one moment on %s, whatever is saved between the two reads", async (page) => {
@@ -121,14 +124,30 @@ describe("a month's total and its missing days", () => {
     expect(await read(ctx.call)).toEqual({ revenue: 100, gaps: ["2026-08-06"] });
   });
 
+  it("call no product's revenue zero when its first days are saved between the two reads", async () => {
+    await ledger({ kind: "cost", asset: "meadow.example", period: "2026-08", family: "api", minor: 300 });
+    let saved = false;
+    const store = watching(ctx.call, async (sql) => {
+      if (saved || !sql.includes("SELECT DISTINCT asset_id")) return;
+      saved = true;
+      await writeRevenue(ctx.call, reported);
+    });
+    const read = async (from: WorkspaceStore) => {
+      const { properties } = await buildFinancialsPayload(from, { osTimeZone: OS_TIME_ZONE, now: NOW, domainOrders: [] });
+      return properties.map(({ asset, figure, revenueReported }) => ({ asset, revenue: figure.revenue, revenueReported }));
+    };
+    expect(await read(store)).toEqual([{ asset: "meadow.example", revenue: 0, revenueReported: false }]);
+    expect(saved).toBe(true);
+    expect(await read(ctx.call)).toEqual([{ asset: "meadow.example", revenue: 50, revenueReported: true }]);
+  });
+
   it("leave costs and confirmed payments standing when only the missing days cannot be read", async () => {
     await writeRevenue(ctx.call, reported);
     await ledger({ kind: "cost", asset: "root-os", period: "2026-08", family: "inference", minor: 20_000 });
     await ledger({ kind: "revenue", asset: "northwind.example", period: "2026-08", family: "subs", minor: 7_500, state: "reconciled" });
     await ledger({ kind: "revenue", asset: "meadow.example", period: "2026-07", family: "ads", minor: 9_900, state: "reconciled" });
-    const refuse = (wanted: string) => watching(ctx.call, async (sql) => { if (sql.includes(wanted)) throw new Error("read refused"); });
     const options = { osTimeZone: OS_TIME_ZONE, now: NOW, domainOrders: [] };
-    const { months, costLines } = await buildFinancialsPayload(refuse("revenue_sources s ON s.source = r.source"), options);
+    const { months, costLines } = await buildFinancialsPayload(refuse(missingDaysRead), options);
     expect(months.map(({ period, unread }) => ({ period, unread: unread!.map(({ asset, source, unchecked }) => ({ asset, source, unchecked })) }))).toEqual([
       { period: "2026-07", unread: [] },
       { period: "2026-08", unread: [{ asset: "meadow.example", source: "mediavine-journey", unchecked: true }] },
@@ -137,6 +156,23 @@ describe("a month's total and its missing days", () => {
     expect(costLines).toMatchObject([{ amount: 200 }]);
     // Without the amounts there is no page.
     await expect(buildFinancialsPayload(refuse("financial_ledger"), options)).rejects.toThrow();
+  });
+
+  it("are not known either for a product whose reported months are all confirmed, unless it is archived", async () => {
+    await writeRevenue(ctx.call, reported);
+    await ledger({ kind: "revenue", asset: "meadow.example", period: "2026-08", family: "ads", minor: 5_000, state: "reconciled", source: "mediavine-journey" });
+    await ledger({ kind: "revenue", asset: "northwind.example", period: "2026-09", family: "subs", minor: 7_500, state: "reconciled" });
+    const unread = async () => {
+      const { months } = await buildFinancialsPayload(refuse(missingDaysRead), { osTimeZone: OS_TIME_ZONE, now: new Date("2026-09-15T12:00:00.000Z"), domainOrders: [] });
+      return months.map(({ period, unread }) => [period, unread!.map(({ asset, source, late, unchecked }) => ({ asset, source, late, unchecked }))]);
+    };
+    const notChecked = (source: string, late: boolean) => ({ asset: "meadow.example", source, late, unchecked: true });
+    expect(await unread()).toEqual([["2026-08", []], ["2026-09", [notChecked("mediavine-journey", true)]]]);
+    // Once it has reported the month, only the check could name a missing day.
+    await writeRevenue(ctx.call, [{ asset: "meadow.example", date: "2026-09-03", amountMinor: 1_000 }]);
+    expect(await unread()).toEqual([["2026-08", []], ["2026-09", [notChecked("mediavine-journey", false)]]]);
+    await ctx.call.write((tx) => tx.execute("UPDATE noticeos.assets SET status = 'retired' WHERE asset_id = 'meadow.example'"));
+    expect(await unread()).toEqual([["2026-08", []], ["2026-09", []]]);
   });
 });
 

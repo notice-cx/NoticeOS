@@ -58,7 +58,7 @@ export async function requestRotation({
   } catch (error) {
     // The useful sentence is about the OS being down, not the socket.
     throw new Error(
-      `${origin} did not answer (${error?.message ?? 'unreachable'}) — is NoticeOS running (\`pnpm os:status\`)?`,
+      `${origin} did not answer (${error?.message ?? 'unreachable'}) — is Notice running (\`pnpm os:status\`)?`,
     );
   }
   if (response.status === 401) {

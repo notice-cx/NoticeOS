@@ -19,7 +19,7 @@ export function CloudWelcome({ children }: { children?: ReactNode }) {
     <div className="grid w-full max-w-md items-center gap-9 md:max-w-6xl md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-12 lg:gap-20">
       <div className="mx-auto flex w-full max-w-[25rem] flex-col gap-8">
         <div className="space-y-5">
-          <Brand className="flex items-baseline gap-[0.24em] text-[clamp(2rem,5vw,3rem)] leading-none font-medium tracking-[-0.055em]">
+          <Brand className="flex flex-wrap items-baseline gap-[0.24em] text-[clamp(2rem,5vw,3rem)] leading-none font-medium tracking-[-0.055em]">
             <img src={wordmark} alt="Notice" className="h-[0.76em] w-auto brightness-0 invert [.light_&]:invert-0" />
             Cloud
           </Brand>

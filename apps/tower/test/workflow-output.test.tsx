@@ -67,12 +67,12 @@ describe('visual step output', () => {
   });
   it('distinguishes missing and pending output from an actual zero result', () => {
     const view = render(<WorkflowStepOutputView />);
-    expect(screen.getByText('Output was not captured for this execution.')).toBeInTheDocument();
+    expect(screen.getByText('No output was recorded for this run.')).toBeInTheDocument();
     view.rerender(<WorkflowStepOutputView pending />);
     expect(screen.getByText('Output will appear when this step finishes.')).toBeInTheDocument();
     view.rerender(<WorkflowStepOutputView output={captureWorkflowOutput({ attempted: 0, succeeded: 0, failed: 0 })} />);
     expect(screen.getAllByText('0')).toHaveLength(3);
-    expect(screen.queryByText('Output was not captured for this execution.')).toBeNull();
+    expect(screen.queryByText('No output was recorded for this run.')).toBeNull();
   });
 });
 
@@ -91,7 +91,7 @@ describe('actual run diagnostics', () => {
   }
   const code = (text: string) => screen.getByText((_content, element) => element?.tagName === 'CODE' && element.textContent === text);
   function openStage(container: HTMLElement) {
-    return container.querySelector('[aria-label="Stage details"] [data-stage-attempt]')!.querySelectorAll('details');
+    return container.querySelector('[aria-label="Step details"] [data-stage-attempt]')!.querySelectorAll('details');
   }
   it('selects the failed stage first and switches the attempt evidence with stage selection', () => {
     const { definition, step, run, rerender } = show({ output: snapshot('Failed model output') });
@@ -138,9 +138,9 @@ describe('actual run diagnostics', () => {
   });
   it('keeps unknown historical capture availability inside the disclosure', () => {
     show();
-    expect(screen.getByText('Inputs were not captured for this step.')).not.toBeVisible();
+    expect(screen.getByText('No inputs were recorded for this step.')).not.toBeVisible();
     fireEvent.click(screen.getByText('Inputs', { exact: true }));
-    expect(screen.getByText('Inputs were not captured for this step.')).toBeVisible();
+    expect(screen.getByText('No inputs were recorded for this step.')).toBeVisible();
     expect(screen.queryByText('0')).toBeNull();
   });
 });

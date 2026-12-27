@@ -59,9 +59,11 @@ function trace(row: Row, fresh: boolean, sites: ReadonlyMap<string, string>): Wo
     startedAt: String(row.started_at), ...(row.finished_at ? { finishedAt: String(row.finished_at) } : {}),
     state: state(row, fresh), ...(site ? { site } : {}), trigger: String(row.occurrence).startsWith('manual/') ? { kind: 'manual' } : { kind: 'schedule', reference: String(row.occurrence) }, steps: null };
 }
+/** The sentences `stepResult` and the job runner write for a backup. */
+const BACKUP_SUMMARIES = ['Completed without a reported error.', 'No work was performed on this pass.', 'The operation reported a failure.', 'This step failed.'];
 /** Every member of the workspace can read a run, and no workspace role can open
  * the server's folders. A backup therefore leaves here without its paths, and
- * without its diagnostics, whose free text can repeat them. Its journal step has
+ * without its diagnostics or any other sentence, whose free text can repeat them. Its journal step has
  * the job's name, while the page draws the stage that a local backup records. */
 function steps(value: unknown, attempt: number, backup: boolean): WorkflowStepRun[] {
   const parsed: unknown = JSON.parse(String(value));
@@ -72,7 +74,7 @@ function steps(value: unknown, attempt: number, backup: boolean): WorkflowStepRu
       || typeof step.startedAt !== 'string' || typeof step.finishedAt !== 'string'
       || !Number.isFinite(Date.parse(step.startedAt)) || !Number.isFinite(Date.parse(step.finishedAt))) return [];
     return [{ id: backup ? 'execute' : key, attempt: step.attempt, state: step.state as 'succeeded' | 'skipped' | 'failed', startedAt: step.startedAt,
-      finishedAt: step.finishedAt, ...(typeof step.summary === 'string' ? { summary: step.summary.slice(0, 500) } : {}),
+      finishedAt: step.finishedAt, ...(typeof step.summary === 'string' && (!backup || BACKUP_SUMMARIES.includes(step.summary)) ? { summary: step.summary.slice(0, 500) } : {}),
       ...(isWorkflowStepOutput(step.output) ? { output: step.output.backup
         ? { ...step.output, backup: withoutBackupPaths(step.output.backup) } : step.output } : {}),
       ...(!backup && isWorkflowStepDiagnostics(step.diagnostics) ? { diagnostics: step.diagnostics } : {}) }];

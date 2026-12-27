@@ -3,10 +3,11 @@ import { assetDisplayName } from '@noticeos/contract/asset-name';
 import { TEMPO_MPP_SOURCE } from '@noticeos/contract/tempo-mpp';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { archivedNow } from '../shared/daily-revenue';
-import { EVERY_DAY_SOURCES, statesEveryDay, unreadDays, type UnreadRevenue } from '../shared/revenue-coverage';
+import { eachDay, EVERY_DAY_SOURCES, statesEveryDay, unreadDays, type DayStretch, type UnreadRevenue } from '../shared/revenue-coverage';
 import { revenueExpectedThrough, shiftRevenueDate } from '../shared/revenue-projection';
 import { readSiteNames } from './daily-revenue';
 import { monthDate } from './ledger-history';
+import { loadStripeHoles } from './stripe-calendar';
 import { loadTempoScan } from './tempo-scan';
 
 /** What one of a product's accounts of a source has reported. */
@@ -19,8 +20,6 @@ type AccountDays = {
   months: string[]; days: string[] | null;
 };
 type SourceDays = Omit<AccountDays, 'account' | 'days'> & { days: string[]; skipped: Set<string> };
-/** Days one Stripe account was not read for: no read began where the last ended. */
-type StripeHole = { account: string; from: string; to: string };
 type LedgerRevenue = { asset: string; period: string; source: string | null; provider: string | null; family: string; currency: string; daily: boolean; booked: boolean };
 
 /** One month's unread sources: those the US dollar total counts, and the rest. */
@@ -43,34 +42,11 @@ const readLedgerRevenue = (store: WorkspaceStore, asset?: string) => store.read(
      FROM noticeos.financial_ledger l LEFT JOIN noticeos_ref.revenue_sources s ON s.source = l.source AND s.family = l.family
     WHERE l.kind = 'revenue' AND ($1::text IS NULL OR l.asset_id = $1)`, [asset ?? null]));
 
-/** One read of a Stripe account goes back 35 days at most, so a longer outage
- * leaves days no later read asks for. Every product of the account is read at
- * once: a product added later leaves no such hole. An older row states a whole
- * UTC day. */
-const readStripeHoles = (store: WorkspaceStore, timeZone: string) => store.read(tx => tx.query<StripeHole>(
-  `WITH reads AS (
-     SELECT r.account_ref,
-            COALESCE((to_jsonb(r)->>'covered_from')::timestamptz, r.revenue_date::timestamp AT TIME ZONE 'UTC') AS starts,
-            COALESCE((to_jsonb(r)->>'covered_until')::timestamptz, (r.revenue_date + 1)::timestamp AT TIME ZONE 'UTC') AS ends
-       FROM noticeos.current_revenue r WHERE r.source = $1 AND to_jsonb(r)->>'occurred_at' IS NULL
-   ), ordered AS (
-     SELECT account_ref, starts, MAX(ends) OVER (PARTITION BY account_ref ORDER BY starts ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS read_until
-       FROM reads
-   )
-   SELECT account_ref AS account, (read_until AT TIME ZONE $2)::date::text AS "from",
-          (starts AT TIME ZONE $2 - interval '1 microsecond')::date::text AS "to"
-     FROM ordered WHERE starts > read_until`, [STRIPE_REVENUE_SOURCE, timeZone]));
-
-const eachDay = (from: string, to: string): string[] => {
-  const days: string[] = [];
-  for (let date = from; date <= to; date = shiftRevenueDate(date, 1)) days.push(date);
-  return days;
-};
-
 /** A product's accounts of one source, read as one. A day an account left out
  * between its own first and last stays missing, whatever the others reported;
- * one it left out after its last does not, because the product moved on. */
-function bySource(accounts: readonly AccountDays[], holes: readonly StripeHole[]): SourceDays[] {
+ * one it left out after its last does not, because the product moved on.
+ * `stripeHoles` keeps to the same rule. */
+function bySource(accounts: readonly AccountDays[], stripeHoles: ReadonlyMap<string, readonly DayStretch[]>): SourceDays[] {
   const sources = new Map<string, AccountDays[]>();
   for (const row of accounts) {
     const key = JSON.stringify([row.asset, row.source]);
@@ -83,14 +59,12 @@ function bySource(accounts: readonly AccountDays[], holes: readonly StripeHole[]
     latest: rows.flatMap(row => row.latest ?? []).sort().at(-1) ?? null,
     months: [...new Set(rows.flatMap(row => row.months))],
     days: [...new Set(rows.flatMap(row => row.days ?? []))],
-    skipped: new Set(rows.flatMap(({ source, account, since, latest, days }) => {
-      if (latest === null) return [];
-      if (source === STRIPE_REVENUE_SOURCE) return holes.filter(hole => hole.account === account)
-        .flatMap(({ from, to }) => eachDay(from > since ? from : since, to < latest ? to : latest));
-      if (rows.length === 1 || !statesEveryDay(source)) return [];
-      const own = new Set(days);
-      return eachDay(since, latest).filter(day => !own.has(day));
-    })),
+    skipped: new Set(rows[0]!.source === STRIPE_REVENUE_SOURCE ? (stripeHoles.get(rows[0]!.asset) ?? []).flatMap(eachDay)
+      : rows.flatMap(({ source, since, latest, days }) => {
+        if (latest === null || rows.length === 1 || !statesEveryDay(source)) return [];
+        const own = new Set(days);
+        return eachDay({ from: since, to: latest }).filter(day => !own.has(day));
+      })),
   }));
 }
 
@@ -130,7 +104,7 @@ export async function loadRevenueCoverage(store: WorkspaceStore, { now, osTimeZo
     readLedgerRevenue(store, asset),
     readSiteNames(store, osTimeZone),
     reports(TEMPO_MPP_SOURCE) ? loadTempoScan(store, now) : null,
-    reports(STRIPE_REVENUE_SOURCE) ? readStripeHoles(store, osTimeZone) : [],
+    reports(STRIPE_REVENUE_SOURCE) ? loadStripeHoles(store, osTimeZone) : new Map<string, DayStretch[]>(),
   ]);
   const site = new Map(names.map(row => [row.asset, row]));
   const read = bySource(accounts, stripeHoles).map(row => {
@@ -170,25 +144,27 @@ export async function loadRevenueCoverage(store: WorkspaceStore, { now, osTimeZo
  * could not say which of their days are missing: from the first month each
  * reported, as nothing tells when it stopped. */
 export async function loadUncheckedRevenue(store: WorkspaceStore, { asset }: CoverageOptions): Promise<(period: string) => UnreadMonth> {
-  const ledger = await readLedgerRevenue(store, asset);
-  const sources = new Map<string, LedgerRevenue & { source: string; provider: string; months: string[]; currencies: string[] }>();
-  for (const entry of ledger) {
-    const { source, provider } = entry;
-    if (!entry.daily || source === null || provider === null) continue;
-    const key = JSON.stringify([entry.asset, source]);
-    const known = sources.get(key) ?? { ...entry, source, provider, months: [], currencies: [] };
-    known.months.push(entry.period);
-    known.currencies.push(entry.currency);
-    sources.set(key, known);
-  }
+  const [ledger, sources] = await Promise.all([
+    readLedgerRevenue(store, asset),
+    // From the reports, not the ledger: a source whose months are all confirmed
+    // has no estimate there.
+    store.read(tx => tx.query<Pick<SourceDays, 'asset' | 'source' | 'provider' | 'family' | 'currencies' | 'months'>>(
+      `SELECT r.asset_id AS asset, r.source, s.provider, s.family, ARRAY_AGG(DISTINCT r.currency::text) AS currencies,
+              ARRAY_AGG(DISTINCT to_char(r.revenue_date, 'YYYY-MM')) AS months
+         FROM noticeos.current_revenue r JOIN noticeos_ref.revenue_sources s ON s.source = r.source
+         JOIN noticeos.assets a ON a.workspace_id = r.workspace_id AND a.asset_id = r.asset_id
+        WHERE a.status <> 'retired' AND ($1::text IS NULL OR r.asset_id = $1)
+        GROUP BY r.asset_id, r.source, s.provider, s.family
+        ORDER BY r.asset_id COLLATE "C", r.source COLLATE "C"`, [asset ?? null])),
+  ]);
   return period => {
     const month: UnreadMonth = { usd: [], other: [] };
-    for (const row of sources.values()) {
-      if (!row.months.some(first => first <= period)) continue;
+    for (const row of sources) {
+      if (!row.months.some(reported => reported <= period)) continue;
       if (!countsDays(row, period, ledger.filter(entry => entry.asset === row.asset && entry.period === period))) continue;
       month[row.currencies.includes('USD') ? 'usd' : 'other'].push({
         asset: row.asset, product: row.asset, source: row.source, provider: row.provider, timeZone: 'UTC',
-        through: null, due: monthDate(period), gaps: [], late: true, unchecked: true,
+        through: null, due: monthDate(period), gaps: [], late: row.months.every(reported => reported < period), unchecked: true,
       });
     }
     return month;

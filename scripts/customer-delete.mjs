@@ -15,7 +15,7 @@ import { cachedReadings, noReadingUnderWay } from './customer-cached-readings.mj
 import { forgetDeletion, noteDeletion } from './customer-deleted-workspaces.mjs';
 import { findPsql } from './postgres-tools.mjs';
 import { unsealCredential } from './sealed-credential.mjs';
-import { ARCHIVE_STORE, describeDatabase, isBucket, RestoreRefused, restoreSession, waitForJobs } from './workspace-database.mjs';
+import { ARCHIVE_STORE, describeDatabase, FILES_PUT_BACK, isBucket, leftByRestore, RestoreRefused, restoreSession, waitForJobs } from './workspace-database.mjs';
 
 export class DeleteRefused extends Error {}
 const refuse = message => { throw new DeleteRefused(message); };
@@ -347,6 +347,9 @@ export async function deleteWorkspace(action, { live, workspaceId, files, cache,
     await reportFiles({ files, workspaceId, older, commit: true, late, quiet, before });
     await cachedReadings({ cache, databaseUrl, workspaceId, commit: true, late, before,
       quiet: () => noReadingUnderWay(live, { minutes: waitMinutes, pause: Math.min(pause, 200), say, refuse }) });
+    // A restore of the workspace that stopped can leave bytes that no entry names. Its own list, which goes with the folders, leads to them.
+    const putBack = restored && path.join(restored, workspaceId, FILES_PUT_BACK);
+    if (putBack && fs.existsSync(putBack)) for (const file of JSON.parse(fs.readFileSync(putBack, 'utf8')).flatMap(leftByRestore)) fs.rmSync(path.join(files, file), { force: true });
     for (const folder of folders) { await before('folders'); fs.rmSync(folder, { recursive: true, force: true }); }
   };
   await deleteFiles(older);

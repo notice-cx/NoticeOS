@@ -113,7 +113,7 @@ export function systemFlow({ credentials, items, system, nowMs }: SystemFlowInpu
     },
     {
       id: "collectors",
-      label: "Collectors",
+      label: "Data collection",
       column: 1,
       icon: Download,
       state: failingSources > 0 || lateSources > 0 ? "warn" : sourceNodes.length === 0 ? "idle" : "ok",
@@ -122,7 +122,7 @@ export function systemFlow({ credentials, items, system, nowMs }: SystemFlowInpu
     },
     {
       id: "store",
-      label: "Store",
+      label: "Saved data",
       column: 2,
       icon: Database,
       state: system ? "ok" : "idle",
@@ -130,7 +130,7 @@ export function systemFlow({ credentials, items, system, nowMs }: SystemFlowInpu
     },
     {
       id: "tower",
-      label: "Tower and Wall",
+      label: "App and TV",
       column: 3,
       icon: MonitorSmartphone,
       state: "ok",

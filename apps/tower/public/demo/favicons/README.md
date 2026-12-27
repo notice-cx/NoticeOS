@@ -7,5 +7,5 @@ origin. An asset with no file here shows its initial on a muted tile, as any ass
 without a favicon does.
 
 The icons are original artwork made for the demo, under the repository's
-license. The demo's own NoticeOS asset has a generated id and no file here, so
+license. The demo's own Notice asset has a generated id and no file here, so
 it shows its initial.

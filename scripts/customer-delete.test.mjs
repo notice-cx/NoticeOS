@@ -128,6 +128,13 @@ test('a deleted customer is gone from the server, and the other one is unchanged
     }
     // A reading of south whose key has the digest of north inside a longer part.
     await reading(south, `calendar/v1/a${cacheOwner(north)}0`, 'south similar key');
+    // A restore of each customer stopped: its list names bytes in the file store that no entry names.
+    const blobs = path.dirname(filesIn(files).find(file => file.includes(`${path.sep}blobs${path.sep}`)));
+    for (const who of [north, south]) {
+      const [blob, had] = [randomBytes(32).toString('hex'), randomBytes(32).toString('hex')];
+      for (const name of [blob, `${blob}.next`, had, `${had}.next`]) writeFileSync(path.join(blobs, name), `left behind of ${who.id}`);
+      writeFileSync(path.join(restored, who.id, 'files.json'), JSON.stringify([{ key: `workspaces/${who.id}/raw/one.json`, blob, folder: path.relative(files, blobs), had: { blob_id: had } }, { key: `workspaces/${who.id}/raw/two.json`, blob: randomUUID(), folder: path.relative(files, blobs) }]));
+    }
     // Two customers whose advertising account is the same person's.
     live.run([north, south].map(who => `${sealedProviderSql(who.id, credentialsKey, 'adsense', { ADSENSE_REFRESH_TOKEN: `adsense of ${who.slug}` })}
       UPDATE noticeos.integration_connections SET account='${agency.email}' WHERE workspace_id='${who.id}' AND provider='adsense';`).join('\n'));
@@ -194,7 +201,7 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       const found = await workspace('check', { ask: () => assert.fail('a check asks nothing') });
       assert.deepEqual([found.products, found.connections, found.leaving, found.staying], [['Shop'], ['adsense', 'google'], [north.email], [agency.email]]);
       assert.deepEqual([found.stored.files, found.stored.databases, found.kept.map(folder => folder.files)],
-        [4 + MANY, { files: 2, bytes: 'north current database copynorth previous database copy'.length }, [1, 1]]);
+        [4 + MANY, { files: 2, bytes: 'north current database copynorth previous database copy'.length }, [1, 2]]);
       assert.match(said.at(-1), /\. Copies of its Cloudflare databases: 2 files, 55 bytes\./u);
       assert.equal(found.cached.files, 2);
       assert.match(said.at(-1), /^Calendar events and visitor numbers kept for its pages: 2 files, \d+ bytes\.$/mu);
@@ -281,7 +288,7 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       assert.deepEqual(now.contents, Object.fromEntries(Object.entries(start.contents).filter(([key]) => key.includes(south.id) || key.includes('south'))));
       assert.deepEqual(now.folders, Object.fromEntries(Object.entries(start.folders).filter(([file]) => file.includes(south.id))));
       const stored = filesIn(files).filter(file => file.includes(`${path.sep}blobs${path.sep}`)).map(file => readFileSync(file, 'utf8'));
-      assert.deepEqual(stored.sort(), [...Object.values(now.contents), 'south unfinished file', 'south unfinished database copy'].sort());
+      assert.deepEqual(stored.sort(), [...Object.values(now.contents), 'south unfinished file', 'south unfinished database copy', ...Array(4).fill(`left behind of ${south.id}`)].sort());
       assert.deepEqual(live.sql(`SELECT email FROM noticeos_identity.auth_user ORDER BY 1`).map(row => row.email), [agency.email, south.email]);
     });
 

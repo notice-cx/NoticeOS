@@ -9,7 +9,7 @@ The target data model the sizing applies to is
 
 ## Why measure first
 
-NoticeOS did not record how big its store is or how fast it grows, and an
+Notice did not record how big its store is or how fast it grows, and an
 estimate from the code alone is wrong in both directions:
 
 - **Raw provider pages are not store growth.** They are gzip objects in the raw

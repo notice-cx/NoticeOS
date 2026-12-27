@@ -105,6 +105,9 @@ test('customer Tower reports and rolls up alerts once per scheduled occurrence i
     const { workspaceId: east } = eastWorkspace, { workspaceId: west } = westWorkspace;
     seed(east, 'error', 'ran');
     seed(west, 'warn', 'failed');
+    // A failed backup from a time when this workspace stood in for a deleted one is not its job.
+    db.cluster.run(`INSERT INTO noticeos.job_runs(workspace_id,job,started_at,finished_at,outcome,recorded_at)
+      VALUES (:'workspace'::uuid,'backup',now()-interval '1 day',now()-interval '1 day','failed',now())`, { vars: { workspace: east } });
     setSchedule(east, true);
     setSchedule(west, false);
     await restart();

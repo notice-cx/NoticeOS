@@ -215,7 +215,7 @@ test('a door that does not answer names the fix', async () => {
     throw new Error('connect ECONNREFUSED 127.0.0.1:8791');
   };
   const store = storeLane({ door: 'http://door.test', fetchImpl, token: 'op' });
-  await assert.rejects(store.column('meadow.example', 'status'), /Is NoticeOS running \(`pnpm os:status`\)\?/);
+  await assert.rejects(store.column('meadow.example', 'status'), /Is Notice running \(`pnpm os:status`\)\?/);
 });
 
 test('resolve: a store op that still matches reality passes the guard', async () => {

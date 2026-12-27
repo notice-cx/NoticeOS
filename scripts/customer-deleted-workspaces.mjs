@@ -36,6 +36,18 @@ export function deletedOn(file, workspaceId, io) {
   return typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(day) ? day : null;
 }
 
-/** What the operator reads while the settings file still names a deleted workspace. */
-export const leftOutLine = ({ workspaceId, day }, { backup }) => `customer-runtime.json still names workspace ${workspaceId}, whose deletion began on ${day}. The app leaves it out and starts with another customer in its place.${
-  backup ? ' Backups go on, but without the copies of Ntasks tasks and Cloudflare databases.' : ''} Put a customer you choose there.`;
+/** The deletion of the workspace a running app started with, or null while it is
+ * still served: a stopped deletion, or a restore, opens it again. */
+export async function deletedSinceStart(file, { workspaceId, grantAddress }) {
+  const day = deletedOn(file, workspaceId);
+  if (!day) return null;
+  const { readScheduleServices } = await import('../packages/postgres/src/service-grant.mjs');
+  const served = await readScheduleServices({ connectionString: grantAddress });
+  return served.some(entry => entry.workspaceId === workspaceId) ? null : { workspaceId, day };
+}
+
+/** What the operator reads while the settings file still names a deleted workspace.
+ * `emailed` says whether a failed backup is emailed, when the caller knows. */
+export const leftOutLine = ({ workspaceId, day, emailed }, { backup }) => `customer-runtime.json still names workspace ${workspaceId}, whose deletion began on ${day}. The app leaves it out and starts with another customer in its place.${
+  backup ? ` Backups go on, but without the copies of Ntasks tasks and Cloudflare databases.${
+    emailed === undefined ? '' : emailed ? ' When one fails, operatorEmail gets an email.' : ' Set operatorEmail there to get an email when one fails.'}` : ''} Put a customer you choose there.`;
