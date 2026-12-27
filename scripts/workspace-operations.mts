@@ -106,6 +106,7 @@ export type AssetMutationRoute =
   | { readonly kind: 'erase'; readonly asset: string }
   | { readonly kind: 'decision'; readonly asset: string }
   | { readonly kind: 'goal'; readonly asset: string }
+  | { readonly kind: 'brief'; readonly asset: string }
   | { readonly kind: 'annotation'; readonly asset: string }
   | { readonly kind: 'watch'; readonly asset: string }
   | { readonly kind: 'flag'; readonly number: number };
@@ -119,12 +120,13 @@ export function assetMutationRequest(request: Request): AssetMutationRoute | nul
   const flag = /^\/api\/flags\/([1-9]\d*)$/u.exec(url.pathname);
   if (flag && request.method === 'PATCH' && Number.isSafeInteger(Number(flag[1])))
     return Object.freeze({ kind: 'flag', number: Number(flag[1]) });
-  const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|watch-windows|order|goal|erase))?$/u.exec(url.pathname);
+  const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|watch-windows|order|goal|brief|erase))?$/u.exec(url.pathname);
   if (!asset) return null;
   const kind = asset[2] === 'decisions' && ['POST', 'DELETE'].includes(request.method) ? 'decision'
     : asset[2] === 'annotations' && request.method === 'POST' ? 'annotation'
     : asset[2] === 'watch-windows' && request.method === 'POST' ? 'watch'
     : asset[2] === 'goal' && request.method === 'POST' ? 'goal'
+    : asset[2] === 'brief' && request.method === 'POST' ? 'brief'
     : asset[2] === 'order' && request.method === 'PATCH' ? 'order'
     : asset[2] === 'erase' && request.method === 'POST' ? 'erase'
     : asset[2] === undefined && request.method === 'PATCH' ? 'column' : null;
@@ -149,6 +151,7 @@ export async function assetMutationInput(request: Request): Promise<{
     if (body.confirm !== route.asset) refuse();
   }
   else if (route.kind === 'goal') onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction']);
+  else if (route.kind === 'brief') onlyKeys(body, ['createdAt', 'expect', 'save', 'statement', 'withdraw', 'remove']);
   else if (route.kind === 'annotation') onlyKeys(body, ['kind', 'at', 'ref', 'note']);
   else if (route.kind === 'watch') onlyKeys(body, WATCH_WINDOW_FIELDS);
   else if (route.kind === 'decision') onlyKeys(body, request.method === 'POST' ? ['kind', 'key', 'status', 'note'] : ['kind', 'key', 'note']);
@@ -561,7 +564,7 @@ const hostedStoredRoutes: Readonly<Record<string, WorkspaceOperation>> = Object.
  * separate entry work even when the semantic catalog classifies them. */
 export function isHostedStoredRead(request: Request): boolean {
   const path = new URL(request.url).pathname;
-  return request.method === 'GET' && (Object.hasOwn(hostedStoredRoutes, path) || /^\/api\/assets\/[^/]+$/u.test(path));
+  return request.method === 'GET' && (Object.hasOwn(hostedStoredRoutes, path) || /^\/api\/assets\/[^/]+(?:\/brief)?$/u.test(path));
 }
 const storedRoutes = hostedStoredRoutes;
 const bodyLimit = 256 * 1024;
@@ -899,6 +902,7 @@ export async function towerOperation(request: Request): Promise<WorkspaceOperati
     if (mutation.kind === 'order') return operation('assets.write', ['moveAsset']);
     if (mutation.kind === 'erase') return operation('assets.write');
     if (mutation.kind === 'goal') return operation('assets.write');
+    if (mutation.kind === 'brief') return operation('assets.write');
     if (mutation.kind === 'annotation') return operation('annotations.write', ['createAnnotation']);
     if (mutation.kind === 'watch') return operation('measurement.write', ['createWatchWindow']);
     return operation(mutation.kind === 'flag' && body.action === 'tune' ? 'measurement.write' : 'findings.write');
@@ -910,6 +914,10 @@ export async function towerOperation(request: Request): Promise<WorkspaceOperati
   }
   if (/^\/api\/assets\/[^/]+$/u.test(pathname)) {
     if (method === 'GET') return evidence;
+    refuse();
+  }
+  if (/^\/api\/assets\/[^/]+\/brief$/u.test(pathname)) {
+    if (method === 'GET') return operation('evidence.read');
     refuse();
   }
   if (figuresExportRequest(request)) return operation('figures.export', [configRead]);

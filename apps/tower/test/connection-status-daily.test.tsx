@@ -212,6 +212,7 @@ needsPostgres('the Tower’s share of the hourly tick', () => {
     expect(await runTowerCron(HOURLY_TICK, await env(), () => NOW)).toEqual([
       expect.objectContaining({ id: 'connection-counts', state: 'succeeded' }),
       expect.objectContaining({ id: 'source-history', state: 'succeeded' }),
+      expect.objectContaining({ id: 'product-briefs', state: 'skipped' }),
     ]);
     expect(await rows(store)).toEqual([expect.objectContaining({ day: '2026-09-12', sites_working: 3 })]);
     // The register's source and the two the Tower derives, each with today's row.
@@ -228,6 +229,7 @@ needsPostgres('the Tower’s share of the hourly tick', () => {
     expect(await runTowerCron(HOURLY_TICK, broken, () => NOW)).toEqual([
       expect.objectContaining({ id: 'connection-counts', state: 'failed' }),
       expect.objectContaining({ id: 'source-history', state: 'succeeded' }),
+      expect.objectContaining({ id: 'product-briefs', state: 'skipped' }),
     ]);
     expect(JSON.parse(String(logged.mock.calls[0]![0]))).toMatchObject({ event: 'scheduled_step_failed', step: 'connection-counts', message: 'store offline' });
 
@@ -235,6 +237,7 @@ needsPostgres('the Tower’s share of the hourly tick', () => {
     expect(await runTowerCron(HOURLY_TICK, unread, () => NOW)).toEqual([
       expect.objectContaining({ id: 'connection-counts', state: 'succeeded' }),
       expect.objectContaining({ id: 'source-history', state: 'failed' }),
+      expect.objectContaining({ id: 'product-briefs', state: 'skipped' }),
     ]);
     expect(JSON.parse(String(logged.mock.calls[1]![0]))).toMatchObject({ event: 'scheduled_step_failed', step: 'source-history', message: 'settings unreadable' });
     logged.mockRestore();

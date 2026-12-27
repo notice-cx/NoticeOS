@@ -112,16 +112,17 @@ export function assetMutationRequest(request) {
     const flag = /^\/api\/flags\/([1-9]\d*)$/u.exec(url.pathname);
     if (flag && request.method === 'PATCH' && Number.isSafeInteger(Number(flag[1])))
         return Object.freeze({ kind: 'flag', number: Number(flag[1]) });
-    const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|watch-windows|order|goal|erase))?$/u.exec(url.pathname);
+    const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|watch-windows|order|goal|brief|erase))?$/u.exec(url.pathname);
     if (!asset)
         return null;
     const kind = asset[2] === 'decisions' && ['POST', 'DELETE'].includes(request.method) ? 'decision'
         : asset[2] === 'annotations' && request.method === 'POST' ? 'annotation'
             : asset[2] === 'watch-windows' && request.method === 'POST' ? 'watch'
                 : asset[2] === 'goal' && request.method === 'POST' ? 'goal'
-                    : asset[2] === 'order' && request.method === 'PATCH' ? 'order'
-                        : asset[2] === 'erase' && request.method === 'POST' ? 'erase'
-                            : asset[2] === undefined && request.method === 'PATCH' ? 'column' : null;
+                    : asset[2] === 'brief' && request.method === 'POST' ? 'brief'
+                        : asset[2] === 'order' && request.method === 'PATCH' ? 'order'
+                            : asset[2] === 'erase' && request.method === 'POST' ? 'erase'
+                                : asset[2] === undefined && request.method === 'PATCH' ? 'column' : null;
     return kind ? Object.freeze({ kind, asset: asset[1] }) : null;
 }
 /** Exact public envelope, bounded by the same catalog parser as other hosted
@@ -147,6 +148,8 @@ export async function assetMutationInput(request) {
     }
     else if (route.kind === 'goal')
         onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction']);
+    else if (route.kind === 'brief')
+        onlyKeys(body, ['createdAt', 'expect', 'save', 'statement', 'withdraw', 'remove']);
     else if (route.kind === 'annotation')
         onlyKeys(body, ['kind', 'at', 'ref', 'note']);
     else if (route.kind === 'watch')
@@ -596,7 +599,7 @@ const hostedStoredRoutes = Object.freeze({
  * separate entry work even when the semantic catalog classifies them. */
 export function isHostedStoredRead(request) {
     const path = new URL(request.url).pathname;
-    return request.method === 'GET' && (Object.hasOwn(hostedStoredRoutes, path) || /^\/api\/assets\/[^/]+$/u.test(path));
+    return request.method === 'GET' && (Object.hasOwn(hostedStoredRoutes, path) || /^\/api\/assets\/[^/]+(?:\/brief)?$/u.test(path));
 }
 const storedRoutes = hostedStoredRoutes;
 const bodyLimit = 256 * 1024;
@@ -1039,6 +1042,8 @@ export async function towerOperation(request) {
             return operation('assets.write');
         if (mutation.kind === 'goal')
             return operation('assets.write');
+        if (mutation.kind === 'brief')
+            return operation('assets.write');
         if (mutation.kind === 'annotation')
             return operation('annotations.write', ['createAnnotation']);
         if (mutation.kind === 'watch')
@@ -1053,6 +1058,11 @@ export async function towerOperation(request) {
     if (/^\/api\/assets\/[^/]+$/u.test(pathname)) {
         if (method === 'GET')
             return evidence;
+        refuse();
+    }
+    if (/^\/api\/assets\/[^/]+\/brief$/u.test(pathname)) {
+        if (method === 'GET')
+            return operation('evidence.read');
         refuse();
     }
     if (figuresExportRequest(request))

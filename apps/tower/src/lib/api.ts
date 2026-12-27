@@ -56,6 +56,7 @@ import type {
 } from "@shared/asset-detail";
 import type { AssetDetailResponse, AssetDetailView } from "@shared/asset-detail-views";
 import type { GoalWrite, WorkspaceGoal } from "@shared/product-goal";
+import type { BriefWrite, ProductBriefView, SavedBrief } from "@shared/product-brief";
 import type {
   CollectNowResult,
   ConnectVerdict,
@@ -897,6 +898,16 @@ function refusalOf(record: Record<string, unknown>, status: number, fallback: st
   const detail = typeof record.detail === "string" ? record.detail : null;
   const field = typeof record.field === "string" ? record.field : null;
   return new ApiError(detail ?? code ?? fallback, status, code, field);
+}
+
+const briefPath = (asset: string) => `/api/assets/${encodeURIComponent(asset)}/brief`;
+
+function briefView(body: unknown, status: number): ProductBriefView {
+  const view = body as ProductBriefView | null;
+  if (!Number.isInteger(view?.version) || !Array.isArray(view?.current?.beliefs) || !Array.isArray(view.versions)) {
+    throw new ApiError("Couldn’t read the product brief.", status);
+  }
+  return view;
 }
 
 const JSON_WRITE_HEADERS = {
@@ -1902,6 +1913,23 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
       }
       return saved;
     }),
+    fetchProductBrief: bind(async (fetch: ApiTransport, asset: string, signal?: AbortSignal) => {
+      const response = await fetch(briefPath(asset), { signal, headers: { accept: "application/json" } });
+      if (!response.ok) throw await refusal(response, "Couldn’t read the product brief.");
+      return briefView(await response.json(), response.status);
+    }),
+    fetchBriefVersion: bind(async (fetch: ApiTransport, asset: string, version: number, signal?: AbortSignal) => {
+      const response = await fetch(`${briefPath(asset)}?version=${version}`, { signal, headers: { accept: "application/json" } });
+      if (!response.ok) throw await refusal(response, "Couldn’t read this version.");
+      const saved = await response.json() as SavedBrief;
+      if (saved?.version !== version || !Array.isArray(saved.brief?.beliefs)) throw new ApiError("Couldn’t read this version.", response.status);
+      return saved;
+    }),
+    saveProductBrief: bind(async (fetch: ApiTransport, asset: string, change: BriefWrite) => {
+      const response = await fetch(briefPath(asset), { method: "POST", headers: JSON_WRITE_HEADERS, body: JSON.stringify(change) });
+      if (!response.ok) throw await refusal(response, "Couldn’t save the product brief.");
+      return briefView(await response.json(), response.status);
+    }),
     createAnnotation: bind(createAnnotationRequest),
     createWatchWindow: bind(createWatchWindowRequest),
     fetchConfigWritable: bind(fetchConfigWritableRequest),
@@ -2013,6 +2041,9 @@ export const {
   updateFlag,
   recordDecision,
   saveProductGoal,
+  fetchProductBrief,
+  fetchBriefVersion,
+  saveProductBrief,
   createAnnotation,
   createWatchWindow,
   fetchConfigWritable,

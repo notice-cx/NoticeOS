@@ -535,6 +535,61 @@ test('ordered journey loss and weekly history retain their dates and planned sta
   await assertNoPageOverflow(page);
 });
 
+test("a product brief keeps what a founder states beside what the sources say, and a release makes a new version", { tag: PHONE_NIGHTLY }, async ({ page }, testInfo) => {
+  const post = async (path: string) => expect((await page.request.post(`/__journey/${path}`)).ok(), path).toBe(true);
+  await page.clock.setFixedTime(new Date(JOURNEY_NOW));
+  await addAssetByApi(page);
+  await post("revenue-history");
+  await post("ordered-journeys");
+  const brief = page.locator("[data-product-brief]");
+  const customers = brief.locator('[data-brief-section="customers"]'), journeys = brief.locator('[data-brief-section="journeys"]');
+  await page.goto(`/assets/${JOURNEY_ASSET}/overview#brief`);
+  await expect(brief).toContainText("Not saved yet");
+  await expect(brief.locator('[data-brief-section="business"]')).toContainText("Observation");
+  await expect(brief.locator('[data-brief-section="tests"]')).toContainText("No change is being measured.");
+  await expect(brief.getByText("Founder instruction", { exact: true })).toHaveCount(0);
+
+  await brief.getByRole("button", { name: "State an instruction", exact: true }).click();
+  await brief.getByLabel("About", { exact: true }).selectOption("business");
+  await brief.getByLabel("What is true, in your words", { exact: true }).fill("Members pay for a yearly plan.");
+  await brief.getByLabel("Subscriptions and sales", { exact: true }).check();
+  await brief.getByRole("button", { name: "Save instruction", exact: true }).click();
+  await expect(brief).toContainText("Version 1");
+  const conflict = brief.getByRole("region", { name: "Conflicting evidence", exact: true });
+  await expect(conflict).toContainText("Members pay for a yearly plan.");
+  await expect(conflict).toContainText("It earns ad revenue.");
+  await expect(journeys).not.toContainText("Needs another look.");
+
+  const release = await page.request.post("/__journey/ingest/api/annotations", { headers: { authorization: `Bearer ${JOURNEY_KEY}` },
+    data: { asset: JOURNEY_ASSET, kind: "deploy", ref: "b".repeat(40) } });
+  expect(release.ok(), await release.text()).toBe(true);
+  await page.reload();
+  await expect(journeys).toContainText(/Needs another look\. Release bbbbbbb shipped on Sep 6, 2026/);
+  await expect(brief).toContainText("Version 1");
+  await post("connection-history?days=1");
+  // The analysis that follows carries no journey reading, and one finding priced from the ad revenue.
+  await post("finding?about=search");
+  await page.reload();
+  await expect(brief).toContainText(/Version 2 · saved Sep 6, 2026 by Hourly check/);
+  await expect(journeys).toContainText(/Release bbbbbbb shipped on Sep 6, 2026, after this evidence\. Google Analytics no longer reports this\./);
+  await expect(customers).toContainText("Inference");
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((value) => localStorage.setItem("noticeos:theme", value), theme);
+    await page.reload();
+    await expect(conflict).toBeVisible();
+    await assertNoPageOverflow(page);
+    await testInfo.attach(`product-brief-${theme}`, { body: await brief.screenshot({ animations: "disabled" }), contentType: "image/png" });
+  }
+
+  await brief.getByText(/^Saved versions/).click();
+  await brief.locator('[data-brief-version="1"] summary').first().click();
+  await expect(brief.locator('[data-brief-version="1"]')).toContainText("Members pay for a yearly plan.");
+  await expect(brief.locator('[data-brief-version="1"]')).not.toContainText("Needs another look.");
+  await conflict.getByRole("link", { name: `Move “${JOURNEY_SEARCH}” up from #9`, exact: true }).click();
+  await expect(page.locator(`[data-finding-row="${JOURNEY_SEARCH_FINDING_KEY}"]`)).toBeInViewport();
+  await assertNoPageOverflow(page);
+});
+
 test('asset order moves in Settings, persists across every list, and supports guarded Undo', { tag: PHONE_NIGHTLY }, async ({ page, request }, testInfo) => {
   expect((await request.post('/__journey/wall-feed')).ok()).toBe(true);
   const wall = await (await request.get('/api/wall')).json();
