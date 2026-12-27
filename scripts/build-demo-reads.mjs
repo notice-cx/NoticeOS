@@ -16,7 +16,8 @@ import { fillDemo } from './demo-store.mjs';
 import { SCHEDULED_JOBS } from './scheduled-jobs.mjs';
 import { withSampleWorkspace } from './start-development.mjs';
 import { captureWorkflowOutput } from './workflow-output.mjs';
-import { BACKUP_PARTS, backupFailureLabel } from '../packages/contract/src/backup-evidence.mjs';
+import { stepResult } from './workflow-trace.mjs';
+import { BACKUP_PARTS } from '../packages/contract/src/backup-evidence.mjs';
 
 const cutoff = '2026-10-16T12:00:00.000Z';
 const now = new Date(cutoff);
@@ -100,8 +101,7 @@ function backupStep({ assets }, at, finished, night, failed) {
   const place = status => ({ path: null, context: 'backup-worker', status });
   const output = captureWorkflowOutput({ backup: { version: 1, startedAt: at, finishedAt: finished, complete: !failed,
     local: place('completed'), offsite: place(failed ? 'blocked' : 'completed'), parts } });
-  return { attempt: 1, state: failed ? 'failed' : 'succeeded', startedAt: at, finishedAt: finished, output,
-    summary: failed ? backupFailureLabel({ stage: 'assets', cause: 'stage_failed' }) : 'Backup complete.' };
+  return { attempt: 1, ...stepResult({ ok: !failed }), startedAt: at, finishedAt: finished, output };
 }
 
 // Three weeks of nightly backups, one of them failed. The Wall reads a
@@ -197,6 +197,8 @@ async function sample(store, scenario, readers, developmentProfile) {
     await record(route, await readers.handleHostedWorkflowRead(request(route), store, now.getTime(), undefined, workspaceId));
     const { selectedRun, backup } = reads[route];
     if (selectedRun?.id !== id || selectedRun.state !== state || backup?.runId !== id) throw new Error(`The sample backup ${id} does not open.`);
+    // The reader drops a sentence that no real backup writes.
+    if (!selectedRun.steps?.[0]?.summary) throw new Error(`The sample backup ${id} opens without its result in words.`);
     reads[route] = { selectedRun, backup };
   }
   for (const { id } of scenario.assets.filter(asset => !asset.isOs)) {
