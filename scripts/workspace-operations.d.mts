@@ -83,6 +83,12 @@ export declare const PERSON_RETURN_PREFERENCE_PATH = "/api/me/preferences/return
 export declare function personPreferenceRequest(request: Request): {
     readonly method: 'GET' | 'PUT';
 } | null;
+/** Which sources the workspace's schedule collects from: anyone in it reads
+ * the choices, and its owner changes one. The route validates the body. */
+export declare const COLLECTION_SOURCES_ROUTE = "/api/collection-sources";
+export declare function collectionSourcesRequest(request: Request): {
+    readonly method: 'GET' | 'POST';
+} | null;
 /** One fixed provider read, with no body or caller-selected discovery scope. */
 export declare function isHostedGoogleDiscovery(request: Request): boolean;
 export type LiveProviderRead = {

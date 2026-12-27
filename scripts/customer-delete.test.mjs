@@ -67,6 +67,7 @@ test('a deleted customer is gone from the server, and the other one is unchanged
           ('${agency.id}','${randomUUID()}',now() + interval '1 day',now(),'192.0.2.8','Agency browser at ${who.slug}',${who === south ? `'${who.id}'` : 'NULL'});
         INSERT INTO noticeos_identity.auth_invitation (id,organization_id,email,role,status,expires_at,inviter_id) VALUES
           ('${who.invitation}','${who.id}','guest@${who.slug}.example','viewer','pending',now() + interval '1 day','${agency.id}');
+        INSERT INTO noticeos_identity.created_workspaces (workspace_id,created_by,sent_invitation_id,sent_at) VALUES ('${who.id}','${agency.id}','${who.invitation}',now());
         INSERT INTO noticeos_identity.platform_enrollment (id,workspace_id,email,expires_at,verified_person_id,verified_at,activated_at) VALUES ('${who.enrollment}','${who.id}','${who.email}',now(),'${who.owner}',now(),now());
         INSERT INTO noticeos_identity.auth_verification (identifier,value,expires_at) VALUES
           ('sign-in:sign-in-otp-${who.email}','hash',now()),('invitation:${who.invitation}:sign-in-otp-guest@${who.slug}.example','hash',now()),
@@ -205,6 +206,11 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       const before = await everything();
       await assert.rejects(person(south.email), /only owner of South & Co\. Make another member an owner/u);
       await assert.rejects(person('nobody@example.com'), /no record of that address/u);
+      const invited = email => live.run(`UPDATE noticeos_identity.auth_member SET role='${email ? 'operator' : 'owner'}' WHERE organization_id='${south.id}' AND user_id='${south.owner}';
+        UPDATE noticeos_identity.auth_invitation SET role='${email ? 'owner' : 'viewer'}' WHERE id='${south.invitation}';`);
+      invited(true);
+      await assert.rejects(person('guest@south.example'), /only owner of South & Co/u, 'they were invited as the first owner of a workspace created in the Tower');
+      invited(false);
       await assert.rejects(person('not an address'), /not an email address/u);
       const answers = [agency.email, south.email];
       await assert.rejects(person('', 'delete', { ask: async () => answers.shift() }), /another address\. Nothing was changed/u);
@@ -229,9 +235,10 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       assert.deepEqual(live.sql(`DELETE FROM noticeos.integration_connections WHERE provider = 'example' RETURNING account`), [{ account: agency.email }]);
       const now = await everything(), theirs = line => line.includes(agency.id) || line.includes(agency.email);
       assert.deepEqual(now.rows.filter(theirs), []);
-      const others = line => !theirs(line) && !/integration_connections|connection_secrets|auth_invitation/u.test(line);
+      const others = line => !theirs(line) && !/integration_connections|connection_secrets|auth_invitation|created_workspaces/u.test(line);
       assert.deepEqual(now.rows.filter(others), before.rows.filter(others));
       assert.deepEqual(live.sql(`SELECT inviter_id, status FROM noticeos_identity.auth_invitation`), [{ inviter_id: south.owner, status: 'pending' }], 'an invitation they sent stays valid');
+      assert.deepEqual(live.sql(`SELECT workspace_id, created_by FROM noticeos_identity.created_workspaces`), [{ workspace_id: south.id, created_by: null }]);
       assert.deepEqual(live.sql(`SELECT provider FROM noticeos.integration_connections`), [{ provider: 'google' }]);
       await assert.rejects(person(agency.email), /no record of that address/u);
     });

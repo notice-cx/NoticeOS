@@ -2,7 +2,7 @@ import { scheduleFor, schedulesRefusal, ALL_SCHEDULED_JOBS, type JobSchedule, ty
 import type { WorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { GA4_VISITOR_REPORTS, isGa4VisitorReport, pastDaysRefusal } from '../packages/contract/src/signal-families.mjs';
 import { adSenseAssignments, readTempoMppSettings } from '../packages/contract/src/configuration.mjs';
-import { CUSTOMER_DATAFORSEO_JOBS, approvedModel, customerDataForSeoFacts, isCustomerDataForSeoJob,
+import { CUSTOMER_DATAFORSEO_JOBS, CUSTOMER_PROVIDERS, approvedModel, customerDataForSeoFacts, isCustomerDataForSeoJob,
   selectedCustomerSite, selectedCustomerCounter, selectedCustomerPull, type CustomerCollectionPolicy } from './customer-collection-policy.mjs';
 
 export const CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL = 'https://scheduler.internal/google-archive-targets';
@@ -72,9 +72,83 @@ export function customerJobSubject(asset: string, archive?: CustomerArchive): st
   return archive ? JSON.stringify([asset, archive.provider, archive.report]) : asset;
 }
 
-/** Return eligible jobs, including paused jobs. The caller must already hold
- * a fresh service grant for this store. */
+/** Jobs that work on what Notice already holds, or that only a person starts. No switch stops them. */
+const WITHOUT_SOURCE: readonly CustomerJob[] = ['asset-zero', 'freshness', 'notifications', 'watch-windows', 'panel-review', 'watch-readbacks',
+  'portfolio-brief'];
+/** The outside source one run reads, or null. A job that shares no source with
+ * another is a source by itself, so a job added to CUSTOMER_JOBS has a switch. */
+function customerSource(job: CustomerJob, asset: string | null, archive?: CustomerArchive): string | null {
+  if (archive) return archive.provider === 'bing-webmaster' ? archive.provider : 'google';
+  if (job === 'counters' || job === 'ga4-realtime') return 'google';
+  if (job === 'pull') return asset === null ? 'bing-webmaster' : 'site-reports';
+  if (job === 'site-counters') return 'site-reports';
+  if (job === 'hygiene' || job === 'freshness' && asset !== null) return 'site-checks';
+  if (isCustomerDataForSeoJob(job)) return 'dataforseo';
+  return WITHOUT_SOURCE.includes(job) ? null : job;
+}
+const SOURCE_LABELS: Readonly<Record<string, string>> = { google: 'Google Analytics and Search Console', 'bing-webmaster': 'Bing Webmaster Tools',
+  'site-reports': 'Reports from your sites', 'site-checks': 'Site checks', clarity: 'Microsoft Clarity', adsense: 'Google AdSense' };
+export interface CustomerSource { readonly id: string; readonly label: string; readonly jobs: readonly string[] }
+/** Every source a workspace's owner switches on and off, with the names of the jobs that read it. */
+export const CUSTOMER_SOURCES: readonly CustomerSource[] = (() => {
+  const jobs = new Map<string, Set<string>>();
+  const add = (job: CustomerJob, source: string | null) => { if (source) jobs.set(source, (jobs.get(source) ?? new Set()).add(job)); };
+  for (const job of CUSTOMER_JOBS) {
+    if (job === 'signal-dumps') for (const archive of customerArchives()) add(job, customerSource(job, '', archive));
+    else for (const asset of [null, '']) add(job, customerSource(job, asset));
+  }
+  const listed = (id: string) => ALL_SCHEDULED_JOBS.find(job => job.id === id);
+  return [...jobs].map(([id, readers]) => {
+    const [first] = readers;
+    return Object.freeze({ id, label: SOURCE_LABELS[id] ?? listed(first!)?.source ?? listed(first!)?.label ?? id,
+      jobs: Object.freeze([...readers].map(job => listed(job)?.label ?? job)) });
+  });
+})();
+/** The sources this server's settings allow: every workspace, or the ones they name. */
+export function customerSourceLimits(policy: CustomerCollectionPolicy | undefined): Readonly<Record<string, true | readonly string[]>> {
+  const named = (entries: readonly { workspaceId: string }[] = []) => [...new Set(entries.map(entry => entry.workspaceId))];
+  const special: Record<string, true | readonly string[]> = {
+    google: policy?.googleDaily !== false || [], 'site-reports': named(policy?.sitePulls), 'site-checks': named(policy?.siteChecks),
+    // Paid research needs the operator's approval of one connection and its monthly cap.
+    dataforseo: named(policy?.paidDataForSeo),
+  };
+  return Object.fromEntries(CUSTOMER_SOURCES.map(({ id }) => [id, special[id]
+    ?? (!CUSTOMER_PROVIDERS.some(provider => provider === id) || policy?.collectorProviders.some(provider => provider === id) || [])]));
+}
+
+/** The one document that keeps a workspace's switches. It names only sources its
+ * owner switched off, so without it the server's settings alone decide. */
+export const COLLECTION_SOURCES_DOCUMENT = 'collection-sources';
+export function switchedOffSources(body: unknown): readonly string[] {
+  const off = body && typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length === 1 ? (body as { off?: unknown }).off : undefined;
+  if (!Array.isArray(off) || off.length > 64 || new Set(off).size !== off.length
+    || off.some(id => typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/u.test(id))) throw new Error('Invalid saved collection sources.');
+  return off as string[];
+}
+
+/** Return eligible jobs, including paused jobs, without the sources this
+ * workspace's owner switched off. The caller must already hold a fresh service
+ * grant for this store. Planning and each run ask here, so a run that was
+ * planned before a source was switched off collects nothing. */
 export async function customerSchedules(store: WorkspaceStore, asset: string | null = null, policy?: CustomerCollectionPolicy,
+  googleScope?: readonly CustomerGoogleArchiveTarget[]): Promise<CustomerSchedule[]> {
+  const [saved] = await store.read(tx => tx.query<{ body: string }>(`SELECT body::text AS body FROM noticeos.config_documents
+    WHERE workspace_id=$1::uuid AND document_key=$2`, [tx.workspaceId, COLLECTION_SOURCES_DOCUMENT]));
+  const off = new Set(saved ? switchedOffSources(JSON.parse(saved.body)) : []);
+  const eligible = await eligibleSchedules(store, asset, policy, googleScope);
+  if (!off.size) return eligible;
+  const on = (source: string | null) => source === null || !off.has(source);
+  return eligible.flatMap(item => {
+    if (!item.archives) {
+      const assets = item.assets.filter(target => on(customerSource(item.job, target)));
+      return assets.length ? [{ ...item, assets }] : [];
+    }
+    const archives = item.archives.filter(target => on(customerSource(item.job, target.asset, target.archive)));
+    return archives.length ? [{ ...item, archives, assets: [...new Set(archives.map(target => target.asset))] }] : [];
+  });
+}
+
+async function eligibleSchedules(store: WorkspaceStore, asset: string | null = null, policy?: CustomerCollectionPolicy,
   googleScope?: readonly CustomerGoogleArchiveTarget[]): Promise<CustomerSchedule[]> {
   const enrolled = await store.read(tx => tx.query<{
     workspace: string; overrides: string; asset: string | null; isOs: boolean; domain: string | null; status: string;

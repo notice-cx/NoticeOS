@@ -124,6 +124,14 @@ export function composeArchiveState(home, io, makeDirectory) {
   return locations[2];
 }
 
+/** Whether every other workspace of this database was created in the Tower by this server's operator. */
+async function createdBeside(operating, trustedOrigin, localTowerOrigin) {
+  const { openIdentity } = await import('../../packages/postgres/src/identity.mjs');
+  const identity = await openIdentity({ connectionString: operating.identityAddress, sessionSecret: operating.identitySecret, trustedOrigin, localTowerOrigin });
+  try { return await identity.onlyCreatedBeside(operating.workspaces[0].workspaceId); }
+  finally { await identity.close(); }
+}
+
 export async function verifyComposeCustomerWorkspace(origin, operating, localTowerOrigin) {
   const { openStore } = await import('../../packages/postgres/src/store.mjs');
   const { openWorkspaceServiceGrant } = await import('../../packages/postgres/src/service-grant.mjs');
@@ -138,8 +146,8 @@ export async function verifyComposeCustomerWorkspace(origin, operating, localTow
   } else if (!operating.leftOut) {
     const store = openStore(operating.address, { maxConnections: 1 });
     try {
-      if (await store.onlyWorkspace() !== workspaceId) throw new Error('workspace');
-    } catch { throw new ContainerRefusal('The existing database must contain exactly the prepared customer workspace.'); }
+      if (await store.onlyWorkspace().catch(() => null) !== workspaceId && !await createdBeside(operating, origin, localTowerOrigin)) throw new Error('workspace');
+    } catch { throw new ContainerRefusal('The existing database must contain exactly the prepared customer workspace, and beside it only workspaces created in the Tower.'); }
     finally { await store.close(); }
   }
   const grant = openWorkspaceServiceGrant({ connectionString: operating.grantAddress, workspaceId, principalId: serviceId });

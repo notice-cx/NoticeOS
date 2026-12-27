@@ -2,6 +2,7 @@ import {
   ArrowDownUp,
   Bell,
   Bot,
+  Building,
   Globe,
   GitBranch,
   HeartPulse,
@@ -126,6 +127,9 @@ export const MEMBERS_ITEM: NavItem = {
 };
 export const CONNECTED_AGENTS_ITEM: NavItem = {
   to: "/settings/agents", label: "Connected agents", icon: Bot, keywords: ["connect an agent", "claude", "codex", "mcp", "disconnect", "revoke", "access"],
+};
+export const CUSTOMER_WORKSPACES_ITEM: NavItem = {
+  to: "/settings/customer-workspaces", label: "Customers", icon: Building, keywords: ["customer workspaces", "new customer", "create workspace", "invite owner"],
 };
 const OPERATIONS_ITEM: NavItem = {
   to: "/health/operations", label: "Background operations", icon: Activity, keywords: ["jobs", "schedules", "collection", "sync history"],

@@ -245,6 +245,29 @@ test('a customer workspace collects its bank, AdSense, Tempo and page speed on s
     assert.deepEqual(since(count), JOBS.map(job => [job, 'succeeded']));
     assert.deepEqual(failures(), []);
 
+    // Each has its own switch: with one off, its provider is not asked and the other three still run.
+    const switches = async headers => (await ask(headers, '/api/collection-sources')).json();
+    const choose = async (source, on) => {
+      const { status } = await ask(owner, '/api/collection-sources', 'POST', { source, on, expect: (await switches(owner)).version });
+      await app.whenIdle(); // Switched on again, a source collects for the minute that is already due.
+      return status;
+    };
+    assert.deepEqual((await switches(owner)).sources.filter(({ id }) => JOBS.includes(id)).map(({ id, label, on, allowed }) => [id, label, on, allowed]), [
+      ['mercury', 'Mercury', true, true], ['adsense', 'Google AdSense', true, true], ['tempo-mpp', 'Tempo', true, true], ['crux', 'Chrome UX Report', true, true]]);
+    for (const off of JOBS) {
+      assert.equal(await choose(off, false), 200);
+      count = runs().length;
+      const answered = providers.of(off);
+      await nextMinute();
+      assert.deepEqual(since(count), JOBS.filter(job => job !== off).map(job => [job, 'succeeded']));
+      assert.equal(providers.of(off), answered);
+      assert.equal(await choose(off, true), 200);
+    }
+    assert.ok((await switches(outsider)).sources.every(({ on }) => on));
+    count = runs().length;
+    await nextMinute();
+    assert.deepEqual(since(count), JOBS.map(job => [job, 'succeeded']));
+
     // Disconnected, turned off or removed: nothing more is asked, though the server still approves the source.
     for (const provider of ['mercury', 'adsense', 'crux']) assert.equal((await ask(owner, `/api/integrations/${provider}/credential`, 'DELETE')).status, 204);
     write(east.workspaceId, 'integrations', register(false));
@@ -260,6 +283,7 @@ test('a customer workspace collects its bank, AdSense, Tempo and page speed on s
     clock += 60_000;
     await launch();
     assert.equal(providers.calls.length, asked);
+    assert.ok((await ask(owner, '/api/collection-sources')).json().sources.every(({ id, allowed }) => !JOBS.includes(id) || !allowed));
     assert.ok(runs().every(row => row.workspace_id === east.workspaceId));
     assert.ok(saved().every(([who]) => who === 'east'));
   } finally {

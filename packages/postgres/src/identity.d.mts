@@ -57,6 +57,9 @@ export interface Identity {
     /** Internal control-plane fact read. Never expose an arbitrary UUID endpoint;
      * membership choices must first verify session and owned membership. */
     workspaceSummary(workspaceId: string): Promise<WorkspaceSummary | null>;
+    /** Whether this database holds the named workspace, and beside it only ones
+     * that its operator created in the Tower. False on a store without that record. */
+    onlyCreatedBeside(workspaceId: string): Promise<boolean>;
     /** Private presentation facts, never authority. Call only for an admitted
      * selected workspace; no email/account fields or foreign UUID lookup. The
      * bounded roster refuses over 1,000 members rather than returning a sample. */

@@ -83,7 +83,7 @@ function steps(value: unknown, attempt: number, backup: boolean): WorkflowStepRu
 
 /** One value for the connections, settings and sites the clock plans jobs from,
  * so it plans again as soon as one changes instead of within the hour. */
-async function planInputs(store: WorkspaceStore): Promise<string> {
+export async function planInputs(store: WorkspaceStore): Promise<string> {
   const [row] = await store.read(tx => tx.query<{ inputs: string }>(`SELECT md5(concat_ws('|',
     (SELECT string_agg(connection_id || ':' || secret_version, ',' ORDER BY connection_id, secret_version)
       FROM noticeos.connection_secrets WHERE workspace_id=$1::uuid),

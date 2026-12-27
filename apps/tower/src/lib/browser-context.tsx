@@ -20,6 +20,8 @@ export interface BrowserContextValue {
   /** Presentation fact from the trusted session bootstrap. */
   readonly backupPreview?: true;
   readonly googleSetupRequired?: true;
+  /** This server's settings name the signed-in person as its operator. */
+  readonly installationOperator?: true;
   /** Captured bootstrap presentation; every administration request reauthorizes. */
   readonly workspaceRole?: WorkspaceChoice['role'];
   readonly refreshSession?: BrowserEntry['refresh'];
@@ -68,6 +70,12 @@ export function useBalancesWithheld(): boolean {
 export function useCanManageMembers() {
   const { runtime, workspaceRole, backupPreview } = useBrowserContext();
   return runtime.owner.mode === "hosted" && workspaceRole === "owner" && !backupPreview;
+}
+/** Whether this person may create customer workspaces on this server. It
+ * comes from the server's settings, never from a role in a workspace. */
+export function useInstallationOperator() {
+  const access = useContext(BrowserContext);
+  return access?.runtime.owner.mode === "hosted" && access.installationOperator === true && !access.backupPreview;
 }
 /** Whether this person has agents of their own to see and disconnect: anyone
  * signed in to a hosted workspace. A standalone installation signs no agent in. */

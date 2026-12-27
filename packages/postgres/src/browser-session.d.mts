@@ -15,6 +15,9 @@ export interface BrowserSessionSnapshot {
     readonly workspaces: readonly BrowserWorkspaceChoice[];
     readonly nextCursor: string | null;
     readonly selectedWorkspace: BrowserWorkspaceChoice | null;
+    /** The installation's configuration names this person's verified address.
+     * It only shows the operator's page; that page's commands check it again. */
+    readonly installationOperator?: true;
 }
 /** The captured session and its current membership select the verified person. */
 export declare function personalProfile(options: IdentityOptions, headers: Headers, workspace: string, session: string, editable: boolean, name?: string): Promise<PersonalProfile | null>;
@@ -28,4 +31,4 @@ export declare function renewSignIn(options: IdentityOptions, headers: Headers, 
  * only an ordering marker, not authority. Selection is read in the same SQL
  * snapshot even when it is on another page; it must be active to be selected.
  * A verified person without memberships has an empty list and no selection. */
-export declare function readBrowserSession(input: IdentityOptions, headers: Headers, requestedWorkspaceId?: string | null, afterWorkspaceId?: string | null): Promise<BrowserSessionSnapshot | null>;
+export declare function readBrowserSession(input: IdentityOptions, headers: Headers, requestedWorkspaceId?: string | null, afterWorkspaceId?: string | null, installationOperators?: readonly string[]): Promise<BrowserSessionSnapshot | null>;

@@ -26,6 +26,10 @@
       "types": "./src/membership.d.mts",
       "default": "./src/membership.mjs"
     },
+    "./workspace-creation": {
+      "types": "./src/workspace-creation.ts",
+      "default": "./src/workspace-creation.ts"
+    },
     "./browser-session": {
       "types": "./src/browser-session.d.mts",
       "default": "./src/browser-session.mjs"

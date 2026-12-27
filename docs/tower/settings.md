@@ -29,6 +29,8 @@ The **All products** label marks rules that apply across your portfolio. Lower *
 
 ### Data collection
 
+**Sources** is shown in a customer workspace. It lists every outside source the schedule can read, such as **Google Analytics and Search Console**, with the jobs that read it. An owner switches each one **On** or **Off**, with **Undo** beside it; everyone else sees the state. The next scheduled run follows the change. While a source is off, its jobs leave the schedule, so **Run now** does not start them either. What was collected stays, and nothing newer is added. A source also needs its connection on **Integrations**, where you can still test it by hand. **Not available on this server** means that the person who runs the server has not approved the source for your workspace; for paid research, that includes a monthly cap. No switch can go past that.
+
 The schedules of the collections no connection feeds, one row each, such as **Nightly reports** and **Live traffic and counters**. A collection fed by a connection is scheduled on its **Manage** panel on **Integrations**.
 
 Under the schedules, **Search history to read** sets how many days of search history each refresh reads (**Each refresh reads**, **Cost per refresh**), and **Stale after** sets how old a source may get before it is marked stale. **Nightly report pulls** lists each asset whose report the product fetches.
@@ -56,6 +58,10 @@ Shown only on a standalone installation: where it is installed and what it runs,
 - **Updates**: whether a newer version is published.
 - **Last good backup**: the age of the newest complete backup, scheduled or started by hand. A scheduled run that saved a complete backup and then failed to clean up old ones, or to copy it to the offsite folder, counts too. A run started by hand counts when every step finished.
 - **Commands**: the status command to copy: `pnpm os:status` from a checkout, or `<folder>/noticeos status` without one. Status, logs, apply and update run in a terminal on the machine.
+
+### Customers
+
+Shown only to a person the server's own settings name as its operator, on a server that hosts customers. **New customer workspace** creates a workspace and emails its first owner an invitation. **Customer workspaces** lists each workspace with the state of its owner's invitation, and buttons to send it again, cancel it or send a new one. [Customer workspaces](/operate/customer-workspaces) has the steps.
 
 ### Members
 
@@ -90,6 +96,8 @@ Select **Disconnect** and **Confirm disconnect** to end an agent's access to Not
 - **Monthly data cap**, **Value of your time** and **Smallest finding to show** have an explicit **Save**; they are never saved automatically.
 - **Alert rules**: change the three thresholds after reading the replay.
 - **Data collection**: each row is one pick (**Paused**, **Every few minutes**, **Hourly**, **Daily**, **Weekly**, then a time) saved with **Undo** beside it.
+- **Sources**: an owner of a customer workspace switches a source on or off.
+- **Customers**: the server's operator creates a workspace and invites its owner.
 - **What the TV shows** changes the TV's layout, with **Undo** beside it; **Set a countdown** adds the top strip's countdown.
 - **Legal entities**: add, edit or remove an entity. Removing one moves its assets to the unowned line and deletes nothing else.
 - **Connected agents**: connect Claude Code or Codex, and end the access of an agent you allowed.

@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { Bell, Blocks, Bot, Brain, Building2, Database, FolderKanban, Monitor, Settings2, ShieldAlert, Users } from "lucide-react";
+import { Bell, Blocks, Bot, Brain, Building2, Building, Database, FolderKanban, Monitor, Settings2, ShieldAlert, Users } from "lucide-react";
 import { Tabs, type TabSpec } from "@/components/Tabs";
 import { fieldClass } from "@/components/ui/field";
 
@@ -17,6 +17,7 @@ export const SETTINGS_TABS = [
   "tv-dashboard",
   "ownership",
   "task-projects",
+  "customer-workspaces",
   "installation",
 ] as const;
 
@@ -31,6 +32,7 @@ const TAB_LABEL: Record<SettingsTab, string> = {
   "tv-dashboard": "TV dashboard",
   ownership: "Ownership",
   "task-projects": "Task projects",
+  "customer-workspaces": "Customers",
   installation: "Installation",
   members: "Members",
   agents: "Connected agents",
@@ -39,7 +41,7 @@ const TAB_LABEL: Record<SettingsTab, string> = {
 const TAB_ICON = {
   general: Settings2, members: Users, agents: Bot, ai: Brain, "alert-rules": ShieldAlert,
   notifications: Bell, "data-collection": Database, "tv-dashboard": Monitor,
-  ownership: Building2, "task-projects": FolderKanban, installation: Blocks,
+  ownership: Building2, "task-projects": FolderKanban, "customer-workspaces": Building, installation: Blocks,
 };
 
 export const SETTINGS_TAB_IDS = "settings-tab";
@@ -101,7 +103,7 @@ export function settingsHashDestination(hash: string, tab: SettingsTab): string 
 const GROUP = {
   general: "Workspace", members: "Workspace", agents: "Workspace", ai: "Workspace",
   "alert-rules": "Monitoring", notifications: "Monitoring", "data-collection": "Monitoring", "tv-dashboard": "Monitoring",
-  ownership: "Administration", "task-projects": "Administration", installation: "Administration",
+  ownership: "Administration", "task-projects": "Administration", "customer-workspaces": "Administration", installation: "Administration",
 } satisfies Record<SettingsTab, string>;
 
 export function SettingsTabs({ shown, current }: { shown: readonly SettingsTab[]; current: SettingsTab }) {

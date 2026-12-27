@@ -42,7 +42,7 @@ export async function startPreparedCustomer(plan, db, {
     const operator = operatorEmail && { to: operatorEmail,
       send: async message => toOperator({ ...message, from: operating.mailDelivery?.from ?? MAIL_SENDER, to: operatorEmail }) };
     app = await startCustomerRuntime(plan, { customer, outbox, workerState: deployment?.workerState ?? owned(path.join(customer, 'worker-state')),
-      deliver, mailFrom: operating.mailDelivery?.from, membershipMail, operator,
+      deliver, mailFrom: operating.mailDelivery?.from, membershipMail, operator, installationOperators: operating.installationOperators,
       workspaces: operating.workspaces, connectionString: db.address, identityDatabase: operating.identityAddress,
       grantConnectionString: operating.grantAddress, credentialsKey: operating.credentialsKey, hostGoogleClient: operating.hostGoogleClient,
       identitySecret: operating.identitySecret, ntasksOrigin: operating.ntasksOrigin,

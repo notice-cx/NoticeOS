@@ -4,7 +4,7 @@
  * No workspace provisioning or raw organization handler escapes this module. */
 import { sql } from 'kysely';
 import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
-import { identityEngine, identityMembership, openIdentityDatabase, validateIdentityOptions, UUID, IdentityRefused } from './identity-engine.mjs';
+import { identityEngine, identityMembership, lockActiveWorkspace, mailWorkspaces, openIdentityDatabase, validateIdentityOptions, UUID, IdentityRefused } from './identity-engine.mjs';
 export class InvitationDeliveryFailed extends IdentityRefused {
     invitationId;
     constructor(invitationId) {
@@ -125,14 +125,6 @@ async function value(response) {
         refuse();
     return data;
 }
-async function lockWorkspace(trx, workspaceId) {
-    const org = await sql `SELECT id FROM noticeos_identity.auth_organization WHERE id=${workspaceId}::uuid FOR UPDATE`.execute(trx);
-    if (org.rows.length !== 1)
-        refuse();
-    const canonical = await sql `SELECT status FROM noticeos_identity.lock_login_workspace(${workspaceId}::uuid)`.execute(trx);
-    if (canonical.rows[0]?.status !== 'active')
-        refuse();
-}
 function reply(invitationId) {
     const headers = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store' });
     return new Response(JSON.stringify({ ok: true, ...(invitationId ? { invitationId } : {}) }), { status: 200, headers });
@@ -158,7 +150,8 @@ async function roster(trx, workspaceId, query) {
  * and malformed selectors never connect. No active-organization fallback. */
 export function openMembershipLifecycle(input) {
     const options = Object.freeze({ connectionString: input.connectionString, trustedOrigin: input.trustedOrigin, localTowerOrigin: input.localTowerOrigin,
-        sessionSecret: input.sessionSecret, authorize: input.authorize, deliver: input.deliver });
+        sessionSecret: input.sessionSecret, authorize: input.authorize, deliver: input.deliver,
+        mailWorkspaceIds: input.mailWorkspaceIds === undefined ? undefined : Object.freeze([...input.mailWorkspaceIds]) });
     const origin = validateIdentityOptions(options);
     if (typeof options.authorize !== 'function' || typeof options.deliver !== 'function')
         refuse();
@@ -201,7 +194,8 @@ export function openMembershipLifecycle(input) {
             // Never take login's preceding rate/mailbox locks from here. All member,
             // invitation and lifecycle mutations serialize through this organization
             // then canonical row before current session/member/invitation locks.
-            await lockWorkspace(trx, selected);
+            if (!await lockActiveWorkspace(trx, selected))
+                refuse();
             let path, body, invitationId;
             if (action.kind === 'accept') {
                 const verified = await auth.api.getSession({ headers: original.headers, query: { disableCookieCache: true, disableRefresh: true } });
@@ -235,6 +229,9 @@ export function openMembershipLifecycle(input) {
                 await options.authorize(original, Object.freeze({ ...facts, workspaceStatus: facts.workspaceStatus }));
                 if (action.kind === 'list')
                     return roster(trx, selected, action);
+                if ((action.kind === 'invite' || action.kind === 'resend') && options.mailWorkspaceIds
+                    && !(await mailWorkspaces(trx, options.mailWorkspaceIds)).includes(selected))
+                    refuse();
                 if (action.kind === 'invite') {
                     path = 'invite-member';
                     body = { organizationId: selected, email: action.email, role: action.role };

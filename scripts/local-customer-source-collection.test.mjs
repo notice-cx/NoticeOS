@@ -308,6 +308,18 @@ test('the native customer schedule continues scoped counters and free archive fa
     assert.deepEqual(counters, ['succeeded', 'exhausted', 'succeeded', 'succeeded'].map((state, minute) => ({
       at: new Date(now + minute * 60_000).toISOString(), state,
     })));
+    // The owner's switch is read by the run itself: the jobs planned at the last hour still name this source.
+    write(west.workspaceId, 'counters', countConfig(counterUrl));
+    const switches = off => db.cluster.run(`INSERT INTO noticeos.config_documents(workspace_id,document_key,body,version,updated_by,updated_at)
+      VALUES (:'workspace'::uuid,'collection-sources',:'body'::json,1,'fixture',now())
+      ON CONFLICT (workspace_id,document_key) DO UPDATE SET body=excluded.body,version=config_documents.version+1`,
+    { vars: { workspace: west.workspaceId, body: JSON.stringify({ off }) } });
+    switches(['site-reports']);
+    await tick(clock + 60_000);
+    assert.equal(requests.length, count + 1);
+    switches([]);
+    await tick(clock + 60_000);
+    assert.deepEqual(requests.slice(count), ['counter', 'counter']);
     register.assets[laterAsset].posthog.status = 'skipped';
     write(east.workspaceId, 'integrations', register);
     clarityFailure = true;

@@ -3,7 +3,7 @@
  * No workspace provisioning or raw organization handler escapes this module. */
 import { sql, type Transaction } from 'kysely';
 import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
-import { identityEngine, identityMembership, openIdentityDatabase, validateIdentityOptions,
+import { identityEngine, identityMembership, lockActiveWorkspace, mailWorkspaces, openIdentityDatabase, validateIdentityOptions,
   UUID, IdentityRefused, type IdentityDatabase, type IdentityOptions,
   type IdentityMembershipFacts, type InvitationMessage } from './identity-engine.mjs';
 
@@ -24,6 +24,9 @@ export interface MembershipOptions extends IdentityOptions {
    * with one immutable, transaction-fresh fact snapshot; returned values are
    * ignored. This callback must only decide permission, not run capabilities. */
   readonly authorize: (request: Request, facts: MembershipAuthority) => void | Promise<void>;
+  /** Set by the attached customer runtime when mail follows workspace access:
+   * the listed workspaces, and those created in the Tower, may invite people. */
+  readonly mailWorkspaceIds?: readonly string[];
   /** Capture during the library call, deliver only after commit. No sender is
    * selected here. Retry uses the same maintained pending invitation ID. */
   readonly deliver: (message: InvitationMessage) => Promise<void>;
@@ -115,12 +118,6 @@ async function value(response: Response): Promise<Record<string, unknown>> {
   if (!data || typeof data !== 'object' || Array.isArray(data)) refuse();
   return data as Record<string, unknown>;
 }
-async function lockWorkspace(trx: Transaction<IdentityDatabase>, workspaceId: string): Promise<void> {
-  const org = await sql`SELECT id FROM noticeos_identity.auth_organization WHERE id=${workspaceId}::uuid FOR UPDATE`.execute(trx);
-  if (org.rows.length !== 1) refuse();
-  const canonical = await sql<{ status: string }>`SELECT status FROM noticeos_identity.lock_login_workspace(${workspaceId}::uuid)`.execute(trx);
-  if (canonical.rows[0]?.status !== 'active') refuse();
-}
 function reply(invitationId?: string): Response {
   const headers = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store' });
   return new Response(JSON.stringify({ ok: true, ...(invitationId ? { invitationId } : {}) }), { status: 200, headers });
@@ -147,7 +144,8 @@ async function roster(trx: Transaction<IdentityDatabase>, workspaceId: string,
  * and malformed selectors never connect. No active-organization fallback. */
 export function openMembershipLifecycle(input: MembershipOptions): MembershipLifecycle {
   const options = Object.freeze({ connectionString: input.connectionString, trustedOrigin: input.trustedOrigin, localTowerOrigin: input.localTowerOrigin,
-    sessionSecret: input.sessionSecret, authorize: input.authorize, deliver: input.deliver });
+    sessionSecret: input.sessionSecret, authorize: input.authorize, deliver: input.deliver,
+    mailWorkspaceIds: input.mailWorkspaceIds === undefined ? undefined : Object.freeze([...input.mailWorkspaceIds]) });
   const origin = validateIdentityOptions(options);
   if (typeof options.authorize !== 'function' || typeof options.deliver !== 'function') refuse();
   let resources: ReturnType<typeof openIdentityDatabase> | undefined, validated: Promise<void> | undefined, closing: Promise<void> | undefined;
@@ -184,7 +182,7 @@ export function openMembershipLifecycle(input: MembershipOptions): MembershipLif
       // Never take login's preceding rate/mailbox locks from here. All member,
       // invitation and lifecycle mutations serialize through this organization
       // then canonical row before current session/member/invitation locks.
-      await lockWorkspace(trx, selected);
+      if (!await lockActiveWorkspace(trx, selected)) refuse();
       let path: string, body: object, invitationId: string | undefined;
       if (action.kind === 'accept') {
         const verified = await auth.api.getSession({ headers: original.headers, query: { disableCookieCache: true, disableRefresh: true } });
@@ -210,6 +208,8 @@ export function openMembershipLifecycle(input: MembershipOptions): MembershipLif
         // objects grant nothing; only a successful central decision continues.
         await options.authorize(original, Object.freeze({ ...facts, workspaceStatus: facts.workspaceStatus }));
         if (action.kind === 'list') return roster(trx, selected, action);
+        if ((action.kind === 'invite' || action.kind === 'resend') && options.mailWorkspaceIds
+          && !(await mailWorkspaces(trx, options.mailWorkspaceIds)).includes(selected)) refuse();
         if (action.kind === 'invite') {
           path = 'invite-member'; body = { organizationId: selected, email: action.email, role: action.role };
         } else if (action.kind === 'cancel' || action.kind === 'resend') {

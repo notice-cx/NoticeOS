@@ -13,7 +13,7 @@ import type { withWorkspaceEntry, WorkspaceEntryDependencies } from "../../../sc
 import worker, { type TowerEnv } from "../worker/index";
 import { isCustomerJob } from "../../../scripts/customer-collection.mjs";
 import { ALL_SCHEDULED_JOBS } from "../../../scripts/scheduled-jobs.mjs";
-import { COMMAND_PATHS, JOBS_NOT_RUN, NOT_STANDALONE_FEATURES, STANDALONE_ROUTES, type Role, type StandaloneRoute } from "./customer-mode-routes";
+import { COMMAND_PATHS, CUSTOMER_ROUTES, JOBS_NOT_RUN, NOT_STANDALONE_FEATURES, STANDALONE_ROUTES, type Role, type StandaloneRoute } from "./customer-mode-routes";
 
 const entry = vi.hoisted(() => ({ reached: 0, role: null as string | null }));
 const ORIGIN = "https://tower.example.com";
@@ -117,7 +117,7 @@ describe("the standalone addresses", () => {
   // The Worker, the local server's own lanes, what they share, and what a page asks for.
   const files = ["apps/tower/worker", "apps/tower/vite", "apps/tower/shared", "apps/tower/src/lib", "packages/contract/src"].flatMap(sources)
     .concat(path.join(REPO, "scripts/change-topics.mts"));
-  const listed = [...new Set(STANDALONE_ROUTES.map((row) => pattern(row.route)))];
+  const listed = [...new Set([...STANDALONE_ROUTES, ...CUSTOMER_ROUTES].map((row) => pattern(row.route)))];
 
   it("are each listed with what customer mode does", () => {
     const known = [...listed, ...Object.keys(NOT_STANDALONE_FEATURES)];
@@ -159,7 +159,7 @@ describe("the standalone scheduled jobs", () => {
 
 describe("customer mode", () => {
   const least: Readonly<Record<Role, readonly Role[]>> = { viewer: ["viewer", "operator", "owner"], operator: ["operator", "owner"], owner: ["owner"] };
-  const rows = STANDALONE_ROUTES.map((row) => [row.route, row] as const);
+  const rows = [...STANDALONE_ROUTES, ...CUSTOMER_ROUTES].map((row) => [row.route, row] as const);
   const served = rows.filter(([, row]) => row.customer.is === "served");
 
   it.each(served)("serves %s to the roles that may use it and to nobody else", async (_route, row) => {

@@ -128,6 +128,21 @@ provisioning creates a workspace and its first owner; an owner can invite people
 to that workspace. An invitation has a workspace, intended recipient, role,
 expiry and single-use acceptance. Signing in without an accepted invitation
 does not create a customer workspace. The public demo requires no membership.
+
+A customer server can name its operator: the `installationOperators` list in the
+host's private settings holds the sign-in emails of the people who run it. The
+Tower compares that list with the verified email of the captured session, on the
+session answer and again on every request of the operator's page. A role in a
+workspace, an address in a request or a header never makes anyone the operator,
+and without the list the page and its route do not exist. The operator can
+create an empty workspace, invite its first owner, and repeat, cancel or replace
+that invitation. Creating a workspace adds no membership, so the operator reads
+nothing in it. The database accepts the write through one function for the
+identity login (`noticeos_identity.create_workspace`, migration 0047), which can
+only add a new workspace with the released defaults and its yearly
+`workflows.run` grant. Platform maintenance, such as deletion, suspension and
+renewal, is not part of the page.
+
 An operator can prepare first-owner enrollment for an existing standalone
 workspace after applying the handoff migration. Verified email and a live
 project-scoped Ntasks check are required before first ownership and the
@@ -172,8 +187,9 @@ why.
 
 | Authority | Allowed scope |
 | --- | --- |
-| Owner | Ordinary workspace operation, measurement settings, plus membership and role administration, the download of a product's figures (`figures.export`), and the answer to a request for extra agent work (`spending.allow`). Cannot give away the last owner or administer another workspace. |
+| Owner | Ordinary workspace operation, measurement settings, plus membership and role administration, the download of a product's figures (`figures.export`), the answer to a request for extra agent work (`spending.allow`), and which sources the schedule collects from (`collection.choose`). Cannot give away the last owner or administer another workspace. |
 | Operator | Workspace evidence, assets, integrations, tasks, settings, measurement settings and ordinary workflow operation; no membership administration and, in a hosted workspace, no figures download. The operator of a standalone installation can download them. |
+| Installation operator | Named in the host's settings, never by a role. Creates customer workspaces and invites their first owner. Reads no workspace it is not a member of. |
 | Viewer | Approved evidence, charts, revenue, costs, task details and sanitized settings/provider summaries; no account balances (`balances.read`), mutation, secret access or external execution. |
 | Demo reader | An anonymous reader bound by the server to the configured demo workspace and the narrower public-demo policy below. |
 | Workspace service principal | Explicit named actions for a particular job or integration; no implicit owner role. |

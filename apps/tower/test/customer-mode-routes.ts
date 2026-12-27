@@ -152,6 +152,14 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   leftOut("GET /api/runner/ingest/api/capacity", "Commands on the same computer use this door; COMMAND_PATHS lists what covers each one."),
 ];
 
+/** Addresses only customer mode answers, held to the same roles. */
+export const CUSTOMER_ROUTES: readonly StandaloneRoute[] = [
+  served("viewer", "GET /api/collection-sources"),
+  served("owner", "POST /api/collection-sources", { body: { source: "google", on: false, expect: 0 } }),
+  ownCheck("POST /api/customer-workspaces", "The server's settings name who may use it, whatever their role; customer-workspaces-route.test.ts covers that person.",
+    { body: { kind: "list" } }),
+];
+
 /** Read before a workspace is chosen, or only in customer mode. They are not
  * standalone features, so nothing can be missing from them. */
 export const NOT_STANDALONE_FEATURES: Readonly<Record<string, string>> = {

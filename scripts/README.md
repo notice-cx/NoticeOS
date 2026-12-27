@@ -948,7 +948,12 @@ it on the original installation.
 Use `db:provision-workspace` with the
 [attached local customer runtime](#run-the-customer-app-on-a-separately-prepared-local-database).
 This command adds a new workspace to the prepared database. The ordinary
-Compose customer profile supports one workspace.
+Compose customer profile supports one declared workspace.
+
+On a running customer server, its operator can create a workspace and invite
+its owner under **Settings** > **Customers** instead, with none of the steps
+below ([Customer workspaces](../docs/operate/customer-workspaces.md)). Use this
+command when the workspace needs its own Ntasks project checked before it opens.
 
 Finish any standalone owner adoption started with an older release before
 running this command. Use the same current checkout for both owner commands

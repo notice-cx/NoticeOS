@@ -5,7 +5,7 @@ import { isValidIP, normalizeIP, createRateLimitKey } from '@better-auth/core/ut
 import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
 import { EMAIL_CODE_PATHS, type EmailEnrollment } from '../../../scripts/identity-protocol.mjs';
 import { identityEngine, openIdentityDatabase, validateIdentityOptions, UUID,
-  hasConflictingLegacyMailbox, IdentityRefused, type IdentityOptions, type IdentityDatabase, type EmailCodeMessage } from './identity-engine.mjs';
+  hasConflictingLegacyMailbox, mailWorkspaces, IdentityRefused, type IdentityOptions, type IdentityDatabase, type EmailCodeMessage } from './identity-engine.mjs';
 
 export { EMAIL_CODE_PATHS, type EmailEnrollment } from '../../../scripts/identity-protocol.mjs';
 export interface EmailCodeOptions extends IdentityOptions {
@@ -184,7 +184,8 @@ export function openEmailCodeLogin(options: EmailCodeOptions): EmailCodeLogin {
       const bucket = createRateLimitKey(peer, path);
       await sql`SELECT pg_advisory_xact_lock(hashtextextended(${bucket}, 7350))`.execute(trx);
       if (body) await sql`SELECT pg_advisory_xact_lock(hashtextextended(${body.email}, 7349))`.execute(trx);
-      let eligible = body ? await eligibility(trx, body.email, enrollment, operator, options.mailWorkspaceIds) : { allowed: true };
+      let eligible = body ? await eligibility(trx, body.email, enrollment, operator,
+        options.mailWorkspaceIds && await mailWorkspaces(trx, options.mailWorkspaceIds)) : { allowed: true };
       if (body && eligible.allowed && enrollment && (options.mailWorkspaceIds || operator?.status === 'provisioning')) {
         // An invitation can create a person. Do not create a new normalized
         // identity when a legacy row already represents the same mailbox.

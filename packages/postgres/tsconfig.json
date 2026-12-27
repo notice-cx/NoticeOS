@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "types": ["node"] },
-  "include": ["src/**/*.mts"]
+  "include": ["src/**/*.mts", "src/**/*.ts"]
 }

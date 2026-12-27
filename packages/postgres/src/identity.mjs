@@ -148,6 +148,15 @@ export async function openIdentity(input) {
                     throw new IdentityRefused('Workspace lifecycle is unavailable');
                 return { workspaceId: row.workspace_id, displayName: row.display_name, status: row.status };
             }),
+            onlyCreatedBeside: (workspaceId) => run(async () => {
+                if (!UUID.test(workspaceId))
+                    throw new IdentityRefused('Summary requires an explicit workspace UUID');
+                const { rows: [store] } = await pool.query("SELECT to_regprocedure('noticeos_identity.holds_only_created_beside(uuid)') IS NOT NULL AS ready");
+                if (!store?.ready)
+                    return false;
+                const { rows: [found] } = await pool.query('SELECT noticeos_identity.holds_only_created_beside($1::uuid) AS held', [workspaceId]);
+                return found?.held === true;
+            }),
             close: () => {
                 closing ??= (async () => { await Promise.allSettled([...pending]); await pool.end(); })();
                 return closing;

@@ -1,11 +1,11 @@
 import { openMembershipLifecycle, InvitationDeliveryFailed, type MembershipCommand, type MembershipOptions,
   type MembershipLifecycle } from '@noticeos/postgres/membership';
-import { MEMBERSHIP_PATH, ACCEPT_INVITATION_PATH, emailEnrollmentUrl } from '../../../scripts/identity-protocol.mjs';
+import { MEMBERSHIP_PATH, ACCEPT_INVITATION_PATH } from '../../../scripts/identity-protocol.mjs';
 import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
 import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mjs';
 import { localTowerOrigin, workspaceEntryOrigin, workspaceProfile, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mjs';
 import { PRODUCT_ENV } from '../../../scripts/product-env.mjs';
-import { captureIdentityMail, identityMailWorkspaces, type IdentityMailBindings } from './identity-mail';
+import { captureIdentityMail, identityMailWorkspaces, invitationMail, type IdentityMailBindings } from './identity-mail';
 
 type Bindings = WorkspaceEntryBindings & IdentityMailBindings;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
@@ -29,7 +29,6 @@ async function body(request: Request): Promise<Record<string, unknown>> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) refuse();
   return value as Record<string, unknown>;
 }
-const html = (text: string) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 /** Identity-only entry. No operational store, provider capability, serialized
  * authority or general auth handler is available to a membership command. */
@@ -50,15 +49,12 @@ export async function handleMembershipRequest(request: Request, env: Bindings,
     if (accept) {
       if (Object.keys(input).length !== 1 || typeof input.invitationId !== 'string' || !UUID.test(input.invitationId)) refuse();
     } else if (input.kind === 'accept') refuse();
-    let send: ReturnType<typeof captureIdentityMail> | null = null;
-    if (!accept && (input.kind === 'invite' || input.kind === 'resend')) {
-      const mailWorkspaceIds = identityMailWorkspaces(env);
-      if (mailWorkspaceIds && !mailWorkspaceIds.includes(workspace!)) refuse();
-      send = captureIdentityMail(env);
-    }
+    const sends = !accept && (input.kind === 'invite' || input.kind === 'resend');
+    const send = sends ? captureIdentityMail(env) : null;
     const connectionString = env[PRODUCT_ENV.identityDatabase.name], sessionSecret = env[PRODUCT_ENV.identitySecret.name];
     if (typeof connectionString !== 'string' || typeof sessionSecret !== 'string') refuse();
     client = open({ connectionString, sessionSecret, trustedOrigin: origin, localTowerOrigin: localTowerOrigin(env),
+      mailWorkspaceIds: sends ? identityMailWorkspaces(env) : undefined,
       authorize: async (original, facts) => {
         const admission = createWorkspaceAdmission({ kind: 'hosted', profile: Symbol('membership-entry'), trustedOrigin: origin, localTowerOrigin: localTowerOrigin(env),
           membership: async () => facts });
@@ -66,9 +62,7 @@ export async function handleMembershipRequest(request: Request, env: Bindings,
       },
       deliver: async message => {
         if (!send) refuse();
-        const link = emailEnrollmentUrl(origin, { kind: 'invitation', id: message.invitationId });
-        await send({ to: message.email, subject: 'Join your Notice workspace', text: `Join your workspace: ${link}`,
-          html: `<p><a href="${html(link)}">Join your Notice workspace</a></p>` });
+        await send(invitationMail(origin, message));
       },
     });
     const response = accept ? await client.accept(proof, input.invitationId as string)
