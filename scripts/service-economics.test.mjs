@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { admission, costLedger, simulateMonth, verifiedResults } from './service-economics.mjs';
 import rates from './service-economics.rates.json' with { type: 'json' };
+import { AGENT_STEP_CENTS, agentCapacity, decideAgentWork, includedAgentCents, newJobCents } from '../packages/contract/src/agent-capacity.ts';
 
 test('all six loads reproduce the two prices for the same unlimited work', () => {
   for (const [products, load, jobs, pilot, waitlist] of [
@@ -96,4 +97,22 @@ test('missing managed cost blocks new work even if a rate estimate exists', () =
   const recurring = simulateMonth({ ...base, rates: { ...rates, supportMinute: null } });
   assert.equal(recurring.left, null);
   assert.equal(recurring.started, 0);
+});
+
+test('the scheduler starts the same agent work as this example, at the same rates', () => {
+  for (const [step, cents] of Object.entries(AGENT_STEP_CENTS)) assert.equal(cents, rates[step], step);
+  for (const [products, included] of [[1, 4], [5, 12]]) {
+    const { price, payments, base } = simulateMonth({ products, load: 'expected' });
+    const available = Math.floor(price * 40 / 100) - payments;
+    assert.equal(includedAgentCents(products), available - base.managed);
+    const month = agentCapacity({ products, jobs: [], checksAhead: 0, at: new Date('2027-01-01T00:00:00Z') });
+    const starts = used => decideAgentWork({ ...month, used }, { kind: 'improvement', scheduled: true, cents: newJobCents('improvement') }).kind === 'start';
+    const last = month.included - newJobCents('improvement');
+    for (const used of [0, last - 1, last, last + 1, month.included]) {
+      assert.equal(starts(used), admission({ spent: base.managed + used, available, remaining: 1 }) === null, `${products} products, ${used} used`);
+    }
+    // Every job the example includes in a month starts, with its failed attempts, repeats and undos counted.
+    const settled = simulateMonth({ products, load: 'expected' }).agent.managed;
+    assert.ok(simulateMonth({ products, load: 'expected' }).started === included && settled <= month.included);
+  }
 });

@@ -9,6 +9,7 @@ import { bookLedger, writeRevenue, type LedgerRow, type RevenueRow } from "./mon
 import { createTestStore } from "./postgres-store";
 
 const ASSET = "meadow.example";
+const OTHER = "northwind.example";
 const NOW = new Date("2026-09-23T20:00:00.000Z");
 const days = (from: number, to: number, over: Partial<RevenueRow> = {}): RevenueRow[] =>
   Array.from({ length: to - from + 1 }, (_, index) => ({ asset: ASSET, date: `2026-09-${String(from + index).padStart(2, "0")}`, amountMinor: 1_000, ...over }));
@@ -21,14 +22,14 @@ const tempo: TempoMppSettings = {
 };
 type Scan = { failed: boolean; attempted: string; completed: string | null; settings?: TempoMppSettings };
 
-type Seed = { book?: LedgerRow; scan?: Scan; status?: string };
+type Seed = { book?: LedgerRow; scan?: Scan; status?: string; timeZone?: string };
 
 const unread = async (rows: RevenueRow[], options: Seed = {}) => Object.values((await coverage(rows, options))("2026-09")).flat();
 
 async function coverage(rows: RevenueRow[], options: Seed = {}) {
   const ctx = await createTestStore();
   try {
-    await addSites(ctx, [{ id: ASSET, displayName: "Meadow Board", status: options.status ?? "live", updatedAt: NOW.toISOString() }]);
+    await addSites(ctx, [{ id: ASSET, displayName: "Meadow Board", status: options.status ?? "live", updatedAt: NOW.toISOString() }, { id: OTHER, displayName: "Northwind", status: "live" }]);
     await writeRevenue(ctx.call, rows);
     if (options.book) await bookLedger(ctx.call, [options.book]);
     const { scan } = options;
@@ -42,7 +43,7 @@ async function coverage(rows: RevenueRow[], options: Seed = {}) {
         [tx.workspaceId, tempoMppScope(tempo), scan.completed, scan.attempted, scan.failed]);
       });
     }
-    return await loadRevenueCoverage(ctx.call, { now: NOW, osTimeZone: "UTC" });
+    return await loadRevenueCoverage(ctx.call, { now: NOW, osTimeZone: options.timeZone ?? "UTC" });
   } finally { await ctx.close(); }
 }
 
@@ -76,6 +77,41 @@ describe("the revenue sources a month's total is missing", () => {
     ];
     expect(await unread(read("2026-09-22T13:00:00.000Z"))).toMatchObject([{ source: "stripe", due: "2026-09-22", gaps: [], late: true }]);
     expect(await unread(read("2026-09-23T00:00:00.000Z"))).toEqual([]);
+  });
+
+  it("finds the day one account skipped, though the product's other account reported it", async () => {
+    const second = (from: number, to: number) => days(from, to, { account: "second-site" });
+    expect(await unread([...days(1, 9), ...days(11, 22), ...second(5, 22)])).toMatchObject([{ gaps: ["2026-09-10"], late: false }]);
+    // A product that moved from one account to the other owes the first no more days.
+    expect(await unread([...days(1, 9), ...second(10, 22)])).toEqual([]);
+    expect(await unread([...days(1, 9), ...second(11, 22)])).toMatchObject([{ gaps: ["2026-09-10"] }]);
+  });
+
+  /** What one Stripe read covered, filed on the first day of it. */
+  const stripeRead = (from: string, until: string, asset = ASSET): RevenueRow =>
+    ({ asset, account: "acct_1", date: from.slice(0, 10), amountMinor: 0, source: "stripe", item: `read-${from}`, coverage: { from, until } });
+
+  it("finds the days of a Stripe outage longer than one read goes back", async () => {
+    const reads = [stripeRead("2026-07-01T00:00:00.000Z", "2026-08-11T00:00:00.000Z"), stripeRead("2026-09-14T00:00:00.000Z", "2026-09-23T00:00:00.000Z")];
+    const month = await coverage(reads);
+    const gaps = (period: string) => month(period).usd.map((source) => [source.gaps[0], source.gaps.at(-1), source.gaps.length]);
+    expect(gaps("2026-07")).toEqual([]);
+    expect(gaps("2026-08")).toEqual([["2026-08-11", "2026-08-31", 21]]);
+    expect(gaps("2026-09")).toEqual([["2026-09-01", "2026-09-13", 13]]);
+    // A day read only in part, on the operator's clock, was not read either.
+    const eastern = await coverage(reads, { timeZone: "America/New_York" });
+    expect(eastern("2026-08").usd[0]!.gaps[0]).toBe("2026-08-10");
+    // One read picked up where the last ended.
+    expect(await unread([reads[0]!, stripeRead("2026-08-11T00:00:00.000Z", "2026-09-23T00:00:00.000Z")])).toEqual([]);
+  });
+
+  it("asks a product for no Stripe day from before it was added, nor one its account was read for", async () => {
+    const account = [stripeRead("2026-07-01T00:00:00.000Z", "2026-08-11T00:00:00.000Z", OTHER), stripeRead("2026-09-14T00:00:00.000Z", "2026-09-23T00:00:00.000Z", OTHER)];
+    const month = await coverage([...account, stripeRead("2026-09-14T00:00:00.000Z", "2026-09-23T00:00:00.000Z")]);
+    expect(month("2026-09").usd.map(({ asset }) => asset)).toEqual([OTHER]);
+    const whole = await coverage([stripeRead("2026-07-01T00:00:00.000Z", "2026-09-23T00:00:00.000Z", OTHER),
+      stripeRead("2026-07-01T00:00:00.000Z", "2026-08-11T00:00:00.000Z"), stripeRead("2026-09-14T00:00:00.000Z", "2026-09-23T00:00:00.000Z")]);
+    expect(whole("2026-09").usd).toEqual([]);
   });
 
   it("says when Tempo was last scanned, as nothing else records it", async () => {

@@ -183,22 +183,32 @@ export async function verifyComposeCustomerFollowups(operating) {
   }
 }
 
+const WAITS_FOR_CONNECTION = { clarity: 'Microsoft Clarity', mercury: 'Mercury', adsense: 'Google AdSense', crux: 'Page speed (Chrome UX Report)' };
+
 /** Refuses settings that cannot collect, and returns a line for each provider
  * that is on but waits for a person to connect it. */
 export async function verifyComposeCustomerCollection(operating) {
-  const clarity = operating.collectorProviders.includes('clarity');
+  const connectable = Object.keys(WAITS_FOR_CONNECTION).filter(provider => operating.collectorProviders.includes(provider));
+  const tempo = operating.collectorProviders.includes('tempo-mpp');
   const workspaceId = operating.workspaces[0].workspaceId;
   const paid = operating.paidDataForSeo?.find(approval => approval.workspaceId === workspaceId);
   const waiting = [];
-  if (!clarity && !paid) return waiting;
+  if (!connectable.length && !tempo && !paid) return waiting;
   const { openWorkspaceStore } = await import('../../packages/postgres/src/store.mjs');
   const store = openWorkspaceStore(operating.address, { workspaceId, maxConnections: 1 });
   try {
-    if (clarity) {
-      const connected = await store.read(tx => tx.query(`SELECT 1 FROM noticeos.integration_connections c
+    if (connectable.length) {
+      const connected = new Set((await store.read(tx => tx.query(`SELECT DISTINCT c.provider FROM noticeos.integration_connections c
         JOIN noticeos.connection_secrets s USING(workspace_id,connection_id)
-        WHERE c.workspace_id=$1::uuid AND c.provider='clarity' LIMIT 1`, [tx.workspaceId]));
-      if (!connected.length) waiting.push('Microsoft Clarity is on and waits for a connection. An owner or operator connects it in Integrations, and it collects nothing until then.');
+        WHERE c.workspace_id=$1::uuid AND c.provider=ANY($2::text[])`, [tx.workspaceId, connectable]))).map(row => row.provider));
+      for (const provider of connectable.filter(name => !connected.has(name))) {
+        waiting.push(`${WAITS_FOR_CONNECTION[provider]} is on and waits for a connection. An owner or operator connects it in Integrations, and it collects nothing until then.`);
+      }
+    }
+    if (tempo) {
+      const [saved] = await store.read(tx => tx.query(`SELECT 1 FROM noticeos.config_documents
+        WHERE workspace_id=$1::uuid AND document_key='integrations' AND body->'tempoMpp'->>'enabled'='true'`, [tx.workspaceId]));
+      if (!saved) waiting.push('Tempo is on and waits for its settings. An owner or operator saves the wallet and turns on collection in Integrations, and it collects nothing until then.');
     }
     if (paid) {
       const facts = await customerDataForSeoFacts(store, paid);

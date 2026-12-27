@@ -119,6 +119,7 @@ with its size and sha256.
 | `missing` | Collection expects the family, and the panel holds no report of it. |
 | `imported` | An operator imports the family by hand; `ageDays` is the age of the newest import. |
 | `paused` | Collection is turned off for this asset; the panel keeps the reports already collected. |
+| `not-available` | There is nothing to read yet, and `notAvailable.reason` says why. Only `ga4-purchases` has it ([its reasons](#ga4-purchases-and-refunds)). It is under `attention` only when a day failed. |
 | `unchecked` | The panel was built without a collection-health read, or before families were recorded. |
 
 `ageDays` is whole days from the family's newest report day to the day of the
@@ -277,7 +278,9 @@ four files that are not raw families:
 | `ga4-visitor-devices.csv` | **What do the visitors of one channel run?** Per day: `screenResolution` × `browser` × `browserVersion` × `operatingSystem` × `languageCode` × `deviceCategory` × `sessionDefaultChannelGroup`, with `sessions`, `engagedSessions`, `userEngagementDuration` (seconds) and `screenPageViews`. The 150 largest rows of a day, and the rest as one row. See [the GA4 visitor reports](#the-ga4-visitor-reports-telling-bots-from-people). |
 | `ga4-visitor-landings.csv` | **Which pages do the visitors with one screen size arrive on?** Per day: `landingPage` (no query string) × `screenResolution` × `sessionDefaultChannelGroup` × `sessionSourceMedium`, with the same metrics. The 250 largest rows of a day, and the rest as one row. |
 | `ga4-events.csv`, `-events-28d.csv`, `-page-events.csv` | Conversions and interactions. |
+| `ga4-event-source.csv`, `-event-state.csv` | Daily event counts and users by the event's `source` or `state` parameter. Only where that GA4 custom dimension is registered. |
 | `ga4-js-errors.csv` | Client-side errors by `message_bucket`. Only where GA4 custom dimensions are registered. |
+| `ga4-purchases.csv` | **What did Google Analytics count as sales and refunds?** Per day and `purchase_kind`: `ecommercePurchases`, `grossPurchaseRevenue`, `refundAmount`, `purchaseRevenue`, with `currency` and `property_time_zone`. Only where the `purchase_kind` custom dimension is registered. See [GA4 purchases and refunds](#ga4-purchases-and-refunds). |
 | `dataforseo-ranked-keywords.csv`, `-backlinks-summary.csv`, `-backlinks-new-lost.csv` | Weekly off-asset intelligence: rankings and links. Launched assets only. |
 | `dataforseo-llm-mentions-*.csv` | AI mention totals from Google and ChatGPT, read every 28 days. Each file's newest `report_date` is the day of the reading. Launched assets only. |
 | `dataforseo-competitor-terms.csv` | **What do competitors rank for that we do not?** One row per term and competitor: `competitor_domain`, `competitor_rank`, `competitor_url`, `search_volume`, `keyword_difficulty`. Read every 28 days at most. Only where a competitor report exists. |
@@ -630,7 +633,8 @@ wrong conclusions that look certain.
   has finished, so a GA4 day stays `provisional=1` until it has been collected on
   day D+2 — in `signal-trend-daily.csv`, in the three attribution files
   (`ga4-traffic-acquisition.csv`, `ga4-traffic-sources.csv`,
-  `ga4-landing-page-acquisition.csv`) and in the two visitor files. The
+  `ga4-landing-page-acquisition.csv`), in the two visitor files and in
+  `ga4-purchases.csv`. The
   newest GA4 day is therefore always provisional: read at D+1, a day can show
   ten times its normal "Unassigned" sessions and Organic Search well under
   Search Console's clicks. An "Unassigned" or `(data not available)` share
@@ -885,3 +889,52 @@ comparing them. The collector calculates no conversion or retention rates.
 GA4 content groups include only events carrying `content_group`. Missing values
 remain `(not set)`. Sessions may appear in more than one group and must not be
 summed across groups.
+
+## GA4 purchases and refunds
+
+`ga4-purchases.csv` holds what Google Analytics reports for a site that sends
+Google's standard `purchase` and `refund` events with an event parameter
+`purchase_kind`, such as `first`, `renewal` or `trial_conversion`. There is one
+row per report day and value:
+
+| Column | Meaning |
+|---|---|
+| `report_date` | The day in the property's time zone, which `property_time_zone` names. |
+| `purchase_kind` | The parameter's value as sent. `(not set)` is a purchase or refund sent without it. |
+| `ecommercePurchases` | The number of purchases. |
+| `grossPurchaseRevenue` | Purchase revenue before refunds. |
+| `refundAmount` | The amount refunded, on the day of the refund event. |
+| `purchaseRevenue` | Purchase revenue minus refunds. A day with only a refund is below zero. |
+| `currency` | The property's reporting currency, in which Google states every amount of the row. Google converts a sale made in another currency. The property's currency can be changed, so check it before adding days. |
+| `provisional` | `1` until a read two or more days after the day. A server can send an event after the day has ended. |
+
+The counts and amounts add up across `purchase_kind` and across days. An empty
+amount is one Google does not show to the connected account.
+
+**Turning it on.** Register `purchase_kind` in Google Analytics as an
+event-scoped custom dimension, then add it under **Registered event
+parameters** on the asset's **Data sources** tab. NoticeOS registers nothing at
+Google. Do both before the first sale: Google fills a dimension only from its
+registration on, so an earlier sale reads `(not set)`, and the first collection
+reads only the four newest completed days.
+
+**Nothing yet, zero and failed are three different answers:**
+
+| What the panel shows | Meaning |
+|---|---|
+| Status `not-available`, code `dimension-not-recorded` | The **Data sources** tab does not list `purchase_kind`. NoticeOS sends no request. |
+| Status `not-available`, code `dimension-unregistered` | The tab lists it, and Google answered that the property has no such dimension. Only this report fails; the other Google reports are collected as usual. |
+| Status `not-available`, code `nothing-reported` | Google answers, and has reported no purchase or refund so far. An empty day is unknown. |
+| A row with `purchase_kind` = `(no purchases or refunds)` | A measured zero: an empty day on or after the first day with a purchase or refund. |
+| No row for a day | Unknown: the day was not read, or Google said it withheld rows. |
+| Status `failing` or `overdue` | The newest read failed or did not run. |
+
+**These amounts are not booked revenue.** Never add them to the ledger's or
+Stripe's figures, which can differ for the same day because:
+
+- Google counts the events it received. An event can be missing, late or sent
+  twice, and Stripe or the ledger does not depend on it.
+- Google converts to the property's currency at its own exchange rate.
+- Google's day follows the property's time zone.
+- Google states the amount the event carried. Fees, taxes and disputes count
+  only if the site's event includes them.

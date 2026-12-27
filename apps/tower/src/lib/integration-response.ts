@@ -17,6 +17,7 @@ export function decodeTempoMppSetup(value: unknown): TempoMppSetup {
   if (!fields(value, {
     settings: nullable(entry => readTempoMppSettings(entry) !== null),
     assets: list(entry => fields(entry, { id: string, name: string })),
+    saleTokens: nullable(strings),
     scan: nullable(entry => fields(entry, { lastAttemptAt: instant, completedAt: nullable(instant), failed: boolean, nextBlock: block })),
     payments: list(entry => fields(entry, {
       chainId: chain => chain === TEMPO_MPP_MAINNET || chain === TEMPO_MPP_TESTNET,

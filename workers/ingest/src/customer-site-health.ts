@@ -4,6 +4,7 @@ import constants from '../../../config/constants.json' with { type: 'json' };
 import { resolveMatrixSettings } from '../../../apps/tower/worker/config-source.js';
 import { recordTodaysConnectionCounts } from '../../../apps/tower/worker/connection-status-daily.js';
 import { recordTodaysSourceHistory } from '../../../apps/tower/worker/integrations-payload.js';
+import { recordBriefChanges } from '../../../apps/tower/worker/product-brief.js';
 import type { IntegrationsConfig } from '../../../apps/tower/shared/integrations.js';
 import { selectedCustomerSite, siteCheckAddress, type CustomerCollectionPolicy } from '../../../scripts/customer-collection-policy.mjs';
 import { getConfigDocuments } from './config-store.js';
@@ -25,7 +26,9 @@ export async function recordCustomerHealthHistory(env: IngestEnv, nowMs: number)
     integrationHealth: () => readIntegrationHealth(env, nowMs), listCredentialSummaries: () => listCredentialSummaries(env),
   }, env.STORE, now);
   const history = await recordTodaysSourceHistory(env.STORE, { ...settings, now });
-  return { connectionCounts: counts.outcome, sourceRows: history.written };
+  const briefs = await recordBriefChanges(env.STORE, now);
+  if (briefs.failed.length) console.warn(JSON.stringify({ event: 'customer_product_briefs_failed', products: briefs.failed.length }));
+  return { connectionCounts: counts.outcome, sourceRows: history.written, briefVersions: briefs.saved };
 }
 
 /** A sitemap or a redirect can point outside the asset's approved origins. Check every hop before sending. */

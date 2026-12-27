@@ -37,7 +37,7 @@ import { handleConfigRequest } from "./config-route";
 import { handleStoredRead } from "./stored-read-route";
 import { handleIntegrationSummaryRead } from './integration-summary-route';
 import { handleTempoMppSetup } from './tempo-mpp-route';
-import { TEMPO_MPP_SETTINGS_PATH } from '@noticeos/contract/tempo-mpp';
+import { TEMPO_MPP_SETTINGS_PATH, TEMPO_MPP_SOURCE } from '@noticeos/contract/tempo-mpp';
 import { handleHostedWorkflowRead } from './hosted-workflow-read';
 import { handleHostedWorkflowRun } from './hosted-workflow-run';
 import { handleBingAiExportRequest } from './bing-ai-export-route';
@@ -57,6 +57,7 @@ import { handleDecisionsRequest } from "./decision-route";
 import { handleFlagRequest } from "./flag-route";
 import { answerHostedFeature } from './hosted-feature';
 import { handleHostedAssetMutation } from './hosted-asset-mutation-route';
+import { answerProductBrief, briefAsset } from './product-brief';
 import { handleHostedPersonPreference } from './person-preference-route';
 import { JSON_HEADERS, jsonError } from "./http";
 import {
@@ -173,6 +174,8 @@ async function route(request: Request, env: CallEnv): Promise<Response> {
   const config = towerConfigResolver(env.INGEST, compiledConfig());
   const storedRead = await handleStoredRead(request, { store: env.STORE, config, compiledTimeZone: compiledConfig().osTimeZone, balances: true });
   if (storedRead !== null) return storedRead;
+  const brief = briefAsset(url.pathname);
+  if (brief !== null) return answerProductBrief(request, env.STORE, brief);
 
   // The local runner's private lane into the ingest Worker, first and behind
   // a compile-time flag.
@@ -649,7 +652,8 @@ const towerHandler = {
         }));
       }
       const credentialWrite = credentialWriteRequest(request);
-      if (profile === 'hosted' && credentialWrite && integrationProvider(credentialWrite.provider) !== null) {
+      if (profile === 'hosted' && credentialWrite && (integrationProvider(credentialWrite.provider) !== null
+        || credentialWrite.provider === TEMPO_MPP_SOURCE && ['putSiteToken', 'deleteSiteToken'].includes(credentialWrite.method))) {
         try {
           const proof = request.clone();
           return await withWorkspaceEntry(env, proof, async () => {
@@ -904,12 +908,15 @@ const towerHandler = {
             return value;
           };
           if (pathname === TEMPO_MPP_SETTINGS_PATH) {
-            return call.withStore(ctx, store => handleTempoMppSetup(request, store));
+            return call.withStore(ctx, store => handleTempoMppSetup(request, store, { ownTokens: profile === 'hosted' }));
           }
           const readContext = { hideBackups: profile === 'hosted' && env.NOTICEOS_BACKUP_WORKSPACE !== call.context.workspaceId,
             backupPreview: env.NOTICEOS_CUSTOMER_SHADOW === true, requireSavedCap: profile === 'hosted',
             balances: call.context.allowedActions.includes('balances.read') };
-          const response = storedRead
+          const brief = briefAsset(pathname);
+          const response = brief !== null
+            ? await call.withStore(ctx, store => answerProductBrief(request, store, brief, null, profile === 'hosted' ? call.members : undefined))
+            : storedRead
             ? await call.withStore(ctx, async store =>
                 await handleDemoPresentationRead(request, store, env)
                 ?? await handleHostedWorkflowRead(request, store, Date.now(), profile === 'hosted' ? env.NOTICEOS_CUSTOMER_SCHEDULES : undefined,

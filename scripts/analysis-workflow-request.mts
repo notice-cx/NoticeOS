@@ -7,6 +7,8 @@ export type AnalysisWorkflowRequest =
   | { kind: 'workflow'; workflowId: string }
   | { kind: 'pause'; workflowId: string }
   | { kind: 'start'; workflowId: string }
+  /** An owner's answer to a request for extra agent work. */
+  | { kind: 'extra'; workflowId: string }
   | { kind: 'run'; workflowId: string; runId: string }
   | { kind: 'complete'; workflowId: string; runId: string };
 
@@ -23,6 +25,7 @@ export function analysisWorkflowRequest(request: Request): AnalysisWorkflowReque
   if (!analysisId(workflowId) || more.length) return null;
   if (read && next === undefined) return { kind: 'workflow', workflowId };
   if (write && next === 'pause' && runId === undefined) return { kind: 'pause', workflowId };
+  if (write && next === 'extra' && runId === undefined) return { kind: 'extra', workflowId };
   if (next !== 'runs') return null;
   if (write && runId === undefined) return { kind: 'start', workflowId };
   if (!analysisId(runId)) return null;

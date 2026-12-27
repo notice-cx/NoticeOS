@@ -289,11 +289,11 @@ and the job's mechanics in the
 | Provider | Families |
 |---|---|
 | GSC (`dataState=final`) | web search `page-query`, `page`, `query`, `country`, `device`, `page-country`, `page-device`; `search-appearance-pages` (two-step: the appearance types, then the pages under each); `image-page-query`; `discover-page` |
-| GA4 (completed days) | `pages-screens`, `landing-pages` (sessions and the page views of those sessions), `traffic-acquisition`, `traffic-sources` (source/medium × campaign), `events`, `page-events` (page × event), `js-errors` (message × source × page), `landing-page-acquisition` (landing page × source and channel, including `AI Assistant` referrals), `visitor-devices` (screen size × browser × browser version × operating system × language × device type × channel) and `visitor-landings` (landing page × screen size × channel × source/medium), each kept as a day's largest rows plus one sum of the rest; plus `events-28d`, one rolling 28-complete-day event-user aggregate per run |
+| GA4 (completed days) | `pages-screens`, `landing-pages` (sessions and the page views of those sessions), `traffic-acquisition`, `traffic-sources` (source/medium × campaign), `events`, `page-events` (page × event), `event-source` and `event-state` (event × its `source` or `state` parameter), `js-errors` (message × source × page), `purchases` (purchases, revenue and refunds × `purchase_kind`), `landing-page-acquisition` (landing page × source and channel, including `AI Assistant` referrals), `visitor-devices` (screen size × browser × browser version × operating system × language × device type × channel) and `visitor-landings` (landing page × screen size × channel × source/medium), each kept as a day's largest rows plus one sum of the rest; plus `events-28d`, one rolling 28-complete-day event-user aggregate per run |
 | Bing Webmaster | `rank-traffic`, `crawl-stats`, `crawl-issues`, `feeds` daily; `queries` and `pages` weekly, because Microsoft rebuilds those top-result snapshots weekly |
 
-`js-errors` reads GA4 **event parameters**, which the Data API returns only for
-parameters an operator has registered as custom dimensions and which GA4 never
+`js-errors`, `event-source`, `event-state` and `purchases` read GA4 **event
+parameters**, which the Data API returns only for parameters an operator has registered as custom dimensions and which GA4 never
 backfills. `config/ga4-custom-dimensions.json` records where that registration
 has happened, and an asset it does not cover is skipped without a manifest
 row; where the API does reject the field, the attempt is recorded as
@@ -351,9 +351,10 @@ merged indistinguishably with a statistical anomaly.
   licensing invoices. Ingested per asset per period into ledger `revenue` rows
   ([doc 00](00-objective-and-roi.md)).
 - **Cost**: the OS measures its own costs — inference spend per run (tagged to
-  change-id or `os-overhead`), external API spend, operator minutes (from
-  review/triage timestamps, priced at `OPERATOR_RATE`). Without cost data there
-  is no ROI, and without ROI the objective cannot be measured.
+  change-id or `os-overhead`) and external API spend. The cost of operator time
+  is an `operator` amount a person enters; nothing measures the minutes
+  ([doc 28](28-founder-attention.md)). Without cost data there is no ROI, and
+  without ROI the objective cannot be measured.
 
 Ledger amounts are integer minor units of their stated supported uppercase
 currency. Uploads may omit `currency` only for legacy USD compatibility. Currency

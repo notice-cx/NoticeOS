@@ -104,6 +104,7 @@
         "apps/tower/src/routes/tasks/NtasksSignedInRoute.tsx"
       ],
       "sharedModules": [
+        "apps/tower/shared/observation.ts",
         "apps/tower/shared/task-source.ts",
         "apps/tower/shared/tasks.ts",
         "apps/tower/shared/work.ts"
@@ -119,6 +120,7 @@
         "command": "pnpm tower:verify /tasks",
         "path": "/tasks",
         "journeys": [
+          "apps/tower/e2e/add-work/journeys.spec.ts",
           "apps/tower/e2e/ntasks-sign-in/journeys.spec.ts",
           "apps/tower/e2e/task-connection/journeys.spec.ts"
         ]

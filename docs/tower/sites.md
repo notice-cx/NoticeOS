@@ -30,7 +30,7 @@ With two or more products listed, the summary shows how many need attention. The
 
 On a phone, visitor history and any available work figures appear below the product name. Yesterday’s revenue stays on the right.
 
-The summary and filters cover products with **Home and Portfolio** turned on. **6 shown · 2 hidden** means two products are left out. Monthly revenue and yesterday’s visitors cover the whole portfolio. When a source failed, the figure is a dash and the line beside it names the product and the source. **1 of 2 products** beside yesterday’s visitors means the other product has not reported that day yet.
+The summary and filters cover products with **Home and Portfolio** turned on. **6 shown · 2 hidden** means two products are left out. Monthly revenue and yesterday’s visitors cover the whole portfolio. When a source failed, the figure is a dash and the line beside it names the product and the source. **1 of 2 products** beside yesterday’s visitors means the other product has not reported that day yet. The change compares the same weekday a week before, and leaves out a product without a figure for it.
 
 **A product's page** shows its name, domain and current status. The tab bar always includes **Overview**, **Growth**, **Money**, **Tasks** and **Results**. Open alerts and late or failed data sources bring their tabs into view.
 
@@ -50,9 +50,33 @@ The totals over the selected period, such as **Ad revenue** and **Search clicks*
 
 A finding estimated under the amount in **Settings** > **General** > **Smallest finding to show** is left out of both lists. One line below them, such as **2 findings under $25 a month**, says how many there are and opens them. A finding you marked stays listed, and so does every finding with no estimate in US dollars, so a product with no revenue source hides none. Open alerts, including outages and failed page checks, are always shown.
 
+**Product brief** says who the product serves and why, from what is already stored. See [Product brief](#product-brief).
+
 **Outcome checks** lists open checks first. Each shows its next check date and how many days away it is, or **No date set**. A check whose date passed without a reading has an amber **!** and says how late it is, such as **final check 3 days overdue**; the count beside the heading says the same. The **Results** tab carries an amber triangle while a check is overdue. Checks on an archived product are not read and say **not read while archived**. Expand a row to see what the check measures and any linked tasks. Choose **Results** to review progress and verdicts.
 
 When a check has a final reading and a numerical goal, the result shows both percentages. Green means the change reached the goal. Amber means it moved toward the goal but fell short, such as +4% against a +10% goal. Red means it moved the other way. Zero change stays neutral. For a goal of −10%, a decrease of 4% is partial progress. The comparison describes what changed. The evidence in the expanded row helps you judge why.
+
+### Product brief
+
+**Product brief** on **Overview** has five sections: **Customers**, **Business model**, **Key journeys**, **Active tests** and **Constraints**. Each line is one conclusion with the date of its evidence and one of three labels:
+
+| Label | What it is |
+|---|---|
+| **Founder instruction** | What a person in the workspace stated here, the saved goal of a hosted workspace, or a finding somebody dismissed. |
+| **Observation** | What a report or a saved setting says, such as the largest loss in a journey or the page with the most negative feedback. |
+| **Inference** | What Notice concludes from an observation or a setting, such as what customers likely come for. It can be wrong. |
+
+Fixed rules write every line. No AI model is asked. A section that no stored fact supports says **Not known yet.** and what would answer it. Select a line to see each source with its date, what it covers and its figure, the statement it replaced, and **Recommendations that depend on this**, which links to findings on the same page. A recommendation is listed when it uses the same report, is about the same page or search, or has an estimate based on the product's revenue.
+
+**Needs another look** marks a line when a release shipped after its evidence, or when its source refused access, was turned off, stopped reporting it or is out of date. The reason is on the line. The statement and its dates stay as they were. When no stored fact supports a line any more, **Remove from the brief** takes it out of the next version.
+
+**Conflicting evidence** shows both sides with their sources and the recommendations that depend on either. Notice compares two things: the ways of earning a founder chose against the revenue its sources report, and a code report that passed against a daily report that counts failures.
+
+- **State an instruction** saves your own words for one section, with your name and the date. For **Business model** you can also choose how the product earns. A standalone installation records **Owner** as the name. An instruction gives no permission to publish.
+- **Edit instruction** replaces your words and **Withdraw** ends the instruction. Earlier versions keep it.
+- **Save version 1** keeps the brief as it reads now. Opening the page saves nothing.
+
+Once a version is saved, an hourly check saves another when a release or a source changes a conclusion. New figures alone do not make a version. **Saved versions** lists every version with its date, who saved it and what changed; select one to read it as it was. No version is changed or dropped, except that **Erase history** empties them all. Viewers can read the brief and cannot change it. The sample workspace in the browser has no brief.
 
 ### Other tabs
 
@@ -151,7 +175,7 @@ Archive removes an asset from the sidebar, search navigation, Home, the Portfoli
 
 **Remove product…** on the **Remove** card is for an asset you no longer want. Its confirmation lists what it does: it stops data collection and alerts, stops the asset's tracked search terms and shows their weekly cost, clears the asset's settings and takes the asset off every list. **Remove product** archives the asset if it is not archived and deletes its settings. The asset then appears in no list: not on **Portfolio**, under **Arrange**, **Settings** > **TV dashboard** or **Settings** > **AI** > **AI portfolio review**, where a saved selection no longer holds it, and `list_properties` no longer returns it to an agent. Its own page still opens at its address and shows **Identity** and **Restore**. Stored records and financial history are preserved, and the asset's money stays in the month's figures. The toast's **Undo** puts the settings back. Later, adding the asset's domain again opens it at **Restore**, which starts its settings again as a new asset's and resumes monitoring. Cost rows recorded for the asset, a provider's product mapping and the asset's task project stay until you change them: the confirmation names each one still booking or linked, under *Remove leaves these as they are*, with a link to the page where you change it. When the asset has saved keys, such as a Microsoft Clarity token, tick **Also delete its saved keys** to delete them with the removal; **Undo** does not bring them back. An agent's `list_panels` no longer lists the asset's panel.
 
-**Erase history…** appears on a removed asset's **Erase history** card, after **Restore**. Its confirmation lists what it deletes: the asset's reports and readings, its report files and data panels, its alerts, its revenue and cost records, and its changes and notes. Past portfolio totals drop by the asset's amounts, and the erase cannot be undone. What the asset spent on paid data this month still counts toward the **Monthly data cap**: Notice keeps the amount and the month, not the asset's name or its searches. Type the asset's name, then press **Erase history**. The asset keeps its name and domain, and **Restore** still starts it again as a new asset. Erase history needs migration 0042 on the installation's database.
+**Erase history…** appears on a removed asset's **Erase history** card, after **Restore**. Its confirmation lists what it deletes: the asset's reports and readings, its report files and data panels, its alerts, its revenue and cost records, and its changes, notes and product brief. Past portfolio totals drop by the asset's amounts, and the erase cannot be undone. What the asset spent on paid data this month still counts toward the **Monthly data cap**: Notice keeps the amount and the month, not the asset's name or its searches. Type the asset's name, then press **Erase history**. The asset keeps its name and domain, and **Restore** still starts it again as a new asset. Erase history needs migration 0042 on the installation's database.
 
 The asset's files are deleted after its records: every report file Notice downloaded for it, Google Analytics and Search Console files included, and its data panels. This takes up to an hour. Until then the card shows **History erased, deleting its files**, and afterwards **History and files deleted** with the day. If some files could not be deleted within the hour, it shows **History erased, some files are left**, and Notice tries again until they are gone, also after a restart. An old report file that names no asset, such as a damaged one, stays, and only the log counts it. An installation moved to PostgreSQL can hold an archive of older records from all its assets. It has no other copy, so it stays whole, with the erased asset's own older records. When Notice finds one, the card says *One archive of older records from all your products stays. It can include this product's.* Backups keep their copies until each backup is removed, after 30 days or by the [retention you set](/operate/backups-and-restore#set-where-it-goes-and-how-long-it-is-kept). Exports of the asset's own Cloudflare D1 database are backups with their own setting, and the erase does not delete them. An asset you restore after the erase keeps what it has collected since.
 

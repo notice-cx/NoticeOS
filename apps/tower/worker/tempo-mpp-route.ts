@@ -1,12 +1,14 @@
 import { readTempoMppSettings, TOWER_CONFIG_FILES } from '@noticeos/contract/configuration';
-import { TEMPO_MPP_SOURCE, tempoMppScope, type TempoMppSetup, type TempoMppPayment } from '@noticeos/contract/tempo-mpp';
+import { TEMPO_MPP_SOURCE, TEMPO_SALE_TOKEN_CONNECTION, tempoMppScope, type TempoMppSetup, type TempoMppPayment } from '@noticeos/contract/tempo-mpp';
 import { javascriptInstant, type WorkspaceStore } from '@noticeos/postgres';
 import { configDocumentKey } from '../../../scripts/config-documents.mjs';
 import { JSON_HEADERS, jsonError } from './http';
 
 const PAGE_SIZE = 30;
 
-export async function handleTempoMppSetup(request: Request, store: WorkspaceStore): Promise<Response> {
+/** `ownTokens`: this workspace saves its products' sale-record tokens itself, as
+ * on a customer server. A standalone installation keeps them in `ASSET_TOKENS`. */
+export async function handleTempoMppSetup(request: Request, store: WorkspaceStore, { ownTokens = false } = {}): Promise<Response> {
   if (request.method !== 'GET') return jsonError('method_not_allowed', 405);
   const rawPage = new URL(request.url).searchParams.get('page') ?? '1';
   if (!/^\d{1,7}$/.test(rawPage) || Number(rawPage) < 1) return jsonError('invalid_page', 400);
@@ -20,6 +22,12 @@ export async function handleTempoMppSetup(request: Request, store: WorkspaceStor
     const assets = await tx.query<{ id: string; name: string | null }>(
       "SELECT asset_id AS id, display_name AS name FROM noticeos.assets WHERE NOT is_os AND status <> 'retired' ORDER BY list_position",
     );
+    // Which products have one, never a value.
+    const saleTokens = ownTokens ? await tx.query<{ asset: string }>(
+      `SELECT substr(c.provider, length($1::text) + 1) AS asset FROM noticeos.integration_connections c
+        JOIN noticeos.connection_secrets s USING (workspace_id, connection_id)
+        WHERE starts_with(c.provider, $1::text) ORDER BY 1`, [TEMPO_SALE_TOKEN_CONNECTION],
+    ) : null;
     const [progress] = settings ? await tx.query<{ lastAttemptAt: string; completedAt: string | null; failed: boolean; nextBlock: string }>(
       `SELECT last_attempt_at AS "lastAttemptAt", completed_at AS "completedAt", failed, next_block::text AS "nextBlock"
        FROM noticeos.tempo_mpp_scans WHERE scope = $1`, [tempoMppScope(settings)],
@@ -41,6 +49,7 @@ export async function handleTempoMppSetup(request: Request, store: WorkspaceStor
     return {
       settings,
       assets: assets.map(({ id, name }) => ({ id, name: name || id })),
+      saleTokens: saleTokens?.map(({ asset }) => asset) ?? null,
       scan: progress ? { ...progress, lastAttemptAt: javascriptInstant(progress.lastAttemptAt),
         completedAt: progress.completedAt ? javascriptInstant(progress.completedAt) : null, nextBlock: Number(progress.nextBlock) } : null,
       payments: payments.slice(0, PAGE_SIZE).map(payment => ({ ...payment, settledAt: javascriptInstant(payment.settledAt) })),

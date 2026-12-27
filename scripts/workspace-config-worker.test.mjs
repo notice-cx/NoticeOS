@@ -1560,6 +1560,36 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       const edits = await Promise.all(['Improve bookings', 'Improve visits'].map(goal => save({ expect: 5, goal })));
       assert.deepEqual(edits.map(response => response.status).sort(), [200, 409]);
     });
+    await t.test('a product brief stays with its workspace, names who stated what and never exposes the other tenant', async () => {
+      const product = '/api/assets/example.test/brief';
+      const read = async (workspace, query = '', evidence = headers(workspace)) => {
+        const response = await towerFetch.fetch(origin + product + query, { headers: evidence });
+        return { status: response.status, body: await response.json() };
+      };
+      const createdAt = (await admin.query("SELECT to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS at FROM noticeos.assets WHERE workspace_id=$1 AND asset_id='example.test'", [a])).rows[0].at;
+      const save = (body, workspace = a) => mutate(workspace, product, 'POST', { createdAt, ...body });
+      const stored = async workspace => (await admin.query("SELECT document_key,updated_by FROM noticeos.config_documents WHERE workspace_id=$1 AND document_key LIKE 'product-brief-%' ORDER BY document_key", [workspace])).rows;
+      assert.equal((await read(a)).body.version, 0);
+      assert.deepEqual(await stored(a), []);
+      const text = 'Families who book a table';
+      const first = await save({ expect: 0, statement: { section: 'customers', text } });
+      assert.equal(first.status, 200, await first.clone().text());
+      const current = await read(a);
+      assert.equal(current.status, 200);
+      const stated = current.body.current.beliefs.find(row => row.key === 'customers.founder');
+      assert.equal(stated.statement, text); assert.equal(stated.kind, 'instruction');
+      assert.ok(stated.by && stated.by !== person.id && !stated.by.includes('@'));
+      assert.deepEqual((await stored(a)).map(row => row.updated_by), [person.id, person.id]);
+      const other = await read(b);
+      assert.equal(other.body.version, 0); assert.equal(JSON.stringify(other.body).includes(text), false);
+      assert.equal((await read(b, '?version=1')).status, 404);
+      assert.equal((await read(a, '?version=1')).body.brief.beliefs.some(row => row.statement === text), true);
+      assert.equal((await read(a, '', { ...headers(a), 'x-noticeos-workspace-id': randomUUID() })).status, 403);
+      assert.equal((await save({ expect: 0, statement: { section: 'customers', text: 'From an older tab' } })).status, 409);
+      assert.equal((await save({ expect: 1, statement: { section: 'customers', text, by: 'Somebody else' } })).status, 422);
+      assert.equal((await save({ expect: 1, save: true, by: person.id })).status, 403);
+      assert.deepEqual(await stored(b), []); assert.equal((await stored(a)).length, 2);
+    });
     await t.test("a hosted deploy opens its task's outcome check in the selected workspace, recorded to the person who logged it", async () => {
       const handoff = { kind: 'page', key: 'https://example.test/menus', beadId: 'ex-7', status: 'open', closedAt: null };
       for (const [workspace, handoffs] of [[a, [handoff]], [b, []]]) {
@@ -1597,6 +1627,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       ['/api/assets/example.test/decisions', 'POST', { kind: 'query', key: 'refused', status: 'marked' }],
       ['/api/flags/900', 'PATCH', { action: 'acknowledge' }],
       ['/api/assets/example.test/goal', 'POST', { goal: 'Forbidden goal', expect: 0, createdAt: '2026-01-01' }],
+      ['/api/assets/example.test/brief', 'POST', { save: true, expect: 0, createdAt: '2026-01-01' }],
     ];
     await t.test('mutation browser evidence session selectors role and demo refusals leave effects and audits unchanged', async () => {
       const before = await mutationAudit(a), outbound = providerCalls.length;

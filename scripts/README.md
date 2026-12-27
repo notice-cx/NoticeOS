@@ -105,6 +105,7 @@
 | `build` | Build every workspace. | `pnpm -r --if-present run build` |
 | `prepare` | Remove broken shared pnpm package folders and install the repository's git hooks on `pnpm install`. | `scripts/after-install.mjs` |
 | `generate` | Regenerate every committed file the code writes: compiled `.mts` pairs, the config docs and the command index. | `scripts/generate.mjs` |
+| `attention:evaluate` | Judge a file of pilot records against the proposed founder time and improvement target. | `scripts/founder-attention.mjs` |
 | `project:prepare` | Prepare repository context only. | `scripts/project-context.mjs` |
 | `ci:failures` | List what fails in CI on main and in the merge queue, one entry per failing case, with new and returning failures first. | `scripts/ci-failures.mjs` |
 | `prs:unreviewed` | List the pull requests whose final commit no reviewer has read, so a change that merged during a CodeRabbit rate limit is reviewed later. | `scripts/review-gaps.mjs` |
@@ -1201,6 +1202,12 @@ settings and schedule. The schedule keeps the single Mediavine or Stripe
 account read for the workspace, and keeps Bing under **Nightly reports**.
 A Stripe account waits when an active mapped site's collection is disabled, so a
 later run can still record that site's receipts.
+
+`mercury`, `adsense`, `tempo-mpp` and `crux` (page speed) add the bank account,
+AdSense revenue, Tempo sales and page speed in the same way: one run for the
+workspace, and none until it has connected that source. Tempo sale records also
+need the product's origin in `siteChecks` and the token its workspace saves on
+the **Tempo MPP** page.
 
 For a site that the standalone app already pulls, add a `sitePulls` entry
 with its `workspaceId`, asset ID in `asset`, existing bearer in `token` and the

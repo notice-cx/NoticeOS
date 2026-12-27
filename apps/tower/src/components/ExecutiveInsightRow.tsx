@@ -177,6 +177,7 @@ export function ExecutiveInsightRow({
         dismissed && "opacity-65",
         className,
       )}
+      data-finding={insight.key}
       data-insight-kind={insight.kind}
       data-insight-tone={insight.kind}
       data-insight-marked={marked || undefined}

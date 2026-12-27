@@ -2,7 +2,7 @@ import { ASSET_ID_RE } from '../packages/contract/src/configuration.mjs';
 import { DATAFORSEO_BASE_REPORTS, DATAFORSEO_PANEL_REPORT, DATAFORSEO_PERIODIC_REPORTS } from '../packages/contract/src/signal-families.mjs';
 import type { Transaction, WorkspaceStore } from '../packages/postgres/src/store.mjs';
 
-export const CUSTOMER_PROVIDERS = ['mediavine', 'stripe', 'bing-webmaster', 'posthog', 'clarity'] as const;
+export const CUSTOMER_PROVIDERS = ['mediavine', 'stripe', 'bing-webmaster', 'posthog', 'clarity', 'mercury', 'adsense', 'tempo-mpp', 'crux'] as const;
 export type CustomerProvider = typeof CUSTOMER_PROVIDERS[number];
 export interface CustomerSitePull {
   workspaceId: string;

@@ -1,5 +1,6 @@
-import { useBrowserRuntime, useDemoReadonly, useOwnerPreferences, useWorkspaceReadOnlyReason } from '@/lib/browser-context';
+import { useBrowserRuntime, useCanEditWorkspace, useDemoReadonly, useOwnerPreferences, useWorkspaceReadOnlyReason } from '@/lib/browser-context';
 import { AccountMenu } from '@/components/AccountMenu';
+import { AddWorkButton, AddWorkLauncher } from "@/components/observation/AddWorkLauncher";
 import { BrandLockup } from "@/components/BrandLockup";
 import { ChevronRight, Moon, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Sun, X } from "lucide-react";
 import { Suspense, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -133,6 +134,9 @@ export interface SidebarProps {
   onNavigate?: () => void;
   /** Opens the command palette. The button is drawn either way. */
   onOpenPalette?: () => void;
+  /** Opens Add work. The button is drawn only where this is given: the phone
+   * has its own in the app bar. */
+  onAddWork?: () => void;
   /** Whether the asset list starts open when the operator has never said:
    * `true` on the desk column, `false` in the small-screen drawer. */
   assetsDefaultOpen?: boolean;
@@ -149,6 +153,7 @@ export function Sidebar({
   onToggleTheme,
   onNavigate,
   onOpenPalette,
+  onAddWork,
   assetsDefaultOpen = true,
   className,
 }: SidebarProps) {
@@ -188,6 +193,7 @@ export function Sidebar({
           <span data-sidebar-label>Search…</span>
           {!compact && <span aria-hidden className="ml-auto hidden rounded border px-1 text-xs font-normal text-muted-foreground md:inline">{SHORTCUT_MODIFIER}K</span>}
         </button>
+        {onAddWork && <AddWorkButton compact={compact} onClick={onAddWork} className={cn("mt-2 w-full", !compact && "justify-start gap-3 px-3")} />}
       </div>
       <nav id={navId} aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-3 pt-0.5">
         {DAILY_ITEMS.map((item) =>
@@ -502,6 +508,8 @@ export function AppShell({
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteVisible, setPaletteVisible] = useState(false);
   const returnToMenu = useRef(false);
+  const canEdit = useCanEditWorkspace();
+  const [addingWork, setAddingWork] = useState(false);
   function changePalette(open: boolean) {
     if (open && menuOpen) {
       returnToMenu.current = true;
@@ -548,6 +556,7 @@ export function AppShell({
           theme={theme}
           onToggleTheme={toggle}
           onOpenPalette={() => changePalette(true)}
+          onAddWork={canEdit ? () => setAddingWork(true) : undefined}
           compact={compact}
           onToggleWidth={() => {
             preferences.setSidebarCollapsed(!compact);
@@ -581,7 +590,10 @@ export function AppShell({
             >
               <BrandLockup size="compact" />
             </Link>
-            <AccountMenu className="ml-auto" align="end" />
+            <div className="ml-auto flex items-center gap-1">
+              {canEdit && <AddWorkButton onClick={() => setAddingWork(true)} />}
+              <AccountMenu align="end" />
+            </div>
           </div>
 
           <WorkspaceDataStatus />
@@ -604,6 +616,7 @@ export function AppShell({
           : null}
 
         <PaletteLauncher open={paletteOpen} onOpenChange={changePalette} onVisibilityChange={setPaletteVisible} />
+        {canEdit && <AddWorkLauncher open={addingWork} onOpenChange={setAddingWork} />}
       </div>
     </RoutePrefetch.Provider>
   );

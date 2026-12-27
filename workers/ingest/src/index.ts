@@ -87,6 +87,7 @@ import {
 } from './credential-probes.js';
 import { connectCredential } from './credential-connect.js';
 import { deleteSiteToken, putSiteToken } from './site-tokens.js';
+import { isTempoSaleTokenProvider } from './tempo-sale-tokens.js';
 import { proposeSearchTerms } from './search-terms.js';
 import { mediavineStatus, saveMediavineSettings, syncMediavine, putMediavineCredential } from './mediavine.js';
 import type { MediavineSettings, MediavineSync } from '@noticeos/contract';
@@ -765,7 +766,7 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
     if (workspaceProfile(this.env) !== 'standalone') {
       if (!(proof instanceof Request)) throw new WorkspaceEntryRefused();
       const selected = await credentialWriteArguments(input, proof, 'putSiteToken');
-      if (integrationProvider(selected.provider) === null) throw new WorkspaceEntryRefused();
+      if (integrationProvider(selected.provider) === null && !isTempoSaleTokenProvider(selected.provider)) throw new WorkspaceEntryRefused();
       return withWorkspaceEntry(this.env, proof, call => call.withStore(this.ctx,
         store => putSiteToken({ ...this.env, STORE: store }, selected)));
     }
@@ -782,7 +783,7 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
     if (workspaceProfile(this.env) !== 'standalone') {
       if (!(proof instanceof Request)) throw new WorkspaceEntryRefused();
       const selected = await credentialWriteArguments(input, proof, 'deleteSiteToken');
-      if (integrationProvider(selected.provider) === null) throw new WorkspaceEntryRefused();
+      if (integrationProvider(selected.provider) === null && !isTempoSaleTokenProvider(selected.provider)) throw new WorkspaceEntryRefused();
       return withWorkspaceEntry(this.env, proof, call => call.withStore(this.ctx,
         store => deleteSiteToken({ ...this.env, STORE: store }, selected)));
     }

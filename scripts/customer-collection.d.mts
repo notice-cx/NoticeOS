@@ -9,10 +9,10 @@ export declare const CUSTOMER_COLLECT_PATH = "/_noticeos/collect";
 export declare const CUSTOMER_CAPACITY_PATH = "/_noticeos/capacity";
 export declare const CUSTOMER_CAPACITY_URL = "https://scheduler.internal/capacity";
 export declare const CUSTOMER_ERASED_FILES_URL = "https://scheduler.internal/erased-files";
-declare const CUSTOMER_JOBS: readonly ["freshness", "counters", "site-counters", "signal-dumps", "mediavine", "stripe", "pull", "asset-zero", "posthog", "clarity", "hygiene", "notifications", "watch-windows", "panel-review", "watch-readbacks", "portfolio-brief", "ga4-realtime", "dataforseo", "dataforseo-recovery"];
+declare const CUSTOMER_JOBS: readonly ["freshness", "counters", "site-counters", "signal-dumps", "mediavine", "stripe", "pull", "asset-zero", "posthog", "clarity", "mercury", "adsense", "tempo-mpp", "crux", "hygiene", "notifications", "watch-windows", "panel-review", "watch-readbacks", "portfolio-brief", "ga4-realtime", "dataforseo", "dataforseo-recovery"];
 export type CustomerJob = typeof CUSTOMER_JOBS[number];
 export declare const isCustomerJob: (value: unknown) => value is CustomerJob;
-export declare const customerJobStep: (job: CustomerJob) => "clarity" | "product" | "search" | "counters" | "report" | "collect" | "briefing";
+export declare const customerJobStep: (job: CustomerJob) => "clarity" | "crux" | "adsense-revenue" | "banking" | "product" | "search" | "counters" | "report" | "collect" | "briefing" | "tempo-sales";
 declare const ARCHIVE_REPORTS: {
     readonly ga4: readonly ["pages-screens", "landing-pages", "traffic-acquisition", "events", "events-28d", "page-events"];
     readonly gsc: readonly ["query", "page", "page-query"];

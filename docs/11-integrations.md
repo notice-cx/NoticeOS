@@ -742,12 +742,12 @@ from the panel files is [doc 20](20-signal-panels.md).
   [Search Analytics extraction guidance](https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data)
   and the [GA4 Data API pagination contract](https://developers.google.com/analytics/devguides/reporting/data/v1/basics).
 
-**One operator step.** The GA4 `js-errors` family reads event parameters, which
+**One operator step.** The GA4 `js-errors` and `purchases` families read event parameters, which
 return data only after an operator registers them as custom dimensions in GA4 admin
 and are never backfilled. Registration is operator work (the analytics pipeline
 is operator-only per [AGENTS.md](../AGENTS.md#hard-invariants)), recorded in
 [`config/ga4-custom-dimensions.json`](../config/ga4-custom-dimensions.json);
-until then the family is skipped or records `ga4_custom_dimension_unregistered`
+until then a family is skipped or records `ga4_custom_dimension_unregistered`
 ([details](../workers/ingest/README.md#ga4-event-parameters-need-operator-registration)).
 
 **How it fails.** Each family fails on its own manifest row; the Tower combines
@@ -875,8 +875,10 @@ The asset’s **Money** tab shows gross sales, refunds, fees, and net receipts.
 The **Stripe revenue** job runs at 20 minutes past each hour and checks for
 completed days. A UTC day is complete from 01:00 UTC. The first run reads up
 to 35 completed days. Later runs start after the newest saved day for that
-account. Saved receipts retain their original assignments. An asset with
-no mapped activity on a collected day has zero mapped revenue for the day.
+account and never go back more than 35 days. After a longer outage the older
+days stay unread, and estimated revenue for their months is a dash. Saved
+receipts retain their original assignments. An asset with no mapped activity on
+a collected day has zero mapped revenue for the day.
 
 **Existing whole-account assignments.** Saving a product mapping switches the
 account to collection by product for its next uncollected day. Previously
@@ -1669,6 +1671,34 @@ Purpose → consuming stage → auth + storage of creds (doc 06) → cost model 
 budget line → quota/latency/distortions entry (doc 02 table) → behaviour on
 failure (doc 06 table) → Tower setup-state tile → only then may hypothesis
 cards cite it.
+
+## Tempo
+
+*Payments to a Tempo wallet. Collector: `workers/ingest/src/tempo-mpp.ts`.*
+
+Open **Integrations → Tempo MPP** and save the network, the receiving wallet,
+the token contract, the first block to read and which product each MPP realm
+belongs to. The **Tempo MPP sales** job reads new payments to that wallet at 22
+past each hour by default, from Tempo's public address. It needs no key and is free.
+
+A payment on the chain says how much arrived and when, and not what was sold. So the
+collector asks the product, at `GET /api/internal/tempo-sales`, for the sale
+behind each payment, and books revenue only when the answer matches the
+payment. Until then the payment is listed as **Awaiting a sale record**. A test
+network payment never becomes revenue.
+
+The product's answer is protected by a bearer token:
+
+- **Standalone:** the token is the product's entry in `ASSET_TOKENS`.
+- **Customer server:** an owner or operator saves the token under **Sale record
+  tokens** on the **Tempo MPP** page, one for each product. It is stored encrypted in
+  that workspace, is never shown again and can be replaced or removed there.
+  The server's administrator must also have approved the product's web address.
+  `ASSET_TOKENS` is never used, so one workspace's payments cannot be confirmed
+  with another's token.
+
+A failed read keeps the payments already saved and is repeated on the next run,
+from the same block.
 
 ## Mercury
 

@@ -48,6 +48,7 @@ import { LOCAL_MODEL_OUTPUT_TOKENS, MIN_LOCAL_MODEL_OUTPUT_TOKENS, MAX_LOCAL_MOD
 import { hostedNtasksAddress, NTASKS_APP_CLIENT_ID, NTASKS_URL, ntasksOrigin } from './ntasks.js';
 import { credentialBinding, unsealCredential } from '../../../scripts/sealed-credential.mjs';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
+import { TEMPO_SALE_TOKEN_CONNECTION, TEMPO_SALE_TOKEN_RE } from '@noticeos/contract/tempo-mpp';
 import { DEMO_CONNECTED_PROVIDERS, demoConnection, isDemoWorkspace } from './demo-connections.js';
 import { CLOUDFLARE_D1_TARGETS, cloudflareAccountId, d1Selection, storedD1Selection, type D1Selection } from '@noticeos/contract/cloudflare-d1';
 import { publicRouting, webhookRouting, webhookUrl } from '@noticeos/contract';
@@ -431,40 +432,59 @@ export async function hasSavedCredentialConnection(env: IngestEnv, provider: Int
     (await tx.query('SELECT 1 FROM noticeos.integration_connections WHERE provider = $1', [provider])).length > 0) ?? false;
 }
 
-const reportVerifierField = 'SITE_REPORT_VERIFIER';
-const reportVerifierConnection = (asset: string) => `site-report/${asset}`;
+/** What one site's own credential is stored as: a connection for each site,
+ * whose encrypted row holds this one field. */
+interface SiteCredential { connection: string; field: string; valid: RegExp }
+const REPORT_VERIFIER: SiteCredential = { connection: 'site-report/', field: 'SITE_REPORT_VERIFIER', valid: /^[a-f0-9]{64}$/u };
+const TEMPO_SALE_TOKEN: SiteCredential = { connection: TEMPO_SALE_TOKEN_CONNECTION, field: 'TEMPO_SALE_TOKEN', valid: TEMPO_SALE_TOKEN_RE };
 
-/** Report credentials use the workspace vault without joining the integration catalog. */
-export async function siteReportVerifier(tx: Transaction, env: IngestEnv, asset: string): Promise<string | null> {
-  const [row] = await selectCredentials(tx, reportVerifierConnection(asset));
+/** Credentials of one site use the workspace vault without joining the integration catalog. */
+async function siteCredential(tx: Transaction, env: IngestEnv, kind: SiteCredential, asset: string): Promise<string | null> {
+  const [row] = await selectCredentials(tx, kind.connection + asset);
   if (!row || row.scope !== 'per-asset' || row.asset_ids.length !== 1 || row.asset_ids[0] !== asset) return null;
-  const value = (await open(env, row))[reportVerifierField];
-  return typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value) ? value : null;
+  const value = (await open(env, row))[kind.field];
+  return typeof value === 'string' && kind.valid.test(value) ? value : null;
 }
 
-export async function hasSiteReportVerifier(tx: Transaction, asset: string): Promise<boolean> {
-  const [row] = await tx.query(`SELECT 1 FROM noticeos.integration_connections
-    JOIN noticeos.connection_secrets USING (workspace_id, connection_id)
-    WHERE provider = $1 AND asset_ids = jsonb_build_array($2::text) LIMIT 1`, [reportVerifierConnection(asset), asset]);
-  return row !== undefined;
-}
-
-export async function saveSiteReportVerifier(tx: Transaction, env: IngestEnv, asset: string, digest: string | null): Promise<void> {
-  const provider = reportVerifierConnection(asset);
-  if (digest === null) {
-    await tx.execute('DELETE FROM noticeos.integration_connections WHERE provider = $1', [provider]);
-    return;
-  }
+async function saveSiteCredential(tx: Transaction, env: IngestEnv, kind: SiteCredential, asset: string, value: string | null): Promise<number> {
+  const provider = kind.connection + asset;
+  if (value === null) return tx.execute('DELETE FROM noticeos.integration_connections WHERE provider = $1', [provider]);
   const at = new Date().toISOString();
-  const secret = await seal(env, { [reportVerifierField]: digest });
+  const secret = await seal(env, { [kind.field]: value });
   const [row] = await tx.query<{ connection_id: string }>(`INSERT INTO noticeos.integration_connections
     (workspace_id, provider, scope, created_at, updated_at)
     VALUES ($1, $2, 'per-asset', $3::timestamptz, $3::timestamptz)
     ON CONFLICT (workspace_id, provider) DO UPDATE SET updated_at = EXCLUDED.updated_at
     RETURNING connection_id`, [tx.workspaceId, provider, at]);
-  if (!row) throw new Error('Site report credential unavailable');
+  if (!row) throw new Error('Site credential unavailable');
   await replaceSecret(tx, row.connection_id, null, { ...secret, keyVersion: await currentKeyVersion(tx),
-    fieldNames: [reportVerifierField], assetIds: [asset] }, at);
+    fieldNames: [kind.field], assetIds: [asset] }, at);
+  return 1;
+}
+
+export async function siteReportVerifier(tx: Transaction, env: IngestEnv, asset: string): Promise<string | null> {
+  return siteCredential(tx, env, REPORT_VERIFIER, asset);
+}
+
+export async function hasSiteReportVerifier(tx: Transaction, asset: string): Promise<boolean> {
+  const [row] = await tx.query(`SELECT 1 FROM noticeos.integration_connections
+    JOIN noticeos.connection_secrets USING (workspace_id, connection_id)
+    WHERE provider = $1 AND asset_ids = jsonb_build_array($2::text) LIMIT 1`, [REPORT_VERIFIER.connection + asset, asset]);
+  return row !== undefined;
+}
+
+export async function saveSiteReportVerifier(tx: Transaction, env: IngestEnv, asset: string, digest: string | null): Promise<void> {
+  await saveSiteCredential(tx, env, REPORT_VERIFIER, asset, digest);
+}
+
+/** The token a hosted workspace's product accepts when asked for its Tempo sales. */
+export async function tempoSaleToken(tx: Transaction, env: IngestEnv, asset: string): Promise<string | null> {
+  return siteCredential(tx, env, TEMPO_SALE_TOKEN, asset);
+}
+
+/** How many rows changed: 0 when there was no token to remove. */
+export async function saveTempoSaleToken(tx: Transaction, env: IngestEnv, asset: string, token: string | null): Promise<number> {
+  return saveSiteCredential(tx, env, TEMPO_SALE_TOKEN, asset, token);
 }
 
 /**

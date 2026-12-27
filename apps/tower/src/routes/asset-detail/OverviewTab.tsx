@@ -71,6 +71,7 @@ import {
   rankedFlags,
 } from "@/routes/asset-detail/overview-measures";
 import { GoalResult } from "@/components/GoalResult";
+import { ProductBrief } from "./ProductBrief";
 import { ProductGoal } from "./ProductGoal";
 import { reportMetrics, SIGNED_IN_USERS, signedInCaption } from "./report-metrics";
 import { OverviewNumbers, overviewMeasuresForSite } from "./OverviewNumbers";
@@ -224,6 +225,8 @@ export function OverviewTab({
           <HiddenFindings snapshot={data.executive} decisions={decisions} handoffTasks={data.handoffTasks} onWatch={onWatch} />
         </div>
       ) : null}
+
+      <ProductBrief data={data} decisions={decisions} showAllFindings={() => setAllFindings(true)} />
 
       <div className="grid gap-8 @3xl:grid-cols-2 [&>*]:min-w-0">
         <OutcomeChecks watches={data.watches} handoffs={data.handoffTasks} assetId={data.asset.id} nowMs={nowMs} />

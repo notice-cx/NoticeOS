@@ -15,11 +15,11 @@ import { dumpPostgres, POSTGRES_DUMP_FILE } from './postgres-backup.mjs';
 import { parseNtasksBackup, readPrivateExport } from './ntasks-backup.mjs';
 import { backupAsset, validateAssetBackups } from './asset-backup.mjs';
 import { createCloudflareD1BackupClient, cloudflareD1FailureCause, cloudflareD1FailureProvider, cloudflareD1FileStem, cloudflareD1InventoryKey, copyCloudflareD1 } from './cloudflare-d1-backup.mjs';
-import { backupDate, backupReportComplete, backupSetDay, isBackupRetry, laterSetName, retainedBackupDates, validateBackupRetention, SETS_PER_DAY } from './backup-retention.mjs';
+import { backupDate, backupReportComplete, backupSetDay, isBackupRetry, laterSetName, reportNamesRecord, retainedBackupDates, validateBackupRetention, SETS_PER_DAY } from './backup-retention.mjs';
 import { BACKUP_PATHS, readBackupWorker, privateBackupFile } from './container-backup-profile.mjs';
 import { dumpContainerPostgres, copyContainerRecovery, verifyContainerRecovery, ownContainerBackup, copyOffsiteBackup } from './container-backup-transport.mjs';
 import { analyticalHistoryDirectory, backupAnalyticalHistory, verifyAnalyticalHistoryBackup,
-  DamagedSetError, heldCoverage, coversAnalyticalHistory, retainedAnalyticalHistoryDates } from './analytical-history-backup.mjs';
+  DamagedSetError, missingRecord, heldCoverage, coversAnalyticalHistory, retainedAnalyticalHistoryDates } from './analytical-history-backup.mjs';
 import { packDirectory, assertArchive, fileDigest } from './backup-archive.mjs';
 import { REPORT_FILES, REPORT_FILES_ARCHIVE, REPORT_FILES_LIST, keepReportFile, previousReportFiles, writeReportFilesList } from './backup-report-files.mjs';
 
@@ -32,7 +32,7 @@ const RECOVERY_DIR = 'recovery';
  * which is what the local set holds. */
 /** A set's own record: whether it is complete, and what proves its larger parts. */
 const BACKUP_RECORD = 'backup.json';
-/** `setComplete`'s answer for a set whose record is cut off or no JSON. */
+/** `setComplete`'s answer for a set whose record is missing, cut off or no JSON. */
 const DAMAGED_SET = 'damaged';
 const TASKS_FILE = 'ntasks-tasks.json';
 /** One folder per asset, named by the asset's id, holding its database exports. */
@@ -290,6 +290,8 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   let offsiteLeftovers = null;
   /** The sets with a damaged file, by folder, and what is wrong with each one. The cleanup keeps them. */
   const damagedSets = new Map();
+  /** The sets whose record this run has read. One that has none later has lost it. */
+  const recorded = new Set();
   /** The backup folders where the disk did not answer for a set. Nothing more is removed there. */
   const cleanupStopped = new Set();
 
@@ -569,22 +571,27 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       if (cleanupStopped.has(base) || damagedSets.has(previous) || damagedSets.has(target)) continue;
       // The new tree can exist only after the completed set's rename. A kill
       // between that rename and cleanup leaves two good copies, never partial.
-      // Verify held coverage before retiring custody left by that interruption.
+      // The new one can lose a file later, so check it before the old one goes.
       if (await canReplace(base, previous, target)) await removeSet(base, name);
     }
   }
 
-  /** Whether `previous` can go because `next` holds all its archived table files. Both stay
-   * when one of them is damaged or can't be read, and the run goes on to save its set. */
+  /** Whether `previous` can go because `next` is a complete set and holds all its archived table
+   * files. Both stay when one of them is damaged or can't be read, and the run goes on to save its set. */
   async function canReplace(base, previous, next) {
-    try { return await coversAnalyticalHistory(previous, next, { io }); }
-    catch (error) {
+    try {
+      const covers = await coversAnalyticalHistory(previous, next, { io, recorded });
+      const complete = await setComplete(next);
+      if (complete === null) throw new DamagedSetError(next, `Nothing shows that the set ${path.basename(next)} is complete, so ${path.basename(previous)} stays.`);
+      return covers && complete === true;
+    } catch (error) {
+      const directory = error.directory ?? next;
       // This run's own copy. One that is not good is never saved as a set.
-      if (temporary.has(error.directory)) throw error;
-      if (error instanceof DamagedSetError) damagedSets.set(error.directory, error.message);
+      if (temporary.has(directory)) throw error;
+      if (error instanceof DamagedSetError) damagedSets.set(directory, error.message);
       else {
         cleanupStopped.add(base);
-        fail(stages.retention, error.directory, error);
+        fail(stages.retention, directory, error);
       }
       return false;
     }
@@ -595,7 +602,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   async function coverageOf(base, names) {
     const coverage = new Map();
     for (const name of names) {
-      try { coverage.set(name, await heldCoverage(path.join(base, name), { io })); }
+      try { coverage.set(name, await heldCoverage(path.join(base, name), { io, recorded })); }
       catch (error) {
         if (!(error instanceof DamagedSetError)) throw error;
         damagedSets.set(error.directory, error.message);
@@ -741,23 +748,27 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   }
 
   /** Whether a set's record calls it complete. Null for a folder that is no recognized set. A
-   * record that is cut off or no JSON is noted for the report, and its set is never removed. */
+   * set whose record is lost, cut off or no JSON is noted for the report, and this run never removes it. */
   async function setComplete(directory) {
-    try {
-      const manifest = JSON.parse(await io.readFile(path.join(directory, BACKUP_RECORD), 'utf8'));
+    if (damagedSets.has(directory)) return DAMAGED_SET;
+    const damaged = (message) => { damagedSets.set(directory, message); return DAMAGED_SET; };
+    let text;
+    try { text = await io.readFile(path.join(directory, BACKUP_RECORD), 'utf8'); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (text !== undefined) {
+      recorded.add(directory);
+      let manifest;
+      try { manifest = JSON.parse(text); }
+      catch { return damaged(`The ${BACKUP_RECORD} of the set ${path.basename(directory)} is damaged.`); }
       return manifest?.format === 'noticeos-backup-v1' && typeof manifest.complete === 'boolean' ? manifest.complete : null;
-    } catch (error) {
-      if (error instanceof SyntaxError) {
-        damagedSets.set(directory, `The ${BACKUP_RECORD} of the set ${path.basename(directory)} is damaged.`);
-        return DAMAGED_SET;
-      }
-      if (error.code !== 'ENOENT') throw error;
     }
-    // Recognize older sets by the existing generated restore report.
-    try {
-      const instructions = await io.readFile(path.join(directory, 'RESTORE.md'), 'utf8');
-      return backupReportComplete(instructions, path.basename(directory));
-    } catch (error) { if (error.code !== 'ENOENT') throw error; return null; }
+    if (recorded.has(directory)) return damaged(missingRecord(directory).message);
+    // Recognize sets from before the record existed by their generated restore report.
+    let instructions;
+    try { instructions = await io.readFile(path.join(directory, 'RESTORE.md'), 'utf8'); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; return null; }
+    if (reportNamesRecord(instructions)) return damaged(missingRecord(directory).message);
+    return backupReportComplete(instructions, path.basename(directory));
   }
 
   const storesComplete = () => stores.every((key) =>

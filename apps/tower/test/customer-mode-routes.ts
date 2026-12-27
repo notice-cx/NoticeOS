@@ -66,6 +66,8 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   served("operator", "PATCH /api/assets/:asset", { body: { column: "status", value: "live", expect: "baselining" } }),
   served("operator", "PATCH /api/assets/:asset/order", { body: { to: 1 } }),
   served("operator", "POST /api/assets/:asset/erase", { body: { confirm: "example.com" } }),
+  read("GET /api/assets/:asset/brief"),
+  served("operator", "POST /api/assets/:asset/brief", { body: { createdAt: "2026-09-01T00:00:00.000Z", expect: 0, save: true } }),
   served("operator", "POST /api/assets/:asset/icons", { body: {} }),
   served("owner", "GET /api/assets/:asset/figures"),
   served("operator", "POST /api/assets/:asset/decisions", { body: { kind: "query", key: "example", status: "ignored" } }),
@@ -157,6 +159,7 @@ export const NOT_STANDALONE_FEATURES: Readonly<Record<string, string>> = {
   "/api/session": "Who is signed in, in every profile.",
   "/api/demo/presentation": "The public demo's own page.",
   "/api/me/preferences/view": "A signed-in person's saved view; standalone keeps it in the browser.",
+  "/api/me/preferences/return": "A signed-in person's last visit to Home and their reminders; standalone keeps them in the browser.",
   "/api/pulse": "Where a site sends its own report; standalone takes it through the command door.",
   "/api/internal/tempo-sales": "Between the two Workers, never from a page.",
   "/api/tempo-mpp/sales": "Between a site and the ingest Worker, never from a page.",
@@ -202,10 +205,6 @@ export const JOBS_NOT_RUN: Readonly<Record<string, Exclude<CustomerMode, { is: "
   "beads-hub": { is: "left out", why: "Checks the retired local task list; customer tasks live in Ntasks." },
   "beads-snapshot": { is: "left out", why: "Copies the retired local task list; customer tasks live in Ntasks." },
   "panel-refresh": { is: "left out", why: "The customer server publishes the same reports after each archive." },
-  "mercury": { is: "missing", why: "Bank balances are not collected in customer mode." },
-  "adsense": { is: "missing", why: "AdSense revenue is not collected in customer mode." },
-  "tempo-mpp": { is: "missing", why: "Tempo sales are not collected in customer mode." },
-  "crux": { is: "missing", why: "Page speed is not collected in customer mode." },
 };
 
 // Weather on the Wall is read by the browser, so no address shows it missing.

@@ -10,7 +10,7 @@ const request = (path: string, method = "GET") => new Request(`https://tower.exa
 
 // A path missing from either list answers 403 there, and the part of the page
 // that reads it shows an error only in a hosted workspace or the demo.
-it.each([...STORED_READ_PATHS, "/api/assets/example.com"])("hosted workspaces and the demo allow GET %s, and only GET", async (path) => {
+it.each([...STORED_READ_PATHS, "/api/assets/example.com", "/api/assets/example.com/brief"])("hosted workspaces and the demo allow GET %s, and only GET", async (path) => {
   expect(isHostedStoredRead(request(path)), "hosted allow-list").toBe(true);
   expect(await towerOperation(request(path)), "hosted permission").toMatchObject({ kind: "workspace", action: expect.any(String) });
   expect(demoRequestPolicy(viewer, "GET", path), "demo allow-list").toBe("read");

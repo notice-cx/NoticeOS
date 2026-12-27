@@ -12,7 +12,7 @@ import { APP_RELEASE_HEADER, isAppApiPath, releaseMismatch } from '../apps/tower
 import { demoRequestTarget as requestTarget, readDemoArtifact as readHostedArtifact } from './hosted-demo-server.mjs';
 import { emailEnrollmentUrl } from './identity-protocol.mjs';
 import { localMailbox, MAIL_SENDER } from './local-identity-mail.mjs';
-import { openCustomerDemo, previewClient } from './customer-demo.mjs';
+import { openCustomerDemo, publicClient } from './customer-demo.mjs';
 import { isTunnelOrigin, tunnelHeadersMatch } from './customer-tunnel.mjs';
 import { guardedOutbound, localCustomerOutbound, localD1BackupOutbound } from './local-customer-egress.mjs';
 import { workerLogEvent, writeCustomerLog } from './customer-log.mjs';
@@ -150,7 +150,7 @@ function listenCustomer(server, plan, deployment) {
 }
 
 export function customerServer(publicOrigin, runtime, peerProof, admits,
-  { release, bridgePeer, ready, localTowerOrigin, backup, pastDays, capacity, demo, visitor, previewOnly, samples, agents, siteTokenSecret }) {
+  { release, bridgePeer, ready, localTowerOrigin, backup, pastDays, capacity, demo, visitor, previewOnly, shared, agents, siteTokenSecret }) {
   const intake = siteIntakeQueue();
   const siteSender = authorization => (siteTokenSecret
     && markedTokenWorkspace(siteTokenSecret, /^Bearer[ \t]+(\S+)$/iu.exec(authorization ?? '')?.[1] ?? '')) || 'unmarked';
@@ -275,8 +275,11 @@ export function customerServer(publicOrigin, runtime, peerProof, admits,
         input.signal = AbortSignal.timeout(30000);
       }
       const dispatch = ({ anonymous, sample } = {}) => {
-        if (sample) return (previewOnly ? runtime : samples).dispatchFetch(url.href);
-        if (anonymous) return runtime.dispatchFetch(publicOrigin + '/', { headers: { accept: 'text/html' }, signal: abort.signal });
+        if (sample) return shared.dispatchFetch(url.href);
+        if (anonymous) return shared.dispatchFetch(publicOrigin + '/');
+        if (['GET', 'HEAD'].includes(request.method) && shared?.serves(url.pathname)) {
+          return shared.dispatchFetch(url.href, { ifNoneMatch: request.headers['if-none-match'] });
+        }
         return runtime.dispatchFetch(url.href, input);
       };
       let response;
@@ -419,8 +422,15 @@ export async function startLocalCustomer(plan, development, { startSchedules, nt
     grantConnectionString, startSchedules, fixtureProvider, demo, build });
 }
 
+/** The workspace that shows the server's backups and gets their alerts. It stays
+ * the declared one while the backup worker is not set up, so that an open alert
+ * stays and a missed backup is reported. One that stands in for a deleted workspace owns none. */
+export function customerBackupOwner({ deployment, leftOut, workspaces }) {
+  return deployment && !leftOut && !deployment.backup?.serverOnly && workspaces.length === 1 ? workspaces[0].workspaceId : undefined;
+}
+
 /** Runtime composition shared by the disposable fixture and its read-only shadow. */
-export async function startCustomerRuntime(plan, { customer, outbox, workerState, deliver, mailFrom = MAIL_SENDER, membershipMail = false, connectionString,
+export async function startCustomerRuntime(plan, { customer, outbox, workerState, deliver, mailFrom = MAIL_SENDER, membershipMail = false, operator, connectionString,
   identityDatabase, identitySecret, credentialsKey, hostGoogleClient, workspaces, ntasksOrigin = null, grantConnectionString,
   startSchedules, fixtureProvider, shadowAdmission, resumeSince, backupResumeSince, operating, deployment, demo, previewOnly = false, build = buildCustomer,
   log = writeCustomerLog }) {
@@ -476,8 +486,9 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const artifact = readHostedArtifact(artifactRoot);
     const peerProof = randomBytes(32).toString('base64url');
     if (previewOnly) {
-      server = customerServer(publicOrigin, previewClient(artifactRoot, artifact), peerProof, undefined,
-        { previewOnly, visitor, bridgePeer: deployment.bridgePeer, ready: () => !closing && visitor.ready() });
+      const shared = publicClient(artifactRoot, artifact, { previewOnly });
+      server = customerServer(publicOrigin, shared, peerProof, undefined,
+        { previewOnly, shared, visitor, bridgePeer: deployment.bridgePeer, ready: () => !closing && visitor.ready() });
       await listenCustomer(server, plan, deployment);
       return Object.freeze({ publicOrigin, close });
     }
@@ -522,7 +533,8 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const backup = deployment?.backup;
     const workspaceBackup = backup && !backup.serverOnly;
     if (backup && (!startSchedules || serviceWorkspaces.length !== 1)) throw new Error('Customer backup requires one declared workspace.');
-    const backupBinding = workspaceBackup ? { NOTICEOS_BACKUP_WORKSPACE: serviceWorkspaces[0].workspaceId } : {};
+    const backupOwner = customerBackupOwner({ deployment, leftOut: operating?.leftOut, workspaces: serviceWorkspaces });
+    const backupBinding = backupOwner ? { NOTICEOS_BACKUP_WORKSPACE: backupOwner } : {};
     const scheduleBindings = { ...backupBinding,
       ...(grantConnectionString && collection ? { NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify(freeCollection) } : {}) };
     const scheduleTransport = grantConnectionString ? { hyperdrives: { NOTICEOS_SCHEDULE_GRANT_DB: grantConnectionString } } : {};
@@ -624,7 +636,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const listen = async () => {
       server = customerServer(publicOrigin, runtime, peerProof, shadowAdmission,
         { release: artifact.release, bridgePeer: deployment?.bridgePeer, ready, localTowerOrigin, demo, visitor, agents, siteTokenSecret: identitySecret,
-          samples: (demo || visitor) && previewClient(artifactRoot, artifact, { samplesOnly: true }),
+          shared: (demo || visitor) && publicClient(artifactRoot, artifact),
           pastDays: deployment?.operatorToken && { operatorToken: deployment.operatorToken,
             run: input => schedules?.pastDays?.(input) ?? { error: 'runner_unavailable', detail: 'The collector is not ready. Try again in a minute.' } },
           capacity: deployment?.operatorToken && { operatorToken: deployment.operatorToken,
@@ -655,7 +667,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       const bucket = await runtime.getR2Bucket('RAW_SIGNALS', 'ingest');
       const reportRoot = privateDirectory(reports, !existsSync(reports));
       schedules = await startSchedules({ sourceRoot: plan.root, workspaces: serviceWorkspaces, connectionString,
-        resumeSince, backupResumeSince, collection, backup, log,
+        resumeSince, backupResumeSince, collection, backup, operator: operator && { ...operator, origin: publicOrigin }, log,
         taskFollowups: collection?.taskFollowups.length ? localCustomerTaskFollowups({ sourceRoot: plan.root,
           root: reportRoot, credentialsKey, ntasksOrigin, transport: operating.collectorTransport }) : undefined,
         grantConnectionString, credentialsKey, analysis: localCustomerAnalysisWorkflows({ sourceRoot: plan.root, root: reportRoot }),

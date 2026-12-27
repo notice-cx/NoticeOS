@@ -197,13 +197,17 @@ figure may carry a small strip of its own recent days.
 
 `AppShell` renders **8 sidebar destinations** (`Home`, `Portfolio`, `Alerts`,
 `Tasks`, `Workflows`, `Agents`, `System health`, `Integrations`), plus
-**Settings** and **TV dashboard** (`/wall`), with Search (`⌘K`) and theme
-toggle. The expandable Assets list below the main links shows up to 12 active
+**Settings** and **TV dashboard** (`/wall`), with Search (`⌘K`), theme toggle and
+**Add work**, which opens a `Sheet` and sits in the app bar on a phone. The
+expandable Assets list below the main links shows up to 12 active
 assets in stored order. **Money** (`/financials`) opens from the Portfolio tab and command
 palette. Legacy routes (`/properties`, `/properties/:id`) and deep-link hashes
 redirect intact.
 
 - **Home & Portfolio:** Home opens with the most urgent problem or decision.
+  After four hours away, `ReturnRecap` lists what changed since the last visit,
+  what is still measured and the open decisions until the person marks it as
+  read; a quiet absence is one line.
   The weekly review shows recent results and a draft order for new ideas.
   Home shows revenue when available, waiting decisions, open problems and
   `PortfolioRows`. “Recent activity” opens visitors, agent work and the 24-hour

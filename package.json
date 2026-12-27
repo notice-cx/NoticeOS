@@ -74,6 +74,7 @@
     "mediavine": "node scripts/mediavine.mjs",
     "cost:import-inference": "node scripts/inference-cost-import.mjs",
     "pulse:relay": "node scripts/pulse-relay.mjs",
+    "attention:evaluate": "node scripts/founder-attention.mjs",
     "project:prepare": "node scripts/project-context.mjs",
     "check:neutral": "node scripts/neutral-code-gate.mjs",
     "ci:failures": "node scripts/ci-failures.mjs",

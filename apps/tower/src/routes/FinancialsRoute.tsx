@@ -70,6 +70,7 @@ import { MonthHero } from "@/routes/financials/MonthHero";
 import { RevenueComposition } from "@/routes/financials/RevenueComposition";
 import { SiteMoneyRows, TooShortForATrend, TrendDates } from "@/routes/financials/SiteMoneyRows";
 import { MoneyReporting } from "@/routes/financials/MoneyReporting";
+import { NoticeValue } from "@/routes/financials/NoticeValue";
 import { Banking } from '@/routes/financials/Banking';
 
 /** Cents, everywhere on this page: it exists to be reconciled against a
@@ -267,6 +268,9 @@ function FirstRun({ data }: { data: FinancialsPayload }) {
   return (
     <>
       <NothingRecorded hasBanking={data.banking?.state === 'recorded'} />
+      <Panel title="What Notice cost and achieved" count={formatPeriodMonthYear(data.period)} mark="notice">
+        <NoticeValue period={data.period} recurringCosts={data.recurringCosts} />
+      </Panel>
       <Panel title="Declared costs" mark="costs" configSurface defaultOpen>
         <Costs
           period={data.period}
@@ -598,6 +602,10 @@ function Ledger({ data }: { data: FinancialsPayload }) {
 
       <Panel title="Every month" count={`${data.months.length} months`} mark="months">
         <MonthlyTable months={data.months} openPeriod={openPeriod} unread={unread} />
+      </Panel>
+
+      <Panel title="What Notice cost and achieved" count={formatPeriodMonthYear(data.period)} mark="notice">
+        <NoticeValue period={data.period} recurringCosts={data.recurringCosts} />
       </Panel>
 
       {/* The two registers are deliberately on a view page, which is what

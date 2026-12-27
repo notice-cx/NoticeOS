@@ -32,7 +32,7 @@ beforeEach(() => {
 });
 
 it('sets up multiple assets on one wallet, restores the saved values, and pauses collection', async () => {
-  const setup: TempoMppSetup = { settings: null, assets, payments: [], scan: null, hasMore: false };
+  const setup: TempoMppSetup = { settings: null, assets, payments: [], saleTokens: null, scan: null, hasMore: false };
   mocks.fetch.mockImplementation(async () => ({ ...setup }));
   mocks.save.mockImplementation(async ({ ops }) => {
     const op = ops[0];
@@ -84,7 +84,7 @@ it('sets up multiple assets on one wallet, restores the saved values, and pauses
 it('links a saved test transfer to the testnet explorer', async () => {
   const hash = `0x${'ab'.repeat(32)}`;
   mocks.fetch.mockResolvedValue({
-    settings: null, scan: null, assets, hasMore: false,
+    settings: null, scan: null, saleTokens: null, assets, hasMore: false,
     payments: [{ chainId: TEMPO_MPP_TESTNET, hash, logIndex: 14, asset: assets[0]!.id, baseUnits: '500000',
       settledAt: '2026-11-15T17:18:51Z', product: 'Carrier batch', state: 'test-payment' }],
   });
@@ -98,7 +98,7 @@ it('preserves an edited wallet when a concurrent settings save is refused', asyn
   const original: TempoMppSettings = {
     chainId: TEMPO_MPP_TESTNET, startBlock: 123, wallet: WALLET, token: TOKEN, enabled: false, mappings: [],
   };
-  const setup: TempoMppSetup = { settings: original, assets, payments: [], scan: null, hasMore: false };
+  const setup: TempoMppSetup = { settings: original, assets, payments: [], saleTokens: null, scan: null, hasMore: false };
   mocks.fetch.mockImplementation(async () => ({ ...setup }));
   mocks.save.mockImplementation(async () => {
     setup.settings = { ...original, startBlock: 456 };

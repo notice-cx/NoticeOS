@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2027-03-08T09:00:00Z",
+  "baselineWeeks": 4,
+  "pilotWeeks": 4,
+  "founders": [
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "products": 3, "timeZone": "UTC", "consent": {"status": "given", "on": "2026-12-28"}, "baselineStart": "2027-01-04", "pilotStart": "2027-02-08"}
+  ],
+  "coverage": [
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "week": "2027-01-04", "complete": ["outside-time", "interventions", "results"]},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "week": "2027-01-11", "complete": ["outside-time", "interventions", "results"]},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "week": "2027-01-18", "complete": ["outside-time", "interventions", "results"]},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "week": "2027-01-25", "complete": ["outside-time", "interventions", "results"]},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "week": "2027-02-08", "complete": ["notice-time", "outside-time", "interventions", "results"]},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "week": "2027-02-15", "complete": ["notice-time", "outside-time", "interventions", "results"]},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "week": "2027-02-22", "complete": ["notice-time", "outside-time", "interventions", "results"]},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "week": "2027-03-01", "complete": ["notice-time", "outside-time", "interventions", "results"]}
+  ],
+  "sessions": [
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "work": "other", "source": "stated", "from": "2027-01-05T09:00:00Z", "to": "2027-01-05T10:30:00Z"},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "work": "other", "source": "stated", "from": "2027-01-12T09:00:00Z", "to": "2027-01-12T10:30:00Z"},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "work": "other", "source": "stated", "from": "2027-01-19T09:00:00Z", "to": "2027-01-19T10:30:00Z"},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "work": "other", "source": "stated", "from": "2027-01-26T09:00:00Z", "to": "2027-01-26T10:30:00Z"},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "work": "notice", "source": "device", "device": "laptop", "activity": ["2027-02-09T09:00:00Z", "2027-02-09T09:02:00Z", "2027-02-09T09:06:30Z", "2027-02-09T09:40:00Z"]},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "work": "notice", "source": "device", "device": "phone", "activity": ["2027-02-09T09:05:00Z", "2027-02-09T09:08:00Z"]},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "work": "notice", "source": "stated", "from": "2027-02-16T17:00:00Z", "to": "2027-02-16T17:12:00Z"},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "work": "notice", "source": "stated", "from": "2027-02-23T17:00:00Z", "to": "2027-02-23T17:08:00Z"},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "work": "other", "source": "stated", "from": "2027-02-24T14:00:00Z", "to": "2027-02-24T14:20:00Z"},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "work": "study", "source": "stated", "from": "2027-02-26T14:00:00Z", "to": "2027-02-26T14:10:00Z"}
+  ],
+  "interventions": [
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "id": "i1", "at": "2027-02-09T09:06:30Z", "kind": "approval"},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "id": "i2", "at": "2027-02-16T17:05:00Z", "kind": "priority"}
+  ],
+  "improvements": [
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "id": "r1", "on": "2027-03-02", "work": "notice", "result": "improved", "basis": "comparison"},
+    {"founder": "rehearsal-01", "evidence": "rehearsal", "id": "r2", "on": "2027-03-04", "work": "notice", "result": "improved", "basis": "before-after"}
+  ]
+}

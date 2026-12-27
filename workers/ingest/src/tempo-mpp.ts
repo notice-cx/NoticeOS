@@ -6,7 +6,8 @@ import { TEMPO_MPP_SOURCE, tempoMppScope } from '@noticeos/contract/tempo-mpp';
 import type { Transaction } from '@noticeos/postgres';
 import { configDocumentKey } from '../../../scripts/config-documents.mjs';
 import { readTempoRange, type TempoDelivery, type TempoScanCursor } from './tempo-mpp-rpc.js';
-import { pullTempoSales, tempoSaleTokens, type TempoSaleKey, type TempoSaleRecord } from './tempo-mpp-sales.js';
+import { workspaceProfile } from '../../../scripts/product-env.mjs';
+import { pullTempoSales, tempoSaleSites, type TempoSaleKey, type TempoSaleRecord, type TempoSaleSite } from './tempo-mpp-sales.js';
 
 const integrationsKey = configDocumentKey(TOWER_CONFIG_FILES.integrations);
 const SALE_RETRY_PAGE = 12;
@@ -111,14 +112,23 @@ async function pendingSales(tx: Transaction, settings: TempoMppSettings, assets:
   );
 }
 
+/** `saleSites` names the products whose own sale records may be read, and with
+ * which token. Without it a standalone installation uses `ASSET_TOKENS`. A
+ * customer workspace never does: those belong to the server's operator. */
 export async function runTempoMpp(env: IngestEnv, {
-  fetchImpl = fetch, now = new Date(), deadline,
-}: { fetchImpl?: typeof fetch; now?: Date; deadline?: AbortSignal } = {}) {
+  fetchImpl = fetch, now = new Date(), deadline, saleSites,
+}: {
+  fetchImpl?: typeof fetch; now?: Date; deadline?: AbortSignal;
+  saleSites?: (tx: Transaction) => Promise<ReadonlyMap<string, TempoSaleSite>>;
+} = {}) {
   const starting = await env.STORE.read(async (tx) => {
     const settings = await settingsIn(tx);
     if (!settings?.enabled) return null;
-    const tokens = tempoSaleTokens(env.ASSET_TOKENS, settings.mappings.map(({ asset }) => asset));
-    return { settings, tokens, scan: await scanIn(tx), pending: await pendingSales(tx, settings, [...tokens.keys()], now) };
+    const mapped = settings.mappings.map(({ asset }) => asset);
+    const sites = saleSites ? await saleSites(tx)
+      : tempoSaleSites(workspaceProfile(env) === 'standalone' ? env.ASSET_TOKENS : undefined, mapped);
+    const asked = mapped.filter(asset => sites.has(asset));
+    return { settings, sites, scan: await scanIn(tx), pending: await pendingSales(tx, settings, [...new Set(asked)], now) };
   });
   if (!starting) return { outcome: 'skipped', detail: 'Tempo MPP collection is off.' } as const;
   const { settings } = starting;
@@ -133,7 +143,7 @@ export async function runTempoMpp(env: IngestEnv, {
   };
   const batch = await readTempoRange(settings, from, fetchImpl, deadline).catch(() => null);
   const sales = batch
-    ? await pullTempoSales(settings.chainId, [...batch.payments, ...starting.pending], starting.tokens, fetchImpl, deadline)
+    ? await pullTempoSales(settings.chainId, [...batch.payments, ...starting.pending], starting.sites, fetchImpl, deadline)
     : [];
   return env.STORE.write(async (tx) => {
     await lock(tx);

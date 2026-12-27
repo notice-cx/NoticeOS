@@ -65,6 +65,12 @@ import { serpDomainSource } from './panel-serp-organic.mjs';
 // still adds up to the day. `combinations` is how many of GA4's rows one row
 // stands for.
 //
+// `ga4-purchases.csv` holds Google's purchase and refund totals of each report
+// day by `purchase_kind`, with the property's `currency` and time zone on every
+// row. A row with `purchase_kind` = NO_PURCHASES is a measured zero day, written
+// only where the archive marks it (`zeroSince`); a report day with no row at
+// all is unknown. An empty amount is one Google withheld from this account.
+//
 // `index-coverage.csv` is derived from the Bing crawl-stats and feeds families
 // (see `indexCoverageRows`): site-level, Bing's answer, silent about any
 // individual URL.
@@ -150,9 +156,10 @@ export function archiveRows(archive, confirmations) {
   if (archive.integration === 'gsc') return flattenGsc(archive);
   if (archive.integration === 'ga4') {
     if (archive.report.startsWith('journeys-')) return flattenJourneys(archive);
-    if (!GA4_ATTRIBUTION_REPORTS.has(archive.report)) return flattenGa4(archive);
+    const rows = archive.report === 'purchases' ? flattenPurchases(archive) : flattenGa4(archive);
+    if (!GA4_SETTLING_REPORTS.has(archive.report)) return rows;
     const provisional = ga4ProvisionalFlag(archive, confirmations);
-    return flattenGa4(archive).map((row) => ({ ...row, provisional }));
+    return rows.map((row) => ({ ...row, provisional }));
   }
   if (archive.integration === 'bing-webmaster') return flattenBing(archive);
   if (archive.integration === 'clarity') return flattenClarity(archive);
@@ -362,6 +369,34 @@ function flattenGa4(archive) {
   return output;
 }
 
+/** `purchase_kind` of the one row a measured zero day has. GA4's own
+ * `(not set)` is a purchase or refund sent without the parameter. */
+export const NO_PURCHASES = '(no purchases or refunds)';
+
+/** The purchase report's rows, each naming the currency and time zone Google
+ * answered in: a property's currency can change, so two days may differ. */
+function flattenPurchases(archive) {
+  return array(archive.pages).flatMap((pageValue) => {
+    const page = record(pageValue);
+    const response = record(page?.response);
+    const metadata = record(response?.metadata);
+    const request = record(page?.request);
+    const measuredZero = string(page?.zeroSince) !== '' && array(response?.rows).length === 0;
+    // Named from the request: an empty answer may come without its headers.
+    const read = measuredZero ? { ...page, response: {
+      dimensionHeaders: request?.dimensions, metricHeaders: request?.metrics,
+      rows: [{ dimensionValues: [{ value: NO_PURCHASES }], metricValues: array(request?.metrics).map(() => ({ value: '0' })) }],
+    } } : page;
+    // GA4 answers 0 for a metric the reading account may not see.
+    const withheld = array(record(metadata?.schemaRestrictionResponse)?.activeMetricRestrictions)
+      .map((entry) => string(record(entry)?.metricName));
+    return flattenGa4({ ...archive, pages: [read] }).map((row) => {
+      for (const metric of withheld) if (Object.hasOwn(row, metric)) row[metric] = '';
+      return { ...row, currency: string(metadata?.currencyCode), property_time_zone: string(metadata?.timeZone) };
+    });
+  });
+}
+
 const BING_CRAWL_ISSUES = [
   [1, 'Code301'],
   [2, 'Code302'],
@@ -465,16 +500,18 @@ export function newestExportPerDay(rows) {
 }
 
 /**
- * GA4's attribution families — the ones whose newest day reads wrong before
- * GA4 has finished processing it (Unassigned high, channel rows summing past
- * the day's total).
+ * The GA4 families whose newest day reads wrong before GA4 has finished
+ * processing it: the attribution families (Unassigned high, channel rows
+ * summing past the day's total), and purchases, whose events a server can send
+ * after the day has ended.
  */
-const GA4_ATTRIBUTION_REPORTS = new Set([
+const GA4_SETTLING_REPORTS = new Set([
   'traffic-acquisition',
   'traffic-sources',
   'landing-page-acquisition',
   'visitor-devices',
   'visitor-landings',
+  'purchases',
 ]);
 /** Kept in step with `GA4_SETTLE_DAYS` in workers/ingest/src/google-signals.ts,
  * which applies the same rule to the site-level trend. */

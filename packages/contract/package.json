@@ -34,6 +34,10 @@
       "types": "./src/portfolio-brief.ts",
       "default": "./src/portfolio-brief.ts"
     },
+    "./notice-value": {
+      "types": "./src/notice-value.ts",
+      "default": "./src/notice-value.ts"
+    },
     "./agent-stats": {
       "types": "./src/agent-stats.d.mts",
       "default": "./src/agent-stats.mjs"

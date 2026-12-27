@@ -16,6 +16,7 @@ import { ASSET_ID_RE } from '@noticeos/contract/configuration';
 import { GA4_VISITOR_REPORTS } from '@noticeos/contract/signal-families';
 import { javascriptInstant, type Transaction } from '@noticeos/postgres';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
+import { type FamilyNotAvailable, purchasesNotAvailable } from './ga4-purchases.js';
 import { legacyArchiveThrough, matchesLegacyArchiveCopy } from './legacy-archive.js';
 import { PAGE_SPEED_WINDOW_DAYS, type PanelPageSpeedRow, readPageSpeedRows } from './page-speed-readings.js';
 import { signalObjectScope } from './signal-objects.js';
@@ -58,6 +59,9 @@ export interface PanelSourceResult {
   /** The stored page-speed readings of the last {@link PAGE_SPEED_WINDOW_DAYS}
    * days, or of the whole window when it is wider. */
   pageSpeed: PanelPageSpeedRow[];
+  /** Families of the asset's connected sources with nothing to read yet, each
+   * with its reason. A family whose read failed is not one of them. */
+  notAvailable: FamilyNotAvailable[];
 }
 
 /** The oldest report date a window of `windowDays` reaches. */
@@ -285,7 +289,9 @@ export async function readPanelSource(
     readPanelTrend(env, asset, from),
     env.STORE.read((tx) => readPageSpeedRows(tx, asset, pageSpeedFrom)),
   ]);
-  return { asset, from, windowDays, manifest, trend, pageSpeed };
+  // An asset without GA4 reports has no purchase report to wait for.
+  const purchases = manifest.some((row) => row.integration === 'ga4') ? await purchasesNotAvailable(env, asset) : null;
+  return { asset, from, windowDays, manifest, trend, pageSpeed, notAvailable: purchases ? [purchases] : [] };
 }
 
 /**

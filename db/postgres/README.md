@@ -66,6 +66,14 @@ allowed event, `watch.create`, and changes no row; an earlier app release keeps
 writing its own events. Opening an outcome check fails on a database that has
 not applied it, so apply it before updating the app.
 
+[`0046_person_return_state.sql`](migrations/0046_person_return_state.sql)
+lets a hosted person's preferences hold a second value, `return`: when they last
+read Home and which decisions they asked to see later. It changes the allowed
+names and no row, and an earlier app release keeps reading and saving `view`.
+An app updated before the database shows no recap on Home and refuses to save a
+reminder. A standalone installation keeps this in the browser and never writes
+the value.
+
 [`0004_email_code.sql`](migrations/0004_email_code.sql) adds the maintained
 database rate-limit schema and one non-revoked platform enrollment per canonical
 workspace. Login can update only the paired verified-person/time columns;

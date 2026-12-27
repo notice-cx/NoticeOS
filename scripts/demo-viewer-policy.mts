@@ -58,7 +58,7 @@ const STORED_GETS = new Set([
 ]);
 const READ_POSTS = new Set(['/api/mcp', '/api/alerts/backtest']);
 function boundedAsset(path: string): boolean {
-  const match = path.match(/^\/api\/assets\/([^/]+)(?:\/(decisions|watch-query-history))?$/u);
+  const match = path.match(/^\/api\/assets\/([^/]+)(?:\/(decisions|brief|watch-query-history))?$/u);
   if (!match) return false;
   try { return /^[a-z0-9][a-z0-9._-]{0,254}$/iu.test(decodeURIComponent(match[1]!)); }
   catch { return false; }

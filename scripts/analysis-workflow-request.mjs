@@ -23,6 +23,8 @@ export function analysisWorkflowRequest(request) {
         return { kind: 'workflow', workflowId };
     if (write && next === 'pause' && runId === undefined)
         return { kind: 'pause', workflowId };
+    if (write && next === 'extra' && runId === undefined)
+        return { kind: 'extra', workflowId };
     if (next !== 'runs')
         return null;
     if (write && runId === undefined)

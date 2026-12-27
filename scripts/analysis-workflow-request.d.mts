@@ -14,6 +14,11 @@ export type AnalysisWorkflowRequest = {
 } | {
     kind: 'start';
     workflowId: string;
+}
+/** An owner's answer to a request for extra agent work. */
+ | {
+    kind: 'extra';
+    workflowId: string;
 } | {
     kind: 'run';
     workflowId: string;

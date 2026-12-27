@@ -14,7 +14,7 @@ To remove one product of a workspace, use **Settings** on the product instead.
 
 | | A workspace | A person's account |
 | --- | --- | --- |
-| Deleted | Products, readings, settings, notes, money entries, history, connections and their keys, members, invitations, job permissions, report files, and what an earlier restore saved of it | The account with its email address, sign-ins, codes, memberships, invitations to the address, saved display choices, and the agents they allowed |
+| Deleted | Products, readings, settings, notes, money entries, history, connections and their keys, members, invitations, job permissions, report files, the copies the server keeps of its own Cloudflare databases, and what an earlier restore saved of it | The account with its email address, sign-ins, codes, memberships, invitations to the address, saved display choices, and the agents they allowed |
 | Also deleted | The account of each member who is in no other workspace and invited to none | The Google and AdSense connections that are signed in with the address |
 | Canceled at Google | Its Google and AdSense sign-ins, unless another workspace may use the same Google account | The same sign-ins |
 | Stays | The id and the web address, so that nobody else can get it. Its tasks in Ntasks, which is a separate service | The workspaces they were in. An id number in the record of past changes, and their address where a change wrote it down, such as [a handover after a lost mailbox](lost-mailbox.md) |
@@ -47,7 +47,9 @@ WORKSPACE=<workspace id>
    sh delete-customer.sh check ~/noticeos "$WORKSPACE"
    ```
 
-   **Check** the name, the products and the accounts it lists.
+   **Check** the name, the products and the accounts it lists. It also counts the
+   report files and the copies of the customer's Cloudflare databases. The
+   databases at Cloudflare stay as they are.
 
 2. Delete it. The command shows the same list and asks for the workspace's name:
 
@@ -55,10 +57,11 @@ WORKSPACE=<workspace id>
    sh delete-customer.sh delete ~/noticeos "$WORKSPACE"
    ```
 
-   It closes the workspace, waits up to 20 minutes for its running jobs, and
-   cancels its Google sign-ins. Then it waits for a moment when no other workspace
-   runs a job, because the app cannot save a file while files are deleted. It
-   deletes the files, and then the records in one step.
+   It closes the workspace, waits up to 20 minutes for its running jobs and
+   database copies, and cancels its Google sign-ins. Then it waits for a moment
+   when no other workspace runs a job or copies a database, because the app
+   cannot save a file while files are deleted. It deletes the files, and then the
+   records in one step.
 
    - **If it is interrupted,** run the same command again. The workspace stays
      closed until then.
@@ -66,6 +69,9 @@ WORKSPACE=<workspace id>
      is open again. The message names each sign-in that Google had already ended:
      its collection has stopped. Try again soon, or add `--without-google` and ask the customer to remove
      Notice at <https://myaccount.google.com/connections>.
+   - **If it has no rule for some stored files,** nothing was changed. This version
+     cannot tell whose the files in the named folder are, so it could leave some of
+     the customer's behind. Use a version that has the rule.
    - **If it says that a sign-in was not canceled** because another workspace may
      use the same Google account, ask the customer to remove Notice at that
      address. Google then ends the other workspace's sign-in too, so tell its

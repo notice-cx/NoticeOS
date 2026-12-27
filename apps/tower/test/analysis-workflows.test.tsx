@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ANALYSIS_RUNBOOKS } from '@shared/analysis-runbooks';
-import type { AnalysisRun, AnalysisWorkflow } from '@shared/analysis-workflows';
+import type { AnalysisRun, AnalysisWaiting, AnalysisWorkflow } from '@shared/analysis-workflows';
 import { createAppRelease } from '@/lib/app-release';
 import { BrowserRuntimeProvider } from '@/lib/browser-context';
 import { createBrowserRuntime } from '@/lib/browser-runtime';
@@ -24,7 +24,12 @@ const assetMoney = { booked: ZERO_MONEY, forecast: ZERO_MONEY, netPeriod: '2026-
 const legacy = { generatedAt: DATE, runtimeFresh: false, observationsFresh: false, historyAvailable: true, overrides: null, runtime: null, workflows: [], selectedRun: null };
 const runtimes: ReturnType<typeof createBrowserRuntime>[] = [];
 
-function fixture(prepared = false, loseFirstStartResponse = false) {
+const WAITING: AnalysisWaiting = { workflowId: WORKFLOW, retryOf: null, requestedAt: DATE, reason: 'kept-for-checks', month: '2026-11',
+  nextMonthAt: '2026-12-01T00:00:00.000Z', extra: { cents: 525, answer: null } };
+
+/** `waiting`: a new run waits for agent work until an owner allows an extra. */
+function fixture(prepared = false, loseFirstStartResponse = false, waiting: AnalysisWaiting | null = null) {
+  let asked = false;
   let workflow: AnalysisWorkflow | null = prepared ? {
     id: WORKFLOW, template: 'weekly-search-review', name: 'My search review', assetIds: [ASSET], enabled: true, version: 1,
     trigger: { kind: 'manual' }, createdAt: DATE, updatedAt: DATE,
@@ -45,13 +50,23 @@ function fixture(prepared = false, loseFirstStartResponse = false) {
       { id: 'retired.example', displayName: 'Retired', status: 'retired', ...assetMoney },
     ] }));
     if (path === '/api/workflows') return Response.json(legacy);
-    if (path === PATH && method === 'GET') return Response.json({ workflows: workflow ? [workflow] : [], runbooks: ANALYSIS_RUNBOOKS });
+    if (path === PATH && method === 'GET') return Response.json({ workflows: workflow ? [workflow] : [],
+      waiting: asked && waiting ? [waiting] : [], runbooks: ANALYSIS_RUNBOOKS });
     if (path === PATH && method === 'POST') {
       workflow = { ...body, id: WORKFLOW, enabled: true, version: 1, createdAt: DATE, updatedAt: DATE };
       return Response.json({ workflow }, { status: 201 });
     }
-    if (path === `${PATH}/${WORKFLOW}` && workflow) return Response.json({ workflow, runs: run ? [run] : [] });
-    if (path === `${PATH}/${WORKFLOW}/runs` && method === 'POST' && workflow) {
+    if (path === `${PATH}/${WORKFLOW}` && workflow) return Response.json({ workflow, runs: run ? [run] : [], waiting: asked && waiting ? [waiting] : [] });
+    if (path === `${PATH}/${WORKFLOW}/runs` && method === 'POST' && waiting) {
+      asked = true;
+      return Response.json({ waiting }, { status: 202 });
+    }
+    if (path === `${PATH}/${WORKFLOW}/extra` && method === 'POST' && waiting && body.answer === 'declined') {
+      waiting = { ...waiting, extra: { cents: body.cents, answer: body.answer } };
+      return Response.json({ waiting });
+    }
+    if (path === `${PATH}/${WORKFLOW}/extra` && method === 'POST') { waiting = null; asked = false; }
+    if ((path === `${PATH}/${WORKFLOW}/runs` || path === `${PATH}/${WORKFLOW}/extra`) && method === 'POST' && workflow) {
       run ??= {
         id: RUN, workflowId: WORKFLOW, source: 'manual', retryOf: null, createdAt: DATE, scheduledAt: null, completedAt: null, result: null, outcome: null,
         workflow, runbook: ANALYSIS_RUNBOOKS.find(book => book.id === workflow!.template)!,
@@ -255,6 +270,37 @@ describe('customer analysis workflows', () => {
       outcome: 'insufficient-evidence', summary: 'Only one complete week was saved.', findings: [],
     });
     expect(screen.queryByRole('button', { name: 'Retry run' })).toBeNull();
+  });
+
+  it.each([['approved', 'Allow up to $5.25'], ['declined', 'Keep waiting']] as const)('asks the owner about extra work for a run that waits (%s)', async (answer, button) => {
+    const requests = fixture(true, false, WAITING);
+    const { container } = mount(requests, `/workflows?workflow=${WORKFLOW}`, 'owner');
+    fireEvent.click(await screen.findByRole('button', { name: 'Start run' }));
+    const waiting = await screen.findByRole('region', { name: 'Run waiting to start' });
+    // The request is recorded once. Pressing again could not change its answer.
+    expect(screen.getByRole('button', { name: 'Start run' })).toBeDisabled();
+    fireEvent.click(within(waiting).getByRole('button', { name: button }));
+    if (answer === 'approved') {
+      expect(await screen.findByRole('region', { name: 'Run evidence' })).toBeVisible();
+      expect(container.querySelector('[data-workflow-address]')).toHaveTextContent(`/workflows?workflow=${WORKFLOW}&run=${RUN}`);
+      expect(screen.queryByRole('region', { name: 'Run waiting to start' })).toBeNull();
+    } else {
+      await waitFor(() => expect(within(waiting).queryByRole('group')).toBeNull());
+      expect(waiting).toBeVisible();
+    }
+    expect(requests.traffic.filter(event => event.path.endsWith('/extra')).map(event => event.body)).toEqual([
+      { retryOf: null, month: WAITING.month, cents: WAITING.extra!.cents, answer }]);
+  });
+
+  it('shows an operator why a run waits, in the list too, without the owner’s question', async () => {
+    const requests = fixture(true, false, WAITING);
+    const { unmount } = mount(requests, `/workflows?workflow=${WORKFLOW}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start run' }));
+    const waiting = await screen.findByRole('region', { name: 'Run waiting to start' });
+    expect(within(waiting).queryAllByRole('button')).toEqual([]);
+    unmount();
+    mount(requests);
+    expect(await screen.findByRole('link', { name: 'My search review' })).toHaveAccessibleDescription(/Run waiting/u);
   });
 
   it.each([['/workflows', true], ['/health/operations', undefined], ['/workflows?activity=1', undefined]] as const)('keeps existing workflow operation routes outside the analysis API (%s)', async (path, preview) => {

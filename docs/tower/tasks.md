@@ -25,6 +25,8 @@ The Tower's sidebar stays beside the page. The Ntasks app's own navigation (Wait
 
 `/work` and `/tasks/all`, older addresses, open the board with the same query.
 
+To file a task from any page, use [**Add work**](/guides/keep-tasks-in-ntasks#add-work-in-your-own-words).
+
 An asset's **Tasks** tab shows how many open tasks its project has and how many wait on you, with **Decide**, which opens the board on that project's waiting tasks, and **Open in Tasks**, which opens the board on that project.
 
 ## Signing in
