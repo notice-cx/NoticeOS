@@ -751,6 +751,111 @@ test('an offsite copy that is damaged before it gets its name is never saved as 
   assert.deepEqual(await contents(path.join(f.offsite, DAY)), before);
 });
 
+/** The adapters of a run in which one file system call answers "not there": the `nth` one that `picks` accepts. */
+function missingOnce(picks, nth = 1) {
+  const seen = { picked: 0 };
+  const guard = call => (file, ...rest) => picks(call, String(file)) && ++seen.picked === nth
+    ? Promise.reject(Object.assign(new Error('Synthetic gap'), { code: 'ENOENT', path: file })) : fs[call](file, ...rest);
+  return { seen, adapters: { fs: { ...fs, ...Object.fromEntries(['lstat', 'readFile', 'readdir', 'rename'].map(call => [call, guard(call)])) } } };
+}
+
+for (const location of ['local', 'offsite']) {
+  const baseOf = f => location === 'local' ? f.backupRoot : f.offsite;
+
+  test(`a run saves its set when the ${location} set beside a leftover copy is away for a moment`, async t => {
+    const f = await fixture(t), old = '2026-09-10', base = baseOf(f), set = path.join(base, old);
+    await historyFixture(f, { daily: 2, weekly: 1 });
+    await setsWithHistory(f, [old]);
+    await leavePrevious(f, base, old);
+    const before = await contents(set);
+    const { seen, adapters } = missingOnce((call, file) => call === 'lstat' && file === set);
+    const result = await f.run(adapters);
+    assert.ok(seen.picked > 0);
+    assert.equal(result.ok, true, result.detail);
+    // The set of that date is whole, so the leftover copy goes.
+    assert.deepEqual((await fs.readdir(base)).sort(), [old, DAY]);
+    assert.deepEqual(await contents(set), before);
+  });
+
+  test(`a run saves its set beside an incomplete ${location} one that is away for a moment`, async t => {
+    const f = await fixture(t), base = baseOf(f), set = path.join(base, DAY);
+    await previousSets(f, [DAY], false);
+    const before = await contents(set);
+    const { seen, adapters } = missingOnce((call, file) => call === 'rename' && file === set);
+    const result = await f.run({ ...at('05:00:00'), ...adapters });
+    assert.equal(seen.picked, 1);
+    assert.deepEqual([result.ok, result.backupSet.complete], [true, true], result.detail);
+    assert.deepEqual((await fs.readdir(base)).sort(), [DAY, `${DAY}-050000`]);
+    assert.deepEqual(await contents(set), before);
+  });
+
+  for (const replaced of ['2026-09-10', DAY]) test(`a run saves its set when the ${location} copy that ${replaced === DAY ? 'it replaces' : 'an interrupted publication left'} cannot be removed`, async t => {
+    const f = await fixture(t), base = baseOf(f), previous = path.join(base, `.backup-previous-${replaced}`);
+    if (replaced === DAY) await previousSets(f, [DAY], false);
+    else {
+      await historyFixture(f, { daily: 2, weekly: 1 });
+      await setsWithHistory(f, [replaced]);
+      await leavePrevious(f, base, replaced);
+    }
+    const result = await f.run({ ...at('05:00:00'), fs: { ...fs, rename: (from, to) => from === previous
+      ? Promise.reject(Object.assign(new Error('Synthetic gap'), { code: 'ENOENT', path: from })) : fs.rename(from, to) } });
+    assert.deepEqual([result.ok, result.backupSet, result.stages.offsite.status], [false, { path: f.destination, complete: true }, 'completed']);
+    assert.deepEqual([...new Set(result.stages.retention.errors.map(({ item }) => item))], [previous]);
+    assert.deepEqual((await fs.readdir(base)).sort(), [...new Set([path.basename(previous), replaced, DAY])]);
+    const next = await f.run(at('06:00:00'));
+    assert.equal(next.ok, true, next.detail);
+    assert.deepEqual((await fs.readdir(base)).sort(), [...new Set([replaced, DAY]), `${DAY}-060000`]);
+  });
+
+  for (const [what, call, nth] of [['its listing', 'readdir', 1], ['its record', 'readFile', 1], ['its record after a first read', 'readFile', 2]]) {
+    test(`a run saves its own ${location} copy when ${what} is away for a moment`, async t => {
+      const f = await fixture(t), base = baseOf(f);
+      await historyFixture(f);
+      await previousSets(f, [DAY], false);
+      const own = file => path.basename(call === 'readdir' ? file : path.dirname(file)).startsWith('.backup-')
+        && file.startsWith(base + path.sep) && (call === 'readdir' || path.basename(file) === 'backup.json');
+      const { seen, adapters } = missingOnce((name, file) => name === call && own(file), nth);
+      const result = await f.run({ ...at('05:00:00'), ...adapters });
+      assert.ok(seen.picked >= nth);
+      assert.equal(result.ok, true, result.detail);
+      // The new set takes the place of the incomplete one, as without the gap.
+      assert.deepEqual(await fs.readdir(base), [DAY]);
+      await verifyAnalyticalHistoryBackup(path.join(base, DAY, 'history'));
+    });
+  }
+
+  test(`a run never saves its own ${location} copy without a record`, async t => {
+    const f = await fixture(t), base = baseOf(f);
+    await previousSets(f, [DAY], false);
+    const before = await contents(path.join(base, DAY));
+    const lost = file => file.startsWith(path.join(base, '.backup-')) && file.endsWith('backup.json');
+    const result = await f.run({ ...at('05:00:00'), fs: { ...fs, readFile: (file, options) => lost(String(file))
+      ? Promise.reject(Object.assign(new Error('Synthetic loss'), { code: 'ENOENT', path: file })) : fs.readFile(file, options) } });
+    assert.equal(result.stages[location === 'local' ? 'publication' : 'offsite'].status, 'failed');
+    assert.deepEqual(await fs.readdir(base), [DAY]);
+    assert.deepEqual(await contents(path.join(base, DAY)), before);
+  });
+
+  test(`a leftover ${location} copy with the only table file stays when its folder is listed as empty`, async t => {
+    const f = await fixture(t), old = '2026-09-10', base = baseOf(f);
+    const { setting } = await historyFixture(f);
+    await setsWithHistory(f, [old]);
+    const aside = path.join(f.repoRoot, 'aside');
+    await fs.rename(path.join(base, old), aside);
+    await setting(null);
+    assert.equal((await f.run(at('05:00:00', old))).ok, true);
+    const [withoutHistory] = (await fs.readdir(base)).filter(name => name.startsWith(old));
+    if (withoutHistory !== old) await fs.rename(path.join(base, withoutHistory), path.join(base, old));
+    const previous = path.join(base, `.backup-previous-${old}`);
+    await fs.rename(aside, previous);
+    const before = await contents(previous);
+    const result = await f.run({ fs: { ...fs, readdir: (file, options) => file === previous ? Promise.resolve([]) : fs.readdir(file, options) } });
+    assert.equal(result.backupSet.complete, true, result.detail);
+    assert.deepEqual(await contents(previous), before);
+    await verifyAnalyticalHistoryBackup(path.join(previous, 'history'));
+  });
+}
+
 for (const code of ['EIO', 'EACCES']) for (const file of ['backup.json', 'history/custody.json']) {
   test(`${code} on ${file} of the copy that an interrupted publication left stops the cleanup and not the backup`, async t => {
     const f = await fixture(t);
@@ -2050,11 +2155,10 @@ test('a set that another installation saves while this one names its own stays',
     return fs.rename(from, to);
   } } });
   assert.equal(saved, true);
-  assert.deepEqual(await setsOf('first', f.offsite), [DAY]);
-  // Its own set is only on its machine. The run says so, and the next one copies.
-  assert.equal(result.stages.offsite.status, 'failed');
+  assert.equal(result.ok, true, result.detail);
+  assert.deepEqual([await setsOf('first', f.offsite), await setsOf('second', f.offsite)], [[DAY], [`${DAY}-040000`]]);
   assert.equal((await other.run(at('05:00:00'))).ok, true);
-  assert.deepEqual(await setsOf('second', f.offsite), [`${DAY}-050000`]);
+  assert.deepEqual(await setsOf('second', f.offsite), [`${DAY}-040000`, `${DAY}-050000`]);
 });
 
 test('a set moved aside by another installation is left to it, and this one\'s own comes back under a free name', async (t) => {
