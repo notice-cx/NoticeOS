@@ -620,10 +620,11 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     store: openWorkspaceStore(connectionString, { workspaceId, maxConnections: 1 }),
     grant: openWorkspaceServiceGrant({ connectionString: grantConnectionString, workspaceId, principalId: serviceId }),
   });
-  // The temporary replacement has no authority over the server's backup. Its
-  // settings, grants, job history and requests are separate from this clock.
+  // While no workspace owns the server's backup, it has its own clock. No other
+  // workspace has authority over it: their settings, grants, job history and
+  // requests are separate from this clock.
   const serverClosing = new AbortController();
-  const notice = backup?.serverOnly ? backup.operatorNotice({ ...operator, now, log }) : null;
+  const notice = backup ? backup.operatorNotice({ ...operator, now, log }) : null;
   async function serverBackup(scheduledAt) {
     const signal = AbortSignal.any([serverClosing.signal, AbortSignal.timeout(effectLimits.backup)]);
     const started = performance.now();
@@ -639,8 +640,9 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       }
     }
   }
-  const serverClock = backup?.serverOnly ? customerScheduleClock({
-    workspaces: [{ workspaceId: 'server' }], now, backupResumeSince,
+  const serverClock = backup ? customerScheduleClock({ now, backupResumeSince,
+    // The owner can be deleted while the app runs, and a stopped deletion brings it back.
+    list: async () => await backup.ownerless() ? [{ workspaceId: 'server' }] : [],
     read: () => [{ job: 'backup', schedule: scheduleFor(manualScheduledJob('backup'), {}), assets: [null] }],
     run: async ({ scheduledAt }) => (await serverBackup(scheduledAt))?.cause === 'worker_busy' ? 'busy' : undefined,
   }) : null;
@@ -690,7 +692,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
               // schedule was already approved then.
               item.availableFrom = found.length ? Date.parse(found.at(-1).scheduledAt) : Infinity;
             }
-            if (backup && !serverClock && ids.has(binding.workspaceId)) {
+            if (backup && !backup.serverOnly && ids.has(binding.workspaceId)) {
               scheduled.push({ job: 'backup', schedule: await readBackupSchedule(store), assets: [null] });
             }
             if (reports) {
@@ -840,7 +842,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       const answer = await clock.pastDays(workspaces[0].workspaceId, { asset, report, start, end });
       return answer.missing ? answer : { error: answer.error ?? 'site_not_collected', detail: PAST_DAYS_REFUSALS[answer.error] ?? PAST_DAYS_REFUSALS.site_not_collected };
     } : undefined,
-    manualBackup: serverClock ? () => serverBackup() : backup && workspaces.length === 1 ? () => run({ binding: workspaces[0], job: 'backup',
+    manualBackup: backup && workspaces.length === 1 ? async () => await backup.ownerless() ? serverBackup() : run({ binding: workspaces[0], job: 'backup',
       asset: null, scheduledAt: new Date(now()).toISOString(), manual: true }) : undefined,
     planFrom: clock.planFrom, personWaiting: clock.personWaiting,
     async close() {

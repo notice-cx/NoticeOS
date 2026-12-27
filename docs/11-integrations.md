@@ -876,8 +876,9 @@ The **Stripe revenue** job runs at 20 minutes past each hour and checks for
 completed days. A UTC day is complete from 01:00 UTC. The first run reads up
 to 35 completed days. Later runs start after the newest saved day for that
 account and never go back more than 35 days. After a longer outage the older
-days stay unread, and estimated revenue for their months is a dash. Saved
-receipts retain their original assignments. An asset with no mapped activity on
+days stay unread. Estimated revenue is a dash for a month with such a day, and
+for an **Overview** range that includes one. Saved receipts retain their
+original assignments. An asset with no mapped activity on
 a collected day has zero mapped revenue for the day.
 
 **Existing whole-account assignments.** Saving a product mapping switches the

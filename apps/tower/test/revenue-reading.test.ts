@@ -93,6 +93,20 @@ describe("whether a revenue total stands", () => {
     expect(faultText({ ...reading.failed[0]!, gaps: ["2026-09-04", "2026-09-10"] })).toBe("Mediavine missing for 2 days · the first is Sep 4");
   });
 
+  it("leaves a month whose days were not checked unknown, unless the product stopped using the source before it", () => {
+    const faults = (over: Partial<UnreadRevenue>, reads: ConnectionReads) =>
+      readRevenue([unread({ through: null, unchecked: true, ...over })], reads, NOW).failed.map(({ fault }) => fault);
+    const removed: ConnectionReads = { credentials: new Map(), items: [] };
+    expect(faults({}, removed)).toEqual([]);
+    // It reported some of that month, or a later one.
+    expect(faults({ late: false }, removed)).toEqual(["unchecked"]);
+    for (const reads of [connected("mediavine", "healthy"), connected("mediavine", "failing"), { credentials: undefined, items: null }]) {
+      expect(faults({}, reads)).toEqual(["unchecked"]);
+    }
+    // Tempo has no connection to ask.
+    expect(faults({ source: "tempo-mpp", provider: "tempo-mpp" }, removed)).toEqual(["unchecked"]);
+  });
+
   it("reads yesterday by the days of each source it takes in, whatever month the totals show", () => {
     // Midnight in UTC falls inside the source's day: Sep 21 begins on its Sep 20.
     const at = new Date("2026-09-22T23:30:00.000Z");

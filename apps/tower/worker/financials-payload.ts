@@ -22,7 +22,7 @@ import type {
 } from "../shared/financials";
 import type { WorkspaceStore } from "@noticeos/postgres";
 import { costProvenance, domainOrderTerm } from "../shared/financials";
-import { cents, loadAssetMonths, monthDate } from "./ledger-history";
+import { cents, loadAssetMonths } from "./ledger-history";
 
 // The cost registers' row shapes live in `../shared/financials`, because the
 // page edits these rows.
@@ -101,8 +101,14 @@ export async function buildFinancialsPayload(
         GROUP BY l.period_month, l.booking_state, l.kind, l.family, l.source, s.display_name, l.currency`,
     )),
     history: await loadAssetMonths(at),
+    // Which assets reported any revenue: a sum of no rows and a sum of a $0.00
+    // row are both 0, and the page draws "not reported" as a dash.
+    reported: await at.read((tx) => tx.query<{ asset: string; period: string }>(
+      `SELECT DISTINCT asset_id AS asset, to_char(period_month, 'YYYY-MM') AS period
+         FROM noticeos.financial_ledger WHERE kind = 'revenue'`,
+    )),
   }));
-  const { revenueCoverage, monthRows, history } = await readMonths(loadRevenueCoverage).catch((error: unknown) => {
+  const { revenueCoverage, monthRows, history, reported } = await readMonths(loadRevenueCoverage).catch((error: unknown) => {
     // Costs and confirmed payments stand without it. Amounts that cannot be
     // read fail again here, and the page with them.
     console.warn(JSON.stringify({ event: "revenue_coverage_read_failed", message: error instanceof Error ? error.message : String(error) }));
@@ -163,20 +169,7 @@ export async function buildFinancialsPayload(
   // The selected month is a slice of `history`, the one grouping the sparklines
   // and the Wall's `netByMonth` read, so a row never disagrees with its own line.
 
-  // Which assets reported any revenue this period: a sum of no rows and a sum
-  // of a $0.00 row are both 0, and the page draws "not reported" as a dash.
-  const reporting = new Set(
-    (
-      await store.read((tx) =>
-        tx.query<{ asset: string }>(
-          `SELECT DISTINCT asset_id AS asset
-             FROM noticeos.financial_ledger
-            WHERE period_month = $1::date AND kind = 'revenue'`,
-          [monthDate(period)],
-        ),
-      )
-    ).map((row) => row.asset),
-  );
+  const reporting = new Set(reported.filter((row) => row.period === period).map((row) => row.asset));
 
   const properties: FinancialProperty[] = [...history.entries()]
     .flatMap(([asset, entry]) => {

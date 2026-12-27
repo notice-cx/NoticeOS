@@ -7,13 +7,13 @@ import {
   archivedOn, commonRevenueClock, operatorRevenueClock, revenueCalendarDate,
   type ArchivedStretch, type PortfolioDailyRevenue, type RevenueClock, type RevenueSource, type RevenueSourceHistory, type SiteRevenueHistory,
 } from '../shared/daily-revenue';
-import { statesEveryDay, unreadDays } from '../shared/revenue-coverage';
+import { statesEveryDay, unreadDays, type DayStretch } from '../shared/revenue-coverage';
 import { revenueExpectedThrough, shiftRevenueDate } from '../shared/revenue-projection';
 import type { RevenueDay } from '../shared/revenue-projection';
 import { calendarDayStart } from '../shared/reporting-calendar';
 import type { AssetCard } from '../shared/wall';
 import { cents } from './ledger-history';
-import { loadStripeCalendar, stripeCalendarKey } from './stripe-calendar';
+import { loadStripeCalendar, loadStripeHoles, stripeCalendarKey } from './stripe-calendar';
 import { loadTempoScan } from './tempo-scan';
 
 // Daily revenue from the revenue ledger (`noticeos.current_revenue`). Stripe
@@ -162,6 +162,8 @@ export async function loadRevenueHistories(store: WorkspaceStore, options: Reven
           GROUP BY r.asset_id, r.source, r.currency`, [assetIds, fromDates, plans.map((plan) => plan.window.to), now.toISOString()]),
     })),
   ]);
+  // After the days: a read saved in between is then never taken for whole.
+  const stripeHoles = stripeAssets.length > 0 ? await loadStripeHoles(store, fallback.timeZone, stripeAssets) : new Map<string, DayStretch[]>();
   const key = (row: { asset: string; source: string; currency: string }) => `${row.asset}\u0000${row.source}\u0000${row.currency}`;
   const daysOf = new Map<string, RevenueSourceHistory['days']>();
   for (const row of dayRows) daysOf.set(key(row), [...(daysOf.get(key(row)) ?? []), { date: row.date, amountMinor: cents(row.amountMinor),
@@ -173,7 +175,8 @@ export async function loadRevenueHistories(store: WorkspaceStore, options: Reven
     if (pair.source === STRIPE_REVENUE_SOURCE) {
       const calendar = stripe.get(stripeCalendarKey(pair.asset, pair.currency));
       return { ...source, clock: fallback, currency: pair.currency, since: pair.since, days: calendar?.days ?? [],
-        reportedThrough: calendar?.reportedThrough ?? null, partialDates: calendar?.partialDates };
+        reportedThrough: calendar?.reportedThrough ?? null, partialDates: calendar?.partialDates,
+        skipped: stripeHoles.get(pair.asset) };
     }
     return { ...source, currency: pair.currency, since: pair.since,
       days: daysOf.get(key(pair)) ?? [], reportedThrough: throughOf.get(key(pair)) ?? null,

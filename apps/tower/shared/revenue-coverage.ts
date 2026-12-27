@@ -25,7 +25,8 @@ export interface UnreadRevenue extends UnreadDays {
   /** The clock its days are counted on. */
   timeZone: string;
   scan?: SourceScan | null;
-  /** Its days could not be read, so which of them are missing is unknown. */
+  /** Its days could not be read, so which of them are missing is unknown.
+   * `late` then says that it reported nothing from that month on. */
   unchecked?: true;
 }
 
@@ -36,6 +37,9 @@ export interface SourceScan {
   /** When it last read everything there was. */
   completedAt: string | null;
 }
+
+/** The days from `from` through `to`. */
+export interface DayStretch { from: string; to: string }
 
 /** What a source has reported, of revenue or of traffic. */
 export interface ReportedDays {
@@ -63,6 +67,12 @@ export const statesEveryDay = (source: string) => EVERY_DAY_SOURCES.includes(sou
 /** Whether its newest days can be days with no earnings: its connection, not
  * its days, says when it was last read. */
 export const omitsQuietDays = (source: string) => !statesEveryDay(source) && source !== STRIPE_REVENUE_SOURCE;
+
+export function eachDay({ from, to }: DayStretch): string[] {
+  const days: string[] = [];
+  for (let date = from; date <= to; date = shiftRevenueDate(date, 1)) days.push(date);
+  return days;
+}
 
 /** What a source owes from `from` through `due` and has not reported, or null
  * when nothing is missing. */
