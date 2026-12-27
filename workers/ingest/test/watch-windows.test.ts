@@ -6,6 +6,7 @@ import {
   watchScopeRequired,
   type CreateWatchWindowInput,
 } from '@noticeos/contract';
+import type { WatchEvidence } from '@noticeos/contract/release-plan';
 import IngestWorker from '../src/index.js';
 import {
   MIN_WINDOW_COVERAGE,
@@ -990,6 +991,33 @@ describe('watch-window evaluation — outcomes', () => {
     expect(result.closed[0]?.note).toContain('+30%');
     expect((await closedFlags())[0]?.message).toContain('/meal-plans');
     expect(readings(await storedWindow(id)).at(-1)?.post).toMatchObject({ days: 7, per_day: 13 });
+  });
+
+  it('measures a planned page change against a page nobody changed', async () => {
+    const [saved, shipped] = ['2026-05-22T12:00:00.000Z', '2026-05-22T15:00:00.000Z'];
+    const result = await writeWatchWindow(env, {
+      asset: 'meadow.example', ref_kind: 'manual', ref: 'Meal plan headings', metric_integration: 'gsc', metric: 'clicks',
+      baseline_start: '2026-05-01', baseline_end: '2026-05-21', check_offsets: [21],
+      thresholds: { ship: { direction: 'up', min_delta_pct: 5 } }, scope: { page: '/meal-plans' },
+      plan: { expected_pct: 25, comparison: { page: '/recipes' } },
+    }, Date.parse(saved));
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    await insertAnnotation({ asset: 'meadow.example', at: shipped, kind: 'deploy', ref: 'Meal plan headings' });
+    // A deploy that names another page reaches both sides of neither.
+    await insertAnnotation({ asset: 'meadow.example', at: '2026-06-01T15:00:00.000Z', kind: 'deploy', note: 'New footer on /about' });
+    for (const [index, date] of dateRange('2026-05-01', '2026-06-12').entries()) {
+      const wobble = 1 + ((index % 5) - 2) / 100;
+      await archivePageDay(date, [
+        { page: 'https://meadow.example/meal-plans', clicks: Math.round((date > '2026-05-22' ? 390 : 300) * wobble) },
+        { page: 'https://meadow.example/recipes', clicks: 800 },
+      ]);
+    }
+    await runWatchWindows(env, Date.parse('2026-06-12T03:30:00.000Z'));
+    const window = await storedWindow(result.watchWindow.id);
+    const { evidence } = readings(window)[0]!.post as unknown as { evidence: WatchEvidence };
+    expect(window.outcome).toBe('ship_confirmed');
+    expect(evidence).toMatchObject({ overlapping: [], others: 1, effect: { method: 'comparison', verdict: 'benefit', proven: true } });
+    expect(evidence.effect.pct).toBeCloseTo(30, 0);
   });
 
   it('matches a route against the archive\'s absolute URLs, host and slash included', async () => {

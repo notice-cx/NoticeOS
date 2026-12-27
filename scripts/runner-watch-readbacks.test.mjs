@@ -99,7 +99,7 @@ test('a verdict posted in an earlier release\'s words, then not stamped, is stam
   };
   await runWatchReadbackFiler(f.deps);
   assert.match(f.lines.join('\n'), /NOT stamped/u);
-  comment = 'Outcome check: improvement confirmed on shop.example';
+  comment = 'Outcome check: improved past the goal on shop.example';
   stamp = 200;
   assert.deepEqual(await runWatchReadbackFiler(f.deps), { posted: ['w1'], failed: [] });
   assert.deepEqual(stamped, ['w1']);

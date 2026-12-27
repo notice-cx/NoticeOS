@@ -307,6 +307,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         async writeAssetColumn(input, proof) { await this.env.CONTROL.fetch('https://fixture-control/mutation'); return this.env.INGEST.writeAssetColumn(input, proof); }
         async moveAsset(input, proof) { await this.env.CONTROL.fetch('https://fixture-control/mutation'); return this.env.INGEST.moveAsset(input, proof); }
         async createAnnotation(input, proof) { await this.env.CONTROL.fetch('https://fixture-control/mutation'); return this.env.INGEST.createAnnotation(input, proof); }
+        async createWatchWindow(input, proof) { await this.env.CONTROL.fetch('https://fixture-control/mutation'); return this.env.INGEST.createWatchWindow(input, proof); }
         bingAiExports(original) { return this.env.INGEST.bingAiExports(original); }
         async firstCheck(original) { await this.env.CONTROL.fetch('https://fixture-control/mutation'); return this.env.INGEST.firstCheck(original); }
 
@@ -1909,6 +1910,46 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         await admin.query('DELETE FROM noticeos.config_changes WHERE change_id>$1', [last]);
         await admin.query("UPDATE noticeos.config_documents SET body=$2,version=$3 WHERE workspace_id=$1 AND document_key='constants'", [a, constants.body, constants.version]);
         await admin.query("DELETE FROM noticeos.config_documents WHERE document_key LIKE 'agent-%'");
+      }
+    });
+    await t.test('a prediction is saved before its change ships, stays as saved after it, and never grants a release', async () => {
+      const path = '/api/assets/example.test/watch-windows';
+      const day = days => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+      const plan = { expected_pct: 20, audience: 'Everyone', safety: 'Paying for a booking', comparison: null };
+      const body = { ref_kind: 'manual', ref: 'Shorter booking form', metric_integration: 'ga4', metric: 'sessions',
+        baseline_start: day(28), baseline_end: day(1), check_offsets: [28],
+        thresholds: { ship: { direction: 'up', min_delta_pct: 5 }, kill: { direction: 'down', min_delta_pct: 5 } }, plan };
+      const save = (change = {}, workspace = a) => mutate(workspace, path, 'POST', { ...body, ...change });
+      const stored = async workspace => (await admin.query(
+        "SELECT status, thresholds->'plan'->'expected_pct' AS expected FROM noticeos.watch_windows WHERE workspace_id=$1 ORDER BY created_at", [workspace])).rows;
+      try {
+        assert.equal((await save({ mayPublish: true })).status, 403);
+        assert.equal((await save({ plan: { ...plan, mayPublish: true } })).status, 422);
+        // Another workspace's product is not one this workspace can compare with.
+        assert.equal((await save({ plan: { ...plan, comparison: { asset: 'foreign.test' } } })).status, 422);
+        await enginePool.query("UPDATE noticeos_identity.auth_member SET role='viewer' WHERE organization_id=$1 AND user_id=$2", [b, person.id]);
+        try { assert.equal((await save({}, b)).status, 403); }
+        finally { await enginePool.query("UPDATE noticeos_identity.auth_member SET role='operator' WHERE organization_id=$1 AND user_id=$2", [b, person.id]); }
+        assert.equal((await mutate(demo, path, 'POST', body, headers(demo), demoFetch)).status, 403);
+        assert.deepEqual(await stored(a), []);
+
+        const first = await save();
+        assert.equal(first.status, 201, await first.clone().text());
+        assert.equal((await save({ plan: { ...plan, expected_pct: 12 } })).status, 201);
+        assert.deepEqual(await stored(a), [{ status: 'closed', expected: 20 }, { status: 'open', expected: 12 }]);
+        const { watches } = await (await towerFetch.fetch(origin + '/api/assets/example.test?view=activity', { headers: headers(a) })).json();
+        assert.deepEqual([watches.open.map(watch => [watch.plan.expected_pct, watch.waiting]), watches.closed], [[[12, true]], []]);
+
+        assert.equal((await mutate(a, '/api/assets/example.test/annotations', 'POST', { kind: 'deploy', ref: body.ref, note: 'Live' })).status, 201);
+        const late = await save({ plan: { ...plan, expected_pct: 1000 } });
+        assert.equal(late.status, 409);
+        assert.equal((await late.json()).error, 'already_shipped');
+        assert.deepEqual((await stored(a)).at(-1), { status: 'open', expected: 12 });
+        assert.deepEqual(await stored(b), []);
+      } finally {
+        // The later cases count these workspaces' changes and checks.
+        for (const table of ['watch_windows', 'annotations'])
+          await admin.query(`DELETE FROM noticeos.${table} WHERE workspace_id=ANY($1)`, [[a, b]]);
       }
     });
     await t.test("a hosted deploy opens its task's outcome check in the selected workspace, recorded to the person who logged it", async () => {

@@ -3,11 +3,10 @@
 // still being watched. Read by Home and the TV; nothing here fetches.
 
 import { actorIdentity } from "@notice-cx/ntasks-ui/actors";
-import type { WatchOutcome } from "@shared/asset-detail";
 import type { AssetCard, CardWatches } from "@shared/wall";
 import { sumWorkWeeks, type WorkPayload } from "@shared/work";
 import { isRetired } from "@shared/asset-setup";
-import { countOpenChecks, openCheckText, openCheckTiming, type OpenCheckCounts, type OpenCheckTiming } from "@shared/watch-windows";
+import { countOpenChecks, openCheckText, openCheckTiming, watchResultText, type OpenCheckCounts, type OpenCheckTiming } from "@shared/watch-windows";
 import { evidenceParts } from "@/lib/agent-work";
 
 export interface AgentsWeekLine {
@@ -27,7 +26,7 @@ export interface AgentsWeek {
   building: number | null;
   /** Done so far this week; null when any counted project cannot say. */
   shipped: number | null;
-  /** Sites whose newest settled bet worked. */
+  /** Sites whose newest settled bet beat its comparison. */
   proven: number;
   /** Bets still being watched, across every site. */
   watching: number;
@@ -38,24 +37,16 @@ export interface AgentsWeek {
 
 export const AGENTS_WEEK_LINES = 3;
 
-/** Each settled outcome in plain words. */
-export const OUTCOME_WORDS: Readonly<Record<WatchOutcome, string>> = {
-  ship_confirmed: "Worked",
-  kill_confirmed: "Did not help",
-  inconclusive: "No clear result",
-  unmeasurable: "Could not be measured",
-};
-
 function pendingLine(nextCheckDate: string | null, nowMs: number): Pick<AgentsWeekLine, "line" | "late"> {
   const timing = openCheckTiming({ nextCheckDate }, nowMs);
-  if (timing.state === "undated") return { line: "Still being watched" };
+  if (timing.state === "undated" || timing.state === "waiting") return { line: "Still being watched" };
   if (timing.state === "overdue") return { line: "Check overdue", late: true };
   if (timing.days === 0) return { line: "Check due today" };
   return { line: `Next check in ${timing.days} ${timing.days === 1 ? "day" : "days"}` };
 }
 
 function watchLine(latest: NonNullable<CardWatches["latest"]>, nowMs: number): Pick<AgentsWeekLine, "line" | "late"> {
-  return latest.outcome === null ? pendingLine(latest.nextCheckDate, nowMs) : { line: OUTCOME_WORDS[latest.outcome] };
+  return latest.outcome === null ? pendingLine(latest.nextCheckDate, nowMs) : { line: watchResultText(latest) ?? "Result recorded" };
 }
 
 type LateCheck = { card: AssetCard; timing: Extract<OpenCheckTiming, { days: number }> };
@@ -100,7 +91,7 @@ export function agentsWeek(cards: readonly AssetCard[], work: WorkPayload | null
     }
     const latest = watches.latest;
     if (!latest) continue;
-    if (latest.outcome === "ship_confirmed" && latest.closedAt !== null) proven += 1;
+    if (latest.effect?.proven && latest.effect.verdict === "benefit" && latest.closedAt !== null) proven += 1;
     const row = { title: "Latest check", site: card.displayName, project: card.id, ...watchLine(latest, nowMs) };
     const at = latest.outcome !== null && latest.closedAt !== null ? Date.parse(latest.closedAt) : Number.NaN;
     if (Number.isFinite(at)) dated.push({ ...row, at });

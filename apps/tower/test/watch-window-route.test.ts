@@ -164,6 +164,15 @@ describe("POST /api/assets/:id/watch-windows", () => {
     });
   });
 
+  it("passes a plan on as sent, and says a shipped change keeps what was saved before it", async () => {
+    const plan = { expected_pct: 20, audience: "Everyone", safety: null, comparison: { asset: "northwind.example" } };
+    const { ingest, calls } = stubIngest({ ok: false, error: "already_shipped" });
+    const response = await handle(post({ ref_kind: "manual", ref: "Shorter signup form", plan }), ingest);
+    expect(calls[0]?.plan).toEqual(plan);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: "already_shipped", detail: expect.stringContaining("stays as it is") });
+  });
+
   it("never defaults a registration field the operator did not see", async () => {
     const { ingest, calls } = stubIngest(registered);
     await handle(post({ ref_kind: "manual", ref: "batch" }), ingest);

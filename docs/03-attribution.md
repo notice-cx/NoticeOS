@@ -172,6 +172,57 @@ shipped together with others is listed once a deploy names it alone. A check tha
 cannot be stored never prevents the annotation; sending the
 same annotation again tries the registration again.
 
+### A prediction saved before the change ships
+
+`plan` on the same route is the registration of a change that has not shipped.
+It adds the predicted change, who gets it, what must keep working, and what the
+change will be compared with, all stored inside `thresholds`. The app's database
+role cannot update a check's thresholds, baseline or check days, so what was
+saved cannot be edited. A plan needs an improvement threshold, a baseline that
+ends before the day it is saved, and a prediction at least as large as the
+threshold. It grants nothing: a body that asks to publish is refused.
+
+- **The deploy starts it.** The check days are counted from the first `deploy`
+  annotation that names the plan, by its `ref` or by its task. Until then the
+  check is neither read nor overdue.
+- **It can be replaced only before that deploy.** Saving another plan under the
+  same name and metric closes the earlier one and keeps it in the store. After
+  the deploy the route answers `409 already_shipped`.
+- **A deploy dated before the plan was saved** makes the plan late: the days are
+  counted from the save, and the effect is reported as not proven.
+
+The comparison is the same metric on something that did not get the change:
+another product for a whole-product check, another page for a page, another
+query for a query. The final reading compares the two sides week by week
+(`packages/contract/src/release-plan.ts`). Each whole week gives one ratio
+between them over the days both report. The effect is the change in that ratio
+from the baseline to the days after, with a 95% range from how much it varies
+between weeks, and for counts never a narrower range than the counts allow. Both
+periods need at least three weeks with six or more shared days.
+
+The final reading stores the effect, its range and one verdict:
+
+| Verdict | When |
+|---|---|
+| Better than the comparison | the whole range is past the improvement threshold |
+| No meaningful difference | the whole range is inside the threshold in both directions |
+| Worse than the comparison | the whole range is on the wrong side of zero and reaches past the threshold |
+| Too uncertain to call | the range allows more than one of these |
+| Effect not proven | there is no comparison, the plan was saved after the change shipped, or another change overlaps |
+| Not measured | the product's own days or the comparison's weeks are missing |
+
+Another change overlaps a whole-product check when a `deploy`, `config`,
+`model-change` or `incident` is recorded on either product from the first
+baseline day through the final check. It overlaps a page or query check when it
+names either side or belongs to another check on either side. Other changes on
+the product reach both sides and are only counted.
+
+A check with no comparison, including every check registered from a deploy or
+after the fact, reads before and after only. Its effect is never more than not
+proven, whatever its outcome. A comparison is Tier B evidence: the other product
+or page was chosen, not assigned at random, so its range does not cover a
+difference that would have appeared anyway.
+
 ### Closing a window
 
 Three rules for closing a window follow directly from the facts at the top of
@@ -196,7 +247,8 @@ When a window closes, the evaluator raises a flag
 otherwise) with the numbers, so the operator sees the result in the existing
 alert views. It does **not** yet book a realized Δ: nothing writes shrinkage,
 intervals or the change-class prior described above to the ledger yet, so a
-`ship_confirmed` window is evidence for the operator, not a value claim. Once
+`ship_confirmed` window is evidence for the operator, not a value claim. The
+effect of a planned check has an interval and no shrinkage. Once
 that is built, the realized value, its interval and its method will be booked
 as an entry superseding the change's.
 

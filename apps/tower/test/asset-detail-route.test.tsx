@@ -3652,7 +3652,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
     expect(badge?.getAttribute("title")).toContain("not proof of shipment or outcome");
     expect(row?.querySelector("[data-watch-ref-unresolved]")).toBeNull();
     expect(row?.textContent).not.toMatch(
-      /Improvement confirmed|Decline confirmed|No clear result|Could not be measured/,
+      /Improved past the goal|Got worse|No clear result|Could not be measured/,
     );
   });
 
