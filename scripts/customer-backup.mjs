@@ -62,7 +62,7 @@ function serverBackupMessage({ failedAt, detail }, lastGood, origin) {
     `What failed: ${failure ? backupFailureLabel(failure) : 'The cause was not recorded'}`,
     ...(detail?.startsWith('backup-copy:full-local') ? ['A complete backup was saved on the server before that.'] : []),
     lastGood ? `Last nightly backup that finished: ${utc(lastGood)}` : 'No nightly backup has finished since the workspace that owned the backups was deleted.', '',
-    'You get this email because customer-runtime.json still names that deleted workspace, so no workspace shows the backups.', '',
+    'You get this email because the workspace named in customer-runtime.json was deleted, so no workspace shows the backups.', '',
     'When the cause is fixed, make a backup with: noticeos backup',
     'The next email comes when a backup fails after one that finished.', ''].join('\n') };
 }
