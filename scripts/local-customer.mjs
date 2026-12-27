@@ -12,7 +12,7 @@ import { APP_RELEASE_HEADER, isAppApiPath, releaseMismatch } from '../apps/tower
 import { demoRequestTarget as requestTarget, readDemoArtifact as readHostedArtifact } from './hosted-demo-server.mjs';
 import { emailEnrollmentUrl } from './identity-protocol.mjs';
 import { localMailbox, MAIL_SENDER } from './local-identity-mail.mjs';
-import { openCustomerDemo, previewClient } from './customer-demo.mjs';
+import { openCustomerDemo, publicClient } from './customer-demo.mjs';
 import { isTunnelOrigin, tunnelHeadersMatch } from './customer-tunnel.mjs';
 import { guardedOutbound, localCustomerOutbound, localD1BackupOutbound } from './local-customer-egress.mjs';
 import { workerLogEvent, writeCustomerLog } from './customer-log.mjs';
@@ -148,7 +148,7 @@ function listenCustomer(server, plan, deployment) {
 }
 
 function customerServer(publicOrigin, runtime, peerProof, admits,
-  { release, bridgePeer, ready, localTowerOrigin, backup, pastDays, capacity, demo, visitor, previewOnly, samples, agents }) {
+  { release, bridgePeer, ready, localTowerOrigin, backup, pastDays, capacity, demo, visitor, previewOnly, shared, agents }) {
   // The operator's own commands, run inside the app's container. A request
   // through the published port or the tunnel never has this address and host.
   const fromOperator = (request, operatorToken) => request.socket.remoteAddress === HOST && request.headers.host === '127.0.0.1:5173'
@@ -258,8 +258,11 @@ function customerServer(publicOrigin, runtime, peerProof, admits,
       const input = { method: request.method, redirect: 'manual',
         headers: gatewayHeaders(request, peerProof), body: await requestBody(request, requestBodyMax(request.method, url.pathname)), signal: abort.signal };
       const dispatch = ({ anonymous, sample } = {}) => {
-        if (sample) return (previewOnly ? runtime : samples).dispatchFetch(url.href);
-        if (anonymous) return runtime.dispatchFetch(publicOrigin + '/', { headers: { accept: 'text/html' }, signal: abort.signal });
+        if (sample) return shared.dispatchFetch(url.href);
+        if (anonymous) return shared.dispatchFetch(publicOrigin + '/');
+        if (['GET', 'HEAD'].includes(request.method) && shared?.serves(url.pathname)) {
+          return shared.dispatchFetch(url.href, { ifNoneMatch: request.headers['if-none-match'] });
+        }
         return runtime.dispatchFetch(url.href, input);
       };
       let response;
@@ -458,8 +461,9 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const artifact = readHostedArtifact(artifactRoot);
     const peerProof = randomBytes(32).toString('base64url');
     if (previewOnly) {
-      server = customerServer(publicOrigin, previewClient(artifactRoot, artifact), peerProof, undefined,
-        { previewOnly, visitor, bridgePeer: deployment.bridgePeer, ready: () => !closing && visitor.ready() });
+      const shared = publicClient(artifactRoot, artifact, { previewOnly });
+      server = customerServer(publicOrigin, shared, peerProof, undefined,
+        { previewOnly, shared, visitor, bridgePeer: deployment.bridgePeer, ready: () => !closing && visitor.ready() });
       await listenCustomer(server, plan, deployment);
       return Object.freeze({ publicOrigin, close });
     }
@@ -606,7 +610,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const listen = async () => {
       server = customerServer(publicOrigin, runtime, peerProof, shadowAdmission,
         { release: artifact.release, bridgePeer: deployment?.bridgePeer, ready, localTowerOrigin, demo, visitor, agents,
-          samples: (demo || visitor) && previewClient(artifactRoot, artifact, { samplesOnly: true }),
+          shared: (demo || visitor) && publicClient(artifactRoot, artifact),
           pastDays: deployment?.operatorToken && { operatorToken: deployment.operatorToken,
             run: input => schedules?.pastDays?.(input) ?? { error: 'runner_unavailable', detail: 'The collector is not ready. Try again in a minute.' } },
           capacity: deployment?.operatorToken && { operatorToken: deployment.operatorToken,
