@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { AssetDetailFor, AssetDetailResponse } from "@shared/asset-detail-views";
-import type { GoalChange } from "@shared/product-goal";
+import { recordCorrection, type GoalChange } from "@shared/product-goal";
 import type { SourceReading } from "@shared/connection-status";
 import { useRecommendationAssessor } from "@/components/AnalysisEvidence";
 import { nextProductWork } from "@/lib/next-work";
@@ -63,7 +63,8 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
   }, queries);
   const assess = useRecommendationAssessor();
   const suggestion = overview && saved && "decisions" in data ? nextProductWork(data, saved, nowMs, assess) : null;
-  const review = understandProduct(data, readings, Math.max(nowMs, hosted ? remote?.active?.at ?? 0 : 0), saved, history, suggestion);
+  const at = Math.max(nowMs, hosted ? remote?.active?.at ?? 0 : 0);
+  const review = understandProduct(data, readings, at, saved, history, suggestion);
   const result = review.plan;
   const editing = !overview && (!saved || draft !== null);
   const goal = draft?.value ?? result.goal;
@@ -84,15 +85,14 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
         Continue without more sources
       </Link>}
       <Understanding key={saved} hosted={hosted} version={version} saving={update.isPending}
-        review={review} history={history} save={(audience, reason, expect) => {
-        if (hosted) {
-          const previous = (result.next + " " + result.evidence).slice(0, 500);
-          return update.mutateAsync({ expect, correction: { audience, reason, previous } }).then(() => true, () => false);
-        }
+        review={review} history={history} preview={input => understandProduct(data, readings, at, saved,
+          [...history, recordCorrection({ ...input, previous: "" }, at)], suggestion)} save={(input, expect) => {
+        const correction = { ...input, previous: (result.next + " " + result.evidence).slice(0, 500) };
+        if (hosted) return update.mutateAsync({ expect, correction }).then(() => true, () => false);
         if (!saved || readProductGoal(preferences, asset) !== saved) return false;
         const key = correctionKey(asset, saved);
         if (JSON.stringify(readCorrections(preferences.read(key))) !== JSON.stringify(history)) return false;
-        const updated = [...history, { audience, reason, at: nowMs, previous: result.next + " " + result.evidence }];
+        const updated = [...history, recordCorrection(correction, nowMs)];
         const encoded = JSON.stringify(updated);
         preferences.write(key, encoded);
         if (preferences.read(key) !== encoded) return false;
