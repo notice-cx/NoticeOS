@@ -9,6 +9,7 @@ import type { TaskCard } from '@noticeos/contract/task-card';
 import type { TaskChangeClass } from '@noticeos/contract/task-change-class';
 import { responseJson } from './response-value';
 import { decodeWallMoney, decodeAssetMoney, decodeFinancials, bankingValue } from './money-response';
+import { decodeNoticeRun, decodeNoticeValue } from './notice-value-response';
 import { DEMO_PRESENTATION_PATH, decodeDemoPresentation, type DemoPresentation } from '@shared/demo-presentation';
 import { fetchMembershipsRequest, manageMembershipRequest } from './membership-client';
 import { disconnectAgentRequest, fetchConnectedAgentsRequest } from './agent-access';
@@ -1193,6 +1194,20 @@ async function fetchFinancialsRequest(fetch: ApiTransport,
   return decodeFinancials(await responseJson(res, 'Financials'), period);
 }
 
+async function financialsView(fetch: ApiTransport, query: string, signal?: AbortSignal): Promise<unknown> {
+  const res = await fetch(`/api/financials?${query}`, { signal, headers: { accept: "application/json" } });
+  if (!res.ok) throw new ApiError(`GET /api/financials failed: ${res.status}`, res.status);
+  return responseJson(res, "Financials");
+}
+
+/** What Notice cost in one month and what it achieved. */
+const fetchNoticeValueRequest = async (fetch: ApiTransport, period: string, signal?: AbortSignal) =>
+  decodeNoticeValue(await financialsView(fetch, `view=notice&period=${encodeURIComponent(period)}`, signal), period);
+
+/** What one workflow run cost. */
+const fetchNoticeRunRequest = async (fetch: ApiTransport, run: string, signal?: AbortSignal) =>
+  decodeNoticeRun(await financialsView(fetch, `view=run&run=${encodeURIComponent(run)}`, signal), run);
+
 /** The two `/api/financials` refusals about the requested month, read back with
  * the months the ledger does hold. Anything else is `null` — a real failure,
  * which the page renders as one. */
@@ -1895,6 +1910,8 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     fetchSiteName: bind(fetchSiteNameRequest),
     clearDecision: bind(clearDecisionRequest),
     fetchFinancials: bind(fetchFinancialsRequest),
+    fetchNoticeValue: bind(fetchNoticeValueRequest),
+    fetchNoticeRun: bind(fetchNoticeRunRequest),
     fetchTasksCapabilities: bind(fetchTasksCapabilitiesRequest),
     fetchTaskProjects: bind(fetchTaskProjectsRequest),
     fetchTasks: bind(fetchTasksRequest),
@@ -2000,6 +2017,8 @@ export const {
   fetchSiteName,
   clearDecision,
   fetchFinancials,
+  fetchNoticeValue,
+  fetchNoticeRun,
   fetchTasksCapabilities,
   fetchTaskProjects,
   fetchTasks,

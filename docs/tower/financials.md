@@ -41,13 +41,39 @@ yet.
 The synthetic demo seeds operating and tax reserve accounts with 35 days of
 payments and refreshes them hourly without a Mercury token or API request.
 
-Three panels open one at a time underneath:
+Four panels open under the month:
 
 - **Day by day** — the month's daily revenue to inspect, with partial days outlined and each source's reported days.
 - **Every month** — **Revenue**, **Cost**, **Net**, **Reconciled** and **Net to date** for every month.
+- **What Notice cost and achieved** — the month's charges, results and work, read when you open it. See [What Notice cost and achieved](#what-notice-cost-and-achieved).
 - **Declared costs** — **Recurring costs** and **Domain orders**, the two tables you edit. Over them, **Declared, by product** shows each product's declared run rate per month.
 
 Revenue is collected daily from Mediavine and Stripe and stays an estimate until reconciled. Costs are the rows you declare plus metered spend the product records itself, such as DataForSEO reports. A booked month is never rewritten; a correction is a new row.
+
+## What Notice cost and achieved
+
+The panel counts what Notice itself cost: model usage, search data, operator time and everything booked to the System. A product's own hosting and domains are left out. It also opens before any money is recorded. Months run in UTC.
+
+Each charge has one of three states:
+
+- **Billed**: a reconciled ledger entry, or a price the provider returned for a request.
+- **Expected**: an amount that no bill has confirmed. This covers estimated ledger entries, a declared subscription the monthly import has not booked yet, and a search data request without a confirmed price, which counts at the most it can cost.
+- **Not available**: something was used and no amount is known. **Partial total** then says how many charges are missing. They are never counted as zero.
+
+Every charge counts once. A request that is on a confirmed bill counts through the bill, and a corrected entry replaces the one before it. A cost that names no product is under **Not assigned to a product** and is never divided between products.
+
+**By product** and **By source** show the same charges with their results and work. **No result** beside an amount means that the month had spending and no check closed.
+
+**Measured results** lists each change once, however many checks it has. A change with one check that improved and another that got worse counts as worse.
+
+- **Improvement confirmed**: a closed check reached the improvement agreed when it was set up. It is a before-and-after comparison, so something else in the same days can explain it ([doc 03](../03-attribution.md)).
+- **Goal not met**: neither the agreed improvement nor the agreed decline was reached.
+- **Decline confirmed**, **No clear result** and **Could not be measured** are the other endings of a check.
+- A released change without a check is counted separately, because its effect is unknown. A result that repeats an earlier month's is listed and not counted again.
+
+**Work and failed attempts** lists each workflow run, with failed runs and the run that worked after them, and counts search data requests and closed tasks. A request that was cancelled before it was sent counts as failed, at $0. A closed task is recorded work, not a result. Scheduled collection jobs are not listed. Notice does not measure saved time, avoided losses or the money an improvement earned, so it shows none.
+
+Notice does not meter model usage by run. **Not split by run** means that the month's model usage is recorded as one amount. **Not available** means that no model usage is recorded for the month. A cost whose `ref` is a run's id is that run's own cost; the [inference cost import](/guides/record-revenue-and-costs#import-inference-costs) keeps a `ref` only when all of a product's lines from one provider in the month name the same one. On **Workflows**, **What this run cost** explains one run.
 
 ## What you can do
 

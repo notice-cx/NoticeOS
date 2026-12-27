@@ -138,6 +138,8 @@ async function sample(store, scenario, readers, developmentProfile) {
     const route = `/api/financials?period=${period}`;
     await record(route, await stored(route));
     if (reads[route].period !== period) throw new Error('Unexpected sample financial period.');
+    const notice = `/api/financials?view=notice&period=${period}`;
+    await record(notice, await stored(notice));
   }
   for (const route of ['/api/workflows', '/api/scheduled-jobs']) {
     await record(route, await readers.handleHostedWorkflowRead(request(route), store, now.getTime()));
