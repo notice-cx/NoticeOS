@@ -359,9 +359,13 @@ export function dayAge(reportDate, nowIso) {
  * pass's collection-health read, how its collection stood when the panel was
  * built. Ages are not stored there; a reader measures them when it reads.
  * Page speed is a family alone: `sources[]` are the integrations with archives.
+ *
+ * `notAvailable` are the families the store says have nothing to read yet
+ * (`GET /api/panel-source`). Each is listed with its reason, whether or not
+ * empty reports of it are archived.
  */
 export function freshnessReport(input) {
-  const { asset, manifest, maxAgeDays, refreshedAt, collection = null, pageSpeedDates = [] } = input;
+  const { asset, manifest, maxAgeDays, refreshedAt, collection = null, pageSpeedDates = [], notAvailable = [] } = input;
   const newest = new Map();
   const newestUncollected = new Map();
   const newestReports = new Map();
@@ -419,8 +423,9 @@ export function freshnessReport(input) {
     if (held.newestReportDate === null || row.reportDate > held.newestReportDate) held.newestReportDate = row.reportDate;
     archived.set(key, held);
   }
-  for (const key of health.keys()) {
-    if (archived.has(key) || health.get(key).state === 'paused') continue;
+  const awaited = new Map(notAvailable.map(({ integration, report, code, reason }) => [`${integration}/${report}`, { code, reason }]));
+  for (const key of new Set([...health.keys(), ...awaited.keys()])) {
+    if (archived.has(key) || health.get(key)?.state === 'paused') continue;
     const [integration, report] = key.split('/');
     archived.set(key, { integration, report, newestReportDate: null, archives: 0 });
   }
@@ -433,6 +438,7 @@ export function freshnessReport(input) {
       } : {}),
       role: isUncollected(held.integration, held.report) ? 'imported' : 'collected',
       collection: health.get(key) ?? null,
+      ...(awaited.has(key) ? { notAvailable: awaited.get(key) } : {}),
     }));
 
   return {
@@ -731,6 +737,8 @@ async function refreshAssetLocked(asset, options, deps, historyDir) {
     refreshedAt,
     collection,
     pageSpeedDates: [...new Set(pageSpeed.map((row) => row.reportDate))],
+    // Absent from an ingest that does not serve it yet.
+    notAvailable: Array.isArray(source.notAvailable) ? source.notAvailable : [],
   });
   applyProductDataAvailability(freshness, await localProductDataAvailability(options.downloadsRoot, asset, merged, 'metrics-availability', readArchive),
     (await localProductDataAvailability(options.downloadsRoot, asset, merged, 'metrics-collection', readArchive))[0] ?? null);

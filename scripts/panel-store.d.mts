@@ -29,7 +29,7 @@ export interface PanelTableInfo {
     readonly sha256: string | null;
     readonly columns: readonly string[];
 }
-export type FamilyStatus = 'ok' | 'failing' | 'overdue' | 'missing' | 'imported' | 'paused' | 'unchecked';
+export type FamilyStatus = 'ok' | 'failing' | 'overdue' | 'missing' | 'imported' | 'paused' | 'unchecked' | 'not-available';
 export interface FamilyCollection {
     readonly state: string;
     readonly reportDate: string | null;
@@ -54,6 +54,12 @@ export interface FamilyReadiness {
     readonly newestReportDate: string | null;
     readonly ageDays: number | null;
     readonly collection: FamilyCollection | null;
+    /** Why there is nothing to read yet; only on a `not-available` family. */
+    readonly notAvailable?: NotAvailable;
+}
+interface NotAvailable {
+    readonly code: string;
+    readonly reason: string;
 }
 /** The SQL table name of a CSV file: `posthog-web-vitals.csv` is `posthog_web_vitals`. */
 export declare function panelTableName(file: string): string;
@@ -90,3 +96,4 @@ export declare function createPanelStore(root: string): {
     document(ref: PanelRef, name: PanelDocument): Promise<unknown>;
 };
 export type PanelStore = ReturnType<typeof createPanelStore>;
+export {};
