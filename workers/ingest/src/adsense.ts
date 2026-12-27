@@ -197,16 +197,17 @@ async function savedRegister(tx: Transaction, lock: '' | ' FOR SHARE'): Promise<
 const uses = (register: LaneRegister, { asset, site }: Target) =>
   adSenseAssignments(register).some(row => row.asset === asset && row.site === site && !row.paused);
 
-/** The product that uses the site now. */
-const userOf = (register: LaneRegister, site: string) =>
-  adSenseAssignments(register).find(row => row.site === site && !row.paused)?.asset;
+/** The product that uses the site now. One that is not collected, such as an
+ * archived one, never saves the site's earnings, so it does not count. */
+const userOf = (register: LaneRegister, eligible: ReadonlySet<string>, site: string) =>
+  adSenseAssignments(register).find(row => row.site === site && !row.paused && eligible.has(row.asset))?.asset;
 
 /** The sites products have left since their last read, so that the days until
  * then are still read. A read goes back 28 days or more: after one that is
  * newer, it leaves no day between them. After an older one it could give the
  * product what the site earned later, so it is then read only where those
  * earnings go to the product that uses it now. */
-async function leftSites(env: IngestEnv, at: string): Promise<Target[]> {
+async function leftSites(env: IngestEnv, eligible: ReadonlySet<string>, at: string): Promise<Target[]> {
   return env.STORE.read(async tx => {
     if (!await savesReads(tx)) return [];
     const register = await savedRegister(tx, '');
@@ -220,26 +221,29 @@ async function leftSites(env: IngestEnv, at: string): Promise<Target[]> {
               EXISTS (SELECT 1 FROM noticeos.revenue_observations o
                        WHERE o.source = $1 AND o.account_ref = site AND o.asset_id = asset) AS earned
          FROM newest WHERE NOT account_left ORDER BY asset, site`, [ADSENSE_REVENUE_SOURCE, at]);
-    return read.filter(target => !uses(register, target) && (target.recent || (!target.earned && userOf(register, target.site) !== undefined)));
+    return read.filter(target => eligible.has(target.asset) && !uses(register, target) &&
+      (target.recent || (!target.earned && userOf(register, eligible, target.site) !== undefined)));
   });
 }
 
 /** The product a site's earnings belong to: the one that has some already, or
  * else the one that uses the site now. */
-async function siteOwner(tx: Transaction, register: LaneRegister, site: string): Promise<string | undefined> {
+async function siteOwner(tx: Transaction, register: LaneRegister, eligible: ReadonlySet<string>, site: string): Promise<string | undefined> {
   const [earned] = await tx.query<{ asset: string }>(
     'SELECT asset_id AS asset FROM noticeos.revenue_observations WHERE source = $1 AND account_ref = $2 LIMIT 1', [ADSENSE_REVENUE_SOURCE, site]);
-  return earned?.asset ?? userOf(register, site);
+  return earned?.asset ?? userOf(register, eligible, site);
 }
 
 /** The report's earnings, if it has any, and the days it was asked for. A last
  * read leaves earnings that are another product's to that product's own reads. */
-async function persistRead(tx: Transaction, target: Target, last: boolean, range: Window, report: Report | null, owner: string, at: string): Promise<void> {
+async function persistRead(
+  tx: Transaction, eligible: ReadonlySet<string>, target: Target, last: boolean, range: Window, report: Report | null, owner: string, at: string,
+): Promise<void> {
   const register = await savedRegister(tx, ' FOR SHARE');
   if (last ? !register || uses(register, target) : register && !uses(register, target)) {
     throw new SignalError('adsense_mapping_changed', 'The AdSense mapping changed during collection.');
   }
-  const earner = last ? await siteOwner(tx, register!, target.site) ?? target.asset : target.asset;
+  const earner = last ? await siteOwner(tx, register!, eligible, target.site) ?? target.asset : target.asset;
   if (report && earner === target.asset) await persistReport(tx, target, report, owner, at);
   if (await savesReads(tx)) await tx.execute(
     `INSERT INTO noticeos.revenue_reads (workspace_id, asset_id, source, account_ref, read_at, first_day, last_day, account_left)
@@ -275,7 +279,7 @@ export async function runAdSenseRevenue(env: IngestEnv, options: Options): Promi
   const selected = targets.filter(({ asset }) => requested === null || requested.has(asset));
   const now = options.nowMs ?? Date.now();
   const at = new Date(now).toISOString();
-  const leaving = (await leftSites(env, at)).filter(({ asset }) => eligible.has(asset) && (requested === null || requested.has(asset)));
+  const leaving = (await leftSites(env, eligible, at)).filter(({ asset }) => requested === null || requested.has(asset));
   const unmapped: AdSenseRun = { outcome: 'skipped', detail: 'No products are mapped to AdSense.', sites: [] };
   if (selected.length === 0 && leaving.length === 0) return unmapped;
 
@@ -317,7 +321,7 @@ export async function runAdSenseRevenue(env: IngestEnv, options: Options): Promi
     try {
       const report = await siteReport(target, range, token, fetchImpl);
       const published = await publishCurrentIntegration(env, 'adsense', credential, lease, owner,
-        tx => persistRead(tx, target, last, range, report, owner, readAt));
+        tx => persistRead(tx, eligible, target, last, range, report, owner, readAt));
       return !published ? 'connection-changed' : report ? 'collected' : 'unpublished';
     } finally {
       await releaseLease(env.STORE, lease, owner);

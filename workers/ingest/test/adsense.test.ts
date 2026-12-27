@@ -9,6 +9,7 @@ import type { LaneRegister } from '../src/lane-mapping.js';
 import { importLedgerRows } from '../src/routes/revenue.js';
 import { discoverSites } from '../src/site-discovery.js';
 import { asOwner, forgetConfigDocuments, pgCount, pgRows, reset } from './helpers.js';
+import { changeSites, siteInStore } from './sites';
 
 const NOW = Date.parse('2026-09-09T15:00:00Z');
 const ASSET = 'meadow.example';
@@ -278,10 +279,18 @@ describe('a product that leaves its AdSense site', () => {
       expect(await earnings()).toEqual([{ asset: OTHER, day: '2026-09-09' }]);
     });
 
-    it('keeps the earnings of its last day when the other product does not use AdSense', async () => {
-      expect(await handOver('skipped')).toMatchObject({ sites: [{ asset: ASSET, code: 'unpublished' }] });
-      expect(await reads()).toEqual(handedOver);
-      expect(await earnings()).toEqual([{ asset: ASSET, day: '2026-09-09' }]);
+    it.each([
+      ['does not use AdSense', 'skipped', 'live'], ['is archived', 'needs-setup', 'retired'],
+    ])('keeps the earnings of its last day when the other product %s', async (_, mapping, status) => {
+      const original = (await siteInStore(OTHER))!.status;
+      await changeSites([OTHER], { status });
+      try {
+        expect(await handOver(mapping)).toMatchObject({ sites: [{ asset: ASSET, code: 'unpublished' }] });
+        expect(await reads()).toEqual(handedOver);
+        expect(await earnings()).toEqual([{ asset: ASSET, day: '2026-09-09' }]);
+      } finally {
+        await changeSites([OTHER], { status: original });
+      }
     });
   });
 });
