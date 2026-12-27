@@ -1278,10 +1278,12 @@ this, and so does the weekly collection when it starts. Until it has worked, no
 scheduled collection buys the report again before its next regular date, and a run
 that leaves it out for this reason is marked as failed. Every saved answer names all
 searches of its report, so a search term or a competitor that changed since makes no
-difference. An answer that was lost, or a search that DataForSEO refused, is left out,
-and the report is recorded as incomplete. The report is bought again when no usable
-answer was saved for it, or when some of its searches were never asked for and no
-recovery finishes it.
+difference. Answers that an earlier version saved do not name them, and the current
+settings then decide which searches belong to the report. An answer that was lost, or a
+search that DataForSEO refused, is left out, and the report is recorded as incomplete. A
+search that was never asked for is no part of the report once its term has ended or was
+taken off the list. The report is bought again when no usable answer was saved for it, or
+when it still misses a search that was never asked for and no recovery finishes it.
 A list of competitor terms or AI questions that was paid for in full is not bought
 again before its 28 days are over.
 When a search panel or a list of competitor terms is stopped halfway, the daily recovery
@@ -1297,7 +1299,9 @@ paid for, it finishes only the newer one, also when an outage stopped one of the
 every search was paid for but the report could not be stored, it stores the report from
 the answers that were saved. Search terms that have ended since are not bought. When the
 purchase records of a report cannot be read, or its search panel has too many terms by
-then, the report waits for the next recovery. A report for
+then, the report waits for the next recovery. The recovery is then marked as failed, and
+its log names the site, the report and an error code in an entry
+`dataforseo_stopped_report_waits`. A report for
 which DataForSEO answered no search waits for its next collection, unless an outage left
 it owed.
 

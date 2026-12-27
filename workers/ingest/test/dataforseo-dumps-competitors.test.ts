@@ -9,7 +9,7 @@ import { runCustomerDataForSeo } from '../src/customer-dataforseo.js';
 import { runCollectNow } from '../src/dispatch.js';
 import { openEgressLaneRecord } from '../src/egress.js';
 import { handleSignalCollect } from '../src/routes/signal-collect.js';
-import { NOW, PANEL_QUERIES, panelCallCount, providerFetch, resetWithFernsLaunched, SERP_PATH } from './dataforseo-dumps-fixture';
+import { NOW, PANEL_QUERIES, panelCallCount, providerFetch, resetWithFernsLaunched, SERP_PATH, withoutPlans } from './dataforseo-dumps-fixture';
 import { ARCHIVE_RUNS, asOwner, cutUplink, pgAll, pgCount } from './helpers.js';
 
 const DAY = 86_400_000;
@@ -1275,6 +1275,20 @@ describe('the lists about competitors', () => {
       boughtOnce(take(TERMS));
     });
 
+  it.each(['weekly', 'daily'])('stores reports at no cost that an earlier version paid for and could not store (repaired by the %s run)', async (repairs) => {
+    await saveCap();
+    const { fetchImpl, asked } = provider(), reports = [...DATAFORSEO_COMPETITOR_REPORTS, 'serp-panel'], mode = { ...HOSTED, recoveryFollows: repairs === 'daily' };
+    await sweep(0, fetchImpl, ['serp-competitors'], mode);
+    expect((await failing('put', (key) => !isSavedAnswer(key), () => sweep(7, fetchImpl, reports, mode))).outcomes.map(({ errorCode }) => errorCode)).toEqual(Array(3).fill('local_store_failed'));
+    await withoutPlans();
+    const paid = asked.length;
+    const { outcomes } = await (repairs === 'daily' ? recovery(8, fetchImpl, reports, true, mode) : sweep(9, fetchImpl, reports, mode));
+    expect(outcomes.map(({ report, reportDate, status, costUsd }) => [report, reportDate, status, costUsd]).toSorted())
+      .toEqual(reports.toSorted().map((report) => [report, '2026-08-03', 'success', 0]));
+    expect(await pgCount(`SELECT count(*) AS n FROM ${ARCHIVE_RUNS} WHERE error_code LIKE 'dataforseo_%'`)).toBe(0);
+    expect(asked).toHaveLength(paid);
+  });
+
   it('stores both lists from the answers paid for after an older competitor report was archived late', async () => {
     await saveCap();
     let rivals = RIVALS;
@@ -1390,7 +1404,11 @@ describe('the lists about competitors', () => {
     const restore = () => asOwner('GRANT SELECT ON noticeos.dataforseo_request_charges TO noticeos_app;');
     onTestFinished(restore);
     await asOwner('REVOKE SELECT ON noticeos.dataforseo_request_charges FROM noticeos_app;');
+    const warned = vi.spyOn(console, 'warn');
     expect(await recovery(8, fetchImpl, terms, hosted)).toMatchObject({ attempted: 0, repairDiscoveryFailed: true });
+    expect(warned.mock.calls.map(([line]) => String(line))).toContainEqual(
+      expect.stringContaining(`{"event":"dataforseo_stopped_report_waits","asset":"${SITE}","report":"competitor-terms","reportDate":"2026-08-03","code":`));
+    warned.mockRestore();
     await restore();
     expect((await recovery(9, fetchImpl, terms, hosted)).outcomes).toMatchObject([{ status: 'success', reportDate: '2026-08-03' }]);
     boughtOnce(take(TERMS));

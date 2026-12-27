@@ -4,7 +4,7 @@
 import { DATAFORSEO_BASE_REPORTS, DATAFORSEO_PERIODIC_REPORTS, SERP_PANEL_DEVICES } from '@noticeos/contract';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { env } from 'cloudflare:test';
-import { DATAFORSEO_COMPETITOR_REPORTS, dataForSeoFamiliesFor, type SerpPanelQuery } from '../src/dataforseo-dumps.js';
+import { DATAFORSEO_CHECKPOINT_PREFIX, DATAFORSEO_COMPETITOR_REPORTS, dataForSeoFamiliesFor, type SerpPanelQuery } from '../src/dataforseo-dumps.js';
 import serpPanelConfig from './fixture-config/serp-panel.json';
 import { reset } from './helpers.js';
 import { changeSites } from './sites';
@@ -346,4 +346,13 @@ export const refusingMarks = (): WorkspaceStore => ({ ...env.STORE, write: (work
 export async function resetWithFernsLaunched(): Promise<void> {
   await reset();
   await changeSites(['ferns.example'], { status: 'live' });
+}
+
+/** Takes the list of searches off every saved answer, as a version that saved none left them. */
+export async function withoutPlans(): Promise<void> {
+  const { objects } = await env.RAW_SIGNALS.list({ limit: 1_000 });
+  for (const { key } of objects.filter((object) => object.key.includes(`${DATAFORSEO_CHECKPOINT_PREFIX}/`))) {
+    const saved = (await env.RAW_SIGNALS.get(key))!, { plan: _, ...answer } = await saved.json<Record<string, unknown>>();
+    await env.RAW_SIGNALS.put(key, JSON.stringify(answer), { httpMetadata: saved.httpMetadata, customMetadata: saved.customMetadata });
+  }
 }

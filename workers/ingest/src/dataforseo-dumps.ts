@@ -1110,13 +1110,15 @@ async function collectDueReports(
     try {
       const share = await paidShare(env, item, panel, stopped.date, requestedAt.slice(0, 10));
       if (share === 'nothing') continue;
-      if (share === 'unknown') throw new Error('What was paid for could not be told.');
       // One of several searches is stored from the answers that are saved, also without one that was lost.
       const saved = item.report.independentRequests === true && (await savedReports(env, await signalObjectScope(env), stopped.asset, stopped.date)).has(stopped.report);
       if (stopped.unstored && !saved) continue;
       begun.push({ ...stopped, goesOn: share === 'all' ? saved
         : (await competitorReportsDue(env, [item.target], stopped.date, false))(stopped.asset, stopped.report) !== 'not-due' });
-    } catch {
+    } catch (error) {
+      // The code only: a storage or database message can name a host or an object.
+      console.warn(JSON.stringify({ event: 'dataforseo_stopped_report_waits', asset: stopped.asset, report: stopped.report, reportDate: stopped.date,
+        code: normalizeSignalError(error, 'What was paid for could not be read.').code }));
       unsure.push(stopped);
       begun.push({ ...stopped, goesOn: false });
     }
@@ -1162,7 +1164,7 @@ async function collectDueReports(
   // terms have all ended since still has its dates repaired.
   const repairable = repairCheckpoints ? sweepPlan(targets, panel, BEFORE_ANY_END, familiesFor) : [];
   const repairs = repairable.length
-    ? await recoverDataForSeoCheckpoints(env, repairable, requestedAt, lane, resumes, options.signal) : [];
+    ? await recoverDataForSeoCheckpoints(env, repairable, panel, requestedAt, lane, resumes, options.signal) : [];
   const recovered = repairs ?? [];
   if (onlyRepairs) {
     return { ...dumpResult(recovered), ...(repairs === null || unsure.length > 0 ? { repairDiscoveryFailed: true as const } : {}) };
@@ -1237,7 +1239,7 @@ async function collectDueReports(
   const keepIfPartlyPaid = async (item: PlannedReport) => {
     const record = owed ?? await openEgressLaneRecord(env, 'dataforseo');
     if (record?.reportDate && owedFamily(record, item.target.asset, item.report.name)
-      && await paidShare(env, item, panel, owedFor(record.reportDate), requestedAt.slice(0, 10)) !== 'nothing') staysOwed.add(item);
+      && await paidShare(env, item, panel, owedFor(record.reportDate), requestedAt.slice(0, 10)).then((share) => share !== 'nothing', () => true)) staysOwed.add(item);
   };
   for (const item of stopped) await keepIfPartlyPaid(item);
   // A search sent into a dead connection may have been billed and is never sent
@@ -1550,17 +1552,16 @@ async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: stri
 
 /** How many of a report's requests were paid for on `date`, live or through the queue: `all`
  * when each was bought live, because one bought through the queue can still have its answer
- * there. `unknown` when that can't be told now. Terms that ended before `today`
- * don't count towards the panel's limit. */
-async function paidShare(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, date: string, today: string): Promise<'nothing' | 'part' | 'all' | 'unknown'> {
+ * there. Throws when that can't be told now. Terms that ended before `today` don't count
+ * towards the panel's limit. */
+async function paidShare(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, date: string, today: string): Promise<'nothing' | 'part' | 'all'> {
   const { target, report } = item;
   let requests: PlannedRequest[];
   try { requests = await requestsFiledUnder(env, item, date, panel, today); }
   catch (error) {
     // With settings that can't plan the report, such as too many terms, only a saved answer shows a purchase.
-    const saved = error instanceof SignalError
-      ? await savedReports(env, await signalObjectScope(env), target.asset, date).catch(() => null) : null;
-    return saved === null || saved.has(report.name) ? 'unknown' : 'nothing';
+    if (error instanceof SignalError && !(await savedReports(env, await signalObjectScope(env), target.asset, date)).has(report.name)) return 'nothing';
+    throw error;
   }
   const keys = await Promise.all(requests.map(async ({ body }) => {
     const own = await dataForSeoRequestIdentity(target.asset, report.name, date, body), queue = queueRequestKeys(own);
@@ -1574,7 +1575,9 @@ async function paidShare(env: IngestEnv, item: PlannedReport, panel: SerpPanelCo
 const COMPETITOR_REPORT: DataForSeoReport = 'serp-competitors';
 
 /** The saved competitor report that a request is built from is gone or broken. */
-const competitorReportLost = () => new SignalError(LOCAL_STORE_FAILED, 'The saved competitor report is missing or cannot be read.');
+class CompetitorReportLost extends SignalError {
+  constructor() { super(LOCAL_STORE_FAILED, 'The saved competitor report is missing or cannot be read.'); }
+}
 
 /** What a report would ask the provider. The competitors are read from the
  * newest report of a day before `reportDate`: every part, repair and retry of
@@ -1604,10 +1607,10 @@ async function reportRequests(
     [target.asset, target.propertyRef, COMPETITOR_REPORT, reportDate]));
   if (!newest) return [];
   const saved = await readPanelObject(env, newest.key);
-  if (saved === null) throw competitorReportLost();
+  if (saved === null) throw new CompetitorReportLost();
   let footprints: ReturnType<typeof competitorFootprints>;
   try { footprints = competitorFootprints(JSON.parse(saved)); }
-  catch { throw competitorReportLost(); }
+  catch { throw new CompetitorReportLost(); }
   const competitors = closestCompetitors(footprints, target.propertyRef, report.competitors);
   return report.requests(target, reportDate, panel, today, competitors);
 }
@@ -1835,10 +1838,12 @@ async function paidPastReports(
       .filter((date) => !(failures.get(date) ?? !Array.from({ length: LATEST_PURCHASE_DAYS + 1 }, (_, days) => reportDateOffset(date, days)).some((day) => bought.has(day))));
     for (const date of dates) {
       // A storage that cannot be asked may still hold the answers. A report that something was paid
-      // for under its own day goes on from there.
+      // for under its own day goes on from there. Settings that cannot plan a request buy nothing:
+      // the collection records the refusal.
       const waits = await saved(target.asset, date)
-        .then(async (reports) => reports.has(report.name) && await savedReport(env, objects, item, date) !== null)
-        .catch(async () => ['nothing', 'unknown'].includes(await paidShare(env, item, panel, reportDate, today)));
+        .then(async (reports) => reports.has(report.name) && await savedReport(env, objects, item, panel, date, today) !== null)
+        .catch((error: unknown) => (!(error instanceof SignalError) || error.code === LOCAL_STORE_FAILED)
+          && paidShare(env, item, panel, reportDate, today).then((share) => share === 'nothing', () => true));
       if (waits) {
         paid.push(item);
         break;
@@ -2570,10 +2575,12 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
 
 /** What a repair can store for this report and date: the answers that were saved for it, in
  * the order they were asked for. The newest of them names every search of the report, so
- * that neither the terms nor the competitors of today decide what belongs to it. `without`
- * counts the searches that were asked for and have no answer here. Null when one of them
- * was never asked for, or when no saved answer can be used. */
-async function savedReport(env: IngestEnv, objects: SignalObjectScope, item: PlannedReport, date: string, signal?: AbortSignal): Promise<{
+ * that neither the terms nor the competitors of today decide what belongs to it. Answers
+ * of an earlier version name none, and then today's settings do. `without` counts the
+ * searches that were asked for and have no answer here. Null when no saved answer can be
+ * used, or when a search was never asked for and still could be: one whose term has ended
+ * or left the list since is no part of the report. */
+async function savedReport(env: IngestEnv, objects: SignalObjectScope, item: PlannedReport, panel: SerpPanelConfig, date: string, today: string, signal?: AbortSignal): Promise<{
   answers: { key: string; checkpoint: DataForSeoRequestCheckpoint }[]; without: number } | null> {
   const { target, report } = item;
   const prefix = objects.key(`${checkpointPrefix(target.asset, date)}/${report.name}`) + '/';
@@ -2589,11 +2596,25 @@ async function savedReport(env: IngestEnv, objects: SignalObjectScope, item: Pla
     const own = answer.checkpoint.plan;
     if (own && (!plan || own.madeAt > plan.madeAt)) plan = own;
   }
-  if (!plan) return null;
-  const answers = plan.searches.flatMap((search) => saved.get(search) ?? []);
-  const missing = plan.searches.filter((search) => !saved.has(search));
+  if (saved.size === 0) return null;
+  const searches = plan?.searches ?? (await searchesToday(env, item, panel, date, today)).map(({ search }) => search);
+  const missing = searches.filter((search) => !saved.has(search));
   const asked = await askedFor(env.STORE, target.asset, missing);
-  return missing.every((search) => asked.has(search)) ? { answers, without: missing.length } : null;
+  const never = missing.filter((search) => !asked.has(search));
+  if (never.length > 0 && (await searchesToday(env, item, panel, date, today)).some(({ search, ended }) => !ended && never.includes(search))) return null;
+  const answers = searches.flatMap((search) => saved.get(search) ?? []);
+  return answers.length > 0 ? { answers, without: missing.length - never.length } : null;
+}
+
+/** The searches of a report filed under `date` by the settings of `today`, and whether each
+ * one's term can have ended before it was asked for. */
+async function searchesToday(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, date: string, today: string): Promise<{ search: string; ended: boolean }[]> {
+  const requests = await requestsFiledUnder(env, item, date, panel, today).catch((error: unknown) => {
+    // This date always starts from the same competitor report, so no later repair can finish it.
+    throw error instanceof CompetitorReportLost ? new SignalError(DATAFORSEO_UNRECOVERABLE_ERROR, error.message) : error;
+  });
+  return await Promise.all(requests.map(async ({ body, until }) => ({
+    search: await dataForSeoRequestIdentity(item.target.asset, item.report.name, date, body), ended: until !== undefined && until <= today })));
 }
 
 /** The searches among these that a customer server sent, live or through the queue. A
@@ -2610,7 +2631,7 @@ async function askedFor(store: WorkspaceStore, asset: string, searches: string[]
 
 /** Null when the dates to repair could not be found: nothing was repaired, and
  * the owed collection still runs, less what `paidPastReports` holds back. */
-async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[], requestedAt: string,
+async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[], panel: SerpPanelConfig, requestedAt: string,
   lane: LaneHold, resumes: (item: PlannedReport, date: string) => boolean, signal?: AbortSignal): Promise<DataForSeoDumpOutcome[] | null> {
   const objects = await signalObjectScope(env);
   let candidates: Awaited<ReturnType<typeof repairCandidates>>;
@@ -2628,7 +2649,7 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
     const { target, report } = item;
     signal?.throwIfAborted();
     try {
-      const saved = await savedReport(env, objects, item, date, signal);
+      const saved = await savedReport(env, objects, item, panel, date, requestedAt.slice(0, 10), signal);
       if (!saved) throw new SignalError(DATAFORSEO_UNRECOVERABLE_ERROR, 'The original report cannot be reconstructed from confirmed saved responses.');
       const { answers, without } = saved;
       lane.assertHeld();

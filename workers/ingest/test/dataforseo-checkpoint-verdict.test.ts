@@ -15,7 +15,7 @@ import { putCredential, resolveCredential } from '../src/credentials.js';
 import { EGRESS_BEACONS, openEgressLaneRecord } from '../src/egress.js';
 import { LOCAL_STORE_FAILED } from '../src/signal-dumps.js';
 import { asOwner, cutUplink, emptyTables, pgRows } from './helpers.js';
-import { providerFetch, refusingMarks, resetWithFernsLaunched, SERP_PATH } from './dataforseo-dumps-fixture';
+import { providerFetch, refusingMarks, resetWithFernsLaunched, SERP_PATH, withoutPlans } from './dataforseo-dumps-fixture';
 
 /** Its Dec 21 panel was cut off on the standalone OS before the move. */
 const CUT = 'meadow.example';
@@ -742,7 +742,7 @@ it.each(edits.flatMap(([edit, queries]) => [true, false].map((found) => [edit, f
     } finally { network.mockRestore(); }
   });
 
-it('does not store a panel of which only some searches were bought when nothing goes on with it', async () => {
+it.each(['this', 'an earlier'])('does not store a panel of which only some searches were bought when nothing goes on with it (answers saved by %s version)', async (version) => {
   const network = offline();
   try {
     const run = await hostedRunner(), monday = connected(), killed = new AbortController();
@@ -753,6 +753,7 @@ it('does not store a panel of which only some searches were bought when nothing 
     }) as typeof fetch, { ...env.STORE, write: work => killed.signal.aborted ? Promise.reject(new Error('Synthetic killed process')) : env.STORE.write(work) },
     killed.signal)).rejects.toThrow();
     await nothingWasSent();
+    if (version === 'an earlier') await withoutPlans();
     expect(await run('dataforseo-recovery', '2026-12-22T12:15:00Z', monday.fetchImpl)).toMatchObject({ succeeded: 0,
       outcomes: [{ reportDate: '2026-12-21', errorCode: DATAFORSEO_UNRECOVERABLE_ERROR }] });
     expect(await pgRows("SELECT 1 FROM noticeos.archive_runs WHERE report='serp-panel' AND status<>'error'")).toEqual([]);
@@ -1000,3 +1001,43 @@ it.each([false, true])('has nothing left to finish the day after a panel was ref
   expect(next.repairDiscoveryFailed).toBeUndefined();
   expect(panelCalls(provider.calls)).toBe(0);
 });
+
+/** A weekly run of a customer server that tracks only CUT's terms, with or without a daily recovery after it. */
+const weekly = (queries: SerpPanelConfig['assets'][string]['queries'], recoveryFollows: boolean, osTimeZone = 'UTC') =>
+  (iso: string, fetchImpl: typeof fetch, more: Partial<Parameters<typeof runDataForSeoDumps>[1]> = {}, collect = runDataForSeoDumps) => collect(env, { login: 'fixture-login',
+    password: 'fixture-password', retryBackoffMs: [], fenceUnsettled: true, monthlyCapUsd: 25, recoveryFollows, osTimeZone, fetchImpl, nowMs: at(iso),
+    serpPanelConfig: { assets: { [CUT]: { queries } } }, scheduledAssets: families(CUT), ...more });
+const stoppedAfter = (provider: ReturnType<typeof connected>, searches: number) =>
+  ((input, init) => panelCalls(provider.calls) < searches ? provider.fetchImpl(input, init) : outOfCredit()) as typeof fetch;
+
+it.each(['ended', 'left the list'].flatMap((how) => [
+  [how, 'when somebody collects two days later, and a daily recovery follows', '2026-12-23T12:45:00Z', true],
+  [how, 'when somebody collects two days later', '2026-12-23T12:45:00Z', false],
+  [how, 'with the next weekly run', '2026-12-28T12:45:00Z', false],
+] as [string, string, string, boolean][]))('stores a stopped panel at no cost when the term that it had not asked for yet has %s, %s', async (how, _, next, follows) => {
+  await tracking(terms(2));
+  const provider = connected(), third = how === 'ended' ? parking('2026-12-22') : 'meadow parking';
+  await weekly([...terms(2), third], follows)('2026-12-21T12:45:00Z', stoppedAfter(provider, 4));
+  const run = weekly(how === 'ended' ? [...terms(2), third] : terms(2), follows);
+  const { outcomes } = await run(next, provider.fetchImpl);
+  if (follows) await run('2026-12-24T12:15:00Z', provider.fetchImpl, {}, runDataForSeoRecovery);
+  expect(await cutReports()).toContainEqual(unmarked('2026-12-21', 4));
+  // The next weekly run also buys the panel of its own week.
+  const own = outcomes.filter(({ reportDate }) => reportDate === '2026-12-28');
+  expect(own).toHaveLength(next.startsWith('2026-12-28') ? 1 : 0);
+  expect(panelCalls(provider.calls)).toBe(4 + own.length * 4);
+});
+
+it.each([['UTC', '2026-12-22T00:05:00Z', '2026-12-21', '2026-12-21'], ['Pacific/Auckland', '2026-12-22T11:05:00Z', '2026-12-22', '2026-12-22'],
+  ['America/Los_Angeles', '2026-12-22T08:05:00Z', '2026-12-21', '2026-12-22']])(
+  'restores a lost panel at no cost when a term ended at midnight in %s, between two parts of the collection', async (zone, after, until, date) => {
+    const queries = [...terms(2), parking(until)], run = await tracking(queries, zone), provider = connected();
+    const dueAt = new Date(at(after) - 20 * 60_000).toISOString();
+    await run('dataforseo', dueAt, provider.fetchImpl, undefined, undefined, { ...part(dueAt, 1), personWaiting: () => Promise.resolve(panelCalls(provider.calls) >= 4) });
+    expect(panelCalls(provider.calls)).toBe(4);
+    await lostHostedArchive((job, iso, fetchImpl) => run(job, iso, fetchImpl, undefined, undefined, part(dueAt, 2)), provider.fetchImpl, 'dataforseo', after);
+    expect((await run('dataforseo-recovery', '2026-12-23T12:15:00Z', provider.fetchImpl)).outcomes)
+      .toMatchObject([{ asset: CUT, reportDate: date, status: 'success', costUsd: 0 }]);
+    expect((await cutReports()).at(-1)).toEqual(unmarked(date, 4));
+    expect(panelCalls(provider.calls)).toBe(4);
+  });
