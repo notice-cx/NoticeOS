@@ -148,7 +148,8 @@ const detail = vi.hoisted(() => ({
   data: undefined as import("@shared/asset-detail-views").AssetDetailResponse | undefined,
   asked: [] as string[],
 }));
-vi.mock("@/hooks/useAssetDetail", () => ({
+vi.mock("@/hooks/useAssetDetail", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useAssetDetail")>()),
   useAssetDetail: (id: string, view: string) => {
     detail.asked.push(`${id}:${view}`);
     return { data: detail.data, isFetching: false, error: null };
@@ -254,6 +255,7 @@ function withSecondSite() {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   payload.attention = OPEN_ATTENTION;
   payload.portfolio = POPULATED_PORTFOLIO;
   payload.assets = SEEDED_ASSETS;
@@ -1239,11 +1241,11 @@ describe("Home — Today", () => {
     });
     return projects;
   }
-  it("keeps approvals and maintenance out of the weekly draft and uses only recent measured results", () => {
+  it("offers no approval or maintenance to choose for and uses only recent measured results", async () => {
     withSecondSite();
     const projects = portfolio();
     projects[0]!.ready = [
-      waiting({ title: "Keep backups running", issueType: "chore" }),
+      waiting({ title: "Keep backups running", issueType: "chore", priority: 1 }),
       waiting({ title: "Rebuild search", issueType: "feature", assignee: "agent" }),
       waiting({ title: "Try a saved map", issueType: "feature", id: "md-saved" }),
     ];
@@ -1252,13 +1254,24 @@ describe("Home — Today", () => {
     payload.assets[1]!.watches = { open: 0, latest };
     payload.assets[2]!.watches = { open: 0, latest: { ...latest, id: "watch-2", ref: "Earlier trial", closedAt: "2026-06-20T10:00:00Z" } };
     workState.data = workPayload(projects);
+    vi.stubGlobal("fetch", async (request: Request | string) => {
+      const id = /\/api\/assets\/([^?/]+)/u.exec(String(request instanceof Request ? request.url : request))?.[1];
+      if (!id) return new Response("{}", { status: 500 });
+      const overview = everyTabPayload();
+      Object.assign(overview, { asset: { ...overview.asset, id }, executive: null, handoffTasks: [] });
+      overview.flags.open = [];
+      overview.watches.open = [];
+      return Response.json(viewOf(overview, "overview"));
+    });
     const home = renderHome();
     const summary = screen.getByText("Weekly review");
     fireEvent.click(summary);
     const review = summary.closest("details")!;
-    expect(within(review).getByRole("link", { name: "Try a saved map" })).toHaveAttribute("href", "/tasks/md-saved?project=meadow.example");
+    expect(await within(review).findByRole("link", { name: "Try a saved map" })).toHaveAttribute("href", "/tasks/md-saved?project=meadow.example");
+    expect(within(review).getAllByRole("heading", { level: 3 }).map(heading => heading.textContent)).toEqual(["What we learned", "Try a saved map"]);
+    expect(review).toHaveTextContent("“Keep backups running” comes first here. Necessary upkeep comes before improvements.");
     expect(review).toHaveTextContent("No clear result");
-    expect(review).not.toHaveTextContent(/Earlier trial|Move the map|Keep backups|Rebuild search/u);
+    expect(review).not.toHaveTextContent(/Earlier trial|Move the map|Rebuild search/u);
     home.unmount();
     workState.data = workPayload(projects, null);
     renderHome();

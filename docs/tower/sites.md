@@ -47,6 +47,8 @@ Between two problems, the product that earned more this month goes first. Notice
 
 **Medium confidence** means one piece of evidence is missing and **Low confidence** means two or more are. The text beside it names them, such as **Nobody has estimated its value**. A missing estimate is not counted as zero. When a product's reports can't be read, the list says so.
 
+A focus, hold or stop saved in [Weekly review](/tower/home) changes the order of improvements here, or holds them, until the week ends. It never holds back a problem or necessary upkeep.
+
 This section only suggests work. It doesn't assign anyone, set a budget, start a task or publish a change.
 
 **A product's page** shows its name, domain and current status. The tab bar always includes **Overview**, **Growth**, **Money**, **Tasks** and **Results**. Open alerts and late or failed data sources bring their tabs into view.

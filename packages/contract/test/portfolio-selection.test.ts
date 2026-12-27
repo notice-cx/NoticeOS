@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {
-  selectPortfolioWork, type PortfolioInput, type PortfolioProduct, type PortfolioSuggestion, type PortfolioTask,
+  portfolioChoiceScope, selectPortfolioWork, type PortfolioInput, type PortfolioProduct, type PortfolioSuggestion, type PortfolioTask,
 } from '../src/portfolio-selection.js';
 import { selectNextWork, type ProductWork, type WorkSignal } from '../src/work-selection.js';
 
@@ -248,4 +248,19 @@ it('leaves a task the owner paused with a correction, but never a customer probl
     reconsider: { on: '2026-07-12', when: 'when your correction ends or you undo it' } });
   expect(pick({ kind: 'upkeep', priority: 1 }).next).toMatchObject({ taskId: 'b-1' });
   expect(pick({ kind: 'repair', priority: 0 }).next).toMatchObject({ taskId: 'a-1', urgency: 'incident' });
+});
+
+it('tells apart what a choice moves from what it never holds back, and gives the day the person chose', () => {
+  const shop = product('shop', { tasks: [task('s-1'), task('s-2', { kind: 'upkeep', priority: 3 }), task('s-3', { kind: 'repair', priority: 1, title: 'Repair sign-in' })] });
+  const products = [shop, product('blog', { tasks: [task('b-1')], measuring: { next: null } }), product('quiet')];
+  const scope = (id: string) => portfolioChoiceScope({ products, operatorRateUsdPerMin: 2, nowMs, plan: [{ productId: id, choice: 'stop', until: null }] }, id);
+  expect(scope('shop')).toMatchObject({ improvement: { taskId: 's-1' }, why: null, kept: 'Repair sign-in' });
+  expect(scope('blog')).toMatchObject({ improvement: null, why: expect.stringContaining('being measured'), kept: null });
+  expect(scope('quiet')).toMatchObject({ improvement: null, why: expect.stringContaining('nothing to work on') });
+
+  // Midnight on Monday in Tokyo is still Sunday in UTC.
+  const plan = [{ productId: 'shop', choice: 'hold' as const, until: '2026-07-12T15:00:00.000Z', revisit: '2026-07-13' }];
+  const held = choose([{ ...shop, tasks: shop.tasks!.slice(0, 2) }], { plan });
+  expect(held.next).toBeNull();
+  expect(held.waiting).toMatchObject([{ state: 'held', reconsider: { on: '2026-07-13' } }]);
 });

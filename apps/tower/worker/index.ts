@@ -59,6 +59,7 @@ import { handleReleaseRecoveryRequest } from "./release-recovery";
 import { handleFlagRequest } from "./flag-route";
 import { answerHostedFeature } from './hosted-feature';
 import { handleHostedAssetMutation } from './hosted-asset-mutation-route';
+import { WEEKLY_PLAN_PATH, handleWeeklyPlanRequest } from './weekly-plan';
 import { handleHostedPersonPreference } from './person-preference-route';
 import { JSON_HEADERS, jsonError } from "./http";
 import {
@@ -199,6 +200,8 @@ async function route(request: Request, env: CallEnv): Promise<Response> {
   if (url.pathname === "/api/config") {
     return handleConfigRequest(request, { ingest: env.INGEST, config });
   }
+
+  if (url.pathname === WEEKLY_PLAN_PATH) return handleWeeklyPlanRequest(request, url, env.STORE, compiledConfig().osTimeZone);
 
   // The task hub, which this runtime cannot reach. Locally the task lane
   // answers these paths in the dev server (apps/tower/vite/task-lane.ts);
@@ -855,7 +858,7 @@ const towerHandler = {
         return portfolioBriefEvidence(store, await config(), new Date(), env.NOTICEOS_BACKUP_WORKSPACE !== call.context.workspaceId);
       })) : null;
       if (started !== null) return started;
-      const mutation = await handleHostedAssetMutation(request, env, ctx);
+      const mutation = await handleHostedAssetMutation(request, env, ctx, () => compiledConfig().osTimeZone);
       if (mutation !== null) return mutation;
       const preference = await handleHostedPersonPreference(request, env, ctx, profile);
       if (preference !== null) return preference;

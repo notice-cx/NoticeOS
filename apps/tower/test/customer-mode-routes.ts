@@ -57,6 +57,7 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   served("operator", "GET /api/ga4/realtime"),
   served("operator", "GET /api/calendar/upcoming"),
   served("viewer", "GET /api/portfolio-brief"),
+  served("operator", "POST /api/weekly-plan", { body: { week: "2026-09-07", expect: 0, productId: "example.com", choice: "hold" } }),
   leftOut("GET /api/changes", "Pages in customer mode ask again on a timer instead of holding a stream open."),
 
   // Sites.

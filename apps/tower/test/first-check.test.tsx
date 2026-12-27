@@ -5,6 +5,7 @@ import { checkConflict, checkProposal, firstCheckHandoff, firstCheckTask, handof
 import { correctionCheck } from "@shared/correction-effects";
 import type { WorkspaceGoal } from "@shared/product-goal";
 import { RecommendationEvidenceProvider } from "@/components/AnalysisEvidence";
+import { EMPTY_PLAN, planView, planWeek, revisePlan, type PlanChoice } from "@shared/weekly-plan";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
 import { ProductGoal } from "@/routes/asset-detail/ProductGoal";
@@ -89,7 +90,7 @@ function open(answers: (body: Record<string, unknown> | null) => FirstCheckHando
       <ProductGoal data={data} readings={[]} nowMs={now} overview />
     </RecommendationEvidenceProvider></MemoryRouter>
   </BrowserRuntimeProvider>);
-  return { data, sent, reads: () => reads, close: () => { view.unmount(); runtime.retire(); } };
+  return { data, sent, reads: () => reads, queries: runtime.queries, close: () => { view.unmount(); runtime.retire(); } };
 }
 
 it("approves the check on screen, names what is missing and then links to its one task", async () => {
@@ -144,6 +145,27 @@ it("asks for a new approval when the goal changed first, and offers a retry when
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Approve and send to an agent" })).toBeTruthy());
   } finally { broken.close(); }
+});
+
+it("offers no new check while the week's plan holds the product back, and keeps an approved one in view", async () => {
+  const span = planWeek(new Date(now), "UTC");
+  const choose = (page: ReturnType<typeof open>, choice: PlanChoice) => page.queries.setQueryData(["work"], { weeklyPlan: planView(
+    revisePlan(EMPTY_PLAN, { productId: page.data.asset.id, choice }, span.week, 1, id => id)!, span, 1, id => id) });
+  const held = open(() => state(null));
+  try {
+    await screen.findByRole("button", { name: "Approve and send to an agent" });
+    choose(held, "hold");
+    expect(await screen.findByText(/You put improvements here on hold/u)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve and send to an agent" })).toBeNull();
+    choose(held, "focus");
+    expect(await screen.findByRole("button", { name: "Approve and send to an agent" })).toBeTruthy();
+  } finally { held.close(); }
+  const approved = open(() => state(saved()));
+  try {
+    choose(approved, "stop");
+    expect(await screen.findByText("Approved, not sent")).toBeTruthy();
+    expect(screen.getByText(/You stopped improvements here/u)).toBeTruthy();
+  } finally { approved.close(); }
 });
 
 it("says why a check waits for a correction and offers the correction's own check", async () => {

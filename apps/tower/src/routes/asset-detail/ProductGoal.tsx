@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { assetTypeOf } from "@noticeos/contract/configuration";
+import { PLAN_HOLDS } from "@noticeos/contract/portfolio-selection";
 import { Link } from "react-router-dom";
 import type { AssetDetailFor, AssetDetailResponse } from "@shared/asset-detail-views";
 import { goalMeasure, isGoalPlan } from "@shared/goal-plan";
@@ -11,6 +12,7 @@ import { dayInZone, goalMeasurements, planGoal, withoutBaseline, type PlanDraft 
 import { goalWork } from "@/lib/goal-work";
 import { nextProductWork } from "@/lib/next-work";
 import { useProductTaskPath } from "@/lib/product-task-links";
+import { ProductPlanNote, plannedSuggestion, useProductPlan } from "@/components/ProductPlanNote";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { useBrowserRuntime, useCanEditWorkspace, useOwnerMutation, useOwnerPreferences } from "@/lib/browser-context";
@@ -79,7 +81,10 @@ function GoalEditor({ data: page, readings: allReadings, nowMs, overview }: Prop
     },
   }, queries);
   const assess = useRecommendationAssessor();
-  const suggestion = overview && saved && "decisions" in data ? nextProductWork(data, saved, nowMs, assess) : null;
+  const week = useProductPlan(asset.id, nowMs);
+  const held = week && week.choice !== "focus" ? PLAN_HOLDS[week.choice] : null;
+  const selected = overview && saved && "decisions" in data ? nextProductWork(data, saved, nowMs, assess) : null;
+  const suggestion = "decisions" in data ? plannedSuggestion(data, selected, week?.choice) : null;
   const at = Math.max(nowMs, hosted ? remote?.active?.at ?? 0 : 0);
   const savedPlan = hosted ? remote?.plan : localPlan;
   const review = understandProduct(data, readings, at, saved, history, suggestion, savedPlan?.audience);
@@ -103,17 +108,19 @@ function GoalEditor({ data: page, readings: allReadings, nowMs, overview }: Prop
           : <Button variant="ghost" onClick={() => edit(saved)}>Edit goal</Button>}
       </div>
       <p className="break-words text-lg font-medium">{result.goal}</p>
+      {overview && week && <ProductPlanNote plan={week} waiting={selected && !suggestion ? selected.title : undefined} />}
       {(trusted || !overview) && <GoalPlanSummary plan={trusted ?? null} gap={overview ? null : gap} today={today}
         since={baseline && (goalMeasurements(data, nowMs, baseline.to).usable.find(item => item.baseline.measure === baseline.measure)?.baseline ?? null)} />}
       <NextCheck {...result} work={review.work} results={tabPath(asset.id, "activity")}>
-        {overview && hosted && <CheckHandoff key={version} data={data} goalVersion={version} review={review} />}
+        {overview && hosted && <CheckHandoff key={version} data={data} goalVersion={version} review={review}
+          held={!!held && !suggestion} />}
       </NextCheck>
       {!overview && <GoalWorkList work={goalWork({
         goal: result.goal,
         plan: trusted ?? { audience: "Everyone", baseline: null, target: null, checkOn: null },
         purpose: result.purpose, website: assetTypeOf(asset) === "website",
         measuring: runningChecks(data.watches.open).length > 0, urgent: !!result.inspectionOnly,
-      })} />}
+      }).map(item => held && item.kind === "improve" ? { ...item, waits: held } : item)} />}
       {!overview && result.partial && <Link to={tabPath(asset.id, "overview")}
         className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">
         Continue without more sources

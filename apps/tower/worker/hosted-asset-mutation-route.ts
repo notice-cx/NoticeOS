@@ -10,6 +10,7 @@ import { handleAnnotationRequest, type AnnotationWriter } from './annotation-rou
 import { handleDecisionsRequest } from './decision-route';
 import { narrowForIncident, writeDelegation } from './delegation';
 import { writeWorkspaceGoal } from './product-goal';
+import { writeWeeklyPlan } from './weekly-plan';
 import { writeSourceMatch } from './source-match';
 import { writeReleaseRecovery } from './release-recovery';
 import { handleWatchWindowRequest, type WatchWindowWriter } from './watch-window-route';
@@ -22,7 +23,7 @@ import { snapshotRpcData } from './rpc-data';
  * Each RPC receiver independently admits this original immutable message. */
 export async function handleHostedAssetMutation(request: Request,
   env: { INGEST: AssetLifecycleWriter & AssetColumnWriter & AssetOrderWriter & AnnotationWriter & WatchWindowWriter },
-  ctx: CallContext): Promise<Response | null> {
+  ctx: CallContext, compiledTimeZone: () => string): Promise<Response | null> {
   const selected = assetMutationRequest(request);
   if (!selected || selected.kind === 'first-check') return null;
   try {
@@ -78,6 +79,8 @@ export async function handleHostedAssetMutation(request: Request,
           principalId: context.principalId, sessionId: context.sessionId });
         response = await call.withStore(ctx, store => selected.kind === 'goal'
           ? writeWorkspaceGoal(message, store, selected.asset, context.principalId)
+          : selected.kind === 'plan'
+          ? writeWeeklyPlan(message, store, compiledTimeZone(), context.principalId)
           : selected.kind === 'source-match'
           ? writeSourceMatch(message, store, selected.asset, context.principalId)
           : selected.kind === 'recovery'

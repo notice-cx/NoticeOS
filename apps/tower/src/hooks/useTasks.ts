@@ -37,7 +37,7 @@ export function useTasksLive(): TasksCapabilities {
 }
 
 /** The capability read itself, for a page that draws only once it has answered. */
-function useTasksLiveRead() {
+export function useTasksLiveRead() {
   const { fetchTasksCapabilities } = useTowerApi();
   return useQuery<TasksCapabilities>({
     queryKey: ["tasks-live"],

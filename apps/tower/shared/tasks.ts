@@ -48,6 +48,9 @@ export interface LiveTask extends WorkItem {
   description: string;
   acceptance: string;
   labels: string[];
+  /** Its place in Next, the list agents take work from first, when that place
+   * ends at a time or was set by a plan. Absent from an older Ntasks. */
+  nextPlace?: { until: string | null; source: string | null } | null;
   /** Claimable now: Ntasks marked it ready in the same read, which is
    * blocker-aware in a way the stored `status` is not. */
   ready: boolean;

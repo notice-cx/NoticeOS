@@ -217,7 +217,7 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
       <Today rows={waitingRows(work.data)} work={work.data} failed={work.isError} issues={issues}
         destination={issue => issueDestination(issue, data.assets)} nowMs={nowMs} systemId={data.system?.assetId} />
       <ReadingColumn className="empty:hidden">
-        <HomeWeeklyReview assets={listed.filter(asset => asset.id !== data.system?.assetId)}
+        <HomeWeeklyReview wall={data} assets={listed.filter(asset => asset.id !== data.system?.assetId)}
           work={work.isError ? undefined : work.data} nowMs={nowMs} />
       </ReadingColumn>
       <div className="grid gap-8 @3xl:grid-cols-2 @6xl:grid-cols-12 [&>*]:min-w-0">

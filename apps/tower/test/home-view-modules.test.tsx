@@ -118,6 +118,7 @@ import { HomeWeeklyReview } from "@/routes/home/HomeWeeklyReview";
 import { GapsModule } from "@/routes/home/GapsModule";
 import { HealthModule } from "@/routes/home/HealthModule";
 import { storageKey } from "@/lib/browser-storage";
+import { wallFixturePayload } from "../e2e/wall-fixture";
 
 afterEach(() => {
   window.localStorage.removeItem(storageKey("view"));
@@ -311,10 +312,12 @@ describe("the agents' week", () => {
   it("tells an owner to extend only what beat its comparison", () => {
     const effect = { method: "comparison", verdict: "benefit", reason: null, pct: 20, low: 8, high: 33, proven: true } as const;
     const latest = { id: "w-1", ref: "abc", outcome: "ship_confirmed", nextCheckDate: null, closedAt: "2026-10-17T00:00:00.000Z" } as const;
-    const { container } = render(tree(<HomeWeeklyReview work={undefined} nowMs={Date.parse("2026-10-19T12:00:00.000Z")} assets={[
+    const assets = [
       card("proven.example.com", { watches: { open: 0, latest: { ...latest, effect } } }),
       card("plain.example.com", { watches: { open: 0, latest } }),
-    ]} />));
+    ];
+    const { container } = render(tree(<HomeWeeklyReview work={undefined} nowMs={Date.parse("2026-10-19T12:00:00.000Z")} assets={assets}
+      wall={{ ...wallFixturePayload("one"), assets }} />));
     fireEvent.click(screen.getByText("Weekly review"));
     const lines = [...container.querySelectorAll("p")].map((line) => line.textContent ?? "");
     expect(lines.find((line) => line.startsWith("proven.example.com"))).toMatch(/Better than the comparison.*gain lasts/);

@@ -74,6 +74,8 @@ export type AssetMutationRoute = {
 } | {
     readonly kind: 'flag';
     readonly number: number;
+} | {
+    readonly kind: 'plan';
 };
 /** One product's saved hand-off of its first check and the task it became. */
 export declare function firstCheckReadRequest(request: Request): {

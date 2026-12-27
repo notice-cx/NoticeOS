@@ -2376,6 +2376,84 @@ async function recordDraws(page: Page, read: string) {
   });
 }
 
+test("a weekly focus changes what Portfolio works on next, in every browser, until it is undone", { tag: PHONE_NIGHTLY }, async ({ page, context }, testInfo) => {
+  await context.clock.install({ time: new Date(JOURNEY_NOW) });
+  const products = [{ id: "plume.example", displayName: "Plume Studio" }, { id: "mosaic.example", displayName: "Mosaic Finder" }];
+  const improvements = ["Shorten the first checkout step", "Show saved places on the first page"];
+  const [usual, chosen] = products.map(({ displayName }) => displayName) as [string, string];
+  const headers = { origin: new URL((await page.request.get("/api/settings")).url()).origin };
+  for (const { id, displayName } of products) {
+    expect((await page.request.post("/api/assets", { headers, data: { id, displayName, domain: id } })).status()).toBe(201);
+  }
+  // The plan, the products and their overviews are the server's own. The task
+  // list and Home's figures are synthetic.
+  const wall = wallFixturePayload();
+  const answer = async (browser: Page) => {
+    await browser.route("**/api/wall", route => route.fulfill({ json: { ...wall, attention: [],
+      assets: wall.assets.filter(asset => products.some(({ id }) => id === asset.id)) } }));
+    await browser.route("**/api/work", async route => {
+      const { response, headers: reply } = await fetchToRewrite(route);
+      const work = await response.json() as WorkPayload;
+      const row = (id: string, title: string, priority: number, issueType: string) => ({ id, title, priority, issueType, status: "open",
+        assignee: null, updatedAt: null, closedAt: null, parent: null, deferUntil: null });
+      await route.fulfill({ response, headers: reply, json: { ...work, generatedAt: JOURNEY_NOW, capturedAt: JOURNEY_NOW, projects: products.map(({ id, displayName }, index) => ({
+        asset: id, prefix: `p${index}`, name: displayName, ok: true, error: null, history: emptyWorkHistory(), priorities: null, epics: null,
+        counts: { open: 1, highPriority: 0, ready: 1, inProgress: 0, blocked: 0, closedRecent: 0, deferred: 0, waiting: 0 },
+        ready: [row(`p${index}-1`, improvements[index]!, index + 1, "feature")],
+        inProgress: [], recentlyClosed: [], deferred: [], waiting: [] })) } });
+    });
+  };
+  await answer(page);
+  const open = async (browser: Page) => {
+    await browser.goto("/");
+    await browser.getByText("Weekly review", { exact: true }).click();
+    const review = browser.locator("details").filter({ has: browser.getByText("Weekly review", { exact: true }) });
+    await expect(review.getByRole("region").first()).toBeVisible();
+    return review;
+  };
+  const portfolio = async (browser: Page) => {
+    await browser.goto("/assets");
+    const section = browser.getByRole("region", { name: "What to work on next" });
+    await expect(section.getByRole("heading", { level: 3 }).first()).toBeVisible();
+    return section;
+  };
+  await expect((await portfolio(page)).getByRole("heading", { name: improvements[0]! })).toBeVisible();
+
+  let review = await open(page);
+  await expect(review.getByRole("region").first()).toHaveAccessibleName(usual);
+  await review.getByRole("region", { name: chosen }).getByRole("button", { name: "Focus", exact: true }).click();
+  await expect(review.getByRole("status")).toContainText(`“${improvements[1]}” comes first until Mon, Sep 7. “${improvements[0]}” for ${usual} moves later.`);
+  await assertNoPageOverflow(page);
+  await testInfo.attach("weekly-review-preview", { body: await review.screenshot(), contentType: "image/png" });
+  await review.getByRole("button", { name: "Save for this week", exact: true }).click();
+  await expect(review.getByRole("region").first()).toHaveAccessibleName(chosen);
+
+  // Another browser reads the same plan, and Portfolio does what the preview said.
+  const other = await context.newPage();
+  await answer(other);
+  const section = await portfolio(other);
+  await expect(section.getByRole("heading", { name: improvements[1]! })).toBeVisible();
+  await expect(section).toContainText(`You put ${chosen} first.`);
+  await assertNoPageOverflow(other);
+  await testInfo.attach("portfolio-focus", { body: await section.screenshot(), contentType: "image/png" });
+
+  const second = await open(other);
+  await second.getByRole("region", { name: usual }).getByRole("button", { name: "Hold", exact: true }).click();
+  await second.getByRole("button", { name: "Save for this week", exact: true }).click();
+  await expect(second.getByRole("region", { name: usual })).toContainText("You put improvements here on hold.");
+  await testInfo.attach("weekly-review-saved", { body: await second.screenshot(), contentType: "image/png" });
+  await expect((await portfolio(other)).locator('[data-portfolio-waiting="plume.example"]')).toContainText("You put improvements here on hold.");
+
+  // Undo takes back only the last change, from whichever browser asks.
+  review = await open(page);
+  await review.getByRole("button", { name: "Undo last change", exact: true }).click();
+  await expect(review.getByRole("region", { name: usual })).not.toContainText("on hold");
+  await review.getByRole("region", { name: chosen }).getByRole("button", { name: "Clear choice", exact: true }).click();
+  await review.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(review.getByRole("region").first()).toHaveAccessibleName(usual);
+  await expect((await portfolio(page)).getByRole("heading", { name: improvements[0]! })).toBeVisible();
+});
+
 test("Home draws once from all its reads: no saved rows before the live ones, and no read sent twice", { tag: PHONE_NIGHTLY }, async ({ page }) => {
   await addAssetByApi(page);
   for (const route of ["/__journey/task-source", "/__journey/more-decisions"]) expect((await page.request.post(route)).ok()).toBe(true);

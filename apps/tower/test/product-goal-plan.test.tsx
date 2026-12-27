@@ -5,6 +5,7 @@ import type { SourceReading } from "@shared/connection-status";
 import type { GoalPlan } from "@shared/goal-plan";
 import type { WorkspaceGoal } from "@shared/product-goal";
 import type { SourceMatches } from "@shared/source-match";
+import { EMPTY_PLAN, planView, planWeek, revisePlan, type PlanChoice } from "@shared/weekly-plan";
 import { shiftLabel } from "@shared/surface";
 import { RecommendationEvidenceProvider } from "@/components/AnalysisEvidence";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
@@ -29,8 +30,8 @@ type Data = ReturnType<typeof product>;
 let retire = () => {};
 afterEach(() => { cleanup(); retire(); window.localStorage.clear(); });
 
-function open(data: Data, { fetch, overview = false, at = now }: {
-  fetch?: (url: string, body: Record<string, unknown>) => Response; overview?: boolean; at?: number;
+function open(data: Data, { fetch, overview = false, at = now, choice }: {
+  fetch?: (url: string, body: Record<string, unknown>) => Response; overview?: boolean; at?: number; choice?: PlanChoice;
 } = {}) {
   const id = crypto.randomUUID();
   const runtime = createBrowserRuntime(fetch
@@ -44,6 +45,11 @@ function open(data: Data, { fetch, overview = false, at = now }: {
     },
   });
   retire = () => runtime.retire();
+  if (choice) {
+    const span = planWeek(new Date(now), "UTC");
+    runtime.queries.setQueryData(["work"], { weeklyPlan: planView(
+      revisePlan(EMPTY_PLAN, { productId: data.asset.id, choice }, span.week, 1, product => product)!, span, 1, product => product) });
+  }
   return render(<BrowserRuntimeProvider value={{ runtime, workspaceLabel: "Example", ...(fetch ? { workspaceRole: "operator" as const } : {}) }}>
     <MemoryRouter><RecommendationEvidenceProvider data={data} nowMs={at}>
       <ProductGoal data={data} readings={[search]} nowMs={at} overview={overview} />
@@ -180,4 +186,24 @@ it("loads a goal saved without a plan", () => {
   expect(within(screen.getByRole("region", { name: "Your goal" })).getByText("Improve bookings")).toBeTruthy();
   expect(screen.queryByText("For")).toBeNull();
   expect(work()).toHaveLength(2);
+});
+
+it("holds the goal's improvement and never its upkeep while the week's plan holds the product back", () => {
+  const data = product();
+  data.productGoal = { version: 1, goal: "Improve bookings", history: [], active: null, mayPublish: false, plan: plan() };
+  data.watches.open = [];
+  const refuse = () => new Response(null, { status: 500 });
+  const states = (choice?: PlanChoice, at?: number) => {
+    const view = open(data, { fetch: refuse, choice, at });
+    const found = work();
+    view.unmount();
+    return found;
+  };
+  const free = states();
+  expect(free[1]).toContain("Can start now");
+  expect(states("focus")).toEqual(free);
+  for (const [choice, why] of [["hold", "You put improvements here on hold."], ["stop", "You stopped improvements here."]] as const) {
+    expect(states(choice)).toEqual([free[0], expect.stringContaining(why)]);
+  }
+  expect(states("hold", Date.parse("2026-07-06T00:00:00Z"))[1]).toContain("Can start now");
 });

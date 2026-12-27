@@ -19,6 +19,7 @@ import { buildWallPayload, type BuildOptions } from "./wall-payload";
 import { readPortfolioSummary, type PortfolioSummaryStore } from './portfolio-summary';
 import { handleWallFeedRequest } from "./wall-feed";
 import { buildTaskBoard, buildTaskSourcePayload } from "./task-source";
+import { loadWeeklyPlan } from "./weekly-plan";
 import type { TaskSnapshotRefresh } from "./task-snapshot";
 import { PERIOD_PATTERN } from "../shared/financials";
 
@@ -217,8 +218,12 @@ export async function handleStoredRead(request: Request, {
   if (url.pathname === "/api/work") {
     try {
       const cfg = await config();
-      const payload = await buildTaskBoard({ store, timeZone: cfg.osTimeZone, projects: cfg.beads.spokes, refreshTaskSnapshot }, new Date());
-      return Response.json(payload, { headers: JSON_HEADERS });
+      const now = new Date();
+      const [board, weeklyPlan] = await Promise.all([
+        buildTaskBoard({ store, timeZone: cfg.osTimeZone, projects: cfg.beads.spokes, refreshTaskSnapshot }, now),
+        loadWeeklyPlan(store, now, cfg.osTimeZone),
+      ]);
+      return Response.json({ ...board, weeklyPlan }, { headers: JSON_HEADERS });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return new Response(JSON.stringify({ error: "work_assembly_failed", message }), {

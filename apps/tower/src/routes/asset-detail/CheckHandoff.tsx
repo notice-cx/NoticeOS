@@ -77,8 +77,9 @@ function progressText({ stage, agent, since }: HandoffTask): string {
 
 const LIVE: ReadonlySet<HandoffTask["stage"]> = new Set(["waiting", "working", "interrupted", "needs-person", "unread"]);
 
-/** Approving the suggested check and following the one task it becomes. */
-export function CheckHandoff({ data, goalVersion, review }: { data: Data; goalVersion: number; review: Review }) {
+/** Approving the suggested check and following the one task it becomes. `held`:
+ * the week's plan keeps improvements back here, so nothing new is offered. */
+export function CheckHandoff({ data, goalVersion, review, held }: { data: Data; goalVersion: number; review: Review; held?: boolean }) {
   const { queries, api } = useBrowserRuntime();
   const taskPath = useProductTaskPath();
   const { id, createdAt } = data.asset;
@@ -106,7 +107,7 @@ export function CheckHandoff({ data, goalVersion, review }: { data: Data; goalVe
   const waits = checkConflict(review.active, suggested, review.work?.mode === "protect" ? "harm" : null);
   const next: CheckProposal | null = !waits ? suggested : review.active && review.later ? { check: review.later, subject: null, source: null,
     evidence: `A correction on ${formatCalendarDate(new Date(review.active.at).toISOString().slice(0, 10))} · ${corrections[review.active.reason].label}.` } : null;
-  const offered = !current && review.work?.mode !== "wait" && !review.work?.task;
+  const offered = !current && !held && review.work?.mode !== "wait" && !review.work?.task;
   const fix = current && blocker ? remedy(blocker, id) : null;
   const send = (label: string) => <Button disabled={write.isPending} variant={fix ? "outline" : "default"}
     onClick={() => write.mutate({ send: current!.id })}>{write.isPending ? "Sending…" : label}</Button>;

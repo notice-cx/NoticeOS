@@ -1,18 +1,20 @@
+import { portfolioChoiceScope, selectPortfolioWork, type PortfolioChoiceScope, type PortfolioInput, type PortfolioSelection } from "@noticeos/contract/portfolio-selection";
 import type { GoalComparison } from "@shared/watch-windows";
+import { EMPTY_PLAN, activeChoices, planView, planWeek, productChoices, revisePlan, revisitDay, withChoice,
+  type PlanChange, type PlanChoice, type PlanDocument, type PlanPlace, type WeeklyPlan } from "@shared/weekly-plan";
+import { nameList, productNoun } from "@shared/site-noun";
 import { GoalResult } from "@/components/GoalResult";
 import { useState } from "react";
 import { taskPath } from "@/lib/task-path";
 import { Link } from "react-router-dom";
 import { CalendarDays, ChevronDown, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { AgentsNext } from "./useAgentsNext";
 
-export interface WeeklyIdea {
+/** A product somebody can choose for. */
+export interface WeeklyProduct {
   id: string;
-  product: string;
-  title: string;
-  reason: string;
-  revisit: string;
-  task?: { id: string; project: string };
+  name: string;
 }
 
 export interface WeeklyResult {
@@ -23,43 +25,27 @@ export interface WeeklyResult {
   goalComparison?: GoalComparison;
 }
 
-type Choice = "first" | "later" | "stop";
-interface Placement {
-  id: string;
-  choice: Choice;
-  at: number;
-}
-
 interface Props {
-  ideas: WeeklyIdea[];
+  products: readonly WeeklyProduct[];
+  /** What Portfolio compares, so the review shows and previews its choice; null while it is read. */
+  compared: PortfolioInput | null;
+  /** Whether an improvement is ready, known before the comparison is read. */
+  ready?: boolean;
   results: WeeklyResult[];
   nowMs: number;
   readOnly?: boolean;
-  preferences?: {
-    read(name: string): string | null;
-    write(name: string, value: string): void;
-  };
+  /** The plan everyone in the workspace shares. */
+  plan?: WeeklyPlan;
+  /** Saves a change for everyone. Left out, choices last for this visit. */
+  save?: (change: PlanChange) => Promise<void>;
+  agents?: AgentsNext;
+  /** A task's title, for a place in Next whose task is no longer the next idea. */
+  titleOf?: (task: string) => string | undefined;
+  onOpen?: (open: boolean) => void;
 }
 
-const KEY = "weekly-review-v1";
 export const WEEK_MS = 7 * 86_400_000;
-const date = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-
-// Only IDs and choices stay on this browser. A priority is temporary.
-// A stopped idea stays out of the plan until the owner brings it back.
-function readPlan(storage: Props["preferences"]): Placement[] {
-  try {
-    const input: unknown = JSON.parse(storage?.read(KEY) ?? "[]");
-    if (Array.isArray(input)) return input.filter((row): row is Placement =>
-      row && typeof row.id === "string" && ["first", "later", "stop"].includes(row.choice) &&
-      Number.isSafeInteger(row.at) && row.at >= 0);
-  } catch { /* A damaged preference cannot change a task. */ }
-  return [];
-}
-
-function current(plan: Placement[], now: number) {
-  return plan.filter(p => p.at <= now && (p.choice === "stop" || now < p.at + WEEK_MS));
-}
+const SHOWN = 3;
 
 const guidance = {
   met: "Check that the gain lasts.",
@@ -81,57 +67,133 @@ function Results({ results }: Pick<Props, "results">) {
   </div>;
 }
 
-interface Change {
-  id: string;
-  choice: Choice | "restore";
-  snapshot: string;
+const LABELS = { focus: "In focus", hold: "On hold", stop: "Stopped" } as const;
+const CHOICES: { choice: PlanChoice; label: string }[] = [
+  { choice: "focus", label: "Focus" }, { choice: "hold", label: "Hold" }, { choice: "stop", label: "Stop" },
+];
+
+interface Row extends WeeklyProduct, PortfolioChoiceScope {
+  /** Improvements somebody has already begun. */
+  started: PortfolioInput["products"][number]["underway"];
+}
+interface Visit { week: string; version: number; document: PlanDocument }
+interface Pending { productId: string; choice: PlanChoice | null; snapshot: string }
+
+const underlined = "underline underline-offset-4";
+
+/** What one choice would change, said before it is saved. `now` and `then` are
+ * Portfolio's own answers without and with it. */
+function Effect({ row, choice, current, now, then, revisit, agents, place }: {
+  row: Row; choice: PlanChoice | null; current: PlanChoice | undefined; now: PortfolioSelection; then: PortfolioSelection;
+  revisit: string; agents?: AgentsNext; place?: PlanPlace;
+}) {
+  const { improvement, started } = row;
+  const waits = choice === "hold" || choice === "stop";
+  const job = (next: PortfolioSelection["next"]) => next && JSON.stringify([next.productId, next.title]);
+  const moves = job(now.next) !== job(then.next);
+  const own = then.next?.productId === row.id && then.next.title === improvement?.title;
+  return <div role="status" className="space-y-1.5">
+    <p>
+      {choice === "focus" && (own ? <>“{improvement!.title}” comes first until {revisit}.</>
+        : <>“{improvement?.title}” goes ahead of products without a focus until {revisit}{then.next && <>, after “{then.next.title}” for {then.next.name}</>}.</>)}
+      {waits && (improvement ? <>“{improvement.title}” waits until {revisit}.</> : <>{row.name} starts no improvement until {revisit}.</>)}
+      {choice === null && <>{row.name} returns to its suggested place.</>}
+      {moves && own && now.next && <> “{now.next.title}” for {now.next.name} moves later.</>}
+      {moves && !own && (then.next ? choice !== "focus" && <> “{then.next.title}” for {then.next.name} comes first.</> : <> Nothing else is ready to start.</>)}
+      {!moves && !own && choice !== "focus" && then.next && <> “{then.next.title}” for {then.next.name} still comes first.</>}
+    </p>
+    {waits && started.length > 0 && <p>
+      Already started and still running: {started.map((task, index) => <span key={task.taskId}>{index > 0 && ", "}
+        <Link className={underlined} to={taskPath(task.taskId, row.id)}>{task.title}</Link></span>)}.
+      {choice === "stop" && " End it in Ntasks if it should not finish."}
+    </p>}
+    {agents && (agents.checking ? <p>Checking whether agents’ Next in Ntasks can follow this.</p> : agents.reason !== null ? <p>{agents.reason}</p> : <>
+      {choice === "focus" && improvement?.taskId && place?.task !== improvement.taskId &&
+        <p>Adds “{improvement.title}” to Next in Ntasks, the list agents take work from first, until {revisit}.</p>}
+      {choice === "focus" && improvement && !improvement.taskId && <p>It has no task yet, so agents’ Next in Ntasks stays as it is.</p>}
+      {place && (choice !== "focus" || place.task !== improvement?.taskId) && <p>Takes back the place in Next that this plan gave {row.name}.</p>}
+      {waits && !place && improvement?.taskId && <p>Ntasks keeps the task open, so an agent can still pick it up there.</p>}
+    </>)}
+    <p className="text-muted-foreground">
+      Customer problems and necessary upkeep for {row.name} are never held back{row.kept && <>, including “{row.kept}”</>}.
+      {current !== undefined && choice === null ? "" : ` The choice ends by itself on ${revisit}.`} Extra spending and releases need separate approval.
+    </p>
+  </div>;
 }
 
-function first(ideas: WeeklyIdea[], plan: Placement[]) {
-  const priority = plan.find(p => p.choice === "first");
-  return ideas.find(idea => idea.id === priority?.id) ??
-    ideas.find(idea => !plan.some(p => p.id === idea.id));
+/** Where agents stand on a focused product's improvement, as Ntasks says it. */
+function NextInNtasks({ row, place, agents, title, revisit, readOnly, replace }: {
+  row: Row; place: PlanPlace | undefined; agents: AgentsNext; title: string; revisit: string; readOnly?: boolean; replace: () => void;
+}) {
+  if (agents.reason !== null) return <p className="text-muted-foreground">{agents.reason}</p>;
+  const state = place ? agents.states.get(place.source) ?? "unread" : null;
+  const newer = !!row.improvement?.taskId && row.improvement.taskId !== place?.task && state !== "started" && state !== "unread";
+  return <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <p className="text-muted-foreground">
+      {state === "next" && <>“{title}” is in agents’ Next in Ntasks until {revisit}.</>}
+      {state === "kept" && <>“{title}” was already in agents’ Next in Ntasks. This plan leaves that as it is.</>}
+      {state === "started" && <>Work on “{title}” has started.</>}
+      {state === "closed" && <>“{title}” is closed.</>}
+      {state === "out" && <>“{title}” is not in agents’ Next in Ntasks.</>}
+      {state === "unread" && <>Ntasks has not said whether “{title}” is in agents’ Next.</>}
+      {state === null && <>Nothing from {row.name} is in agents’ Next for this plan.</>}
+    </p>
+    {!readOnly && state === "out" && !newer && <Button size="sm" variant="outline" disabled={agents.busy} onClick={() => agents.put(place!)}>Add to Next</Button>}
+    {!readOnly && newer && <Button size="sm" variant="outline" disabled={agents.busy || agents.checking} onClick={replace}>Put “{row.improvement!.title}” in Next</Button>}
+  </div>;
 }
 
-function proposed(plan: Placement[], { id, choice }: Change, nowMs: number) {
-  const next = plan.filter(p => p.id !== id && !(choice === "first" && p.choice === "first"));
-  if (choice !== "restore") next.push({ id, choice, at: nowMs });
-  return next;
-}
+export function WeeklyReview({ products, compared, ready, results, nowMs, plan: shared, save, agents, titleOf, readOnly, onOpen }: Props) {
+  const [visit, setVisit] = useState<Visit | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [all, setAll] = useState(false);
+  // A plan saved before Ntasks has answered would leave agents on the old order.
+  const waiting = saving || !!agents?.checking;
 
-export function WeeklyReview({ ideas, results, nowMs, preferences, readOnly }: Props) {
-  const [saved, setSaved] = useState(() => readOnly ? [] : readPlan(preferences));
-  const [undo, setUndo] = useState<Placement[] | null>(null);
-  const [pending, setPending] = useState<Change | null>(null);
-  const [failed, setFailed] = useState(false);
-  if (!ideas.length && !results.length) return null;
+  const span = shared ?? planWeek(new Date(nowMs), Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const own = visit?.week === span.week ? visit : { week: span.week, version: 0, document: EMPTY_PLAN };
+  // Every product of a visit is the one on the page, so it needs no other identity.
+  const plan = shared ?? planView(own.document, span, own.version, id => id);
+  const choices = activeChoices(plan, nowMs);
+  const canUndo = plan.canUndo && nowMs < Date.parse(plan.until);
+  const planning = !!ready || choices.length > 0 || canUndo;
+  if (!results.length && !planning) return null;
 
-  const plan = readOnly ? [] : current(saved, nowMs);
-  const placed = (idea: WeeklyIdea) => plan.find(p => p.id === idea.id);
-  const focus = first(ideas, plan);
-  const ordered = focus ? [focus, ...ideas.filter(idea => idea !== focus)] : ideas;
-  // A refresh or an expiry can change which work would be displaced.
-  const snapshot = JSON.stringify([ideas, results, plan]);
+  const now = compared && selectPortfolioWork({ ...compared, plan: productChoices(plan, nowMs) });
+  const rows = compared && products.map((product): Row => ({ ...product, ...portfolioChoiceScope(compared, product.id),
+    started: compared.products.find(({ productId }) => productId === product.id)?.underway.filter(({ kind }) => kind === "improvement") ?? [] }));
+  // Portfolio's own order, so the first product here is the one it shows first.
+  const order = now ? [...now.next ? [now.next.productId] : [], ...now.waiting.map(({ productId }) => productId)] : [];
+  const ordered = [...rows ?? []].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const placed = (row: Row) => choices.find(item => item.productId === row.id);
+  const shown = ordered.filter((row, index) => all || index < SHOWN || placed(row));
+  const revisit = revisitDay(plan.revisit);
+  // Fresh evidence or somebody else's change alters what a choice would displace.
+  const snapshot = JSON.stringify([rows, results, plan.version, choices, now?.next?.productId, now?.next?.title]);
   const edit = pending?.snapshot === snapshot ? pending : null;
-  const preview = edit ? first(ideas, proposed(plan, edit, nowMs)) : null;
-  const title = focus ? `${focus.product} first` : ideas.length ? "Ideas on hold" : "Latest results";
+  const focused = choices.filter(({ choice }) => choice === "focus").map(({ productId }) => products.find(({ id }) => id === productId)?.name ?? productId);
+  const title = focused.length ? `${nameList(focused)} in focus` : choices.length ? `Choices until ${revisit}`
+    : !planning ? "Latest results" : readOnly ? "No choices this week" : "Choose this week’s focus";
 
-  function save(next: Placement[], previous: Placement[] | null) {
-    const json = JSON.stringify(next);
-    if (preferences) {
-      preferences.write(KEY, json);
-      if (preferences.read(KEY) !== json) {
-        setFailed(true);
-        return;
-      }
+  async function commit(change: PlanChange) {
+    setFailed(null);
+    if (!save) {
+      const next = revisePlan(own.document, change, span.week, own.version + 1, id => id);
+      if (next) setVisit({ week: span.week, version: own.version + 1, document: next });
+      setPending(null);
+      return;
     }
-    setSaved(next);
-    setUndo(previous);
-    setFailed(false);
-    setPending(null);
+    setSaving(true);
+    try { await save(change); setPending(null); }
+    catch (error) { setFailed(error instanceof Error ? error.message : "Couldn’t save the plan."); }
+    finally { setSaving(false); }
   }
+  const chosen = (row: Row, choice: PlanChoice | null): PlanChange => choice === null ? { productId: row.id, choice }
+    : { productId: row.id, choice, ...(choice === "focus" && row.improvement?.taskId ? { task: row.improvement.taskId } : {}) };
 
-  return <details className="group min-w-0 text-sm text-foreground [overflow-wrap:anywhere]">
+  return <details className="group min-w-0 text-sm text-foreground [overflow-wrap:anywhere]" onToggle={event => onOpen?.(event.currentTarget.open)}>
     <summary className="-mx-2 flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 rounded-control px-2 py-3 hover:bg-muted">
       <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
       <span className="font-medium">Weekly review</span>
@@ -140,56 +202,61 @@ export function WeeklyReview({ ideas, results, nowMs, preferences, readOnly }: P
     </summary>
     <div className="space-y-4 pb-5">
       <Results results={results} />
-      {!!ideas.length && <>
+      {planning && <>
         <p className="text-muted-foreground">
-          {readOnly ? "Suggested order." : preferences ? "Draft for this browser and sign-in." : "Draft for this visit."}{" "}
-          Agent work and maintenance stay unchanged.
+          {!readOnly && "Choose what each product does this week. "}
+          Every choice ends on {revisit}. Revisit it then. Customer problems and necessary upkeep are never held back.
+          {!save && !readOnly && " Choices here last for this visit."}
         </p>
-        {ordered.map(idea => {
-          const entry = placed(idea);
-          const held = entry?.choice === "later" || entry?.choice === "stop";
-          const label = entry?.choice === "stop" ? "Stopped" : entry?.choice === "later" ? `On hold until ${date(entry.at + WEEK_MS)}`
-            : idea === focus ? entry ? `First until ${date(entry.at + WEEK_MS)}` : "First" : "Can wait";
-          const choose = (choice: Change["choice"]) => {
-            setFailed(false);
-            setPending({ id: idea.id, choice, snapshot });
+        {!now && <p role="status" className="text-muted-foreground">Comparing your products…</p>}
+        {now && shown.map(row => {
+          const choice = placed(row);
+          const place = choice?.place;
+          const first = now.next?.productId === row.id;
+          const label = choice ? `${LABELS[choice.choice]} until ${revisit}` : first ? "First" : null;
+          const at = first ? now.next : now.waiting.find(({ productId }) => productId === row.id);
+          const why = at?.title && at.title === row.improvement?.title ? at.why : row.why;
+          const choose = (next: PlanChoice | null) => {
+            setFailed(null);
+            setPending({ productId: row.id, choice: next, snapshot });
           };
-          const change = edit?.id === idea.id ? edit : null;
-          return <section key={idea.id} aria-label={idea.product} className="space-y-2 border-t border-border pt-4">
-            <div className="font-medium">{idea.product} <span className="text-muted-foreground">· {label}</span></div>
-            <h3 className="text-base font-semibold">{idea.task ?
-              <Link className="underline-offset-4 hover:underline" to={taskPath(idea.task.id, idea.task.project)}>{idea.title}</Link> : idea.title}</h3>
-            <p className="text-muted-foreground">{entry?.choice === "stop" ? idea.revisit : idea.reason}</p>
+          const change = edit?.productId === row.id ? edit : null;
+          return <section key={row.id} aria-label={row.name} className="space-y-2 border-t border-border pt-4">
+            <div className="font-medium">{row.name} {label && <span className="text-muted-foreground">· {label}</span>}</div>
+            {row.improvement && <h3 className="text-base font-semibold">{row.improvement.taskId ?
+              <Link className="underline-offset-4 hover:underline" to={taskPath(row.improvement.taskId, row.id)}>{row.improvement.title}</Link> : row.improvement.title}</h3>}
+            {row.improvement?.evidence && <p>{row.improvement.evidence}</p>}
+            {at?.title && at.title !== row.improvement?.title && <p>“{at.title}” comes first here. {at.why}</p>}
+            {(why || !at?.title) && <p className="text-muted-foreground">{why ?? at?.why ?? "No improvement is ready to start."}</p>}
+            {choice?.choice === "focus" && agents && !change && <NextInNtasks row={row} place={place} agents={agents} readOnly={readOnly} revisit={revisit}
+              title={place ? titleOf?.(place.task) ?? place.task : ""} replace={() => void commit(chosen(row, "focus"))} />}
             {!readOnly && (change ? <div className="space-y-3 border-l-2 border-primary pl-3">
-              <p role="status">
-                {change.choice === "first" && <>{idea.product} would go first for one week.</>}
-                {change.choice === "later" && <>This idea would return on {date(nowMs + WEEK_MS)}.</>}
-                {change.choice === "stop" && <>This idea would stay out of the draft until you bring it back. {idea.revisit}</>}
-                {change.choice === "restore" && <>This idea would return to its suggested position.</>}
-                {preview && preview !== focus && (preview === idea
-                  ? focus && <> “{focus.title}” for {focus.product} would move later.</>
-                  : <> {preview.product} would go first with “{preview.title}”.</>)}
-              </p>
-              <p className="text-muted-foreground">Extra spending and releases need separate approval.</p>
+              <Effect row={row} choice={change.choice} current={choice?.choice} now={now} revisit={revisit} agents={agents} place={place}
+                then={selectPortfolioWork({ ...compared!, plan: withChoice(plan, nowMs, row.id, change.choice) })} />
               <div className="flex flex-wrap gap-2">
-                <Button onClick={() => save(proposed(plan, change, nowMs), plan)}>Update draft</Button>
-                <Button variant="ghost" onClick={() => { setPending(null); setFailed(false); }}>Cancel</Button>
+                <Button disabled={waiting} onClick={() => void commit(chosen(row, change.choice))}>{change.choice === null ? "Save" : "Save for this week"}</Button>
+                <Button variant="ghost" disabled={saving} onClick={() => { setPending(null); setFailed(null); }}>Cancel</Button>
               </div>
             </div> : <div className="flex flex-wrap gap-2">
-              {held ? <Button variant="outline" onClick={() => choose("restore")}>Bring back</Button> : <>
-                {idea !== focus && <Button variant="outline" onClick={() => choose("first")}>Put first</Button>}
-                <Button variant="outline" onClick={() => choose("later")}>Wait a week</Button>
-                <Button variant="ghost" onClick={() => choose("stop")}>Stop idea</Button>
-              </>}
+              {CHOICES.filter(item => item.choice !== choice?.choice && (item.choice !== "focus" || row.improvement)).map(item =>
+                <Button key={item.choice} variant="outline" onClick={() => choose(item.choice)}>{item.label}</Button>)}
+              {choice && <Button variant="ghost" onClick={() => choose(null)}>Clear choice</Button>}
             </div>)}
           </section>;
         })}
-        {!readOnly && undo && !edit && <div className="flex items-center gap-3" role="status">
-          Draft updated
-          <Button variant="outline" onClick={() => save(current(undo, nowMs), null)}><RotateCcw aria-hidden />Undo</Button>
-        </div>}
-        {failed && <p role="alert" className="text-error">Couldn’t save this draft. Check your browser storage and try again.</p>}
+        {shown.length < ordered.length && <Button variant="ghost" onClick={() => setAll(true)}>
+          Show {ordered.length - shown.length} more {productNoun(ordered.length - shown.length)}</Button>}
+        {!readOnly && agents?.leftover.map(place => <div key={place.source} className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+          <p>“{titleOf?.(place.task) ?? place.task}” is still in agents’ Next from an earlier choice.</p>
+          <Button size="sm" variant="outline" disabled={agents.busy} onClick={() => agents.take(place)}>Take out of Next</Button>
+        </div>)}
       </>}
+      {!readOnly && canUndo && !edit && <div className="flex flex-wrap items-center gap-3">
+        <span className="text-muted-foreground">{save ? "The plan was changed." : "Plan updated."}</span>
+        <Button variant="outline" disabled={waiting} onClick={() => void commit({ undo: true })}><RotateCcw aria-hidden />Undo last change</Button>
+      </div>}
+      {failed && <p role="alert" className="text-error">{failed}</p>}
+      {agents?.failed && <p role="alert" className="text-error">The plan is saved. Ntasks did not change Next for {agents.failed}</p>}
     </div>
   </details>;
 }

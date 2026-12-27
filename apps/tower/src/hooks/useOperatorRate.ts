@@ -17,8 +17,9 @@ function validRate(rate: unknown): number {
   return typeof rate === "number" && Number.isFinite(rate) && rate > 0 ? rate : FALLBACK_OPERATOR_RATE_USD_PER_MIN;
 }
 
-/** The rate as the settings read holds it now; the fallback until it has answered. */
-export function useOperatorRate(): number {
-  const { data } = useSettings('preferences');
+/** The rate as the settings read holds it now; the fallback until it has
+ * answered. `enabled: false` where nothing is scored yet, so nothing is read. */
+export function useOperatorRate(enabled = true): number {
+  const { data } = useSettings('preferences', enabled);
   return operatorRateOf(data);
 }

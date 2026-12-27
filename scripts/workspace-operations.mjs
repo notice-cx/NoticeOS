@@ -123,6 +123,8 @@ export function assetMutationRequest(request) {
     const flag = /^\/api\/flags\/([1-9]\d*)$/u.exec(url.pathname);
     if (flag && request.method === 'PATCH' && Number.isSafeInteger(Number(flag[1])))
         return Object.freeze({ kind: 'flag', number: Number(flag[1]) });
+    if (url.pathname === '/api/weekly-plan' && request.method === 'POST')
+        return Object.freeze({ kind: 'plan' });
     const match = /^\/api\/assets\/([^/]+)\/source-match$/u.exec(url.pathname);
     if (match)
         return request.method === 'POST' ? Object.freeze({ kind: 'source-match', asset: match[1] }) : null;
@@ -164,6 +166,8 @@ export async function assetMutationInput(request) {
         if (body.confirm !== route.asset)
             refuse();
     }
+    else if (route.kind === 'plan')
+        onlyKeys(body, ['week', 'expect', 'productId', 'choice', 'task', 'undo']);
     else if (route.kind === 'goal')
         onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction', 'plan']);
     else if (route.kind === 'source-match')
@@ -1044,6 +1048,8 @@ export async function towerOperation(request) {
         if (mutation.kind === 'erase')
             return operation('assets.write');
         if (mutation.kind === 'goal')
+            return operation('assets.write');
+        if (mutation.kind === 'plan')
             return operation('assets.write');
         if (mutation.kind === 'source-match')
             return operation('assets.write');
