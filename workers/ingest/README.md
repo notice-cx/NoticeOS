@@ -2426,7 +2426,8 @@ At 12:15 UTC it collects these reports:
   `discover-page` runs in [probe mode](#probe-mode-for-an-always-empty-family).
 - GA4: completed-day `pages-screens`, `landing-pages`,
   `traffic-acquisition`, `traffic-sources`, `events`, `page-events`,
-  `js-errors`, `purchases`, `landing-page-acquisition`, `visitor-devices` and
+  `event-source`, `event-state`, `js-errors`, `purchases`,
+  `landing-page-acquisition`, `visitor-devices` and
   `visitor-landings`, plus one `events-28d` rolling
   aggregate ending on the newest completed date. Standard reports read the
   newest date and the day-four revision, with additional requests for missing
@@ -2434,7 +2435,7 @@ At 12:15 UTC it collects these reports:
   25k-row pages and a 250k-row/report/day cap. `js-errors` runs in
   [probe mode](#probe-mode-for-an-always-empty-family) and needs
   [registered custom dimensions](#ga4-event-parameters-need-operator-registration),
-  as does [`purchases`](#purchases-and-refunds).
+  as do `event-source`, `event-state` and [`purchases`](#purchases-and-refunds).
   `visitor-devices` and `visitor-landings` are
   [stored bounded](#bounded-ga4-visitor-reports).
 - BWT: one provider snapshot each for `rank-traffic`, `queries`, `pages`,
