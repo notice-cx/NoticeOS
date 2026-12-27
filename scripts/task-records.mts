@@ -5,7 +5,13 @@ import { TASK_METADATA } from '../packages/contract/src/task-metadata.mjs';
  * ingest itself did not answer. Nothing it was asked to change is known to have changed. */
 export class TaskServiceUnavailable extends Error {
   override name = 'TaskServiceUnavailable';
-  constructor(readonly reason: string, readonly status?: number) { super(`The task service did not answer (${reason}).`); }
+  readonly reason: string;
+  readonly status?: number;
+  constructor(reason: string, status?: number) {
+    super(`The task service did not answer (${reason}).`);
+    this.reason = reason;
+    this.status = status;
+  }
 }
 /** Ntasks refused to register the Tower as a connected app: its RFC 7591 code and HTTP status. */
 function row(value: unknown): Record<string, unknown> | null {

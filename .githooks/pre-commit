@@ -8,7 +8,7 @@
 # config document or migration rechecks every product file.
 root="$(git rev-parse --show-toplevel)" || exit 1
 if ! command -v node >/dev/null 2>&1; then
-  echo "pre-commit: node is not on PATH, so the neutral-code gate cannot run. Install Node 22+ and retry." >&2
+  echo "pre-commit: node is not on PATH, so the neutral-code gate cannot run. Install Node 24.21 or newer and retry." >&2
   exit 1
 fi
 if [ -f "$root/scripts/neutral-code-gate.mjs" ]; then

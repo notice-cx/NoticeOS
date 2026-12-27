@@ -174,12 +174,10 @@ describe('zero offenders in generic source', () => {
     assert.ok(result.files > 100, 'the gate read the product');
     const files = productFiles(REPO_ROOT);
     assert.ok(files.includes('config/integrations.json'), 'the gate read the product defaults');
-    // The local runner and the host scripts are product too,
-    // a generated `.mjs` judged as its authored `.mts`, and never a test.
+    // The local runner and the host scripts are product too, never a test.
     assert.ok(files.includes('scripts/os-up.mjs'), 'the gate read the runner');
     assert.ok(files.includes('scripts/host-backup.mjs'), 'the gate read the backup');
-    assert.ok(files.includes('scripts/installation.mts'), 'the gate read an authored .mts');
-    assert.ok(!files.includes('scripts/installation.mjs'), 'a generated .mjs is judged as its .mts');
+    assert.ok(files.includes('scripts/installation.mts'), 'the gate read a TypeScript source');
     assert.ok(!files.some((file) => /^scripts\/.*\.test\.mjs$/.test(file)), 'no script test is product');
     assert.ok(files.filter((file) => file.startsWith('scripts/')).length > 40, 'the gate read the scripts');
     // The operator documents that ship are read too, and the
@@ -369,7 +367,7 @@ describe('it fails on a planted name', () => {
     assert.equal(isProductFile('scripts/settings.json'), true);
     assert.equal(isProductFile('scripts/os-up.test.mjs'), false);
     assert.equal(isProductFile('scripts/fixture-config/pull.json'), false);
-    assert.equal(isProductFile('scripts/installation.d.mts'), false);
+    assert.equal(isProductFile('scripts/trail-notes-observations.d.mts'), false);
     // The product defaults are product, and so is the prose that ships beside
     // them; this installation's folder is not.
     assert.equal(isProductFile('config/constants.json'), true);

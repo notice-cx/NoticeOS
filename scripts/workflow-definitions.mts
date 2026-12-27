@@ -1,7 +1,4 @@
 // The workflow each scheduled job runs, as the stages its trace records.
-//
-// Authored TypeScript: `pnpm generate` writes the
-// `.mjs` the Tower and local runner import and the `.d.mts` beside it.
 
 import type { WorkflowStepDefinition, WorkflowStepKind } from '../packages/contract/src/workflows.js';
 import { ALL_SCHEDULED_JOBS, type ScheduledJob } from './scheduled-jobs.mjs';

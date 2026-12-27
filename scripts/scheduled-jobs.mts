@@ -1,8 +1,4 @@
 // Stable job identities are separate from their editable local run times.
-//
-// Authored TypeScript: `pnpm generate` writes the
-// `.mjs` the Tower, the Workers' config pipeline and the local runner import,
-// and the `.d.mts` beside it.
 
 // A job is named by its label; its row's state, last run and next run say the
 // rest. `source` names the provider only where the label

@@ -3,9 +3,6 @@
  * the runner. Calls go through the ingest's POST /api/task-service
  * (workers/ingest/src/routes/task-service.ts) with the operator bearer, and
  * the ingest adds the service credential, which only a Worker opens.
- *
- * Authored TypeScript: `pnpm generate` writes the `.mjs` the runner imports
- * and the `.d.mts` the Tower's Vite lanes read.
  */
 import { configStoreRequest, DEFAULT_DOOR } from './config-store-client.mjs';
 import { TaskServiceUnavailable } from './task-records.mjs';
@@ -43,7 +40,13 @@ export interface TaskServiceReply { readonly status: number; readonly body: unkn
 
 export class TaskServiceAppRefused extends Error {
   override name = 'TaskServiceAppRefused';
-  constructor(readonly code: string, readonly status: number) { super(`Ntasks refused to register the Tower (${code}).`); }
+  readonly code: string;
+  readonly status: number;
+  constructor(code: string, status: number) {
+    super(`Ntasks refused to register the Tower (${code}).`);
+    this.code = code;
+    this.status = status;
+  }
 }
 /** An Ntasks tool refused the call; the message is its sentence for the agent. */
 export class TaskServiceToolRefused extends Error {

@@ -9,9 +9,6 @@
 // calendar week, precede the one it judges: a week whose page could not be
 // read is skipped, never scored as a loss, and an empty cell is unknown, never
 // `false`.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` and `.d.mts`
-// beside it.
 
 export const SERP_RANK_DROP_RULE_ID = 'serp-rank-drop';
 export const SERP_AIO_CITATION_LOST_RULE_ID = 'serp-aio-citation-lost';

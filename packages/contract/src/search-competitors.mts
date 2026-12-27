@@ -1,8 +1,5 @@
 // Which sites a site competes with in search, and how the terms and questions
 // they win are read as topics: one rule for the collector and the analysis.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` and `.d.mts`
-// beside it.
 
 /** How many of the closest competitors are asked for the terms they win. */
 export const COMPETITOR_TERM_SITES = 3;

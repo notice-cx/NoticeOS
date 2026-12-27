@@ -266,16 +266,22 @@ runs after it.
 ## Shared configuration code
 
 Every module under `scripts/` that browser, Worker or Tower TypeScript imports
-is authored as `scripts/<name>.mts`; the checked-in `.mjs` and `.d.mts`
-siblings are TypeScript output, so Node scripts run without a build and a
-TypeScript import of the `.mjs` resolves to the `.mts` source.
-`tsconfig.config-contract.json` compiles the portable modules with no ambient
-types; `tsconfig.config-contract.node.json` adds Node types for the runner and
-terminal adapters. **Edit the `.mts`, then run `pnpm generate`**;
-`pnpm generate -- --check` rejects stale output, and the contract package's
-typecheck runs the same check.
-`config-store-client` and `dev-secrets` stay hand-written because they move
-credentials (`scripts/declaration-lockstep.test.mjs`).
+is written as `scripts/<name>.mts`, and so are the shared modules in
+`packages/contract/src/` and `packages/postgres/src/`. There is no compiled
+copy and no build step: Node removes the types as it loads the file, and Vite,
+Vitest and Wrangler compile it themselves. A change to a source is a change to
+that one file.
+
+- **Import it by its real name, `./x.mts`**, from every file. TypeScript, Vite
+  and Wrangler also accept `./x.mjs` for it; Node does not
+  (`scripts/typescript-sources.test.mjs` finds one).
+- **Use only syntax Node can remove**: no `enum`, no `namespace` with code and
+  no `constructor(readonly x: string)`. The typecheck refuses them.
+- **Two TypeScript projects check the sources.** `tsconfig.config-contract.node.json`
+  covers every one with Node's types. `tsconfig.config-contract.json` lists the
+  portable ones, which the browser or a Worker imports, and gives them no
+  Node types, so a `node:` import there is an error. The contract package's
+  `typecheck` runs both.
 
 ## What it does
 
@@ -1694,8 +1700,7 @@ account each source's `ref` in `integrations.json` routes through.
 
 **What it reads.** Product source (`apps/tower/{src,shared,worker,vite}`,
 `workers/ingest/src`, `packages/contract/src`), the product defaults in
-`config/` and the prose beside them, `scripts/` (a generated `.mjs` is judged
-as its authored `.mts`), every operator document that ships (`docs/**/*.md`,
+`config/` and the prose beside them, `scripts/`, every operator document that ships (`docs/**/*.md`,
 the READMEs, `CONTEXT.md`) except the dated records in `docs/reports/` and
 `docs/artifacts/`, and the test code, judged for names
 only. `-- --files <paths>` judges each named file by the rule it falls under.

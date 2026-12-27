@@ -4,9 +4,6 @@
 // (task-metadata.mts); the task tools validate it with `isTaskChangeClass`,
 // and every reader goes through `readTaskChangeClass`, which answers null for
 // anything else, so an older or hand-edited value never draws a wrong word.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` and `.d.mts`
-// beside it.
 
 import { TASK_METADATA } from "./task-metadata.mjs";
 

@@ -4,9 +4,6 @@
  * (runner/task-service-poll.mjs) rewrites a project's boards when Ntasks
  * reports a change to it. An entry keeps the answer as Ntasks gave it,
  * `readAt` included: a page that shows a cached copy shows when it was read.
- *
- * Authored TypeScript: `pnpm generate` writes the `.mjs` the runner imports
- * and the `.d.mts` the Tower's Vite lanes read.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';

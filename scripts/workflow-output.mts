@@ -1,9 +1,6 @@
 // Explicit projection, shared by the Worker and local runner. Unknown keys,
 // raw errors, documents, credentials and provider response bodies never enter
 // the trace. Field names remain available beside their operator-facing labels.
-//
-// Authored TypeScript: `pnpm generate` writes the
-// `.mjs` the Worker and Node import and the `.d.mts` beside it.
 
 import type { WorkflowOutputValue, WorkflowStepOutput } from '../packages/contract/src/workflows.js';
 import { isBackupRunEvidence } from '../packages/contract/src/backup-evidence.mjs';

@@ -72,8 +72,17 @@ export class McpToolError extends Error {
 /** A JSON-RPC message refused before any method runs. */
 export class McpRefused extends Error {
   override name = 'McpRefused';
-  constructor(readonly code: number, message: string, readonly status: number,
-    readonly id: string | number | null = null, readonly data?: unknown) { super(message); }
+  readonly code: number;
+  readonly status: number;
+  readonly id: string | number | null;
+  readonly data?: unknown;
+  constructor(code: number, message: string, status: number, id: string | number | null = null, data?: unknown) {
+    super(message);
+    this.code = code;
+    this.status = status;
+    this.id = id;
+    this.data = data;
+  }
 }
 export interface McpMessage {
   /** Absent for a notification. */

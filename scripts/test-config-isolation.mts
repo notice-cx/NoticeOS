@@ -34,9 +34,6 @@
 // The exception is a seed-validation or generation-input test: a test whose
 // purpose needs the exact shipped source document. Each names the files it
 // reads and why. Pinned by scripts/test-config-isolation.test.mjs.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` the suites and
-// the root test preload import and the `.d.mts` beside it.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -96,10 +93,6 @@ export const SEED_VALIDATION_TESTS: Readonly<Record<string, SeedValidationTest>>
   "scripts/config-defaults.test.mjs": Object.freeze({
     files: Object.freeze(["config/*.json"]),
     why: "The complete released default envelope must match each shipped generic document; a fixture cannot prove that release parity.",
-  }),
-  "scripts/config-contract-generation.test.mjs": Object.freeze({
-    files: CONFIG_DOCUMENT_FILES,
-    why: "The isolated compiler must receive the exact generic default JSON types imported by its copied sources; no installation document is read.",
   }),
   "scripts/postgres-platform-provisioning.test.mjs": Object.freeze({
     files: Object.freeze(["config/*.json"]),

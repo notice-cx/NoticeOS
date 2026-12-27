@@ -1,4 +1,4 @@
-/** Report family names the collectors own, portable so plain-Node scripts read the generated `.mjs` sibling instead of a copy. */
+/** Report family names the collectors own, portable so plain-Node scripts read them here instead of a copy. */
 
 // ── DataForSEO (the family contract itself is dataforseo.ts) ────────────────
 

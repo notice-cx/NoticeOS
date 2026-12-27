@@ -8,7 +8,7 @@
 //
 //   pnpm db:consumers   Which source reads and writes each table.
 
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { invokedDirectly } from './invoked-directly.mjs';
@@ -207,14 +207,6 @@ const ROOTS = ['apps/tower', 'workers/ingest', 'packages', 'scripts'];
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.wrangler', 'playwright-report', 'test-results', '.vite']);
 const EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.mjs', '.js']);
 
-function existsBeside(file, extension) {
-  try {
-    return statSync(file.replace(/\.[^.]+$/u, extension)).isFile();
-  } catch {
-    return false;
-  }
-}
-
 /** A folder the walk never enters: dependencies, build and test output (a
  * `dist-` folder too, like the one the contract's load check builds while
  * the tests run), and anything hidden. */
@@ -228,11 +220,7 @@ function* sourceFiles(dir) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (!skipped(entry.name)) yield* sourceFiles(full);
-    } else if (EXTENSIONS.has(path.extname(entry.name))) {
-      // A generated .mjs beside its authored .mts is the same consumer.
-      if (entry.name.endsWith('.mjs') && existsBeside(full, '.mts')) continue;
-      yield full;
-    }
+    } else if (EXTENSIONS.has(path.extname(entry.name))) yield full;
   }
 }
 

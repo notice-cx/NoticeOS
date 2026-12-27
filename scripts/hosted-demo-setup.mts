@@ -51,8 +51,10 @@ const password = () => randomBytes(32).toString('hex');
 type SetupPhase = 'preflight' | 'artifact' | 'tools' | 'fresh_databases' | 'schema' | 'signal_seed'
   | 'task_seed' | 'display' | 'os_observation' | 'workflow_history' | 'service_grant' | 'completion' | 'cleanup';
 class SetupRefused extends Error {
-  constructor(readonly phase: SetupPhase) {
+  readonly phase: SetupPhase;
+  constructor(phase: SetupPhase) {
     super(`Fresh hosted demo setup refused (${phase}); preserve partial state for explicit recovery.`);
+    this.phase = phase;
   }
 }
 function refuse(phase: SetupPhase = 'preflight'): never { throw new SetupRefused(phase); }

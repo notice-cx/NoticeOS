@@ -2,7 +2,7 @@
 // ── The PostHog families and their row fields ───────────────────────────────
 // One definition for two runtimes: the collector's zod row schemas
 // (`posthog.ts`) must name exactly these fields, and the plain-Node flattener
-// (`scripts/signal-archive.mjs`) reads the generated `.mjs` sibling.
+// (`scripts/signal-archive.mjs`) reads them here.
 //
 // `grain` is what one row of that family counts ("one row per day", "per event
 // name"); the flattener writes it as each CSV row's `row_grain`. `fields` are

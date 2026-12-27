@@ -230,9 +230,8 @@ test('a migration holding transaction control or a psql command is refused befor
   assert.throws(() => migrationStatus(offline, { dir: withPsql }), /no psql commands/u);
 });
 
-// scripts/postgres-test-cluster.mts (and the .mjs and .d.mts generated from
-// it) builds an isolated test template; only Vitest configs and tests may
-// load it. The operator command and the approved new-empty first-start helper
+// scripts/postgres-test-cluster.mts builds an isolated test template; only
+// Vitest configs and tests may load it. The operator command and the approved new-empty first-start helper
 // may reach migration writes. The runtime, restart and update may not.
 const OPERATOR_COMMAND = 'scripts/os-migrate.mjs';
 /** The engine the operator command and the first-start helpers call. */
@@ -249,13 +248,13 @@ const CUSTOMER_RESTORE = 'scripts/workspace-restore.mjs';
 const CUSTOMER_DELETE = 'scripts/customer-delete.mjs';
 /** The operator's handover of a workspace to a new owner. It reaches no migration, and no other script may load it. */
 const OWNER_HANDOVER = 'scripts/owner-handover.mjs';
-const HOSTED_DEMO_SETUP = new Set(['scripts/hosted-demo-setup.mts', 'scripts/hosted-demo-setup.mjs']);
+const HOSTED_DEMO_SETUP = 'scripts/hosted-demo-setup.mts';
 /** Takes the documentation's pictures from a demo it starts on a throwaway
  * Postgres of its own and removes (scripts/docs-pictures.test.mjs). A person
  * runs it; nothing may load it. */
 const DOCS_PICTURES = 'scripts/docs-pictures.mjs';
 /** The config guard's allow-list key for the demo setup test: it names the test and loads nothing. Any other mention, there or elsewhere, still counts. */
-const CONFIG_GUARD = new Set(['scripts/test-config-isolation.mts', 'scripts/test-config-isolation.mjs']);
+const CONFIG_GUARD = 'scripts/test-config-isolation.mts';
 const CONFIG_GUARD_KEY = /^\s*["']scripts\/hosted-demo-setup\.test\.mjs["']:\s*Object\.freeze\(\{\s*$/u;
 /** `noticeos migrate`, an installation without a checkout's way of typing the operator command (scripts/noticeos-cli.mjs). */
 const LAUNCHER_DISPATCH = 'scripts/noticeos-cli.mjs';
@@ -272,7 +271,7 @@ const FRESH_USERS = new Set(['scripts/start.mjs', 'scripts/demo-seed.mjs', FIRST
 function operatorOnlyReach(root) {
   const allowed = new Set([
     'scripts/postgres-dev.mjs', 'scripts/postgres-migrate.mjs', 'scripts/postgres-docs.mjs',
-    ...['.mts', '.mjs', '.d.mts'].map((extension) => `scripts/postgres-test-cluster${extension}`),
+    'scripts/postgres-test-cluster.mts',
     OPERATOR_COMMAND,
     ENGINE,
     FIRST_START,
@@ -280,7 +279,7 @@ function operatorOnlyReach(root) {
     DEVELOPMENT_START,
     SHADOW_TARGET,
     // Exact operator-only fresh synthetic demo setup; never a runtime loader.
-    ...HOSTED_DEMO_SETUP,
+    HOSTED_DEMO_SETUP,
     DOCS_PICTURES,
     PREVIEW_INSTALL,
     CUSTOMER_RESTORE,
@@ -309,8 +308,8 @@ function operatorOnlyReach(root) {
         if (isTest(relative)) continue;
         const text = readFileSync(full, 'utf8');
         if (!FRESH_USERS.has(relative) && /start-postgres/u.test(codeOnly(text))) found.freshLoaders.push(relative);
-        const demoSetupText = CONFIG_GUARD.has(relative) ? codeOnly(text).split('\n').filter((line) => !CONFIG_GUARD_KEY.test(line)).join('\n') : codeOnly(text);
-        if (!HOSTED_DEMO_SETUP.has(relative) && relative !== DOCS_PICTURES && /hosted-demo-setup/u.test(demoSetupText)) found.freshLoaders.push(relative);
+        const demoSetupText = relative === CONFIG_GUARD ? codeOnly(text).split('\n').filter((line) => !CONFIG_GUARD_KEY.test(line)).join('\n') : codeOnly(text);
+        if (relative !== HOSTED_DEMO_SETUP && relative !== DOCS_PICTURES && /hosted-demo-setup/u.test(demoSetupText)) found.freshLoaders.push(relative);
         if (relative !== DOCS_PICTURES && /docs-pictures/u.test(codeOnly(text))) found.freshLoaders.push(relative);
         if (relative !== PREVIEW_INSTALL && /cloud-install/u.test(codeOnly(text))) found.freshLoaders.push(relative);
         if (relative !== SHADOW_TARGET && /customer-shadow-target\.mjs|db:shadow-target/u.test(codeOnly(text))) found.freshLoaders.push(relative);
@@ -493,7 +492,6 @@ test('the guard catches runtime migration reach and retired importer commands in
   plant('scripts/demo-seed.mjs', "import { prepareFreshPostgres } from './start-postgres.mjs';\n");
   plant(FIRST_START, "import { main } from './postgres-apply.mjs';\nimport { readMigrations } from './postgres-migrate.mjs';\n");
   plant('scripts/os-update.mjs', "// Its migrations go in with pnpm os:migrate, typed by the operator.\nconsole.log('run pnpm os:migrate -- --apply yourself');\n");
-  plant('scripts/test-config-isolation.mts', 'export const SEED_VALIDATION_TESTS = Object.freeze({\n  "scripts/hosted-demo-setup.test.mjs": Object.freeze({\n    files: Object.freeze(["config/*.json"]),\n  }),\n});\n');
   plant(PREVIEW_INSTALL, "import { applyMigrations } from './postgres-migrate.mjs';\n");
   // Each way in, planted once.
   plant('scripts/cloud-entry.mjs', "import './cloud-install.mjs';\n");

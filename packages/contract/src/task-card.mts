@@ -17,9 +17,6 @@
 // (`operator_rate_usd_per_min`); build minutes are shown beside it, not
 // priced, because no installation records an inference rate yet. A task
 // without a card has no score and is listed, never ranked.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` and `.d.mts`
-// beside it.
 
 import { TASK_METADATA } from "./task-metadata.mjs";
 

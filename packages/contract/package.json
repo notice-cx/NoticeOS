@@ -140,7 +140,7 @@
     }
   },
   "scripts": {
-    "typecheck": "node ../../scripts/generate-config-contract.mjs --check && tsc --noEmit",
+    "typecheck": "tsc -p ../../tsconfig.config-contract.json && tsc -p ../../tsconfig.config-contract.node.json && tsc --noEmit",
     "test": "vitest run",
     "build": "tsc -p tsconfig.build.json"
   },

@@ -5,9 +5,6 @@
 // choose operation writes the pick under `noticeos_choice`. Every reader goes
 // through `readTaskChoices` and `readTaskChoice`, which answer null for
 // anything else, so a hand-edited or older value never draws a broken button.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` and `.d.mts`
-// beside it.
 
 import { TASK_METADATA } from "./task-metadata.mjs";
 

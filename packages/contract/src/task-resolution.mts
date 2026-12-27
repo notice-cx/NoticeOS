@@ -5,9 +5,6 @@
 // only. Every reader goes through `readTaskResolution`, which answers done for
 // a task that records none or records an earlier close's, so every close made
 // before resolutions existed reads as it always did.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` and `.d.mts`
-// beside it.
 
 import { recordsClose, TASK_METADATA } from "./task-metadata.mjs";
 

@@ -1,13 +1,12 @@
 #!/usr/bin/env node
-// Regenerate every committed file the code writes: compiled `.mts` pairs, the config docs and the command index.
+// Regenerate every committed file the code writes: the config docs, the command index and the design files.
 //
 //   pnpm generate                 rewrite them
 //   pnpm generate -- --check      exit 1 when any is stale (CI and the tests run this)
 //
-// In order, because each reads the one before: the `.mjs` + `.d.mts` pairs
-// (scripts/generate-config-contract.mjs), the "what the Tower may edit" blocks
-// they declare (scripts/config-docs.mjs), then the command index from
-// package.json and each script's header (scripts/scripts-index.mjs), then
+// In order, because the design download reads the step before it: the "what
+// the Tower may edit" blocks (scripts/config-docs.mjs), then the command index
+// from package.json and each script's header (scripts/scripts-index.mjs), then
 // the Tower's Precise tokens from the installed Ntasks UI package
 // (scripts/precise-tokens.mjs), then the design reference's download, which
 // holds that stylesheet (scripts/design-bundle.mjs), then the revision rules in
@@ -23,7 +22,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** Each generator and its arguments, for `--check` or for a rewrite. */
 export function generatorSteps(check) {
   return [
-    ['generate-config-contract.mjs', check ? ['--check'] : []],
     ['config-docs.mjs', [check ? '--check' : '--write']],
     ['scripts-index.mjs', [check ? '--check' : '--write']],
     ['precise-tokens.mjs', [check ? '--check' : '--write']],

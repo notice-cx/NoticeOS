@@ -1,7 +1,4 @@
 // Portable instrumentation: bounded redacted diagnostics, no I/O or execution policy.
-//
-// Authored TypeScript: `pnpm generate` writes the
-// `.mjs` the ingest Worker and local runner import and the `.d.mts` beside it.
 
 import type { WorkflowStepDiagnostics, WorkflowStepRun } from '../packages/contract/src/workflows.js';
 import { boundWorkflowRunDiagnostics, captureWorkflowDiagnostic, isWorkflowStepDiagnostics } from './workflow-diagnostics.mjs';

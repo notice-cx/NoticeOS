@@ -2,8 +2,6 @@
 // after the batch's last file. Both schedulers hold one of these, the local
 // runner for its installation and the customer clock for each workspace; each
 // supplies how an asset is rebuilt.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` and `.d.mts` siblings.
 
 import { isBingAiExportBatchId, type PanelRebuild, type PanelRebuildState } from '../packages/contract/src/bing-ai-export-files.mjs';
 

@@ -2,10 +2,7 @@
 // "can the Wall draw this". The renderer at `/wall`, the choice in Settings
 // and every door a layout can be written through share it;
 // `apps/tower/shared/wall-layout.ts` is the typed re-export.
-//
-// Authored TypeScript: `pnpm generate` writes the plain-ESM
-// `wall-layout.mjs` and the `wall-layout.d.mts` beside it. No `node:` imports:
-// the portable generation project gives this file no Node types.
+// No `node:` imports: the portable TypeScript project gives this file no Node types.
 //
 // The layout lives in `config/tower.json` at pointer `/wall`, as a
 // `WallConfig`: the current layout plus the versions it replaced, newest first.

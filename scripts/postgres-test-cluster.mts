@@ -24,9 +24,6 @@
 //
 // The application role's password is made at the cluster's start and lives
 // only in this run's memory; it is never written to a file.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` and the
-// `.d.mts`.
 
 import http from 'node:http';
 import net from 'node:net';

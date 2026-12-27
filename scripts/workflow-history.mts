@@ -1,8 +1,5 @@
 // The local runner's workflow history: one JSONL line per finished run and an
 // active-run heartbeat, both under `.local/`. Node-only.
-//
-// Authored TypeScript: `pnpm generate` writes the
-// `.mjs` the local runner imports and the `.d.mts` the Tower's Vite lanes read.
 
 import fs from 'node:fs/promises';
 import path from 'node:path';

@@ -295,8 +295,7 @@ const SPECIFIER = /(?:from\s*|import\s*\(\s*|require\s*\(\s*|new URL\(\s*)['"`](
 function resolveSpecifier(from, specifier) {
   if (!specifier.startsWith('.')) return null;
   const bare = path.posix.normalize(path.posix.join(path.posix.dirname(from), specifier.split('?')[0]));
-  const authored = bare.replace(/\.mjs$/u, '.mts');
-  for (const candidate of [bare, authored, `${bare}.ts`, `${bare}.tsx`, `${bare}.mjs`, `${bare}/index.ts`]) {
+  for (const candidate of [bare, `${bare}.ts`, `${bare}.tsx`, `${bare}.mjs`, `${bare}/index.ts`]) {
     if (existsSync(path.join(REPO_ROOT, candidate))) return candidate;
   }
   return null;

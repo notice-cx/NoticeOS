@@ -1,9 +1,5 @@
 // Stored project membership: the task projects the runner and the Tower
 // map to Ntasks projects by their prefix.
-//
-// Authored TypeScript: `pnpm generate` writes the
-// `.mjs` the local runner imports and the `.d.mts` the Tower's Vite
-// task lane reads.
 
 import { readConfigSnapshot } from './config-store-client.mjs';
 

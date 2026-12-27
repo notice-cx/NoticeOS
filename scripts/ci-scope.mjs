@@ -180,7 +180,7 @@ function repositoryGraph(root) {
     const alias = ALIASES.find(([prefix]) => specifier.startsWith(prefix));
     if (!alias && !specifier.startsWith('.')) return null;
     const bare = alias ? alias[1] + specifier.slice(alias[0].length) : path.posix.normalize(path.posix.join(path.posix.dirname(from), specifier.split('?')[0]));
-    for (const candidate of [bare, bare.replace(/\.mjs$/u, '.mts'), bare.replace(/\.js$/u, '.ts'), `${bare}.ts`, `${bare}.tsx`, `${bare}.mjs`, `${bare}/index.ts`]) {
+    for (const candidate of [bare, bare.replace(/\.js$/u, '.ts'), `${bare}.ts`, `${bare}.tsx`, `${bare}.mjs`, `${bare}/index.ts`]) {
       if (exists.has(candidate)) return candidate;
     }
     return null;
@@ -194,8 +194,6 @@ function repositoryGraph(root) {
       if (!CODE.test(file)) continue;
       const text = readFileSync(path.join(root, file), 'utf8');
       const found = [...text.matchAll(IMPORT)].map(([, specifier]) => resolve(file, specifier));
-      // A generated .mjs and the .mts it is written from are one module.
-      for (const target of found.filter(Boolean)) found.push(target.replace(/\.mts$/u, '.mjs'), target.replace(/\.mjs$/u, '.mts'));
       for (const [, name] of text.matchAll(NAMED)) found.push(...(byName.get(name) ?? []));
       for (const target of found) {
         // A root suite test file runs in its own job, whoever names it.
