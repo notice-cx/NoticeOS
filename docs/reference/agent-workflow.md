@@ -354,7 +354,7 @@ name no installation pulls. On each platform it runs the same script on the
 pushed image, and the existing installation there runs the image `main` names
 until then. The commit and `main` tags name the new image only if every service
 becomes healthy in both. `os:setup` and `os:update` fetch it
-(`RELEASE_REPOSITORY` in `scripts/published-image.mjs`).
+(`RELEASE_REPOSITORY` in `scripts/published-image.mts`).
 
 The full gates run in CI; they are not a mandatory local pre-merge run. Locally,
 test the changed logic and the affected critical paths with the smallest
