@@ -239,7 +239,7 @@ test('an AI Mode answer says whether it links to the site, with which page, and 
     [true, true, 'https://meadow.example/plan', 1, '', 1, 0],
     [true, false, '', 0, 'recipes.example', 0, 0],
     [true, false, '', 0, '', 0, 0],
-    [false, false, '', 0, '', 0, 0],
+    [false, '', '', 0, '', 0, 0],
   ]);
 
   // A failed search, or an answer that arrived without its text, is unknown and never "not cited".

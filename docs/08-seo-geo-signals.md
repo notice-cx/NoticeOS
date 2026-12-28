@@ -755,6 +755,8 @@ and every other domain the answer links to. The endpoint is
   redirect when it cannot. Such a link is counted under **Links not identified**
   and is never listed as a domain. An answer with such a link and no link to the
   asset shows **Unknown** as well, because the link could lead to the asset.
+- **A search that Google does not answer** shows **No** under **Answered** and a
+  dash under **Links to us**. It is not counted among the answers without a link.
 - **What is not counted as a link.** Ads, product offers and links to Google's own
   pages are left out.
 - **One device.** The report asks for `desktop`, which is DataForSEO's default. The

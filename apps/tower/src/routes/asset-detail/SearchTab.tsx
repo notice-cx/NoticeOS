@@ -253,7 +253,7 @@ const AI_MODE_SITES_SHOWN = 6;
  */
 function AiModeAnswers({ snapshot, nowMs, hero }: { snapshot: AiModeSnapshot; nowMs: number; hero: boolean }) {
   const { searches } = snapshot;
-  const unknown = searches.filter((search) => search.siteCited === null).length;
+  const unknown = searches.filter((search) => search.siteCited === null && search.answerGiven !== false).length;
   const unresolved = searches.reduce((sum, search) => sum + (search.unresolvedLinks ?? 0), 0);
   const answersBySite = new Map<string, number>();
   for (const domain of searches.flatMap((search) => search.otherDomains)) {
@@ -306,7 +306,7 @@ function AiModeAnswers({ snapshot, nowMs, hero }: { snapshot: AiModeSnapshot; no
           rows={searches.map((search) => [
             search.query,
             knownWord(search.answerGiven),
-            knownWord(search.siteCited),
+            search.answerGiven === false ? "—" : knownWord(search.siteCited),
             search.citedUrl ?? "—",
             search.otherDomains.join(", ") || "—",
             search.unresolvedLinks === null ? "—" : formatInt(search.unresolvedLinks),

@@ -1214,8 +1214,8 @@ export interface AiModeSearch {
   query: string;
   /** null: the search failed, or its answer could not be read. */
   answerGiven: boolean | null;
-  /** null: unknown, also when a link's page could not be found out and no other
-   * link names the asset. Never read as "not cited". */
+  /** null without an answer. With one: unknown, because a link's page could not be
+   * found out and no other link names the asset. Never read as "not cited". */
   siteCited: boolean | null;
   /** The asset's first linked page. */
   citedUrl: string | null;

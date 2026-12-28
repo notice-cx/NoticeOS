@@ -6450,7 +6450,7 @@ describe("AssetDetailRoute — the Search tab's Google AI Mode answers", () => {
       search("meal plan"),
       search("weekly plan", { siteCited: null, otherDomains: [], unresolvedLinks: 2 }),
       search("soup", { answerGiven: null, siteCited: null, otherDomains: [], unresolvedLinks: null }),
-      search("stew", { answerGiven: false, otherDomains: [] }),
+      search("stew", { answerGiven: false, siteCited: null, otherDomains: [] }),
     ] } };
     stubFetch(200, data);
     const { container, findByText } = renderRoute("meadow.example", "", "search");
@@ -6466,7 +6466,7 @@ describe("AssetDetailRoute — the Search tab's Google AI Mode answers", () => {
       ["meal plan", "Yes", "No", "—", "rival.example", "0"],
       ["weekly plan", "Yes", "Unknown", "—", "—", "2"],
       ["soup", "Unknown", "Unknown", "—", "—", "—"],
-      ["stew", "No", "No", "—", "—", "0"],
+      ["stew", "No", "—", "—", "—", "0"],
     ]);
   });
 

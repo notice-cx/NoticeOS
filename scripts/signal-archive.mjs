@@ -53,7 +53,8 @@ import { googleLinkKind, serpDomainSource } from './panel-serp-organic.mjs';
 //
 // `dataforseo-ai-mode.csv` is one row per tracked query. `answer_given` and
 // `site_cited` are `true | false | (empty)` in the same way: both are empty when
-// the search failed, and `site_cited` is also empty when no link names the site
+// the search failed. `site_cited` is false only for an answer without the site:
+// it is also empty when Google gave no answer, and when no link names the site
 // and `unresolved_links` counts links whose page is not known.
 //
 // `ga4-js-errors.csv`: "no rows" is either a real zero or a family GA4 could
@@ -1085,7 +1086,7 @@ function flattenAiMode(archive) {
     return {
       ...base,
       answer_given: answerGiven,
-      site_cited: ours.length > 0 ? true : answerGiven === '' || unresolved > 0 ? '' : false,
+      site_cited: ours.length > 0 ? true : answerGiven !== true || unresolved > 0 ? '' : false,
       cited_url: ours.find((link) => link.url !== '')?.url ?? '',
       cited_pages: ours.length,
       other_domains: [...new Set(pages.filter((link) => !ours.includes(link)).map((link) => link.host))].join('|'),
