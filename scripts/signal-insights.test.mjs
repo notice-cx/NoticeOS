@@ -3378,6 +3378,25 @@ test('lists the terms competitors rank for and the questions where AI names one,
   assert.deepEqual([none.competitorTermsReadOn, none.competitorTerms, none.competitorQuestionsReadOn, none.competitorQuestions], [null, [], null, []]);
 });
 
+test('publishes the newest AI Mode answers, with what is unknown left unknown', () => {
+  const search = (query, fields, reportDate = '2026-07-30') => ({
+    report_date: reportDate, row_grain: 'ai-mode-search', query, device: 'desktop', answer_given: true, site_cited: false, cited_url: '',
+    other_domains: '', unresolved_links: 0, ...fields,
+  });
+  const read = (families) => buildExecutiveSnapshot({ asset: 'meadow.example', families: new Map(families), archives: [{}] });
+  assert.deepEqual(read([['dataforseo-ai-mode', [
+    search('last week', { site_cited: true }, '2026-07-23'),
+    search('meal plan', { site_cited: true, cited_url: 'https://meadow.example/plan', other_domains: 'recipes.example|plans.example' }),
+    search('soup', { site_cited: '', unresolved_links: 2 }),
+    search('stew', { answer_given: '', site_cited: '', unresolved_links: '', provider_status: 'Invalid Field.' }),
+  ]]]).aiMode, { reportDate: '2026-07-30', searches: [
+    { query: 'meal plan', answerGiven: true, siteCited: true, citedUrl: 'https://meadow.example/plan', otherDomains: ['recipes.example', 'plans.example'], unresolvedLinks: 0 },
+    { query: 'soup', answerGiven: true, siteCited: null, citedUrl: null, otherDomains: [], unresolvedLinks: 2 },
+    { query: 'stew', answerGiven: null, siteCited: null, citedUrl: null, otherDomains: [], unresolvedLinks: null },
+  ] });
+  assert.equal('aiMode' in read([]), false);
+});
+
 test('names where the asset sits among the domains each AI platform cites', () => {
   const platform = (mentions, aiSearchVolume) => ({
     report_date: '2026-07-30',

@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type {
   AssetDetailPayload,
   ProductUseSnapshot,
+  AiModeSnapshot,
   SearchIntelligenceSnapshot,
   SerpCompetitor,
 } from "@shared/asset-detail";
@@ -6433,6 +6434,48 @@ describe("AssetDetailRoute — the Search tab's search context", () => {
     const single = container.querySelector('[data-funnel-step="is tofu a protein"]')!;
     expect(single).toHaveTextContent("rival.example in Google300a month");
     expect(single.querySelector("a")).toBeNull();
+  });
+});
+
+describe("AssetDetailRoute — the Search tab's Google AI Mode answers", () => {
+  const search = (query: string, fields: Partial<AiModeSnapshot["searches"][number]> = {}) => ({
+    query, answerGiven: true, siteCited: false, citedUrl: null, otherDomains: ["rival.example"], unresolvedLinks: 0, ...fields,
+  });
+
+  it("says for each tracked search whether the answer links to the site, with which page, and to which other sites", async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const data = payload();
+    data.executive = { ...data.executive!, aiMode: { reportDate: today, searches: [
+      search("lunch box ideas", { siteCited: true, citedUrl: "https://meadow.example/lunch", otherDomains: ["rival.example", "plans.example"] }),
+      search("meal plan"),
+      search("weekly plan", { siteCited: null, otherDomains: [], unresolvedLinks: 2 }),
+      search("soup", { answerGiven: null, siteCited: null, otherDomains: [], unresolvedLinks: null }),
+      search("stew", { answerGiven: false, siteCited: null, otherDomains: [] }),
+    ] } };
+    stubFetch(200, data);
+    const { container, findByText } = renderRoute("meadow.example", "", "search");
+    await findByText("Google AI Mode");
+    const section = container.querySelector<HTMLElement>("#ai-mode")!;
+    expect(section).toHaveTextContent(`read ${formatCalendarDate(today)} (today)`);
+    // A search that failed and an answer with links nobody could follow are unknown, not "no link to us".
+    expect(section.querySelector('[data-context-cell="ai-mode"]')).toHaveTextContent("1 of 3" + "2 unknown · 2 links not identified");
+    expect(section.querySelector('[data-funnel-step="ai-mode-searches"]')).toHaveTextContent("Searches5");
+    expect(section.querySelector('[data-funnel-step="ai-mode-site:rival.example"]')).toHaveTextContent("rival.example2answers");
+    expect([...section.querySelectorAll("tbody tr")].map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
+      ["lunch box ideas", "Yes", "Yes", "https://meadow.example/lunch", "rival.example, plans.example", "0"],
+      ["meal plan", "Yes", "No", "—", "rival.example", "0"],
+      ["weekly plan", "Yes", "Unknown", "—", "—", "2"],
+      ["soup", "Unknown", "Unknown", "—", "—", "—"],
+      ["stew", "No", "—", "—", "—", "0"],
+    ]);
+  });
+
+  it("shows nothing about AI Mode for a site without the report", async () => {
+    stubFetch(200, payload());
+    const { container, findByRole } = renderRoute("meadow.example", "", "search");
+    await findByRole("tabpanel");
+    await waitFor(() => expect(container.querySelector("#search-evidence")).not.toBeNull());
+    expect(container.textContent).not.toContain("AI Mode");
   });
 });
 

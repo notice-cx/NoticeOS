@@ -33,6 +33,10 @@ export interface SerpOrganicQuality {
 /** Keep hosts and Google URL kind so the projected domain can be traced to
  * the provider's declared domain or its URL. Query strings can carry tokens. */
 export declare function serpDomainSource(reportedDomain: string, value: string): DomainSource;
+/** What a link to Google itself is: a redirect to a page that its address does
+ * not name, or one of Google's own pages. Null for every other site, Google's
+ * separate sites such as `support.google.com` among them. */
+export declare function googleLinkKind(value: string): 'redirect' | 'own' | null;
 /** The searches of the newest collection that DataForSEO gave no result for. */
 export interface SerpUnanswered {
     reportDate: string;

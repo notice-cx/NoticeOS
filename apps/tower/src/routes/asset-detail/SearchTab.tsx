@@ -3,6 +3,7 @@ import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { Link } from "react-router-dom";
 import { AnalysisEvidence } from "@/components/AnalysisEvidence";
 import type {
+  AiModeSnapshot,
   SearchIntelligenceSnapshot,
   SearchQueryProviderTrend,
   SearchQueryTrends,
@@ -41,16 +42,17 @@ export function SearchTab({
 }) {
   const pathFor = useAssetTabPath();
   const panel = data.executive?.serpPanel ?? null;
+  const aiMode = data.executive?.aiMode ?? null;
   const intelligence = data.executive?.searchIntelligence ?? null;
   const moved = queryMoves(data.executive?.searchQueries ?? null);
 
   // Never a blank tab: a site with no moved queries, tracked panel or search
   // context opens on its own search numbers and the one step to tracking
   // terms, or, with no search numbers at all, the one step to a search source.
-  if (!moved && !panel && !intelligence) return <SearchStart data={data} nowMs={nowMs} />;
+  if (!moved && !panel && !aiMode && !intelligence) return <SearchStart data={data} nowMs={nowMs} />;
   // The block that is this tab's answer (`audit:surfaces`): which queries
-  // moved, else the tracked panel, else the search context.
-  const hero = moved ? "moves" : panel ? "panel" : "context";
+  // moved, else the tracked panel, else the AI answers, else the search context.
+  const hero = moved ? "moves" : panel ? "panel" : aiMode ? "ai-mode" : "context";
 
   return (
     <div id="search-evidence" className="@container flex scroll-mt-4 flex-col gap-8">
@@ -81,6 +83,8 @@ export function SearchTab({
           </Link>
         </section>
       ) : null}
+
+      {aiMode ? <AiModeAnswers snapshot={aiMode} nowMs={nowMs} hero={hero === "ai-mode"} /> : null}
 
       <SearchContext snapshot={intelligence} nowMs={nowMs} hero={hero === "context"} />
 
@@ -235,6 +239,85 @@ function SearchStart({ data, nowMs }: { data: AssetDetailFor<"search">; nowMs: n
     </section>
   );
 }
+
+// --- Google AI Mode ----------------------------------------------------------
+
+/** The most other sites the bars draw; the rows name every one. */
+const AI_MODE_SITES_SHOWN = 6;
+
+/**
+ * For the tracked searches: how many Google AI Mode answered, how many of those
+ * answers link to this site, and which sites they link to beside or instead of
+ * it. The rows, one press away, name the page and the sites of each search. A
+ * search that failed is counted as unknown, never as an answer without a link.
+ */
+function AiModeAnswers({ snapshot, nowMs, hero }: { snapshot: AiModeSnapshot; nowMs: number; hero: boolean }) {
+  const { searches } = snapshot;
+  const unknown = searches.filter((search) => search.siteCited === null && search.answerGiven !== false).length;
+  const unresolved = searches.reduce((sum, search) => sum + (search.unresolvedLinks ?? 0), 0);
+  const answersBySite = new Map<string, number>();
+  for (const domain of searches.flatMap((search) => search.otherDomains)) {
+    answersBySite.set(domain, (answersBySite.get(domain) ?? 0) + 1);
+  }
+  const sites = [...answersBySite].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, AI_MODE_SITES_SHOWN);
+  const answered = searches.filter((search) => search.answerGiven === true).length;
+  const cited = searches.filter((search) => search.siteCited === true).length;
+  const gaps = [
+    unknown > 0 ? `${formatInt(unknown)} unknown` : null,
+    unresolved > 0 ? `${formatInt(unresolved)} ${unresolved === 1 ? "link" : "links"} not identified` : null,
+  ].filter((gap) => gap !== null);
+  return (
+    <section id="ai-mode" {...(hero ? { "data-surface-hero": "" } : {})} className="@container scroll-mt-4 flex min-w-0 flex-col gap-2">
+      <SectionLabel title="Google AI Mode" caption={readAge(snapshot.reportDate, nowMs)} />
+      <div className="grid gap-x-10 gap-y-6 pt-2 @3xl:grid-cols-2">
+        <ContextGroup title="Answers that link to us" figure={`${formatInt(cited)} of ${formatInt(answered)}`} caption={gaps.join(" · ")} marks={{ "data-context-cell": "ai-mode" }}>
+          <FunnelBars
+            ariaLabel={`Google AI Mode: ${formatInt(searches.length)} searches, ${formatInt(answered)} answered, ${formatInt(cited)} with a link to us`}
+            steps={[
+              { key: "ai-mode-searches", label: "Searches", value: searches.length, fill: "bg-foreground/30" },
+              { key: "ai-mode-answered", label: "Answered", value: answered, fill: "bg-traffic/45" },
+              { key: "ai-mode-cited", label: "Link to us", value: cited, fill: "bg-traffic" },
+            ]}
+          />
+        </ContextGroup>
+        {sites.length > 0 ? (
+          <ContextGroup title="Other domains the answers link to">
+            <FunnelBars
+              ariaLabel="Other domains the answers link to, by number of answers"
+              max={answered}
+              steps={sites.map(([domain, answers]) => ({
+                key: `ai-mode-site:${domain}`,
+                label: <span className="break-words">{domain}</span>,
+                value: answers,
+                note: answers === 1 ? "answer" : "answers",
+                fill: "bg-foreground/45",
+              }))}
+            />
+          </ContextGroup>
+        ) : null}
+      </div>
+      <details className="border-t border-border">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium hover:underline focus-visible:outline-ring">
+          Every search · {formatInt(searches.length)}
+        </summary>
+        <ReferenceTable
+          wide
+          head={["Search", "Answered", "Links to us", "Our page", "Other domains", "Links not identified"]}
+          rows={searches.map((search) => [
+            search.query,
+            knownWord(search.answerGiven),
+            search.answerGiven === false ? "—" : knownWord(search.siteCited),
+            search.citedUrl ?? "—",
+            search.otherDomains.join(", ") || "—",
+            search.unresolvedLinks === null ? "—" : formatInt(search.unresolvedLinks),
+          ])}
+        />
+      </details>
+    </section>
+  );
+}
+
+const knownWord = (value: boolean | null) => (value === null ? "Unknown" : value ? "Yes" : "No");
 
 // --- the search context ------------------------------------------------------
 
@@ -651,43 +734,45 @@ function SearchContextRows({
             <summary className="min-h-11 cursor-pointer py-3 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-ring">
               {table.summary}
             </summary>
-            {/* Its own horizontal scroller: a long anchor string must never
-                make the page scroll sideways. */}
-            <div className="overflow-x-auto pb-3">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="text-left text-muted-foreground">
-                    {table.head.map((cell) => (
-                      <th key={cell} className="py-1 pr-3 font-medium">
-                        {cell}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {table.rows.map((cells, index) => (
-                    <tr
-                      key={`${table.key}:${index}`}
-                      className="border-t border-border/60"
-                    >
-                      {cells.map((cell, cellIndex) => (
-                        <td
-                          key={`${cellIndex}:${cell}`}
-                          className={
-                            cellIndex === 0 ? "py-1 pr-3" : "py-1 pr-3 tabular-nums"
-                          }
-                        >
-                          {cell}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ReferenceTable head={table.head} rows={table.rows} />
           </details>
         ))}
       </div>
     </details>
+  );
+}
+
+/** Rows of text in their own horizontal scroller: a long anchor string must
+ * never make the page scroll sideways. `wide` is for a column that holds a
+ * list, which a phone would otherwise squeeze to one word a line. */
+function ReferenceTable({ head, rows, wide = false }: { head: readonly string[]; rows: readonly (readonly string[])[]; wide?: boolean }) {
+  return (
+    <div className="overflow-x-auto pb-3">
+      <table className={cn("w-full text-xs", wide && "min-w-3xl")}>
+        <thead>
+          <tr className="text-left text-muted-foreground">
+            {head.map((cell) => (
+              <th key={cell} className="py-1 pr-3 font-medium">
+                {cell}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((cells, index) => (
+            <tr key={index} className="border-t border-border/60">
+              {cells.map((cell, cellIndex) => (
+                <td
+                  key={`${cellIndex}:${cell}`}
+                  className={cellIndex === 0 ? "py-1 pr-3" : "py-1 pr-3 tabular-nums"}
+                >
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

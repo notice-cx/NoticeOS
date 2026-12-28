@@ -1525,7 +1525,7 @@ own price:
 
 ```bash
 pnpm signals:collect -- --asset example.com --families serp-panel
-pnpm signals:collect -- --asset example.com                               # every family it is due
+pnpm signals:collect -- --asset example.com                               # every family it is due, except ai-mode
 pnpm signals:collect -- --asset example.com --families 'posthog-*'        # PostHog, through the daily collector
 pnpm signals:collect -- --asset example.com --families posthog --start 2026-09-08 --end 2026-09-22
 pnpm signals:collect -- --asset example.com --families visitor-devices,visitor-landings --start 2026-09-01 --end 2026-09-28   # past days of the GA4 visitor reports

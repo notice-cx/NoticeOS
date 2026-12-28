@@ -30,6 +30,8 @@ type TrackedRow = { query: string; device: string; answered: boolean | null; tra
 type Tracked = { reportDate: string | null; rows: TrackedRow[]; totalRows: number };
 type Pair = { query: string; device: string };
 type Question = { question: string; searchVolume: number | null; platform: string | null; competitor: string | null; url: string | null };
+type AiModeRow = { query: string; answerGiven: boolean | null; siteCited: boolean | null; citedUrl: string | null;
+  otherDomains: string | null; unresolvedLinks: number | null };
 type Source = { table: PanelTableInfo; section: string; sql: string };
 
 /** Read optional archived metadata as an object. Arrays and older missing values are absent. */
@@ -209,15 +211,15 @@ function trackedRows(anchor: string, table: PanelTableInfo) {
     'totalRows', (SELECT COUNT(*) FROM dataforseo_serp_panel WHERE ${date('report_date')} = report_day)) AS result FROM latest`;
 }
 
-/** The newest eligible report of one list about competitors, its rows already picked and ordered by `rows`. */
-function competitorList(anchor: string, table: PanelTableInfo, rows: string, order: string, limit: number) {
+/** The newest eligible report of one list, its rows already picked and ordered by `rows`. */
+function newestList(anchor: string, table: PanelTableInfo, rows: string, order: string, limit: number) {
   return `WITH latest AS (SELECT MAX(${date('report_date')}) AS report_day FROM ${table.table} WHERE ${date('report_date')} <= DATE '${anchor}'),
   picked AS (${rows} ORDER BY ${order} LIMIT ${limit})
   SELECT json_object('reportDate', report_day, 'rows', (SELECT list(picked ORDER BY ${order}) FROM picked)) AS result FROM latest`;
 }
 
 /** The terms competitors rank for and the site does not, each with the best placed competitor. */
-const competitorTerms = (anchor: string, table: PanelTableInfo) => competitorList(anchor, table, `
+const competitorTerms = (anchor: string, table: PanelTableInfo) => newestList(anchor, table, `
     SELECT CAST(keyword AS VARCHAR) AS keyword, ${count('search_volume')} AS "searchVolume", ${count('keyword_difficulty')} AS difficulty,
       CAST(competitor_domain AS VARCHAR) AS competitor, ${count('competitor_rank')} AS position, CAST(competitor_url AS VARCHAR) AS url
     FROM ${table.table}, latest WHERE ${date('report_date')} = report_day
@@ -225,11 +227,18 @@ const competitorTerms = (anchor: string, table: PanelTableInfo) => competitorLis
 '"searchVolume" DESC, keyword', COMPETITOR_ROWS);
 
 /** Every wording asked where the AI answer names the competitor and not the site. */
-const competitorQuestions = (anchor: string, table: PanelTableInfo) => competitorList(anchor, table, `
+const competitorQuestions = (anchor: string, table: PanelTableInfo) => newestList(anchor, table, `
     SELECT CAST(question AS VARCHAR) AS question, ${count('ai_search_volume')} AS "searchVolume", CAST(ai_platform AS VARCHAR) AS platform,
       CAST(competitor_domain AS VARCHAR) AS competitor, CAST(competitor_url AS VARCHAR) AS url
     FROM ${table.table}, latest WHERE ${date('report_date')} = report_day AND question IS NOT NULL`,
 '"searchVolume" DESC, question, platform', QUESTION_ROWS);
+
+/** What Google AI Mode answered for each tracked query, the unknown ones included. */
+const aiModeAnswers = (anchor: string, table: PanelTableInfo) => newestList(anchor, table, `
+    SELECT CAST(query AS VARCHAR) AS query, TRY_CAST(answer_given AS BOOLEAN) AS "answerGiven", TRY_CAST(site_cited AS BOOLEAN) AS "siteCited",
+      NULLIF(CAST(cited_url AS VARCHAR), '') AS "citedUrl", CAST(other_domains AS VARCHAR) AS "otherDomains", ${count('unresolved_links')} AS "unresolvedLinks"
+    FROM ${table.table}, latest WHERE ${date('report_date')} = report_day`,
+'query', SERP_ROWS);
 
 /** Wordings of one question as one topic, in its most searched wording. */
 function questionTopics(rows: readonly Question[]) {
@@ -407,12 +416,15 @@ export async function readSearchReview(store: Store, ref: PanelRef, asOf: string
     'competitor_url'], table => competitorTerms(reportDate, table));
   add('dataforseo_competitor_questions', ['report_date', 'question', 'ai_platform', 'ai_search_volume', 'competitor_domain', 'competitor_url'],
     table => competitorQuestions(reportDate, table));
+  add('dataforseo_ai_mode', ['report_date', 'query', 'answer_given', 'site_cited', 'cited_url', 'other_domains', 'unresolved_links'],
+    table => aiModeAnswers(reportDate, table));
   for (const name of BING_REPORTS) add(name, ['report_date'], table => bingReport(reportDate, table));
 
   const { data, unavailable } = await readSources(ref.folder, reads);
   const tracked = data.get('dataforseo_serp_panel') as Tracked | undefined;
   const terms = data.get('dataforseo_competitor_terms') as { reportDate: string | null; rows: Json[] | null } | undefined;
   const questions = data.get('dataforseo_competitor_questions') as { reportDate: string | null; rows: Question[] | null } | undefined;
+  const aiMode = data.get('dataforseo_ai_mode') as { reportDate: string | null; rows: AiModeRow[] | null } | undefined;
   const gsc = matchedWeeks(data.get('signal_trend_daily') as Daily | undefined, ['clicks', 'impressions']);
   const ga4 = matchedWeeks(data.get('ga4_traffic_acquisition') as Daily | undefined, ['sessions', 'engagedSessions', 'keyEvents']);
   const bing = matchedWeeks(data.get('bing_webmaster_rank_traffic') as Daily | undefined, ['clicks', 'impressions']);
@@ -437,7 +449,7 @@ export async function readSearchReview(store: Store, ref: PanelRef, asOf: string
       movements: week?.status === 'comparable' ? source?.movements ?? [] : null,
       ...section === 'bingPages' && { fourWeeks: fourWeeks(source, source?.weeks ?? [], end, DAYS, 'missingWeeks') } };
   }
-  const searchFamily = (name: string) => /^(dataforseo-serp-panel|dataforseo-competitor-|gsc-(page|query)$|ga4-traffic-acquisition|bing-webmaster-)/u.test(name);
+  const searchFamily = (name: string) => /^(dataforseo-serp-panel|dataforseo-competitor-|dataforseo-ai-mode$|gsc-(page|query)$|ga4-traffic-acquisition|bing-webmaster-)/u.test(name);
   const attention = panel.attention.filter(note => note.family === null || searchFamily(note.family));
   const sources = panel.families.filter(source => searchFamily(source.family)).map(source => ({
     family: source.family, table: source.table, status: source.status, newestReportDate: source.newestReportDate, ageDays: source.ageDays,
@@ -452,6 +464,9 @@ export async function readSearchReview(store: Store, ref: PanelRef, asOf: string
       terms: terms?.reportDate ? { reportDate: terms.reportDate, rows: terms.rows ?? [] } : null,
       questions: questions?.reportDate ? { reportDate: questions.reportDate, topics: questionTopics(questions.rows ?? []) } : null,
     },
+    // Null for the same reason. An answer or a citation nobody could read is null, never false.
+    aiMode: aiMode?.reportDate ? { reportDate: aiMode.reportDate,
+      searches: (aiMode.rows ?? []).map(row => ({ ...row, otherDomains: row.otherDomains?.split('|').filter(Boolean) ?? [] })) } : null,
     comparisons: {
       gscProperty: { ...gsc, grain: 'property-day' }, gscPages: detail('gsc_page'), gscQueries: detail('gsc_query'),
       ga4OrganicSearch: { ...ga4, grain: 'channel-day' },

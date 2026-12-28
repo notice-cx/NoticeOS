@@ -1,5 +1,5 @@
 import { ASSET_ID_RE } from '../packages/contract/src/configuration.mjs';
-import { DATAFORSEO_BASE_REPORTS, DATAFORSEO_PANEL_REPORT, DATAFORSEO_PERIODIC_REPORTS } from '../packages/contract/src/signal-families.mjs';
+import { DATAFORSEO_AI_MODE_REPORT, DATAFORSEO_BASE_REPORTS, DATAFORSEO_PANEL_REPORT, DATAFORSEO_PERIODIC_REPORTS } from '../packages/contract/src/signal-families.mjs';
 import type { Transaction, WorkspaceStore } from '../packages/postgres/src/store.mjs';
 
 export const CUSTOMER_PROVIDERS = ['mediavine', 'stripe', 'bing-webmaster', 'posthog', 'clarity'] as const;
@@ -57,7 +57,7 @@ const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const PUBLIC_HOST = /^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/u;
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const provider = (id: unknown): id is CustomerProvider => CUSTOMER_PROVIDERS.some(item => item === id);
-const paidFamilies = new Set<string>([...DATAFORSEO_BASE_REPORTS, ...DATAFORSEO_PERIODIC_REPORTS, DATAFORSEO_PANEL_REPORT]);
+const paidFamilies = new Set<string>([...DATAFORSEO_BASE_REPORTS, ...DATAFORSEO_PERIODIC_REPORTS, DATAFORSEO_PANEL_REPORT, DATAFORSEO_AI_MODE_REPORT]);
 const paidKeys = new Set(['workspaceId', 'connectionId', 'secretVersion', 'assets', 'weekly', 'recovery', 'approvedMonthlyCapUsd']);
 
 function paidAsset(value: unknown): value is CustomerDataForSeoApproval['assets'][number] {

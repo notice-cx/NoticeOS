@@ -17,7 +17,7 @@ import { REPO_ROOT } from '../test-config-isolation.mjs';
 import { availableCustomerPort } from './customer-ports.mjs';
 
 const MINUTE = 60_000;
-const PANEL = '/v3' + DATAFORSEO_REPORT_PATHS.panel;
+const SEARCHES = [DATAFORSEO_REPORT_PATHS.panel, DATAFORSEO_REPORT_PATHS.aiMode].map(report => '/v3' + report);
 
 /** The real scheduling entrypoint, bundled for Node. */
 async function loadCustomerSchedule(root) {
@@ -116,9 +116,10 @@ async function paidSchedule(root, db, clock, release, { startAt, sites, families
   // collection does not count it, so these are saved as the test's time starts.
   db.cluster.run(`UPDATE noticeos.integration_connections SET created_at=:'at'::timestamptz, updated_at=:'at'::timestamptz WHERE workspace_id=:'ws'::uuid`,
     { vars: { ws, at: new Date(startAt).toISOString() } });
-  const policy = customerCollectionPolicy({ googleDaily: googleArchives > 0, extendedArchives: googleArchives > 0,
+  const approve = approved => customerCollectionPolicy({ googleDaily: googleArchives > 0, extendedArchives: googleArchives > 0,
     models: briefings ? [{ workspaceId: ws, baseUrl: 'https://model.example.com/v1/' }] : [], paidDataForSeo: [{ workspaceId: ws, connectionId,
-    secretVersion: 1, approvedMonthlyCapUsd: cap, weekly: true, recovery: true, assets: names.map(asset => ({ asset, families })) }] });
+    secretVersion: 1, approvedMonthlyCapUsd: cap, weekly: true, recovery: true, assets: names.map(asset => ({ asset, families: approved[asset] ?? families })) }] });
+  let policy = approve({});
   const bucket = {
     async put(key, value, options = {}) {
       const bytes = Buffer.from(typeof value === 'string' ? value : new Uint8Array(value.buffer ?? value, value.byteOffset ?? 0, value.byteLength));
@@ -145,7 +146,7 @@ async function paidSchedule(root, db, clock, release, { startAt, sites, families
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.origin === DATAFORSEO_ORIGIN && url.pathname === DATAFORSEO_ACCOUNT_PATH) return Response.json({ status_code: 20000, money: { balance: 40 } });
     if (url.origin !== DATAFORSEO_ORIGIN) return new Response(null, { status: 204 });
-    const [task] = JSON.parse(init.body), search = url.pathname === PANEL;
+    const [task] = JSON.parse(init.body), search = SEARCHES.includes(url.pathname);
     const call = { site: task.tag.split(':')[0], report: task.tag.split(':')[1], request: `${url.pathname} ${init.body}`, at: clock.now(), index: purchases.length };
     purchases.push(call);
     const aborted = new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal.reason), { once: true }));
@@ -186,8 +187,13 @@ async function paidSchedule(root, db, clock, release, { startAt, sites, families
     return { outcome: 'ran' };
   }, targets: async () => [{ job: 'panel-refresh', schedule: { enabled: true, cron: '10 13 * * *' }, assets: names }] };
   const backup = { ...own('backup', { ok: true }), operatorNotice: () => null, ownerless: async () => false };
-  /** The app starts, as after a restart, with `resumeSince` as its settings file's date. */
-  const start = async ({ resumeSince = startAt } = {}) => {
+  /** The app starts, as after a restart, with `resumeSince` as its settings file's date.
+   * `approved` maps a site to the reports that the settings name for it from now on. */
+  const start = async ({ resumeSince = startAt, approved } = {}) => {
+    if (approved) {
+      policy = approve(approved);
+      env.NOTICEOS_CUSTOMER_COLLECTION = JSON.stringify(policy);
+    }
     forgetIsolateState();
     died = Promise.withResolvers();
     current = createCustomerSchedules({ workspaces: [binding], connectionString: db.address, grantConnectionString: db.grantConnectionString,

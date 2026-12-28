@@ -22,6 +22,21 @@ export function serpDomainSource(reportedDomain, value) {
     const hosted = GOOGLE_HOST.test(urlDomain) && (!bare || url.pathname !== '/');
     return { reportedDomain, urlDomain, googleUrlKind: internal ? 'internal' : hosted ? 'hosted' : null };
 }
+/** What a link to Google itself is: a redirect to a page that its address does
+ * not name, or one of Google's own pages. Null for every other site, Google's
+ * separate sites such as `support.google.com` among them. */
+export function googleLinkKind(value) {
+    let url;
+    try {
+        url = new URL(value);
+    }
+    catch {
+        return null;
+    }
+    if (!GOOGLE_SEARCH_DOMAIN.test(url.hostname))
+        return null;
+    return /^\/(?:goto|url|imgres|aclk)\/?$/u.test(url.pathname) ? 'redirect' : 'own';
+}
 /** The newest report date and its first row for each search and device. */
 function newestPanel(rows) {
     const reportDate = rows.reduce((latest, row) => row.report_date > latest ? row.report_date : latest, '');
