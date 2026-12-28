@@ -183,10 +183,10 @@ describe('a product that leaves its AdSense site', () => {
   const DAY = 86_400_000;
   const { fetchImpl, reports, refused } = google();
   /** The daily run, `day` days after the first. */
-  const run = async (day: number) => {
+  const run = async (day: number, assets?: string[]) => {
     fetchImpl.mockClear();
     const { body } = await getConfigDocument(env, 'config/integrations.json');
-    return runAdSenseRevenue(env, { fetchImpl, nowMs: NOW + day * DAY, laneRegister: body as LaneRegister });
+    return runAdSenseRevenue(env, { fetchImpl, nowMs: NOW + day * DAY, laneRegister: body as LaneRegister, assets });
   };
   const reads = async () => (await pgRows(
     `SELECT account_ref AS site, last_day::text AS through, left_on::text AS "left" FROM noticeos.revenue_reads
@@ -217,6 +217,18 @@ describe('a product that leaves its AdSense site', () => {
     expect(await reads()).toEqual(moved);
     await run(2);
     expect(await reads()).toEqual([...moved, [OTHER_SITE, '2026-09-10', null]]);
+    expect(await earnings()).toEqual([{ asset: ASSET, day: '2026-09-08' }, { asset: ASSET, day: '2026-09-09' }]);
+  });
+
+  it.each([
+    ['Collect now, after a day whose usual read failed', [ASSET], 1], ['a second run of the whole job', undefined, 0],
+  ])('and is collected at once by %s keeps the day of the move', async (_, assets, late) => {
+    await asOwner(`UPDATE noticeos.revenue_reads SET read_at = read_at - interval '${late} days'`);
+    await changeMapping(ASSET, { status: 'needs-setup', adsenseSite: OTHER_SITE });
+    expect(await run(0.1, assets)).toMatchObject({ sites: [{ asset: ASSET, code: 'unpublished' }] });
+    expect(await reads()).toEqual([first, [OTHER_SITE, '2026-09-08', null]]);
+    await run(1);
+    expect(await reads()).toEqual([first, [OTHER_SITE, '2026-09-08', null], found, last, [OTHER_SITE, '2026-09-09', null]]);
     expect(await earnings()).toEqual([{ asset: ASSET, day: '2026-09-08' }, { asset: ASSET, day: '2026-09-09' }]);
   });
 

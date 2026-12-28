@@ -185,13 +185,23 @@ nothing. A day that was never read turns the month's estimated revenue into a
 dash, and the 28-day and 90-day totals that include it.
 
 When you map an asset to another AdSense site or set it to **Not using**, the
-next collection saves its own day as the day the asset left the old site, and
-reads that site one last time, up to the day before. The move then leaves no
-missing day. From the saved day on, the days of a break do not count as
-missing, even when the last read fails or AdSense is disconnected. Archiving an
-asset also ends its use of the site, without a last read. When another asset
-uses the old site by then and the first one never earned anything there, the
-site's earnings go to the asset that uses it now.
+next scheduled collection saves its own day as the day the asset left the old
+site, and reads that site one last time, up to the day before. What the old
+site earned until then counts for the asset, and the move leaves no missing
+day. **Collect now** reads only the site the asset uses now and leaves that
+last read to the schedule.
+
+From the saved day on, the days of a break do not count as missing, even when
+the last read fails or AdSense is disconnected. Archiving an asset also ends
+its use of the site, without a last read. When another asset uses the old site
+by then and the first one never earned anything there, the site's earnings go
+to the asset that uses it now.
+
+An asset that returns to a site counts as back from the first collection that
+works there. When collection fails after the return until the asset stops using
+the site again, or for so long that a later collection no longer reaches those
+days, the days between count as part of the break. They are not shown as
+missing, and the total can be too small.
 
 A day stays missing when:
 

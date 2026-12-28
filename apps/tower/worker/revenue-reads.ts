@@ -29,7 +29,7 @@ export async function loadRevenueReads(store: WorkspaceStore, assets: readonly s
          SELECT asset_id, source, last_day,
                 COALESCE(left_on, LEAST(MIN(first_day) OVER later, MIN(left_on) OVER later)) - 1 AS owed_through
            FROM noticeos.revenue_reads WHERE $1::text[] IS NULL OR asset_id = ANY($1::text[])
-         WINDOW later AS (PARTITION BY asset_id, source, account_ref ORDER BY read_at ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING)
+         WINDOW later AS (PARTITION BY asset_id, source, account_ref ORDER BY read_at DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
        )
        SELECT asset_id AS asset, source, MAX(last_day)::text AS through,
               (json_agg(json_build_object('from', last_day + 1, 'to', owed_through) ORDER BY last_day)

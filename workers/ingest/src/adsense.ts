@@ -208,7 +208,8 @@ const userOf = (register: LaneRegister, eligible: ReadonlySet<string>, site: str
  * up to the day before. A read goes back 28 days or more: after one that is
  * newer, it leaves no day between them. After an older one the product may have
  * left long before that day, so the site is then read only where its earnings
- * go to the product that uses it now. */
+ * go to the product that uses it now. A site the product still used today waits
+ * for the next day's run, which also reads what it earned today. */
 async function leaveSites(env: IngestEnv, eligible: ReadonlySet<string>, at: string): Promise<(Target & { leftOn: string })[]> {
   return env.STORE.write(async tx => {
     if (!await savesReads(tx)) return [];
@@ -227,7 +228,9 @@ async function leaveSites(env: IngestEnv, eligible: ReadonlySet<string>, at: str
               EXISTS (SELECT 1 FROM noticeos.revenue_observations o
                        WHERE o.source = $1 AND o.account_ref = site AND o.asset_id = asset) AS earned
          FROM newest JOIN noticeos_ref.revenue_sources s ON s.source = $1
-        WHERE left_on IS NULL OR last_day IS NULL ORDER BY asset, site`, [ADSENSE_REVENUE_SOURCE, at]);
+        WHERE (left_on IS NULL OR last_day IS NULL)
+          AND (last_read AT TIME ZONE s.time_zone)::date < ($2::timestamptz AT TIME ZONE s.time_zone)::date
+        ORDER BY asset, site`, [ADSENSE_REVENUE_SOURCE, at]);
     const unused = open.filter(target => !eligible.has(target.asset) || !uses(register, target));
     for (const { asset, site, leftOn } of unused.filter(({ saved }) => !saved)) await tx.execute(
       `INSERT INTO noticeos.revenue_reads (workspace_id, asset_id, source, account_ref, read_at, left_on)
@@ -291,8 +294,10 @@ export async function runAdSenseRevenue(env: IngestEnv, options: Options): Promi
   const selected = targets.filter(({ asset }) => requested === null || requested.has(asset));
   const now = options.nowMs ?? Date.now();
   const at = new Date(now).toISOString();
-  // Dated before this run's reads: a last read that works then replaces it.
-  const leaving = (await leaveSites(env, eligible, new Date(now - 1).toISOString())).filter(({ asset }) => requested === null || requested.has(asset));
+  // Collect now can follow a change at once, before the day it was made on is
+  // over: the scheduled run finds it. Dated before this run's reads: a last
+  // read that works then replaces it.
+  const leaving = requested ? [] : await leaveSites(env, eligible, new Date(now - 1).toISOString());
   const unmapped: AdSenseRun = { outcome: 'skipped', detail: 'No products are mapped to AdSense.', sites: [] };
   if (selected.length === 0 && leaving.length === 0) return unmapped;
 
