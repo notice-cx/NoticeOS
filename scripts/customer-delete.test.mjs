@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { noReadingUnderWay } from './customer-cached-readings.mjs';
 import { deletedOn } from './customer-deleted-workspaces.mjs';
-import { deletePerson, deleteWorkspace, reportFiles, SIGN_IN_TABLES } from './customer-delete.mjs';
+import { DeleteRefused, deletePerson, deleteWorkspace, reportFiles, SIGN_IN_TABLES } from './customer-delete.mjs';
 import { findPostgres } from './postgres-dev.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
 import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
@@ -188,11 +188,15 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       const without = started(north.id);
       assert.deepEqual([names(without), without.mounts.filter(mount => mount.endsWith(':/cache'))], ['/cache', []], 'Docker would make a missing folder as root');
       assert.deepEqual([started('person', 'delete').mounts.filter(mount => mount.endsWith(':/cache')), existsSync(mounted)], [[], false]);
-      const parent = path.dirname(mounted);
-      chmodSync(parent, 0o600);
-      const closed = ['check', 'delete'].map(action => run(action, north.id));
-      chmodSync(parent, 0o700);
-      assert.deepEqual(closed.map(({ status, stdout }) => [status === 0, stdout]), [[false, ''], [false, '']], 'a folder that cannot be reached is not a missing one');
+      const app = path.join(server, 'state/.local/compose-customer');
+      mkdirSync(path.join(app, 'customer/reports'), { recursive: true });
+      for (const closed of [path.dirname(mounted), path.join(app, 'customer'), app, path.join(server, 'state')]) for (const action of ['check', 'delete']) {
+        chmodSync(closed, 0o600);
+        const { status, stdout, stderr } = run(action, north.id);
+        chmodSync(closed, 0o700);
+        assert.deepEqual([status, stdout, stderr], [1, '', `This account cannot open ${realpathSync(closed)}. Nothing was changed.\n`], 'what cannot be reached is not missing');
+      }
+      assert.ok(!existsSync(mounted));
       assert.equal(started(north.id, 'delete').mounts.filter(mount => mount.endsWith(':/cache')).length, 1, 'a deletion makes the missing folder');
       const present = started(north.id);
       assert.deepEqual([names(present), present.mounts.filter(mount => mount.endsWith(':/cache')).map(mount => path.relative(server, mount))], ['/cache', ['state/.wrangler/state/v3/cache:/cache']]);
@@ -217,10 +221,17 @@ test('a deleted customer is gone from the server, and the other one is unchanged
         await assert.rejects(workspace(action, { databaseUrl: undefined }), /no DATABASE_URL\. Nothing was changed/u);
         await assert.rejects(workspace(action, { cache: undefined }), /older than the server[^.]*\. Use the script from the commit of the server's version\. Nothing was changed/u);
       }
-      const kept = readdirSync(cache).map(folder => path.join(cache, folder)), blobs = kept.map(folder => path.join(folder, 'blobs')).filter(folder => existsSync(folder));
-      for (const [folder, mode] of [[cache, 0o600], [blobs[0], 0], [blobs[0], 0o500]]) {
+      const theirs = path.join(reports, north.id), closing = [[reports, 0o600], [restored, 0o600], [theirs, 0], [theirs, 0o500], [path.join(theirs, 'shop'), 0]];
+      for (const store of [cache, files]) {
+        const blobs = readdirSync(store).map(folder => path.join(store, folder, 'blobs')).find(folder => existsSync(folder));
+        closing.push([store, 0o600], [blobs, 0], [blobs, 0o500]);
+      }
+      for (const [folder, mode] of closing) for (const action of ['check', 'delete']) {
         chmodSync(folder, mode);
-        try { await assert.rejects(workspace('delete', { ask: () => assert.fail('asked although the kept readings cannot be opened') }), { code: 'EACCES' }); } finally { chmodSync(folder, 0o700); }
+        try {
+          await assert.rejects(workspace(action, { ask: () => assert.fail('asked although a folder cannot be opened') }),
+            error => error instanceof DeleteRefused && /^The stored files could not be opened: EACCES[^\n]*\. Nothing was changed\.$/u.test(error.message), `${action} ${path.relative(root, folder)}`);
+        } finally { chmodSync(folder, 0o700); }
       }
       assert.equal(cachedTexts().length, 5);
       assert.match(said.at(-1), /^Nothing was changed\.[\s\S]*customer-runtime\.json names it in workspaces, and[^.]*\. The app leaves the workspace out at its next start and puts South & Co in its place\./u);

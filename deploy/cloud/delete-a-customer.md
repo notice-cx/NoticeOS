@@ -67,11 +67,12 @@ WORKSPACE=<workspace id>
    cannot save a file while files are deleted. It deletes the files, and then the
    records in one step.
 
-   After that it always waits 50 seconds, and says so. A page that somebody
+   After that it always waits 60 seconds, and says so. A page that somebody
    opened just before can still be fetching calendar events or visitor numbers,
    and the app saves them when they arrive. The slowest such fetch has 20 seconds
    to sign in at Google, 10 seconds for each of two reports, and 10 seconds to
-   reach the database. After the wait, nothing new of the workspace can arrive.
+   reach the database. The other 10 seconds are room for saving it. After the
+   wait, nothing new of the workspace can arrive.
 
    Last, it deletes the kept calendar events and visitor numbers. The other
    workspaces keep theirs in the same index, and the app cannot save one while the
@@ -80,7 +81,15 @@ WORKSPACE=<workspace id>
    entries.
 
    - **If it is interrupted,** run the same command again. The workspace stays
-     closed until then.
+     closed until then. When its records were already deleted, as during the
+     60 seconds, the command asks for the workspace's address, because the name is
+     gone. The list it shows first has the address.
+   - **If it says that the stored files could not be opened,** nothing was
+     changed. Give the account that owns the installation access to the folder in
+     the message, and run the same command again. In `~/noticeos/state`, `/cache`
+     is `.wrangler/state/v3/cache`, `/files` is `.wrangler/state/v3/r2` and
+     `/reports` is `.local/compose-customer/customer/reports`. `/restored` is
+     `~/noticeos/restored-workspaces`.
    - **If Google does not answer,** no record or file is deleted and the workspace
      is open again. The message names each sign-in that Google had already ended:
      its collection has stopped. Try again soon, or add `--without-google` and ask the customer to remove
@@ -98,10 +107,17 @@ WORKSPACE=<workspace id>
 
 4. Do [After each deletion](#after-each-deletion).
 
-**A workspace that was deleted with a version from before December 27, 2026** can
-still have copies of its Cloudflare databases on the server, because the command
-did not delete them then. Run `check` with its id. When it counts any copies, run the deletion
-again. It asks for the workspace's address, because the name is gone.
+**A workspace that was deleted with an older version** can still have data on the
+server, because the command did not delete it then:
+
+- Calendar events and visitor numbers kept for its pages, when the list that the
+  command showed did not count them.
+- Copies of its Cloudflare databases, when the version was from before December
+  27, 2026.
+
+Run `check` with the id of each such workspace. When it counts any, run the
+deletion again, which removes them. It asks for the workspace's address, because
+the name is gone.
 
 ## Delete a person's account
 
@@ -269,8 +285,12 @@ Nobody needs to run anything for these. The app deletes them once an hour:
 ## Measured time
 
 Two invented customers with 300,000 readings and 1,000 report files each, on
-throwaway containers on a Mac laptop. `check` took 0.5 seconds and `delete`
-0.8 seconds, without the wait for running jobs. The other customer saved a
-note through the app every 100 ms the whole time. Every note was saved, the
-slowest in 0.2 seconds, and its records, readings and files were the same
+throwaway containers on a Mac laptop. `check` took 0.5 seconds. The work of
+`delete` took 0.8 seconds, without the wait for running jobs. The other customer
+saved a note through the app every 100 ms the whole time. Every note was saved,
+the slowest in 0.2 seconds, and its records, readings and files were the same
 afterwards.
+
+That was measured before the command had its wait of 60 seconds. A deletion now
+takes at least a minute, because the app can need almost that long to save the
+last calendar events or visitor numbers it was still fetching.

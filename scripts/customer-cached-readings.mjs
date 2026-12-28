@@ -12,9 +12,13 @@ import { CONNECTION_TIMEOUT_MS, storeLocation } from '../packages/postgres/src/s
 
 const CACHE_STORE = 'miniflare-CacheObject';
 const BATCH = 100; // About a millisecond of the lock.
-/** The longest from the start of a reading until the app has saved it: what the
+/** The longest from the start of a reading until the app saves it: what the
  * providers may take, and one wait for a database connection. */
-export const LONGEST_READING_MS = LONGEST_CACHED_READ_MS + CONNECTION_TIMEOUT_MS;
+const LONGEST_READING_MS = LONGEST_CACHED_READ_MS + CONNECTION_TIMEOUT_MS;
+/** Room for what has no limit of its own: a reading's queries and saving it. */
+const ROOM_MS = 10_000;
+/** How long a deletion waits for the last reading (lastReadingOver). */
+export const LAST_READING_WAIT_MS = LONGEST_READING_MS + ROOM_MS;
 
 /** The part between two slashes that every key of a workspace has, and no other
  * workspace's: a digest of the app's database address and the workspace's id
@@ -47,7 +51,7 @@ export async function lastReadingOver({ longest, say }) {
 
 /** Only a folder that is missing is an empty one. One that this account cannot
  * open or change stops the command, already when it counts. */
-function present(folder) {
+export function present(folder) {
   if (!fs.statSync(folder, { throwIfNoEntry: false })) return false;
   fs.accessSync(folder, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
   return true;

@@ -14,6 +14,13 @@ umask 077
 
 fail() { echo "$1" >&2; exit 1; }
 usage() { sed -n '5,8p' "$0" | sed 's/^# *//' >&2; exit 2; }
+# What is below a folder that this account cannot open looks missing, and would
+# stay without a word. So this stops for such a path, and not for a missing one.
+reach() {
+  above=${1%/*}
+  while [ ! -d "$above" ]; do above=${above%/*}; done
+  [ -x "$above" ] || fail "This account cannot open $above. Nothing was changed."
+}
 setting() { sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" "$folder/installation.env" | tail -n 1; }
 
 [ "$#" -ge 3 ] || usage
@@ -43,14 +50,12 @@ cache="$stored/cache"
 app="$state/.local/compose-customer"
 reports="$app/customer/reports"
 settings="$state/installation/customer-runtime.json"
+reach "$settings"
+if [ "$subject" != person ]; then reach "$cache"; reach "$reports"; fi
 # A server that was just restored has no such folder before the app's first start.
 if [ "$action" = delete ] && [ -f "$settings" ]; then mkdir -p "$app"; fi
-# A cache folder that this account cannot reach is not a missing one. A deletion
-# makes a missing one, so that it also sees what the app saves in the meantime.
-if [ "$subject" != person ]; then
-  [ "$action" = check ] || mkdir -p "$cache"
-  (cd "$stored") || fail "This account cannot open the app's files. Nothing was changed."
-fi
+# With this folder, a deletion also sees what the app saves in the meantime.
+if [ "$action" = delete ] && [ "$subject" != person ]; then mkdir -p "$cache"; fi
 [ -d "$app" ] || app=
 [ -d "$cache" ] || cache=
 [ -d "$reports" ] || reports=
