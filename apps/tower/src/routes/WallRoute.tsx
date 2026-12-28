@@ -54,7 +54,7 @@ export function WallRoute() {
   const dashboard = data?.dashboard;
   const layout = useMemo(() => dashboard ? drawnLayout(dashboard) : null, [dashboard]);
   const weather = useWallWeather(layout, now);
-  const running = useRunningVersion().data;
+  const running = useRunningVersion();
 
   if (!data || layout === null) {
     if (isError) {
@@ -90,7 +90,7 @@ export function WallRoute() {
         meetings={upcoming.data}
         calendarState={calendarReadState(upcoming)}
         weather={weather}
-        version={running ? versionText(running.version, data.osTimeZone) : undefined}
+        version={versionText(running, data.osTimeZone)}
         ga4Realtime={realtime.data}
         ga4RealtimeError={realtime.isError}
         reportGa4Today={reportGa4Today}

@@ -13,6 +13,7 @@ import { AppToaster } from '@/lib/toaster';
 import { BrowserRuntimeProvider, type BrowserContextValue } from '@/lib/browser-context';
 import { captureBrowserLanding, createBrowserEntry, type BrowserEntry as Entry } from '@/lib/browser-entry';
 import { demoVisitBase } from '@/lib/demo-visit';
+import { NOTICE_UPDATED } from '@/lib/running-version';
 import { reportUse } from '@/lib/sign-in-use';
 import { isTvDashboard, usesWorkspacePaths } from '@/lib/workspace-path';
 import { demoViewer } from '@shared/demo-viewer';
@@ -117,7 +118,7 @@ export function AppUpdateNotice({ release, reload = reloadPage, onReadRecovery }
   }, [state, release, reload, onReadRecovery]);
   if (state === 'current' || state === 'read-only') return null;
   return <div className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-xl shadow-lg" data-app-update>
-    <StatusBanner subject="app:release" lead={state === 'changed' ? 'Notice updated' : 'App version unavailable'}>
+    <StatusBanner subject="app:release" lead={state === 'changed' ? NOTICE_UPDATED : 'App version unavailable'}>
       <a className="font-medium text-foreground underline underline-offset-4" href={window.location.href}
         target="_blank" rel="noopener noreferrer">Open app in new tab</a>
     </StatusBanner>

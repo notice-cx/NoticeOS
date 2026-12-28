@@ -1,5 +1,6 @@
 // The running version, in Settings and on the Wall: what it says, that an open
-// page follows an update, and that the public demo never asks.
+// page follows an update or stops naming the old version, and that the public
+// demo never asks.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render as renderBare } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -7,8 +8,10 @@ import { act, render, screen } from "./render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunningVersion } from "@shared/running-version";
 import type { SystemBand } from "@shared/wall";
+import { withAppRelease } from "@shared/app-release";
 import { WallStrip } from "@/components/wall/WallStrip";
 import { useRunningVersion } from "@/hooks/useRunningVersion";
+import { createAppRelease } from "@/lib/app-release";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
 import { versionText } from "@/lib/running-version";
@@ -27,8 +30,7 @@ function Client({ children }: { children: ReactNode }) {
 }
 /** The Wall's header beside the read its route makes. */
 function Wall() {
-  const running = useRunningVersion().data;
-  return <WallStrip system={{} as SystemBand} assets={[]} nowMs={Date.now()} version={running ? versionText(running.version, ZONE) : undefined} />;
+  return <WallStrip system={{} as SystemBand} assets={[]} nowMs={Date.now()} version={versionText(useRunningVersion(), ZONE)} />;
 }
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
@@ -57,7 +59,7 @@ describe("the running version", () => {
     expect(screen.queryByText(/Running here since/)).toBeNull();
   });
 
-  it("changes on an open Wall after an update, and stays through the restart's failed reads", async () => {
+  it("changes on an open Wall after an update that leaves the app unchanged, and stays through the restart's failed reads", async () => {
     fetchRunningVersion.mockResolvedValue({ version: OLD });
     const { container } = render(<Client><Wall /></Client>);
     const line = () => container.querySelector("[data-strip-version]");
@@ -70,6 +72,31 @@ describe("the running version", () => {
     fetchRunningVersion.mockResolvedValue({ version: NEW });
     await wait(60_000);
     expect(line()).toHaveTextContent("Version Sep 6, 2026 · bbbbbbb");
+  });
+
+  it.each([
+    { after: "an update of the app", away: false, wall: "Notice updated", settings: "Notice updated. Reload this page to see the new version." },
+    { after: "a proxy answered for the restarting server", away: true, wall: "Couldn’t read the version", settings: "Couldn’t read the version" },
+  ])("is no longer the old one on a page the server stopped answering, after $after", async ({ away, wall, settings }) => {
+    const [opened, updated] = ["a".repeat(64), "b".repeat(64)];
+    let server = { release: opened, version: OLD, away: false };
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => server.away ? new Response(null, { status: 502 })
+      : withAppRelease(new Request(String(input), init), async () => Response.json({ version: server.version }), server.release));
+    const runtime = createBrowserRuntime({ mode: "standalone", clientGeneration: 1 },
+      { origin: location.origin, fetch, appRelease: createAppRelease(fetch, opened), sendAnswer: async () => {} });
+    const { container } = renderBare(
+      <BrowserRuntimeProvider value={{ runtime, workspaceLabel: null }}><Client><Wall /><RunningVersionLine timeZone={ZONE} /></Client></BrowserRuntimeProvider>);
+    const strip = () => container.querySelector("[data-strip-version]"), line = () => container.querySelector("[data-running-version]");
+    await wait(10);
+    expect(strip()).toHaveTextContent("Version Sep 4, 2026 · aaaaaaa");
+    expect(line()).toHaveTextContent("Version Sep 4, 2026 · aaaaaaa");
+
+    server = { release: updated, version: NEW, away };
+    await wait(60_000);
+    server.away = false;
+    await wait(60_000);
+    expect(strip()?.textContent).toBe(wall);
+    expect(line()?.textContent).toBe(settings);
   });
 
   it("is never asked for by the public demo", async () => {

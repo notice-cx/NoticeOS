@@ -16,6 +16,8 @@ Under the list of sections, or at the end of the page on a phone, two lines show
 - **Version**: the date the version was made and the start of its commit, such as **Dec 28, 2026 · 1a2b3c4**. **with local changes** follows when it was built from a checkout with uncommitted changes. **No known version** means that Notice cannot tell, as on a development stack.
 - **Running here since**: when this installation first started that version. A restart keeps the time, and an update or a rollback starts a new one. The line is left out when the time could not be saved.
 
+After an update of the app, a page that was already open cannot read the new version. It then says **Notice updated. Reload this page to see the new version.** Save or copy unfinished changes first, because a reload discards them. **Couldn’t read the version** means that the server did not answer.
+
 Everyone who is signed in to a customer workspace sees them. The sign-in page and the public demo do not show them.
 
 ### General
