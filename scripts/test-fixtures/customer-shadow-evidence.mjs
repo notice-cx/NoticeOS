@@ -4,8 +4,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { REPO_ROOT } from '../test-config-isolation.mjs';
-import { openWorkspaceStore } from '../../packages/postgres/src/store.mjs';
+import { REPO_ROOT } from '../test-config-isolation.mts';
+import { openWorkspaceStore } from '../../packages/postgres/src/store.mts';
 
 const zone = 'Europe/Paris';
 const reason = 'Set the reporting time zone';

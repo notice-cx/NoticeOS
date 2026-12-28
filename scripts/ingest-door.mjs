@@ -212,9 +212,9 @@ export function doorIsHeld(door = DEFAULT_DOOR, { timeoutMs = 1000, connect = ne
 }
 
 /** The operator bearer the ingest routes require, from the gitignored
- * dev-secrets file of this installation's home (scripts/dev-secrets.mjs). */
+ * dev-secrets file of this installation's home (scripts/dev-secrets.mts). */
 export async function operatorToken() {
-  const { readDevSecretBindings } = await import('./dev-secrets.mjs');
+  const { readDevSecretBindings } = await import('./dev-secrets.mts');
   const { bindings } = await readDevSecretBindings();
   const token = bindings?.OPERATOR_TOKEN;
   if (typeof token !== 'string' || token.trim() === '') {

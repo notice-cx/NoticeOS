@@ -9,8 +9,8 @@ import {
   DATAFORSEO_PANEL_REPORT,
   DATAFORSEO_COMPETITOR_REPORTS,
   DATAFORSEO_PERIODIC_REPORTS,
-} from './signal-families.mjs';
-import { MAX_REPORT_COST_USD, type SearchPanels } from './search-terms.mjs';
+} from './signal-families.mts';
+import { MAX_REPORT_COST_USD, type SearchPanels } from './search-terms.mts';
 
 export { DATAFORSEO_AI_MODE_REPORT, DATAFORSEO_BASE_REPORTS, DATAFORSEO_COMPETITOR_REPORTS, DATAFORSEO_PANEL_REPORT, DATAFORSEO_PERIODIC_REPORTS };
 
@@ -22,14 +22,14 @@ export { DATAFORSEO_AI_MODE_REPORT, DATAFORSEO_BASE_REPORTS, DATAFORSEO_COMPETIT
 export {
   MAX_REPORT_COST_USD, SERP_PANEL_CALL_USD, SERP_PANEL_DELIVERY, SERP_PANEL_DEPTH, SERP_PANEL_DEVICES, SERP_PANEL_QUERY_LIMIT, SERP_PANEL_RESTORES_REPLACED,
   SERP_PANEL_TERM_WEEKLY_USD, serpPanelCallUsd, serpPanelReserveUsd, type SerpPanelDelivery,
-} from './search-terms.mjs';
+} from './search-terms.mts';
 
 /**
  * The market a site's DataForSEO families ask in — its own saved one, or the
  * baseline — re-exported from the portable module the plain-Node analyzer can
  * import.
  */
-export { DATAFORSEO_BASELINE_MARKET, marketLabel, savedSearchMarket, type SearchMarket } from './search-market.mjs';
+export { DATAFORSEO_BASELINE_MARKET, marketLabel, savedSearchMarket, type SearchMarket } from './search-market.mts';
 
 export const DATAFORSEO_WEEKLY_CADENCE_DAYS = 7;
 /**

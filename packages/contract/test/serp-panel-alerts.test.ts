@@ -9,7 +9,7 @@ import {
   serpSitelinksChanged,
   type SerpPanelReading,
   type SerpPanelSeries,
-} from '../src/serp-panel-alerts.mjs';
+} from '../src/serp-panel-alerts.mts';
 
 // Five weekly Monday runs: four baseline weeks, then the judged one.
 const WEEKS = ['2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25', '2027-02-01'];

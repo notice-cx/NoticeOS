@@ -1,7 +1,7 @@
 // runner/task-hub.mjs — the saved task projects as the runner's task lanes
 // read them.
 
-import { taskDatabaseName } from '../task-project-config.mjs';
+import { taskDatabaseName } from '../task-project-config.mts';
 
 /** The runner's resolved project roster; relative repo paths remain
  * supported for injected fixtures. */

@@ -41,7 +41,7 @@ export function deletedOn(file, workspaceId, io) {
 export async function deletedSinceStart(file, { workspaceId, grantAddress }) {
   const day = deletedOn(file, workspaceId);
   if (!day) return null;
-  const { readScheduleServices } = await import('../packages/postgres/src/service-grant.mjs');
+  const { readScheduleServices } = await import('../packages/postgres/src/service-grant.mts');
   const served = await readScheduleServices({ connectionString: grantAddress });
   return served.some(entry => entry.workspaceId === workspaceId) ? null : { workspaceId, day };
 }

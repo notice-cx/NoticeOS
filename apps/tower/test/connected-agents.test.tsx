@@ -8,8 +8,8 @@ import { MemoryRouter } from 'react-router-dom';
 import type { ApiTransport } from '@/lib/api';
 import type { ConnectedAgent } from '@/lib/agent-access';
 import { TASK_SERVICE_STATUS_PATH } from '@shared/tasks';
-import { AGENT_ACCESS_PATHS } from '../../../scripts/agent-access.mjs';
-import { WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
+import { AGENT_ACCESS_PATHS } from '../../../scripts/agent-access.mts';
+import { WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();

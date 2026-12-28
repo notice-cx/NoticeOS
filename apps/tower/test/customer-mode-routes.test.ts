@@ -9,10 +9,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { withWorkspaceEntry, WorkspaceEntryDependencies } from "../../../scripts/workspace-entry.mjs";
+import type { withWorkspaceEntry, WorkspaceEntryDependencies } from "../../../scripts/workspace-entry.mts";
 import worker, { type TowerEnv } from "../worker/index";
-import { isCustomerJob } from "../../../scripts/customer-collection.mjs";
-import { ALL_SCHEDULED_JOBS } from "../../../scripts/scheduled-jobs.mjs";
+import { isCustomerJob } from "../../../scripts/customer-collection.mts";
+import { ALL_SCHEDULED_JOBS } from "../../../scripts/scheduled-jobs.mts";
 import type { RunningVersion } from "../shared/running-version";
 import { COMMAND_PATHS, JOBS_NOT_RUN, NOT_STANDALONE_FEATURES, STANDALONE_ROUTES, type Role, type StandaloneRoute } from "./customer-mode-routes";
 
@@ -24,7 +24,7 @@ const SESSION = "00000000-0000-4000-8000-0000000000cc";
 
 // Admission is the real one. Only the two reads behind it are doubles: who the
 // caller is in this workspace (`role`, null for a stranger), and its store.
-vi.mock("../../../scripts/workspace-entry.mjs", async (original) => {
+vi.mock("../../../scripts/workspace-entry.mts", async (original) => {
   const actual = await original<{ withWorkspaceEntry: typeof withWorkspaceEntry }>();
   const adapters = {
     async openIdentity() {

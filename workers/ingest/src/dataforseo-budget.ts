@@ -1,6 +1,6 @@
 import { METERED_BUDGET_SQL, lockMeteredBudget, meteredBudgetParams } from '@noticeos/contract';
 import type { Transaction, WorkspaceStore } from '@noticeos/postgres';
-import { dataForSeoConnectionMatches, type DataForSeoConnectionPin } from '../../../scripts/customer-collection-policy.mjs';
+import { dataForSeoConnectionMatches, type DataForSeoConnectionPin } from '../../../scripts/customer-collection-policy.mts';
 import { sha256Hex } from './shared.js';
 
 const CAN_SPEND_SQL = `${METERED_BUDGET_SQL}

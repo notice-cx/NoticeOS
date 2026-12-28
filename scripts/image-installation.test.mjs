@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dockerPortFree, imageInstallation, onInstallationNetwork } from './image-installation.mjs';
-import { publishedRevision } from './published-image.mjs';
+import { publishedRevision } from './published-image.mts';
 
 test('the commands know they run from an image only when the launcher says so, and name its launcher', () => {
   assert.equal(imageInstallation({}), null);

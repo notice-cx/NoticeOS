@@ -10,7 +10,7 @@ import {
 import { INTEGRATION_CADENCE_HOURS } from "@noticeos/contract/integration-health";
 import type { JobSchedule } from "./scheduled-jobs";
 import type { SiteIcons } from "@noticeos/contract/site-icons";
-import type { BackupFailure } from "../../../packages/contract/src/backup-evidence.mjs";
+import type { BackupFailure } from "../../../packages/contract/src/backup-evidence.mts";
 import type { AnnotationItem } from "./annotations";
 import type { FlagReading } from "./alert-language";
 import type { CollectionVerification } from "./integrations";

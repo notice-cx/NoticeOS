@@ -1,5 +1,5 @@
 // Generated fixture bindings only; no production route or sender is activated.
-import { openEmailCodeLogin, EMAIL_CODE_PATHS } from '../packages/postgres/src/email-code.mjs';
+import { openEmailCodeLogin, EMAIL_CODE_PATHS } from '../packages/postgres/src/email-code.mts';
 
 export default {
   async fetch(request, env) {

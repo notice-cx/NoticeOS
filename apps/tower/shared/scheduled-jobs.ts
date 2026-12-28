@@ -1,5 +1,5 @@
-export * from '../../../scripts/scheduled-jobs.mjs';
-import { SCHEDULED_JOBS, collectNowStep, scheduleFor, scheduleTimezone, type ScheduleOverrides, type ScheduleStatus, type ScheduledJob } from '../../../scripts/scheduled-jobs.mjs';
+export * from '../../../scripts/scheduled-jobs.mts';
+import { SCHEDULED_JOBS, collectNowStep, scheduleFor, scheduleTimezone, type ScheduleOverrides, type ScheduleStatus, type ScheduledJob } from '../../../scripts/scheduled-jobs.mts';
 import { Cron } from 'croner';
 import { TEMPO_MPP_SOURCE } from '@noticeos/contract/tempo-mpp';
 

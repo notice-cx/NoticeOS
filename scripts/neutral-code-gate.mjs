@@ -7,7 +7,7 @@
 // Nothing here names an asset. The forbidden names are read from this
 // installation's own asset list, so the gate protects whoever runs it: every
 // asset id and domain its config documents key rows by (the registers in
-// `scripts/config-registers.mjs`, read from the installation folder), the
+// `scripts/config-registers.mts`, read from the installation folder), the
 // tracked `neutral-names.json` inventory there (retired names stay protected),
 // and every Google account alias an `integrations.json` `ref` names after
 // `GOOGLE_SIGNAL_ACCOUNTS`, with the `GOOGLE_SERVICE_ACCOUNT_<ALIAS>` secret
@@ -38,8 +38,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CONFIG_REGISTERS, escapeRegExp } from './config-registers.mjs';
-import { checkoutRelative, installationDir, installationPath, readablePath } from './installation.mjs';
+import { CONFIG_REGISTERS, escapeRegExp } from './config-registers.mts';
+import { checkoutRelative, installationDir, installationPath, readablePath } from './installation.mts';
 import { readJsonFileSync } from './json-file.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 

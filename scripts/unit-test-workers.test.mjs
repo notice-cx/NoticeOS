@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { DEFAULT_UNIT_TEST_WORKERS, unitTestWorkers } from './unit-test-workers.mjs';
+import { DEFAULT_UNIT_TEST_WORKERS, unitTestWorkers } from './unit-test-workers.mts';
 
 // Each unit suite takes half the cores unless UNIT_TEST_WORKERS says otherwise:
 // `pnpm -r test` runs the Tower and ingest suites at once.

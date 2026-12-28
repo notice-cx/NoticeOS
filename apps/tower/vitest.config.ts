@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
-import { fixtureConfigPlugin } from "../../scripts/test-config-isolation.mjs";
-import { unitTestAttribution } from "../../scripts/unit-test-attribution.mjs";
-import { unitTestWorkers } from "../../scripts/unit-test-workers.mjs";
+import { fixtureConfigPlugin } from "../../scripts/test-config-isolation.mts";
+import { unitTestAttribution } from "../../scripts/unit-test-attribution.mts";
+import { unitTestWorkers } from "../../scripts/unit-test-workers.mts";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -31,7 +31,7 @@ class NodeFilesFirst extends BaseSequencer {
 //
 // No test reads the checkout's own config/: a module importing a repo config
 // file gets test/fixture-config/'s copy, and test/setup.ts refuses the rest,
-// bar the seed-validation tests listed in scripts/test-config-isolation.mjs.
+// bar the seed-validation tests listed in scripts/test-config-isolation.mts.
 export default defineConfig({
   plugins: [
     fixtureConfigPlugin({ fixtureDir: path.resolve(rootDir, "test/fixture-config"), testDir: path.resolve(rootDir, "test") }),

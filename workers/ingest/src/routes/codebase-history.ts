@@ -1,5 +1,5 @@
 import { CODEBASE_IMPORT_MAX_BYTES, CodebaseHistoryImport } from '@noticeos/contract';
-import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
+import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mts';
 import { authenticateAsset } from '../auth.js';
 import { assetKnown } from '../asset-registry.js';
 import { importCodebaseHistory } from '../codebase-history.js';

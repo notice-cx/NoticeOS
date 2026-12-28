@@ -18,17 +18,17 @@ import { javascriptInstant, type SqlValue, type WorkspaceStore } from "@noticeos
 import { readSites, unarchivedAssetSql } from "./asset-registry";
 import { isRetired } from "../shared/asset-setup";
 import { cents } from "./ledger-history";
-import { configDocumentFile } from "../../../scripts/config-documents.mjs";
+import { configDocumentFile } from "../../../scripts/config-documents.mts";
 import { assetDisplayName } from "@noticeos/contract/asset-name";
 import { isTaskResolution, TASK_RESOLUTION_LABELS } from "@noticeos/contract/task-resolution";
 import { INTEGRATION_MONITORS, REALTIME_ATTEMPT_EVIDENCE } from "@noticeos/contract/integration-health";
 import { settledAtSql } from "./flag-scope";
-import { ALL_SCHEDULED_JOBS, jobRunName } from "../../../scripts/scheduled-jobs.mjs";
+import { ALL_SCHEDULED_JOBS, jobRunName } from "../../../scripts/scheduled-jobs.mts";
 import { ERASED_SPEND_ACTOR, MANUAL_RUN_DETAIL, depthBoundedReports } from "@noticeos/contract";
 import { jobSubjects, type JobSubject } from "./job-subjects";
 import { jobFailureLines, lastSuccesses, runsOf, sourceFailureLines, sourceKey,
   type FailedRun, type FailingSpan, type FailureLine, type JobSuccess, type Source, type SourceFailure, type SourceSuccess } from "./wall-failures";
-import { osDeployOutcome, type OsDeployOutcome } from "../../../scripts/os-deploy-events.mjs";
+import { osDeployOutcome, type OsDeployOutcome } from "../../../scripts/os-deploy-events.mts";
 import { translateAlert } from "../shared/alert-language";
 import { nameList, productCount } from "../shared/site-noun";
 import {

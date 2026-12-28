@@ -163,7 +163,7 @@ describe("browser code and the contract", () => {
     expect(reached).toContain("apps/tower/src/lib/api.ts");
     expect(reached).toContain("apps/tower/shared/watch-windows.ts");
     expect(reached).toContain("packages/contract/src/create-watch-window.ts");
-    expect(reached).toContain("packages/contract/src/configuration.mjs");
+    expect(reached).toContain("packages/contract/src/configuration.mts");
     expect(reached).not.toContain("packages/contract/src/schema.ts");
     expect(reached).not.toContain("packages/contract/src/posthog.ts");
   });
@@ -198,7 +198,7 @@ describe("browser code and the contract", () => {
     });
     expect(classify("@noticeos/contract/configuration", path.join(towerRoot, "src/x.ts"))).toEqual({
       kind: "file",
-      file: path.join(contractSrc, "configuration.mjs"),
+      file: path.join(contractSrc, "configuration.mts"),
     });
   });
 });

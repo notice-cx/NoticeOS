@@ -7,13 +7,13 @@
 //   --actor <name>  Who the installation records this agent as (default: agent).
 //
 // stdout carries MCP messages only; anything else goes to stderr.
-import { DATABASE_URL, readDevSecretBindings } from './dev-secrets.mjs';
-import { MCP_PATH } from './hosted-mcp.mjs';
+import { DATABASE_URL, readDevSecretBindings } from './dev-secrets.mts';
+import { MCP_PATH } from './hosted-mcp.mts';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { serveMcpStdio } from './mcp-stdio.mjs';
+import { serveMcpStdio } from './mcp-stdio.mts';
 import { SECRET_FILES } from './runner/config.mjs';
-import { ACTOR_HEADER, openStandaloneMcp, STANDALONE_MCP_ORIGIN } from './standalone-mcp.mjs';
-import { createTaskService } from './task-service.mjs';
+import { ACTOR_HEADER, openStandaloneMcp, STANDALONE_MCP_ORIGIN } from './standalone-mcp.mts';
+import { createTaskService } from './task-service.mts';
 
 const ACTOR = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u;
 const HELP = 'Usage: local-mcp.mjs [--actor <name>]';

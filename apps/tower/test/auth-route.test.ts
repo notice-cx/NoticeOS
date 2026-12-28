@@ -3,8 +3,8 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { handleAuthRequest, type AuthEntryBindings } from '../worker/auth-route';
 import type { EmailCodeOptions, EmailEnrollment } from '@noticeos/postgres/email-code';
-import { EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS } from '../../../scripts/identity-protocol.mjs';
-import { WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
+import { EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS } from '../../../scripts/identity-protocol.mts';
+import { WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
 
 const origin = 'https://auth.example.test';
 const code = String(randomInt(100000, 1000000));

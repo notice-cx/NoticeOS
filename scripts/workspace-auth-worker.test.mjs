@@ -7,14 +7,14 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
-import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
+import { openOnLoopbackPort } from './postgres-test-cluster.mts';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
 import { EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, MEMBERSHIP_PATH, ACCEPT_INVITATION_PATH,
-  parseEmailEnrollmentLanding } from './identity-protocol.mjs';
-import { WORKSPACE_SESSION_HEADER, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
-import { openIdentity } from '../packages/postgres/src/identity.mjs';
-import { REPO_ROOT } from './test-config-isolation.mjs';
+  parseEmailEnrollmentLanding } from './identity-protocol.mts';
+import { WORKSPACE_SESSION_HEADER, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mts';
+import { openIdentity } from '../packages/postgres/src/identity.mts';
+import { REPO_ROOT } from './test-config-isolation.mts';
 import { bundleWorkerFixture, Miniflare } from './worker-entry-test-fixture.mjs';
 import { closingPool } from './test/postgres-pool-retirement.mjs';
 

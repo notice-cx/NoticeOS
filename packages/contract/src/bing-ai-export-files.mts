@@ -3,7 +3,7 @@
  * ingest import route is the one place a file is checked and refused; this
  * module holds only what the command, the Tower and that route must agree on. */
 
-import { BING_AI_INTEGRATION, BING_AI_REPORTS, type BingAiReport } from './signal-families.mjs';
+import { BING_AI_INTEGRATION, BING_AI_REPORTS, type BingAiReport } from './signal-families.mts';
 
 /** One file per POST; GET lists the newest export held per report. */
 export const BING_AI_EXPORTS_PATH = `/api/integrations/${BING_AI_INTEGRATION}/ai-exports`;

@@ -7,8 +7,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { LONGEST_CACHED_READ_MS } from '../packages/contract/src/provider-requests.mjs';
-import { CONNECTION_TIMEOUT_MS, storeLocation } from '../packages/postgres/src/store.mjs';
+import { LONGEST_CACHED_READ_MS } from '../packages/contract/src/provider-requests.mts';
+import { CONNECTION_TIMEOUT_MS, storeLocation } from '../packages/postgres/src/store.mts';
 
 const CACHE_STORE = 'miniflare-CacheObject';
 const BATCH = 100; // About a millisecond of the lock.

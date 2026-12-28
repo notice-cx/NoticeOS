@@ -1,9 +1,9 @@
 import { BING_AI_EXPORT_BODY_MAX, type BingAiExportRebuilds, type BingAiExportResult } from '@noticeos/contract/bing-ai-export-files';
-import type { CallContext } from '../../../packages/postgres/src/store.mjs';
-import type { PanelRebuildAsk } from '../../../scripts/panel-rebuilds.mjs';
-import type { WorkspaceProfile } from '../../../scripts/product-env.mjs';
-import { withWorkspaceEntry } from '../../../scripts/workspace-entry.mjs';
-import { bingAiExportRequest } from '../../../scripts/workspace-operations.mjs';
+import type { CallContext } from '../../../packages/postgres/src/store.mts';
+import type { PanelRebuildAsk } from '../../../scripts/panel-rebuilds.mts';
+import type { WorkspaceProfile } from '../../../scripts/product-env.mts';
+import { withWorkspaceEntry } from '../../../scripts/workspace-entry.mts';
+import { bingAiExportRequest } from '../../../scripts/workspace-operations.mts';
 import { RUNNER_PANEL_REBUILDS_PATH } from '../shared/runner-lane';
 import { crossOrigin } from './http';
 

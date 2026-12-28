@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { journeyDefinitionId, journeyDefinitionsRefusal, readJourneyPeriod, readJourneySnapshot } from '../packages/contract/src/journeys.mjs';
+import { journeyDefinitionId, journeyDefinitionsRefusal, readJourneyPeriod, readJourneySnapshot } from '../packages/contract/src/journeys.mts';
 import { archiveFamily, archiveRows } from './signal-archive.mjs';
 import { buildExecutiveSnapshot, journeysSnapshot } from './signal-insights.mjs';
 

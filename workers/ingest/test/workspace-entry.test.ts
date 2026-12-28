@@ -1,8 +1,8 @@
 import { createExecutionContext } from 'cloudflare:test';
 import { expect, it } from 'vitest';
 import IngestWorker from '../src/index.js';
-import { TOWER_CONFIG_FILES } from '../../../packages/contract/src/configuration.mjs';
-import { WORKSPACE_SELECTION_HEADER } from '../../../scripts/browser-request-policy.mjs';
+import { TOWER_CONFIG_FILES } from '../../../packages/contract/src/configuration.mts';
+import { WORKSPACE_SELECTION_HEADER } from '../../../scripts/browser-request-policy.mts';
 
 it('standalone config RPC cannot downgrade an original hosted proof into legacy capabilities', async () => {
   const reads: PropertyKey[] = [];

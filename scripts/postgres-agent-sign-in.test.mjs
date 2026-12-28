@@ -7,20 +7,20 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { AGENT_NAMES, IDENTITY_NAMES, agentPlugins } from '../packages/postgres/src/identity.mjs';
-import { openAgentSignIn } from '../packages/postgres/src/agent-sign-in.mjs';
-import { openIdentity } from '../packages/postgres/src/identity.mjs';
-import { createWorkspaceAdmission } from './workspace-admission.mjs';
-import { createHostedMcp, MCP_PATH } from './hosted-mcp.mjs';
-import { AGENT_ACCESS_PATHS, AUTHORIZATION_SERVER_METADATA_PATH, PROTECTED_RESOURCE_METADATA_PATH } from './agent-access.mjs';
-import { WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
-import { createPanelOperations } from './panel-mcp.mjs';
-import { PANEL_QUERY_LIMITS, queryPanel } from './panel-query.mjs';
+import { AGENT_NAMES, IDENTITY_NAMES, agentPlugins } from '../packages/postgres/src/identity.mts';
+import { openAgentSignIn } from '../packages/postgres/src/agent-sign-in.mts';
+import { openIdentity } from '../packages/postgres/src/identity.mts';
+import { createWorkspaceAdmission } from './workspace-admission.mts';
+import { createHostedMcp, MCP_PATH } from './hosted-mcp.mts';
+import { AGENT_ACCESS_PATHS, AUTHORIZATION_SERVER_METADATA_PATH, PROTECTED_RESOURCE_METADATA_PATH } from './agent-access.mts';
+import { WORKSPACE_SESSION_HEADER } from './browser-request-policy.mts';
+import { createPanelOperations } from './panel-mcp.mts';
+import { PANEL_QUERY_LIMITS, queryPanel } from './panel-query.mts';
 import { findPostgres, LOOPBACK_HBA, migrationsFrom } from './postgres-dev.mjs';
-import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
+import { openOnLoopbackPort } from './postgres-test-cluster.mts';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
-import { REPO_ROOT } from './test-config-isolation.mjs';
+import { REPO_ROOT } from './test-config-isolation.mts';
 
 // Agent sign-in (migration 0014, packages/postgres/src/
 // agent-sign-in.mts): the maintained OAuth provider behind fixed routes, a

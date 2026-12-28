@@ -1,5 +1,5 @@
 import type { WorkspaceStore } from '@noticeos/postgres';
-import { DATAFORSEO_QUEUE_PATHS } from '../../../scripts/customer-dataforseo-egress.mjs';
+import { DATAFORSEO_QUEUE_PATHS } from '../../../scripts/customer-dataforseo-egress.mts';
 import { openDataForSeoAttempt, settleDataForSeo } from './dataforseo-budget.js';
 import { envelopeStatusOf, isTransientResponse, taskMayBeResubmitted, taskStatusOf } from './dataforseo-status.js';
 import { arrayField, asRecord, stringField } from './shared.js';

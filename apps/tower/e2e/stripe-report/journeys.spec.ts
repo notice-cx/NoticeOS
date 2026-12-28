@@ -3,7 +3,7 @@ import { JOURNEY_ASSET, JOURNEY_KEY, JOURNEY_STRIPE_ACCOUNT, PHONE_NIGHTLY, PR_S
 import { everyTabPayload, viewOf } from '../../test/asset-detail-fixture';
 import { isAssetDetailView } from '../../shared/asset-detail-views';
 import { compareStripe, summarizeStripe } from '@noticeos/contract/stripe-report';
-import { demoStripeSales, demoStripeSnapshot, shiftDemoDay } from '../../../../scripts/demo-scenario.mjs';
+import { demoStripeSales, demoStripeSnapshot, shiftDemoDay } from '../../../../scripts/demo-scenario.mts';
 
 test(`Map Stripe products from one account to two assets ${PR_SMOKE}`, async ({ page, request, baseURL }) => {
   expect((await request.post('/__journey/reset')).ok()).toBe(true);

@@ -140,7 +140,7 @@ describe("PUT /api/config", () => {
 
   it("hands a /wall op to the store untouched, and passes its refusal back whole", async () => {
     // The route adds no validation of its own: the layout rule lives in
-    // scripts/wall-layout.mjs, which the ingest's `applyConfigOps` runs through
+    // scripts/wall-layout.mts, which the ingest's `applyConfigOps` runs through
     // `validateSchemaAndSafety`. The route neither rewrites the op on the way
     // in nor swallows the validator's sentence on the way out.
     const wallOp = {

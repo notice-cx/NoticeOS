@@ -5,8 +5,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { createDemoInstallation, demoTargetRefusal, evaluateDemoWatch, fillDemo, main, markDemoDevelopment, recordDemoOsObservation, REQUIRED_DEMO_ENTRIES, verifyDemoRelease } from './demo-seed.mjs';
 import { runCommand } from './run-command.mjs';
-import { generateDemoScenario, demoCodebaseReports } from './demo-scenario.mjs';
-import { demoCodebaseVerdicts } from './demo-store.mjs';
+import { generateDemoScenario, demoCodebaseReports } from './demo-scenario.mts';
+import { demoCodebaseVerdicts } from './demo-store.mts';
 import * as codebaseRules from '../packages/contract/src/codebase-measures.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -123,7 +123,7 @@ test('dirty, untracked or uncommitted public inputs cannot claim exact release p
   writeFileSync(path.join(dir, 'scripts/untracked.mjs'), 'export {};\n');
   await assert.rejects(verifyDemoRelease(dir, release), /clean, committed/u);
   rmSync(path.join(dir, 'scripts/untracked.mjs'));
-  rmSync(path.join(dir, 'scripts/demo-store.mjs'));
+  rmSync(path.join(dir, 'scripts/demo-store.mts'));
   await assert.rejects(verifyDemoRelease(dir, release), /clean, committed/u);
 });
 

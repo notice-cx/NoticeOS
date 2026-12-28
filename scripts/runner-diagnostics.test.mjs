@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createWorkflowRecorder } from './workflow-trace.mjs';
+import { createWorkflowRecorder } from './workflow-trace.mts';
 import { localLaneDiagnostics, runLocalLaneWithDiagnostics } from './runner/diagnostics.mjs';
 
 test('local command diagnostics retain actual input, stdout, stderr and reported failures without changing results', async () => {

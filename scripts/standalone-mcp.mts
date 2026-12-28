@@ -5,19 +5,19 @@
  * either operates the installation, as with the Tower's own pages. Its tasks
  * live in Ntasks, so it lists no task tools and names Ntasks's endpoint.
  */
-import { openStore, type PostgresStore } from '../packages/postgres/src/store.mjs';
-import { DEFAULT_TOWER_ORIGIN } from './dev-secrets.mjs';
-import { createHostedMcp, MCP_PATH, type TaskHome } from './hosted-mcp.mjs';
-import type { TaskService } from './task-service.mjs';
-import { createWorkspaceAdmission } from './workspace-admission.mjs';
-import { createBrowserRequestPolicy } from './browser-request-policy.mjs';
-import { actorOf } from './mcp-protocol.mjs';
-import { createPanelOperations, removedAssetIds } from './panel-mcp.mjs';
-import { PANEL_REPORTS_ROOT } from './signal-panel-paths.mjs';
+import { openStore, type PostgresStore } from '../packages/postgres/src/store.mts';
+import { DEFAULT_TOWER_ORIGIN } from './dev-secrets.mts';
+import { createHostedMcp, MCP_PATH, type TaskHome } from './hosted-mcp.mts';
+import type { TaskService } from './task-service.mts';
+import { createWorkspaceAdmission } from './workspace-admission.mts';
+import { createBrowserRequestPolicy } from './browser-request-policy.mts';
+import { actorOf } from './mcp-protocol.mts';
+import { createPanelOperations, removedAssetIds } from './panel-mcp.mts';
+import { PANEL_REPORTS_ROOT } from './signal-panel-paths.mts';
 
 /** The origin every request to the endpoint is addressed to, whatever carried it. */
 export const STANDALONE_MCP_ORIGIN = 'http://localhost';
-export { ACTOR_HEADER, actorOf } from './mcp-protocol.mjs';
+export { ACTOR_HEADER, actorOf } from './mcp-protocol.mts';
 
 export interface StandaloneMcp {
   /** Answers one MCP POST addressed to STANDALONE_MCP_ORIGIN + MCP_PATH. */

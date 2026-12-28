@@ -4,8 +4,8 @@
 import type { AddressInfo } from "node:net";
 import type { Connect, Plugin, ViteDevServer } from "vite";
 import { CHANGE_STREAM_PATH } from "../shared/change-topics";
-import { createChangeWatch, topicReader } from "../../../scripts/change-watch.mjs";
-export { createChangeWatch, topicReader, type TopicRead } from "../../../scripts/change-watch.mjs";
+import { createChangeWatch, topicReader } from "../../../scripts/change-watch.mts";
+export { createChangeWatch, topicReader, type TopicRead } from "../../../scripts/change-watch.mts";
 
 /** The server's own address, for reading its topics as a page would. */
 function selfOrigin(server: ViteDevServer): string | null {

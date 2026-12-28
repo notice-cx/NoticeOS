@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { REPO_ROOT } from '../test-config-isolation.mjs';
+import { REPO_ROOT } from '../test-config-isolation.mts';
 import { archiveHost, enrollCustomers, FILES, reportKey, reportText } from './customer-restore-rehearsal.mjs';
 export { storeCustomerFiles } from './customer-restore-rehearsal.mjs';
 

@@ -1,8 +1,8 @@
-import type { StripeProductMapping } from './configuration.mjs';
+import type { StripeProductMapping } from './configuration.mts';
 import type { WebhookRouting } from './notifications.js';
 /** The provider credential contract, declared once: the Tower renders the
  * form from this list, the ingest validates a submitted body against it before
- * encrypting anything, and `scripts/dev-secrets.mjs` reads it to import env
+ * encrypting anything, and `scripts/dev-secrets.mts` reads it to import env
  * bindings.
  *
  * A field name is the legacy env binding name (`BING_WEBMASTER_API_KEY`, not
@@ -14,7 +14,7 @@ import type { WebhookRouting } from './notifications.js';
  * else.
  */
 
-import { LOCAL_MODEL_OUTPUT_TOKENS, DEFAULT_LOCAL_MODEL_OUTPUT_TOKENS, MIN_LOCAL_MODEL_OUTPUT_TOKENS, MAX_LOCAL_MODEL_OUTPUT_TOKENS } from './local-model-settings.mjs';
+import { LOCAL_MODEL_OUTPUT_TOKENS, DEFAULT_LOCAL_MODEL_OUTPUT_TOKENS, MIN_LOCAL_MODEL_OUTPUT_TOKENS, MAX_LOCAL_MODEL_OUTPUT_TOKENS } from './local-model-settings.mts';
 import type { ValidationIssue } from './validation-issue.js';
 
 /** How the Tower renders one field, and how a value is validated.
@@ -1052,7 +1052,7 @@ export interface CredentialAuthState {
 /**
  * Read a set of held field names against one provider's schema — the one rule
  * for "is this credential usable", wherever the names came from. It is
- * mirrored by `scripts/dev-secrets.mjs`, because Node cannot import this
+ * mirrored by `scripts/dev-secrets.mts`, because Node cannot import this
  * package's TypeScript. When nothing is complete, `missing` names the closest
  * path rather than every field of every path.
  */

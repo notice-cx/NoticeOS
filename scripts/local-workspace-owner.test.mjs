@@ -10,7 +10,7 @@ import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
 import { createCustomerSchedules } from './customer-schedule-tick.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
 import { scramVerifier } from './postgres-scram.mjs';
-import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
+import { openOnLoopbackPort } from './postgres-test-cluster.mts';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 

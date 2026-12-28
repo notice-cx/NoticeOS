@@ -12,13 +12,13 @@
 import { CompiledQuery, sql } from 'kysely';
 import { oauthProviderAuthServerMetadata, verifyOAuthQueryParams } from '@better-auth/oauth-provider';
 import { isValidIP, normalizeIP } from '@better-auth/core/utils/ip';
-import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
+import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
 import { AGENT_ACCESS_PATHS, AGENT_DEFAULT_SCOPES, AGENT_OAUTH_ROUTES, AGENT_QUERY, AGENT_SCOPES, OFFLINE_ACCESS, AUTHORIZATION_SERVER_METADATA_PATH,
-  PROTECTED_RESOURCE_METADATA_PATH, protectedResourceMetadata } from '../../../scripts/agent-access.mjs';
-import { readBoundedJsonText } from '../../../scripts/bounded-json-body.mjs';
-import { endAgentAccess } from '../../../scripts/end-agent-access.mjs';
+  PROTECTED_RESOURCE_METADATA_PATH, protectedResourceMetadata } from '../../../scripts/agent-access.mts';
+import { readBoundedJsonText } from '../../../scripts/bounded-json-body.mts';
+import { endAgentAccess } from '../../../scripts/end-agent-access.mts';
 import { identityEngine, openIdentityDatabase, validateIdentityOptions, UUID, IdentityRefused,
-  type IdentityOptions } from './identity-engine.mjs';
+  type IdentityOptions } from './identity-engine.mts';
 
 export interface AgentSignInOptions extends IdentityOptions {
   /** Supplied by a trusted outer server adapter, never a browser claim. */

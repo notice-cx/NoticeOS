@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { runningVersion } from './running-version.mjs';
+import { runningVersion } from './running-version.mts';
 
 const FIRST = Date.parse('2026-10-05T12:00:00.000Z');
 const HOUR = 3_600_000;

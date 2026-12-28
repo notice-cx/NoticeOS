@@ -25,7 +25,7 @@ import {
   localDoorFetch,
   operatorToken,
 } from './ingest-door.mjs';
-import { POSTHOG_FAMILIES as CONTRACT_POSTHOG_FAMILIES } from '../packages/contract/src/posthog-families.mjs';
+import { POSTHOG_FAMILIES as CONTRACT_POSTHOG_FAMILIES } from '../packages/contract/src/posthog-families.mts';
 import {
   DATAFORSEO_AI_MODE_REPORT,
   DATAFORSEO_BASE_REPORTS,
@@ -35,7 +35,7 @@ import {
   GA4_VISITOR_REPORTS,
   isGa4VisitorReport,
   pastDaysRefusal,
-} from '../packages/contract/src/signal-families.mjs';
+} from '../packages/contract/src/signal-families.mts';
 import { invokedDirectly } from './invoked-directly.mjs';
 
 /** The collector's families, for `--help` and for catching a typo before it

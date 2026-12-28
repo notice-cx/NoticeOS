@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import path from 'node:path';
 import type { RunningVersion } from '../apps/tower/shared/running-version.js';
 import type { SourceVersion } from '../apps/tower/shared/source-version.js';
-import { sourceVersion } from './source-version.mjs';
+import { sourceVersion } from './source-version.mts';
 
 const RECORD = '.local/running-version.json';
 

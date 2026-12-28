@@ -102,7 +102,7 @@ const ALLOWED_PHRASES = [
   'scheduled-lane-health',
   'lane-', // the wizard's per-source field ids, and `reason: "no-lane-yet"`
   '"task-hub"', // the Settings section's old hash — `/settings#task-hub` must keep landing on Task projects
-  '"task-hub-spokes"', // the register id declared in scripts/config-registers.mjs
+  '"task-hub-spokes"', // the register id declared in scripts/config-registers.mts
   '"asset-lane"', // ditto — the per-asset data-source register the write lane validates against
   'POST /api/pulse', // the endpoint an asset posts its nightly report to
   'dataforseo_incomplete', // a collector error code, shown as the code it is
@@ -410,8 +410,8 @@ const SITE_COUNT_HELPER = 'apps/tower/shared/site-noun.ts';
  * scheduled jobs' names and the product's config documents that carry prose. */
 const SITE_NOUN_FILES = [
   ...FILES,
-  'scripts/config-registers.mjs',
-  'scripts/scheduled-jobs.mjs',
+  'scripts/config-registers.mts',
+  'scripts/scheduled-jobs.mts',
   'config/integrations.json',
 ];
 
@@ -529,10 +529,10 @@ test('the site-noun guard tells copy from code', () => {
 // Half the prose on the Data-sources surfaces is not in `apps/tower/` at all.
 // The Sources tab and `/health` render `config/integrations.json` verbatim
 // (each lane's label), and `/settings` renders the field labels and `describe`
-// lines out of `scripts/config-registers.mjs`, where the write lane's
+// lines out of `scripts/config-registers.mts`, where the write lane's
 // declarations live. A guard that reads only the app would let the vocabulary
 // back in through a file nobody thinks of as copy.
-const CONFIG_SOURCES = ['scripts/config-registers.mjs'];
+const CONFIG_SOURCES = ['scripts/config-registers.mts'];
 // The product defaults that carry prose. Per-asset notes and tracked queries
 // are one installation's own words, kept in its installation folder, not
 // product copy.

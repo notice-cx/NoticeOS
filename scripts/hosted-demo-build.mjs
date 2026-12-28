@@ -7,7 +7,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { stripJsonc } from './jsonc.mjs';
+import { stripJsonc } from './jsonc.mts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');

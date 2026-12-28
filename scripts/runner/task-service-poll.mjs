@@ -8,11 +8,11 @@
 // (scripts/task-service-cache.mts), and builds the snapshot the Tower's
 // portfolio screens read from those boards.
 
-import { ALL_STATUSES, boardKey, labelKey, readCached, readSyncState, writeCached, writeSyncState } from '../task-service-cache.mjs';
-import { mapTaskProjects, TaskServiceUnavailable } from '../task-service.mjs';
-import { boardReads, LABEL_READS, readFeed, readLabels } from '../ntasks-board.mjs';
-export { boardReads, LABEL_PAGE, LABEL_PAGES, LABEL_READS, readFeed, readLabelled, runnerRow, FEED_PAGE, FEED_PAGES } from '../ntasks-board.mjs';
-import { TASK_CLOSES_DAYS, tasksClosedSince, tasksClosesSince, taskProjectError, summarizeTaskProject } from '../task-snapshot-summary.mjs';
+import { ALL_STATUSES, boardKey, labelKey, readCached, readSyncState, writeCached, writeSyncState } from '../task-service-cache.mts';
+import { mapTaskProjects, TaskServiceUnavailable } from '../task-service.mts';
+import { boardReads, LABEL_READS, readFeed, readLabels } from '../ntasks-board.mts';
+export { boardReads, LABEL_PAGE, LABEL_PAGES, LABEL_READS, readFeed, readLabelled, runnerRow, FEED_PAGE, FEED_PAGES } from '../ntasks-board.mts';
+import { TASK_CLOSES_DAYS, tasksClosedSince, tasksClosesSince, taskProjectError, summarizeTaskProject } from '../task-snapshot-summary.mts';
 
 export const BOARD_MAX_AGE_MS = 15 * 60_000;
 

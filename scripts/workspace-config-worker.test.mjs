@@ -1,4 +1,4 @@
-import { WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
+import { WORKSPACE_SESSION_HEADER } from './browser-request-policy.mts';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -6,20 +6,20 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFil
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import { gzipSync } from 'node:zlib';
-import { watchQueryHistoryRange } from '../packages/contract/src/watch-series.mjs';
+import { watchQueryHistoryRange } from '../packages/contract/src/watch-series.mts';
 import path from 'node:path';
 import test from 'node:test';
 import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
-import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
+import { openOnLoopbackPort } from './postgres-test-cluster.mts';
 import { closingPool } from './test/postgres-pool-retirement.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
-import { IDENTITY_NAMES } from '../packages/postgres/src/identity.mjs';
+import { IDENTITY_NAMES } from '../packages/postgres/src/identity.mts';
 import { INTEGRATION_PROVIDER_IDS } from '../packages/contract/src/integrations.ts';
-import { configDocumentKey } from './config-documents.mjs';
-import { TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
-import { CLOUDFLARE_D1_PATH, CLOUDFLARE_D1_BACKUP_PATH } from '../packages/contract/src/cloudflare-d1.mjs';
-import { REPO_ROOT } from './test-config-isolation.mjs';
+import { configDocumentKey } from './config-documents.mts';
+import { TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mts';
+import { CLOUDFLARE_D1_PATH, CLOUDFLARE_D1_BACKUP_PATH } from '../packages/contract/src/cloudflare-d1.mts';
+import { REPO_ROOT } from './test-config-isolation.mts';
 import { bundleWorkerFixture as bundle, Miniflare } from './worker-entry-test-fixture.mjs';
 
 const identityRequire = createRequire(path.join(REPO_ROOT, 'packages/postgres/package.json'));

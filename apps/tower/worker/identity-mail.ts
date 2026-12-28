@@ -1,4 +1,4 @@
-import { PRODUCT_ENV } from '../../../scripts/product-env.mjs';
+import { PRODUCT_ENV } from '../../../scripts/product-env.mts';
 
 export interface IdentityMailBindings {
   NOTICEOS_IDENTITY_EMAIL_FROM?: string;
