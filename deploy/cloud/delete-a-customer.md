@@ -2,8 +2,10 @@
 
 [`delete-customer.sh`](delete-customer.sh) deletes one workspace, or one
 person's account, from a [Cloud server](server.md) for good. The app keeps
-running, and every other workspace keeps collecting, saving and answering. Use
-it when a customer or a person asks for it.
+running, and every other workspace keeps collecting, saving and answering. The
+one thing another workspace can lose is a refresh of the calendar events or
+visitor numbers on its pages, and the next refresh replaces it. Use the script
+when a customer or a person asks for it.
 
 **On a real server, every step needs the owner's approval first, including
 `check`.**
@@ -14,7 +16,7 @@ To remove one product of a workspace, use **Settings** on the product instead.
 
 | | A workspace | A person's account |
 | --- | --- | --- |
-| Deleted | Products, readings, settings, notes, money entries, history, connections and their keys, members, invitations, job permissions, report files, the copies the server keeps of its own Cloudflare databases, and what an earlier restore saved of it | The account with its email address, sign-ins, codes, memberships, invitations to the address, saved display choices, and the agents they allowed |
+| Deleted | Products, readings, settings, notes, money entries, history, connections and their keys, members, invitations, job permissions, report files, the copies the server keeps of its own Cloudflare databases, the calendar events and visitor numbers the app keeps on disk to show its pages quickly, and what an earlier restore saved of it | The account with its email address, sign-ins, codes, memberships, invitations to the address, saved display choices, and the agents they allowed |
 | Also deleted | The account of each member who is in no other workspace and invited to none | The Google and AdSense connections that are signed in with the address |
 | Canceled at Google | Its Google and AdSense sign-ins, unless another workspace may use the same Google account | The same sign-ins |
 | Stays | The id and the web address, so that nobody else can get it. Its tasks in Ntasks, which is a separate service | The workspaces they were in. An id number in the record of past changes, and their address where a change wrote it down, such as [a handover after a lost mailbox](lost-mailbox.md) |
@@ -25,7 +27,8 @@ Backups hold the deleted data until they expire. See
 ## Before you begin
 
 - The server runs a version that has this command, and its backup worker is on.
-- `delete-customer.sh` from a merged commit, in a folder of its own on the server.
+- `delete-customer.sh` from the commit of the server's version, in a folder of its
+  own on the server.
 - The request came from an owner of the workspace, or from the person's own
   email address.
 - For a workspace: its id. List them:
@@ -48,7 +51,8 @@ WORKSPACE=<workspace id>
    ```
 
    **Check** the name, the products and the accounts it lists. It also counts the
-   report files and the copies of the customer's Cloudflare databases. The
+   report files, the copies of the customer's Cloudflare databases, and the
+   calendar events and visitor numbers kept for the customer's pages. The
    databases at Cloudflare stay as they are.
 
 2. Delete it. The command shows the same list and asks for the workspace's name:
@@ -63,8 +67,29 @@ WORKSPACE=<workspace id>
    cannot save a file while files are deleted. It deletes the files, and then the
    records in one step.
 
+   After that it always waits 60 seconds, and says so. A page that somebody
+   opened just before can still be fetching calendar events or visitor numbers,
+   and the app saves them when they arrive. The slowest such fetch has 20 seconds
+   to sign in at Google, 10 seconds for each of two reports, and 10 seconds to
+   reach the database. The other 10 seconds are room for saving it. After the
+   wait, nothing new of the workspace can arrive.
+
+   Last, it deletes the kept calendar events and visitor numbers. The other
+   workspaces keep theirs in the same index, and the app cannot save one while the
+   index is locked. So the command waits up to 20 minutes for a moment when the
+   app seems to fetch none, and locks the index for about a millisecond per 100
+   entries.
+
    - **If it is interrupted,** run the same command again. The workspace stays
-     closed until then.
+     closed until then. When its records were already deleted, as during the
+     60 seconds, the command asks for the workspace's address, because the name is
+     gone. The list it shows first has the address.
+   - **If it says that the stored files could not be opened,** nothing was
+     changed. Give the account that owns the installation access to the folder in
+     the message, and run the same command again. In `~/noticeos/state`, `/cache`
+     is `.wrangler/state/v3/cache`, `/files` is `.wrangler/state/v3/r2` and
+     `/reports` is `.local/compose-customer/customer/reports`. `/restored` is
+     `~/noticeos/restored-workspaces`.
    - **If Google does not answer,** no record or file is deleted and the workspace
      is open again. The message names each sign-in that Google had already ended:
      its collection has stopped. Try again soon, or add `--without-google` and ask the customer to remove
@@ -82,10 +107,17 @@ WORKSPACE=<workspace id>
 
 4. Do [After each deletion](#after-each-deletion).
 
-**A workspace that was deleted with a version from before December 27, 2026** can
-still have copies of its Cloudflare databases on the server, because the command
-did not delete them then. Run `check` with its id. When it counts any copies, run the deletion
-again. It asks for the workspace's address, because the name is gone.
+**A workspace that was deleted with an older version** can still have data on the
+server, because the command did not delete it then:
+
+- Calendar events and visitor numbers kept for its pages, when the list that the
+  command showed did not count them.
+- Copies of its Cloudflare databases, when the version was from before December
+  27, 2026.
+
+Run `check` with the id of each such workspace. When it counts any, run the
+deletion again, which removes them. It asks for the workspace's address, because
+the name is gone.
 
 ## Delete a person's account
 
@@ -260,8 +292,12 @@ Nobody needs to run anything for these. The app deletes them once an hour:
 ## Measured time
 
 Two invented customers with 300,000 readings and 1,000 report files each, on
-throwaway containers on a Mac laptop. `check` took 0.5 seconds and `delete`
-0.8 seconds, without the wait for running jobs. The other customer saved a
-note through the app every 100 ms the whole time. Every note was saved, the
-slowest in 0.2 seconds, and its records, readings and files were the same
+throwaway containers on a Mac laptop. `check` took 0.5 seconds. The work of
+`delete` took 0.8 seconds, without the wait for running jobs. The other customer
+saved a note through the app every 100 ms the whole time. Every note was saved,
+the slowest in 0.2 seconds, and its records, readings and files were the same
 afterwards.
+
+That was measured before the command had its wait of 60 seconds. A deletion now
+takes at least a minute, because the app can need almost that long to save the
+last calendar events or visitor numbers it was still fetching.

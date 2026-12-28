@@ -51,7 +51,10 @@ export async function providerCacheScope(value: unknown): Promise<string> {
 /** Completed values cross calls; request-owned I/O never does. Workspace rows
  * coordinate cold reads, and each adapter retains its existing retry policy.
  * A refresh is handed the last completed value the cache holds, so it can
- * reuse whatever part of it cannot have changed. */
+ * reuse whatever part of it cannot have changed. A value is saved even when its
+ * lease has run out. So the deletion of a customer relies on two things: no read
+ * begins without a lease, which needs the workspace's record, and none takes
+ * longer than LONGEST_CACHED_READ_MS and one database connection. */
 export async function cachedProviderRead<T, Failure extends ProviderReadFailure>(
   context: ProviderReadCache,
   policy: ProviderReadPolicy<T>,

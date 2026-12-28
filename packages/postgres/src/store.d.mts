@@ -5,6 +5,8 @@ export declare const APPLICATION_ROLE = "noticeos_app";
 export declare const WORKSPACE_SETTING = "noticeos.workspace_id";
 /** Connections one store opens at most, unless told otherwise. */
 export declare const DEFAULT_MAX_CONNECTIONS = 5;
+/** How long a unit of work waits for its connection before it fails. */
+export declare const CONNECTION_TIMEOUT_MS = 10000;
 /** A value a statement's parameter may carry (see the header for each rule). */
 export type SqlValue = string | number | bigint | boolean | Date | Uint8Array | null | readonly SqlValue[];
 /** One row: column name → value, parsed by the rules in the header. */

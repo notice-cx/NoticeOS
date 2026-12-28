@@ -5,12 +5,15 @@
 //
 // A workspace's files go before its records, and its records go in one
 // transaction. Until that transaction the workspace still has its name and the
-// list of its files, so a run that stopped anywhere can simply be repeated.
+// list of its files, so a run that stopped anywhere can simply be repeated. What
+// the app keeps to show its pages quickly goes last, once no page of the
+// workspace can still be saving any. Its id is enough to find that.
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
+import { cachedReadings, lastReadingOver, LAST_READING_WAIT_MS, noReadingUnderWay, present } from './customer-cached-readings.mjs';
 import { forgetDeletion, noteDeletion } from './customer-deleted-workspaces.mjs';
 import { findPsql } from './postgres-tools.mjs';
 import { unsealCredential } from './sealed-credential.mjs';
@@ -173,8 +176,8 @@ function olderFiles(live, workspaceId) {
  * which leaves the index alone when nothing new is in it. */
 export async function reportFiles({ files, workspaceId, older, commit, late = false, quiet = async () => {}, before = async () => {} }) {
   const result = { files: 0, bytes: 0, databases: { files: 0, bytes: 0 } }, stores = path.join(files, ARCHIVE_STORE);
-  if (!fs.existsSync(stores)) return result;
-  const folders = fs.readdirSync(files).map(folder => path.join(files, folder, 'blobs')).filter(folder => fs.existsSync(folder));
+  if (!present(stores)) return result;
+  const folders = fs.readdirSync(files).map(folder => path.join(files, folder, 'blobs')).filter(present);
   const wanted = `(${[...foldersOf('owned').map(folder => `${folder}/${workspaceId}`), ...(older.all ? foldersOf('older') : [])].map(below).join(' OR ')}
     OR key IN (SELECT key FROM temp.older))`;
   for (const entry of fs.readdirSync(stores).filter(file => file.endsWith('.sqlite'))) {
@@ -221,12 +224,21 @@ export async function reportFiles({ files, workspaceId, older, commit, late = fa
 
 function folderSize(folder) {
   const total = { files: 0, bytes: 0 };
-  if (!fs.existsSync(folder)) return total;
+  if (!present(folder)) return total;
   for (const entry of fs.readdirSync(folder, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     total.files++; total.bytes += fs.statSync(path.join(entry.parentPath, entry.name)).size;
   }
   return total;
+}
+
+/** The counts come before any change, so a folder or file that cannot be opened
+ * then has not stopped a deletion halfway. */
+async function beforeAnyChange(count) {
+  try { return await count(); } catch (error) {
+    if (error instanceof DeleteRefused) throw error;
+    return refuse(`The stored files could not be opened: ${error.message}. Nothing was changed.`);
+  }
 }
 
 /** Google sign-ins to cancel. `shared` marks one that another workspace may
@@ -279,9 +291,11 @@ function leftoverLines(live, workspaceId, settings) {
 }
 const recordLines = rows => rows.map(({ subject, changed }) => `  ${subject}: ${several(changed, 'row')}`);
 
-export async function deleteWorkspace(action, { live, workspaceId, files, reports, restored, settings, credentialsKey, withoutGoogle = false,
-  deleted, ask, fetchImpl = fetch, waitMinutes = 20, pause = 5000, say = console.log, before = async () => {}, now = Date.now }) {
+export async function deleteWorkspace(action, { live, workspaceId, files, cache, databaseUrl, reports, restored, settings, credentialsKey, withoutGoogle = false,
+  deleted, ask, fetchImpl = fetch, waitMinutes = 20, pause = 5000, longestReading = LAST_READING_WAIT_MS, say = console.log, before = async () => {}, now = Date.now }) {
   if (!UUID.test(workspaceId)) refuse('Name the workspace by its id.');
+  if (!cache) refuse("This delete-customer.sh is older than the server, and would leave the customer's calendar events and visitor numbers on its disk. Use the script from the commit of the server's version. Nothing was changed.");
+  if (!databaseUrl) refuse('The app keeps calendar events and visitor numbers under its database address, and .dev.secrets.json has no DATABASE_URL. Nothing was changed.');
   const declared = readSettings(settings);
   if (declared.demoWorkspaceId === workspaceId) refuse('This is the public demo, and the app does not start without it. Take demoWorkspaceId out of customer-runtime.json first. Nothing was changed.');
   const database = describeStore(live), own = `workspace_id = '${workspaceId}'`;
@@ -290,8 +304,8 @@ export async function deleteWorkspace(action, { live, workspaceId, files, report
   if (!workspace && !claim) refuse('This server has no workspace with that id.');
   const older = workspace ? olderFiles(live, workspaceId) : { all: false, named: [] };
   const folders = [reports, restored].filter(Boolean).map(folder => path.join(folder, workspaceId));
-  const stored = await reportFiles({ files, workspaceId, older, commit: false });
-  const kept = folders.map(folderSize);
+  const [stored, cached, kept] = await beforeAnyChange(async () => [await reportFiles({ files, workspaceId, older, commit: false }),
+    await cachedReadings({ cache, databaseUrl, workspaceId, commit: false }), folders.map(folderSize)]);
   const signIns = workspace ? googleSignIns(live, `c.${own}`, `o.workspace_id <> '${workspaceId}'`) : [];
 
   const people = live.sql(`SELECT lower(u.email) AS email, u.id IN (SELECT id FROM (${leavingWith(workspaceId)}) l) AS leaving FROM noticeos_identity.auth_member m
@@ -307,13 +321,14 @@ export async function deleteWorkspace(action, { live, workspaceId, files, report
     ...(connections.length ? [`Connections: ${connections.join(', ')}.`] : []),
     ...(rows.length ? [`Records: ${several(rows.reduce((sum, row) => sum + Number(row.changed), 0), 'row')} in ${several(rows.length, 'table')}.`, ...recordLines(rows)] : []),
     `Report files: ${several(stored.files, 'file')}, ${several(stored.bytes, 'byte')}. Copies of its Cloudflare databases: ${several(stored.databases.files, 'file')}, ${several(stored.databases.bytes, 'byte')}.`,
+    `Calendar events and visitor numbers kept for its pages: ${several(cached.files, 'file')}, ${several(cached.bytes, 'byte')}.`,
     `Report folders: ${several(kept[0]?.files ?? 0, 'file')}. Saved by an earlier restore: ${several(kept[1]?.files ?? 0, 'file')}.`,
     ...(leaving.length ? [`Accounts, because they are in no other workspace: ${leaving.join(', ')}.`] : []),
     ...(staying.length ? [`Members who keep their account, because they have or expect another workspace: ${staying.join(', ')}.`] : []),
     ...signIns.filter(row => row.shared).map(row => `Not cancelled at Google: ${row.provider}. Another workspace may use the same Google account.`),
     'These stay: its id and address, which nobody else can get; its tasks in Ntasks; and backups, until they expire.',
     ...leftoverLines(live, workspaceId, declared)].join('\n'));
-  if (action === 'check') return { workspace, rows, products, connections, leaving, staying, stored, kept };
+  if (action === 'check') return { workspace, rows, products, connections, leaving, staying, stored, cached, kept };
 
   const expected = workspace ? workspace.name : claim.address;
   if ((await ask(`Type the workspace's ${workspace ? 'name' : 'address'} to delete it for good: `)).trim() !== expected) refuse('That is something else. Nothing was changed.');
@@ -345,14 +360,17 @@ export async function deleteWorkspace(action, { live, workspaceId, files, report
     if (putBack && fs.existsSync(putBack)) for (const file of JSON.parse(fs.readFileSync(putBack, 'utf8')).flatMap(leftByRestore)) fs.rmSync(path.join(files, file), { force: true });
     for (const folder of folders) { await before('folders'); fs.rmSync(folder, { recursive: true, force: true }); }
   };
-  await deleteFiles(older);
   if (workspace) {
+    await deleteFiles(older);
     await before('records');
     outcome = live.script(deleteWorkspaceScript(workspaceId, database));
     await before('late files');
-    // The app may have finished writing a file after the first look.
-    await deleteFiles({ all: false, named: [] }, true);
   }
+  await lastReadingOver({ longest: longestReading, say });
+  // The app may have finished writing a file after the first look.
+  await deleteFiles({ all: false, named: [] }, Boolean(workspace));
+  await cachedReadings({ cache, databaseUrl, workspaceId, commit: true, before,
+    quiet: () => noReadingUnderWay(live, { minutes: waitMinutes, pause: Math.min(pause, 200), say, refuse }) });
   say([`Deleted${outcome.length ? ` ${several(outcome.reduce((sum, row) => sum + Number(row.changed), 0), 'row')}` : ''}. Write this on the customer's request: workspace ${workspaceId}, deleted ${new Date(now()).toISOString()}.`,
     'Now make a backup. After a restore of an older one, run this command again.'].join('\n'));
   return { outcome };
@@ -407,14 +425,15 @@ export async function deletePerson(action, { live, settings, credentialsKey, wit
 
 export async function main(argv = process.argv.slice(2)) {
   const { positionals: [action, subject], values } = parseArgs({ args: argv, allowPositionals: true, options: { live: { type: 'string' }, files: { type: 'string' },
-    reports: { type: 'string' }, restored: { type: 'string' }, deleted: { type: 'string' }, settings: { type: 'string' }, secrets: { type: 'string' }, 'without-google': { type: 'boolean', default: false } } });
+    cache: { type: 'string' }, reports: { type: 'string' }, restored: { type: 'string' }, deleted: { type: 'string' }, settings: { type: 'string' }, secrets: { type: 'string' }, 'without-google': { type: 'boolean', default: false } } });
   if (!['check', 'delete'].includes(action) || !subject) refuse('Use check or delete, with a workspace id or the word person.');
   const tools = findPsql() ?? refuse('This needs the app image, which has the Postgres client.');
   const input = readline.createInterface({ input: process.stdin });
   const lines = input[Symbol.asyncIterator]();
   try {
+    const { CREDENTIALS_KEY: credentialsKey = null, DATABASE_URL: databaseUrl } = values.secrets ? JSON.parse(fs.readFileSync(values.secrets, 'utf8')) : {};
     const options = { ...values, live: restoreSession(tools, { host: values.live, database: 'noticeos' }), workspaceId: subject, withoutGoogle: values['without-google'],
-      credentialsKey: values.secrets ? JSON.parse(fs.readFileSync(values.secrets, 'utf8')).CREDENTIALS_KEY : null,
+      credentialsKey, databaseUrl,
       async ask(question) { process.stdout.write(question); const { value = '' } = await lines.next(); return value; } };
     await (subject === 'person' ? deletePerson : deleteWorkspace)(action, options);
   } finally { input.close(); }
@@ -422,7 +441,8 @@ export async function main(argv = process.argv.slice(2)) {
 
 if (import.meta.main) {
   main().catch(error => {
-    console.error(error instanceof DeleteRefused || error instanceof RestoreRefused ? error.message : `The deletion stopped: ${error.message}\nRun the same command again to finish it.`);
+    console.error(error instanceof DeleteRefused || error instanceof RestoreRefused ? error.message
+      : process.argv[2] === 'check' ? `The check stopped: ${error.message}` : `The deletion stopped: ${error.message}\nRun the same command again to finish it.`);
     process.exitCode = 1;
   });
 }
