@@ -44,6 +44,8 @@ reports="$app/customer/reports"
 settings="$state/installation/customer-runtime.json"
 # A server that was just restored has no such folder before the app's first start.
 if [ "$action" = delete ] && [ -f "$settings" ]; then mkdir -p "$app"; fi
+# A folder that this account cannot reach is not an empty one: this stops there.
+if [ "$action" = delete ] && [ "$subject" != person ]; then mkdir -p "$cache"; fi
 [ -d "$app" ] || app=
 [ -d "$cache" ] || cache=
 [ -d "$reports" ] || reports=

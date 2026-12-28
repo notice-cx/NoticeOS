@@ -65,6 +65,8 @@ export const APPLICATION_ROLE = 'noticeos_app';
 export const WORKSPACE_SETTING = 'noticeos.workspace_id';
 /** Connections one store opens at most, unless told otherwise. */
 export const DEFAULT_MAX_CONNECTIONS = 5;
+/** How long a unit of work waits for its connection before it fails. */
+export const CONNECTION_TIMEOUT_MS = 10_000;
 
 /** A value a statement's parameter may carry (see the header for each rule). */
 export type SqlValue = string | number | bigint | boolean | Date | Uint8Array | null | readonly SqlValue[];
@@ -466,7 +468,7 @@ export function openStore(connectionString: string, options: StoreOptions = {}):
   const pool = new Pool({
     connectionString,
     max: options.maxConnections ?? DEFAULT_MAX_CONNECTIONS,
-    connectionTimeoutMillis: 10_000,
+    connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
   });
   // An idle connection that breaks is dropped by the pool; the next
   // transaction opens a new one or fails on its own. Without a listener Node

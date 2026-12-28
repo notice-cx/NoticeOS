@@ -39,10 +39,10 @@ test('a deleted customer is gone from the server, and the other one is unchanged
     const settings = path.join(root, 'customer-runtime.json'), deleted = path.join(root, 'deleted-workspaces.json'), demo = randomUUID(), credentialsKey = randomBytes(32).toString('base64');
     const databaseUrl = cluster.applicationLogin().url('noticeos_dev');
     // A provider that answers with the text it was sent, at once or when the test lets it.
-    const held = new Map();
+    const held = new Map(), asked = [];
     host = new Miniflare({ ...await bundleWorkerFixture(root, 'provider-cache', path.join(REPO_ROOT, 'scripts/test/provider-cache-worker.fixture.mjs')),
       bindings: { FIXTURE_CONNECTION: databaseUrl }, r2Buckets: { ARCHIVE: 'fixture-archive' }, resourcePersistencePath: state,
-      outboundService: async request => { const text = await request.text(); await held.get(text)?.promise; return new Response(text); } });
+      outboundService: async request => { const text = await request.text(); asked.push(text); await held.get(text)?.promise; return new Response(text); } });
     const bucket = await host.getR2Bucket('ARCHIVE');
 
     const customer = slug => ({ id: randomUUID(), slug, name: `${slug[0].toUpperCase()}${slug.slice(1)} & Co`, owner: randomUUID(), service: randomUUID(), project: randomUUID(), enrollment: randomUUID(), invitation: randomUUID() });
@@ -52,9 +52,10 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       live.run(`INSERT INTO noticeos.archive_objects (workspace_id,object_key,content_sha256,object_bytes,first_stored_at) VALUES ('${who.id}','${key}','${sha(text)}',${text.length},now());`);
     };
     /** What a page of the app shows, fetched or from the cache. */
-    const reading = async (who, namespace, text, version) => {
-      const response = await host.dispatchFetch('http://app.example/', { method: 'POST', body: JSON.stringify({ workspaceId: who.id, namespace, text, version }) });
-      assert.equal(response.status, 200, `${who.slug} ${text}`);
+    const page = (who, namespace, text, version) => host.dispatchFetch('http://app.example/', { method: 'POST', body: JSON.stringify({ workspaceId: who.id, namespace, text, version }) });
+    const reading = async (who, ...what) => {
+      const response = await page(who, ...what);
+      assert.equal(response.status, 200, `${who.slug} ${what}`);
       return response.json();
     };
     /** The digest in the key of every cached reading of a workspace, worked out apart from the app and the command. */
@@ -146,7 +147,7 @@ test('a deleted customer is gone from the server, and the other one is unchanged
     const everything = async () => ({ rows: dump().sort(), contents: await contents(), folders: Object.fromEntries([reports, restored].flatMap(filesIn).map(file => [file, readFileSync(file, 'utf8')])) });
     const said = [], cancelled = [];
     const google = async (url, { body }) => { cancelled.push([url, body.get('token')]); return Response.json({}); };
-    const workspace = (action, options = {}) => deleteWorkspace(action, { live, workspaceId: north.id, files, cache, databaseUrl, reports, restored, settings, deleted, credentialsKey, pause: 50, say: line => said.push(line),
+    const workspace = (action, options = {}) => deleteWorkspace(action, { live, workspaceId: north.id, files, cache, databaseUrl, reports, restored, settings, deleted, credentialsKey, pause: 50, longestReading: 100, say: line => said.push(line),
       fetchImpl: google, ask: async () => north.name, ...options });
     const person = (email, action = 'delete', options = {}) => deletePerson(action, { live, settings, credentialsKey, say: line => said.push(line), fetchImpl: google, ask: async () => email, ...options });
     const names = (who, line) => [who.id, who.owner, `${who.slug}.example`, `client-${who.slug}`].some(text => line.includes(text));
@@ -176,8 +177,9 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       // In place of Docker: prints what it is asked to run, one argument a line.
       writeFileSync(path.join(tool, 'docker'), '#!/bin/sh\n[ "$1" != run ] || printf "%s\\n" "$@"\n');
       chmodSync(path.join(tool, 'docker'), 0o700);
-      const started = subject => {
-        const { status, stdout, stderr } = spawnSync('sh', [path.join(REPO_ROOT, 'deploy/cloud/delete-customer.sh'), 'check', server, subject], { encoding: 'utf8', env: { ...process.env, PATH: `${tool}:${process.env.PATH}` } });
+      const run = (action, subject) => spawnSync('sh', [path.join(REPO_ROOT, 'deploy/cloud/delete-customer.sh'), action, server, subject], { encoding: 'utf8', env: { ...process.env, PATH: `${tool}:${process.env.PATH}` } });
+      const started = (subject, action = 'check') => {
+        const { status, stdout, stderr } = run(action, subject);
         assert.equal(status, 0, stderr);
         const args = stdout.trimEnd().split('\n');
         return { mounts: args.filter((_, index) => args[index - 1] === '-v'), command: args.slice(args.indexOf('scripts/customer-delete.mjs') + 1) };
@@ -185,7 +187,13 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       const mounted = path.join(server, 'state/.wrangler/state/v3/cache'), names = ({ command }) => command[command.indexOf('--cache') + 1];
       const without = started(north.id);
       assert.deepEqual([names(without), without.mounts.filter(mount => mount.endsWith(':/cache'))], ['/cache', []], 'Docker would make a missing folder as root');
-      mkdirSync(mounted);
+      assert.deepEqual([started('person', 'delete').mounts.filter(mount => mount.endsWith(':/cache')), existsSync(mounted)], [[], false]);
+      const parent = path.dirname(mounted);
+      chmodSync(parent, 0o600);
+      const closed = run('delete', north.id);
+      chmodSync(parent, 0o700);
+      assert.deepEqual([closed.status === 0, closed.stdout], [false, ''], 'a folder that cannot be reached is not a missing one');
+      assert.equal(started(north.id, 'delete').mounts.filter(mount => mount.endsWith(':/cache')).length, 1, 'a deletion makes the missing folder');
       const present = started(north.id);
       assert.deepEqual([names(present), present.mounts.filter(mount => mount.endsWith(':/cache')).map(mount => path.relative(server, mount))], ['/cache', ['state/.wrangler/state/v3/cache:/cache']]);
       // The older script is this one without the folder's name.
@@ -208,6 +216,11 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       for (const action of ['check', 'delete']) {
         await assert.rejects(workspace(action, { databaseUrl: undefined }), /no DATABASE_URL\. Nothing was changed/u);
         await assert.rejects(workspace(action, { cache: undefined }), /older than the server[^.]*\. Use the script from the commit of the server's version\. Nothing was changed/u);
+      }
+      const kept = readdirSync(cache).map(folder => path.join(cache, folder)), blobs = kept.map(folder => path.join(folder, 'blobs')).filter(folder => existsSync(folder));
+      for (const [folder, mode] of [[cache, 0o600], [blobs[0], 0], [blobs[0], 0o500]]) {
+        chmodSync(folder, mode);
+        try { await assert.rejects(workspace('delete', { ask: () => assert.fail('asked although the kept readings cannot be opened') }), { code: 'EACCES' }); } finally { chmodSync(folder, 0o700); }
       }
       assert.equal(cachedTexts().length, 5);
       assert.match(said.at(-1), /^Nothing was changed\.[\s\S]*customer-runtime\.json names it in workspaces, and[^.]*\. The app leaves the workspace out at its next start and puts South & Co in its place\./u);
@@ -261,22 +274,32 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       start.rows = dump().sort();
     });
 
-    await t.test('an interrupted deletion is finished by the same command', async () => {
-      // A reading for the customer's own page that ends while the deletion waits for it.
+    await t.test('an interrupted deletion is finished by the same command, and a reading that outlives its lease is deleted too', async () => {
+      // A page of the customer that still waits for its calendar when the records are gone, and longer than its lease lasts.
       held.set('north last reading', Promise.withResolvers());
       const last = reading(north, 'calendar/v1', 'north last reading', 'last');
       await fetching(north);
-      const say = line => { said.push(line); if (line.startsWith('Waiting for calendar events')) held.get('north last reading').resolve(); };
-      for (const stop of ['report files', 'cached readings', 'folders', 'records', 'late files']) {
-        await assert.rejects(workspace('delete', { say, before: async step => { if (step === stop) throw new Error(`stopped at ${stop}`); } }), new RegExp(`stopped at ${stop}`, 'u'));
+      live.run(`UPDATE noticeos.integration_leases SET expires_at = now() - interval '1 second' WHERE workspace_id='${north.id}' AND lease_key LIKE 'calendar-read:%';`);
+      const stopping = (stop, options) => assert.rejects(workspace('delete', { before: async step => { if (step === stop) throw new Error(`stopped at ${stop}`); }, ...options }), new RegExp(`stopped at ${stop}`, 'u'));
+      for (const stop of ['report files', 'folders', 'records', 'late files']) {
+        await stopping(stop);
         assert.deepEqual(live.sql(`SELECT status FROM noticeos.workspaces WHERE workspace_id='${north.id}'`), stop === 'late files' ? [] : [{ status: 'suspended' }]);
       }
-      assert.deepEqual(await last, { value: 'north last reading', asked: true });
       assert.deepEqual(new Set(cancelled.map(([, token]) => token)), new Set(['google of north']), 'the shared account stays connected at Google');
+      assert.equal((await page(north, 'ga4/v2', 'north too late', 'too late')).status, 500);
+      assert.ok(!asked.includes('north too late'), 'without the records no reading begins');
       // A file the app was still writing when the records went.
       await bucket.put(`workspaces/${north.id}/raw/late.json`, 'late');
       await assert.rejects(workspace('delete'), /something else/u, 'the name is gone, so the address is asked');
-      await workspace('delete', { ask: async question => { assert.match(question, /address/u); return 'north'; } });
+      const ask = async question => { assert.match(question, /address/u); return 'north'; };
+      await stopping('cached readings', { ask });
+      const theirs = `workspace_id='${south.id}' AND lease_key LIKE 'ga4-read:%'`, [{ ends }] = live.sql(`SELECT expires_at::text AS ends FROM noticeos.integration_leases WHERE ${theirs}`);
+      live.run(`UPDATE noticeos.integration_leases SET expires_at = now() + interval '1 hour' WHERE ${theirs};`);
+      await assert.rejects(workspace('delete', { ask, waitMinutes: 0 }), /still fetching calendar events or visitor numbers after 0 minutes/u);
+      live.run(`UPDATE noticeos.integration_leases SET expires_at = '${ends}' WHERE ${theirs};`);
+      // The calendar answers while the command waits, and later than a command that did not wait would end.
+      await workspace('delete', { ask, longestReading: 5_000, say(line) { said.push(line); if (/ are gone\. Waiting 5 seconds, /u.test(line)) setTimeout(held.get('north last reading').resolve, 2_000); } });
+      assert.deepEqual(await last, { value: 'north last reading', asked: true });
       assert.match(said.at(-1), new RegExp(`workspace ${north.id}, deleted 20`, 'u'));
     });
 

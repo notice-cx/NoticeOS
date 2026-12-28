@@ -5,13 +5,15 @@
 //
 // A workspace's files go before its records, and its records go in one
 // transaction. Until that transaction the workspace still has its name and the
-// list of its files, so a run that stopped anywhere can simply be repeated.
+// list of its files, so a run that stopped anywhere can simply be repeated. What
+// the app keeps to show its pages quickly goes last, once no page of the
+// workspace can still be saving any. Its id is enough to find that.
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
-import { cachedReadings, noReadingUnderWay } from './customer-cached-readings.mjs';
+import { cachedReadings, lastReadingOver, LONGEST_READING_MS, noReadingUnderWay } from './customer-cached-readings.mjs';
 import { forgetDeletion, noteDeletion } from './customer-deleted-workspaces.mjs';
 import { findPsql } from './postgres-tools.mjs';
 import { unsealCredential } from './sealed-credential.mjs';
@@ -281,7 +283,7 @@ function leftoverLines(live, workspaceId, settings) {
 const recordLines = rows => rows.map(({ subject, changed }) => `  ${subject}: ${several(changed, 'row')}`);
 
 export async function deleteWorkspace(action, { live, workspaceId, files, cache, databaseUrl, reports, restored, settings, credentialsKey, withoutGoogle = false,
-  deleted, ask, fetchImpl = fetch, waitMinutes = 20, pause = 5000, say = console.log, before = async () => {}, now = Date.now }) {
+  deleted, ask, fetchImpl = fetch, waitMinutes = 20, pause = 5000, longestReading = LONGEST_READING_MS, say = console.log, before = async () => {}, now = Date.now }) {
   if (!UUID.test(workspaceId)) refuse('Name the workspace by its id.');
   if (!cache) refuse("This delete-customer.sh is older than the server, and would leave the customer's calendar events and visitor numbers on its disk. Use the script from the commit of the server's version. Nothing was changed.");
   if (!databaseUrl) refuse('The app keeps calendar events and visitor numbers under its database address, and .dev.secrets.json has no DATABASE_URL. Nothing was changed.');
@@ -345,21 +347,22 @@ export async function deleteWorkspace(action, { live, workspaceId, files, cache,
   const quiet = () => waitForJobs(live, null, { minutes: waitMinutes, pause, say, otherwise: 'Run the same command again to finish the deletion.' });
   const deleteFiles = async (older, late) => {
     await reportFiles({ files, workspaceId, older, commit: true, late, quiet, before });
-    await cachedReadings({ cache, databaseUrl, workspaceId, commit: true, late, before,
-      quiet: () => noReadingUnderWay(live, { minutes: waitMinutes, pause: Math.min(pause, 200), say, refuse }) });
     // A restore of the workspace that stopped can leave bytes that no entry names. Its own list, which goes with the folders, leads to them.
     const putBack = restored && path.join(restored, workspaceId, FILES_PUT_BACK);
     if (putBack && fs.existsSync(putBack)) for (const file of JSON.parse(fs.readFileSync(putBack, 'utf8')).flatMap(leftByRestore)) fs.rmSync(path.join(files, file), { force: true });
     for (const folder of folders) { await before('folders'); fs.rmSync(folder, { recursive: true, force: true }); }
   };
-  await deleteFiles(older);
   if (workspace) {
+    await deleteFiles(older);
     await before('records');
     outcome = live.script(deleteWorkspaceScript(workspaceId, database));
     await before('late files');
-    // The app may have finished writing a file after the first look.
-    await deleteFiles({ all: false, named: [] }, true);
   }
+  await lastReadingOver({ longest: longestReading, say });
+  // The app may have finished writing a file after the first look.
+  await deleteFiles({ all: false, named: [] }, Boolean(workspace));
+  await cachedReadings({ cache, databaseUrl, workspaceId, commit: true, before,
+    quiet: () => noReadingUnderWay(live, { minutes: waitMinutes, pause: Math.min(pause, 200), say, refuse }) });
   say([`Deleted${outcome.length ? ` ${several(outcome.reduce((sum, row) => sum + Number(row.changed), 0), 'row')}` : ''}. Write this on the customer's request: workspace ${workspaceId}, deleted ${new Date(now()).toISOString()}.`,
     'Now make a backup. After a restore of an older one, run this command again.'].join('\n'));
   return { outcome };

@@ -2,8 +2,10 @@
 
 [`delete-customer.sh`](delete-customer.sh) deletes one workspace, or one
 person's account, from a [Cloud server](server.md) for good. The app keeps
-running, and every other workspace keeps collecting, saving and answering. Use
-it when a customer or a person asks for it.
+running, and every other workspace keeps collecting, saving and answering. The
+one thing another workspace can lose is a refresh of the calendar events or
+visitor numbers on its pages, and the next refresh replaces it. Use the script
+when a customer or a person asks for it.
 
 **On a real server, every step needs the owner's approval first, including
 `check`.**
@@ -62,10 +64,20 @@ WORKSPACE=<workspace id>
    It closes the workspace, waits up to 20 minutes for its running jobs and
    database copies, and cancels its Google sign-ins. Then it waits for a moment
    when no other workspace runs a job or copies a database, because the app
-   cannot save a file while files are deleted. It deletes the files. Before
-   it deletes the kept calendar events and visitor numbers, it waits for a moment
-   when the app is fetching none. The other workspaces keep theirs. Then it
-   deletes the records in one step.
+   cannot save a file while files are deleted. It deletes the files, and then the
+   records in one step.
+
+   After that it always waits 50 seconds, and says so. A page that somebody
+   opened just before can still be fetching calendar events or visitor numbers,
+   and the app saves them when they arrive. The slowest such fetch has 20 seconds
+   to sign in at Google, 10 seconds for each of two reports, and 10 seconds to
+   reach the database. After the wait, nothing new of the workspace can arrive.
+
+   Last, it deletes the kept calendar events and visitor numbers. The other
+   workspaces keep theirs in the same index, and the app cannot save one while the
+   index is locked. So the command waits up to 20 minutes for a moment when the
+   app seems to fetch none, and locks the index for about a millisecond per 100
+   entries.
 
    - **If it is interrupted,** run the same command again. The workspace stays
      closed until then.

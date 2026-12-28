@@ -8,6 +8,7 @@
 // refresh token or a code, and `providerError` truncates Google's message.
 
 import { createHash } from 'node:crypto';
+import { GOOGLE_TOKEN_TIMEOUT_MS } from '@noticeos/contract/provider-requests';
 import { asRecord, stringField } from './shared.js';
 import { SignalError, boundedResponseJson } from './signal-store.js';
 
@@ -19,7 +20,6 @@ export const GOOGLE_SCOPES = {
   gsc: 'https://www.googleapis.com/auth/webmasters.readonly',
 } as const;
 
-const REQUEST_TIMEOUT_MS = 20_000;
 const MAX_RESPONSE_BYTES = 1_000_000;
 
 /** A robot account's key, decoded out of the pasted map. */
@@ -188,7 +188,7 @@ async function tokenRequest(
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body,
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: AbortSignal.timeout(GOOGLE_TOKEN_TIMEOUT_MS),
   });
   const payload = await responseJson(response);
   if (!response.ok) {
