@@ -64,24 +64,50 @@ the approval too. GitHub then merges it.
 
 Claude never approves a change to
 [the rules that reviewers and agents follow](#when-coderabbit-did-not-review-the-final-commit).
-That change waits for CodeRabbit or a person. Leave auto-merge on, and request the
-CodeRabbit review as that section describes. Do not merge around the missing
-approval.
+That change waits for CodeRabbit or a person. Request the CodeRabbit review as that
+section describes, keep auto-merge on while you wait, and do not merge around the
+missing approval. A change that is also about access, money or deleting data, such
+as one to the Claude review itself, waits for a second agent first: keep
+auto-merge off until that agent has read the final commit, then turn it on and
+wait for the approval.
 
-Only the owner can allow a merge without the approval, such as one with
-`gh pr merge --admin`. The owner and the agents use the same GitHub account, so
-the merge does not show who decided. Write the exception down before the merge:
+Only the owner can allow a merge without the approval. The owner and the agents
+use the same GitHub account, so the merge does not show who decided. That merge
+needs `gh pr merge --admin`, which also goes around the merge queue, checks that
+failed or did not run, requested changes and open review threads. An exception
+therefore covers one commit, and only two things: the approval and the merge
+queue. Write it down before the merge:
 
-1. Ask on the task with `request_human_approval`. Name the pull request, the
-   commit and what is missing. Leave out the `pr` field, which turns auto-merge
-   on.
-2. After the owner's yes, comment on the pull request:
+1. Meet every other rule on the final commit. The checks `build` and `CodeRabbit`
+   passed, no review requests changes, and every review thread is resolved. A
+   second agent has read the commit if the change waits for one. The merge queue
+   will not run the `full` `lane`, so start it by hand:
 
-   ```text
-   Owner exception for <commit>: merges without <what is missing>. Approved on <task id>.
+   ```sh
+   gh workflow run ci.yml --ref <branch>
    ```
 
-3. Merge that commit only. A new commit needs a new exception.
+   That run must pass, and its `headSha` must be the final commit.
+2. Ask on the task with `request_human_approval`. Name the pull request, the full
+   commit id, the passed run, and that the merge goes around the approval and the
+   merge queue. Leave out the `pr` field, which turns auto-merge on.
+3. After the owner's yes, comment on the pull request:
+
+   ```text
+   Owner exception for <commit>: merges without an approval and around the merge queue. Full checks: <link to the run>. Approved on <task id>.
+   ```
+
+4. Check step 1 again, then merge that commit. GitHub refuses the merge when the
+   branch has another one:
+
+   ```sh
+   gh pr merge <number> --admin --squash --match-head-commit <commit>
+   ```
+
+   If a rule from step 1 is no longer met or GitHub refuses, do not merge. A new
+   commit needs a new exception.
+5. Wait until CI passes on `main`. It runs the `full` `lane` again, together with
+   the changes that merged in the meantime.
 
 Without that comment there is no exception, and the pull request waits.
 
