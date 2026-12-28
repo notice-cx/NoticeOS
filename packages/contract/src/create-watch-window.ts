@@ -41,7 +41,7 @@ export interface WatchPageScope {
 export type WatchScopeInput = WatchQueryScope | WatchPageScope;
 
 /** Field-size boundary for a registered query and its private history read. */
-export { WATCH_QUERY_MAX_CHARS, WATCH_CALIBRATION_DAYS } from './watch-series.mts';
+export { WATCH_QUERY_MAX_CHARS, WATCH_CALIBRATION_DAYS } from './watch-series.mjs';
 
 /** Field-size boundary for a registered page. Same ceiling as a query: both are
  * selectors, not payloads. */
@@ -128,7 +128,7 @@ export function watchScopeRequired(series: WatchSeries): boolean {
  * them: the same vocabulary as ingest's `WATCH_METRICS` with operator labels
  * attached; an ingest test asserts the two cover each other exactly.
  */
-export { WATCH_SERIES } from './watch-series.mts';
+export { WATCH_SERIES } from './watch-series.mjs';
 
 /**
  * How much of a window must carry observations before the evaluator will read

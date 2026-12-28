@@ -1,6 +1,6 @@
 // Generated-fixture entry only; no public platform route or caller readiness.
-import { openPlatformProvisioning } from '../packages/postgres/src/platform-provisioning.mts';
-import { openEmailCodeLogin, EMAIL_CODE_PATHS } from '../packages/postgres/src/email-code.mts';
+import { openPlatformProvisioning } from '../packages/postgres/src/platform-provisioning.mjs';
+import { openEmailCodeLogin, EMAIL_CODE_PATHS } from '../packages/postgres/src/email-code.mjs';
 
 export default {
   async fetch(request, env) {

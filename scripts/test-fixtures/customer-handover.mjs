@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../browser-request-policy.mts';
-import { EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS } from '../identity-protocol.mts';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../browser-request-policy.mjs';
+import { EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS } from '../identity-protocol.mjs';
 
 /** Hands `workspace` from `owner` to a new address while the server runs. The
  * new person joins the way every invited person does, through `signUp`.

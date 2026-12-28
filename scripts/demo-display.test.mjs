@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { generateDemoScenario } from './demo-scenario.mts';
-import { generateDemoDisplay, seedDemoDisplay } from './demo-display.mts';
+import { generateDemoScenario } from './demo-scenario.mjs';
+import { generateDemoDisplay, seedDemoDisplay } from './demo-display.mjs';
 import * as fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { documentRefusal } from './config-documents.mts';
-import { DEFAULT_WALL_LAYOUT, wallLayoutWidgets, validateWallLayout } from './wall-layout.mts';
+import { documentRefusal } from './config-documents.mjs';
+import { DEFAULT_WALL_LAYOUT, wallLayoutWidgets, validateWallLayout } from './wall-layout.mjs';
 
 test('saved demo settings select actual nightly totals and a future fictional review without any fetch source', () => {
   const unchanged = JSON.stringify(DEFAULT_WALL_LAYOUT);

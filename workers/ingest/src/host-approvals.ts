@@ -8,8 +8,8 @@
 // names none leaves the answer to its network rules.
 
 import { TOWER_CONFIG_FILES } from '@noticeos/contract/configuration';
-import { approvedWebhook, customerCollectionPolicy, type CustomerConnections } from '../../../scripts/customer-collection-policy.mts';
-import { workspaceProfile } from '../../../scripts/product-env.mts';
+import { approvedWebhook, customerCollectionPolicy, type CustomerConnections } from '../../../scripts/customer-collection-policy.mjs';
+import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { getConfigDocument } from './config-store.js';
 import { isRecord } from './shared.js';
 

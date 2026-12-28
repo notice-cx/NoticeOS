@@ -7,7 +7,7 @@ import { useTaskService } from '@/hooks/useTaskService';
 import { useWall } from '@/hooks/useWall';
 import { useBrowserContext, useCanEditWorkspace } from '@/lib/browser-context';
 import { SettingsPanel } from '@/routes/settings/SettingsPanel';
-import { agentConnectCommands } from '../../../../../scripts/agent-access.mts';
+import { agentConnectCommands } from '../../../../../scripts/agent-access.mjs';
 
 /** `id` is also the word that starts the client in a terminal. */
 const CLIENTS = [{ id: 'claude', label: 'Claude Code' }, { id: 'codex', label: 'Codex' }] as const;

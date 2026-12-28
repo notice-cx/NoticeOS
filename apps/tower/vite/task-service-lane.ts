@@ -10,10 +10,10 @@
 import { randomUUID } from "node:crypto";
 import type { LaneReply, LaneRequest } from "./lane";
 import { isTaskId, NTASKS_SIGNED_IN_PATH, TASK_SERVICE_NOT_CONNECTED, TASKS_CLOSED_HISTORY_DAYS, type TaskServiceStatus } from "../shared/tasks";
-import { AGENT_HISTORY_DAYS, readAgentStats, type AgentStatsProject } from "../../../packages/contract/src/agent-stats.mts";
+import { AGENT_HISTORY_DAYS, readAgentStats, type AgentStatsProject } from "../../../packages/contract/src/agent-stats.mjs";
 import { mapTaskProjects, TaskServiceAppRefused, TaskServiceUnavailable, unavailableSentence, withNoticeosRecords, type MappedTaskProject, type NtasksProject,
-  type TaskService } from "../../../scripts/task-service.mts";
-import { ALL_STATUSES, boardKey, readCached, taskKey, writeCached } from "../../../scripts/task-service-cache.mts";
+  type TaskService } from "../../../scripts/task-service.mjs";
+import { ALL_STATUSES, boardKey, readCached, taskKey, writeCached } from "../../../scripts/task-service-cache.mjs";
 
 export interface TaskServiceLaneOptions {
   service: TaskService;

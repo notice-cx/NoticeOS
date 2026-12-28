@@ -4,7 +4,7 @@
 // and answers with these only when the store holds no document, so a Worker
 // with an empty or unreachable store can still render the page that fixes it.
 
-import type { ScheduleOverrides } from "../../../scripts/scheduled-jobs.mts";
+import type { ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import type {
   Ga4EventParamsConfig,
   PullConfigEntry,

@@ -7,7 +7,7 @@ import { analyzeArchiveFixture } from './test-fixtures/signal-report.mjs';
 import { POSTHOG_FAMILIES as FLATTENER_FAMILIES } from './signal-archive.mjs';
 import { freshnessReport } from './signal-panels-refresh.mjs';
 import { parseArgs as parseDownloadArgs } from './signal-dumps-download.mjs';
-import { POSTHOG_FAMILIES, POSTHOG_FAMILY_ROWS, posthogFunnelDefinitionId } from '../packages/contract/src/posthog-families.mts';
+import { POSTHOG_FAMILIES, POSTHOG_FAMILY_ROWS, posthogFunnelDefinitionId } from '../packages/contract/src/posthog-families.mjs';
 
 // PostHog in the panel dir, end to end: archives in the shared contract's
 // shape → posthog-<family>.csv → executive.json.

@@ -34,7 +34,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEV_DATABASE, DEVELOPMENT, PROFILE_SETTING, PostgresUnavailable, findPostgres, openThrowaway } from './postgres-dev.mjs';
 import { applyMigrations, bootstrapWorkspace } from './postgres-migrate.mjs';
-import { SECOND_WORKSPACE_ID, checkCopyName, copyUrl, type CopyRequest, type TestClusterHandle, type TestClusterOperations } from './postgres-test-copies.mts';
+import { SECOND_WORKSPACE_ID, checkCopyName, copyUrl, type CopyRequest, type TestClusterHandle, type TestClusterOperations } from './postgres-test-copies.mjs';
 
 export type { TestClusterHandle, TestClusterOperations };
 

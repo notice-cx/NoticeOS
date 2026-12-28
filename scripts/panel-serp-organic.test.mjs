@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assessSerpOrganicQuality, unansweredSearchesLine, unansweredSerpSearches } from './panel-serp-organic.mts';
+import { assessSerpOrganicQuality, unansweredSearchesLine, unansweredSerpSearches } from './panel-serp-organic.mjs';
 import { archiveRows } from './signal-archive.mjs';
 
 const reportDate = '2026-10-12';

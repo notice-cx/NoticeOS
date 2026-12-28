@@ -1,4 +1,4 @@
-import { DEFAULT_WALL_LAYOUT } from '../wall-layout.mts';
+import { DEFAULT_WALL_LAYOUT } from '../wall-layout.mjs';
 
 export function prepareShadowDisplay(db, workspace, asset, at) {
   const date = at.slice(0, 10);

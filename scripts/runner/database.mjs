@@ -6,8 +6,8 @@
 // `pnpm db:try-tower` runs on its own folder. Never logged; nothing here applies a
 // migration.
 
-import { towerDatabase } from '../database-address.mts';
-import { readDevSecretBindings } from '../dev-secrets.mts';
+import { towerDatabase } from '../database-address.mjs';
+import { readDevSecretBindings } from '../dev-secrets.mjs';
 import { SECRET_FILES } from './config.mjs';
 
 /** The address's source, as every reader here names and reads it. */

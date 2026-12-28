@@ -1,8 +1,8 @@
 import path from 'node:path';
 import { Cron } from 'croner';
-import { scheduleTimezone } from './scheduled-jobs.mts';
+import { scheduleTimezone } from './scheduled-jobs.mjs';
 import { loadCustomerWorkflowModule } from './local-customer-workflow-module.mjs';
-import { customerSchedules } from './customer-collection.mts';
+import { customerSchedules } from './customer-collection.mjs';
 import { isCustomerTaskFiler } from './customer-schedule-tick.mjs';
 import { runPanelReviewFiler, readPublishedFreshness, readPublishedVersion, panelPublicationGap } from './runner/panel-review.mjs';
 import { runWatchReadbackFiler } from './runner/watch-readbacks.mjs';

@@ -1,20 +1,20 @@
-export * from '../task-snapshot-summary.mts';
+export * from '../task-snapshot-summary.mjs';
 // runner/task-snapshot.mjs — the task-board snapshot: once a minute, while
 // this installation's tasks live in Ntasks, the runner reads every saved
 // project's boards from Ntasks's change feed (runner/task-service-poll.mjs)
 // and files one snapshot at its ingest door, which is what the Tower's task
 // screens render.
 
-import { readTaskProjectConfig } from '../task-project-config.mts';
+import { readTaskProjectConfig } from '../task-project-config.mjs';
 import { CONFIG, HOME_ROOT } from './config.mjs';
 import { isShuttingDown } from './lifecycle.mjs';
 import { laneSkips, log } from './log.mjs';
 import { operatorToken } from './operator-token.mjs';
-import { captureWorkflowDiagnostic } from '../workflow-diagnostics.mts';
+import { captureWorkflowDiagnostic } from '../workflow-diagnostics.mjs';
 import { parseTaskProjects } from './task-hub.mjs';
 import { syncTaskService, taskBackend, taskLaneSkip } from './task-service-poll.mjs';
-import { createTaskService, TaskServiceUnavailable } from '../task-service.mts';
-import { taskCacheDir } from '../task-service-cache.mts';
+import { createTaskService, TaskServiceUnavailable } from '../task-service.mjs';
+import { taskCacheDir } from '../task-service-cache.mjs';
 
 let sharedTaskService = null;
 /** The installation's task service, one per runner, so its answers' short reuse holds across ticks. */

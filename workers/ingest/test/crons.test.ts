@@ -1,7 +1,7 @@
 import { createExecutionContext, env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SCHEDULED_JOBS } from '../../../scripts/scheduled-jobs.mts';
-import { WORKFLOW_DEFINITIONS } from '../../../scripts/workflow-definitions.mts';
+import { SCHEDULED_JOBS } from '../../../scripts/scheduled-jobs.mjs';
+import { WORKFLOW_DEFINITIONS } from '../../../scripts/workflow-definitions.mjs';
 import { JOB_LANES, UnknownCronError, runCron, runScheduledCron } from '../src/dispatch.js';
 import IngestWorker from '../src/index.js';
 import { emptyTables, reset } from './helpers.js';

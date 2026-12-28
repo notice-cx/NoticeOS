@@ -2,16 +2,16 @@
 // that owns its reading: the store keeps the queue, this lane comments in
 // Ntasks on the owning task, then tells the store what landed.
 
-import { readTaskProjectConfig } from '../task-project-config.mts';
+import { readTaskProjectConfig } from '../task-project-config.mjs';
 import { CONFIG, HOME_ROOT } from './config.mjs';
 import { log } from './log.mjs';
 import { taskBackend, taskLaneSkip } from './task-service-poll.mjs';
 import { ntasksRegister } from './task-service-register.mjs';
 import { operatorToken } from './operator-token.mjs';
 import { parseTaskProjects } from './task-hub.mjs';
-import { taskInstant } from '../task-snapshot-values.mts';
-import { readTaskResolution } from '../../packages/contract/src/task-resolution.mts';
-import { recordsClose, TASK_METADATA } from '../../packages/contract/src/task-metadata.mts';
+import { taskInstant } from '../task-snapshot-values.mjs';
+import { readTaskResolution } from '../../packages/contract/src/task-resolution.mjs';
+import { recordsClose, TASK_METADATA } from '../../packages/contract/src/task-metadata.mjs';
 import { createHash } from 'node:crypto';
 
 /** Who Ntasks records for this lane's verdict comments and for the reviews it files. */

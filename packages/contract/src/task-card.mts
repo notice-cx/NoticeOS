@@ -18,7 +18,7 @@
 // priced, because no installation records an inference rate yet. A task
 // without a card has no score and is listed, never ranked.
 
-import { TASK_METADATA } from "./task-metadata.mts";
+import { TASK_METADATA } from "./task-metadata.mjs";
 
 /** The version written beside every score, so a ranking can be re-read. */
 export const TASK_CARD_POLICY = "v1.0";

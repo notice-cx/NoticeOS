@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { startNotificationEvents } from '../packages/postgres/src/notification-events.mts';
-import { openWorkspaceStore } from '../packages/postgres/src/store.mts';
-import { startTestCluster, unavailableReason } from './postgres-test-cluster.mts';
+import { startNotificationEvents } from '../packages/postgres/src/notification-events.mjs';
+import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { startTestCluster, unavailableReason } from './postgres-test-cluster.mjs';
 
 const until = async (predicate, timeout = 8000) => {
   const end = Date.now() + timeout;

@@ -2,8 +2,8 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { DEFAULT_CODEBASE_RULE_THRESHOLDS, PulseEnvelope, evaluateCodebaseRules, evaluatePulse, pickComparisonReport } from '@noticeos/contract';
 import { MEDIAVINE_REVENUE_SOURCE, STRIPE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
-import { generateDemoScenario, demoScenarioHash, shiftDemoDay } from '../../../scripts/demo-scenario.mts';
-import { fillDemo, demoPulseVerdicts } from '../../../scripts/demo-store.mts';
+import { generateDemoScenario, demoScenarioHash, shiftDemoDay } from '../../../scripts/demo-scenario.mjs';
+import { fillDemo, demoPulseVerdicts } from '../../../scripts/demo-store.mjs';
 import { buildFinancialsPayload } from '../worker/financials-payload';
 import { buildWallPayload } from '../worker/wall-payload';
 import { buildAssetDetailPayload, type AssetDetailDeps } from '../worker/asset-detail-payload';
@@ -12,8 +12,8 @@ import { monthRevenue } from '../src/lib/wall-revenue';
 import { homeMoney } from '../src/lib/home-money';
 import { portfolioHeadline } from '../shared/portfolio-headline';
 import { createTestStore, type TestStore } from './postgres-store';
-import { createDemoActivity } from '../../../scripts/demo-activity.mts';
-import { generateDemoDisplay, demoIntegrationAssets } from '../../../scripts/demo-display.mts';
+import { createDemoActivity } from '../../../scripts/demo-activity.mjs';
+import { generateDemoDisplay, demoIntegrationAssets } from '../../../scripts/demo-display.mjs';
 import { writeInsightSnapshots } from './provider-reports';
 
 const INPUT = { seed: 'portfolio-v1', cutoff: '2026-10-16T12:00:00.000Z', release: '1'.repeat(40) };

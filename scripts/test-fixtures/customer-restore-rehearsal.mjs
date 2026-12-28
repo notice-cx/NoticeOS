@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileDigest } from '../backup-archive.mjs';
 import { REPORT_FILES, writeReportFilesList } from '../backup-report-files.mjs';
 import { composeArchiveBucket } from '../../deploy/compose/customer-entry.mjs';
-import { REPO_ROOT } from '../test-config-isolation.mts';
+import { REPO_ROOT } from '../test-config-isolation.mjs';
 import { Miniflare } from '../worker-entry-test-fixture.mjs';
 
 export const FILES = 1000;

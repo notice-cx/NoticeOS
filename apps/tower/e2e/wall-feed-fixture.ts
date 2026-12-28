@@ -3,7 +3,7 @@
 // fixture server's own clock. The sites are the Wall fixture's own cards
 // (`wall-fixture.ts`), plus the OS; every value is invented.
 import type { WorkspaceStore } from "@noticeos/postgres";
-import { osDeployAnnotation } from "../../../scripts/os-deploy-events.mts";
+import { osDeployAnnotation } from "../../../scripts/os-deploy-events.mjs";
 import { writeMediavine } from "../test/money";
 import { writeArchiveRuns, writeInsightSnapshots } from "../test/provider-reports";
 import { wallFixturePayload } from "./wall-fixture";

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { backupEvidenceFromReport, backupFailureDetail, backupFailureFromEvidence, backupFailureLabel, isBackupRunEvidence, readBackupFailureDetail, BACKUP_PARTS } from '../packages/contract/src/backup-evidence.mts';
-import { captureWorkflowOutput, isWorkflowStepOutput } from './workflow-output.mts';
+import { backupEvidenceFromReport, backupFailureDetail, backupFailureFromEvidence, backupFailureLabel, isBackupRunEvidence, readBackupFailureDetail, BACKUP_PARTS } from '../packages/contract/src/backup-evidence.mjs';
+import { captureWorkflowOutput, isWorkflowStepOutput } from './workflow-output.mjs';
 
 function report() {
   return { startedAt: '2026-09-09T04:00:00.200Z', finishedAt: '2026-09-09T04:00:25.000Z',

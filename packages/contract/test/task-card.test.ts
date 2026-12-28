@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readTaskCard, readTaskCardShipped, scoreTaskCard, TASK_CARD_LIMITS, TASK_CARD_POLICY, taskCardOf, taskCardProblem,
-  taskCardShippedOf } from '../src/task-card.mts';
-import { isTaskChangeClass, readTaskChangeClass, TASK_CHANGE_CLASSES } from '../src/task-change-class.mts';
-import { SERVER_TASK_METADATA, TASK_METADATA } from '../src/task-metadata.mts';
+  taskCardShippedOf } from '../src/task-card.mjs';
+import { isTaskChangeClass, readTaskChangeClass, TASK_CHANGE_CLASSES } from '../src/task-change-class.mjs';
+import { SERVER_TASK_METADATA, TASK_METADATA } from '../src/task-metadata.mjs';
 
 const CARD = {
   valuePerMonth: 1100,

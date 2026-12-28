@@ -1,9 +1,9 @@
-import { WORKSPACE_SESSION_HEADER } from './browser-request-policy.mts';
+import { WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { createWorkspaceAdmission, AdmissionRefused } from './workspace-admission.mts';
-import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK } from './workspace-operations.mts';
+import { createWorkspaceAdmission, AdmissionRefused } from './workspace-admission.mjs';
+import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK } from './workspace-operations.mjs';
 
 const origin = 'https://fixture.example.test', workspaceId = randomUUID(), sessionId = randomUUID();
 const now = Date.parse('2026-10-01T12:00:00Z');

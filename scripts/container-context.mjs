@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { STACK_SOURCES } from './installation-layout.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { gitSourceVersion } from './source-version.mts';
+import { gitSourceVersion } from './source-version.mjs';
 
 const ROOT_FILES = new Set(['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.base.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md']);
 const TOOL_NOTICES = ['deploy/compose/licenses/docker-cli-28.5.2-LICENSE.txt',

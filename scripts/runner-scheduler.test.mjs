@@ -8,8 +8,8 @@ import { fireScheduledTrigger } from './ingest-door.mjs';
 import { catchupOutcome, readJobRuns, retryOutcome, runRecordedLane } from './job-runs.mjs';
 
 import { hostLanes } from './os-up.mjs';
-import { createScheduledJobRunner } from './scheduled-job-runner.mts';
-import { SCHEDULED_JOBS } from './scheduled-jobs.mts';
+import { createScheduledJobRunner } from './scheduled-job-runner.mjs';
+import { SCHEDULED_JOBS } from './scheduled-jobs.mjs';
 import { CONFIG } from './runner/config.mjs';
 import {
   HOST_CATCHUP_LANES,

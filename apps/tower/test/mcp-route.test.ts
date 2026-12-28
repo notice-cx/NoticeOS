@@ -6,7 +6,7 @@ import {
   type McpDeps,
   type McpIngest,
 } from "../worker/mcp-route";
-import type { WorkspaceContext } from "../../../scripts/workspace-admission.mts";
+import type { WorkspaceContext } from "../../../scripts/workspace-admission.mjs";
 import { createTestStore, type TestStore } from "./postgres-store";
 import { seedAssets } from "./invented-sites";
 import { addSites } from "./sites";

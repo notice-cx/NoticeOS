@@ -5,10 +5,10 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { generateDemoScenario, demoScenarioHash, demoAdRevenueMinor, demoSubscriptionMinor, demoCodebaseEnvelope, demoCodebaseReports, demoProperties, shiftDemoDay, shiftDemoMonth, demoRecurringCost, DEMO_DEPENDENCY_CLEANUP_AGE, DEMO_LIBRARY_SWAP_AGE, DEMO_INFERENCE_SOURCE, DEMO_REDESIGN_AGE, DEMO_REPORT_GAP_DAYS } from './demo-scenario.mts';
-import { STRIPE_REVENUE_SOURCE } from '../packages/contract/src/revenue-sources.mts';
-import { demoCodebaseVerdicts } from './demo-store.mts';
-import { demoRecurringCosts } from './demo-display.mts';
+import { generateDemoScenario, demoScenarioHash, demoAdRevenueMinor, demoSubscriptionMinor, demoCodebaseEnvelope, demoCodebaseReports, demoProperties, shiftDemoDay, shiftDemoMonth, demoRecurringCost, DEMO_DEPENDENCY_CLEANUP_AGE, DEMO_LIBRARY_SWAP_AGE, DEMO_INFERENCE_SOURCE, DEMO_REDESIGN_AGE, DEMO_REPORT_GAP_DAYS } from './demo-scenario.mjs';
+import { STRIPE_REVENUE_SOURCE } from '../packages/contract/src/revenue-sources.mjs';
+import { demoCodebaseVerdicts } from './demo-store.mjs';
+import { demoRecurringCosts } from './demo-display.mjs';
 import * as codebaseRules from '../packages/contract/src/codebase-measures.ts';
 
 const options = { seed: 'portfolio-v1', cutoff: '2026-10-16T12:00:00.000Z', release: '1'.repeat(40) };
@@ -545,7 +545,7 @@ test('every codebase rule fires somewhere, open and resolved, with no flag befor
 
 
 test('synthetic Stripe history includes growth, churn, annual pricing and refunds with exact cash reconciliation', async () => {
-  const { demoStripeSales, demoStripeSnapshot } = await import('./demo-scenario.mts');
+  const { demoStripeSales, demoStripeSnapshot } = await import('./demo-scenario.mjs');
   const opening = demoStripeSnapshot('2026-09-18', '2026-10-16');
   const closing = demoStripeSnapshot('2026-10-16', '2026-10-16');
   const before = new Set(opening.customers.map(customer => customer.ref));

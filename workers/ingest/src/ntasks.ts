@@ -5,7 +5,7 @@
 import type { ConnectionFailure, ProbeResult } from '@noticeos/contract';
 import { isLocalAddress } from './local-model.js';
 import type { AccessReply } from './ntasks-access.js';
-import { NTASKS_BACKUP_SCOPE_QUERY, NTASKS_BACKUP_TOKEN, ntasksBackupAccess, ntasksBackupCredential, ntasksEndpoint } from '../../../scripts/ntasks-backup-access.mts';
+import { NTASKS_BACKUP_SCOPE_QUERY, NTASKS_BACKUP_TOKEN, ntasksBackupAccess, ntasksBackupCredential, ntasksEndpoint } from '../../../scripts/ntasks-backup-access.mjs';
 
 export const NTASKS_URL = 'NTASKS_URL';
 export const NTASKS_TOKEN = 'NTASKS_TOKEN';

@@ -1,5 +1,5 @@
-import { openWorkspaceStore } from '../packages/postgres/src/store.mts';
-import { CUSTOMER_CAPACITY_URL } from './customer-collection.mts';
+import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { CUSTOMER_CAPACITY_URL } from './customer-collection.mjs';
 
 /** The sizes a customer server's operator asks for: the database on disk, then
  * each scheduled workspace's own tables. The ingest Worker measures those under

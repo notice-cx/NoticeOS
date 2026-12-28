@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { redactLogText } from './os-log.mts';
+import { redactLogText } from './os-log.mjs';
 
 test('OAuth diagnostics redact credentials while retaining useful context', () => {
   for (const field of ['access_token', 'refresh_token', 'id_token', 'client_secret', 'refreshToken', 'CLIENT_SECRET']) {

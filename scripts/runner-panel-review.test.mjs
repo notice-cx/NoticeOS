@@ -19,7 +19,7 @@ import {
   runPanelReviewFiler,
   serpPanelLandingsUrl,
 } from './runner/panel-review.mjs';
-import { PROPOSE_SEARCH_TERMS_TOOL } from './search-term-tools.mts';
+import { PROPOSE_SEARCH_TERMS_TOOL } from './search-term-tools.mjs';
 
 // scripts/runner/panel-review.mjs: the panel-review vocabulary and the filer
 // that files review tasks in Ntasks. The filer is driven with a canned door and

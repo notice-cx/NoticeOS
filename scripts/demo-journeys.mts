@@ -1,6 +1,6 @@
 // Synthetic ordered-user aggregates, independent of the nightly event totals.
-import { journeyDefinitionId, type JourneyDefinition, type JourneyPeriod, type JourneySnapshot } from '../packages/contract/src/journeys.mts';
-import { demoProperties, shiftDemoDay, type DemoSite } from './demo-scenario.mts';
+import { journeyDefinitionId, type JourneyDefinition, type JourneyPeriod, type JourneySnapshot } from '../packages/contract/src/journeys.mjs';
+import { demoProperties, shiftDemoDay, type DemoSite } from './demo-scenario.mjs';
 
 interface JourneyShape {
   label: string;

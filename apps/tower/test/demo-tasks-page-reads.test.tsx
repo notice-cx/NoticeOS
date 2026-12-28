@@ -10,8 +10,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
 import { TasksRoute } from "@/routes/TasksRoute";
-import { createDemoTaskGateway, demoTaskAddress } from "../../../scripts/demo-ntasks.mts";
-import { hostedTaskAuthorization, hostedTaskRequest } from "../../../scripts/hosted-task-request.mts";
+import { createDemoTaskGateway, demoTaskAddress } from "../../../scripts/demo-ntasks.mjs";
+import { hostedTaskAuthorization, hostedTaskRequest } from "../../../scripts/hosted-task-request.mjs";
 import { loadNtasksPages } from "./ntasks-pages";
 
 await loadNtasksPages();

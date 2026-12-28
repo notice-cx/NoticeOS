@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { main, parseOptions } from './local-mcp.mjs';
-import { actorOf, openStandaloneMcp } from './standalone-mcp.mts';
+import { actorOf, openStandaloneMcp } from './standalone-mcp.mjs';
 
 // scripts/standalone-mcp.mts and local-mcp.mjs: a standalone installation's MCP
 // endpoint (the Tower's /api/mcp and pnpm os:mcp). Where its tasks live is

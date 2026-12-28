@@ -27,10 +27,10 @@
 // `/countdown`. A widget setting exists here only when the renderer applies it.
 
 // From the portable contract module that owns it, not through
-// `config-registers.mts`, which re-exports the same constant: the TV draws this
+// `config-registers.mjs`, which re-exports the same constant: the TV draws this
 // module, and importing one string through the registers would download all
 // of them to `/wall`.
-import { CONFIG_ASSET_KEY_SOURCE as ASSET_ID_SOURCE } from '../packages/contract/src/configuration.mts';
+import { CONFIG_ASSET_KEY_SOURCE as ASSET_ID_SOURCE } from '../packages/contract/src/configuration.mjs';
 
 /** The asset-id rule the rest of config validation already uses. */
 const ASSET_ID_RE = new RegExp(`^${ASSET_ID_SOURCE}$`);

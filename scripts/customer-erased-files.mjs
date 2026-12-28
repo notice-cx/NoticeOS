@@ -1,7 +1,7 @@
 // Finishes deleting what erased assets left behind on a customer server, one
 // workspace after another, beside the scheduled jobs (erased-files.mjs).
 
-import { CUSTOMER_ERASED_FILES_URL } from './customer-collection.mts';
+import { CUSTOMER_ERASED_FILES_URL } from './customer-collection.mjs';
 import { ERASED_FILES_EVERY_MS, ERASED_FILES_TIMEOUT_MS, finishErasedFiles } from './erased-files.mjs';
 
 /** `bindings` answers with the workspaces to ask about, `deleteFolders(workspaceId,

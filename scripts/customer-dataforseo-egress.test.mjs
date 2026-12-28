@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DATAFORSEO_ACCOUNT_PATH, DATAFORSEO_EGRESS_BEACONS, DATAFORSEO_ORIGIN, DATAFORSEO_QUEUE_PATHS, DATAFORSEO_REPORT_PATHS, localDataForSeoOutbound } from './customer-dataforseo-egress.mts';
+import { DATAFORSEO_ACCOUNT_PATH, DATAFORSEO_EGRESS_BEACONS, DATAFORSEO_ORIGIN, DATAFORSEO_QUEUE_PATHS, DATAFORSEO_REPORT_PATHS, localDataForSeoOutbound } from './customer-dataforseo-egress.mjs';
 
 test('the paid transport forwards only one request to an approved report and sends no auth to health probes', async () => {
   const calls = [];

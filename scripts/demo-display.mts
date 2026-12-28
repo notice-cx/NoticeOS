@@ -1,8 +1,8 @@
 // Ordinary saved display settings for the positively owned synthetic scenario.
-import { DEFAULT_WALL_LAYOUT, wallLayoutWidgets } from './wall-layout.mts';
-import { generateDemoScenario, demoScenarioHash, demoProperties, demoRecurringCost, shiftDemoDay, type DemoScenario } from './demo-scenario.mts';
-import { deepEqual } from './config-documents.mts';
-import { demoJourneyDefinitions } from './demo-journeys.mts';
+import { DEFAULT_WALL_LAYOUT, wallLayoutWidgets } from './wall-layout.mjs';
+import { generateDemoScenario, demoScenarioHash, demoProperties, demoRecurringCost, shiftDemoDay, type DemoScenario } from './demo-scenario.mjs';
+import { deepEqual } from './config-documents.mjs';
+import { demoJourneyDefinitions } from './demo-journeys.mjs';
 import { lstatSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 

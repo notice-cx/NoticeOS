@@ -18,7 +18,7 @@ import type { EntityRow } from "@shared/entities";
 import type { SourceSetting } from "@shared/settings";
 import { buildChangeset } from "@shared/changeset";
 import { configRegister, rowRefusal } from "@shared/config-registers";
-import { validateSchemaAndSafety } from "../../../scripts/config-documents.mts";
+import { validateSchemaAndSafety } from "../../../scripts/config-documents.mjs";
 
 // Adding a site's decisions, without a browser: the screen renders these
 // values and calls two functions with them, so "what Add will write" is

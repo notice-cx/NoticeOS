@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { jobRunName, SCHEDULED_JOBS } from '../scheduled-jobs.mts';
+import { jobRunName, SCHEDULED_JOBS } from '../scheduled-jobs.mjs';
 
 /** Uses the same actual Worker/store as a completed synthetic collect POST. */
 export async function proveHostedManualHistory({ admin, towerFetch, demoFetch, origin, headers, workspaces }) {

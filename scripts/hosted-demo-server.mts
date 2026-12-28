@@ -5,19 +5,19 @@ import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFileSync, realpathSync, lstatSync, openSync, closeSync, fstatSync, constants } from 'node:fs';
-import { MCP_PATH, READ_MODELS_HEADER } from './hosted-mcp.mts';
-import { demoNtasksOrigin, demoTaskAddress, openDemoTasks } from './demo-ntasks.mts';
-import type { IdentityOptions } from '../packages/postgres/src/identity.mts';
-import { startHostedDemo, type HostedDemoRuntimeOptions } from './hosted-demo-runtime.mts';
-import { demoScenarioHash, generateDemoScenario } from './demo-scenario.mts';
-import { createDemoRealtime } from './demo-realtime.mts';
-import { createDemoCalendar } from './demo-calendar.mts';
-import { createBrowserRequestPolicy } from './browser-request-policy.mts';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mts';
-import { CHANGE_STREAM_PATH } from './change-topics.mts';
-import { createChangeWatch, topicReader } from './change-watch.mts';
-import { PRODUCT_ENV } from './product-env.mts';
-import { v4Miniflare } from './miniflare-v4.mts';
+import { MCP_PATH, READ_MODELS_HEADER } from './hosted-mcp.mjs';
+import { demoNtasksOrigin, demoTaskAddress, openDemoTasks } from './demo-ntasks.mjs';
+import type { IdentityOptions } from '../packages/postgres/src/identity.mjs';
+import { startHostedDemo, type HostedDemoRuntimeOptions } from './hosted-demo-runtime.mjs';
+import { demoScenarioHash, generateDemoScenario } from './demo-scenario.mjs';
+import { createDemoRealtime } from './demo-realtime.mjs';
+import { createDemoCalendar } from './demo-calendar.mjs';
+import { createBrowserRequestPolicy } from './browser-request-policy.mjs';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
+import { CHANGE_STREAM_PATH } from './change-topics.mjs';
+import { createChangeWatch, topicReader } from './change-watch.mjs';
+import { PRODUCT_ENV } from './product-env.mjs';
+import { v4Miniflare } from './miniflare-v4.mjs';
 
 /** The demo's task routes and task tools: its own Ntasks, read as a visitor (scripts/demo-ntasks.mts). */
 export interface DemoTasksOptions {

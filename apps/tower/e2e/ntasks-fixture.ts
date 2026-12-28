@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readTaskChoices } from "@noticeos/contract/task-choices";
-import { TASK_METADATA } from "../../../packages/contract/src/task-metadata.mts";
-import { toLiveTask } from "../../../scripts/task-row.mts";
-import { TaskServiceAppRefused, type NtasksProject, type TaskService } from "../../../scripts/task-service.mts";
+import { TASK_METADATA } from "../../../packages/contract/src/task-metadata.mjs";
+import { toLiveTask } from "../../../scripts/task-row.mjs";
+import { TaskServiceAppRefused, type NtasksProject, type TaskService } from "../../../scripts/task-service.mjs";
 import { JOURNEY_NTASKS_ORIGIN } from "./ntasks-origin.mjs";
 
 // A fixture Ntasks for the journeys that sign a person in to it: the routes

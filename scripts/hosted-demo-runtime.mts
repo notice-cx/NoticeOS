@@ -1,13 +1,13 @@
 /** Native deployment composition for one already seeded demo tenant. Opening
  * it never provisions a workspace, changes schema or reads an installation.
  * Its only outward adapter is the stack's own Ntasks, through the demo's credential. */
-import { openWorkspaceStore } from '../packages/postgres/src/store.mts';
-import { openWorkspaceServiceGrant } from '../packages/postgres/src/service-grant.mts';
-import { createDemoTaskService, demoNtasks } from './demo-ntasks.mts';
-import { createHostedDemo, type HostedDemoOptions, type HostedDemoTick, type DemoActivityWriter } from './hosted-demo.mts';
-import { createDemoActivity, DEMO_NIGHTLY_HOUR } from './demo-activity.mts';
+import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { openWorkspaceServiceGrant } from '../packages/postgres/src/service-grant.mjs';
+import { createDemoTaskService, demoNtasks } from './demo-ntasks.mjs';
+import { createHostedDemo, type HostedDemoOptions, type HostedDemoTick, type DemoActivityWriter } from './hosted-demo.mjs';
+import { createDemoActivity, DEMO_NIGHTLY_HOUR } from './demo-activity.mjs';
 import { buildDemoWorkerHelpers } from './demo-evaluator.mjs';
-import { startHostedScheduler } from './hosted-scheduler.mts';
+import { startHostedScheduler } from './hosted-scheduler.mjs';
 
 export interface HostedDemoRuntimeOptions {
   readonly sourceRoot: string;

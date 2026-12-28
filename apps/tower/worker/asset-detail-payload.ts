@@ -11,7 +11,7 @@ import { readSite, type SiteRecord } from "./asset-registry";
 import { loadWorkspaceGoal } from "./product-goal";
 import { loadDailyRevenue, readSiteNames } from "./daily-revenue";
 import { loadRevenueCoverage } from "./unread-revenue";
-import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mts";
+import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { operatorRevenueClock, revenueCalendarDate } from "../shared/daily-revenue";
 import { readFindingScope } from "../shared/finding-task";
 import { valueFindings } from "../shared/finding-value";

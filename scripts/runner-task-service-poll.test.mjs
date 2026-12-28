@@ -7,9 +7,9 @@ import { backupTaskHub, boardReads, FEED_PAGE, FEED_PAGES, LABEL_PAGE, LABEL_PAG
 import { runTaskPoll } from './runner/task-snapshot.mjs';
 import { runPanelReviewFiler } from './runner/panel-review.mjs';
 import { runWatchReadbackFiler } from './runner/watch-readbacks.mjs';
-import { summarizeTaskProject } from './task-snapshot-summary.mts';
-import { labelKey, readCached, readSyncState } from './task-service-cache.mts';
-import { TaskServiceUnavailable } from './task-service.mts';
+import { summarizeTaskProject } from './task-snapshot-summary.mjs';
+import { labelKey, readCached, readSyncState } from './task-service-cache.mjs';
+import { TaskServiceUnavailable } from './task-service.mjs';
 
 // scripts/runner/task-service-poll.mjs: the task snapshot from Ntasks's change
 // feed, and where the task lanes find their tasks. Ntasks is a scripted task

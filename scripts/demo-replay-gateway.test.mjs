@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
-import { DemoVisits, DEMO_VISIT_TTL_MS, DEMO_LAUNCH_MAX_MS } from './demo-visit.mts';
+import { DemoVisits, DEMO_VISIT_TTL_MS, DEMO_LAUNCH_MAX_MS } from './demo-visit.mjs';
 import { createDemoGateway } from './demo-replay-gateway.mjs';
 import { crossOrigin } from '../apps/tower/vite/lane.ts';
 const A = 'a'.repeat(64), B = 'b'.repeat(64);

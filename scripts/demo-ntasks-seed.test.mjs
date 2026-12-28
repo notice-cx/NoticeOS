@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { generateDemoScenario } from './demo-scenario.mts';
-import { demoNtasksProjectId, demoNtasksSeed, NTASKS_SEED_FORMAT } from './demo-ntasks-seed.mts';
+import { generateDemoScenario } from './demo-scenario.mjs';
+import { demoNtasksProjectId, demoNtasksSeed, NTASKS_SEED_FORMAT } from './demo-ntasks-seed.mjs';
 
 const input = { seed: 'synthetic-work-v2', cutoff: '2026-10-16T12:00:00.000Z', release: '1'.repeat(40) };
 const scenario = generateDemoScenario(input);

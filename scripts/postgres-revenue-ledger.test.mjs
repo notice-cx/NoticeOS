@@ -5,11 +5,11 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync } from 'n
 import path from 'node:path';
 import os from 'node:os';
 import { findPostgres } from './postgres-dev.mjs';
-import { openOnLoopbackPort } from './postgres-test-cluster.mts';
+import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
-import { REPO_ROOT } from './test-config-isolation.mts';
-import { openStore } from '../packages/postgres/src/store.mts';
+import { REPO_ROOT } from './test-config-isolation.mjs';
+import { openStore } from '../packages/postgres/src/store.mjs';
 
 // Migration 0015: a store that saved Mediavine days before the revenue ledger
 // keeps every one of them in it, in order, under the numbers readers were

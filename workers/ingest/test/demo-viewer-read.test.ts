@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { demoRequestPolicy, validateDemoViewer } from '../../../scripts/demo-viewer-policy.mts';
+import { demoRequestPolicy, validateDemoViewer } from '../../../scripts/demo-viewer-policy.mjs';
 import { handleConfigDocuments } from '../src/routes/config-documents.js';
 import { handleManualJobRuns } from '../src/routes/job-runs.js';
 

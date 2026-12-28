@@ -1,6 +1,6 @@
 import { LATEST_JOB_RUNS_SQL } from "@noticeos/contract";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
-import { readBackupFailureDetail } from "../../../packages/contract/src/backup-evidence.mts";
+import { readBackupFailureDetail } from "../../../packages/contract/src/backup-evidence.mjs";
 import type { ScheduledLane, ScheduledLaneOutcome } from "../shared/wall";
 
 type LatestJobRunRow = {

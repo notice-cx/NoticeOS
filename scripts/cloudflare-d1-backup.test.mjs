@@ -8,7 +8,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { createCloudflareD1BackupClient, copyCloudflareD1, cloudflareD1FailureCause, cloudflareD1FailureProvider, cloudflareD1InventoryKey } from './cloudflare-d1-backup.mjs';
-import { D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER } from '../packages/contract/src/cloudflare-d1.mts';
+import { D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER } from '../packages/contract/src/cloudflare-d1.mjs';
 
 const accountId = 'a'.repeat(32), databaseId = '11111111-1111-4111-8111-111111111111';
 const target = { databaseId, asset: 'example.com' };

@@ -14,7 +14,7 @@
 //   pnpm creds:rotate-key
 //   pnpm creds:rotate-key --ingest http://127.0.0.1:8791
 
-import { readDevSecretBindings } from './dev-secrets.mts';
+import { readDevSecretBindings } from './dev-secrets.mjs';
 import { ansi as c } from './ansi.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 

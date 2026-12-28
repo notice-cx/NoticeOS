@@ -5,8 +5,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { atomicJson, completedBackupRequest, readBackupClient, readBackupRequest, validateBackupRequest, finishBackupRequest, requestContainerBackup, containerBackupStatus, tasksExportFile } from './container-backup-channel.mjs';
 import { serviceBackupRequest } from './container-backup-worker.mjs';
-import { BACKUP_PARTS } from '../packages/contract/src/backup-evidence.mts';
-import { captureWorkflowOutput } from './workflow-output.mts';
+import { BACKUP_PARTS } from '../packages/contract/src/backup-evidence.mjs';
+import { captureWorkflowOutput } from './workflow-output.mjs';
 import { runUntilKilled } from './test-fixtures/cut-off-process.mjs';
 
 async function fixture(t) {

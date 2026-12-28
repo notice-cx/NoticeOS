@@ -45,7 +45,7 @@ import {
   type RegisterField,
   type RegisterHolder,
   type RowIssue,
-} from "../../../scripts/config-registers.mts";
+} from "../../../scripts/config-registers.mjs";
 import type {
   FileJsonDeleteOp,
   FileJsonInsertOp,

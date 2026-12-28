@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { boundWorkflowRunDiagnostics, captureWorkflowDiagnostic, isWorkflowStepDiagnostics, WORKFLOW_RUN_DIAGNOSTIC_BYTES } from './workflow-diagnostics.mts';
+import { boundWorkflowRunDiagnostics, captureWorkflowDiagnostic, isWorkflowStepDiagnostics, WORKFLOW_RUN_DIAGNOSTIC_BYTES } from './workflow-diagnostics.mjs';
 
 const bytes = value => new TextEncoder().encode(value).byteLength;
 test('diagnostics retain useful nested settings and actual values while redacting credential keys and patterns', () => {

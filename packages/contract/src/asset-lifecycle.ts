@@ -1,4 +1,4 @@
-import type { AssetStatus } from "./configuration.mts";
+import type { AssetStatus } from "./configuration.mjs";
 
 /** A launch hold and retirement are decisions; every active stage is observed.
  * Historical active-stage assignments carry no collection evidence. */

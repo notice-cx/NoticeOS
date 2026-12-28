@@ -1,7 +1,7 @@
 import type { PortfolioBriefEvidence } from '@noticeos/contract/portfolio-brief';
-import { ALL_SCHEDULED_JOBS, parseLocalJobRequest } from '../../../scripts/scheduled-jobs.mts';
-import type { WorkspaceEntryCall } from '../../../scripts/workspace-entry.mts';
-import { isScheduledJobRunRequest } from '../../../scripts/workspace-operations.mts';
+import { ALL_SCHEDULED_JOBS, parseLocalJobRequest } from '../../../scripts/scheduled-jobs.mjs';
+import type { WorkspaceEntryCall } from '../../../scripts/workspace-entry.mjs';
+import { isScheduledJobRunRequest } from '../../../scripts/workspace-operations.mjs';
 import { answerHostedFeature, type AskIngest } from './hosted-feature';
 import { JSON_HEADERS } from './http';
 

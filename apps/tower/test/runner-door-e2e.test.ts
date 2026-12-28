@@ -22,9 +22,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { PRODUCT_ENV } from "../../../scripts/product-env.mts";
+import { PRODUCT_ENV } from "../../../scripts/product-env.mjs";
 import { startDoorFixture, type DoorFixture, type DoorAttempt } from "./helpers/runner-door-fixture";
-import { secretFreeWorkerConfigs, stopLocalSecretReads } from "../../../scripts/worker-config-folder.mts";
+import { secretFreeWorkerConfigs, stopLocalSecretReads } from "../../../scripts/worker-config-folder.mjs";
 import { LOCAL_CONNECTION_VARIABLE, UNREACHABLE_STORE_URL, createTestStore, postgresUnavailable, type TestStore } from "./postgres-store";
 import type { IntegrationCredentialsPayload } from "../shared/integrations-page";
 import {
@@ -33,9 +33,9 @@ import {
   RUNNER_PANEL_REBUILDS_PATH,
   RUNNER_SCHEDULED_PATH,
 } from "../shared/runner-lane";
-import { startLocalJobControl } from "../../../scripts/local-job-control.mts";
-import { createPanelRebuilds } from "../../../scripts/panel-rebuilds.mts";
-import { createScheduledJobRunner } from "../../../scripts/scheduled-job-runner.mts";
+import { startLocalJobControl } from "../../../scripts/local-job-control.mjs";
+import { createPanelRebuilds } from "../../../scripts/panel-rebuilds.mjs";
+import { createScheduledJobRunner } from "../../../scripts/scheduled-job-runner.mjs";
 import { BING_AI_EXPORTS_PATH, type BingAiExportRebuilds } from "@noticeos/contract/bing-ai-export-files";
 
 let server: DoorFixture;

@@ -1,4 +1,4 @@
-import { withWorkspaceEntry, type WorkspaceEntryCall } from '../../../scripts/workspace-entry.mts';
+import { withWorkspaceEntry, type WorkspaceEntryCall } from '../../../scripts/workspace-entry.mjs';
 import { snapshotRpcData } from './rpc-data';
 
 /** Ask the ingest Worker with the original request, which it checks again. */

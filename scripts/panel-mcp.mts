@@ -8,13 +8,13 @@
  * (standalone-mcp.mts), and the customer server, which publishes each
  * workspace's panels in that workspace's own folder (local-customer-agents.mjs).
  */
-import { McpToolError } from './mcp-protocol.mts';
-import type { WorkspaceAdmission } from './workspace-admission.mts';
-import type { PostgresStore } from '../packages/postgres/src/store.mts';
-import { createPanelStore, PANEL_DOCUMENTS, PANEL_RULES, PanelReadError, type PanelDocument, type PanelRef } from './panel-store.mts';
-import { PANEL_QUERY_LIMITS, PanelQueryError, queryPanel } from './panel-query.mts';
-import { readSearchReview } from './panel-search-review.mts';
-import { PANEL_VERSION_KEEP_DAYS, panelVersionTime } from './panel-versions.mts';
+import { McpToolError } from './mcp-protocol.mjs';
+import type { WorkspaceAdmission } from './workspace-admission.mjs';
+import type { PostgresStore } from '../packages/postgres/src/store.mjs';
+import { createPanelStore, PANEL_DOCUMENTS, PANEL_RULES, PanelReadError, type PanelDocument, type PanelRef } from './panel-store.mjs';
+import { PANEL_QUERY_LIMITS, PanelQueryError, queryPanel } from './panel-query.mjs';
+import { readSearchReview } from './panel-search-review.mjs';
+import { PANEL_VERSION_KEEP_DAYS, panelVersionTime } from './panel-versions.mjs';
 
 type Args = Record<string, unknown>;
 /** The largest document part returned whole; anything larger is outlined. */

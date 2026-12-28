@@ -1,4 +1,4 @@
-import { WORKSPACE_SELECTION_HEADER } from '../../../../scripts/browser-request-policy.mts';
+import { WORKSPACE_SELECTION_HEADER } from '../../../../scripts/browser-request-policy.mjs';
 import type { ApiTransport } from './api';
 import { responseInstant, responseJson } from './response-value';
 

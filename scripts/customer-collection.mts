@@ -1,8 +1,8 @@
-import { scheduleFor, schedulesRefusal, ALL_SCHEDULED_JOBS, type JobSchedule, type ScheduleOverrides } from './scheduled-jobs.mts';
-import type { WorkspaceStore } from '../packages/postgres/src/store.mts';
-import { GA4_VISITOR_REPORTS, isGa4VisitorReport, pastDaysRefusal } from '../packages/contract/src/signal-families.mts';
+import { scheduleFor, schedulesRefusal, ALL_SCHEDULED_JOBS, type JobSchedule, type ScheduleOverrides } from './scheduled-jobs.mjs';
+import type { WorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { GA4_VISITOR_REPORTS, isGa4VisitorReport, pastDaysRefusal } from '../packages/contract/src/signal-families.mjs';
 import { CUSTOMER_DATAFORSEO_JOBS, approvedModel, customerDataForSeoFacts, isCustomerDataForSeoJob,
-  selectedCustomerSite, selectedCustomerCounter, selectedCustomerPull, type CustomerCollectionPolicy } from './customer-collection-policy.mts';
+  selectedCustomerSite, selectedCustomerCounter, selectedCustomerPull, type CustomerCollectionPolicy } from './customer-collection-policy.mjs';
 
 export const CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL = 'https://scheduler.internal/google-archive-targets';
 export const CUSTOMER_COLLECTION_HEALTH_URL = 'https://scheduler.internal/collection-health';

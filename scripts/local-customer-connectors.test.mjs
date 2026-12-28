@@ -4,7 +4,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { verifyComposeCustomerCollection } from '../deploy/compose/customer-entry.mjs';
-import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mts';
+import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { localCustomerOutbound } from './local-customer-egress.mjs';
 import { startAttachedCustomer } from './local-customer-attach.mjs';
 import { startLocalCustomer } from './local-customer.mjs';

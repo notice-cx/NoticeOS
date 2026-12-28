@@ -1,11 +1,11 @@
 import path from 'node:path';
-import { openIdentity } from '../packages/postgres/src/identity.mts';
-import { openStore } from '../packages/postgres/src/store.mts';
-import { bearerToken } from './agent-access.mts';
-import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mts';
-import { createHostedMcp, MCP_PATH } from './hosted-mcp.mts';
-import { createPanelOperations, removedAssetIds } from './panel-mcp.mts';
-import { createWorkspaceAdmission } from './workspace-admission.mts';
+import { openIdentity } from '../packages/postgres/src/identity.mjs';
+import { openStore } from '../packages/postgres/src/store.mjs';
+import { bearerToken } from './agent-access.mjs';
+import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
+import { createHostedMcp, MCP_PATH } from './hosted-mcp.mjs';
+import { createPanelOperations, removedAssetIds } from './panel-mcp.mjs';
+import { createWorkspaceAdmission } from './workspace-admission.mjs';
 
 /** How long one agent call may take: a panel query has 30 seconds of its own
  * and may wait behind the queries already running. */
