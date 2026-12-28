@@ -394,7 +394,8 @@ not name the searches, and the current settings then decide. A site that has no
 tracked term left has no search panel, and none is published for it.
 
 A search is left out, and the report is recorded as incomplete, when its paid
-response was lost or cannot be used, when DataForSEO refused the search as
+response was lost or cannot be used, when a later collection of the same day added
+its term and no response was saved for it, when DataForSEO refused the search as
 invalid, or, in a search panel, when DataForSEO named an error of its own servers
 for that search. Any other missing search is not known to be paid for. The report
 is published without it only when the current settings ask for no such search: its
@@ -405,6 +406,11 @@ competitor terms that was stopped halfway, the job buys the missing searches
 instead, as the [integrations guide](../../docs/11-integrations.md) describes.
 The rules for a search panel also hold for the report `ai-mode`, which lists its
 searches without a response as unknown.
+
+When the saved responses cannot be read, the job records none of them as lost and
+tries again on its next run. The weekly collection then holds back only a report
+with a payment on record for an earlier date, or whose purchase records cannot be
+read, and looks again in a later part.
 Temporary copies are removed only after the report is recorded and its archive is
 verified.
 

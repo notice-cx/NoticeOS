@@ -332,10 +332,12 @@ it.each(['in one part', 'in a later part'] as const)(
         undefined, { dueAt: '2026-12-23T12:15:00.000Z', part, stopAtMs, closing: false });
       const list = vi.spyOn(env.RAW_SIGNALS, 'list').mockRejectedValue(new Error('Synthetic listing failure'));
       try {
-        if (when === 'in a later part') expect(await wednesday(1, 0)).toMatchObject({ attempted: 0, unfinished: 1, repairDiscoveryFailed: true });
-        expect(await wednesday(when === 'in one part' ? 1 : 2, Infinity)).toMatchObject({ attempted: 1, unfinished: 0,
+        if (when === 'in a later part') expect(await wednesday(1, 0)).toMatchObject({ attempted: 0, unfinished: 2, repairDiscoveryFailed: true });
+        expect(await wednesday(when === 'in one part' ? 1 : 2, Infinity)).toMatchObject({ attempted: 1, unfinished: 1, backOff: true,
           repairDiscoveryFailed: true, outcomes: [{ asset: MISSED }] });
       } finally { list.mockRestore(); }
+      // The storage works again: the answers are there, so the panel waits for its repair.
+      expect(await wednesday(3, Infinity)).toMatchObject({ attempted: 0, unfinished: 0, repairDiscoveryFailed: true });
       expect(await owedPanels()).toEqual({ [CUT]: ['serp-panel'] });
       expect(await run('dataforseo-recovery', '2026-12-24T12:15:00Z', recovery.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1, costUsd: 0,
         outcomes: [{ asset: CUT, reportDate: '2026-12-22', status: 'success' }] });
@@ -636,9 +638,9 @@ it.each(['no', 'the read of a saved response', 'the storage listing'] as const)(
       } else {
         const list = failure === 'the storage listing' ? vi.spyOn(env.RAW_SIGNALS, 'list').mockRejectedValue(new Error('Synthetic listing failure')) : null;
         try {
-          expect(await unreadable(() => part('2026-12-28', 1))).toMatchObject({ failed: list ? 0 : 1, unfinished: 0, repairDiscoveryFailed: true });
+          expect(await unreadable(() => part('2026-12-28', 1))).toMatchObject({ failed: list ? 0 : 1, unfinished: 1, backOff: true, repairDiscoveryFailed: true });
           for (const closing of [false, true]) {
-            expect(await unreadable(() => part('2026-12-28', 2, closing))).toMatchObject({ attempted: 0, unfinished: 0, repairDiscoveryFailed: true });
+            expect(await unreadable(() => part('2026-12-28', 2, closing))).toMatchObject({ attempted: 0, unfinished: closing ? 0 : 1, repairDiscoveryFailed: true });
           }
         } finally { list?.mockRestore(); }
         // No daily recovery ran in between.
@@ -870,9 +872,9 @@ const withoutLostAnswer = (date: string, searches: number) => [unmarked(date, se
 
 it.each([
   ['as incomplete when DataForSEO refused the added term', [...terms(2), 'meadow term 2'], [40501, 40501], LOCAL_STORE_FAILED, incomplete('2026-12-21', 4)],
-  ['whole when one search of the added term got no answer', [...terms(2), 'meadow term 2'], [40501, null], LOCAL_STORE_FAILED, [unmarked('2026-12-21', 4)]],
-  ['whole when DataForSEO refused the term that replaced one of them', ['meadow term 0', 'meadow term 2'], [40501, 40501], LOCAL_STORE_FAILED, [unmarked('2026-12-21', 4)]],
-  ['whole when DataForSEO refused all the new terms', ['meadow term 2'], [40501, 40501], 'dataforseo_task_40501', [unmarked('2026-12-21', 4)]],
+  ['as incomplete when one search of the added term got no answer', [...terms(2), 'meadow term 2'], [40501, null], LOCAL_STORE_FAILED, incomplete('2026-12-21', 4)],
+  ['as incomplete when DataForSEO refused the term that replaced one of them', ['meadow term 0', 'meadow term 2'], [40501, 40501], LOCAL_STORE_FAILED, incomplete('2026-12-21', 4)],
+  ['as incomplete when DataForSEO refused all the new terms', ['meadow term 2'], [40501, 40501], 'dataforseo_task_40501', incomplete('2026-12-21', 4)],
 ] as const)('restores a panel that was collected again on its day with other terms, %s', async (_, queries, answers, errorCode, restored) => {
   const network = offline();
   try {
@@ -1084,3 +1086,134 @@ it.each([['the other terms were replaced', false], ['the other terms were replac
     expect((await weekly(replaced, follows)('2026-12-23T12:45:00Z', provider.fetchImpl)).outcomes.at(-1)).toMatchObject({ status: 'success', reportDate: '2026-12-23' });
     expect(await cutReports()).toContainEqual(unmarked('2026-12-23', 6));
   });
+
+/** While `work` runs, every listing of the storage has one entry on a page. */
+async function onePerPage<T>(work: () => Promise<T>): Promise<T> {
+  const list = env.RAW_SIGNALS.list.bind(env.RAW_SIGNALS);
+  const pages = vi.spyOn(env.RAW_SIGNALS, 'list').mockImplementation((options) => list({ ...options, limit: 1 }));
+  try { return await work(); } finally { pages.mockRestore(); }
+}
+
+it.each([
+  ['buys', 'nothing was paid for it before', null],
+  ['does not buy', 'a run of Thursday paid for it and was killed', terms(2)],
+  ['does not buy', 'a run of Thursday paid for other terms and could not store it', ['meadow parking']],
+] as const)('%s a panel in a later part of the weekly collection when the listing fails and %s', async (does, _, before) => {
+  await tracking(terms(2));
+  const provider = connected(), monday = '2026-12-28T12:45:00Z', reports = ['ranked-keywords', 'serp-panel'];
+  if (before) {
+    const thursday = (store: WorkspaceStore) => weekly([...before], true)('2026-12-24T12:45:00Z', provider.fetchImpl, {}, (own, options) => runDataForSeoDumps({ ...own, STORE: store }, options));
+    if (before.length === 1) await withoutArchive(() => thursday(env.STORE)); else await killedUnsaved(provider, [], thursday);
+  }
+  const bought = panelCalls(provider.calls), run = weekly(terms(2), true);
+  const collect = (number: number, more = {}) => run(monday, provider.fetchImpl, { scheduledAssets: new Map([[CUT, reports]]), collection: { ...part(monday, number), ...more } });
+  const list = vi.spyOn(env.RAW_SIGNALS, 'list').mockRejectedValue(new Error('Synthetic listing failure'));
+  try {
+    // The first part ends after the rankings that are bought first.
+    expect(await collect(1, { personWaiting: () => Promise.resolve(provider.calls.some(({ url }) => url.endsWith('/ranked_keywords/live'))) })).toMatchObject({ attempted: 1, succeeded: 1, unfinished: 1 });
+    expect(await collect(2)).toMatchObject(does === 'buys' ? { attempted: 1, succeeded: 1, unfinished: 0 } : { attempted: 0, unfinished: 1, backOff: true });
+  } finally { list.mockRestore(); }
+  expect(panelCalls(provider.calls)).toBe(bought + (does === 'buys' ? 4 : 0));
+  if (does === 'buys') return;
+  expect(await collect(3)).toMatchObject({ attempted: 0, unfinished: 0, repairDiscoveryFailed: true });
+  await run('2026-12-29T12:15:00Z', provider.fetchImpl, {}, runDataForSeoRecovery);
+  expect((await cutReports()).at(-1)).toEqual(unmarked('2026-12-24', bought));
+  expect(panelCalls(provider.calls)).toBe(bought);
+});
+
+it('finishes a half-bought panel on the last day of its term, also when the listing fails', async () => {
+  await tracking(terms(2));
+  const provider = connected(), run = weekly([...terms(2), parking('2026-12-22')], true);
+  await run('2026-12-21T12:45:00Z', stoppedAfter(provider, 4));
+  const list = vi.spyOn(env.RAW_SIGNALS, 'list').mockRejectedValue(new Error('Synthetic listing failure'));
+  try { await run('2026-12-22T12:15:00Z', provider.fetchImpl, {}, runDataForSeoRecovery); } finally { list.mockRestore(); }
+  expect(await cutReports()).toContainEqual(unmarked('2026-12-21', 6));
+  expect(panelCalls(provider.calls)).toBe(6);
+});
+
+it('restores every answer of a killed run when the storage lists them on several pages', async () => {
+  await tracking(terms(2));
+  const provider = connected();
+  // The folder of the other report comes first in the list.
+  for (const report of ['ranked-keywords', 'serp-panel']) {
+    await killedUnsaved(provider, [], store => weekly(terms(2), true)('2026-12-21T12:45:00Z', provider.fetchImpl, { scheduledAssets: new Map([[CUT, [report]]]) },
+      (own, options) => runDataForSeoDumps({ ...own, STORE: store }, options)));
+  }
+  const bought = provider.calls.length;
+  await onePerPage(() => weekly(terms(2), true)('2026-12-22T12:15:00Z', provider.fetchImpl, {}, runDataForSeoRecovery));
+  expect(await cutReports()).toEqual([unmarked('2026-12-21', 4)]);
+  expect(provider.calls).toHaveLength(bought);
+});
+
+it('restores the newest list of a day whole when the answers of all its lists together pass the size of one report', async () => {
+  await tracking(terms(2));
+  const provider = connected(), newest = ['meadow parking', 'meadow opening hours', 'meadow term 1'];
+  for (const [hour, queries] of [['12', terms(2)], ['15', newest]] as const) {
+    await withoutArchive(() => weekly([...queries], true)(`2026-12-21T${hour}:45:00Z`, provider.fetchImpl));
+  }
+  const bought = panelCalls(provider.calls);
+  expect(bought).toBe(8);
+  const get = env.RAW_SIGNALS.get.bind(env.RAW_SIGNALS);
+  // Five of them fill a report.
+  const large = vi.spyOn(env.RAW_SIGNALS, 'get').mockImplementation((async (key: string) => {
+    const saved = await get(key);
+    return saved && key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/') ? new Proxy(saved, { get: (object, name) => name === 'size' ? 6 * 1024 * 1024
+      : name === 'text' ? () => object.text() : Reflect.get(object, name, object) }) : saved;
+  }) as typeof get);
+  try { await weekly(newest, true)('2026-12-22T12:15:00Z', provider.fetchImpl, {}, runDataForSeoRecovery); } finally { large.mockRestore(); }
+  expect((await cutReports()).at(-1)).toEqual(unmarked('2026-12-21', 6));
+  expect(panelCalls(provider.calls)).toBe(bought);
+});
+
+it.each([
+  ['the next day', {}, unmarked('2026-12-21', 4)],
+  ['when the cap has no room left', { monthlyCapUsd: 0.001 }, unmarked('2026-12-21', 4)],
+  ['after a day without a login', { login: '' }, unmarked('2026-12-21', 4)],
+] as const)('buys nothing on a standalone server for a panel that only could not be stored, when a term was added since: %s', async (when, more, restored) => {
+  const provider = connected(), before = standalone(terms(2)), added = standalone(terms(3));
+  await withoutArchive(() => before(runDataForSeoDumps, '2026-12-21T12:45:00Z', provider.fetchImpl));
+  const recover = (own: Partial<Parameters<typeof runDataForSeoDumps>[1]>): typeof runDataForSeoDumps => (on, options) => runDataForSeoRecovery(on, { ...options, ...own });
+  await added(recover(more), '2026-12-22T12:15:00Z', provider.fetchImpl);
+  if (when === 'after a day without a login') {
+    expect(await cutReports()).toHaveLength(1);
+    await added(runDataForSeoRecovery, '2026-12-23T12:15:00Z', provider.fetchImpl);
+  }
+  expect((await cutReports()).slice(1)).toEqual([restored]);
+  await added(runDataForSeoRecovery, '2026-12-24T12:15:00Z', provider.fetchImpl);
+  expect(panelCalls(provider.calls)).toBe(4);
+});
+
+it.each([[false, 'this'], [true, 'this'], [false, 'an earlier']] as const)(
+  'restores a panel as incomplete when the paid answers of a term that was added the same day were lost (customer server: %s, answers saved by %s version)', async (hosted, version) => {
+    if (hosted) await tracking(terms(2));
+    const provider = connected(), before = terms(2), after = [...before, 'meadow parking'];
+    const collect = (queries: string[], iso: string, runs = runDataForSeoDumps) => (store: WorkspaceStore) => hosted
+      ? weekly(queries, true)(iso, provider.fetchImpl, {}, (own, options) => runs({ ...own, STORE: store }, options)) : standalone(queries)(runs, iso, provider.fetchImpl, store);
+    await withoutArchive(() => collect(before, '2026-12-21T12:45:00Z')(env.STORE));
+    await killedUnsaved(provider, ['mobile', 'desktop'], collect(after, '2026-12-21T15:45:00Z'));
+    if (version === 'an earlier') await withoutPlans();
+    expect(panelCalls(provider.calls)).toBe(6);
+    expect((await collect(after, '2026-12-22T12:15:00Z', runDataForSeoRecovery)(env.STORE)).outcomes).toMatchObject([{ reportDate: '2026-12-21', status: 'success' }]);
+    expect((await cutReports()).slice(1)).toEqual(hosted ? incomplete('2026-12-21', 4) : withoutLostAnswer('2026-12-21', 4));
+    expect(panelCalls(provider.calls)).toBe(6);
+  });
+
+it.each([
+  ['buys what the list still missed when the failing storage had ended the run', 3, null, 2, withoutLostAnswer('2026-12-21', 3)],
+  ['does not ask again for a search that DataForSEO had failed', 0, 'meadow term 1', 0, withoutLostAnswer('2026-12-21', 4)],
+] as const)('goes on with the list of a panel that only could not be stored on a standalone server, and leaves out a term that was added since: %s', async (_, unsaved, fails, more, restored) => {
+  const provider = connected(), put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
+  const answers = ((input, init) => fails && String(init?.body).includes(`"${fails}"`)
+    ? Promise.resolve(Response.json({ status_code: 20000, cost: 0, tasks: [{ status_code: 50000, status_message: 'Internal Error.', cost: 0, result: null }] })) : provider.fetchImpl(input, init)) as typeof fetch;
+  let saves = 0;
+  const storage = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, options) =>
+    key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/') && (unsaved === 0 || ++saves === 1) ? put(key, value, options) : Promise.reject(new Error('Synthetic storage failure')));
+  try { expect((await standalone(terms(3))(runDataForSeoDumps, '2026-12-21T12:45:00Z', answers)).outcomes).toMatchObject([{ errorCode: LOCAL_STORE_FAILED }]); }
+  finally { storage.mockRestore(); }
+  const bought = panelCalls(provider.calls);
+  expect(bought).toBe(4);
+  for (const day of ['22', '23']) await standalone(terms(4))(runDataForSeoRecovery, `2026-12-${day}T12:15:00Z`, provider.fetchImpl);
+  expect((await cutReports()).slice(1)).toEqual(restored);
+  expect(provider.calls.filter(({ task }) => task.keyword === 'meadow term 3')).toEqual([]);
+  expect(panelCalls(provider.calls)).toBe(bought + more);
+});

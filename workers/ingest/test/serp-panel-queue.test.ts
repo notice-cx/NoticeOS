@@ -441,7 +441,7 @@ it.each(['live', 'queue'] as const)('buys a panel paid for through the queue no 
   monday.wait(3 * DAY);
   const saved = vi.spyOn(env.RAW_SIGNALS, 'get').mockImplementation(((key: string, ...rest: []) =>
     key.includes(DATAFORSEO_CHECKPOINT_PREFIX) ? Promise.reject(new Error('fixture storage cannot be read')) : get(key, ...rest)) as typeof get);
-  expect(await monday.part({ dueAt: monday.now, delivery })).toMatchObject({ attempted: 0, unfinished: 0, repairDiscoveryFailed: true });
+  expect(await monday.part({ dueAt: monday.now, delivery })).toMatchObject({ attempted: 0, unfinished: 1, backOff: true, repairDiscoveryFailed: true });
   saved.mockRestore();
   monday.wait(DAY);
   expect(await monday.recover(monday.now, 1)).toMatchObject({ succeeded: 1, costUsd: 0, outcomes: [{ reportDate: '2026-08-03' }] });

@@ -1283,6 +1283,11 @@ this, and so does the weekly collection when it starts. Until it has worked, no
 scheduled collection buys the report again before its next regular date, and a run
 that leaves it out for this reason is marked as failed.
 
+When the saved answers cannot be read, because the storage or the database fails, nothing
+is recorded as lost. The weekly collection then leaves a report out only when the purchase
+records show a payment for it under an earlier day, or cannot be read either. It counts
+that report as **Still to collect**, and a later part looks again.
+
 Each saved answer names all searches of its report, so a search term or a competitor that
 changed since makes no difference to the searches that were paid for. An answer that an
 earlier version saved does not name them, and the current settings then decide which
@@ -1296,6 +1301,8 @@ an answer, and shows each of them as **Unknown**.
 The report is archived without these searches, and recorded as incomplete:
 
 - a search whose paid answer was lost or cannot be used
+- a search of a tracked term that a later collection of the same day added, when it was
+  sent and no answer was saved for it
 - a search that DataForSEO refused as invalid
 - in a search panel, a search for which DataForSEO named an error of its own servers
 
@@ -1319,11 +1326,16 @@ paid for, it finishes only the newer one, also when an outage stopped one of the
 goes by the current search terms: it also buys one that was added since, leaves out one
 that was removed, and buys none that has ended. When the **Bet** of a term was changed
 since, it neither uses the answers saved for that term nor buys them again, and records
-the report as incomplete. When every search was paid for but the report could not be
-stored, a standalone installation stores it the same way from the answers that were
-saved, and a customer server archives it as described above. A report for which
-DataForSEO answered no search waits for its next collection, unless an outage left it
-owed.
+the report as incomplete. A report for which DataForSEO answered no search waits for its
+next collection, unless an outage left it owed.
+
+When a report was not stopped but could not be stored, a customer server archives it as
+described above. On a standalone installation the daily recovery stores a search panel, a
+Google AI Mode report or a list of competitor terms from the answers that were saved. It
+sends no search a second time, and records the report as incomplete when an answer is
+missing. It buys a search only when the failing storage ended the collection before that
+search was sent. A search term that was added since waits for the next weekly collection,
+and one that was removed since is left out. The recovery tries for up to two weeks.
 
 A report that the recovery still has to finish waits for the next one when its purchase
 records, its saved answers or the competitor report that it started from cannot be read.

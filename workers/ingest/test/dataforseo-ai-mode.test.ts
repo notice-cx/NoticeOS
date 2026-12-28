@@ -305,6 +305,28 @@ it.each(['this', 'an earlier'])('restores a report that could not be stored at n
   expect(cloud.sent).toHaveLength(3);
 });
 
+it('lists a search that was added the same day and lost its paid answer as one without an answer', async () => {
+  const site = 'meadow.example', added = 'meadow parking', cloud = await server();
+  cloud.approve({ [site]: ['ai-mode'] });
+  const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
+  // No report can be stored, nor an answer for the added search.
+  const storage = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, options) =>
+    key.includes(`${DATAFORSEO_CHECKPOINT_PREFIX}/`) && !String(value).includes(added) ? put(key, value, options) : Promise.reject(new Error('Synthetic storage failure')));
+  try {
+    await cloud.weekly();
+    cloud.track(site, ['meadow.example 1', 'meadow.example 2', added]);
+    cloud.at(MONDAY + HOUR);
+    await cloud.weekly({ due: MONDAY + HOUR });
+  } finally { storage.mockRestore(); }
+  expect(cloud.sent).toHaveLength(3);
+  cloud.at(MONDAY + DAY - HOUR / 2);
+  const { outcomes, costUsd } = await cloud.recovery();
+  expect((await stored(outcomes[0])).map(({ request, response }) => [request.body.keyword, response === null]))
+    .toEqual([['meadow.example 1', false], ['meadow.example 2', false], [added, true]]);
+  expect((await archives()).at(-1)).toMatchObject({ code: 'dataforseo_partial_checkpoint_incomplete', message: expect.stringMatching(/^1 of 3 calls unanswered/u) });
+  expect([costUsd, cloud.sent.length]).toEqual([0, 3]);
+});
+
 /** Answers this many searches in AI Mode, until `credit.left` is raised. */
 const outOfCredit = (credit: { left: number }) => ({ path }: Sent) => path === AI_MODE && credit.left-- <= 0
   ? Response.json({ status_code: 40200, status_message: 'Payment Required.', cost: 0, tasks: [] }, { status: 402 }) : undefined;
