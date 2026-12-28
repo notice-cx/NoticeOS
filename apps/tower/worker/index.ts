@@ -25,7 +25,7 @@ import { requireStandaloneWorkspace, withWorkspaceEntry, workspaceEntryOrigin, w
 import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mjs';
 import { isCloudflareD1Request, cloudflareD1Request, figuresExportRequest, isBingAiExportRequest } from '../../../scripts/workspace-operations.mjs';
 import { crossOrigin } from './http';
-import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK, isHostedStoredRead, isHostedGoogleDiscovery, connectionReadinessRequest, credentialWriteRequest, providerCollectionRequest, liveProviderReadRequest, mediavineCardRequest, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest } from '../../../scripts/workspace-operations.mjs';
+import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK, isHostedStoredRead, isHostedGoogleDiscovery, connectionReadinessRequest, credentialWriteRequest, providerCollectionRequest, liveProviderReadRequest, mediavineCardRequest, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest, RUNNING_VERSION_PATH } from '../../../scripts/workspace-operations.mjs';
 import { type AnnotationWriter, handleAnnotationRequest } from "./annotation-route";
 import { type AssetColumnWriter, handleAssetColumnRequest } from "./asset-column-route";
 import { handleAssetEraseRequest } from "./asset-erase-route";
@@ -56,6 +56,7 @@ import { type CallContext, type StoreBinding, type WorkspaceStore, withWorkspace
 import { handleDecisionsRequest } from "./decision-route";
 import { handleFlagRequest } from "./flag-route";
 import { answerHostedFeature } from './hosted-feature';
+import { handleVersionRequest, type RunningVersionBinding } from './version-route';
 import { handleHostedAssetMutation } from './hosted-asset-mutation-route';
 import { handleHostedPersonPreference } from './person-preference-route';
 import { JSON_HEADERS, jsonError } from "./http";
@@ -120,7 +121,7 @@ declare const __RUNNER_LANE__: boolean;
  * themselves. `ASSETS` is absent because static assets never reach the Worker.
  * `satisfies ExportedHandler<Env>` at the bottom is the deployment contract.
  */
-export interface TowerEnv extends WorkspaceEntryBindings, AuthEntryBindings, DemoPresentationBindings {
+export interface TowerEnv extends WorkspaceEntryBindings, AuthEntryBindings, DemoPresentationBindings, RunningVersionBinding {
   /** The operational store's Hyperdrive binding (wrangler.jsonc; the port
    * pattern). Absent only where nothing reads the store — a test driving a
    * route that never does; every unit of work then refuses, naming it. */
@@ -513,6 +514,10 @@ const towerHandler = {
         const proof = request.clone();
         return await withWorkspaceEntry(env, proof, () => env.INGEST.siteReportGrant!(proof.clone()));
       } catch { return jsonError('workspace_entry_unavailable', 403); }
+    }
+    if (path === RUNNING_VERSION_PATH && profile !== 'demo') {
+      return profile === 'standalone' ? handleVersionRequest(request, env)
+        : answerHostedFeature(request, env, async () => handleVersionRequest(request, env));
     }
     // On a customer server the host approves the one model address each
     // workspace may call; ingest refuses any other before calling it.

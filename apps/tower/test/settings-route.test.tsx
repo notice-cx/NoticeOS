@@ -377,7 +377,8 @@ describe("/settings", () => {
     expect(section.getByText("0.0.0.0:5180")).toBeVisible();
     expect(section.getByText("Every device on your network.")).toBeVisible();
     expect(section.getByText("Postgres 5432")).toBeVisible();
-    expect(section.getByText("a".repeat(12))).toBeVisible();
+    // The line under the tabs names a fixed version, so the panel does not repeat it.
+    expect(section.queryByText("Checkout commit")).toBeNull();
     expect(section.getByText("Newer version published")).toBeVisible();
     expect(container.querySelector('[data-installation-command="update"]')).toHaveTextContent("/srv/noticeos/noticeos update");
     expect(container.querySelector('[data-installation-command="status"]')).toHaveTextContent("/srv/noticeos/noticeos status");
@@ -397,7 +398,9 @@ describe("/settings", () => {
 
     state.installation = { ...facts, live: true, published: null };
     const live = renderPage("installation");
-    expect(within(live.container.querySelector("#installation") as HTMLElement).getByText("Live source")).toBeVisible();
+    const source = within(live.container.querySelector("#installation") as HTMLElement);
+    expect(source.getByText("Live source")).toBeVisible();
+    expect(source.getByText("a".repeat(12))).toBeVisible();
   });
 
   it.each([

@@ -14,6 +14,7 @@ import type { AttentionItem, CardDataSource, PortfolioBand, WallPayload } from "
 import { emptyWorkHistory, type WorkItem, type WorkPayload, type WorkProject } from "@shared/work";
 
 vi.mock("@/hooks/useWallWeather", () => ({ useWallWeather: () => undefined }));
+vi.mock("@/hooks/useRunningVersion", () => ({ useRunningVersion: () => ({ data: undefined }) }));
 
 const payload = vi.hoisted(
   (): WallPayload => ({

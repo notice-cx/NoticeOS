@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { composeCustomerPlan, verifyComposeCustomerWorkspace } from '../deploy/compose/customer-entry.mjs';
 import { parseAgentAccessLanding } from './agent-access.mjs';
-import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
 import { startCloudPreview } from './cloud-preview.mjs';
 import { publicClient } from './customer-demo.mjs';
 import { demoNtasksSeed } from './demo-ntasks-seed.mjs';
@@ -395,7 +395,8 @@ test('the deployed customer server shares only the configured synthetic catalog 
     await app.close();
     app = undefined;
     const host = await openCustomerTarget(plan, operating, join(root, 'customer'), join(root, 'target.json'));
-    app = await startPreparedCustomer(plan, host, { deployment: { artifactRoot, bridgePeer: '127.0.0.1', listenPort: port } });
+    const version = { commit: 'c0ffee1'.padEnd(40, '0'), committedAt: '2026-10-05T12:34:00.000Z', modified: false, since: '2026-10-06T08:30:00.000Z' };
+    app = await startPreparedCustomer(plan, host, { deployment: { artifactRoot, bridgePeer: '127.0.0.1', listenPort: port, version } });
     const get = (route, headers, method = 'GET') => fetch(url + route, { headers, method, redirect: 'manual' });
     const snapshot = '/demo/data/public';
     const expected = { visitor: true, assets: catalog };
@@ -404,6 +405,7 @@ test('the deployed customer server shares only the configured synthetic catalog 
     const customer = { cookie, [WORKSPACE_SELECTION_HEADER]: workspaceId };
     const session = await (await get('/api/session', customer)).json();
     assert.equal(session.selectedWorkspace.slug, 'east');
+    assert.deepEqual(await (await get('/api/version', { ...customer, [WORKSPACE_SESSION_HEADER]: session.session.sessionId })).json(), { version });
     assert.equal((await get('/api/session', { cookie, [WORKSPACE_SELECTION_HEADER]: demoWorkspaceId })).status, 403);
     await checkPublicPages(get, workspacePages, customer);
     for (const path of ['/', '/east/agents']) {
@@ -427,6 +429,12 @@ test('the deployed customer server shares only the configured synthetic catalog 
     assert.equal((await get('/%64emo/data/public', forged)).status, 404);
     assert.equal((await get('/api/session', customer)).status, 200);
     await checkCrowd(get, customer, artifactRoot);
+    // The crowd check ends with page opens to spare, so each of these is a real answer.
+    for (const [path, status] of [['/', 200], ['/sign-in', 200], ['/demo', 200], [snapshot, 200], ['/api/session', 200], ['/api/app-release', 200], ['/api/version', 403]]) {
+      const answer = await get(path), said = JSON.stringify([...answer.headers]) + await answer.text();
+      assert.equal(answer.status, status, path);
+      for (const fact of ['c0ffee1', version.committedAt, version.since]) assert.ok(!said.includes(fact), `${path} tells a signed-out visitor the version`);
+    }
     const lifecycle = status => db.cluster.run(`UPDATE noticeos.workspaces SET status=:'status' WHERE workspace_id=:'demo'::uuid`,
       { vars: { demo: demoWorkspaceId, status } });
     lifecycle('suspended');

@@ -7,6 +7,7 @@ import { WallCanvas } from "@/components/WallCanvas";
 import { WorkspaceDataStatus } from '@/components/DemoViewerStatus';
 import { useCalendarUpcoming } from "@/hooks/useCalendarUpcoming";
 import { useNow } from "@/hooks/useNow";
+import { useRunningVersion } from "@/hooks/useRunningVersion";
 import { useConnections } from "@/hooks/useConnections";
 import { useGa4Realtime } from "@/hooks/useGa4Realtime";
 import { useWall } from "@/hooks/useWall";
@@ -17,6 +18,7 @@ import { useBootSplashRelease } from "@/lib/boot-splash";
 import { TV_ITEM } from "@/components/nav-items";
 import { calendarReadState } from "@/lib/meetings";
 import { useBrowserRuntime, useLiveTrafficRead } from "@/lib/browser-context";
+import { versionText } from "@/lib/running-version";
 import { wallWithAttentionStrip } from "@/lib/wall-attention-layout";
 
 /** The saved Wall composition, with one independent fallback for every viewer. */
@@ -52,6 +54,7 @@ export function WallRoute() {
   const dashboard = data?.dashboard;
   const layout = useMemo(() => dashboard ? drawnLayout(dashboard) : null, [dashboard]);
   const weather = useWallWeather(layout, now);
+  const running = useRunningVersion().data;
 
   if (!data || layout === null) {
     if (isError) {
@@ -87,6 +90,7 @@ export function WallRoute() {
         meetings={upcoming.data}
         calendarState={calendarReadState(upcoming)}
         weather={weather}
+        version={running ? versionText(running.version, data.osTimeZone) : undefined}
         ga4Realtime={realtime.data}
         ga4RealtimeError={realtime.isError}
         reportGa4Today={reportGa4Today}

@@ -213,6 +213,9 @@ export type ModelSettingsInput = {
 export declare function isModelSettingsRequest(request: Request): boolean;
 /** Grammar only; the route still judges each value. */
 export declare function modelSettingsInput(request: Request): Promise<ModelSettingsInput>;
+/** The running version, for people and never for the public demo. */
+export declare const RUNNING_VERSION_PATH = "/api/version";
+export declare function isRunningVersionRead(request: Request): boolean;
 export declare const PORTFOLIO_BRIEF_PATH = "/api/portfolio-brief";
 export declare function isPortfolioBriefRead(request: Request): boolean;
 export interface GoogleCallbackInput {

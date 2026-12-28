@@ -13,6 +13,7 @@ import type { withWorkspaceEntry, WorkspaceEntryDependencies } from "../../../sc
 import worker, { type TowerEnv } from "../worker/index";
 import { isCustomerJob } from "../../../scripts/customer-collection.mjs";
 import { ALL_SCHEDULED_JOBS } from "../../../scripts/scheduled-jobs.mjs";
+import type { RunningVersion } from "../shared/running-version";
 import { COMMAND_PATHS, JOBS_NOT_RUN, NOT_STANDALONE_FEATURES, STANDALONE_ROUTES, type Role, type StandaloneRoute } from "./customer-mode-routes";
 
 const entry = vi.hoisted(() => ({ reached: 0, role: null as string | null }));
@@ -177,6 +178,25 @@ describe("customer mode", () => {
       expect((await reaches(row, "owner")).reached).toBe(false);
       expect((await reaches(row, null, "demo")).reached).toBe(false);
     });
+
+  it("tells the running version to a person who signed in, and to nobody else", async () => {
+    const version: RunningVersion = { commit: "c0ffee1".padEnd(40, "0"), committedAt: "2026-09-04T12:00:00.000Z", modified: false, since: "2026-09-05T08:30:00.000Z" };
+    const answer = (path: string, caller: Role | null, profile: "hosted" | "demo" = "hosted") => {
+      entry.role = caller;
+      return worker.fetch(new Request(ORIGIN + path, { headers: { origin: ORIGIN, "sec-fetch-site": "same-origin", cookie: "session=example",
+        "x-noticeos-workspace-id": WORKSPACE, "x-noticeos-session-id": SESSION } }), { ...environment(profile), NOTICEOS_RUNNING_VERSION: version }, { waitUntil: () => undefined });
+    };
+    expect(await (await answer("/api/version", "viewer")).json()).toEqual({ version });
+    const open = ["/api/version", "/api/health", "/api/app-release", "/api/settings", "/api/wall", "/api/session"];
+    for (const profile of ["hosted", "demo"] as const) {
+      for (const path of open) {
+        const response = await answer(path, null, profile);
+        const said = JSON.stringify([...response.headers]) + await response.text();
+        expect({ profile, path, told: [version.commit.slice(0, 7), version.committedAt, version.since!].filter((fact) => said.includes(fact)) })
+          .toEqual({ profile, path, told: [] });
+      }
+    }
+  });
 
   it.each(rows.filter(([, row]) => row.customer.is === "own check"))("refuses %s without its own proof", async (_route, row) => {
     expect((await reaches(row, "owner")).reached).toBe(false);

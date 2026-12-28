@@ -53,6 +53,7 @@ import { serverWorkspaceProfile, workspaceDevSecretKeys, workspaceWorkerConfig }
 import { documentHeadPlugin } from "./vite/document-head";
 import { appReleaseLane, sourceAppRelease } from './vite/app-release';
 import { gitSourceVersion, sourceVersion } from '../../scripts/source-version.mjs';
+import { runningVersion } from '../../scripts/running-version.mjs';
 import { REQUEST_TRACE_OFF, removeRequestTrace } from "../../scripts/request-trace.mjs";
 import { developmentDependencies, prepareDevelopmentWorkerConfigs } from '../../deploy/compose/development.mjs';
 import { liveSource } from './vite/live-source';
@@ -173,6 +174,9 @@ export default defineConfig(({ command }) => {
   // One per server: the task lane and the MCP lane share its short reuse of
   // "is Ntasks connected?". The synthetic viewer never reaches a task service.
   const taskService = serverProfile === "standalone" && demoLaunch === null && command === "serve" ? createTaskService() : null;
+  // Only a fixed version has one to show. Live source changes under the running app.
+  const installedVersion = command === "serve" && serverProfile === "standalone" && demoLaunch === null && process.env.NOTICEOS_IMMUTABLE_APP === "1"
+    ? runningVersion(path.resolve(rootDir, "../.."), path.resolve(installationHome ?? path.resolve(rootDir, "../.."))) : null;
   return ({
   cacheDir: process.env.NOTICEOS_VITE_CACHE_DIR || undefined,
   build: {
@@ -241,7 +245,8 @@ export default defineConfig(({ command }) => {
         : { configPath: path.join(workerConfigRoot, "apps", "tower", "wrangler.jsonc") }),
       config: (config) => {
         applyResourceNames(config, resourceNames);
-        return workspaceWorkerConfig(config, serverProfile, command, process.env.CLOUDFLARE_ENV);
+        const workspace = workspaceWorkerConfig(config, serverProfile, command, process.env.CLOUDFLARE_ENV);
+        return installedVersion === null ? workspace : { ...workspace, vars: { ...workspace.vars, NOTICEOS_RUNNING_VERSION: { ...installedVersion } } };
       },
       // A kernel-assigned debugger port (address at /__debug): two dev servers
       // starting at once would otherwise pick the same "first free from 9229"
