@@ -3,8 +3,8 @@ import { TASK_BLOCKING_DEPENDENCIES } from "@noticeos/contract/task-gate";
 import { TASK_RESOLUTION_LABELS } from "@noticeos/contract/task-resolution";
 import { closedTaskState, runState, TASK_SILENT_MS, WORK_STATES, type AgentRun, type AgentWorkResponse, type SeenAgent,
   type TaskCheck, type WorkGroup, type WorkState } from "@shared/agent-runs";
-import { isAmber } from "@shared/freshness";
-import { WORK_POLL_CADENCE_HOURS, type WorkItem, type WorkPayload, type WorkProject } from "@shared/work";
+import { tasksOutdated } from "@shared/task-age";
+import type { WorkItem, WorkPayload, WorkProject } from "@shared/work";
 import type { WorkflowsPayload } from "@shared/workflows";
 import { taskPath } from "@/lib/task-path";
 import { analysisWorkflowHref } from "@/routes/workflows/analysis-workflow-links";
@@ -125,9 +125,9 @@ function taskEntry(project: WorkProject, item: WorkItem, name: string, state: Wo
 }
 
 /** `runs` holds the tasks that carry a saved run: the run is the entry. */
-function taskEntries(work: Pick<WorkPayload, "capturedAt" | "projects">, failed: boolean, checks: ReadonlyMap<string, TaskCheck>, runs: ReadonlySet<string | null>, now: number): Omit<WorkEntry, "age">[] {
+function taskEntries(work: Pick<WorkPayload, "capturedAt" | "projects">, failed: boolean, checks: ReadonlyMap<string, TaskCheck>, runs: ReadonlySet<string | null>, now: number, customer: boolean): Omit<WorkEntry, "age">[] {
   const captured = instant(work.capturedAt);
-  const current = !failed && captured !== null && captured <= now && !isAmber(now, work.capturedAt, WORK_POLL_CADENCE_HOURS);
+  const current = !failed && captured !== null && captured <= now && !tasksOutdated(work.capturedAt, now, customer);
   return work.projects.filter(project => project.ok).flatMap(project => [...(project.blocked ?? []), ...project.inProgress, ...project.recentlyClosed].flatMap(item => {
     const actor = item.assignee && actorIdentity(item.assignee);
     if (!actor || actor.kind !== "agent" || runs.has(item.id)) return [];
@@ -168,7 +168,7 @@ export const GROUPS: readonly { id: WorkGroup; label: string }[] = [
 ];
 
 /** One history of every agent’s work, newest first within each group. */
-export function workEntries({ agentWork, readAgo = 0, work, workFailed, workflows, agents, now }: {
+export function workEntries({ agentWork, readAgo = 0, work, workFailed, workflows, agents, now, customer }: {
   agentWork?: AgentWorkResponse;
   /** How long ago `agentWork` was read. Runs are timed on the server’s clock:
    * this browser’s may differ enough to call a working agent silent. */
@@ -179,6 +179,8 @@ export function workEntries({ agentWork, readAgo = 0, work, workFailed, workflow
   /** The signed-in person’s own connections, or undefined until they are read. */
   agents?: readonly { clientId: string; name: string }[];
   now: number;
+  /** Whether this is a customer server, where good tasks are older. */
+  customer: boolean;
 }): Record<WorkGroup, WorkEntry[]> {
   const names = new Map(agents?.map(({ clientId, name }) => [clientId, name]));
   const nameOf = ({ clientId, own }: Omit<SeenAgent, "at">) => own ? names.get(clientId ?? "") ?? (agents ? "A disconnected agent" : "Your agent") : "Another person’s agent";
@@ -188,7 +190,7 @@ export function workEntries({ agentWork, readAgo = 0, work, workFailed, workflow
   const aged = (clock: number) => (entry: Omit<WorkEntry, "age">): WorkEntry => ({ ...entry, age: entry.at === null ? null : Math.max(0, clock - entry.at) });
   const entries = [
     ...(agentWork?.runs.map(run => runEntry(run, agentWork.pause, serverNow, nameOf, connected)).map(aged(serverNow)) ?? []),
-    ...(work ? taskEntries(work, workFailed, checks, new Set(agentWork?.runs.map(({ taskId }) => taskId)), now).map(aged(now)) : []),
+    ...(work ? taskEntries(work, workFailed, checks, new Set(agentWork?.runs.map(({ taskId }) => taskId)), now, customer).map(aged(now)) : []),
     ...(workflows ? noticeEntries(workflows).map(aged(now)) : []),
   ].sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
   return Object.fromEntries(GROUPS.map(({ id }) => [id, entries.filter(({ state }) => WORK_STATES[state].group === id)])) as Record<WorkGroup, WorkEntry[]>;

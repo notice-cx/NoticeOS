@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { Check, Clock, EyeOff, History, ListChecks, RefreshCw, Rocket, X } from "lucide-react";
 import type { AssetDetailPayload, ExecutiveSnapshot } from "@shared/asset-detail";
 import { ageMs, formatAge } from "@shared/freshness";
+import { useCustomerServer } from "@/lib/browser-context";
 import { formatCalendarDate, formatCalendarRange } from "@/lib/format";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { StateChip, type StatusSubject } from "@/components/StateChip";
@@ -39,7 +40,8 @@ export function useRecommendationValidity(subject: RecommendationSubject): Recom
 
 export function useRecommendationAssessor() {
   const value = useContext(EvidenceContext);
-  return (subject: RecommendationSubject) => recommendationValidity(subject, value?.context ?? null, value?.nowMs ?? Date.now());
+  const customer = useCustomerServer();
+  return (subject: RecommendationSubject) => recommendationValidity(subject, value?.context ?? null, value?.nowMs ?? Date.now(), customer);
 }
 
 /** A row's applicability. Passive (inside a closed row's summary, where a
@@ -181,12 +183,13 @@ type AnalysisSnapshot = Pick<ExecutiveSnapshot, "generatedAt" | "windowStart" | 
  * list on the same screen can tell whether its own state is already said. */
 export function useAnalysisValidity(snapshot: AnalysisSnapshot, nowMs = Date.now()): RecommendationValidity {
   const value = useContext(EvidenceContext);
+  const customer = useCustomerServer();
   const clock = value?.nowMs ?? nowMs;
   const bases = [...new Map((snapshot.items ?? []).flatMap((item) => findingBasis(item).sources)
     .map((basis) => [`${basis.source}\u0000${basis.windowStart}\u0000${basis.windowEnd}`, basis])).values()];
   return recommendationValidity({ kind: "finding", key: "", generatedAt: snapshot.generatedAt,
     sources: bases,
-  }, value?.context ?? { generatedAt: snapshot.generatedAt, sources: null, handoffs: null, taskSnapshotAt: null, decisions: [], annotations: null }, clock);
+  }, value?.context ?? { generatedAt: snapshot.generatedAt, sources: null, handoffs: null, taskSnapshotAt: null, decisions: [], annotations: null }, clock, customer);
 }
 
 /** One evidence clock for the saved analysis reused by Overview, Search and

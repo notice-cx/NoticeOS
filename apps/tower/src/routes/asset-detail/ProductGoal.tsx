@@ -83,7 +83,7 @@ function GoalEditor({ data: page, readings: allReadings, nowMs, overview }: Prop
   const assess = useRecommendationAssessor();
   const week = useProductPlan(asset.id, nowMs);
   const held = week && week.choice !== "focus" ? PLAN_HOLDS[week.choice] : null;
-  const selected = overview && saved && "decisions" in data ? nextProductWork(data, saved, nowMs, assess) : null;
+  const selected = overview && saved && "decisions" in data ? nextProductWork(data, saved, nowMs, assess, hosted) : null;
   const suggestion = "decisions" in data ? plannedSuggestion(data, selected, week?.choice) : null;
   const at = Math.max(nowMs, hosted ? remote?.active?.at ?? 0 : 0);
   const savedPlan = hosted ? remote?.plan : localPlan;

@@ -17,7 +17,7 @@ import { useCachedSite } from "@/hooks/useSiteIcons";
 import { useWork } from "@/hooks/useWork";
 import { useWorkflows } from "@/hooks/useWorkflows";
 import type { ConnectedAgent } from "@/lib/agent-access";
-import { useCanEditWorkspace, useOwnerMutation, useTowerApi } from "@/lib/browser-context";
+import { useCustomerServer, useCanEditWorkspace, useOwnerMutation, useTowerApi } from "@/lib/browser-context";
 import { formatInt, formatTimestamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ANALYSIS_QUERY, useAnalysisRequestKey } from "@/routes/workflows/analysis-workflow-links";
@@ -36,6 +36,7 @@ export function WorkHistory({ nowMs, tasks }: { nowMs: number; tasks: boolean })
   const api = useTowerApi();
   const writable = useCanEditWorkspace();
   const nameOf = useProductName();
+  const customer = useCustomerServer();
   const work = useWork({ watch: false, enabled: tasks });
   const workflows = useWorkflows();
   const agents = useQuery({ queryKey: ["connected-agents"], queryFn: ({ signal }) => api.fetchConnectedAgents(signal) });
@@ -44,7 +45,7 @@ export function WorkHistory({ nowMs, tasks }: { nowMs: number; tasks: boolean })
   if (!read.data) return read.isError ? <ReadFailed title="Couldn’t load agent work" subject="read:agent-work" error={read.error} retrying={read.isFetching} onRetry={() => void read.refetch()} />
     : <p role="status" data-status-for="read:agent-work" className="text-sm text-muted-foreground">Loading agent work…</p>;
   const { pause, more } = read.data;
-  const groups = workEntries({ agentWork: read.data, readAgo: nowMs - read.dataUpdatedAt, work: tasks ? work.data : undefined, workFailed: work.isError, workflows: workflows.data, agents: agents.data, now: nowMs });
+  const groups = workEntries({ agentWork: read.data, readAgo: nowMs - read.dataUpdatedAt, work: tasks ? work.data : undefined, workFailed: work.isError, workflows: workflows.data, agents: agents.data, now: nowMs, customer });
   const shown = GROUPS.filter(({ id }) => groups[id].length > 0);
   const unread = tasks ? work.data?.projects.filter(project => !project.ok).map(project => project.name) ?? [] : [];
   return <section aria-labelledby="work-history" className={cn(PANEL, "@container")}>

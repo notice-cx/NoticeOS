@@ -2,8 +2,8 @@ import { Activity, ArrowRight, ArrowUpRight, CircleAlert, CircleHelp } from "luc
 import { useId } from "react";
 import { Link } from "react-router-dom";
 import { actorIdentity } from "@notice-cx/ntasks-ui/actors";
-import { ageMs, formatAge, isAmber } from "@shared/freshness";
-import { WORK_POLL_CADENCE_HOURS, type WorkItem, type WorkPayload } from "@shared/work";
+import { ageMs, formatAge } from "@shared/freshness";
+import type { WorkItem, WorkPayload } from "@shared/work";
 import type { AssetCard } from "@shared/wall";
 import { AgentMark } from "@/components/AgentMark";
 import { ProductCover } from "@/components/ProductCover";
@@ -11,9 +11,10 @@ import { PropertyFavicon } from "@/components/PropertyFavicon";
 import { ReadingColumn } from "@/components/surface/SectionLayout";
 import { Button } from "@/components/ui/button";
 import { useCachedSite } from "@/hooks/useSiteIcons";
-import { useVerifiedDemoMode } from "@/lib/browser-context";
+import { useCustomerServer, useVerifiedDemoMode } from "@/lib/browser-context";
 import { taskPath } from "@/lib/task-path";
 import { cn } from "@/lib/utils";
+import { tasksOutdated } from "@shared/task-age";
 import { PANEL } from "./agent-panels";
 import { blockingDecision } from "./work-entries";
 
@@ -94,8 +95,9 @@ function AgentAssignments({ agent, rows, stale }: { agent: string; rows: Assignm
  * can confirm a pause, a change in direction or actual spend. */
 export function ConnectedAgentWork({ work, failed, nowMs }: Props) {
   const demo = useVerifiedDemoMode();
+  const customer = useCustomerServer();
   const siteFor = useCachedSite();
-  const stale = failed || isAmber(nowMs, work?.capturedAt, WORK_POLL_CADENCE_HOURS)
+  const stale = failed || tasksOutdated(work?.capturedAt, nowMs, customer)
     || Date.parse(work?.capturedAt ?? "") > nowMs;
   const agents = new Map<string, Assignment[]>();
   for (const project of work?.projects ?? []) {

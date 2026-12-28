@@ -27,7 +27,7 @@ const run = (id: string, control: RunControl, change: Partial<AgentRun> = {}): A
 const reply = (runs: AgentRun[], change: Partial<AgentWorkResponse> = {}): AgentWorkResponse =>
   ({ generatedAt: NOW_ISO, runs, more: { open: false, finished: false, unread: false }, checks: [], pause: { version: 0, all: false, products: [] }, ...change });
 const agent = { assignee: 'codex', status: 'in_progress' };
-const list = (over: Partial<Parameters<typeof workEntries>[0]>) => Object.fromEntries(Object.entries(workEntries({ workFailed: false, agents, now: NOW_MS, ...over }))
+const list = (over: Partial<Parameters<typeof workEntries>[0]>) => Object.fromEntries(Object.entries(workEntries({ workFailed: false, agents, now: NOW_MS, customer: false, ...over }))
   .map(([group, entries]) => [group, entries.map(({ title, state }) => `${title}: ${state}`)]));
 
 describe('one history of work', () => {
@@ -54,6 +54,10 @@ describe('one history of work', () => {
     const work = payload([project({ inProgress: [item({ ...agent, title: 'now' })], recentlyClosed: [item({ title: 'done', assignee: 'codex', status: 'closed', closedAt: NOW_ISO })] })]);
     expect(list({ work: { ...work, capturedAt: '2026-08-01T10:00:00Z' } })).toMatchObject({ stalled: ['now: unknown'], active: [], finished: ['done: reported'] });
     expect(list({ work, workFailed: true })).toMatchObject({ stalled: ['now: unknown'] });
+    // A customer server answers with tasks up to two of its five-minute reads old.
+    const aged = (minutes: number, customer: boolean) => list({ customer, work: { ...work, capturedAt: new Date(NOW_MS - minutes * 60_000).toISOString() } });
+    expect(aged(10, true)).toMatchObject({ active: ['now: working'], stalled: [] });
+    for (const old of [aged(16, true), aged(10, false)]) expect(old).toMatchObject({ active: [], stalled: ['now: unknown'] });
   });
 
   it('times a run on the server’s clock, not this browser’s', () => {
@@ -68,7 +72,7 @@ describe('one history of work', () => {
   });
 
   it('says a disconnected or replaced agent may still be running', () => {
-    const only = (control: RunControl, known = agents) => Object.values(workEntries({ agentWork: reply([run('a', control)]), workFailed: false, agents: known, now: NOW_MS })).flat()[0]!;
+    const only = (control: RunControl, known = agents) => Object.values(workEntries({ agentWork: reply([run('a', control)]), workFailed: false, customer: false, agents: known, now: NOW_MS })).flat()[0]!;
     expect(only(opened(), []).notes.join()).toMatch(/A disconnected agent is disconnected.*does not confirm that it stopped/u);
     expect(only(opened()).notes).toEqual([]);
     expect(only(command(opened(), 'take-over'))).toMatchObject({ who: 'You', notes: [expect.stringMatching(/^Example agent opened an earlier assignment and may still be running/u)] });

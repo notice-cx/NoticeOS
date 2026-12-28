@@ -855,7 +855,7 @@ const towerHandler = {
       }
       const started = profile === 'hosted' ? await handleHostedWorkflowRun(request, env, (ask, call) => call.withStore(ctx, async store => {
         const config = towerConfigResolver({ getConfigDocuments: files => ask(proof => env.INGEST.getConfigDocuments(files, proof)) }, compiledConfig());
-        return portfolioBriefEvidence(store, await config(), new Date(), env.NOTICEOS_BACKUP_WORKSPACE !== call.context.workspaceId);
+        return portfolioBriefEvidence(store, await config(), new Date(), { customer: true, hideBackups: env.NOTICEOS_BACKUP_WORKSPACE !== call.context.workspaceId });
       })) : null;
       if (started !== null) return started;
       const mutation = await handleHostedAssetMutation(request, env, ctx, () => compiledConfig().osTimeZone);

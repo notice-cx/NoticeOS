@@ -33,7 +33,7 @@ function input() {
   const pick = () => nextProductWork(data, goal, now, subject => recommendationValidity(subject, {
     generatedAt: data.executive!.generatedAt, sources: data.recommendationEvidence!, handoffs: data.handoffTasks,
     taskSnapshotAt: data.operator.capturedAt, annotations: data.annotations, decisions: data.decisions,
-  }, now));
+  }, now, false), false);
   return { data, pick };
 }
 const correct = (fields: Partial<CorrectionInput> = {}, at = now) =>

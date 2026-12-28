@@ -12,6 +12,7 @@ import { pulseAmber } from "@shared/freshness";
 import { activeCorrection, correctionEnd, type Correction } from "@shared/product-goal";
 import { recommendationValidity } from "@shared/recommendation-validity";
 import type { SourceDecision } from "@shared/source-match";
+import { tasksOutdated } from "@shared/task-age";
 import type { AssetCard, WallPayload } from "@shared/wall";
 import { runningChecks } from "@shared/watch-windows";
 import type { WorkItem, WorkPayload, WorkProject } from "@shared/work";
@@ -83,10 +84,10 @@ function reportedProblem(data: Detail, nowMs: number): WorkSignal | null {
   return found && { ...found, productId: data.asset.id, kind: "alert", key: "daily-report", quality: "current", concern: "risk", supports: null };
 }
 
-function suggestions(data: Detail, goal: string | null, nowMs: number): PortfolioSuggestion[] {
+function suggestions(data: Detail, goal: string | null, nowMs: number, customer: boolean): PortfolioSuggestion[] {
   const context = recommendationContext(data);
   const pick = (from: Detail) => {
-    const work = nextProductWork(from, goal ?? "", nowMs, subject => recommendationValidity(subject, context, nowMs));
+    const work = nextProductWork(from, goal ?? "", nowMs, subject => recommendationValidity(subject, context, nowMs, customer), customer);
     if (!work) return null;
     const finding = work.source.kind === "finding" ? data.executive?.items.find(({ key }) => key === work.source.key) : undefined;
     const concern: WorkSignal["concern"] = work.source.kind === "alert" ? work.mode === "protect" ? "harm" : "risk"
@@ -129,7 +130,7 @@ function matched(read: Detail, decisions: SourceDecision[]) {
 
 /** One product as the comparison reads it. Each read is judged at the time its
  * server built it, so the same reads give the same choice on any clock. */
-export function portfolioProduct({ card, detail: read, goal, correction = null, decisions = [], work, revenueUsd }: {
+export function portfolioProduct({ card, detail: read, goal, correction = null, decisions = [], work, revenueUsd, customer }: {
   card: Pick<AssetCard, "id" | "displayName" | "senseOnly">;
   detail: Detail | null;
   goal: string | null;
@@ -139,6 +140,8 @@ export function portfolioProduct({ card, detail: read, goal, correction = null, 
   /** Undefined too while the tasks are out of date. */
   work: WorkPayload | undefined;
   revenueUsd: number | null;
+  /** Whether this is a customer server, where good tasks are older. */
+  customer: boolean;
 }): PortfolioProduct {
   const { detail, linked } = read ? matched(read, decisions) : { detail: null, linked: true };
   const workMs = Date.parse(work?.generatedAt ?? "");
@@ -147,7 +150,7 @@ export function portfolioProduct({ card, detail: read, goal, correction = null, 
   const checks = runningChecks(detail?.watches.open ?? []);
   return {
     productId: card.id, name: card.displayName, read: detail !== null, monitorOnly: card.senseOnly, goal, revenueUsd,
-    suggestions: detail ? suggestions(detail, goal, Date.parse(detail.generatedAt)) : [],
+    suggestions: detail ? suggestions(detail, goal, Date.parse(detail.generatedAt), customer) : [],
     tasks: project ? readyTasks(project) : linked ? null : [],
     underway: (project?.inProgress ?? []).filter(item => !item.updatedAt || workMs - Date.parse(item.updatedAt) < STALLED_MS)
       .map(item => ({ taskId: item.id, title: item.title, kind: taskKind(item) })),
@@ -209,7 +212,9 @@ export function usePortfolioNext({ wall, nowMs, enabled, plan }: {
   });
   if (!wall || board.isLoading || details.some(({ isLoading }) => isLoading)) return { selection: null, compared: null, readAt: null };
 
-  const tasks = board.isError || workOutdated(board, nowMs, false) ? undefined : board.data;
+  const hosted = owner.mode === "hosted";
+  // A customer's first answer after a night away can name work finished since.
+  const tasks = board.isError || workOutdated(board, nowMs, false) || (hosted && tasksOutdated(board.data?.capturedAt, nowMs, true)) ? undefined : board.data;
   const earned = homeMoney(wall.portfolio, wall.assets)?.bySite ?? [];
   const reads = details.map(({ data, error }) => {
     const read: AssetDetailResponse | undefined = workspaceReadDenied(error) ? undefined : data;
@@ -217,10 +222,9 @@ export function usePortfolioNext({ wall, nowMs, enabled, plan }: {
   });
   const products = cards.map((card, index) => {
     const detail = reads[index] ?? null;
-    const hosted = owner.mode === "hosted";
     const goal = !detail ? null : hosted ? detail.productGoal?.goal ?? null : readProductGoal(preferences, detail.asset);
     return portfolioProduct({
-      card, detail, goal, work: tasks,
+      card, detail, goal, work: tasks, customer: hosted,
       decisions: !detail ? [] : hosted ? detail.sourceMatches?.decisions ?? [] : savedDecisions(preferences.read(sourceMatchKey(detail.asset))),
       revenueUsd: earned.find(({ id }) => id === card.id)?.amount ?? null,
       correction: !detail || !goal ? null : hosted ? detail.productGoal?.active ?? null

@@ -264,7 +264,7 @@ describe("Attention ticker, when a layout places it", () => {
   };
 
   function ticker(issues: WallIssue[], data?: SystemData, items: WallAttentionTasks['items'] = []) {
-    const built = attentionTickerItems({ issues: withSystemIssues(issues, data, NOW), tasks: { items, capturedAt: RECENT, measuredProjects: 2, projectCount: 2 }, assets: [], nowMs: NOW });
+    const built = attentionTickerItems({ issues: withSystemIssues(issues, data, NOW), tasks: { items, capturedAt: RECENT, measuredProjects: 2, projectCount: 2 }, assets: [], nowMs: NOW, customer: false });
     const evaluatedConditions = ["open-flags", "human-gates", ...(data ? ["os-runner-health", "scheduled-lane-health", "signal-freshness", "budget-guardrail"] : [])];
     return renderUi(<AttentionTicker items={built.items} status={built.taskStatus} evaluatedConditions={evaluatedConditions} />);
   }

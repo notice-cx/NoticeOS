@@ -38,7 +38,7 @@ const ready = (asset: string, ...rows: Parameters<typeof item>[0][]) => project(
 const alert = () => everyTabPayload().flags.open[0]!;
 const card = (id: string, over: Partial<AssetCard> = {}) => ({ id, displayName: id, senseOnly: false, ...over });
 const read = (id: string, over: Partial<Parameters<typeof portfolioProduct>[0]> = {}) =>
-  portfolioProduct({ card: card(id), detail: detail(id), goal, work: board([ready(id)]), revenueUsd: null, ...over });
+  portfolioProduct({ card: card(id), detail: detail(id), goal, work: board([ready(id)]), revenueUsd: null, customer: false, ...over });
 const choose = (...products: ReturnType<typeof read>[]) => selectPortfolioWork({ products, operatorRateUsdPerMin: 2, nowMs: now });
 
 it("puts a failing journey before the same product's experiment and names what it delays", () => {

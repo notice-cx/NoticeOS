@@ -1,4 +1,4 @@
-import { useBackupPreview, useDemoReadonly, useWorkspaceReadOnlyReason } from "@/lib/browser-context";
+import { useBackupPreview, useCustomerServer, useDemoReadonly, useWorkspaceReadOnlyReason } from "@/lib/browser-context";
 import { ArrowDownUp, ArrowRight, Plus, Search } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -39,6 +39,7 @@ import {
   type SitesOrder,
 } from "@/lib/sites-index";
 import { cn } from "@/lib/utils";
+import { tasksOutdated } from "@shared/task-age";
 import { tabPath } from "@/routes/asset-detail/AssetTabs";
 import { AssetsTable } from "@/routes/assets/AssetsTable";
 import { HealthSplit } from "@/routes/assets/HealthSplit";
@@ -84,6 +85,7 @@ export function AssetsRoute() {
   const readOnly = useWorkspaceReadOnlyReason();
   const backupPreview = useBackupPreview();
   const demoReadonly = useDemoReadonly();
+  const customer = useCustomerServer();
   const arranging = !readOnly && params.get(SITES_ARRANGE_PARAM) === "1";
 
   function setFilter(name: string, value: string) {
@@ -109,7 +111,7 @@ export function AssetsRoute() {
   const all = data?.assets ?? [];
   const listed = sitesShownOn(all, siteDisplayOf(data), "list");
   const work = useRecentWork(!arranging && !backupPreview && listed.length > 0 &&
-    (!data?.next || listed.some(card => !card.work)), now);
+    (!data?.next || tasksOutdated(data.next.capturedAt, now, customer) || listed.some(card => !card.work)), now);
   const assets = withReportedWork(listed, work);
   const hidden = all.length - assets.length;
   const lines = data ? siteLines(assets, data.portfolio, issues, connections, now) : [];

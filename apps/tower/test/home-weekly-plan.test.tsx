@@ -55,7 +55,7 @@ function ntasks() {
 }
 
 function server(service = ntasks(), { operations = ["update", "next"], writable = true } = {}) {
-  const state = { document: EMPTY_PLAN, version: 0, service, requests: [] as string[] };
+  const state = { document: EMPTY_PLAN, version: 0, service, requests: [] as string[], tasksAt: NOW };
   const view = () => planView(state.document, SPAN, state.version, product => product);
   const project = (row: (typeof PRODUCTS)[number]) => {
     const own = [...service.tasks.values()].filter(item => item.id.startsWith(row.prefix));
@@ -67,7 +67,7 @@ function server(service = ntasks(), { operations = ["update", "next"], writable 
     const { pathname } = new URL(request.url);
     state.requests.push(`${request.method} ${pathname}`);
     const body = request.method === "GET" ? null : await request.json();
-    if (pathname === "/api/work") return Response.json({ generatedAt: new Date(NOW).toISOString(), capturedAt: new Date(NOW).toISOString(), pollCadenceHours: 1 / 60,
+    if (pathname === "/api/work") return Response.json({ generatedAt: new Date(NOW).toISOString(), capturedAt: new Date(state.tasksAt).toISOString(), pollCadenceHours: 1 / 60,
       owner: "config", historyDays: 0, projects: PRODUCTS.map(project), weeklyPlan: view() } satisfies WorkPayload);
     if (pathname === "/api/weekly-plan") {
       const { week, expect: from, ...change } = body as PlanChange & { week: string; expect: number };
@@ -180,11 +180,24 @@ it("keeps the focus through a priority edit, lets a new customer problem go firs
 
   // The page still holds last week's plan, and none of it counts.
   state.service.tasks.delete("tn-9");
-  await reopen(Date.parse(SPAN.until));
+  state.tasksAt = Date.parse(SPAN.until);
+  await reopen(state.tasksAt);
   await next("Show the route first");
   expect(screen.queryByText(/In focus until/)).toBeNull();
   expect(state.service.patches).toHaveLength(1);
   expect([...state.service.tasks.values()].every(row => row.status === "open")).toBe(true);
+});
+
+it("chooses no task from a list older than a customer's pages trust", async () => {
+  const state = server();
+  state.tasksAt = NOW - 14 * 60_000;
+  await openHome(state);
+  expect(await within(portfolio()).findByRole("heading", { name: "Show the route first" })).toBeVisible();
+  cleanups.pop()!();
+  state.tasksAt = NOW - 9 * 3_600_000;
+  await openHome(state);
+  expect(await within(portfolio()).findAllByText(/The task list is missing or out of date\./)).not.toEqual([]);
+  expect(portfolio()).not.toHaveTextContent("Show the route first");
 });
 
 it("shows Portfolio's own reason and day for a product put on hold", async () => {
