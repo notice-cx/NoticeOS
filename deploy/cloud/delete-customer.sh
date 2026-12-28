@@ -38,14 +38,19 @@ docker volume inspect "$socket" >/dev/null 2>&1 || fail 'This installation has n
 [ -z "$(docker ps --all --quiet --filter "name=^/$project-restore\$")" ] || fail 'A restore is running on this server. Wait until it has finished.'
 
 state="$folder/state"
-cache="$state/.wrangler/state/v3/cache"
+stored="$state/.wrangler/state/v3"
+cache="$stored/cache"
 app="$state/.local/compose-customer"
 reports="$app/customer/reports"
 settings="$state/installation/customer-runtime.json"
 # A server that was just restored has no such folder before the app's first start.
 if [ "$action" = delete ] && [ -f "$settings" ]; then mkdir -p "$app"; fi
-# A folder that this account cannot reach is not an empty one: this stops there.
-if [ "$action" = delete ] && [ "$subject" != person ]; then mkdir -p "$cache"; fi
+# A cache folder that this account cannot reach is not a missing one. A deletion
+# makes a missing one, so that it also sees what the app saves in the meantime.
+if [ "$subject" != person ]; then
+  [ "$action" = check ] || mkdir -p "$cache"
+  (cd "$stored") || fail "This account cannot open the app's files. Nothing was changed."
+fi
 [ -d "$app" ] || app=
 [ -d "$cache" ] || cache=
 [ -d "$reports" ] || reports=
@@ -57,7 +62,7 @@ if [ "$action" = delete ] && [ "$subject" != person ]; then mkdir -p "$cache"; f
 # workspaces, which the app reads at its next start. The cache folder is always
 # named, also when there is none yet: the tool stops when a script leaves it out.
 exec docker run --rm --init --interactive --network "$network" --user "$(id -u):$(id -g)" --env HOME=/tmp \
-  -v "$socket:/live:ro" -v "$state/.wrangler/state/v3/r2:/files" -v "$state/workers/ingest/.dev.secrets.json:/secrets.json:ro" \
+  -v "$socket:/live:ro" -v "$stored/r2:/files" -v "$state/workers/ingest/.dev.secrets.json:/secrets.json:ro" \
   ${cache:+-v "$cache:/cache"} ${app:+-v "$app:/app"} ${reports:+-v "$reports:/reports"} ${restored:+-v "$restored:/restored"} ${settings:+-v "$settings:/settings.json:ro"} \
   --entrypoint node "$image" --disable-warning=ExperimentalWarning scripts/customer-delete.mjs \
   "$action" "$subject" --live /live --files /files --cache /cache --secrets /secrets.json \

@@ -190,9 +190,9 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       assert.deepEqual([started('person', 'delete').mounts.filter(mount => mount.endsWith(':/cache')), existsSync(mounted)], [[], false]);
       const parent = path.dirname(mounted);
       chmodSync(parent, 0o600);
-      const closed = run('delete', north.id);
+      const closed = ['check', 'delete'].map(action => run(action, north.id));
       chmodSync(parent, 0o700);
-      assert.deepEqual([closed.status === 0, closed.stdout], [false, ''], 'a folder that cannot be reached is not a missing one');
+      assert.deepEqual(closed.map(({ status, stdout }) => [status === 0, stdout]), [[false, ''], [false, '']], 'a folder that cannot be reached is not a missing one');
       assert.equal(started(north.id, 'delete').mounts.filter(mount => mount.endsWith(':/cache')).length, 1, 'a deletion makes the missing folder');
       const present = started(north.id);
       assert.deepEqual([names(present), present.mounts.filter(mount => mount.endsWith(':/cache')).map(mount => path.relative(server, mount))], ['/cache', ['state/.wrangler/state/v3/cache:/cache']]);
