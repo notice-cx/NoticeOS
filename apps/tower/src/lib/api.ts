@@ -1718,7 +1718,13 @@ async function analysisRequest<T>(fetch: ApiTransport, path: string, options: { 
       404: 'This workflow or run could not be found.', 409: 'This workflow or run has changed. Refresh and try again.',
       422: 'Check the workflow or result fields and try again.',
     };
-    throw new ApiError(messages[response.status] ?? 'The workflow request could not be completed. Try again.', response.status);
+    const reasons: Record<string, string> = {
+      agent_work_paused: 'Agent work is paused. Resume it on the Agents page, then try again.',
+      analysis_run_stop_requested: 'This run was asked to stop. Take it over or hand it to an agent first.',
+    };
+    const refused: unknown = response.status === 409 ? await response.json().catch(() => null) : null;
+    const code = isRecord(refused) && typeof refused.error === 'string' ? refused.error : null;
+    throw new ApiError((code && reasons[code]) ?? messages[response.status] ?? 'The workflow request could not be completed. Try again.', response.status, code);
   }
   return responseJson(response, 'Analysis workflow') as Promise<T>;
 }

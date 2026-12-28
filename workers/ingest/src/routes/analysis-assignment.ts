@@ -1,5 +1,7 @@
 import { AnalysisAssignmentRefused, linkAnalysisAssignment, readAnalysisAssignment, readAnalysisAssignmentInput,
   reserveAnalysisAssignment, startAnalysisAssignmentDelivery, validAnalysisTaskId, type AnalysisAssignment } from '@noticeos/postgres/analysis-assignment';
+import type { Transaction } from '@noticeos/postgres';
+import { AgentRunRefused, assertRunAssignable } from '../../../../apps/tower/worker/agent-run-control.js';
 import { analysisRunSteps } from '../../../../scripts/analysis-run-tools.mjs';
 import { analysisAssignmentRequest, analysisId } from '../../../../scripts/analysis-workflow-request.mjs';
 import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
@@ -101,7 +103,8 @@ export async function handleAnalysisAssignment(request: Request, env: IngestEnv,
     const project = projects.find(entry => entry.projectId === projectId);
     if (!connection || !project || !await connection.stillCurrent()) return json({ error: 'assignment_project_unavailable' }, 403);
     const input = await readAnalysisAssignmentInput(store, workflowId, runId);
-    const assignment = await reserveAnalysisAssignment(store, workflowId, runId, projectId, context.principalId);
+    const mayAssign = (tx: Transaction) => assertRunAssignable(tx, { id: runId, products: input.assetIds });
+    const assignment = await reserveAnalysisAssignment(store, workflowId, runId, projectId, context.principalId, mayAssign);
     if (assignment.deliveryStartedAt || !await connection.stillCurrent()) return assignmentReply(assignment);
     const description = [
       'Open the saved analysis run in Notice.',
@@ -112,7 +115,7 @@ export async function handleAnalysisAssignment(request: Request, env: IngestEnv,
       'Submit the sourced result in Notice. Closing this task does not submit it.',
       analysisRunSteps({ workspaceId: context.workspaceId, workflowId, runId }),
     ].join('\n\n');
-    const delivery = await startAnalysisAssignmentDelivery(store, workflowId, runId, projectId);
+    const delivery = await startAnalysisAssignmentDelivery(store, workflowId, runId, projectId, mayAssign);
     if (!delivery) return assignmentReply((await readAnalysisAssignment(store, workflowId, runId)) ?? assignment);
     if (!await connection.stillCurrent()) return assignmentReply(delivery);
     try {
@@ -131,6 +134,7 @@ export async function handleAnalysisAssignment(request: Request, env: IngestEnv,
     }
     return assignmentReply(delivery);
   } catch (error) {
+    if (error instanceof AgentRunRefused) return json({ error: error.code }, error.status);
     if (error instanceof AnalysisAssignmentRefused) return json({ error: 'analysis_assignment_unavailable' }, error.status);
     return json({ error: 'analysis_assignment_unavailable' }, 503);
   }

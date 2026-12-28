@@ -25,7 +25,7 @@ const run = (id: string, control: RunControl, change: Partial<AgentRun> = {}): A
   products: ['meadow.example'], source: 'manual', retryOf: null, createdAt: NOW_ISO, completedAt: null, outcome: null, summary: null, findings: 0, evidence: 2, finishedBy: null, taskId: null,
   control: runControlView(control, ID), mayPublish: false, ...change });
 const reply = (runs: AgentRun[], change: Partial<AgentWorkResponse> = {}): AgentWorkResponse =>
-  ({ generatedAt: NOW_ISO, runs, more: { open: false, finished: false }, checks: [], pause: { version: 0, all: false, products: [] }, ...change });
+  ({ generatedAt: NOW_ISO, runs, more: { open: false, finished: false, unread: false }, checks: [], pause: { version: 0, all: false, products: [] }, ...change });
 const agent = { assignee: 'codex', status: 'in_progress' };
 const list = (over: Partial<Parameters<typeof workEntries>[0]>) => Object.fromEntries(Object.entries(workEntries({ workFailed: false, agents, now: NOW_MS, ...over }))
   .map(([group, entries]) => [group, entries.map(({ title, state }) => `${title}: ${state}`)]));
@@ -163,7 +163,7 @@ describe('controls', () => {
   });
 
   it('says when older unfinished work was left out', async () => {
-    mount(reply([run('a', opened())], { more: { open: true, finished: false } }));
+    mount(reply([run('a', opened())], { more: { open: true, finished: false, unread: false } }));
     expect(await screen.findByText('Older unfinished analyses are not listed')).toBeInTheDocument();
   });
 

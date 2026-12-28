@@ -54,6 +54,7 @@ export function WorkHistory({ nowMs, tasks }: { nowMs: number; tasks: boolean })
     <StatusBanner open={read.isError} severity="warn" subject="agent-work:refresh" lead="Couldn’t refresh agent work">Showing the last successful read.</StatusBanner>
     <StatusBanner open={unread.length > 0} severity="warn" subject="agent-work:projects" lead="Some tasks are missing">{unread.join(", ")} could not be read.</StatusBanner>
     <StatusBanner open={more.open} severity="warn" subject="agent-work:older" lead="Older unfinished analyses are not listed">Open them from <Link className="underline underline-offset-4" to="/workflows">Workflows</Link>.</StatusBanner>
+    <StatusBanner open={more.unread} severity="warn" subject="agent-work:unread" lead="Some analyses are not listed">Notice could not read who holds them.</StatusBanner>
     {pause.all || pause.products.length ? <div className="flex flex-col gap-2 rounded-control bg-muted/50 p-3 text-sm" role="status" data-status-for="agent-work:pause">
       <p className="max-w-prose"><strong className="font-semibold">{pause.all ? "All agent work is paused." : "Agent work is paused for some products."}</strong>{" "}
         Notice refuses results and proposals from agents until you resume. It does not stop an agent’s app or its tasks in Ntasks.</p>

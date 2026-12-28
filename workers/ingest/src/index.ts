@@ -610,7 +610,7 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
         const { principalKind, principalId, agentClientId } = call.context;
         if (principalKind !== 'agent' || !agentClientId) throw new WorkspaceEntryRefused();
         return call.withStore(this.ctx, (store) => proposeSearchTerms({ ...this.env, STORE: store }, selected,
-          { actor: principalId, note: `Proposed by the agent client ${agentClientId}` }));
+          { actor: principalId, note: `Proposed by the agent client ${agentClientId}`, agent: true }));
       });
     }
     if (proof !== undefined) throw new WorkspaceEntryRefused();

@@ -24,7 +24,7 @@ test('a stop stays requested until the agent confirms it, and taking over ends i
       pause = { ...pause, version: pause.version + 1, all: paused };
       return route.fulfill({ json: { pause } });
     }
-    return route.fulfill({ json: { generatedAt: at(0), more: { open: false, finished: false }, checks: [], pause, runs: [
+    return route.fulfill({ json: { generatedAt: at(0), more: { open: false, finished: false, unread: false }, checks: [], pause, runs: [
       run('current', 'Weekly search review', held), run('quiet', 'Search and AI visibility', opened('example-client', 200)), run('new', 'Booking page review', newRunControl(), { createdAt: at(3) }),
       run('ended', 'Autumn trail review', applyRunCommand(opened('example-reviewer', 300), { action: 'stop' }, OWNER, now)!, { outcome: 'failed', summary: 'Stopped when asked.', completedAt: at(280), finishedBy }),
       run('done', 'Trail map review', opened('example-reviewer', 400), { outcome: 'findings', findings: 1, summary: 'One page lost clicks while its impressions held.', completedAt: at(380), finishedBy }),

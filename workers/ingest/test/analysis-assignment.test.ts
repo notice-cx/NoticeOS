@@ -1,6 +1,8 @@
 import { env } from 'cloudflare:test';
 import { expect, it } from 'vitest';
 import { ANALYSIS_WORKFLOWS_PATH } from '../../../scripts/analysis-workflow-request.mjs';
+import type { Transaction } from '@noticeos/postgres';
+import { controlAgentRun, setAgentWorkPause } from '../../../apps/tower/worker/agent-run-control.js';
 import type { WorkspaceContext } from '../../../scripts/workspace-admission.mjs';
 import { seedConfigDocuments } from '../src/config-store.js';
 import { putCredential } from '../src/credentials.js';
@@ -49,7 +51,8 @@ it('files a run\'s own page where addresses name the workspace, and finds tasks 
   const post = async (server: typeof plain, runId: string, action: '' | '/reconcile') => {
     const reply = await handleAnalysisAssignment(new Request(`${TOWER}${ANALYSIS_WORKFLOWS_PATH}/${WORKFLOW}/runs/${runId}/assignment${action}`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(action ? {} : { projectId: PROJECT }) }), server, context, fetchImpl);
-    return { status: reply.status, taskId: ((await reply.json()) as { assignment?: { taskId: string | null } }).assignment?.taskId };
+    const { assignment, error } = (await reply.json()) as { assignment?: { taskId: string | null }; error?: string };
+    return error ? { status: reply.status, error } : { status: reply.status, taskId: assignment?.taskId };
   };
   const query = (runId: string) => `/workflows?workflow=${WORKFLOW}&run=${runId}`;
 
@@ -66,4 +69,26 @@ it('files a run\'s own page where addresses name the workspace, and finds tasks 
     expect(await post(server, runId, '')).toEqual({ status: 202, taskId: null });
     expect(await post(named, runId, '/reconcile')).toEqual({ status: 200, taskId: filed.at(-1)!.id });
   }
+  loseAnswer = false;
+
+  // While agent work is paused, or the run was asked to stop, no agent is given it.
+  const held = id(24), count = filed.length;
+  await startRun(held);
+  await env.STORE.write(tx => tx.execute(`INSERT INTO noticeos.assets (workspace_id, asset_id, display_name, status)
+    VALUES ($1::uuid, 'north.example', 'North', 'live') ON CONFLICT DO NOTHING`, [tx.workspaceId]));
+  let version = 0;
+  const pause = async (paused: boolean, product?: string) => { ({ version } = await setAgentWorkPause(env.STORE, { expect: version, paused, ...(product ? { product } : {}) }, PERSON)); };
+  await pause(true, 'north.example');
+  expect(await post(plain, held, '')).toEqual({ status: 409, error: 'agent_work_paused' });
+  await pause(false, 'north.example');
+  // A person pauses after the project was reserved and before the request to create the task.
+  let writes = 0;
+  const late = { ...plain, STORE: { ...env.STORE, write: async <T>(work: (tx: Transaction) => Promise<T>) => { if (++writes === 2) await pause(true); return env.STORE.write(work); } } };
+  expect(await post(late, held, '')).toEqual({ status: 409, error: 'agent_work_paused' });
+  await pause(false);
+  await controlAgentRun(env.STORE, WORKFLOW, held, { action: 'stop', assignment: 1 }, PERSON);
+  expect(await post(plain, held, '')).toEqual({ status: 409, error: 'analysis_run_stop_requested' });
+  expect(filed).toHaveLength(count);
+  await controlAgentRun(env.STORE, WORKFLOW, held, { action: 'hand-over', assignment: 1 }, PERSON);
+  expect(await post(plain, held, '')).toEqual({ status: 201, taskId: `north-${count + 1}` });
 });

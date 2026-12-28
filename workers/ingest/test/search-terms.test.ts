@@ -2,7 +2,9 @@
 // filed, what the owner's answer writes, and which terms are paid for on a day.
 import { env } from 'cloudflare:test';
 import { acceptSearchTermsChange, declineSearchTermsChange, pendingSearchTerms, searchTermsReport, SERP_PANEL_QUERY_LIMIT, type SearchTermChange } from '@noticeos/contract';
+import type { Transaction } from '@noticeos/postgres';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setAgentWorkPause } from '../../../apps/tower/worker/agent-run-control.js';
 import { applyConfigOps, forgetConfigCache, getConfigDocument, seedConfigDocuments } from '../src/config-store.js';
 import { dataForSeoFamiliesFor, runDataForSeoDumps, trackedQueries, type SerpPanelConfig } from '../src/dataforseo-dumps.js';
 import { proposeSearchTerms } from '../src/search-terms.js';
@@ -73,6 +75,26 @@ describe('proposing search terms', () => {
     const waiting = pendingSearchTerms(await saved(), ASSET).flatMap(({ terms }) => terms);
     expect(new Set(waiting).size).toBe(waiting.length);
     expect(waiting.length).toBeLessThanOrEqual(3);
+  });
+
+  it('files nothing from an agent once a person has paused its work, even a request already being saved', async () => {
+    await seed([]);
+    const agent = { ...AGENT, agent: true };
+    let version = 0;
+    const pause = async (paused: boolean, product?: string) => { ({ version } = await setAgentWorkPause(env.STORE,
+      { expect: version, paused, ...(product ? { product } : {}) }, '00000000-0000-4000-8000-000000000003')); };
+    const paused = { ok: false, error: 'agent_work_paused', detail: expect.stringMatching(/^agent_work_paused: /) };
+    // The person answers between this request's read of the settings and its write.
+    const late = { ...env, STORE: { ...env.STORE, write: async <T>(work: (tx: Transaction) => Promise<T>) => { await pause(true, ASSET); return env.STORE.write(work); } } };
+    expect(await proposeSearchTerms(late, request, agent, NOW)).toMatchObject(paused);
+    await pause(false, ASSET);
+    await pause(true);
+    expect(await proposeSearchTerms(env, request, agent, NOW)).toMatchObject(paused);
+    expect(pendingSearchTerms(await saved(), ASSET)).toEqual([]);
+    // The pause is for agents: whoever runs this Notice can still propose.
+    expect((await proposeSearchTerms(env, request, { actor: 'owner' }, NOW)).ok).toBe(true);
+    await pause(false);
+    expect((await proposeSearchTerms(env, { ...request, terms: ['meadow gate'] }, agent, NOW)).ok).toBe(true);
   });
 
   it('reads the end date against the workspace’s own day', async () => {

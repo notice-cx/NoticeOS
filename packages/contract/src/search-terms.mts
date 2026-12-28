@@ -458,4 +458,4 @@ export interface ProposeSearchTermsInput extends SearchTermRequest { actor: stri
  * in between each time it was tried; nothing was filed. */
 export type ProposeSearchTermsResult =
   | { ok: true; proposal: PendingSearchTerms; estimatedCost: SearchTermCost; skipped: SkippedSearchTerm[] }
-  | { ok: false; error: 'unknown_asset' | 'invalid_proposal' | 'conflict'; detail: string; skipped: SkippedSearchTerm[] };
+  | { ok: false; error: 'unknown_asset' | 'invalid_proposal' | 'conflict' | 'agent_work_paused'; detail: string; skipped: SkippedSearchTerm[] };

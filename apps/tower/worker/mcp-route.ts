@@ -52,7 +52,7 @@ import { JOURNEY_READ_TOOL, journeyRefusal } from "../../../scripts/journey-mcp.
 import { createJourneyManagement, type JourneyDocument } from "../../../scripts/journey-management.mjs";
 import { analysisId } from "../../../scripts/analysis-workflow-request.mjs";
 import type { WorkspaceContext } from "../../../scripts/workspace-admission.mjs";
-import { AgentRunRefused, agentWorkPaused } from "./agent-run-control";
+import { AgentRunRefused } from "./agent-run-control";
 import { AnalysisWorkflowRefused, completeAnalysisWorkflowRun, openAnalysisWorkflowRun } from "./analysis-workflow-store";
 
 /** The transport, both MCP protocol eras, is shared with the hosted task
@@ -324,17 +324,15 @@ export const isJourneyMcpTool = (name: string | null): boolean => name === JOURN
 /** Files a proposal through the ingest, which builds the one settings write it
  * is. `actor` is the standalone caller's name; a hosted ingest takes the
  * actor from the caller's token instead. */
-const proposeSearchTerms = (actor: string | null, pausable = false): ToolDefinition => ({
+const proposeSearchTerms = (actor: string | null): ToolDefinition => ({
   name: PROPOSE_SEARCH_TERMS, description: PROPOSE_SEARCH_TERMS_TOOL.description, inputSchema: PROPOSE_SEARCH_TERMS_TOOL.inputSchema,
-  async run(store, deps, args) {
+  async run(_store, deps, args) {
     if (actor === null) throw new McpToolError(`the ${ACTOR_HEADER} header is not a name a record can hold`);
     if (deps.ingest === null) throw new McpToolError("proposals are not reachable from this deployment");
     const { asset, terms, reason, until } = args;
     if (typeof asset !== "string" || !Array.isArray(terms) || typeof reason !== "string") {
       throw new McpToolError("`asset`, `terms` and `reason` are required");
     }
-    if (pausable && await agentWorkPaused(store, asset))
-      throw new McpToolError("agent_work_paused: a person paused agent work here. Stop until they resume it. Nothing was proposed.");
     const request = { asset, terms, reason, ...(until === undefined ? {} : { until }) } as SearchTermRequest;
     const result = await deps.ingest.proposeSearchTerms({ ...request, actor });
     if (!result.ok) {
@@ -382,7 +380,7 @@ export async function handleMcpRequest(
   // Hosted, only an agent that may submit a review proposes; standalone, whoever
   // reaches the Tower, under the name the request gives; never the demo.
   const proposals = viewer ? null : authority === undefined ? proposeSearchTerms(actorOf(request))
-    : analysis?.allowedActions.includes('analysis.complete') ? proposeSearchTerms(analysis.principalId, true) : null;
+    : analysis?.allowedActions.includes('analysis.complete') ? proposeSearchTerms(analysis.principalId) : null;
   const tools = [
     ...(!allowed || allowed.includes('evidence.read') ? TOOLS : []),
     // The demo offers no journeys, and refuses a request before anything reads its store.

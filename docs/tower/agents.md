@@ -25,11 +25,11 @@ A customer workspace shows **Work history** first. It lists saved analysis runs,
 
 Owners and operators can change a saved analysis run. Every run has an assignment number, which goes up when the work changes hands. An agent submits its result under the number it read, and Notice refuses an earlier one in the same database transaction that would save it.
 
-- **Ask to stop** refuses the agent's result from then on. The agent reads the request the next time it calls Notice.
+- **Ask to stop** refuses the agent's result from then on. The agent reads the request the next time it calls Notice. Until you take the run over or hand it on, **Assign analysis** files no task for it.
 - **Take over** ends the agent's assignment at once. You then record the result on the run.
 - **Redirect**, or **Hand to an agent** after you took over, starts a new assignment with an optional direction. Choose one of your connected agents or leave it open to any that may submit reviews.
 - **Start again** replaces an open run with a new one from the same saved evidence. **Retry** does the same for a run that ended unfinished. Sending an interrupted retry again starts no second run.
-- **Pause all agent work** and **Pause work on** a product refuse results and search term proposals from agents until you resume. An approved [first check](/guides/keep-tasks-in-ntasks#hand-a-first-check-to-an-agent) is not sent until then. A result you record yourself is still accepted.
+- **Pause all agent work** and **Pause work on** a product refuse results and search term proposals from agents until you resume. An approved [first check](/guides/keep-tasks-in-ntasks#hand-a-first-check-to-an-agent) is not sent until then, and **Assign analysis** files no task. A result you record yourself is still accepted. The pause does not stop work that Notice does itself, such as the **AI portfolio review**.
 - **End an agent's access** opens [**Settings** > **Connected agents**](/tower/settings#connected-agents). Disconnecting refuses the agent's next call. It does not confirm that the agent stopped.
 
 Notice cannot stop, pause or redirect the program running an external agent, or work held in Ntasks. Do that in the agent's app, and assign the task to someone else in Ntasks. None of these controls lets an agent publish.

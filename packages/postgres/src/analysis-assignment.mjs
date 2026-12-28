@@ -50,7 +50,7 @@ export async function readAnalysisAssignmentInput(store, workflowId, runId) {
     });
 }
 /** Fixes the project before any request to create a task. */
-export async function reserveAnalysisAssignment(store, workflowId, runId, projectId, assignedBy) {
+export async function reserveAnalysisAssignment(store, workflowId, runId, projectId, assignedBy, mayAssign) {
     ids(workflowId, runId, projectId, assignedBy);
     return store.write(async (tx) => {
         const [run] = await tx.query(`
@@ -68,6 +68,7 @@ export async function reserveAnalysisAssignment(store, workflowId, runId, projec
         }
         if (run.finished || run.retry)
             throw new AnalysisAssignmentRefused(409);
+        await mayAssign?.(tx);
         const [row] = await tx.query(`
       INSERT INTO noticeos.analysis_workflow_assignments
         (workspace_id,workflow_id,run_id,project_id,assigned_by)
@@ -79,7 +80,7 @@ export async function reserveAnalysisAssignment(store, workflowId, runId, projec
     });
 }
 /** Only the caller that sets this fence can send a task creation request. */
-export async function startAnalysisAssignmentDelivery(store, workflowId, runId, projectId) {
+export async function startAnalysisAssignmentDelivery(store, workflowId, runId, projectId, mayAssign) {
     ids(workflowId, runId, projectId);
     return store.write(async (tx) => {
         const [run] = await tx.query(`
@@ -87,6 +88,7 @@ export async function startAnalysisAssignmentDelivery(store, workflowId, runId, 
       WHERE workflow_id=$1::uuid AND run_id=$2::uuid FOR NO KEY UPDATE`, [workflowId, runId]);
         if (!run || run.finished)
             throw new AnalysisAssignmentRefused(409);
+        await mayAssign?.(tx);
         const [row] = await tx.query(`
       UPDATE noticeos.analysis_workflow_assignments SET delivery_started_at=clock_timestamp()
       WHERE workflow_id=$1::uuid AND run_id=$2::uuid AND project_id=$3::uuid AND delivery_started_at IS NULL

@@ -130,6 +130,11 @@ export function agentRefusal(control: RunControl, paused: boolean, write: { assi
   }
   return paused ? PAUSED : null;
 }
+/** Why a run cannot become a task for an agent now. One that a person holds can:
+ * they may be asking a colleague. */
+export function assignRefusal(control: RunControl, paused: boolean): RunRefusal | null {
+  return control.holder === "replaced" ? REASSIGNED : control.stop ? STOPPING : paused ? PAUSED : null;
+}
 /** A person takes the work over before finishing it under a stop request, so
  * that request never reads as answered by someone else. */
 export function personRefusal(control: RunControl, assignment: number): RunRefusal | null {
@@ -210,8 +215,9 @@ export interface TaskCheck {
 export interface AgentWorkResponse {
   generatedAt: string;
   runs: AgentRun[];
-  /** Whether older runs were left out: ones without a result, and finished ones. */
-  more: { open: boolean; finished: boolean };
+  /** Whether runs were left out: older ones without a result, older finished
+   * ones, and ones whose saved decisions this release cannot read. */
+  more: { open: boolean; finished: boolean; unread: boolean };
   checks: TaskCheck[];
   pause: AgentWorkPause;
 }

@@ -10,7 +10,7 @@
 // so it bundles here. A store that fails is an error, never a fallback, and a
 // write never degrades.
 
-import { javascriptInstant, type WorkspaceStore } from '@noticeos/postgres';
+import { javascriptInstant, type Transaction, type WorkspaceStore } from '@noticeos/postgres';
 import type {
   ChangesetOp,
   JsonValue,
@@ -277,6 +277,8 @@ export async function applyConfigOps(
   env: IngestEnv,
   input: ApplyConfigOpsInput,
   nowMs: number = Date.now(),
+  /** Runs first in the transaction that saves. Throwing saves nothing. */
+  guard?: (tx: Transaction) => Promise<void>,
 ): Promise<ApplyConfigOpsResult> {
   const ops = Array.isArray(input?.ops) ? input.ops : [];
   const actor = typeof input?.actor === 'string' && input.actor.trim() !== '' ? input.actor.trim() : '';
@@ -395,6 +397,7 @@ export async function applyConfigOps(
   let landed = true;
   try {
     await env.STORE.write(async (tx) => {
+      await guard?.(tx);
       if (tempoAssets.length > 0) {
         const assets = await tx.query<{ asset_id: string }>(
           "SELECT asset_id FROM noticeos.assets WHERE asset_id = ANY($1::text[]) AND NOT is_os AND status <> 'retired' FOR SHARE",

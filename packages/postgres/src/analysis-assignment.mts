@@ -1,4 +1,4 @@
-import type { WorkspaceStore } from './store.mjs';
+import type { Transaction, WorkspaceStore } from './store.mjs';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const TASK_ID = /^[a-z0-9]+-[a-z0-9]+(?:\.[a-z0-9]+)*$/u;
@@ -67,9 +67,12 @@ export async function readAnalysisAssignmentInput(store: WorkspaceStore, workflo
   });
 }
 
+/** Throws when the run may not be handed on now. It runs while the run's row is held. */
+type MayAssign = (tx: Transaction) => Promise<void>;
+
 /** Fixes the project before any request to create a task. */
 export async function reserveAnalysisAssignment(store: WorkspaceStore, workflowId: string, runId: string,
-  projectId: string, assignedBy: string): Promise<AnalysisAssignment> {
+  projectId: string, assignedBy: string, mayAssign?: MayAssign): Promise<AnalysisAssignment> {
   ids(workflowId, runId, projectId, assignedBy);
   return store.write(async tx => {
     const [run] = await tx.query<{ finished: boolean; retry: boolean }>(`
@@ -84,6 +87,7 @@ export async function reserveAnalysisAssignment(store: WorkspaceStore, workflowI
       return assignment(existing);
     }
     if (run.finished || run.retry) throw new AnalysisAssignmentRefused(409);
+    await mayAssign?.(tx);
     const [row] = await tx.query<AssignmentRow>(`
       INSERT INTO noticeos.analysis_workflow_assignments
         (workspace_id,workflow_id,run_id,project_id,assigned_by)
@@ -96,13 +100,14 @@ export async function reserveAnalysisAssignment(store: WorkspaceStore, workflowI
 
 /** Only the caller that sets this fence can send a task creation request. */
 export async function startAnalysisAssignmentDelivery(store: WorkspaceStore, workflowId: string, runId: string,
-  projectId: string): Promise<AnalysisAssignment | null> {
+  projectId: string, mayAssign?: MayAssign): Promise<AnalysisAssignment | null> {
   ids(workflowId, runId, projectId);
   return store.write(async tx => {
     const [run] = await tx.query<{ finished: boolean }>(`
       SELECT completed_at IS NOT NULL AS finished FROM noticeos.analysis_workflow_runs
       WHERE workflow_id=$1::uuid AND run_id=$2::uuid FOR NO KEY UPDATE`, [workflowId, runId]);
     if (!run || run.finished) throw new AnalysisAssignmentRefused(409);
+    await mayAssign?.(tx);
     const [row] = await tx.query<AssignmentRow>(`
       UPDATE noticeos.analysis_workflow_assignments SET delivery_started_at=clock_timestamp()
       WHERE workflow_id=$1::uuid AND run_id=$2::uuid AND project_id=$3::uuid AND delivery_started_at IS NULL

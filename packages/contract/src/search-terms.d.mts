@@ -212,7 +212,7 @@ export type ProposeSearchTermsResult = {
     skipped: SkippedSearchTerm[];
 } | {
     ok: false;
-    error: 'unknown_asset' | 'invalid_proposal' | 'conflict';
+    error: 'unknown_asset' | 'invalid_proposal' | 'conflict' | 'agent_work_paused';
     detail: string;
     skipped: SkippedSearchTerm[];
 };

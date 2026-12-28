@@ -18,13 +18,12 @@ const [one, two] = [agent("client-1"), agent("client-2")];
 
 let ctx: TestStore;
 let workflowId: string, runId: string;
-const proposeSearchTerms = vi.fn();
 
 interface Answer { isError?: boolean; content: { text: string }[]; structuredContent?: { run: { control: { state: string; assignment: number | null; direction: string | null; instruction: string }; result: unknown } } }
 async function tool(caller: WorkspaceContext, name: string, args: Record<string, unknown>, store: WorkspaceStore = ctx.call): Promise<Answer> {
   const request = new Request("https://tower.local/api/mcp", { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });
-  const deps = { now: new Date(), ingest: { proposeSearchTerms, researchLookup: vi.fn() } } as unknown as McpDeps;
+  const deps = { now: new Date(), ingest: { researchLookup: vi.fn() } } as unknown as McpDeps;
   return ((await (await handleMcpRequest(request, store, deps, null, caller)).json()) as { result: Answer }).result;
 }
 const open = async (caller: WorkspaceContext, run = runId) => (await tool(caller, "read_analysis_run", { workflowId, runId: run })).structuredContent!.run.control;
@@ -48,7 +47,6 @@ const blocked = () => vi.waitFor(async () => expect((await ctx.call.read(tx => t
   "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'")))[0]!.n).toBeGreaterThan(0), { timeout: 5_000, interval: 10 });
 
 beforeEach(async () => {
-  proposeSearchTerms.mockReset().mockResolvedValue({ ok: true, proposal: { id: "p", at: "", terms: [] }, skipped: [] });
   ctx = await createTestStore();
   await seedAssets(ctx);
   ({ id: workflowId } = await createAnalysisWorkflow(ctx.call, { name: "Weekly review", template: "weekly-search-review", assetIds: ["meadow.example"], trigger: { kind: "manual" } }, "synthetic-review", { principalId: PERSON }));
@@ -149,9 +147,6 @@ describe("stopping and pausing", () => {
     expect(await pause({ expect: 0, paused: true, product: "meadow.example" })).toEqual({ version: 1, all: false, products: ["meadow.example"] });
     expect((await seen()).state).toBe("paused");
     expect(await refusal(submit(one, 1))).toBe("agent_work_paused");
-    const proposal = { asset: "meadow.example", terms: ["meadow"], reason: "Decide on a page." };
-    expect(await refusal(tool(one, "propose_search_terms", proposal))).toBe("agent_work_paused");
-    expect(proposeSearchTerms).not.toHaveBeenCalled();
 
     await expect(pause({ expect: 0, paused: false, product: "meadow.example" })).rejects.toMatchObject({ status: 409, code: "agent_pause_changed" });
     await expect(pause({ expect: 1, paused: true, product: "unknown.example" })).rejects.toMatchObject({ status: 404 });
@@ -161,7 +156,6 @@ describe("stopping and pausing", () => {
     expect(await pause({ expect: 2, paused: false })).toEqual({ version: 3, all: false, products: ["meadow.example"] });
     expect(await refusal(submit(one, 1))).toBe("agent_work_paused");
     await pause({ expect: 3, paused: false, product: "meadow.example" });
-    expect(await refusal(tool(one, "propose_search_terms", proposal))).toBeNull();
     expect(await refusal(submit(one, 1))).toBeNull();
   });
 
@@ -228,11 +222,26 @@ describe("retrying", () => {
 });
 
 it("says when unfinished runs were left out of the list", async () => {
-  expect((await work()).more).toEqual({ open: false, finished: false });
+  expect((await work()).more).toEqual({ open: false, finished: false, unread: false });
   for (let n = 0; n < 40; n += 1) await startAnalysisWorkflowRun(ctx.call, workflowId, { source: "manual", key: `synthetic-more-${n}` }, { principalId: PERSON });
   const { runs, more } = await work();
-  expect(more).toEqual({ open: true, finished: false });
+  expect(more).toEqual({ open: true, finished: false, unread: false });
   expect(runs).toHaveLength(40);
+});
+
+it("lists the other runs, and still pauses, when one run's decisions cannot be read", async () => {
+  const { id } = await startAnalysisWorkflowRun(ctx.call, workflowId, { source: "manual", key: "synthetic-other" }, { principalId: PERSON });
+  await control({ action: "stop", assignment: 1 });
+  // A later release may have saved a decision that this one does not know.
+  await ctx.call.write(tx => tx.execute(`UPDATE noticeos.config_documents SET body=jsonb_set(body::jsonb,'{holder}','"committee"')::json
+    WHERE workspace_id=$1::uuid AND document_key='agent-run-' || $2::text`, [tx.workspaceId, runId]));
+  const { runs, more, pause } = await work();
+  expect(runs.map(run => run.id)).toEqual([id]);
+  expect(more.unread).toBe(true);
+  expect(await setAgentWorkPause(ctx.call, { expect: pause.version, paused: true }, PERSON)).toMatchObject({ all: true });
+  // It is never read as an open run.
+  await submit(one, 1);
+  expect(await results()).toBe(0);
 });
 
 it("reads one check for each task, and a missed target outweighs a met one", async () => {

@@ -3,7 +3,7 @@
 // document store and checks them in the transaction that writes.
 
 import type { Transaction, WorkspaceStore } from "@noticeos/postgres";
-import { agentBrief, agentRefusal, applyRunCommand, isRunControl, MAX_DIRECTION, newRunControl, noteAgentCall, personRefusal, replaceRun, runControlView,
+import { agentBrief, agentRefusal, applyRunCommand, assignRefusal, isRunControl, MAX_DIRECTION, newRunControl, noteAgentCall, personRefusal, replaceRun, runControlView,
   RUN_ACTIONS, isPaused, type AgentRun, type AgentWorkPause, type AgentWorkResponse, type RunAgent, type RunCommand, type RunControl, type RunRefusal,
   type TaskCheck } from "../shared/agent-runs";
 import type { AnalysisResult, AnalysisRunSource } from "../shared/analysis-workflows";
@@ -61,6 +61,14 @@ export async function assertRunHolder(tx: Transaction, run: { id: string; produc
     refusal = agentRefusal((await readControl(tx, run.id)).control, isPaused(pause, run.products),
       { assignment: write.assignment, outcome: write.outcome, agent: { clientId: write.clientId, principalId: write.principalId } });
   }
+  if (refusal) refuse(409, refusal);
+}
+
+/** Refuses to file a task for a run while agent work on it is paused or was
+ * asked to stop. The caller holds the run's row. */
+export async function assertRunAssignable(tx: Transaction, run: { id: string; products: readonly string[] }): Promise<void> {
+  const pause = await readPauseForWrite(tx);
+  const refusal = assignRefusal((await readControl(tx, run.id)).control, isPaused(pause, run.products));
   if (refusal) refuse(409, refusal);
 }
 
@@ -161,9 +169,11 @@ type RunRow = {
   findings: number; evidence: number; completed_by: string | null; completed_client_id: string | null; task_id: string | null; control: string | null;
 };
 
-function runFrom(row: RunRow, viewer: string): AgentRun {
+/** Null where the saved decisions cannot be read: one such run must not take
+ * the whole list, and with it the way to pause agent work, off the page. */
+function runFrom(row: RunRow, viewer: string): AgentRun | null {
   const saved: unknown = row.control === null ? newRunControl() : JSON.parse(row.control);
-  if (!isRunControl(saved)) throw new Error("Invalid agent run control.");
+  if (!isRunControl(saved)) return null;
   const own = row.completed_by === viewer;
   return { id: row.run_id, workflowId: row.workflow_id, workflowEnabled: row.enabled, name: row.name ?? "Saved analysis", purpose: row.purpose ?? "",
     products: row.products, source: row.source, retryOf: row.retry_of, createdAt: new Date(row.created_at).toISOString(),
@@ -202,8 +212,10 @@ export async function readAgentWork(store: WorkspaceStore, viewer: string, now =
     const open = await read(true, OPEN_RUNS + 1), finished = await read(false, FINISHED_RUNS + 1);
     const checks = await tx.query<CheckRow>(`SELECT readback_bead AS task,asset_id AS asset,outcome,COALESCE(closed_at,registered_at)::text AS at
       FROM noticeos.watch_windows WHERE workspace_id=$1::uuid AND readback_bead IS NOT NULL ORDER BY registered_at DESC LIMIT ${CHECKS}`, [tx.workspaceId]);
-    return { generatedAt: now.toISOString(), runs: [...open.slice(0, OPEN_RUNS), ...finished.slice(0, FINISHED_RUNS)].map(row => runFrom(row, viewer)),
-      more: { open: open.length > OPEN_RUNS, finished: finished.length > FINISHED_RUNS },
+    const listed = [...open.slice(0, OPEN_RUNS), ...finished.slice(0, FINISHED_RUNS)];
+    const runs = listed.map(row => runFrom(row, viewer)).filter(run => run !== null);
+    return { generatedAt: now.toISOString(), runs,
+      more: { open: open.length > OPEN_RUNS, finished: finished.length > FINISHED_RUNS, unread: runs.length < listed.length },
       checks: taskChecks(checks),
       pause: pauseView(await readPause(tx)) };
   });
