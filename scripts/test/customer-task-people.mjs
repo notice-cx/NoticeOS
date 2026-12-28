@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../browser-request-policy.mts';
-import { hostedTaskAuthorization } from '../hosted-task-request.mts';
-import { ACCEPT_INVITATION_PATH, EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, MEMBERSHIP_PATH, PERSONAL_PROFILE_PATH } from '../identity-protocol.mts';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../browser-request-policy.mjs';
+import { hostedTaskAuthorization } from '../hosted-task-request.mjs';
+import { ACCEPT_INVITATION_PATH, EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, MEMBERSHIP_PATH, PERSONAL_PROFILE_PATH } from '../identity-protocol.mjs';
 
 /** Two people file, edit, claim and comment on one task. The task page, its
  * history, the list and the change feed name them, until one leaves. */

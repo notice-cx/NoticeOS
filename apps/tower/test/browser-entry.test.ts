@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { captureBrowserLanding, createBrowserEntry, type BrowserEntry } from '@/lib/browser-entry';
 import { decodeBrowserSession, tabSelectionKey } from '@/lib/browser-session';
 import { createBrowserAuth } from '@/lib/browser-auth';
-import { ACCEPT_INVITATION_PATH, EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, emailEnrollmentUrl, parseEmailEnrollmentLanding } from '../../../scripts/identity-protocol.mts';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
+import { ACCEPT_INVITATION_PATH, EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, emailEnrollmentUrl, parseEmailEnrollmentLanding } from '../../../scripts/identity-protocol.mjs';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
 import type { ApiTransport } from '@/lib/api';
 import { settingsResponse } from './critical-response-fixtures';
 

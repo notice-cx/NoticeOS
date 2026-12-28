@@ -4,9 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { RESOURCE_NAMES_FILE } from './installation.mts';
-import { stripJsonc } from './jsonc.mts';
-import { NEW_INSTALL_NAMES, applyResourceNames, readResourceNames } from './resource-names.mts';
+import { RESOURCE_NAMES_FILE } from './installation.mjs';
+import { stripJsonc } from './jsonc.mjs';
+import { NEW_INSTALL_NAMES, applyResourceNames, readResourceNames } from './resource-names.mjs';
 import { workerConfig } from './start.mjs';
 
 // A new installation is born with NoticeOS names.

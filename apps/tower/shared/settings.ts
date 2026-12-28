@@ -10,7 +10,7 @@ import type { ConfigKnobKey } from "./config-registers";
 import type { EntityRow } from "./entities";
 import type { DashboardConfig } from "./dashboard";
 import type { CredentialScope, IntegrationLayer, LaneScope } from "./integrations";
-import type { ScheduleOverrides } from "../../../scripts/scheduled-jobs.mts";
+import type { ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 
 /** The clock the whole OS reads in (`config/constants.json` `os_time_zone`):
  * the zone every intraday chart is re-bucketed into. */
@@ -46,7 +46,7 @@ export interface PullEndpointSetting {
 }
 
 /** One declared knob's current value. The label and the rule are the
- * declaration in `scripts/config-registers.mts`, which the browser reads
+ * declaration in `scripts/config-registers.mjs`, which the browser reads
  * through `shared/config-registers.ts`. */
 export interface KnobValueSetting {
   /** Which entry in `CONFIG_KNOBS` this is. */

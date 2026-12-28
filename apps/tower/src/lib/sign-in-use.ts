@@ -1,4 +1,4 @@
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../../scripts/browser-request-policy.mts';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../../scripts/browser-request-policy.mjs';
 import type { BrowserEntry } from './browser-entry';
 import { isTvDashboard } from './workspace-path';
 

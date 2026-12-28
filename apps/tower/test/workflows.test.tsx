@@ -1,4 +1,4 @@
-import { backupEvidenceFromReport } from '../../../packages/contract/src/backup-evidence.mts';
+import { backupEvidenceFromReport } from '../../../packages/contract/src/backup-evidence.mjs';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within, waitFor } from './render';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
@@ -8,7 +8,7 @@ import { BrowserRuntimeProvider } from '@/lib/browser-context';
 import { createBrowserRuntime } from '@/lib/browser-runtime';
 import { WORKFLOW_DEFINITIONS, workflowState, type WorkflowsPayload, type WorkflowRun } from '@shared/workflows';
 import { buildWorkflowHistory, createWorkflowHistoryReader, manualRecords } from '../vite/workflow-history';
-import { captureWorkflowOutput } from '../../../scripts/workflow-output.mts';
+import { captureWorkflowOutput } from '../../../scripts/workflow-output.mjs';
 import { readManualRuns } from '../vite/scheduled-jobs-lane';
 import { WorkflowStages } from '@/components/WorkflowVisuals';
 import { formatNextRun, utcRunReference } from '@shared/scheduled-jobs';

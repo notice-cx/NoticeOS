@@ -46,7 +46,7 @@ the date no longer points at.
 `wall` holds the television's composition: the current `WallLayout` plus the
 versions it replaced, newest first, capped at `WALL_LAYOUT_HISTORY_MAX` (20).
 The contract, the validator and the default are
-[`scripts/wall-layout.mts`](../scripts/wall-layout.mts) — plain ESM so the
+[`scripts/wall-layout.mjs`](../scripts/wall-layout.mjs) — plain ESM so the
 changeset pipeline can run the validator at every write door — with
 [`apps/tower/shared/wall-layout.ts`](../apps/tower/shared/wall-layout.ts) as
 the typed re-export. The operator picks a layout on `/settings/tv-dashboard`,

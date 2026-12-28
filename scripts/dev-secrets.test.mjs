@@ -13,7 +13,7 @@ import {
   readDevSecretBindings,
   runCredentialImport,
   syncDevVars,
-} from './dev-secrets.mts';
+} from './dev-secrets.mjs';
 
 test('nested JSON values become the string bindings Workers receive', () => {
   assert.deepEqual(
@@ -160,7 +160,7 @@ test('the database address is read from the secrets file but never becomes a Wor
 // ---------------------------------------------------------------------------
 
 /** The provider catalog exactly as GET /api/integrations/providers serves it.
- * It is NOT duplicated in dev-secrets.mts — the script reads it off the wire,
+ * It is NOT duplicated in dev-secrets.mjs — the script reads it off the wire,
  * so a provider added in packages/contract is importable with no edit here. */
 const PROVIDERS = [
   {

@@ -7,7 +7,7 @@ import path from 'node:path';
 import test, { after } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { REPO_ROOT } from './test-config-isolation.mts';
+import { REPO_ROOT } from './test-config-isolation.mjs';
 import {
   CLUSTER_MARKER,
   DevelopmentProfileRefused,
@@ -462,7 +462,7 @@ test('the picture script alone may set up its demo, and no other file, hook or c
   };
   const scripts = { 'os:migrate': `node ${OPERATOR_COMMAND}` };
   plant('package.json', JSON.stringify({ scripts }));
-  const loads = "import { setupHostedDemo } from './hosted-demo-setup.mts';\nimport { findPostgres } from './postgres-dev.mjs';\nimport { openOnLoopbackPort } from './postgres-test-cluster.mts';\n";
+  const loads = "import { setupHostedDemo } from './hosted-demo-setup.mjs';\nimport { findPostgres } from './postgres-dev.mjs';\nimport { openOnLoopbackPort } from './postgres-test-cluster.mjs';\n";
   plant(DOCS_PICTURES, loads);
   assert.deepEqual(operatorOnlyReach(root), { offenders: [], clusterLoaders: [], importerLoaders: [], commandLoaders: [], freshLoaders: [], packageScripts: [] });
 
@@ -496,17 +496,17 @@ test('the guard catches runtime migration reach and retired importer commands in
   // Each way in, planted once.
   plant('scripts/cloud-entry.mjs', "import './cloud-install.mjs';\n");
   plant('scripts/os-status.mjs', "import './hosted-demo-setup.test.mjs';\n");
-  plant('scripts/test-config-isolation.mts', 'import { setupHostedDemo } from "./hosted-demo-setup.mts";\nexport const SEED_VALIDATION_TESTS = Object.freeze({\n  "scripts/hosted-demo-setup.test.mjs": Object.freeze({\n    files: Object.freeze(["config/*.json"]),\n  }),\n});\n');
+  plant('scripts/test-config-isolation.mjs', 'import { setupHostedDemo } from "./hosted-demo-setup.mjs";\nexport const SEED_VALIDATION_TESTS = Object.freeze({\n  "scripts/hosted-demo-setup.test.mjs": Object.freeze({\n    files: Object.freeze(["config/*.json"]),\n  }),\n});\n');
   plant('scripts/runner/lifecycle.mjs', "import { runImport } from '../postgres-import.mjs';\nimport { prepareFreshPostgres } from '../start-postgres.mjs';\n");
   plant('scripts/os-up.mjs', "import { main } from './postgres-apply.mjs';\n");
-  plant('scripts/os-restart.mjs', "import { setupHostedDemo } from './hosted-demo-setup.mts';\n");
+  plant('scripts/os-restart.mjs', "import { setupHostedDemo } from './hosted-demo-setup.mjs';\n");
   plant('scripts/stack-control.mjs', "spawnSync('pnpm', ['os:migrate', '--apply']);\n");
   plant('scripts/os-cluster.mjs', "import { startTestCluster } from './postgres-test-cluster.mts';\n");
-  plant('workers/ingest/src/index.ts', "// see pnpm os:migrate\nimport { setupHostedDemo } from '../../../scripts/hosted-demo-setup.mts';\nexport default {};\n");
+  plant('workers/ingest/src/index.ts', "// see pnpm os:migrate\nimport { setupHostedDemo } from '../../../scripts/hosted-demo-setup.mjs';\nexport default {};\n");
   plant('apps/tower/server/store.ts', "import { applyMigrations } from '../../../scripts/postgres-migrate.mjs';\n");
   plant('packages/postgres/src/boot.mjs', "import { openThrowaway } from '../../../scripts/postgres-dev.mjs';\n");
   plant('.githooks/pre-commit', 'pnpm os:migrate -- --apply --confirm noticeos\n');
-  plant('.githooks/post-commit', 'node scripts/hosted-demo-setup.mts --request private.json\n');
+  plant('.githooks/post-commit', 'node scripts/hosted-demo-setup.mjs --request private.json\n');
   plant(
     'package.json',
     `${JSON.stringify({
@@ -518,13 +518,13 @@ test('the guard catches runtime migration reach and retired importer commands in
         'os:restore': 'node scripts/postgres-import.mjs --backup latest',
         'os:schema': 'pnpm os:migrate -- --apply',
         'os:cloud': 'node scripts/cloud-install.mjs initialize',
-        'os:demo': 'node scripts/hosted-demo-setup.mts --request private.json',
+        'os:demo': 'node scripts/hosted-demo-setup.mjs --request private.json',
       },
     })}\n`,
   );
 
   const found = operatorOnlyReach(root);
-  assert.deepEqual(found.freshLoaders.sort(), ['.githooks/post-commit', 'scripts/cloud-entry.mjs', 'scripts/os-restart.mjs', 'scripts/os-status.mjs', 'scripts/runner/lifecycle.mjs', 'scripts/test-config-isolation.mts', 'workers/ingest/src/index.ts'], 'hooks, the runtime and Workers cannot load either fresh setup entry, even through its test or beside the guard\'s key');
+  assert.deepEqual(found.freshLoaders.sort(), ['.githooks/post-commit', 'scripts/cloud-entry.mjs', 'scripts/os-restart.mjs', 'scripts/os-status.mjs', 'scripts/runner/lifecycle.mjs', 'scripts/test-config-isolation.mjs', 'workers/ingest/src/index.ts'], 'hooks, the runtime and Workers cannot load either fresh setup entry, even through its test or beside the guard\'s key');
   assert.deepEqual(found.clusterLoaders, ['scripts/os-cluster.mjs'], 'only a test or a Vitest config loads the test cluster');
   assert.deepEqual(found.importerLoaders.sort(), ['scripts/runner/lifecycle.mjs'], 'loading the importer, and through it the operator’s command, is caught');
   assert.deepEqual(
@@ -535,7 +535,7 @@ test('the guard catches runtime migration reach and retired importer commands in
   assert.deepEqual(found.offenders.sort(), ['apps/tower/server/store.ts', 'packages/postgres/src/boot.mjs']);
   assert.deepEqual(found.packageScripts.sort(), [
     'os:cloud: node scripts/cloud-install.mjs initialize',
-    'os:demo: node scripts/hosted-demo-setup.mts --request private.json',
+    'os:demo: node scripts/hosted-demo-setup.mjs --request private.json',
     'os:restore: node scripts/postgres-import.mjs --backup latest',
     'os:schema: pnpm os:migrate -- --apply',
     'postgres:import: node scripts/postgres-import.mjs',

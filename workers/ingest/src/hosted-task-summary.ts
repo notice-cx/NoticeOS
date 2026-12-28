@@ -1,8 +1,8 @@
 import { javascriptInstant } from '@noticeos/postgres';
 import { isolateState } from './isolate-state.js';
-import { assertHostedTaskReadAccess, hostedTaskChanges, readHostedTaskBoards } from '../../../scripts/hosted-task-summary.mts';
-import { storedClaims } from '../../../scripts/task-claims.mts';
-import { TaskServiceUnavailable } from '../../../scripts/task-records.mts';
+import { assertHostedTaskReadAccess, hostedTaskChanges, readHostedTaskBoards } from '../../../scripts/hosted-task-summary.mjs';
+import { storedClaims } from '../../../scripts/task-claims.mjs';
+import { TaskServiceUnavailable } from '../../../scripts/task-records.mjs';
 import { callNtasks, TaskServiceError } from './ntasks.js';
 import { readHostedTaskConnection, taskIn, withoutHiddenLinks, type HostedTaskConnection } from './hosted-task-connection.js';
 import { isRecord } from './shared.js';

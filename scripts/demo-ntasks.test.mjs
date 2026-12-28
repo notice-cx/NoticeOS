@@ -15,12 +15,12 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { generateDemoScenario } from './demo-scenario.mts';
+import { generateDemoScenario } from './demo-scenario.mjs';
 import { applyDemoNtasksProvision, createDemoTaskGateway, createDemoTaskService, demoNtasks, demoNtasksProvisionRequest,
-  demoNtasksWorker, DEMO_NTASKS_CREDENTIALS, openDemoTasks } from './demo-ntasks.mts';
-import { addDemoChecklistSteps, demoNtasksSeed } from './demo-ntasks-seed.mts';
-import { demoTaskHistory } from './demo-task-history.mts';
-import { v4Miniflare } from './miniflare-v4.mts';
+  demoNtasksWorker, DEMO_NTASKS_CREDENTIALS, openDemoTasks } from './demo-ntasks.mjs';
+import { addDemoChecklistSteps, demoNtasksSeed } from './demo-ntasks-seed.mjs';
+import { demoTaskHistory } from './demo-task-history.mjs';
+import { v4Miniflare } from './miniflare-v4.mjs';
 
 const NTASKS = process.env.NOTICEOS_NTASKS_ROOT;
 const skip = NTASKS ? false : 'needs a built Ntasks in NOTICEOS_NTASKS_ROOT (node scripts/demo-ntasks-build.mjs --out <folder>)';

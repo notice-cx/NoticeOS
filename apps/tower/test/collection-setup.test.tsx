@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "./render";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { countersEntryOp, pullEntryOp } from "@shared/asset-wizard";
-import { validateSchemaAndSafety } from "../../../scripts/config-documents.mts";
+import { validateSchemaAndSafety } from "../../../scripts/config-documents.mjs";
 import { configSaveReply } from "./config-save-reply";
 
 // The defaults Add a site does not ask, changeable on the asset's Settings

@@ -16,7 +16,7 @@ import { parseArgs } from 'node:util';
 import { cachedReadings, lastReadingOver, LAST_READING_WAIT_MS, noReadingUnderWay, present } from './customer-cached-readings.mjs';
 import { forgetDeletion, noteDeletion } from './customer-deleted-workspaces.mjs';
 import { findPsql } from './postgres-tools.mjs';
-import { unsealCredential } from './sealed-credential.mts';
+import { unsealCredential } from './sealed-credential.mjs';
 import { ARCHIVE_STORE, describeDatabase, FILES_PUT_BACK, isBucket, leftByRestore, RestoreRefused, restoreSession, waitForJobs } from './workspace-database.mjs';
 
 export class DeleteRefused extends Error {}

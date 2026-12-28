@@ -3,9 +3,9 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { installationDir } from './installation.mts';
+import { installationDir } from './installation.mjs';
 import { HOME_ENV, resolveHomeRoot } from './os-runtime.mjs';
-import { PRODUCT_ENV, readProductEnv } from './product-env.mts';
+import { PRODUCT_ENV, readProductEnv } from './product-env.mjs';
 
 // An operator's shell may still set a name from before the product became
 // NoticeOS. These prove every legacy name still reaches the same answer, and
@@ -68,7 +68,7 @@ test("a legacy-named installation folder is still this installation's folder", (
 test('the secrets a lane reads follow the home folder, the way the container image runs', () => {
   const home = '/tmp/a-home';
   const probe = spawnSync(process.execPath, ['--input-type=module', '-e',
-    "import { DEFAULT_DEV_VARS } from './scripts/dev-secrets.mts'; process.stdout.write(DEFAULT_DEV_VARS);"], {
+    "import { DEFAULT_DEV_VARS } from './scripts/dev-secrets.mjs'; process.stdout.write(DEFAULT_DEV_VARS);"], {
     cwd: REPO_ROOT,
     env: { PATH: process.env.PATH, NOTICEOS_HOME: home },
     encoding: 'utf8',

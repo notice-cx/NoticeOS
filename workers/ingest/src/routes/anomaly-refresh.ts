@@ -1,4 +1,4 @@
-import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mts';
+import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
 import { authenticateOperator } from '../auth.js';
 import { RefreshRefused, refreshAnomalies } from '../anomaly-refresh.js';
 import { json } from '../responses.js';

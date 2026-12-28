@@ -1,5 +1,5 @@
 /** Bounded backup metadata shared by the worker, execution history and Tower. */
-import { D1_FAILURE_LABELS, d1FailureLabel, d1ProviderFailure, type D1Failure, type D1ProviderFailure } from './cloudflare-d1.mts';
+import { D1_FAILURE_LABELS, d1FailureLabel, d1ProviderFailure, type D1Failure, type D1ProviderFailure } from './cloudflare-d1.mjs';
 
 export const BACKUP_PARTS = ['postgres', 'r2', 'taskHub', 'assets', 'history', 'recovery'] as const;
 export type BackupPart = typeof BACKUP_PARTS[number];

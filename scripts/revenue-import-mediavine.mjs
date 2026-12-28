@@ -20,7 +20,7 @@
 
 import { readFileSync } from 'node:fs';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { readProductEnv } from './product-env.mts';
+import { readProductEnv } from './product-env.mjs';
 
 const INGEST = process.env.INGEST_URL ?? 'http://127.0.0.1:8791';
 /** The ledger family Journey earnings belong to (`ledger` CHECK: ads for revenue). */

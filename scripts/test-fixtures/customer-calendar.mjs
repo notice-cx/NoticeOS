@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { WORKSPACE_SELECTION_HEADER } from '../browser-request-policy.mts';
+import { WORKSPACE_SELECTION_HEADER } from '../browser-request-policy.mjs';
 import { sealedProviderSql } from './customer-backup.mjs';
 
 const ORIGIN = 'https://calendar.example.test';

@@ -3,8 +3,8 @@
 // the trace. Field names remain available beside their operator-facing labels.
 
 import type { WorkflowOutputValue, WorkflowStepOutput } from '../packages/contract/src/workflows.js';
-import { isBackupRunEvidence } from '../packages/contract/src/backup-evidence.mts';
-import { PORTFOLIO_BRIEF_FAILURES, portfolioBriefFailure } from './portfolio-brief-failure.mts';
+import { isBackupRunEvidence } from '../packages/contract/src/backup-evidence.mjs';
+import { PORTFOLIO_BRIEF_FAILURES, portfolioBriefFailure } from './portfolio-brief-failure.mjs';
 
 /** An operation's result as this projection reads it: any shape, every key guarded. */
 type Probe = { readonly [key: string]: unknown } | null | undefined;

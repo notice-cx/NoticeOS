@@ -1,10 +1,10 @@
 import { stripeSnapshotRecord } from '@noticeos/contract/stripe-report';
-import { demoStripeSales, demoStripeSnapshot } from '../../../scripts/demo-scenario.mts';
+import { demoStripeSales, demoStripeSnapshot } from '../../../scripts/demo-scenario.mjs';
 /** Private simulator adapter. The caller supplies a freshly admitted, fixed
  * demo workspace and owns its transaction/checkpoint. No HTTP entry, provider,
  * credential, operator token or custom rule is accepted here. */
 import type { WorkspaceStore } from '@noticeos/postgres';
-import type { DemoActivityCollection, DemoActivityDay } from '../../../scripts/demo-activity.mts';
+import type { DemoActivityCollection, DemoActivityDay } from '../../../scripts/demo-activity.mjs';
 import type { BeadsSnapshotInput } from '@noticeos/contract/task-snapshot';
 import { ingestPulseEnvelope, runAssetZeroPulse } from './db.js';
 import { ingestCodebaseReport } from './codebase.js';

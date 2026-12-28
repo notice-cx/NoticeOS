@@ -11,7 +11,7 @@
 // Where no Postgres can start, the tests that need it skip and say why;
 // NOTICEOS_REQUIRE_POSTGRES=1 (CI) makes that a failure.
 
-import { postgresRequired, startTestCluster, unavailableReason } from "../../../scripts/postgres-test-cluster.mts";
+import { postgresRequired, startTestCluster, unavailableReason } from "../../../scripts/postgres-test-cluster.mjs";
 
 /** @param {import("vitest/node").TestProject} project */
 export default async function startPostgres(project) {

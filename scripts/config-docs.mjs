@@ -14,7 +14,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { CONFIG_KNOBS, CONFIG_REGISTERS } from './config-registers.mts';
+import { CONFIG_KNOBS, CONFIG_REGISTERS } from './config-registers.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

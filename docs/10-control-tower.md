@@ -311,7 +311,7 @@ full height beside several ([doc 14](14-design.md) § Regions).
   layout: the TV draws one and never arranges one.
 - **A layout the Wall could not draw is rejected before it is written, on every
   write path.** The contract's validator runs inside the shared changeset pipeline
-  (`scripts/wall-layout.mts`, called by `scripts/config-documents.mts`), so the
+  (`scripts/wall-layout.mjs`, called by `scripts/config-documents.mjs`), so the
   dev config write path, `PUT /api/config`, the ingest's `applyConfigOps` and
   `pnpm config:apply` all reject it with the validator's own message — the same
   text Settings prints beside the field — and `parseDashboardConfig` fails

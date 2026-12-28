@@ -3,8 +3,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { generateDemoScenario, demoScenarioHash } from '../../../scripts/demo-scenario.mts';
-import { generateDemoWorkflows, writeDemoWorkflowHistory } from '../../../scripts/demo-workflows.mts';
+import { generateDemoScenario, demoScenarioHash } from '../../../scripts/demo-scenario.mjs';
+import { generateDemoWorkflows, writeDemoWorkflowHistory } from '../../../scripts/demo-workflows.mjs';
 import { createWorkflowHistoryReader } from '../vite/workflow-history';
 
 const homes: string[] = [];

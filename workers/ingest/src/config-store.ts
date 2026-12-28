@@ -6,7 +6,7 @@
 // compiled into this Worker, so an install whose store holds no document
 // behaves exactly as one before the store did. Whole documents, not typed
 // tables: the changeset vocabulary is RFC-6901 pointers into one, and the
-// pipeline is imported from scripts/config-documents.mts, which is plain ESM
+// pipeline is imported from scripts/config-documents.mjs, which is plain ESM
 // so it bundles here. A store that fails is an error, never a fallback, and a
 // write never degrades.
 
@@ -15,7 +15,7 @@ import type {
   ChangesetOp,
   JsonValue,
   Mismatch,
-} from '../../../scripts/config-documents.mts';
+} from '../../../scripts/config-documents.mjs';
 import {
   CONFIG_DOCUMENT_FILES,
   ChangesetError,
@@ -26,11 +26,11 @@ import {
   resolveOps,
   serializeDocument,
   validateSchemaAndSafety,
-} from '../../../scripts/config-documents.mts';
+} from '../../../scripts/config-documents.mjs';
 
 // The compiled fallback excludes the coordination document and reads no
 // installation files.
-import { collectorDefaultDocument } from '../../../scripts/config-defaults.mts';
+import { collectorDefaultDocument } from '../../../scripts/config-defaults.mjs';
 import { isRecord } from './shared.js';
 
 /** Every file the store may hold a document for. Derived from the register

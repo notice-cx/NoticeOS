@@ -7,8 +7,8 @@ import { MemoryRouter } from "react-router-dom";
 import { FileTaskButton } from "@/components/TaskComposer";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
-import { hostedTaskProof, hostedTaskRequest } from "../../../scripts/hosted-task-request.mts";
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from "../../../scripts/browser-request-policy.mts";
+import { hostedTaskProof, hostedTaskRequest } from "../../../scripts/hosted-task-request.mjs";
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from "../../../scripts/browser-request-policy.mjs";
 
 const WORKSPACE = "33333333-3333-4333-8333-333333333333";
 const SESSION = "22222222-2222-4222-8222-222222222222";

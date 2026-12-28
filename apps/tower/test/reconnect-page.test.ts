@@ -10,7 +10,7 @@ import type { AddressInfo } from "node:net";
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createServer, type Plugin, type ViteDevServer } from "vite";
-import { createTestViteServer } from "../../../scripts/test-vite-server.mts";
+import { createTestViteServer } from "../../../scripts/test-vite-server.mjs";
 import {
   RETRY_SECONDS,
   errorSummary,

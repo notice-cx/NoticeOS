@@ -12,14 +12,14 @@
 //   pnpm config:export --file config/tower.json     # just one
 //   flags: --door <url>  --check
 
-import { CONFIG_DOCUMENT_FILES, serializeDocument } from './config-documents.mts';
-import { readInstalledDocument, writeDocumentFile } from './config-apply-core.mts';
-import { checkoutRelative, installationPath } from './installation.mts';
+import { CONFIG_DOCUMENT_FILES, serializeDocument } from './config-documents.mjs';
+import { readInstalledDocument, writeDocumentFile } from './config-apply-core.mjs';
+import { checkoutRelative, installationPath } from './installation.mjs';
 import {
   CONFIG_DOCUMENTS_PATH,
   DEFAULT_DOOR,
   configStoreRequest,
-} from './config-store-client.mts';
+} from './config-store-client.mjs';
 import { ansi as c } from './ansi.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 

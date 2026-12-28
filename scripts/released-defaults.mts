@@ -1,8 +1,8 @@
 // Complete released defaults for trusted new-workspace preparation. The ordinary
 // collector imports only config-defaults, so task coordination is not bundled.
 import taskProjectsJson from '../config/beads.json' with { type: 'json' };
-import { collectorDefaultDocument } from './config-defaults.mts';
-import { CONFIG_DOCUMENT_FILES, configDocumentKey, documentRefusal, serializeDocument } from './config-documents.mts';
+import { collectorDefaultDocument } from './config-defaults.mjs';
+import { CONFIG_DOCUMENT_FILES, configDocumentKey, documentRefusal, serializeDocument } from './config-documents.mjs';
 
 export interface ReleasedDefaultDocument {
   readonly key: string;

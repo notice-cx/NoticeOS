@@ -1,4 +1,4 @@
-import { openWorkspaceStore } from '../../packages/postgres/src/store.mts';
+import { openWorkspaceStore } from '../../packages/postgres/src/store.mjs';
 import { cachedProviderRead, providerCacheScope } from '../../workers/ingest/src/provider-read-cache.ts';
 
 /** One reading through the app's own cache code, with its lease in the

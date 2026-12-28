@@ -4,7 +4,7 @@
 // export of the entry to be a handler. test/crons.test.ts pins wrangler.jsonc's
 // `triggers.crons` to the same jobs; any other expression is `unknown_cron`.
 
-import { SCHEDULED_JOBS } from '../../../scripts/scheduled-jobs.mts';
+import { SCHEDULED_JOBS } from '../../../scripts/scheduled-jobs.mjs';
 
 /** The dispatch key of the ingest job `id`. */
 function dispatchKey(id: string): string {

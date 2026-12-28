@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { emailEnrollmentUrl, parseEmailEnrollmentLanding } from './identity-protocol.mts';
+import { emailEnrollmentUrl, parseEmailEnrollmentLanding } from './identity-protocol.mjs';
 
 const origin = 'https://tower.example';
 const id = '11111111-1111-4111-8111-111111111111';

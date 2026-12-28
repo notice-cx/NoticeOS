@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { DEFAULT_LOCAL_MODEL_OUTPUT_TOKENS, parseLocalModelOutputTokens } from '../src/local-model-settings.mts';
+import { DEFAULT_LOCAL_MODEL_OUTPUT_TOKENS, parseLocalModelOutputTokens } from '../src/local-model-settings.mjs';
 
 it.each([undefined, '', ' ', '\n\t'])('defaults blank output budget %j', value => {
   expect(parseLocalModelOutputTokens(value)).toBe(DEFAULT_LOCAL_MODEL_OUTPUT_TOKENS);

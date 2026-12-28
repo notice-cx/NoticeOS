@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   MCP_LEGACY_VERSIONS, MCP_MODERN_VERSIONS, McpRefused, McpToolError, parseMcpMessage, serveMcp,
-} from './mcp-protocol.mts';
+} from './mcp-protocol.mjs';
 
 // scripts/mcp-protocol.mts: one POST route speaking both MCP
 // eras — 2026-07-28's self-describing requests and the initialize handshake

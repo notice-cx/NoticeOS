@@ -22,7 +22,7 @@ import { manualRunOutcome, runCollectNow, runCron } from '../src/dispatch.js';
 import { handleSignalCollect } from '../src/routes/signal-collect.js';
 import { cronRunSuccessValue, latestJobRuns } from '../src/job-runs.js';
 import { bingSites, discoverSites } from '../src/site-discovery.js';
-import { jobRunName, collectNowStep } from '../../../scripts/scheduled-jobs.mts';
+import { jobRunName, collectNowStep } from '../../../scripts/scheduled-jobs.mjs';
 import { OPERATOR_TOKEN } from './fixtures.js';
 import { ARCHIVE_RUNS, call, emptyTables, pgCount, reset, storeArchiveRun, storedCount, storedHealthStates } from './helpers.js';
 

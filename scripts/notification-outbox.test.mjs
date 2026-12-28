@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { openWorkspaceStore } from '../packages/postgres/src/store.mts';
-import { startTestCluster, unavailableReason } from './postgres-test-cluster.mts';
+import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { startTestCluster, unavailableReason } from './postgres-test-cluster.mjs';
 
 const { Client } = createRequire(new URL('../packages/postgres/package.json', import.meta.url))('pg');
 const AT = '2026-10-21T19:00:00.000Z';

@@ -23,7 +23,7 @@ import posthogProductJson from "./posthog-product.json";
 import {
   validateSchemaAndSafety,
   type ChangesetOp,
-} from "../../../scripts/config-documents.mts";
+} from "../../../scripts/config-documents.mjs";
 import { AssetDetailRoute, type AssetTab } from "@/routes/AssetDetailRoute";
 import { HASH_ANCHOR, HASH_TAB } from "@/routes/asset-detail/AssetTabs";
 import { RESTORE_HASH } from "@shared/asset-detail-views";

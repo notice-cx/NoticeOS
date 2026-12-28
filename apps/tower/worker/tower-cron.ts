@@ -6,9 +6,9 @@
 import type { WorkflowStepRun } from "@noticeos/contract";
 import { assetDisplayName } from '@noticeos/contract/asset-name';
 import type { WorkspaceStore } from "@noticeos/postgres";
-import { redactLogText } from "../../../scripts/os-log.mts";
-import { SCHEDULED_JOBS } from "../../../scripts/scheduled-jobs.mts";
-import { createWorkflowRecorder, stepResult, type WorkflowDiagnosticCapture } from "../../../scripts/workflow-trace.mts";
+import { redactLogText } from "../../../scripts/os-log.mjs";
+import { SCHEDULED_JOBS } from "../../../scripts/scheduled-jobs.mjs";
+import { createWorkflowRecorder, stepResult, type WorkflowDiagnosticCapture } from "../../../scripts/workflow-trace.mjs";
 import { type IntegrationHealthIngest, recordTodaysConnectionCounts } from "./connection-status-daily";
 import { type IntegrationsSettings, integrationsDeps, recordTodaysSourceHistory } from "./integrations-payload";
 import type { TowerConfig } from './config-source';

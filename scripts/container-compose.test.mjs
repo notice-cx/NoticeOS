@@ -14,12 +14,12 @@ import { createFreshOsAsset, writeInstallationDocuments } from './os-setup-conta
 import { localDockerEndpoint } from './postgres-compose.mjs';
 import { runCommand } from './run-command.mjs';
 import { containerProofCleanup } from './container-proof-cleanup.mjs';
-import { openStore } from '../packages/postgres/src/store.mts';
-import { CONFIG_DOCUMENT_FILES, configDocumentKey } from './config-documents.mts';
-import { SCHEDULED_JOBS } from './scheduled-jobs.mts';
+import { openStore } from '../packages/postgres/src/store.mjs';
+import { CONFIG_DOCUMENT_FILES, configDocumentKey } from './config-documents.mjs';
+import { SCHEDULED_JOBS } from './scheduled-jobs.mjs';
 import { INITIAL_DOCUMENTS } from '../apps/tower/e2e/fixtures.ts';
-import { EMAIL_CODE_PATHS } from './identity-protocol.mts';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mts';
+import { EMAIL_CODE_PATHS } from './identity-protocol.mjs';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
 import { prepareContainerContext } from './container-context.mjs';
 import { developStack } from './stack-development.mjs';
 import { DEPENDENCY_PATHS } from '../deploy/compose/development.mjs';
@@ -222,7 +222,7 @@ test('the application container runs its schedules with no task service, preserv
     const action = (route, body) => request(route, 'POST', body);
     const query = async sql => {
       const result = await compose(['exec', '-T', 'noticeos', 'node', '--input-type=module', '-e',
-        'import fs from "node:fs";import {openStore} from "./packages/postgres/src/store.mts";const db=openStore(JSON.parse(fs.readFileSync("/state/workers/ingest/.dev.secrets.json","utf8")).DATABASE_URL);try{const workspace=await db.onlyWorkspace();console.log(JSON.stringify(await db.inWorkspace(workspace,tx=>tx.query(process.argv[1]),{readOnly:true})));}finally{await db.close();}', sql]);
+        'import fs from "node:fs";import {openStore} from "./packages/postgres/src/store.mjs";const db=openStore(JSON.parse(fs.readFileSync("/state/workers/ingest/.dev.secrets.json","utf8")).DATABASE_URL);try{const workspace=await db.onlyWorkspace();console.log(JSON.stringify(await db.inWorkspace(workspace,tx=>tx.query(process.argv[1]),{readOnly:true})));}finally{await db.close();}', sql]);
       assert.equal(result.code, 0, 'the owned store read completed'); return JSON.parse(result.stdout);
     };
     const containerId = await compose(['ps', '--quiet', 'noticeos']); assert.equal(containerId.code, 0);

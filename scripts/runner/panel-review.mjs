@@ -1,5 +1,5 @@
-import { PANEL_REVIEW_LABEL, PANEL_REVIEW_ASSET_KEY, PANEL_REVIEW_DATE_KEY, PANEL_REVIEW_VERSION_KEY, PANEL_REVIEW_ACTOR, panelReviewTitle, panelReviewDueDate, panelReviewPanelDate, invalidPanelReview, panelReviewAlreadyFiled, PANEL_DATE_RE } from '../panel-review-summary.mts';
-export { PANEL_REVIEW_LABEL, INVALID_PANEL_REVIEW_LABEL, PANEL_REVIEW_ASSET_KEY, PANEL_REVIEW_DATE_KEY, PANEL_REVIEW_DUE_DAYS, PANEL_REVIEW_ACTOR, PANEL_REVIEW_LIMIT, panelReviewTitle, panelReviewDueDate, panelReviewPanelDate, invalidPanelReview, panelReviewAlreadyFiled, panelReviewEntry } from '../panel-review-summary.mts';
+import { PANEL_REVIEW_LABEL, PANEL_REVIEW_ASSET_KEY, PANEL_REVIEW_DATE_KEY, PANEL_REVIEW_VERSION_KEY, PANEL_REVIEW_ACTOR, panelReviewTitle, panelReviewDueDate, panelReviewPanelDate, invalidPanelReview, panelReviewAlreadyFiled, PANEL_DATE_RE } from '../panel-review-summary.mjs';
+export { PANEL_REVIEW_LABEL, INVALID_PANEL_REVIEW_LABEL, PANEL_REVIEW_ASSET_KEY, PANEL_REVIEW_DATE_KEY, PANEL_REVIEW_DUE_DAYS, PANEL_REVIEW_ACTOR, PANEL_REVIEW_LIMIT, panelReviewTitle, panelReviewDueDate, panelReviewPanelDate, invalidPanelReview, panelReviewAlreadyFiled, panelReviewEntry } from '../panel-review-summary.mjs';
 // runner/panel-review.mjs — the panel-review convention (one review task per
 // property per collection day) and the hourly filer that files those tasks in
 // Ntasks, in each property's own project. The snapshot poller
@@ -7,9 +7,9 @@ export { PANEL_REVIEW_LABEL, INVALID_PANEL_REVIEW_LABEL, PANEL_REVIEW_ASSET_KEY,
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { PANEL_FRESHNESS_FILE, PANEL_REPORTS_ROOT, panelReportPath, panelReportRelativePath } from '../signal-panel-paths.mts';
-import { isPanelVersion } from '../panel-versions.mts';
-import { readTaskProjectConfig } from '../task-project-config.mts';
+import { PANEL_FRESHNESS_FILE, PANEL_REPORTS_ROOT, panelReportPath, panelReportRelativePath } from '../signal-panel-paths.mjs';
+import { isPanelVersion } from '../panel-versions.mjs';
+import { readTaskProjectConfig } from '../task-project-config.mjs';
 import { createHash } from 'node:crypto';
 import { CONFIG, HOME_ROOT, OS_CHECKOUT } from './config.mjs';
 import { isShuttingDown } from './lifecycle.mjs';
@@ -18,8 +18,8 @@ import { taskBackend, taskLaneSkip } from './task-service-poll.mjs';
 import { ntasksRegister } from './task-service-register.mjs';
 import { operatorToken } from './operator-token.mjs';
 import { readTaskProjectList } from './task-hub.mjs';
-import { taskInstant, taskText } from '../task-snapshot-values.mts';
-import { PROPOSE_SEARCH_TERMS } from '../search-term-tools.mts';
+import { taskInstant, taskText } from '../task-snapshot-values.mjs';
+import { PROPOSE_SEARCH_TERMS } from '../search-term-tools.mjs';
 
 // Panel-review filer — once an hour the runner asks ingest which
 // properties have a fresh weekly DataForSEO collection, and files the review

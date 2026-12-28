@@ -7,7 +7,7 @@
 // outcome check (../deploy-checks.ts), and `check` says what came of that.
 
 import type { CreateAnnotationInput, CreateAnnotationResult } from '@noticeos/contract';
-import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mts';
+import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
 import { authenticateAsset, authenticateOperator, bearer } from '../auth.js';
 import { recordAnnotation } from '../deploy-checks.js';
 import { recordProductDeploy } from '../product-deploys.js';

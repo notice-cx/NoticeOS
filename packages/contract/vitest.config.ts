@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
-import { fixtureConfigPlugin } from '../../scripts/test-config-isolation.mts';
+import { fixtureConfigPlugin } from '../../scripts/test-config-isolation.mjs';
 
 // No test reads the checkout's own config/: the contract's compiled clock is
 // answered with test/fixture-config/'s copy, a test importing a repo config

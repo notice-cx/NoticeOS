@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { PANEL_REBUILD_HOLD_MS, createPanelRebuilds, panelRebuildAsk } from './panel-rebuilds.mts';
+import { PANEL_REBUILD_HOLD_MS, createPanelRebuilds, panelRebuildAsk } from './panel-rebuilds.mjs';
 
 const settled = () => new Promise(resolve => setImmediate(resolve));
 

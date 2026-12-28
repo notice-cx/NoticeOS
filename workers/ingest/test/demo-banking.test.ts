@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { generateDemoScenario } from '../../../scripts/demo-scenario.mts';
-import { demoBankingReading } from '../../../scripts/demo-banking.mts';
+import { generateDemoScenario } from '../../../scripts/demo-scenario.mjs';
+import { demoBankingReading } from '../../../scripts/demo-banking.mjs';
 import { loadBanking } from '../../../apps/tower/worker/banking';
 import { writeDemoBanking } from '../src/demo-banking';
 import { listCredentialSummaries, putCredential } from '../src/credentials';

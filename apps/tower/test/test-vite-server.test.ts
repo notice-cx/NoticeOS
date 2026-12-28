@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { createServer } from "vite";
 import { describe, expect, it } from "vitest";
-import { createTestViteServer, optimizerWork } from "../../../scripts/test-vite-server.mts";
+import { createTestViteServer, optimizerWork } from "../../../scripts/test-vite-server.mjs";
 
 const towerRoot = path.dirname(fileURLToPath(new URL("../vite.config.ts", import.meta.url)));
 

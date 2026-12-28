@@ -19,8 +19,8 @@ import {
   pointerSet,
   resolve,
   validateSchemaAndSafety,
-} from './config-apply-core.mts';
-import { documentRefusal } from './config-documents.mts';
+} from './config-apply-core.mjs';
+import { documentRefusal } from './config-documents.mjs';
 
 // The FILE half of the pipeline, shared by `pnpm config:apply` and the Tower's
 // write lane: pointer writes, the read-modify-write, the archive's numbering,
@@ -979,7 +979,7 @@ test('display_name is a store column now, bounded at 80 characters', () => {
 });
 
 // The DECLARED registers. Every list-shaped config register has a container,
-// a key and per-field rules in `config-registers.mts`, and this module derives
+// a key and per-field rules in `config-registers.mjs`, and this module derives
 // its allowlists and its refusals from them. What follows is one pass per
 // register file: an insert, a set INSIDE a row, a delete, and the refusals that
 // stand between a wrong row and a config file.
@@ -1897,7 +1897,7 @@ test('one declared DOCUMENT may appear in a wholesale-editable file, and nothing
 });
 
 test('an undrawable /wall is refused here, in the words the editor prints', () => {
-  // The layout contract's runtime lives in scripts/wall-layout.mts, which this
+  // The layout contract's runtime lives in scripts/wall-layout.mjs, which this
   // pipeline imports, so every door refuses in the same sentence.
   const undrawable = { layout: { version: 1, rows: [] }, history: [] };
 

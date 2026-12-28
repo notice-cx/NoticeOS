@@ -18,9 +18,9 @@
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DATABASE_URL } from './dev-secrets.mts';
-import { stripJsonc } from './jsonc.mts';
-import { MIGRATION_FILE } from './postgres-migration-files.mts';
+import { DATABASE_URL } from './dev-secrets.mjs';
+import { stripJsonc } from './jsonc.mjs';
+import { MIGRATION_FILE } from './postgres-migration-files.mjs';
 
 export { DATABASE_URL };
 
@@ -147,7 +147,7 @@ const NO_SCHEMA = new Set(['42883', '3F000', '42P01', '42501']);
 async function openHelperStore(url: string): Promise<CheckedStore> {
   // Loaded only here, so importing this module for its names never loads the
   // driver.
-  const { openStore } = await import('../packages/postgres/src/store.mts');
+  const { openStore } = await import('../packages/postgres/src/store.mjs');
   return openStore(url, { maxConnections: 1 }) as CheckedStore;
 }
 
@@ -264,7 +264,7 @@ function refused(line: string): Refusal {
 export interface AddressSource {
   /** How the sentence names the secrets file. */
   readonly where: string;
-  /** Reads the secrets file's bindings (scripts/dev-secrets.mts `readDevSecretBindings`). */
+  /** Reads the secrets file's bindings (scripts/dev-secrets.mjs `readDevSecretBindings`). */
   readonly readBindings: () => Promise<{ readonly bindings: Readonly<Record<string, unknown>> }>;
 }
 

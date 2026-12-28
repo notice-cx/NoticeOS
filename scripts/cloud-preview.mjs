@@ -1,5 +1,5 @@
 import { isIP } from 'node:net';
-import { isPrivateTowerOrigin } from './browser-request-policy.mts';
+import { isPrivateTowerOrigin } from './browser-request-policy.mjs';
 import { isTunnelOrigin } from './customer-tunnel.mjs';
 import { previewDatabases } from './local-customer-operating.mjs';
 import { startCustomerRuntime } from './local-customer.mjs';

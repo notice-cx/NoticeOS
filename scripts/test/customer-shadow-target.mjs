@@ -7,12 +7,12 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import { setTimeout as deadline } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../browser-request-policy.mts';
-import { EMAIL_CODE_PATHS } from '../identity-protocol.mts';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../browser-request-policy.mjs';
+import { EMAIL_CODE_PATHS } from '../identity-protocol.mjs';
 import { applyMigrations, bootstrapWorkspace } from '../postgres-migrate.mjs';
 import { prepareShadowDisplay } from '../test-fixtures/customer-shadow-display.mjs';
-import { parseWallConfig } from '../wall-layout.mts';
-import { journeyDefinitionId } from '../../packages/contract/src/journeys.mts';
+import { parseWallConfig } from '../wall-layout.mjs';
+import { journeyDefinitionId } from '../../packages/contract/src/journeys.mjs';
 
 function command(script, args, input) {
   const child = spawn(process.execPath, [fileURLToPath(new URL('../' + script, import.meta.url)), ...args],

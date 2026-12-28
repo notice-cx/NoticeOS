@@ -1,5 +1,5 @@
-import { ACCEPT_INVITATION_PATH, EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, type EmailEnrollment } from '../../../../scripts/identity-protocol.mts';
-import { WORKSPACE_SESSION_HEADER } from '../../../../scripts/browser-request-policy.mts';
+import { ACCEPT_INVITATION_PATH, EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, type EmailEnrollment } from '../../../../scripts/identity-protocol.mjs';
+import { WORKSPACE_SESSION_HEADER } from '../../../../scripts/browser-request-policy.mjs';
 import type { ApiTransport } from './api';
 
 /** Login precedes workspace ownership. Logout compares the captured session

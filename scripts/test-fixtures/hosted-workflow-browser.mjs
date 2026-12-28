@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { REPO_ROOT } from '../test-config-isolation.mts';
-import { createTestViteServer } from '../test-vite-server.mts';
-import { configDocumentKey } from '../config-documents.mts';
-import { TOWER_CONFIG_FILES } from '../../packages/contract/src/configuration.mts';
+import { REPO_ROOT } from '../test-config-isolation.mjs';
+import { createTestViteServer } from '../test-vite-server.mjs';
+import { configDocumentKey } from '../config-documents.mjs';
+import { TOWER_CONFIG_FILES } from '../../packages/contract/src/configuration.mjs';
 import { startOfflineProxy, installOfflineGuard } from '../../apps/tower/e2e/offline-guard.mjs';
 
 const fixture = name => JSON.parse(readFileSync(path.join(REPO_ROOT, 'workers/ingest/test/fixture-config', name), 'utf8'));

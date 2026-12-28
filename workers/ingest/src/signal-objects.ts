@@ -1,5 +1,5 @@
 import { NoSingleWorkspace, openStore, type WorkspaceStore } from '@noticeos/postgres';
-import { workspaceProfile } from '../../../scripts/product-env.mts';
+import { workspaceProfile } from '../../../scripts/product-env.mjs';
 
 type ObjectOwner = Pick<IngestEnv, 'NOTICEOS_WORKSPACE_PROFILE'> & {
   STORE: WorkspaceStore;

@@ -1,9 +1,9 @@
 // Dated synthetic work, shared by the real hub import and its history seed.
 import { createHash } from 'node:crypto';
-import { TASK_METADATA } from '../packages/contract/src/task-metadata.mts';
-import { TASK_CHOICE_KEYS, type TaskChoiceOption, type TaskChoices } from '../packages/contract/src/task-choices.mts';
-import type { TaskCard, TaskRevenueFamily } from '../packages/contract/src/task-card.mts';
-import type { TaskChangeClass } from '../packages/contract/src/task-change-class.mts';
+import { TASK_METADATA } from '../packages/contract/src/task-metadata.mjs';
+import { TASK_CHOICE_KEYS, type TaskChoiceOption, type TaskChoices } from '../packages/contract/src/task-choices.mjs';
+import type { TaskCard, TaskRevenueFamily } from '../packages/contract/src/task-card.mjs';
+import type { TaskChangeClass } from '../packages/contract/src/task-change-class.mjs';
 
 export type DemoTaskStatus = 'open' | 'in_progress' | 'blocked' | 'deferred' | 'closed';
 /** `assignee` is null while nobody holds the task. */

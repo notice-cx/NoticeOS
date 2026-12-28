@@ -1,7 +1,7 @@
 // POST /api/ga4-comparison-refresh: read every GA4 property's activity
 // comparison now instead of at its next hourly attempt. Not a second
 // collector: the scheduled lane's own update runs with its retry time skipped.
-import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mts';
+import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
 import { authenticateOperator } from '../auth.js';
 import { refreshGa4Comparisons, type Ga4RealtimeOptions } from '../ga4-realtime.js';
 import { json } from '../responses.js';

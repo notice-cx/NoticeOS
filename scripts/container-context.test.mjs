@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { prepareContainerContext, publicContainerPath } from './container-context.mjs';
-import { sourceVersion } from './source-version.mts';
+import { sourceVersion } from './source-version.mjs';
 import { STACK_SOURCES } from './installation-layout.mjs';
 // The Docker CLI's and Compose's notices travel in the image beside the other tools'.
 const NOTICES = ['docker-cli-28.5.2-LICENSE.txt', 'docker-cli-28.5.2-NOTICE.txt', 'docker-compose-2.40.3-LICENSE.txt', 'docker-compose-2.40.3-NOTICE.txt'].map(file => `deploy/compose/licenses/${file}`);
@@ -28,7 +28,7 @@ test('the public image context excludes every private root, nested state and sec
   const denied = ['.git/config', '.beads/config.yaml', 'installation/beads.json', '.local/backups/secret.json', '.wrangler/state/data.json', 'postgres/secret.json',
     'artifacts/capture.json', 'deploy/compose/private.json', 'apps/tower/.env', 'apps/tower/.dev.vars', 'apps/tower/public/secrets/key.json',
     'apps/tower/src/token.key', 'workers/ingest/src/.dev.secrets.json', 'packages/postgres/node_modules/secret.js', 'scripts/example.test.mjs', 'docs/private.md', 'patches/local.patch', '../package.json'];
-  const allowed = ['scripts/dev-secrets.mts', 'scripts/host-backup.mjs', 'packages/postgres/src/store.mts', 'db/postgres/migrations/0001_baseline.sql',
+  const allowed = ['scripts/dev-secrets.mjs', 'scripts/host-backup.mjs', 'packages/postgres/src/store.mjs', 'db/postgres/migrations/0001_baseline.sql',
     'config/beads.json', 'apps/tower/src/App.tsx', 'deploy/compose/customer-entry.mjs'];
   for (const file of denied) assert.equal(publicContainerPath(file), false, file);
   for (const file of allowed) { assert.equal(publicContainerPath(file), true, file); own.write(file); }

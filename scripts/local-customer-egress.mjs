@@ -1,7 +1,7 @@
-import { hostedTaskProviderOperation } from './hosted-task-request.mts';
-import { cloudflareD1DownloadAddress } from './cloudflare-d1-download.mts';
-import { approvedNotice, siteCheckAddress } from './customer-collection-policy.mts';
-import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mts';
+import { hostedTaskProviderOperation } from './hosted-task-request.mjs';
+import { cloudflareD1DownloadAddress } from './cloudflare-d1-download.mjs';
+import { approvedNotice, siteCheckAddress } from './customer-collection-policy.mjs';
+import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mjs';
 import { EGRESS_CAUSE_HEADER, EGRESS_FAILURE_HEADER, EGRESS_LENGTH_HEADER, EGRESS_REQUEST_HEADER, EGRESS_STOP_URL } from '../workers/ingest/src/customer-egress-failure.ts';
 
 function googleDailyQuery(url, method, extendedArchives) {

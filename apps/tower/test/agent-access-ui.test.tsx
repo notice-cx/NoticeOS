@@ -3,8 +3,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { BrowserEntry } from '@/BrowserEntry';
 import { captureBrowserLanding, createBrowserEntry } from '@/lib/browser-entry';
 import type { ApiTransport } from '@/lib/api';
-import { AGENT_ACCESS_PATHS, parseAgentAccessLanding } from '../../../scripts/agent-access.mts';
-import { WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
+import { AGENT_ACCESS_PATHS, parseAgentAccessLanding } from '../../../scripts/agent-access.mjs';
+import { WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
 
 // Agent sign-in's page: an agent landing becomes the agent phase instead of a
 // workspace, and allowing it covers every workspace the person belongs to.

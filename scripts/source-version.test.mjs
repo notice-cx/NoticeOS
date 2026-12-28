@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { gitSourceVersion, sourceVersion } from './source-version.mts';
+import { gitSourceVersion, sourceVersion } from './source-version.mjs';
 
 const DATE = '2026-10-05T12:34:00.000Z';
 function fixture(t) {

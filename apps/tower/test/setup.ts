@@ -3,13 +3,13 @@ import { cleanup } from "@testing-library/react";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach } from "vitest";
-import { installOwnerConfigReadGuard } from "../../../scripts/test-config-isolation.mts";
+import { installOwnerConfigReadGuard } from "../../../scripts/test-config-isolation.mjs";
 import { renewAnimationFrames } from "./animation-frames";
 import { releaseTestStores } from "./postgres-store";
 
 // Tests run on fixture configuration: test code reading the checkout's own
 // config/ with node:fs is refused before the file is touched, unless it is a
-// seed-validation test listed in scripts/test-config-isolation.mts. Imports
+// seed-validation test listed in scripts/test-config-isolation.mjs. Imports
 // are answered by vitest.config.ts. A string, not `new URL(...)`: under jsdom
 // the global URL is jsdom's.
 installOwnerConfigReadGuard({ testDir: path.dirname(fileURLToPath(import.meta.url)) });

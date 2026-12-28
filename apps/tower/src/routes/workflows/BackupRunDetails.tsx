@@ -2,7 +2,7 @@ import { ArrowDown, ArrowRight, Check, CircleHelp, CircleX, Folder } from 'lucid
 import type { ReactNode } from 'react';
 import type { WorkflowRun, WorkflowsPayload } from '@shared/workflows';
 import { formatNextRun, utcRunReference } from '@shared/scheduled-jobs';
-import { OFFSITE_LEFTOVERS_GUIDE, type BackupLocation, type BackupPart, type BackupStatus, type OffsiteLeftovers } from '../../../../../packages/contract/src/backup-evidence.mts';
+import { OFFSITE_LEFTOVERS_GUIDE, type BackupLocation, type BackupPart, type BackupStatus, type OffsiteLeftovers } from '../../../../../packages/contract/src/backup-evidence.mjs';
 import { StatusBanner } from '@/components/surface/StatusBanner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatCalendarDate } from '@/lib/format';

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
-import { isHostedStoredRead, towerOperation } from "../../../scripts/workspace-operations.mts";
+import { isHostedStoredRead, towerOperation } from "../../../scripts/workspace-operations.mjs";
 import { demoRequestPolicy, validateDemoViewer } from "../shared/demo-viewer";
 import { STORED_READ_PATHS } from "../worker/stored-read-route";
 

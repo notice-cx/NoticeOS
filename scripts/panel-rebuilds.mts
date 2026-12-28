@@ -3,7 +3,7 @@
 // runner for its installation and the customer clock for each workspace; each
 // supplies how an asset is rebuilt.
 
-import { isBingAiExportBatchId, type PanelRebuild, type PanelRebuildState } from '../packages/contract/src/bing-ai-export-files.mts';
+import { isBingAiExportBatchId, type PanelRebuild, type PanelRebuildState } from '../packages/contract/src/bing-ai-export-files.mjs';
 
 /** One file's request, after its import answered. `asset` is null when the file
  * brought nothing new. */

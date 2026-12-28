@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { putCredential, deleteCredential } from '../src/credentials.js';
 import { readPortfolioBrief, refreshPortfolioBrief } from '../src/portfolio-brief.js';
 import { asOwner, reset, emptyTables } from './helpers.js';
-import { MODEL_GENERATION_TIMEOUT_MS, portfolioBriefFailure } from '../../../scripts/portfolio-brief-failure.mts';
+import { MODEL_GENERATION_TIMEOUT_MS, portfolioBriefFailure } from '../../../scripts/portfolio-brief-failure.mjs';
 import { forgetConfigCache } from '../src/config-store.js';
 import { LocalModelError } from '../src/local-model.js';
 

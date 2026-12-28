@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { fieldClass } from '@/components/ui/field';
 import { cn } from '@/lib/utils';
 import { useBrowserContext, useOwnerMutation } from '@/lib/browser-context';
-import { DISPLAY_NAME_LIMIT, normalizedDisplayName } from '../../../../scripts/identity-protocol.mts';
+import { DISPLAY_NAME_LIMIT, normalizedDisplayName } from '../../../../scripts/identity-protocol.mjs';
 
 const PROFILE = ['personal-profile'];
 

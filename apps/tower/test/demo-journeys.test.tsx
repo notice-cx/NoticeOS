@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { createDemoActivity } from '../../../scripts/demo-activity.mts';
-import { generateDemoScenario } from '../../../scripts/demo-scenario.mts';
+import { createDemoActivity } from '../../../scripts/demo-activity.mjs';
+import { generateDemoScenario } from '../../../scripts/demo-scenario.mjs';
 import { JourneyMonitor } from '../src/components/JourneyMonitor';
 
 const scenario = generateDemoScenario({ seed: 'journey-render', cutoff: '2026-10-26T12:00:00.000Z', release: 'a'.repeat(40) });

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkoutRelative, installationDir } from './installation.mts';
+import { checkoutRelative, installationDir } from './installation.mjs';
 
 // The product is called Notice; its first name, ReindexOS, comes back one label or import
 // at a time. Rule 1: no screen, page or tracked Markdown says it, bar the

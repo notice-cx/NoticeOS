@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { WorkspaceStore } from "@noticeos/postgres";
 import { TEMPO_MPP_TESTNET, TOWER_CONFIG_FILES, type TempoMppSettings } from "@noticeos/contract/configuration";
 import { tempoMppScope } from "@noticeos/contract/tempo-mpp";
-import { configDocumentKey } from "../../../scripts/config-documents.mts";
+import { configDocumentKey } from "../../../scripts/config-documents.mjs";
 import { loadRevenueCoverage } from "../worker/unread-revenue";
 import { addSites } from "./sites";
 import { bookLedger, writeReads, writeRevenue, type LedgerRow, type ReadRow, type RevenueRow } from "./money";

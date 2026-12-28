@@ -8,9 +8,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { MIGRATION_FILE, PROBLEM_STATES, migrationStates } from './postgres-migration-states.mjs';
-import { MIGRATION_FILE as SHARED_MIGRATION_FILE } from './postgres-migration-files.mts';
+import { MIGRATION_FILE as SHARED_MIGRATION_FILE } from './postgres-migration-files.mjs';
 import { migrationFiles } from './postgres-dev.mjs';
-import { codeMigrationVersions } from './database-address.mts';
+import { codeMigrationVersions } from './database-address.mjs';
 
 const file = (version, name, sha256) => ({ version, name, sha256 });
 const record = (version, name, sha256, applied_at = '2026-09-30T00:00:00Z') => ({ version, name, sha256, applied_at });

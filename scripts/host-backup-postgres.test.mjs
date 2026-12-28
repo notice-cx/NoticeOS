@@ -13,7 +13,7 @@ import { createCipheriv, createHash, randomBytes, randomUUID } from 'node:crypto
 import { DatabaseSync } from 'node:sqlite';
 import { runBackup } from './host-backup.mjs';
 import { DEV_DATABASE, MODEL_DIR, PostgresUnavailable, ROLES_SQL, checkedSession, findPostgres, inWorkspace, processAlive, psqlEnvironment } from './postgres-dev.mjs';
-import { openOnLoopbackPort } from './postgres-test-cluster.mts';
+import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
 import { applyMigrations, migrationStatus } from './postgres-migrate.mjs';
 
 function fingerprint(db) {

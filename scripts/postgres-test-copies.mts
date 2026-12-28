@@ -19,7 +19,7 @@ import http from 'node:http';
  * connection string: how a test's dev server or Workers pool hands both
  * Workers their store, as the runner and `pnpm db:try-tower` do
  * (scripts/database-address.mts). */
-export { LOCAL_CONNECTION_VARIABLE } from './database-address.mts';
+export { LOCAL_CONNECTION_VARIABLE } from './database-address.mjs';
 
 /** An address nothing answers: what the binding names where a test's Workers
  * must declare it (wrangler refuses one without a local address) and nothing

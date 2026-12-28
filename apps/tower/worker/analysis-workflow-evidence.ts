@@ -1,6 +1,6 @@
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { marketLabel } from "@noticeos/contract/dataforseo";
-import { assessSerpOrganicQuality } from "../../../scripts/panel-serp-organic.mts";
+import { assessSerpOrganicQuality } from "../../../scripts/panel-serp-organic.mjs";
 import type { AnalysisCitation, AnalysisEvidence, AnalysisTemplateId } from "../shared/analysis-runbooks";
 import {
   parseProductUse, parseSearchIntelligence, parseSearchPages, parseSearchQueryProviderTrend, parseSerpPanel,

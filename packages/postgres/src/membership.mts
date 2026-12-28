@@ -2,10 +2,10 @@
  * central server-owned action decision precede every maintained API effect.
  * No workspace provisioning or raw organization handler escapes this module. */
 import { sql, type Transaction } from 'kysely';
-import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
+import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
 import { identityEngine, identityMembership, openIdentityDatabase, validateIdentityOptions,
   UUID, IdentityRefused, type IdentityDatabase, type IdentityOptions,
-  type IdentityMembershipFacts, type InvitationMessage } from './identity-engine.mts';
+  type IdentityMembershipFacts, type InvitationMessage } from './identity-engine.mjs';
 
 export type MembershipRole = 'owner' | 'operator' | 'viewer';
 export interface MembershipAuthority extends IdentityMembershipFacts {

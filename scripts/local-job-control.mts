@@ -3,11 +3,11 @@ import { createServer, request } from 'node:http';
 import { createConnection } from 'node:net';
 import { chmod, lstat, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { isBingAiExportBatchId, type BingAiExportRebuilds } from '../packages/contract/src/bing-ai-export-files.mts';
-import { panelRebuildAsk, type PanelRebuildAsk, type PanelRebuilds } from './panel-rebuilds.mts';
-import { LOCAL_JOB_SOCKET, manualScheduledJob, parseLocalJobRequest, type LocalJobReply } from './scheduled-jobs.mts';
-import type { ScheduledJobRunner } from './scheduled-job-runner.mts';
-import { redactLogText } from './os-log.mts';
+import { isBingAiExportBatchId, type BingAiExportRebuilds } from '../packages/contract/src/bing-ai-export-files.mjs';
+import { panelRebuildAsk, type PanelRebuildAsk, type PanelRebuilds } from './panel-rebuilds.mjs';
+import { LOCAL_JOB_SOCKET, manualScheduledJob, parseLocalJobRequest, type LocalJobReply } from './scheduled-jobs.mjs';
+import type { ScheduledJobRunner } from './scheduled-job-runner.mjs';
+import { redactLogText } from './os-log.mjs';
 
 /** Background callers get a receipt once the run enters history. The scheduler
  * holds ownership until completion regardless of which reply the caller needs. */

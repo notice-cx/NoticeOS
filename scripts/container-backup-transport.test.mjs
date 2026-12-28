@@ -8,7 +8,7 @@ import path from 'node:path';
 import { BACKUP_PATHS } from './container-backup-profile.mjs';
 import { readLocalIdentityMail, smtpIdentityMail } from './local-identity-mail.mjs';
 import { writeSecrets } from './postgres-secrets.mjs';
-import { readResourceNames } from './resource-names.mts';
+import { readResourceNames } from './resource-names.mjs';
 import { dumpContainerPostgres, copyContainerRecovery, verifyContainerRecovery, ownContainerBackup, copyOffsiteBackup } from './container-backup-transport.mjs';
 import { identitySmtpFixture } from './test-fixtures/identity-smtp.mjs';
 

@@ -2,8 +2,8 @@
 // An empty object runs every pass that is due and names the data panel folders
 // left to delete; `folders` reports what became of them (erased-files.ts).
 
-import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mts';
-import { workspaceProfile } from '../../../../scripts/product-env.mts';
+import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
+import { workspaceProfile } from '../../../../scripts/product-env.mjs';
 import { authenticateOperator } from '../auth.js';
 import { answerErasedFiles, erasedFoldersOf } from '../erased-files.js';
 import { json } from '../responses.js';

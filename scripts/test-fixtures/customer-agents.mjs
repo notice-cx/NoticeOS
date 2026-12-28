@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { AGENT_ACCESS_PATHS } from '../agent-access.mts';
-import { ANALYSIS_WORKFLOWS_PATH } from '../analysis-workflow-request.mts';
-import { WORKSPACE_SELECTION_HEADER } from '../browser-request-policy.mts';
-import { JOURNEY_READ_TOOL } from '../journey-mcp.mts';
-import { PANEL_MCP_TOOL_NAMES } from '../panel-mcp.mts';
-import { READ_MODEL_TOOL_NAMES } from '../read-model-tools.mts';
-import { ANALYSIS_RUN_TOOLS } from '../analysis-run-tools.mts';
-import { PROPOSE_SEARCH_TERMS } from '../search-term-tools.mts';
+import { AGENT_ACCESS_PATHS } from '../agent-access.mjs';
+import { ANALYSIS_WORKFLOWS_PATH } from '../analysis-workflow-request.mjs';
+import { WORKSPACE_SELECTION_HEADER } from '../browser-request-policy.mjs';
+import { JOURNEY_READ_TOOL } from '../journey-mcp.mjs';
+import { PANEL_MCP_TOOL_NAMES } from '../panel-mcp.mjs';
+import { READ_MODEL_TOOL_NAMES } from '../read-model-tools.mjs';
+import { ANALYSIS_RUN_TOOLS } from '../analysis-run-tools.mjs';
+import { PROPOSE_SEARCH_TERMS } from '../search-term-tools.mjs';
 import { agentToken, CODEX_REVIEW_SCOPES, disconnectAgent, renewedAgentToken } from './customer-analysis-assignment.mjs';
 
 const JOURNEY = { id: 'plan', label: 'Make a plan', goal: 'A finished plan', kind: 'funnel', status: 'active', version: 1, steps: [

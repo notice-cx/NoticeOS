@@ -1,5 +1,5 @@
 import { Client } from 'pg';
-import { openWorkspaceStore, type WorkspaceStore } from './store.mts';
+import { openWorkspaceStore, type WorkspaceStore } from './store.mjs';
 
 /** LISTEN requires a direct connection, never a transaction-pooled transport.
  * The signal contains no workspace or alert data. Every subsequent read uses

@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { generateDemoScenario } from '../../scripts/demo-scenario.mts';
-import { DEMO_NTASKS_ORIGIN, demoNtasksProvisionRequest } from '../../scripts/demo-ntasks.mts';
+import { generateDemoScenario } from '../../scripts/demo-scenario.mjs';
+import { DEMO_NTASKS_ORIGIN, demoNtasksProvisionRequest } from '../../scripts/demo-ntasks.mjs';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 function refuse() { throw new Error('Demo preparation refused.'); }
 function plainDirectory(directory) {

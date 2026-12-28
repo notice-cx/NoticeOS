@@ -1,7 +1,7 @@
 // Summaries remain fixed while run diagnostics and structured service logs
 // retain the useful cause without credential material.
 
-import { createWorkflowRecorder } from '../../../scripts/workflow-trace.mts';
+import { createWorkflowRecorder } from '../../../scripts/workflow-trace.mjs';
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seedConfigDocuments, forgetConfigCache } from '../src/config-store.js';

@@ -2,18 +2,18 @@
  * never a visitor route. Every date is derived from the captured scenario and
  * server clock; the public handle accepts no workspace, task or input payload.
  */
-import { demoBankingReading, type DemoBankingReading } from './demo-banking.mts';
+import { demoBankingReading, type DemoBankingReading } from './demo-banking.mjs';
 import { randomUUID } from 'node:crypto';
-import type { WorkspaceStore, Transaction } from '../packages/postgres/src/store.mts';
-import type { WorkspaceServiceGrant } from '../packages/postgres/src/service-grant.mts';
-import { createHostedJobRunner, type HostedJobDefinition, type HostedJobReceipt, type JobInput } from './hosted-job-runner.mts';
-import { createWorkspaceAdmission } from './workspace-admission.mts';
-import type { DemoTaskService } from './demo-ntasks.mts';
-import type { BeadsSnapshotInput } from '../packages/contract/src/task-snapshot.mts';
-import { createDemoActivity, DEMO_ACTIVITY_LIMITS, type DemoActivityCollection, type DemoActivityDay, type DemoHomeFetch, type DemoTaskIntention } from './demo-activity.mts';
-import { generateDemoScenario, demoScenarioHash, shiftDemoDay, type DemoScenario } from './demo-scenario.mts';
-import { DEMO_ACTIVITY_DEFINITION, demoActivityPrefix } from './demo-activity-definition.mts';
-import { SCHEDULED_JOBS } from './scheduled-jobs.mts';
+import type { WorkspaceStore, Transaction } from '../packages/postgres/src/store.mjs';
+import type { WorkspaceServiceGrant } from '../packages/postgres/src/service-grant.mjs';
+import { createHostedJobRunner, type HostedJobDefinition, type HostedJobReceipt, type JobInput } from './hosted-job-runner.mjs';
+import { createWorkspaceAdmission } from './workspace-admission.mjs';
+import type { DemoTaskService } from './demo-ntasks.mjs';
+import type { BeadsSnapshotInput } from '../packages/contract/src/task-snapshot.mjs';
+import { createDemoActivity, DEMO_ACTIVITY_LIMITS, type DemoActivityCollection, type DemoActivityDay, type DemoHomeFetch, type DemoTaskIntention } from './demo-activity.mjs';
+import { generateDemoScenario, demoScenarioHash, shiftDemoDay, type DemoScenario } from './demo-scenario.mjs';
+import { DEMO_ACTIVITY_DEFINITION, demoActivityPrefix } from './demo-activity-definition.mjs';
+import { SCHEDULED_JOBS } from './scheduled-jobs.mjs';
 
 const LANE = DEMO_ACTIVITY_DEFINITION.key;
 const demoDiagnostics = {

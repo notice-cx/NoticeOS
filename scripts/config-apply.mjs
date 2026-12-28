@@ -22,10 +22,10 @@ import {
   resolveOps,
   writeDocumentFile,
   validateSchemaAndSafety,
-} from './config-apply-core.mts';
-import { lifecycleMoveRef } from '../packages/contract/src/configuration.mts';
+} from './config-apply-core.mjs';
+import { lifecycleMoveRef } from '../packages/contract/src/configuration.mjs';
 import { DEFAULT_DOOR, doorRequest, doorUrl, operatorToken } from './ingest-door.mjs';
-import { CONFIG_APPLY_PATH, configStoreRequest, readConfigSnapshot } from './config-store-client.mts';
+import { CONFIG_APPLY_PATH, configStoreRequest, readConfigSnapshot } from './config-store-client.mjs';
 import { ansi as c } from './ansi.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 

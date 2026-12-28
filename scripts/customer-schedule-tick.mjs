@@ -1,19 +1,19 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Cron } from 'croner';
-import { openWorkspaceStore } from '../packages/postgres/src/store.mts';
-import { openWorkspaceServiceGrant, readScheduleServices } from '../packages/postgres/src/service-grant.mts';
-import { CUSTOMER_COLLECTION_HEALTH_URL, CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerJobStep, customerJobSubject, customerSchedules } from './customer-collection.mts';
-import { isCustomerDataForSeoJob, PAID_PART_LIMIT_MS } from './customer-collection-policy.mts';
-import { backupRunOutcome } from '../packages/contract/src/backup-evidence.mts';
-import { GA4_VISITOR_REPORTS, isGa4VisitorReport, pastDaysRefusal } from '../packages/contract/src/signal-families.mts';
-import { hostedJobDefinitionHash } from './hosted-job-definition.mts';
-import { createHostedJobRunner } from './hosted-job-runner.mts';
-import { createWorkspaceAdmission } from './workspace-admission.mts';
-import { scheduleFor, scheduleTimezone, schedulesRefusal, manualScheduledJob } from './scheduled-jobs.mts';
-import { analysisId } from './analysis-workflow-request.mts';
-import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mts';
+import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { openWorkspaceServiceGrant, readScheduleServices } from '../packages/postgres/src/service-grant.mjs';
+import { CUSTOMER_COLLECTION_HEALTH_URL, CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerJobStep, customerJobSubject, customerSchedules } from './customer-collection.mjs';
+import { isCustomerDataForSeoJob, PAID_PART_LIMIT_MS } from './customer-collection-policy.mjs';
+import { backupRunOutcome } from '../packages/contract/src/backup-evidence.mjs';
+import { GA4_VISITOR_REPORTS, isGa4VisitorReport, pastDaysRefusal } from '../packages/contract/src/signal-families.mjs';
+import { hostedJobDefinitionHash } from './hosted-job-definition.mjs';
+import { createHostedJobRunner } from './hosted-job-runner.mjs';
+import { createWorkspaceAdmission } from './workspace-admission.mjs';
+import { scheduleFor, scheduleTimezone, schedulesRefusal, manualScheduledJob } from './scheduled-jobs.mjs';
+import { analysisId } from './analysis-workflow-request.mjs';
+import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mjs';
 import { backupLogFields, jobCounts, writeCustomerLog } from './customer-log.mjs';
-import { createPanelRebuilds } from './panel-rebuilds.mts';
+import { createPanelRebuilds } from './panel-rebuilds.mjs';
 import { customerErasedFiles } from './customer-erased-files.mjs';
 
 // This module imports nothing that only Node provides beyond node:crypto, so a

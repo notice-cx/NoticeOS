@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { REPO_ROOT } from './test-config-isolation.mts';
+import { REPO_ROOT } from './test-config-isolation.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 
 const SOURCE = path.join(REPO_ROOT, 'deploy/cloud/prune-images.sh');

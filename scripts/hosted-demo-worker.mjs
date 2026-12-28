@@ -3,8 +3,8 @@ import { tracingChannel } from 'node:diagnostics_channel';
 import { invokedDirectly } from './invoked-directly.mjs';
 
 const defaultStart = async file => {
-  const { readHostedDemoRuntimeFile, startHostedDemoServer } = await import('./hosted-demo-server.mts');
-  const { PRODUCT_ENV } = await import('./product-env.mts');
+  const { readHostedDemoRuntimeFile, startHostedDemoServer } = await import('./hosted-demo-server.mjs');
+  const { PRODUCT_ENV } = await import('./product-env.mjs');
   // The page's analytics tag is the operator's (deploy/demo/example.env), never the private runtime's.
   return startHostedDemoServer(readHostedDemoRuntimeFile(file), undefined, { statcounter: process.env[PRODUCT_ENV.demoStatcounter.name] });
 };

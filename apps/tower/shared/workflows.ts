@@ -1,9 +1,9 @@
 import type { WorkflowRun } from '@noticeos/contract';
 import type { ScheduledJobsPayload } from './scheduled-jobs';
 import { nameList } from './site-noun';
-import type { BackupRunEvidence } from '../../../packages/contract/src/backup-evidence.mts';
-import { WORKFLOW_DEFINITIONS, type WorkflowDefinition } from '../../../scripts/workflow-definitions.mts';
-export * from '../../../scripts/workflow-definitions.mts';
+import type { BackupRunEvidence } from '../../../packages/contract/src/backup-evidence.mjs';
+import { WORKFLOW_DEFINITIONS, type WorkflowDefinition } from '../../../scripts/workflow-definitions.mjs';
+export * from '../../../scripts/workflow-definitions.mjs';
 
 /**
  * The workflows this installation runs. One whose runner does not run the
@@ -31,7 +31,7 @@ export function backgroundWorkSummary(workflows: readonly Pick<WorkflowDefinitio
 }
 export type { WorkflowRun, WorkflowStepRun, WorkflowStepDefinition } from '@noticeos/contract';
 
-import type { WorkflowSummary, WorkflowBucket } from '../../../scripts/workflow-history-view.mts';
+import type { WorkflowSummary, WorkflowBucket } from '../../../scripts/workflow-history-view.mjs';
 // This screen shares the result types; history construction stays in its reader.
 export type { WorkflowSummary, WorkflowBucket };
 export interface WorkflowsPayload extends ScheduledJobsPayload {

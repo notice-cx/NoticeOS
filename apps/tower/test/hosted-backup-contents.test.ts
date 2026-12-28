@@ -6,10 +6,10 @@
 
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BACKUP_PARTS, backupEvidenceFromReport } from "../../../packages/contract/src/backup-evidence.mts";
-import { captureWorkflowDiagnostic } from "../../../scripts/workflow-diagnostics.mts";
-import { captureWorkflowOutput } from "../../../scripts/workflow-output.mts";
-import { stepResult } from "../../../scripts/workflow-trace.mts";
+import { BACKUP_PARTS, backupEvidenceFromReport } from "../../../packages/contract/src/backup-evidence.mjs";
+import { captureWorkflowDiagnostic } from "../../../scripts/workflow-diagnostics.mjs";
+import { captureWorkflowOutput } from "../../../scripts/workflow-output.mjs";
+import { stepResult } from "../../../scripts/workflow-trace.mjs";
 import { handleHostedWorkflowRead } from "../worker/hosted-workflow-read";
 import { WORKFLOW_DEFINITIONS, installedWorkflows, type WorkflowsPayload } from "../shared/workflows";
 import { createTestStore, postgresUnavailable, type TestStore } from "./postgres-store";

@@ -5,16 +5,7 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "description": "Mediavine publisher reports client shared by NoticeOS and its CLI.",
-  "exports": {
-    ".": "./src/index.ts"
-  },
-  "scripts": {
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "build": "tsc -p tsconfig.build.json"
-  },
-  "devDependencies": {
-    "typescript": "6.0.3",
-    "vitest": "5.1.2"
-  }
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc --noEmit", "test": "vitest run", "build": "tsc -p tsconfig.build.json" },
+  "devDependencies": { "typescript": "6.0.3", "vitest": "5.1.2" }
 }

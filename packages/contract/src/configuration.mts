@@ -174,7 +174,7 @@ export function stripeRevenueAssignments(register: unknown): { asset: string; ac
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 // ── PostHog per-asset settings ──────────────────────────────────────────────
-// One rule for three readers: the store save (scripts/config-registers.mts
+// One rule for three readers: the store save (scripts/config-registers.mjs
 // `fieldRefusal`), the Tower's funnel editor, and the ingest collector, which
 // refuses a funnel the save would have refused rather than sending it to
 // PostHog. Plain functions, no schema library: the save path is plain Node.

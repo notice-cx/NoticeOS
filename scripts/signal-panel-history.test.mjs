@@ -9,9 +9,9 @@ import { archiveComparisonEvidence } from './signal-archive.mjs';
 import { analyzeSignalHistory } from './signal-history-analyze.mjs';
 import { publishSignalHistory } from './signal-history.mjs';
 import { downloadSignalDumps } from './signal-dumps-download.mjs';
-import { createPanelStore } from './panel-store.mts';
-import { queryPanel } from './panel-query.mts';
-import { panelReportPath, panelReportRelativePath } from './signal-panel-paths.mts';
+import { createPanelStore } from './panel-store.mjs';
+import { queryPanel } from './panel-query.mjs';
+import { panelReportPath, panelReportRelativePath } from './signal-panel-paths.mjs';
 import { freshnessReport, refreshAsset, refreshPanels, removePlainCopies, trendCsv } from './signal-panels-refresh.mjs';
 import { runPanelRefresh } from './runner/panel-refresh.mjs';
 

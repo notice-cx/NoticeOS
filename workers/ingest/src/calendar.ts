@@ -27,8 +27,8 @@ import {
   CALENDAR_USER_AGENT,
   calendarFeedField,
 } from '@noticeos/contract/provider-requests';
-import { approvedCalendar, customerCollectionPolicy } from '../../../scripts/customer-collection-policy.mts';
-import { workspaceProfile } from '../../../scripts/product-env.mts';
+import { approvedCalendar, customerCollectionPolicy } from '../../../scripts/customer-collection-policy.mjs';
+import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { javascriptInstant } from '@noticeos/postgres';
 import { recordCredentialRecovery, resolveCredential, type ResolvedCredential } from './credentials.js';
 import { cachedProviderRead, ProviderReadCacheError, providerCacheScope } from './provider-read-cache.js';

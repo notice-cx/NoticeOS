@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateDemoScenario } from './demo-scenario.mts';
-import { createDemoRealtime } from './demo-realtime.mts';
+import { generateDemoScenario } from './demo-scenario.mjs';
+import { createDemoRealtime } from './demo-realtime.mjs';
 
 const scenario = generateDemoScenario({ seed: 'realtime-test', cutoff: '2026-10-05T12:00:00.000Z', release: 'a'.repeat(40) });
 const realtime = createDemoRealtime(scenario);

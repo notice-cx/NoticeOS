@@ -6,7 +6,7 @@ import test from 'node:test';
 import http from 'node:http';
 import { demoPreparationConfig, prepareDemo } from '../deploy/demo/prepare.mjs';
 import { demoHealth, ntasksHealth } from '../deploy/demo/health.mjs';
-import { generateDemoScenario } from './demo-scenario.mts';
+import { generateDemoScenario } from './demo-scenario.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..');
 function fixture(t) {
   const base = testFixtureRoot('n-demo-container-');

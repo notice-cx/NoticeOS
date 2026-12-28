@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, expect, it } from 'vitest';
 import { DEFAULT_CODEBASE_RULE_THRESHOLDS, evaluateCodebaseRules, evaluatePulse, pickComparisonReport } from '@noticeos/contract';
-import { generateDemoScenario } from '../../../scripts/demo-scenario.mts';
-import { fillDemo } from '../../../scripts/demo-store.mts';
+import { generateDemoScenario } from '../../../scripts/demo-scenario.mjs';
+import { fillDemo } from '../../../scripts/demo-store.mjs';
 import { runWatchWindows } from '../src/watch-windows';
 import { asOwner, reset } from './helpers';
 

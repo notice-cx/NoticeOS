@@ -1,10 +1,10 @@
 import { AnalysisAssignmentRefused, linkAnalysisAssignment, readAnalysisAssignment, readAnalysisAssignmentInput,
   reserveAnalysisAssignment, startAnalysisAssignmentDelivery, validAnalysisTaskId, type AnalysisAssignment } from '@noticeos/postgres/analysis-assignment';
-import { analysisRunSteps } from '../../../../scripts/analysis-run-tools.mts';
-import { analysisAssignmentRequest, analysisId } from '../../../../scripts/analysis-workflow-request.mts';
-import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mts';
-import type { WorkspaceContext } from '../../../../scripts/workspace-admission.mts';
-import { workspaceEntryOrigin } from '../../../../scripts/workspace-entry.mts';
+import { analysisRunSteps } from '../../../../scripts/analysis-run-tools.mjs';
+import { analysisAssignmentRequest, analysisId } from '../../../../scripts/analysis-workflow-request.mjs';
+import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
+import type { WorkspaceContext } from '../../../../scripts/workspace-admission.mjs';
+import { workspaceEntryOrigin } from '../../../../scripts/workspace-entry.mjs';
 import { callNtasks } from '../ntasks.js';
 import { json as response } from '../responses.js';
 import { isRecord } from '../shared.js';
