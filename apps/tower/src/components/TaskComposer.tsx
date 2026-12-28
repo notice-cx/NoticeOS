@@ -1096,6 +1096,14 @@ function useFilingRefusal(capability: TasksCapabilities): string | null {
     : "Check the Ntasks connection in Settings → Task projects.";
 }
 
+/** Whether filing here waits only on connecting Ntasks. A list of filing
+ * buttons asks once, and shows one link in place of a button on every row. */
+export function useFilingNeedsNtasks(): boolean {
+  const demoReadonly = useDemoReadonly();
+  const checksService = taskWritesAvailable(useTasksLive()) && !demoReadonly;
+  return useNeedsNtasks(checksService) && checksService;
+}
+
 export interface FileTaskButtonProps
   extends Pick<TaskComposerProps, "prefill" | "onFiled" | "projects"> {
   /** Open a composer owned by a stable parent when this trigger may disappear. */
@@ -1128,9 +1136,7 @@ export function FileTaskButton({
   const demoReadonly = useDemoReadonly();
   const [open, setOpen] = useState(false);
   const lane = useTasksLive();
-  const checksService = !demoReadonly && taskWritesAvailable(lane);
-  const missing = useNeedsNtasks(checksService);
-  const needsConnection = checksService && missing;
+  const needsConnection = useFilingNeedsNtasks();
   const enabled = !demoReadonly && !needsConnection && taskWritesAvailable(lane);
   const refusal = useFilingRefusal(lane);
 

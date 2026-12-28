@@ -39,8 +39,6 @@
   --wall-detail-line: 1rem;
   --wall-micro-size: 0.625rem;
   --wall-micro-line: 0.875rem;
-  --wall-axis-size: 0.5625rem;
-  --wall-axis-line: 0.75rem;
   --wall-stat-size: 1.875rem;
   --wall-stat-line: 2.375rem;
   /* The header's shared sans hierarchy: supporting labels, meeting titles,
@@ -232,8 +230,6 @@
   --wall-detail-line: 1.125rem;
   --wall-micro-size: 0.8125rem;
   --wall-micro-line: 1rem;
-  --wall-axis-size: 0.75rem;
-  --wall-axis-line: 0.875rem;
   --wall-stat-size: 2rem;
   --wall-stat-line: 2.5rem;
   /* The Wall's revenue figure: the largest type on the screen, one step
@@ -248,7 +244,6 @@
   /* The floors of the scaled TV layout (` The TV layout, scaled, below): each
      small step's boost, max(1, its floor ÷ (its TV size × the scale)). On the
      TV and off the scaled layout `--wall-scale` is unset, so every boost is 1. */
-  --wall-boost-axis: max(1, 11 / 13 / var(--wall-scale, 1));
   --wall-boost-micro: max(1, 11 / 14 / var(--wall-scale, 1));
   --wall-boost-detail: max(1, 12 / 16 / var(--wall-scale, 1));
   --wall-boost-label: max(1, 12 / 16 / var(--wall-scale, 1));
@@ -372,8 +367,6 @@
     --wall-detail-line: 1.25rem;
     --wall-micro-size: 0.875rem;
     --wall-micro-line: 1.125rem;
-    --wall-axis-size: 0.8125rem;
-    --wall-axis-line: 1rem;
     --wall-stat-size: 2.25rem;
     --wall-stat-line: 2.75rem;
     --wall-display-size: 7.5rem;
@@ -661,8 +654,6 @@
   --text-wall-detail--line-height: calc(var(--wall-detail-line) * var(--wall-boost-detail, 1));
   --text-wall-micro: calc(var(--wall-micro-size) * var(--wall-boost-micro, 1));
   --text-wall-micro--line-height: calc(var(--wall-micro-line) * var(--wall-boost-micro, 1));
-  --text-wall-axis: calc(var(--wall-axis-size) * var(--wall-boost-axis, 1));
-  --text-wall-axis--line-height: calc(var(--wall-axis-line) * var(--wall-boost-axis, 1));
   --text-wall-stat: var(--wall-stat-size);
   --text-wall-stat--line-height: var(--wall-stat-line);
   --text-wall-display: var(--wall-display-size);
@@ -862,12 +853,6 @@
 }
 .wall-strip-brand { grid-template-rows: auto minmax(var(--wall-strip-label-line), auto); }
 .wall-strip-brand-primary { display: flex; align-items: baseline; }
-.wall-strip-version {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  white-space: nowrap;
-}
 .wall-strip-clock { justify-self: stretch; }
 .wall-strip-agenda, .wall-strip-countdown { grid-column: 1 / -1; }
 .wall-strip-agenda { grid-template-rows: auto minmax(var(--wall-strip-label-line), auto); }
@@ -903,7 +888,6 @@
   .wall-strip-clock { grid-template-rows: auto auto; }
   .wall-strip-clock [data-strip-time] { line-height: 1.25; }
   .wall-strip-clock > .wall-strip-divider { height: 100%; }
-  .wall-strip-version { contain: inline-size; flex-wrap: wrap; }
   .wall-strip[data-strip-has-weather] .wall-strip-clock { grid-column: 2; grid-row: 1; }
   .wall-strip[data-strip-has-weather] .wall-strip-weather { grid-column: 1; grid-row: 2; }
   .wall-strip[data-strip-has-weather] .wall-strip-countdown { grid-column: 2; grid-row: 2; }
@@ -956,7 +940,6 @@
   }
   .wall-strip-meeting { align-items: first baseline; }
   .wall-strip-brand { grid-column: 1; }
-  .wall-strip-version { justify-content: start; font-size: max(.8125rem, calc(11px / var(--wall-scale, 1))); }
   .wall-strip-clock { display: flex; grid-column: 4; justify-self: end; align-items: baseline; gap: 1.25rem; text-align: right; }
   .wall-strip[data-strip-has-weather] { grid-template-columns: minmax(13rem, 1fr) minmax(0, 1.25fr) max-content max-content max-content; }
   .wall-strip[data-strip-has-weather] .wall-strip-clock { grid-column: 5; }

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "./render";
+import { act, fireEvent, render, screen, waitFor, within } from "./render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
@@ -57,6 +57,7 @@ const healthy = (id: string, over: Partial<AssetCard> = {}) =>
 const state = vi.hoisted(() => ({
   payload: null as unknown as WallPayload,
   work: undefined as WorkPayload | undefined,
+  ntasks: true,
 }));
 
 function wall(assets: AssetCard[]): WallPayload {
@@ -88,7 +89,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/api")>(),
   fetchTasksCapabilities: async () => ({ live: true, reason: null }),
   fetchTaskProjects: async () => [],
-  fetchTaskService: async () => ({ required: true, connected: true }),
+  fetchTaskService: async () => ({ required: true, connected: state.ntasks }),
 }));
 
 vi.mock("@/hooks/useWall", () => ({ useWall: () => ({ data: state.payload, isError: false, isPending: false }) }));
@@ -123,6 +124,7 @@ import { wallFixturePayload } from "../e2e/wall-fixture";
 afterEach(() => {
   window.localStorage.removeItem(storageKey("view"));
   state.work = undefined;
+  state.ntasks = true;
 });
 
 function storeView(view: string, focus: string[] = []) {
@@ -470,6 +472,50 @@ describe("worth a look", () => {
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     expect(onFileTask).toHaveBeenCalledWith({ project: product.id, title });
+  });
+
+  it("asks once to connect Ntasks, in place of a button on every row", async () => {
+    state.ntasks = false;
+    const cards = ["a", "b", "c"].map((name) => card(`${name}.example.com`, { displayName: name, codebase: null }));
+    const { container } = render(tree(<GapsModule cards={cards} />));
+
+    const connect = await screen.findAllByRole("link", { name: /Connect Ntasks/ });
+    expect(connect).toHaveLength(1);
+    expect(connect[0]).toHaveAttribute("href", "/settings/task-projects");
+    expect(container.querySelectorAll("[data-business-gap]")).toHaveLength(3);
+    expect(container.querySelector("[data-file-task]")).toBeNull();
+  });
+
+  it("keeps an open form and its draft when Ntasks is disconnected and its row leaves the list", async () => {
+    const work = { open: 1, highPriority: 0, inProgress: 0, blocked: 0, closedRecent: 0, priorities: [0, 0, 1, 0, 0], capturedAt: "2026-10-19T12:00:00.000Z" } as AssetCard["work"];
+    const cards = ["a", "b", "c"].map((name) => card(`${name}.example.com`, {
+      displayName: name, codebase, work, booked: { currency: "USD", revenue: 10, cost: 0, net: 10 },
+    }));
+    cards[0]!.findings = [{ key: "search-striking-distance", title: "Two searches rank just off page one" }] as AssetCard["findings"];
+    const client = new QueryClient();
+    const list = (now: AssetCard[]) => <QueryClientProvider client={client}><MemoryRouter><GapsModule cards={now} /></MemoryRouter></QueryClientProvider>;
+    const { container, rerender } = render(list(cards));
+    const trigger = screen.getByRole("button", { name: "File task for Two searches rank just off page one" });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    fireEvent.click(trigger);
+    const form = screen.getByRole("dialog", { name: "File a task" });
+    const title = within(form).getByLabelText("Title");
+    expect(title).toHaveValue("Two searches rank just off page one");
+    fireEvent.change(title, { target: { value: "Rewrite the two pages" } });
+
+    act(() => { client.setQueryData(["task-service"], { required: true, connected: false }); });
+    rerender(list(cards.map((entry) => ({ ...entry, work: null }))));
+    await waitFor(() => expect(container.querySelector("[data-file-task]")).toBeNull());
+    expect(container.querySelector('[data-business-gap^="finding:"]')).toBeNull();
+    expect(form).toBeInTheDocument();
+    expect(title).toHaveValue("Rewrite the two pages");
+    expect(within(form).getByRole("link", { name: "Settings → Task projects" })).toHaveAttribute("href", "/settings/task-projects");
+    expect(within(form).getByRole("button", { name: "File task" })).toBeDisabled();
+
+    act(() => { client.setQueryData(["task-service"], { required: true, connected: true }); });
+    rerender(list([]));
+    await waitFor(() => expect(within(form).getByRole("button", { name: "File task" })).toBeEnabled());
+    expect(title).toHaveValue("Rewrite the two pages");
   });
 
   it("omits the opportunity list on a complete portfolio", () => {
