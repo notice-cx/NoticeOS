@@ -112,6 +112,10 @@ async function paidSchedule(root, db, clock, release, { startAt, sites, families
   db.cluster.run(sealedProviderSql(ws, credentialsKey, 'dataforseo', { DATAFORSEO_LOGIN: 'fixture', DATAFORSEO_PASSWORD: 'fixture' }, connectionId));
   if (googleArchives) db.cluster.run(sealedProviderSql(ws, credentialsKey, 'google', { GOOGLE_REFRESH_TOKEN: 'fixture' }));
   if (briefings) db.cluster.run(sealedProviderSql(ws, credentialsKey, 'local-model', { LOCAL_MODEL_API_KEY: 'fixture' }));
+  // The database's own clock is the real one. A connection saved after a
+  // collection does not count it, so these are saved as the test's time starts.
+  db.cluster.run(`UPDATE noticeos.integration_connections SET created_at=:'at'::timestamptz, updated_at=:'at'::timestamptz WHERE workspace_id=:'ws'::uuid`,
+    { vars: { ws, at: new Date(startAt).toISOString() } });
   const approve = approved => customerCollectionPolicy({ googleDaily: googleArchives > 0, extendedArchives: googleArchives > 0,
     models: briefings ? [{ workspaceId: ws, baseUrl: 'https://model.example.com/v1/' }] : [], paidDataForSeo: [{ workspaceId: ws, connectionId,
     secretVersion: 1, approvedMonthlyCapUsd: cap, weekly: true, recovery: true, assets: names.map(asset => ({ asset, families: approved[asset] ?? families })) }] });
