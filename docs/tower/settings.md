@@ -11,6 +11,17 @@ The Settings page shows the settings that apply to the whole installation, and w
 
 Settings opens on **General**. Choose a section under **Workspace**, **Monitoring** or **Administration** on the left. On a phone, use the picker at the top. Each section has its own address, such as `/settings/alert-rules`. Older links such as `/settings#task-hub` still open the matching section. Individual products have a separate Settings tab.
 
+Under the list of sections, or at the end of the page on a phone, two lines show the version that is running:
+
+- **Version**: the date the version was made and the start of its commit, such as **Dec 28, 2026 · 1a2b3c4**. **with local changes** follows when it was built from a checkout with uncommitted changes. **No known version** means that Notice cannot tell, as on a development stack.
+- **Running here since**: when this installation first started that version. A restart keeps the time, and an update or a rollback starts a new one. Two builds of the same commit with different local changes share one time. The line is left out when the time could not be saved.
+
+After an update of the app, a page that was already open cannot read the new version. It then says **Notice updated. Reload this page to see the new version.** Copy unfinished changes first, because this page can no longer save them and a reload discards them.
+
+**Couldn’t read the version** means that the server did not say its version; the page asks again every minute. When **Reload this page to try again.** follows, the page has stopped asking, because something in front of the server, such as a proxy, answered for it during a restart.
+
+Everyone who is signed in to a customer workspace sees them. The sign-in page and the public demo do not show them.
+
 ### General
 
 **Time zone.** Every daily figure is calculated in one zone, including which date is yesterday's revenue and which month is current. Your device's zone is first in the list, marked **· this device**. The preview shows **Now**, **Yesterday's revenue** and **Current month** in the chosen zone.
@@ -52,7 +63,7 @@ Shown only on a standalone installation: where it is installed and what it runs,
 - **Folder**: the installation folder; select it to copy the path.
 - **Tower**: the address and port it listens on, and who can reach it: **This machine only.**, **Every device on your network.** or **Devices that reach** one address.
 - **Databases**: the ports for your own tools, such as **Postgres 5432 · Tasks 3306**.
-- **Version**: the commit the app runs; on a development stack, **Live source from a checkout; git updates it.**
+- **Checkout commit**: only on a development stack, the commit of the checkout that the app runs from.
 - **Updates**: whether a newer version is published.
 - **Last good backup**: the age of the newest complete backup, scheduled or started by hand. A scheduled run that saved a complete backup and then failed to clean up old ones, or to copy it to the offsite folder, counts too. A run started by hand counts when every step finished.
 - **Commands**: the status command to copy: `pnpm os:status` from a checkout, or `<folder>/noticeos status` without one. Status, logs, apply and update run in a terminal on the machine.

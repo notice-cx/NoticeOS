@@ -6,6 +6,7 @@ import { NO_CHANGE_STREAM } from './change-stream';
 import type { BrowserEntry, BrowserUiRuntime } from './browser-entry';
 import type { WorkspaceChoice } from './browser-session';
 import type { TowerApi } from './api';
+import type { AppReleaseState } from './app-release';
 import { createOwnerStorage, createSidebarPreferences, readStored, forgetStored, storageKey } from './browser-storage';
 import type { ScheduledAnswer } from './answer-queue';
 import { useMutation, type UseMutationOptions, type MutateOptions, type QueryClient, type DefaultError } from '@tanstack/react-query';
@@ -103,6 +104,12 @@ export function useTowerApi(): TowerApi { return useBrowserRuntime().api; }
 export function useChangesPushed(): boolean {
   const changes = useBrowserRuntime().changes ?? NO_CHANGE_STREAM;
   return useSyncExternalStore(changes.subscribe, changes.connected, changes.connected);
+}
+/** Whether the server still answers this page's reads. After an app update it
+ * refuses them until the page is loaded again (`app-release.ts`). */
+export function useAppReleaseState(): AppReleaseState {
+  const { release } = useBrowserRuntime();
+  return useSyncExternalStore(release.subscribe, release.snapshot, release.snapshot);
 }
 /** Mutation callbacks include optimistic rollback and per-call UI handlers.
  * They are captured with the same owner as the issuing request. */

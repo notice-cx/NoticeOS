@@ -64,6 +64,7 @@
     "scripts/demo-store.mts",
     "scripts/resource-names.mts",
     "scripts/source-version.mts",
+    "scripts/running-version.mts",
     "scripts/workflow-history.mts",
     "scripts/scheduled-job-runner.mts",
     "scripts/local-job-control.mts",

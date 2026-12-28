@@ -458,6 +458,11 @@ export async function modelSettingsInput(request) {
         refuse();
     return Object.freeze({ method: 'setModelOutputTokens', input: Object.freeze({ modelOutputTokens: body.modelOutputTokens }) });
 }
+/** The running version, for people and never for the public demo. */
+export const RUNNING_VERSION_PATH = '/api/version';
+export function isRunningVersionRead(request) {
+    return request instanceof Request && request.method === 'GET' && new URL(request.url).pathname === RUNNING_VERSION_PATH;
+}
 export const PORTFOLIO_BRIEF_PATH = '/api/portfolio-brief';
 export function isPortfolioBriefRead(request) {
     return request instanceof Request && request.method === 'GET' && new URL(request.url).pathname === PORTFOLIO_BRIEF_PATH;
@@ -970,6 +975,12 @@ export async function towerOperation(request) {
         if (!job)
             refuse();
         return operation('workflows.run', job.id === 'portfolio-brief' ? [configRead] : []);
+    }
+    if (pathname === RUNNING_VERSION_PATH) {
+        if (method !== 'GET')
+            refuse();
+        await emptyRequestBody(request);
+        return operation('evidence.read', []);
     }
     if (pathname === PORTFOLIO_BRIEF_PATH) {
         if (method !== 'GET')

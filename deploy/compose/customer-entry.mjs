@@ -18,6 +18,7 @@ import { DELETED_WORKSPACES, leftOutLine } from '../../scripts/customer-deleted-
 import { removeExpiredReadings } from '../../scripts/customer-expired-readings.mjs';
 import { keepLog, relayOutput } from '../../scripts/customer-kept-log.mjs';
 import { writeCustomerLog } from '../../scripts/customer-log.mjs';
+import { runningVersion } from '../../scripts/running-version.mjs';
 import { collectPastDays, parseArgs, pastDaysJobArgs } from '../../scripts/signal-collect.mjs';
 
 const marker = '/state/installation/customer-runtime.enabled';
@@ -257,6 +258,8 @@ async function runCustomer(stop) {
   const state = customerState;
   privateDirectory(state, !existsSync(state));
   const workerState = composeArchiveState('/state', { lstatSync }, folder => { if (!existsSync(folder)) mkdirSync(folder, { mode: 0o700 }); });
+  // Live source changes under the running app, so it has no version to show.
+  const version = process.env.NOTICEOS_LIVE_SOURCE_ROOT ? null : runningVersion(plan.root, '/state');
   const launch = async artifactRoot => {
     const db = await openCustomerTarget(plan, operating, path.join(state, 'customer'), path.join(state, 'target.json'), { activation, backup: Boolean(backup) });
     // A backed-up store remains accessible so its owner can replace a revoked credential.
@@ -266,7 +269,7 @@ async function runCustomer(stop) {
       if (backupProblem) process.stderr.write(`NoticeOS backup unavailable. ${backupProblem} Checking again until it works.\n`);
     } catch (error) { await db.close(); throw error; }
     const app = await startPreparedCustomer(plan, db, { deployment: {
-      artifactRoot, archiveBucket, workerState, listenPort: 5173, bridgePeer, backup, operatorToken,
+      artifactRoot, archiveBucket, workerState, listenPort: 5173, bridgePeer, backup, operatorToken, version,
     } });
     if (backupProblem) void backup.recover(db.signal);
     return app;

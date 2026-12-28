@@ -21,6 +21,7 @@ import {
   alertHistoryQueryString,
 } from "@shared/alert-history";
 import type { InstallationFacts } from '@shared/installation';
+import type { VersionPayload } from '@shared/running-version';
 import type { AlertRuleStatsPayload } from "@shared/alert-rules";
 import type {
   AssetStatusValue,
@@ -1734,6 +1735,11 @@ async function fetchInstallationRequest(fetch: ApiTransport, signal?: AbortSigna
   if (!response.ok) throw new ApiError(`GET /api/installation failed: ${response.status}`, response.status);
   return response.json() as Promise<InstallationFacts>;
 }
+async function fetchRunningVersionRequest(fetch: ApiTransport, signal?: AbortSignal): Promise<VersionPayload> {
+  const response = await fetch('/api/version', { signal });
+  if (!response.ok) throw new ApiError(`GET /api/version failed: ${response.status}`, response.status);
+  return await responseJson(response, 'Version') as VersionPayload;
+}
 async function fetchDemoPresentationRequest(fetch: ApiTransport, signal?: AbortSignal): Promise<DemoPresentation> {
   const response = await fetch(DEMO_PRESENTATION_PATH, { signal });
   if (!response.ok) throw new ApiError('Demo generation unavailable.', response.status);
@@ -1833,6 +1839,7 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     reconcileAnalysisAssignment: bind((fetch: ApiTransport, id: string, run: string) => analysisRequest<{ assignment: AnalysisAssignment }>(fetch, `${analysisRunPath(id, run)}/assignment/reconcile`, { body: {} })),
     runLocalJob: bind(runLocalJobRequest),
     fetchInstallation: bind(fetchInstallationRequest),
+    fetchRunningVersion: bind(fetchRunningVersionRequest),
     fetchWall: bind(fetchWallRequest),
     fetchWallFeed: bind(fetchWallFeedRequest),
     fetchPortfolioBrief: bind(fetchPortfolioBriefRequest),
@@ -1945,6 +1952,7 @@ export const {
   reconcileAnalysisAssignment,
   runLocalJob,
   fetchInstallation,
+  fetchRunningVersion,
   fetchWall,
   fetchWallFeed,
   fetchPortfolioBrief,
