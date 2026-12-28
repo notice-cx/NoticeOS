@@ -26,9 +26,11 @@ async function load(path: string, signal: AbortSignal) {
   return response.json();
 }
 
-function readReport(reads: Reports['reads'], url: URL): Response {
+export function readReport(reads: Reports['reads'], url: URL): Response {
   const { pathname, search, searchParams } = url;
   const key = pathname + search;
+  // The sample keeps only what opening a run adds to the list.
+  if (pathname === '/api/workflows') return Response.json({ ...reads[pathname] as object, ...reads[key] as object | undefined });
   if (Object.hasOwn(reads, key)) return Response.json(reads[key]);
   if (pathname === '/api/financials') {
     const { periods } = reads[pathname] as FinancialsPayload;
