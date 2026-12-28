@@ -87,7 +87,7 @@
     "@duckdb/node-api": "1.5.5-r.5",
     "@eslint/js": "10.0.1",
     "@types/node": "^26.6.12",
-    "croner": "^11.2.0",
+    "croner": "^11.2.1",
     "eslint": "10.17.0",
     "typescript-eslint": "8.77.0"
   }
