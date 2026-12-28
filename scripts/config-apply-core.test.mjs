@@ -2084,7 +2084,7 @@ test('documentRefusal names what is wrong with a malformed document, and where',
     ['config/integrations.json', { catalog: {}, assets: {} }, /\/catalog must be a JSON array/],
     ['config/integrations.json', { catalog: [{ id: 'gsc' }], assets: {} }, /\/catalog\/0 — Label is required/],
     ['config/integrations.json', { catalog: [], assets: { 'meadow.example': { gsc: { status: 'on' } } } }, /\/assets\/meadow\.example\/gsc — Posture must be one of/],
-    ['config/signal-panels.json', { assets: {}, refresh: { windowDays: 0, freshnessMaxAgeDays: 7 } }, /\/refresh\/windowDays — Panel history window must be at least 1/],
+    ['config/signal-panels.json', { assets: {}, refresh: { windowDays: 0, freshnessMaxAgeDays: 7 } }, /\/refresh\/windowDays — Search history to read must be at least 1/],
   ];
   for (const [file, doc, rule] of cases) {
     assert.match(documentRefusal(file, doc) ?? '', rule, `${file} ${JSON.stringify(doc)}`);

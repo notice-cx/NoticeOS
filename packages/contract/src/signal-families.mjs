@@ -25,6 +25,10 @@ export const DATAFORSEO_PERIODIC_REPORTS = [
     'llm-mentions-chatgpt',
     ...DATAFORSEO_COMPETITOR_REPORTS,
 ];
+/** Whether Google AI Mode links to a site for each search the site tracks. A
+ * site is asked about only when its own list of reports names this one: a run
+ * that means every report leaves it out. */
+export const DATAFORSEO_AI_MODE_REPORT = 'ai-mode';
 // ── GA4 visitor reports ─────────────────────────────────────────────────────
 /** The two GA4 reports that describe visitors by screen, browser and source.
  * They are the only reports whose past days can be asked for by hand. */

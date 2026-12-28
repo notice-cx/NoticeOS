@@ -1,10 +1,9 @@
-import { isAmber } from "@shared/freshness";
 import { isRetired } from "@shared/asset-setup";
 import type { AssetCard, WallAttentionTasks } from "@shared/wall";
-import { WORK_POLL_CADENCE_HOURS } from "@shared/work";
 import { compareIssues, type WallIssue } from "./wall-issues";
 import { issueDestination } from "./portfolio-issues";
 import { taskPath } from "./task-path";
+import { tasksOutdated } from "@shared/task-age";
 export { portfolioIssues } from "./portfolio-issues";
 
 export interface AttentionTickerItem {
@@ -19,11 +18,12 @@ export interface AttentionTickerItem {
 }
 export type AttentionTaskStatus = "ready" | "stale" | "partial" | "unavailable";
 
-export function attentionTickerItems({ issues, tasks, assets, nowMs }: {
+export function attentionTickerItems({ issues, tasks, assets, nowMs, customer }: {
   issues: readonly WallIssue[];
   tasks?: WallAttentionTasks | null;
   assets: readonly AssetCard[];
   nowMs: number;
+  customer: boolean;
 }): { items: AttentionTickerItem[]; taskStatus: AttentionTaskStatus } {
   const seen = new Set<string>();
   const representedTasks = new Set(issues.flatMap(issue => issue.task ? [issue.task] : []));
@@ -49,7 +49,7 @@ export function attentionTickerItems({ issues, tasks, assets, nowMs }: {
   }
   items.sort((a, b) => a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1);
   const taskStatus: AttentionTaskStatus = !tasks?.capturedAt || !Number.isFinite(Date.parse(tasks.capturedAt)) ? "unavailable"
-    : isAmber(nowMs, tasks.capturedAt, WORK_POLL_CADENCE_HOURS) ? "stale"
+    : tasksOutdated(tasks.capturedAt, nowMs, customer) ? "stale"
     : tasks.measuredProjects < tasks.projectCount ? "partial" : "ready";
   return { items, taskStatus };
 }

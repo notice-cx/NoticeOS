@@ -122,7 +122,7 @@ it.skipIf(unavailable !== null)("keeps the amount and the month, and nothing tha
   expect((await erase(call)).status).toBe(200);
 
   const rows = await call.read((tx) => tx.query<{ row: string; cost: string; at: string }>(
-    `SELECT to_jsonb(r)::text AS row, r.cost_usd::text AS cost, to_char(r.bought_at, 'YYYY-MM-DD HH24:MI:SS') AS at FROM noticeos.research_log r`));
+    `SELECT (to_jsonb(r) - 'workspace_id')::text AS row, r.cost_usd::text AS cost, to_char(r.bought_at, 'YYYY-MM-DD HH24:MI:SS') AS at FROM noticeos.research_log r`));
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({ cost: "5.000000", at: "2026-09-01 00:00:00" });
   expect(rows[0]!.row).not.toMatch(/meadow|abab|cccc|14T06/i);

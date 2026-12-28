@@ -52,11 +52,11 @@ export { NAV_ITEMS, TV_ITEM, PAGE_ITEMS, type NavItem } from "@/components/nav-i
 
 // `max-md:min-h-11`: below `md` the only sidebar in the DOM is the drawer's,
 // whose rows must meet the thumb target.
-const ITEM_BASE = "flex min-h-10 shrink-0 items-center gap-3 rounded-control px-3 text-sm font-medium outline-none transition-colors duration-[var(--brand-fast)] max-md:min-h-11 focus-visible:outline-2 focus-visible:outline-ring [&>svg]:text-muted-foreground";
+const ITEM_BASE = "flex min-h-10 shrink-0 items-center gap-3 rounded-control px-3 text-sm font-medium transition-colors duration-[var(--brand-fast)] max-md:min-h-11 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&>svg]:text-muted-foreground";
 const ITEM_ACTIVE = "bg-accent-soft font-semibold text-accent-text [&>svg]:text-accent-text notice-nav-active";
 const ITEM_IDLE = "text-secondary-foreground hover:bg-muted hover:text-foreground";
 
-const ASSET_ROW_BASE = "flex min-h-9 w-full items-center gap-3 rounded-control px-2.5 py-1 text-sm outline-none transition-colors duration-[var(--brand-fast)] max-md:min-h-11 focus-visible:outline-2 focus-visible:outline-ring";
+const ASSET_ROW_BASE = "flex min-h-9 w-full items-center gap-3 rounded-control px-2.5 py-1 text-sm transition-colors duration-[var(--brand-fast)] max-md:min-h-11 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 
 /** Above this many assets the nav shows the leading slice plus "All products…". */
 const NAV_ASSET_LIMIT = 12;
@@ -378,7 +378,7 @@ function AssetNav({ onNavigate, defaultOpen }: AssetNavProps) {
         aria-controls={open ? listId : undefined}
         aria-label={open ? "Collapse the product list" : "Expand the product list"}
         onClick={toggle}
-        className="flex min-h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold text-muted-foreground outline-none max-md:min-h-11 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        className="flex min-h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold text-muted-foreground max-md:min-h-11 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         Products {ordered && (!open || overflow) && <span className="rounded-tag bg-muted px-1.5 font-medium tabular-nums">{ordered.length}</span>}
         <ChevronRight aria-hidden className={cn("ml-auto size-4 motion-safe:transition-transform", open && "rotate-90")} />

@@ -114,7 +114,9 @@ describe("Settings and Workflows draw it too, never a sentence of their own", ()
 
 describe("ReadFailed", () => {
   it("says why as a fact: the status the Tower answered, or no answer at all", () => {
-    expect(readFailureReason(new ApiError("GET /api/wall failed", 500))).toBe("HTTP 500");
+    expect(readFailureReason(new ApiError("GET /api/wall failed", 500))).toBe("Server error · HTTP 500");
+    expect(readFailureReason(new ApiError("GET /api/wall failed", 403))).toBe("No access · HTTP 403");
+    expect(readFailureReason(new ApiError("GET /api/wall failed", 404))).toBe("Not found · HTTP 404");
     expect(readFailureReason(new TypeError("Failed to fetch"))).toBe("No answer");
   });
 

@@ -364,7 +364,7 @@ private customer declaration. Set `workspaceId`, the saved DataForSEO
 as an object with its `asset` ID and its own `families` array. Only the reports
 named there are collected. A release refuses the whole entry when it names a
 report that release does not have, so add a new report's name, such as
-`competitor-terms` or `competitor-questions`, after the update that brings it,
+`competitor-terms`, `competitor-questions` or `ai-mode`, after the update that brings it,
 and remove it before going back to an earlier release. Set `weekly`
 and `recovery` independently to approve the regular collection and daily
 recovery of reports missed during an internet outage. The same
@@ -403,6 +403,8 @@ saved response can be used, nothing is published: the saved responses stay in
 storage and the date is recorded as failed. For a search panel or a list of
 competitor terms that was stopped halfway, the job buys the missing searches
 instead, as the [integrations guide](../../docs/11-integrations.md) describes.
+The rules for a search panel also hold for the report `ai-mode`, which lists its
+searches without a response as unknown.
 Temporary copies are removed only after the report is recorded and its archive is
 verified.
 
@@ -712,8 +714,10 @@ pnpm os:status
 
 This is an explicit development mode for that installation. The app mounts
 the checkout read-only and serves the existing Tower port. In standalone mode,
-Vite refreshes UI, styles, Workers and shared source. The Wall shows **DEV**,
-the checkout commit and time, and **live source**.
+Vite refreshes UI, styles, Workers and shared source. **Settings** >
+**Installation** shows the checkout commit and **Live source**. `pnpm os:status`
+prints `mode: development (mounted checkout)` and the commit on its
+`app source:` line.
 
 In customer mode, the app builds saved Tower and Worker source changes into
 new files in its private installation state. It tracks shared modules imported

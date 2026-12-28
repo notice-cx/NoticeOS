@@ -111,7 +111,7 @@ export function openDevelopmentStart(plan, { profile = 'standalone', tools = fin
   };
   try {
     writeFileSync(path.join(plan.home, DEVELOPMENT_MARK), MARK, { mode: 0o600 });
-    writeFileSync(plan.mark, 'Local runtime files for a development-only NoticeOS instance.\n');
+    writeFileSync(plan.mark, 'Local runtime files for a development-only Notice instance.\n');
     mkdirSync(path.dirname(clusterRoot), { recursive: true, mode: 0o700 });
     if (lstatSync(path.dirname(clusterRoot)).isSymbolicLink()) throw new Error('development state changed during setup.');
     const held = lstatSync(clusterRoot, { throwIfNoEntry: false });

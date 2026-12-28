@@ -18,10 +18,10 @@ answer engines, asset-agnostic from day one, same as the signal contract.
 2. **Brand mentions predict AI visibility ~3× better than backlinks do**
    (Ahrefs, 75k brands). So brand-demand and mention signals are KPIs, not vanity metrics.
 
-## Signals live in NoticeOS, not in asset workers
+## Signals live in Notice, not in asset workers {#signals-live-in-noticeos-not-in-asset-workers}
 
 Unlike the asset's report (each asset reports on itself), SEO signals are
-pulled **centrally** by NoticeOS crons: the external APIs (GSC, GA4,
+pulled **centrally** by Notice crons: the external APIs (GSC, GA4,
 DataForSEO) need portfolio-level credentials and a shared spend budget, and
 none of it requires code inside the asset. Assets contain no search-signal
 code; the Tower joins the asset's report × search signals on the asset id. One table family in the store, one row per (asset, date, signal).
@@ -198,6 +198,11 @@ searches a close competitor ranks for and the asset does not.
 competitor and not the asset. [Paid reports about
 competitors](#paid-reports-about-competitors) says what they cost and how they
 are used.
+
+**One more family asks the tracked searches in Google AI Mode.** `ai-mode` shows
+whether the answer links to the asset, with which page, and to which other
+domains. It is off until a server's settings name it. [Google AI Mode
+report](#google-ai-mode-report) says what it costs and how to switch it on.
 
 **Deliberately not built.** Local-pack and Google Business Profile families
 are not collected — no portfolio asset is a local business. Historical SERP
@@ -741,6 +746,56 @@ maximum number of rows.
   monthly cap there is the lower of `paidDataForSeo.approvedMonthlyCapUsd` and the
   cap saved in the settings. Without a saved cap, nothing is collected.
 
+## Google AI Mode report
+
+**The report `ai-mode` shows whether Google AI Mode links to the asset for each
+search it already tracks.** It costs $0.004 a search: $0.10 a week for 25 tracked
+terms, about $0.44 a month. It is off until a site's settings name it.
+
+For each tracked search, the asset's **Search** tab and data panel show whether
+Google AI Mode answered, whether the answer links to the asset, the linked page
+and every other domain the answer links to. The endpoint is
+[`serp/google/ai_mode/live/advanced`](https://docs.dataforseo.com/v3/serp/google/ai_mode/live/advanced/).
+
+- **Unknown is not "no link".** A search that failed, or whose answer could not be
+  read, shows as **Unknown**. DataForSEO replaces Google's redirect links with the
+  address of the page (`resolve_goto_urls: true`, no extra charge) and returns the
+  redirect when it cannot. Such a link is counted under **Links not identified**
+  and is never listed as a domain. An answer with such a link and no link to the
+  asset shows **Unknown** as well, because the link could lead to the asset.
+- **A search that Google does not answer** shows **No** under **Answered** and a
+  dash under **Links to us**. It is not counted among the answers without a link.
+- **What is not counted as a link.** Ads, product offers and links to Google's own
+  pages are left out.
+- **One device.** The report asks for `desktop`, which is DataForSEO's default. The
+  provider takes `desktop` or `mobile`, charges for each, and describes no
+  difference between their answers, so a second device would double the price for
+  no known benefit.
+- **Languages.** Google AI Mode answers in
+  [43 languages](https://docs.dataforseo.com/v3/serp/google/ai_mode/languages/),
+  English among them. The report uses the asset's saved market. An asset whose
+  market has another language gets no answers.
+- **How often, and when.** Once a week, after the rankings of every site. When the
+  time or the monthly cap runs out, this report is the one that is missing. It
+  starts only when the cap has room for all of its searches, for every weekly report
+  that is still missing that week, and for the tracked rankings of the weeks that are
+  left in the month.
+- **Switching it on during a week buys nothing before the next Monday**, when that
+  week's collection has already finished. The daily recovery does not buy it either.
+  A person who presses **Run now** on the **Search rankings and backlinks** job in
+  between does buy it.
+- **Hosted servers.** Add `ai-mode` to the site's `families` in
+  `paidDataForSeo.assets[]`, after the update that brings it. The site needs tracked
+  searches and no other report. Remove the name before going back to an earlier
+  release, which refuses the whole entry otherwise.
+- **Other servers.** The weekly collection never includes the report. Collect it by
+  name for one asset: `pnpm os:collect -- --asset example.com --families ai-mode`.
+  Every run by hand is billed.
+
+The price is DataForSEO's
+[published price](https://dataforseo.com/pricing/serp/google-ai-mode-serp-api) on
+December 28, 2026.
+
 ## What today's reports cost and decide
 
 | Collected today | Endpoint | Decision | Cost a month |
@@ -752,7 +807,9 @@ maximum number of rows.
 | Terms and questions of competitors | [`domain_intersection`](https://docs.dataforseo.com/v3/dataforseo_labs/google/domain_intersection/live/), [`search_mentions`](https://docs.dataforseo.com/v3/ai_optimization/llm_mentions/search_mentions/live/) | Which page to build, extend or answer a question on | $1.48 |
 | Keyword ideas and closest competitors | [`keyword_ideas`](https://docs.dataforseo.com/v3/dataforseo_labs/google/keyword_ideas/live/), [`competitors_domain`](https://docs.dataforseo.com/v3/dataforseo_labs/google/competitors_domain/live/) | What to track or build | $0.21 |
 
-Together that is about $14.50 to $16.50 of the $25 monthly cap.
+Together that is about $14.50 to $16.50 of the $25 monthly cap. The
+[Google AI Mode report](#google-ai-mode-report) is not among them, because it is off
+until a site's settings name it. For five assets with 25 terms each it adds $2.18.
 
 The tracked searches can cost less with no decision lost: the same request
 through DataForSEO's queue, which answers in minutes instead of seconds, costs
@@ -763,7 +820,6 @@ $1.96 to $2.61 instead of $6.52 to $8.70.
 | Report | Why it is not |
 | --- | --- |
 | [List of lost links](https://docs.dataforseo.com/v3/backlinks/backlinks/live/) | About $0.15 a month. It helps only a person who writes to the sites that removed a link. Add it when an operator does that work. |
-| Google AI Mode results | They lead to the same page edit as the AI Overview already tracked. |
 | Bing results | Bing Webmaster Tools reports the asset's own Bing positions free. |
 | Google Ads search volume, Google Trends, DataForSEO Trends | Current rankings already carry 12 months of searches, and Search Console impressions show a change in demand. |
 | Page audit and Lighthouse | The nightly site checks and Google's free speed data already cover both. |

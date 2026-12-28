@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { portfolioBriefEvidenceSchema, type PortfolioBriefDomain, type PortfolioBriefEvidence, type PortfolioBriefFact, type PortfolioBriefRead } from '@noticeos/contract/portfolio-brief';
 import type { TowerConfig } from '../worker/config-source';
 import { handlePortfolioBriefRequest } from '../worker/portfolio-brief-route';
-import { BRIEFING_TICK, runTowerCron, type TowerCronEnv } from '../worker/tower-cron';
+import { BRIEFING_TICK, portfolioBriefEvidence, runTowerCron, type TowerCronEnv } from '../worker/tower-cron';
 
 const models = vi.hoisted(() => ({ wall: vi.fn(), work: vi.fn(), revenue: vi.fn(), evidence: vi.fn(), readings: vi.fn(), acquisition: vi.fn() }));
 vi.mock('../worker/wall-payload', () => ({ buildWallPayload: models.wall }));
@@ -63,9 +63,15 @@ describe('manual portfolio briefing orchestration', () => {
     const { env, ingest } = environment();
     expect(await runTowerCron(BRIEFING_TICK, env, () => NOW, 'manual')).toEqual([expect.objectContaining({ id: 'portfolio-brief', state: 'skipped' })]);
     expect(models.wall).toHaveBeenCalledOnce(); expect(models.work).toHaveBeenCalledOnce(); expect(models.revenue).toHaveBeenCalledOnce();
-    expect(models.evidence).toHaveBeenCalledExactlyOnceWith({ assets: [] }, { projects: [] }, { now: NOW, revenueByAsset: new Map(), reviewAssetIds: null });
+    expect(models.evidence).toHaveBeenCalledExactlyOnceWith({ assets: [] }, { projects: [] }, { now: NOW, revenueByAsset: new Map(), reviewAssetIds: null, customer: false });
     expect(ingest.refreshPortfolioBrief).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ...evidence, context: expect.objectContaining({ maxBytes: 24_000 }) }), 86_400_000);
     expect(models.readings).toHaveBeenCalledOnce(); expect(models.acquisition).toHaveBeenCalledOnce();
+  });
+  it('judges a customer workspace’s tasks as a customer’s and leaves the backups out', async () => {
+    const { env, config } = environment();
+    await portfolioBriefEvidence(env.STORE, await config(), NOW, { customer: true, hideBackups: true });
+    expect(models.wall).toHaveBeenCalledExactlyOnceWith(env.STORE, expect.objectContaining({ hideBackups: true }));
+    expect(models.evidence).toHaveBeenCalledExactlyOnceWith({ assets: [] }, { projects: [] }, expect.objectContaining({ customer: true }));
   });
   it.each(['disconnected', 'unsupported'] as const)('does no model or store work when %s', async state => {
     const { env, ingest, config } = environment({ ...saved, state });

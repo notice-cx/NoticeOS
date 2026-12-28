@@ -61,6 +61,10 @@ test('the operator chooses the one loopback database and only explicit providers
   assert.deepEqual(read({ calendars }).calendars, calendars);
   const models = [{ workspaceId: config.workspaces[0].workspaceId, baseUrl: 'https://models.example.test/v1/' }];
   assert.deepEqual(read({ models }).models, models);
+  const paid = families => read({ paidDataForSeo: [{ workspaceId: config.workspaces[0].workspaceId, connectionId: randomUUID(), secretVersion: 1,
+    assets: [{ asset: 'meadow.example', families }], weekly: true, recovery: true, approvedMonthlyCapUsd: 25 }] }).paidDataForSeo[0].assets[0].families;
+  assert.deepEqual(paid(['serp-panel', 'ai-mode']), ['serp-panel', 'ai-mode']);
+  assert.throws(() => paid(['serp-panel', 'ai-mode-weekly']), /private customer config/u);
   // A Discord-style webhook at its own domain needs that exact HTTPS origin and a Discord webhook ID.
   const hookId = '123456789012345678', hookPath = `/api/webhooks/${hookId}/${'t'.repeat(32)}`;
   for (const notice of [{ origin: 'http://chat.example.test' }, { origin: 'https://chat.example.test/api' },

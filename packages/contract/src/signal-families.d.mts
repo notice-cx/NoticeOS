@@ -12,6 +12,10 @@ export declare const DATAFORSEO_COMPETITOR_REPORTS: readonly ["competitor-terms"
  * against it would call three weeks in four incomplete.
  */
 export declare const DATAFORSEO_PERIODIC_REPORTS: readonly ["keyword-ideas", "serp-competitors", "llm-mentions-google", "llm-mentions-chatgpt", "competitor-terms", "competitor-questions"];
+/** Whether Google AI Mode links to a site for each search the site tracks. A
+ * site is asked about only when its own list of reports names this one: a run
+ * that means every report leaves it out. */
+export declare const DATAFORSEO_AI_MODE_REPORT: "ai-mode";
 /** The two GA4 reports that describe visitors by screen, browser and source.
  * They are the only reports whose past days can be asked for by hand. */
 export declare const GA4_VISITOR_REPORTS: readonly ["visitor-devices", "visitor-landings"];

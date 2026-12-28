@@ -3,8 +3,8 @@ import { useId } from "react";
 import { Link } from "react-router-dom";
 import { actorIdentity } from "@notice-cx/ntasks-ui/actors";
 import { TASK_BLOCKING_DEPENDENCIES } from "@noticeos/contract/task-gate";
-import { ageMs, formatAge, isAmber } from "@shared/freshness";
-import { WORK_POLL_CADENCE_HOURS, type WorkItem, type WorkPayload } from "@shared/work";
+import { ageMs, formatAge } from "@shared/freshness";
+import type { WorkItem, WorkPayload } from "@shared/work";
 import type { AssetCard } from "@shared/wall";
 import { AgentMark } from "@/components/AgentMark";
 import { ProductCover } from "@/components/ProductCover";
@@ -12,9 +12,10 @@ import { PropertyFavicon } from "@/components/PropertyFavicon";
 import { ReadingColumn } from "@/components/surface/SectionLayout";
 import { Button } from "@/components/ui/button";
 import { useCachedSite } from "@/hooks/useSiteIcons";
-import { useVerifiedDemoMode } from "@/lib/browser-context";
+import { useCustomerServer, useVerifiedDemoMode } from "@/lib/browser-context";
 import { taskPath } from "@/lib/task-path";
 import { cn } from "@/lib/utils";
+import { tasksOutdated } from "@shared/task-age";
 import { PANEL } from "./agent-panels";
 
 interface Props {
@@ -41,7 +42,7 @@ function AssignmentRow({ row, stale }: { row: Assignment; stale: boolean }) {
   return <li className="min-w-0 wrap-anywhere">
     <Link to={taskPath(item.id, asset)} aria-label={decision ? "Open task" : undefined}
       aria-describedby={decision ? titleId : undefined}
-      className="group grid w-fit max-w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-control p-3 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
+      className="group grid w-fit max-w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-[min(0.75rem,3.2vw)] gap-y-2 rounded-control p-3 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
       <span className="col-span-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         <span className={cn("inline-flex items-center gap-1.5 font-semibold",
           stale ? "text-muted-foreground" : active ? "text-healthy" : "text-warn")}>
@@ -49,13 +50,13 @@ function AssignmentRow({ row, stale }: { row: Assignment; stale: boolean }) {
         </span>
         {age !== null && <span className="text-muted-foreground">{age < 60_000 ? "Updated just now" : `Updated ${formatAge(age)} ago`}</span>}
       </span>
-      {row.site ? <PropertyFavicon domain={asset} displayName={product} icons={row.site.icons} className="size-10 self-start rounded-control text-sm" />
-        : <ProductCover id={asset} name={product} className="size-10 min-h-0 self-start rounded-control [&_[data-initial]]:text-base" />}
+      {row.site ? <PropertyFavicon domain={asset} displayName={product} icons={row.site.icons} className="size-[min(2.5rem,12.5vw)] self-start rounded-control text-sm" />
+        : <ProductCover id={asset} name={product} className="size-[min(2.5rem,12.5vw)] min-h-0 self-start rounded-control [&_[data-initial]]:text-base" />}
       <span className="min-w-0" id={titleId}>
         <span className="block text-xs font-medium text-muted-foreground">{product}</span>
         <span className="mt-0.5 block text-base font-semibold leading-snug tracking-tight group-hover:underline">{item.title}</span>
       </span>
-      <ArrowUpRight aria-hidden className="size-4 text-muted-foreground group-hover:text-foreground" />
+      <ArrowUpRight aria-hidden className="size-[min(1rem,5vw)] text-muted-foreground group-hover:text-foreground" />
     </Link>
     {decision && <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 pb-3">
       <span className="min-w-0 text-sm text-secondary-foreground">{decision.choices?.question || decision.title}</span>
@@ -94,8 +95,9 @@ function AgentAssignments({ agent, rows, stale }: { agent: string; rows: Assignm
  * can confirm a pause, a change in direction or actual spend. */
 export function ConnectedAgentWork({ work, failed, nowMs }: Props) {
   const demo = useVerifiedDemoMode();
+  const customer = useCustomerServer();
   const siteFor = useCachedSite();
-  const stale = failed || isAmber(nowMs, work?.capturedAt, WORK_POLL_CADENCE_HOURS)
+  const stale = failed || tasksOutdated(work?.capturedAt, nowMs, customer)
     || Date.parse(work?.capturedAt ?? "") > nowMs;
   const agents = new Map<string, Assignment[]>();
   for (const project of work?.projects ?? []) {

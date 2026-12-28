@@ -1,6 +1,6 @@
 # 27 — Codebase health
 
-*This doc describes why NoticeOS measures each asset's code, which measures it
+*This doc describes why Notice measures each asset's code, which measures it
 keeps and how a measurement reaches the store.
 The operator's guide is [Measure your codebase](guides/measure-your-codebase.md);
 the envelope is in [doc 02](02-signal-contract.md#codebase-report).*

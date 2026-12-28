@@ -371,7 +371,7 @@ describe("ExecutiveInsightRow ranked interaction and Markdown handoff", () => {
 
       await act(async () => {});
       expect(writeText).toHaveBeenCalledWith(
-        executiveInsightMarkdown(insightFixture, "meadow.example", recommendationValidity(findingBasis(insightFixture), null, Date.now())),
+        executiveInsightMarkdown(insightFixture, "meadow.example", recommendationValidity(findingBasis(insightFixture), null, Date.now(), false)),
       );
       expect(getByRole("button", { name: "Copied" })).toBeTruthy();
       expect(
@@ -1032,6 +1032,22 @@ describe("like-for-like performance tones", () => {
       "data-[tone=positive-strong]:text-trend-positive",
     );
   });
+
+  it("draws a change that rounds to zero like no change, without an arrow or a colour", () => {
+    const chip = (value: number, print: (size: number) => string) => {
+      const { container } = render(<DeltaChip value={value} render={print} tone={performanceTone(value)} />);
+      return container.querySelector("[data-tone]")!;
+    };
+    const whole = (size: number) => `${Math.round(size)}%`;
+    const points = (size: number) => `${size.toFixed(1)} pts`;
+    const zero = chip(0, whole);
+    for (const value of [-0.4, 0.4]) expect(chip(value, whole).outerHTML).toBe(zero.outerHTML);
+    expect(chip(-0.04, points).outerHTML).toBe(chip(0, points).outerHTML);
+    // A change its caller can still print keeps both.
+    const small = chip(-0.4, points);
+    expect(small).toHaveAttribute("data-tone", "negative-subtle");
+    expect(small.innerHTML).not.toBe(chip(0.4, points).innerHTML);
+  });
 });
 
 const signupsDrop: AttentionItem = {
@@ -1152,7 +1168,7 @@ describe("AgeBadge amber threshold", () => {
       <AgeBadge iso={hoursAgo(3)} cadenceHours={24} nowMs={NOW} />,
     );
     const badge = container.querySelector("span");
-    expect(badge?.className).toContain("text-muted-foreground");
+    expect(badge?.className).toContain("text-secondary-foreground");
     expect(badge?.className).not.toContain("text-warn");
     expect(badge?.textContent).toContain("3h");
   });
@@ -1221,7 +1237,7 @@ describe("StateChip — tone maps to a palette token (no bare state prose)", () 
     expect(getByText("Enabled")).toHaveAttribute("data-status-for", "collection:example.com");
     expect(getByText("Retired")).toHaveAttribute("data-status-for", "lifecycle:example.com");
     expect(getByText("Paused").className).toContain("text-info");
-    expect(getByText("Retired").className).toContain("text-muted-foreground");
+    expect(getByText("Retired").className).toContain("text-secondary-foreground");
   });
 });
 

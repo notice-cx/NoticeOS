@@ -10,6 +10,7 @@
 # Options:
 #   --connection <name>            also put back this connection, such as google
 #   --bring-back-erased <product>  the customer asked for this product's erased history
+#   --without-damaged-files        restore the rest when the backup's copy of a file is damaged or missing
 #   --delete-since-open            undo a workspace that was opened again after apply
 #
 # check changes nothing. apply and undo leave the workspace closed; open opens it.

@@ -4,6 +4,7 @@
 // signal-families module, which plain-Node scripts import too.
 
 import {
+  DATAFORSEO_AI_MODE_REPORT,
   DATAFORSEO_BASE_REPORTS,
   DATAFORSEO_PANEL_REPORT,
   DATAFORSEO_COMPETITOR_REPORTS,
@@ -11,7 +12,7 @@ import {
 } from './signal-families.mjs';
 import { MAX_REPORT_COST_USD, type SearchPanels } from './search-terms.mjs';
 
-export { DATAFORSEO_BASE_REPORTS, DATAFORSEO_COMPETITOR_REPORTS, DATAFORSEO_PANEL_REPORT, DATAFORSEO_PERIODIC_REPORTS };
+export { DATAFORSEO_AI_MODE_REPORT, DATAFORSEO_BASE_REPORTS, DATAFORSEO_COMPETITOR_REPORTS, DATAFORSEO_PANEL_REPORT, DATAFORSEO_PERIODIC_REPORTS };
 
 /**
  * What a tracked-query panel costs: the money facts the collector's budget
@@ -71,7 +72,8 @@ export const DATAFORSEO_CHECKPOINT_UNREADABLE = 'The saved DataForSEO response c
 export type DataForSeoReport =
   | (typeof DATAFORSEO_BASE_REPORTS)[number]
   | (typeof DATAFORSEO_PERIODIC_REPORTS)[number]
-  | typeof DATAFORSEO_PANEL_REPORT;
+  | typeof DATAFORSEO_PANEL_REPORT
+  | typeof DATAFORSEO_AI_MODE_REPORT;
 
 /**
  * The first `report_date` each family could have been collected on. The read
@@ -95,7 +97,8 @@ export const DATAFORSEO_REPORT_AVAILABLE_FROM: Readonly<
 /**
  * The exact weekly family set for one property, in collector order — the
  * identity a stored `report_date` is graded complete against. Periodic
- * families are excluded. What a property may be requested for is the
+ * families are excluded, and so is the AI Mode report, which a site has only
+ * when its settings name it. What a property may be requested for is the
  * collector's `dataForSeoFamiliesFor`, which reads the REPORTS registry.
  *
  * `reportDate` asks what was due on a given day: families registered after it

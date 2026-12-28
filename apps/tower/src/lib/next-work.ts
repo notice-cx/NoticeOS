@@ -4,12 +4,12 @@ import type { WatchScopeInput } from "@noticeos/contract/create-watch-window";
 import { translateAlert } from "@shared/alert-language";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { hiddenFindings } from "@shared/finding-value";
-import { isAmber, pulseAmber } from "@shared/freshness";
+import { pulseAmber } from "@shared/freshness";
 import { findingTasks } from "@shared/finding-task";
 import { findingBasis, type RecommendationSubject, type RecommendationValidity } from "@shared/recommendation-validity";
 import { evidenceInstant } from "@shared/signal-liveness";
 import { isTaskId } from "@shared/tasks";
-import { WORK_POLL_CADENCE_HOURS } from "@shared/work";
+import { tasksOutdated } from "@shared/task-age";
 
 // Only match the topic of a read-only check. The goal can be an instruction
 // not to increase a metric, so never infer a desired direction or target.
@@ -45,7 +45,7 @@ function separateSeries(a: WatchScopeInput, b: WatchScopeInput | undefined): boo
 
 export function nextProductWork(
   data: AssetDetailFor<"overview">, goal: string, nowMs: number,
-  assess: (subject: RecommendationSubject) => RecommendationValidity,
+  assess: (subject: RecommendationSubject) => RecommendationValidity, customer: boolean,
 ): ProductSuggestion | null {
   const productId = data.asset.id;
   const signals: WorkSignal[] = [];
@@ -104,7 +104,7 @@ export function nextProductWork(
     }
   }
   const captured = evidenceInstant(data.operator.capturedAt, nowMs);
-  const tasks: WorkLink[] | null = captured && !isAmber(nowMs, captured, WORK_POLL_CADENCE_HOURS) && data.handoffTasks
+  const tasks: WorkLink[] | null = captured && !tasksOutdated(captured, nowMs, customer) && data.handoffTasks
     ? [
       ...data.handoffTasks.flatMap(({ kind, key, taskId, status }): WorkLink[] => kind === "alert" ? [{ kind, key, taskId, status }] : []),
       ...(snapshot?.items ?? []).flatMap(finding => findingTasks(data.handoffTasks, finding)

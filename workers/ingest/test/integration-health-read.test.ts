@@ -271,6 +271,16 @@ it.each(['competitor-terms', 'competitor-questions'])('says nothing about %s bef
   expect((await panelItem(NOW + 29 * 24 * hour + hour, report))?.state).toBe('stale');
 });
 
+it('says nothing about ai-mode before its first run, then shows its outcome and never calls it overdue', async () => {
+  const hour = 3_600_000;
+  expect(await panelItem(NOW, 'ai-mode')).toBeUndefined();
+  await storedPanelRun('first-read', new Date(NOW).toISOString(), { ok: true }, 'ai-mode');
+  // The report can be switched off at any time, and this page cannot see that.
+  for (const later of [hour, 60 * 24 * hour]) expect((await panelItem(NOW + later, 'ai-mode'))?.state).toBe('healthy');
+  await storedPanelRun('second-read', new Date(NOW + hour).toISOString(), { ok: false, code: 'http_500' }, 'ai-mode');
+  expect((await panelItem(NOW + 2 * hour, 'ai-mode'))?.state).toBe('failing');
+});
+
 it('a new environment credential cannot borrow prior collection success', async () => {
   const register = (await getConfigDocument(env, 'config/integrations.json')).body as LaneRegister;
   const google = await resolveGoogleCredential(env);

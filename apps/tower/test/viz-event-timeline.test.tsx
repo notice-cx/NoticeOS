@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   EventTimeline,
   layoutEventTimeline,
@@ -274,6 +274,41 @@ describe("EventTimeline", () => {
     expect(screen.queryByRole("group", { name: "3 events on Acorn Atlas around 1:15 PM today" })).toBeNull();
   });
 
+  describe("once the browser has measured the type", () => {
+    // jsdom lays nothing out: a plot of the given width, "Now" as wide as Inter
+    // draws it, and on a scaled-down page every box smaller on the screen.
+    const named = (fontSize: number, plotWidth = 343, pageScale = 1) => {
+      const own = (node: HTMLElement) => node.textContent?.trim() === "Now" && node.tagName === "SPAN" ? (32 * fontSize) / 12 : plotWidth;
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) { return own(this); });
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { return new DOMRect(0, 0, own(this) * pageScale, 20); });
+      const style = document.head.appendChild(document.createElement("style"));
+      style.textContent = `.text-xs { font-size: ${fontSize}px }`;
+      try {
+        const { container } = draw({
+          lanes: [{ id: "a", label: "A" }], nowMs: NOW, nameAll: true, ariaLabel: "x", window: { from: iso(NOW - 7 * DAY), to: iso(NOW) },
+          spans: [{ id: "s", lane: "a", from: iso(NOW - 2 * DAY), to: null, severity: "warn", label: "No review task for the Dec 14 search report" }],
+        });
+        return container.querySelector("[data-span-label-above]")?.textContent ?? null;
+      } finally {
+        style.remove();
+        vi.restoreAllMocks();
+      }
+    };
+
+    it("prints a name that fits a phone at the normal text size", () => {
+      expect(named(12)).toBe("No review task for the Dec 14 search report");
+    });
+
+    it("leaves out a name that enlarged text makes too long", () => {
+      expect(named(24)).toBeNull();
+    });
+
+    it("prints the same name on a TV page as on one scaled down to a laptop", () => {
+      expect(named(16, 440)).toBe("No review task for the Dec 14 search report");
+      expect(named(16, 440, 0.75)).toBe("No review task for the Dec 14 search report");
+    });
+  });
+
   it("draws one track without a name column when compact", () => {
     const { container } = draw(eventTimelineCompact);
     expect(container.querySelector("[data-event-timeline]")).toHaveAttribute("data-compact", "true");
@@ -294,5 +329,29 @@ describe("EventTimeline", () => {
     expect(container.querySelector("[data-event-timeline]")).toHaveAttribute("data-unit", "day");
     expect(container.querySelector('[data-span="myplate-clicks"]')).toHaveAttribute("data-state", "closed");
     expect(screen.getByRole("link", { name: "Plume Studio · Search clicks low · resolved 3 days ago after 1 day" })).toBeInTheDocument();
+  });
+
+  it("leaves out a date that enlarged text would run into the next one", () => {
+    // jsdom lays nothing out: a 343px plot, with "Now" at 24px type.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 343, 20));
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.textContent === "Now" ? 50 : 343;
+    });
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = ".text-xs { font-size: 24px }";
+    try {
+      // The week's first midnight is 8px from the left edge, so its words start there.
+      const now = Date.parse("2026-10-18T20:00:00.000Z");
+      const window = { from: iso(now - 7 * DAY), to: iso(now) };
+      const { container } = draw({
+        lanes: [{ id: "a", label: "A" }], nowMs: now, timeZone: "UTC", ariaLabel: "x", window,
+        spans: [{ id: "s", lane: "a", from: iso(now - DAY), to: null, severity: "warn", label: "Slow" }],
+      });
+      expect(timelineScale({ ...window, timeZone: "UTC", width: 343 }).ticks.map((tick) => tick.label)).toEqual(["Mon 12", "Wed 14", "Fri 16", "Sun 18"]);
+      expect([...container.querySelectorAll("[data-tick]")].map((tick) => tick.textContent)).toEqual(["Wed 14", "Fri 16"]);
+    } finally {
+      style.remove();
+      vi.restoreAllMocks();
+    }
   });
 });

@@ -11,6 +11,7 @@ import {
   type AssetDetailDeps,
   buildAssetDetailPayload,
   buildAssetDetailView,
+  parseAiMode,
 } from "../worker/asset-detail-payload";
 import {
   ASSET_DETAIL_VIEWS,
@@ -2953,6 +2954,24 @@ describe("buildAssetDetailPayload", () => {
     // The System writes its own report at 03:00 UTC.
     expect(p.wiring.schedule).toEqual({ job: "asset-zero", enabled: true, cron: "0 3 * * *" });
   });
+});
+
+describe("parseAiMode", () => {
+  const search = (fields: object) => ({ query: "calorie calculator", answerGiven: true, siteCited: true,
+    citedUrl: "https://meadow.example/calories", otherDomains: ["rival-guide.example"], unresolvedLinks: 0, ...fields });
+
+  it("keeps each answer, and reads what is not a plain yes or no as unknown", () => {
+    const known = search({}), gone = search({ query: "macro calculator", siteCited: false, citedUrl: null });
+    expect(parseAiMode({ reportDate: "2026-12-28", searches: [
+      known, gone, null, search({ query: "" }),
+      search({ query: "tdee", answerGiven: "yes", siteCited: 0, citedUrl: "", otherDomains: "rival-guide.example", unresolvedLinks: null }),
+    ] })).toEqual({ reportDate: "2026-12-28", searches: [
+      known, gone, { query: "tdee", answerGiven: null, siteCited: null, citedUrl: null, otherDomains: [], unresolvedLinks: null },
+    ] });
+  });
+
+  it.each([undefined, null, [], { reportDate: "2026-12-28" }, { reportDate: "2026-12-28", searches: [] }, { searches: [search({})] }])(
+    "is absent for a snapshot without readable answers: %j", (value) => expect(parseAiMode(value)).toBeNull());
 });
 
 // The tracked-query SERP panel readout. The producer is

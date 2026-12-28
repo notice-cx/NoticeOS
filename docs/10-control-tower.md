@@ -133,7 +133,7 @@ decision rows exist only with a task source connected.
   because the countdown is a control for a screen in another room.
 - **Until an asset has its first number, Home is a first-run guide instead of all
   of the above** (`firstRunSite`, `apps/tower/shared/first-run.ts`): one card —
-  a sentence describing what NoticeOS does, then three steps for the newest asset
+  a sentence describing what Notice does, then three steps for the newest asset
   (add an asset, connect its first source, see the first number) — and no tile,
   list or table around it, because a zero would imply that something was measured.
 - **Every quantity on the page has a small visual beside it that makes it quick
@@ -160,7 +160,7 @@ describe each tab:
 | **General → Clock** (`/settings#clock`) | the operator's timezone — the IANA zone every intraday chart is drawn in (`config/constants.json` `os_time_zone`) | the current time in that zone, because two neighbouring zone names look equally plausible until you see the time each one gives |
 | **General → Budget** (`/settings#budget`) | monthly data cap, the value of your time; what happens at the cap is a **Stops at the budget** chip beside the meter | a meter of month-to-date data spend against the cap. Local briefing computation is not metered; agent provider bills are imported as costs. There is no inference spending cap |
 | **Alert rules** (`/settings/alert-rules`) | a replay of the rules against an asset's last 30 days, how often the operator responded to each rule by tuning it, then the thresholds: anomaly sensitivity, longest window | sensitivity against the conventional 0.05 ceiling; the longest window as its share of four weeks, with the quietest daily average it still tests |
-| **Data collection** (`/settings/data-collection`) | the schedules of the collections that no connection supplies (nightly reports, live counters, local research — a connection-supplied collection's schedule is on that connection's Manage panel on Integrations), the two declared cadence settings — the panel history window and the panel freshness bar — and every pull endpoint | the window in weeks and its cost per pass; the freshness bar as a meter **inside** the window, which shows how the two values relate, something the bar's number alone does not show. An enabled/paused chip per pull endpoint |
+| **Data collection** (`/settings/data-collection`) | the schedules of the collections that no connection supplies (nightly reports, live counters, local research — a connection-supplied collection's schedule is on that connection's Manage panel on Integrations), the two declared settings for tracked search terms — **Search history to read** and **Stale after** — and every pull endpoint | the history in weeks and its cost per refresh; **Stale after** as a meter **inside** that history, which shows how the two values relate, something its number alone does not show. An enabled/paused chip per pull endpoint |
 | **TV dashboard** (`/settings/tv-dashboard`) | which layout the TV shows, the order and switches of the products, and the countdown the wall display shows — emoji, label, target | the names of the widgets the layout places, then the product list, then the countdown widget itself. With none configured the panel offers **Set a countdown** — the countdown is optional — and the tab always renders, because every install has a TV layout whether or not it has a countdown |
 | **Ownership** (`/settings/ownership`) | the legal entities that own assets (`config/entities.json`) — slug, name, form, jurisdiction | *Assets by owner*: each entity's assets as favicons, and the assets nobody owns under a **No owner** chip, each linking to its Identity card |
 | **Task projects** (`/settings/task-projects`) | the read-only connection, then the project map — asset, task prefix, database — **editable**; a deployed build shows the map as a read-only list | the asset's favicon beside its row; after an Add, the remaining steps that saving the file does not do |
@@ -502,7 +502,7 @@ detail rather than scanning: the month-by-month trajectory, the per-asset split,
 cost figure came from, the domain schedule behind the summed `infra` rows, and
 which figures are missing. It has two tiers by design — asset nets
 include DIRECT cost only, and portfolio overhead is subtracted once, visibly, on
-NoticeOS's own line — and it opens on the latest month that has rows, with the
+Notice's own line — and it opens on the latest month that has rows, with the
 month in the URL (`?period=YYYY-MM`) so a figure being checked against a receipt
 is a link somebody can send.
 
@@ -641,7 +641,7 @@ the `credentials` table has to exist (the migration is operator-applied — DB
 migrations are operator-only forever, AGENTS.md — so a checkout that has
 pulled this feature has the code but not the table), and `CREDENTIALS_KEY` has
 to be set and usable. The page shows each **once at the top**, in the order they have to
-be fixed, each with NoticeOS's own message and its exact command — a fact
+be fixed, each with Notice's own message and its exact command — a fact
 about the deployment goes above the cards, not repeated on each of them.
 Showing them one at a time would make the operator fix one and then return
 for the next.
@@ -652,7 +652,7 @@ then**, because deleting a credential that can no longer be read is exactly what
 operator may need to do in that state.
 
 One more designed state is easy to miss. For a provider that connects in the panel,
-NoticeOS sends the details to the provider first and stores them only once the provider accepts them,
+Notice sends the details to the provider first and stores them only once the provider accepts them,
 marked **Key accepted** (`workers/ingest/src/credential-connect.ts`); any other
 provider's newly stored credential shows
 **not tested yet**, because a save clears the stored test results —
@@ -762,7 +762,8 @@ saved projects through the `task-hub-spokes` declared list.
 from Ntasks every minute and files a snapshot (`POST /api/task-snapshot`). The
 row is Available once the newest snapshot read at least one project, Waiting
 for first read while a saved project has not been read, and Stale once the
-newest snapshot is older than twice the runner's cadence.
+newest snapshot is older than twice the runner's cadence, or older than 15
+minutes in a customer workspace.
 
 *The adapter boundary* is `apps/tower/worker/task-source.ts`: the snapshot
 source provides whether it is connected, the board (`GET /api/work`), the Needs
@@ -848,7 +849,7 @@ no section, such as an old `/codebase` link, opens **Overview**.
 | **Alerts** | Open alerts, those no longer current, and history |
 | **Tasks** | This asset's open and waiting task counts, with links into the Tasks board on its project |
 | **Results** | **Outcome checks**, then **Deploys with no outcome check** (`DeploysWithoutCheck.tsx`), before **Timeline**, with actions to log a change or register a check, and link outreach for products with a campaign |
-| **Data sources** | Data sources, the setup checklist, the scheduled jobs (on NoticeOS's own page only), daily metrics, and each source's last 30 days |
+| **Data sources** | Data sources, the setup checklist, the scheduled jobs (on Notice's own page only), daily metrics, and each source's last 30 days |
 | **Settings** | Asset management — see below, including **Tracked search terms** |
 
 **Why tabs**: grouping sections by question (*"Where is growth moving?"*, *"What
@@ -1191,7 +1192,7 @@ doc-14 disclosure order puts configuration below the status — each card has a
   set up* and *Skipped*, offered as **Not using** (with its reason) and **Use
   again**. **This choice does not change the state chip above.** Working, Overdue
   and Failing are read from the latest collector run and Not applicable from
-  the catalog's scope rule, so none is offered as a choice — NoticeOS has
+  the catalog's scope rule, so none is offered as a choice — Notice has
   no manual health toggle and this does not add one. Choosing Not using is rejected
   until a reason is entered, which enforces `config/integrations.json`'s own
   invariant before the write rather than after it.
@@ -1247,7 +1248,7 @@ pointer never creates the structure that contains it. On a build with no config 
 message **once** above both, rather than once in each table.
 
 Two facts about evidence. First, the **nightly archive collection** —
-the largest collector NoticeOS runs — shows its per-provider
+the largest collector Notice runs — shows its per-provider
 health as an additional evidence line on the GA4, Search Console, and
 Bing Webmaster data sources it belongs to, in the integrations matrix (`IntegrationMatrix`) and on the asset page. It
 is supporting evidence and does not set the state: the 15-minute collector is the fresher and more direct
@@ -1258,7 +1259,7 @@ it shows nothing at all where it has none. Second, **System health** and
 **Data spend**, $X of $Y in the month, against the portfolio `monthly_caps.data_usd`
 that fails closed. When that cap is what stopped a pull, the DataForSEO data source shows
 that reason in those words rather than reporting a provider error — a limit that
-worked and an outage are different events, and showing NoticeOS's own
+worked and an outage are different events, and showing Notice's own
 limit as a provider error would send the operator to the wrong place.
 
 Each executive finding keeps its source report, evidence window, primary

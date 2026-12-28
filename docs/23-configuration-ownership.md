@@ -52,12 +52,12 @@ network, delivery or recovery configuration.
 
 ## Identity, membership and roles
 
-A person has one NoticeOS identity and zero or more workspace memberships.
+A person has one Notice identity and zero or more workspace memberships.
 External login identities use the provider's stable issuer and subject;
 matching email strings alone cannot merge accounts. Provider-connection OAuth
-is separate from signing in to NoticeOS. Authenticated sessions and identity
+is separate from signing in to Notice. Authenticated sessions and identity
 validation use a maintained authentication component or standard identity
-provider; NoticeOS itself handles workspace membership and action authorization. The
+provider; Notice itself handles workspace membership and action authorization. The
 component is selected through a bounded runtime and lifecycle proof, without
 requiring a paid identity vendor or inventing password/session cryptography.
 
@@ -413,7 +413,7 @@ local loopback success does not prove remote connectivity. The explicit
 standalone transport path remains separate and unchanged.
 
 Versioned panel evidence and remote agent review of it are not built yet. One
-MCP endpoint for every NoticeOS tool in every workspace a person belongs to,
+MCP endpoint for every Notice tool in every workspace a person belongs to,
 and agent sign-in (OAuth 2.1 through the authentication component's maintained
 provider), exist locally; their activation and any public service remain
 unqualified.
@@ -421,7 +421,7 @@ unqualified.
 ## Ntasks is the task authority
 
 An installation's tasks live in [Ntasks](https://github.com/notice-cx/Ntasks),
-a Cloudflare Worker over one D1 database. NoticeOS keeps no task store of its
+a Cloudflare Worker over one D1 database. Notice keeps no task store of its
 own; it is one of Ntasks's clients, over outbound HTTPS. Ntasks authenticates
 every call.
 
@@ -439,12 +439,12 @@ every call.
   [identity and roles section](#identity-membership-and-roles) lists the
   operations that require a person.
 - Agents connect to Ntasks's own MCP endpoint and sign in to Ntasks. While
-  Ntasks holds the tasks, NoticeOS's MCP server lists no task tools.
+  Ntasks holds the tasks, Notice's MCP server lists no task tools.
 
 Ntasks enforces the task rules on its server: one successful claimant, a write
 carries the revision it relied on, an idempotency key replays the original
 result, state and history commit together, and readiness, gates and epic rules
-are derived there. NoticeOS does not repeat them.
+are derived there. Notice does not repeat them.
 
 In the shared customer runtime, the host sets `NOTICEOS_NTASKS_ORIGIN`. Under
 **Settings** > **Task projects**, a workspace operator saves that address, the
@@ -466,7 +466,9 @@ The hosted Wall and Work pages return the saved task summary, which counts only
 the mapped projects. Each read also
 requests a background refresh for its selected workspace. A visible hosted
 Wall or Home checks for completed reports every five minutes and when the
-viewer returns to the tab. Hidden tabs skip that check. Ingest limits Ntasks
+viewer returns to the tab. Home, **Portfolio** and **Agents** read the saved
+task summary at the same times, and every 30 seconds while Ntasks has not
+answered. Hidden tabs skip these checks. Ingest limits Ntasks
 change-feed reads to one per minute per workspace in each running Worker. It reads the project
 boards again after a relevant change, when the mapping changes, or after 15
 minutes to account for date-based changes such as the end of a deferral. It
@@ -475,6 +477,12 @@ read and its date during an outage. A confirmed loss of access removes the
 current summary, including one copied from a standalone installation, and
 preserves its dated history. The Task database row then shows **Unavailable**. A workspace with no Wall or
 Work reads performs no scheduled summary refresh.
+
+In a customer workspace, **Portfolio**, product pages, **Agents**, the Wall, the
+Task database row and the evidence for a portfolio briefing treat saved tasks as
+out of date after 15 minutes: three of the five-minute reads. A standalone
+installation saves them every minute and treats them as out of date after two
+minutes.
 
 ## Public demo and simulator
 

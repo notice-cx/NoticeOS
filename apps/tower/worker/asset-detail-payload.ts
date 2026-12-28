@@ -61,6 +61,8 @@ import { readLatestJobRuns } from "./job-runs";
 import { buildPortfolio, buildRules } from "./portfolio-settings";
 import { readRecommendationSources } from "./recommendation-evidence";
 import type {
+  AiModeSearch,
+  AiModeSnapshot,
   AnnotationItem,
   AnnotationKind,
   AnnotationTimeline,
@@ -729,6 +731,26 @@ export function parseSerpPanel(value: unknown): SerpPanelSnapshot | null {
   };
 }
 
+/** The AI Mode answers, or null, on the terms of `parseSerpPanel`. Anything but
+ * a literal boolean is unknown, never `false`. */
+export function parseAiMode(value: unknown): AiModeSnapshot | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const block = value as Partial<AiModeSnapshot>;
+  const reportDate = readOn(block.reportDate);
+  if (reportDate === null || !Array.isArray(block.searches)) return null;
+  const known = (candidate: unknown) => (typeof candidate === "boolean" ? candidate : null);
+  const searches = block.searches.flatMap((row: Partial<AiModeSearch> | null): AiModeSearch[] =>
+    typeof row?.query !== "string" || row.query === "" ? [] : [{
+      query: row.query,
+      answerGiven: known(row.answerGiven),
+      siteCited: known(row.siteCited),
+      citedUrl: typeof row.citedUrl === "string" && row.citedUrl !== "" ? row.citedUrl : null,
+      otherDomains: Array.isArray(row.otherDomains) ? row.otherDomains.filter((domain) => typeof domain === "string") : [],
+      unresolvedLinks: num(row.unresolvedLinks),
+    }]);
+  return searches.length === 0 ? null : { reportDate, searches };
+}
+
 /**
  * The page-grain decision evidence, or null. Same degradation contract as
  * `parseSerpPanel`: absent is ordinary (an older snapshot, or an asset without
@@ -1056,6 +1078,7 @@ function parseExecutiveSnapshot(json: string | null, asset: string): ExecutiveSn
         (snapshot as { searchIntelligence?: unknown }).searchIntelligence,
       ),
       serpPanel: parseSerpPanel((snapshot as { serpPanel?: unknown }).serpPanel),
+      aiMode: parseAiMode((snapshot as { aiMode?: unknown }).aiMode),
       product: parseProductSnapshot((snapshot as { product?: unknown }).product),
       clarity: parseClaritySnapshot((snapshot as { clarity?: unknown }).clarity),
       channels: parseChannelSnapshot((snapshot as { channels?: unknown }).channels),

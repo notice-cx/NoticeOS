@@ -8,8 +8,11 @@ import { mapMediavineSite, writeMediavine, writeRevenue } from './money';
 import { storeChanges } from './change-rows';
 import { loadDailyRevenue, loadPortfolioDailyRevenue, loadRevenueHistories } from '../worker/daily-revenue';
 import { operatorRevenueClock, revenueWindowDays, sourceCoverage } from '../shared/daily-revenue';
+import { eachDay } from '../shared/revenue-coverage';
+import { shiftRevenueDate } from '../shared/revenue-projection';
 import { monthDays } from '../src/lib/money-page';
 import { portfolioDailyRevenue } from '../src/lib/money-response';
+import { unreadWindow } from '../src/lib/revenue-reading';
 import { MEDIAVINE_REPORTING_CLOCK } from '../../../packages/mediavine/src/index';
 
 const MEDIAVINE_CLOCK = { timeZone: MEDIAVINE_REPORTING_CLOCK.timeZone, label: MEDIAVINE_REPORTING_CLOCK.label,
@@ -309,6 +312,25 @@ describe('saved daily earnings', () => {
       const late = await loadPortfolioDailyRevenue(ctx.call, '2026-11', new Date('2026-11-16T14:15:00Z'), zone);
       expect(late.coverage.at(-1)).toEqual({ date: '2026-11-15', reported: 0, missingAssets: [asset] });
       expect(sourceCoverage(late, late.sources[0]!)).toEqual({ reported: 1, owed: 2 });
+    } finally { await ctx.close(); }
+  });
+
+  it('names the days no Stripe read covered, which the 90-day total then leaves out', async () => {
+    const ctx = await createTestStore();
+    const now = new Date('2026-10-29T12:00:00Z');
+    /** What Stripe reads save for a quiet stretch: one row for each day. */
+    const read = (asset: string, from: string, to: string) => eachDay({ from, to }).map(date => ({ asset, account: `acct-${asset}`, source: 'stripe', date,
+      item: 'coverage', amountMinor: 0, coverage: { from: `${date}T00:00:00Z`, until: `${shiftRevenueDate(date, 1)}T00:00:00Z` } }));
+    try {
+      for (const id of ['sample.test', 'whole.test']) await addSites(ctx, [{ id, displayName: id, status: 'live', senseOnly: 0, createdAt: now.toISOString() }]);
+      await writeRevenue(ctx.call, [
+        ...read('sample.test', '2026-07-25', '2026-07-31'), ...read('sample.test', '2026-08-19', '2026-10-28'), ...read('whole.test', '2026-07-25', '2026-10-28'),
+      ]);
+      const missing = async (asset: string) =>
+        unreadWindow({ id: asset, displayName: asset }, await loadDailyRevenue(ctx.call, asset, { now, days: 90, fallback: FALLBACK }), now.getTime());
+      expect(await missing('sample.test')).toMatchObject([{ source: 'stripe', through: '2026-10-28', late: false,
+        gaps: Array.from({ length: 18 }, (_, index) => `2026-08-${String(index + 1).padStart(2, '0')}`) }]);
+      expect(await missing('whole.test')).toEqual([]);
     } finally { await ctx.close(); }
   });
 
