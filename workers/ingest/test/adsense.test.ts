@@ -237,7 +237,9 @@ describe('a product that leaves its AdSense site', () => {
     expect(await reads()).toEqual([first, found, [OTHER_SITE, '2026-09-09', null]]);
     refused.clear();
     await run(2);
-    expect(await reads()).toEqual([first, found, [OTHER_SITE, '2026-09-09', null], [SITE, '2026-09-10', '2026-09-11'], [OTHER_SITE, '2026-09-10', null]]);
+    expect(await reads()).toEqual([first, found, [OTHER_SITE, '2026-09-09', null], last, [OTHER_SITE, '2026-09-10', null]]);
+    // Not what the old site earned after the product had left it.
+    expect(await earnings()).toEqual([{ asset: ASSET, day: '2026-09-08' }, { asset: ASSET, day: '2026-09-09' }]);
     warn.mockRestore();
   });
 
@@ -246,6 +248,20 @@ describe('a product that leaves its AdSense site', () => {
     expect(await disconnectCredential(env, 'adsense', { fetchImpl })).toMatchObject({ ok: true });
     for (const day of [1, 2]) expect(await run(day)).toMatchObject({ outcome: 'skipped', detail: 'AdSense is disconnected.' });
     expect(await reads()).toEqual([first, found]);
+  });
+
+  it('because it is archived is not read, and is collected again once restored', async () => {
+    const original = (await siteInStore(ASSET))!.status;
+    try {
+      await changeSites([ASSET], { status: 'retired' });
+      expect(await run(1)).toMatchObject({ outcome: 'skipped', detail: 'No products are mapped to AdSense.' });
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(await reads()).toEqual([first, found]);
+    } finally {
+      await changeSites([ASSET], { status: original });
+    }
+    expect(await run(2)).toMatchObject({ sites: [{ asset: ASSET, outcome: 'collected' }] });
+    expect(await reads()).toEqual([first, found, [SITE, '2026-09-10', null]]);
   });
 
   it('and comes back on the same day is collected there as before', async () => {

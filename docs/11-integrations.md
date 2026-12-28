@@ -186,15 +186,16 @@ dash, and the 28-day and 90-day totals that include it.
 
 When you map an asset to another AdSense site or set it to **Not using**, the
 next collection saves its own day as the day the asset left the old site, and
-reads that site one last time. The move then leaves no missing day. From the
-saved day on, the days of a break do not count as missing, even when the last
-read fails or AdSense is disconnected. When another asset uses the old site by
-then and the first one never earned anything there, the site's earnings go to
-the asset that uses it now.
+reads that site one last time, up to the day before. The move then leaves no
+missing day. From the saved day on, the days of a break do not count as
+missing, even when the last read fails or AdSense is disconnected. Archiving an
+asset also ends its use of the site, without a last read. When another asset
+uses the old site by then and the first one never earned anything there, the
+site's earnings go to the asset that uses it now.
 
 A day stays missing when:
 
-- Collection fails until the day is older than the previous calendar month. The same happens when you disconnect AdSense and do not set the asset to **Not using**.
+- Collection fails or is paused until the day is older than the previous calendar month. The same happens when you disconnect AdSense and do not set the asset to **Not using**.
 - The last read of the old site fails. Each later collection tries again, until 28 days after the site was last read.
 
 To fill the missing days of an old site, do both steps on the same day, Pacific

@@ -203,34 +203,38 @@ const userOf = (register: LaneRegister, eligible: ReadonlySet<string>, site: str
   adSenseAssignments(register).find(row => row.site === site && !row.paused && eligible.has(row.asset))?.asset;
 
 /** Saves the day each product stopped using a site it was read from, whether or
- * not the site can still be read, and returns the sites to read one last time.
- * A read goes back 28 days or more: after one that is newer, it leaves no day
- * between them. After an older one it could give the product what the site
- * earned later, so it is then read only where those earnings go to the product
- * that uses it now. */
-async function leaveSites(env: IngestEnv, eligible: ReadonlySet<string>, at: string): Promise<Target[]> {
+ * not the site can still be read. One that is not collected any more, such as
+ * an archived one, has stopped too. Returns the sites to read one last time,
+ * up to the day before. A read goes back 28 days or more: after one that is
+ * newer, it leaves no day between them. After an older one the product may have
+ * left long before that day, so the site is then read only where its earnings
+ * go to the product that uses it now. */
+async function leaveSites(env: IngestEnv, eligible: ReadonlySet<string>, at: string): Promise<(Target & { leftOn: string })[]> {
   return env.STORE.write(async tx => {
     if (!await savesReads(tx)) return [];
     const register = await savedRegister(tx, ' FOR SHARE');
     if (!register) return [];
     // A site whose newest row is a last read is done with.
-    const open = await tx.query<Target & { left: boolean; recent: boolean; earned: boolean }>(
+    const open = await tx.query<Target & { saved: boolean; leftOn: string; recent: boolean; earned: boolean }>(
       `WITH newest AS (
          SELECT DISTINCT ON (asset_id, account_ref) asset_id AS asset, account_ref AS site, last_day, left_on,
                 MAX(read_at) FILTER (WHERE last_day IS NOT NULL) OVER (PARTITION BY asset_id, account_ref) AS last_read
            FROM noticeos.revenue_reads WHERE source = $1 ORDER BY asset_id, account_ref, read_at DESC
        )
-       SELECT asset, site, left_on IS NOT NULL AS "left", last_read > $2::timestamptz - interval '28 days' AS recent,
+       SELECT asset, site, left_on IS NOT NULL AS saved,
+              COALESCE(left_on, ($2::timestamptz AT TIME ZONE s.time_zone)::date)::text AS "leftOn",
+              last_read > $2::timestamptz - interval '28 days' AS recent,
               EXISTS (SELECT 1 FROM noticeos.revenue_observations o
                        WHERE o.source = $1 AND o.account_ref = site AND o.asset_id = asset) AS earned
-         FROM newest WHERE left_on IS NULL OR last_day IS NULL ORDER BY asset, site`, [ADSENSE_REVENUE_SOURCE, at]);
-    const unused = open.filter(target => eligible.has(target.asset) && !uses(register, target));
-    for (const { asset, site } of unused.filter(({ left }) => !left)) await tx.execute(
+         FROM newest JOIN noticeos_ref.revenue_sources s ON s.source = $1
+        WHERE left_on IS NULL OR last_day IS NULL ORDER BY asset, site`, [ADSENSE_REVENUE_SOURCE, at]);
+    const unused = open.filter(target => !eligible.has(target.asset) || !uses(register, target));
+    for (const { asset, site, leftOn } of unused.filter(({ saved }) => !saved)) await tx.execute(
       `INSERT INTO noticeos.revenue_reads (workspace_id, asset_id, source, account_ref, read_at, left_on)
-       SELECT $1::uuid, $2, source, $4, $5::timestamptz, ($5::timestamptz AT TIME ZONE time_zone)::date
-         FROM noticeos_ref.revenue_sources WHERE source = $3 ON CONFLICT DO NOTHING`,
-      [tx.workspaceId, asset, ADSENSE_REVENUE_SOURCE, site, at]);
-    return unused.filter(({ site, recent, earned }) => recent || (!earned && userOf(register, eligible, site) !== undefined));
+       VALUES ($1::uuid, $2, $3, $4, $5::timestamptz, $6::date) ON CONFLICT DO NOTHING`,
+      [tx.workspaceId, asset, ADSENSE_REVENUE_SOURCE, site, at, leftOn]);
+    return unused.filter(({ asset, site, recent, earned }) => eligible.has(asset) &&
+      (recent || (!earned && userOf(register, eligible, site) !== undefined)));
   });
 }
 
@@ -322,24 +326,26 @@ export async function runAdSenseRevenue(env: IngestEnv, options: Options): Promi
     if (seen.has(site)) duplicates.add(site);
     seen.add(site);
   }
-  const read = async (target: Target, last: boolean): Promise<'collected' | 'unpublished' | 'in-flight' | 'connection-changed'> => {
+  const read = async (target: Target, window: Window, last: boolean): Promise<'collected' | 'unpublished' | 'in-flight' | 'connection-changed'> => {
     const lease = `adsense:${target.site}`;
     const owner = crypto.randomUUID();
     const started = Date.now();
     if (!await claimLease(env.STORE, { key: lease, owner, nowMs: started, expiresAtMs: started + 60_000 })) return 'in-flight';
     try {
-      const report = await siteReport(target, range, token, fetchImpl);
+      const report = await siteReport(target, window, token, fetchImpl);
       const published = await publishCurrentIntegration(env, 'adsense', credential, lease, owner,
-        tx => persistRead(tx, eligible, target, last, range, report, owner, at));
+        tx => persistRead(tx, eligible, target, last, window, report, owner, at));
       return !published ? 'connection-changed' : report ? 'collected' : 'unpublished';
     } finally {
       await releaseLease(env.STORE, lease, owner);
     }
   };
 
-  // The next run tries a failed one again.
-  for (const target of leaving) {
-    await read(target, true).catch((error: unknown) =>
+  // The next run tries a failed one again, up to the same day: what the site
+  // earned from then on is not the product's.
+  for (const { leftOn, ...target } of leaving) {
+    const window = { start: range.start, end: calendarOffset(leftOn, -1) };
+    if (window.end >= window.start) await read(target, window, true).catch((error: unknown) =>
       console.warn(JSON.stringify({ event: 'adsense_last_read_failed', asset: target.asset, code: failureCode(error) })));
   }
   if (selected.length === 0) return unmapped;
@@ -351,7 +357,7 @@ export async function runAdSenseRevenue(env: IngestEnv, options: Options): Promi
     let code: string | null = null;
     try {
       if (duplicates.has(site)) throw new SignalError('adsense_mapping_duplicate', 'Assign an AdSense site to one product.');
-      const result = await read(target, false);
+      const result = await read(target, range, false);
       if (result === 'collected') outcome = result;
       else code = result;
     } catch (error) {
