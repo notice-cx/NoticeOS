@@ -308,8 +308,6 @@ export default defineConfig(({ command }) => {
     // source serving does: the journeys answer reads from stubs that carry
     // none, and a journey that needs one sets the global itself.
     ...(process.env.JOURNEY_BUILD === "1" ? {} : { __NOTICEOS_RELEASE__: JSON.stringify(appRelease) }),
-    __NOTICEOS_SOURCE_VERSION__: JSON.stringify(appSourceVersion),
-    __NOTICEOS_LIVE_SOURCE__: JSON.stringify(Boolean(liveSourceRoot)),
     __DEMO_VIEWER__: JSON.stringify(demoLaunch?.installation.viewer ?? null),
     __MONTHLY_CAPS__: JSON.stringify(monthlyCaps),
     __FLAG_DEFAULTS__: JSON.stringify(constants.flag_defaults),

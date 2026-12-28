@@ -17,15 +17,20 @@ export function lastFourWeeks(trends: readonly DailyTrend[]): DayWindow | null {
 
 /** The days a provider reported, and the newest day it has reported past; null
  * before its first. A day moved to another time zone can stand in for one never
- * reported. The newest day always does, for the day after it that is not
- * published yet. Several in a row hold a day the provider skipped. */
+ * reported: one stands in before the first report and one after the last, for
+ * the days on either side of them. Several in a row hold a day the provider
+ * skipped. */
 export function reportedDays(trend: DailyTrend, end?: string): { days: string[]; first: string; latest: string; past: string } | null {
   const finished = finishedDays(trend, end);
   const days = finished.filter((day) => !trend.gapDates?.includes(day));
-  const [first, latest] = [days[0], days.at(-1)];
-  if (first === undefined || latest === undefined) return null;
-  const standIns = finished.filter((day) => day > latest);
-  return { days, first, latest, past: standIns.length > 1 ? standIns.at(-1)! : latest };
+  const [oldest, latest] = [days[0], days.at(-1)];
+  if (oldest === undefined || latest === undefined) {
+    // Two reports or more, none on the day after another.
+    return finished.length > 2 ? { days, first: finished[1]!, latest: finished.at(-2)!, past: finished.at(-1)! } : null;
+  }
+  const before = finished.filter((day) => day < oldest);
+  const after = finished.filter((day) => day > latest);
+  return { days, first: before[1] ?? oldest, latest, past: after.length > 1 ? after.at(-1)! : latest };
 }
 
 /** The days a provider that states every day skipped. */

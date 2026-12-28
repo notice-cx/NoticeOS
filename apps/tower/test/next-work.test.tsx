@@ -29,16 +29,16 @@ function input() {
     generatedAt: data.executive!.generatedAt, sources: data.recommendationEvidence!,
     handoffs: data.handoffTasks, taskSnapshotAt: data.operator.capturedAt,
     annotations: data.annotations, decisions: data.decisions,
-  }, now);
+  }, now, false);
   return { data, finding, assess };
 }
 
 it("rechecks the goal, available evidence, prior decisions and freshness of existing work", () => {
   const { data, finding, assess } = input();
-  const pick = () => nextProductWork(data, goal, now, assess);
+  const pick = () => nextProductWork(data, goal, now, assess, false);
   expect(pick()).toMatchObject({ mode: "protect", task: { taskId: "ex-1" } });
   data.flags.open = [];
-  expect(nextProductWork(data, "Improve bookings", now, assess)).toBeNull();
+  expect(nextProductWork(data, "Improve bookings", now, assess, false)).toBeNull();
   expect(pick()).toMatchObject({ mode: "prepare", task: { taskId: "ex-2" } });
   data.recommendationEvidence!.truncated = true;
   expect(pick()?.mode).toBe("check");
@@ -55,7 +55,7 @@ it("finds the task filed for the search a finding names, and not one filed for a
   finding.scope = { query: "weekly meal plan" };
   const filed = (key: string) => {
     data.handoffTasks = [{ kind: "query", key, taskId: "ex-3", status: "open", closedAt: null }];
-    return nextProductWork(data, goal, now, assess);
+    return nextProductWork(data, goal, now, assess, false);
   };
   expect(filed("weekly meal plan")).toMatchObject({ source: { kind: "finding", key: finding.key }, task: { taskId: "ex-3" } });
   expect(filed("soup recipes")).toMatchObject({ source: { kind: "finding", key: finding.key }, task: null });
@@ -69,12 +69,12 @@ it("names the task closed last, also when an older one is keyed by the finding",
     { kind: "finding", key: finding.key, taskId: "ex-1", status: "closed", closedAt: "2026-07-20T09:00:00.000Z" },
     { kind: "query", key: "weekly meal plan", rule: finding.key, taskId: "ex-2", status: "closed", closedAt: "2026-07-28T09:00:00.000Z" },
   ];
-  expect(nextProductWork(data, goal, now, assess)).toMatchObject({ task: { taskId: "ex-2" } });
+  expect(nextProductWork(data, goal, now, assess, false)).toMatchObject({ task: { taskId: "ex-2" } });
 });
 
 it("suggests no finding the floor hides, and still leaves the one being measured alone", () => {
   const { data, finding, assess } = input();
-  const pick = () => nextProductWork(data, goal, now, assess);
+  const pick = () => nextProductWork(data, goal, now, assess, false);
   data.flags.open = [];
   finding.revenue = { perMonth: 10, currency: "USD", rate: 0.04 };
   data.executive!.floorUsd = 5;
@@ -97,7 +97,7 @@ it("suggests no finding the floor hides, and still leaves the one being measured
 
 it("keeps a comparison intact and checks an adverse result before suggesting another test", () => {
   const { data, finding, assess } = input();
-  const pick = () => nextProductWork(data, goal, now, assess);
+  const pick = () => nextProductWork(data, goal, now, assess, false);
   data.watches.open.push({
     id: "trial", metricIntegration: "gsc", metric: "impressions", scope: null,
     refKind: "decision", ref: finding.key, registeredAt: "2026-06-01T00:00:00Z",
@@ -113,7 +113,7 @@ it("keeps a comparison intact and checks an adverse result before suggesting ano
   previous.readbackTaskId = "ex-2.1";
   for (const refKind of ["annotation", "decision"] as const) {
     previous.refKind = refKind;
-    expect(nextProductWork(data, "Improve bookings", now, assess)).toMatchObject({ mode: "check", mayPublish: false });
+    expect(nextProductWork(data, "Improve bookings", now, assess, false)).toMatchObject({ mode: "check", mayPublish: false });
     expect(pick()?.mode).toBe("check");
   }
 });
@@ -122,7 +122,7 @@ it("holds the measured search, offers inspection elsewhere and remembers the out
   const { data, finding, assess } = input();
   data.flags.open = [];
   finding.scope = { query: "weekly meal plan" };
-  const pick = () => nextProductWork(data, goal, now, assess);
+  const pick = () => nextProductWork(data, goal, now, assess, false);
   const review = () => understandProduct(data, [], now, goal, [], pick());
   data.watches.open.push({
     id: "window", metricIntegration: "gsc", metric: "clicks", scope: { query: "soup recipes" },
@@ -150,7 +150,7 @@ it("holds the measured search, offers inspection elsewhere and remembers the out
   watch.readbackTaskId = "ex-2";
   expect(pick()?.mode).toBe("wait");
   data.watches.closed.unshift({ ...data.watches.open.pop()!, status: "closed", outcome: "kill_confirmed", closedAt: data.generatedAt });
-  const after = () => nextProductWork(data, "Improve bookings", now, assess);
+  const after = () => nextProductWork(data, "Improve bookings", now, assess, false);
   expect(after()).toMatchObject({ mode: "check", mayPublish: false });
   data.watches.closed[0]!.readbackTaskId = "ex-2.1";
   expect(after()).toBeNull();

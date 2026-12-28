@@ -788,8 +788,10 @@ export async function runFreshnessCheck(env: IngestEnv, nowMs: number = Date.now
  * (pulses received, ledger rows, open flags by severity, cron-run success) in
  * the same envelope shape every asset emits, through the same pulse path. It
  * reports as the store's OS asset; a store with no OS row writes nothing.
+ * `hideBackups`: this workspace does not own the server's backups, so runs it
+ * still holds from an earlier time do not count.
  */
-export async function runAssetZeroPulse(env: Pick<IngestEnv, 'STORE'>, nowMs: number = Date.now()): Promise<WritePulseResult | null> {
+export async function runAssetZeroPulse(env: Pick<IngestEnv, 'STORE'>, nowMs: number = Date.now(), { hideBackups = false } = {}): Promise<WritePulseResult | null> {
   const now = iso(nowMs);
   const dayAgo = iso(nowMs - 24 * 3_600_000);
   const weekAgo = iso(nowMs - 7 * 24 * 3_600_000);
@@ -841,7 +843,7 @@ export async function runAssetZeroPulse(env: Pick<IngestEnv, 'STORE'>, nowMs: nu
   // Cron success is observed from the runner's job-run record. `null` is the
   // honest third state: an empty record is evidence of neither success nor
   // failure, so the metric and its capability are both omitted.
-  const cronRunSuccess = cronRunSuccessValue(cronLatest, nowMs);
+  const cronRunSuccess = cronRunSuccessValue(hideBackups ? cronLatest.filter(run => run.job !== 'backup') : cronLatest, nowMs);
 
   // Tonight's alert shape, written down: open-alert counts are the one thing
   // /alerts states that nothing else keeps a history of.

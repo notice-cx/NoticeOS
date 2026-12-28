@@ -362,7 +362,7 @@ describe("/financials — picking a period", () => {
     state.placeholder = true;
     try {
       const { container } = renderPage(payload({ period: "2026-08" }), "/financials?period=2026-07");
-      expect(screen.queryByText("Loading the ledger…")).toBeNull();
+      expect(screen.queryByText("Loading money…")).toBeNull();
       // The figures and the selector both still say August.
       expect(picker()).toHaveValue("2026-08");
       expect(container.querySelector("[data-period-loading=\"2026-07\"]")).toHaveTextContent("Loading July 2026");
@@ -1796,6 +1796,19 @@ describe("/financials — the month, drawn", () => {
     expect(within(hero).getByRole("link", { name: /Meadow Board Mediavine missing for Aug 12$/ })).toHaveAttribute("href", "/assets/meadow.example/sources");
     expect(container.textContent).not.toContain("440.94");
     expect(container.textContent!.match(/Mediavine/g)).toHaveLength(1);
+  });
+
+  it("keeps costs and confirmed payments when the missing days could not be read, and says so once", () => {
+    const unchecked: Partial<UnreadRevenue> = { through: null, gaps: [], late: true, unchecked: true };
+    const total = { currency: "USD", revenue: 515.94, cost: 200, net: 315.94 };
+    const { container } = renderPage(payload({ months: [{ period: "2026-08", booked: usd(75), estimated: usd(440.94, 200), total,
+      unread: [unread("meadow.example", "Meadow Board", unchecked), unread("northwind.example", "Northwind", unchecked)] }] }));
+    const hero = container.querySelector<HTMLElement>("[data-money-answer]")!;
+    expect(hero.querySelector("[data-money-revenue] dd")).toHaveTextContent(/^—$/);
+    expect(hero.querySelector("[data-money-cost] dd")).toHaveTextContent("$200");
+    expect(hero.querySelector("[data-money-confirmed]")).toHaveTextContent("$75 confirmed revenue");
+    expect(within(hero).getAllByText("Could not check estimated revenue for missing days")).toHaveLength(1);
+    expect(container.textContent).not.toMatch(/440\.94|515\.94/);
   });
 
   it("states no total under the products when the one that failed has no row", () => {

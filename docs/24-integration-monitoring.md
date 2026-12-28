@@ -77,7 +77,7 @@ recorder exception must not turn an irreversible successful action into a
 retryable action failure: outbound sends retain their delivery ID and success
 receipt, with a separate monitoring error. Monitoring never resends messages.
 
-NoticeOS's scheduled runner continues to write `job_runs`. Those rows describe
+Notice's scheduled runner continues to write `job_runs`. Those rows describe
 workflow execution, not arbitrary integration incidents. Configuration stays
 in `config_documents`; credentials stay in `credentials`; neither becomes an
 incident log. Account-wide credential status is setup evidence; capability

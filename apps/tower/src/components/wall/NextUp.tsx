@@ -7,6 +7,7 @@ import { sumWorkWeeks } from "@shared/work";
 import { PropertyFavicon } from "@/components/PropertyFavicon";
 import { LAST_WEEK_BY_TODAY, WorkWeekChip } from "@/components/viz/WorkWeekChip";
 import { formatInt } from "@/lib/format";
+import { useCustomerServer } from "@/lib/browser-context";
 import { operatorState } from "@/lib/operator-posture";
 import { taskPath } from "@/lib/task-path";
 import { cn } from "@/lib/utils";
@@ -53,8 +54,8 @@ export type DecisionsFigure =
  * was, and an old zero is "Tasks out of date" rather than calm. A count above
  * zero is a count however old the reading.
  */
-export function decisionsFigure(operator: OperatorPosture | null | undefined, nowMs: number): DecisionsFigure {
-  const state = operatorState(operator, nowMs);
+export function decisionsFigure(operator: OperatorPosture | null | undefined, nowMs: number, customer: boolean): DecisionsFigure {
+  const state = operatorState(operator, nowMs, customer);
   if (!state || !operator || operator.capturedAt === null || operator.projectCount === 0) {
     return { kind: "word", text: "Tasks unknown" };
   }
@@ -97,7 +98,7 @@ export function NextUp({ next, operator, assets, workAssets, hidden, nowMs }: Ne
   const shown = (asset: string) => !hidden?.has(asset);
   const decisions = (next?.decisions ?? []).filter((decision) => shown(decision.asset));
   const working = (next?.working ?? []).filter((row) => shown(row.asset));
-  const figure = decisionsFigure(operator, nowMs);
+  const figure = decisionsFigure(operator, nowMs, useCustomerServer());
   const [top, ...rest] = decisions;
   const calm = figure.kind === "count" && figure.count === 0 && decisions.length === 0;
   const weeks = sumWorkWeeks(workAssets.filter((asset) => asset.work).map((asset) => asset.work!.weeks));

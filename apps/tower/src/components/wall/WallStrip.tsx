@@ -4,8 +4,6 @@ import { type ConnectionReads } from "@shared/connection-status";
 import type { CountdownConfig } from "@shared/dashboard";
 import { ageMs, formatAge } from "@shared/freshness";
 import type { AssetCard, SystemBand } from "@shared/wall";
-import { compiledLiveSource, compiledSourceVersion } from "@shared/source-version";
-import { compiledAppRelease } from "@shared/app-release";
 import { BrandLockup } from "@/components/BrandLockup";
 import { WallWeather, type WallWeatherState } from "@/components/wall/WallWeather";
 import {
@@ -17,7 +15,6 @@ import {
   type CalendarReadState,
 } from "@/lib/meetings";
 import { demoDocumentUrl } from "@/lib/demo-visit";
-import { useDemoReadonly } from "@/lib/browser-context";
 import { cn } from "@/lib/utils";
 
 // One cohesive read-only header: local time/date, the next meeting and the
@@ -155,14 +152,7 @@ export function WallStrip({ countdown, meetings, calendarState, weather, weather
     </span>
   ) : null;
   const emoji = countdown?.emoji?.trim() ?? "";
-  const demo = useDemoReadonly();
-  const version = compiledSourceVersion();
-  const liveSource = compiledLiveSource();
-  const release = compiledAppRelease();
   const hasAgenda = meeting !== null || calendarState !== undefined || heldSince !== null;
-  const versionDate = version ? new Intl.DateTimeFormat(undefined, {
-    month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
-  }).format(new Date(version.committedAt)) : null;
   const heldCaption = heldSince !== null ? (
     <span className="flex items-baseline gap-1.5 text-wall-strip-label text-muted-foreground tabular-nums" data-strip-held>
       <ClockAlert className="size-4 shrink-0 self-center" aria-hidden />
@@ -199,19 +189,6 @@ export function WallStrip({ countdown, meetings, calendarState, weather, weather
         <span className="wall-strip-brand-primary">
           <BrandLockup size="text" className="text-wall-strip-brand! leading-[1.3]!" />
         </span>
-        {!demo && <span
-          className="wall-strip-version text-wall-strip-label font-normal text-muted-foreground tabular-nums"
-          title={version ? `Commit ${version.commit} · ${version.committedAt}${version.modified ? " · local edits" : ""}` : "Source commit unavailable"}
-          data-strip-version
-        >
-          {liveSource ? <><span>DEV</span><span aria-hidden> · </span></> : null}
-          {version ? <>
-            <span className="font-mono">{version.commit.slice(0, 7)}{version.modified && liveSource ? "*" : null}</span>
-            <span aria-hidden> · </span>
-            <time dateTime={version.committedAt}>{versionDate}</time>
-            {version.modified && !liveSource ? <span> · local edits</span> : null}
-          </> : <span>{release ? `Build ${release.slice(0, 7)}` : "Version unavailable"}</span>}
-        </span>}
       </a>
       {weather ? <WallWeather state={weather} unit={weatherUnit} /> : null}
       <div className="wall-strip-widget wall-strip-clock" data-strip-clock-group>

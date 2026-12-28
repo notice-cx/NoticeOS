@@ -18,6 +18,7 @@ export interface PeopleYesterday {
   total: number;
   /** The same weekday a week before, over the sites that reported both days. */
   previous: number | null;
+  /** The change on those sites alone. */
   changePercent: number | null;
   /** The last fourteen settled days, summed across sites. */
   series: SeriesPoint[];
@@ -36,7 +37,8 @@ export function peopleYesterday(assets: readonly AssetCard[]): PeopleYesterday |
   const previousDate = shiftLabel(date, -7);
   let total = 0;
   let previous = 0;
-  let both = 0;
+  // A site without last week's figure would pass for growth.
+  let comparable = 0;
   const byDate = new Map<string, number>();
   for (const series of settled) {
     const index = new Map(series.map((point) => [point.t, point.v]));
@@ -46,17 +48,16 @@ export function peopleYesterday(assets: readonly AssetCard[]): PeopleYesterday |
     const before = index.get(previousDate);
     if (before !== undefined) {
       previous += before;
-      both += 1;
+      comparable += today;
     }
     for (const point of series) byDate.set(point.t, (byDate.get(point.t) ?? 0) + point.v);
   }
   const series = [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).slice(-14).map(([t, v]) => ({ t, v }));
-  const comparable = both > 0 && previous > 0;
   return {
     date,
     total,
-    previous: comparable ? previous : null,
-    changePercent: comparable ? ((total - previous) / previous) * 100 : null,
+    previous: previous > 0 ? previous : null,
+    changePercent: previous > 0 ? ((comparable - previous) / previous) * 100 : null,
     series,
   };
 }

@@ -1,7 +1,8 @@
 import { moneyFigure, minorToMajorUnits, type MinorMoneyFigure } from '@noticeos/contract/money';
 import { revenueCalendarDate } from "../shared/daily-revenue";
 import { loadPortfolioDailyRevenue } from "./daily-revenue";
-import { loadRevenueCoverage } from "./unread-revenue";
+import { inSnapshot } from "./snapshot";
+import { loadRevenueCoverage, loadUncheckedRevenue } from "./unread-revenue";
 // The /financials read model. Money is summed in minor units and divided once
 // on the way out, so every figure adds up to the cent. Every money query reads
 // the view of current entries only (`./ledger-history`), so a restated figure
@@ -21,7 +22,7 @@ import type {
 } from "../shared/financials";
 import type { WorkspaceStore } from "@noticeos/postgres";
 import { costProvenance, domainOrderTerm } from "../shared/financials";
-import { cents, loadAssetMonths, monthDate } from "./ledger-history";
+import { cents, loadAssetMonths } from "./ledger-history";
 
 // The cost registers' row shapes live in `../shared/financials`, because the
 // page edits these rows.
@@ -87,16 +88,32 @@ export async function buildFinancialsPayload(
     amountMinor: bigint;
     rows: number;
   };
-  const revenueCoverage = await loadRevenueCoverage(store, { now, osTimeZone });
-  const monthRows = await store.read((tx) => tx.query<SourceRow>(
-    `SELECT to_char(l.period_month, 'YYYY-MM') AS period,
-            l.booking_state AS state, l.kind, l.family, l.source,
-            s.display_name AS label, l.currency,
-            SUM(l.amount_minor)::bigint AS "amountMinor", count(*)::int AS rows
-       FROM noticeos.financial_ledger l
-       LEFT JOIN noticeos_ref.revenue_sources s ON l.kind = 'revenue' AND s.source = l.source
-      GROUP BY l.period_month, l.booking_state, l.kind, l.family, l.source, s.display_name, l.currency`,
-  ));
+  /** The amounts and the days missing from them, in one snapshot. */
+  const readMonths = (coverage: typeof loadRevenueCoverage) => inSnapshot(store, async (at) => ({
+    revenueCoverage: await coverage(at, { now, osTimeZone }),
+    monthRows: await at.read((tx) => tx.query<SourceRow>(
+      `SELECT to_char(l.period_month, 'YYYY-MM') AS period,
+              l.booking_state AS state, l.kind, l.family, l.source,
+              s.display_name AS label, l.currency,
+              SUM(l.amount_minor)::bigint AS "amountMinor", count(*)::int AS rows
+         FROM noticeos.financial_ledger l
+         LEFT JOIN noticeos_ref.revenue_sources s ON l.kind = 'revenue' AND s.source = l.source
+        GROUP BY l.period_month, l.booking_state, l.kind, l.family, l.source, s.display_name, l.currency`,
+    )),
+    history: await loadAssetMonths(at),
+    // Which assets reported any revenue: a sum of no rows and a sum of a $0.00
+    // row are both 0, and the page draws "not reported" as a dash.
+    reported: await at.read((tx) => tx.query<{ asset: string; period: string }>(
+      `SELECT DISTINCT asset_id AS asset, to_char(period_month, 'YYYY-MM') AS period
+         FROM noticeos.financial_ledger WHERE kind = 'revenue'`,
+    )),
+  }));
+  const { revenueCoverage, monthRows, history, reported } = await readMonths(loadRevenueCoverage).catch((error: unknown) => {
+    // Costs and confirmed payments stand without it. Amounts that cannot be
+    // read fail again here, and the page with them.
+    console.warn(JSON.stringify({ event: "revenue_coverage_read_failed", message: error instanceof Error ? error.message : String(error) }));
+    return readMonths(loadUncheckedRevenue);
+  });
 
   const byPeriod = new Map<string, {
     booked: MinorMoneyFigure[];
@@ -149,24 +166,10 @@ export async function buildFinancialsPayload(
   const periodIsCurrent = period === currentPeriod;
 
   // --- by asset, month by month ---------------------------------------------
-  // The selected month is a slice of the one grouping the sparklines and the
-  // Wall's `netByMonth` read, so a row never disagrees with its own line.
-  const history = await loadAssetMonths(store);
+  // The selected month is a slice of `history`, the one grouping the sparklines
+  // and the Wall's `netByMonth` read, so a row never disagrees with its own line.
 
-  // Which assets reported any revenue this period: a sum of no rows and a sum
-  // of a $0.00 row are both 0, and the page draws "not reported" as a dash.
-  const reporting = new Set(
-    (
-      await store.read((tx) =>
-        tx.query<{ asset: string }>(
-          `SELECT DISTINCT asset_id AS asset
-             FROM noticeos.financial_ledger
-            WHERE period_month = $1::date AND kind = 'revenue'`,
-          [monthDate(period)],
-        ),
-      )
-    ).map((row) => row.asset),
-  );
+  const reporting = new Set(reported.filter((row) => row.period === period).map((row) => row.asset));
 
   const properties: FinancialProperty[] = [...history.entries()]
     .flatMap(([asset, entry]) => {

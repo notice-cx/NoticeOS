@@ -125,7 +125,7 @@ instructions do not prevent it, structural constraints do.
 
 Two tiers: per-asset `AGENTS.md` (positioning, brand and
 legal rules, do-not-touch, CI bar, deploy model, conventions) and the portfolio
-context in NoticeOS (current focus, scoring config, global guardrails).
+context in Notice (current focus, scoring config, global guardrails).
 
 **The staleness mechanism** (the facts in a pack become inaccurate within
 hours of being written unless they carry dates):

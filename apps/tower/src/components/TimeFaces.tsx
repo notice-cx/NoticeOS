@@ -64,7 +64,7 @@ export function CountdownFace({
       <div className="flex flex-col gap-2.5">
         <div
           className={cn(
-            "grid min-h-0 grid-rows-[6rem_auto] grid-cols-[minmax(5.5rem,0.85fr)_minmax(0,3.15fr)] items-stretch gap-x-2 gap-y-2 sm:grid-cols-[minmax(7rem,1fr)_minmax(0,3fr)] sm:gap-x-3",
+            "grid min-h-0 grid-rows-[minmax(6rem,auto)_auto] grid-cols-[minmax(5.5rem,0.85fr)_minmax(0,3.15fr)] items-stretch gap-x-2 gap-y-2 sm:grid-cols-[minmax(7rem,1fr)_minmax(0,3fr)] sm:gap-x-3",
           )}
           data-countdown-layout
         >
@@ -81,7 +81,7 @@ export function CountdownFace({
             </span>
           </div>
           <div
-            className="col-start-2 row-start-1 flex h-full min-w-0 items-stretch gap-1.5 sm:gap-2"
+            className="col-start-2 row-start-1 flex h-full min-w-0 flex-wrap items-stretch gap-1.5 sm:gap-2"
             aria-label="Time remaining"
             data-countdown-measures
           >
@@ -119,7 +119,8 @@ export function CountdownFace({
                   <div
                     key={unit}
                     className={cn(
-                      "relative isolate flex h-full min-w-0 flex-col justify-center overflow-hidden text-center",
+                      // Whole at any text size: a measure that no longer fits wraps.
+                      "relative isolate flex min-w-max flex-col justify-center overflow-hidden text-center",
                       primary
                         ? "flex-[1.75]"
                         : fineMeasure
@@ -148,7 +149,7 @@ export function CountdownFace({
                       className={`mt-1 px-1 font-semibold uppercase text-muted-foreground ${
                         primary
                           ? "text-wall-label tracking-[0.15em]"
-                          : "text-wall-axis tracking-[0.12em]"
+                          : "text-micro tracking-[0.12em]"
                       }`}
                     >
                       {fineMeasure ? (

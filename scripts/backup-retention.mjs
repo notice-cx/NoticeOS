@@ -47,6 +47,10 @@ export function laterSetName(wanted, sets) {
   return `${day}-2359${Number(second) + 1}`;
 }
 
+/** Whether the report belongs to a set that was saved with a `backup.json`.
+ * The report of a set from before that record existed never names it. */
+export const reportNamesRecord = report => report.includes('`backup.json`');
+
 /** Read the generated format, not the product name in its title: old backups
  * keep the branding they were created with. Null means unrecognized, never
  * permission to delete a manual or malformed report. */

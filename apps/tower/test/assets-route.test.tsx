@@ -607,7 +607,7 @@ describe("Portfolio reports", () => {
     const gaps = container.querySelector<HTMLElement>("[data-home-gaps]")!;
     const more = within(gaps).queryByRole("button", { name: /show \d+ more/i });
     if (more) fireEvent.click(more);
-    expect(within(gaps).getByRole("button", { name: "Make a task for Diversify search referrals" })).toBeInTheDocument();
+    expect(within(gaps).getByRole("button", { name: "File task for Diversify search referrals" })).toBeInTheDocument();
   });
 
   it.each([false, true])("shows a permitted next step when saved channel data is missing (read-only: %s)", restricted => {

@@ -1,6 +1,5 @@
-import { isAmber } from "@shared/freshness";
 import type { AssetCard } from "@shared/wall";
-import { WORK_POLL_CADENCE_HOURS, type WorkPayload } from "@shared/work";
+import type { WorkPayload } from "@shared/work";
 import { OUTCOME_WORDS } from "@/lib/agents-week";
 import { useBrowserRuntime, useCanEditWorkspace, useOwnerPreferences } from "@/lib/browser-context";
 import { browserOwnerKey } from "@/lib/browser-owner";
@@ -8,16 +7,15 @@ import { WEEK_MS, WeeklyReview, type WeeklyIdea, type WeeklyResult } from "./Wee
 
 interface Inputs {
   assets: readonly AssetCard[];
+  /** Undefined too while the tasks are out of date. */
   work: WorkPayload | undefined;
   nowMs: number;
 }
 
 // Only discretionary changes compete here. Keep maintenance, approvals,
 // live investigations and work already in progress out of the comparison.
-function proposals({ assets, work, nowMs }: Inputs): WeeklyIdea[] {
-  if (!work?.capturedAt || Date.parse(work.capturedAt) > nowMs ||
-    isAmber(nowMs, work.capturedAt, WORK_POLL_CADENCE_HOURS) ||
-    work.projects.some(p => !p.ok || p.counts.waiting === null)) return [];
+function proposals({ assets, work }: Inputs): WeeklyIdea[] {
+  if (!work?.capturedAt || work.projects.some(p => !p.ok || p.counts.waiting === null)) return [];
 
   const products = new Map(assets.map(asset => [asset.id, asset]));
   const choices = work.projects.flatMap(project => {

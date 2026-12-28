@@ -9,7 +9,7 @@
 // Starts a disposable throwaway Tower (`scripts/start.mjs`) in a temporary
 // directory and seeds it with invented demo data (`scripts/db-seed.mjs`),
 // unless `--url` names an already-running throwaway Tower. Refuses external
-// URLs and the NoticeOS stack's own ports (`MANAGED_START_PORTS`). Opens the
+// URLs and the Notice stack's own ports (`MANAGED_START_PORTS`). Opens the
 // target at desktop (1440x900) and phone (390x844) in Playwright Chromium,
 // fails non-zero on console errors, uncaught page errors, failed requests,
 // HTTP >= 400 responses, or render failures, and writes one PNG screenshot per
@@ -101,7 +101,7 @@ export function assertThrowawayPort(port, { span = 3 } = {}) {
   for (let offset = 0; offset < span; offset++) {
     const candidate = port + offset;
     if (MANAGED_START_PORTS.includes(candidate)) {
-      throw new Error(`port ${candidate} belongs to the NoticeOS stack (MANAGED_START_PORTS); choose another port.`);
+      throw new Error(`port ${candidate} belongs to the Notice stack (MANAGED_START_PORTS); choose another port.`);
     }
   }
   return port;
@@ -183,7 +183,7 @@ export function resolveTarget(opts, { spawnedPort = null } = {}) {
     }
     const addrPort = parsed.port ? Number(parsed.port) : null;
     if (addrPort !== null && MANAGED_START_PORTS.includes(addrPort)) {
-      throw new Error(`refusing NoticeOS stack port ${addrPort}: ${trimmed}`);
+      throw new Error(`refusing Notice stack port ${addrPort}: ${trimmed}`);
     }
     if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
       throw new Error(`refusing external URL outside the throwaway Tower: ${trimmed}`);
@@ -413,7 +413,7 @@ export async function startThrowawayTower({
         else resolve();
       };
       const onData = () => {
-        if (output.includes('NoticeOS is running:')) finish(null);
+        if (output.includes('Notice is running:')) finish(null);
       };
       child.stdout?.on('data', onData);
       child.stderr?.on('data', onData);

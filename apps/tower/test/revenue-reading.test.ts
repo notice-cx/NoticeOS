@@ -93,6 +93,20 @@ describe("whether a revenue total stands", () => {
     expect(faultText({ ...reading.failed[0]!, gaps: ["2026-09-04", "2026-09-10"] })).toBe("Mediavine missing for 2 days · the first is Sep 4");
   });
 
+  it("leaves a month whose days were not checked unknown, unless the product stopped using the source before it", () => {
+    const faults = (over: Partial<UnreadRevenue>, reads: ConnectionReads) =>
+      readRevenue([unread({ through: null, unchecked: true, ...over })], reads, NOW).failed.map(({ fault }) => fault);
+    const removed: ConnectionReads = { credentials: new Map(), items: [] };
+    expect(faults({}, removed)).toEqual([]);
+    // It reported some of that month, or a later one.
+    expect(faults({ late: false }, removed)).toEqual(["unchecked"]);
+    for (const reads of [connected("mediavine", "healthy"), connected("mediavine", "failing"), { credentials: undefined, items: null }]) {
+      expect(faults({}, reads)).toEqual(["unchecked"]);
+    }
+    // Tempo has no connection to ask.
+    expect(faults({ source: "tempo-mpp", provider: "tempo-mpp" }, removed)).toEqual(["unchecked"]);
+  });
+
   it("reads yesterday by the days of each source it takes in, whatever month the totals show", () => {
     // Midnight in UTC falls inside the source's day: Sep 21 begins on its Sep 20.
     const at = new Date("2026-09-22T23:30:00.000Z");
@@ -146,6 +160,9 @@ describe("whether a revenue total stands", () => {
     expect(at("healthy", "2026-09-23T13:58:00.000Z")).toEqual({ failed: [], through: null, waiting: ["Google AdSense"] });
     expect(at("failing", "2026-09-23T13:58:00.000Z")).toEqual({ failed: [], through: null, waiting: ["Google AdSense"] });
     expect(at("healthy", "2026-09-23T14:01:00.000Z")).toEqual({ failed: [], through: null, waiting: [] });
+    // Tempo's scan is read with the total, so the total holds what it found.
+    const scanned = unread({ source: "tempo-mpp", provider: "tempo-mpp", scan: { state: "working", completedAt: "2026-09-23T14:00:00.000Z" } });
+    expect(readRevenue([scanned], NO_READS, NOW, "2026-09-23T13:59:59.000Z")).toEqual({ failed: [], through: null, waiting: [] });
   });
 
   it.each([["failing", "failing"], ["overdue", "stale"]] as const)("asks a source that leaves out quiet days only for days after its last completed read (%s)", (word, state) => {
@@ -225,6 +242,11 @@ describe("whether a traffic figure stands", () => {
     // The newest day takes in part of the one after it, which nobody has published.
     expect(read([{ lane: "ga4", trend: moved(range(1, 22)) }]).fault).toBeNull();
     expect(read([{ lane: "ga4", trend: moved(range(1, 20)) }]).fault).toBeNull();
+    // A new source: two days around a skipped one, then a third. One day alone skips none.
+    expect(read([{ lane: "ga4", trend: moved(["2026-09-19", "2026-09-21"]) }]).fault).toMatch(/^GA4 missing for 2 days · the first is Sep (?:19|20)$/);
+    expect(read([{ lane: "ga4", trend: moved(["2026-09-18", "2026-09-20", "2026-09-21"]) }]).fault).toMatch(/^GA4 missing for 2 days · the first is Sep (?:18|19)$/);
+    expect(read([{ lane: "ga4", trend: moved(["2026-09-20"]) }]).fault).toBeNull();
+    expect(read([{ lane: "ga4", trend: moved(["2026-09-20", "2026-09-21"]) }]).fault).toBeNull();
   });
 
   it("reads a day Bing left out as a day with nothing in it", () => {

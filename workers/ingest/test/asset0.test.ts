@@ -119,6 +119,15 @@ describe('nightly asset-#0 self-pulse', () => {
       expect(envelope.metrics.cronRunSuccess).toEqual({ last24h: 0, avg7d: 0, total: 0 });
     });
 
+    it('leaves the backups out for a workspace that does not own them', async () => {
+      await insertJobRun('backup', 'failed', minutesAgo(24 * 60));
+      await runAssetZeroPulse(env, Date.now(), { hideBackups: true });
+      expect((await readEnvelope()).capabilities).not.toContain('cronRunSuccess');
+      await insertJobRun('beads-snapshot', 'ran', minutesAgo(1));
+      await runAssetZeroPulse(env, Date.now(), { hideBackups: true });
+      expect((await readEnvelope()).metrics.cronRunSuccess).toEqual({ last24h: 1, avg7d: 1, total: 1 });
+    });
+
     it('counts a stood-down lane as a lane that ran, not one that failed', async () => {
       // `skipped` is a first-class outcome: a poller that stands down because the
       // ingest is restarting has not failed, and calling it a failure would make
