@@ -1,11 +1,13 @@
 import type { RunningVersion } from "@shared/running-version";
 
 /** What an open page can say about the version. `updated` is a page older than
- * the server, which the server no longer answers. */
+ * the server, which no longer answers it. `stopped` is a page that asks no more,
+ * because something else answered for the server. */
 export type RunningVersionState =
   | { kind: "waiting" }
   | { kind: "running"; version: RunningVersion | null }
   | { kind: "updated" }
+  | { kind: "stopped" }
   | { kind: "unreadable" };
 
 export const NO_KNOWN_VERSION = "No known version";
@@ -24,7 +26,7 @@ export function versionName(version: RunningVersion, timeZone?: string): string 
 export function versionText(state: RunningVersionState, timeZone?: string): string | undefined {
   if (state.kind === "waiting") return undefined;
   if (state.kind === "updated") return NOTICE_UPDATED;
-  if (state.kind === "unreadable") return VERSION_UNREADABLE;
+  if (state.kind === "stopped" || state.kind === "unreadable") return VERSION_UNREADABLE;
   if (state.version === null) return NO_KNOWN_VERSION;
   return `Version ${versionName(state.version, timeZone)}${state.version.modified ? " with local changes" : ""}`;
 }

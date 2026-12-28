@@ -11,6 +11,7 @@ import type { SystemBand } from "@shared/wall";
 import { withAppRelease } from "@shared/app-release";
 import { WallStrip } from "@/components/wall/WallStrip";
 import { useRunningVersion } from "@/hooks/useRunningVersion";
+import { ApiError } from "@/lib/api";
 import { createAppRelease } from "@/lib/app-release";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
@@ -74,9 +75,22 @@ describe("the running version", () => {
     expect(line()).toHaveTextContent("Version Sep 6, 2026 · bbbbbbb");
   });
 
+  it("is not named while the server answers with an error, and comes back with the next answer", async () => {
+    fetchRunningVersion.mockResolvedValue({ version: OLD });
+    const { container } = render(<Client><Wall /><RunningVersionLine timeZone={ZONE} /></Client>);
+    const shown = () => ["[data-strip-version]", "[data-running-version]"].map(at => container.querySelector(at)?.textContent);
+    await wait(10);
+    fetchRunningVersion.mockRejectedValue(new ApiError("GET /api/version failed: 503", 503));
+    await wait(60_000);
+    expect(shown()).toEqual(["Couldn’t read the version", "Couldn’t read the version"]);
+    fetchRunningVersion.mockResolvedValue({ version: NEW });
+    await wait(60_000);
+    for (const text of shown()) expect(text).toContain("Version Sep 6, 2026 · bbbbbbb");
+  });
+
   it.each([
     { after: "an update of the app", away: false, wall: "Notice updated", settings: "Notice updated. Reload this page to see the new version." },
-    { after: "a proxy answered for the restarting server", away: true, wall: "Couldn’t read the version", settings: "Couldn’t read the version" },
+    { after: "a proxy answered for the restarting server", away: true, wall: "Couldn’t read the version", settings: "Couldn’t read the version. Reload this page to try again." },
   ])("is no longer the old one on a page the server stopped answering, after $after", async ({ away, wall, settings }) => {
     const [opened, updated] = ["a".repeat(64), "b".repeat(64)];
     let server = { release: opened, version: OLD, away: false };

@@ -11,6 +11,7 @@ export function RunningVersionLine({ timeZone, className }: { timeZone: string |
   return (
     <div className={cn("flex flex-col gap-1 text-xs text-muted-foreground tabular-nums", className)} data-running-version>
       {state.kind === "updated" ? <p>{NOTICE_UPDATED}. Reload this page to see the new version.</p>
+        : state.kind === "stopped" ? <p>{VERSION_UNREADABLE}. Reload this page to try again.</p>
         : state.kind === "unreadable" ? <p>{VERSION_UNREADABLE}</p>
         : version === null ? <p>{NO_KNOWN_VERSION}</p> : (
           <p>Version <span className="whitespace-nowrap">{versionName(version, timeZone)}</span>{version.modified ? " with local changes" : null}</p>

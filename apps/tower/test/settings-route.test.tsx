@@ -379,6 +379,7 @@ describe("/settings", () => {
     expect(section.getByText("Postgres 5432")).toBeVisible();
     // The line under the tabs names a fixed version, so the panel does not repeat it.
     expect(section.queryByText("Checkout commit")).toBeNull();
+    expect(container.querySelector("#installation")).not.toHaveTextContent("aaaaaaa");
     expect(section.getByText("Newer version published")).toBeVisible();
     expect(container.querySelector('[data-installation-command="update"]')).toHaveTextContent("/srv/noticeos/noticeos update");
     expect(container.querySelector('[data-installation-command="status"]')).toHaveTextContent("/srv/noticeos/noticeos status");
