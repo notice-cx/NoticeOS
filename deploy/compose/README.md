@@ -247,7 +247,7 @@ documented in [Run one local job now](../../scripts/README.md#run-one-local-job-
 
 ### Customer mode on the existing app service
 
-The app supports a customer profile for a separately enrolled installation, from a prepared image or a mounted development checkout. Standalone is the default. Both profiles use the existing `noticeos` service, published Tower port and Postgres database. Customer mode uses the current `.wrangler/state/v3` archive at its original bucket name. Hosted reads require workspace-prefixed archives. Older unprefixed archives remain available in standalone mode.
+The app supports a customer profile for a separately enrolled installation, from a prepared image or a mounted development checkout. Standalone is the default. Both profiles use the existing `noticeos` service, published Tower port and Postgres database. Customer mode uses the current `.wrangler/state/v3` archive at its original bucket name. At each start it deletes the calendar events and visitor numbers in the `cache` folder there that are more than a day old. The app no longer shows them, and it fetches new ones when a page needs them. Hosted reads require workspace-prefixed archives. Older unprefixed archives remain available in standalone mode.
 
 The default customer address is the published loopback port. For a Tower already used on a home network, set `towerOrigin` in the private customer declaration to its exact address, such as `http://tower.local:5173`. Its hostname must appear in `TOWER_ALLOWED_HOSTS` and its port must match the existing published port. This opts that installation into browser sign-in over unencrypted HTTP on that network. Use it only on a network where the session can travel over HTTP. The browser cookie belongs to that one host.
 
@@ -364,7 +364,7 @@ private customer declaration. Set `workspaceId`, the saved DataForSEO
 as an object with its `asset` ID and its own `families` array. Only the reports
 named there are collected. A release refuses the whole entry when it names a
 report that release does not have, so add a new report's name, such as
-`competitor-terms` or `competitor-questions`, after the update that brings it,
+`competitor-terms`, `competitor-questions` or `ai-mode`, after the update that brings it,
 and remove it before going back to an earlier release. Set `weekly`
 and `recovery` independently to approve the regular collection and daily
 recovery of reports missed during an internet outage. The same
@@ -426,7 +426,7 @@ To write Home's AI briefing, add `{ "workspaceId": "...", "baseUrl": "https://mo
 
 To send error alerts, data source failures, backup failures and daily revenue notices, connect a webhook in **Integrations**, then add `{ "workspaceId": "...", "webhookId": "..." }` to `revenueNotices`. One entry covers every notification type routed to that webhook. Add an entry for each further webhook the workspace routes to. For Discord, the webhook ID is the number after `/api/webhooks/`. For Slack, it is the two segments after `/services/`, such as `T000/B000`. A service that takes Discord-style webhook addresses at its own domain, such as a self-hosted chat server, also needs its address in the entry: `{ "workspaceId": "...", "webhookId": "...", "origin": "https://chat.example.com" }`. That entry accepts only `https://chat.example.com/api/webhooks/<id>/<token>` for that ID, and refuses the same ID at discord.com or any other address. `origin` is an HTTPS address with no port or path. The encrypted connection holds the complete URL. Daily revenue notices also need their switch in Settings.
 
-Messages go out on the **Operator notifications** schedule, five minutes past each hour by default, and a refused message is sent again on the next run. A message routed to a webhook without an entry stays unsent, and the run is listed as failed in **Workflows**. A failed or missed backup raises its alert at the hourly freshness check. The sender drops messages more than 24 hours old, except a backup alert that is still open.
+Messages go out on the **Operator notifications** schedule, five minutes past each hour by default, and a refused message is sent again on the next run. A message routed to a webhook without an entry stays unsent, and the run is listed as failed in **Workflows**. A failed or missed backup raises its alert at the hourly freshness check. After you remove the backup worker on purpose, an owner pauses the schedule in **System health → Background operations → Backups** and resolves the open alert. The sender drops messages more than 24 hours old, except a backup alert that is still open.
 
 To enable automatic Ntasks search reviews and outcome updates, set `ntasksOrigin`, connect a writable project-scoped service credential and map each asset to its Ntasks project. Add `{ "workspaceId": "...", "serviceId": "..." }` to `taskFollowups`. Use a separate scheduler identity for task writes. A database administrator can create its expiring grant with the following statement after owner enrollment. In a `psql` session for the installation database, set `workspace_id` and `scheduler_id` to the ordinary scheduler’s IDs from the declaration, and `expires_at` to the approved expiration. Save the returned `service_id` with the matching workspace in `taskFollowups`.
 
@@ -446,6 +446,8 @@ Both grants expire. [Renew each one](../../scripts/README.md#renew-a-workspaces-
 Preflight checks that the selected webhook matches the saved Discord connection and that the automatic task grant is active. These two checks run against the local database. The search review job checks the published version against the collected reports before it creates a task. Outcome updates use saved measurements. The separate service grant and the selected Ntasks project's write access must both be active. To stop automatic filings, pause **Search review tasks** and **Outcome task updates** in the schedule editor, or revoke the dedicated service grant. Manual task editing uses the existing Tower connection.
 
 With a configured backup worker, the preflight checks the private backup request channel and verifies access to the saved Ntasks workspace's backup route. In **Integrations → Ntasks**, connect the project-scoped **Service credential**, the **Ntasks workspace ID**, and a separate **Backup credential** with only backup access. The readiness check requires the customer schedule, compiled Tower and ingest Workers, and a ready backup worker. If Ntasks or the backup worker does not answer while the app starts, the app repeats the check until both do. `noticeos backup` runs a manual backup alongside the nightly schedule. `noticeos run-job` remains in the standalone profile; in customer mode people use **Run now** in the app. See the [backup and restore procedure](backup.README.md).
+
+The workspace in `workspaces` shows the backups and gets their alerts. If it is deleted, no other customer sees them. Set `operatorEmail` to the address of the person who runs the server. Until you put another customer in `workspaces`, the app emails that address when a nightly backup fails, through the relay that `mailDelivery` names. One email covers every failed night until a backup finishes, and it names no customer. An older version of the app that does not know `operatorEmail` does not start with it, so take it out before `noticeos rollback`.
 
 Run the isolated full-image test with a prepared local proof image tagged `noticeos-local:compose-proof-<id>`.
 
@@ -697,8 +699,10 @@ pnpm os:status
 
 This is an explicit development mode for that installation. The app mounts
 the checkout read-only and serves the existing Tower port. In standalone mode,
-Vite refreshes UI, styles, Workers and shared source. The Wall shows **DEV**,
-the checkout commit and time, and **live source**.
+Vite refreshes UI, styles, Workers and shared source. **Settings** >
+**Installation** shows the checkout commit and **Live source**. `pnpm os:status`
+prints `mode: development (mounted checkout)` and the commit on its
+`app source:` line.
 
 In customer mode, the app builds saved Tower and Worker source changes into
 new files in its private installation state. It tracks shared modules imported
@@ -831,9 +835,10 @@ docker compose --project-name your-project --file deploy/compose/compose.yaml ex
 docker compose --project-name your-project --file deploy/compose/compose.yaml exec -T noticeos node scripts/signal-history-analyze.mjs --asset example.com --history /state/.local/signal-dumps/history/example.com --out /state/.local/signal-dumps/reports/example.com
 ```
 
-These commands do not collect new provider data. Downloads and reports persist
-on the state mount, under `.local/signal-dumps/downloads/example.com` and
-`.local/signal-dumps/reports/example.com`. Review `executive.json` in the complete report
+These commands do not collect new provider data. Reports persist on the state
+mount, under `.local/signal-dumps/reports/example.com`. The downloads are under
+`.local/signal-dumps/downloads/example.com` until the next daily refresh, which
+deletes each file that equals its stored report. Review `executive.json` in the complete report
 folder before publishing its findings to Tower:
 
 ```sh

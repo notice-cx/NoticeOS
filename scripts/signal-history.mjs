@@ -115,6 +115,11 @@
 // archive. A family resolved whole, and index coverage, read all of their own
 // archives when one of them changes.
 //
+// A run that is given `readArchive` reads the reports the manifest names from
+// the report store and keeps no marks: a stored report never changes under its
+// key. It reads every one of them after a run over files, and when a checksum in
+// the register is not the stored report's.
+//
 // A family's schema is its columns and their types; `schema_id` is their hash,
 // so a new column or a changed type is a new schema id, and every file of the
 // family in that generation is rewritten under it. `derivation_id` hashes the
@@ -220,7 +225,7 @@ const UNREADABLE = 'unreadable';
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Where a run keeps the marks of the archives it read. */
-const MARKS = '.archive-marks.json';
+export const ARCHIVE_MARKS = '.archive-marks.json';
 /** How long before a run a file must have been written for its mark to tell a
  * later write apart: the coarsest file systems step their clock by 2 seconds. */
 const MARK_AGE_MS = 2_000;
@@ -409,16 +414,16 @@ async function markOf(file) {
  * when the file is missing or damaged, and then every archive is read. */
 async function readMarks(output) {
   try {
-    return new Map(Object.entries(JSON.parse(await fs.readFile(path.join(output, MARKS), 'utf8'))));
+    return new Map(Object.entries(JSON.parse(await fs.readFile(path.join(output, ARCHIVE_MARKS), 'utf8'))));
   } catch {
     return new Map();
   }
 }
 
 async function writeMarks(output, marks) {
-  const temporary = path.join(output, `${MARKS}.tmp`);
+  const temporary = path.join(output, `${ARCHIVE_MARKS}.tmp`);
   await fs.writeFile(temporary, `${JSON.stringify(Object.fromEntries(marks))}\n`);
-  await fs.rename(temporary, path.join(output, MARKS));
+  await fs.rename(temporary, path.join(output, ARCHIVE_MARKS));
 }
 
 /**
@@ -678,7 +683,23 @@ export async function publishSignalHistory(
     ? `Another signals:history run took ${output} first; nothing was changed.`
     : `Another signals:history run (process ${holder}) is writing ${output}; nothing was changed.`));
   try {
-    const result = await publishGeneration({ asset, from, to, output, now, readArchive, writeFile: deps.writeFile ?? copyToParquet });
+    const publish = (trustRegister) => publishGeneration({ asset, from, to, output, now, readArchive, trustRegister, writeFile: deps.writeFile ?? copyToParquet });
+    let result;
+    if (!readArchive) result = await publish(true);
+    else {
+      // Marks are kept only by a run over local files. One of those can have been
+      // edited, so its checksum says nothing about the stored report.
+      const marks = path.join(to, ARCHIVE_MARKS);
+      try {
+        result = await publish(!(await fs.access(marks).then(() => true, () => false)));
+      } catch (error) {
+        // A stored report never changes under its key, so the register's
+        // checksum was taken from something else.
+        if (!(error instanceof ArchiveChanged)) throw error;
+        result = await publish(false);
+      }
+      await fs.rm(marks, { force: true });
+    }
     let retention;
     try {
       retention = await pruneHistory(to, now(), deps.beforeRemove);
@@ -692,8 +713,9 @@ export async function publishSignalHistory(
   }
 }
 
-/** One run's publication, under the history's lock. */
-async function publishGeneration({ asset, from, to, output, now, readArchive, writeFile }) {
+/** One run's publication, under the history's lock. Without `trustRegister` it
+ * reads every archive, whatever the previous register says of it. */
+async function publishGeneration({ asset, from, to, output, now, readArchive, trustRegister, writeFile }) {
   const derivation = await derivationOf();
   const previous = await readCurrentGeneration(to);
   // A history the importer wrote first (only its tables) names no site yet.
@@ -720,7 +742,7 @@ async function publishGeneration({ asset, from, to, output, now, readArchive, wr
       asset,
       input: from,
       downloads,
-      previous: await readPreviousSources(connection, to, reusable, Boolean(readArchive)),
+      previous: trustRegister ? await readPreviousSources(connection, to, reusable, Boolean(readArchive)) : new Map(),
       counts,
       durable, readBytes, marks,
     });
@@ -864,7 +886,9 @@ async function publishGeneration({ asset, from, to, output, now, readArchive, wr
     await publishManifest(to, manifest);
     return { published: true, generation: manifest.generation, manifest, ...summary };
   } catch (error) {
-    if (error instanceof ArchiveChanged) await fs.rm(path.join(to, MARKS), { force: true });
+    // Emptied, not removed: the next run reads every archive, and one that reads
+    // the report store still sees that local files came before it.
+    if (error instanceof ArchiveChanged) await writeMarks(to, new Map());
     throw error;
   } finally {
     connection.closeSync();

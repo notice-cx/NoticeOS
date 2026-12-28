@@ -94,7 +94,7 @@ export function systemFlow({ credentials, items, system, nowMs }: SystemFlowInpu
   const posture = system ? scheduledLanePosture(lanes, nowMs) : "unknown";
   const skipped = lanes.filter((lane) => lane.outcome === "skipped").length;
   const latestRun = lanes.reduce<string | null>((at, lane) => (at === null || lane.startedAt > at ? lane.startedAt : at), null);
-  const backups = backupStatus(system?.scheduledLanes ?? [], nowMs, system?.backupSchedule, system?.backupLastGoodAt);
+  const backups = backupStatus(system?.scheduledLanes ?? [], nowMs, system?.backupSchedule, system?.backupLastGoodAt, system?.backupLastGoodFailure);
 
   const nodes: FlowNode[] = [
     ...sourceNodes,
@@ -113,7 +113,7 @@ export function systemFlow({ credentials, items, system, nowMs }: SystemFlowInpu
     },
     {
       id: "collectors",
-      label: "Collectors",
+      label: "Data collection",
       column: 1,
       icon: Download,
       state: failingSources > 0 || lateSources > 0 ? "warn" : sourceNodes.length === 0 ? "idle" : "ok",
@@ -122,7 +122,7 @@ export function systemFlow({ credentials, items, system, nowMs }: SystemFlowInpu
     },
     {
       id: "store",
-      label: "Store",
+      label: "Saved data",
       column: 2,
       icon: Database,
       state: system ? "ok" : "idle",
@@ -130,7 +130,7 @@ export function systemFlow({ credentials, items, system, nowMs }: SystemFlowInpu
     },
     {
       id: "tower",
-      label: "Tower and Wall",
+      label: "App and TV",
       column: 3,
       icon: MonitorSmartphone,
       state: "ok",
@@ -151,7 +151,7 @@ export function systemFlow({ credentials, items, system, nowMs }: SystemFlowInpu
     { from: "runner", to: "collectors", state: posture === "failed" || posture === "silent" ? "broken" : posture === "healthy" ? "flowing" : "idle" },
     { from: "collectors", to: "store", state: sourceNodes.length === 0 ? "idle" : "flowing" },
     { from: "store", to: "tower", state: system ? "flowing" : "idle" },
-    { from: "store", to: "backups", state: backups.state === "failing" ? "broken" : (backups.state === "none" || backups.state === "off") ? "idle" : "flowing" },
+    { from: "store", to: "backups", state: backups.state === "failing" && !backups.failedAfterSaving ? "broken" : (backups.state === "none" || backups.state === "off") ? "idle" : "flowing" },
   ];
   return { nodes, edges };
 }

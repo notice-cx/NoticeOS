@@ -55,8 +55,8 @@ function HostedDemoStatus({ className }: { className?: string }) {
   const age = ageMs(clock, generatedAt);
   return <div role="status" data-status-for="mode:demo" data-demo-viewer
     className={cn(STATUS_CLASS, className)}>
-    <span className="font-medium text-foreground">Synthetic demo · Read only</span>
-    {facts.data?.through ? <span>Scenario through {formatCalendarDate(facts.data.through)}</span> : null}
+    <span className="font-medium text-foreground">Sample data · Read only</span>
+    {facts.data?.through ? <span>Data through {formatCalendarDate(facts.data.through)}</span> : null}
     <span title={generatedAt ?? undefined}>{age === null ? 'Generation time unknown' : `Generated ${formatAge(age)} ago`}</span>
   </div>;
 }
@@ -65,8 +65,8 @@ function ViewerStatusFacts({ viewer, className }: { viewer: DemoViewerDescriptor
   const age = ageMs(now, viewer.generatedAt);
   return (
     <div role="status" data-status-for="mode:demo" data-demo-viewer className={cn(STATUS_CLASS, className)}>
-      <span className="font-medium text-foreground">Synthetic demo · Read only</span>
-      <span>Scenario through {formatCalendarDate(viewer.cutoff.slice(0, 10))}</span>
+      <span className="font-medium text-foreground">Sample data · Read only</span>
+      <span>Data through {formatCalendarDate(viewer.cutoff.slice(0, 10))}</span>
       <span title={viewer.generatedAt ?? undefined}>
         {age === null ? 'Generation time unknown' : `Generated ${formatAge(age)} ago`}
       </span>

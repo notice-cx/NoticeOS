@@ -32,6 +32,13 @@ SELECT DISTINCT ON (r.job) r.job, r.outcome, r.started_at, g.last_ran_at,
  WHERE r.detail IS NULL OR r.detail <> '${MANUAL_RUN_DETAIL}'
  ORDER BY r.job, r.started_at DESC`;
 
+/** A backup firing whose complete set is saved: one that ran, or one that failed
+ * only after saving it, at the offsite copy or the cleanup. Its detail then
+ * says so (`backupRunOutcome`), after any note of the runner. A failed firing a
+ * person started holds only the manual marker, so it does not count. */
+export const COMPLETE_BACKUP_SQL =
+  `(job = 'backup' AND (outcome = 'ran' OR outcome = 'failed' AND detail ~ '(^| · )backup-copy:full-local · backup-failure:'))`;
+
 /** The manual firings the record still holds, newest first (two at one
  * instant, the later recorded first) — what the Workflows page adds to each
  * job's run history. Bounded like every read the page makes. */

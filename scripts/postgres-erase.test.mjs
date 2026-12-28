@@ -188,7 +188,7 @@ test('on a disposable Postgres: Erase history deletes only the removed asset\'s 
 
       // Everything it recorded went, the guarded history included; its row,
       // its icon and the record of who changed it stay.
-      for (const name of ['pulses', 'flags', 'flag_evidence', 'annotations', 'ledger_entries', 'revenue_observations',
+      for (const name of ['pulses', 'flags', 'flag_evidence', 'annotations', 'ledger_entries', 'revenue_observations', 'revenue_reads',
         'mediavine_daily', 'signal_runs', 'signal_observations', 'archive_runs', 'hygiene_checks', 'asset_insight_snapshots',
         'watch_window_readings', 'integration_health_events', 'notification_events']) {
         assert.ok(removed.has(name), `${name}: the fixture's row for the erased asset went`);

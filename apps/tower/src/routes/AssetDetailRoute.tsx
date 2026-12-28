@@ -53,7 +53,6 @@ export { ASSET_TABS, type AssetTab };
 
 export function AssetDetailRoute() {
   const { id = "", tab: tabParam } = useParams();
-  const now = useNow();
   const { hash, search, key: locationKey } = useLocation();
   const navigate = useNavigate();
   const tab = tabFromParam(tabParam);
@@ -68,6 +67,7 @@ export function AssetDetailRoute() {
   // One read per tab: the poll asks for the view of the tab on screen, and a
   // pointer resting on another tab starts that tab's read.
   const { data, isFetching, error, refetch } = useAssetDetail(id, showing);
+  const now = useNow(undefined, data?.generatedAt);
   const prefetchView = usePrefetchAssetDetail(id);
   const hosted = useBrowserRuntime().owner.mode === "hosted";
   const { data: service } = useTaskService(hosted && !!data);

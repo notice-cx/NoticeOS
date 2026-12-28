@@ -1271,13 +1271,14 @@ function backupFailed(facts: AlertFacts): AlertLanguage {
   const cause = /^(.+?)\. (?:Last|No) complete backup\b/.exec(facts.message?.trim() ?? "")?.[1]
     ?? (missedAt && !failedAt ? "Scheduled backup did not finish" : "Backup failed");
   const lastGood = lastGoodAt ? dayLabel(lastGoodAt) : null;
+  const where = i.lastGoodOnlyLocal === true ? "only on this machine" : "";
   const evidence: AlertEvidence[] = [];
   if (failedAt) evidence.push({ polarity: "supporting", source: "Backup failed", detail: "", at: failedAt });
   else if (missedAt) evidence.push({ polarity: "supporting", source: "Backup was due", detail: "", at: missedAt });
-  if (lastGoodAt) evidence.push({ polarity: "supporting", source: "Last complete backup", detail: "", at: lastGoodAt });
+  if (lastGoodAt) evidence.push({ polarity: "supporting", source: "Last complete backup", detail: where, at: lastGoodAt });
   if (copy) evidence.push({ polarity: "supporting", source: "Copies", detail: copy, at: null });
   return {
-    headline: `${cause} — ${lastGood ? `last complete backup ${lastGood}` : "no complete backup in the last 30 days"}`,
+    headline: `${cause} — ${lastGood ? `last complete backup ${lastGood}${where && `, ${where}`}` : "no complete backup in the last 30 days"}`,
     evidence,
   };
 }

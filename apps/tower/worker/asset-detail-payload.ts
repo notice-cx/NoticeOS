@@ -10,6 +10,7 @@ import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSite, type SiteRecord } from "./asset-registry";
 import { loadWorkspaceGoal } from "./product-goal";
 import { loadDailyRevenue, readSiteNames } from "./daily-revenue";
+import { inSnapshot } from "./snapshot";
 import { loadRevenueCoverage } from "./unread-revenue";
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { operatorRevenueClock, revenueCalendarDate } from "../shared/daily-revenue";
@@ -60,6 +61,8 @@ import { readLatestJobRuns } from "./job-runs";
 import { buildPortfolio, buildRules } from "./portfolio-settings";
 import { readRecommendationSources } from "./recommendation-evidence";
 import type {
+  AiModeSearch,
+  AiModeSnapshot,
   AnnotationItem,
   AnnotationKind,
   AnnotationTimeline,
@@ -728,6 +731,26 @@ export function parseSerpPanel(value: unknown): SerpPanelSnapshot | null {
   };
 }
 
+/** The AI Mode answers, or null, on the terms of `parseSerpPanel`. Anything but
+ * a literal boolean is unknown, never `false`. */
+export function parseAiMode(value: unknown): AiModeSnapshot | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const block = value as Partial<AiModeSnapshot>;
+  const reportDate = readOn(block.reportDate);
+  if (reportDate === null || !Array.isArray(block.searches)) return null;
+  const known = (candidate: unknown) => (typeof candidate === "boolean" ? candidate : null);
+  const searches = block.searches.flatMap((row: Partial<AiModeSearch> | null): AiModeSearch[] =>
+    typeof row?.query !== "string" || row.query === "" ? [] : [{
+      query: row.query,
+      answerGiven: known(row.answerGiven),
+      siteCited: known(row.siteCited),
+      citedUrl: typeof row.citedUrl === "string" && row.citedUrl !== "" ? row.citedUrl : null,
+      otherDomains: Array.isArray(row.otherDomains) ? row.otherDomains.filter((domain) => typeof domain === "string") : [],
+      unresolvedLinks: num(row.unresolvedLinks),
+    }]);
+  return searches.length === 0 ? null : { reportDate, searches };
+}
+
 /**
  * The page-grain decision evidence, or null. Same degradation contract as
  * `parseSerpPanel`: absent is ordinary (an older snapshot, or an asset without
@@ -1055,6 +1078,7 @@ function parseExecutiveSnapshot(json: string | null, asset: string): ExecutiveSn
         (snapshot as { searchIntelligence?: unknown }).searchIntelligence,
       ),
       serpPanel: parseSerpPanel((snapshot as { serpPanel?: unknown }).serpPanel),
+      aiMode: parseAiMode((snapshot as { aiMode?: unknown }).aiMode),
       product: parseProductSnapshot((snapshot as { product?: unknown }).product),
       clarity: parseClaritySnapshot((snapshot as { clarity?: unknown }).clarity),
       channels: parseChannelSnapshot((snapshot as { channels?: unknown }).channels),
@@ -1803,8 +1827,6 @@ async function assembleAssetDetail(
   const declaredNoReport = new Set(noNightlyReport ?? []);
   const declared = declaredNoReport.has(id);
 
-  const revenueCoverage = wants("ledger") ? await loadRevenueCoverage(store, { now, osTimeZone, asset: id }) : null;
-
   // Every read that needs only the asset row, issued together. A section the
   // view does not draw is not read at all.
   const [
@@ -1891,7 +1913,10 @@ async function assembleAssetDetail(
     })(),
     // Read on every view: the data-source section in the header needs the
     // recent revenue rows, and the ledger's age rides with them.
-    readLedger(store, id, recentSincePeriod(now), wants("ledger")),
+    inSnapshot(store, async (at) => ({
+      ...await readLedger(at, id, recentSincePeriod(now), wants("ledger")),
+      unread: wants("ledger") ? await loadRevenueCoverage(at, { now, osTimeZone, asset: id }) : null,
+    })),
     // Operator decisions, unjoined: a decision's `key` is the query/finding
     // identity the client already renders. A missing row means untouched.
     wants("decisions") ? loadDecisions(store, id) : null,
@@ -2200,7 +2225,7 @@ async function assembleAssetDetail(
     ...(wants("counters") ? { counters: siteCounters } : {}),
     flags,
     ...(ledgerRead.slice ? { ledger: { ...ledgerRead.slice, periods: ledgerRead.slice.periods.map((month) =>
-      ({ ...month, unread: Object.values(revenueCoverage!(month.period)).flat() })) } } : {}),
+      ({ ...month, unread: Object.values(ledgerRead.unread!(month.period)).flat() })) } } : {}),
     ...(dailyRevenue ? { dailyRevenue: { ...dailyRevenue, ...(archived.length ? { archived } : {}) } } : {}),
     ...(wants("revenueRates") ? { revenueRates: rates } : {}),
     ...(wants("stripe") ? { stripeSubscriptions } : {}),

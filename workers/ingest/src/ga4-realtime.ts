@@ -22,6 +22,7 @@ import type {
   Ga4RealtimeQuota,
 } from '@noticeos/contract';
 import { GA4_PULSE_MINUTES, OS_TIME_ZONE, ga4MinuteBuckets, savedOsTimeZone } from '@noticeos/contract';
+import { GA4_REPORT_TIMEOUT_MS } from '@noticeos/contract/provider-requests';
 import {
   googleCredentialResolver,
   groupGoogleTargetsByAccount,
@@ -48,7 +49,6 @@ import { isolateState } from './isolate-state.js';
 import { arrayField, asRecord, stringField } from './shared.js';
 import { withoutArchived } from './asset-registry.js';
 
-const REQUEST_TIMEOUT_MS = 10_000;
 const TOKEN_REUSE_MS = 50 * 60 * 1_000;
 const TOKEN_CACHE_LIMIT = 64;
 const LAST_5_MINUTES = 'last_5_minutes';
@@ -634,7 +634,7 @@ async function runRealtimeReport(
         'content-type': 'application/json',
       },
       body: JSON.stringify({ ...request, returnPropertyQuota: true }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(GA4_REPORT_TIMEOUT_MS),
     },
   );
   const body = await responseJson(response);

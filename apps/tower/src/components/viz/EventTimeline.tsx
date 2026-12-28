@@ -38,8 +38,10 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 /** The width the layout assumes before (or without) a measurement. */
 const FALLBACK_WIDTH = 560;
-/** Text widths are estimated, never measured: an average glyph at text-xs. */
+/** Text widths are estimated, never measured: an average glyph at text-xs,
+ * whose size at the desk is `TEXT_XS_PX`. */
 const CHAR_PX = 6.4;
+const TEXT_XS_PX = 12;
 /** A span shorter than this on screen is drawn this wide; its age says the truth. */
 const MIN_BAR_PX = 6;
 /** Marks whose centres are closer than this share one bubble. */
@@ -475,9 +477,11 @@ function groupMarks(marks: PlacedEvent[], width: number, laneLabel: (id: string)
  * rows with an open error come first, then an open warning, then the rest in
  * the order given.
  */
-export function layoutEventTimeline(props: EventTimelineProps, plotWidth: number): EventTimelineLayout {
+export function layoutEventTimeline(props: EventTimelineProps, plotWidth: number, textScale = 1): EventTimelineLayout {
   const { lanes, spans = [], events = [], window: range, nowMs, marker, compact = false, nameAll = false, timeZone } = props;
   const width = plotWidth > 0 ? plotWidth : FALLBACK_WIDTH;
+  // Larger type fills the same box as a narrower one does at the desk's type.
+  const typeWidth = width / textScale;
   const scale = timelineScale({ from: range.from, to: range.to, timeZone, width });
   const { fromMs, toMs } = scale;
   const nowX = clamp01(scale.x(nowMs));
@@ -547,14 +551,14 @@ export function layoutEventTimeline(props: EventTimelineProps, plotWidth: number
     const laneSpans = (bySpan.get(key) ?? []).sort(spanPriority);
     const marks = byMark.get(key) ?? [];
     if (laneSpans.length === 0 && marks.length === 0) continue;
-    for (const p of laneSpans) place(p, width, nowX, nameAll);
+    for (const p of laneSpans) place(p, typeWidth, nowX, nameAll);
     const open = laneSpans.filter((p) => p.state !== "closed");
     const state: TimelineLaneState = open.some((p) => p.span.severity === "error") ? "error" : open.length > 0 ? "warn" : "quiet";
     const firstId = laneSpans[0]?.span.lane ?? marks[0]?.event.lane ?? "";
     placed.push({
       lane: compact ? lanes[0] ?? laneFor(firstId) : laneFor(key),
       state,
-      spanRows: packRows(laneSpans, width),
+      spanRows: packRows(laneSpans, typeWidth),
       spans: laneSpans,
       groups: groupMarks(marks, width, laneLabel, nowMs, timeZone),
     });
@@ -567,12 +571,15 @@ export function layoutEventTimeline(props: EventTimelineProps, plotWidth: number
 
 const pct = (share: number) => `${(share * 100).toFixed(3)}%`;
 
+/** A box's width in its own pixels. A scaled-down TV page draws its type and
+ * its boxes smaller alike, so the width is taken before that scale, as the
+ * type size is. */
 function useWidth(ref: RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node) return;
-    const measure = () => setWidth(Math.round(node.getBoundingClientRect().width));
+    const measure = () => setWidth(node.offsetWidth);
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
@@ -739,9 +746,9 @@ function SpanMark({ p, index, below, open, plotWidth, panelId, bind, onPress, st
       data-material-condition={p.span.conditions?.join(" ") || undefined} {...bind}
       className="absolute inset-y-0.5" style={{ left: pct(p.x1), width: pct(p.x2 - p.x1) }}>
       <Trigger href={p.span.href} name={p.name} describedBy={open ? panelId : undefined} onPress={onPress} still={still}
-        className={clsx("group/span absolute inset-y-0 right-0 flex w-full min-w-6 items-center", rounding, tone.quiet && "opacity-80", FOCUS)}>
+        className={clsx("group/span absolute inset-y-0 right-0 flex w-full min-w-6 items-center", rounding, FOCUS)}>
         {p.labelAt === "inside" ? <span aria-hidden className={clsx("absolute inset-0 bg-background", rounding)} /> : null}
-        <span aria-hidden className={clsx("viz-grow-x absolute inset-0", rounding, tone.fill)}
+        <span aria-hidden className={clsx("viz-grow-x absolute inset-0", rounding, tone.fill, tone.quiet && "opacity-80")}
           style={{ "--viz-i": index } as CSSProperties} />
         {clipped ? (
           p.state === "unknown-start"
@@ -775,7 +782,7 @@ function SpanMark({ p, index, below, open, plotWidth, panelId, bind, onPress, st
             style={{ "--viz-i": index } as CSSProperties}>{p.span.label}</span>
         ) : null}
         {p.labelAt === "above" ? (
-          <span aria-hidden data-span-label-above className={clsx(besideTone, "viz-arrive absolute bottom-full whitespace-nowrap bg-background pr-1 text-xs leading-4")}
+          <span aria-hidden data-span-label-above className={clsx(besideTone, "viz-arrive absolute bottom-full whitespace-nowrap bg-background pr-1 text-xs")}
             style={{ "--viz-i": index, right: (p.x2 - p.labelX) * plotWidth, translate: "100%" } as CSSProperties}>{p.span.label}</span>
         ) : null}
       </Trigger>
@@ -880,6 +887,35 @@ function MarkGroup({ group, index, below, open, panelId, bind, onPress, still }:
   );
 }
 
+/** An empty line of the bars' type. Bars and their words are placed over their
+ * row and give it no height, so this is what makes a row taller where the
+ * reader enlarges text, and keeps one row's words off the next. */
+function TypeLine({ className }: { className?: string }) {
+  return <span aria-hidden className={clsx("invisible block select-none text-xs", className)}>&nbsp;</span>;
+}
+
+/** A tick's label is centred on it, except at the plot's ends, where it stays inside. */
+function tickEdge(tick: TimelineTick, plotWidth: number): "start" | "centre" | "end" {
+  return tick.x * plotWidth < 20 ? "start" : (1 - tick.x) * plotWidth < 20 ? "end" : "centre";
+}
+
+/** The ticks whose words fit side by side, from the newest back: one that
+ * would run into the next keeps its rule and drops its words. */
+function apart(ticks: readonly TimelineTick[], plotWidth: number, grow: number): TimelineTick[] {
+  const kept: TimelineTick[] = [];
+  let limit = Number.POSITIVE_INFINITY;
+  for (const tick of [...ticks].reverse()) {
+    const at = tick.x * plotWidth;
+    const label = textPx(tick.label) * grow;
+    const edge = tickEdge(tick, plotWidth);
+    const left = edge === "start" ? at : edge === "end" ? at - label : at - label / 2;
+    if (left + label > limit) continue;
+    kept.unshift(tick);
+    limit = left - 4;
+  }
+  return kept;
+}
+
 /** Ticks, the "since you last looked" band and rule, and the NOW line, ruled
  * through a row's own padding so they read as one line from top to bottom.
  * `bare` keeps only the band and NOW, under a sentence no rule may cross. */
@@ -931,15 +967,22 @@ export function EventTimeline(props: EventTimelineProps) {
   const nowLabel = useRef<HTMLSpanElement>(null);
   const width = useWidth(plot);
   const [nowPx, setNowPx] = useState(0);
-  // After every draw: the label's width follows the type the screen sets.
+  // Text widths are estimated at the desk's type; where the screen sets "Now"
+  // larger (the TV's larger steps, a phone with enlarged text), every estimate
+  // grows by the same ratio. It is read from the type size, not from the
+  // word's width: "Now" is wider than an average word at any size.
+  const [grow, setGrow] = useState(1);
+  // After every draw: the label follows the type the screen sets.
   useLayoutEffect(() => {
-    const measured = nowLabel.current?.offsetWidth ?? 0;
-    if (measured !== nowPx) setNowPx(measured);
+    const label = nowLabel.current;
+    if (!label?.offsetWidth) return;
+    setNowPx(label.offsetWidth);
+    setGrow(Math.max(1, parseFloat(getComputedStyle(label).fontSize) / TEXT_XS_PX || 1));
   });
   const layout = useMemo(
-    () => layoutEventTimeline({ lanes, spans, events, window: range, nowMs, marker, compact, nameAll, timeZone, ariaLabel }, width),
+    () => layoutEventTimeline({ lanes, spans, events, window: range, nowMs, marker, compact, nameAll, timeZone, ariaLabel }, width, grow),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a window or marker is read by value, not identity
-    [lanes, spans, events, range.from, range.to, nowMs, marker?.at, compact, nameAll, timeZone, width],
+    [lanes, spans, events, range.from, range.to, nowMs, marker?.at, compact, nameAll, timeZone, width, grow],
   );
   const { open, handlers, toggle } = useOpenMark();
   const bind = (key: string): MarkBind => (readOnly ? {} : handlers(key));
@@ -954,9 +997,6 @@ export function EventTimeline(props: EventTimelineProps) {
   let panel = 0;
 
   // A tick label never runs into "Now": half its own width plus the word's.
-  // Text widths are estimated at the desk's type; where "Now" measures wider
-  // (the TV's larger steps), every estimate grows by the same ratio.
-  const grow = nowPx > 0 ? Math.max(1, nowPx / (textPx("Now") + 6)) : 1;
   const ticks = layout.scale.ticks.filter((tick) => tick.x > layout.nowX || (layout.nowX - tick.x) * plotWidth >= (textPx(tick.label) / 2) * grow + Math.max(40, nowPx + 8));
 
   return (
@@ -1003,8 +1043,10 @@ export function EventTimeline(props: EventTimelineProps) {
               <div className="relative min-w-0 flex-1">
                 <Furniture layout={layout} />
                 {subRows.map((row, rowIndex) => (
-                  <div key={rowIndex} className={clsx(row.some((p) => p.labelAt === "above") && "pt-4")}>
-                    <div className="relative h-7">
+                  <div key={rowIndex}>
+                    {row.some((p) => p.labelAt === "above") ? <TypeLine /> : null}
+                    <div className="relative min-h-7">
+                      <TypeLine className="py-0.5" />
                       {row.map((p) => {
                         const key = p.span.id;
                         const panelId = `${uid}-p${panel++}`;
@@ -1034,9 +1076,11 @@ export function EventTimeline(props: EventTimelineProps) {
         })}
       </div>
 
-      <div ref={plot} aria-hidden className={clsx("relative h-5", offset)}>
-        {ticks.map((tick) => {
-          const edge = tick.x * plotWidth < 20 ? "start" : (1 - tick.x) * plotWidth < 20 ? "end" : "centre";
+      <div ref={plot} aria-hidden className={clsx("relative min-h-5", offset)}>
+        {/* The words sit 4px down. The TV's tile keeps that room under the axis itself. */}
+        <TypeLine className={readOnly ? undefined : "pt-1"} />
+        {apart(ticks, plotWidth, grow).map((tick) => {
+          const edge = tickEdge(tick, plotWidth);
           return (
             <span key={tick.ms} data-tick={tick.label}
               className={clsx("absolute top-1 whitespace-nowrap text-micro tabular-nums",

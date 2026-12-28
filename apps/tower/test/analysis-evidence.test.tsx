@@ -32,6 +32,7 @@ describe("saved analysis evidence clock", () => {
           { source: "dataforseo/serp-panel", reportDate: "2026-09-04", collectedAt: "2026-09-05T10:00:00Z", status: "error" },
         ] }, handoffs: [], taskSnapshotAt: null, decisions: [], annotations: { items: [], olderCount: 0 } },
         nowMs,
+        false,
       )} />,
     );
     const rows = document.querySelectorAll<HTMLElement>("[data-fact='source']");

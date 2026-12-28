@@ -15,7 +15,6 @@ export const THEME_TEXT_SIZES = [
   "wall-body",
   "wall-detail",
   "wall-micro",
-  "wall-axis",
   "wall-stat",
   "wall-display",
   "wall-hero-sm",

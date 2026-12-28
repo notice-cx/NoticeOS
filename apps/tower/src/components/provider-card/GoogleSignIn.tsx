@@ -395,7 +395,7 @@ function ConsoleSteps({ redirectUri, finish }: { redirectUri: string; finish: Re
       <li className="flex flex-wrap items-center gap-2">
         <StepNumber n={3} />
         <ConsoleLink href="https://console.cloud.google.com/apis/credentials/consent">OAuth consent screen</ConsoleLink>
-        <span>External · you as test user · 2 read-only scopes</span>
+        <span>App name Notice · External · you as test user · 2 read-only scopes</span>
       </li>
       <li className="flex flex-col gap-1">
         <span className="flex flex-wrap items-center gap-2">

@@ -1,4 +1,4 @@
-# Contributing to NoticeOS
+# Contributing to Notice
 
 Start with the [domain model](CONTEXT.md), [report contract](docs/02-signal-contract.md)
 and [repository instructions](AGENTS.md). Keep a change focused on the behavior
@@ -209,7 +209,7 @@ checks you ran. Link the CI run and its generated artifacts when available;
 state any skipped qualification. Keep installation files, private archives,
 backups, credentials and actual task records out of patches and test output.
 
-NoticeOS tracks its work in Ntasks. You do not need access to the
+Notice tracks its work in Ntasks. You do not need access to the
 maintainers' Ntasks to contribute. Use the public repository's
 issue and pull request mechanisms when they are available. Report
 vulnerabilities privately through the [security policy](SECURITY.md).

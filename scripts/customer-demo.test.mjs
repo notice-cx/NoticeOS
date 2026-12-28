@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -8,7 +8,7 @@ import { composeCustomerPlan, verifyComposeCustomerWorkspace } from '../deploy/c
 import { parseAgentAccessLanding } from './agent-access.mjs';
 import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { startCloudPreview } from './cloud-preview.mjs';
-import { previewClient } from './customer-demo.mjs';
+import { publicClient } from './customer-demo.mjs';
 import { demoNtasksSeed } from './demo-ntasks-seed.mjs';
 import { DEMO_ASSETS } from './demo-scenario.mjs';
 import { EMAIL_CODE_PATHS } from './identity-protocol.mjs';
@@ -104,10 +104,12 @@ test('rehearsals start with fresh task boards for exactly the two public product
 // Split requests between the two customer fixtures to stay within each
 // server's initial allowance. The preview can accept both sets at once.
 const workspacePages = ['/demo', '/demo/assets?product=Trail+Notes&health=all', '/demo/agents',
-  '/demo/tasks?view=waiting', '/demo/tasks/tn-map1?project=trailnotes.example', '/demo/financials?period=2026-10'];
+  '/demo/tasks?view=waiting', '/demo/tasks/tn-map1?project=trailnotes.example', '/demo/financials?period=2026-10',
+  '/demo/health/operations/backup?run=backup%402026-10-16T04%3A00%3A00.000Z%2F1'];
 const productPages = ['/demo/assets/trailnotes.example/growth?range=28', '/demo/assets/pinwell.example',
   '/demo/assets/pinwell.example/tasks', '/demo/assets/trailnotes.example/settings', '/demo/tasks/pw-help?project=pinwell.example'];
-const unsupportedPages = ['/demo/agents?workspace=east', '/demo/tasks/tn-1', '/demo/results/',
+const unsupportedPages = ['/demo/health/operations/backup?run=..%2Fprivate', '/demo/workflows?q=backup%402026-10-16T04%3A00%3A00.000Z%2F1',
+  '/demo/health/operations/backup?run=backup%402026-10-16T04%3A00%3A00.000Z%2F..%2F1', '/demo/agents?workspace=east', '/demo/tasks/tn-1', '/demo/results/',
   '/demo/products/light-brief', '/demo/products/weeknight-pantry', '/demo/products/fresh-rows',
   '/demo/assets/lightbrief.example/tasks', '/demo/assets/weeknightpantry.example/settings', '/demo/assets/freshrows.example',
   '/demo/tasks/lb-map1', '/demo/tasks?project=freshrows.example', '/demo/tasks/projects/weeknightpantry.example',
@@ -136,27 +138,50 @@ async function checkSavedLinks(get, headers = {}) {
   }
 }
 
-test('the preview serves only verified sample reports and approved icons from the client build', async () => {
+test('the shared client serves only verified sample reports, approved icons and named client files from the build', async () => {
   const root = testFixtureRoot('notice-sample-');
   try {
-    const file = 'client/assets/sample-reports.json';
-    const publicFiles = [file, 'client/assets/unrelated.json', 'client/demo/favicons/private.example.svg'];
-    const hash = createHash('sha256').update('{}').digest('hex');
-    const artifact = { publicFiles, files: { [file]: hash } };
-    mkdirSync(join(root, 'client/assets'), { recursive: true });
-    writeFileSync(join(root, file), '{}');
-    for (const samplesOnly of [false, true]) {
-      const client = previewClient(root, artifact, { samplesOnly });
+    const contents = { 'client/index.html': '<head>', 'client/assets/sample-reports.json': '{}', 'client/assets/app-a1.js': 'app', 'client/brand/mark.svg': '<svg/>' };
+    const files = {};
+    for (const [name, body] of Object.entries(contents)) {
+      mkdirSync(join(root, name, '..'), { recursive: true });
+      writeFileSync(join(root, name), body);
+      files[name] = createHash('sha256').update(body).digest('hex');
+    }
+    const publicFiles = [...Object.keys(contents), 'client/assets/unrelated.json', 'client/private.js', 'client/demo/favicons/private.example.svg'];
+    const artifact = { publicFiles, files };
+    for (const previewOnly of [false, true]) {
+      const client = publicClient(root, artifact, { previewOnly });
       const report = client.dispatchFetch(origin + '/assets/sample-reports.json');
       assert.equal(report.headers.get('content-type'), 'application/json');
+      assert.equal(report.headers.get('cache-control'), 'no-store');
       assert.deepEqual(await report.json(), {});
-      assert.equal(client.serves('/assets/unrelated.json'), false);
-      assert.equal(client.serves('/demo/favicons/private.example.svg'), false);
+      assert.equal(await client.dispatchFetch(origin + '/').text(), previewOnly ? '<head><meta name="notice-preview" content="demo">' : '<head>');
+      for (const path of ['/assets/unrelated.json', '/private.js', '/index.html', '/assets/', '/demo/favicons/private.example.svg']) {
+        assert.equal(client.serves(path), false, path);
+        assert.equal(client.dispatchFetch(origin + path).status, 404, path);
+      }
+      // A file named after its content is kept; any other is asked for again.
+      for (const [path, caching] of [['/assets/app-a1.js', 'public, max-age=31536000, immutable'], ['/brand/mark.svg', 'public, max-age=0, must-revalidate']]) {
+        const file = client.dispatchFetch(origin + path + '?from=demo'), etag = file.headers.get('etag');
+        assert.deepEqual([file.status, file.headers.get('cache-control')], [200, caching]);
+        for (const ifNoneMatch of [etag, 'W/' + etag, '"other", ' + etag]) {
+          assert.equal(client.dispatchFetch(origin + path, { ifNoneMatch }).status, 304);
+        }
+        assert.equal(client.dispatchFetch(origin + path, { ifNoneMatch: '"other"' }).status, 200);
+      }
     }
-    writeFileSync(join(root, file), '{"changed":true}');
-    assert.throws(() => previewClient(root, artifact));
+    writeFileSync(join(root, 'client/assets/app-a1.js'), 'changed');
+    assert.throws(() => publicClient(root, artifact));
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+/** The files a page names for the browser to load. */
+function pageFiles(html) {
+  const paths = [...html.matchAll(/(?:src|href)="(\/[^"]+)"/gu)].map(match => match[1]);
+  assert.ok(paths.some(path => path.endsWith('.js')));
+  return paths;
+}
 
 async function checkPublicPages(get, paths, headers = {}) {
   for (const path of paths) {
@@ -196,8 +221,7 @@ async function checkPreview(root, artifactRoot) {
     await checkSavedLinks(http);
     await checkPublicPages(http, [...workspacePages, ...productPages, '/demo/tasks/focus', '/demo/settings/members',
       '/demo/health/operations/portfolio-brief', '/demo/alerts/history?asset=pinwell.example&offset=25']);
-    const resources = [...page.matchAll(/(?:src|href)="(\/[^"]+)"/gu)].map(match => match[1]);
-    assert.ok(resources.some(path => path.endsWith('.js')));
+    const resources = pageFiles(page);
     for (const path of resources) {
       const asset = await http(path);
       assert.equal(asset.status, 200, path);
@@ -298,6 +322,34 @@ async function checkTunnel(app, port, workspaceId, cluster) {
   assert.deepEqual(cluster.sql('SELECT DISTINCT ip_address FROM noticeos_identity.auth_session'), [{ ip_address: '127.0.0.1' }]);
 }
 
+// Far more visits at once than the server admits, beside a signed-in customer.
+async function checkCrowd(get, customer, artifactRoot) {
+  const [visits, reads] = await Promise.all([
+    Promise.all(Array.from({ length: 80 }, () => get('/demo', { accept: 'text/html' }))),
+    Promise.all(['/east/agents', '/api/session', '/', '/east'].map(path => get(path, { ...customer, accept: 'text/html' }))),
+  ]);
+  assert.deepEqual(reads.map(reply => reply.status), [200, 200, 200, 200]);
+  const opened = visits.filter(reply => reply.status === 200), busy = visits.filter(reply => reply.status === 429);
+  assert.ok(opened.length && busy.length && opened.length + busy.length === visits.length);
+  assert.ok(busy.every(reply => reply.headers.get('retry-after') === '1' && reply.headers.get('cache-control') === 'no-store'));
+  // The app reads its files from disk. Without them only the demo's page and
+  // the files it loads still answer, so none of those asks the app.
+  const files = pageFiles(await opened[0].text());
+  const client = join(artifactRoot, 'client'), away = join(artifactRoot, 'client-away');
+  renameSync(client, away);
+  try {
+    assert.notEqual((await get('/east/agents', { ...customer, accept: 'text/html' })).status, 200);
+    await new Promise(resolve => { setTimeout(resolve, 1000); });
+    assert.equal((await get('/demo', { accept: 'text/html' })).status, 200);
+    for (const path of files) {
+      const file = await get(path), etag = file.headers.get('etag');
+      assert.equal(file.status, 200, path);
+      assert.equal((await get(path, { 'if-none-match': etag })).status, 304, path);
+    }
+  } finally { renameSync(away, client); }
+  assert.equal((await get('/east/agents', { ...customer, accept: 'text/html' })).status, 200);
+}
+
 test('the deployed customer server shares only the configured synthetic catalog with visitors', { timeout: 120000 }, async t => {
   const root = testFixtureRoot('notice-customer-demo-');
   const port = await availableCustomerPort();
@@ -374,6 +426,7 @@ test('the deployed customer server shares only the configured synthetic catalog 
     }
     assert.equal((await get('/%64emo/data/public', forged)).status, 404);
     assert.equal((await get('/api/session', customer)).status, 200);
+    await checkCrowd(get, customer, artifactRoot);
     const lifecycle = status => db.cluster.run(`UPDATE noticeos.workspaces SET status=:'status' WHERE workspace_id=:'demo'::uuid`,
       { vars: { demo: demoWorkspaceId, status } });
     lifecycle('suspended');

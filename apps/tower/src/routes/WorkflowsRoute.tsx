@@ -10,7 +10,7 @@ import { FilterBar } from '@/components/surface/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { ReadFailed } from '@/components/ReadFailed';
 import { Tabs, TabPanel } from '@/components/Tabs';
-import { ATTENTION, RuntimeNotice, WorkflowLead, WorkflowsAnswer } from './workflows/WorkflowLead';
+import { ATTENTION, RuntimeNotice, WorkflowLead, WorkflowsAnswer, failureNote, knownFailure } from './workflows/WorkflowLead';
 import { WorkflowActivity, WorkflowRunTrigger, WorkflowScheduleTimeline, WorkflowStages, WorkflowStateLabel, workflowDuration } from '@/components/WorkflowVisuals';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -157,8 +157,7 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
             </Button>} />
         <RuntimeNotice data={data} />
       </> : <>
-      <RuntimeNotice data={data} />
-      <WorkflowsAnswer states={all.map(row => row.state)} noun={noun} attentionOnly={filter === 'attention'} inspect={() => {
+      <WorkflowsAnswer rows={all} data={data} noun={noun} attentionOnly={filter === 'attention'} inspect={() => {
         const next = new URLSearchParams(activitySearch);
         next.delete('group');
         next.delete('q');
@@ -193,8 +192,8 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
                 </div>}
                 <div className="divide-y divide-border">{items.map(({ summary, workflow, state }) => <div key={workflow.id} className={cn('grid items-center gap-x-5 gap-y-3 px-4 py-4 transition-colors hover:bg-muted/20 lg:py-5', schedule ? 'lg:grid-cols-[minmax(14rem,1.4fr)_minmax(16rem,2fr)_11rem]' : 'lg:grid-cols-[minmax(14rem,1.6fr)_6rem_minmax(10rem,1fr)_11rem]')}>
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><Link to={`${base}/${workflow.id}`} className="inline-flex min-h-7 items-center gap-2 text-sm font-semibold max-sm:min-h-11 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"><GitBranch className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />{workflow.label}</Link>{workflow.source && <Badge variant="outline" className="font-normal">{workflow.source}</Badge>}</div>
-                {!schedule && <div className="min-w-0 space-y-1"><WorkflowStateLabel state={state} />{state === decidingRun(summary)?.state && failingSiteNames(summary) && <p className="text-xs text-muted-foreground wrap-anywhere">{failingSiteNames(summary)}</p>}</div>}
-                {schedule && workflow.triggerKind === 'event' ? <div className="text-sm text-muted-foreground">Event-triggered delivery</div> : schedule ? <WorkflowScheduleTimeline timezone={data.runtime?.jobs.find((j) => j.id === workflow.id)?.timezone} cron={data.runtime?.jobs.find((j) => j.id === workflow.id)?.cron ?? workflow.cron} enabled={Boolean(data.runtimeFresh && data.runtime?.jobs.find((j) => j.id === workflow.id)?.enabled)} now={now} name={workflow.label} /> : <div className="min-w-0"><WorkflowActivity history={summary.history} name={workflow.label} /><p className="text-xs text-muted-foreground tabular-nums">{summary.latest ? <Link to={`${base}/${workflow.id}?run=${encodeURIComponent(summary.latest.id)}`} title={utcRunReference(summary.latest.startedAt)} className="underline-offset-4 hover:underline"><time dateTime={summary.latest.startedAt}>{workflowRunAge(summary.latest.startedAt, now)}</time></Link> : 'No recorded runs'}</p></div>}
+                {!schedule && <div className="min-w-0 space-y-1"><WorkflowStateLabel state={state} />{state === 'unknown' && knownFailure(summary, state, data) && <p className="text-xs text-error wrap-anywhere">{failureNote(summary)}</p>}{state === decidingRun(summary)?.state && failingSiteNames(summary) && <p className="text-xs text-muted-foreground wrap-anywhere">{failingSiteNames(summary)}</p>}</div>}
+                {schedule && workflow.triggerKind === 'event' ? <div className="text-sm text-muted-foreground">Event-triggered delivery</div> : schedule ? <WorkflowScheduleTimeline timezone={data.runtime?.jobs.find((j) => j.id === workflow.id)?.timezone} cron={data.runtime?.jobs.find((j) => j.id === workflow.id)?.cron ?? workflow.cron} enabled={Boolean(data.runtimeFresh && !data.listedOnly?.includes(workflow.id) && data.runtime?.jobs.find((j) => j.id === workflow.id)?.enabled)} now={now} name={workflow.label} /> : <div className="min-w-0"><WorkflowActivity history={summary.history} name={workflow.label} /><p className="text-xs text-muted-foreground tabular-nums">{summary.latest ? <Link to={`${base}/${workflow.id}?run=${encodeURIComponent(summary.latest.id)}`} title={utcRunReference(summary.latest.startedAt)} className="underline-offset-4 hover:underline"><time dateTime={summary.latest.startedAt}>{workflowRunAge(summary.latest.startedAt, now)}</time></Link> : 'No recorded runs'}</p></div>}
                 <NextRun now={now} workflow={workflow} data={data} />
               </div>)}</div></section>)}
               {!rows.length && <p className="p-8 text-center text-sm text-muted-foreground">No {noun} match these filters.</p>}
@@ -243,7 +242,7 @@ function WorkflowDetail({ id, surface }: { id: string; surface: WorkflowSurface 
   const archiveOutput = id === 'signal-dumps' && failed ? selected?.steps?.findLast(step => step.id === 'archives' && step.state === 'failed')?.output : undefined;
   const failedArchives = archiveOutput?.items.filter(item => item.state === 'failed') ?? [];
   const failedArchiveCount = archiveOutput?.metrics.find(metric => metric.key === 'failed')?.value;
-  const failureLabel = definition?.stages.find(stage => stage.id === failedStep?.id && stage.id !== 'execute')?.label ?? (id === 'portfolio-brief' ? 'Briefing generation failed' : 'Execution failed');
+  const failureLabel = definition?.stages.find(stage => stage.id === failedStep?.id && stage.id !== 'execute')?.label ?? (id === 'portfolio-brief' ? 'Briefing generation failed' : 'Run failed');
   const ExecutionContainer = id === 'backup' || failed ? BackupExecutionDetails : Fragment;
   if (!definition || definition.customerOnly && data && !installedWorkflows(data).some(workflow => workflow.id === id)) {
     return <div className="p-6"><PageHeader title="Workflow not found" breadcrumb={breadcrumb} /></div>;
@@ -314,7 +313,7 @@ function WorkflowDetail({ id, surface }: { id: string; surface: WorkflowSurface 
       {id === 'backup' && <BackupRunDetails run={selected} captured={data.backup} pending={query.isPlaceholderData || Boolean(defaultRun && !runId)} />}
       {!definition.manualOnly ? <RunSettings collapsed={failed} expanded={Boolean(editing)}>
       <div className="flex flex-wrap items-start justify-between gap-4 border-y border-border py-4">
-        <div className="flex flex-wrap gap-x-10 gap-y-3"><div><p className="mb-1 text-xs text-muted-foreground">{definition.triggerKind === 'event' ? 'Recovery check · Local time' : 'Schedule · Local time'}</p><p className="text-sm font-medium tabular-nums">{saved?.enabled ? scheduleLabel(saved.cron, scheduleTimezone(saved), now) : 'Paused'}</p></div><div><p className="mb-1 text-xs text-muted-foreground">{definition.triggerKind === 'event' ? 'Trigger' : 'Next execution'}</p><NextRun now={now} workflow={definition} data={data} showCadence={false} /></div><div><p className="mb-1 text-xs text-muted-foreground">Category</p><p className="text-sm">{workflowGroupLabel(definition.group)}</p></div></div>
+        <div className="flex flex-wrap gap-x-10 gap-y-3"><div><p className="mb-1 text-xs text-muted-foreground">{definition.triggerKind === 'event' ? 'Recovery check · Local time' : 'Schedule · Local time'}</p><p className="text-sm font-medium tabular-nums">{saved?.enabled ? scheduleLabel(saved.cron, scheduleTimezone(saved), now) : 'Paused'}</p></div><div><p className="mb-1 text-xs text-muted-foreground">{definition.triggerKind === 'event' ? 'Trigger' : 'Next run'}</p><NextRun now={now} workflow={definition} data={data} showCadence={false} /></div><div><p className="mb-1 text-xs text-muted-foreground">Category</p><p className="text-sm">{workflowGroupLabel(definition.group)}</p></div></div>
         {/* A collection's schedule is edited with the collection: on the
             Manage panel of a connection that feeds it, or in Settings → Data
             collection for one no connection feeds (`scheduleHref`). This page
@@ -334,20 +333,20 @@ function WorkflowDetail({ id, surface }: { id: string; surface: WorkflowSurface 
         </div>
       </div>
       {definition.triggerKind === 'event' && <p className="text-sm text-muted-foreground">New error alerts and data-source failures trigger delivery. Failed sends retry automatically; recovery checks collect missed events. Pausing stops all delivery.</p>}
-      {!collection && editing && <ScheduleEditor job={definition} overrides={editing.overrides} writable={writable.writable && !query.isError}
+      {!collection && editing && <ScheduleEditor job={definition} listedOnly={data.listedOnly?.includes(id)} overrides={editing.overrides} writable={writable.writable && !query.isError}
         onReload={async () => { const fresh = await query.refetch(); setEditing({ overrides: fresh.data?.overrides ?? null }); }}
         onClose={() => { setEditing(null); requestAnimationFrame(() => editButton.current?.focus()); }} />}
       {!collection && !writable.writable && !(demoReadonly && writable.reason === DEMO_READ_ONLY) && <p className="text-sm text-muted-foreground">{writable.reason}</p>}
       </RunSettings> : null}
-      <ExecutionContainer><section className="space-y-4" aria-label="Workflow execution">
+      <ExecutionContainer><section className="space-y-4" aria-label="Workflow run">
         {failed && <RuntimeNotice data={data} />}
-        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-base font-semibold">Execution stages</h2><label className="flex min-w-0 max-w-full items-center gap-2 text-xs text-muted-foreground">Run<select className={cn(fieldClass, 'min-w-0 max-w-full tabular-nums')} value={runId ?? ''} onChange={(e) => { const next = new URLSearchParams(search); next.set('run', e.target.value); setSearch(next); }}>
+        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-base font-semibold">Steps</h2><label className="flex min-w-0 max-w-full items-center gap-2 text-xs text-muted-foreground">Run<select className={cn(fieldClass, 'min-w-0 max-w-full tabular-nums')} value={runId ?? ''} onChange={(e) => { const next = new URLSearchParams(search); next.set('run', e.target.value); setSearch(next); }}>
           {!runId && <option value="">No recorded run</option>}
           {summary.active && <option value={summary.active.id} title={utcRunReference(summary.active.startedAt)}>{runLabels.get(summary.active.id)}</option>}
           {runId && !summary.runs.some((r) => r.id === runId) && summary.active?.id !== runId && <option value={runId} title={selected ? utcRunReference(selected.startedAt) : undefined}>{selected ? runLabels.get(selected.id) : 'Requested run unavailable'}</option>}
           {summary.runs.map((run) => <option key={run.id} value={run.id} title={utcRunReference(run.startedAt)}>{runLabels.get(run.id)}</option>)}
         </select></label></div>
-        {selected ? <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground tabular-nums">{selected.state === 'running' && (!data.runtimeFresh || !data.observationsFresh) ? <WorkflowStateLabel state="unknown" label="Progress unconfirmed" /> : null}<span>Duration {workflowDuration(selected.startedAt, selected.finishedAt)}</span><span>{selected.definitionVersion ? `Version ${selected.definitionVersion}` : 'Version unavailable'}</span></div> : runId ? query.isPlaceholderData ? <p role="status" data-status-for={`workflow-run:${runId}`} className="text-sm text-muted-foreground">Loading execution…</p> : <p className="text-sm text-warn">This run is not in the retained execution history.</p> : null}
+        {selected ? <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground tabular-nums">{selected.state === 'running' && (!data.runtimeFresh || !data.observationsFresh) ? <WorkflowStateLabel state="unknown" label="Progress unconfirmed" /> : null}<span>Duration {workflowDuration(selected.startedAt, selected.finishedAt)}</span><span>{selected.definitionVersion ? `Version ${selected.definitionVersion}` : 'Version unavailable'}</span></div> : runId ? query.isPlaceholderData ? <p role="status" data-status-for={`workflow-run:${runId}`} className="text-sm text-muted-foreground">Loading run…</p> : <p className="text-sm text-warn">This run is no longer in the history.</p> : null}
         <WorkflowStages key={selected?.id ?? 'definition'} definition={definition} run={selected ?? null} fresh={data.runtimeFresh && data.observationsFresh} summarizedFailure={failedStep ? { id: failedStep.id, attempt: failedStep.attempt } : undefined} />
       </section></ExecutionContainer>
       {summary.runs.length > 1 ? <details className="space-y-3" aria-label="Recent runs"><summary className="cursor-pointer text-sm text-muted-foreground underline underline-offset-4">Recent runs · {Math.min(10, summary.runs.length)}</summary>

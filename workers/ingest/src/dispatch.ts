@@ -510,7 +510,7 @@ export async function runCollectNow(
       if (!candidate || laneDeclined(asset, 'dataforseo', cfg.laneRegister)) continue;
       if (families) {
         const due = await competitorReportsDue(env, [dataForSeoTarget(candidate, undefined, cfg.laneRegister)], startedAt.slice(0, 10), cfg.recoveryFollows);
-        const owned = dataForSeoFamiliesFor(asset, today, cfg.serpPanelConfig);
+        const owned = dataForSeoFamiliesFor(asset, today, cfg.serpPanelConfig, families);
         if (!families.every((family) => owned.includes(family) && due(asset, family) !== 'not-due')) continue;
         if (families.some((family) => due(asset, family) === 'unknown')) {
           sites.push({ asset, outcome: 'failed', code: LOCAL_STORE_FAILED });

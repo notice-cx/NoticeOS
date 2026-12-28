@@ -1,4 +1,5 @@
 import type { Ga4PropertyQuota, Ga4RealtimeDay } from '@noticeos/contract';
+import { GA4_REPORT_TIMEOUT_MS } from '@noticeos/contract/provider-requests';
 import { javascriptInstant, type WorkspaceStore } from '@noticeos/postgres';
 import { cachedGa4Read, ga4CacheScope, type Ga4ReadCache } from './ga4-read-cache.js';
 import { Ga4ReadError, ga4ReadFailure } from './ga4-read-errors.js';
@@ -74,7 +75,7 @@ async function minuteReport(property: string, accessToken: string, fetchImpl: ty
     method: 'POST', headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
     body: JSON.stringify({ dimensions: [{ name: 'dateHourMinute' }], metrics: [{ name: 'activeUsers' }], dateRanges: [{ startDate, endDate }],
       orderBys: [{ dimension: { dimensionName: 'dateHourMinute' } }], limit: ROW_LIMIT, returnPropertyQuota: true }),
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(GA4_REPORT_TIMEOUT_MS),
   };
   const { response, body: raw } = await readGa4CoreReport(read.store, property, fetchImpl, init,
     { lane: 'ga4-comparison', clock: read.clock, maxBytes: MAX_REPORT_BYTES });

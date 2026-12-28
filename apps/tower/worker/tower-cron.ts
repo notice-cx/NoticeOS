@@ -31,7 +31,8 @@ export const BRIEFING_TICK: string = SCHEDULED_JOBS.find((job) => job.id === 'po
 
 /** What a briefing reads: the selected sites' Wall, work, revenue and readings
  * as of `at`, packed to the model's budget, or why there is nothing to read. */
-export async function portfolioBriefEvidence(store: WorkspaceStore, cfg: TowerConfig, at: Date, hideBackups = false): Promise<{ evidence: PortfolioBriefEvidence } | { skipped: string }> {
+export async function portfolioBriefEvidence(store: WorkspaceStore, cfg: TowerConfig, at: Date,
+  { customer, hideBackups = false }: { customer: boolean; hideBackups?: boolean }): Promise<{ evidence: PortfolioBriefEvidence } | { skipped: string }> {
   const reviewAssetIds = cfg.portfolioReviewAssetIds ?? null;
   if (reviewAssetIds?.length === 0) return { skipped: 'No products are selected for AI portfolio review' };
   const selected = reviewAssetIds === null ? null : new Set(reviewAssetIds);
@@ -50,7 +51,7 @@ export async function portfolioBriefEvidence(store: WorkspaceStore, cfg: TowerCo
     loadPortfolioBriefReadings(store, { now: at, assets, timeZone: cfg.osTimeZone, reviewAssetIds }),
     loadPortfolioBriefAcquisition(store, { now: at, assets }),
   ]);
-  const base = buildPortfolioBriefEvidence(wall, work, { now: at, revenueByAsset, reviewAssetIds });
+  const base = buildPortfolioBriefEvidence(wall, work, { now: at, revenueByAsset, reviewAssetIds, customer });
   return { evidence: packPortfolioBriefContext({ ...base, facts: [...base.facts, ...readings.facts, ...acquisition.facts],
     insightEvidenceIds: [...base.insightEvidenceIds, ...readings.insightEvidenceIds, ...acquisition.insightEvidenceIds] }) };
 }
@@ -96,7 +97,7 @@ export async function runTowerCron(cron: string, env: TowerCronEnv, now: () => D
       const state = await env.briefing.ingest.portfolioBrief();
       if (state.state === 'disconnected') return 'Connect a model provider before generating a briefing';
       if (state.state === 'unsupported') return 'Briefing generation is unavailable';
-      const gathered = await portfolioBriefEvidence(env.STORE, await env.briefing.config(), now());
+      const gathered = await portfolioBriefEvidence(env.STORE, await env.briefing.config(), now(), { customer: false });
       if ('skipped' in gathered) return gathered.skipped;
       const { evidence } = gathered;
       capture.input({ evidence, freshnessMs: PORTFOLIO_BRIEF_FRESHNESS_MS });

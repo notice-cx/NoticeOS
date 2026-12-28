@@ -1,7 +1,7 @@
-import { LATEST_JOB_RUNS_SQL } from "@noticeos/contract";
+import { COMPLETE_BACKUP_SQL, LATEST_JOB_RUNS_SQL } from "@noticeos/contract";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readBackupFailureDetail } from "../../../packages/contract/src/backup-evidence.mjs";
-import type { ScheduledLane, ScheduledLaneOutcome } from "../shared/wall";
+import type { ScheduledLane, ScheduledLaneOutcome, SystemBand } from "../shared/wall";
 
 type LatestJobRunRow = {
   job: string;
@@ -40,11 +40,13 @@ export async function readLatestJobRuns(store: WorkspaceStore, hideBackups = fal
 }
 
 /** A manual-only backup has no scheduled firing to appear in the lane read.
- * Read its good copy separately so it cannot make a silent scheduler look alive. */
-export async function readBackupLastGoodAt(store: WorkspaceStore): Promise<string | null> {
-  const rows = await store.read((tx) => tx.query<{ last_ran_at: string | null }>(
-    "SELECT max(started_at) AS last_ran_at FROM noticeos.job_runs WHERE job = 'backup' AND outcome = 'ran'",
+ * Read its good copy separately so it cannot make a silent scheduler look alive.
+ * A run that failed only after saving a complete set made a good copy too. */
+export async function readLastGoodBackup(store: WorkspaceStore): Promise<Pick<SystemBand, "backupLastGoodAt" | "backupLastGoodFailure">> {
+  const [row] = await store.read((tx) => tx.query<{ started_at: string; detail: string | null }>(
+    `SELECT started_at, detail FROM noticeos.job_runs WHERE ${COMPLETE_BACKUP_SQL} ORDER BY started_at DESC LIMIT 1`,
   ));
-  const at = rows[0]?.last_ran_at;
-  return at == null ? null : javascriptInstant(at);
+  if (!row) return { backupLastGoodAt: null };
+  const failure = readBackupFailureDetail(row.detail);
+  return { backupLastGoodAt: javascriptInstant(row.started_at), ...(failure ? { backupLastGoodFailure: failure } : {}) };
 }

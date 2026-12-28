@@ -5,6 +5,8 @@ export declare const APPLICATION_ROLE = "noticeos_app";
 export declare const WORKSPACE_SETTING = "noticeos.workspace_id";
 /** Connections one store opens at most, unless told otherwise. */
 export declare const DEFAULT_MAX_CONNECTIONS = 5;
+/** How long a unit of work waits for its connection before it fails. */
+export declare const CONNECTION_TIMEOUT_MS = 10000;
 /** A value a statement's parameter may carry (see the header for each rule). */
 export type SqlValue = string | number | bigint | boolean | Date | Uint8Array | null | readonly SqlValue[];
 /** One row: column name → value, parsed by the rules in the header. */
@@ -21,6 +23,9 @@ export interface Transaction {
 export interface TransactionOptions {
     /** Open the transaction READ ONLY: a reader that cannot write by mistake. */
     readonly readOnly?: boolean;
+    /** Open it REPEATABLE READ: every statement sees the store as the first one
+     * found it, so figures read one after another belong together. */
+    readonly snapshot?: boolean;
 }
 export interface PostgresStore {
     /** The installation's one workspace id, named by the store; see the header.
@@ -109,8 +114,9 @@ export interface WorkspaceStore {
     /** The workspace this store acts for: the one the caller named, or the
      * store's only one, asked once. */
     workspaceId(): Promise<string>;
-    /** `work` in one READ ONLY transaction in the workspace. */
-    read<T>(work: (tx: Transaction) => Promise<T>): Promise<T>;
+    /** `work` in one READ ONLY transaction in the workspace. With `snapshot`,
+     * a write that lands between its statements shows in none of them. */
+    read<T>(work: (tx: Transaction) => Promise<T>, options?: Pick<TransactionOptions, 'snapshot'>): Promise<T>;
     /** `work` in one transaction in the workspace, committed whole or not at all. */
     write<T>(work: (tx: Transaction) => Promise<T>): Promise<T>;
     /** Close every connection; a closed store runs no more work. */

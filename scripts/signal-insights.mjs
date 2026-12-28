@@ -520,6 +520,30 @@ function serpPanelSnapshot(families, market) {
   };
 }
 
+/**
+ * What Google AI Mode answered for each tracked query, from the newest report.
+ * Null for a site without the report. A value the report left empty stays null:
+ * a failed search and a link nobody could follow say nothing about the site.
+ */
+function aiModeSnapshot(families) {
+  const input = latestSnapshotRows(families, 'dataforseo-ai-mode');
+  const searches = input
+    .map((row) => ({
+      query: text(row.query).trim(),
+      answerGiven: nullableBoolean(row.answer_given),
+      siteCited: nullableBoolean(row.site_cited),
+      citedUrl: text(row.cited_url) || null,
+      otherDomains: text(row.other_domains)
+        .split('|')
+        .map((domain) => domain.trim())
+        .filter(Boolean),
+      unresolvedLinks: nullableNumber(row.unresolved_links),
+    }))
+    .filter((search) => search.query);
+  if (searches.length === 0) return null;
+  return { reportDate: text(input[0].report_date), searches };
+}
+
 function preferHigherResult(current, candidate) {
   if (!current) return candidate;
   const currentRank = nullableNumber(current.rank_group) ?? Infinity;
@@ -6047,6 +6071,7 @@ export function buildExecutiveSnapshot({
   const allRows = [...families.values()].flat();
   const window = dateWindow(allRows);
   const serpPanel = serpPanelSnapshot(families, market);
+  const aiMode = aiModeSnapshot(families);
   const clarity = claritySnapshot(asset, families, archives);
   return {
     schemaVersion: 1,
@@ -6071,6 +6096,7 @@ export function buildExecutiveSnapshot({
     // Absent, not null, for a property with no panel: the key's presence is the
     // claim that a panel exists.
     ...(serpPanel ? { serpPanel } : {}),
+    ...(aiMode ? { aiMode } : {}),
     // null when no PostHog family was ever collected for this property — the
     // Tower says "not collected", never a row of zeros.
     product: posthog.product,

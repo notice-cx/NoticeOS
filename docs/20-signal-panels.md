@@ -1,13 +1,13 @@
 # 20 — Signal panels: the read contract for asset repos
 
 *Each asset has a panel: its GA4, Google Search Console, Bing Webmaster,
-DataForSEO, PostHog and Clarity reports, which NoticeOS collects centrally,
+DataForSEO, PostHog and Clarity reports, which Notice collects centrally,
 flattens into one table per report family and rebuilds every day. **An agent
-working on an asset reads its panel through NoticeOS's MCP panel tools. It
+working on an asset reads its panel through Notice's MCP panel tools. It
 never calls a provider about the asset.***
 
 This doc is written for the agent working in an asset's repo, not for
-NoticeOS. If you are here to change how panels are produced, the code is
+Notice. If you are here to change how panels are produced, the code is
 `scripts/signal-panels-refresh.mjs`, the roster is the stored
 `signal-panels` config document (seeded from
 [`config/signal-panels.json`](../config/signal-panels.json)), and the
@@ -26,7 +26,7 @@ serves five read-only tools. Each one names the workspace from
 |---|---|
 | `list_panels` | Every asset with a published panel: its latest version, when it was built, and the report families that need attention. |
 | `get_panel` | One version of an asset's panel (the latest unless `version` names another): when it was built, every report family with its newest report day, its age on the day of the read and its collection status, every table with its columns and row count, the versions kept, and the reading rules below in short form. |
-| `get_search_review` | A weekly search summary from a single panel version. It lists tracked-search coverage, comparable dates, the largest week-over-week click changes of Search Console and Bing pages and queries, the largest four-week click changes of Search Console and Bing pages, the pages that dropped out of those reports, the terms and questions competitors win, related source status and SQL to reproduce the figures. |
+| `get_search_review` | A weekly search summary from a single panel version. It lists tracked-search coverage, comparable dates, the largest week-over-week click changes of Search Console and Bing pages and queries, the largest four-week click changes of Search Console and Bing pages, the pages that dropped out of those reports, the terms and questions competitors win, the Google AI Mode answers for the tracked searches, related source status and SQL to reproduce the figures. |
 | `query_panel` | One read-only SQL `SELECT` in DuckDB's dialect over a version's tables, named after their files (`posthog-web-vitals.csv` is `posthog_web_vitals`). It returns the column names and types and at most `max_rows` rows (200 unless named, 2000 at most), and marks a result it cut short. |
 | `read_panel_document` | One of a version's JSON documents: `executive`, `summary`, `freshness` or `report`. A part larger than 64 KB returns as an outline of its keys; `pointer` (a JSON Pointer such as `/items/0`) selects a part. |
 
@@ -102,7 +102,7 @@ with its size and sha256.
   stored as written; older ones are stored gzipped and return the same rows.
 - Consecutive versions share disk space for identical CSVs when the filesystem supports hard links. The analyzer checks the previous file's bytes before reusing it. A changed CSV gets a separate file.
 - **Cite the version you read in a finding**, so a later reader opens the same
-  evidence. A review task filed by NoticeOS records the version it covers in
+  evidence. A review task filed by Notice records the version it covers in
   `noticeos_panel_version` and names it in its description.
 - A version that is no longer kept is refused with the latest version's name.
   No tool substitutes another version for the one you asked for.
@@ -136,7 +136,7 @@ raw rows page by page.
 
 ## On the OS's own machine
 
-The same versions are files on the machine NoticeOS runs on, under the
+The same versions are files on the machine Notice runs on, under the
 installation's `state/.local/signal-dumps/reports/` (in a checkout without
 Docker, the checkout's `.local/signal-dumps/reports/`). `<asset>` there is a
 link to the latest version in `<asset>.reports/`. The files are working data,
@@ -146,7 +146,7 @@ asset repo.
 ## Repeated report evidence
 
 A refresh records `stability` inside `freshness.json`, separately from collection
-health. It reads only local downloaded archives, with up to four report dates
+health. It reads only reports that are already stored, with up to four report dates
 per family, 64 archives per refresh and 8 MiB per archive. Tracked-search
 archives go first to retain the request roster. The other families follow
 in name order. Inputs outside those limits, unreadable inputs, empty normalized
@@ -164,9 +164,7 @@ normalized value do. Equal summary totals can accompany changed query rows.
 
 This assessment compares distinct report dates. Same-report-date replacement
 continues to use the archive and manifest rules. Repeated provider answers do
-not change collection health or establish a collection failure. Manual download
-and refresh use one path rule:
-`<root>/<asset>/<integration>/<report>/<reportDate>.json`.
+not change collection health or establish a collection failure.
 
 Backlink findings keep provider-observed new, lost and raw net domain totals.
 A same-report-date referring-domain sample records assessed spam scores using
@@ -282,6 +280,7 @@ four files that are not raw families:
 | `dataforseo-llm-mentions-*.csv` | AI mention totals from Google and ChatGPT, read every 28 days. Each file's newest `report_date` is the day of the reading. Launched assets only. |
 | `dataforseo-competitor-terms.csv` | **What do competitors rank for that we do not?** One row per term and competitor: `competitor_domain`, `competitor_rank`, `competitor_url`, `search_volume`, `keyword_difficulty`. Read every 28 days at most. Only where a competitor report exists. |
 | `dataforseo-competitor-questions.csv` | **Where does an AI answer name a competitor and not us?** One row per question and `ai_platform`: `competitor_domain`, `competitor_url` (the page the answer names), `ai_search_volume`. The same question in other words has its own row. Read every 28 days at most. Only where a competitor report exists. |
+| `dataforseo-ai-mode.csv` | **Does Google AI Mode link to us, and to whom instead?** One row per tracked query of a weekly reading: `answer_given`, `site_cited`, `cited_url` (our first linked page), `cited_pages`, `other_domains` (separated by a vertical bar), `unresolved_links` and `google_links`. An empty `answer_given` is unknown, never "no"; `provider_status` says why a search failed. `site_cited` is false only for an answer that does not link to us, and empty when there is no answer or it is unknown. Only where the settings [name the report](08-seo-geo-signals.md#google-ai-mode-report). |
 | `dataforseo-serp-panel.csv` | The tracked-query result-page panel (doc 08 §S1b). Configured assets only. **Two rows per term** — one per `device` (`mobile`, `desktop`); never sum or average across them. `query_label` groups the rows by the **bet** each query measures, where the panel defines one. |
 | `index-coverage.csv` | **How many of our pages are indexed, and is that number moving?** Bing's own count, one row per measured day, plus the sitemap URL counts we submitted. **Derived** from families already archived — no collector, no quota. See the contract below: it is Bing's index, it is asset-level, and it has no data about any single URL. |
 | `clarity-url-3d.csv` | Behavior rankings from Microsoft Clarity. Configured projects only; an asset that moved to PostHog keeps it as history. |
@@ -474,7 +473,7 @@ second question, using data the nightly Bing collection already archived.
 
 | | |
 |---|---|
-| **Provider** | **Bing Webmaster Tools**, and only Bing. Derived from the `crawl-stats` and `feeds` families this directory already carries — `GetCrawlStats` reports `InIndex`, Bing's count of this asset's pages in its index, and `GetFeeds` reports each submitted sitemap's `UrlCount`. **Google has no Index Coverage API**; its per-URL Inspection endpoint would need a separate, quota-limited collection that NoticeOS does not have yet. |
+| **Provider** | **Bing Webmaster Tools**, and only Bing. Derived from the `crawl-stats` and `feeds` families this directory already carries — `GetCrawlStats` reports `InIndex`, Bing's count of this asset's pages in its index, and `GetFeeds` reports each submitted sitemap's `UrlCount`. **Google has no Index Coverage API**; its per-URL Inspection endpoint would need a separate, quota-limited collection that Notice does not have yet. |
 | **Cost** | Zero. No request, no quota, no credential: it is a view over archives the `15 12 * * *` cron already wrote. |
 | **Grain** | Two, separated by `row_grain`. `site-day` — one row per day Bing measured: `pages_in_index`, `pages_crawled`, `crawl_errors`, `blocked_by_robots_txt`. `sitemap` — one row per submitted sitemap from the **newest collection only**: `urls_submitted`, `sitemap_status`, `sitemap_last_crawled`. |
 | **Refresh** | Daily, with the Bing collection. Bing re-sends the whole daily series every collection, so a repeated day is a **revision**: the newest collection is kept and nothing is summed across runs. |
@@ -518,7 +517,7 @@ Tower's **Home** page with a link to its task.
    that collection when available. Report expected coverage as unknown if the
    roster was unavailable. Assess organic results and AI Overview citations
    separately. If full coverage arrives with implausible organic domains, hold
-   rank and competitor conclusions, link the issue in the NoticeOS tracker,
+   rank and competitor conclusions, link the issue in the Notice tracker,
    and continue with independent evidence.
 2. **Read due experiments and check protections.** Find the asset's open
    measurement readbacks and standing protections. Check `git log` on the
@@ -722,10 +721,10 @@ links to this doc instead of copying it, so it does not need to change when this
 doc changes.
 
 ```markdown
-## Search, traffic and product data come from NoticeOS
+## Search, traffic and product data come from Notice
 
 Never call GA4, Search Console, Bing Webmaster, DataForSEO, PostHog or Clarity
-about this asset. NoticeOS collects them centrally and rebuilds this asset's
+about this asset. Notice collects them centrally and rebuilds this asset's
 panel every day. Read it through the `notice` MCP server's panel tools:
 `get_panel` with `asset: "<asset>"` first (its `attention` list names what is
 failing, missing or old), then `query_panel` for SQL over its tables. Cite the
@@ -733,7 +732,7 @@ panel version you read in any finding.
 
 Absent rows are unknown, never zero; `provisional=1` days are still filling in;
 read one `report_date` at a time and never add `people` across rows.
-Full contract and reading rules: docs/20-signal-panels.md in the NoticeOS repository.
+Full contract and reading rules: docs/20-signal-panels.md in the Notice repository.
 Missing a report family you need? File it in the OS's own task project — do not
 add a collector here.
 ```
@@ -777,8 +776,7 @@ add a collector here.
   collections have started. The weekly search collection can end hours later. When
   it ends, the refresh runs once more, unless the next one is due within the
   hour. It goes through each asset in the stored `signal-panels`
-  roster, fetches only
-  archives this machine does not already hold, publishes Parquet history and
+  roster, reads the stored reports in place, publishes Parquet history and
   analyzes that exact generation in a bounded DuckDB child. Reports,
   `signal-trend-daily.csv`, `crux-page-speed.csv` and `freshness.json` become
   visible together at
@@ -789,6 +787,13 @@ add a collector here.
   Integrations page) and records each family's state in that asset's
   `freshness.json`; a failed read is recorded as unavailable and the panel
   still publishes.
+- **It keeps no copy of a report.** Notice stores every collected report
+  compressed, and the refresh reads it from there. An earlier version also kept
+  each report as a plain file under `.local/signal-dumps/downloads/<asset>/`.
+  After a refresh has published an asset's panel, it deletes those files: each
+  one only after the stored report was read again and had the same content. Every
+  other file stays. The panel uses such a file only where the store cannot give
+  its report.
 - **It costs nothing.** A pass makes **zero provider calls**. Every byte it
   writes was already fetched by the collectors above; the refresh reads them
   back out of R2 and Postgres through the running ingest Worker

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { checkoutRelative, installationDir } from './installation.mjs';
 
-// The product is called NoticeOS; the old name comes back one label or import
+// The product is called Notice; its first name, ReindexOS, comes back one label or import
 // at a time. Rule 1: no screen, page or tracked Markdown says it, bar the
 // historical records below. Rule 2: no import of `@reindex-os/`, and no
 // `Reindex…` identifier or `x-reindex-` wire name in product code. The legacy
@@ -188,7 +188,7 @@ test('nothing a person reads calls the product by its old name', () => {
     const text = withoutSharedBlocks(file, readFileSync(path.join(REPO_ROOT, file), 'utf8'));
     for (const hit of oldNameLines(text)) offenders.push(`${file}:${hit.line}  ${hit.text}`);
   }
-  assert.deepEqual(offenders, [], `the product is NoticeOS; rename these, or record a dated file in HISTORICAL_PATHS with its reason:\n${offenders.join('\n')}`);
+  assert.deepEqual(offenders, [], `the product is Notice; rename these, or record a dated file in HISTORICAL_PATHS with its reason:\n${offenders.join('\n')}`);
 });
 
 test('every historical entry still names a tracked record', () => {

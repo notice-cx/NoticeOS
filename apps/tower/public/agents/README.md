@@ -17,10 +17,10 @@ Exact download URLs and SHA-256 hashes are in [sources.json](sources.json).
 Files are unmodified: preserve aspect ratio and original colors. The Claude and OpenAI
 icons are full square tiles with their own backgrounds and clear space, sized
 by CSS to fill their frames. Do not crop or recolor the artwork to fit the
-NoticeOS palette.
+Notice palette.
 
 These marks remain the property of their respective owners. They are
 included to identify which maker's agent did the work, without claiming
 endorsement or an open-source license for the marks. Maker brand and
 trademark terms continue to apply; they are not relicensed under any
-NoticeOS source-code license.
+Notice source-code license.

@@ -87,6 +87,17 @@ export declare function readSearchReview(store: Store, ref: PanelRef, asOf: stri
             }[];
         } | null;
     };
+    aiMode: {
+        reportDate: string;
+        searches: {
+            otherDomains: string[];
+            query: string;
+            answerGiven: boolean | null;
+            siteCited: boolean | null;
+            citedUrl: string | null;
+            unresolvedLinks: number | null;
+        }[];
+    } | null;
     comparisons: {
         gscProperty: {
             grain: string;

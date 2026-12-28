@@ -2,7 +2,7 @@
 reviewed: 2026-12-09
 ---
 
-# AGENTS.md — NoticeOS repo context pack
+# AGENTS.md — Notice repo context pack
 
 Standing invariants, conventions and approval rules for this repository. Detailed
 Git, CI, CodeRabbit, temporary-storage and local Compose recovery procedures live
@@ -10,7 +10,7 @@ in [agent workflow reference](docs/reference/agent-workflow.md).
 
 ## What this repo is
 
-NoticeOS is a closed loop around a ledger — Sense → Attribute → Decide → Act →
+Notice is a closed loop around a ledger — Sense → Attribute → Decide → Act →
 Learn — for improving the return on a portfolio of websites and software
 products, and reduces operator oversight for each class of change only as far as
 that class's record of outcomes allows. It observes each asset, attributes
@@ -44,6 +44,7 @@ Workspaces glob from `apps/*`, `workers/*`, `packages/*`, plus `docs`. Root
 - **Comments & literal docs.** Comments state non-obvious why or invariants (no task ids, dates or histories). In `docs/`, READMEs and this file, state literally what a thing shows or does: no metaphors, anthropomorphism or unbackticked internal vocabulary (`lane`, `bead`, `pulse`, `knob`); quote UI labels verbatim.
 - **Derived state & SQL.** Derive statuses from observed facts; manual states record human decisions only. SQL is `snake_case` with numbered append-only migrations; never truncate history.
 - **Design:** [doc 14](docs/14-design.md) ([screen composition](docs/14-design.md#screen-composition)). Reuse `apps/tower/src/components/`; keep tokens in CSS (`tabular-nums` in stat components); `scripts/ui-lexicon.test.mjs` and `scripts/ui-noun.test.mjs` enforce plain nouns.
+- **Product name.** Write Notice in everything a person reads. `noticeos` stays only in names that machines use, such as the repository, packages, images, commands and stored data ([list](docs/06-operations.md#legacy-names)).
 - **Neutral code (`pnpm check:neutral`).** Product code names no installation assets, accounts, paths or non-UTC time zones; fixtures use `example.com`.
 - **Generated docs (`pnpm generate`, `pnpm generate -- --check`).** Regenerate command/config blocks (`scripts/README.md`, `docs/reference/commands.md`, `config/*.README.md`, `docs/reference/configuration.md`) and Postgres revision matrices from source.
 - **Flags & attribution.** Flags carry `severity` (`info|warn|error`) × `kind` (`anomaly|opportunity|milestone`, milestone always `info`); business-count rules require 8 aligned historical periods, interval + noise filter, unknown stays unknown and measured zero stays zero (doc 02). Surfaces under an open measurement window stay unchanged until readback (doc 03).
@@ -101,8 +102,8 @@ Keep the primary checkout on `main`; make changes in a separate Git worktree,
 push a branch and open a PR; never commit to or push `main` directly. Stage only
 intended changes, follow [Conventional Commits](CONTRIBUTING.md#commit-messages-and-pull-request-titles)
 with `Refs: <task-id>` in the footer, and never amend or force-push shared
-branches. A rate-limited CodeRabbit check passes without a review: get the change
-[reviewed before or after the merge](docs/reference/agent-workflow.md#when-coderabbit-did-not-review-the-final-commit).
+branches. A rate-limited CodeRabbit check passes without a review, but the merge
+still needs an approval: [get the change reviewed](docs/reference/agent-workflow.md#when-coderabbit-did-not-review-the-final-commit).
 Dismiss a [stale CodeRabbit change request](docs/reference/agent-workflow.md#clear-a-stale-coderabbit-change-request)
 without asking the owner. Full PR, CodeRabbit and CI workflow: [agent workflow](docs/reference/agent-workflow.md).
 

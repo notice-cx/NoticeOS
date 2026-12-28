@@ -165,7 +165,7 @@ source, or built here when none is published
 [fresh-install exception](../AGENTS.md#hard-invariants): it refuses existing
 folder content, project containers, volumes or network, and an existing
 selector, before it makes anything. The frozen schema, the one
-workspace and the NoticeOS task project are applied inside a one-off app
+workspace and the Notice task project are applied inside a one-off app
 container (`scripts/os-setup-container.mjs`).
 
 `scripts/os-convert-legacy.mjs` moves a legacy installation, one with Compose
@@ -179,7 +179,7 @@ never changes the old files and never migrates. Both are described in the
 # Prepare an asset repository's context
 
 Follow [the task project guide](../docs/guides/connect-a-task-project.md), then from the
-NoticeOS checkout:
+Notice checkout:
 
 ```sh
 pnpm project:prepare -- --repo /absolute/project-checkout --check
@@ -402,7 +402,7 @@ login whose account permits local forwarding only to the Tower's loopback
 port (`NOTICEOS_TOWER_PORT`; 5173 below), as `127.0.0.1:5173`
 (`AuthenticationMethods publickey`, `PasswordAuthentication no`,
 `KbdInteractiveAuthentication no`, `AllowTcpForwarding local`,
-`PermitOpen 127.0.0.1:5173`, `GatewayPorts no`, `MaxSessions 0`); NoticeOS
+`PermitOpen 127.0.0.1:5173`, `GatewayPorts no`, `MaxSessions 0`); Notice
 does not configure the machine's SSH service.
 
 ```sh
@@ -516,7 +516,7 @@ can conclude that no action is warranted. See
 ## The MCP endpoint
 
 **One MCP connection.** The demo deployment answers `POST /api/mcp`
-([`hosted-mcp.mts`](hosted-mcp.mts)) with every NoticeOS tool:
+([`hosted-mcp.mts`](hosted-mcp.mts)) with every Notice tool:
 `list_workspaces`, `get_task_guide`, the task tools, which it runs in the
 demo's own Ntasks as a visitor, and the Tower's read-model tools
 ([`read-model-tools.mts`](read-model-tools.mts)). A standalone installation
@@ -967,7 +967,7 @@ when they target the same database.
    Use a port outside the Tower's own ports and the reserved development ports.
    Prepare the team's workspace and project there. Create a service
    credential with write access to exactly the new team's project. Choose
-   a project that another NoticeOS workspace has never reserved.
+   a project that another Notice workspace has never reserved.
 2. Make a separate operator-owned plan file with mode `0600`. Use the fields
    in the [owner plan above](#enroll-the-owner-of-an-existing-standalone-workspace),
    with these values:
@@ -1259,7 +1259,7 @@ settings and store.
 ### Preview a workspace from an offline backup
 
 Use PostgreSQL 18 and an explicitly selected, owner-only custom-format
-Postgres dump. A NoticeOS backup folder can be selected with `--backup-dir`
+Postgres dump. A Notice backup folder can be selected with `--backup-dir`
 instead of `--dump`. Run the command without `--out` to identify the sole
 workspace and review the selected evidence counts. For a backup containing
 several workspaces, replace `--only-workspace` with `--workspace <uuid>`.
@@ -1474,7 +1474,9 @@ object per provider/report/date and writes
 `.local/signal-dumps/downloads/<asset>/<integration>/<report>/<date>.json`
 plus a `manifest.json` that keeps every report day an earlier download or
 `signals:refresh` recorded, so a filtered run never forgets a later
-collection.
+collection. The files are for the commands below: the next `signals:refresh`
+deletes each one that equals its stored report. To keep them, name another
+folder with `--out`.
 
 `signals:history` publishes that downloads folder as Parquet files DuckDB
 reads, one dataset per report family (`scripts/signal-archive.mjs` decides
@@ -1485,6 +1487,10 @@ every generation published in the last 30 days and the newest
 (`KEEP_GENERATIONS_DAYS` in `scripts/history-files.mjs`). To read a
 generation, take the highest-numbered manifest under `generations/` and give
 DuckDB the files it lists, never a glob of `data/`.
+
+`signals:history` reads only the files in the downloads folder, so download without a
+filter first: a report day with no file there is missing from the generation it
+publishes. The next `signals:refresh` puts the recorded days back.
 
 A run reads only the archives that are new or changed, and those it needs to
 write a changed file again: the same family's archives of that month. It keeps
@@ -1503,8 +1509,12 @@ modification time. The limits:
   archive to write its month, it fails and publishes nothing, and the next run
   reads every archive.
 
-To have every archive read, delete `.archive-marks.json`. A change to the archive
-rules does the same.
+To have every archive read, delete `.archive-marks.json` and run `signals:history`
+again. A change to the archive rules does the same.
+
+`signals:refresh` reads stored reports instead of files and keeps no marks. The
+first refresh after a run over files reads every stored report again. So does the
+refresh after one in which a plain copy stood in because the store failed.
 
 `signals:analyze-history` reads one generation into one CSV per report
 family, `executive.json`, `summary.json` and `report.json`, bounded in a
@@ -1531,7 +1541,7 @@ own price:
 
 ```bash
 pnpm signals:collect -- --asset example.com --families serp-panel
-pnpm signals:collect -- --asset example.com                               # every family it is due
+pnpm signals:collect -- --asset example.com                               # every family it is due, except ai-mode
 pnpm signals:collect -- --asset example.com --families 'posthog-*'        # PostHog, through the daily collector
 pnpm signals:collect -- --asset example.com --families posthog --start 2026-09-08 --end 2026-09-22
 pnpm signals:collect -- --asset example.com --families visitor-devices,visitor-landings --start 2026-09-01 --end 2026-09-28   # past days of the GA4 visitor reports
@@ -1575,8 +1585,8 @@ pnpm signals:refresh -- --no-publish        # local preview; Tower advice unchan
 
 Each pass reads its roster, history window and freshness setting from the
 stored `config/signal-panels.json` document through the running ingest, never
-a checkout export. Each enabled asset downloads only missing archives,
-publishes its Parquet history, then analyzes that generation in the bounded
+a checkout export. For each enabled asset it reads the stored reports in place,
+publishes their Parquet history, then analyzes that generation in the bounded
 child. The reports publish together with `signal-trend-daily.csv` — the
 normalized daily asset-level series, the only file in the panel dir that can be
 summed — and `freshness.json`, which grades each integration's newest report
@@ -1591,6 +1601,24 @@ older ones gzipped (`scripts/panel-versions.mts`), and the MCP panel tools
 read them (`scripts/panel-mcp.mts`). It costs nothing: zero provider calls.
 What an asset repo may conclude from a panel is
 [doc 20](../docs/20-signal-panels.md).
+
+`.local/signal-dumps/downloads/<asset>/manifest.json` records the reports a
+panel is made from, also those from before the window. When the store no longer
+lists a recorded report, as after a restored database, the record follows the
+store's list, and the pass says how many reports left the panel. A day returns
+when the store lists it again, with the report the store then has for it. A record
+that is damaged, or gone although the asset has a history, is made again from that
+list, also when a filtered `signals:download` ran in between. A report the store
+lists and cannot give stops that asset's refresh, and the previous panel stays.
+
+An earlier version kept a plain copy of each report beside that file. After the
+last asset, a pass deletes the copies of each asset it refreshed, for up to 10
+minutes from its start; the next pass goes on with the rest. It deletes a copy
+only when the report store has just given the same bytes. It keeps every other
+file and says how many copies it kept. `--no-publish` deletes none. An earlier
+version reads only those files: after going back to one, run
+`signals:download` for each asset before its next refresh, or its panels lack
+the days before the window.
 
 ## The executive rules
 

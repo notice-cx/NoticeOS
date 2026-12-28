@@ -252,6 +252,10 @@ describe("the Assets answer's visitors", () => {
     expect(figure([card({ id: "a.example", activeUsers: week((index) => (index === 7 ? 120 : 100)) })]))
       .toMatchObject({ value: "120", note: "↑ 20%" });
     expect(figure([card({ id: "a.example", activeUsers: people(3, 50) })])?.note).toBeUndefined();
+    // A product that joined this week counts in the total, not in the change.
+    const joined = { ...week(() => 500), series: week(() => 500).series.slice(-2) };
+    expect(figure([card({ id: "a.example", activeUsers: week((index) => (index === 7 ? 120 : 100)) }), card({ id: "new.example", activeUsers: joined })]))
+      .toMatchObject({ value: "620", note: expect.stringMatching(/^↑ 20%/) });
     expect(figure([card({ id: "a.example" })])).toBeNull();
   });
 

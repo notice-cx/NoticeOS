@@ -50,6 +50,16 @@ export function serpDomainSource(reportedDomain: string, value: string): DomainS
   return { reportedDomain, urlDomain, googleUrlKind: internal ? 'internal' : hosted ? 'hosted' : null };
 }
 
+/** What a link to Google itself is: a redirect to a page that its address does
+ * not name, or one of Google's own pages. Null for every other site, Google's
+ * separate sites such as `support.google.com` among them. */
+export function googleLinkKind(value: string): 'redirect' | 'own' | null {
+  let url: URL;
+  try { url = new URL(value); } catch { return null; }
+  if (!GOOGLE_SEARCH_DOMAIN.test(url.hostname)) return null;
+  return /^\/(?:goto|url|imgres|aclk)\/?$/u.test(url.pathname) ? 'redirect' : 'own';
+}
+
 /** The newest report date and its first row for each search and device. */
 function newestPanel<Row extends { report_date: string; query: string; device: string }>(rows: readonly Row[]): { reportDate: string; newest: Map<string, Row> } | null {
   const reportDate = rows.reduce((latest, row) => row.report_date > latest ? row.report_date : latest, '');

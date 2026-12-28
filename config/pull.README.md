@@ -1,6 +1,6 @@
 # `pull.json` — the assets whose nightly pulse the OS fetches
 
-NoticeOS runs local-first: an asset that cannot reach the OS to *push* its
+Notice runs local-first: an asset that cannot reach the OS to *push* its
 nightly pulse is instead **pulled**. A nightly cron fetches each enabled row's
 own self-report endpoint, turns the response into a contract envelope, and
 writes it through the same path as an inbound `POST /api/pulse`, so a pulled

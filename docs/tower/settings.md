@@ -31,7 +31,7 @@ The **All products** label marks rules that apply across your portfolio. Lower *
 
 The schedules of the collections no connection feeds, one row each, such as **Nightly reports** and **Live traffic and counters**. A collection fed by a connection is scheduled on its **Manage** panel on **Integrations**.
 
-Under the schedules are the search panels' history window (**Each pass requests**, **Cost per pass**) and freshness bar. **Nightly report pulls** lists each asset whose report the product fetches.
+Under the schedules, **Search history to read** sets how many days of search history each refresh reads (**Each refresh reads**, **Cost per refresh**), and **Stale after** sets how old a source may get before it is marked stale. **Nightly report pulls** lists each asset whose report the product fetches.
 
 ### TV dashboard
 
@@ -54,7 +54,7 @@ Shown only on a standalone installation: where it is installed and what it runs,
 - **Databases**: the ports for your own tools, such as **Postgres 5432 · Tasks 3306**.
 - **Version**: the commit the app runs; on a development stack, **Live source from a checkout; git updates it.**
 - **Updates**: whether a newer version is published.
-- **Last good backup**: the age of the newest backup that completed, scheduled or started by hand.
+- **Last good backup**: the age of the newest complete backup, scheduled or started by hand. A scheduled run that saved a complete backup and then failed to clean up old ones, or to copy it to the offsite folder, counts too. A run started by hand counts when every step finished.
 - **Commands**: the status command to copy: `pnpm os:status` from a checkout, or `<folder>/noticeos status` without one. Status, logs, apply and update run in a terminal on the machine.
 
 ### Members
@@ -101,14 +101,14 @@ Select **Disconnect** and **Confirm disconnect** to end an agent's access to Not
 - An unresolvable zone shows **Unknown zone · UTC used**.
 - **not read yet** means the spend has not been read this session.
 - Before any reports exist the alert-rules replay shows **No reports to replay yet**.
-- The freshness bar shows **Fits the window** or **Outside the window**.
+- **Stale after** shows **Within the history** when it is no longer than **Search history to read**, or **Longer than the history** when it is.
 - **Nightly report pulls** shows each asset as **Enabled** or **Paused**, or **None · assets send their own**.
 - **No countdown set.** means the top strip shows none; **Saved countdown is invalid** shows why a saved countdown cannot be drawn.
 - Unclaimed assets are marked **No owner**.
 - **Ntasks** shows **Checking**, **Connected** with the address, **Not connected**, or **Unknown** when the installation's ingest did not answer. **Ntasks project** shows **No project with this prefix** when the credential reaches no project with that prefix, and **Unknown** before Ntasks has been read.
 - **Found** shows **Unknown** when no project could be read, instead of marking every row as found. On a hosted view the Task projects section shows **Read-only here**.
 - **Updates** shows **Current**, **Newer version published** with the update command, **Live source** on a development stack, or **Unknown** when the image registry returned no result. From a checkout, a newer version adds **Pull main in the checkout first.**
-- **Last good backup** shows **never** before the first completed backup. **Failed** is amber after one scheduled backup fails and red after two, and clears when a backup completes.
+- **Last good backup** shows **never** before the first completed backup. **Missed** is amber after one scheduled backup fails, **Failed** is red after two, and both clear when a backup completes. When a complete backup was saved and only a later step failed, the label is **Backup cleanup failed** or **Offsite copy failed** instead, and the age is that backup's; after a failed offsite copy it adds **only on this machine**.
 - **Folder** shows the apply command, with **Apply the current settings to show the folder and ports here.**, while the app runs without the current stack settings.
 - When saves are paused the page shows a notice once at the top and every field shows a lock.
 

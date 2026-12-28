@@ -14,14 +14,13 @@ function work(projects: Partial<WorkProject>[]): WorkPayload {
   } as WorkPayload;
 }
 
-const NOW = Date.parse("2026-10-16T12:00:00.000Z");
 afterEach(cleanup);
 const agent = (id: string, closedRecent: number, inProgress = 0) => ({ id, model: "example-model", closedRecent, inProgress });
 
 // The Home summary shows known work separately from an unread snapshot.
 describe("AgentsLine", () => {
   it("sums each agent's completed and active tasks across projects and excludes human work", () => {
-    const { container } = render(<MemoryRouter><AgentsLine nowMs={NOW} work={work([
+    const { container } = render(<MemoryRouter><AgentsLine work={work([
       { workers: [agent("agent-a", 9, 2), { id: "Mara", model: null, closedRecent: 40, inProgress: 10 }] },
       { workers: [agent("agent-a", 3), agent("agent-b", 2, 1)] },
     ])} /></MemoryRouter>);
@@ -35,7 +34,7 @@ describe("AgentsLine", () => {
   });
 
   it("shows maker icons by worker name and all of a generic worker's reported models", () => {
-    render(<MemoryRouter><AgentsLine nowMs={NOW} work={work([
+    render(<MemoryRouter><AgentsLine work={work([
       { workers: [agent("claude-reviewer", 4), { ...agent("worker-1", 3), model: "unrecognized-model" }, { ...agent("worker-2", 2), model: "GPT-5-Codex" }] },
       { workers: [{ ...agent("worker-1", 1), model: "Opus 5.5" }] },
     ])} /></MemoryRouter>);
@@ -52,7 +51,7 @@ describe("AgentsLine", () => {
   });
 
   it("bounds the worker preview to three rows while keeping totals for all agents", () => {
-    const { container } = render(<MemoryRouter><AgentsLine nowMs={NOW} work={work([
+    const { container } = render(<MemoryRouter><AgentsLine work={work([
       { workers: [agent("fourth", 1), agent("first", 4), agent("third", 2), agent("second", 3)] },
     ])} /></MemoryRouter>);
     expect(container.querySelector("[data-agents-closed]")).toHaveTextContent(/^10$/);
@@ -64,7 +63,7 @@ describe("AgentsLine", () => {
   });
 
   it("shows a measured zero for a known idle agent", () => {
-    const { container } = render(<MemoryRouter><AgentsLine nowMs={NOW} work={work([{ workers: [agent("agent-a", 0)] }])} /></MemoryRouter>);
+    const { container } = render(<MemoryRouter><AgentsLine work={work([{ workers: [agent("agent-a", 0)] }])} /></MemoryRouter>);
     expect(container.querySelector("[data-agents-closed]")).toHaveTextContent(/^0$/);
     expect(container.querySelector("[data-agents-active]")).toHaveTextContent(/^0$/);
   });
@@ -77,14 +76,14 @@ describe("AgentsLine", () => {
     [work([{}]), false, "No agent activity reported."],
     [work([{ ok: false }]), false, "Agent activity not fully read."],
   ] as const)("keeps unknown, failed and measured-empty states distinct", (payload, failed, message) => {
-    const { container } = render(<MemoryRouter><AgentsLine nowMs={NOW} work={payload} failed={failed} /></MemoryRouter>);
+    const { container } = render(<MemoryRouter><AgentsLine work={payload} failed={failed} /></MemoryRouter>);
     expect(screen.getByText(message)).toBeInTheDocument();
     expect(container.querySelector("[data-agents-closed]")).toBeNull();
     expect(screen.getByRole("link", { name: "Agents →" })).toHaveAttribute("href", "/agents");
   });
 
   it("states no total while a project was not read, and keeps the agents it did read", () => {
-    const { container } = render(<MemoryRouter><AgentsLine nowMs={NOW} work={work([
+    const { container } = render(<MemoryRouter><AgentsLine work={work([
       { workers: [agent("agent-a", 3, 2)] },
       { ok: false, workers: [agent("agent-b", 900, 800)] },
     ])} /></MemoryRouter>);
@@ -95,13 +94,13 @@ describe("AgentsLine", () => {
   });
 
   it("keeps the total when a project that was read had no agents at work", () => {
-    const { container } = render(<MemoryRouter><AgentsLine nowMs={NOW} work={work([{ workers: [agent("agent-a", 3, 2)] }, {}])} /></MemoryRouter>);
+    const { container } = render(<MemoryRouter><AgentsLine work={work([{ workers: [agent("agent-a", 3, 2)] }, {}])} /></MemoryRouter>);
     expect(container.querySelector("[data-agents-closed]")).toHaveTextContent(/^3$/);
     expect(container.querySelector("[data-agents-active]")).toHaveTextContent(/^2$/);
   });
 
   it("keeps a stale reading visible and names its age qualification", () => {
-    render(<MemoryRouter><AgentsLine nowMs={NOW + 3_600_000} work={work([{ workers: [agent("agent-a", 3)] }])} /></MemoryRouter>);
+    render(<MemoryRouter><AgentsLine outdated work={work([{ workers: [agent("agent-a", 3)] }])} /></MemoryRouter>);
     const card = screen.getByRole("region", { name: "Agents" });
     expect(within(card).getByText("outdated")).toBeInTheDocument();
     expect(card.querySelector("[data-agents-closed]")).toHaveTextContent(/^3$/);

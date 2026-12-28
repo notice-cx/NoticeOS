@@ -64,6 +64,8 @@ export const APPLICATION_ROLE = 'noticeos_app';
 export const WORKSPACE_SETTING = 'noticeos.workspace_id';
 /** Connections one store opens at most, unless told otherwise. */
 export const DEFAULT_MAX_CONNECTIONS = 5;
+/** How long a unit of work waits for its connection before it fails. */
+export const CONNECTION_TIMEOUT_MS = 10_000;
 /** The helper refused: nothing was sent, or what was sent is rolled back. */
 export class TransactionRefused extends Error {
     name = 'TransactionRefused';
@@ -258,9 +260,9 @@ const CONNECTED_AS = [
 ];
 /** BEGIN and the transaction's settings in one round trip. The id was checked
  * against WORKSPACE_ID, so it is safe inside the literal. */
-function openingSql(workspaceId, readOnly) {
+function openingSql(workspaceId, { readOnly, snapshot }) {
     return [
-        readOnly ? 'BEGIN READ ONLY;' : 'BEGIN;',
+        `BEGIN${snapshot ? ' ISOLATION LEVEL REPEATABLE READ' : ''}${readOnly ? ' READ ONLY' : ''};`,
         'SELECT',
         `  set_config('${WORKSPACE_SETTING}', '${workspaceId}', true) AS workspace_id,`,
         "  set_config('TimeZone', 'UTC', true) AS time_zone,",
@@ -321,7 +323,7 @@ export async function runInWorkspace(client, workspaceId, work, options = {}) {
         execute: async (sql, params) => (await run(sql, params)).rowCount ?? 0,
     };
     try {
-        const opened = lastResult(await client.query({ text: openingSql(workspaceId, options.readOnly === true), types: EXACT_TYPES }));
+        const opened = lastResult(await client.query({ text: openingSql(workspaceId, options), types: EXACT_TYPES }));
         checkOpened(opened.rows[0], workspaceId);
         let value;
         try {
@@ -382,7 +384,7 @@ export function openStore(connectionString, options = {}) {
     const pool = new Pool({
         connectionString,
         max: options.maxConnections ?? DEFAULT_MAX_CONNECTIONS,
-        connectionTimeoutMillis: 10_000,
+        connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
     });
     // An idle connection that breaks is dropped by the pool; the next
     // transaction opens a new one or fails on its own. Without a listener Node
@@ -521,7 +523,7 @@ export function openWorkspaceStore(connectionString, options = {}) {
     return {
         where: storeLocation(connectionString),
         workspaceId,
-        read: async (work) => store.inWorkspace(await workspaceId(), work, { readOnly: true }),
+        read: async (work, options) => store.inWorkspace(await workspaceId(), work, { ...options, readOnly: true }),
         write: async (work) => store.inWorkspace(await workspaceId(), work),
         close: () => store.close(),
     };

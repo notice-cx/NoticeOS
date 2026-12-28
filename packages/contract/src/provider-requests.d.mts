@@ -11,6 +11,16 @@ export declare const CALENDAR_ACCEPT = "text/calendar, text/plain;q=0.5";
 /** Per-feed ceiling. One feed's slow origin must not hold the Wall's poll, and
  * a tighter one would call a slow-but-working feed dead. */
 export declare const CALENDAR_REQUEST_TIMEOUT_MS = 10000;
+/** Google's sign-in, which gives the token for a report. */
+export declare const GOOGLE_TOKEN_TIMEOUT_MS = 20000;
+/** One Google Analytics report for a page, from the request to the last byte. */
+export declare const GA4_REPORT_TIMEOUT_MS = 10000;
+/** The longest that the providers can take over one cached reading
+ * (`cachedProviderRead`): every calendar at once, or a token and then two
+ * reports, one after the other (`collectComparison`). The deletion of a customer
+ * waits this long for a reading that was under way, so a reading that asks for
+ * more, or in more steps, changes this sum. */
+export declare const LONGEST_CACHED_READ_MS: number;
 /** A calendar past this is likelier a feed URL pointed at something else. */
 export declare const CALENDAR_RESPONSE_BYTE_LIMIT: number;
 /** A string field of an object `CALENDAR_FEEDS` entry, or null. */

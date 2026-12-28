@@ -7,6 +7,7 @@ import { readGa4CoreReport } from '../src/ga4-core.js';
 import { parseGa4MinuteRows, runGa4Realtime, runHostedLiveTraffic, readGa4Realtime, refreshGa4Comparisons } from '../src/ga4-realtime.js';
 import { archiveAsset, asOwner, pgRows, reset, storedCount, storedHealthEvents } from './helpers.js';
 import { REALTIME_ATTEMPT_EVIDENCE } from '@noticeos/contract';
+import { LONGEST_CACHED_READ_MS } from '@noticeos/contract/provider-requests';
 
 const NOW = Date.parse('2026-07-29T12:00:00.000Z');
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -582,6 +583,27 @@ describe('live counts on a customer server', () => {
     expect(await lastWeek(NOW + 3_600_000)).toEqual(known);
     // One more request for each of the two properties: today's minutes.
     expect(processed(fixture.calls)).toBe(6);
+  });
+
+  it('waits for Google in one reading no longer than the deletion of a customer waits for it', async () => {
+    await connectGoogle(env);
+    const limits = new Map<AbortSignal, number>(), timeout = AbortSignal.timeout.bind(AbortSignal), fixture = dayFetch([], []);
+    const watched = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+      const signal = timeout(ms);
+      limits.set(signal, ms);
+      return signal;
+    });
+    onTestFinished(() => watched.mockRestore());
+    const asked: Array<{ url: string; ms: number }> = [];
+    await readGa4Realtime(hosted(), NOW, await options(async (input, init) => {
+      asked.push({ url: String(input), ms: limits.get(init!.signal!)! });
+      return fixture.fetchImpl(input, init);
+    }));
+    // The first reading of a property's day: a token, then its reports one after the other.
+    const property = asked.find(call => call.url.endsWith(':runReport'))!.url;
+    const oneReading = [asked.find(call => call.url === TOKEN_URL)!, ...asked.filter(call => call.url === property)];
+    expect(oneReading.reduce((sum, call) => sum + call.ms, 0)).toBe(LONGEST_CACHED_READ_MS);
+    expect(Math.max(...asked.filter(call => call.url.endsWith(':runRealtimeReport')).map(call => call.ms))).toBeLessThan(LONGEST_CACHED_READ_MS);
   });
 
   it('keeps last week a quiet day when its only visit was in the hour the clock repeats, and asks for it once', async () => {

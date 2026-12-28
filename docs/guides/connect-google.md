@@ -52,7 +52,7 @@ How often the archive runs is set on **Integrations** > **Manage** on the Google
 The panel shows two numbered steps with links into the Google Cloud console, then a drop zone.
 
 1. Under **Turn on the 3 APIs**, select **Open** and confirm. The link turns on Analytics Data, Analytics Admin and Search Console in one confirmation.
-2. Under **Create a web client**, select **Open**, create a web client, and paste this Tower's redirect address into its redirect list. The panel shows that address with **Copy** beside it.
+2. Under **Create a web client**, select **Open**. In a new Google Cloud project, Google first asks for the app's details: enter **Notice** as the **App name**, which Google shows on its sign-in screen. Then create a web client, and paste this Tower's redirect address into its redirect list. The panel shows that address with **Copy** beside it.
 3. In the console, download the client's JSON file and drop it on **Drop client_secret.json**. Its id and secret are stored encrypted like any other credential.
 4. Select **Continue with Google** and finish with the hosted sign-in steps.
 

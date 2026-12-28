@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { refreshAsset } from './signal-panels-refresh.mjs';
+import { refreshAsset, removePlainCopies } from './signal-panels-refresh.mjs';
 import { DEFAULT_DOOR } from './ingest-door.mjs';
 import { archiveRows, manifestConfirmations, parseArchive, reportDayKey } from './signal-archive.mjs';
 import { readDownloadsManifest } from './signal-downloads.mjs';
@@ -275,7 +275,7 @@ test('--remote is refused before anything is read', () => {
 });
 
 
-test('manual download and refresh replace the same row at one path with identical bytes', async (t) => {
+test('a hand download is a plain copy that a later refresh knows and may delete, also once its day was collected again', async (t) => {
   t.mock.method(console, 'log', () => {});
   const { dir, options } = await scratch();
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -283,17 +283,22 @@ test('manual download and refresh replace the same row at one path with identica
   const manual = await downloadSignalDumps(options, { get, token: 'op' });
   const destination = manual.files[0];
   const original = await fs.readFile(destination, 'utf8');
-  await fs.writeFile(destination, '{"sentinel":true}\n');
   const revised = { ...ROW, objectKey: 'signals/northwind.example/revised.json.gz' };
   let historyInput;
-  await refreshAsset(options.asset, {
+  const refresh = {
     downloadsRoot: options.out, analysisRoot: path.join(dir, 'reports'),
     historyRoot: path.join(dir, 'history'), door: options.door, publish: false,
-  }, {
-    token: 'op', windowDays: 35, freshnessMaxAgeDays: 7,
-    get: async (url) => new URL(url).pathname === '/api/panel-source'
-      ? { ok: true, json: async () => ({ asset: options.asset, manifest: [revised], trend: [] }) }
-      : { ok: true, text: async () => JSON.stringify(ARCHIVE) },
+  };
+  const door = {
+    token: 'op',
+    get: async (url) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname === '/api/panel-source') return { ok: true, json: async () => ({ asset: options.asset, manifest: [revised], trend: [] }) };
+      return { ok: true, text: async () => JSON.stringify(searchParams.get('key') === revised.objectKey ? { ...ARCHIVE, revised: true } : ARCHIVE) };
+    },
+  };
+  await refreshAsset(options.asset, refresh, {
+    ...door, windowDays: 35, freshnessMaxAgeDays: 7,
     writeHistory: async ({ input }) => { historyInput = input; return { generation: 1 }; },
     analyze: async () => ({}),
   });
@@ -302,4 +307,7 @@ test('manual download and refresh replace the same row at one path with identica
   const manifest = await readDownloadsManifest(path.join(options.out, options.asset));
   assert.deepEqual(manifest.objects.map((row) => row.objectKey), [revised.objectKey]);
   assert.deepEqual(await fs.readdir(path.dirname(destination)), ['2026-08-01.json']);
+
+  assert.deepEqual(await removePlainCopies(options.asset, refresh, door), { deleted: 1, bytes: Buffer.byteLength(original), kept: 0, waiting: 0 });
+  assert.deepEqual(await fs.readdir(path.join(options.out, options.asset)), ['manifest.json']);
 });
