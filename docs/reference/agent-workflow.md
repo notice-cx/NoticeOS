@@ -87,7 +87,8 @@ queue. Write it down before the merge:
    gh workflow run ci.yml --ref <branch>
    ```
 
-   That run must pass, and its `headSha` must be the final commit.
+   That run must pass, and its `headSha` must be the final commit. It also checks
+   the app image, its backup and the image release, whatever the branch changes.
 2. Ask on the task with `request_human_approval`. Name the pull request, the full
    commit id, the passed run, and that the merge goes around the approval and the
    merge queue. Leave out the `pr` field, which turns auto-merge on.
@@ -344,6 +345,8 @@ Changes to `deploy/compose/` or to a script with `backup` in its name, and the
 nightly run, restart an installation of that image
 (`scripts/container-compose.test.mjs`), then back one up and restore it on Linux
 (`scripts/container-backup-compose.test.mjs`).
+A run started by hand makes all these image checks too, as the nightly run does,
+because it sees only the last commit of a branch.
 The `docs` workflow builds the asset whenever `docs/` changes and a
 push to `main` publishes it. Once CI passes on a push to `main`, the
 `Release image` workflow builds that commit's app image and pushes it under a

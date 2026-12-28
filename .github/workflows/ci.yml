@@ -145,10 +145,11 @@ jobs:
         env:
           NOTICEOS_REQUIRE_POSTGRES: '1'
       # Catch incompatible runner updates nightly and verify release changes before merge.
+      # A run started by hand sees only the last commit of a branch, so it runs this too.
       - name: Check image publication on a disposable local registry
         if: matrix.shard == 1
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]] || ! git diff --quiet HEAD^1 HEAD -- .github/workflows/release-image.yml 'scripts/ci-*release-image.sh'; then
+          if [[ "$GITHUB_EVENT_NAME" =~ ^(schedule|workflow_dispatch)$ ]] || ! git diff --quiet HEAD^1 HEAD -- .github/workflows/release-image.yml 'scripts/ci-*release-image.sh'; then
             bash scripts/ci-test-release-image.sh
           fi
       # The release workflow checks every image after the merge. The merge queue
@@ -156,8 +157,9 @@ jobs:
       # backs up before it, and the nightly run checks main. A pull request leaves
       # this to the queue only in the PR lane, which needs a required queue; any
       # other value of the lane runs the checks. The queue tests each change on its
-      # own, so HEAD^1 is the change ahead of it. The checks share one image. Keep
-      # them last: the image builds from a checkout of main.
+      # own, so HEAD^1 is the change ahead of it. On a branch HEAD^1 is only the
+      # commit before, so a run started by hand always runs the checks. The checks
+      # share one image. Keep them last: the image builds from a checkout of main.
       - name: Choose the checks this change needs of the app image
         id: image
         if: matrix.shard == 1
@@ -165,7 +167,7 @@ jobs:
           LANE: ${{ needs.scope.outputs.lane }}
         run: |
           if [[ "$LANE" == pr ]]; then echo "The merge queue checks the app image before the merge."; exit 0; fi
-          changed() { [[ "$GITHUB_EVENT_NAME" == schedule ]] || ! git diff --quiet HEAD^1 HEAD -- "$@"; }
+          changed() { [[ "$GITHUB_EVENT_NAME" =~ ^(schedule|workflow_dispatch)$ ]] || ! git diff --quiet HEAD^1 HEAD -- "$@"; }
           if changed deploy/compose 'scripts/*backup*'; then echo backup=true >> "$GITHUB_OUTPUT"; fi
           if changed deploy/compose pnpm-workspace.yaml pnpm-lock.yaml \
             scripts/os-up.mjs scripts/runner/tower-launch.mjs scripts/os-setup.mjs scripts/stack-deploy.mjs \
