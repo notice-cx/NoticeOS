@@ -8,7 +8,7 @@ export interface UnreadDays {
   through: string | null;
   /** The newest day it owes. */
   due: string;
-  /** Owed days it skipped: it has reported a later one. */
+  /** Owed days it skipped: no later report brings them. */
   gaps: string[];
   /** Whether owed days are missing after everything it has reported. */
   late: boolean;
@@ -54,7 +54,7 @@ export interface ReportedDays {
   /** The newest day it has reported, when `days` can stop earlier. */
   latest: string | null;
   /** Days left out all the same: by one of its accounts while another reported
-   * them, or by a read that began after them. */
+   * them, or between two reads. */
   skipped?: ReadonlySet<string>;
   archived?: readonly ArchivedStretch[];
 }
@@ -74,6 +74,10 @@ export function eachDay({ from, to }: DayStretch): string[] {
   return days;
 }
 
+/** The newest day a source answered for: read, or with earnings on it. */
+export const answeredThrough = (reported: string | null, readThrough: string | undefined): string | null =>
+  readThrough !== undefined && (reported === null || readThrough > reported) ? readThrough : reported;
+
 /** What a source owes from `from` through `due` and has not reported, or null
  * when nothing is missing. */
 export function unreadDays(source: ReportedDays, from: string, due: string): UnreadDays | null {
@@ -86,7 +90,7 @@ export function unreadDays(source: ReportedDays, from: string, due: string): Unr
   }
   const missing = owed.filter(date => !read(date));
   if (missing.length === 0) return null;
-  const passed = (date: string) => latest !== null && date < latest;
+  const passed = (date: string) => source.skipped?.has(date) || (latest !== null && date < latest);
   return {
     through: owed.filter(read).at(-1) ?? null, due: owed.at(-1)!,
     gaps: missing.filter(passed), late: !missing.every(passed),

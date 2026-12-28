@@ -1009,6 +1009,23 @@ END`; `((lease_id IS NULL) = (lease_until IS NULL))`; `((state = 'pending') = (f
 - **Row checks:** `(((covered_from IS NULL) AND (covered_until IS NULL)) OR ((covered_from IS NOT NULL) AND (covered_until IS NOT NULL) AND (covered_from < covered_until) AND (occurred_at IS NULL) AND (amount_minor = 0)))`; `(((sales_minor IS NULL) AND (refunds_minor IS NULL) AND (fees_minor IS NULL) AND (payment_count IS NULL) AND (refund_count IS NULL)) OR ((sales_minor IS NOT NULL) AND (refunds_minor IS NOT NULL) AND (fees_minor IS NOT NULL) AND (payment_count IS NOT NULL) AND (refund_count IS NOT NULL) AND (sales_minor >= 0) AND (payment_count >= 0) AND (refund_count >= 0) AND (amount_minor = ((sales_minor - refunds_minor) - fees_minor))))`
 - **Triggers:** `number_in_workspace` (before insert)
 
+## `revenue_reads`
+
+| Column | Type | Required | Checks |
+|---|---|---|---|
+| `workspace_id` | uuid | yes |  |
+| `asset_id` | text | yes |  |
+| `source` | text | yes |  |
+| `account_ref` | text | yes | `(account_ref <> '')` |
+| `read_at` | timestamp with time zone | yes |  |
+| `first_day` | date | no |  |
+| `last_day` | date | no |  |
+| `left_on` | date | no |  |
+
+- **Keys:** primary (workspace_id, asset_id, source, read_at, account_ref)
+- **Links:** (source) → `noticeos_ref.revenue_sources`; (workspace_id, asset_id) → `assets`; (workspace_id) → `workspaces`
+- **Row checks:** `(first_day <= last_day)`; `(last_day < left_on)`; `((first_day IS NULL) = (last_day IS NULL))`; `((last_day IS NOT NULL) OR (left_on IS NOT NULL))`
+
 ## `signal_observations`
 
 | Column | Type | Required | Checks |

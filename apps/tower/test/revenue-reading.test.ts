@@ -4,7 +4,7 @@ import type { CredentialSummary, IntegrationHealthItem } from "@noticeos/contrac
 import { NO_READS, siteStatus, type ConnectionReads } from "@shared/connection-status";
 import type { ArchivedStretch, DailyRevenueHistory } from "@shared/daily-revenue";
 import { reportingCalendarTrend } from "@shared/reporting-calendar";
-import { omitsQuietDays, unreadDays, type UnreadRevenue } from "@shared/revenue-coverage";
+import { omitsQuietDays, unreadDays, type DayStretch, type UnreadRevenue } from "@shared/revenue-coverage";
 import type { AssetCard, CardDataSource, PortfolioBand, SignalTrend } from "@shared/wall";
 import { deskIssues, issueDestination } from "@/lib/portfolio-issues";
 import { comparablePortfolio, coverageNote, faultText, missedRevenueDay, readRevenue, revenueIssues, unreadWindow } from "@/lib/revenue-reading";
@@ -209,6 +209,24 @@ describe("whether a revenue total stands", () => {
     const archived = (to?: string) => unreadWindow(site, { ...history(range(1, 21)), archived: [{ from: "2026-09-10", ...(to ? { to } : {}) }] }, NOW + 3_600_000);
     expect(archived()).toEqual([]);
     expect(archived("2026-09-12")).toHaveLength(1);
+  });
+
+  it("takes a window's quiet days from the reads of its source, and its unread days too", () => {
+    type Reads = { readThrough: string; skipped: DayStretch[] };
+    const history = (reads?: Reads): DailyRevenueHistory => {
+      const days = range(1, 9).map((date) => ({ date, amountMinor: 100 }));
+      return { from: "2026-09-01", to: "2026-09-22", reportedThrough: "2026-09-09", days, bySource: [{ source: "adsense", provider: "adsense", family: "ads",
+        displayName: "AdSense", currency: "USD", since: "2026-08-01", clock: { timeZone: "UTC", label: "UTC", readyAfterMinute: 0 }, days, reportedThrough: "2026-09-09", ...reads }] };
+    };
+    const reading = (reads?: Reads) => readRevenue(unreadWindow({ id: "meadow.example", displayName: "Meadow Board" }, history(reads), NOW),
+      connected("adsense", "healthy", "2026-09-23T14:00:00.000Z"), NOW);
+    expect(reading({ readThrough: "2026-09-22", skipped: [] })).toEqual({ failed: [], through: null, waiting: [] });
+    expect(reading({ readThrough: "2026-09-22", skipped: [{ from: "2026-09-10", to: "2026-09-12" }] }).failed.map(faultText))
+      .toEqual(["Google AdSense missing for 3 days · the first is Sep 10"]);
+    // The day before a move to another site, which the new site's read passed.
+    expect(reading({ readThrough: "2026-09-22", skipped: [{ from: "2026-09-22", to: "2026-09-22" }] }).failed.map(faultText)).toEqual(["Google AdSense missing for Sep 22"]);
+    // An earlier release saved no reads.
+    expect(reading()).toEqual({ failed: [], through: null, waiting: [] });
   });
 });
 

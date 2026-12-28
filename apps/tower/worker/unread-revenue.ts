@@ -1,12 +1,13 @@
-import { STRIPE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
+import { ADSENSE_REVENUE_SOURCE, STRIPE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
 import { assetDisplayName } from '@noticeos/contract/asset-name';
 import { TEMPO_MPP_SOURCE } from '@noticeos/contract/tempo-mpp';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { archivedNow } from '../shared/daily-revenue';
-import { eachDay, EVERY_DAY_SOURCES, statesEveryDay, unreadDays, type DayStretch, type UnreadRevenue } from '../shared/revenue-coverage';
+import { answeredThrough, eachDay, EVERY_DAY_SOURCES, statesEveryDay, unreadDays, type DayStretch, type UnreadRevenue } from '../shared/revenue-coverage';
 import { revenueExpectedThrough, shiftRevenueDate } from '../shared/revenue-projection';
 import { readSiteNames } from './daily-revenue';
 import { monthDate } from './ledger-history';
+import { loadRevenueReads, revenueReadsKey, type SourceReads } from './revenue-reads';
 import { loadStripeHoles } from './stripe-calendar';
 import { loadTempoScan } from './tempo-scan';
 
@@ -44,27 +45,29 @@ const readLedgerRevenue = (store: WorkspaceStore, asset?: string) => store.read(
 
 /** A product's accounts of one source, read as one. A day an account left out
  * between its own first and last stays missing, whatever the others reported;
- * one it left out after its last does not, because the product moved on.
- * `stripeHoles` keeps to the same rule. */
-function bySource(accounts: readonly AccountDays[], stripeHoles: ReadonlyMap<string, readonly DayStretch[]>): SourceDays[] {
+ * one it left out after its last does not, because the product moved on, unless
+ * the source's `saved` reads name it. `stripeHoles` keeps to the same rule. */
+function bySource(accounts: readonly AccountDays[], stripeHoles: ReadonlyMap<string, readonly DayStretch[]>, saved: ReadonlyMap<string, SourceReads>): SourceDays[] {
   const sources = new Map<string, AccountDays[]>();
   for (const row of accounts) {
-    const key = JSON.stringify([row.asset, row.source]);
+    const key = revenueReadsKey(row.asset, row.source);
     sources.set(key, [...(sources.get(key) ?? []), row]);
   }
-  return [...sources.values()].map((rows) => ({
+  return [...sources].map(([key, rows]) => ({
     ...rows[0]!,
     currencies: [...new Set(rows.flatMap(row => row.currencies))],
     since: rows.map(row => row.since).sort()[0]!,
-    latest: rows.flatMap(row => row.latest ?? []).sort().at(-1) ?? null,
+    latest: answeredThrough(rows.flatMap(row => row.latest ?? []).sort().at(-1) ?? null, saved.get(key)?.through),
     months: [...new Set(rows.flatMap(row => row.months))],
     days: [...new Set(rows.flatMap(row => row.days ?? []))],
-    skipped: new Set(rows[0]!.source === STRIPE_REVENUE_SOURCE ? (stripeHoles.get(rows[0]!.asset) ?? []).flatMap(eachDay)
-      : rows.flatMap(({ source, since, latest, days }) => {
+    skipped: new Set([
+      ...((rows[0]!.source === STRIPE_REVENUE_SOURCE ? stripeHoles.get(rows[0]!.asset) : saved.get(key)?.skipped) ?? []).flatMap(eachDay),
+      ...rows.flatMap(({ source, since, latest, days }) => {
         if (latest === null || rows.length === 1 || !statesEveryDay(source)) return [];
         const own = new Set(days);
         return eachDay({ from: since, to: latest }).filter(day => !own.has(day));
-      })),
+      }),
+    ]),
   }));
 }
 
@@ -100,14 +103,15 @@ export async function loadRevenueCoverage(store: WorkspaceStore, { now, osTimeZo
     [STRIPE_REVENUE_SOURCE, osTimeZone, now.toISOString(), asset ?? null, [...EVERY_DAY_SOURCES]]));
   if (accounts.length === 0) return () => ({ usd: [], other: [] });
   const reports = (wanted: string) => accounts.some(({ source }) => source === wanted);
-  const [ledger, names, tempoScan, stripeHoles] = await Promise.all([
+  const [ledger, names, tempoScan, stripeHoles, reads] = await Promise.all([
     readLedgerRevenue(store, asset),
     readSiteNames(store, osTimeZone),
     reports(TEMPO_MPP_SOURCE) ? loadTempoScan(store, now) : null,
     reports(STRIPE_REVENUE_SOURCE) ? loadStripeHoles(store, osTimeZone) : new Map<string, DayStretch[]>(),
+    reports(ADSENSE_REVENUE_SOURCE) ? loadRevenueReads(store, asset === undefined ? null : [asset]) : new Map<string, SourceReads>(),
   ]);
   const site = new Map(names.map(row => [row.asset, row]));
-  const read = bySource(accounts, stripeHoles).map(row => {
+  const read = bySource(accounts, stripeHoles, reads).map(row => {
     const timeZone = row.source === STRIPE_REVENUE_SOURCE ? osTimeZone : row.timeZone;
     return { ...row, timeZone, expected: revenueExpectedThrough(now, { timeZone, readyAfterMinute: Number(row.readyAfterMinute) }) };
   });

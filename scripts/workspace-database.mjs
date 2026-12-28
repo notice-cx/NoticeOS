@@ -36,7 +36,7 @@ export const RESTORE_TABLES = Object.freeze({
   asset_insight_snapshots: BACKUP, asset_insight_snapshot_moves: BACKUP, analytical_exports: BACKUP,
   watch_windows: BACKUP, watch_window_readings: BACKUP, portfolio_briefings: BACKUP,
   traffic_comparison_reports: BACKUP, realtime_traffic_readings: BACKUP, live_traffic_readings: BACKUP,
-  revenue_observations: BACKUP, ledger_entries: BACKUP, mercury_readings: BACKUP, stripe_subscription_snapshots: BACKUP,
+  revenue_observations: BACKUP, revenue_reads: BACKUP, ledger_entries: BACKUP, mercury_readings: BACKUP, stripe_subscription_snapshots: BACKUP,
   mediavine_sites: BACKUP, mediavine_state: BACKUP, mediavine_runs: BACKUP, mediavine_daily: BACKUP,
   tempo_mpp_payments: BACKUP, tempo_mpp_sale_records: BACKUP, tempo_mpp_scans: BACKUP,
   capability_targets: BACKUP, integration_capability_state: BACKUP, integration_health_events: BACKUP,

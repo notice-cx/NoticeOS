@@ -32,6 +32,8 @@ export interface RevenueSourceHistory extends RevenueSource {
   /** Collected amounts on days whose full interval is still pending. */
   partialDates?: string[];
   scan?: SourceScan | null;
+  /** The newest day a read asked for, of a source whose reads are saved. */
+  readThrough?: string;
   /** The days its reads left out for good. */
   skipped?: DayStretch[];
 }

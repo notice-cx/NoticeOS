@@ -1,12 +1,16 @@
 // Google is stubbed at the HTTP boundary. Collections use disposable Postgres.
 import { env } from 'cloudflare:test';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectCredential } from '../src/credential-connect.js';
-import { applyConfigOps, forgetConfigCache } from '../src/config-store.js';
+import { disconnectCredential } from '../src/credential-probes.js';
+import { applyConfigOps, forgetConfigCache, getConfigDocument } from '../src/config-store.js';
+import { runAdSenseRevenue } from '../src/adsense.js';
 import { runCollectNow } from '../src/dispatch.js';
+import type { LaneRegister } from '../src/lane-mapping.js';
 import { importLedgerRows } from '../src/routes/revenue.js';
 import { discoverSites } from '../src/site-discovery.js';
 import { asOwner, forgetConfigDocuments, pgCount, pgRows, reset } from './helpers.js';
+import { changeSites, siteInStore } from './sites';
 
 const NOW = Date.parse('2026-09-09T15:00:00Z');
 const ASSET = 'meadow.example';
@@ -25,6 +29,7 @@ function google(scope = SCOPE) {
     { date: '2026-09-01', amount: '1.23', id: 'site:1' },
     { date: '2026-09-02', amount: '0', id: 'site:1' },
   ];
+  const refused = new Set<string>();
   const sites = [
     { name: SITE, domain: ASSET, reportingDimensionId: 'site:1', state: 'READY' },
     { name: OTHER_SITE, domain: 'northwind.example', reportingDimensionId: 'site:2', state: 'READY' },
@@ -44,21 +49,23 @@ function google(scope = SCOPE) {
     if (url.pathname === `/v2/${ACCOUNT}/sites`) return Response.json(url.searchParams.has('pageToken')
       ? { sites: [sites[1]] }
       : { sites: [sites[0]], nextPageToken: 'another-page' });
-    if (url.pathname === `/v2/${SITE}`) return Response.json(sites[0]);
+    const site = sites.find(({ name }) => url.pathname === `/v2/${name}`);
+    if (site) return refused.has(site.name) ? new Response(null, { status: 404 }) : Response.json(site);
     if (url.pathname === `/v2/${ACCOUNT}/reports:generate`) {
-      expect(url.searchParams.get('filters')).toBe('OWNED_SITE_ID==site:1');
       expect(url.searchParams.get('reportingTimeZone')).toBe('GOOGLE_TIME_ZONE');
       expect(url.searchParams.get('startDate.month')).toBe('8');
-      expect(url.searchParams.get('endDate.day')).toBe('8');
+      const id = url.searchParams.get('filters')!.replace('OWNED_SITE_ID==', '');
+      const through = `2026-09-${url.searchParams.get('endDate.day')!.padStart(2, '0')}`;
+      const rows = reports.filter(report => report.id === id && report.date <= through);
       return Response.json({
-        totalMatchedRows: String(reports.length),
+        totalMatchedRows: String(rows.length),
         headers: [{ name: 'DATE' }, { name: 'OWNED_SITE_ID' }, { name: 'ESTIMATED_EARNINGS', currencyCode: 'EUR' }],
-        rows: reports.map(({ date, id, amount }) => ({ cells: [{ value: date }, { value: id }, { value: amount }] })),
+        rows: rows.map(({ date, id, amount }) => ({ cells: [{ value: date }, { value: id }, { value: amount }] })),
       });
     }
     throw new Error(`Unexpected fixture route ${url.pathname}`);
   });
-  return { fetchImpl, reports };
+  return { fetchImpl, reports, refused };
 }
 
 async function mapSite() {
@@ -66,6 +73,12 @@ async function mapSite() {
     kind: 'file-json-insert', file: 'config/integrations.json', pointer: `/assets/${ASSET}/adsense`,
     value: { status: 'needs-setup', since: '2026-09-09', adsenseSite: SITE },
   }] })).toMatchObject({ ok: true });
+}
+
+async function changeMapping(asset: string, value: { status: string; adsenseSite?: string }) {
+  await asOwner(`UPDATE noticeos.config_documents SET version = version + 1,
+    body = jsonb_set(body::jsonb, ARRAY['assets', '${asset}', 'adsense'], '${JSON.stringify(value)}'::jsonb)::json WHERE document_key = 'integrations'`);
+  forgetConfigCache(env.STORE);
 }
 
 beforeEach(async () => {
@@ -111,6 +124,11 @@ it('collects only the mapped site, refreshes changed earnings and keeps one curr
   reports.length = 0;
   options.nowMs += 3_600_000;
   expect(await run()).toMatchObject({ ok: true, sites: [{ asset: ASSET, outcome: 'skipped', code: 'unpublished' }] });
+  // Every read that worked says which days it asked for, one without earnings too.
+  expect(await pgRows(
+    `SELECT asset_id, account_ref, read_at = $1::timestamptz AS newest, first_day::text AS first, last_day::text AS last
+       FROM noticeos.revenue_reads WHERE source = 'adsense' ORDER BY read_at`, [new Date(options.nowMs).toISOString()],
+  )).toEqual([false, true].map(newest => ({ asset_id: ASSET, account_ref: SITE, newest, first: '2026-08-01', last: '2026-09-08' })));
   // A report with no earnings is still a completed read, so the source is not overdue.
   expect(await pgRows(
     `SELECT s.outcome, s.last_success_finished_at = $1::timestamptz AS current
@@ -146,4 +164,184 @@ it('reports a missing revenue-source migration before requesting a report', asyn
   } finally {
     await asOwner("UPDATE noticeos_ref.revenue_sources SET source = 'adsense' WHERE source = 'adsense-withheld-test'");
   }
+});
+
+it('collects from a database that cannot save the days of a read yet', async () => {
+  const { fetchImpl } = google();
+  const options = { fetchImpl, nowMs: NOW };
+  expect(await connectCredential(env, credential, options)).toMatchObject({ ok: true, verdict: 'accepted' });
+  await mapSite();
+  await asOwner('ALTER TABLE noticeos.revenue_reads RENAME TO revenue_reads_withheld');
+  try {
+    expect(await runCollectNow(env, { provider: 'adsense', assets: [ASSET] }, options)).toMatchObject({ ok: true, sites: [{ asset: ASSET, outcome: 'collected' }] });
+  } finally {
+    await asOwner('ALTER TABLE noticeos.revenue_reads_withheld RENAME TO revenue_reads');
+  }
+});
+
+describe('a product that leaves its AdSense site', () => {
+  const DAY = 86_400_000;
+  const { fetchImpl, reports, refused } = google();
+  /** The daily run, `day` days after the first. */
+  const run = async (day: number, assets?: string[]) => {
+    fetchImpl.mockClear();
+    const { body } = await getConfigDocument(env, 'config/integrations.json');
+    return runAdSenseRevenue(env, { fetchImpl, nowMs: NOW + day * DAY, laneRegister: body as LaneRegister, assets });
+  };
+  const reads = async () => (await pgRows(
+    `SELECT account_ref AS site, last_day::text AS through, left_on::text AS "left" FROM noticeos.revenue_reads
+      WHERE asset_id = $1 ORDER BY read_at, account_ref`, [ASSET])).map(({ site, through, left }) => [site, through, left]);
+  const earnings = () => pgRows(
+    "SELECT asset_id AS asset, revenue_date::text AS day FROM noticeos.current_revenue WHERE source = 'adsense' ORDER BY 1, 2");
+  const earnedOn = (...days: string[]) =>
+    void reports.splice(0, reports.length, ...days.map(date => ({ date, amount: '1.50', id: 'site:1' })));
+  const OTHER = 'northwind.example';
+  const first = [SITE, '2026-09-08', null];
+  /** What the run on the next day saves: that the product left, and the last read. */
+  const found = [SITE, null, '2026-09-10'];
+  const last = [SITE, '2026-09-09', '2026-09-10'];
+
+  beforeEach(async () => {
+    refused.clear();
+    earnedOn('2026-09-08', '2026-09-09', '2026-09-10');
+    expect(await connectCredential(env, credential, { fetchImpl, nowMs: NOW })).toMatchObject({ ok: true, verdict: 'accepted' });
+    await mapSite();
+    expect(await run(0)).toMatchObject({ outcome: 'ran', sites: [{ asset: ASSET, outcome: 'collected', code: null }] });
+    expect(await reads()).toEqual([first]);
+  });
+
+  it('for another one is read there one last time, before the new site', async () => {
+    await changeMapping(ASSET, { status: 'needs-setup', adsenseSite: OTHER_SITE });
+    expect(await run(1)).toMatchObject({ sites: [{ asset: ASSET, code: 'unpublished' }] });
+    const moved = [first, found, last, [OTHER_SITE, '2026-09-09', null]];
+    expect(await reads()).toEqual(moved);
+    await run(2);
+    expect(await reads()).toEqual([...moved, [OTHER_SITE, '2026-09-10', null]]);
+    expect(await earnings()).toEqual([{ asset: ASSET, day: '2026-09-08' }, { asset: ASSET, day: '2026-09-09' }]);
+  });
+
+  it.each([
+    ['Collect now, after a day whose usual read failed', [ASSET], 1], ['a second run of the whole job', undefined, 0],
+  ])('and is collected at once by %s keeps the day of the move', async (_, assets, late) => {
+    await asOwner(`UPDATE noticeos.revenue_reads SET read_at = read_at - interval '${late} days'`);
+    await changeMapping(ASSET, { status: 'needs-setup', adsenseSite: OTHER_SITE });
+    expect(await run(0.1, assets)).toMatchObject({ sites: [{ asset: ASSET, code: 'unpublished' }] });
+    expect(await reads()).toEqual([first, [OTHER_SITE, '2026-09-08', null]]);
+    await run(1);
+    expect(await reads()).toEqual([first, [OTHER_SITE, '2026-09-08', null], found, last, [OTHER_SITE, '2026-09-09', null]]);
+    expect(await earnings()).toEqual([{ asset: ASSET, day: '2026-09-08' }, { asset: ASSET, day: '2026-09-09' }]);
+  });
+
+  it('to earn elsewhere is read there one last time and then left alone', async () => {
+    await changeMapping(ASSET, { status: 'skipped', adsenseSite: SITE });
+    expect(await run(1)).toMatchObject({ outcome: 'skipped', sites: [] });
+    expect(await reads()).toEqual([first, found, last]);
+    expect(await run(2)).toMatchObject({ outcome: 'skipped', detail: 'No products are mapped to AdSense.' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('is read at the new one though the old one refuses, which the next runs try again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    refused.add(SITE);
+    await changeMapping(ASSET, { status: 'needs-setup', adsenseSite: OTHER_SITE });
+    expect(await run(1)).toMatchObject({ outcome: 'skipped', sites: [{ asset: ASSET, code: 'unpublished' }] });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('adsense_http_404'));
+    expect(await reads()).toEqual([first, found, [OTHER_SITE, '2026-09-09', null]]);
+    refused.clear();
+    await run(2);
+    expect(await reads()).toEqual([first, found, [OTHER_SITE, '2026-09-09', null], last, [OTHER_SITE, '2026-09-10', null]]);
+    // Not what the old site earned after the product had left it.
+    expect(await earnings()).toEqual([{ asset: ASSET, day: '2026-09-08' }, { asset: ASSET, day: '2026-09-09' }]);
+    warn.mockRestore();
+  });
+
+  it('while AdSense is disconnected is saved as gone that day, and only once', async () => {
+    await changeMapping(ASSET, { status: 'skipped', adsenseSite: SITE });
+    expect(await disconnectCredential(env, 'adsense', { fetchImpl })).toMatchObject({ ok: true });
+    for (const day of [1, 2]) expect(await run(day)).toMatchObject({ outcome: 'skipped', detail: 'AdSense is disconnected.' });
+    expect(await reads()).toEqual([first, found]);
+  });
+
+  it('because it is archived is not read, and is collected again once restored', async () => {
+    const original = (await siteInStore(ASSET))!.status;
+    try {
+      await changeSites([ASSET], { status: 'retired' });
+      expect(await run(1)).toMatchObject({ outcome: 'skipped', detail: 'No products are mapped to AdSense.' });
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(await reads()).toEqual([first, found]);
+    } finally {
+      await changeSites([ASSET], { status: original });
+    }
+    expect(await run(2)).toMatchObject({ sites: [{ asset: ASSET, outcome: 'collected' }] });
+    expect(await reads()).toEqual([first, found, [SITE, '2026-09-10', null]]);
+  });
+
+  it('and comes back on the same day is collected there as before', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    refused.add(SITE);
+    await changeMapping(ASSET, { status: 'skipped', adsenseSite: SITE });
+    await run(1);
+    refused.clear();
+    await changeMapping(ASSET, { status: 'needs-setup', adsenseSite: SITE });
+    expect(await run(1.1)).toMatchObject({ sites: [{ asset: ASSET, outcome: 'collected' }] });
+    expect(await reads()).toEqual([first, found, [SITE, '2026-09-09', null]]);
+    warn.mockRestore();
+  });
+
+  it('saves only the last read of the old site when the mapping changed during the run', async () => {
+    const { body } = await getConfigDocument(env, 'config/integrations.json');
+    await changeMapping(ASSET, { status: 'needs-setup', adsenseSite: OTHER_SITE });
+    expect(await runAdSenseRevenue(env, { fetchImpl, nowMs: NOW + DAY, laneRegister: body as LaneRegister }))
+      .toMatchObject({ outcome: 'failed', sites: [{ asset: ASSET, code: 'adsense_mapping_changed' }] });
+    expect(await reads()).toEqual([first, found, last]);
+  });
+
+  // The rows the Tower needs to find no missing day (unread-revenue.test.ts).
+  const handedOver = [first, found, last, [OTHER_SITE, '2026-09-09', null]];
+  const handOver = async (status: string) => {
+    await changeMapping(ASSET, { status: 'needs-setup', adsenseSite: OTHER_SITE });
+    await changeMapping(OTHER, { status, adsenseSite: SITE });
+    return run(1);
+  };
+
+  it('and was not collected for a month is not given what the site earned since', async () => {
+    await asOwner("UPDATE noticeos.revenue_reads SET read_at = read_at - interval '30 days'");
+    await handOver('needs-setup');
+    expect(await reads()).toEqual([first, found, [OTHER_SITE, '2026-09-09', null]]);
+    expect(await earnings()).toEqual([{ asset: ASSET, day: '2026-09-08' }]);
+  });
+
+  it('to a product that uses the site now keeps what it earned there', async () => {
+    expect(await handOver('needs-setup')).toMatchObject({ sites: [{ asset: ASSET, code: 'unpublished' }, { asset: OTHER, code: 'adsense_mapping_used' }] });
+    expect(await reads()).toEqual(handedOver);
+    expect(await earnings()).toEqual([{ asset: ASSET, day: '2026-09-08' }, { asset: ASSET, day: '2026-09-09' }]);
+  });
+
+  describe('before it earned anything there', () => {
+    beforeEach(async () => {
+      await asOwner("DELETE FROM noticeos.revenue_observations WHERE source = 'adsense'");
+      earnedOn('2026-09-09');
+    });
+
+    it.each([0, 30])('leaves the earnings to the product that uses the site now, %i days after the usual read', async (late) => {
+      await asOwner(`UPDATE noticeos.revenue_reads SET read_at = read_at - interval '${late} days'`);
+      expect(await handOver('needs-setup')).toMatchObject({ sites: [{ asset: ASSET, code: 'unpublished' }, { asset: OTHER, outcome: 'collected' }] });
+      expect(await reads()).toEqual(handedOver);
+      expect(await earnings()).toEqual([{ asset: OTHER, day: '2026-09-09' }]);
+    });
+
+    it.each([
+      ['does not use AdSense', 'skipped', 'live'], ['is archived', 'needs-setup', 'retired'],
+    ])('keeps the earnings of its last day when the other product %s', async (_, mapping, status) => {
+      const original = (await siteInStore(OTHER))!.status;
+      await changeSites([OTHER], { status });
+      try {
+        expect(await handOver(mapping)).toMatchObject({ sites: [{ asset: ASSET, code: 'unpublished' }] });
+        expect(await reads()).toEqual(handedOver);
+        expect(await earnings()).toEqual([{ asset: ASSET, day: '2026-09-09' }]);
+      } finally {
+        await changeSites([OTHER], { status: original });
+      }
+    });
+  });
 });

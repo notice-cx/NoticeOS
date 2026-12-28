@@ -179,6 +179,50 @@ yesterday on Google’s Pacific reporting calendar. Later runs refresh the same
 window so Google’s revisions reach **Money**. Dates with no figure stay blank.
 The **Daily revenue** panel shows the last reported date.
 
+AdSense leaves out days without earnings, so each completed read also saves the
+first and last day it asked for. A day that was read and has no figure earned
+nothing. A day that was never read turns the month's estimated revenue into a
+dash, and the 28-day and 90-day totals that include it. Days before the asset's
+first earnings do not count as missing, even when no read asked for them.
+
+When you map an asset to another AdSense site or set it to **Not using**, the
+next scheduled collection saves its own day as the day the asset left the old
+site, and reads that site one last time, up to the day before. What the old
+site earned until then counts for the asset, and the move leaves no missing
+day. **Collect now** reads only the site the asset uses now and leaves that
+last read to the schedule.
+
+From the saved day on, the days of a break do not count as missing, even when
+the last read fails or AdSense is disconnected. Archiving an asset also ends
+its use of the site, without a last read. When another asset uses the old site
+by then and the first one never earned anything there, the site's earnings go
+to the asset that uses it now.
+
+An asset that returns to a site counts as back from the first collection that
+works there. When collection fails after the return until the asset stops using
+the site again, or for so long that a later collection no longer reaches those
+days, the days between count as part of the break. They are not shown as
+missing, and the total can be too small.
+
+A day stays missing when:
+
+- Collection fails or is paused until the day is older than the previous calendar month. The same happens when you disconnect AdSense and do not set the asset to **Not using**.
+- The last read of the old site fails. Each later collection tries again, until 28 days after the site was last read.
+
+To fill the missing days of an old site, do both steps on the same day, Pacific
+time, while those days are in this calendar month or the previous one:
+
+1. Under **Manage → Product mappings**, map the asset to the old site. Select **Choose what to collect**, then **Collect now**.
+2. Map the asset to the new site and collect it the same way.
+
+If another asset uses the old site now, set that asset to **Not using** before
+step 1 and map it to the site again after step 2. When the other asset already
+has earnings from the old site, these steps cannot fill the days: a site's
+earnings stay with one asset.
+
+A reconciled payment replaces the dash of its month. The 28-day and 90-day
+totals keep theirs.
+
 1. Open **Integrations → Google AdSense → Connect**.
 2. Create a Google Cloud project dedicated to Notice AdSense and enable **AdSense Management API** using the setup link. Enter **Notice** as the **App name** when Google asks for the app's details. In **Google Auth Platform → Data Access**, add `https://www.googleapis.com/auth/adsense.readonly`.
 3. Create an OAuth client with **Application type** set to **Web application**. Paste the callback address shown in Notice into **Authorized redirect URIs**. Leave **Authorized JavaScript origins** empty and **Use this client for an AI-powered agent** unchecked.
