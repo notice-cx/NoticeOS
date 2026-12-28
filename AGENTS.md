@@ -38,7 +38,7 @@ Workspaces glob from `apps/*`, `workers/*`, `packages/*`, plus `docs`. Root
 
 ## Conventions
 
-- **TypeScript strict & ESM only.** Workspaces extend `tsconfig.base.json` (no new `any`); root `"type": "module"`, no CommonJS. In a `.mts` source use only syntax Node can remove, and import it as `./x.mts` unless a generated `./x.mjs` is committed beside it ([how sources are loaded](scripts/README.md#shared-configuration-code)).
+- **TypeScript strict & ESM only.** Workspaces extend `tsconfig.base.json` (no new `any`); root `"type": "module"`, no CommonJS.
 - **Credentials live in the store.** Provider secrets belong on `/integrations` (encrypted); bootstrap secrets stay in env ([doc 06](docs/06-operations.md#bootstrap-secrets-vs-integration-credentials)). Never put secrets in logs, responses or fixtures.
 - **Tests:** `vitest` in workspaces, `node --test` for `scripts/*.test.mjs`. Test behavior, not static copy or frozen prose; never commit generated reports, screenshots or logs. See [test design & pruning](docs/reference/agent-workflow.md#test-design-and-pruning).
 - **Comments & literal docs.** Comments state non-obvious why or invariants (no task ids, dates or histories). In `docs/`, READMEs and this file, state literally what a thing shows or does: no metaphors, anthropomorphism or unbackticked internal vocabulary (`lane`, `bead`, `pulse`, `knob`); quote UI labels verbatim.
@@ -46,7 +46,7 @@ Workspaces glob from `apps/*`, `workers/*`, `packages/*`, plus `docs`. Root
 - **Design:** [doc 14](docs/14-design.md) ([screen composition](docs/14-design.md#screen-composition)). Reuse `apps/tower/src/components/`; keep tokens in CSS (`tabular-nums` in stat components); `scripts/ui-lexicon.test.mjs` and `scripts/ui-noun.test.mjs` enforce plain nouns.
 - **Product name.** Write Notice in everything a person reads. `noticeos` stays only in names that machines use, such as the repository, packages, images, commands and stored data ([list](docs/06-operations.md#legacy-names)).
 - **Neutral code (`pnpm check:neutral`).** Product code names no installation assets, accounts, paths or non-UTC time zones; fixtures use `example.com`.
-- **Generated docs (`pnpm generate`, `pnpm generate -- --check`).** Regenerate command/config blocks (`scripts/README.md`, `docs/reference/commands.md`, `config/*.README.md`, `docs/reference/configuration.md`) and Postgres revision matrices from source.
+- **Generated docs (`pnpm generate`, `pnpm generate -- --check`).** Regenerate command/config blocks (`scripts/README.md`, `docs/reference/commands.md`, `config/*.README.md`, `docs/reference/configuration.md`), compiled `.mts` pairs and Postgres revision matrices from source.
 - **Flags & attribution.** Flags carry `severity` (`info|warn|error`) × `kind` (`anomaly|opportunity|milestone`, milestone always `info`); business-count rules require 8 aligned historical periods, interval + noise filter, unknown stays unknown and measured zero stays zero (doc 02). Surfaces under an open measurement window stay unchanged until readback (doc 03).
 - **Evidence.** Completion claims carry a checkable pointer (commit, command, artifact, URL); deferred work lives in Ntasks.
 
