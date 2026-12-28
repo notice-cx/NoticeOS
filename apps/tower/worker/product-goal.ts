@@ -5,15 +5,14 @@ import {
 } from "../shared/product-goal";
 import { isGoalPlan, type GoalPlan } from "../shared/goal-plan";
 import { JSON_HEADERS, jsonError } from "./http";
-import { assetDocumentKey, lockCurrentAsset, readWorkspaceDocument, saveWorkspaceDocument, type AssetIdentity } from "./workspace-document";
+import { assetDocumentKey, lockCurrentAsset, readWorkspaceDocument, saveWorkspaceDocument, type AssetIdentity, type StoredDocument } from "./workspace-document";
 
 type Document = { version: number; goal: string; plan?: GoalPlan; changes: (Correction & { goal: string })[] };
 
 const KIND = "product-goal";
 
-async function readDocument(tx: Transaction, key: string): Promise<Document | null> {
-  const row = await readWorkspaceDocument(tx, key);
-  if (!row) return null;
+function readDocument(row: StoredDocument | null): Document | null {
+  if (!row?.body) return null;
   const { goal, changes, plan } = row.body as Document;
   if (typeof goal !== "string" || !goal.trim() || goal.length > MAX_GOAL || !Array.isArray(changes) ||
       !changes.every(entry => isCorrection(entry) && typeof entry.goal === "string" &&
@@ -34,7 +33,7 @@ function current({ goal, changes, version, plan }: Document, now: number): Works
 }
 
 export async function readWorkspaceGoal(tx: Transaction, asset: AssetIdentity, now: number): Promise<WorkspaceGoal | null> {
-  const document = await readDocument(tx, await assetDocumentKey(KIND, asset));
+  const document = readDocument(await readWorkspaceDocument(tx, await assetDocumentKey(KIND, asset)));
   return document ? current(document, now) : null;
 }
 
@@ -59,7 +58,8 @@ export async function writeWorkspaceGoal(request: Request, store: WorkspaceStore
   const key = await assetDocumentKey(KIND, { id, createdAt });
   return store.write(async tx => {
     if (!await lockCurrentAsset(tx, { id, createdAt })) return jsonError("asset_not_found", 404);
-    const prior = await readDocument(tx, key);
+    const row = await readWorkspaceDocument(tx, key), prior = readDocument(row), version = row?.version ?? 0;
+    // Without a goal a page names version 0, also where an erase left the document.
     if ((prior?.version ?? 0) !== expect) return jsonError("goal_changed", 409);
     const changes = prior?.changes ?? [];
     if (isCorrectionInput(correction)) {
@@ -70,8 +70,8 @@ export async function writeWorkspaceGoal(request: Request, store: WorkspaceStore
     if (!next) return jsonError("missing_goal", 409);
     // The baseline and target describe the goal they were saved with.
     const nextPlan = isGoalPlan(plan) ? plan : next === prior?.goal ? prior.plan : undefined;
-    const document = { goal: next, changes: changes.slice(-100), version: expect + 1, ...(nextPlan ? { plan: nextPlan } : {}) };
-    if (!await saveWorkspaceDocument(tx, key, { goal: document.goal, changes: document.changes, plan: document.plan }, expect, principal)) {
+    const document = { goal: next, changes: changes.slice(-100), version: version + 1, ...(nextPlan ? { plan: nextPlan } : {}) };
+    if (!await saveWorkspaceDocument(tx, key, { goal: document.goal, changes: document.changes, plan: document.plan }, version, principal)) {
       return jsonError("goal_changed", 409);
     }
     return Response.json(current(document, Date.now()), { headers: JSON_HEADERS });

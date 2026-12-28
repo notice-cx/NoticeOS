@@ -88,7 +88,7 @@ export async function loadReleaseRecovery(store: WorkspaceStore, asset: AssetIde
   const key = await assetDocumentKey(KIND, asset);
   return store.read(async tx => {
     const row = await readWorkspaceDocument(tx, key);
-    return view(row ? readRecoveryCases(row.body) : [], row?.version ?? 0, await readEvidence(tx, asset.id), now);
+    return view(row?.body ? readRecoveryCases(row.body) : [], row?.version ?? 0, await readEvidence(tx, asset.id), now);
   });
 }
 
@@ -107,7 +107,7 @@ export async function writeReleaseRecovery(request: Request, store: WorkspaceSto
   const key = await assetDocumentKey(KIND, { id, createdAt });
   return store.write(async tx => {
     if (!await lockCurrentAsset(tx, { id, createdAt })) return jsonError("asset_not_found", 404);
-    const row = await readWorkspaceDocument(tx, key), cases = row ? readRecoveryCases(row.body) : [];
+    const row = await readWorkspaceDocument(tx, key), cases = row?.body ? readRecoveryCases(row.body) : [];
     if (!cases) return jsonError("recovery_unreadable", 409);
     if ((row?.version ?? 0) !== expect) return jsonError("recovery_changed", 409);
     const evidence = await readEvidence(tx, id), latest = evidence.releases[0], now = Date.now();

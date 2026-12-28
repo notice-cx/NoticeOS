@@ -24,18 +24,19 @@ async function readProduct(tx: Transaction, id: string, lock: boolean): Promise<
 
 async function readDelegation(tx: Transaction, key: string, monitorOnly: boolean): Promise<Delegation> {
   const row = await readWorkspaceDocument(tx, key);
-  return { version: row?.version ?? 0, saved: row ? readSavedDelegation(row.body, row.version) : null, monitorOnly };
+  const version = row?.version ?? 0;
+  const saved = !row ? null : row.body ? readSavedDelegation(row.body, version) : { version, choices: {}, holds: {} };
+  return { version, saved, monitorOnly };
 }
 
-async function present(tx: Transaction, key: string, delegation: Delegation): Promise<ProductDelegation> {
-  // Erase history keeps the change record and empties the choices, so the
-  // product's history starts at the first choice since.
-  const history = delegation.version === 0 ? [] : await tx.query<{ at: string; text: string | null }>(
-    `SELECT changed_at AS at, reason AS text FROM noticeos.config_changes c
-      WHERE workspace_id = $1 AND document_key = $2 AND change_id >= (SELECT max(change_id) FROM noticeos.config_changes f
-        WHERE f.workspace_id = c.workspace_id AND f.document_key = c.document_key AND f.version_before = 0)
-      ORDER BY changed_at DESC, change_id DESC LIMIT $3`,
-    [tx.workspaceId, key, HISTORY_LIMIT]);
+async function present(tx: Transaction, key: string, asset: string, delegation: Delegation): Promise<ProductDelegation> {
+  // Erase history keeps the change record, so what came before it is left out here.
+  const history = await tx.query<{ at: string; text: string | null }>(
+    `SELECT changed_at AS at, reason AS text FROM noticeos.config_changes
+      WHERE workspace_id = $1 AND document_key = $2 AND changed_at > COALESCE((SELECT max(recorded_at)
+        FROM noticeos.workspace_mutation_audit WHERE workspace_id = $1 AND asset_id = $3 AND event = 'asset.erase'), '-infinity')
+      ORDER BY changed_at DESC, change_id DESC LIMIT $4`,
+    [tx.workspaceId, key, asset, HISTORY_LIMIT]);
   return { ...delegation, history: history.map(({ at, text }) => ({ at: javascriptInstant(at), text: text ?? "Changed" })), mayPublish: false };
 }
 
@@ -54,7 +55,7 @@ export async function loadDelegation(store: WorkspaceStore, asset: AssetIdentity
   return store.read(async tx => {
     const product = await readProduct(tx, asset.id, false);
     if (product?.createdAt !== asset.createdAt) return null;
-    return present(tx, key, await readDelegation(tx, key, product.monitorOnly));
+    return present(tx, key, asset.id, await readDelegation(tx, key, product.monitorOnly));
   });
 }
 
@@ -82,7 +83,7 @@ export async function writeDelegation(request: Request, store: WorkspaceStore, i
     if (!await save(tx, key, expect, next, { kind: "delegation-choice", change: kind, level, until }, text, principal)) {
       return jsonError("delegation_changed", 409);
     }
-    return Response.json(await present(tx, key, { ...before, version: next.version, saved: next }), { headers: JSON_HEADERS });
+    return Response.json(await present(tx, key, id, { ...before, version: next.version, saved: next }), { headers: JSON_HEADERS });
   });
 }
 
@@ -107,7 +108,7 @@ export async function narrowForIncident(tx: Transaction, id: string, incident: D
 /** Holds one kind of change at Prepare after its undo failed, so a repair can
  * still be drafted. A product whose owner never chose anything has nothing to narrow. */
 export async function narrowForFailedUndo(tx: Transaction, asset: AssetIdentity, kind: TaskChangeClass, at: number, principal: string): Promise<void> {
-  if (!await readWorkspaceDocument(tx, await assetDocumentKey(KIND, asset))) return;
+  if (!(await readWorkspaceDocument(tx, await assetDocumentKey(KIND, asset)))?.body) return;
   await narrowForIncident(tx, asset.id, { kinds: [kind], to: "prepare", at, reason: "An undo of this kind of change failed." }, principal);
 }
 

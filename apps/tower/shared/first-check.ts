@@ -187,7 +187,7 @@ export function firstCheckTask({ asset, saved, correction, measuring, url, proje
 }): Record<string, unknown> {
   const { check, evidence, subject, goal, source } = saved;
   const day = (at: number) => new Date(at).toISOString().slice(0, 10);
-  const first = /^.*?[.?!](?=\s|$)/u.exec(check)?.[0].replace(/\.$/u, "") ?? check;
+  const first = /^.*?[.?!](?=\s|$)/u.exec(check)?.[0].replace(/\.$/u, "") || check;
   const note = correction?.note && oneLine(correction.note);
   const remember = [
     ...(correction ? [`A person corrected Notice on ${day(correction.at)}: “${corrections[correction.reason].label}” (${correction.audience}).${note ? " Their note is below." : ""}`] : []),

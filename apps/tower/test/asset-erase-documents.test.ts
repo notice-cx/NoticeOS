@@ -46,13 +46,14 @@ async function decide(store: WorkspaceStore, product: Product) {
     id: PERSON, goal: "Private: win back Alder & Co.", goalVersion: 1, check: "Call Alder & Co.", evidence: "One lost account.", subject: null, source: null,
     approvedAt: 1, approvedBy: PERSON, sent: null, refused: null, taskId: null }] }), PERSON]));
 }
-const versions = async (store: WorkspaceStore, product: Product) => ({
-  goal: (await loadWorkspaceGoal(store, product, Date.now()))?.version ?? 0, sources: (await loadSourceMatches(store, product))?.version ?? 0,
-  delegation: (await loadDelegation(store, product))!.version, history: (await loadDelegation(store, product))!.history.length,
-  recovery: (await loadReleaseRecovery(store, product, Date.now())).version, checks: (await loadFirstChecks(store, product, Date.now())).checks.length,
-});
-const nothing = { goal: 0, sources: 0, delegation: 0, history: 0, recovery: 0, checks: 0 };
-const everything = { goal: 1, sources: 1, delegation: 1, history: 1, recovery: 1, checks: 1 };
+async function decided(store: WorkspaceStore, product: Product) {
+  const delegation = (await loadDelegation(store, product))!;
+  return { goal: (await loadWorkspaceGoal(store, product, Date.now()))?.goal ?? null, sources: (await loadSourceMatches(store, product))!.decisions.length,
+    delegated: Object.keys(delegation.saved!.choices), history: delegation.history.length, recovery: (await loadReleaseRecovery(store, product, Date.now())).items.length,
+    checks: (await loadFirstChecks(store, product, Date.now())).checks.length };
+}
+const nothing = { goal: null, sources: 0, delegated: [], history: 0, recovery: 0, checks: 0 };
+const everything = { goal: "Private: win back Alder & Co.", sources: 1, delegated: ["copy"], history: 1, recovery: 1, checks: 1 };
 
 run("clears what people decided about an erased product, so a restored one starts without it", async () => {
   const { call } = await createTestStore();
@@ -60,7 +61,7 @@ run("clears what people decided about an erased product, so a restored one start
     await call.write(tx => tx.execute(`INSERT INTO noticeos.assets (workspace_id, asset_id, display_name, status, sense_only, created_at)
       VALUES ($1, $2, 'Product', 'live', false, $3)`, [tx.workspaceId, product.id, product.at]));
     await decide(call, product);
-    expect(await versions(call, product)).toEqual(everything);
+    expect(await decided(call, product)).toEqual(everything);
   }
   await call.write(tx => tx.execute(`INSERT INTO noticeos.config_documents (workspace_id, document_key, body, version, updated_at, updated_by)
     VALUES ($1::uuid, 'integrations', $2, 1, now(), 'config:seed')`, [tx.workspaceId, JSON.stringify({ assets: { [kept.id]: {} }, catalog: [] })]));
@@ -70,7 +71,7 @@ run("clears what people decided about an erased product, so a restored one start
 
   // An archived product keeps its decisions, and a refused erase clears none.
   expect((await erase()).status).toBe(409);
-  expect(await versions(call, erased)).toEqual(everything);
+  expect(await decided(call, erased)).toEqual(everything);
 
   await status(call, erased, "retired");
   expect((await erase()).status).toBe(200);
@@ -79,15 +80,23 @@ run("clears what people decided about an erased product, so a restored one start
   expect((await stored()).filter(row => row.body === "{}")).toHaveLength(5);
 
   await status(call, erased, "live");
-  expect(await versions(call, erased)).toEqual(nothing);
-  expect(await versions(call, kept)).toEqual(everything);
+  expect(await decided(call, erased)).toEqual(nothing);
+  expect(await decided(call, kept)).toEqual(everything);
 
-  // It takes new decisions as a new product does, and a page from before the erase cannot add to them.
-  expect((await saveGoal(call, erased, { goal: "Sell more trips", expect: 1 })).status).toBe(409);
-  expect((await saveGoal(call, erased, { goal: "Sell more trips" })).status).toBe(200);
-  expect((await saveGoal(call, erased, { goal: "Sell more trips" })).status).toBe(409);
-  expect(await loadWorkspaceGoal(call, erased, Date.now())).toMatchObject({ goal: "Sell more trips", version: 1, history: [] });
-  expect((await saveGoal(call, erased, { goal: "Sell more long trips", expect: 1 })).status).toBe(200);
-  expect((await writeDelegation(post(erased, { kind: "feature", level: "observe" }), call, erased.id, PERSON)).status).toBe(200);
-  expect((await loadDelegation(call, erased))!.history.map(entry => entry.text)).toEqual(["An owner chose Observe for Feature"]);
+  // It takes new decisions as a new product does.
+  const goal = async (body: Record<string, unknown>) => { const reply = await saveGoal(call, erased, body); return { status: reply.status, body: await reply.json() as { version: number } }; };
+  const old = { goal: "From a page opened before the erase", expect: 1 };
+  expect((await goal(old)).status).toBe(409);
+  const saved = await goal({ goal: "Sell more trips" });
+  expect(saved.status).toBe(200);
+  expect(await loadWorkspaceGoal(call, erased, Date.now())).toMatchObject({ goal: "Sell more trips", version: saved.body.version, history: [] });
+  expect((await goal({ goal: "Sell more long trips", expect: saved.body.version })).status).toBe(200);
+  const delegate = (expect: number) => writeDelegation(post(erased, { kind: "feature", level: "prepare", days: 30, expect }), call, erased.id, PERSON);
+  expect((await delegate((await loadDelegation(call, erased))!.version)).status).toBe(200);
+  expect(await decided(call, erased)).toEqual({ ...nothing, goal: "Sell more long trips", delegated: ["feature"], history: 1 });
+  expect((await loadDelegation(call, erased))!.saved).not.toBeNull();
+
+  // A page from before the erase cannot save over any of them, whatever version it saw.
+  for (const seen of [0, 1]) expect([(await goal({ ...old, expect: seen })).status, (await delegate(seen)).status]).toEqual([409, 409]);
+  expect(await loadWorkspaceGoal(call, erased, Date.now())).toMatchObject({ goal: "Sell more long trips" });
 });

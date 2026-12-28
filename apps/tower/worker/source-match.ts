@@ -8,6 +8,7 @@ const KIND = "source-match";
 async function readMatches(tx: Transaction, key: string): Promise<SourceMatches & { later: unknown[] } | null> {
   const row = await readWorkspaceDocument(tx, key);
   if (!row) return null;
+  if (!row.body) return { version: row.version, decisions: [], later: [] };
   const saved = (row.body as { decisions?: unknown }).decisions, later = laterDecisions(saved);
   const decisions = readDecisions(Array.isArray(saved) ? saved.filter(entry => !later.includes(entry)) : saved);
   if (!decisions) throw new Error("Invalid source matches.");

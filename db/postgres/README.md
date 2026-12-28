@@ -131,8 +131,12 @@ changes and notes. Past portfolio totals drop by the asset's amounts.
 In the same transaction the application empties the asset's documents in
 `config_documents`: its goal and corrections, its source answers, its first
 checks, its delegation and its recovery steps. The application may not delete a
-document, so each keeps its row with the body `{}`, which reads as no document.
-Restoring the asset therefore brings none of them back. Restoring one
+document, so each keeps its row with the body `{}`, which reads as no decision.
+Its version keeps rising, so a page opened before the erase cannot save over a
+later decision. Restoring the asset brings none of them back. An asset erased by
+an earlier release keeps its goal until it is erased again, and an earlier
+release cannot read an emptied goal: after a rollback, the page of an asset that
+was erased and then restored fails until the newer release runs again. Restoring one
 workspace from a backup (`scripts/workspace-restore.mjs`) leaves them empty too,
 unless the erased asset is named to come back.
 

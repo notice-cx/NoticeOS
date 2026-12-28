@@ -14,7 +14,7 @@ export type ApprovalRefused = "asset_not_found" | "missing_goal" | "goal_changed
 
 async function readChecks(tx: Transaction, key: string): Promise<SavedChecks> {
   const document = await readWorkspaceDocument(tx, key);
-  return document ? { version: document.version, checks: savedChecks(document.body) } : { version: 0, checks: [] };
+  return { version: document?.version ?? 0, checks: document?.body ? savedChecks(document.body) : [] };
 }
 
 /** One product's approvals with the goal they are read against. */

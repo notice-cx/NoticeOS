@@ -27,8 +27,9 @@ const ERASE_DELETES: { key: string; icon: typeof Bell; what: string }[] = [
   { key: "money", icon: CircleDollarSign, what: "Its revenue and cost records" },
   { key: "notes", icon: NotebookPen, what: "Its changes and notes" },
 ];
-/** A standalone browser keeps these itself, out of an erase's reach. */
-const ERASE_DECISIONS: typeof ERASE_DELETES[number] = { key: "decisions", icon: Target, what: "Its goal, corrections and approvals" };
+/** A standalone Tower keeps the goal and its corrections in the browser, out of an erase's reach. */
+const eraseDecisions = (hosted: boolean): typeof ERASE_DELETES[number] =>
+  ({ key: "decisions", icon: Target, what: hosted ? "Its goal, corrections and approvals" : "Its release recovery steps" });
 
 const FILES_STATE: Record<NonNullable<AssetInfo["erasedFiles"]>["state"], { tone: StateTone; label: (day: string) => string; next?: string }> = {
   deleting: { tone: "neutral", label: () => "History erased, deleting its files", next: "This takes up to an hour." },
@@ -93,7 +94,7 @@ export function ErasePanel({ asset }: { asset: AssetInfo }) {
         <div data-erase-confirm className="flex flex-col gap-3 border-s-2 border-error ps-3">
           <span className="text-sm font-medium">Erasing the history of {name} deletes for good:</span>
           <ul className="flex flex-col gap-2">
-            {[...ERASE_DELETES, ...(hosted ? [ERASE_DECISIONS] : [])].map(({ key, icon: Icon, what }) => (
+            {[...ERASE_DELETES, eraseDecisions(hosted)].map(({ key, icon: Icon, what }) => (
               <li key={key} data-erase-effect={key} className="flex items-center gap-2 text-sm">
                 <span className="grid size-6 shrink-0 place-items-center rounded-full bg-background/70">
                   <Icon className="size-3.5 text-muted-foreground" aria-hidden />
