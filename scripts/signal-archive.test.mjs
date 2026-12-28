@@ -234,20 +234,23 @@ test('an AI Mode answer says whether it links to the site, with which page, and 
     search('c', answer({ references: [link('https://recipes.example/')] })),
     // The answer has no link at all, or the search has no answer.
     search('d', answer({ references: null })),
-    search('e', { item_types: [], items: null })).map(facts), [
+    search('e', { item_types: [], items: null }),
+    search('empty', null, { result_count: 0, result: [] })).map(facts), [
     [true, '', '', 0, 'recipes.example', 1, 0],
     [true, true, 'https://meadow.example/plan', 1, '', 1, 0],
     [true, false, '', 0, 'recipes.example', 0, 0],
     [true, false, '', 0, '', 0, 0],
+    [false, '', '', 0, '', 0, 0],
     [false, '', '', 0, '', 0, 0],
   ]);
 
   // A failed search, or an answer that arrived without its text, is unknown and never "not cited".
   const unread = read(search('f', null, { status_code: 40501, status_message: 'Invalid Field.' }),
     search('g', null, { status_code: 40102, status_message: 'No Search Results.' }), search('h', null),
-    search('i', { items: null }), { request: { body: { keyword: 'j', device: 'desktop' } }, response: null });
+    search('contradiction', null, { result_count: 1, result: [] }), search('i', { items: null }), { request: { body: { keyword: 'j', device: 'desktop' } }, response: null });
   assert.deepEqual(unread.map((row) => [row.query, row.answer_given, row.site_cited, row.provider_status]), [
     ['f', '', '', 'Invalid Field.'], ['g', '', '', 'No Search Results.'], ['h', '', '', 'Provider returned no result.'],
+    ['contradiction', '', '', 'Provider returned no result.'],
     ['i', '', '', ''], ['j', '', '', 'No answer arrived.'],
   ]);
 });

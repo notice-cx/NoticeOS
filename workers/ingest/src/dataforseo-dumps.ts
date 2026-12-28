@@ -1,3 +1,4 @@
+import { Cron } from 'croner';
 import { beginCollection, collectionMonitoring, type CollectionMonitoring } from './collection-attempt.js';
 import { signalObjectScope, type SignalObjectScope } from './signal-objects.js';
 import { observeIntegration, tryHealthConnection, type HealthConnection } from './integration-health-context.js';
@@ -87,6 +88,8 @@ import { DATAFORSEO_ORIGIN, DATAFORSEO_QUEUE_PATHS, DATAFORSEO_QUEUE_TIMEOUT_MS,
 import type { DataForSeoConnectionPin } from '../../../scripts/customer-collection-policy.mjs';
 import constants from '../../../config/constants.json';
 import serpPanelConfigJson from '../../../config/serp-panel.json';
+import { scheduleTimezone, type JobSchedule } from '../../../scripts/scheduled-jobs.mjs';
+import { DATAFORSEO_DUMPS_CRON } from './crons.js';
 import { isolateState } from './isolate-state.js';
 import { dateInTimeZone } from './time-zone.js';
 import { arrayField, asRecord, sha256Hex, stringField, wholeUtcDaysBetween } from './shared.js';
@@ -458,6 +461,8 @@ export interface DataForSeoDumpsOptions {
   recoveryFollows?: boolean;
   /** When a late run was due, if its reports are filed under that day. */
   dueAt?: string;
+  /** When the weekly collection runs, if the workspace changed it. */
+  weeklySchedule?: Pick<JobSchedule, 'cron' | 'timezone'>;
   collection?: DataForSeoCollection;
   /** How the weekly sweep asks for the tracked panel. A person's own press for
    * one property is always answered live. */
@@ -856,20 +861,34 @@ export function dataForSeoReserveUsd(asset: string, report: string, today: strin
 
 /** The room under the cap for what comes before a report that is collected only
  * when named: this week's weekly reports of `plan` that are not stored yet, also
- * one that was refused or stopped halfway, and the tracked panels of the weekly
- * collections that are left in the month of `now`. */
-async function othersUsd(store: WorkspaceStore, plan: PlannedReport[], panel: SerpPanelConfig, reportDate: string, now: string, today: string): Promise<number> {
+ * one that was refused or stopped halfway, and the tracked panels that the weekly
+ * collections still to come this month will buy. A person can start this run on
+ * any day, so those are counted from the schedule and not from the day of the run. */
+async function othersUsd(store: WorkspaceStore, plan: PlannedReport[], panel: SerpPanelConfig, reportDate: string, nowMs: number, today: string,
+  schedule: Pick<JobSchedule, 'cron' | 'timezone'>): Promise<number> {
   const weekly = plan.filter(({ report }) => !report.onlyWhenNamed && report.cadenceDays === DATAFORSEO_WEEKLY_CADENCE_DAYS);
-  const reserveUsd = (items: PlannedReport[]) => items.reduce((sum, { target, report }) =>
-    sum + dataForSeoReserveUsd(target.asset, report.name, today, panel), 0);
-  const { due } = await dueDataForSeoPlan(store, weekly, reportDate, () => false);
-  const month = now.slice(0, 7);
-  let weeks = 0;
-  for (let day = reportDateOffset(reportDate, DATAFORSEO_WEEKLY_CADENCE_DAYS); day.slice(0, 7) <= month;
-    day = reportDateOffset(day, DATAFORSEO_WEEKLY_CADENCE_DAYS)) {
-    if (day.slice(0, 7) === month) weeks += 1;
+  const { due, skippedFresh } = await dueDataForSeoPlan(store, weekly, reportDate, () => false);
+  const panelDueOn = new Map(skippedFresh.filter(({ report }) => report === 'serp-panel').map(({ asset, nextDueDate }) => [asset, nextDueDate]));
+  const reserveUsd = ({ target, report }: PlannedReport) => dataForSeoReserveUsd(target.asset, report.name, today, panel);
+  return due.reduce((sum, item) => sum + reserveUsd(item), 0)
+    + weekly.filter(({ report }) => report.name === 'serp-panel').reduce((sum, item) => sum + reserveUsd(item)
+      * weeklyCollectionsLeft(schedule, panelDueOn.get(item.target.asset) ?? reportDateOffset(reportDate, DATAFORSEO_WEEKLY_CADENCE_DAYS), nowMs), 0);
+}
+
+/** How many runs of `schedule` in the rest of this UTC month, the month of the cap,
+ * collect a weekly report that is next due on `dueOn`. */
+function weeklyCollectionsLeft(schedule: Pick<JobSchedule, 'cron' | 'timezone'>, dueOn: string, nowMs: number): number {
+  const runs = new Cron(schedule.cron, { timezone: scheduleTimezone(schedule), paused: true });
+  const month = new Date(nowMs).toISOString().slice(0, 7);
+  // `nextRun` gives a run after a time, and one at midnight counts too.
+  const before = (day: string) => Date.parse(`${day}T00:00:00.000Z`) - 1000;
+  let left = 0;
+  for (let after = Math.max(nowMs, before(dueOn)); ;) {
+    const day = runs.nextRun(new Date(after))?.toISOString().slice(0, 10);
+    if (day?.slice(0, 7) !== month) return left;
+    left += 1;
+    after = before(reportDateOffset(day, DATAFORSEO_WEEKLY_CADENCE_DAYS));
   }
-  return reserveUsd(due) + weeks * reserveUsd(weekly.filter(({ report }) => report.name === 'serp-panel'));
 }
 
 /** The terms tracked on `today`, a date in the workspace's time zone: one whose
@@ -1394,7 +1413,8 @@ async function collectDueReports(
       }
       // A person who names the report decides about the rest of the month.
       const keepUsd = report.onlyWhenNamed && scope === null
-        ? await othersUsd(env.STORE, sweepPlan(targets, panel, today, familiesFor), panel, reportDate, new Date(requestClock()).toISOString(), today) : 0;
+        ? await othersUsd(env.STORE, sweepPlan(targets, panel, today, familiesFor), panel, reportDate, requestClock(), today,
+          options.weeklySchedule ?? { cron: DATAFORSEO_DUMPS_CRON }) : 0;
       const budget: RetryBudget = { store: env.STORE, backoffMs: retryBackoffMs, monthlyCapUsd, requestClock,
         signal: options.signal, fenceUnsettled: options.fenceUnsettled === true, approvedCredential: approval,
         authorizePurchase: options.authorizePurchase, lane, osTimeZone, collection, comesBack: collection ? !collection.closing : recovery,

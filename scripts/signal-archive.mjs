@@ -1053,7 +1053,9 @@ function flattenAiMode(archive) {
     const request = record(envelope?.body);
     const response = record(page?.response);
     const task = record(array(response?.tasks)[0]);
-    const result = record(array(task?.result)[0]);
+    // A task that worked and lists no result says that Google gave no answer.
+    const empty = Number(task?.status_code) === 20000 && Array.isArray(task?.result) && task.result.length === 0 && Number(task.result_count ?? 0) === 0;
+    const result = empty ? {} : record(array(task?.result)[0]);
     const label = string(envelope?.label).trim();
     const base = {
       ...baseRow(archive),

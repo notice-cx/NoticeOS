@@ -5,6 +5,8 @@ import { loadMeteredDataSpend } from '@noticeos/contract';
 import { beforeEach, expect, it } from 'vitest';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import { dataForSeoFamiliesFor, runDataForSeoDumps, runDataForSeoRecovery, type DataForSeoDumpsOptions } from '../src/dataforseo-dumps.js';
+import { putCredential, resolveCredential } from '../src/credentials.js';
+import { runCustomerDataForSeo } from '../src/customer-dataforseo.js';
 import { EgressGate } from '../src/egress.js';
 import { handleSignalCollect } from '../src/routes/signal-collect.js';
 import { emptyTables, pgRows, reset } from './helpers.js';
@@ -33,8 +35,9 @@ const refused = () => Response.json({ status_code: 20000, cost: 0,
 
 /** A server with two sites, `terms` tracked searches each, and an invented
  * provider. `reports` is what the settings approve for each site. */
-async function server({ terms = 2, cap = 25, panelUsd = 0.008, answer = () => undefined }: {
+async function server({ terms = 2, cap = 25, panelUsd = 0.008, answer = () => undefined, weeklySchedule }: {
   terms?: number; cap?: number; panelUsd?: number; answer?: (sent: Sent) => Response | Error | undefined;
+  weeklySchedule?: DataForSeoDumpsOptions['weeklySchedule'];
 } = {}) {
   expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: cap } } },
     actor: 'config:seed' }, MONDAY)).ok).toBe(true);
@@ -53,7 +56,7 @@ async function server({ terms = 2, cap = 25, panelUsd = 0.008, answer = () => un
     return other ?? answered(path === AI_MODE ? 0.004 : panelUsd);
   };
   const options = (): DataForSeoDumpsOptions => ({ nowMs: now, requestClock: () => now, fetchImpl, login: 'fixture', password: 'fixture',
-    retryBackoffMs: [], monthlyCapUsd: cap, osTimeZone: 'UTC',
+    retryBackoffMs: [], monthlyCapUsd: cap, osTimeZone: 'UTC', weeklySchedule,
     serpPanelConfig: { assets: Object.fromEntries(SITES.map(site => [site, { queries: Array.from({ length: terms }, (_, index) => `${site} ${index + 1}`) }])) } });
   const customer = () => ({ ...options(), fenceUnsettled: true as const, recoveryFollows: true,
     scheduledAssets: new Map(Object.entries(reports).map(([site, list]) => [site, list!])) });
@@ -193,6 +196,48 @@ it('is the report that a cap without room for everything stops, also for the lat
   expect(await week(0.032 + 0.031, last)).toMatchObject({ asked: 0, runs: [rankings[0], exhausted('serp-panel'), exhausted('ai-mode')] });
   expect(await week(0.24, last, ['ranked-keywords'])).toMatchObject({ asked: 0,
     runs: [exhausted('ranked-keywords'), rankings[0], exhausted('ai-mode')] });
+});
+
+it('keeps room for the rankings of the next Mondays also when a person starts the run between two of them', async () => {
+  // Every Monday's rankings of the two sites cost $0.064, and AI Mode $0.008.
+  const press = async ({ monday, day, cap, weeklySchedule }: { monday: string; day: string; cap: number; weeklySchedule?: DataForSeoDumpsOptions['weeklySchedule'] }) => {
+    await empty();
+    const cloud = await server({ cap, weeklySchedule });
+    const at = (date: string) => Date.parse(`${date}T12:45:00.000Z`);
+    cloud.approve({ 'meadow.example': ['serp-panel'], 'northwind.example': ['serp-panel'] });
+    cloud.at(at(monday));
+    expect(await cloud.weekly({ due: at(monday) })).toMatchObject({ succeeded: 2 });
+    cloud.approve({ 'meadow.example': BOTH, 'northwind.example': ['serp-panel'] });
+    cloud.at(at(day));
+    await cloud.weekly({ due: at(day) });
+    return cloud.asked().length;
+  };
+  // March 29, 2027 is a Monday, and the last one of its month.
+  const friday = { monday: '2027-03-22', day: '2027-03-26' };
+  expect(await press({ ...friday, cap: 0.064 + 0.064 + 0.007 })).toBe(0);
+  expect(await press({ ...friday, cap: 0.064 + 0.064 + 0.008 })).toBe(2);
+  // After Friday, March 5 four Mondays are left.
+  const early = { monday: '2027-03-01', day: '2027-03-05' };
+  expect(await press({ ...early, cap: 0.064 + 4 * 0.064 + 0.007 })).toBe(0);
+  expect(await press({ ...early, cap: 0.064 + 4 * 0.064 + 0.008 })).toBe(2);
+  // The rankings of March 22 are due again on March 29. With the weekly run on Thursdays that is April 1.
+  expect(await press({ ...friday, cap: 0.064 + 0.008, weeklySchedule: { cron: '45 12 * * 4' } })).toBe(2);
+});
+
+it('counts the weekly runs that are left on the day that the workspace saved for them', async () => {
+  const site = 'meadow.example', customer = { ...env, NOTICEOS_WORKSPACE_PROFILE: 'hosted' };
+  // The rankings of Friday, March 12, 2027 are due again on March 19. Then two Mondays are left, and one Thursday.
+  const nowMs = Date.parse('2027-03-12T12:45:00.000Z'), rankings = 0.032;
+  expect((await seedConfigDocuments(env, { actor: 'config:seed', documents: {
+    'config/constants.json': { monthly_caps: { data_usd: 2 * rankings + 0.008 }, schedules: { dataforseo: { enabled: true, cron: '45 12 * * 4' } } },
+    'config/serp-panel.json': { assets: { [site]: { queries: ['meal plan', 'soup'] } } } } }, nowMs)).ok).toBe(true);
+  expect(await putCredential(customer, { provider: 'dataforseo', fields: { DATAFORSEO_LOGIN: 'fixture', DATAFORSEO_PASSWORD: 'fixture' } })).toMatchObject({ ok: true });
+  const { connectionId, secretVersion } = await resolveCredential(customer, 'dataforseo', 'store-only');
+  const fetchImpl: typeof fetch = async (input, init) => init?.method === 'POST' ? answered(String(input).includes('ai_mode') ? 0.004 : 0.008) : new Response(null, { status: 204 });
+  const { outcomes } = await runCustomerDataForSeo(customer, { job: 'dataforseo', signal: new AbortController().signal, authorizePurchase: async () => undefined,
+    approval: { workspaceId: await env.STORE.workspaceId(), connectionId: connectionId!, secretVersion: secretVersion!, approvedMonthlyCapUsd: 25, weekly: true, recovery: true,
+      assets: [{ asset: site, families: BOTH }] } }, { fetchImpl, nowMs });
+  expect(outcomes).toMatchObject([{ report: 'serp-panel', status: 'success' }, { report: 'ai-mode', status: 'success', costUsd: 0.008 }]);
 });
 
 it('keeps a search whose answer never arrived in the report, without an answer, and does not send it again', async () => {
