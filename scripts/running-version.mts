@@ -4,14 +4,17 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { RunningVersion } from '../apps/tower/shared/running-version.js';
+import type { SourceVersion } from '../apps/tower/shared/source-version.js';
 import { sourceVersion } from './source-version.mjs';
 
 const RECORD = '.local/running-version.json';
 
-function recordedSince(file: string, commit: string, now: number): string | null {
+/** Uncommitted changes leave the commit as it was, so the mark for them counts too. */
+function recordedSince(file: string, version: SourceVersion, now: number): string | null {
   try {
     const saved: unknown = JSON.parse(readFileSync(file, 'utf8'));
-    if (!saved || typeof saved !== 'object' || !('commit' in saved) || saved.commit !== commit
+    if (!saved || typeof saved !== 'object' || !('commit' in saved) || saved.commit !== version.commit
+      || !('modified' in saved) || saved.modified !== version.modified
       || !('since' in saved) || typeof saved.since !== 'string') return null;
     const since = Date.parse(saved.since);
     return Number.isFinite(since) && since <= now ? new Date(since).toISOString() : null;
@@ -25,13 +28,13 @@ export function runningVersion(root: string, home: string, now: number = Date.no
   const version = sourceVersion(root);
   if (version === null) return null;
   const file = path.join(home, RECORD);
-  const recorded = recordedSince(file, version.commit, now);
+  const recorded = recordedSince(file, version, now);
   if (recorded !== null) return { ...version, since: recorded };
   const since = new Date(now).toISOString();
   const temporary = `${file}.${randomUUID()}`;
   try {
     mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    writeFileSync(temporary, JSON.stringify({ commit: version.commit, since }) + '\n', { mode: 0o600, flag: 'wx' });
+    writeFileSync(temporary, JSON.stringify({ commit: version.commit, modified: version.modified, since }) + '\n', { mode: 0o600, flag: 'wx' });
     renameSync(temporary, file);
     return { ...version, since };
   } catch {

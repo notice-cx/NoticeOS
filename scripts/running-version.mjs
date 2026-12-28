@@ -6,10 +6,12 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import path from 'node:path';
 import { sourceVersion } from './source-version.mjs';
 const RECORD = '.local/running-version.json';
-function recordedSince(file, commit, now) {
+/** Uncommitted changes leave the commit as it was, so the mark for them counts too. */
+function recordedSince(file, version, now) {
     try {
         const saved = JSON.parse(readFileSync(file, 'utf8'));
-        if (!saved || typeof saved !== 'object' || !('commit' in saved) || saved.commit !== commit
+        if (!saved || typeof saved !== 'object' || !('commit' in saved) || saved.commit !== version.commit
+            || !('modified' in saved) || saved.modified !== version.modified
             || !('since' in saved) || typeof saved.since !== 'string')
             return null;
         const since = Date.parse(saved.since);
@@ -27,14 +29,14 @@ export function runningVersion(root, home, now = Date.now()) {
     if (version === null)
         return null;
     const file = path.join(home, RECORD);
-    const recorded = recordedSince(file, version.commit, now);
+    const recorded = recordedSince(file, version, now);
     if (recorded !== null)
         return { ...version, since: recorded };
     const since = new Date(now).toISOString();
     const temporary = `${file}.${randomUUID()}`;
     try {
         mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-        writeFileSync(temporary, JSON.stringify({ commit: version.commit, since }) + '\n', { mode: 0o600, flag: 'wx' });
+        writeFileSync(temporary, JSON.stringify({ commit: version.commit, modified: version.modified, since }) + '\n', { mode: 0o600, flag: 'wx' });
         renameSync(temporary, file);
         return { ...version, since };
     }

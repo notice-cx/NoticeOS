@@ -31,6 +31,16 @@ test('a restart keeps the time a version first ran, and another version starts i
   assert.equal(runningVersion(f.root, f.home, FIRST + 3 * HOUR).since, new Date(FIRST + 3 * HOUR).toISOString());
 });
 
+test('local changes on the same commit start their own time, and so does going back', t => {
+  const f = fixture(t);
+  for (const [index, modified] of [false, true, false].entries()) {
+    f.install({ ...version('a'), modified });
+    const now = FIRST + index * HOUR, since = new Date(now).toISOString();
+    assert.deepEqual(runningVersion(f.root, f.home, now), { ...version('a'), modified, since });
+    assert.equal(runningVersion(f.root, f.home, now + HOUR / 2).since, since);
+  }
+});
+
 test('a source without a version has none, and records nothing', t => {
   const f = fixture(t);
   f.install(null);
@@ -38,11 +48,12 @@ test('a source without a version has none, and records nothing', t => {
   assert.equal(fs.existsSync(f.file), false);
 });
 
-test('an unreadable or future record starts again, and a time that cannot be saved is left out', t => {
+test('an unreadable, incomplete or future record starts again, and a time that cannot be saved is left out', t => {
   const f = fixture(t);
   f.install(version('a'));
   fs.mkdirSync(path.dirname(f.file));
-  for (const saved of ['not JSON', JSON.stringify({ commit: 'a'.repeat(40), since: 'soon' }), JSON.stringify({ commit: 'a'.repeat(40), since: new Date(FIRST + HOUR).toISOString() })]) {
+  const { commit, modified } = version('a'), early = new Date(FIRST - HOUR).toISOString(), late = new Date(FIRST + HOUR).toISOString();
+  for (const saved of ['not JSON', JSON.stringify({ commit, since: early }), JSON.stringify({ commit, modified, since: 'soon' }), JSON.stringify({ commit, modified, since: late })]) {
     fs.writeFileSync(f.file, saved);
     assert.equal(runningVersion(f.root, f.home, FIRST).since, new Date(FIRST).toISOString());
   }

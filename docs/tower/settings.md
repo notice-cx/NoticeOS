@@ -14,7 +14,7 @@ Settings opens on **General**. Choose a section under **Workspace**, **Monitorin
 Under the list of sections, or at the end of the page on a phone, two lines show the version that is running:
 
 - **Version**: the date the version was made and the start of its commit, such as **Dec 28, 2026 · 1a2b3c4**. **with local changes** follows when it was built from a checkout with uncommitted changes. **No known version** means that Notice cannot tell, as on a development stack.
-- **Running here since**: when this installation first started that version. A restart keeps the time, and an update or a rollback starts a new one. The line is left out when the time could not be saved.
+- **Running here since**: when this installation first started that version. A restart keeps the time, and an update or a rollback starts a new one. Two builds of the same commit with different local changes share one time. The line is left out when the time could not be saved.
 
 After an update of the app, a page that was already open cannot read the new version. It then says **Notice updated. Reload this page to see the new version.** Copy unfinished changes first, because this page can no longer save them and a reload discards them.
 
