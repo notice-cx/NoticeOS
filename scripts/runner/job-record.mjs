@@ -11,8 +11,8 @@ import {
   runRecordedLane,
   shipJobRunQueue,
 } from '../job-runs.mjs';
-import { beginWorkflowRun } from '../workflow-history.mjs';
-import { stepResult } from '../workflow-trace.mjs';
+import { beginWorkflowRun } from '../workflow-history.mts';
+import { stepResult } from '../workflow-trace.mts';
 import { CONFIG, LOGS_DIR } from './config.mjs';
 import { isShuttingDown } from './lifecycle.mjs';
 import { log } from './log.mjs';

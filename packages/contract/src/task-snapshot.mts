@@ -1,5 +1,5 @@
-import type { TaskChoice, TaskChoices } from './task-choices.mjs';
-import type { TaskResolution } from './task-resolution.mjs';
+import type { TaskChoice, TaskChoices } from './task-choices.mts';
+import type { TaskResolution } from './task-resolution.mts';
 
 /** The ordinary task snapshot input shape, shared by native pollers and the
  * validated Worker writer. These facts grant no workspace authority. */

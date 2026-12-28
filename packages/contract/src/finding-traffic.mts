@@ -7,9 +7,6 @@
 // over a month. A kind without an entry has no such comparison: it reports a
 // fault, a mix or a movement, and nothing measured says how many visits a fix
 // would bring. It carries no estimate, which is not an estimate of zero.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` and `.d.mts`
-// beside it.
 
 /** The days an estimate covers, wherever a figure says "a month". */
 export const ESTIMATE_DAYS = 30;

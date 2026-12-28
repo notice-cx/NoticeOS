@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createJourneyManagement } from './journey-management.mjs';
-import { applyDocumentOps, resolveOps, validateSchemaAndSafety } from './config-documents.mjs';
+import { createJourneyManagement } from './journey-management.mts';
+import { applyDocumentOps, resolveOps, validateSchemaAndSafety } from './config-documents.mts';
 
 const FILE = 'config/value-events.json';
 const ASSET = 'example.com';

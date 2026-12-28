@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closestCompetitors, competitorFootprints, searchTopics } from '../src/search-competitors.mjs';
+import { closestCompetitors, competitorFootprints, searchTopics } from '../src/search-competitors.mts';
 
 const site = (domain: string, shared: number, keywords: number) => ({ domain, shared, keywords });
 

@@ -5,8 +5,8 @@
 // provider is called and nothing is written; this is display data only.
 import type { Ga4RealtimeDay } from '../packages/contract/src/ga4-realtime.js';
 import { createHash } from 'node:crypto';
-import { createDemoActivity, DEMO_HOUR_SHARE as HOUR_SHARE } from './demo-activity.mjs';
-import { shiftDemoDay, type DemoScenario } from './demo-scenario.mjs';
+import { createDemoActivity, DEMO_HOUR_SHARE as HOUR_SHARE } from './demo-activity.mts';
+import { shiftDemoDay, type DemoScenario } from './demo-scenario.mts';
 
 export const DEMO_REALTIME_VERSION = 1;
 /** GA4's standard realtime window and the bright tail the Wall draws

@@ -112,7 +112,7 @@ function localZoneExample(): string {
 
 /**
  * The validator a declared field already is. A field of a config register or
- * a scalar knob has its rule written once, in `scripts/config-registers.mjs`,
+ * a scalar knob has its rule written once, in `scripts/config-registers.mts`,
  * and `fieldRefusal` is what both the write lane and the CLI judge it with;
  * this parses the draft the way the field's own type says and hands the
  * result to that one judge, so the sentence under the input is the sentence

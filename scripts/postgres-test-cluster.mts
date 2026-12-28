@@ -24,9 +24,6 @@
 //
 // The application role's password is made at the cluster's start and lives
 // only in this run's memory; it is never written to a file.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` and the
-// `.d.mts`.
 
 import http from 'node:http';
 import net from 'node:net';
@@ -37,7 +34,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEV_DATABASE, DEVELOPMENT, PROFILE_SETTING, PostgresUnavailable, findPostgres, openThrowaway } from './postgres-dev.mjs';
 import { applyMigrations, bootstrapWorkspace } from './postgres-migrate.mjs';
-import { SECOND_WORKSPACE_ID, checkCopyName, copyUrl, type CopyRequest, type TestClusterHandle, type TestClusterOperations } from './postgres-test-copies.mjs';
+import { SECOND_WORKSPACE_ID, checkCopyName, copyUrl, type CopyRequest, type TestClusterHandle, type TestClusterOperations } from './postgres-test-copies.mts';
 
 export type { TestClusterHandle, TestClusterOperations };
 

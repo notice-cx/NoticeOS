@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
-import { serveMcpStdio } from './mcp-stdio.mjs';
-import { MCP_MODERN_VERSIONS, serveMcp } from './mcp-protocol.mjs';
+import { serveMcpStdio } from './mcp-stdio.mts';
+import { MCP_MODERN_VERSIONS, serveMcp } from './mcp-protocol.mts';
 
 // scripts/mcp-stdio.mts: MCP's stdio transport in front of an MCP POST
 // handler. One line in is one message; one line out is its answer.

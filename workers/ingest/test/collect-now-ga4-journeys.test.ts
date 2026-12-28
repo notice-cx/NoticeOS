@@ -5,7 +5,7 @@ import constantsJson from './fixture-config/constants.json';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import { runCollectNow } from '../src/dispatch.js';
 import { EGRESS_BEACONS, EGRESS_DOWN_CODE } from '../src/egress.js';
-import { jobRunName, SCHEDULED_JOBS } from '../../../scripts/scheduled-jobs.mjs';
+import { jobRunName, SCHEDULED_JOBS } from '../../../scripts/scheduled-jobs.mts';
 import { cutUplink, emptyTables, pgAll, pgCount, reset, storeSignalRuns } from './helpers.js';
 import { TOKEN_URL } from './signal-dumps-fixture.js';
 

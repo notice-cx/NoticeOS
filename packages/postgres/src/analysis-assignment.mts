@@ -1,4 +1,4 @@
-import type { WorkspaceStore } from './store.mjs';
+import type { WorkspaceStore } from './store.mts';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const TASK_ID = /^[a-z0-9]+-[a-z0-9]+(?:\.[a-z0-9]+)*$/u;
@@ -24,7 +24,8 @@ interface AssignmentRow extends Record<string, unknown> {
 }
 export class AnalysisAssignmentRefused extends Error {
   override name = 'AnalysisAssignmentRefused';
-  constructor(readonly status: 400 | 404 | 409) { super('Analysis assignment unavailable.'); }
+  readonly status: 400 | 404 | 409;
+  constructor(status: 400 | 404 | 409) { super('Analysis assignment unavailable.'); this.status = status; }
 }
 function ids(...values: string[]): void {
   if (values.some(value => typeof value !== 'string' || !UUID.test(value))) throw new AnalysisAssignmentRefused(400);

@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer, type Plugin, type ViteDevServer } from "vite";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { closeAfterOptimizer, createTestViteServer } from "../../../scripts/test-vite-server.mjs";
+import { closeAfterOptimizer, createTestViteServer } from "../../../scripts/test-vite-server.mts";
 
 // A restarted dev server reads its dependency cache before it transforms or
 // answers anything, so the open tabs' reloads during a restart neither shrink

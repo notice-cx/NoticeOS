@@ -3,8 +3,8 @@
  * (apps/tower/worker/mcp-route.ts) and a hosted MCP endpoint lists them
  * (scripts/hosted-mcp.mts). They exist only for a signed-in agent: the result
  * names the person and the client that submitted it. */
-import type { McpTool } from './mcp-protocol.mjs';
-import { AGENT_REVIEW_COMMANDS, ANALYSIS_REVIEW_SCOPE } from './agent-access.mjs';
+import type { McpTool } from './mcp-protocol.mts';
+import { AGENT_REVIEW_COMMANDS, ANALYSIS_REVIEW_SCOPE } from './agent-access.mts';
 
 export const READ_ANALYSIS_RUN = 'read_analysis_run';
 export const COMPLETE_ANALYSIS_RUN = 'complete_analysis_run';

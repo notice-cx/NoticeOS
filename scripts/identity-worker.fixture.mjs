@@ -1,5 +1,5 @@
 // Disposable runtime proof only; never an application entry or public route.
-import { openIdentity } from '../packages/postgres/src/identity.mjs';
+import { openIdentity } from '../packages/postgres/src/identity.mts';
 export default {
   async fetch(request, env) {
     const identity = await openIdentity({ connectionString: env.FIXTURE_CONNECTION, trustedOrigin: env.FIXTURE_ORIGIN, sessionSecret: env.FIXTURE_SECRET });

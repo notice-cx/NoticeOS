@@ -24,17 +24,17 @@
  * the Worker files for a person to accept or decline. Hosted only, an agent
  * may read a saved analysis run and submit its result (analysis-run-tools.mts).
  */
-import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
-import { ACTOR_HEADER, McpToolError, serveMcp, type McpMessage, type McpServer, type McpTool } from './mcp-protocol.mjs';
-import { AGENT_RESOURCE_PATH, AGENT_SCOPES, ANALYSIS_REVIEW_SCOPE, AGENT_SERVER_INFO, bearerChallenge, bearerToken, scopesSatisfy } from './agent-access.mjs';
+import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mts';
+import { ACTOR_HEADER, McpToolError, serveMcp, type McpMessage, type McpServer, type McpTool } from './mcp-protocol.mts';
+import { AGENT_RESOURCE_PATH, AGENT_SCOPES, ANALYSIS_REVIEW_SCOPE, AGENT_SERVER_INFO, bearerChallenge, bearerToken, scopesSatisfy } from './agent-access.mts';
 import { noTasksGuide, noTasksInstructions, NO_TASK_SERVICE, ntasksGuide, ntasksInstructions, ntasksTaskHome, TASK_GUIDE_TOOL, TASK_HOME_UNKNOWN, TASK_MCP_TOOLS,
-  taskGuide, taskInstructions } from './hosted-task-mcp.mjs';
-import { READ_MODEL_TOOLS } from './read-model-tools.mjs';
-import { ANALYSIS_RUN_TOOLS, isAnalysisRunTool } from './analysis-run-tools.mjs';
-import { PROPOSE_SEARCH_TERMS, PROPOSE_SEARCH_TERMS_TOOL } from './search-term-tools.mjs';
-import { PANEL_MCP_TOOLS, type PanelOperations } from './panel-mcp.mjs';
-import { JOURNEY_MCP_TOOLS, JOURNEY_READ_TOOL } from './journey-mcp.mjs';
-import { AdmissionRefused } from './workspace-admission.mjs';
+  taskGuide, taskInstructions } from './hosted-task-mcp.mts';
+import { READ_MODEL_TOOLS } from './read-model-tools.mts';
+import { ANALYSIS_RUN_TOOLS, isAnalysisRunTool } from './analysis-run-tools.mts';
+import { PROPOSE_SEARCH_TERMS, PROPOSE_SEARCH_TERMS_TOOL } from './search-term-tools.mts';
+import { PANEL_MCP_TOOLS, type PanelOperations } from './panel-mcp.mts';
+import { JOURNEY_MCP_TOOLS, JOURNEY_READ_TOOL } from './journey-mcp.mts';
+import { AdmissionRefused } from './workspace-admission.mts';
 
 export const MCP_PATH = AGENT_RESOURCE_PATH;
 /** Marks this endpoint's own forwarded call to the Worker's read-model tools,

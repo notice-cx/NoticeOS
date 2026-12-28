@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BrowserRequestRefused, createBrowserRequestPolicy } from './browser-request-policy.mjs';
+import { BrowserRequestRefused, createBrowserRequestPolicy } from './browser-request-policy.mts';
 
 const origin = 'https://fixture.example.test';
 const request = (headers = {}, url = origin, method = 'POST') => new Request(url, { headers, method });

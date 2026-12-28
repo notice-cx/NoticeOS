@@ -1,6 +1,6 @@
 import { METERED_DATA_PROVIDER, RESEARCH_COLLECTOR_ACTOR } from '../packages/contract/src/metered-spend.ts';
-import { ASSET_ID_MAX, ASSET_ID_RE } from '../packages/contract/src/configuration.mjs';
-import { isCalendarDate } from './config-registers.mjs';
+import { ASSET_ID_MAX, ASSET_ID_RE } from '../packages/contract/src/configuration.mts';
+import { isCalendarDate } from './config-registers.mts';
 
 // These source tables supply amounts and dates only. No source row is exported.
 export const SHADOW_SPEND_SOURCES = Object.freeze({

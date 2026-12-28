@@ -11,7 +11,6 @@ const SHARED = 'invokedDirectly(process.argv[1], import.meta.url)';
 /** Scripts that read the started file's name for another reason than to know they are it. */
 const OTHER_USES = {
   'test-config-isolation.mts': 'names the test file it guards',
-  'test-config-isolation.mjs': 'names the test file it guards',
   'tower-verify.mjs': 'is the first argument of a child it starts with -e',
 };
 

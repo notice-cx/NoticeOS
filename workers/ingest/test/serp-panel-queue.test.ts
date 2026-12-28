@@ -4,7 +4,7 @@
 import { env } from 'cloudflare:test';
 import { loadMeteredDataSpend, SERP_PANEL_DELIVERY, serpPanelCallUsd } from '@noticeos/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { DATAFORSEO_QUEUE_PATHS } from '../../../scripts/customer-dataforseo-egress.mjs';
+import { DATAFORSEO_QUEUE_PATHS } from '../../../scripts/customer-dataforseo-egress.mts';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import { DATAFORSEO_CHECKPOINT_PREFIX, runDataForSeoDumps, runDataForSeoRecovery } from '../src/dataforseo-dumps.js';
 import { forgetIsolateState } from '../src/isolate-state.js';

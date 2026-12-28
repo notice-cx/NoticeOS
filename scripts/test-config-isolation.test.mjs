@@ -1,5 +1,5 @@
 // Unit tests run on fixture configuration, never the checkout's own config/.
-// scripts/test-config-isolation.mjs holds the
+// scripts/test-config-isolation.mts holds the
 // guards and the allowlist; this pins that each guard refuses what it must,
 // allows only the listed seed-validation tests, and is actually wired into the
 // Tower, ingest and contract suites and the root script suite.
@@ -11,7 +11,6 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { CONFIG_DOCUMENT_FILES } from './config-documents.mjs';
 import { ROOT_TEST_OPTIONS, scriptShard } from './test/script-shard.mjs';
 import {
   OWNER_CONFIG_DIR,
@@ -23,15 +22,15 @@ import {
   mayReadOwnerConfig,
   ownerConfigFile,
   scriptTestFile,
-} from './test-config-isolation.mjs';
+} from './test-config-isolation.mts';
 
-// These subprocesses stub every data read. Only existing generated code may
-// load, including the guard's canonical configuration-catalog dependency.
+// These subprocesses stub every data read. Only the repository's own modules
+// may load, including the guard's configuration-catalog dependency.
 const guardCodeFiles = ['scripts', 'packages/contract/src'].flatMap(dir =>
-  fs.readdirSync(path.join(REPO_ROOT, dir)).filter(name => name.endsWith('.mjs'))
+  fs.readdirSync(path.join(REPO_ROOT, dir)).filter(name => /\.m[jt]s$/u.test(name))
     .map(name => path.join(REPO_ROOT, dir, name)));
 
-const GUARD = pathToFileURL(path.join(REPO_ROOT, 'scripts', 'test-config-isolation.mjs')).href;
+const GUARD = pathToFileURL(path.join(REPO_ROOT, 'scripts', 'test-config-isolation.mts')).href;
 const OWNER_CONSTANTS = path.join(OWNER_CONFIG_DIR, 'constants.json');
 const OWNER_PULL = path.join(OWNER_CONFIG_DIR, 'pull.json');
 const REFUSAL = /reads the checkout's config\/[a-z-]+\.json\. Unit tests run on fixture configuration:/;
@@ -105,15 +104,6 @@ test('a files pattern crosses directories only with **', () => {
   assert.equal(mayReadOwnerConfig(prose, 'config/beads.README.md'), true);
   assert.equal(mayReadOwnerConfig(prose, 'config/changesets/README.md'), true, '** crosses directories');
   assert.equal(mayReadOwnerConfig(prose, 'config/constants.json'), false);
-});
-
-test('generation may read exactly the canonical product documents and never installation or unrelated config', () => {
-  const generation = path.join(REPO_ROOT, 'scripts/config-contract-generation.test.mjs');
-  assert.deepEqual(SEED_VALIDATION_TESTS['scripts/config-contract-generation.test.mjs'].files, CONFIG_DOCUMENT_FILES);
-  for (const file of CONFIG_DOCUMENT_FILES) assert.equal(mayReadOwnerConfig(generation, file), true, file);
-  for (const file of ['installation/constants.json', 'installation/beads.json', 'installation/host-backup.json', 'config/beads.README.md', 'config/unregistered.json']) {
-    assert.equal(mayReadOwnerConfig(generation, file), false, file);
-  }
 });
 
 test('only the checkout\'s own config directory counts as owner config', () => {
@@ -297,7 +287,7 @@ test('the contract suite is wired to both guards, with a copy of every config fi
   assert.match(read('packages/contract/test/setup.mjs'), /^installOwnerConfigReadGuard\(\{ testDir: /m);
   const imported = new Set();
   for (const file of fs.readdirSync(path.join(REPO_ROOT, 'packages/contract/src'))) {
-    if (!/\.m?ts$/.test(file) || file.endsWith('.d.mts')) continue;
+    if (!/\.m?ts$/.test(file)) continue;
     for (const match of read(path.join('packages/contract/src', file)).matchAll(/from '(?:\.\.\/)+config\/([a-z0-9-]+\.json)'/g)) imported.add(match[1]);
   }
   assert.deepEqual([...imported], ['constants.json'], 'the contract compiles in only its clock; a new config import needs a fixture copy');

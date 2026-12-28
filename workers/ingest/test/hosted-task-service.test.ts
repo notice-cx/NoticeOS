@@ -1,10 +1,10 @@
 import { env } from 'cloudflare:test';
 import { openWorkspaceStore } from '@noticeos/postgres';
 import { expect, it } from 'vitest';
-import { ANALYSIS_WORKFLOWS_PATH } from '../../../scripts/analysis-workflow-request.mjs';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
-import { hostedTaskAuthorization, hostedTaskProof, hostedTaskRequest } from '../../../scripts/hosted-task-request.mjs';
-import { AdmissionRefused, createWorkspaceAdmission, type WorkspaceContext } from '../../../scripts/workspace-admission.mjs';
+import { ANALYSIS_WORKFLOWS_PATH } from '../../../scripts/analysis-workflow-request.mts';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
+import { hostedTaskAuthorization, hostedTaskProof, hostedTaskRequest } from '../../../scripts/hosted-task-request.mts';
+import { AdmissionRefused, createWorkspaceAdmission, type WorkspaceContext } from '../../../scripts/workspace-admission.mts';
 import { seedConfigDocuments } from '../src/config-store.js';
 import { putCredential } from '../src/credentials.js';
 import { refreshHostedTaskSummary } from '../src/hosted-task-summary.js';

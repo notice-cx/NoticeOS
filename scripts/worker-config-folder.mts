@@ -16,16 +16,12 @@
 //     (`stopLocalSecretReads`). The ingest suite's Workers pool and the Tower's
 //     end-to-end door test then run on the bindings each test declares and
 //     nothing else.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` the scripts,
-// the ingest suite's vitest config and the Tower's tests import, and the
-// `.d.mts` beside it.
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { stripJsonc } from "./jsonc.mjs";
+import { stripJsonc } from "./jsonc.mts";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 

@@ -1,8 +1,8 @@
 /** The bounded first read for a weekly search review. Every input belongs to
  * one published version. Daily totals, top rows and revisions stay separate. */
-import { PanelReadError, type PanelRef, type PanelTableInfo, type createPanelStore } from './panel-store.mjs';
-import { PanelQueryError, queryPanel } from './panel-query.mjs';
-import { searchTopics } from '../packages/contract/src/search-competitors.mjs';
+import { PanelReadError, type PanelRef, type PanelTableInfo, type createPanelStore } from './panel-store.mts';
+import { PanelQueryError, queryPanel } from './panel-query.mts';
+import { searchTopics } from '../packages/contract/src/search-competitors.mts';
 
 const DAY = 86_400_000;
 const DAYS = 7;

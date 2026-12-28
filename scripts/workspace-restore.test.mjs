@@ -8,7 +8,7 @@ import test from 'node:test';
 import { createCustomerSchedules } from './customer-schedule-tick.mjs';
 import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
-import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
+import { openOnLoopbackPort } from './postgres-test-cluster.mts';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 import { sealedProviderSql } from './test-fixtures/customer-backup.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';

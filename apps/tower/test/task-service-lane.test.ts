@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { handleTasksRequest } from "../vite/task-lane";
-import { TaskServiceAppRefused, TaskServiceUnavailable, type TaskService, type TaskServiceCall } from "../../../scripts/task-service.mjs";
+import { TaskServiceAppRefused, TaskServiceUnavailable, type TaskService, type TaskServiceCall } from "../../../scripts/task-service.mts";
 
 // The Tower's task routes while tasks live in Ntasks (vite/task-service-lane.ts).
 // Ntasks is a scripted TaskService here.

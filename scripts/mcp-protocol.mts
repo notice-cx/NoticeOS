@@ -11,7 +11,7 @@
  * protocol version; anything else is answered as the version its
  * MCP-Protocol-Version header names, or 2025-03-26 when it names none.
  */
-import { jsonContentType, readBoundedJsonText } from './bounded-json-body.mjs';
+import { jsonContentType, readBoundedJsonText } from './bounded-json-body.mts';
 
 export const MCP_MODERN_VERSIONS: readonly string[] = Object.freeze(['2026-07-28']);
 export const MCP_LEGACY_VERSIONS: readonly string[] = Object.freeze(['2025-11-25', '2025-06-18', '2025-03-26']);
@@ -72,8 +72,17 @@ export class McpToolError extends Error {
 /** A JSON-RPC message refused before any method runs. */
 export class McpRefused extends Error {
   override name = 'McpRefused';
-  constructor(readonly code: number, message: string, readonly status: number,
-    readonly id: string | number | null = null, readonly data?: unknown) { super(message); }
+  readonly code: number;
+  readonly status: number;
+  readonly id: string | number | null;
+  readonly data?: unknown;
+  constructor(code: number, message: string, status: number, id: string | number | null = null, data?: unknown) {
+    super(message);
+    this.code = code;
+    this.status = status;
+    this.id = id;
+    this.data = data;
+  }
 }
 export interface McpMessage {
   /** Absent for a notification. */

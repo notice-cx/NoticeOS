@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { createTestStore } from './postgres-store';
 import { handleDemoPresentationRead } from '../worker/demo-presentation-route';
 import { decodeDemoPresentation, DEMO_PRESENTATION_PATH } from '../shared/demo-presentation';
-import { DEMO_ACTIVITY_DEFINITION, demoActivityPrefix } from '../../../scripts/demo-activity-definition.mjs';
-import { hostedJobDefinitionHash } from '../../../scripts/hosted-job-definition.mjs';
+import { DEMO_ACTIVITY_DEFINITION, demoActivityPrefix } from '../../../scripts/demo-activity-definition.mts';
+import { hostedJobDefinitionHash } from '../../../scripts/hosted-job-definition.mts';
 import { createApi } from '@/lib/api';
 
 const scenarioHash = 'a'.repeat(64), serviceId = randomUUID();

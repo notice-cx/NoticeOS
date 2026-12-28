@@ -57,11 +57,13 @@ function walk(dir) {
 /**
  * Resolve the way a runtime would: the specifier as written first, because
  * emitted ESM and JSON imports both carry their extension, then the two
- * extensions a declaration file may leave implicit.
+ * extensions a declaration file may leave implicit. A declaration keeps the
+ * source's `./x.mts`, which TypeScript reads as the `x.d.mts` beside it.
  */
 function resolveSpecifier(fromFile, specifier) {
   const base = path.resolve(path.dirname(fromFile), specifier);
-  for (const candidate of [base, `${base}.js`, `${base}.d.ts`, path.join(base, 'index.js')]) {
+  const declared = /\.d\.m?ts$/u.test(fromFile) ? [base.replace(/\.mts$/u, '.d.mts')] : [];
+  for (const candidate of [base, `${base}.js`, `${base}.d.ts`, path.join(base, 'index.js'), ...declared]) {
     if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
   }
   return null;

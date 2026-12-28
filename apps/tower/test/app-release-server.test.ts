@@ -7,7 +7,7 @@ import { createServer, type Plugin, type ViteDevServer } from 'vite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { appReleaseLane, sourceAppRelease } from '../vite/app-release';
 import { APP_RELEASE_HEADER } from '../shared/app-release';
-import { createTestViteServer } from '../../../scripts/test-vite-server.mjs';
+import { createTestViteServer } from '../../../scripts/test-vite-server.mts';
 
 const roots: string[] = [];
 const servers: ViteDevServer[] = [];

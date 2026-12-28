@@ -10,7 +10,7 @@ import { addSites } from './sites';
 import { seedRevenueHistory } from './revenue-fixture';
 import { writeMediavine } from './money';
 import { buildWallPayload } from '../worker/wall-payload';
-import { generateDemoScenario } from '../../../scripts/demo-scenario.mjs';
+import { generateDemoScenario } from '../../../scripts/demo-scenario.mts';
 
 const NOW = new Date('2026-09-09T15:00:00Z');
 /** Explicit Mediavine report clock; Settings cannot replace it. */

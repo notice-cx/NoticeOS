@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { demoCodebaseReports, generateDemoScenario, shiftDemoDay } from './demo-scenario.mjs';
-import { demoTaskIssuesAt } from './demo-task-facts.mjs';
-import { readTaskCard, scoreTaskCard, taskCardProblem } from '../packages/contract/src/task-card.mjs';
-import { readTaskChangeClass, TASK_CHANGE_CLASSES } from '../packages/contract/src/task-change-class.mjs';
-import { taskChoicesProblem } from '../packages/contract/src/task-choices.mjs';
+import { demoCodebaseReports, generateDemoScenario, shiftDemoDay } from './demo-scenario.mts';
+import { demoTaskIssuesAt } from './demo-task-facts.mts';
+import { readTaskCard, scoreTaskCard, taskCardProblem } from '../packages/contract/src/task-card.mts';
+import { readTaskChangeClass, TASK_CHANGE_CLASSES } from '../packages/contract/src/task-change-class.mts';
+import { taskChoicesProblem } from '../packages/contract/src/task-choices.mts';
 
 const input = { seed: 'synthetic-work-v2', cutoff: '2026-10-16T12:00:00.000Z', release: '1'.repeat(40) };
 // These scenarios only read the same facts; alternate cutoff/seed cases build their own.

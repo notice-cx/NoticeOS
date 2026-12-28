@@ -1,11 +1,10 @@
 // The version a packaged app runs, and since when this installation runs it.
-// Authored TypeScript: pnpm generate emits the runtime and declarations.
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { RunningVersion } from '../apps/tower/shared/running-version.js';
 import type { SourceVersion } from '../apps/tower/shared/source-version.js';
-import { sourceVersion } from './source-version.mjs';
+import { sourceVersion } from './source-version.mts';
 
 const RECORD = '.local/running-version.json';
 

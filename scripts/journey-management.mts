@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { journeyDefinitionId, journeyDefinitionsRefusal, type JourneyDefinition } from '../packages/contract/src/journeys.mjs';
-import { CONFIG_REGISTERS, resolveContainer } from './config-registers.mjs';
+import { journeyDefinitionId, journeyDefinitionsRefusal, type JourneyDefinition } from '../packages/contract/src/journeys.mts';
+import { CONFIG_REGISTERS, resolveContainer } from './config-registers.mts';
 
 export interface JourneyReply { status: number; body: Record<string, unknown> }
 export interface JourneyDocument { version: number; body: unknown }

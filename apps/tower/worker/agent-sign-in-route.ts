@@ -4,8 +4,8 @@
 // peer, as email-code sign-in does. The protocol lives in
 // packages/postgres/src/agent-sign-in.mts.
 import { openAgentSignIn, isAgentSignInPath, type AgentSignIn, type AgentSignInOptions } from '@noticeos/postgres/agent-sign-in';
-import { PRODUCT_ENV } from '../../../scripts/product-env.mjs';
-import { localTowerOrigin, workspaceEntryOrigin, workspaceProfile } from '../../../scripts/workspace-entry.mjs';
+import { PRODUCT_ENV } from '../../../scripts/product-env.mts';
+import { localTowerOrigin, workspaceEntryOrigin, workspaceProfile } from '../../../scripts/workspace-entry.mts';
 import { edgePeer, type AuthEntryBindings } from './auth-route';
 
 export { isAgentSignInPath };

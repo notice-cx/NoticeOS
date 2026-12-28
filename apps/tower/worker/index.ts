@@ -16,16 +16,16 @@ import { snapshotRpcData } from "./rpc-data";
 import { BROWSER_SESSION_PATH, handleBrowserSessionRequest, handlePersonalProfileRequest, handleSignInUseRequest } from './browser-session-route';
 import { edgePeer, handleAuthRequest, type AuthEntryBindings } from './auth-route';
 import { handleAgentSignInRequest, isAgentSignInPath } from './agent-sign-in-route';
-import { bearerChallenge, bearerToken } from '../../../scripts/agent-access.mjs';
+import { bearerChallenge, bearerToken } from '../../../scripts/agent-access.mts';
 import { handleMembershipRequest } from './membership-route';
-import { MEMBERSHIP_PATH, ACCEPT_INVITATION_PATH, PERSONAL_PROFILE_PATH } from '../../../scripts/identity-protocol.mjs';
+import { MEMBERSHIP_PATH, ACCEPT_INVITATION_PATH, PERSONAL_PROFILE_PATH } from '../../../scripts/identity-protocol.mts';
 import { demoViewer } from '../shared/demo-viewer';
 import { demoViewerReadResponse, demoViewerResponse } from './demo-viewer-route';
-import { requireStandaloneWorkspace, withWorkspaceEntry, workspaceEntryOrigin, workspaceProfile, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mjs';
-import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mjs';
-import { isCloudflareD1Request, cloudflareD1Request, figuresExportRequest, isBingAiExportRequest } from '../../../scripts/workspace-operations.mjs';
+import { requireStandaloneWorkspace, withWorkspaceEntry, workspaceEntryOrigin, workspaceProfile, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mts';
+import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mts';
+import { isCloudflareD1Request, cloudflareD1Request, figuresExportRequest, isBingAiExportRequest } from '../../../scripts/workspace-operations.mts';
 import { crossOrigin } from './http';
-import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK, isHostedStoredRead, isHostedGoogleDiscovery, connectionReadinessRequest, credentialWriteRequest, providerCollectionRequest, liveProviderReadRequest, mediavineCardRequest, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest, RUNNING_VERSION_PATH } from '../../../scripts/workspace-operations.mjs';
+import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK, isHostedStoredRead, isHostedGoogleDiscovery, connectionReadinessRequest, credentialWriteRequest, providerCollectionRequest, liveProviderReadRequest, mediavineCardRequest, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest, RUNNING_VERSION_PATH } from '../../../scripts/workspace-operations.mts';
 import { type AnnotationWriter, handleAnnotationRequest } from "./annotation-route";
 import { type AssetColumnWriter, handleAssetColumnRequest } from "./asset-column-route";
 import { handleAssetEraseRequest } from "./asset-erase-route";
@@ -51,7 +51,7 @@ import {
 } from "./config-source";
 import { handleIntegrationHealthRequest } from "./connection-status-daily";
 import { handleHostedAnalysisWorkflow } from "./analysis-workflow-route";
-import { analysisAssignmentRequest } from '../../../scripts/analysis-workflow-request.mjs';
+import { analysisAssignmentRequest } from '../../../scripts/analysis-workflow-request.mts';
 import { type CallContext, type StoreBinding, type WorkspaceStore, withWorkspaceStore } from "@noticeos/postgres";
 import { handleDecisionsRequest } from "./decision-route";
 import { handleFlagRequest } from "./flag-route";
@@ -86,7 +86,7 @@ import {
   handleGooglePropertiesRequest,
 } from "./integrations-oauth-route";
 import { type McpIngest, handleMcpRequest, isJourneyMcpTool, isProposalMcpTool, mcpDependencies } from "./mcp-route";
-import { isAnalysisRunTool } from "../../../scripts/analysis-run-tools.mjs";
+import { isAnalysisRunTool } from "../../../scripts/analysis-run-tools.mts";
 import { portfolioSummaryStore, type PortfolioSummaryBucket } from './portfolio-summary';
 import { type RuleBacktester, handleRuleBacktestRequest } from "./rule-backtest-route";
 import { type RunnerIngest, handleRunnerRequest } from "./runner-route";
@@ -94,7 +94,7 @@ import { portfolioBriefEvidence, runTowerCron } from "./tower-cron";
 import { handlePortfolioBriefRequest, type PortfolioBriefIngest } from './portfolio-brief-route';
 import { handleTasksRequest, isTasksPath } from "./tasks-route";
 import { withTaskPeople } from "./task-people";
-import { hostedTaskRequest } from '../../../scripts/hosted-task-request.mjs';
+import { hostedTaskRequest } from '../../../scripts/hosted-task-request.mts';
 import { type WatchWindowWriter, handleWatchWindowRequest } from "./watch-window-route";
 import {
   type WatchQueryHistoryReader,

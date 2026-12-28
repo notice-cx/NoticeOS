@@ -8,8 +8,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MANUAL_RUN_DETAIL } from "@noticeos/contract";
-import { customerJobSubject, type CustomerArchive } from "../../../scripts/customer-collection.mjs";
-import { ALL_SCHEDULED_JOBS, jobRunName } from "../../../scripts/scheduled-jobs.mjs";
+import { customerJobSubject, type CustomerArchive } from "../../../scripts/customer-collection.mts";
+import { ALL_SCHEDULED_JOBS, jobRunName } from "../../../scripts/scheduled-jobs.mts";
 import { feedWordCount } from "../shared/wall-feed";
 import { buildWallFeed } from "../worker/wall-feed";
 import { reportedFailures } from "../worker/wall-failures";

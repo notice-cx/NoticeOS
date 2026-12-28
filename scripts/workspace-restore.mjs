@@ -15,13 +15,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import { Cron } from 'croner';
 import { REPORT_FILES_ARCHIVE, REPORT_FILES_LIST } from './backup-report-files.mjs';
-import { CUSTOMER_DATAFORSEO_JOBS } from './customer-collection-policy.mjs';
-import { customerJobStep } from './customer-collection.mjs';
-import { hostedJobDefinitionHash } from './hosted-job-definition.mjs';
+import { CUSTOMER_DATAFORSEO_JOBS } from './customer-collection-policy.mts';
+import { customerJobStep } from './customer-collection.mts';
+import { hostedJobDefinitionHash } from './hosted-job-definition.mts';
 import { applyMigrations } from './postgres-migrate.mjs';
 import { findPsql } from './postgres-tools.mjs';
-import { ALL_SCHEDULED_JOBS, scheduleFor, schedulesRefusal, scheduleTimezone } from './scheduled-jobs.mjs';
-import { unsealCredential } from './sealed-credential.mjs';
+import { ALL_SCHEDULED_JOBS, scheduleFor, schedulesRefusal, scheduleTimezone } from './scheduled-jobs.mts';
+import { unsealCredential } from './sealed-credential.mts';
 import { ARCHIVE_STORE, BACKUP, BOTH, describeDatabase, FILES_PUT_BACK, isBucket, leftByRestore, refuse, RESTORE_TABLES, RestoreRefused, restoreSession, TODAY, waitForJobs } from './workspace-database.mjs';
 
 /** The settings that say when jobs run and what may be spent stay as they are now. */

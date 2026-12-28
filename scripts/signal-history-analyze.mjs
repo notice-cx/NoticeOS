@@ -60,7 +60,7 @@
 // The scheduled panel refresh calls this bounded job; it reads no
 // file of the running OS. Run from the command line, it asks the
 // installation's stored settings two things through the ingest's door, as the
-// analyzer does (scripts/config-store-client.mjs): which events count as
+// analyzer does (scripts/config-store-client.mts): which events count as
 // value, and the site's search market. A caller that hands both in
 // (`readValueEvents`, `market`) reads nothing but the history folder, which is
 // how every test runs it. The supervisor runs the refresh in a separate child process.
@@ -75,9 +75,9 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { reportScratch } from './panel-scratch.mjs';
-import { assessSerpOrganicQuality, SERP_PANEL_FAMILY, unansweredSerpSearches } from './panel-serp-organic.mjs';
+import { assessSerpOrganicQuality, SERP_PANEL_FAMILY, unansweredSerpSearches } from './panel-serp-organic.mts';
 import { DuckDBInstance } from '@duckdb/node-api';
-import { readConfigSnapshot } from './config-store-client.mjs';
+import { readConfigSnapshot } from './config-store-client.mts';
 import {
   INDEX_COVERAGE_FAMILY,
   PROVENANCE_COLUMNS,
@@ -85,8 +85,8 @@ import {
   resolveFamily,
   resolvesAcrossReportDays,
 } from './signal-archive.mjs';
-import { savedSearchMarket } from '../packages/contract/src/search-market.mjs';
-import { productUseStagesRefusal } from '../packages/contract/src/product-use.mjs';
+import { savedSearchMarket } from '../packages/contract/src/search-market.mts';
+import { productUseStagesRefusal } from '../packages/contract/src/product-use.mts';
 import {
   LINEAGE_COLUMNS,
   RETENTION,
@@ -98,7 +98,7 @@ import {
   readGeneration,
 } from './signal-history.mjs';
 import { buildExecutiveSnapshot, marketPhrase, reclamationTargetList } from './signal-insights.mjs';
-import { panelVersionId, retainPanelVersions } from './panel-versions.mjs';
+import { panelVersionId, retainPanelVersions } from './panel-versions.mts';
 
 const MODULE = fileURLToPath(import.meta.url);
 const REPO_ROOT = path.resolve(path.dirname(MODULE), '..');

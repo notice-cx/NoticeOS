@@ -16,7 +16,7 @@ import {
   type PosthogFunnel,
   type PosthogFunnelStep,
   type PosthogHost,
-} from './configuration.mjs';
+} from './configuration.mts';
 // The families and each row's fields are declared once, in a portable module
 // the plain-Node flattener imports too; the row schemas below are checked
 // against it field for field.
@@ -26,7 +26,7 @@ import {
   posthogFunnelDefinitionId,
   type PosthogFamily,
   type PosthogFamilyField,
-} from './posthog-families.mjs';
+} from './posthog-families.mts';
 
 export {
   POSTHOG_FAMILIES,

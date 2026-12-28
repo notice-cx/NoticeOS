@@ -104,7 +104,7 @@
 | `typecheck` | Typecheck every workspace. | `pnpm -r --if-present run typecheck` |
 | `build` | Build every workspace. | `pnpm -r --if-present run build` |
 | `prepare` | Remove broken shared pnpm package folders and install the repository's git hooks on `pnpm install`. | `scripts/after-install.mjs` |
-| `generate` | Regenerate every committed file the code writes: compiled `.mts` pairs, the config docs and the command index. | `scripts/generate.mjs` |
+| `generate` | Regenerate every committed file the code writes: the config docs, the command index and the design files. | `scripts/generate.mjs` |
 | `project:prepare` | Prepare repository context only. | `scripts/project-context.mjs` |
 | `ci:failures` | List what fails in CI on main and in the merge queue, one entry per failing case, with new and returning failures first. | `scripts/ci-failures.mjs` |
 | `prs:unreviewed` | List the pull requests whose final commit no reviewer has read, so a change that merged during a CodeRabbit rate limit is reviewed later. | `scripts/review-gaps.mjs` |
@@ -266,16 +266,22 @@ runs after it.
 ## Shared configuration code
 
 Every module under `scripts/` that browser, Worker or Tower TypeScript imports
-is authored as `scripts/<name>.mts`; the checked-in `.mjs` and `.d.mts`
-siblings are TypeScript output, so Node scripts run without a build and a
-TypeScript import of the `.mjs` resolves to the `.mts` source.
-`tsconfig.config-contract.json` compiles the portable modules with no ambient
-types; `tsconfig.config-contract.node.json` adds Node types for the runner and
-terminal adapters. **Edit the `.mts`, then run `pnpm generate`**;
-`pnpm generate -- --check` rejects stale output, and the contract package's
-typecheck runs the same check.
-`config-store-client` and `dev-secrets` stay hand-written because they move
-credentials (`scripts/declaration-lockstep.test.mjs`).
+is written as `scripts/<name>.mts`, and so are the shared modules in
+`packages/contract/src/` and `packages/postgres/src/`. There is no compiled
+copy and no build step: Node removes the types as it loads the file, and Vite,
+Vitest and Wrangler compile it themselves. A change to a source is a change to
+that one file.
+
+- **Import it by its real name, `./x.mts`**, from every file. TypeScript, Vite
+  and Wrangler also accept `./x.mjs` for it; Node does not
+  (`scripts/typescript-sources.test.mjs` finds one).
+- **Use only syntax Node can remove**: no `enum`, no `namespace` with code and
+  no `constructor(readonly x: string)`. The typecheck refuses them.
+- **Two TypeScript projects check the sources.** `tsconfig.config-contract.node.json`
+  covers every one with Node's types. `tsconfig.config-contract.json` lists the
+  portable ones, which the browser or a Worker imports, and gives them no
+  Node types, so a `node:` import there is an error. The contract package's
+  `typecheck` runs both.
 
 ## What it does
 
@@ -330,7 +336,7 @@ Overrides live in the stored `config/constants.json` document at `/schedules`:
 each known job id maps to `{ "enabled": true, "cron": "0 21 * * *", "timezone": "UTC" }`.
 The IANA timezone defaults to UTC; editing timing saves the viewer's timezone;
 pausing preserves the prior cron and timezone. Missing entries use the
-defaults declared in `scripts/scheduled-jobs.mjs`, which
+defaults declared in `scripts/scheduled-jobs.mts`, which
 `scripts/scheduled-jobs.test.mjs` holds equal to the ingest triggers and
 runner configuration. The constants document must be seeded before scheduling
 starts.
@@ -873,7 +879,7 @@ on the authorized restored copy. From the repository root, replace `main` with
 the exact saved address in this offline check.
 
 ```sh
-node --input-type=module -e 'import { customerAddress } from "./scripts/identity-protocol.mjs"; if (!customerAddress(process.argv[1])) throw new Error("Reserved or invalid workspace address")' -- main
+node --input-type=module -e 'import { customerAddress } from "./scripts/identity-protocol.mts"; if (!customerAddress(process.argv[1])) throw new Error("Reserved or invalid workspace address")' -- main
 ```
 
 Stop if the check fails or the address needs to change. Names such as `demo`
@@ -1715,15 +1721,14 @@ display names or Google accounts, or any time zone.
 
 **The list comes from the installation, never from the gate.** It is read
 from the documents `pnpm config:export` writes into the installation folder
-(every register in `scripts/config-registers.mjs` keyed by an asset id or a
+(every register in `scripts/config-registers.mts` keyed by an asset id or a
 domain), from the `neutral-names.json` inventory there, and from the Google
 account each source's `ref` in `integrations.json` routes through.
 `pnpm check:neutral -- --names` prints the list and where each name was read.
 
 **What it reads.** Product source (`apps/tower/{src,shared,worker,vite}`,
 `workers/ingest/src`, `packages/contract/src`), the product defaults in
-`config/` and the prose beside them, `scripts/` (a generated `.mjs` is judged
-as its authored `.mts`), every operator document that ships (`docs/**/*.md`,
+`config/` and the prose beside them, `scripts/`, every operator document that ships (`docs/**/*.md`,
 the READMEs, `CONTEXT.md`) except the dated records in `docs/reports/` and
 `docs/artifacts/`, and the test code, judged for names
 only. `-- --files <paths>` judges each named file by the rule it falls under.

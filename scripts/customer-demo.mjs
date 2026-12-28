@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { openIdentityDatabase } from '../packages/postgres/src/identity-engine.mjs';
-import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
-import { HOSTED_DEMO_ASSETS } from './demo-scenario.mjs';
+import { openIdentityDatabase } from '../packages/postgres/src/identity-engine.mts';
+import { openWorkspaceStore } from '../packages/postgres/src/store.mts';
+import { HOSTED_DEMO_ASSETS } from './demo-scenario.mts';
 import { cloudDocument, visitorLimit } from './demo-visitor.mjs';
-import { customerAddress } from './identity-protocol.mjs';
-import { ALL_SCHEDULED_JOBS } from './scheduled-jobs.mjs';
+import { customerAddress } from './identity-protocol.mts';
+import { ALL_SCHEDULED_JOBS } from './scheduled-jobs.mts';
 
 const catalog = HOSTED_DEMO_ASSETS.map(({ id, name, prefix }) => ({ id, name, prefix }));
 // Earlier installations keep this exact seed. Use it only to verify the

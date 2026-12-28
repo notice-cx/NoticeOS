@@ -13,13 +13,10 @@
 // objects under the bucket's name, so that is what keeps its archives in view.
 //
 // scripts/new-install-names.test.mjs proves no name below carries the old
-// product name, and that a new installation is set up with them.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` the scripts
-// import, and the `.d.mts` beside it. Node-only: it reads the installation's file.
+// product name, and that a new installation is set up with them. Node-only: it reads the installation's file.
 
 import { readFileSync } from 'node:fs';
-import { RESOURCE_NAMES_FILE, installationPath, type InstallationOptions } from './installation.mjs';
+import { RESOURCE_NAMES_FILE, installationPath, type InstallationOptions } from './installation.mts';
 
 export const NEW_INSTALL_NAMES = Object.freeze({
   /** The Tower's Worker (`name` in its Worker config). */

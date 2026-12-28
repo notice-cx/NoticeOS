@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDemoActivity, DEMO_ACTIVITY_LIMITS, DEMO_HOUR_SHARE, DEMO_NIGHTLY_HOUR, DEMO_OUTAGE_MINUTES, demoDayShare } from './demo-activity.mjs';
-import { generateDemoScenario, demoCodebaseEnvelope, demoCodebaseReports, demoScenarioHash, demoRecurringCost, demoSubscriptionMinor, shiftDemoDay, DEMO_INFERENCE_SOURCE } from './demo-scenario.mjs';
-import { STRIPE_REVENUE_SOURCE } from '../packages/contract/src/revenue-sources.mjs';
+import { createDemoActivity, DEMO_ACTIVITY_LIMITS, DEMO_HOUR_SHARE, DEMO_NIGHTLY_HOUR, DEMO_OUTAGE_MINUTES, demoDayShare } from './demo-activity.mts';
+import { generateDemoScenario, demoCodebaseEnvelope, demoCodebaseReports, demoScenarioHash, demoRecurringCost, demoSubscriptionMinor, shiftDemoDay, DEMO_INFERENCE_SOURCE } from './demo-scenario.mts';
+import { STRIPE_REVENUE_SOURCE } from '../packages/contract/src/revenue-sources.mts';
 import { parseProductSnapshot } from '../apps/tower/shared/product-snapshot.ts';
 import { readFileSync } from 'node:fs';
-import { demoCodebaseVerdicts } from './demo-store.mjs';
+import { demoCodebaseVerdicts } from './demo-store.mts';
 import * as codebaseRules from '../packages/contract/src/codebase-measures.ts';
 
 const input = { seed: 'continuing-portfolio', cutoff: '2026-10-16T12:00:00.000Z', release: '1'.repeat(40) };

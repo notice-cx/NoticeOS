@@ -51,7 +51,7 @@ delay or blank `/api/wall`.
 
 **Same origin is the write boundary.** `worker/http.ts` (`crossOrigin`) and
 `vite/lane.ts` refuse a cross-origin write on every mutating route; the hosted
-profile adds workspace entry on top (`scripts/workspace-entry.mjs`). The Wall
+profile adds workspace entry on top (`scripts/workspace-entry.mts`). The Wall
 is read-only and polls; the desk acts.
 
 ### Settings write in place
@@ -68,7 +68,7 @@ opens to fix something cannot go blank because the store is empty.
 Locally the dev server's write lane (`vite/config-write-lane.ts`,
 `apply: "serve"`, compiled out of every build) answers the same path first: it
 validates the same changeset `pnpm config:apply` applies (both run
-`scripts/config-apply-core.mjs`), sends it to the store, exports the returned
+`scripts/config-apply-core.mts`), sends it to the store, exports the returned
 documents to the installation folder (`scripts/installation.mts`), archives
 the changeset and commits the changed files — only inside a git checkout, and
 it never pushes. The allowlists mean an accepted request can only set a value
@@ -201,7 +201,7 @@ The transport (`scripts/mcp-protocol.mts`) is shared with the task endpoint
 and speaks both protocol eras on one stateless POST: the self-describing
 2026-07-28 revision and the `initialize` handshake of the three 2025 versions.
 Bodies are JSON, at most 256 KiB; a browser `Origin` other than the Tower's own
-is refused. The tools are declared once in `scripts/read-model-tools.mjs`:
+is refused. The tools are declared once in `scripts/read-model-tools.mts`:
 `list_properties`, `property_report`, `property_history`, `search_terms`,
 `research_lookup`. `propose_search_terms` (`scripts/search-term-tools.mts`) is
 the one tool here that files a settings change: the ingest builds it from the
@@ -232,7 +232,7 @@ key on this one door would be theatre; if the Tower's exposure changes it
 changes for every route at once. Hosted, an agent signs in with OAuth: a
 request with no credential gets a `401` naming where, the person allows the
 agent once on the agent-access page, and each call names its workspace and
-needs `evidence:read` (`scripts/agent-access.mjs`). Hosted authentication is
+needs `evidence:read` (`scripts/agent-access.mts`). Hosted authentication is
 implemented locally under
 [doc 23](../../docs/23-configuration-ownership.md) and is not an activated
 public service; see the root [README](../../README.md#deployment-status).

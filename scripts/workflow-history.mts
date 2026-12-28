@@ -1,18 +1,15 @@
 // The local runner's workflow history: one JSONL line per finished run and an
 // active-run heartbeat, both under `.local/`. Node-only.
-//
-// Authored TypeScript: `pnpm generate` writes the
-// `.mjs` the local runner imports and the `.d.mts` the Tower's Vite lanes read.
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import type { WorkflowRun, WorkflowStepRun } from '../packages/contract/src/workflows.js';
-import { boundWorkflowRunDiagnostics, isWorkflowStepDiagnostics } from './workflow-diagnostics.mjs';
-import { createWorkflowRecorder, workflowResult, type WorkflowRecorder } from './workflow-trace.mjs';
-import { WORKFLOW_DEFINITIONS } from './workflow-definitions.mjs';
-import { jobRunName } from './scheduled-jobs.mjs';
+import { boundWorkflowRunDiagnostics, isWorkflowStepDiagnostics } from './workflow-diagnostics.mts';
+import { createWorkflowRecorder, workflowResult, type WorkflowRecorder } from './workflow-trace.mts';
+import { WORKFLOW_DEFINITIONS } from './workflow-definitions.mts';
+import { jobRunName } from './scheduled-jobs.mts';
 
 // Rich details have independent byte/count retention; the coarse ledger does not retain raw diagnostics for thirty days.
 export const WORKFLOW_HISTORY_FILE: string = '.local/logs/workflow-runs.jsonl';

@@ -21,7 +21,7 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { prepareContainerContext, publicContainerPath } from './container-context.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { RELEASE_REPOSITORY, REVISION_LABEL } from './published-image.mjs';
+import { RELEASE_REPOSITORY, REVISION_LABEL } from './published-image.mts';
 import { CHECKOUT_LABEL, readSelector, validateSelector, parseServices } from './stack-control.mjs';
 import { writeStackFile as atomic } from './stack-operation-files.mjs';
 import { stackDatabaseCurrent } from './stack-database.mjs';

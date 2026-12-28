@@ -1,4 +1,4 @@
-import { WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
+import { WORKSPACE_SESSION_HEADER } from './browser-request-policy.mts';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -8,12 +8,12 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
-import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
+import { openOnLoopbackPort } from './postgres-test-cluster.mts';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
-import { openEmailCodeLogin, EMAIL_CODE_PATHS } from '../packages/postgres/src/email-code.mjs';
-import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK } from './workspace-operations.mjs';
-import { REPO_ROOT } from './test-config-isolation.mjs';
+import { openEmailCodeLogin, EMAIL_CODE_PATHS } from '../packages/postgres/src/email-code.mts';
+import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK } from './workspace-operations.mts';
+import { REPO_ROOT } from './test-config-isolation.mts';
 import { bundleWorkerFixture as bundle, Miniflare } from './worker-entry-test-fixture.mjs';
 import { closingPool } from './test/postgres-pool-retirement.mjs';
 
@@ -30,8 +30,8 @@ test('hosted OAuth original HTTP/RPC proof commits custody before scoped provide
     const ingest = await bundle(root, 'ingest', path.join(REPO_ROOT, 'workers/ingest/src/index.ts'));
     const tower = await bundle(root, 'tower', path.join(REPO_ROOT, 'apps/tower/worker/index.ts'));
     const driverEntry = path.join(root, 'driver.ts');
-    writeFileSync(driverEntry, `import { withHostedWorkspaceStore } from ${JSON.stringify(path.join(REPO_ROOT,'packages/postgres/src/store.mjs'))};
-      import { openIdentity } from ${JSON.stringify(path.join(REPO_ROOT,'packages/postgres/src/identity.mjs'))};
+    writeFileSync(driverEntry, `import { withHostedWorkspaceStore } from ${JSON.stringify(path.join(REPO_ROOT,'packages/postgres/src/store.mts'))};
+      import { openIdentity } from ${JSON.stringify(path.join(REPO_ROOT,'packages/postgres/src/identity.mts'))};
       import { putCredential } from ${JSON.stringify(path.join(REPO_ROOT,'workers/ingest/src/credentials.ts'))};
       export default {async fetch(request, env, ctx) {
         const asked = await request.json();

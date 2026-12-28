@@ -1,7 +1,7 @@
 // The provider catalog is declared ONCE (packages/contract/src/integrations.ts)
 // and read by three runtimes: the Tower renders its forms from it, the ingest
 // Worker validates every submitted body against it, and
-// `scripts/dev-secrets.mjs import` reads it back off the wire to move an
+// `scripts/dev-secrets.mts import` reads it back off the wire to move an
 // operator's existing `.dev.secrets.json` into the store.
 //
 // So what is pinned here is the SHAPE the other two rely on. A duplicated field

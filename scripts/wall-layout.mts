@@ -2,10 +2,7 @@
 // "can the Wall draw this". The renderer at `/wall`, the choice in Settings
 // and every door a layout can be written through share it;
 // `apps/tower/shared/wall-layout.ts` is the typed re-export.
-//
-// Authored TypeScript: `pnpm generate` writes the plain-ESM
-// `wall-layout.mjs` and the `wall-layout.d.mts` beside it. No `node:` imports:
-// the portable generation project gives this file no Node types.
+// No `node:` imports: the portable TypeScript project gives this file no Node types.
 //
 // The layout lives in `config/tower.json` at pointer `/wall`, as a
 // `WallConfig`: the current layout plus the versions it replaced, newest first.
@@ -30,10 +27,10 @@
 // `/countdown`. A widget setting exists here only when the renderer applies it.
 
 // From the portable contract module that owns it, not through
-// `config-registers.mjs`, which re-exports the same constant: the TV draws this
+// `config-registers.mts`, which re-exports the same constant: the TV draws this
 // module, and importing one string through the registers would download all
 // of them to `/wall`.
-import { CONFIG_ASSET_KEY_SOURCE as ASSET_ID_SOURCE } from '../packages/contract/src/configuration.mjs';
+import { CONFIG_ASSET_KEY_SOURCE as ASSET_ID_SOURCE } from '../packages/contract/src/configuration.mts';
 
 /** The asset-id rule the rest of config validation already uses. */
 const ASSET_ID_RE = new RegExp(`^${ASSET_ID_SOURCE}$`);

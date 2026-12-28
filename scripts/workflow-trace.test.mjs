@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { createWorkflowRecorder, stepResult, workflowResult, settleWorkflowSteps } from './workflow-trace.mjs';
-import { readJsonLines } from './workflow-history.mjs';
-import { WORKFLOW_DEFINITIONS } from './workflow-definitions.mjs';
+import { createWorkflowRecorder, stepResult, workflowResult, settleWorkflowSteps } from './workflow-trace.mts';
+import { readJsonLines } from './workflow-history.mts';
+import { WORKFLOW_DEFINITIONS } from './workflow-definitions.mts';
 
 test('step evidence preserves return values, observed timing and independent attempts', async () => {
   let now = 0;
@@ -130,9 +130,9 @@ test('bounded history reader ignores torn lines and never reads an unbounded log
 });
 
 test('notification history retains observed event and recovery triggers through projections', async () => {
-  const { createWorkflowHistory } = await import('./workflow-history.mjs');
-  const { buildWorkflowHistory } = await import('./workflow-history-view.mjs');
-  const { jobRunName } = await import('./scheduled-jobs.mjs');
+  const { createWorkflowHistory } = await import('./workflow-history.mts');
+  const { buildWorkflowHistory } = await import('./workflow-history-view.mts');
+  const { jobRunName } = await import('./scheduled-jobs.mts');
   const root = await mkdtemp(path.join(os.tmpdir(), 'notification-history-'));
   try {
     const history = createWorkflowHistory(root);

@@ -171,13 +171,12 @@ SELECT * FROM "noticeos" . "current_pulses";
 INSERT INTO noticeos_ref.integrations VALUES (1);`);
   put('scripts/consumer.test.mjs', 'UPDATE noticeos.assets SET status = $1;');
   put('packages/store/unrelated.ts', 'SELECT * FROM assets; SELECT * FROM noticeos.assets_extra;');
-  put('scripts/generated.mts', 'SELECT * FROM noticeos.current_pulses;');
-  put('scripts/generated.mjs', 'SELECT * FROM noticeos.assets;');
+  put('scripts/source.mts', 'SELECT * FROM noticeos.current_pulses;');
   assert.equal(existsSync(path.join(root, 'db/migrations')), false);
   assert.equal(existsSync(path.join(root, 'installation')), false);
   assert.deepEqual(findConsumers(root), {
     'noticeos.assets': { runtime: ['workers/ingest/src/store.ts'], tests: ['scripts/consumer.test.mjs'] },
-    'noticeos.current_pulses': { runtime: ['workers/ingest/src/store.ts', 'scripts/generated.mts'], tests: [] },
+    'noticeos.current_pulses': { runtime: ['workers/ingest/src/store.ts', 'scripts/source.mts'], tests: [] },
     'noticeos_ref.integrations': { runtime: ['workers/ingest/src/store.ts'], tests: [] },
   });
 });

@@ -1,7 +1,7 @@
 import type { WorkspaceStore } from '@noticeos/postgres';
-import { PRODUCT_ENV } from '../../../scripts/product-env.mjs';
-import { DEMO_ACTIVITY_DEFINITION, demoActivityPrefix } from '../../../scripts/demo-activity-definition.mjs';
-import { hostedJobDefinitionHash } from '../../../scripts/hosted-job-definition.mjs';
+import { PRODUCT_ENV } from '../../../scripts/product-env.mts';
+import { DEMO_ACTIVITY_DEFINITION, demoActivityPrefix } from '../../../scripts/demo-activity-definition.mts';
+import { hostedJobDefinitionHash } from '../../../scripts/hosted-job-definition.mts';
 import { DEMO_PRESENTATION_PATH, decodeDemoPresentation } from '../shared/demo-presentation';
 import { JSON_HEADERS } from './http';
 

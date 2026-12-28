@@ -1,6 +1,6 @@
 // Loopback-only generation routing for the finite local demo launcher.
 import http from 'node:http';
-import { DemoVisitRefusal, DEMO_REQUEST_MAX_MS } from './demo-visit.mjs';
+import { DemoVisitRefusal, DEMO_REQUEST_MAX_MS } from './demo-visit.mts';
 
 const GENERATION = /^\/generation\/([a-f0-9]{64})(\/[^#]*)?$/u;
 const EXPIRED = '<!doctype html><html lang="en"><meta charset="utf-8"><title>Demo visit ended</title><main><h1>Demo visit ended.</h1><a href="/open">Open current demo</a></main></html>';

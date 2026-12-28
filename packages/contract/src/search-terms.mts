@@ -2,11 +2,8 @@
 // date stops, and how a proposed set of terms is stored, accepted or declined.
 // One rule for the collector, the settings write, the agent tools and the
 // Tower.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` and `.d.mts`
-// beside it.
 
-import type { FileJsonDeleteOp, FileJsonInsertOp, FileJsonSetOp, JsonValue } from './configuration.mjs';
+import type { FileJsonDeleteOp, FileJsonInsertOp, FileJsonSetOp, JsonValue } from './configuration.mts';
 
 /** The settings document that holds both lists: `/assets/<asset>/queries` is
  * what the collector asks for, `/proposals/<id>` is what waits for an answer. */

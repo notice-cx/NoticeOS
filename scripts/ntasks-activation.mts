@@ -1,5 +1,5 @@
-import { openPlatformProvisioning, type PlatformProvisioning, type PlatformProvisioningOptions } from '../packages/postgres/src/platform-provisioning.mjs';
-import type { TaskProjectMapping } from '../packages/postgres/src/task-directory.mjs';
+import { openPlatformProvisioning, type PlatformProvisioning, type PlatformProvisioningOptions } from '../packages/postgres/src/platform-provisioning.mts';
+import type { TaskProjectMapping } from '../packages/postgres/src/task-directory.mts';
 
 export interface NtasksActivationBinding extends TaskProjectMapping {
   readonly ntasksWorkspaceId: string;

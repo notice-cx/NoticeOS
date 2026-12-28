@@ -34,16 +34,13 @@
 // The exception is a seed-validation or generation-input test: a test whose
 // purpose needs the exact shipped source document. Each names the files it
 // reads and why. Pinned by scripts/test-config-isolation.test.mjs.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` the suites and
-// the root test preload import and the `.d.mts` beside it.
 
 import fs from "node:fs";
 import path from "node:path";
 import * as nodeModule from "node:module";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_INSTALLATION_DIR, installationDir } from "./installation.mjs";
-import { CONFIG_DOCUMENT_FILES } from "./config-documents.mjs";
+import { DEFAULT_INSTALLATION_DIR, installationDir } from "./installation.mts";
+import { CONFIG_DOCUMENT_FILES } from "./config-documents.mts";
 
 const { syncBuiltinESMExports } = nodeModule;
 
@@ -97,10 +94,6 @@ export const SEED_VALIDATION_TESTS: Readonly<Record<string, SeedValidationTest>>
     files: Object.freeze(["config/*.json"]),
     why: "The complete released default envelope must match each shipped generic document; a fixture cannot prove that release parity.",
   }),
-  "scripts/config-contract-generation.test.mjs": Object.freeze({
-    files: CONFIG_DOCUMENT_FILES,
-    why: "The isolated compiler must receive the exact generic default JSON types imported by its copied sources; no installation document is read.",
-  }),
   "scripts/postgres-platform-provisioning.test.mjs": Object.freeze({
     files: Object.freeze(["config/*.json"]),
     why: "New-workspace preparation must seed the complete released defaults and activation must refuse drift from that exact release; no installation document is read.",
@@ -132,6 +125,10 @@ export const SEED_VALIDATION_TESTS: Readonly<Record<string, SeedValidationTest>>
   "scripts/product-name.test.mjs": Object.freeze({
     files: Object.freeze(["config/**/*.md"]),
     why: "It reads every living document for the product's old name; config/'s READMEs are prose a stranger reads. It reads no setting.",
+  }),
+  "scripts/typescript-sources.test.mjs": Object.freeze({
+    files: Object.freeze(["config/**/*.md"]),
+    why: "It reads every document for a command that names a module by the wrong extension; config/'s READMEs hold such commands. It reads no setting.",
   }),
   "scripts/ui-lexicon.test.mjs": Object.freeze({
     files: Object.freeze(["config/integrations.json"]),
@@ -324,8 +321,8 @@ export function installScriptTestConfigGuard({ testFile = process.argv[1], allow
           // The released-defaults modules use static JSON imports. Exercise the
           // same loaders against the frozen inputs used by the ingest suite.
           const configFile = ownerConfigFile(resolved.url);
-          const defaults = new URL("./config-defaults.mjs", import.meta.url).href;
-          const released = new URL("./released-defaults.mjs", import.meta.url).href;
+          const defaults = new URL("./config-defaults.mts", import.meta.url).href;
+          const released = new URL("./released-defaults.mts", import.meta.url).href;
           if (configFile?.startsWith("config/") && CONFIG_DOCUMENT_FILES.includes(configFile)
             && (context.parentURL === defaults || context.parentURL === released)) {
             const name = path.basename(configFile);

@@ -6,7 +6,7 @@
 import { expect, it } from "vitest";
 import { ASSET_TYPES, DEFAULT_ASSET_TYPE } from "@noticeos/contract/configuration";
 import { planWrites, siteDraft } from "@shared/asset-wizard";
-import { towerOperation } from "../../../scripts/workspace-operations.mjs";
+import { towerOperation } from "../../../scripts/workspace-operations.mts";
 
 const catalog = [
   { id: "gsc", label: "Search Console", scope: "property" as const },

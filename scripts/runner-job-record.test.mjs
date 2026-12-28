@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { parseJobRuns, jobRunPostBody } from './job-runs.mjs';
 import { fireScheduledTrigger } from './ingest-door.mjs';
-import { createWorkflowHistory, WORKFLOW_HISTORY_FILE } from './workflow-history.mjs';
+import { createWorkflowHistory, WORKFLOW_HISTORY_FILE } from './workflow-history.mts';
 import { REPO_ROOT, runnerPaths, CONFIG } from './runner/config.mjs';
 import {
   JOB_RUNS_FILE,

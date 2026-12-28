@@ -20,11 +20,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSentMeasure } from '../deploy/codebase-report/measure.mjs';
-import { readDevSecretBindings } from './dev-secrets.mjs';
+import { readDevSecretBindings } from './dev-secrets.mts';
 import { MANAGED_DOOR } from './ingest-door.mjs';
 import { ENV_FILE, readInstallationEnv } from './installation-layout.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { RELEASE_REPOSITORY } from './published-image.mjs';
+import { RELEASE_REPOSITORY } from './published-image.mts';
 import { runCommand } from './run-command.mjs';
 import { parseServices, readSelector } from './stack-control.mjs';
 

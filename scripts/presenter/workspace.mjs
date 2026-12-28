@@ -4,11 +4,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { HOSTED_DEMO_ASSETS } from '../demo-scenario.mjs';
+import { HOSTED_DEMO_ASSETS } from '../demo-scenario.mts';
 import { applyDemoNtasksProvision, createDemoTaskGateway, createDemoTaskService, demoNtasks,
-  demoNtasksProvisionRequest, demoNtasksWorker } from '../demo-ntasks.mjs';
-import { demoNtasksSeed } from '../demo-ntasks-seed.mjs';
-import { v4Miniflare } from '../miniflare-v4.mjs';
+  demoNtasksProvisionRequest, demoNtasksWorker } from '../demo-ntasks.mts';
+import { demoNtasksSeed } from '../demo-ntasks-seed.mts';
+import { v4Miniflare } from '../miniflare-v4.mts';
 
 const run = promisify(execFile);
 const workerRequire = createRequire(new URL('../../workers/ingest/package.json', import.meta.url));

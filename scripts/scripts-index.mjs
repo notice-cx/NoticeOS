@@ -24,14 +24,8 @@ export const END = '<!-- scripts-index:end -->';
 
 /** The script file a package command runs, repo-relative, or null for a composite command. */
 export function scriptFile(command) {
-  const match = /(?:^|\s)node\s+(?:--[^\s]+\s+)*((?:scripts|apps\/tower\/e2e)\/[\w./-]+\.mjs)\b/u.exec(command);
+  const match = /(?:^|\s)node\s+(?:--[^\s]+\s+)*((?:scripts|apps\/tower\/e2e)\/[\w./-]+\.m[jt]s)\b/u.exec(command);
   return match?.[1] ?? null;
-}
-
-/** The authored source of a script: the `.mts` beside a generated `.mjs`, else the file itself. */
-export function authoredSource(root, file) {
-  const authored = file.replace(/\.mjs$/u, '.mts');
-  return existsSync(path.join(root, authored)) ? authored : file;
 }
 
 /** The first sentence of a script's header comment, without the file's own
@@ -92,10 +86,9 @@ export function indexRows(root = REPO_ROOT) {
     const file = scriptFile(command);
     let description = COMPOSITE[name] ?? '';
     if (file) {
-      const source = authoredSource(root, file);
-      if (existsSync(path.join(root, source))) {
-        const text = readFileSync(path.join(root, source), 'utf8');
-        description = usageLine(text, name) ?? headerLine(text, source);
+      if (existsSync(path.join(root, file))) {
+        const text = readFileSync(path.join(root, file), 'utf8');
+        description = usageLine(text, name) ?? headerLine(text, file);
       } else description = '(missing file)';
     }
     return { name, command, file, description };

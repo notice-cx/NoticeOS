@@ -1,6 +1,6 @@
-import { ASSET_ID_RE } from '../packages/contract/src/configuration.mjs';
-import { DATAFORSEO_AI_MODE_REPORT, DATAFORSEO_BASE_REPORTS, DATAFORSEO_PANEL_REPORT, DATAFORSEO_PERIODIC_REPORTS } from '../packages/contract/src/signal-families.mjs';
-import type { Transaction, WorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { ASSET_ID_RE } from '../packages/contract/src/configuration.mts';
+import { DATAFORSEO_AI_MODE_REPORT, DATAFORSEO_BASE_REPORTS, DATAFORSEO_PANEL_REPORT, DATAFORSEO_PERIODIC_REPORTS } from '../packages/contract/src/signal-families.mts';
+import type { Transaction, WorkspaceStore } from '../packages/postgres/src/store.mts';
 
 export const CUSTOMER_PROVIDERS = ['mediavine', 'stripe', 'bing-webmaster', 'posthog', 'clarity'] as const;
 export type CustomerProvider = typeof CUSTOMER_PROVIDERS[number];

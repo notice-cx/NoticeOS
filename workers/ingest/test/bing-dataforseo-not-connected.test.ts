@@ -8,7 +8,7 @@
 
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWorkflowRecorder } from '../../../scripts/workflow-trace.mjs';
+import { createWorkflowRecorder } from '../../../scripts/workflow-trace.mts';
 import { putCredential } from '../src/credentials.js';
 import { DATAFORSEO_DUMPS_CRON, PULL_CRON, SIGNAL_DUMPS_CRON } from '../src/crons.js';
 import { runCron } from '../src/dispatch.js';

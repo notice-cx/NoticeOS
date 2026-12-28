@@ -2,9 +2,6 @@
 // store's vocabulary (`noticeos_ref.revenue_sources`), which holds its
 // provider, family, the name readers show and its reporting clock; readers
 // take those from the row, never from here.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` and `.d.mts`
-// beside it.
 
 /** What Mediavine's publisher dashboard reports: a site's daily Journey ad
  * revenue estimate. */

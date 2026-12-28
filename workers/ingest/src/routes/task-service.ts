@@ -3,12 +3,12 @@
 // opened. Every Node caller (the local MCP, the Tower's task routes, the
 // runner) reaches Ntasks this way, with the operator bearer.
 
-import { workspaceProfile } from '../../../../scripts/product-env.mjs';
+import { workspaceProfile } from '../../../../scripts/product-env.mts';
 import { authenticateOperator } from '../auth.js';
 import { hasSavedCredentialConnection, resolveCredential, saveNtasksAppClientId } from '../credentials.js';
 import { callNtasks, NTASKS_TOKEN, NTASKS_URL, ntasksAppClientId, ntasksOrigin, ON_BEHALF_OF, registerNtasksApp, TaskServiceError, type TaskServiceAnswer, type TaskServiceCall } from '../ntasks.js';
 import { json } from '../responses.js';
-import { NTASKS_BACKUP_TOKEN, ntasksBackupCredential } from '../../../../scripts/ntasks-backup-access.mjs';
+import { NTASKS_BACKUP_TOKEN, ntasksBackupCredential } from '../../../../scripts/ntasks-backup-access.mts';
 
 export const TASK_SERVICE_PATH = '/api/task-service';
 export const TASK_SERVICE_APP_PATH = '/api/task-service/app';

@@ -80,7 +80,8 @@ turn sign-in on again. People keep their accounts, and the demo stays at
 2. Choose the set. A day with several has one folder for each: `<date>` is the
    first, and the `<date>-<HHMMSS>` folders after it sort by age. To choose by
    time, read `startedAt` in each set's `backup.json`. Copy the folder with its `recovery` folder to `~/incoming/<date>` over a private
-   connection, then load it:
+   connection. Take `restore.sh` from the version you installed in step 1: a copy
+   from another version can stop before it loads anything. Then load the set:
 
    ```sh
    chmod -R go= ~/incoming
@@ -203,7 +204,7 @@ alert, so step 1 lists every date.
    NOTICEOS_IMAGE=$(sed -n 's/^NOTICEOS_APP_IMAGE=//p' ~/noticeos/installation.env | tr -d '"')
    notice_tool --input-type=module - "$MOVE/roles/credentials.json" "$HOME/noticeos/state/installation/customer-runtime.json" <workspace_id> <service_id> <<'JS'
    import { readFileSync } from 'node:fs';
-   import { openPlatformProvisioning } from './packages/postgres/src/platform-provisioning.mjs';
+   import { openPlatformProvisioning } from './packages/postgres/src/platform-provisioning.mts';
    const [, , credentials, runtime, workspaceId, serviceId] = process.argv;
    const logins = JSON.parse(readFileSync(credentials, 'utf8')), settings = JSON.parse(readFileSync(runtime, 'utf8'));
    const provisioning = openPlatformProvisioning({ platformConnectionString: logins.noticeos_platform.loopback,

@@ -4,8 +4,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { HANDOFF_KINDS } from './task-snapshot-summary.mjs';
-import { BEADS_HANDOFF_KINDS } from '../packages/contract/src/task-snapshot.mjs';
+import { HANDOFF_KINDS } from './task-snapshot-summary.mts';
+import { BEADS_HANDOFF_KINDS } from '../packages/contract/src/task-snapshot.mts';
 
 // The drift guard behind `noticeos_kind`.
 //
@@ -82,7 +82,7 @@ function emitterKinds() {
 }
 
 function pollerKinds() {
-  assert.match(source('scripts/runner/task-snapshot.mjs'), /export \* from '\.\.\/task-snapshot-summary\.mjs';/);
+  assert.match(source('scripts/runner/task-snapshot.mjs'), /export \* from '\.\.\/task-snapshot-summary\.mts';/);
   assert.equal(HANDOFF_KINDS, BEADS_HANDOFF_KINDS, 'The poller must use the shared handoff-kind contract.');
   return HANDOFF_KINDS;
 }

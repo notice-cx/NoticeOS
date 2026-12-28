@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkoutRelative, installationDir } from './installation.mjs';
+import { checkoutRelative, installationDir } from './installation.mts';
 
 // The product is called Notice; its first name, ReindexOS, comes back one label or import
 // at a time. Rule 1: no screen, page or tracked Markdown says it, bar the
@@ -118,7 +118,7 @@ export const RETIRED_CODE_NAMES = Object.freeze([
 export const LEGACY_LITERALS = Object.freeze([
   Object.freeze({
     pattern: /["']REINDEX_[A-Z_]+["']/,
-    registry: ['scripts/product-env.mts', 'scripts/product-env.mjs', 'scripts/product-env.d.mts'],
+    registry: ['scripts/product-env.mts'],
     what: 'a pre-rename environment variable',
   }),
   Object.freeze({
@@ -128,7 +128,7 @@ export const LEGACY_LITERALS = Object.freeze([
   }),
   Object.freeze({
     pattern: /["'](?:reindex_(?:source|asset|kind|rule|key|panel_asset|panel_date|push_asset|task_map_asset)|reindex-handoff)["']/,
-    registry: ['packages/contract/src/task-metadata.mts', 'packages/contract/src/task-metadata.mjs', 'packages/contract/src/task-metadata.d.mts'],
+    registry: ['packages/contract/src/task-metadata.mts'],
     what: 'a pre-rename task metadata key or handoff label',
   }),
   Object.freeze({
