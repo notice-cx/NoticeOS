@@ -3,9 +3,10 @@ import type { OperatorPosture, WorkSummary } from "@shared/wall";
 import { wallMetricTiles, type WallWidget, type WallMetricSource } from "@shared/wall-layout";
 import type { CSSProperties, ReactNode } from "react";
 import { WallMetricBinding, useWallMetricBinding } from "./WallMetricBinding";
-import { sumWorkWeeks, weekMove, WORK_POLL_CADENCE_HOURS, type WeekMove } from "@shared/work";
-import { isAmber } from "@shared/freshness";
+import { sumWorkWeeks, weekMove, type WeekMove } from "@shared/work";
+import { useCustomerServer } from "@/lib/browser-context";
 import { operatorWaiting } from "@/lib/operator-posture";
+import { tasksOutdated } from "@shared/task-age";
 import { formatInt } from "@/lib/format";
 import { MetricTile, NumberMetric, type MetricMovement } from "./MetricWidgets";
 import { WorkStatus } from "./WorkStatus";
@@ -50,10 +51,11 @@ function WeeklyCompletions({ done, before, partial, complete }: { done: number |
 }
 
 export function WallWork({ projects, operator, nowMs, widget }: WallWorkProps) {
+  const customer = useCustomerServer();
   const observed = projects.filter((work): work is WorkSummary => work !== null);
   const partial = observed.length < projects.length;
   const weeks = sumWorkWeeks(observed.map(work => work.weeks));
-  const waiting = operatorWaiting(operator, nowMs);
+  const waiting = operatorWaiting(operator, nowMs, customer);
   const waitingValue = waiting && (waiting.count > 0 || (!waiting.partial && !waiting.stale)) ? formatInt(waiting.count) : null;
   const allUrgent = waiting && !waiting.partial && !waiting.stale && waiting.count > 0 && waiting.urgent === waiting.count;
   const waitingNote = [
@@ -69,7 +71,7 @@ export function WallWork({ projects, operator, nowMs, widget }: WallWorkProps) {
   const blocked = counts?.blocked ?? null;
   const availableCount = (value: number | null) => value === null || (partial && value === 0) ? null : formatInt(value);
   const qualifier = (value: number | null) => partial && value !== null && value > 0 ? "At least" : undefined;
-  const stale = observed.some(work => isAmber(nowMs, work.capturedAt, WORK_POLL_CADENCE_HOURS));
+  const stale = observed.some(work => tasksOutdated(work.capturedAt, nowMs, customer));
   const complete = !partial && !stale;
   const inProgressHistory = history(!partial && !stale && weeks?.inProgress.now === inProgress ? weeks?.inProgress.history : undefined);
   const blockedHistory = history(!partial && !stale && weeks?.blocked.now === blocked ? weeks?.blocked.history : undefined);

@@ -2,8 +2,7 @@ import type { AssetDecision, ExecutiveInsight, HandoffTask } from "./asset-detai
 import type { AnnotationTimeline } from "./annotations";
 import { evidenceInstant } from "./signal-liveness";
 import { isFindingTask } from "./finding-task";
-import { isAmber } from "./freshness";
-import { WORK_POLL_CADENCE_HOURS } from "./work";
+import { tasksOutdated } from "./task-age";
 
 /** Read-model facts, not a manifest of the inputs used by the saved analyzer. */
 export interface RecommendationSourceReport {
@@ -113,6 +112,7 @@ export function recommendationValidity(
   subject: RecommendationSubject,
   context: RecommendationContext | null,
   nowMs: number,
+  customer: boolean,
 ): RecommendationValidity {
   const generatedAt = evidenceInstant(subject.generatedAt ?? context?.generatedAt, nowMs);
   const analysisDay = generatedAt?.slice(0, 10) ?? null;
@@ -179,7 +179,7 @@ export function recommendationValidity(
     },
     tasks: {
       capturedAt,
-      outdated: capturedAt !== null && isAmber(nowMs, capturedAt, WORK_POLL_CADENCE_HOURS),
+      outdated: capturedAt !== null && tasksOutdated(capturedAt, nowMs, customer),
       linked,
     },
     timelineComplete: Boolean(context?.annotations) && context!.annotations!.olderCount === 0,

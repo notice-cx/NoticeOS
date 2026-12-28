@@ -61,7 +61,7 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
     },
   }, queries);
   const assess = useRecommendationAssessor();
-  const suggestion = overview && saved && "decisions" in data ? nextProductWork(data, saved, nowMs, assess) : null;
+  const suggestion = overview && saved && "decisions" in data ? nextProductWork(data, saved, nowMs, assess, hosted) : null;
   const review = understandProduct(data, readings, Math.max(nowMs, hosted ? remote?.active?.at ?? 0 : 0), saved, history, suggestion);
   const result = review.plan;
   const editing = !overview && (!saved || draft !== null);

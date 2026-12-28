@@ -371,7 +371,7 @@ describe("ExecutiveInsightRow ranked interaction and Markdown handoff", () => {
 
       await act(async () => {});
       expect(writeText).toHaveBeenCalledWith(
-        executiveInsightMarkdown(insightFixture, "meadow.example", recommendationValidity(findingBasis(insightFixture), null, Date.now())),
+        executiveInsightMarkdown(insightFixture, "meadow.example", recommendationValidity(findingBasis(insightFixture), null, Date.now(), false)),
       );
       expect(getByRole("button", { name: "Copied" })).toBeTruthy();
       expect(
