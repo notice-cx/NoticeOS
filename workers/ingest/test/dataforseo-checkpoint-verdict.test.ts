@@ -871,6 +871,7 @@ const withoutLostAnswer = (date: string, searches: number) => [unmarked(date, se
 it.each([
   ['as incomplete when DataForSEO refused the added term', [...terms(2), 'meadow term 2'], [40501, 40501], LOCAL_STORE_FAILED, incomplete('2026-12-21', 4)],
   ['whole when one search of the added term got no answer', [...terms(2), 'meadow term 2'], [40501, null], LOCAL_STORE_FAILED, [unmarked('2026-12-21', 4)]],
+  ['whole when DataForSEO refused the term that replaced one of them', ['meadow term 0', 'meadow term 2'], [40501, 40501], LOCAL_STORE_FAILED, [unmarked('2026-12-21', 4)]],
   ['whole when DataForSEO refused all the new terms', ['meadow term 2'], [40501, 40501], 'dataforseo_task_40501', [unmarked('2026-12-21', 4)]],
 ] as const)('restores a panel that was collected again on its day with other terms, %s', async (_, queries, answers, errorCode, restored) => {
   const network = offline();

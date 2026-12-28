@@ -2620,9 +2620,11 @@ async function savedReport(env: IngestEnv, objects: SignalObjectScope, item: Pla
     return new Set(missing.filter((search) => !paid.has(search)));
   };
   // A later run that reused the saved answers can have saved failures only. Its list counts when
-  // the report can be stored with it: a list with an open search, or without any answer, must not
-  // cost the paid answers of the older one.
-  if (failedPlan && newer(plan, failedPlan) === failedPlan && failedPlan.searches.some((search) => saved.has(search))
+  // it leaves out no saved answer of the older one and has no open search, so that no paid
+  // answer is lost.
+  const later = new Set(failedPlan?.searches);
+  if (failedPlan && newer(plan, failedPlan) === failedPlan
+    && (plan?.searches ?? [...saved.keys()]).every((search) => later.has(search) || !saved.has(search))
     && (await openAmong(failedPlan.searches)).size === 0) plan = failedPlan;
   let searches = plan?.searches ?? [];
   let open = await openAmong(searches);
