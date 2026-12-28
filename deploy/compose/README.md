@@ -381,15 +381,38 @@ to standalone after a paid run so it still applies saved reservations and
 checks for unconfirmed requests.
 
 With daily recovery enabled, the job also checks paid responses saved before
-an archive write failed. It publishes a matching response under its original
-UTC report date, using the charge already recorded for that request. Replaying
-a saved response makes no DataForSEO request. The job checks recorded archive
-failures and up to seven recent days of confirmed purchases for interrupted
-writes without a failure record. Recovery checks the currently approved assets
-and requires the saved request to match its report settings. An incomplete or
-mismatched response stays in storage and leaves a failure for that date.
-Temporary copies are removed only after the report is recorded and its
-archive is verified.
+an archive write failed. It publishes them under their original UTC report
+date, using the charges already recorded for those requests. Replaying a saved
+response makes no DataForSEO request. The job checks recorded archive failures
+and up to seven recent days of confirmed purchases for interrupted writes
+without a failure record. Recovery checks the currently approved assets.
+
+Each saved response names all searches of its report. A report is therefore
+published for the tracked terms, competitors, location and language it was bought
+with, also when they have changed since. Responses saved by an earlier release do
+not name the searches, and the current settings then decide. A site that has no
+tracked term left has no search panel, and none is published for it.
+
+A search is left out, and the report is recorded as incomplete, when its paid
+response was lost or cannot be used, when a later collection of the same day added
+its term and no response was saved for it, when DataForSEO refused the search as
+invalid, or, in a search panel, when DataForSEO named an error of its own servers
+for that search. Any other missing search is not known to be paid for. The report
+is published without it only when the current settings ask for no such search: its
+term has ended or was removed, and no term was added since. Otherwise, and when no
+saved response can be used, nothing is published: the saved responses stay in
+storage and the date is recorded as failed. For a search panel or a list of
+competitor terms that was stopped halfway, the job buys the missing searches
+instead, as the [integrations guide](../../docs/11-integrations.md) describes.
+The rules for a search panel also hold for the report `ai-mode`, which lists its
+searches without a response as unknown.
+
+When the saved responses cannot be read, the job records none of them as lost and
+tries again on its next run. The weekly collection then holds back only a report
+with a payment on record for an earlier date, or whose purchase records cannot be
+read, and looks again in a later part.
+Temporary copies are removed only after the report is recorded and its archive is
+verified.
 
 For each enabled nightly site report or counter feed already pulled by this
 app, add a `sitePulls` entry with the

@@ -719,10 +719,18 @@ maximum number of rows.
   before its 28 days are over is refused, also when the last paid answer could not
   be used. When every answer was paid for and saved but the report could not be
   stored, a request on the same day (UTC) finishes the report from the saved
-  answers and costs nothing. The daily recovery stores the terms that way for a
-  week. The request can still be refused when the cap has no room for a whole
-  report: $0.072 for the terms, $0.25 for the questions. When an answer could not
-  be saved either, the report waits for the 28 days.
+  answers and costs nothing. The request can still be refused when the cap has no
+  room for a whole report: $0.072 for the terms, $0.25 for the questions.
+- **After a storage failure.** When the paid answers for the terms were saved but the
+  report could not be stored, the daily recovery stores it from them at no cost: on a
+  standalone installation from the same day on and for two weeks, on a customer server
+  from the next day on. When some of the paid answers could not be saved either, it
+  stores the list with the others, records it as incomplete and does not buy the lost
+  ones again. For the questions, only a customer server does this. On a standalone
+  installation they wait for the 28 days when nobody requests them again on the same
+  day. When neither the report nor any of its answers could be stored, the report waits
+  for the 28 days. The questions are a single search, so one lost answer is enough for
+  that.
 - **Budget.** The terms start only when the monthly cap has room for every
   competitor that is still to be asked: $0.024 each, $0.072 for three. That is the
   published price of a request with 100 terms. When the cap is lowered or another
