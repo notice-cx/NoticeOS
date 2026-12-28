@@ -9,7 +9,9 @@
 //
 //   archiveFiles(directory)           every archive under it, in reading order
 //   readDownloadsManifest(directory)  the manifest beside them, or null
+//   writeDownloadsManifest(...)       that manifest, written whole or not at all
 
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -45,6 +47,19 @@ export async function readDownloadsManifest(directory) {
   } catch {
     return null;
   }
+}
+
+/** Written whole or not at all: it is the only record of the report days that
+ * lie before the window a refresh asks for. */
+export async function writeDownloadsManifest(directory, manifest, mode = 0o644) {
+  await fs.mkdir(directory, { recursive: true });
+  const file = path.join(directory, DOWNLOADS_MANIFEST);
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    const handle = await fs.open(temporary, 'wx', mode);
+    try { await handle.writeFile(`${JSON.stringify(manifest, null, 2)}\n`); await handle.sync(); } finally { await handle.close(); }
+    await fs.rename(temporary, file);
+  } finally { await fs.rm(temporary, { force: true }); }
 }
 
 /** The shared destination for manual downloads and scheduled refreshes. */

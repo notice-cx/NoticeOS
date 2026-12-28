@@ -1468,7 +1468,9 @@ object per provider/report/date and writes
 `.local/signal-dumps/downloads/<asset>/<integration>/<report>/<date>.json`
 plus a `manifest.json` that keeps every report day an earlier download or
 `signals:refresh` recorded, so a filtered run never forgets a later
-collection.
+collection. The files are for the commands below: the next `signals:refresh`
+deletes each one that equals its stored report. To keep them, name another
+folder with `--out`.
 
 `signals:history` publishes that downloads folder as Parquet files DuckDB
 reads, one dataset per report family (`scripts/signal-archive.mjs` decides
@@ -1479,6 +1481,10 @@ every generation published in the last 30 days and the newest
 (`KEEP_GENERATIONS_DAYS` in `scripts/history-files.mjs`). To read a
 generation, take the highest-numbered manifest under `generations/` and give
 DuckDB the files it lists, never a glob of `data/`.
+
+`signals:history` reads only the files in the downloads folder, so download without a
+filter first: a report day with no file there is missing from the generation it
+publishes. The next `signals:refresh` puts the recorded days back.
 
 A run reads only the archives that are new or changed, and those it needs to
 write a changed file again: the same family's archives of that month. It keeps
@@ -1497,8 +1503,12 @@ modification time. The limits:
   archive to write its month, it fails and publishes nothing, and the next run
   reads every archive.
 
-To have every archive read, delete `.archive-marks.json`. A change to the archive
-rules does the same.
+To have every archive read, delete `.archive-marks.json` and run `signals:history`
+again. A change to the archive rules does the same.
+
+`signals:refresh` reads stored reports instead of files and keeps no marks. The
+first refresh after a run over files reads every stored report again. So does the
+refresh after one in which a plain copy stood in because the store failed.
 
 `signals:analyze-history` reads one generation into one CSV per report
 family, `executive.json`, `summary.json` and `report.json`, bounded in a
@@ -1569,8 +1579,8 @@ pnpm signals:refresh -- --no-publish        # local preview; Tower advice unchan
 
 Each pass reads its roster, history window and freshness setting from the
 stored `config/signal-panels.json` document through the running ingest, never
-a checkout export. Each enabled asset downloads only missing archives,
-publishes its Parquet history, then analyzes that generation in the bounded
+a checkout export. For each enabled asset it reads the stored reports in place,
+publishes their Parquet history, then analyzes that generation in the bounded
 child. The reports publish together with `signal-trend-daily.csv` — the
 normalized daily asset-level series, the only file in the panel dir that can be
 summed — and `freshness.json`, which grades each integration's newest report
@@ -1585,6 +1595,24 @@ older ones gzipped (`scripts/panel-versions.mts`), and the MCP panel tools
 read them (`scripts/panel-mcp.mts`). It costs nothing: zero provider calls.
 What an asset repo may conclude from a panel is
 [doc 20](../docs/20-signal-panels.md).
+
+`.local/signal-dumps/downloads/<asset>/manifest.json` records the reports a
+panel is made from, also those from before the window. When the store no longer
+lists a recorded report, as after a restored database, the record follows the
+store's list, and the pass says how many reports left the panel. A day returns
+when the store lists it again, with the report the store then has for it. A record
+that is damaged, or gone although the asset has a history, is made again from that
+list, also when a filtered `signals:download` ran in between. A report the store
+lists and cannot give stops that asset's refresh, and the previous panel stays.
+
+An earlier version kept a plain copy of each report beside that file. After the
+last asset, a pass deletes the copies of each asset it refreshed, for up to 10
+minutes from its start; the next pass goes on with the rest. It deletes a copy
+only when the report store has just given the same bytes. It keeps every other
+file and says how many copies it kept. `--no-publish` deletes none. An earlier
+version reads only those files: after going back to one, run
+`signals:download` for each asset before its next refresh, or its panels lack
+the days before the window.
 
 ## The executive rules
 
