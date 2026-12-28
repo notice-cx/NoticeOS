@@ -124,7 +124,7 @@ Each matches a `pnpm os:*` command in a checkout, with the same options and no `
 
 `setup`, `update` and `migrate` run main's newest published image, which the launcher fetches first. `mcp` runs inside the app itself. Every other command runs the image the app runs. Where a message would show a `pnpm os:*` command, it shows the launcher command instead. `os:dev`, `os:prod` and `os:convert-legacy` need a checkout.
 
-[Daily operations](/operate/daily-operations) covers what each command prints. **Settings** > **Installation** in the Tower shows the folder, ports and version, read-only.
+[Daily operations](/operate/daily-operations) covers what each command prints. **Settings** > **Installation** in the Tower shows the folder, the ports and whether a newer version is published, read-only. The version itself is under the list of sections in **Settings**.
 
 ## Update and roll back
 

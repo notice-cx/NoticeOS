@@ -76,7 +76,7 @@ On a landscape laptop the television's layout is scaled by one factor, with smal
 - The first and last date are shown beside each small chart. Portfolio has a shared legend for current and reference series.
 - Each colour has one meaning: cyan is money, azure is people, red and amber are severity, green is a win, and on a change chip green and red are a move for the better and for the worse. Nothing else is coloured. State is never shown by colour alone; every colour has a word or a symbol beside it.
 - A metric without a reading shows a dash and an unavailable label. An asset still setting up shows **No data yet**; missing history is never drawn as zero.
-- The Wall shows no version. In a standalone installation, **Settings** > **Installation** shows the commit the app runs, and **Live source** when it runs from a checkout in development mode.
+- **Version Dec 28, 2026 · 1a2b3c4** under the logo is the version the server runs: the date it was made and the start of its commit. The Wall asks again every minute. After an update that changes the app itself, it shows **Notice updated** and reloads itself; after any other update only this line changes. **Couldn’t read the version** means that the server did not say its version. **No known version** means that the server cannot tell, as on a development stack. The public demo shows no version. [Settings](/tower/settings) also shows since when the version runs.
 
 ## Related guides
 

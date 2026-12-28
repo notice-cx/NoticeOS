@@ -399,6 +399,7 @@ describe("a layout naming retired widgets", () => {
     vi.doMock("@/hooks/useGa4Realtime", () => ({ useGa4Realtime: () => ({ data: REALTIME, isError: false }) }));
     vi.doMock("@/hooks/useCalendarUpcoming", () => ({ useCalendarUpcoming: () => ({ data: MEETINGS, isError: false }) }));
     vi.doMock("@/hooks/useWallWeather", () => ({ useWallWeather: () => undefined }));
+    vi.doMock("@/hooks/useRunningVersion", () => ({ useRunningVersion: () => ({ kind: "waiting" }) }));
     const { WallRoute } = await import("@/routes/WallRoute");
     // The route reads the browser runtime (the demo's view), so the owner
     // around it must come from the same fresh module graph.
@@ -415,6 +416,7 @@ describe("a layout naming retired widgets", () => {
     vi.doUnmock("@/hooks/useGa4Realtime");
     vi.doUnmock("@/hooks/useCalendarUpcoming");
     vi.doUnmock("@/hooks/useWallWeather");
+    vi.doUnmock("@/hooks/useRunningVersion");
   });
 });
 

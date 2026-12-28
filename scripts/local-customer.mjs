@@ -542,6 +542,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       log: new Log(0), handleStructuredLogs: entry => { const line = workerLogEvent(entry); if (line) log(line); },
       telemetry: { enabled: false }, workers: [
         { ...tower, bindings: { ...bindings, ...siteReports, NOTICEOS_IDENTITY_EDGE: edge, NOTICEOS_LOCAL_PEER_PROOF: peerProof,
+          ...(deployment?.version ? { NOTICEOS_RUNNING_VERSION: deployment.version } : {}),
           ...(shadowAdmission ? { NOTICEOS_CUSTOMER_SHADOW: true } : {}),
           ...backupBinding,
           ...(membershipMail ? { NOTICEOS_IDENTITY_MAIL_WORKSPACES: workspaces.map(workspace => workspace.workspaceId) } : {}),

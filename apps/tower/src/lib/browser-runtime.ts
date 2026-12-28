@@ -143,6 +143,8 @@ export function createBrowserRuntime<Answer>(identity: unknown, options: Browser
   answers = createAnswerQueue<Answer>(owner, (answer, keepalive) => sendAnswer(api, answer, keepalive), page);
   if (!active) answers.retire();
   return Object.freeze({ owner, ownerKey: browserOwnerKey(owner), api, queries, answers, preferences, changes,
+    /** Whether the server still answers this page, which an app update ends. */
+    release: Object.freeze({ snapshot: appRelease.snapshot, subscribe: appRelease.subscribe }),
     /** Wrap UI completion/error/optimistic rollback callbacks in this lifetime. */
     guard<Args extends unknown[], Result>(callback: (...args: Args) => Result) {
       return (...args: Args): Result | undefined => active ? callback(...args) : undefined;

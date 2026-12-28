@@ -131,13 +131,15 @@ export interface WallStripProps {
   calendarState?: CalendarReadState;
   weather?: WallWeatherState;
   weatherUnit?: "fahrenheit" | "celsius";
+  /** The running version in words; absent in the public demo and until it is read. */
+  version?: string;
   /** The displayed report's time when a newer report could not be read. */
   heldSince?: string | null;
   /** The Wall's shared one-second tick; the strip shows minutes. */
   nowMs: number;
 }
 
-export function WallStrip({ countdown, meetings, calendarState, weather, weatherUnit, heldSince = null, nowMs }: WallStripProps) {
+export function WallStrip({ countdown, meetings, calendarState, weather, weatherUnit, version, heldSince = null, nowMs }: WallStripProps) {
   const meeting = stripMeeting(meetings, nowMs);
   const left = countdown ? stripCountdown(nowMs, countdown.targetAt) : null;
   const [count, unit] = left?.split(" ") ?? [];
@@ -179,17 +181,18 @@ export function WallStrip({ countdown, meetings, calendarState, weather, weather
       data-strip-has-agenda={hasAgenda || undefined}
       data-strip-has-weather={weather ? "" : undefined}
     >
-      <a
-        href={demoDocumentUrl("/")}
-        aria-label="Notice home"
-        title="Back to Home"
-        className="wall-strip-widget wall-strip-brand rounded text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        data-strip-home
-      >
-        <span className="wall-strip-brand-primary">
+      <div className="wall-strip-widget wall-strip-brand">
+        <a
+          href={demoDocumentUrl("/")}
+          aria-label="Notice home"
+          title="Back to Home"
+          className="wall-strip-brand-primary rounded text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          data-strip-home
+        >
           <BrandLockup size="text" className="text-wall-strip-brand! leading-[1.3]!" />
-        </span>
-      </a>
+        </a>
+        {version ? <span className="wall-strip-version text-wall-strip-label text-muted-foreground tabular-nums" data-strip-version>{version}</span> : null}
+      </div>
       {weather ? <WallWeather state={weather} unit={weatherUnit} /> : null}
       <div className="wall-strip-widget wall-strip-clock" data-strip-clock-group>
         <span className="wall-strip-divider border-border/60" aria-hidden />

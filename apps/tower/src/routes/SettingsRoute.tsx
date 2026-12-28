@@ -75,6 +75,7 @@ import { PanelLock, SettingsPanel } from "@/routes/settings/SettingsPanel";
 import { WallLayoutPanel } from "@/routes/settings/WallLayoutPanel";
 import { NtasksConnection, ntasksProjectColumn } from "@/routes/settings/TaskServicePanel";
 import { useTaskService } from "@/hooks/useTaskService";
+import { RunningVersionLine } from "@/routes/settings/RunningVersionLine";
 import { NotificationsPanel } from "@/routes/settings/NotificationsPanel";
 import {
   SETTINGS_TABS,
@@ -173,13 +174,14 @@ export function SettingsRoute() {
       {/* When saves are paused the page says so once: every editor below shows
           only its lock (`statesReadOnly={false}`). */}
       <SavesPaused />
-      <div className="grid min-w-0 items-start gap-5 @4xl:grid-cols-[12rem_minmax(0,1fr)] @5xl:gap-9">
+      <div className="grid min-w-0 items-start gap-5 @4xl:grid-cols-[12rem_minmax(0,1fr)] @4xl:grid-rows-[auto_1fr] @5xl:gap-x-9">
         <SettingsTabs shown={shown} current={tab} />
-        <TabPanel id={SETTINGS_TAB_PANEL_ID} idBase={SETTINGS_TAB_IDS} activeKey={tab} className="w-full min-w-0">
+        <TabPanel id={SETTINGS_TAB_PANEL_ID} idBase={SETTINGS_TAB_IDS} activeKey={tab} className="w-full min-w-0 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1">
           <ReadingColumn id={tab} className="flex flex-col gap-4" data-settings-tab={tab}>
             {body}
           </ReadingColumn>
         </TabPanel>
+        <RunningVersionLine timeZone={data?.clock.timeZone} className="@4xl:col-start-1 @4xl:row-start-2 @4xl:pl-3" />
       </div>
     </div>
   );
@@ -1242,12 +1244,15 @@ function InstallationSection() {
         ) : null}
       </SettingsPanel>
       <SettingsPanel title="Version">
-        <KnobRow
-          className={PANEL_ROW}
-          label="Installed revision"
-          value={facts.commit ? <code className="font-mono text-xs">{facts.commit.slice(0, 12)}</code> : <span className="text-sm text-muted-foreground">Unknown</span>}
-          explain={facts.live ? "Live source from a checkout; git updates it." : undefined}
-        />
+        {/* A fixed version is named once, under the tabs (RunningVersionLine). */}
+        {facts.live ? (
+          <KnobRow
+            className={PANEL_ROW}
+            label="Checkout commit"
+            value={facts.commit ? <code className="font-mono text-xs">{facts.commit.slice(0, 12)}</code> : <span className="text-sm text-muted-foreground">Unknown</span>}
+            explain="Live source from a checkout; git updates it."
+          />
+        ) : null}
         <KnobRow
           className={PANEL_ROW}
           label="Updates"
