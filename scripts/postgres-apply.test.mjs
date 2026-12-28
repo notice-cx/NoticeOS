@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test, { after } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { REPO_ROOT } from './test-config-isolation.mjs';
+import { REPO_ROOT } from './test-config-isolation.mts';
 import {
   LOOPBACK_HBA,
   MIGRATIONS_DIR,
@@ -25,7 +25,7 @@ import {
 import { scramVerifier } from './postgres-scram.mjs';
 import { LOCK_KEY, MigrationRefused } from './postgres-migrate.mjs';
 import { OWNER, checkTarget, main } from './postgres-apply.mjs';
-import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
+import { openOnLoopbackPort } from './postgres-test-cluster.mts';
 
 // The operator-only command that builds the Postgres schema in an
 // installation's own database: `pnpm os:migrate`,

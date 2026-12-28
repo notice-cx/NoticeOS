@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { v4Miniflare } from './miniflare-v4.mjs';
+import { v4Miniflare } from './miniflare-v4.mts';
 
 const require = createRequire(new URL('../workers/ingest/package.json', import.meta.url));
 const wrangler = createRequire(require.resolve('wrangler/package.json'));

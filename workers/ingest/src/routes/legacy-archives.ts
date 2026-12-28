@@ -1,5 +1,5 @@
-import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
-import { workspaceProfile } from '../../../../scripts/product-env.mjs';
+import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mts';
+import { workspaceProfile } from '../../../../scripts/product-env.mts';
 import { authenticateOperator } from '../auth.js';
 import { archivePreparation, legacyArchivePlan, LegacyArchiveRefusal, prepareLegacyArchives } from '../legacy-archive.js';
 import { signalObjectScope } from '../signal-objects.js';

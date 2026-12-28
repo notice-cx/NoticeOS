@@ -14,7 +14,7 @@ import { SamplePanels, useBrowserContext, useBrowserRuntime, useDemoReadonly, us
 import { documentTitle } from "@/lib/document-title";
 import { SignInToAnswer, SignInToNtasks, useBeginNtasksSignIn } from "@/routes/tasks/ntasks-sign-in";
 import { demoViewer } from "@shared/demo-viewer";
-import { hostedTaskAuthorization } from "../../../../scripts/hosted-task-request.mjs";
+import { hostedTaskAuthorization } from "../../../../scripts/hosted-task-request.mts";
 
 /** Where the Tower mounts the Ntasks UI; every task address is under it. */
 const BASE_PATH = "/tasks";

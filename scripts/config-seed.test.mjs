@@ -16,7 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { CONFIG_DOCUMENT_FILES } from './config-documents.mjs';
+import { CONFIG_DOCUMENT_FILES } from './config-documents.mts';
 import {
   SEED_ACTOR,
   parseArgs,

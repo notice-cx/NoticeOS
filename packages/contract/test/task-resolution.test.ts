@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isTaskResolution, readTaskResolution, TASK_RESOLUTIONS } from '../src/task-resolution.mjs';
-import { recordsClose, SERVER_TASK_METADATA } from '../src/task-metadata.mjs';
+import { isTaskResolution, readTaskResolution, TASK_RESOLUTIONS } from '../src/task-resolution.mts';
+import { recordsClose, SERVER_TASK_METADATA } from '../src/task-metadata.mts';
 
 const CLOSED_AT = '2026-10-17T12:00:00Z';
 const closer = (extra: Record<string, unknown>, at = CLOSED_AT) => ({ noticeos_closed_by: 'dana', noticeos_closed_at: at, ...extra });

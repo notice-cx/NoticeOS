@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { demoBankingReading } from './demo-banking.mjs';
-import { generateDemoScenario } from './demo-scenario.mjs';
+import { demoBankingReading } from './demo-banking.mts';
+import { generateDemoScenario } from './demo-scenario.mts';
 
 const scenario = generateDemoScenario({ seed: 'banking-demo-proof', cutoff: '2026-11-21T12:00:00.000Z', release: 'a'.repeat(40) });
 test('the first demo bank observation has two funded accounts and a varied complete month of cash activity', () => {

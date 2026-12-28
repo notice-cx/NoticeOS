@@ -1,5 +1,5 @@
 // runner/scheduler.mjs — when the local runner's lanes fire. It arms every
-// scheduled job from the saved schedules (scripts/scheduled-job-runner.mjs),
+// scheduled job from the saved schedules (scripts/scheduled-job-runner.mts),
 // fires the ingest's crons at this runner's own door, holds a lane while the
 // one bounded startup catch-up pays its missed obligation, and fires the first
 // task-board snapshot as soon as the runtime is ready.
@@ -24,10 +24,10 @@ import {
   unfinishedFiring,
 } from '../job-runs.mjs';
 import { workerCrons } from '../os-runtime.mjs';
-import { createScheduledJobRunner } from '../scheduled-job-runner.mjs';
-import { SCHEDULED_JOBS, SCHEDULE_STATUS_FILE, jobRunName, manualScheduledJob } from '../scheduled-jobs.mjs';
-import { publishWorkflowHeartbeat, WORKFLOW_SESSION_ID } from '../workflow-history.mjs';
-import { stepResult } from '../workflow-trace.mjs';
+import { createScheduledJobRunner } from '../scheduled-job-runner.mts';
+import { SCHEDULED_JOBS, SCHEDULE_STATUS_FILE, jobRunName, manualScheduledJob } from '../scheduled-jobs.mts';
+import { publishWorkflowHeartbeat, WORKFLOW_SESSION_ID } from '../workflow-history.mts';
+import { stepResult } from '../workflow-trace.mts';
 import { CONFIG, HOME_ROOT, INGEST_WRANGLER } from './config.mjs';
 import { cronFireDecision, runtimeDoorOwnership } from './door-ownership.mjs';
 import { REGULAR_LANE_HELD, runJobLane } from './job-record.mjs';

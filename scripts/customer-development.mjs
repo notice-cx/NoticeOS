@@ -4,7 +4,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { ContainerRefusal, developmentDependencies } from '../deploy/compose/development.mjs';
-import { readDemoArtifact } from './hosted-demo-server.mjs';
+import { readDemoArtifact } from './hosted-demo-server.mts';
 import { buildCustomer } from './local-customer.mjs';
 import { runCommand } from './run-command.mjs';
 

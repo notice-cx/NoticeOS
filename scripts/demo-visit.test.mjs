@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DemoVisits, DEMO_VISIT_TTL_MS, DEMO_LAUNCH_MAX_MS, DEMO_REQUEST_MAX_MS } from './demo-visit.mjs';
+import { DemoVisits, DEMO_VISIT_TTL_MS, DEMO_LAUNCH_MAX_MS, DEMO_REQUEST_MAX_MS } from './demo-visit.mts';
 const A = 'a'.repeat(64), B = 'b'.repeat(64), C = 'c'.repeat(64);
 function fixture(duration = DEMO_LAUNCH_MAX_MS) {
   let id = 0;

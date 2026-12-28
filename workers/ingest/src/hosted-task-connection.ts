@@ -1,6 +1,6 @@
 import { TOWER_CONFIG_FILES } from '@noticeos/contract/configuration';
-import type { WorkspaceContext } from '../../../scripts/workspace-admission.mjs';
-import { mapTaskProjects } from '../../../scripts/task-projects.mjs';
+import type { WorkspaceContext } from '../../../scripts/workspace-admission.mts';
+import { mapTaskProjects } from '../../../scripts/task-projects.mts';
 import { getConfigDocument } from './config-store.js';
 import { resolveCredential } from './credentials.js';
 import { ntasksAccess } from './ntasks-access.js';

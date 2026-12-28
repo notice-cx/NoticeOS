@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { javascriptInstant, openStore } from '../packages/postgres/src/store.mjs';
+import { javascriptInstant, openStore } from '../packages/postgres/src/store.mts';
 import { FIXTURE_FILE, HISTORY_TABLES, readFixture, seedLocal } from './db-seed.mjs';
-import { postgresRequired, startTestCluster, unavailableReason } from './postgres-test-cluster.mjs';
+import { postgresRequired, startTestCluster, unavailableReason } from './postgres-test-cluster.mts';
 import { FOLDER_MARK, startPlan } from './start.mjs';
 
 // `pnpm db:seed-demo` on the Postgres build: the invented rows of

@@ -1,9 +1,9 @@
-import { stripeSnapshotRecord } from '../packages/contract/src/stripe-report.mjs';
+import { stripeSnapshotRecord } from '../packages/contract/src/stripe-report.mts';
 // Typed relational seed behind the native new-installation boundary.
-import { generateDemoScenario, demoStripeSales, demoStripeSnapshot, demoCodebaseReports, demoScenarioHash, demoProperties, demoSourceValues, shiftDemoDay, type DemoCodebaseReport, type DemoScenario, type DemoPulse } from './demo-scenario.mjs';
-import { demoBankingReading } from './demo-banking.mjs';
-import type { Transaction } from '../packages/postgres/src/store.mjs';
-import { MEDIAVINE_REVENUE_SOURCE, STRIPE_REVENUE_SOURCE } from '../packages/contract/src/revenue-sources.mjs';
+import { generateDemoScenario, demoStripeSales, demoStripeSnapshot, demoCodebaseReports, demoScenarioHash, demoProperties, demoSourceValues, shiftDemoDay, type DemoCodebaseReport, type DemoScenario, type DemoPulse } from './demo-scenario.mts';
+import { demoBankingReading } from './demo-banking.mts';
+import type { Transaction } from '../packages/postgres/src/store.mts';
+import { MEDIAVINE_REVENUE_SOURCE, STRIPE_REVENUE_SOURCE } from '../packages/contract/src/revenue-sources.mts';
 import type { evaluatePulse as PulseEvaluator, MetricBaseline } from '../packages/contract/src/rules.js';
 import type { evaluateCodebaseRules as CodebaseEvaluator, pickComparisonReport as ComparisonPicker, CodebaseRuleReport, CodebaseRuleThresholds } from '../packages/contract/src/codebase-measures.js';
 type Evaluator = typeof PulseEvaluator;

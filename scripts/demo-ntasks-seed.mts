@@ -4,9 +4,9 @@
 // setup joins to them, so every generation of a demo with the same seed and
 // cutoff seeds the same tasks. Setup writes it (scripts/hosted-demo-setup.mts).
 import { createHash } from 'node:crypto';
-import { HANDOFF_LABEL, TASK_METADATA } from '../packages/contract/src/task-metadata.mjs';
-import type { generateDemoScenario } from './demo-scenario.mjs';
-import { DEMO_BUILDER, DEMO_VERIFIER, type DemoTaskFact } from './demo-task-facts.mjs';
+import { HANDOFF_LABEL, TASK_METADATA } from '../packages/contract/src/task-metadata.mts';
+import type { generateDemoScenario } from './demo-scenario.mts';
+import { DEMO_BUILDER, DEMO_VERIFIER, type DemoTaskFact } from './demo-task-facts.mts';
 
 export const NTASKS_SEED_FORMAT = 'ntasks-seed-v1';
 /** The operator who files every demo task, as the scenario names her. */

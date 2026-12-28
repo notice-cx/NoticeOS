@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import test from 'node:test';
 import { DEFAULT_DOOR, localDoorFetch } from './ingest-door.mjs';
 import { collectPastDays, collectSignals, parseArgs, summarize } from './signal-collect.mjs';
-import { POSTHOG_FAMILIES } from '../packages/contract/src/posthog-families.mjs';
+import { POSTHOG_FAMILIES } from '../packages/contract/src/posthog-families.mts';
 
 /** The ingest's answer, as `POST /api/signal-collect` gives it. */
 function stubDoor(body = {}) {

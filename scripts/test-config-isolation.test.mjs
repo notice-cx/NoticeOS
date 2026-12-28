@@ -1,5 +1,5 @@
 // Unit tests run on fixture configuration, never the checkout's own config/.
-// scripts/test-config-isolation.mjs holds the
+// scripts/test-config-isolation.mts holds the
 // guards and the allowlist; this pins that each guard refuses what it must,
 // allows only the listed seed-validation tests, and is actually wired into the
 // Tower, ingest and contract suites and the root script suite.
@@ -22,7 +22,7 @@ import {
   mayReadOwnerConfig,
   ownerConfigFile,
   scriptTestFile,
-} from './test-config-isolation.mjs';
+} from './test-config-isolation.mts';
 
 // These subprocesses stub every data read. Only the repository's own modules
 // may load, including the guard's configuration-catalog dependency.
@@ -30,7 +30,7 @@ const guardCodeFiles = ['scripts', 'packages/contract/src'].flatMap(dir =>
   fs.readdirSync(path.join(REPO_ROOT, dir)).filter(name => /\.m[jt]s$/u.test(name))
     .map(name => path.join(REPO_ROOT, dir, name)));
 
-const GUARD = pathToFileURL(path.join(REPO_ROOT, 'scripts', 'test-config-isolation.mjs')).href;
+const GUARD = pathToFileURL(path.join(REPO_ROOT, 'scripts', 'test-config-isolation.mts')).href;
 const OWNER_CONSTANTS = path.join(OWNER_CONFIG_DIR, 'constants.json');
 const OWNER_PULL = path.join(OWNER_CONFIG_DIR, 'pull.json');
 const REFUSAL = /reads the checkout's config\/[a-z-]+\.json\. Unit tests run on fixture configuration:/;

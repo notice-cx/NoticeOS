@@ -1,9 +1,9 @@
-import type { BeadsProjectInput } from '../packages/contract/src/task-snapshot.mjs';
-import type { MappedTaskProject } from './task-projects.mjs';
-import { boardReads, LABEL_READS, readFeed, readLabels, type NtasksReads } from './ntasks-board.mjs';
-import type { TaskClaim } from './task-claims.mjs';
-import { summarizeTaskProject, TASK_CLOSES_DAYS, taskProjectError, tasksClosedSince, tasksClosesSince } from './task-snapshot-summary.mjs';
-import { TaskServiceUnavailable } from './task-records.mjs';
+import type { BeadsProjectInput } from '../packages/contract/src/task-snapshot.mts';
+import type { MappedTaskProject } from './task-projects.mts';
+import { boardReads, LABEL_READS, readFeed, readLabels, type NtasksReads } from './ntasks-board.mts';
+import type { TaskClaim } from './task-claims.mts';
+import { summarizeTaskProject, TASK_CLOSES_DAYS, taskProjectError, tasksClosedSince, tasksClosesSince } from './task-snapshot-summary.mts';
+import { TaskServiceUnavailable } from './task-records.mts';
 
 const BOARD_BATCH = 2;
 

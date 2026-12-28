@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installOwnerConfigReadGuard } from '../../../scripts/test-config-isolation.mjs';
+import { installOwnerConfigReadGuard } from '../../../scripts/test-config-isolation.mts';
 
 // Tests run on fixture configuration: test code reading the checkout's own
 // config/ with node:fs is refused before the file is touched. Imports are

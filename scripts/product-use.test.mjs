@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readProductUseStages, productUseStagesRefusal, PRODUCT_USE_MAX_STAGES } from '../packages/contract/src/product-use.mjs';
+import { readProductUseStages, productUseStagesRefusal, PRODUCT_USE_MAX_STAGES } from '../packages/contract/src/product-use.mts';
 
 const stage = { eventName: 'document_open', label: 'Opened a document', group: 'primary' };
 test('product-use declarations are portable, bounded and independent of measurement settings', () => {

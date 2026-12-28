@@ -131,7 +131,7 @@ export type GoogleOAuthCompletion = (
       withheld?: GoogleReadProduct[];
       /** `exchange_failed`: the HTTP status Google refused the exchange with. */
       status?: number;
-    }) & { reportReturn?: { destination: import('./report-return.mjs').ReportReturn; workspaceId: string } };
+    }) & { reportReturn?: { destination: import('./report-return.mts').ReportReturn; workspaceId: string } };
 
 /** The two products a sign-in has to grant, by the names Google's consent
  * screen shows them under. */

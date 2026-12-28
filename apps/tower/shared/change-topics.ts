@@ -1,1 +1,1 @@
-export * from '../../../scripts/change-topics.mjs';
+export * from '../../../scripts/change-topics.mts';

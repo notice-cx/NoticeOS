@@ -7,7 +7,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { codeMigrationVersions } from './database-address.mjs';
+import { codeMigrationVersions } from './database-address.mts';
 import { DATABASE } from './postgres-secrets.mjs';
 import { runCommand } from './run-command.mjs';
 

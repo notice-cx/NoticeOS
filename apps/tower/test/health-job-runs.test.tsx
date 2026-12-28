@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import type { WorkflowRun, WorkflowsPayload } from "@shared/workflows";
 import { jobRunWeek, localDate, runWeekTally } from "@/lib/health-job-runs";
-import { summarizeWorkflowHistory } from "../../../scripts/workflow-history-view.mjs";
+import { summarizeWorkflowHistory } from "../../../scripts/workflow-history-view.mts";
 import { JobRunGrid } from "@/routes/health/JobRunGrid";
 
 // A week of System jobs, one cell per day on the reader's own clock. Every

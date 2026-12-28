@@ -9,7 +9,7 @@ import {
   type WorkCountsHistory,
 } from "@shared/work";
 import type { SeriesPoint } from "@shared/wall";
-import { TASK_RESOLUTIONS } from '../../../packages/contract/src/task-resolution.mjs';
+import { TASK_RESOLUTIONS } from '../../../packages/contract/src/task-resolution.mts';
 
 const DAY = 86_400_000;
 

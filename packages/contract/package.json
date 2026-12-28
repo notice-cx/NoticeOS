@@ -6,138 +6,48 @@
   "type": "module",
   "description": "Shared NoticeOS signal contracts: pulse envelopes, provider read models, and volume-aware flag rules (docs/02).",
   "exports": {
-    "./search-competitors": {
-      "types": "./src/search-competitors.d.mts",
-      "default": "./src/search-competitors.mjs"
-    },
-    "./finding-traffic": {
-      "types": "./src/finding-traffic.d.mts",
-      "default": "./src/finding-traffic.mjs"
-    },
-    "./search-terms": {
-      "types": "./src/search-terms.d.mts",
-      "default": "./src/search-terms.mjs"
-    },
-    "./serp-panel-alerts": {
-      "types": "./src/serp-panel-alerts.d.mts",
-      "default": "./src/serp-panel-alerts.mjs"
-    },
-    "./report-return": {
-      "types": "./src/report-return.d.mts",
-      "default": "./src/report-return.mjs"
-    },
-    "./local-model-settings": {
-      "types": "./src/local-model-settings.d.mts",
-      "default": "./src/local-model-settings.mjs"
-    },
+    "./search-competitors": "./src/search-competitors.mts",
+    "./finding-traffic": "./src/finding-traffic.mts",
+    "./search-terms": "./src/search-terms.mts",
+    "./serp-panel-alerts": "./src/serp-panel-alerts.mts",
+    "./report-return": "./src/report-return.mts",
+    "./local-model-settings": "./src/local-model-settings.mts",
     "./portfolio-brief": {
       "types": "./src/portfolio-brief.ts",
       "default": "./src/portfolio-brief.ts"
     },
-    "./agent-stats": {
-      "types": "./src/agent-stats.d.mts",
-      "default": "./src/agent-stats.mjs"
-    },
-    "./bing-ai-export-files": {
-      "types": "./src/bing-ai-export-files.d.mts",
-      "default": "./src/bing-ai-export-files.mjs"
-    },
-    "./cloudflare-d1": {
-      "types": "./src/cloudflare-d1.d.mts",
-      "default": "./src/cloudflare-d1.mjs"
-    },
-    "./journeys": {
-      "types": "./src/journeys.d.mts",
-      "default": "./src/journeys.mjs"
-    },
-    "./product-use": {
-      "types": "./src/product-use.d.mts",
-      "default": "./src/product-use.mjs"
-    },
-    "./provider-requests": {
-      "types": "./src/provider-requests.d.mts",
-      "default": "./src/provider-requests.mjs"
-    },
+    "./agent-stats": "./src/agent-stats.mts",
+    "./bing-ai-export-files": "./src/bing-ai-export-files.mts",
+    "./cloudflare-d1": "./src/cloudflare-d1.mts",
+    "./journeys": "./src/journeys.mts",
+    "./product-use": "./src/product-use.mts",
+    "./provider-requests": "./src/provider-requests.mts",
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
-    "./configuration": {
-      "types": "./src/configuration.d.mts",
-      "default": "./src/configuration.mjs"
-    },
-    "./task-metadata": {
-      "types": "./src/task-metadata.d.mts",
-      "default": "./src/task-metadata.mjs"
-    },
-    "./task-choices": {
-      "types": "./src/task-choices.d.mts",
-      "default": "./src/task-choices.mjs"
-    },
-    "./task-resolution": {
-      "types": "./src/task-resolution.d.mts",
-      "default": "./src/task-resolution.mjs"
-    },
-    "./task-gate": {
-      "types": "./src/task-gate.d.mts",
-      "default": "./src/task-gate.mjs"
-    },
-    "./task-card": {
-      "types": "./src/task-card.d.mts",
-      "default": "./src/task-card.mjs"
-    },
-    "./task-change-class": {
-      "types": "./src/task-change-class.d.mts",
-      "default": "./src/task-change-class.mjs"
-    },
-    "./ledger-coverage": {
-      "types": "./src/ledger-coverage.d.mts",
-      "default": "./src/ledger-coverage.mjs"
-    },
-    "./revenue-sources": {
-      "types": "./src/revenue-sources.d.mts",
-      "default": "./src/revenue-sources.mjs"
-    },
-    "./asset-name": {
-      "types": "./src/asset-name.d.mts",
-      "default": "./src/asset-name.mjs"
-    },
-    "./views": {
-      "types": "./src/views.d.mts",
-      "default": "./src/views.mjs"
-    },
+    "./configuration": "./src/configuration.mts",
+    "./task-metadata": "./src/task-metadata.mts",
+    "./task-choices": "./src/task-choices.mts",
+    "./task-resolution": "./src/task-resolution.mts",
+    "./task-gate": "./src/task-gate.mts",
+    "./task-card": "./src/task-card.mts",
+    "./task-change-class": "./src/task-change-class.mts",
+    "./ledger-coverage": "./src/ledger-coverage.mts",
+    "./revenue-sources": "./src/revenue-sources.mts",
+    "./asset-name": "./src/asset-name.mts",
+    "./views": "./src/views.mts",
     "./*": {
       "types": "./src/*.ts",
       "default": "./src/*.ts"
     },
-    "./task-snapshot": {
-      "types": "./src/task-snapshot.d.mts",
-      "default": "./src/task-snapshot.mjs"
-    },
-    "./watch-series": {
-      "types": "./src/watch-series.d.mts",
-      "default": "./src/watch-series.mjs"
-    },
-    "./signal-families": {
-      "types": "./src/signal-families.d.mts",
-      "default": "./src/signal-families.mjs"
-    },
-    "./reporting-calendar": {
-      "types": "./src/reporting-calendar.d.mts",
-      "default": "./src/reporting-calendar.mjs"
-    },
-    "./session-exploration": {
-      "types": "./src/session-exploration.d.mts",
-      "default": "./src/session-exploration.mjs"
-    },
-    "./first-party-funnels": {
-      "types": "./src/first-party-funnels.d.mts",
-      "default": "./src/first-party-funnels.mjs"
-    },
-    "./stripe-report": {
-      "types": "./src/stripe-report.d.mts",
-      "default": "./src/stripe-report.mjs"
-    }
+    "./task-snapshot": "./src/task-snapshot.mts",
+    "./watch-series": "./src/watch-series.mts",
+    "./signal-families": "./src/signal-families.mts",
+    "./reporting-calendar": "./src/reporting-calendar.mts",
+    "./session-exploration": "./src/session-exploration.mts",
+    "./first-party-funnels": "./src/first-party-funnels.mts",
+    "./stripe-report": "./src/stripe-report.mts"
   },
   "scripts": {
     "typecheck": "tsc -p ../../tsconfig.config-contract.json && tsc -p ../../tsconfig.config-contract.node.json && tsc --noEmit",

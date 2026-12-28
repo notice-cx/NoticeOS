@@ -336,7 +336,7 @@ Overrides live in the stored `config/constants.json` document at `/schedules`:
 each known job id maps to `{ "enabled": true, "cron": "0 21 * * *", "timezone": "UTC" }`.
 The IANA timezone defaults to UTC; editing timing saves the viewer's timezone;
 pausing preserves the prior cron and timezone. Missing entries use the
-defaults declared in `scripts/scheduled-jobs.mjs`, which
+defaults declared in `scripts/scheduled-jobs.mts`, which
 `scripts/scheduled-jobs.test.mjs` holds equal to the ingest triggers and
 runner configuration. The constants document must be seeded before scheduling
 starts.
@@ -879,7 +879,7 @@ on the authorized restored copy. From the repository root, replace `main` with
 the exact saved address in this offline check.
 
 ```sh
-node --input-type=module -e 'import { customerAddress } from "./scripts/identity-protocol.mjs"; if (!customerAddress(process.argv[1])) throw new Error("Reserved or invalid workspace address")' -- main
+node --input-type=module -e 'import { customerAddress } from "./scripts/identity-protocol.mts"; if (!customerAddress(process.argv[1])) throw new Error("Reserved or invalid workspace address")' -- main
 ```
 
 Stop if the check fails or the address needs to change. Names such as `demo`
@@ -1721,7 +1721,7 @@ display names or Google accounts, or any time zone.
 
 **The list comes from the installation, never from the gate.** It is read
 from the documents `pnpm config:export` writes into the installation folder
-(every register in `scripts/config-registers.mjs` keyed by an asset id or a
+(every register in `scripts/config-registers.mts` keyed by an asset id or a
 domain), from the `neutral-names.json` inventory there, and from the Google
 account each source's `ref` in `integrations.json` routes through.
 `pnpm check:neutral -- --names` prints the list and where each name was read.

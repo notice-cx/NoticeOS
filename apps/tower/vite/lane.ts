@@ -10,8 +10,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ServerResponse } from "node:http";
 import type { Connect } from "vite";
-import { readProductEnv } from "../../../scripts/product-env.mjs";
-import { ANSWER_TIMES_HEADER, namesValidator, splitAnswerTimes } from "../../../scripts/read-validator.mjs";
+import { readProductEnv } from "../../../scripts/product-env.mts";
+import { ANSWER_TIMES_HEADER, namesValidator, splitAnswerTimes } from "../../../scripts/read-validator.mts";
 
 /**
  * The nearest ancestor holding the workspace manifest. Walked rather than

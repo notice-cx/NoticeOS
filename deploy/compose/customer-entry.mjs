@@ -4,16 +4,16 @@ import { isIP } from 'node:net';
 import path from 'node:path';
 import { request } from 'node:http';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { isPrivateTowerOrigin } from '../../scripts/browser-request-policy.mjs';
+import { isPrivateTowerOrigin } from '../../scripts/browser-request-policy.mts';
 import { isTunnelOrigin } from '../../scripts/customer-tunnel.mjs';
-import { NEW_INSTALL_NAMES, readResourceNames } from '../../scripts/resource-names.mjs';
+import { NEW_INSTALL_NAMES, readResourceNames } from '../../scripts/resource-names.mts';
 import { ContainerRefusal } from './development.mjs';
 import { CUSTOMER_BACKUP_CLIENT, CUSTOMER_BACKUP_EFFECT_MS, CUSTOMER_BACKUP_PATH } from '../../scripts/customer-backup.mjs';
-import { offsiteLeftoversLine } from '../../packages/contract/src/backup-evidence.mjs';
-import { D1_FAILURE_LABELS } from '../../packages/contract/src/cloudflare-d1.mjs';
+import { offsiteLeftoversLine } from '../../packages/contract/src/backup-evidence.mts';
+import { D1_FAILURE_LABELS } from '../../packages/contract/src/cloudflare-d1.mts';
 import { removeRequestTrace } from '../../scripts/request-trace.mjs';
-import { customerDataForSeoFacts } from '../../scripts/customer-collection-policy.mjs';
-import { CUSTOMER_CAPACITY_PATH, CUSTOMER_COLLECT_PATH } from '../../scripts/customer-collection.mjs';
+import { customerDataForSeoFacts } from '../../scripts/customer-collection-policy.mts';
+import { CUSTOMER_CAPACITY_PATH, CUSTOMER_COLLECT_PATH } from '../../scripts/customer-collection.mts';
 import { DELETED_WORKSPACES, leftOutLine } from '../../scripts/customer-deleted-workspaces.mjs';
 import { removeExpiredReadings } from '../../scripts/customer-expired-readings.mjs';
 import { keepLog, relayOutput } from '../../scripts/customer-kept-log.mjs';
@@ -127,9 +127,9 @@ export function composeArchiveState(home, io, makeDirectory) {
 }
 
 export async function verifyComposeCustomerWorkspace(origin, operating, localTowerOrigin) {
-  const { openStore } = await import('../../packages/postgres/src/store.mjs');
-  const { openWorkspaceServiceGrant } = await import('../../packages/postgres/src/service-grant.mjs');
-  const { openIdentity } = await import('../../packages/postgres/src/identity.mjs');
+  const { openStore } = await import('../../packages/postgres/src/store.mts');
+  const { openWorkspaceServiceGrant } = await import('../../packages/postgres/src/service-grant.mts');
+  const { openIdentity } = await import('../../packages/postgres/src/identity.mts');
   const { workspaceId, serviceId } = operating.workspaces[0];
   if (operating.demoWorkspaceId !== undefined) {
     const { openCustomerDemo } = await import('../../scripts/customer-demo.mjs');
@@ -166,16 +166,16 @@ export async function verifyComposeCustomerFollowups(operating) {
   if (notices.length) {
     try {
       const { readCustomerConnection, customerCredentialFields } = await import('../../scripts/customer-stored-connection.mjs');
-      const { approvedNotice } = await import('../../scripts/customer-collection-policy.mjs');
+      const { approvedNotice } = await import('../../scripts/customer-collection-policy.mts');
       const row = await readCustomerConnection({ address: operating.address, workspaceId }, 'discord');
       const fields = await customerCredentialFields(row, operating.credentialsKey);
-      const { webhookRouting } = await import('../../packages/contract/src/webhook-routing.mjs');
+      const { webhookRouting } = await import('../../packages/contract/src/webhook-routing.mts');
       const saved = webhookRouting(fields)?.destinations.map(({ url }) => new URL(url)) ?? [];
       if (!notices.every(notice => saved.some(url => approvedNotice([notice], url)))) throw new Error();
     } catch { throw new ContainerRefusal('Save each webhook listed in revenueNotices under Integrations before enabling messages.'); }
   }
   if (filing) {
-    const { openWorkspaceServiceGrant } = await import('../../packages/postgres/src/service-grant.mjs');
+    const { openWorkspaceServiceGrant } = await import('../../packages/postgres/src/service-grant.mts');
     const grant = openWorkspaceServiceGrant({ connectionString: operating.grantAddress, workspaceId, principalId: filing.serviceId });
     try {
       const facts = await grant.facts();
@@ -193,7 +193,7 @@ export async function verifyComposeCustomerCollection(operating) {
   const paid = operating.paidDataForSeo?.find(approval => approval.workspaceId === workspaceId);
   const waiting = [];
   if (!clarity && !paid) return waiting;
-  const { openWorkspaceStore } = await import('../../packages/postgres/src/store.mjs');
+  const { openWorkspaceStore } = await import('../../packages/postgres/src/store.mts');
   const store = openWorkspaceStore(operating.address, { workspaceId, maxConnections: 1 });
   try {
     if (clarity) {
@@ -395,7 +395,7 @@ if (!isMainThread && workerData?.composeCustomer === true) {
         candidate.dispose();
         if (revision !== customerSourceRevision(plan.root)) throw new ContainerRefusal('The checkout changed during preflight. Check again after saving edits.');
       } else {
-        const { readDemoArtifact } = await import('../../scripts/hosted-demo-server.mjs');
+        const { readDemoArtifact } = await import('../../scripts/hosted-demo-server.mts');
         readDemoArtifact(artifactRoot);
       }
       process.stdout.write(['The prepared customer target passed preflight.', ...waiting].join('\n') + '\n');

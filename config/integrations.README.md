@@ -255,7 +255,7 @@ node --input-type=module -e '
 // (`pnpm config:export` writes installation/, or NOTICEOS_INSTALLATION_DIR),
 // otherwise the product default here in config/.
 import fs from "node:fs";
-import { readablePath } from "./scripts/installation.mjs";
+import { readablePath } from "./scripts/installation.mts";
 const file=readablePath("integrations.json");
 const j=JSON.parse(fs.readFileSync(file,"utf8"));
 // The OS site (the `assets` row with is_os = 1), the one argument once the

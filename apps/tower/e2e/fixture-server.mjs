@@ -26,7 +26,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { startTestCluster } from "../../../scripts/postgres-test-cluster.mjs";
+import { startTestCluster } from "../../../scripts/postgres-test-cluster.mts";
 import { HANDLER_FAILURE_MARK } from "./handler-failure.mjs";
 import { ARMED_MARK, VIOLATION_MARK } from "./isolation-guard.mjs";
 import { checkedPort, freeLoopbackPort, journeyOrigin } from "./journey-port.mjs";

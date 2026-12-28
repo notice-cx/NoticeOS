@@ -12,7 +12,7 @@ import { openPrivateShadowFile as privateFile, privateShadowDirectory as private
   readPrivateShadowFile as readPrivate, ShadowTargetRefused, verifyShadowTargetReceipt } from './customer-shadow-receipt.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 import { findPsql } from './postgres-tools.mjs';
-import { releasedDefaultDocuments } from './released-defaults.mjs';
+import { releasedDefaultDocuments } from './released-defaults.mts';
 import { SHADOW_DISPLAY_DOCUMENTS, shadowDisplayAssets, shadowDisplayDocument } from './customer-shadow-display.mjs';
 import { checkShadowSpendRows } from './customer-shadow-spend.mjs';
 import { validShadowJourneys } from './customer-shadow-journeys.mjs';

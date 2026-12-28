@@ -1,5 +1,5 @@
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../../scripts/browser-request-policy.mjs';
-import { hostedTaskAuthorization, needsBoardAuthorization } from '../../../../scripts/hosted-task-request.mjs';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../../scripts/browser-request-policy.mts';
+import { hostedTaskAuthorization, needsBoardAuthorization } from '../../../../scripts/hosted-task-request.mts';
 import { QueryClient } from '@tanstack/react-query';
 import { createApi, type ApiTransport, type TowerApi } from './api';
 import { createAnswerQueue, type AnswerQueue } from './answer-queue';

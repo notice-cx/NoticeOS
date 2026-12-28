@@ -16,8 +16,8 @@
 import fs from 'node:fs/promises';
 import { MANUAL_RUN_DETAIL } from '../packages/contract/src/job-runs.ts';
 import { Cron } from 'croner';
-import { SCHEDULED_JOBS, jobRunName, scheduleTimezone } from './scheduled-jobs.mjs';
-import { stepResult } from './workflow-trace.mjs';
+import { SCHEDULED_JOBS, jobRunName, scheduleTimezone } from './scheduled-jobs.mts';
+import { stepResult } from './workflow-trace.mts';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;

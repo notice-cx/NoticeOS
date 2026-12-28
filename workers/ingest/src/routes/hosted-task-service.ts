@@ -1,6 +1,6 @@
-import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
-import type { WorkspaceContext } from '../../../../scripts/workspace-admission.mjs';
-import { areaReadOf, hostedTaskRequest, isAreaIcon } from '../../../../scripts/hosted-task-request.mjs';
+import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mts';
+import type { WorkspaceContext } from '../../../../scripts/workspace-admission.mts';
+import { areaReadOf, hostedTaskRequest, isAreaIcon } from '../../../../scripts/hosted-task-request.mts';
 import { hostedTaskView, readHostedTaskConnection, taskIn, withoutHiddenLinks, type HostedTaskConnection, type SeesTask } from '../hosted-task-connection.js';
 import { refreshHostedTaskSummary } from '../hosted-task-summary.js';
 import { saveNtasksAppClientId } from '../credentials.js';

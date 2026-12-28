@@ -6,8 +6,8 @@ import { Readable } from 'node:stream';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createFreshOsAsset, main, prepareDatabase, writeInstallationDocuments } from './os-setup-container.mjs';
-import { openStore } from '../packages/postgres/src/store.mjs';
-import { postgresRequired, startTestCluster, unavailableReason } from './postgres-test-cluster.mjs';
+import { openStore } from '../packages/postgres/src/store.mts';
+import { postgresRequired, startTestCluster, unavailableReason } from './postgres-test-cluster.mts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OWNER = 'postgresql://noticeos_owner:PRIVATE-OWNER-SENTINEL@postgres:5432/noticeos?sslmode=disable';

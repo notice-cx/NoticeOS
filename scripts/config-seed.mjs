@@ -13,14 +13,14 @@
 //   pnpm config:seed --force config/tower.json --reason "restored from backup"
 //   flags: --door <url>  --dry-run
 
-import { CONFIG_DOCUMENT_FILES } from './config-documents.mjs';
-import { readDocumentFile } from './config-apply-core.mjs';
+import { CONFIG_DOCUMENT_FILES } from './config-documents.mts';
+import { readDocumentFile } from './config-apply-core.mts';
 import {
   CONFIG_DOCUMENTS_PATH,
   CONFIG_SEED_PATH,
   DEFAULT_DOOR,
   configStoreRequest,
-} from './config-store-client.mjs';
+} from './config-store-client.mts';
 import { ansi as c } from './ansi.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 

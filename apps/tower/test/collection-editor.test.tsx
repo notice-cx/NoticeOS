@@ -6,7 +6,7 @@ import type { JsonValue } from "@shared/changeset";
 import { CollectionEditor } from "@/components/CollectionEditor";
 
 // The registry's plural of KnobEditor. The table is built from the
-// declaration in config-registers.mjs, so nothing below names a column this
+// declaration in config-registers.mts, so nothing below names a column this
 // component knows about; every action is exactly one op carrying the value it
 // was rendered from as `expect`, and the Undo is that op's exact inverse.
 //

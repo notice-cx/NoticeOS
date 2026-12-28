@@ -16,7 +16,7 @@
 // product name, and that a new installation is set up with them. Node-only: it reads the installation's file.
 
 import { readFileSync } from 'node:fs';
-import { RESOURCE_NAMES_FILE, installationPath, type InstallationOptions } from './installation.mjs';
+import { RESOURCE_NAMES_FILE, installationPath, type InstallationOptions } from './installation.mts';
 
 export const NEW_INSTALL_NAMES = Object.freeze({
   /** The Tower's Worker (`name` in its Worker config). */

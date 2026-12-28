@@ -5,11 +5,11 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
-import { REPO_ROOT } from './test-config-isolation.mjs';
-import { openStore } from '../packages/postgres/src/store.mjs';
+import { REPO_ROOT } from './test-config-isolation.mts';
+import { openStore } from '../packages/postgres/src/store.mts';
 import { DevelopmentProfileRefused, LOOPBACK_ROLE, PostgresUnavailable, loopbackHba, openThrowaway, processAlive } from './postgres-dev.mjs';
-import { TEMPLATE_DATABASE, parsePortRange, postgresRequired, startTestCluster, unavailableReason } from './postgres-test-cluster.mjs';
-import { attachTestCluster } from './postgres-test-copies.mjs';
+import { TEMPLATE_DATABASE, parsePortRange, postgresRequired, startTestCluster, unavailableReason } from './postgres-test-cluster.mts';
+import { attachTestCluster } from './postgres-test-copies.mts';
 
 // The way a Worker reaches a throwaway Postgres, and a test run's stores.
 //

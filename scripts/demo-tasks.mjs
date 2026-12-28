@@ -3,10 +3,10 @@
 // snapshots their dated changes leave (demo-task-history.mts).
 import * as fs from 'node:fs';
 import path from 'node:path';
-import { generateDemoScenario, demoScenarioHash } from './demo-scenario.mjs';
-import { demoIntegrationAssets, demoSchedules } from './demo-display.mjs';
-import { demoNtasksSeed } from './demo-ntasks-seed.mjs';
-import { demoTaskHistory } from './demo-task-history.mjs';
+import { generateDemoScenario, demoScenarioHash } from './demo-scenario.mts';
+import { demoIntegrationAssets, demoSchedules } from './demo-display.mts';
+import { demoNtasksSeed } from './demo-ntasks-seed.mts';
+import { demoTaskHistory } from './demo-task-history.mts';
 
 const json = value => `${JSON.stringify(value, null, 2)}\n`;
 const write = (file, value) => fs.writeFileSync(file, json(value), { flag: 'wx', mode: 0o600 });

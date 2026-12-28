@@ -11,7 +11,7 @@
  * protocol version; anything else is answered as the version its
  * MCP-Protocol-Version header names, or 2025-03-26 when it names none.
  */
-import { jsonContentType, readBoundedJsonText } from './bounded-json-body.mjs';
+import { jsonContentType, readBoundedJsonText } from './bounded-json-body.mts';
 
 export const MCP_MODERN_VERSIONS: readonly string[] = Object.freeze(['2026-07-28']);
 export const MCP_LEGACY_VERSIONS: readonly string[] = Object.freeze(['2025-11-25', '2025-06-18', '2025-03-26']);

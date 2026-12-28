@@ -11,9 +11,9 @@ import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeF
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { WORKER_BUNDLES } from './script-tests-global.mjs';
-import { REPO_ROOT } from './test-config-isolation.mjs';
-import { stopLocalSecretReads } from './worker-config-folder.mjs';
-import { v4Miniflare } from './miniflare-v4.mjs';
+import { REPO_ROOT } from './test-config-isolation.mts';
+import { stopLocalSecretReads } from './worker-config-folder.mts';
+import { v4Miniflare } from './miniflare-v4.mts';
 
 const wranglerRequire = createRequire(createRequire(path.join(REPO_ROOT, 'workers/ingest/package.json')).resolve('wrangler/package.json'));
 const { build } = wranglerRequire('esbuild');

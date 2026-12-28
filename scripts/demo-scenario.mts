@@ -1,10 +1,10 @@
-import type { SalesBreakdown, StripeSnapshot } from '../packages/contract/src/stripe-report.mjs';
+import type { SalesBreakdown, StripeSnapshot } from '../packages/contract/src/stripe-report.mts';
 // Synthetic facts for the ordinary NoticeOS store: scenario choices, not
 // estimates of real businesses.
 import { createHash } from 'node:crypto';
-import { generateDemoTaskFacts } from './demo-task-facts.mjs';
+import { generateDemoTaskFacts } from './demo-task-facts.mts';
 import type { CodebaseMeasureKey } from '../packages/contract/src/codebase-measures.js';
-import { STRIPE_REVENUE_SOURCE } from '../packages/contract/src/revenue-sources.mjs';
+import { STRIPE_REVENUE_SOURCE } from '../packages/contract/src/revenue-sources.mts';
 
 // Changes to the seeded task history need a fresh demo generation.
 export const SCENARIO_VERSION = 19;

@@ -6,14 +6,14 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { mock } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { CUSTOMER_COLLECTION_HEALTH_URL } from '../customer-collection.mjs';
-import { customerCollectionPolicy } from '../customer-collection-policy.mjs';
-import { DATAFORSEO_ACCOUNT_PATH, DATAFORSEO_ORIGIN, DATAFORSEO_REPORT_PATHS } from '../customer-dataforseo-egress.mjs';
+import { CUSTOMER_COLLECTION_HEALTH_URL } from '../customer-collection.mts';
+import { customerCollectionPolicy } from '../customer-collection-policy.mts';
+import { DATAFORSEO_ACCOUNT_PATH, DATAFORSEO_ORIGIN, DATAFORSEO_REPORT_PATHS } from '../customer-dataforseo-egress.mts';
 import { createCustomerSchedules } from '../customer-schedule-tick.mjs';
 import { startPlan } from '../start.mjs';
 import { openDevelopmentStart } from '../start-development.mjs';
 import { sealedProviderSql } from '../test-fixtures/customer-backup.mjs';
-import { REPO_ROOT } from '../test-config-isolation.mjs';
+import { REPO_ROOT } from '../test-config-isolation.mts';
 import { availableCustomerPort } from './customer-ports.mjs';
 
 const MINUTE = 60_000;

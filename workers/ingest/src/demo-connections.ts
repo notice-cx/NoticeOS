@@ -7,7 +7,7 @@
 // demo's simulator records.
 
 import type { IntegrationProviderId } from '@noticeos/contract';
-import { readProductEnv, workspaceProfile } from '../../../scripts/product-env.mjs';
+import { readProductEnv, workspaceProfile } from '../../../scripts/product-env.mts';
 
 /** The providers whose readings the demo's simulator records: Google's
  * Analytics and Search Console, Bing, the ad network, and PostHog's weekly

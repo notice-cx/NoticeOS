@@ -138,7 +138,7 @@ load() {
   taken=$(json 'console.log(new Date(JSON.parse(require("fs").readFileSync(0)).startedAt).toISOString())' < "$set_folder/backup.json") \
     || fail 'The backup does not say when it was taken.'
   # The feed names a job as the app does, so the names come from the app's image.
-  job_names=$(json 'import("./scripts/scheduled-jobs.mjs").then(({ ALL_SCHEDULED_JOBS, jobRunName }) => console.log(JSON.stringify(Object.fromEntries(ALL_SCHEDULED_JOBS.map(job => [job.id, jobRunName(job)])))))' < /dev/null) \
+  job_names=$(json 'import("./scripts/scheduled-jobs.mts").then(({ ALL_SCHEDULED_JOBS, jobRunName }) => console.log(JSON.stringify(Object.fromEntries(ALL_SCHEDULED_JOBS.map(job => [job.id, jobRunName(job)])))))' < /dev/null) \
     || fail 'The app image has no job list.'
   json 'if (!JSON.parse(require("fs").readFileSync(0)).CREDENTIALS_KEY) process.exit(1)' < "$keys" || fail 'The backup has no key for the saved connections.'
 

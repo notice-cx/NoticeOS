@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { readTaskProjects, readTaskProjectConfig, resolveTaskProjects } from './task-project-config.mjs';
+import { readTaskProjects, readTaskProjectConfig, resolveTaskProjects } from './task-project-config.mts';
 import { parseTaskProjects } from './runner/task-hub.mjs';
 import { runTaskPoll } from './runner/task-snapshot.mjs';
 import { runWatchReadbackFiler } from './runner/watch-readbacks.mjs';
