@@ -27,14 +27,32 @@ function eraseOutcome(value: unknown): EraseOutcome {
   return { outcome, deleted: counts.reduce((sum, n) => sum + n, 0) };
 }
 
-/** Delete every row a removed asset recorded, in the caller's transaction, and
- * keep what it spent on paid data this month without its name. The store
- * refuses an asset that is not removed. */
+/** Empties every document of what people decided about the asset: its goal, its
+ * corrections, its source answers, its approvals. The application may not delete
+ * a document, and an empty one reads as none. The key ends in a hash of the
+ * asset's id and creation time (apps/tower/worker/workspace-document.ts), so a
+ * new kind of document is covered too. */
+async function emptyAssetDocuments(tx: MeteredSpendWrite, asset: string): Promise<void> {
+  await tx.execute(
+    `UPDATE noticeos.config_documents d SET body = '{}'::json, version = d.version + 1, updated_at = now(), updated_by = NULL
+       FROM noticeos.assets a
+      WHERE a.asset_id = $1 AND d.workspace_id = a.workspace_id AND d.body::text <> '{}'
+        AND d.document_key LIKE '%-' || encode(sha256(convert_to(
+          format('["%s","%s"]', a.asset_id, to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')), 'UTF8')), 'hex')`,
+    [asset]);
+}
+
+/** Delete every row a removed asset recorded, in the caller's transaction,
+ * empty its documents, and keep what it spent on paid data this month without
+ * its name. The store refuses an asset that is not removed. */
 export async function eraseRemovedAsset(tx: MeteredSpendWrite, asset: string): Promise<EraseOutcome> {
   const keepSpend = await assetSpendToKeep(tx, asset);
   const [row] = await tx.query<{ result: unknown }>('SELECT noticeos.erase_removed_asset($1) AS result', [asset]);
   const erased = eraseOutcome(row?.result);
-  if (erased.outcome === 'erased') await keepSpend();
+  if (erased.outcome === 'erased') {
+    await emptyAssetDocuments(tx, asset);
+    await keepSpend();
+  }
   return erased;
 }
 

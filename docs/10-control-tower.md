@@ -1069,7 +1069,8 @@ config write path with an Undo, and a stale write rejected with a visible messag
 - **Erase history** — only on a removed asset, after **Restore**.
   **Erase history…** opens an inline confirmation that lists what is deleted
   as glyph rows (its reports and readings; its report files and data panels;
-  its alerts; its revenue and cost records; its changes and notes), the
+  its alerts; its revenue and cost records; its changes and notes; and, on a
+  hosted workspace, its goal, corrections and approvals), the
   sentences *Its files are deleted within an hour, and backups keep their
   copies until they expire, 30 days by default.* and *What it spent on paid
   data this month still counts toward the monthly data cap, without its name.*
@@ -1079,7 +1080,8 @@ config write path with an Undo, and a stale write rejected with a visible messag
   `{ "confirm": "<asset id>" }`, which calls `noticeos.erase_removed_asset`
   in one transaction (migration 0042,
   [db/postgres/README.md](../db/postgres/README.md#erase-history)): every row
-  the asset recorded is deleted, its `assets` row and icon stay, the month's
+  the asset recorded is deleted, the documents of what people decided about it
+  are emptied, its `assets` row and icon stay, the month's
   paid data spend stays in the cap as one amount that names no asset, and the
   change record notes `asset.erase` with who erased it and how many rows went.
   The asset's files in the raw archive and its data panel folders are deleted

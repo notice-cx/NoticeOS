@@ -1,4 +1,4 @@
-import { Bell, CircleDollarSign, Database, Eraser, FolderOpen, NotebookPen } from "lucide-react";
+import { Bell, CircleDollarSign, Database, Eraser, FolderOpen, NotebookPen, Target } from "lucide-react";
 import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { AssetInfo } from "@shared/asset-detail";
@@ -6,7 +6,7 @@ import { StateChip, type StateTone } from "@/components/StateChip";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { useConfigWritable } from "@/hooks/useConfigWritable";
-import { useOwnerToast, useTowerApi } from "@/lib/browser-context";
+import { useCustomerServer, useOwnerToast, useTowerApi } from "@/lib/browser-context";
 import { formatCalendarDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { refusalMessage } from "@/lib/write-refusal";
@@ -27,6 +27,8 @@ const ERASE_DELETES: { key: string; icon: typeof Bell; what: string }[] = [
   { key: "money", icon: CircleDollarSign, what: "Its revenue and cost records" },
   { key: "notes", icon: NotebookPen, what: "Its changes and notes" },
 ];
+/** A standalone browser keeps these itself, out of an erase's reach. */
+const ERASE_DECISIONS: typeof ERASE_DELETES[number] = { key: "decisions", icon: Target, what: "Its goal, corrections and approvals" };
 
 const FILES_STATE: Record<NonNullable<AssetInfo["erasedFiles"]>["state"], { tone: StateTone; label: (day: string) => string; next?: string }> = {
   deleting: { tone: "neutral", label: () => "History erased, deleting its files", next: "This takes up to an hour." },
@@ -53,6 +55,7 @@ function ErasedFiles({ asset }: { asset: AssetInfo }) {
  * and needs the product's name typed before the button works. */
 export function ErasePanel({ asset }: { asset: AssetInfo }) {
   const { writable } = useConfigWritable();
+  const hosted = useCustomerServer();
   const { eraseAssetHistory } = useTowerApi();
   const toast = useOwnerToast();
   const queryClient = useQueryClient();
@@ -90,7 +93,7 @@ export function ErasePanel({ asset }: { asset: AssetInfo }) {
         <div data-erase-confirm className="flex flex-col gap-3 border-s-2 border-error ps-3">
           <span className="text-sm font-medium">Erasing the history of {name} deletes for good:</span>
           <ul className="flex flex-col gap-2">
-            {ERASE_DELETES.map(({ key, icon: Icon, what }) => (
+            {[...ERASE_DELETES, ...(hosted ? [ERASE_DECISIONS] : [])].map(({ key, icon: Icon, what }) => (
               <li key={key} data-erase-effect={key} className="flex items-center gap-2 text-sm">
                 <span className="grid size-6 shrink-0 place-items-center rounded-full bg-background/70">
                   <Icon className="size-3.5 text-muted-foreground" aria-hidden />

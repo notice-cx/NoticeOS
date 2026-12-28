@@ -60,9 +60,9 @@ describe("POST /api/assets/:id/erase", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, asset: ASSET, deleted: 4 });
     expect(queries.at(-1)).toEqual({ sql: "SELECT noticeos.erase_removed_asset($1) AS result", params: [ASSET] });
-    // The spend it keeps, then who erased it.
-    expect(executes).toHaveLength(2);
-    const params = executes[1]!.params;
+    // Its emptied documents, the spend it keeps, then who erased it.
+    expect(executes).toHaveLength(3);
+    const params = executes[2]!.params;
     expect(params.slice(1, 6)).toEqual(["person", ACTOR.principalId, ACTOR.sessionId, "asset.erase", ASSET]);
     expect(JSON.parse(String(params[6]))).toEqual({ deletedCount: 4 });
   });

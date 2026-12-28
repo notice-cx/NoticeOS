@@ -28,9 +28,13 @@ async function readDelegation(tx: Transaction, key: string, monitorOnly: boolean
 }
 
 async function present(tx: Transaction, key: string, delegation: Delegation): Promise<ProductDelegation> {
-  const history = await tx.query<{ at: string; text: string | null }>(
-    `SELECT changed_at AS at, reason AS text FROM noticeos.config_changes
-      WHERE workspace_id = $1 AND document_key = $2 ORDER BY changed_at DESC, change_id DESC LIMIT $3`,
+  // Erase history keeps the change record and empties the choices, so the
+  // product's history starts at the first choice since.
+  const history = delegation.version === 0 ? [] : await tx.query<{ at: string; text: string | null }>(
+    `SELECT changed_at AS at, reason AS text FROM noticeos.config_changes c
+      WHERE workspace_id = $1 AND document_key = $2 AND change_id >= (SELECT max(change_id) FROM noticeos.config_changes f
+        WHERE f.workspace_id = c.workspace_id AND f.document_key = c.document_key AND f.version_before = 0)
+      ORDER BY changed_at DESC, change_id DESC LIMIT $3`,
     [tx.workspaceId, key, HISTORY_LIMIT]);
   return { ...delegation, history: history.map(({ at, text }) => ({ at: javascriptInstant(at), text: text ?? "Changed" })), mayPublish: false };
 }

@@ -128,6 +128,14 @@ recorded: reports, alerts and their notices, revenue and cost records, ledger
 entries, readings, raw archive runs, insight snapshots, outcome checks,
 changes and notes. Past portfolio totals drop by the asset's amounts.
 
+In the same transaction the application empties the asset's documents in
+`config_documents`: its goal and corrections, its source answers, its first
+checks, its delegation and its recovery steps. The application may not delete a
+document, so each keeps its row with the body `{}`, which reads as no document.
+Restoring the asset therefore brings none of them back. Restoring one
+workspace from a backup (`scripts/workspace-restore.mjs`) leaves them empty too,
+unless the erased asset is named to come back.
+
 It is allowed because the operator asked for a way to drop a product they no
 longer own, for good, and the product is already out of every list:
 
@@ -155,8 +163,9 @@ It keeps:
   and, in the same transaction, adds it to `research_log` with no asset, dated
   to the start of the month. A purchase whose price is not confirmed counts at
   the amount reserved for it, and calls without a price stay counted as calls;
-- the settings history (`config_changes`), analysis workflows that named the
-  asset, and stored secrets;
+- the settings history (`config_changes`), analysis workflows, weekly plans and
+  agent-work pauses that named the asset, and stored secrets. The settings
+  history holds each delegation choice under a key that does not name the asset;
 - `archive_objects`, the list of files the raw archive held, whose names contain
   the asset's id;
 - the archived tables in a data panel history folder. They are the only copy of
@@ -201,7 +210,8 @@ Cloudflare D1 database are kept under their own backup setting.
 `scripts/postgres-erase.test.mjs` proves on a throwaway database that only
 the erased asset's rows go and that the other totals stay the same;
 `apps/tower/test/asset-erase-spend.test.ts` proves that the cap still counts
-the month's spend and that nothing left names the asset.
+the month's spend and that nothing left names the asset, and
+`apps/tower/test/asset-erase-documents.test.ts` that what people decided goes.
 
 Erase history fails on a database that has not applied 0042. Apply it before
 updating the app.

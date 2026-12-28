@@ -303,6 +303,7 @@ test('one workspace goes back to its backup while another keeps working', { time
         live.run(`BEGIN; SELECT set_config('noticeos.workspace_id','${west.workspaceId}',true); SELECT noticeos.erase_removed_asset('${asset}');
           INSERT INTO noticeos.workspace_mutation_audit (workspace_id,actor_kind,event,asset_id,subject) VALUES ('${west.workspaceId}','unknown','asset.erase','${asset}','{"deletedCount":1}');
           INSERT INTO noticeos.integration_leases (workspace_id,lease_key,owner,expires_at,sites) VALUES ('${west.workspaceId}','erased-files:${asset}','erase-history',now(),'{"left":null}') ON CONFLICT DO NOTHING; COMMIT;`);
+        if (asset === 'shop') live.run(`UPDATE noticeos.config_documents SET body='{}', version=version+1 WHERE ${own} AND document_key='${goalKey()}'`);
       };
       const eraseFiles = async asset => {
         await bucket.delete([file(asset, 'raw/google/ga4'), file(asset, 'checkpoints/dataforseo')]);
@@ -312,6 +313,8 @@ test('one workspace goes back to its backup while another keeps working', { time
         `SELECT count(*) FROM noticeos.notification_events WHERE ${own} AND source_kind='asset' AND source_ref='shop'`].map(sql => Number(live.text(sql)));
       const files = async asset => [await bucket.head(file(asset, 'raw/google/ga4')), await bucket.head(file(asset, 'checkpoints/dataforseo'))];
       const present = async asset => (await files(asset)).map(Boolean);
+      const goalKey = () => `product-goal-${sha(JSON.stringify(['shop', new Date(live.text(`SELECT created_at FROM noticeos.assets WHERE ${site}`).trim()).toISOString()]))}`;
+      const goal = () => live.text(`SELECT body FROM noticeos.config_documents WHERE ${own} AND document_key='${goalKey()}'`).trim();
       const lastRecord = asset => live.text(`SELECT event FROM noticeos.workspace_mutation_audit WHERE ${own} AND asset_id='${asset}' ORDER BY mutation_id DESC LIMIT 1`).trim();
       const leases = () => Number(live.text(`SELECT count(*) FROM noticeos.integration_leases WHERE ${own}`));
       const paid = label => live.run(`INSERT INTO noticeos.research_log (workspace_id,asset_id,provider,endpoint,params_sha256,question,cost_usd,cost_state,actor,bought_at)
@@ -320,6 +323,7 @@ test('one workspace goes back to its backup while another keeps working', { time
           VALUES ('${west.workspaceId}','shop',gen_random_uuid(),'${sha(`charge ${label}`)}',now(),0.1,false);`);
       const note = (asset, text) => live.run(`INSERT INTO noticeos.annotations (workspace_id,asset_id,at,kind,note,created_at) VALUES ('${west.workspaceId}','${asset}',now(),'deploy','${text}',now());`);
 
+      settings(west, goalKey(), { goal: 'Before the backup' });
       note('shop', 'Erased later'); note('blog', 'Before the backup'); paid('before the backup'); message(west, 'shop', true);
       for (const asset of ['shop', 'gone', 'blog']) for (const place of ['raw/google/ga4', 'checkpoints/dataforseo']) await bucket.put(file(asset, place), `${asset} ${place}`, { customMetadata: { asset } });
       live.run(`INSERT INTO noticeos.archive_objects (workspace_id,object_key,content_sha256,object_bytes,first_stored_at)
@@ -356,7 +360,7 @@ test('one workspace goes back to its backup while another keeps working', { time
       assert.deepEqual([restored.leftErased, restored.broughtBack, restored.files.missing], [['shop'], [], 0]);
       assert.match(describeRestore(restored), /Erased since then, and left erased: shop\./u);
       assert.deepEqual([blogNote(), await present('blog')], ['Before the backup', [true, true]]);
-      assert.deepEqual([history(), await present('shop'), await present('gone')], [[0, 0, 0, 0, 0], [false, false], [false, false]]);
+      assert.deepEqual([history(), await present('shop'), await present('gone'), goal()], [[0, 0, 0, 0, 0], [false, false], [false, false], '{}']);
       assert.deepEqual([lastRecord('shop'), lastRecord('gone'), leases()], ['asset.erase', 'asset.erase', 0]);
       const undone = await westStep('undo');
       assert.deepEqual(has(), had);
@@ -383,13 +387,14 @@ test('one workspace goes back to its backup while another keeps working', { time
       const back = await westStep('apply', { bringBackErased: ['shop'] });
       assert.deepEqual([back.leftErased, back.broughtBack], [[], ['shop']]);
       assert.deepEqual([history(), await present('shop'), await present('gone')], [all, [true, true], [false, false]]);
+      assert.deepEqual(JSON.parse(goal()), { goal: 'Before the backup' });
       assert.deepEqual([lastRecord('shop'), leases()], ['asset.column', 0]);
       assert.ok((await files('shop')).every(entry => entry.uploaded.getTime() > erasedAt), 'the cleanup deletes what is older than the erase');
       // What it buys after it was opened is a purchase of its own and stays counted.
       await westStep('open');
       paid('after the restore');
       const taken = await westStep('undo', { deleteSinceOpen: true });
-      assert.deepEqual([history(), await present('shop'), taken.filesTakenAway], [[0, 0, 1, 1, 0], [false, false], 4]);
+      assert.deepEqual([history(), await present('shop'), taken.filesTakenAway, goal()], [[0, 0, 1, 1, 0], [false, false], 4, '{}']);
       assert.deepEqual([lastRecord('shop'), leases()], ['asset.erase', 0]);
 
       live.run(`UPDATE noticeos.assets SET status='live' WHERE ${site};

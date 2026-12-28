@@ -182,7 +182,11 @@ END $$;`));
 
   // An erased product stays archived and out of the product list, whatever the saved rows say.
   sql.push(...erased.map(product => `UPDATE pg_temp.config_documents SET body = (body::jsonb #- ARRAY['assets', ${literal(product)}])::json WHERE document_key = 'integrations';`));
-  if (erased.length) sql.push(`UPDATE pg_temp.assets SET status = 'retired' WHERE asset_id IN ${oneOf(erased)};`);
+  if (erased.length) sql.push(`UPDATE pg_temp.assets SET status = 'retired' WHERE asset_id IN ${oneOf(erased)};`,
+    // Nor do its goal and people's answers come back. Their keys end in this hash (apps/tower/worker/workspace-document.ts).
+    `DELETE FROM pg_temp.config_documents s USING noticeos.assets a WHERE a.${own} AND a.asset_id IN ${oneOf(erased)}
+   AND s.document_key LIKE '%-' || encode(sha256(convert_to(
+     format('["%s","%s"]', a.asset_id, to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')), 'UTF8')), 'hex');`);
   // Settings: a document that differs gets the next version, so an open page cannot save over it.
   if (constants) sql.push(`UPDATE pg_temp.config_documents SET body = ${literal(JSON.stringify(constants))}::json WHERE document_key = 'constants';`);
   sql.push(`CREATE TEMP TABLE settings ON COMMIT DROP AS SELECT s.document_key, coalesce(t.version, 0) AS version_before,
