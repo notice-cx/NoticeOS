@@ -136,14 +136,18 @@ it.each(['found by this build', 'already recorded by an older build'] as const)(
 /** The hosted run pays for CUT's panel of Dec 21 and then loses its archive. */
 async function lostHostedArchive(run: Awaited<ReturnType<typeof hostedRunner>>, fetchImpl = providerFetch().fetchImpl,
   job: 'dataforseo' | 'dataforseo-recovery' = 'dataforseo', iso = '2026-12-21T12:45:00Z') {
+  await withoutArchive(() => run(job, iso, fetchImpl));
+}
+
+/** Runs a collection that can save CUT's answers but not store its report. */
+async function withoutArchive(collect: () => ReturnType<Awaited<ReturnType<typeof hostedRunner>>>, errorCode: string = LOCAL_STORE_FAILED) {
   const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
   const lost = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, options) => {
     if (key.includes(`/${CUT}/`) && !key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/')) throw new Error('Synthetic archive write failure');
     return put(key, value, options);
   });
   try {
-    const dec21 = await run(job, iso, fetchImpl);
-    expect(dec21.outcomes.find(outcome => outcome.asset === CUT)).toMatchObject({ errorCode: LOCAL_STORE_FAILED });
+    expect((await collect()).outcomes.find(outcome => outcome.asset === CUT)).toMatchObject({ errorCode });
   } finally { lost.mockRestore(); }
 }
 
@@ -863,6 +867,33 @@ const standalone = (queries: SerpPanelConfig['assets'][string]['queries'], osTim
 const unmarked = (date: string, searches: number) => ({ date, status: 'success', code: null, searches });
 const incomplete = (date: string, searches: number) => [unmarked(date, searches), { date, status: 'error', code: 'dataforseo_partial_checkpoint_incomplete', searches: 0 }];
 const withoutLostAnswer = (date: string, searches: number) => [unmarked(date, searches), { date, status: 'error', code: 'dataforseo_partial_already_purchased', searches: 0 }];
+
+it.each([
+  ['as incomplete when DataForSEO refused the added term', [...terms(2), 'meadow term 2'], [40501, 40501], LOCAL_STORE_FAILED, incomplete('2026-12-21', 4)],
+  ['whole when one search of the added term got no answer', [...terms(2), 'meadow term 2'], [40501, null], LOCAL_STORE_FAILED, [unmarked('2026-12-21', 4)]],
+  ['whole when DataForSEO refused all the new terms', ['meadow term 2'], [40501, 40501], 'dataforseo_task_40501', [unmarked('2026-12-21', 4)]],
+] as const)('restores a panel that was collected again on its day with other terms, %s', async (_, queries, answers, errorCode, restored) => {
+  const network = offline();
+  try {
+    const provider = connected(), run = await reseeded(terms(2));
+    await withoutArchive(() => run('dataforseo', '2026-12-21T12:45:00Z', provider.fetchImpl));
+    const again = await reseeded([...queries]);
+    let asked = 0;
+    const second = (async (input, init) => {
+      const [task] = typeof init?.body === 'string' ? JSON.parse(init.body) as { keyword?: string }[] : [];
+      if (task?.keyword !== 'meadow term 2') return await provider.fetchImpl(input, init);
+      const code = answers[asked++] ?? null;
+      if (code === null) throw new TypeError('Synthetic lost answer');
+      return Response.json({ status_code: 20000, cost: 0, tasks: [{ status_code: code, status_message: 'Invalid Field: keyword.', cost: 0, result: null }] });
+    }) as typeof fetch;
+    await withoutArchive(() => again('dataforseo', '2026-12-21T15:00:00Z', second, env.STORE, undefined, part('2026-12-21T15:00:00Z', 1)), errorCode);
+    expect((await again('dataforseo-recovery', '2026-12-22T12:15:00Z', provider.fetchImpl)).outcomes)
+      .toMatchObject([{ asset: CUT, reportDate: '2026-12-21', status: 'success', costUsd: 0 }]);
+    expect((await cutReports()).slice(2)).toEqual(restored);
+    expect(provider.calls.filter(call => String(call.task.tag).startsWith(`${CUT}:`))).toHaveLength(4);
+    expect(network).not.toHaveBeenCalled();
+  } finally { network.mockRestore(); }
+});
 
 it.each([
   ['the next recovery', 'UTC', 'dataforseo-recovery', '2026-12-22', '2026-12-22T12:15:00Z', '2026-12-23T12:15:00Z', 1],

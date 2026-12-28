@@ -2596,19 +2596,22 @@ async function savedReport(env: IngestEnv, objects: SignalObjectScope, item: Pla
   const saved = new Map<string, { key: string; checkpoint: DataForSeoRequestCheckpoint }>();
   const failed = new Set<string>();
   let bytes = 0;
-  let plan: DataForSeoRequestCheckpoint['plan'];
+  let plan: DataForSeoRequestCheckpoint['plan'], failedPlan: typeof plan;
+  const newer = (one: typeof plan, other: typeof plan) => other && (!one || other.madeAt > one.madeAt) ? other : one;
   for (const { key } of (await env.RAW_SIGNALS.list({ prefix, limit: CHECKPOINT_OBJECT_LIMIT })).objects) {
     signal?.throwIfAborted();
     const answer = await confirmedDataForSeoCheckpoint(env, objects, key, item, date, ARCHIVE_BYTE_LIMIT - bytes);
     if (!answer) continue;
     const { checkpoint, identity } = answer;
     if (checkpoint.taskError) {
-      if (!waitsFor(report, checkpoint.taskError.code)) failed.add(identity);
+      if (waitsFor(report, checkpoint.taskError.code)) continue;
+      failed.add(identity);
+      failedPlan = newer(failedPlan, checkpoint.plan);
       continue;
     }
     bytes += answer.bytes;
     saved.set(identity, { key, checkpoint });
-    if (checkpoint.plan && (!plan || checkpoint.plan.madeAt > plan.madeAt)) plan = checkpoint.plan;
+    plan = newer(plan, checkpoint.plan);
   }
   if (saved.size === 0) return null;
   const openAmong = async (searches: string[]) => {
@@ -2616,6 +2619,11 @@ async function savedReport(env: IngestEnv, objects: SignalObjectScope, item: Pla
     const paid = await paidSearches(env.STORE, target.asset, missing);
     return new Set(missing.filter((search) => !paid.has(search)));
   };
+  // A later run that reused the saved answers can have saved failures only. Its list counts when
+  // the report can be stored with it: a list with an open search, or without any answer, must not
+  // cost the paid answers of the older one.
+  if (failedPlan && newer(plan, failedPlan) === failedPlan && failedPlan.searches.some((search) => saved.has(search))
+    && (await openAmong(failedPlan.searches)).size === 0) plan = failedPlan;
   let searches = plan?.searches ?? [];
   let open = await openAmong(searches);
   if (!plan || open.size > 0) {

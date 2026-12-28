@@ -1320,12 +1320,18 @@ A report that the recovery still has to finish waits for the next one when its p
 records, its saved answers or the competitor report that it started from cannot be read.
 A search panel also waits when the site tracks more than 31 search terms by then. The
 recovery buys nothing for a report that waits, and is marked as failed. The log then has
-an entry `dataforseo_stopped_report_waits`:
+one of two entries:
 
-- On a standalone installation, the entry names the site, the report and an error code.
-- On a customer server, it gives only the error code, because the log there holds no site
-  names. With the code `config_invalid`, look for the site that tracks more than 31 terms:
-  the **Tracked search terms** card on each site's **Settings** tab shows the number.
+- `dataforseo_stopped_report_waits` when the recovery finds the cause before it starts on
+  the report: the purchase records, the list of saved answers or the competitor report
+  cannot be read, or the site tracks too many terms.
+- `dataforseo_saved_answers_unread` when it finds the cause while it goes through the
+  saved answers, for example because one of them cannot be opened.
+
+On a standalone installation, the entry names the site, the report and an error code. On a
+customer server, it gives only the error code, because the log there holds no site names.
+With the code `config_invalid`, look for the site that tracks more than 31 terms: the
+**Tracked search terms** card on each site's **Settings** tab shows the number.
 
 The recovery goes on with the search panel once the site tracks 31 terms or fewer.
 

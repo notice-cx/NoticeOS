@@ -271,7 +271,12 @@ describe('the lists about competitors', () => {
     await asOwner('DELETE FROM noticeos.dataforseo_request_charges WHERE NOT provider_completed');
     expect(await owed()).toEqual({ [SITE]: terms });
 
+    const warned = vi.spyOn(console, 'warn');
     expect(await failing('get', isSavedAnswer, () => recovery(8, fetchImpl, terms, hosted))).toMatchObject({ attempted: 0, repairDiscoveryFailed: true });
+    const entries = warned.mock.calls.map(([line]) => String(line));
+    warned.mockRestore();
+    expect(entries).toContainEqual(expect.stringContaining(
+      `{"event":"dataforseo_saved_answers_unread","asset":"${SITE}","report":"competitor-terms","reportDate":"2026-08-03","code":`));
     expect(await owed()).toEqual({ [SITE]: terms });
     expect(take(TERMS)).toHaveLength(1);
 
