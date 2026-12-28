@@ -248,7 +248,7 @@ test('an AI Mode answer says whether it links to the site, with which page, and 
     search('i', { items: null }), { request: { body: { keyword: 'j', device: 'desktop' } }, response: null });
   assert.deepEqual(unread.map((row) => [row.query, row.answer_given, row.site_cited, row.provider_status]), [
     ['f', '', '', 'Invalid Field.'], ['g', '', '', 'No Search Results.'], ['h', '', '', 'Provider returned no result.'],
-    ['i', '', '', ''], ['j', '', '', 'Provider returned no result.'],
+    ['i', '', '', ''], ['j', '', '', 'No answer arrived.'],
   ]);
 });
 

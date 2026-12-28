@@ -2858,9 +2858,10 @@ at most $0.008 (`serpPanelCallUsd`: two result pages, the check for replaced
 results that `SERP_PANEL_RESTORES_REPLACED` turns on, and an AI Overview), so
 the largest panel, `SERP_PANEL_QUERY_LIMIT` = **31 terms**, asks for $0.496.
 `competitor-terms` does the same with $0.024 for each competitor it still misses.
-`ai-mode` does it with $0.004 for each search it still misses, plus the planned price
-of the tracked panels in the weekly collections left in the month. That keeps the cap
-for the rankings. A person who collects `ai-mode` by hand decides that alone, so only
+`ai-mode` does it with $0.004 for each search it still misses, plus the reserve of
+every weekly report that is not stored yet that week and the planned price of the
+tracked panels in the weekly collections left in the month. That keeps the cap for the
+rankings. A person who collects `ai-mode` by hand decides that alone, so only
 its own price is asked for then.
 Those numbers live in
 `packages/contract/src/search-terms.mts` and are re-exported here: the asset's

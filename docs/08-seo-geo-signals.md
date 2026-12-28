@@ -767,8 +767,9 @@ and every other domain the answer links to. The endpoint is
   market has another language gets no answers.
 - **How often, and when.** Once a week, after the rankings of every site. When the
   time or the monthly cap runs out, this report is the one that is missing. It
-  starts only when the cap has room for all of its searches and for the tracked
-  rankings of the weeks that are left in the month.
+  starts only when the cap has room for all of its searches, for every weekly report
+  that is still missing that week, and for the tracked rankings of the weeks that are
+  left in the month.
 - **Switching it on during a week buys nothing before the next Monday**, when that
   week's collection has already finished. The daily recovery does not buy it either.
   A person who presses **Run now** on the **Search rankings and backlinks** job in

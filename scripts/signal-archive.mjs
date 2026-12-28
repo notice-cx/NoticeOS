@@ -1064,7 +1064,8 @@ function flattenAiMode(archive) {
       ...(label ? { query_label: label } : {}),
     };
     if (!result) {
-      const failed = Number(task?.status_code) !== 20000 && string(task?.status_message);
+      // An archived search without a response is one whose answer never arrived.
+      const failed = response ? Number(task?.status_code) !== 20000 && string(task?.status_message) : 'No answer arrived.';
       return { ...base, answer_given: '', site_cited: '', cited_url: '', cited_pages: '', other_domains: '',
         unresolved_links: '', google_links: '', provider_status: failed || 'Provider returned no result.' };
     }

@@ -171,19 +171,44 @@ it('stays behind the rankings that are still owed after failed parts', async () 
 it('is the report that a cap without room for everything stops, also for the later weeks of the month', async () => {
   // Rankings cost at most $0.032 a site and week, and AI Mode $0.008.
   const january = Date.parse('2027-01-11T12:45:00.000Z');
-  const week = async (cap: number) => {
+  const week = async (cap: number, monday = january, others = ['serp-panel']) => {
     await empty();
     const cloud = await server({ cap });
-    cloud.approve({ 'meadow.example': BOTH, 'northwind.example': ['serp-panel'] });
-    cloud.at(january);
-    await cloud.weekly({ due: january });
+    cloud.approve({ 'meadow.example': BOTH, 'northwind.example': others });
+    cloud.at(monday);
+    await cloud.weekly({ due: monday });
     return { asked: cloud.asked().length, runs: (await archives()).map(({ report, status, code, message }) => ({ report, status, code, message })) };
   };
   const rankings = [{ report: 'serp-panel', status: 'success' }, { report: 'serp-panel', status: 'success' }];
   // Two more Mondays in January need $0.128 for the rankings.
   expect(await week(0.064 + 0.128 + 0.007)).toMatchObject({ asked: 0,
-    runs: [...rankings, { report: 'ai-mode', status: 'error', code: 'budget_exhausted', message: expect.stringContaining('0.13 USD of it is kept') }] });
+    runs: [...rankings, { report: 'ai-mode', status: 'error', code: 'budget_exhausted', message: expect.stringContaining('0.13 USD of it is kept for this week') }] });
   expect(await week(0.064 + 0.128 + 0.008)).toMatchObject({ asked: 2, runs: [...rankings, { report: 'ai-mode', status: 'success' }] });
+
+  // On the last Monday nothing is left for later weeks. A site's rankings that no longer fit
+  // still keep the room they lack, and so does another weekly report.
+  const last = january + 14 * DAY;
+  const exhausted = (report: string) => ({ report, status: 'error', code: 'budget_exhausted' });
+  expect(await week(0.064 + 0.008, last)).toMatchObject({ asked: 2 });
+  expect(await week(0.032 + 0.031, last)).toMatchObject({ asked: 0, runs: [rankings[0], exhausted('serp-panel'), exhausted('ai-mode')] });
+  expect(await week(0.24, last, ['ranked-keywords'])).toMatchObject({ asked: 0,
+    runs: [exhausted('ranked-keywords'), rankings[0], exhausted('ai-mode')] });
+});
+
+it('keeps a search whose answer never arrived in the report, without an answer, and does not send it again', async () => {
+  const cloud = await server({ terms: 3, answer: ({ path, task }) =>
+    path === AI_MODE && task.keyword === 'meadow.example 2' ? new TypeError('fixture lost the answer') : undefined });
+  cloud.approve({ 'meadow.example': ['ai-mode'] });
+  const { outcomes, unfinished } = await cloud.weekly();
+  expect(unfinished).toBe(0);
+  expect(cloud.sent.map(({ task }) => task.keyword)).toEqual([1, 2, 3].map(index => `meadow.example ${index}`));
+  expect((await archives()).at(-1)).toMatchObject({ report: 'ai-mode', status: 'error', message: expect.stringMatching(/^1 of 3 calls unanswered/u) });
+
+  const archive = await new Response((await env.RAW_SIGNALS.get(outcomes[0]!.objectKey!))!.body.pipeThrough(new DecompressionStream('gzip')))
+    .json<{ pages: { request: { path: string; body: Task }; response: unknown }[] }>();
+  expect(archive.pages.map(({ request, response }) => [request.body.keyword, response === null])).toEqual([
+    ['meadow.example 1', false], ['meadow.example 3', false], ['meadow.example 2', true]]);
+  expect(archive.pages.at(-1)!.request).toEqual({ path: '/serp/google/ai_mode/live/advanced', body: cloud.sent[1]!.task });
 });
 
 it('keeps the answers next to a failed search, and marks the report as partial', async () => {

@@ -239,9 +239,12 @@ interface ReportSpec {
   longRunning?: boolean;
   /** Collected only for a property whose own list of reports names it: a run
    * that means every report leaves it out. The sweep asks for it last and leaves
-   * the cap room for the later weeks' panels, so a time limit or a cap that runs
+   * the cap room for the others (`othersUsd`), so a time limit or a cap that runs
    * out stops this report and not the rankings. */
   onlyWhenNamed?: boolean;
+  /** Archive a search that got no answer as well, with an empty response: the
+   * readers of the report then show it as unknown, and do not lose it. */
+  keepsUnanswered?: boolean;
   /** Keep a provider-level task failure beside the family's other responses
    * instead of discarding the run. Transport failures still fail the whole
    * family, and a family whose every request failed is an error, not an empty
@@ -743,6 +746,7 @@ const REPORTS: ReportSpec[] = [
     longRunning: true,
     independentRequests: true,
     onlyWhenNamed: true,
+    keepsUnanswered: true,
     requests: (target, _reportDate, panel, today) =>
       trackedQueries(panel, target.asset, today).map(({ keyword, label, until }) => ({
         body: {
@@ -850,16 +854,22 @@ export function dataForSeoReserveUsd(asset: string, report: string, today: strin
   } catch { return MAX_REPORT_COST_USD; }
 }
 
-/** The most that the tracked panels of these properties can still cost in the
- * month of `now`, in the weekly collections after the one filed under `reportDate`. */
-function laterPanelsUsd(assets: readonly string[], panel: SerpPanelConfig, reportDate: string, now: string, today: string): number {
+/** The room under the cap for what comes before a report that is collected only
+ * when named: this week's weekly reports of `plan` that are not stored yet, also
+ * one that was refused or stopped halfway, and the tracked panels of the weekly
+ * collections that are left in the month of `now`. */
+async function othersUsd(store: WorkspaceStore, plan: PlannedReport[], panel: SerpPanelConfig, reportDate: string, now: string, today: string): Promise<number> {
+  const weekly = plan.filter(({ report }) => !report.onlyWhenNamed && report.cadenceDays === DATAFORSEO_WEEKLY_CADENCE_DAYS);
+  const reserveUsd = (items: PlannedReport[]) => items.reduce((sum, { target, report }) =>
+    sum + dataForSeoReserveUsd(target.asset, report.name, today, panel), 0);
+  const { due } = await dueDataForSeoPlan(store, weekly, reportDate, () => false);
   const month = now.slice(0, 7);
   let weeks = 0;
   for (let day = reportDateOffset(reportDate, DATAFORSEO_WEEKLY_CADENCE_DAYS); day.slice(0, 7) <= month;
     day = reportDateOffset(day, DATAFORSEO_WEEKLY_CADENCE_DAYS)) {
     if (day.slice(0, 7) === month) weeks += 1;
   }
-  return weeks * assets.reduce((sum, asset) => sum + dataForSeoReserveUsd(asset, 'serp-panel', today, panel), 0);
+  return reserveUsd(due) + weeks * reserveUsd(weekly.filter(({ report }) => report.name === 'serp-panel'));
 }
 
 /** The terms tracked on `today`, a date in the workspace's time zone: one whose
@@ -1346,8 +1356,6 @@ async function collectDueReports(
   const sent = { calls: 0, lost: 0 };
   const queued = scope === null && (options.serpPanelDelivery ?? SERP_PANEL_DELIVERY) === 'queue';
   const queueStartedAtMs = requestClock();
-  const panelAssets = targets.map(({ asset }) => asset).filter((asset) =>
-    reportsFor(asset, panel, today, familiesFor(asset)).some((report) => report.name === 'serp-panel'));
   const queueWait = options.queueWait ?? (() => new Promise<void>((resolve) => setTimeout(resolve, QUEUE_WAIT_MS)));
   const finished = new Set<PlannedReport>();
   const waiting = new Set<PlannedReport>();
@@ -1384,13 +1392,13 @@ async function collectDueReports(
         await keepIfPartlyPaid(item);
         continue;
       }
+      // A person who names the report decides about the rest of the month.
+      const keepUsd = report.onlyWhenNamed && scope === null
+        ? await othersUsd(env.STORE, sweepPlan(targets, panel, today, familiesFor), panel, reportDate, new Date(requestClock()).toISOString(), today) : 0;
       const budget: RetryBudget = { store: env.STORE, backoffMs: retryBackoffMs, monthlyCapUsd, requestClock,
         signal: options.signal, fenceUnsettled: options.fenceUnsettled === true, approvedCredential: approval,
         authorizePurchase: options.authorizePurchase, lane, osTimeZone, collection, comesBack: collection ? !collection.closing : recovery,
-        finishedLater,
-        // A person who names the report decides about the rest of the month.
-        keepUsd: report.onlyWhenNamed && scope === null
-          ? laterPanelsUsd(panelAssets, panel, reportDate, new Date(requestClock()).toISOString(), today) : 0,
+        finishedLater, keepUsd,
         maybePaid: dueState(item) === 'unknown', queue, ...(queued ? { queueStartedAtMs } : {}), used: 0, retries: 0, confirmedUsd: 0, costUnconfirmed: false, requestLost: false, sent, offline: false, unread: false };
       const outcome = await collectReport(
         env,
@@ -2098,6 +2106,11 @@ async function collectReport(
   let resumedRequests = 0;
   // Requests with no answer to archive: bought but never confirmed, or not sent.
   let unanswered = 0;
+  const emptyPages: DumpPage[] = [];
+  const hasNoAnswer = (request: PlannedRequest) => {
+    unanswered += 1;
+    if (spec.keepsUnanswered) emptyPages.push(emptyPage(spec, request));
+  };
   // Those of them that were paid for and lost. No later run gets an answer for one.
   let lostForGood = 0;
   let lastTaskError: SignalError | null = null;
@@ -2208,14 +2221,14 @@ async function collectReport(
       // answer was paid for too, so the report is incomplete without it.
       if (termEnded(budget, until) && !queued && !ticket && !lost) continue;
       if (lost) {
-        unanswered += 1;
+        hasNoAnswer(search);
         lostForGood += 1;
         // A failure that a later run can go on from says more than this.
         lastTaskError ??= new SignalError('dataforseo_already_purchased', 'The answer that was paid for could not be saved.');
         continue;
       }
       if ((refused && !ticket) || (closes && !queued)) {
-        unanswered += 1;
+        hasNoAnswer(search);
         continue;
       }
 
@@ -2277,7 +2290,7 @@ async function collectReport(
         }
         if (queueStep?.kind === 'ended') continue;
         if (queueStep?.kind === 'unanswered') {
-          unanswered += 1;
+          hasNoAnswer(search);
           budget.costUnconfirmed ||= queueStep.costUnconfirmed === true;
           lastTaskError = queueStep.error;
           continue;
@@ -2305,7 +2318,7 @@ async function collectReport(
           if (!(asksOn || unsaved.length > 0 || (spec.independentRequests === true && lastDay)) || !(budget.requestLost || error instanceof SignalError)
             || (failure.code === APPROVAL_CHANGED && !budget.finishedLater)
             || budget.signal?.aborted || await egressExplains(egress.gate, egress.transport, error)) throw error;
-          unanswered += 1;
+          hasNoAnswer(search);
           lastTaskError = failure;
           // A customer's server never sends a request without an answer again.
           if (error instanceof SignalError || !budget.fenceUnsettled) misses(failure);
@@ -2422,7 +2435,7 @@ async function collectReport(
       requestedAt,
       dataState: 'provider-snapshot',
       collected: {
-        pages,
+        pages: [...pages, ...emptyPages],
         providerRows,
         providerTruncated: rankedKeywordsTruncated || spec.name === 'serp-panel',
       },
@@ -2652,6 +2665,10 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
     .slice(0, CHECKPOINT_REPAIR_LIMIT);
 }
 
+/** The place in an archive of a search without an answer. */
+const emptyPage = (spec: ReportSpec, { body, label }: PlannedRequest): DumpPage =>
+  ({ request: { path: spec.path, body, ...(label === undefined ? {} : { label }) }, response: null });
+
 type RepairRequest = PlannedRequest & { mayBeMissing: boolean };
 
 /** The requests whose saved responses a repair of `date` reads. A late collection
@@ -2688,7 +2705,7 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
     const { target, report } = item;
     signal?.throwIfAborted();
     const keys: string[] = [];
-    const pages: DumpPage[] = [];
+    const pages: DumpPage[] = [], emptyPages: DumpPage[] = [];
     let providerRows = 0, bytes = 0, unsaved = 0, truncated = report.name === 'serp-panel';
     try {
       for (const { body, label, mayBeMissing } of await repairRequests(env, item, panel, date, requestedAt.slice(0, 10))) {
@@ -2696,7 +2713,10 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
         const key = await dataForSeoCheckpointKey(env, target, report, date, body, label);
         if (mayBeMissing && await env.RAW_SIGNALS.head(key) === null) {
           // A term that had ended was never asked for, unless its charge shows that the answer was lost.
-          if ((await paidRequestKeys(env.STORE, target.asset, await chargeKeysOf(item, date, body))).size > 0) unsaved += 1;
+          if ((await paidRequestKeys(env.STORE, target.asset, await chargeKeysOf(item, date, body))).size > 0) {
+            unsaved += 1;
+            if (report.keepsUnanswered) emptyPages.push(emptyPage(report, { body, label }));
+          }
           continue;
         }
         const saved = await confirmedDataForSeoCheckpoint(env, objects, key, target, report, date, body, label, ARCHIVE_BYTE_LIMIT - bytes);
@@ -2711,7 +2731,7 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
       if (pages.length === 0) throw new SignalError(DATAFORSEO_UNRECOVERABLE_ERROR, 'The original request is unavailable in the current report settings.');
       lane.assertHeld();
       const outcome = await archiveCollectedDump(env, { beforeManifest: lane.assertHeld, provider: 'dataforseo', target, report: report.name, reportDate: date,
-        requestedAt, dataState: 'provider-snapshot', collected: { pages, providerRows, providerTruncated: truncated }, knownZeroCost: true,
+        requestedAt, dataState: 'provider-snapshot', collected: { pages: [...pages, ...emptyPages], providerRows, providerTruncated: truncated }, knownZeroCost: true,
         // No later repair can find a lost answer. The others are worth keeping, marked as a collection marks a partial panel.
         partial: unsaved > 0 ? new SignalError('dataforseo_partial_checkpoint_incomplete',
           `${unsaved} of ${pages.length + unsaved} calls unanswered · ${pages.length} answered · A paid answer was not saved.`) : undefined });
@@ -2922,7 +2942,7 @@ function retriedFailure(error: SignalError, retries: number): SignalError {
 
 function dataForSeoBudgetExhausted(capUsd: number, keepUsd = 0): SignalError {
   return new SignalError('budget_exhausted', `DataForSEO paused before the portfolio ${capUsd.toFixed(2)} USD monthly data cap.${
-    keepUsd > 0 ? ` ${keepUsd.toFixed(2)} USD of it is kept for the rest of this month's tracked rankings.` : ''}`);
+    keepUsd > 0 ? ` ${keepUsd.toFixed(2)} USD of it is kept for this week's missing reports and this month's later rankings.` : ''}`);
 }
 
 /** Whether a request's last day has passed in the workspace's time zone. */
