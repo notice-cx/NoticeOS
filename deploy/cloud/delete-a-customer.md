@@ -209,6 +209,11 @@ by hand, and the command does not change it. Change it on the same day:
   customer there. When there is none, stop the server with
   `~/noticeos/noticeos stop`. No nightly backup then replaces the old ones, so
   delete the backup folders that hold the customer by hand, with approval.
+- Set `operatorEmail` to the address of the person who runs the server. While
+  `workspaces` still names a deleted customer, the app emails that address when a
+  nightly backup fails. One email covers every failed night until a backup
+  finishes. A version of the app that does not know this setting does not start
+  with it, so take it out before `~/noticeos/noticeos rollback`.
 
 Then restart the app and check it:
 
@@ -221,6 +226,8 @@ Then restart the app and check it:
 out and puts another active customer in its place. `~/noticeos/noticeos status`
 says so until you change the file. Until then, backups hold the database and the
 report files, without the copies of Ntasks tasks and Cloudflare databases.
+On a server without a backup worker, `status` and the app's container log say
+that it makes no backups.
 
 The server runs its nightly backup at 04:00 UTC and still backs up before an
 update. The replacement customer's schedule has no effect on those backups.

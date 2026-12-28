@@ -314,6 +314,30 @@ describe('workflow operating surface', () => {
     fireEvent.focus(within(timeline).getByRole('button', { name: 'Backups, next 12 hours' }));
     expect(screen.getByRole('tooltip')).toHaveTextContent('1 scheduled run in this hour');
   });
+  it('promises no run of a backup that the server only lists, and calls its state unknown until it is paused', async () => {
+    const backup = data.runtime!.jobs.find(({ id }) => id === 'backup')!;
+    backup.nextRun = null;
+    data.listedOnly = ['backup'];
+    mount('/health/operations/schedule');
+    const timeline = await screen.findByLabelText('Backups: next 24 hours');
+    expect(timeline.querySelectorAll('.bg-foreground\\/15')).toHaveLength(0);
+    expect(screen.getByText('Not scheduled')).toBeVisible();
+    cleanup();
+    mount('/health/operations/backup');
+    await screen.findByRole('region', { name: 'Run failure' });
+    fireEvent.click(screen.getByText('Schedule and settings'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit schedule' }));
+    expect(screen.queryByText(/^Next runs:/)).toBeNull();
+    expect(screen.getByText('This server does not run this job now, so there is no next run.')).toBeVisible();
+    const summary = data.workflows.find(({ id }) => id === 'backup')!;
+    const state = () => workflowState({ ...summary, latest: { ...summary.latest!, state: 'succeeded' } }, data);
+    expect(state()).toBe('unknown');
+    backup.enabled = false;
+    expect(state()).toBe('paused');
+    backup.enabled = true;
+    delete data.listedOnly;
+    expect(state()).toBe('succeeded');
+  });
   it('leads with the saved failure and next step, keeps routine detail collapsed, and hides empty output', async () => {
     const reason = 'The model response did not match the briefing format.';
     const action = 'Choose another model or review its structured-output settings.';

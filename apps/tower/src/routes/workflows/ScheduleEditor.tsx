@@ -78,6 +78,8 @@ export function ScheduleEditor(props: {
   overrides: ScheduleOverrides | null;
   writable: boolean;
   variant?: 'form';
+  /** The server lists this job and does not run it. */
+  listedOnly?: boolean;
   onClose: () => void;
   onReload?: () => Promise<void>;
 } | {
@@ -91,10 +93,10 @@ export function ScheduleEditor(props: {
 }) {
   const now = useNow(60_000);
   if (props.variant === 'row') return <ScheduleRow now={now} job={props.job} overrides={props.overrides} writable={props.writable} onWritten={props.onWritten} />;
-  return <ScheduleForm now={now} job={props.job} overrides={props.overrides} writable={props.writable} onClose={props.onClose} onReload={props.onReload} />;
+  return <ScheduleForm now={now} job={props.job} listedOnly={props.listedOnly} overrides={props.overrides} writable={props.writable} onClose={props.onClose} onReload={props.onReload} />;
 }
 
-function ScheduleForm({ now, job, overrides, writable, onClose, onReload }: { now: number; job: ScheduledJob; overrides: ScheduleOverrides | null; writable: boolean; onClose: () => void; onReload?: () => Promise<void> }) {
+function ScheduleForm({ now, job, listedOnly = false, overrides, writable, onClose, onReload }: { now: number; job: ScheduledJob; listedOnly?: boolean; overrides: ScheduleOverrides | null; writable: boolean; onClose: () => void; onReload?: () => Promise<void> }) {
   const customerServer = useCustomerServer();
   const current = scheduleFor(job, overrides ?? {}, customerServer);
   const eventDriven = job.id === 'notifications';
@@ -113,7 +115,7 @@ function ScheduleForm({ now, job, overrides, writable, onClose, onReload }: { no
   const { cron, timezone, changed, schedule } = scheduleFrom(current, initial, { enabled, frequency, interval, atMinute, time, weekday }, displayTimezone);
   const invalid = scheduleCronRefusal(cron);
   let next: string[] = [];
-  if (!invalid && enabled) {
+  if (!invalid && enabled && !listedOnly) {
     const preview = new Cron(cron, { timezone, paused: true });
     next = preview.nextRuns(3, new Date(now)).map((date) => date.toISOString());
     preview.stop();
@@ -154,7 +156,7 @@ function ScheduleForm({ now, job, overrides, writable, onClose, onReload }: { no
         <select className={fieldClass} value={weekday} onChange={(event) => setWeekday(event.target.value)}>{WEEKDAYS.map((name, index) => <option key={name} value={index}>{name}</option>)}</select>
       </label>}
     </fieldset>
-    <p className="text-xs text-muted-foreground tabular-nums">{!enabled ? 'Future runs and recovery after downtime will be paused.' : next.length ? <>Next runs: {next.map((date, index) => <span key={date}>{index > 0 && ' · '}<time dateTime={date} title={utcRunReference(date)}>{formatNextRun(date, displayTimezone)}</time></span>)}</> : invalid}</p>
+    <p className="text-xs text-muted-foreground tabular-nums">{!enabled ? 'Future runs and recovery after downtime will be paused.' : next.length ? <>Next runs: {next.map((date, index) => <span key={date}>{index > 0 && ' · '}<time dateTime={date} title={utcRunReference(date)}>{formatNextRun(date, displayTimezone)}</time></span>)}</> : invalid ?? (listedOnly ? 'This server does not run this job now, so there is no next run.' : null)}</p>
     {failed && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-error">Not saved — the schedule may have changed.
       {onReload && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { setBusy(true); void onReload().finally(() => { setBusy(false); setFailed(false); }); }}>Reload saved schedule</Button>}
     </p>}
