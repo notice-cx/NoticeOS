@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DATAFORSEO_AI_MODE_REPORT,
   DATAFORSEO_BASE_REPORTS,
   DATAFORSEO_PANEL_REPORT,
   DATAFORSEO_PERIODIC_REPORTS,
@@ -18,6 +19,10 @@ describe('the DataForSEO family vocabulary', () => {
     expect(dataForSeoReportsFor('acorn.example', NO_PANEL)).not.toContain(
       DATAFORSEO_PANEL_REPORT,
     );
+  });
+
+  it('leaves out the report that is collected only when a list names it', () => {
+    expect(dataForSeoReportsFor('northwind.example', PANEL_ASSETS)).not.toContain(DATAFORSEO_AI_MODE_REPORT);
   });
 
   it('dates only the families added after the collector shipped', () => {

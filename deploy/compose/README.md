@@ -364,7 +364,7 @@ private customer declaration. Set `workspaceId`, the saved DataForSEO
 as an object with its `asset` ID and its own `families` array. Only the reports
 named there are collected. A release refuses the whole entry when it names a
 report that release does not have, so add a new report's name, such as
-`competitor-terms` or `competitor-questions`, after the update that brings it,
+`competitor-terms`, `competitor-questions` or `ai-mode`, after the update that brings it,
 and remove it before going back to an earlier release. Set `weekly`
 and `recovery` independently to approve the regular collection and daily
 recovery of reports missed during an internet outage. The same

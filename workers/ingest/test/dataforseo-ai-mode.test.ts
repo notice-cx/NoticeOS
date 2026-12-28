@@ -1,0 +1,196 @@
+// The weekly AI Mode report: which sites are asked about, when, and what the
+// monthly cap leaves for it. Every day and hour here is set by the test.
+import { env } from 'cloudflare:test';
+import { loadMeteredDataSpend } from '@noticeos/contract';
+import { beforeEach, expect, it } from 'vitest';
+import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
+import { dataForSeoFamiliesFor, runDataForSeoDumps, runDataForSeoRecovery, type DataForSeoDumpsOptions } from '../src/dataforseo-dumps.js';
+import { EgressGate } from '../src/egress.js';
+import { handleSignalCollect } from '../src/routes/signal-collect.js';
+import { emptyTables, pgRows, reset } from './helpers.js';
+
+const HOUR = 3_600_000, DAY = 24 * HOUR;
+const MONDAY = Date.parse('2026-12-28T12:45:00.000Z');
+const SEARCH_MS = 60_000;
+const SITES = ['meadow.example', 'northwind.example'] as const;
+const PANEL = '/v3/serp/google/organic/live/advanced', AI_MODE = '/v3/serp/google/ai_mode/live/advanced';
+const BOTH = ['serp-panel', 'ai-mode'];
+
+type Task = { keyword?: string; device?: string; tag: string } & Record<string, unknown>;
+interface Sent { path: string; site: string; task: Task; heldUsd: number }
+
+async function empty() {
+  await reset();
+  await emptyTables(['config_documents']);
+  forgetConfigCache();
+}
+beforeEach(empty);
+
+const answered = (cost: number) => Response.json({ status_code: 20000, cost, tasks: [{ status_code: 20000, cost,
+  result: [{ items_count: 1, items: [{ type: 'ai_overview', markdown: 'An answer.' }] }] }] });
+const refused = () => Response.json({ status_code: 20000, cost: 0,
+  tasks: [{ status_code: 40501, status_message: 'Invalid Field.', cost: 0, result: null }] });
+
+/** A server with two sites, `terms` tracked searches each, and an invented
+ * provider. `reports` is what the settings approve for each site. */
+async function server({ terms = 2, cap = 25, panelUsd = 0.008, answer = () => undefined }: {
+  terms?: number; cap?: number; panelUsd?: number; answer?: (sent: Sent) => Response | Error | undefined;
+} = {}) {
+  expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: cap } } },
+    actor: 'config:seed' }, MONDAY)).ok).toBe(true);
+  let now = MONDAY, dueAt = MONDAY, part = 0;
+  let reports: Partial<Record<string, readonly string[]>> = {};
+  const sent: Sent[] = [];
+  const fetchImpl: typeof fetch = async (input, init) => {
+    if (init?.method !== 'POST') return new Response(null, { status: 204 });
+    const path = new URL(String(input)).pathname, [task] = JSON.parse(String(init.body)) as [Task];
+    const [held] = await pgRows('SELECT coalesce(sum(reserve_usd),0)::float AS usd FROM noticeos.dataforseo_request_charges WHERE provider_cost_usd IS NULL');
+    const call = { path, site: task.tag.split(':')[0]!, task, heldUsd: held!.usd as number };
+    sent.push(call);
+    now += SEARCH_MS;
+    const other = answer(call);
+    if (other instanceof Error) throw other;
+    return other ?? answered(path === AI_MODE ? 0.004 : panelUsd);
+  };
+  const options = (): DataForSeoDumpsOptions => ({ nowMs: now, requestClock: () => now, fetchImpl, login: 'fixture', password: 'fixture',
+    retryBackoffMs: [], monthlyCapUsd: cap, osTimeZone: 'UTC',
+    serpPanelConfig: { assets: Object.fromEntries(SITES.map(site => [site, { queries: Array.from({ length: terms }, (_, index) => `${site} ${index + 1}`) }])) } });
+  const customer = () => ({ ...options(), fenceUnsettled: true as const, recoveryFollows: true,
+    scheduledAssets: new Map(Object.entries(reports).map(([site, list]) => [site, list!])) });
+  return {
+    sent, options,
+    /** The searches sent in AI Mode, by site. */
+    asked: () => sent.filter(({ path }) => path === AI_MODE).map(({ site }) => site),
+    approve(next: typeof reports) { reports = next; },
+    at(time: number) { now = time; },
+    /** One part of the weekly collection due at `due`, with time for `calls` requests. */
+    weekly({ due = dueAt, calls = Infinity, failedParts = 0 }: { due?: number; calls?: number; failedParts?: number } = {}) {
+      if (due !== dueAt) { dueAt = due; part = 0; }
+      return runDataForSeoDumps(env, { ...customer(),
+        collection: { dueAt: new Date(due).toISOString(), part: ++part, failedParts, stopAtMs: now + calls * SEARCH_MS, closing: false } });
+    },
+    recovery: () => runDataForSeoRecovery(env, { ...customer(),
+      collection: { dueAt: new Date(now).toISOString(), part: 1, stopAtMs: Infinity, closing: false } }),
+  };
+}
+
+const archives = () => pgRows(`SELECT asset_id AS site, report, status, error_code AS code, error_message AS message, provider_rows::int AS rows,
+  report_date::text AS date, cost_usd::float AS cost FROM noticeos.archive_runs WHERE integration='dataforseo' ORDER BY run_seq`);
+const order = (sent: Sent[]) => sent.map(({ path, site }) => `${site} ${path === AI_MODE ? 'ai-mode' : 'rankings'}`);
+
+it('asks each tracked search once for a site whose settings name the report, after the rankings of every site', async () => {
+  const cloud = await server();
+  cloud.approve({ 'meadow.example': BOTH, 'northwind.example': ['serp-panel'] });
+  expect(await cloud.weekly()).toMatchObject({ attempted: 3, succeeded: 3, unfinished: 0 });
+  expect(order(cloud.sent)).toEqual([...Array<string>(4).fill('meadow.example rankings'), ...Array<string>(4).fill('northwind.example rankings'),
+    ...Array<string>(2).fill('meadow.example ai-mode')]);
+  expect(cloud.sent.slice(-2).map(({ task }) => task)).toEqual([1, 2].map(index => ({ keyword: `meadow.example ${index}`, location_code: 2840, language_code: 'en',
+    device: 'desktop', resolve_goto_urls: true, tag: 'meadow.example:ai-mode' })));
+  // Its price is held under the cap before each request leaves.
+  expect(cloud.sent.slice(-2).map(({ heldUsd }) => heldUsd)).toEqual([0.004, 0.004]);
+  expect((await archives()).at(-1)).toMatchObject({ site: 'meadow.example', report: 'ai-mode', status: 'success', rows: 2, date: '2026-12-28', cost: 0.008 });
+});
+
+it('is left out of every run that does not name it', async () => {
+  const cloud = await server();
+  cloud.approve({ 'meadow.example': ['serp-panel'], 'northwind.example': ['serp-panel'] });
+  await cloud.weekly();
+  // A server without a list of reports collects every other one.
+  const { options } = cloud;
+  await runDataForSeoDumps(env, options());
+  await runDataForSeoDumps(env, { ...options(), scope: { asset: 'meadow.example' } });
+  expect(dataForSeoFamiliesFor('meadow.example', '2026-12-28', options().serpPanelConfig)).not.toContain('ai-mode');
+  expect(cloud.asked()).toEqual([]);
+  // An outage that names no report owes every report of the site but this one.
+  const down = new EgressGate(env, { lane: 'dataforseo', fetchImpl: async () => { throw new TypeError('fixture has no connection'); },
+    at: new Date(MONDAY).toISOString(), reportDate: '2026-12-28' });
+  await down.isDown();
+  down.recordUnmeasured('meadow.example');
+  await down.finalize();
+  cloud.approve({ 'meadow.example': BOTH });
+  cloud.at(MONDAY + DAY);
+  await cloud.recovery();
+  expect(cloud.asked()).toEqual([]);
+});
+
+it('can be asked for by hand, by name, for a site with tracked searches', async () => {
+  const own = await server();
+  const press = async (asset: string, families?: string[]) => {
+    const response = await handleSignalCollect(new Request('https://ingest.example/api/signal-collect', { method: 'POST',
+      headers: { authorization: `Bearer ${env.OPERATOR_TOKEN}` }, body: JSON.stringify({ asset, ...(families ? { families } : {}) }) }), env, own.options());
+    return { status: response.status, body: await response.json() as { families: string[]; costUsd: number } };
+  };
+  expect(await press('meadow.example', ['ai-mode'])).toMatchObject({ status: 200, body: { families: ['ai-mode'], costUsd: 0.008 } });
+  expect(own.asked()).toEqual(['meadow.example', 'meadow.example']);
+  expect(await press('ferns.example', ['ai-mode'])).toMatchObject({ status: 422 });
+  expect((await press('northwind.example')).body.families).not.toContain('ai-mode');
+  expect(own.asked()).toHaveLength(2);
+});
+
+it('buys nothing when it is switched on after a finished weekly collection, until the next one', async () => {
+  const cloud = await server();
+  cloud.approve({ 'meadow.example': ['serp-panel'], 'northwind.example': ['serp-panel'] });
+  expect(await cloud.weekly()).toMatchObject({ succeeded: 2, unfinished: 0 });
+  const bought = cloud.sent.length;
+
+  cloud.approve({ 'meadow.example': BOTH, 'northwind.example': BOTH });
+  // The daily recovery runs at 12:15 UTC, on the next Monday too: before the new collection.
+  for (let day = 1; day <= 7; day++) {
+    cloud.at(MONDAY + day * DAY - HOUR / 2);
+    expect(await cloud.recovery()).toMatchObject({ attempted: 0, costUsd: 0 });
+  }
+  expect(cloud.sent).toHaveLength(bought);
+
+  cloud.at(MONDAY + 7 * DAY);
+  expect(await cloud.weekly({ due: MONDAY + 7 * DAY })).toMatchObject({ attempted: 4, succeeded: 4, unfinished: 0 });
+  expect(order(cloud.sent.slice(bought))).toEqual([...SITES.flatMap(site => Array<string>(4).fill(`${site} rankings`)),
+    ...SITES.flatMap(site => Array<string>(2).fill(`${site} ai-mode`))]);
+});
+
+it('goes on after an interruption without buying a search twice', async () => {
+  const cloud = await server({ terms: 3 });
+  cloud.approve({ 'meadow.example': BOTH, 'northwind.example': ['serp-panel'] });
+  // Twelve searches are the rankings, and two of three AI Mode searches fit.
+  expect(await cloud.weekly({ calls: 14 })).toMatchObject({ succeeded: 2, unfinished: 1 });
+  expect(await cloud.weekly()).toMatchObject({ succeeded: 1, unfinished: 0 });
+  expect(await cloud.weekly()).toMatchObject({ attempted: 0, unfinished: 0 });
+  expect(cloud.sent).toHaveLength(15);
+  expect(new Set(cloud.sent.map(({ path, task }) => `${path} ${JSON.stringify(task)}`)).size).toBe(15);
+});
+
+it('stays behind the rankings that are still owed after failed parts', async () => {
+  const cloud = await server({ answer: ({ path, site }) => path === PANEL && site === 'meadow.example'
+    ? Response.json({ status_code: 50000, cost: 0, tasks: [] }, { status: 429, headers: { 'retry-after': '3600' } }) : undefined });
+  cloud.approve({ 'meadow.example': BOTH, 'northwind.example': BOTH });
+  // Three failed parts move the failing site behind the other one, and never behind AI Mode.
+  for (const failedParts of [0, 3, 6]) expect(await cloud.weekly({ failedParts })).toMatchObject({ backOff: true });
+  expect(cloud.asked()).toEqual([]);
+  expect((await archives()).map(({ site, report, status }) => [site, report, status])).toEqual([['northwind.example', 'serp-panel', 'success']]);
+});
+
+it('is the report that a cap without room for everything stops, also for the later weeks of the month', async () => {
+  // Rankings cost at most $0.032 a site and week, and AI Mode $0.008.
+  const january = Date.parse('2027-01-11T12:45:00.000Z');
+  const week = async (cap: number) => {
+    await empty();
+    const cloud = await server({ cap });
+    cloud.approve({ 'meadow.example': BOTH, 'northwind.example': ['serp-panel'] });
+    cloud.at(january);
+    await cloud.weekly({ due: january });
+    return { asked: cloud.asked().length, runs: (await archives()).map(({ report, status, code, message }) => ({ report, status, code, message })) };
+  };
+  const rankings = [{ report: 'serp-panel', status: 'success' }, { report: 'serp-panel', status: 'success' }];
+  // Two more Mondays in January need $0.128 for the rankings.
+  expect(await week(0.064 + 0.128 + 0.007)).toMatchObject({ asked: 0,
+    runs: [...rankings, { report: 'ai-mode', status: 'error', code: 'budget_exhausted', message: expect.stringContaining('0.13 USD of it is kept') }] });
+  expect(await week(0.064 + 0.128 + 0.008)).toMatchObject({ asked: 2, runs: [...rankings, { report: 'ai-mode', status: 'success' }] });
+});
+
+it('keeps the answers next to a failed search, and marks the report as partial', async () => {
+  const cloud = await server({ terms: 3, answer: ({ path, task }) => path === AI_MODE && task.keyword === 'meadow.example 2' ? refused() : undefined });
+  cloud.approve({ 'meadow.example': ['ai-mode'] });
+  expect(await cloud.weekly()).toMatchObject({ attempted: 1, unfinished: 0 });
+  expect(await archives()).toMatchObject([{ report: 'ai-mode', status: 'success', rows: 2 },
+    { report: 'ai-mode', status: 'error', code: 'dataforseo_partial_40501', message: expect.stringMatching(/^1 of 3 calls unanswered/u) }]);
+  expect((await loadMeteredDataSpend(env.STORE, new Date(MONDAY + HOUR))).spentUsd).toBeCloseTo(0.008);
+});

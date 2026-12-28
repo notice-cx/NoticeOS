@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:test';
 import {
+  DATAFORSEO_AI_MODE_REPORT,
   DATAFORSEO_BASE_REPORTS,
   DATAFORSEO_PANEL_REPORT,
   DATAFORSEO_PERIODIC_REPORTS,
@@ -255,6 +256,7 @@ describe('a scoped run — the same run, narrowed', () => {
         ...DATAFORSEO_BASE_REPORTS,
         ...DATAFORSEO_PERIODIC_REPORTS,
         DATAFORSEO_PANEL_REPORT,
+        DATAFORSEO_AI_MODE_REPORT,
       ].sort(),
     );
     // What a week owes and what may be requested are different questions: the

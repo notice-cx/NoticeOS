@@ -11,6 +11,7 @@ export declare const DATAFORSEO_REPORT_PATHS: {
     readonly competitors: "/dataforseo_labs/google/competitors_domain/live";
     readonly domainIntersection: "/dataforseo_labs/google/domain_intersection/live";
     readonly panel: "/serp/google/organic/live/advanced";
+    readonly aiMode: "/serp/google/ai_mode/live/advanced";
     readonly llmMentions: "/ai_optimization/llm_mentions/target_metrics/live";
     readonly searchMentions: "/ai_optimization/llm_mentions/search_mentions/live";
 };
@@ -24,9 +25,9 @@ export declare const DATAFORSEO_QUEUE_PATHS: {
 };
 /** How long a free call to the queue may wait. */
 export declare const DATAFORSEO_QUEUE_TIMEOUT_MS = 60000;
-/** How long a paid call may wait, by report path. The panel asks the provider
- * to resolve Google's redirect links, which the provider allows 260 seconds;
- * a shorter deadline abandons a call the provider still bills. */
+/** How long a paid call may wait, by report path. The panel and the AI Mode
+ * report ask the provider to resolve Google's redirect links, which the provider
+ * allows 260 seconds; a shorter deadline abandons a call the provider still bills. */
 export declare const dataForSeoPaidTimeoutMs: (path: string) => number;
 export declare const DATAFORSEO_EGRESS_BEACONS: readonly ["https://www.cloudflare.com/cdn-cgi/trace", "https://www.google.com/generate_204"];
 /** Only the scheduler's paid-only Worker receives this outbound transport. */

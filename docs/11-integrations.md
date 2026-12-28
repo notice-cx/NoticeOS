@@ -1178,6 +1178,10 @@ head terms:
   questions where an AI answer names the closest competitor and not the asset. An
   asset without a competitor report from an earlier day is skipped without an
   error ([how they work and what they cost](08-seo-geo-signals.md#paid-reports-about-competitors));
+- `ai-mode`, only where the settings name it: one Google AI Mode answer for each
+  tracked head term, on one device, with the pages it links to. It runs after the
+  tracked panels of every asset ([how it works and what it
+  costs](08-seo-geo-signals.md#google-ai-mode-report));
 - `serp-panel` ([doc 08 §S1b](08-seo-geo-signals.md)): one live result page in the asset's saved market
   (United States · English by default) per tracked head term **per device**, with the asynchronous AI Overview
   requested, read to depth 20. The panel comes from
@@ -1206,8 +1210,8 @@ manifest as the daily provider archive. Every provider response retains its
 exact cost. The manifest also indexes that compact cost so
 the scheduler can stop before a call could cross the existing $25/month data
 cap; a conservative $0.25 reserve is required before every report. A tracked
-panel and the terms competitors rank for need room for all of their searches at
-the planned price instead. Missing
+panel, the terms competitors rank for and the AI Mode report need room for all of
+their searches at the planned price instead. Missing
 credentials, budget exhaustion, provider errors, and partial runs are shown
 explicitly as red/degraded in the same asset integration icon. A tracked panel
 costs at most $0.008 per term and device ($0.32 a week for a 20-term panel;
@@ -1411,8 +1415,8 @@ family is marked truncated in the manifest rather than implying complete
 keyword coverage. A response whose row counts disagree with its own totals is
 recorded as a failed run, not as a short result. DataForSEO bills each call
 per task plus per returned row ([pricing](https://dataforseo.com/pricing)); the
-budget gate reserves $0.25 per report family before calling (a tracked panel and
-`competitor-terms`, the planned price of their searches), and each report records the exact cost it was charged.
+budget gate reserves $0.25 per report family before calling (a tracked panel,
+`competitor-terms` and `ai-mode`, the planned price of their searches), and each report records the exact cost it was charged.
 
 The analysis tool keeps missing rows unknown and outputs provider dimensions and
 metrics without inventing totals. Its `row_grain` column distinguishes the

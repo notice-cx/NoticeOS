@@ -1209,6 +1209,27 @@ export interface CompetitorQuestion {
   platforms: string[];
 }
 
+/** One tracked query as Google AI Mode answered it. */
+export interface AiModeSearch {
+  query: string;
+  /** null: the search failed, or its answer could not be read. */
+  answerGiven: boolean | null;
+  /** null: unknown, also when a link's page could not be found out and no other
+   * link names the asset. Never read as "not cited". */
+  siteCited: boolean | null;
+  /** The asset's first linked page. */
+  citedUrl: string | null;
+  /** Every other site the answer links to, in the order of the answer. */
+  otherDomains: string[];
+  /** Links whose page could not be found out; null when nothing was read. */
+  unresolvedLinks: number | null;
+}
+
+export interface AiModeSnapshot {
+  reportDate: string;
+  searches: AiModeSearch[];
+}
+
 export interface ReferringDomain {
   domain: string;
   /** Provider domain rank, 0–1000. */
@@ -1333,6 +1354,9 @@ export interface ExecutiveSnapshot {
    * ABSENT means no panel — including on every snapshot written before the
    * block existed, which is the same nothing. Never an empty scoreboard. */
   serpPanel: SerpPanelSnapshot | null;
+  /** What Google AI Mode answered for the tracked queries. null, or absent on
+   * an older snapshot, for an asset without the report. */
+  aiMode?: AiModeSnapshot | null;
   /** What people do once they arrive, and where it breaks (PostHog). null when
    * no family was collected; absent on older snapshots, which means the same. */
   product?: ProductSnapshot | null;
