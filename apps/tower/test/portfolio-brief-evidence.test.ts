@@ -366,6 +366,21 @@ describe('portfolio briefing evidence', () => {
     expect(unread.facts.some(fact => fact.id === id)).toBe(false);
   });
 
+  it.each([
+    { server: 'customer', customer: true, minutes: 10, stale: false },
+    { server: 'customer', customer: true, minutes: 20, stale: true },
+    { server: 'standalone', customer: false, minutes: 1, stale: false },
+    { server: 'standalone', customer: false, minutes: 3, stale: true },
+  ])('judges tasks saved $minutes minutes ago on a $server server as the pages do', ({ customer, minutes, stale }) => {
+    const active = project({ counts: { ...project().counts, open: 8 } });
+    const capturedAt = new Date(NOW.getTime() - minutes * 60_000).toISOString();
+    const packet = buildPortfolioBriefEvidence(wall([]), { ...work, capturedAt, projects: [active] }, { customer });
+    const fact = (id: string) => packet.facts.find(row => row.id === id)!;
+    expect(fact('work:coverage').data).toMatchObject({ capturedAt, stale, cadenceHours: customer ? 5 / 60 : 1 / 60 });
+    expect(fact('work:example.com:progress').basis).toBe(stale ? undefined : 'current-state');
+    expect(packet.insightEvidenceIds.includes('work:example.com:progress')).toBe(!stale);
+  });
+
   it('offers recent operational failures while retaining old failed runs only as coverage context', () => {
     const data = wall([]);
     const old = { job: 'old-job', outcome: 'failed' as const, startedAt: '2026-10-01T12:00:00Z', lastRanAt: null, failedRuns: 2, failingSince: '2026-10-01T12:00:00Z' };

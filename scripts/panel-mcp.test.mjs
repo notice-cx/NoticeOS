@@ -6,17 +6,17 @@ import path from 'node:path';
 import test from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { INTEGRATION_MONITORS } from '../packages/contract/src/integration-health.ts';
-import { createHostedMcp } from './hosted-mcp.mjs';
-import { PANEL_MCP_TOOL_NAMES } from './panel-mcp.mjs';
-import { PanelQueryError, queryPanel } from './panel-query.mjs';
-import { createPanelStore, panelTableName } from './panel-store.mjs';
-import { PANEL_VERSION_KEEP_DAYS, panelVersionId, panelVersionTime, retainPanelVersions } from './panel-versions.mjs';
+import { createHostedMcp } from './hosted-mcp.mts';
+import { PANEL_MCP_TOOL_NAMES } from './panel-mcp.mts';
+import { PanelQueryError, queryPanel } from './panel-query.mts';
+import { createPanelStore, panelTableName } from './panel-store.mts';
+import { PANEL_VERSION_KEEP_DAYS, panelVersionId, panelVersionTime, retainPanelVersions } from './panel-versions.mts';
 import { analyzeSignalHistory } from './signal-history-analyze.mjs';
 import { ARCHIVE_MONITORS, familyCollection, freshnessReport, refreshAsset } from './signal-panels-refresh.mjs';
-import { openStandaloneMcp } from './standalone-mcp.mjs';
-import { openStore, openWorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { openStandaloneMcp } from './standalone-mcp.mts';
+import { openStore, openWorkspaceStore } from '../packages/postgres/src/store.mts';
 import { customerAgentHandle } from './local-customer-agents.mjs';
-import { startTestCluster, unavailableReason } from './postgres-test-cluster.mjs';
+import { startTestCluster, unavailableReason } from './postgres-test-cluster.mts';
 
 // Site panels for agents: versions kept and gzipped (panel-versions.mts), each
 // report family's collection recorded at publication (signal-panels-refresh),
@@ -392,6 +392,12 @@ test('a search review aligns complete weeks, preserves unknowns and uses only it
       ['2026-10-11', 'how many calories in soup', 'google', 400, 'rival.example', 'https://rival.example/soup'],
       ['2026-10-11', 'soup calories', 'chat_gpt', 90, 'rival.example', 'https://rival.example/soup'],
     ]),
+    csv('dataforseo-ai-mode', 'report_date,query,answer_given,site_cited,cited_url,other_domains,unresolved_links', [
+      ['2026-10-04', 'soup', false, false, '', '', 0],
+      ['2026-10-11', 'stew', '', '', '', '', ''],
+      ['2026-10-11', 'soup', true, true, 'https://meadow.example/soup', 'rival.example|other.example', 1],
+      ['2026-10-11', 'salad', true, false, '', 'rival.example', 0],
+    ]),
   ]);
   const { call, rpc } = await endpoint(root);
   const summary = await call('get_search_review', { asset: ASSET, version: OLDER });
@@ -409,6 +415,12 @@ test('a search review aligns complete weeks, preserves unknowns and uses only it
     questions: { reportDate: '2026-10-11', topics: [{ question: 'how many calories in soup', searchVolume: 400, wordings: 2,
       competitor: 'rival.example', url: 'https://rival.example/soup', platforms: ['chat_gpt', 'google'] }] },
   });
+
+  assert.deepEqual(summary.aiMode, { reportDate: '2026-10-11', searches: [
+    { query: 'salad', answerGiven: true, siteCited: false, citedUrl: null, otherDomains: ['rival.example'], unresolvedLinks: 0 },
+    { query: 'soup', answerGiven: true, siteCited: true, citedUrl: 'https://meadow.example/soup', otherDomains: ['rival.example', 'other.example'], unresolvedLinks: 1 },
+    { query: 'stew', answerGiven: null, siteCited: null, citedUrl: null, otherDomains: [], unresolvedLinks: null },
+  ] });
 
   const { gscProperty, gscPages, gscQueries, ga4OrganicSearch, bingRankTraffic } = summary.comparisons;
   assert.equal(gscProperty.status, 'comparable');
@@ -445,6 +457,7 @@ test('a search review aligns complete weeks, preserves unknowns and uses only it
   const latest = await call('get_search_review', { asset: ASSET });
   assert.equal(latest.error, undefined);
   assert.deepEqual(latest.competitors, { terms: null, questions: null });
+  assert.equal(latest.aiMode, null);
   assert.equal(latest.trackedSearch.reportDate, '2026-10-12');
   assert.equal(latest.trackedSearch.observedPairs, 0);
   assert.deepEqual(latest.trackedSearch.missingPairs, [{ query: 'pasta', device: 'desktop' }]);

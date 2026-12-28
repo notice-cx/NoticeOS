@@ -4,8 +4,8 @@ import { MemoryRouter, matchRoutes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WallPayload } from "@shared/wall";
 import type { SettingsPayload, SourceSetting } from "@shared/settings";
-import { validateSchemaAndSafety } from "../../../scripts/config-documents.mjs";
-import { SITE_ROW_FIELDS, fieldRefusal } from "../../../scripts/config-registers.mjs";
+import { validateSchemaAndSafety } from "../../../scripts/config-documents.mts";
+import { SITE_ROW_FIELDS, fieldRefusal } from "../../../scripts/config-registers.mts";
 
 // Add a site, one screen, the domain its only question: the name is read off
 // the domain before anything answers and replaced by the site's own when it

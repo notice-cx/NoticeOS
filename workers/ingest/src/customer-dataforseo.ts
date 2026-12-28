@@ -1,6 +1,7 @@
 import { OS_TIME_ZONE, savedOsTimeZone } from '@noticeos/contract';
-import { workspaceProfile } from '../../../scripts/product-env.mjs';
-import { isCustomerDataForSeoJob, type CustomerDataForSeoApproval, type CustomerDataForSeoJob } from '../../../scripts/customer-collection-policy.mjs';
+import { workspaceProfile } from '../../../scripts/product-env.mts';
+import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from '../../../scripts/scheduled-jobs.mts';
+import { isCustomerDataForSeoJob, type CustomerDataForSeoApproval, type CustomerDataForSeoJob } from '../../../scripts/customer-collection-policy.mts';
 import { readCollectorConfigs, schedulePaused } from './config-store.js';
 import { dataForSeoMonthlyCap, runDataForSeoDumps, runDataForSeoRecovery, type DataForSeoCollection, type SerpPanelConfig } from './dataforseo-dumps.js';
 import type { LaneRegister } from './lane-mapping.js';
@@ -27,6 +28,7 @@ export async function runCustomerDataForSeo(env: IngestEnv, input: {
   const options = {
     fetchImpl, nowMs, signal, scheduledAssets: new Map(assets.map(({ asset, families }) => [asset, families])),
     approvedCredential: approval, authorizePurchase: input.authorizePurchase, fenceUnsettled: true as const, collection: input.collection,
+    weeklySchedule: scheduleFor(SCHEDULED_JOBS.find(({ id }) => id === 'dataforseo')!, (storedConstants as { schedules?: ScheduleOverrides } | null)?.schedules, true),
     recoveryFollows: approval.recovery && !schedulePaused(storedConstants, 'dataforseo-recovery'),
     monthlyCapUsd: Math.min(approvedMonthlyCapUsd, saved), configSources: sources,
     laneRegister: documents['config/integrations.json'] as LaneRegister | undefined,

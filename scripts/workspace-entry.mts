@@ -1,34 +1,34 @@
 /** Server composition for the first hosted settings entry. No ambient address,
  * request-selected profile, sole-workspace fallback or serialized authority.
  * Additional routes need their own reviewed entry integration. */
-import { openIdentity, type Identity, type IdentityOptions, type WorkspaceActor } from '../packages/postgres/src/identity.mjs';
-import { openIntegrationOAuthCustody, type IntegrationOAuthCustody } from '../packages/postgres/src/integration-oauth-custody.mjs';
-import { withHostedWorkspaceStore, type CallContext, type WorkspaceStore } from '../packages/postgres/src/store.mjs';
-import { PRODUCT_ENV, workspaceProfile, type WorkspaceProfile } from './product-env.mjs';
-import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
-import { createWorkspaceAdmission, type WorkspaceAdmission, type WorkspaceContext } from './workspace-admission.mjs';
-import { AGENT_RESOURCE_PATH, bearerToken } from './agent-access.mjs';
+import { openIdentity, type Identity, type IdentityOptions, type WorkspaceActor } from '../packages/postgres/src/identity.mts';
+import { openIntegrationOAuthCustody, type IntegrationOAuthCustody } from '../packages/postgres/src/integration-oauth-custody.mts';
+import { withHostedWorkspaceStore, type CallContext, type WorkspaceStore } from '../packages/postgres/src/store.mts';
+import { PRODUCT_ENV, workspaceProfile, type WorkspaceProfile } from './product-env.mts';
+import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mts';
+import { createWorkspaceAdmission, type WorkspaceAdmission, type WorkspaceContext } from './workspace-admission.mts';
+import { AGENT_RESOURCE_PATH, bearerToken } from './agent-access.mts';
 import { towerOperation, isHostedStoredRead, isHostedGoogleDiscovery, liveProviderReadRequest, connectionReadinessRequest,
   credentialWriteRequest, credentialWriteInput, type CredentialWriteMethod,
   providerCollectionRequest, providerCollectionInput, type ProviderCollectionMethod, storedResearchReadRequest,
   assetMutationRequest, assetMutationInput, type AssetMutationMethod, personPreferenceRequest,
-  watchQueryHistoryRequest, watchQueryHistoryRange, siteIconsReadRequest, siteIconsReadInput, siteReportGrantRequest, figuresExportRequest } from './workspace-operations.mjs';
-import { ingestOperation, WATCH_WINDOW_FIELDS } from './workspace-operations.mjs';
-import { isBingAiExportRequest, isCloudflareD1Request, isScheduledJobRunRequest, mediavineCardInput, mediavineCardRequest, type MediavineCardMethod } from './workspace-operations.mjs';
-import { isModelSettingsRequest, isPortfolioBriefRead, modelSettingsInput, type ModelSettingsInput, type ModelSettingsMethod } from './workspace-operations.mjs';
-import { googleOAuthRequest, googleOAuthProvider, ADSENSE_INTEGRATION_START, GOOGLE_INTEGRATION_START } from './workspace-operations.mjs';
-import type { ReportReturn } from '../packages/contract/src/report-return.mjs';
+  watchQueryHistoryRequest, watchQueryHistoryRange, siteIconsReadRequest, siteIconsReadInput, siteReportGrantRequest, figuresExportRequest } from './workspace-operations.mts';
+import { ingestOperation, WATCH_WINDOW_FIELDS } from './workspace-operations.mts';
+import { isBingAiExportRequest, isCloudflareD1Request, isScheduledJobRunRequest, mediavineCardInput, mediavineCardRequest, type MediavineCardMethod } from './workspace-operations.mts';
+import { isModelSettingsRequest, isPortfolioBriefRead, isRunningVersionRead, modelSettingsInput, type ModelSettingsInput, type ModelSettingsMethod } from './workspace-operations.mts';
+import { googleOAuthRequest, googleOAuthProvider, ADSENSE_INTEGRATION_START, GOOGLE_INTEGRATION_START } from './workspace-operations.mts';
+import type { ReportReturn } from '../packages/contract/src/report-return.mts';
 import type { MediavineSettings } from '../packages/contract/src/mediavine.js';
 import type { RuleBacktestInput } from '../packages/contract/src/rule-backtest.js';
 import type { WatchQueryHistoryInput } from '../packages/contract/src/create-watch-window.js';
-import { deepEqual } from './config-documents.mjs';
-import { TOWER_CONFIG_FILES, type ApplyConfigOpsInput, type ChangesetOp } from '../packages/contract/src/configuration.mjs';
-import { analysisAssignmentRequest, analysisWorkflowRequest } from './analysis-workflow-request.mjs';
-import { hostedTaskRequest, hostedTaskProof } from './hosted-task-request.mjs';
-import { PROPOSE_SEARCH_TERMS } from './search-term-tools.mjs';
-import type { SearchTermRequest } from '../packages/contract/src/search-terms.mjs';
+import { deepEqual } from './config-documents.mts';
+import { TOWER_CONFIG_FILES, type ApplyConfigOpsInput, type ChangesetOp } from '../packages/contract/src/configuration.mts';
+import { analysisAssignmentRequest, analysisWorkflowRequest } from './analysis-workflow-request.mts';
+import { hostedTaskRequest, hostedTaskProof } from './hosted-task-request.mts';
+import { PROPOSE_SEARCH_TERMS } from './search-term-tools.mts';
+import type { SearchTermRequest } from '../packages/contract/src/search-terms.mts';
 
-export { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
+export { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mts';
 export { workspaceProfile, type WorkspaceProfile };
 export type WorkspaceEntryBindings = Partial<Record<
   typeof PRODUCT_ENV.workspaceProfile.name | typeof PRODUCT_ENV.workspaceOrigin.name |
@@ -319,14 +319,14 @@ export async function withWorkspaceEntry<T>(env: object, request: Request,
   const reportGrant = siteReportGrantRequest(proof);
   const analysisWorkflow = analysisWorkflowRequest(proof);
   const analysisAssignment = analysisAssignmentRequest(proof);
-  const modelSettings = isModelSettingsRequest(proof), briefingRead = isPortfolioBriefRead(proof);
-  if ((analysisWorkflow || analysisAssignment || modelSettings || briefingRead) && kind !== 'hosted') refuse();
+  const modelSettings = isModelSettingsRequest(proof), briefingRead = isPortfolioBriefRead(proof), versionRead = isRunningVersionRead(proof);
+  if ((analysisWorkflow || analysisAssignment || modelSettings || briefingRead || versionRead) && kind !== 'hosted') refuse();
   if ((!settings && !googleStart && !storedResearch && !isHostedStoredRead(proof) && !isHostedGoogleDiscovery(proof)
       && !connectionReadinessRequest(proof) && !credentialWriteRequest(proof)
       && !providerCollectionRequest(proof) && !mediavineCardRequest(proof) && !liveProviderReadRequest(proof) && !assetMutationRequest(proof)
       && !watchQueryHistoryRequest(proof) && !siteIconsReadRequest(proof) && !figuresExportRequest(proof) && !isCloudflareD1Request(proof) && !isBingAiExportRequest(proof)
       && !personPreferenceRequest(proof) && !isScheduledJobRunRequest(proof) && !task && !reportGrant && !analysisWorkflow && !analysisAssignment
-      && !modelSettings && !briefingRead)
+      && !modelSettings && !briefingRead && !versionRead)
     || selected.kind !== 'workspace' || selected.action === null) refuse();
   const origin = binding(env, 'workspaceOrigin');
   const browser = createBrowserRequestPolicy(origin, localTowerOrigin(env));

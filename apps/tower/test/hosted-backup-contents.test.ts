@@ -6,11 +6,12 @@
 
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BACKUP_PARTS, backupEvidenceFromReport } from "../../../packages/contract/src/backup-evidence.mjs";
-import { captureWorkflowDiagnostic } from "../../../scripts/workflow-diagnostics.mjs";
-import { captureWorkflowOutput } from "../../../scripts/workflow-output.mjs";
+import { BACKUP_PARTS, backupEvidenceFromReport } from "../../../packages/contract/src/backup-evidence.mts";
+import { captureWorkflowDiagnostic } from "../../../scripts/workflow-diagnostics.mts";
+import { captureWorkflowOutput } from "../../../scripts/workflow-output.mts";
+import { stepResult } from "../../../scripts/workflow-trace.mts";
 import { handleHostedWorkflowRead } from "../worker/hosted-workflow-read";
-import { WORKFLOW_DEFINITIONS, type WorkflowsPayload } from "../shared/workflows";
+import { WORKFLOW_DEFINITIONS, installedWorkflows, type WorkflowsPayload } from "../shared/workflows";
 import { createTestStore, postgresUnavailable, type TestStore } from "./postgres-store";
 
 const NOW = Date.parse("2026-09-22T19:30:00.000Z");
@@ -79,12 +80,53 @@ describe.skipIf(postgresUnavailable() !== null)("a backup run on a customer serv
     }
   });
 
+  it("keeps the schedule of a server without a backup worker in the list, so that the owner can pause the backup", async () => {
+    const own = await pg.call.workspaceId();
+    let error: string | null = null;
+    // Such a server plans its other jobs and names no backup.
+    const clock = { fetch: async () => Response.json({ onlyListedJobs: true, hostLanes: false, registeredJobs: ["freshness"], manualJobs: ["freshness"], overrides: null,
+      updatedAt: new Date(NOW).toISOString(), error, jobs: [{ id: "freshness", enabled: true, cron: "0 * * * *", nextRun: null }] }) };
+    const listed = async (owner = own) => {
+      const read = async (path: string) => await (await handleHostedWorkflowRead(new Request(`https://fixture.example.com/api/${path}`), pg.call, NOW, clock, owner))!.json() as WorkflowsPayload;
+      const view = await read("workflows"), jobs = (await read("scheduled-jobs")).runtime?.jobs;
+      expect(jobs).toEqual(view.runtime?.jobs);
+      expect(view.runtime?.manualJobs).toEqual(["freshness"]);
+      expect(view.listedOnly).toEqual(jobs!.some(({ id }) => id === "backup") ? ["backup"] : undefined);
+      expect(installedWorkflows(view, true).some(({ id }) => id === "backup")).toBe(jobs!.some(({ id }) => id === "backup"));
+      return [jobs!.find(({ id }) => id === "backup"), view.workflows.some(({ id }) => id === "backup")];
+    };
+    expect(await listed()).toEqual([undefined, false]);
+
+    // Older than the history the page shows. The alert about a missed backup still counts it.
+    await pg.call.write((tx) => tx.execute(
+      `INSERT INTO noticeos.job_runs (workspace_id, job, started_at, finished_at, outcome, recorded_at)
+       VALUES ($1, 'backup', '2026-08-01T04:00:00Z', '2026-08-01T04:00:26Z', 'ran', '2026-08-01T04:00:26Z')`, [tx.workspaceId]));
+    const nightly = { id: "backup", cron: "0 4 * * *", nextRun: null };
+    expect(await listed()).toEqual([{ ...nightly, enabled: true }, true]);
+    expect(await listed(randomUUID())).toEqual([undefined, false]);
+    error = "waiting";
+    expect(await listed()).toEqual([undefined, false]);
+    error = null;
+
+    await pg.call.write((tx) => tx.execute(
+      `INSERT INTO noticeos.config_documents (workspace_id, document_key, body, version, updated_at, updated_by)
+       VALUES ($1, 'constants', '{"schedules":{"backup":{"enabled":false,"cron":"0 4 * * *"}}}', 1, '2026-09-22T19:00:00Z', 'fixture')`, [tx.workspaceId]));
+    expect(await listed()).toEqual([{ ...nightly, enabled: false }, true]);
+  });
+
   it("sends no folder name and no path, in the contents, the captured output or a diagnostic", async () => {
-    const { text, selectedRun } = await run("exhausted", { state: "failed", summary: "The operation reported a failure.",
+    const { text, selectedRun } = await run("exhausted", { state: "failed", summary: `Could not write private-name to ${OFFSITE}.`,
       output: stored({ folders: 2, unreadable: 1, oldest: null, names: ["private-name"] }),
       diagnostics: { output: captureWorkflowDiagnostic({ folder: OFFSITE, leftovers: ["private-name"] }) } });
     expect(selectedRun?.steps?.[0]?.output?.backup?.offsiteLeftovers?.folders).toBe(2);
     for (const secret of [LOCAL, OFFSITE, "/state", "/srv", "private-sync", "private-name"]) expect(text).not.toContain(secret);
+  });
+
+  it.each([{ ok: true }, { ok: false }, { outcome: "skipped" }])("keeps the fixed sentence of a backup that answered %j", async (answer) => {
+    const { state, summary } = stepResult(answer);
+    const { selectedRun } = await run(state === "failed" ? "exhausted" : "succeeded", { state, summary });
+    expect(summary).toBeTruthy();
+    expect(selectedRun?.steps?.[0]?.summary).toBe(summary);
   });
 
   it.each([["running", null], ["exhausted", { state: "failed" }]] as const)("claims no contents for a run that is %s without a record", async (state, step) => {

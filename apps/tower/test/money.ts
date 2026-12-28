@@ -128,6 +128,22 @@ export async function writeRevenue(store: WorkspaceStore, rows: readonly Revenue
   });
 }
 
+/** A read of an AdSense site that worked, with the days it asked for, or the
+ * day the product was found to have left the site. A last read has both. */
+export interface ReadRow { asset: string; account: string; at: string; from?: string; through?: string; leftOn?: string }
+
+export async function writeReads(store: WorkspaceStore, reads: readonly ReadRow[]): Promise<void> {
+  await store.write(async (tx) => {
+    for (const read of reads) {
+      await tx.execute(
+        `INSERT INTO noticeos.revenue_reads (workspace_id, asset_id, source, account_ref, read_at, first_day, last_day, left_on)
+         VALUES ($1::uuid, $2, 'adsense', $3, $4::timestamptz, $5::date, $6::date, $7::date)`,
+        [tx.workspaceId, read.asset, read.account, read.at, read.from ?? null, read.through ?? null, read.leftOn ?? null],
+      );
+    }
+  });
+}
+
 /** As the Mediavine collector writes a report: map `siteId` to `asset` (kept
  * when already held), write each run, then file its days in the revenue
  * ledger under the run. */

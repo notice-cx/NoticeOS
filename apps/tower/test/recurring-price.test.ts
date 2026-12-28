@@ -4,7 +4,7 @@ import { buildChangeset } from "@shared/changeset";
 import type { FileOp } from "@shared/changeset";
 import type { RecurringCost } from "@shared/financials";
 import { recurringPriceId, recurringPriceOps as buildPriceOps } from "@/lib/recurring-price";
-import { applyDocumentOps, resolveOps, validateSchemaAndSafety } from "../../../scripts/config-documents.mjs";
+import { applyDocumentOps, resolveOps, validateSchemaAndSafety } from "../../../scripts/config-documents.mts";
 
 const recurringPriceOps = (rows: RecurringCost[], index: number, amount: string, month: string, id: string) =>
   buildPriceOps(rows, index, amount, month, id, "2026-08");

@@ -7,8 +7,8 @@ import {
   type IntegrationMonitorDefinition, type IntegrationProviderId, type IntegrationObservation,
 } from '@noticeos/contract';
 import { javascriptInstant, type Transaction, type WorkspaceStore } from '@noticeos/postgres';
-import { SCHEDULED_JOBS, cronIntervalMinutes, scheduleFor, type ScheduleOverrides } from '../../../scripts/scheduled-jobs.mjs';
-import { workspaceProfile } from '../../../scripts/product-env.mjs';
+import { SCHEDULED_JOBS, cronIntervalMinutes, scheduleFor, type ScheduleOverrides } from '../../../scripts/scheduled-jobs.mts';
+import { workspaceProfile } from '../../../scripts/product-env.mts';
 import { ga4CoreCooldown } from './ga4-core.js';
 import { getConfigDocument } from './config-store.js';
 import { resolveCredential } from './credentials.js';
@@ -24,7 +24,7 @@ import { dataForSeoCandidates, dataForSeoTarget, dataForSeoFamiliesFor, DATAFORS
 import { clarityCandidates, resolveClarityTokens, CLARITY_REPORT } from './clarity-dumps.js';
 import { POSTHOG_KEY_SLOT, posthogCandidates, resolvePosthogKeys } from './posthog-dumps.js';
 import { POSTHOG_ACCOUNT_KEY_SLOT } from './posthog-account.js';
-import { DATAFORSEO_OVERDUE_GRACE_HOURS, OS_TIME_ZONE, POSTHOG_FAMILIES, mediavineSyncOn, savedOsTimeZone, siteHost } from '@noticeos/contract';
+import { DATAFORSEO_AI_MODE_REPORT, DATAFORSEO_OVERDUE_GRACE_HOURS, OS_TIME_ZONE, POSTHOG_FAMILIES, mediavineSyncOn, savedOsTimeZone, siteHost } from '@noticeos/contract';
 import { dateInTimeZone } from './time-zone.js';
 import { cellDeclined, posthogSettings, registerMappedAssets, type LaneRegister } from './lane-mapping.js';
 import { eligibleAssets } from './hygiene.js';
@@ -295,7 +295,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
     const history = runs.filter(row => afterEdit(connection, row.started_at));
     await add({ connection, capability, asset, target, detail: lane === 'bing-webmaster' ? target.split('?')[0] : undefined, paused, nextAttemptAt, attemptedSince, requiredSince: since(nowMs, hours), lastSuccessAt: success?.finished_at, observations: await Promise.all(history.map(row => fromLegacy(connection, capability, asset, target, '', row))) });
   };
-  const archive = async (connection: HealthConnection, capability: string, asset: string, target: string, lane: string, plan: { report: string; date?: string; cadenceDays: number; staleAfterHours?: number; afterFirstRun?: boolean }[], paused: boolean, attemptedSince?: string | null) => {
+  const archive = async (connection: HealthConnection, capability: string, asset: string, target: string, lane: string, plan: { report: string; date?: string; cadenceDays: number; staleAfterHours?: number; afterFirstRun?: boolean; onlyWhenNamed?: boolean }[], paused: boolean, attemptedSince?: string | null) => {
     // Latest outcome of each exact report/date, plus its last successful attempt.
     // No age cut-off can make an unresolved failed date disappear.
     const scope = await healthScope(connection, capability, asset, target);
@@ -321,7 +321,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
       payload.items.push({ id: await healthId([connection.provider, capability, asset, target, 'overflow']), provider: connection.provider, capability, label: def.label, asset, report: null, reportDate: null, detail: null, overflow: { target: scope.target, shown: history.length, total: history[0]!.scope_count, atLeast: false, unresolvedFailures: history[0]!.failure_count }, state: 'unknown', lastAttemptAt: null, lastSuccessAt: null, nextAttemptAt: null, failure: 'monitoring', code: 'monitoring', action: 'Inspect report history for the full archive.', coverage: 'monitored' });
     }
     const families = new Map(plan.map(item => [item.report, item]));
-    const wanted = new Map<string, { report: string; date: string; cadenceDays: number; staleAfterHours?: number; row?: DumpRow }>();
+    const wanted = new Map<string, { report: string; date: string; cadenceDays: number; staleAfterHours?: number; onlyWhenNamed?: boolean; row?: DumpRow }>();
     for (const item of plan) {
       // A family with no fixed date is represented by its NEWEST attempt. The
       // history is ordered failures first, so a plain find would stand an old
@@ -329,7 +329,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
       // failed date keeps its own item below either way.
       const row = (item.date ? undefined : history.find(row => row.report === item.report && row.family_rank === 1))
         ?? history.find(row => row.report === item.report && (!item.date || row.report_date === item.date));
-      // It waits for another report first, so before its first run nothing is owed.
+      // It waits for another report first, or for a list that names it, so before its first run nothing is owed.
       if (item.afterFirstRun && !row) continue;
       const date = item.date ?? row?.report_date ?? '';
       wanted.set(familyKey(item.report, date), { ...item, date, row });
@@ -408,7 +408,8 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
         && item.row.status !== 'error' && item.row.cut_short === 0;
       await add({ connection, capability, asset, target, family, detail: [item.report, item.date, ...(lane === 'bing-webmaster' ? [target.split('?')[0]] : [])].filter(Boolean).join(' · '),
         report: item.report || undefined, reportDate: /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : undefined, paused,
-        requiredSince: item.staleAfterHours === undefined ? since(nowMs, item.cadenceDays * 24) : new Date(nowMs - item.staleAfterHours * 3_600_000).toISOString(), observations, verifiedArchive, attemptedSince, lastSuccessAt: item.row?.last_success_at });
+        // Whether a site is still asked for such a report is not known here, so its age is no fault.
+        requiredSince: item.onlyWhenNamed ? null : item.staleAfterHours === undefined ? since(nowMs, item.cadenceDays * 24) : new Date(nowMs - item.staleAfterHours * 3_600_000).toISOString(), observations, verifiedArchive, attemptedSince, lastSuccessAt: item.row?.last_success_at });
     }
   };
 
@@ -512,7 +513,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
       } else if (provider === 'dataforseo') {
         await add({ connection, capability: 'dataforseo-credit' });
         for (const target of await dataForSeoCandidates(env.STORE)) await archive(connection, 'dataforseo-research', target.asset, dataForSeoTarget(target, '', register).propertyRef, 'dataforseo',
-          dataForSeoFamiliesFor(target.asset, today, panel).map(report => ({ report, cadenceDays: DATAFORSEO_REPORT_CADENCE_DAYS[report] ?? 7, staleAfterHours: (DATAFORSEO_REPORT_CADENCE_DAYS[report] ?? 7) * 24 + DATAFORSEO_OVERDUE_GRACE_HOURS, afterFirstRun: DATAFORSEO_COMPETITOR_REPORTS.includes(report) })), cellDeclined(register.assets[target.asset]?.dataforseo));
+          dataForSeoFamiliesFor(target.asset, today, panel, [DATAFORSEO_AI_MODE_REPORT]).map(report => ({ report, cadenceDays: DATAFORSEO_REPORT_CADENCE_DAYS[report] ?? 7, staleAfterHours: (DATAFORSEO_REPORT_CADENCE_DAYS[report] ?? 7) * 24 + DATAFORSEO_OVERDUE_GRACE_HOURS, afterFirstRun: DATAFORSEO_COMPETITOR_REPORTS.includes(report) || report === DATAFORSEO_AI_MODE_REPORT, onlyWhenNamed: report === DATAFORSEO_AI_MODE_REPORT })), cellDeclined(register.assets[target.asset]?.dataforseo));
       } else if (provider === 'clarity') {
         const tokens = resolveClarityTokens(credential.fields.CLARITY_TOKENS);
         for (const target of await clarityCandidates(env.STORE)) if (tokens.has(target.asset)) await archive(connection, 'clarity-export', target.asset, target.domain, 'clarity', [{ report: CLARITY_REPORT, cadenceDays: 1 }], cellDeclined(register.assets[target.asset]?.clarity));

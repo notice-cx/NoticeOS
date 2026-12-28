@@ -160,7 +160,7 @@ describe each tab:
 | **General → Clock** (`/settings#clock`) | the operator's timezone — the IANA zone every intraday chart is drawn in (`config/constants.json` `os_time_zone`) | the current time in that zone, because two neighbouring zone names look equally plausible until you see the time each one gives |
 | **General → Budget** (`/settings#budget`) | monthly data cap, the value of your time; what happens at the cap is a **Stops at the budget** chip beside the meter | a meter of month-to-date data spend against the cap. Local briefing computation is not metered; agent provider bills are imported as costs. There is no inference spending cap |
 | **Alert rules** (`/settings/alert-rules`) | a replay of the rules against an asset's last 30 days, how often the operator responded to each rule by tuning it, then the thresholds: anomaly sensitivity, longest window | sensitivity against the conventional 0.05 ceiling; the longest window as its share of four weeks, with the quietest daily average it still tests |
-| **Data collection** (`/settings/data-collection`) | the schedules of the collections that no connection supplies (nightly reports, live counters, local research — a connection-supplied collection's schedule is on that connection's Manage panel on Integrations), the two declared cadence settings — the panel history window and the panel freshness bar — and every pull endpoint | the window in weeks and its cost per pass; the freshness bar as a meter **inside** the window, which shows how the two values relate, something the bar's number alone does not show. An enabled/paused chip per pull endpoint |
+| **Data collection** (`/settings/data-collection`) | the schedules of the collections that no connection supplies (nightly reports, live counters, local research — a connection-supplied collection's schedule is on that connection's Manage panel on Integrations), the two declared settings for tracked search terms — **Search history to read** and **Stale after** — and every pull endpoint | the history in weeks and its cost per refresh; **Stale after** as a meter **inside** that history, which shows how the two values relate, something its number alone does not show. An enabled/paused chip per pull endpoint |
 | **TV dashboard** (`/settings/tv-dashboard`) | which layout the TV shows, the order and switches of the products, and the countdown the wall display shows — emoji, label, target | the names of the widgets the layout places, then the product list, then the countdown widget itself. With none configured the panel offers **Set a countdown** — the countdown is optional — and the tab always renders, because every install has a TV layout whether or not it has a countdown |
 | **Ownership** (`/settings/ownership`) | the legal entities that own assets (`config/entities.json`) — slug, name, form, jurisdiction | *Assets by owner*: each entity's assets as favicons, and the assets nobody owns under a **No owner** chip, each linking to its Identity card |
 | **Task projects** (`/settings/task-projects`) | the read-only connection, then the project map — asset, task prefix, database — **editable**; a deployed build shows the map as a read-only list | the asset's favicon beside its row; after an Add, the remaining steps that saving the file does not do |
@@ -311,7 +311,7 @@ full height beside several ([doc 14](14-design.md) § Regions).
   layout: the TV draws one and never arranges one.
 - **A layout the Wall could not draw is rejected before it is written, on every
   write path.** The contract's validator runs inside the shared changeset pipeline
-  (`scripts/wall-layout.mjs`, called by `scripts/config-documents.mjs`), so the
+  (`scripts/wall-layout.mts`, called by `scripts/config-documents.mts`), so the
   dev config write path, `PUT /api/config`, the ingest's `applyConfigOps` and
   `pnpm config:apply` all reject it with the validator's own message — the same
   text Settings prints beside the field — and `parseDashboardConfig` fails
@@ -762,7 +762,8 @@ saved projects through the `task-hub-spokes` declared list.
 from Ntasks every minute and files a snapshot (`POST /api/task-snapshot`). The
 row is Available once the newest snapshot read at least one project, Waiting
 for first read while a saved project has not been read, and Stale once the
-newest snapshot is older than twice the runner's cadence.
+newest snapshot is older than twice the runner's cadence, or older than 15
+minutes in a customer workspace.
 
 *The adapter boundary* is `apps/tower/worker/task-source.ts`: the snapshot
 source provides whether it is connected, the board (`GET /api/work`), the Needs

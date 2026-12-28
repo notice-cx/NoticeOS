@@ -2,14 +2,14 @@ import { access } from 'node:fs/promises';
 import { deleteAssetFolders } from './asset-folders.mjs';
 import { loadCustomerWorkflowModule } from './local-customer-workflow-module.mjs';
 import path from 'node:path';
-import { configDocumentFile, configDocumentKey } from './config-documents.mjs';
+import { configDocumentFile, configDocumentKey } from './config-documents.mts';
 import { analyzeSignalHistory, storedSearchMarket, storedValueEvents } from './signal-history-analyze.mjs';
 import { customerArchiveCache } from './customer-archive-cache.mjs';
 import { parseArchive } from './signal-archive.mjs';
 import { DOWNLOADS_MANIFEST } from './signal-downloads.mjs';
 import { publishSignalHistory } from './signal-history.mjs';
 import { parseRoster, refreshAsset } from './signal-panels-refresh.mjs';
-import { SCHEDULED_JOBS, scheduleFor, schedulesRefusal } from './scheduled-jobs.mjs';
+import { SCHEDULED_JOBS, scheduleFor, schedulesRefusal } from './scheduled-jobs.mts';
 
 const REPORT_JOB = SCHEDULED_JOBS.find(job => job.id === 'panel-refresh');
 const FILES = ['config/constants.json', 'config/signal-panels.json', 'config/integrations.json', 'config/value-events.json'];

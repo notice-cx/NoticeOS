@@ -4,9 +4,9 @@ import { createRequire } from 'node:module';
 import { isIP } from 'node:net';
 import path from 'node:path';
 import { holdLock } from './history-files.mjs';
-import { readLocalIdentityMail } from './local-identity-mail.mjs';
+import { mailAddress, readLocalIdentityMail } from './local-identity-mail.mjs';
 import { MANAGED_START_PORTS } from './start-ports.mjs';
-import { customerCollectionPolicy } from './customer-collection-policy.mjs';
+import { customerCollectionPolicy } from './customer-collection-policy.mts';
 import { deletedOn, forgetDeletion } from './customer-deleted-workspaces.mjs';
 
 const FORMAT = 'noticeos-customer-operating/1';
@@ -14,7 +14,7 @@ const MARK = '.noticeos-customer-operating';
 const ROLES = { app: 'noticeos_app', identity: 'noticeos_identity', grant: 'noticeos_service_grant' };
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const EMAIL = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/iu;
-const options = new Set(['format', 'database', 'identitySecret', 'credentialsKey', 'workspaces', 'mailRecipients', 'mailDelivery', 'ntasksOrigin',
+const options = new Set(['format', 'database', 'identitySecret', 'credentialsKey', 'workspaces', 'mailRecipients', 'mailDelivery', 'operatorEmail', 'ntasksOrigin',
   'googleDaily', 'extendedArchives', 'collectorProviders', 'sitePulls', 'siteReports', 'siteChecks', 'calendars', 'models', 'revenueNotices', 'taskFollowups', 'paidDataForSeo', 'demoWorkspaceId']);
 
 export class CustomerOperatingRefused extends Error {}
@@ -120,8 +120,8 @@ export function readComposeCustomerOperating(file, plan, bootstrap) {
 export async function withoutDeletedWorkspace(operating, list, trustedOrigin, localTowerOrigin) {
   const [{ workspaceId }] = operating.workspaces, day = deletedOn(list, workspaceId);
   if (!day) return operating;
-  const { openIdentity } = await import('../packages/postgres/src/identity.mjs');
-  const { readScheduleServices } = await import('../packages/postgres/src/service-grant.mjs');
+  const { openIdentity } = await import('../packages/postgres/src/identity.mts');
+  const { readScheduleServices } = await import('../packages/postgres/src/service-grant.mts');
   const identity = await openIdentity({ connectionString: operating.identityAddress, sessionSecret: operating.identitySecret, trustedOrigin, localTowerOrigin });
   let found;
   try { found = await identity.workspaceSummary(workspaceId); }
@@ -135,10 +135,13 @@ export async function withoutDeletedWorkspace(operating, list, trustedOrigin, lo
   if (!next) throw new CustomerOperatingRefused(`The workspace in customer-runtime.json was deleted on ${day}, and this server has no other active customer. Put the next customer in its place before starting the app.`);
   const others = Object.fromEntries(Object.entries(operating).map(([key, value]) =>
     [key, Array.isArray(value) ? value.filter(entry => entry.workspaceId !== workspaceId) : value]));
-  return { ...others, workspaces: [{ workspaceId: next.workspaceId, serviceId: next.serviceId }], leftOut: { workspaceId, day } };
+  return { ...others, workspaces: [{ workspaceId: next.workspaceId, serviceId: next.serviceId }], leftOut: { workspaceId, day, emailed: Boolean(operating.operatorEmail) } };
 }
 
 function withDelivery(config, operating, file) {
+  if (config.operatorEmail !== undefined && !mailAddress(config.operatorEmail)) {
+    throw new CustomerOperatingRefused('operatorEmail in customer-runtime.json must be one plain email address, such as operator@example.com. Correct it or take it out before starting the app.');
+  }
   if (config.mailDelivery === undefined) {
     if (operating.mailRecipients === undefined) {
       throw new CustomerOperatingRefused('Configure SMTP to deliver mail for workspace members and invitations, or list recipients for the local mailbox.');
@@ -181,7 +184,7 @@ function customerOperating(config, plan, compose = false) {
       || collection.taskFollowups.some(entry => !approvedWorkspaces.has(entry.workspaceId) || !config.ntasksOrigin
         || workspaces.some(binding => binding.serviceId === entry.serviceId))) throw refused();
     return { target, address: app.href, identityAddress: identity.href, grantAddress: grant.href,
-      mailRecipients: config.mailRecipients?.map(email => email.toLowerCase()), workspaces, demoWorkspaceId,
+      mailRecipients: config.mailRecipients?.map(email => email.toLowerCase()), operatorEmail: config.operatorEmail, workspaces, demoWorkspaceId,
       identitySecret: config.identitySecret, credentialsKey: config.credentialsKey,
       ntasksOrigin: taskOrigin(config.ntasksOrigin, plan, Number(app.port)), ...collection,
       siteReports: config.siteReports === true };

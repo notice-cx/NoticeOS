@@ -68,7 +68,7 @@ A loopback-only Tower accepts the sender on the same machine. When the Tower use
 3. Under **Response format**, select **Nightly report envelope** when the address returns the report shape, or **Prometheus metrics page** when it exposes a metrics page that Notice maps into it.
 4. Check that **Nightly fetch** shows **Enabled**, not **Paused**.
 
-The same panel shows **Report endpoint** and **Auth source** for push, **Schedule**, and **Last report** once one has arrived. The nightly fetch runs at 02:30 UTC; change it on **Settings** > **Data collection** under **Nightly reports**.
+The same panel shows **Report endpoint** and **Signs in with** for push, **Schedule**, and **Last report** once one has arrived. The nightly fetch runs at 02:30 UTC; change it on **Settings** > **Data collection** under **Nightly reports**.
 
 ## Push by hand once
 

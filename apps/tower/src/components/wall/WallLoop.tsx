@@ -4,6 +4,7 @@ import { isRetired } from "@shared/asset-setup";
 import { sourceReadings, type ConnectionReads } from "@shared/connection-status";
 import type { WallPayload } from "@shared/wall";
 import { FlowGraph, type FlowEdge, type FlowNode } from "@/components/viz/FlowGraph";
+import { useCustomerServer } from "@/lib/browser-context";
 import { operatorWaiting } from "@/lib/operator-posture";
 import { WallHealthStamp } from "./WallHealthStamp";
 
@@ -21,7 +22,7 @@ const EDGES: readonly FlowEdge[] = [
 ];
 
 /** The five stages from what the payload and the connection reads know. */
-export function loopNodes(data: Pick<WallPayload, "assets" | "attention" | "operator">, connections: ConnectionReads, nowMs: number): FlowNode[] {
+export function loopNodes(data: Pick<WallPayload, "assets" | "attention" | "operator">, connections: ConnectionReads, nowMs: number, customer: boolean): FlowNode[] {
   // A retired site is in none of the counts, even on a TV that shows it.
   const watched = data.assets.filter((asset) => !isRetired(asset.status));
   const retired = new Set(data.assets.filter((asset) => isRetired(asset.status)).map((asset) => asset.id));
@@ -34,7 +35,7 @@ export function loopNodes(data: Pick<WallPayload, "assets" | "attention" | "oper
   const counted = watched.filter((asset) => asset.work);
   const inProgress = counted.reduce((sum, asset) => sum + (asset.work?.inProgress ?? 0), 0);
   const outcomes = data.attention.filter((item) => item.ruleId === "watch-window-closed" && !retired.has(item.asset)).length;
-  const waiting = operatorWaiting(data.operator, nowMs);
+  const waiting = operatorWaiting(data.operator, nowMs, customer);
   const waitingKnown = waiting !== null && !(waiting.count === 0 && (waiting.partial || waiting.stale));
 
   const sense: FlowNode = owed.length === 0
@@ -81,11 +82,12 @@ export interface WallLoopProps {
 
 /** The loop as one band across the TV; a narrow screen stacks it. */
 export function WallLoop({ data, connections, nowMs, timeZone }: WallLoopProps) {
+  const customer = useCustomerServer();
   return (
     <section aria-label="The loop" className="min-w-0" data-wall-loop>
       {connections.snapshot ? <WallHealthStamp snapshot={connections.snapshot} timeZone={timeZone} /> : null}
       <FlowGraph
-        nodes={loopNodes(data, connections, nowMs)}
+        nodes={loopNodes(data, connections, nowMs, customer)}
         edges={EDGES}
         nowMs={nowMs}
         surface="background"

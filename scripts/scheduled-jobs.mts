@@ -1,8 +1,4 @@
 // Stable job identities are separate from their editable local run times.
-//
-// Authored TypeScript: `pnpm generate` writes the
-// `.mjs` the Tower, the Workers' config pipeline and the local runner import,
-// and the `.d.mts` beside it.
 
 // A job is named by its label; its row's state, last run and next run say the
 // rest. `source` names the provider only where the label
@@ -136,7 +132,7 @@ export const SCHEDULED_JOBS: ScheduledJob[] = [
   { id: 'notifications', surface: 'workflow', label: 'Operator notifications', group: 'Notifications', cron: '5 * * * *' },
   { id: 'pull', surface: 'system', label: 'Nightly reports', group: 'Business signals', cron: '30 2 * * *',
     collectNow: [{ provider: 'bing-webmaster', step: 'bing' }] },
-  { id: 'asset-zero', surface: 'system', label: 'NoticeOS report', group: 'System maintenance', cron: '0 3 * * *' },
+  { id: 'asset-zero', surface: 'system', label: 'Notice report', group: 'System maintenance', cron: '0 3 * * *' },
   { id: 'watch-windows', surface: 'workflow', label: 'Outcome checks', group: 'Outcomes', cron: '30 3 * * *' },
   { id: 'hygiene', surface: 'system', label: 'Search accessibility checks', group: 'Asset health', cron: '0 4 * * *', keywords: ['robots', 'sitemap', 'indexing', 'page structure', 'security headers', 'asset icons'] },
   { id: 'clarity', surface: 'system', label: 'Clarity recordings summary', group: 'Business signals', cron: '30 4 * * *',

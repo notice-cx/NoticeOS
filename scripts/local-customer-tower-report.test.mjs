@@ -4,9 +4,9 @@ import path from 'node:path';
 import test from 'node:test';
 import { startLocalCustomer } from './local-customer.mjs';
 import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
-import { SCHEDULED_JOBS, SCHEDULES_FILE, SCHEDULES_POINTER, jobRunName } from './scheduled-jobs.mjs';
-import { ACCEPT_INVITATION_PATH, EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS } from './identity-protocol.mjs';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
+import { SCHEDULED_JOBS, SCHEDULES_FILE, SCHEDULES_POINTER, jobRunName } from './scheduled-jobs.mts';
+import { ACCEPT_INVITATION_PATH, EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS } from './identity-protocol.mts';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mts';
 import { startPlan } from './start.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
@@ -105,6 +105,9 @@ test('customer Tower reports and rolls up alerts once per scheduled occurrence i
     const { workspaceId: east } = eastWorkspace, { workspaceId: west } = westWorkspace;
     seed(east, 'error', 'ran');
     seed(west, 'warn', 'failed');
+    // A failed backup from a time when this workspace stood in for a deleted one is not its job.
+    db.cluster.run(`INSERT INTO noticeos.job_runs(workspace_id,job,started_at,finished_at,outcome,recorded_at)
+      VALUES (:'workspace'::uuid,'backup',now()-interval '1 day',now()-interval '1 day','failed',now())`, { vars: { workspace: east } });
     setSchedule(east, true);
     setSchedule(west, false);
     await restart();

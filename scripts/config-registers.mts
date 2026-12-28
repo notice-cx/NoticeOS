@@ -1,8 +1,6 @@
 // Every list-shaped config register, declared once: which file holds it, the
 // JSON pointer of its container, the container's shape, which field identifies
-// a row, and what each field may hold. `pnpm generate` writes the
-// plain-ESM `config-registers.mjs` and `config-registers.d.mts` beside this
-// file; the Tower re-exports the same object through
+// a row, and what each field may hold. The Tower re-exports the same object through
 // `apps/tower/shared/config-registers.ts`, so the browser and the write lane
 // validate a row against one declaration.
 //
@@ -29,15 +27,15 @@ import {
   POSTHOG_PROJECT_ID_SOURCE,
   SITE_COVER_PATTERN,
   posthogFunnelsRefusal,
-} from '../packages/contract/src/configuration.mjs';
-import type { JsonValue } from '../packages/contract/src/configuration.mjs';
-export type { JsonValue } from '../packages/contract/src/configuration.mjs';
+} from '../packages/contract/src/configuration.mts';
+import type { JsonValue } from '../packages/contract/src/configuration.mts';
+export type { JsonValue } from '../packages/contract/src/configuration.mts';
 export { ASSET_ID_SOURCE };
-import { SEARCH_TERM_MAX_LENGTH, SEARCH_TERM_REASON_MAX_LENGTH } from '../packages/contract/src/search-terms.mjs';
+import { SEARCH_TERM_MAX_LENGTH, SEARCH_TERM_REASON_MAX_LENGTH } from '../packages/contract/src/search-terms.mts';
 import {
   PRODUCT_USE_GROUPS, PRODUCT_USE_EVENT_MAX_LENGTH, PRODUCT_USE_LABEL_MAX_LENGTH,
   PRODUCT_USE_EVENT_PATTERN,
-} from '../packages/contract/src/product-use.mjs';
+} from '../packages/contract/src/product-use.mts';
 
 /** What a field may hold. The type decides the refusal AND the control the
  * Tower renders, so there is no second table mapping one to the other. */
@@ -1035,7 +1033,7 @@ export const CONFIG_REGISTERS: Record<ConfigRegisterKey, ConfigRegister> = {
       },
       // A stored copy that still carries the retired prose fields drops them
       // with a `file-json-delete` licensed by `RETIRED_KEYS`
-      // (`config-documents.mjs`), never by declaring them here again.
+      // (`config-documents.mts`), never by declaring them here again.
       { name: 'docRef', label: 'Doc', type: 'string', required: true, maxLength: 200, describe: 'the doc section that explains it', readOnly: true },
     ],
   },
@@ -1278,13 +1276,13 @@ export const CONFIG_KNOBS: Record<ConfigKnobKey, ConfigKnob> = {
   'panel-refresh-window': {
     file: 'config/signal-panels.json',
     pointer: '/refresh/windowDays',
-    label: 'Panel history window',
+    label: 'Search history to read',
     unit: 'Days',
     owner: 'config/signal-panels.README.md',
     surface: '/settings',
     field: {
       name: 'windowDays',
-      label: 'Panel history window',
+      label: 'Search history to read',
       type: 'integer',
       required: true,
       min: 1,
@@ -1297,13 +1295,13 @@ export const CONFIG_KNOBS: Record<ConfigKnobKey, ConfigKnob> = {
   'panel-freshness-bar': {
     file: 'config/signal-panels.json',
     pointer: '/refresh/freshnessMaxAgeDays',
-    label: 'Panel freshness bar',
+    label: 'Stale after',
     unit: 'Days',
     owner: 'config/signal-panels.README.md',
     surface: '/settings',
     field: {
       name: 'freshnessMaxAgeDays',
-      label: 'Panel freshness bar',
+      label: 'Stale after',
       type: 'integer',
       required: true,
       min: 1,
@@ -1689,7 +1687,7 @@ export function rowRefusal(register: ConfigRegister, value: unknown): string | n
 /**
  * The refusal for a field that may be set when the row is created and not
  * afterwards. A lane rule, not a UI one: a hand-written changeset would still
- * rename the key, so `config-apply-core.mjs` refuses the set too — which also
+ * rename the key, so `config-apply-core.mts` refuses the set too — which also
  * refuses a hand-authored rename, rightly, because a rename needs matching
  * edits in files and collectors this pipeline cannot make. Adding is
  * untouched: a new row must set its key.

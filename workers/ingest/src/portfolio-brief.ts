@@ -2,14 +2,14 @@ import { portfolioReviewAssetIds, PORTFOLIO_REVIEW_FILE } from '@noticeos/contra
 import { getConfigDocument } from './config-store.js';
 import { PORTFOLIO_BRIEF_ABSTENTION, PORTFOLIO_BRIEF_MAX_BYTES, portfolioBriefEvidenceSchema, type PortfolioBriefEvidence, type PortfolioBriefRead, type PortfolioBriefFailure, type PortfolioBriefRefreshRead } from '@noticeos/contract/portfolio-brief';
 import type { WorkflowStepDiagnostics } from '@noticeos/contract';
-import { captureWorkflowDiagnostic } from '../../../scripts/workflow-diagnostics.mjs';
-import { workspaceProfile } from '../../../scripts/product-env.mjs';
+import { captureWorkflowDiagnostic } from '../../../scripts/workflow-diagnostics.mts';
+import { workspaceProfile } from '../../../scripts/product-env.mts';
 import { resolveCredential, type ResolvedCredential } from './credentials.js';
 import { claimLease, releaseLease } from './integration-leases.js';
 import { providerCacheScope } from './provider-read-cache.js';
 import { generateLocalModel, LocalModelError, localModelFailure, LOCAL_MODEL_ID, LOCAL_MODEL_BASE_URL, LOCAL_MODEL_API_TOKEN } from './local-model.js';
 import { LOCAL_MODEL_OUTPUT_TOKENS } from '@noticeos/contract/local-model-settings';
-import { MODEL_GENERATION_TIMEOUT_MS, portfolioBriefFailure } from '../../../scripts/portfolio-brief-failure.mjs';
+import { MODEL_GENERATION_TIMEOUT_MS, portfolioBriefFailure } from '../../../scripts/portfolio-brief-failure.mts';
 import { observeIntegration, tryHealthConnection } from './integration-health-context.js';
 import { portfolioBriefPrompt } from './portfolio-brief-prompt.js';
 import { BriefingResponseError, parsePortfolioBrief, portfolioBriefModelEvidence } from './portfolio-brief-response.js';

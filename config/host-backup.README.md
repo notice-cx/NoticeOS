@@ -85,17 +85,20 @@ copies of older dates. Additional sets stay when they hold table files that no
 normally retained, verified set covers. Local sets share unchanged report files as
 hard links, so removing a set frees only the files that no kept set holds.
 Unrecognized folders, future dates and manual folders are untouched. So is a damaged
-set: its `backup.json` is cut off or no JSON, or its `history/` does not pass the
+set: its `backup.json` is cut off or no JSON, its `backup.json` is gone although its
+`RESTORE.md` names it or this run has read it, or its `history/` does not pass the
 check below. It never counts as complete or as holding table files, the other sets
 rotate without it, and the run saves its new set, fails on Retention and names the
 damaged one. The same applies to a set left as `.backup-previous-<date>` by a run
-that was killed while it replaced that date's incomplete set. A disk or permission
-error on these files stops the removals in that folder instead. On a
+that was killed while it replaced that date's incomplete set. That one goes only
+while `<date>` is a complete set with all its archived table files; when nothing
+shows whether `<date>` is complete, the run names `<date>` and keeps both. A disk or
+permission error on these files stops the removals in that folder instead. On a
 `.backup-previous-<date>`, it also keeps the older days in the other folder.
-New sets carry a `backup.json` completeness manifest; older sets are
-identified by their generated `RESTORE.md`. The earliest count-only reports
-omitted blob-copy failures, so they stay unverified and never qualify as
-complete weekly anchors.
+New sets carry a `backup.json` completeness manifest; sets from before it existed
+are identified by their generated `RESTORE.md`, which does not name that file. The
+earliest count-only reports omitted blob-copy failures, so they stay unverified and
+never qualify as complete weekly anchors.
 
 ## Analytical history
 

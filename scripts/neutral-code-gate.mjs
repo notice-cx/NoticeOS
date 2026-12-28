@@ -7,7 +7,7 @@
 // Nothing here names an asset. The forbidden names are read from this
 // installation's own asset list, so the gate protects whoever runs it: every
 // asset id and domain its config documents key rows by (the registers in
-// `scripts/config-registers.mjs`, read from the installation folder), the
+// `scripts/config-registers.mts`, read from the installation folder), the
 // tracked `neutral-names.json` inventory there (retired names stay protected),
 // and every Google account alias an `integrations.json` `ref` names after
 // `GOOGLE_SIGNAL_ACCOUNTS`, with the `GOOGLE_SERVICE_ACCOUNT_<ALIAS>` secret
@@ -15,9 +15,8 @@
 // zone, since the installation's clock is the saved `os_time_zone` and UTC is
 // the one neutral fallback.
 //
-// It reads product source, `scripts/` (a generated `.mjs` is judged as its
-// authored `.mts`), the product defaults in `config/`, the prose beside them,
-// the operator docs (dated records in `docs/reports/` and `docs/artifacts/`
+// It reads product source, `scripts/`, the product defaults in `config/`, the
+// prose beside them, the operator docs (dated records in `docs/reports/` and `docs/artifacts/`
 // keep their words and are not read), and the test code, which is judged
 // for names only: a time-zone test's data is a zone. The one test that must spell the product's old slug is `OLD_NAME_TEST`.
 //
@@ -39,8 +38,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CONFIG_REGISTERS, escapeRegExp } from './config-registers.mjs';
-import { checkoutRelative, installationDir, installationPath, readablePath } from './installation.mjs';
+import { CONFIG_REGISTERS, escapeRegExp } from './config-registers.mts';
+import { checkoutRelative, installationDir, installationPath, readablePath } from './installation.mts';
 import { readJsonFileSync } from './json-file.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 
@@ -338,7 +337,7 @@ export function isProductFile(file) {
   if (!SOURCE_EXTENSIONS.has(path.extname(posix))) return false;
   if (/(^|\/)(test|tests|__tests__|e2e)\//.test(posix)) return false;
   if (/\.(test|spec)\.[a-z]+$/.test(posix) || /fixture/i.test(posix)) return false;
-  // A generated `.mjs`/`.d.mts` is judged as its authored `.mts`.
+  // A hand-written declaration is judged as the module it describes.
   if (/\.d\.mts$/.test(posix)) return false;
   if (SCRIPTS_PROSE.test(posix)) return false;
   return PRODUCT_FILES.includes(posix) || PRODUCT_DIRS.some((dir) => posix.startsWith(`${dir}/`));
@@ -384,7 +383,6 @@ export function productFiles(root = REPO_ROOT) {
   if (existsSync(path.join(root, CHANGESETS_README))) out.push(CHANGESETS_README);
   return [...new Set(out)]
     .filter(isProductFile)
-    .filter((file) => !(file.endsWith('.mjs') && existsSync(path.join(root, file.replace(/\.mjs$/, '.mts')))))
     .sort();
 }
 

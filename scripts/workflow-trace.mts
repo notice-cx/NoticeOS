@@ -1,12 +1,9 @@
 // Portable instrumentation: bounded redacted diagnostics, no I/O or execution policy.
-//
-// Authored TypeScript: `pnpm generate` writes the
-// `.mjs` the ingest Worker and local runner import and the `.d.mts` beside it.
 
 import type { WorkflowStepDiagnostics, WorkflowStepRun } from '../packages/contract/src/workflows.js';
-import { boundWorkflowRunDiagnostics, captureWorkflowDiagnostic, isWorkflowStepDiagnostics } from './workflow-diagnostics.mjs';
-import { captureWorkflowOutput } from './workflow-output.mjs';
-import { portfolioBriefFailure } from './portfolio-brief-failure.mjs';
+import { boundWorkflowRunDiagnostics, captureWorkflowDiagnostic, isWorkflowStepDiagnostics } from './workflow-diagnostics.mts';
+import { captureWorkflowOutput } from './workflow-output.mts';
+import { portfolioBriefFailure } from './portfolio-brief-failure.mts';
 
 /** An operation's result as the verdict reads it: any shape, every key guarded. */
 type Probe = { readonly [key: string]: unknown } | null | undefined;
@@ -108,7 +105,7 @@ export function createWorkflowRecorder({ now = Date.now, changed = () => {}, fai
         return result;
       } catch (error) {
         if (!diagnostics.error) capture.error(error);
-        Object.assign(step, { state: 'failed', summary: diagnostics.error ? 'This step failed. Open Execution details, then Output in the failed stage.' : 'This step failed. Error diagnostics were not recorded.', finishedAt: new Date(now()).toISOString() });
+        Object.assign(step, { state: 'failed', summary: diagnostics.error ? 'This step failed. Open Run details, then Output in the failed stage.' : 'This step failed. Error diagnostics were not recorded.', finishedAt: new Date(now()).toISOString() });
         try { failed(id, error); } catch { /* a listener cannot change the verdict */ }
         throw error;
       } finally { changed(steps); }

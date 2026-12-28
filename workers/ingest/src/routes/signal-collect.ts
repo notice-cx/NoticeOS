@@ -134,7 +134,7 @@ export async function handleSignalCollect(
       503,
     );
   }
-  const planned = dataForSeoFamiliesFor(asset, dateInTimeZone(nowMs, osTimeZone), serpPanelConfig).filter((family) => dueState(asset, family) !== 'not-due');
+  const planned = dataForSeoFamiliesFor(asset, dateInTimeZone(nowMs, osTimeZone), serpPanelConfig, families ?? []).filter((family) => dueState(asset, family) !== 'not-due');
   const due = planned.filter((family) => dueState(asset, family) === 'due');
   const missing = (families ?? []).filter((family) => !due.includes(family));
   if (missing.length > 0) {
@@ -143,7 +143,7 @@ export async function handleSignalCollect(
         error: 'family_unavailable',
         detail:
           `${asset} has no ${missing.join(', ')} to collect. ` +
-          'The tracked SERP panel and keyword ideas need a tracked search term ' +
+          'The tracked SERP panel, keyword ideas and AI Mode need a tracked search term ' +
           'whose end date has not passed in config/serp-panel.json; add one first. ' +
           'Competitor terms and questions need a competitor report from an earlier day ' +
           `and are collected once every ${DATAFORSEO_MONTHLY_CADENCE_DAYS} days. ` +

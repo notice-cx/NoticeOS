@@ -4,7 +4,7 @@ import { MediavineClient, MediavineError, dates, pacificDay, publishedPart, shif
 import { MEDIAVINE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
 import type { ConnectFacts, MediavineResult, MediavineSettings, MediavineStatus, MediavineSync, PutCredentialInput, PutCredentialResult, DeleteCredentialResult, ScheduledRunResult } from '@noticeos/contract';
 import { mediavineSyncOn } from '@noticeos/contract';
-import type { FileJsonSetOp, JsonValue } from '../../../scripts/config-documents.mjs';
+import type { FileJsonSetOp, JsonValue } from '../../../scripts/config-documents.mts';
 import { applyConfigOps, getConfigDocument, forgetConfigCache } from './config-store.js';
 import { credentialSummary, deleteCredential, putCredential, recordCredentialOutcome, saveMediavineSession } from './credentials.js';
 import { javascriptInstant, type Transaction } from '@noticeos/postgres';

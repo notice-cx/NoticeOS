@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomBytes, randomUUID, verify as verifySignature } from 'node:crypto';
-import { openWorkspaceStore } from '../../packages/postgres/src/store.mjs';
+import { openWorkspaceStore } from '../../packages/postgres/src/store.mts';
 
 const asset = 'archive-app';
 const scope = 'https://www.googleapis.com/auth/webmasters.readonly';

@@ -2,10 +2,10 @@
  * central server-owned action decision precede every maintained API effect.
  * No workspace provisioning or raw organization handler escapes this module. */
 import { sql, type Transaction } from 'kysely';
-import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
+import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
 import { identityEngine, identityMembership, openIdentityDatabase, validateIdentityOptions,
   UUID, IdentityRefused, type IdentityDatabase, type IdentityOptions,
-  type IdentityMembershipFacts, type InvitationMessage } from './identity-engine.mjs';
+  type IdentityMembershipFacts, type InvitationMessage } from './identity-engine.mts';
 
 export type MembershipRole = 'owner' | 'operator' | 'viewer';
 export interface MembershipAuthority extends IdentityMembershipFacts {
@@ -111,7 +111,7 @@ async function value(response: Response): Promise<Record<string, unknown>> {
   const joined = new Uint8Array(size); let offset = 0;
   for (const chunk of bytes) { joined.set(chunk, offset); offset += chunk.byteLength; }
   let data: unknown;
-  try { data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(joined)); } catch { refuse(); }
+  try { data = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(joined)); } catch { refuse(); }
   if (!data || typeof data !== 'object' || Array.isArray(data)) refuse();
   return data as Record<string, unknown>;
 }

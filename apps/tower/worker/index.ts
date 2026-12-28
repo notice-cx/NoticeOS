@@ -16,16 +16,16 @@ import { snapshotRpcData } from "./rpc-data";
 import { BROWSER_SESSION_PATH, handleBrowserSessionRequest, handlePersonalProfileRequest, handleSignInUseRequest } from './browser-session-route';
 import { edgePeer, handleAuthRequest, type AuthEntryBindings } from './auth-route';
 import { handleAgentSignInRequest, isAgentSignInPath } from './agent-sign-in-route';
-import { bearerChallenge, bearerToken } from '../../../scripts/agent-access.mjs';
+import { bearerChallenge, bearerToken } from '../../../scripts/agent-access.mts';
 import { handleMembershipRequest } from './membership-route';
-import { MEMBERSHIP_PATH, ACCEPT_INVITATION_PATH, PERSONAL_PROFILE_PATH } from '../../../scripts/identity-protocol.mjs';
+import { MEMBERSHIP_PATH, ACCEPT_INVITATION_PATH, PERSONAL_PROFILE_PATH } from '../../../scripts/identity-protocol.mts';
 import { demoViewer } from '../shared/demo-viewer';
 import { demoViewerReadResponse, demoViewerResponse } from './demo-viewer-route';
-import { requireStandaloneWorkspace, withWorkspaceEntry, workspaceEntryOrigin, workspaceProfile, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mjs';
-import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mjs';
-import { isCloudflareD1Request, cloudflareD1Request, figuresExportRequest, isBingAiExportRequest } from '../../../scripts/workspace-operations.mjs';
+import { requireStandaloneWorkspace, withWorkspaceEntry, workspaceEntryOrigin, workspaceProfile, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mts';
+import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mts';
+import { isCloudflareD1Request, cloudflareD1Request, figuresExportRequest, isBingAiExportRequest } from '../../../scripts/workspace-operations.mts';
 import { crossOrigin } from './http';
-import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK, isHostedStoredRead, isHostedGoogleDiscovery, connectionReadinessRequest, credentialWriteRequest, providerCollectionRequest, liveProviderReadRequest, mediavineCardRequest, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest } from '../../../scripts/workspace-operations.mjs';
+import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK, isHostedStoredRead, isHostedGoogleDiscovery, connectionReadinessRequest, credentialWriteRequest, providerCollectionRequest, liveProviderReadRequest, mediavineCardRequest, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest, RUNNING_VERSION_PATH } from '../../../scripts/workspace-operations.mts';
 import { type AnnotationWriter, handleAnnotationRequest } from "./annotation-route";
 import { type AssetColumnWriter, handleAssetColumnRequest } from "./asset-column-route";
 import { handleAssetEraseRequest } from "./asset-erase-route";
@@ -51,11 +51,12 @@ import {
 } from "./config-source";
 import { handleIntegrationHealthRequest } from "./connection-status-daily";
 import { handleHostedAnalysisWorkflow } from "./analysis-workflow-route";
-import { analysisAssignmentRequest } from '../../../scripts/analysis-workflow-request.mjs';
+import { analysisAssignmentRequest } from '../../../scripts/analysis-workflow-request.mts';
 import { type CallContext, type StoreBinding, type WorkspaceStore, withWorkspaceStore } from "@noticeos/postgres";
 import { handleDecisionsRequest } from "./decision-route";
 import { handleFlagRequest } from "./flag-route";
 import { answerHostedFeature } from './hosted-feature';
+import { handleVersionRequest, type RunningVersionBinding } from './version-route';
 import { handleHostedAssetMutation } from './hosted-asset-mutation-route';
 import { handleHostedPersonPreference } from './person-preference-route';
 import { JSON_HEADERS, jsonError } from "./http";
@@ -85,7 +86,7 @@ import {
   handleGooglePropertiesRequest,
 } from "./integrations-oauth-route";
 import { type McpIngest, handleMcpRequest, isJourneyMcpTool, isProposalMcpTool, mcpDependencies } from "./mcp-route";
-import { isAnalysisRunTool } from "../../../scripts/analysis-run-tools.mjs";
+import { isAnalysisRunTool } from "../../../scripts/analysis-run-tools.mts";
 import { portfolioSummaryStore, type PortfolioSummaryBucket } from './portfolio-summary';
 import { type RuleBacktester, handleRuleBacktestRequest } from "./rule-backtest-route";
 import { type RunnerIngest, handleRunnerRequest } from "./runner-route";
@@ -93,7 +94,7 @@ import { portfolioBriefEvidence, runTowerCron } from "./tower-cron";
 import { handlePortfolioBriefRequest, type PortfolioBriefIngest } from './portfolio-brief-route';
 import { handleTasksRequest, isTasksPath } from "./tasks-route";
 import { withTaskPeople } from "./task-people";
-import { hostedTaskRequest } from '../../../scripts/hosted-task-request.mjs';
+import { hostedTaskRequest } from '../../../scripts/hosted-task-request.mts';
 import { type WatchWindowWriter, handleWatchWindowRequest } from "./watch-window-route";
 import {
   type WatchQueryHistoryReader,
@@ -120,7 +121,7 @@ declare const __RUNNER_LANE__: boolean;
  * themselves. `ASSETS` is absent because static assets never reach the Worker.
  * `satisfies ExportedHandler<Env>` at the bottom is the deployment contract.
  */
-export interface TowerEnv extends WorkspaceEntryBindings, AuthEntryBindings, DemoPresentationBindings {
+export interface TowerEnv extends WorkspaceEntryBindings, AuthEntryBindings, DemoPresentationBindings, RunningVersionBinding {
   /** The operational store's Hyperdrive binding (wrangler.jsonc; the port
    * pattern). Absent only where nothing reads the store — a test driving a
    * route that never does; every unit of work then refuses, naming it. */
@@ -514,6 +515,10 @@ const towerHandler = {
         return await withWorkspaceEntry(env, proof, () => env.INGEST.siteReportGrant!(proof.clone()));
       } catch { return jsonError('workspace_entry_unavailable', 403); }
     }
+    if (path === RUNNING_VERSION_PATH && profile !== 'demo') {
+      return profile === 'standalone' ? handleVersionRequest(request, env)
+        : answerHostedFeature(request, env, async () => handleVersionRequest(request, env));
+    }
     // On a customer server the host approves the one model address each
     // workspace may call; ingest refuses any other before calling it.
     if (new URL(request.url).pathname === MODEL_BUDGET_PATH) {
@@ -843,7 +848,7 @@ const towerHandler = {
       }
       const started = profile === 'hosted' ? await handleHostedWorkflowRun(request, env, (ask, call) => call.withStore(ctx, async store => {
         const config = towerConfigResolver({ getConfigDocuments: files => ask(proof => env.INGEST.getConfigDocuments(files, proof)) }, compiledConfig());
-        return portfolioBriefEvidence(store, await config(), new Date(), env.NOTICEOS_BACKUP_WORKSPACE !== call.context.workspaceId);
+        return portfolioBriefEvidence(store, await config(), new Date(), { customer: true, hideBackups: env.NOTICEOS_BACKUP_WORKSPACE !== call.context.workspaceId });
       })) : null;
       if (started !== null) return started;
       const mutation = await handleHostedAssetMutation(request, env, ctx);

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
 import { handleTasksRequest, type TaskLaneOptions } from '../vite/task-lane';
-import type { TaskService, TaskServiceCall } from '../../../scripts/task-service.mjs';
+import type { TaskService, TaskServiceCall } from '../../../scripts/task-service.mts';
 
 const PROJECT = { projectId: '8b3adafa-0d35-8bd9-b981-7a238b7cf410', logicalKey: 'example', displayName: 'Example', prefix: 'ex' };
 

@@ -3,6 +3,8 @@ import { test, expect } from './journey-test';
 import { sectionFrames } from './desk-layout';
 import { JOURNEY_ASSET, LAYOUT_REVIEW } from './fixtures';
 import { mockHostedOwner } from './hosted-owner';
+import type { AttentionItem } from '../shared/wall';
+import { WALL_FIXTURE_NOW, wallFixturePayload } from './wall-fixture';
 import { buildWorkflowHistory } from '../vite/workflow-history';
 
 // Measure overflow after layout so a label that fits on one line still passes.
@@ -106,6 +108,53 @@ async function checkTextZoom(page: Page, request: APIRequestContext, paths: stri
     }
   }
 }
+
+/** Pairs of the timeline's printed words that lie over each other. */
+function coveredWords(root: HTMLElement) {
+  const words = [...root.querySelectorAll<HTMLElement>('[data-event-timeline] *')].flatMap(el => {
+    const text = [...el.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join('').trim();
+    if (!text || el.closest('.sr-only') || getComputedStyle(el).visibility === 'hidden') return [];
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const { top, bottom, left, right } = range.getBoundingClientRect();
+    // A label that does not fit its bar drops out of its one-line box.
+    const fit = el.closest('[data-fit-label]')?.getBoundingClientRect();
+    return fit && top >= fit.bottom - 1 ? [] : [{ el, text, top, bottom, left, right }];
+  });
+  return words.flatMap((a, index) => words.slice(index + 1).filter(b => !a.el.contains(b.el) && !b.el.contains(a.el)
+    && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1,
+  ).map(b => `${a.text} / ${b.text}`));
+}
+
+test('no alert timeline label covers another at double phone text', async ({ page, request }, testInfo) => {
+  expect((await request.post('/__journey/reset')).ok()).toBe(true);
+  await page.clock.setFixedTime(new Date(WALL_FIXTURE_NOW));
+  const wall = wallFixturePayload('one');
+  const asset = wall.assets[0]!;
+  // Short bars whose names fit beside them, above them or only inside them.
+  wall.attention = ([[5, 'Home page did not load'], [21, 'Newsletter sent no mail'], [21, 'Pages lost'], [40, 'Sitemap shrank'], [100, 'Speed fell'], [400, 'No data']] as const)
+    .map(([hours, message], index): AttentionItem => {
+      const firedAt = new Date(Date.parse(WALL_FIXTURE_NOW) - hours * 3_600_000).toISOString();
+      return { id: 700 + index, asset: asset.id, assetDisplayName: asset.displayName, severity: index % 2 ? 'warn' : 'error', kind: 'anomaly', message,
+        firedAt, firstFiredAt: firedAt, metric: null, ruleId: 'synthetic-condition', ruleInputs: null, occurrences: 1, correlatedChanges: [] };
+    });
+  wall.snoozed = [];
+  await page.route('**/api/wall', route => route.fulfill({ json: wall }));
+  // The phone's own setting: larger from the first draw.
+  await page.addInitScript(() => new MutationObserver((_changes, observer) => {
+    if (!document.head) return;
+    observer.disconnect();
+    document.head.append(Object.assign(document.createElement('style'),
+      { textContent: '* { -webkit-text-size-adjust: 200% !important; text-size-adjust: 200% !important; }' }));
+  }).observe(document, { childList: true, subtree: true }));
+  await page.goto('/alerts');
+  const week = page.locator('[data-alert-week]');
+  await expect(week.locator('[data-span]')).toHaveCount(6);
+  await page.evaluate(() => document.fonts.ready);
+  expect(await week.locator('[data-tick]').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBe(22);
+  await expect.poll(() => week.evaluate(coveredWords)).toEqual([]);
+  await testInfo.attach('alert timeline', { body: await week.screenshot(), contentType: 'image/png' });
+});
 
 // Text-only resizing: the viewport stays 390px and actual rendered fonts must
 // double. A device-pixel-ratio change would not exercise this layout contract.

@@ -3,12 +3,12 @@
 // provider reports and carries its own date window, evidence and limitations.
 // Missing rows never imply zero and never produce a deprecation recommendation.
 
-import { ESTIMATE_DAYS, FINDING_TRAFFIC, usualRate } from '../packages/contract/src/finding-traffic.mjs';
-import { readJourneyDefinitions, readJourneyPeriod, readJourneySnapshot, journeyDefinitionId } from '../packages/contract/src/journeys.mjs';
-import { posthogFunnelDefinitionId } from '../packages/contract/src/posthog-families.mjs';
-import { readProductUseStages } from '../packages/contract/src/product-use.mjs';
-import { overlapShare, searchTopics } from '../packages/contract/src/search-competitors.mjs';
-import { marketLabel } from '../packages/contract/src/search-market.mjs';
+import { ESTIMATE_DAYS, FINDING_TRAFFIC, usualRate } from '../packages/contract/src/finding-traffic.mts';
+import { readJourneyDefinitions, readJourneyPeriod, readJourneySnapshot, journeyDefinitionId } from '../packages/contract/src/journeys.mts';
+import { posthogFunnelDefinitionId } from '../packages/contract/src/posthog-families.mts';
+import { readProductUseStages } from '../packages/contract/src/product-use.mts';
+import { overlapShare, searchTopics } from '../packages/contract/src/search-competitors.mts';
+import { marketLabel } from '../packages/contract/src/search-market.mts';
 
 /**
  * The market a site's DataForSEO numbers were asked in, as a finding names it:
@@ -518,6 +518,30 @@ function serpPanelSnapshot(families, market) {
     market: market ?? null,
     queries,
   };
+}
+
+/**
+ * What Google AI Mode answered for each tracked query, from the newest report.
+ * Null for a site without the report. A value the report left empty stays null:
+ * a failed search and a link nobody could follow say nothing about the site.
+ */
+function aiModeSnapshot(families) {
+  const input = latestSnapshotRows(families, 'dataforseo-ai-mode');
+  const searches = input
+    .map((row) => ({
+      query: text(row.query).trim(),
+      answerGiven: nullableBoolean(row.answer_given),
+      siteCited: nullableBoolean(row.site_cited),
+      citedUrl: text(row.cited_url) || null,
+      otherDomains: text(row.other_domains)
+        .split('|')
+        .map((domain) => domain.trim())
+        .filter(Boolean),
+      unresolvedLinks: nullableNumber(row.unresolved_links),
+    }))
+    .filter((search) => search.query);
+  if (searches.length === 0) return null;
+  return { reportDate: text(input[0].report_date), searches };
 }
 
 function preferHigherResult(current, candidate) {
@@ -6047,6 +6071,7 @@ export function buildExecutiveSnapshot({
   const allRows = [...families.values()].flat();
   const window = dateWindow(allRows);
   const serpPanel = serpPanelSnapshot(families, market);
+  const aiMode = aiModeSnapshot(families);
   const clarity = claritySnapshot(asset, families, archives);
   return {
     schemaVersion: 1,
@@ -6071,6 +6096,7 @@ export function buildExecutiveSnapshot({
     // Absent, not null, for a property with no panel: the key's presence is the
     // claim that a panel exists.
     ...(serpPanel ? { serpPanel } : {}),
+    ...(aiMode ? { aiMode } : {}),
     // null when no PostHog family was ever collected for this property — the
     // Tower says "not collected", never a row of zeros.
     product: posthog.product,

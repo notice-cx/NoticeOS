@@ -25,7 +25,8 @@ export interface DeltaChipProps {
   className?: string;
 }
 
-/** A trend indicator. The caller chooses its color scale; the glyph always carries direction. */
+/** A trend indicator. The caller chooses its color scale; the glyph always
+ * carries direction. A change that prints as zero reads as no change. */
 export function DeltaChip({
   value,
   render = (n) => formatUsd(n),
@@ -34,21 +35,24 @@ export function DeltaChip({
   directionLabel,
   className,
 }: DeltaChipProps) {
-  const dir = direction(value);
-  const Icon = ICON[dir];
+  const magnitude = render(Math.abs(value));
+  // An arrow or a colour beside a printed zero would contradict it.
+  const level = magnitude === render(0);
+  const Icon = ICON[level ? "flat" : direction(value)];
+  const shownTone = level ? "neutral" : tone;
   return (
     <span
       className={cn(
         "inline-flex items-center gap-0.5 text-sm font-medium tabular-nums text-foreground",
-        TONE_CLASS[tone],
+        TONE_CLASS[shownTone],
         className,
       )}
-      data-tone={tone}
+      data-tone={shownTone}
       title={meaning}
       aria-label={meaning}
     >
       <Icon className="size-3.5" aria-hidden />
-      {render(Math.abs(value))}
+      {magnitude}
       {directionLabel ? ` ${directionLabel}` : null}
     </span>
   );
@@ -75,13 +79,13 @@ export type ChipTone = PerformanceTone | PaceTone | "wall-traffic-decline";
 const TONE_CLASS: Record<ChipTone, string> = {
   neutral: "data-[tone=neutral]:text-foreground",
   "positive-subtle":
-    "data-[tone=positive-subtle]:text-trend-positive/55",
-  positive: "data-[tone=positive]:text-trend-positive/80",
+    "data-[tone=positive-subtle]:text-trend-positive-subtle",
+  positive: "data-[tone=positive]:text-trend-positive-medium",
   "positive-strong":
     "data-[tone=positive-strong]:text-trend-positive",
   "negative-subtle":
-    "data-[tone=negative-subtle]:text-trend-negative/55",
-  negative: "data-[tone=negative]:text-trend-negative/80",
+    "data-[tone=negative-subtle]:text-trend-negative-subtle",
+  negative: "data-[tone=negative]:text-trend-negative-medium",
   "negative-strong":
     "data-[tone=negative-strong]:text-trend-negative",
   "wall-traffic-decline": "data-[tone=wall-traffic-decline]:text-urgent",

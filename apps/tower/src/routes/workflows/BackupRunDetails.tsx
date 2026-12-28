@@ -2,7 +2,7 @@ import { ArrowDown, ArrowRight, Check, CircleHelp, CircleX, Folder } from 'lucid
 import type { ReactNode } from 'react';
 import type { WorkflowRun, WorkflowsPayload } from '@shared/workflows';
 import { formatNextRun, utcRunReference } from '@shared/scheduled-jobs';
-import { OFFSITE_LEFTOVERS_GUIDE, type BackupLocation, type BackupPart, type BackupStatus, type OffsiteLeftovers } from '../../../../../packages/contract/src/backup-evidence.mjs';
+import { OFFSITE_LEFTOVERS_GUIDE, type BackupLocation, type BackupPart, type BackupStatus, type OffsiteLeftovers } from '../../../../../packages/contract/src/backup-evidence.mts';
 import { StatusBanner } from '@/components/surface/StatusBanner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatCalendarDate } from '@/lib/format';
@@ -56,7 +56,7 @@ function Leftovers({ folders, unreadable, oldest, administrator }: OffsiteLeftov
   </StatusBanner>;
 }
 export function BackupExecutionDetails({ children }: { children: ReactNode }) {
-  return <details className="border-t border-border pt-4"><summary className="cursor-pointer text-sm font-medium">Execution details</summary><div className="mt-4">{children}</div></details>;
+  return <details className="border-t border-border pt-4"><summary className="cursor-pointer text-sm font-medium">Run details</summary><div className="mt-4">{children}</div></details>;
 }
 export function BackupRunDetails({ run, captured, pending }: { run: WorkflowRun | null; captured: WorkflowsPayload['backup']; pending: boolean }) {
   const recorded = run && captured?.runId === run.id ? captured : null;

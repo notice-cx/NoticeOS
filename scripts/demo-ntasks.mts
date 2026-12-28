@@ -11,20 +11,20 @@
  */
 import path from 'node:path';
 import { readdirSync } from 'node:fs';
-import { DEMO_READ_ONLY } from './demo-viewer-policy.mjs';
-import { createHostedMcp, MCP_PATH } from './hosted-mcp.mjs';
-import { TASK_MCP_TOOLS } from './hosted-task-mcp.mjs';
-import { McpToolError } from './mcp-protocol.mjs';
-import { CHANGE_STREAM_PATH } from './change-topics.mjs';
-import { areaReadOf, isAreaIcon } from './hosted-task-request.mjs';
-import { demoNtasksSeed } from './demo-ntasks-seed.mjs';
-import { withNoticeosRecords } from './task-service.mjs';
+import { DEMO_READ_ONLY } from './demo-viewer-policy.mts';
+import { createHostedMcp, MCP_PATH } from './hosted-mcp.mts';
+import { TASK_MCP_TOOLS } from './hosted-task-mcp.mts';
+import { McpToolError } from './mcp-protocol.mts';
+import { CHANGE_STREAM_PATH } from './change-topics.mts';
+import { areaReadOf, isAreaIcon } from './hosted-task-request.mts';
+import { demoNtasksSeed } from './demo-ntasks-seed.mts';
+import { withNoticeosRecords } from './task-service.mts';
 import { boardReads, LABEL_READS, readFeed, readLabelled } from './runner/task-service-poll.mjs';
-import type { TaskClaim } from './task-claims.mjs';
-import { TASK_CLOSES_DAYS, tasksClosedSince, tasksClosesSince, summarizeTaskProject } from './task-snapshot-summary.mjs';
-import { AGENT_HISTORY_DAYS, readAgentStats, type AgentStatsProject } from '../packages/contract/src/agent-stats.mjs';
-import type { BeadsProjectInput, BeadsSnapshotInput } from '../packages/contract/src/task-snapshot.mjs';
-import type { generateDemoScenario } from './demo-scenario.mjs';
+import type { TaskClaim } from './task-claims.mts';
+import { TASK_CLOSES_DAYS, tasksClosedSince, tasksClosesSince, summarizeTaskProject } from './task-snapshot-summary.mts';
+import { AGENT_HISTORY_DAYS, readAgentStats, type AgentStatsProject } from '../packages/contract/src/agent-stats.mts';
+import type { BeadsProjectInput, BeadsSnapshotInput } from '../packages/contract/src/task-snapshot.mts';
+import type { generateDemoScenario } from './demo-scenario.mts';
 
 type Scenario = ReturnType<typeof generateDemoScenario>;
 

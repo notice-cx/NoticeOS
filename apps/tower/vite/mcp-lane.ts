@@ -6,10 +6,10 @@
 import type { ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Connect, Plugin } from "vite";
-import { LOCAL_CONNECTION_VARIABLE } from "../../../scripts/database-address.mjs";
-import { MCP_PATH, READ_MODELS_HEADER } from "../../../scripts/hosted-mcp.mjs";
-import { openStandaloneMcp, STANDALONE_MCP_ORIGIN, type StandaloneMcp } from "../../../scripts/standalone-mcp.mjs";
-import type { TaskService } from "../../../scripts/task-service.mjs";
+import { LOCAL_CONNECTION_VARIABLE } from "../../../scripts/database-address.mts";
+import { MCP_PATH, READ_MODELS_HEADER } from "../../../scripts/hosted-mcp.mts";
+import { openStandaloneMcp, STANDALONE_MCP_ORIGIN, type StandaloneMcp } from "../../../scripts/standalone-mcp.mts";
+import type { TaskService } from "../../../scripts/task-service.mts";
 import { readBody } from "./lane";
 
 /** Request headers a handler reads; the hop's own framing stays with the hop. */

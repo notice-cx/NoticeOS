@@ -34,13 +34,13 @@ import { fileURLToPath } from 'node:url';
 import { imageInstallation } from './image-installation.mjs';
 import { ENV_FILE, readInstallationEnv } from './installation-layout.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { REVISION_LABEL, publishedRevision } from './published-image.mjs';
+import { REVISION_LABEL, publishedRevision } from './published-image.mts';
 import { runCommand } from './run-command.mjs';
 import { collectJobArgs } from './signal-collect.mjs';
 import { stackDatabaseCurrent } from './stack-database.mjs';
 import { parseDeclaredHashes, serviceDrift } from './stack-drift.mjs';
 import { holdingStackLock, readVersionMove, writeStackFile } from './stack-operation-files.mjs';
-import { manualScheduledJob } from './scheduled-jobs.mjs';
+import { manualScheduledJob } from './scheduled-jobs.mts';
 import { archiveTransitionArgs } from './customer-archive-transition.mjs';
 
 const ACTIONS = ['status', 'start', 'stop', 'restart', 'logs', 'backup', 'run-job', 'collect', 'capacity', 'refresh-anomalies', 'refresh-comparison', 'customer-archive', 'customer-check', 'customer-google-setup', 'mcp'];
@@ -395,7 +395,7 @@ export async function stackControl(action, input, { run = runCommand, out = proc
     const current = await database(selector, { root, run, env });
     out.write(`database: ${current.ok ? 'has every migration this code carries' : current.line}\n`);
     const left = leftOut(selector.envFile, io);
-    if (left) out.write(`customers: ${leftOutLine(left, { backup: original.has('backup') })}\n`);
+    if (left) out.write(`customers: ${leftOutLine(left, { backup: left.backupClient && original.has('backup') })}\n`);
     const pending = await drift(selector, { run, env }).catch(() => null);
     if (pending?.changed.length) out.write(`settings: ${pending.changed.join(', ')} ${pending.changed.length === 1 ? 'does' : 'do'} not run as installation.env declares; pnpm os:apply shows the change\n`);
     const labelsOf = async service => {
@@ -477,7 +477,8 @@ function leftOut(envFile, io) {
     const state = readInstallationEnv(envFile, io).NOTICEOS_STATE_DIR;
     const { workspaceId } = JSON.parse(io.readFileSync(path.join(state, 'installation/customer-runtime.json'), 'utf8')).workspaces[0];
     const day = deletedOn(path.join(state, '.local/compose-customer', DELETED_WORKSPACES), workspaceId, io);
-    return day && { workspaceId, day };
+    // The app makes no backups without this file, whatever the worker's container does.
+    return day && { workspaceId, day, backupClient: io.existsSync(path.join(state, 'backup-client.json')) };
   } catch { return null; }
 }
 /** Where installation.env publishes the Tower, or why that cannot be read. */

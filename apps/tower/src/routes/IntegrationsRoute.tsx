@@ -373,9 +373,13 @@ export function IntegrationsRoute() {
                           onOpen={(opened) => open(status, opened)}
                         />
                       ))}
-                      {showTempo ? <li data-integration-tile="tempo-mpp" className="flex items-center justify-between gap-3 border-t border-border py-3 first:border-t-0">
-                        <span className="text-sm font-medium">Tempo MPP</span>
-                        <Button asChild variant="ghost" className="min-h-9 rounded-lg" size="sm">
+                      {showTempo ? <li data-integration-tile="tempo-mpp" className="flex items-center gap-3 border-t border-border/70 py-3 first:border-t-0 focus-within:bg-accent-soft hover:bg-muted/60">
+                        <IntegrationLogo provider="tempo-mpp" className="rounded-control!" />
+                        <div className="min-w-0 flex-1 wrap-anywhere">
+                          <span className="block text-sm font-semibold">Tempo MPP</span>
+                          <span className="block text-xs text-muted-foreground">Payments made by AI agents</span>
+                        </div>
+                        <Button asChild variant="ghost" className="min-h-11 min-w-11 rounded-lg px-3 text-sm" size="sm">
                           <Link aria-label="Manage Tempo MPP" to={`?${withProvider(params, "tempo-mpp")}`}>Manage</Link>
                         </Button>
                       </li> : null}
@@ -497,7 +501,7 @@ const OFFERS: Partial<Record<IntegrationProvider["id"], string>> = {
   clarity: "Clicks and scrolling", posthog: "Product usage", crux: "Page speed",
   mediavine: "Ad revenue", adsense: "Ad revenue", stripe: "Payments and subscriptions",
   calendar: "Upcoming events", discord: "Alerts and daily revenue", mercury: "Bank transactions",
-  cloudflare: "D1 backups", ntasks: "Tasks and decisions", "local-model": "Portfolio briefings",
+  cloudflare: "Database backups", ntasks: "Tasks and decisions", "local-model": "Portfolio briefings",
 };
 
 const GROUP_OF: Record<string, (typeof GROUPS)[number]> = {

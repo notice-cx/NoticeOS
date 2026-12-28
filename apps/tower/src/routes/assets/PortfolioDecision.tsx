@@ -1,14 +1,15 @@
 import { ArrowRight } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { isAmber } from "@shared/freshness";
 import type { WallNextUp } from "@shared/wall";
-import { WORK_POLL_CADENCE_HOURS, type WorkPayload } from "@shared/work";
+import type { WorkPayload } from "@shared/work";
 import { PropertyFavicon } from "@/components/PropertyFavicon";
 import { ReadingColumn } from "@/components/surface/SectionLayout";
 import { Button } from "@/components/ui/button";
 import type { SiteLine } from "@/lib/sites-index";
+import { useCustomerServer } from "@/lib/browser-context";
 import { taskPath } from "@/lib/task-path";
+import { tasksOutdated } from "@shared/task-age";
 import { waitingRows } from "./product-work";
 
 /** The wall ranks the most blocking work first. A newer task read uses the
@@ -16,7 +17,8 @@ import { waitingRows } from "./product-work";
 export function PortfolioDecision({ next, lines, work, now }: {
   next?: WallNextUp | null; lines: SiteLine[]; work?: WorkPayload; now: number;
 }) {
-  const current = next && Date.parse(next.capturedAt) <= now && !isAmber(now, next.capturedAt, WORK_POLL_CADENCE_HOURS);
+  const customer = useCustomerServer();
+  const current = next && Date.parse(next.capturedAt) <= now && !tasksOutdated(next.capturedAt, now, customer);
   const requests = (current && (!work?.capturedAt || Date.parse(next.capturedAt) >= Date.parse(work.capturedAt))
     ? next.decisions
     : waitingRows(work).map(({ item, asset }) => ({

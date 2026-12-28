@@ -124,7 +124,7 @@ Each matches a `pnpm os:*` command in a checkout, with the same options and no `
 
 `setup`, `update` and `migrate` run main's newest published image, which the launcher fetches first. `mcp` runs inside the app itself. Every other command runs the image the app runs. Where a message would show a `pnpm os:*` command, it shows the launcher command instead. `os:dev`, `os:prod` and `os:convert-legacy` need a checkout.
 
-[Daily operations](/operate/daily-operations) covers what each command prints. **Settings** > **Installation** in the Tower shows the folder, ports and version, read-only.
+[Daily operations](/operate/daily-operations) covers what each command prints. **Settings** > **Installation** in the Tower shows the folder, the ports and whether a newer version is published, read-only. The version itself is under the list of sections in **Settings**.
 
 ## Update and roll back
 
@@ -146,7 +146,7 @@ In `noticeos status`, the `main:` line shows the newest published commit, read f
 
 A version is the image plus the stack definition copied out of it; update changes both together. The new definition is staged in `stack.next/`. Then `stack/` becomes the new copy, `stack.previous/` keeps the one before, and `NOTICEOS_APP_IMAGE` names the new image. Every service whose declaration changed is recreated as `apply` recreates it: the databases first, with the app and backup worker stopped meanwhile, then the backup worker, then the app, each waiting for health. A database image the new version names is fetched before anything stops.
 
-If a service does not become healthy, the definition, the image line and the services all return to the version before. On success, update replaces the folder's `noticeos` with the new version's, prints the commit `rollback` returns to, and removes the image from two versions ago.
+If a service does not become healthy, the definition, the image line and the services all return to the version before. On success, update replaces the folder's `noticeos` with the new version's, prints the commit `rollback` returns to, and removes the image from two versions ago. When the update came with a database change, it prints that `rollback` cannot return to that commit.
 
 Before it downloads the new version, `update` measures the disk Docker keeps images on, and so does `migrate`. It needs one and a half times the size of the app's current image, plus 2 GiB that stays free for the database: about 5.5 GB for an image of 2.2 GB. When the newest published version is already on this machine, nothing is downloaded and only the 2 GiB count. The disk must also have room for as many new files as that image has. With less, the command says how much is free and how much it needs, and fetches nothing. `docker system df` shows what Docker holds. When Docker reports that it could not unpack an image, the update stops there, even if Docker also names the image as fetched. The app keeps running its current version.
 

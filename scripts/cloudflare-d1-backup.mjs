@@ -8,7 +8,7 @@ import { createGzip } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { BACKUP_APP_ORIGIN, privateBackupFile } from './container-backup-profile.mjs';
 import { doorFromEnv } from './ingest-door.mjs';
-import { CLOUDFLARE_D1_BACKUP_PATH, D1_FAILURE_LABELS, D1_MAX_BYTES, D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER, cloudflareAccountId, d1DatabaseId, d1DatabaseName, d1ProviderFailure, d1Record, d1Receipt, d1Selection } from '../packages/contract/src/cloudflare-d1.mjs';
+import { CLOUDFLARE_D1_BACKUP_PATH, D1_FAILURE_LABELS, D1_MAX_BYTES, D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER, cloudflareAccountId, d1DatabaseId, d1DatabaseName, d1ProviderFailure, d1Record, d1Receipt, d1Selection } from '../packages/contract/src/cloudflare-d1.mts';
 
 class Unavailable extends Error {
   constructor(reason, backupCause, backupProvider) {

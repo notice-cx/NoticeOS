@@ -155,7 +155,7 @@ For a local installation where you want edits to appear at once, check `pnpm os:
    pnpm os:prod
    ```
 
-The app mounts the checkout read-only and refreshes the Tower live. The Wall caption shows **DEV**. For scheduler changes, restart the app with `pnpm os:restart:noticeos`. UI and Worker edits refresh on save. `os:update` stops without changing anything while the app runs live source.
+The app mounts the checkout read-only and refreshes the Tower live. **Settings** > **Installation** shows the commit and **Live source**, and `pnpm os:status` prints `mode: development (mounted checkout)` with the commit on its `app source:` line. For scheduler changes, restart the app with `pnpm os:restart:noticeos`. UI and Worker edits refresh on save. `os:update` stops without changing anything while the app runs live source.
 
 The backup worker does not follow the checkout. After a change to backup code, move it with `pnpm os:dev -- --backup`; `pnpm os:status` names the commit it runs on the `backup source:` line.
 

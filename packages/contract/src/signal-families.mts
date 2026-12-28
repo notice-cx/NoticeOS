@@ -1,4 +1,4 @@
-/** Report family names the collectors own, portable so plain-Node scripts read the generated `.mjs` sibling instead of a copy. */
+/** Report family names the collectors own, portable so plain-Node scripts read them here instead of a copy. */
 
 // ── DataForSEO (the family contract itself is dataforseo.ts) ────────────────
 
@@ -29,6 +29,11 @@ export const DATAFORSEO_PERIODIC_REPORTS = [
   'llm-mentions-chatgpt',
   ...DATAFORSEO_COMPETITOR_REPORTS,
 ] as const;
+
+/** Whether Google AI Mode links to a site for each search the site tracks. A
+ * site is asked about only when its own list of reports names this one: a run
+ * that means every report leaves it out. */
+export const DATAFORSEO_AI_MODE_REPORT = 'ai-mode' as const;
 
 // ── GA4 visitor reports ─────────────────────────────────────────────────────
 

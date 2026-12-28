@@ -104,7 +104,7 @@
 | `typecheck` | Typecheck every workspace. | `pnpm -r --if-present run typecheck` |
 | `build` | Build every workspace. | `pnpm -r --if-present run build` |
 | `prepare` | Remove broken shared pnpm package folders and install the repository's git hooks on `pnpm install`. | `scripts/after-install.mjs` |
-| `generate` | Regenerate every committed file the code writes: compiled `.mts` pairs, the config docs and the command index. | `scripts/generate.mjs` |
+| `generate` | Regenerate every committed file the code writes: the config docs, the command index and the design files. | `scripts/generate.mjs` |
 | `project:prepare` | Prepare repository context only. | `scripts/project-context.mjs` |
 | `ci:failures` | List what fails in CI on main and in the merge queue, one entry per failing case, with new and returning failures first. | `scripts/ci-failures.mjs` |
 | `prs:unreviewed` | List the pull requests whose final commit no reviewer has read, so a change that merged during a CodeRabbit rate limit is reviewed later. | `scripts/review-gaps.mjs` |
@@ -266,16 +266,22 @@ runs after it.
 ## Shared configuration code
 
 Every module under `scripts/` that browser, Worker or Tower TypeScript imports
-is authored as `scripts/<name>.mts`; the checked-in `.mjs` and `.d.mts`
-siblings are TypeScript output, so Node scripts run without a build and a
-TypeScript import of the `.mjs` resolves to the `.mts` source.
-`tsconfig.config-contract.json` compiles the portable modules with no ambient
-types; `tsconfig.config-contract.node.json` adds Node types for the runner and
-terminal adapters. **Edit the `.mts`, then run `pnpm generate`**;
-`pnpm generate -- --check` rejects stale output, and the contract package's
-typecheck runs the same check.
-`config-store-client` and `dev-secrets` stay hand-written because they move
-credentials (`scripts/declaration-lockstep.test.mjs`).
+is written as `scripts/<name>.mts`, and so are the shared modules in
+`packages/contract/src/` and `packages/postgres/src/`. There is no compiled
+copy and no build step: Node removes the types as it loads the file, and Vite,
+Vitest and Wrangler compile it themselves. A change to a source is a change to
+that one file.
+
+- **Import it by its real name, `./x.mts`**, from every file. TypeScript, Vite
+  and Wrangler also accept `./x.mjs` for it; Node does not
+  (`scripts/typescript-sources.test.mjs` finds one).
+- **Use only syntax Node can remove**: no `enum`, no `namespace` with code and
+  no `constructor(readonly x: string)`. The typecheck refuses them.
+- **Two TypeScript projects check the sources.** `tsconfig.config-contract.node.json`
+  covers every one with Node's types. `tsconfig.config-contract.json` lists the
+  portable ones, which the browser or a Worker imports, and gives them no
+  Node types, so a `node:` import there is an error. The contract package's
+  `typecheck` runs both.
 
 ## What it does
 
@@ -330,7 +336,7 @@ Overrides live in the stored `config/constants.json` document at `/schedules`:
 each known job id maps to `{ "enabled": true, "cron": "0 21 * * *", "timezone": "UTC" }`.
 The IANA timezone defaults to UTC; editing timing saves the viewer's timezone;
 pausing preserves the prior cron and timezone. Missing entries use the
-defaults declared in `scripts/scheduled-jobs.mjs`, which
+defaults declared in `scripts/scheduled-jobs.mts`, which
 `scripts/scheduled-jobs.test.mjs` holds equal to the ingest triggers and
 runner configuration. The constants document must be seeded before scheduling
 starts.
@@ -873,7 +879,7 @@ on the authorized restored copy. From the repository root, replace `main` with
 the exact saved address in this offline check.
 
 ```sh
-node --input-type=module -e 'import { customerAddress } from "./scripts/identity-protocol.mjs"; if (!customerAddress(process.argv[1])) throw new Error("Reserved or invalid workspace address")' -- main
+node --input-type=module -e 'import { customerAddress } from "./scripts/identity-protocol.mts"; if (!customerAddress(process.argv[1])) throw new Error("Reserved or invalid workspace address")' -- main
 ```
 
 Stop if the check fails or the address needs to change. Names such as `demo`
@@ -1468,7 +1474,9 @@ object per provider/report/date and writes
 `.local/signal-dumps/downloads/<asset>/<integration>/<report>/<date>.json`
 plus a `manifest.json` that keeps every report day an earlier download or
 `signals:refresh` recorded, so a filtered run never forgets a later
-collection.
+collection. The files are for the commands below: the next `signals:refresh`
+deletes each one that equals its stored report. To keep them, name another
+folder with `--out`.
 
 `signals:history` publishes that downloads folder as Parquet files DuckDB
 reads, one dataset per report family (`scripts/signal-archive.mjs` decides
@@ -1479,6 +1487,10 @@ every generation published in the last 30 days and the newest
 (`KEEP_GENERATIONS_DAYS` in `scripts/history-files.mjs`). To read a
 generation, take the highest-numbered manifest under `generations/` and give
 DuckDB the files it lists, never a glob of `data/`.
+
+`signals:history` reads only the files in the downloads folder, so download without a
+filter first: a report day with no file there is missing from the generation it
+publishes. The next `signals:refresh` puts the recorded days back.
 
 A run reads only the archives that are new or changed, and those it needs to
 write a changed file again: the same family's archives of that month. It keeps
@@ -1497,8 +1509,12 @@ modification time. The limits:
   archive to write its month, it fails and publishes nothing, and the next run
   reads every archive.
 
-To have every archive read, delete `.archive-marks.json`. A change to the archive
-rules does the same.
+To have every archive read, delete `.archive-marks.json` and run `signals:history`
+again. A change to the archive rules does the same.
+
+`signals:refresh` reads stored reports instead of files and keeps no marks. The
+first refresh after a run over files reads every stored report again. So does the
+refresh after one in which a plain copy stood in because the store failed.
 
 `signals:analyze-history` reads one generation into one CSV per report
 family, `executive.json`, `summary.json` and `report.json`, bounded in a
@@ -1525,7 +1541,7 @@ own price:
 
 ```bash
 pnpm signals:collect -- --asset example.com --families serp-panel
-pnpm signals:collect -- --asset example.com                               # every family it is due
+pnpm signals:collect -- --asset example.com                               # every family it is due, except ai-mode
 pnpm signals:collect -- --asset example.com --families 'posthog-*'        # PostHog, through the daily collector
 pnpm signals:collect -- --asset example.com --families posthog --start 2026-09-08 --end 2026-09-22
 pnpm signals:collect -- --asset example.com --families visitor-devices,visitor-landings --start 2026-09-01 --end 2026-09-28   # past days of the GA4 visitor reports
@@ -1569,8 +1585,8 @@ pnpm signals:refresh -- --no-publish        # local preview; Tower advice unchan
 
 Each pass reads its roster, history window and freshness setting from the
 stored `config/signal-panels.json` document through the running ingest, never
-a checkout export. Each enabled asset downloads only missing archives,
-publishes its Parquet history, then analyzes that generation in the bounded
+a checkout export. For each enabled asset it reads the stored reports in place,
+publishes their Parquet history, then analyzes that generation in the bounded
 child. The reports publish together with `signal-trend-daily.csv` — the
 normalized daily asset-level series, the only file in the panel dir that can be
 summed — and `freshness.json`, which grades each integration's newest report
@@ -1585,6 +1601,24 @@ older ones gzipped (`scripts/panel-versions.mts`), and the MCP panel tools
 read them (`scripts/panel-mcp.mts`). It costs nothing: zero provider calls.
 What an asset repo may conclude from a panel is
 [doc 20](../docs/20-signal-panels.md).
+
+`.local/signal-dumps/downloads/<asset>/manifest.json` records the reports a
+panel is made from, also those from before the window. When the store no longer
+lists a recorded report, as after a restored database, the record follows the
+store's list, and the pass says how many reports left the panel. A day returns
+when the store lists it again, with the report the store then has for it. A record
+that is damaged, or gone although the asset has a history, is made again from that
+list, also when a filtered `signals:download` ran in between. A report the store
+lists and cannot give stops that asset's refresh, and the previous panel stays.
+
+An earlier version kept a plain copy of each report beside that file. After the
+last asset, a pass deletes the copies of each asset it refreshed, for up to 10
+minutes from its start; the next pass goes on with the rest. It deletes a copy
+only when the report store has just given the same bytes. It keeps every other
+file and says how many copies it kept. `--no-publish` deletes none. An earlier
+version reads only those files: after going back to one, run
+`signals:download` for each asset before its next refresh, or its panels lack
+the days before the window.
 
 ## The executive rules
 
@@ -1687,15 +1721,14 @@ display names or Google accounts, or any time zone.
 
 **The list comes from the installation, never from the gate.** It is read
 from the documents `pnpm config:export` writes into the installation folder
-(every register in `scripts/config-registers.mjs` keyed by an asset id or a
+(every register in `scripts/config-registers.mts` keyed by an asset id or a
 domain), from the `neutral-names.json` inventory there, and from the Google
 account each source's `ref` in `integrations.json` routes through.
 `pnpm check:neutral -- --names` prints the list and where each name was read.
 
 **What it reads.** Product source (`apps/tower/{src,shared,worker,vite}`,
 `workers/ingest/src`, `packages/contract/src`), the product defaults in
-`config/` and the prose beside them, `scripts/` (a generated `.mjs` is judged
-as its authored `.mts`), every operator document that ships (`docs/**/*.md`,
+`config/` and the prose beside them, `scripts/`, every operator document that ships (`docs/**/*.md`,
 the READMEs, `CONTEXT.md`) except the dated records in `docs/reports/` and
 `docs/artifacts/`, and the test code, judged for names
 only. `-- --files <paths>` judges each named file by the rule it falls under.

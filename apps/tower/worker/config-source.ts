@@ -15,7 +15,7 @@ import type {
 } from "./asset-config";
 import type { CountersConfig } from "./counters";
 import type { WorkspaceStore } from "@noticeos/postgres";
-import { configDocumentKey } from "../../../scripts/config-documents.mjs";
+import { configDocumentKey } from "../../../scripts/config-documents.mts";
 import type { EntityRow } from "../shared/entities";
 import type { DomainOrder, RecurringCost } from "../shared/financials";
 import type { IntegrationsConfig } from "../shared/integrations";
@@ -24,7 +24,7 @@ import { type DashboardConfig, readDashboardConfig } from "../shared/dashboard";
 import { savedOsTimeZone } from "@noticeos/contract/time-zone-setting";
 import { discordRevenueEnabled, findingFloorUsd, portfolioReviewAssetIds, noNightlyReportAssets } from "@noticeos/contract/configuration";
 import { readStripeProductMapping, STRIPE_REVENUE_LANE, stripeProductTargets, stripeRevenueAssignments, TOWER_CONFIG_FILES } from "@noticeos/contract/configuration";
-import type { ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
+import type { ScheduleOverrides } from "../../../scripts/scheduled-jobs.mts";
 
 import type { ConfigDocumentRead, ApplyConfigOpsInput, ApplyConfigOpsResult } from '@noticeos/contract/configuration';
 export type { ConfigDocumentRead } from '@noticeos/contract/configuration';

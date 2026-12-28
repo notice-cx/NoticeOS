@@ -1,9 +1,9 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { openWorkspaceStore, type CallContext, type Transaction } from '@noticeos/postgres';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../../scripts/browser-request-policy.mjs';
-import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
-import { workspaceEntryOrigin, workspaceProfile } from '../../../../scripts/workspace-entry.mjs';
-import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled, type siteReportGrantRequest } from '../../../../scripts/workspace-operations.mjs';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../../scripts/browser-request-policy.mts';
+import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mts';
+import { workspaceEntryOrigin, workspaceProfile } from '../../../../scripts/workspace-entry.mts';
+import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled, type siteReportGrantRequest } from '../../../../scripts/workspace-operations.mts';
 import { bearer } from '../auth.js';
 import { hasSiteReportVerifier, saveSiteReportVerifier, siteReportVerifier } from '../credentials.js';
 import { AssetArchivedError, ingestAuthorizedPulse } from '../db.js';

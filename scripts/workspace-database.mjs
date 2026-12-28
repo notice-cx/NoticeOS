@@ -2,6 +2,7 @@
 // deletion of one (scripts/customer-delete.mjs) both need: a session on the
 // database, its tables, the store of the report files, and the wait for running
 // jobs. Nothing here changes a record, and nothing here can reach a migration.
+import path from 'node:path';
 import { checkedSession } from './psql-session.mjs';
 
 export class RestoreRefused extends Error {}
@@ -35,7 +36,7 @@ export const RESTORE_TABLES = Object.freeze({
   asset_insight_snapshots: BACKUP, asset_insight_snapshot_moves: BACKUP, analytical_exports: BACKUP,
   watch_windows: BACKUP, watch_window_readings: BACKUP, portfolio_briefings: BACKUP,
   traffic_comparison_reports: BACKUP, realtime_traffic_readings: BACKUP, live_traffic_readings: BACKUP,
-  revenue_observations: BACKUP, ledger_entries: BACKUP, mercury_readings: BACKUP, stripe_subscription_snapshots: BACKUP,
+  revenue_observations: BACKUP, revenue_reads: BACKUP, ledger_entries: BACKUP, mercury_readings: BACKUP, stripe_subscription_snapshots: BACKUP,
   mediavine_sites: BACKUP, mediavine_state: BACKUP, mediavine_runs: BACKUP, mediavine_daily: BACKUP,
   tempo_mpp_payments: BACKUP, tempo_mpp_sale_records: BACKUP, tempo_mpp_scans: BACKUP,
   capability_targets: BACKUP, integration_capability_state: BACKUP, integration_health_events: BACKUP,
@@ -44,6 +45,12 @@ export const RESTORE_TABLES = Object.freeze({
 
 export const ARCHIVE_STORE = 'miniflare-R2BucketObject';
 export const isBucket = db => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_mf_objects'").get() !== undefined;
+/** The list of the report files that a restore puts back, in the restore's own folder. */
+export const FILES_PUT_BACK = 'files.json';
+/** What one file of that list can leave in the store when the restore stops: its bytes, the
+ * bytes it replaced, and a half-written copy of either. The app never looks for them. */
+export const leftByRestore = ({ folder, blob, had }) => [blob, had?.blob_id].filter(Boolean)
+  .flatMap(id => [id, `${id}.next`]).map(file => path.join(folder, path.basename(file)));
 
 /** The tables, links and numbered columns of schema `noticeos`, as the database states them. */
 export function describeDatabase(session) {

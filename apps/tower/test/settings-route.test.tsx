@@ -377,7 +377,9 @@ describe("/settings", () => {
     expect(section.getByText("0.0.0.0:5180")).toBeVisible();
     expect(section.getByText("Every device on your network.")).toBeVisible();
     expect(section.getByText("Postgres 5432")).toBeVisible();
-    expect(section.getByText("a".repeat(12))).toBeVisible();
+    // The line under the tabs names a fixed version, so the panel does not repeat it.
+    expect(section.queryByText("Checkout commit")).toBeNull();
+    expect(container.querySelector("#installation")).not.toHaveTextContent("aaaaaaa");
     expect(section.getByText("Newer version published")).toBeVisible();
     expect(container.querySelector('[data-installation-command="update"]')).toHaveTextContent("/srv/noticeos/noticeos update");
     expect(container.querySelector('[data-installation-command="status"]')).toHaveTextContent("/srv/noticeos/noticeos status");
@@ -397,7 +399,9 @@ describe("/settings", () => {
 
     state.installation = { ...facts, live: true, published: null };
     const live = renderPage("installation");
-    expect(within(live.container.querySelector("#installation") as HTMLElement).getByText("Live source")).toBeVisible();
+    const source = within(live.container.querySelector("#installation") as HTMLElement);
+    expect(source.getByText("Live source")).toBeVisible();
+    expect(source.getByText("a".repeat(12))).toBeVisible();
   });
 
   it.each([
@@ -974,7 +978,7 @@ describe("/settings", () => {
     pickSection("data-collection");
     expect(screen.queryByRole("spinbutton", { name: /Counter read interval/ })).toBeNull();
     expect(screen.getByRole("combobox", { name: "Nightly reports · how often" })).toHaveValue("daily");
-    expect(screen.getByRole("spinbutton", { name: /Panel history window/ })).toHaveValue(35);
+    expect(screen.getByRole("spinbutton", { name: /Search history to read/ })).toHaveValue(35);
     expect(within(document.querySelector('[data-pull-asset="meadow.example"]') as HTMLElement).getByText("Enabled")).toBeTruthy();
     expect(within(document.querySelector('[data-pull-asset="northwind.example"]') as HTMLElement).getByText("Paused")).toBeTruthy();
     pickSection("task-projects");
@@ -1649,8 +1653,8 @@ describe("/settings — the collection cadence", () => {
     try {
       const calls = stubFetch();
       renderPage();
-      const history = screen.getByRole("spinbutton", { name: "Panel history window" });
-      const freshness = screen.getByRole("spinbutton", { name: "Panel freshness bar" });
+      const history = screen.getByRole("spinbutton", { name: "Search history to read" });
+      const freshness = screen.getByRole("spinbutton", { name: "Stale after" });
       expect(history).toHaveValue(35);
       expect(freshness).toHaveValue(7);
       const historyHeading = document.querySelector(`label[for="${history.id}"]`)!.parentElement!.parentElement!;
@@ -1792,7 +1796,7 @@ describe("/settings — the collection cadence", () => {
     const calls = stubFetch();
     renderPage();
 
-    const field = screen.getByRole("spinbutton", { name: /Panel history window/ });
+    const field = screen.getByRole("spinbutton", { name: /Search history to read/ });
     fireEvent.change(field, { target: { value: "60" } });
     fireEvent.click(saveBeside(field));
 
@@ -1813,12 +1817,12 @@ describe("/settings — the collection cadence", () => {
     const calls = stubFetch();
     renderPage();
 
-    const field = screen.getByRole("spinbutton", { name: /Panel history window/ });
+    const field = screen.getByRole("spinbutton", { name: /Search history to read/ });
     fireEvent.change(field, { target: { value: "0" } });
     fireEvent.click(saveBeside(field));
 
     // The declaration's own sentence, the same one a 422 would have carried.
-    expect(screen.getByText("Panel history window must be at least 1")).toBeTruthy();
+    expect(screen.getByText("Search history to read must be at least 1")).toBeTruthy();
     expect(calls.some((c) => c.method === "PUT")).toBe(false);
   });
 
@@ -1834,7 +1838,7 @@ describe("/settings — the collection cadence", () => {
     const meter = within(bar as HTMLElement).getByRole("progressbar");
     expect(meter.getAttribute("aria-valuenow")).toBe("7");
     expect(meter.getAttribute("aria-valuemax")).toBe("35");
-    expect(bar).toHaveTextContent("Fits the window");
+    expect(bar).toHaveTextContent("Within the history");
   });
 
   it("marks a freshness bar that falls outside the window", () => {
@@ -1852,7 +1856,7 @@ describe("/settings — the collection cadence", () => {
     stubFetch();
     renderPage();
     const bar = document.querySelector('[data-collection-scale="panel-freshness-bar"]')!;
-    expect(bar).toHaveTextContent("Outside the window");
+    expect(bar).toHaveTextContent("Longer than the history");
   });
 
   it("renders no row for a knob the payload does not carry", () => {
@@ -1868,7 +1872,7 @@ describe("/settings — the collection cadence", () => {
     renderPage();
 
     expect(screen.queryByRole("spinbutton", { name: /Counter read interval/ })).toBeNull();
-    expect(screen.queryByRole("spinbutton", { name: /Panel history window/ })).toBeNull();
+    expect(screen.queryByRole("spinbutton", { name: /Search history to read/ })).toBeNull();
     expect(document.querySelector('[data-collection-scale="panel-refresh-window"]')).toBeNull();
   });
 
@@ -1877,7 +1881,7 @@ describe("/settings — the collection cadence", () => {
     stubFetch();
     renderPage();
 
-    const field = screen.getByRole("spinbutton", { name: /Panel history window/ });
+    const field = screen.getByRole("spinbutton", { name: /Search history to read/ });
     expect((field as HTMLInputElement).disabled).toBe(true);
     expect(pausedStatements()).toBe(1);
     expect(document.querySelector("[data-saves-paused]")).toHaveTextContent(READ_ONLY_REASON);

@@ -8,8 +8,8 @@ import { formatSeriesDate, formatUsd } from "../src/lib/format";
 import type { Locator, Page } from "@playwright/test";
 import { BUILT_APP, test, expect } from "./journey-test";
 import { DESKTOP_ONLY, DEV_SERVER, JOURNEY_ASSET, JOURNEY_FINDING_KEY, JOURNEY_KEY, JOURNEY_NOW, JOURNEY_SEARCH, JOURNEY_SEARCH_FINDING_KEY, JOURNEY_SITE, JOURNEY_TIME_ZONE, LAYOUT_REVIEW, PHONE_NIGHTLY, PR_SMOKE, journeyFindingSnapshot } from "./fixtures";
-import { measureWallFit, wallFitVerdict } from "../../../scripts/wall-fit-measure.mjs";
-import { WALL_PRESETS, wallLayoutWidgets, type WallConfig, type WallWidgetType } from "../../../scripts/wall-layout.mjs";
+import { measureWallFit, wallFitVerdict } from "../../../scripts/wall-fit-measure.mts";
+import { WALL_PRESETS, wallLayoutWidgets, type WallConfig, type WallWidgetType } from "../../../scripts/wall-layout.mts";
 import { WALL_FEED_POLL_MS, WALL_FEED_TV_ROWS, type WallFeedPayload } from "@shared/wall-feed";
 import { WALL_FIXTURE_NOW, WALL_FIXTURE_TIME_ZONE, WALL_FIXTURE_VARIANTS, wallFixturePayload, wallFixtureRealtime } from "./wall-fixture";
 import { WALL_FEED_OS } from "./wall-feed-fixture";
@@ -18,7 +18,7 @@ import { installGoogleConsent } from "./google-consent.mjs";
 import { fetchToRewrite } from "./rewritten-read.mjs";
 import { buildWorkflowHistory } from "../vite/workflow-history";
 import { SCHEDULED_JOBS, jobRunName } from "../shared/scheduled-jobs";
-import { captureWorkflowOutput } from "../../../scripts/workflow-output.mjs";
+import { captureWorkflowOutput } from "../../../scripts/workflow-output.mts";
 import type { WorkflowRun, WorkflowsPayload } from "@shared/workflows";
 import { planWrites, siteDraft } from "@shared/asset-wizard";
 import type { SettingsPayload } from "@shared/settings";
@@ -287,7 +287,7 @@ test("desk pages share the same content edges", { tag: LAYOUT_REVIEW }, async ({
     await page.route("**/api/workflows*", route => route.fulfill({ json: payload }));
     await page.goto(`/workflows/panel-review?run=${encodeURIComponent(trace.id)}`);
     await expect(page.locator("html")).not.toHaveClass(/light/);
-    await page.getByText("Execution details", { exact: true }).click();
+    await page.getByText("Run details", { exact: true }).click();
     const output = page.getByRole("region", { name: "Step output", exact: true });
     const strip = output.locator("[data-kpi-strip]");
     await expect(strip.locator("[data-kpi]")).toHaveCount(4);
@@ -949,7 +949,7 @@ function stripGroups() {
   };
   const groups = ["[data-strip-home]", "[data-strip-clock-group]", "[data-strip-agenda]", "[data-strip-countdown]"]
     .map((selector) => ({ selector, ...rect(strip.querySelector(selector)!) }));
-  const labels = ["[data-strip-version]", "[data-strip-date]", "[data-strip-day-period]", "[data-strip-meeting-cue]", "[data-strip-countdown-unit]"]
+  const labels = ["[data-strip-date]", "[data-strip-day-period]", "[data-strip-meeting-cue]", "[data-strip-countdown-unit]"]
     .flatMap((selector) => {
       const el = strip.querySelector(selector);
       if (!el) return [];
@@ -1400,11 +1400,7 @@ test.describe(() => {
       else expect(found.date.top, `${at}: portrait date follows the clock`).toBeGreaterThanOrEqual(found.time.bottom - 1);
       expect(new Set(found.labels.map((label) => label.family)).size, `${at}: one font family`).toBe(1);
       const labelSize = (selector: string) => found.labels.find(label => label.selector === selector)!.size;
-      const versionSize = labelSize("[data-strip-version]");
-      const dateSize = labelSize("[data-strip-date]");
       const unitSize = labelSize("[data-strip-countdown-unit]");
-      expect(dateSize, `${at}: the date is at least as prominent as build metadata`).toBeGreaterThanOrEqual(versionSize);
-      expect(unitSize, `${at}: the countdown label is at least as prominent as build metadata`).toBeGreaterThanOrEqual(versionSize);
       expect(found.valueSize, `${at}: the countdown figure is no smaller than its unit`).toBeGreaterThanOrEqual(unitSize);
       const physicalScale = width > height ? Math.min(1, width / 1920, height / 1080) : 1;
       for (const label of found.labels) expect(label.size * physicalScale, `${at}: ${label.selector} meets its 11px readable floor`).toBeGreaterThanOrEqual(10.95);
@@ -3472,7 +3468,7 @@ test("a first visit to Home asks for at most 20 files", desktopOnly("the files a
 // the rest in behind it. The TV draws its widgets from read-only modules and
 // must download none of these.
 const DESK_ONLY_MODULE =
-  /\/(src\/components\/(RuleTune|KnobEditor|TaskComposer|Timeline|HandoffTaskBadge)\.tsx|src\/hooks\/useTasks\.ts|(scripts|shared)\/config-registers\.(mjs|ts))$/;
+  /\/(src\/components\/(RuleTune|KnobEditor|TaskComposer|Timeline|HandoffTaskBadge)\.tsx|src\/hooks\/useTasks\.ts|(scripts|shared)\/config-registers\.m?ts)$/;
 
 // The desk's relatives of widgets the Wall no longer draws: the alert rows,
 // the countdown's face and form, the source mark row. The TV must never
@@ -3766,7 +3762,7 @@ for (const [jobId, label] of [['panel-refresh', 'Local research summaries'], ['p
       await page.screenshot({ path: testInfo.outputPath(`local-job-pending-${theme}.png`), fullPage: true });
       await assertNoPageOverflow(page);
       finish();
-      if (jobId === 'backup') await page.getByText('Execution details', { exact: true }).click();
+      if (jobId === 'backup') await page.getByText('Run details', { exact: true }).click();
       const picker = page.getByRole('combobox', { name: 'Run', exact: true });
       await expect(picker).toHaveValue(`${jobId}@manual/${JOURNEY_NOW}`);
       await expect(picker.locator('option:checked')).toContainText('Manual');

@@ -4,24 +4,26 @@ import { mkdirSync, existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { openWorkspaceStore } from '../packages/postgres/src/store.mts';
 import { archiveTransitionArgs, transitionCustomerArchive } from './customer-archive-transition.mjs';
 import { localCustomerReports } from './local-customer-reports.mjs';
 import { findPostgres } from './postgres-dev.mjs';
 import { applyMigrations, bootstrapWorkspace } from './postgres-migrate.mjs';
-import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
-import { REPO_ROOT } from './test-config-isolation.mjs';
+import { openOnLoopbackPort } from './postgres-test-cluster.mts';
+import { REPO_ROOT } from './test-config-isolation.mts';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { Miniflare, bundleWorkerFixture } from './worker-entry-test-fixture.mjs';
 
+/** The day of the stored files and of the report, so that the test can run over midnight. */
+const NOW = Date.parse('2026-08-12T12:00:00.000Z');
 const asset = 'historical-site';
 const archiveRoute = '/api/legacy-archives';
 const manifestRoute = `/api/signal-archives?asset=${asset}`;
 const checksum = value => createHash('sha256').update(value).digest('hex');
 
 function sample(workspace, offset, prefix, originalGoogleDigest = false) {
-  const date = new Date(Date.now() - offset * 86400_000).toISOString().slice(0, 10);
+  const date = new Date(NOW - offset * 86400_000).toISOString().slice(0, 10);
   const at = `${date}T01:00:00.000Z`;
   const pages = [{ request: { dimensions: ['query'] }, response: { rows: [
     { keys: [`stored search ${offset}`], clicks: offset + 2, impressions: 40, ctr: 0.05, position: 3 },
@@ -223,7 +225,7 @@ test('same-store preparation survives restart and enables only the selected work
     const reports = localCustomerReports({ sourceRoot: REPO_ROOT, root: reportRoot, bucket: {
       get(key) { gets.push(key); return bucket.get(key); }, head(key) { return bucket.head(key); },
     } });
-    const time = new Date().toISOString();
+    const time = new Date(NOW).toISOString();
     assert.equal(await reports.run({ store: other, workspaceId: foreign, asset, scheduledAt: time }), null);
     assert.ok(gets.every(key => key.startsWith(`workspaces/${foreign}/`)));
     gets.length = 0;

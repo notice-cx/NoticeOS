@@ -21,20 +21,20 @@ const ran = (statuses = {}) => {
   return { calls, run };
 };
 
-test('generate runs the compiled pairs, then the config docs, then the command index, the Precise tokens, the design download and the database table', () => {
+test('generate runs the config docs, then the command index, the Precise tokens, the design download and the database table', () => {
   const write = ran();
   assert.equal(main([], { run: write.run }), 0);
-  assert.deepEqual(write.calls, [['generate-config-contract.mjs'], ['config-docs.mjs', '--write'], ['scripts-index.mjs', '--write'], ['precise-tokens.mjs', '--write'], ['design-bundle.mjs', '--write'], ['postgres-docs.mjs', '--matrix', '--write']]);
+  assert.deepEqual(write.calls, [['config-docs.mjs', '--write'], ['scripts-index.mjs', '--write'], ['precise-tokens.mjs', '--write'], ['design-bundle.mjs', '--write'], ['postgres-docs.mjs', '--matrix', '--write']]);
   const check = ran();
   assert.equal(main(['--', '--check'], { run: check.run }), 0);
-  assert.deepEqual(check.calls, [['generate-config-contract.mjs', '--check'], ['config-docs.mjs', '--check'], ['scripts-index.mjs', '--check'], ['precise-tokens.mjs', '--check'], ['design-bundle.mjs', '--check'], ['postgres-docs.mjs', '--matrix', '--check']]);
+  assert.deepEqual(check.calls, [['config-docs.mjs', '--check'], ['scripts-index.mjs', '--check'], ['precise-tokens.mjs', '--check'], ['design-bundle.mjs', '--check'], ['postgres-docs.mjs', '--matrix', '--check']]);
 });
 
 test('a failed rewrite stops before the steps that read it; a check reports every stale step', () => {
-  const write = ran({ 'generate-config-contract.mjs': 1 });
+  const write = ran({ 'config-docs.mjs': 1 });
   assert.equal(main([], { run: write.run }), 1);
   assert.equal(write.calls.length, 1);
   const check = ran({ 'config-docs.mjs': 1 });
   assert.equal(main(['--check'], { run: check.run }), 1);
-  assert.equal(check.calls.length, 6);
+  assert.equal(check.calls.length, 5);
 });

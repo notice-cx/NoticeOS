@@ -26,7 +26,7 @@ serves five read-only tools. Each one names the workspace from
 |---|---|
 | `list_panels` | Every asset with a published panel: its latest version, when it was built, and the report families that need attention. |
 | `get_panel` | One version of an asset's panel (the latest unless `version` names another): when it was built, every report family with its newest report day, its age on the day of the read and its collection status, every table with its columns and row count, the versions kept, and the reading rules below in short form. |
-| `get_search_review` | A weekly search summary from a single panel version. It lists tracked-search coverage, comparable dates, the largest week-over-week click changes of Search Console and Bing pages and queries, the largest four-week click changes of Search Console and Bing pages, the pages that dropped out of those reports, the terms and questions competitors win, related source status and SQL to reproduce the figures. |
+| `get_search_review` | A weekly search summary from a single panel version. It lists tracked-search coverage, comparable dates, the largest week-over-week click changes of Search Console and Bing pages and queries, the largest four-week click changes of Search Console and Bing pages, the pages that dropped out of those reports, the terms and questions competitors win, the Google AI Mode answers for the tracked searches, related source status and SQL to reproduce the figures. |
 | `query_panel` | One read-only SQL `SELECT` in DuckDB's dialect over a version's tables, named after their files (`posthog-web-vitals.csv` is `posthog_web_vitals`). It returns the column names and types and at most `max_rows` rows (200 unless named, 2000 at most), and marks a result it cut short. |
 | `read_panel_document` | One of a version's JSON documents: `executive`, `summary`, `freshness` or `report`. A part larger than 64 KB returns as an outline of its keys; `pointer` (a JSON Pointer such as `/items/0`) selects a part. |
 
@@ -146,7 +146,7 @@ asset repo.
 ## Repeated report evidence
 
 A refresh records `stability` inside `freshness.json`, separately from collection
-health. It reads only local downloaded archives, with up to four report dates
+health. It reads only reports that are already stored, with up to four report dates
 per family, 64 archives per refresh and 8 MiB per archive. Tracked-search
 archives go first to retain the request roster. The other families follow
 in name order. Inputs outside those limits, unreadable inputs, empty normalized
@@ -164,9 +164,7 @@ normalized value do. Equal summary totals can accompany changed query rows.
 
 This assessment compares distinct report dates. Same-report-date replacement
 continues to use the archive and manifest rules. Repeated provider answers do
-not change collection health or establish a collection failure. Manual download
-and refresh use one path rule:
-`<root>/<asset>/<integration>/<report>/<reportDate>.json`.
+not change collection health or establish a collection failure.
 
 Backlink findings keep provider-observed new, lost and raw net domain totals.
 A same-report-date referring-domain sample records assessed spam scores using
@@ -282,6 +280,7 @@ four files that are not raw families:
 | `dataforseo-llm-mentions-*.csv` | AI mention totals from Google and ChatGPT, read every 28 days. Each file's newest `report_date` is the day of the reading. Launched assets only. |
 | `dataforseo-competitor-terms.csv` | **What do competitors rank for that we do not?** One row per term and competitor: `competitor_domain`, `competitor_rank`, `competitor_url`, `search_volume`, `keyword_difficulty`. Read every 28 days at most. Only where a competitor report exists. |
 | `dataforseo-competitor-questions.csv` | **Where does an AI answer name a competitor and not us?** One row per question and `ai_platform`: `competitor_domain`, `competitor_url` (the page the answer names), `ai_search_volume`. The same question in other words has its own row. Read every 28 days at most. Only where a competitor report exists. |
+| `dataforseo-ai-mode.csv` | **Does Google AI Mode link to us, and to whom instead?** One row per tracked query of a weekly reading: `answer_given`, `site_cited`, `cited_url` (our first linked page), `cited_pages`, `other_domains` (separated by a vertical bar), `unresolved_links` and `google_links`. An empty `answer_given` is unknown, never "no"; `provider_status` says why a search failed. `site_cited` is false only for an answer that does not link to us, and empty when there is no answer or it is unknown. Only where the settings [name the report](08-seo-geo-signals.md#google-ai-mode-report). |
 | `dataforseo-serp-panel.csv` | The tracked-query result-page panel (doc 08 §S1b). Configured assets only. **Two rows per term** — one per `device` (`mobile`, `desktop`); never sum or average across them. `query_label` groups the rows by the **bet** each query measures, where the panel defines one. |
 | `index-coverage.csv` | **How many of our pages are indexed, and is that number moving?** Bing's own count, one row per measured day, plus the sitemap URL counts we submitted. **Derived** from families already archived — no collector, no quota. See the contract below: it is Bing's index, it is asset-level, and it has no data about any single URL. |
 | `clarity-url-3d.csv` | Behavior rankings from Microsoft Clarity. Configured projects only; an asset that moved to PostHog keeps it as history. |
@@ -777,8 +776,7 @@ add a collector here.
   collections have started. The weekly search collection can end hours later. When
   it ends, the refresh runs once more, unless the next one is due within the
   hour. It goes through each asset in the stored `signal-panels`
-  roster, fetches only
-  archives this machine does not already hold, publishes Parquet history and
+  roster, reads the stored reports in place, publishes Parquet history and
   analyzes that exact generation in a bounded DuckDB child. Reports,
   `signal-trend-daily.csv`, `crux-page-speed.csv` and `freshness.json` become
   visible together at
@@ -789,6 +787,13 @@ add a collector here.
   Integrations page) and records each family's state in that asset's
   `freshness.json`; a failed read is recorded as unavailable and the panel
   still publishes.
+- **It keeps no copy of a report.** Notice stores every collected report
+  compressed, and the refresh reads it from there. An earlier version also kept
+  each report as a plain file under `.local/signal-dumps/downloads/<asset>/`.
+  After a refresh has published an asset's panel, it deletes those files: each
+  one only after the stored report was read again and had the same content. Every
+  other file stays. The panel uses such a file only where the store cannot give
+  its report.
 - **It costs nothing.** A pass makes **zero provider calls**. Every byte it
   writes was already fetched by the collectors above; the refresh reads them
   back out of R2 and Postgres through the running ingest Worker
@@ -818,7 +823,7 @@ one place in the Tower — the **Tracked search terms** card on the asset's own
 
 Neither file can be written whole: both stay out of the config write path's
 `ALLOWED_FILES`, and the card's edits are permitted by the register
-declarations in `scripts/config-registers.mjs`, which the write path also
+declarations in `scripts/config-registers.mts`, which the write path also
 checks to reject any other edit. The days of history a refresh reads and
 `freshnessMaxAgeDays` are edited on `/settings`; the cadence is set in
 `scripts/runner/config.mjs`.

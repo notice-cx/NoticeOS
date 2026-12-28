@@ -1,5 +1,5 @@
 import { productDataRows } from './product-data-pack.mjs';
-import { serpDomainSource } from './panel-serp-organic.mjs';
+import { googleLinkKind, serpDomainSource } from './panel-serp-organic.mts';
 // One reading of the provider archive.
 //
 // A signal archive is one provider answer as a collector stored it: an envelope
@@ -51,6 +51,12 @@ import { serpDomainSource } from './panel-serp-organic.mjs';
 // that panel's labels, never "unclustered", and a rename in config changes the
 // collections that follow, never the ones archived.
 //
+// `dataforseo-ai-mode.csv` is one row per tracked query. `answer_given` and
+// `site_cited` are `true | false | (empty)` in the same way: both are empty when
+// the search failed. `site_cited` is false only for an answer without the site:
+// it is also empty when Google gave no answer, and when no link names the site
+// and `unresolved_links` counts links whose page is not known.
+//
 // `ga4-js-errors.csv`: "no rows" is either a real zero or a family GA4 could
 // not be queried for (no custom dimension registered). The manifest separates
 // them — the second case is a `ga4_custom_dimension_unregistered` run that
@@ -84,12 +90,12 @@ import { serpDomainSource } from './panel-serp-organic.mjs';
 // nobody collected.
 
 import { createHash } from 'node:crypto';
-import { readJourneyDefinitions, readJourneyPeriod, journeyDefinitionId } from '../packages/contract/src/journeys.mjs';
+import { readJourneyDefinitions, readJourneyPeriod, journeyDefinitionId } from '../packages/contract/src/journeys.mts';
 
 import {
   POSTHOG_FAMILIES as CONTRACT_POSTHOG_FAMILIES,
   POSTHOG_FAMILY_ROWS,
-} from '../packages/contract/src/posthog-families.mjs';
+} from '../packages/contract/src/posthog-families.mts';
 
 /** The provenance columns every row starts with, in this order: whose site,
  * which report day, when it was collected, the provider's data state, and
@@ -695,7 +701,7 @@ function clarityFieldName(field) {
  * without a field must still produce that column empty, and an empty family
  * still gets its header (`posthogColumns`), so "PostHog answered with nothing"
  * and "nobody collected this family" stay two different files. The list is the
- * contract's (`posthog-families.mjs`), not a copy.
+ * contract's (`posthog-families.mts`), not a copy.
  */
 export const POSTHOG_FAMILIES = new Map(
   CONTRACT_POSTHOG_FAMILIES.map((family) => [family, POSTHOG_FAMILY_ROWS[family]]),
@@ -1023,6 +1029,76 @@ function flattenSerpPanel(archive) {
   });
 }
 
+/** Every link an AI Mode answer gives as text or as a source, in the order the
+ * answer has them. Ads and product offers are not among them. */
+function aiModeLinks(element) {
+  const type = string(element?.type);
+  if (type === 'ai_overview_paid' || type === 'ai_overview_shopping') return [];
+  return [
+    ...(type === 'ai_overview_video_element' ? [element] : []),
+    ...[...array(element?.links), ...array(element?.references)].map(record).filter(Boolean),
+    ...[...array(element?.items), ...array(element?.components)].map(record).filter(Boolean).flatMap(aiModeLinks),
+  ];
+}
+
+/** One row per tracked query: whether Google AI Mode answered it, whether the
+ * answer links to the site, and which other sites it links to. What could not be
+ * read stays empty. A failed search is not "not cited", and neither is an answer
+ * with a redirect of Google's whose page is not known. */
+function flattenAiMode(archive) {
+  const ourDomain = hostOf(archive.propertyRef || archive.asset);
+  return array(archive.pages).map((pageValue) => {
+    const page = record(pageValue);
+    const envelope = record(page?.request);
+    const request = record(envelope?.body);
+    const response = record(page?.response);
+    const task = record(array(response?.tasks)[0]);
+    // A task that worked and lists no result says that Google gave no answer.
+    const empty = Number(task?.status_code) === 20000 && Array.isArray(task?.result) && task.result.length === 0 && Number(task.result_count ?? 0) === 0;
+    const result = empty ? {} : record(array(task?.result)[0]);
+    const label = string(envelope?.label).trim();
+    const base = {
+      ...baseRow(archive),
+      provider_cost_usd: scalar(response?.cost),
+      provider_attempts: scalar(envelope?.attempts),
+      row_grain: 'ai-mode-search',
+      query: string(result?.keyword) || string(request?.keyword),
+      device: serpPageDevice(request, task),
+      ...(label ? { query_label: label } : {}),
+    };
+    if (!result) {
+      // An archived search without a response is one whose answer never arrived.
+      const failed = response ? Number(task?.status_code) !== 20000 && string(task?.status_message) : 'No answer arrived.';
+      return { ...base, answer_given: '', site_cited: '', cited_url: '', cited_pages: '', other_domains: '',
+        unresolved_links: '', google_links: '', provider_status: failed || 'Provider returned no result.' };
+    }
+    const answers = array(result.items).map(record).filter((item) => string(item?.type) === 'ai_overview');
+    const readable = answers.some((item) => string(item?.markdown).trim() !== '' || array(item?.items).length > 0);
+    const declared = array(result.item_types).map(string).includes('ai_overview');
+    const answerGiven = readable ? true : answers.length > 0 || declared ? '' : false;
+    // One page can be linked several times, and with another passage marked each time.
+    const links = new Map(answers.flatMap(aiModeLinks).map((link) => {
+      const url = string(link.url).trim().split('#')[0];
+      return [url || string(link.domain), { url, host: hostOf(url || link.domain), google: googleLinkKind(url || `https://${string(link.domain)}/`) }];
+    }));
+    const count = (kind) => [...links.values()].filter((link) => link.google === kind).length;
+    const pages = [...links.values()].filter((link) => link.google === null && link.host !== '');
+    const ours = pages.filter((link) => isOurDomain(link.host, ourDomain));
+    const unresolved = count('redirect');
+    return {
+      ...base,
+      answer_given: answerGiven,
+      site_cited: ours.length > 0 ? true : answerGiven !== true || unresolved > 0 ? '' : false,
+      cited_url: ours.find((link) => link.url !== '')?.url ?? '',
+      cited_pages: ours.length,
+      other_domains: [...new Set(pages.filter((link) => !ours.includes(link)).map((link) => link.host))].join('|'),
+      unresolved_links: unresolved,
+      google_links: count('own'),
+      provider_status: '',
+    };
+  });
+}
+
 /** The two lists about competitors: one provider call per competitor, whose
  * name is in the request because no answer repeats it. */
 function flattenCompetitorReport(archive) {
@@ -1076,6 +1152,7 @@ function flattenDataForSeo(archive) {
   // The panel's archive holds many result pages: one provider call per
   // (tracked query, device), all under a single manifest row.
   if (archive.report === 'serp-panel') return flattenSerpPanel(archive);
+  if (archive.report === 'ai-mode') return flattenAiMode(archive);
   if (archive.report === 'competitor-terms' || archive.report === 'competitor-questions') return flattenCompetitorReport(archive);
 
   const { response, result } = dataForSeoResult(archive);
@@ -1391,7 +1468,7 @@ const SNAPSHOT_REPORTS = new Set([
   'dataforseo-ranked-keywords', 'dataforseo-backlinks-summary',
   'dataforseo-backlinks-referring-domains', 'dataforseo-backlinks-anchors',
   'dataforseo-keyword-ideas', 'dataforseo-serp-competitors', 'dataforseo-serp-panel',
-  'dataforseo-competitor-terms', 'dataforseo-competitor-questions',
+  'dataforseo-competitor-terms', 'dataforseo-competitor-questions', 'dataforseo-ai-mode',
 ]);
 
 function hasReportingWindow(value) {

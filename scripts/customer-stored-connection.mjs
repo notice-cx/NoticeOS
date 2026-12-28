@@ -1,5 +1,5 @@
-import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
-import { credentialBinding, unsealCredential } from './sealed-credential.mjs';
+import { openWorkspaceStore } from '../packages/postgres/src/store.mts';
+import { credentialBinding, unsealCredential } from './sealed-credential.mts';
 
 export async function readCustomerConnection({ address, workspaceId }, provider) {
   const store = openWorkspaceStore(address, { workspaceId, maxConnections: 1 });

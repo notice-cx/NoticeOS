@@ -4,7 +4,7 @@ import { globSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
-import { REPO_ROOT } from './test-config-isolation.mjs';
+import { REPO_ROOT } from './test-config-isolation.mts';
 
 // `pnpm --filter @noticeos/tower run test:journeys -- -g <title>` hands the
 // script a literal `--` before the options, and Playwright ignores every

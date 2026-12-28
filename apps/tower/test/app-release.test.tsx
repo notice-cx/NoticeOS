@@ -7,7 +7,7 @@ import { createBrowserRuntime } from '@/lib/browser-runtime';
 import { createBrowserEntry } from '@/lib/browser-entry';
 import { AppUpdateNotice } from '@/BrowserEntry';
 import { tabSelectionKey } from '@/lib/browser-session';
-import { WORKSPACE_SELECTION_HEADER } from '../../../scripts/browser-request-policy.mjs';
+import { WORKSPACE_SELECTION_HEADER } from '../../../scripts/browser-request-policy.mts';
 import { BrowserRuntimeProvider, useOwnerPreferences } from '@/lib/browser-context';
 
 const A = 'a'.repeat(64);

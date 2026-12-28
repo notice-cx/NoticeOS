@@ -1,5 +1,5 @@
-export * from '../../../scripts/scheduled-jobs.mjs';
-import { SCHEDULED_JOBS, collectNowStep, scheduleFor, scheduleTimezone, type ScheduleOverrides, type ScheduleStatus, type ScheduledJob } from '../../../scripts/scheduled-jobs.mjs';
+export * from '../../../scripts/scheduled-jobs.mts';
+import { SCHEDULED_JOBS, collectNowStep, scheduleFor, scheduleTimezone, type ScheduleOverrides, type ScheduleStatus, type ScheduledJob } from '../../../scripts/scheduled-jobs.mts';
 import { Cron } from 'croner';
 import { TEMPO_MPP_SOURCE } from '@noticeos/contract/tempo-mpp';
 
@@ -7,6 +7,9 @@ export interface ScheduledJobsPayload {
   overrides: ScheduleOverrides | null;
   runtime: ScheduleStatus | null;
   runtimeFresh: boolean;
+  /** Jobs in `runtime` that the server lists and does not run, so that an owner
+   * can still pause them: the backup of a server without a backup worker. */
+  listedOnly?: readonly string[];
 }
 
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

@@ -80,7 +80,8 @@ turn sign-in on again. People keep their accounts, and the demo stays at
 2. Choose the set. A day with several has one folder for each: `<date>` is the
    first, and the `<date>-<HHMMSS>` folders after it sort by age. To choose by
    time, read `startedAt` in each set's `backup.json`. Copy the folder with its `recovery` folder to `~/incoming/<date>` over a private
-   connection, then load it:
+   connection. Take `restore.sh` from the version you installed in step 1: a copy
+   from another version can stop before it loads anything. Then load the set:
 
    ```sh
    chmod -R go= ~/incoming
@@ -203,7 +204,7 @@ alert, so step 1 lists every date.
    NOTICEOS_IMAGE=$(sed -n 's/^NOTICEOS_APP_IMAGE=//p' ~/noticeos/installation.env | tr -d '"')
    notice_tool --input-type=module - "$MOVE/roles/credentials.json" "$HOME/noticeos/state/installation/customer-runtime.json" <workspace_id> <service_id> <<'JS'
    import { readFileSync } from 'node:fs';
-   import { openPlatformProvisioning } from './packages/postgres/src/platform-provisioning.mjs';
+   import { openPlatformProvisioning } from './packages/postgres/src/platform-provisioning.mts';
    const [, , credentials, runtime, workspaceId, serviceId] = process.argv;
    const logins = JSON.parse(readFileSync(credentials, 'utf8')), settings = JSON.parse(readFileSync(runtime, 'utf8'));
    const provisioning = openPlatformProvisioning({ platformConnectionString: logins.noticeos_platform.loopback,
@@ -303,6 +304,29 @@ lets the sign-in logins connect.
 
 It returns to the version before the last update, after you type `rollback`,
 and is checked like an update. It refuses when the database changed since that
-version. Going back then means loading the backup from step 2 of the update into
+version, and the last line of `update` says so. Which way back is left depends on
+the older version.
+
+**It can run on the changed database**, as it can when migration 0045 is the only
+change. The top of a migration's file in
+[`db/postgres/migrations/`](../../db/postgres/migrations/) usually says what it
+means for an older version; `update` does not check that. Go back with `update`,
+pinned to the older version's image. The data stays as it is.
+
+1. In `~/noticeos/state/installation/customer-runtime.json`, take every report
+   name that only the newer version knows out of the `families` lists, such as
+   `competitor-terms` and `competitor-questions`. The older version does not start
+   with a name it does not know, and `update` then returns to the newer one.
+2. Read the older version's commit, then put it in place of `<commit>`:
+
+   ```sh
+   grep revision ~/noticeos/stack-apply/previous-version.json
+   NOTICEOS_IMAGE=ghcr.io/notice-cx/noticeos:<commit> ~/noticeos/noticeos update
+   ```
+
+3. Check it like an update.
+
+**It cannot, or you are not sure.** Load the backup from step 2 of the update into
 a new, empty installation of the older version, as in
-[Restore onto another machine](#restore-onto-another-machine).
+[Restore onto another machine](#restore-onto-another-machine). What was recorded
+after that backup is lost.

@@ -37,6 +37,7 @@ import { WallTimelineWidget } from "@/components/wall/WallTimeline";
 import { WallWork } from "@/components/wall/WallWork";
 import { useNow } from "@/hooks/useNow";
 import { agentsWeek } from "@/lib/agents-week";
+import { useCustomerServer } from "@/lib/browser-context";
 import { cn } from "@/lib/utils";
 import { wallIssues } from "@/lib/wall-issues";
 import { attentionTickerItems, portfolioIssues } from "@/lib/attention-ticker";
@@ -59,6 +60,8 @@ export interface WallCanvasProps {
   meetings?: CalendarUpcoming | null;
   calendarState?: CalendarReadState;
   weather?: WallWeatherState;
+  /** The running version in words, for the strip. */
+  version?: string;
   /** The independent 30-second GA4 read; failure never blanks a card. */
   ga4Realtime?: Ga4RealtimePayload;
   ga4RealtimeError?: boolean;
@@ -132,6 +135,7 @@ export function WallCanvas({
   meetings,
   calendarState,
   weather,
+  version,
   ga4Realtime,
   ga4RealtimeError = false,
   reportGa4Today,
@@ -141,6 +145,7 @@ export function WallCanvas({
 }: WallCanvasProps) {
   // Site display settings apply to the per-site views of the portfolio.
   const { data, hidden } = wallOnTv(payload);
+  const customer = useCustomerServer();
 
   function draw(widget: WallWidget): ReactNode {
     switch (widget.type) {
@@ -155,6 +160,7 @@ export function WallCanvas({
             calendarState={calendarState}
             weather={weather}
             weatherUnit={wallWeatherSettings(layout).unit}
+            version={version}
             heldSince={lastGood ? data.generatedAt : null}
           />
         );
@@ -200,6 +206,7 @@ export function WallCanvas({
           tasks: tasks && selected && selected.length > 0 ? { ...tasks, items: tasks.items.filter(task => selected.includes(task.asset)) } : tasks,
           assets: payload.assets,
           nowMs,
+          customer,
         });
         return <AttentionTicker items={ticker.items} status={ticker.taskStatus}
           evaluatedConditions={["open-flags", "human-gates", "os-runner-health", "scheduled-lane-health", "signal-freshness", "budget-guardrail"]}

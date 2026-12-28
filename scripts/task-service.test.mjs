@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createTaskService, mapTaskProjects, TaskServiceAppRefused, TaskServiceToolRefused, TaskServiceUnavailable } from './task-service.mjs';
-import { openStandaloneMcp } from './standalone-mcp.mjs';
-import { INSTALLATION_TASK_RULES, ntasksGuide, ntasksInstructions, TASK_MCP_TOOLS } from './hosted-task-mcp.mjs';
+import { createTaskService, mapTaskProjects, TaskServiceAppRefused, TaskServiceToolRefused, TaskServiceUnavailable } from './task-service.mts';
+import { openStandaloneMcp } from './standalone-mcp.mts';
+import { INSTALLATION_TASK_RULES, ntasksGuide, ntasksInstructions, TASK_MCP_TOOLS } from './hosted-task-mcp.mts';
 import { backupTaskHub } from './runner/task-service-poll.mjs';
 
 // scripts/task-service.mts and the standalone MCP's task service. The ingest

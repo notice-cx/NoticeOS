@@ -1,10 +1,10 @@
-import { WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
+import { WORKSPACE_SESSION_HEADER } from './browser-request-policy.mts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { atDeadline, fakeClock } from './test-deadline.mjs';
-import { configReadFiles, assetMutationArguments, configWriteArguments, connectionReadinessArguments, credentialWriteArguments, providerCollectionArguments, siteIconsReadArguments, requireStandaloneWorkspace, withWorkspaceEntry, withLiveProviderReadEntry, storedResearchArguments, watchQueryHistoryArguments, workspaceProfile } from './workspace-entry.mjs';
-import { TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
+import { configReadFiles, assetMutationArguments, configWriteArguments, connectionReadinessArguments, credentialWriteArguments, providerCollectionArguments, siteIconsReadArguments, requireStandaloneWorkspace, withWorkspaceEntry, withLiveProviderReadEntry, storedResearchArguments, watchQueryHistoryArguments, workspaceProfile } from './workspace-entry.mts';
+import { TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mts';
 
 const [a, b, demo, principal, session] = Array.from({ length: 5 }, () => randomUUID());
 const origin = 'https://entry.example.test';

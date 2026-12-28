@@ -19,7 +19,7 @@ const CONNECTED: TaskServiceStatus = { connected: true, origin: ORIGIN, required
 
 const UNREGISTERED: TaskServiceStatus = { ...CONNECTED, app: null };
 
-const state = vi.hoisted(() => ({ service: undefined as TaskServiceStatus | undefined }));
+const state = vi.hoisted(() => ({ service: undefined as TaskServiceStatus | undefined, error: null as Error | null, refetch: vi.fn() }));
 // Ntasks answers the app it has for this Tower address, the saved one unless a test says otherwise.
 const api = vi.hoisted(() => ({ registerNtasksApp: vi.fn(async (): Promise<{ clientId: string; held: boolean }> => ({ clientId: "tower-client", held: false })) }));
 
@@ -27,7 +27,8 @@ vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), err
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), ...api }));
 vi.mock("@/hooks/useTaskService", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/hooks/useTaskService")>();
-  return { ...actual, useTaskService: () => ({ data: state.service, isPending: state.service === undefined }) };
+  return { ...actual, useTaskService: () => ({ data: state.service, isPending: state.service === undefined && state.error === null,
+    isError: state.error !== null, error: state.error, isFetching: false, refetch: state.refetch }) };
 });
 
 import { toast } from "sonner";
@@ -38,7 +39,7 @@ import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
 import { heldSentence } from "@/lib/ntasks-sign-in";
 import { NEWER_NTASKS, OLDER_NTASKS, versionProblem } from "@/routes/TasksRoute";
-import { toLiveTask } from "../../../scripts/task-row.mjs";
+import { toLiveTask } from "../../../scripts/task-row.mts";
 
 /** An Ntasks at ORIGIN of the given API version, where nobody is signed in unless a request carries `person-token`. */
 function ntasks(version = API_VERSION) {
@@ -78,6 +79,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   state.service = undefined;
+  state.error = null;
   resetPersonSessions();
   window.localStorage.clear();
   window.sessionStorage.clear();
@@ -94,6 +96,21 @@ describe("the Tasks pages of an installation with no task service connected", ()
     fireEvent.click(step);
     expect(await screen.findByTestId("task-projects")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/settings/task-projects");
+  });
+});
+
+describe("the Tasks page when the task service cannot be read", () => {
+  it("keeps its heading and tab title, says the read failed and offers another try", async () => {
+    document.title = "Money · Notice";
+    state.error = new ApiError("GET /api/task-service failed", 503);
+    renderAt("/tasks");
+    expect(await screen.findByRole("heading", { level: 1, name: "Tasks" })).toBeVisible();
+    expect(document.title).toBe("Tasks · Notice");
+    expect(screen.getByText("Couldn't load tasks")).toBeVisible();
+    expect(screen.getByText("Server error · HTTP 503")).toBeVisible();
+    expect(screen.queryByText("No task projects available")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(state.refetch).toHaveBeenCalledOnce();
   });
 });
 

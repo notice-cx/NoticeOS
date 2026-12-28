@@ -108,7 +108,7 @@ describe("the desk countdown", () => {
       "true",
     );
     expect(container.querySelector("[data-countdown-layout]")).toHaveClass(
-      "grid-rows-[6rem_auto]",
+      "grid-rows-[minmax(6rem,auto)_auto]",
     );
     expect(container.querySelector("[data-countdown-measures]")).toHaveClass("h-full");
     expect(screen.getByText("Days").previousElementSibling).toHaveClass("text-5xl");

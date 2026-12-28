@@ -38,13 +38,13 @@ import {
   rowRefusal,
   rowValue,
   SITE_ROW_FIELDS,
-} from './config-registers.mjs';
-import { documentRefusal } from './config-documents.mjs';
-import { installationPath } from './installation.mjs';
+} from './config-registers.mts';
+import { documentRefusal } from './config-documents.mts';
+import { installationPath } from './installation.mts';
 
 // The declaration is only true if it describes the files.
 //
-// `config-registers.mjs` is read by two things that cannot check each other: the
+// `config-registers.mts` is read by two things that cannot check each other: the
 // changeset pipeline, which refuses a row the declaration does not allow, and
 // the Tower, which builds a table out of the same fields. Neither notices when a
 // register drifts from the file it claims to describe (a renamed key, a

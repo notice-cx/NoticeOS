@@ -1,5 +1,5 @@
 // Fixture-only endpoint. Its inputs never define a production task capability.
-import { openTaskDirectory } from '../packages/postgres/src/task-directory.mjs';
+import { openTaskDirectory } from '../packages/postgres/src/task-directory.mts';
 
 export default {
   async fetch(request, env) {

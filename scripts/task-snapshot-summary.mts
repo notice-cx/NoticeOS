@@ -1,15 +1,15 @@
 // Pure task snapshot derivation from the Ntasks rows the runner reads.
-import { gateReason, gateTitle, TASK_BLOCKING_DEPENDENCIES } from '../packages/contract/src/task-gate.mjs';
-import { recordsClose, TASK_METADATA, taskMetadataValue } from '../packages/contract/src/task-metadata.mjs';
-import { BEADS_ATTENTION_TASKS_MAX, BEADS_CLOSES_MAX, BEADS_DEPENDENCIES_MAX, BEADS_HANDOFF_KINDS } from '../packages/contract/src/task-snapshot.mjs';
-import type { BeadsCloseInput, BeadsEpicInput, BeadsHandoffInput, BeadsIssueInput, BeadsProjectInput, BeadsWorkerInput, BeadsWorkEventInput } from '../packages/contract/src/task-snapshot.mjs';
-import { readTaskChoice, readTaskChoices } from '../packages/contract/src/task-choices.mjs';
-import { readTaskCard } from '../packages/contract/src/task-card.mjs';
-import { readTaskChangeClass } from '../packages/contract/src/task-change-class.mjs';
-import { readTaskResolution } from '../packages/contract/src/task-resolution.mjs';
-import { panelReviewEntry } from "./panel-review-summary.mjs";
-import { taskRowDependencies } from './task-row.mjs';
-import { TASK_SNAPSHOT_ERROR_MAX, taskInstant, taskRecord, taskText } from "./task-snapshot-values.mjs";
+import { gateReason, gateTitle, TASK_BLOCKING_DEPENDENCIES } from '../packages/contract/src/task-gate.mts';
+import { recordsClose, TASK_METADATA, taskMetadataValue } from '../packages/contract/src/task-metadata.mts';
+import { BEADS_ATTENTION_TASKS_MAX, BEADS_CLOSES_MAX, BEADS_DEPENDENCIES_MAX, BEADS_HANDOFF_KINDS } from '../packages/contract/src/task-snapshot.mts';
+import type { BeadsCloseInput, BeadsEpicInput, BeadsHandoffInput, BeadsIssueInput, BeadsProjectInput, BeadsWorkerInput, BeadsWorkEventInput } from '../packages/contract/src/task-snapshot.mts';
+import { readTaskChoice, readTaskChoices } from '../packages/contract/src/task-choices.mts';
+import { readTaskCard } from '../packages/contract/src/task-card.mts';
+import { readTaskChangeClass } from '../packages/contract/src/task-change-class.mts';
+import { readTaskResolution } from '../packages/contract/src/task-resolution.mts';
+import { panelReviewEntry } from "./panel-review-summary.mts";
+import { taskRowDependencies } from './task-row.mts';
+import { TASK_SNAPSHOT_ERROR_MAX, taskInstant, taskRecord, taskText } from "./task-snapshot-values.mts";
 
 type TaskRow = Record<string, unknown>;
 type Project = Pick<BeadsProjectInput, 'asset' | 'prefix'>;
@@ -27,7 +27,7 @@ type Links = (row: TaskRow | null) => Pick<BeadsIssueInput, 'dependencies'>;
 
 /** The label every Tower handoff task carries; the handoff read also takes in
  * the older `reindex-handoff` label. */
-export { HANDOFF_LABEL } from '../packages/contract/src/task-metadata.mjs';
+export { HANDOFF_LABEL } from '../packages/contract/src/task-metadata.mts';
 /** The finding/query identity, byte-exact. Read from metadata and never from
  * the `key:` label: label lists split on commas, and the label carries a
  * lossy slug. */

@@ -22,9 +22,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openStore } from '../packages/postgres/src/store.mjs';
-import { DATABASE_URL, checkDatabase, readDatabaseAddress } from './database-address.mjs';
-import { readDevSecretBindings } from './dev-secrets.mjs';
+import { openStore } from '../packages/postgres/src/store.mts';
+import { DATABASE_URL, checkDatabase, readDatabaseAddress } from './database-address.mts';
+import { readDevSecretBindings } from './dev-secrets.mts';
 import { invokedDirectly } from './invoked-directly.mjs';
 import { samePath } from './os-runtime.mjs';
 import { DEVELOPMENT, PROFILE_SETTING } from './postgres-profile.mjs';

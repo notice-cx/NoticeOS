@@ -113,7 +113,7 @@ Every command is a `pnpm` script in the repository's `package.json`. Run one fro
 | `typecheck` | Typecheck every workspace. | `pnpm -r --if-present run typecheck` |
 | `build` | Build every workspace. | `pnpm -r --if-present run build` |
 | `prepare` | Remove broken shared pnpm package folders and install the repository's git hooks on `pnpm install`. | `scripts/after-install.mjs` |
-| `generate` | Regenerate every committed file the code writes: compiled `.mts` pairs, the config docs and the command index. | `scripts/generate.mjs` |
+| `generate` | Regenerate every committed file the code writes: the config docs, the command index and the design files. | `scripts/generate.mjs` |
 | `project:prepare` | Prepare repository context only. | `scripts/project-context.mjs` |
 | `ci:failures` | List what fails in CI on main and in the merge queue, one entry per failing case, with new and returning failures first. | `scripts/ci-failures.mjs` |
 | `prs:unreviewed` | List the pull requests whose final commit no reviewer has read, so a change that merged during a CodeRabbit rate limit is reviewed later. | `scripts/review-gaps.mjs` |

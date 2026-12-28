@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { ContainerRefusal, developmentDependencies, recordWorkerd } from './development.mjs';
 import { collectJobArgs, pastDaysJobArgs } from '../../scripts/signal-collect.mjs';
 import { BACKUP_APP_ORIGIN } from '../../scripts/container-backup-profile.mjs';
-import { manualLocalJob } from '../../scripts/scheduled-jobs.mjs';
+import { manualLocalJob } from '../../scripts/scheduled-jobs.mts';
 import { recordContainerProfile, runningContainerProfile, selectedCustomerProfile } from './customer-entry.mjs';
 import { archiveTransitionArgs } from '../../scripts/customer-archive-transition.mjs';
 

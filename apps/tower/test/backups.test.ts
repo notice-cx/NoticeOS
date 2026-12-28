@@ -4,7 +4,7 @@ import type { JobSchedule } from "@shared/scheduled-jobs";
 import type { ScheduledLane, SystemBand } from "@shared/wall";
 import { backupStatus } from "@/lib/backups";
 import { systemFlow } from "@/lib/system-flow";
-import { backupFailureLabel } from "../../../packages/contract/src/backup-evidence.mjs";
+import { backupFailureLabel } from "../../../packages/contract/src/backup-evidence.mts";
 import { withSystemIssues } from "@/lib/wall-system-state";
 
 const DAILY: JobSchedule = { enabled: true, cron: "0 4 * * *" };

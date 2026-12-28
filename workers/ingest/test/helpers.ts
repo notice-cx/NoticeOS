@@ -2,8 +2,8 @@ import { SELF, env } from 'cloudflare:test';
 import { storedProviderCost } from '@noticeos/contract';
 import { mediavineCoverage } from '@noticeos/contract/ledger-coverage';
 import { javascriptInstant, type SqlValue } from '@noticeos/postgres';
-import { configDocumentKey } from '../../../scripts/config-documents.mjs';
-import { credentialBinding } from '../../../scripts/sealed-credential.mjs';
+import { configDocumentKey } from '../../../scripts/config-documents.mts';
+import { credentialBinding } from '../../../scripts/sealed-credential.mts';
 import { EGRESS_BEACONS, EGRESS_DOWN_RULE_ID } from '../src/egress.js';
 import { HEALTH_STATE_SELECT, storedHealthRow, type StoredHealthRow } from '../src/integration-health-store.js';
 import { clearRawSignals } from './clear-raw-signals';
@@ -49,6 +49,7 @@ const EMPTIED_BEFORE_EACH_TEST = [
   'ledger_entries',
   'mediavine_daily',
   'revenue_observations',
+  'revenue_reads',
   'stripe_subscription_snapshots',
   'mediavine_runs',
   'mediavine_sites',

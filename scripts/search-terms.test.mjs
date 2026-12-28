@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ChangesetError, applyDocumentOps, resolveOps, validateSchemaAndSafety } from './config-documents.mjs';
+import { ChangesetError, applyDocumentOps, resolveOps, validateSchemaAndSafety } from './config-documents.mts';
 import {
   SEARCH_TERMS_FILE, SEARCH_TERM_MAX_LENGTH, SERP_PANEL_QUERY_LIMIT, acceptSearchTermsChange, declineSearchTermsChange,
   keepSearchTermChange, pendingSearchTerms, planSearchTermProposal, proposeSearchTermsOp, searchPanels, searchTermCost, searchTermsReport,
-} from '../packages/contract/src/search-terms.mjs';
+} from '../packages/contract/src/search-terms.mts';
 import { dataForSeoReportsFor } from '../packages/contract/src/dataforseo.ts';
 
 // The proposal, its answers and the end date of a tracked term

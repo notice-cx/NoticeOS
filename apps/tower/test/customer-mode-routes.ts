@@ -83,6 +83,9 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   served("operator", "PUT /api/config", operationOn({ kind: "file-json-set", file: "config/constants.json", pointer: "/os_time_zone", value: "UTC", expect: "UTC" })),
   leftOut("GET /api/installation", "Shows the folder, ports and app version of the operator's own computer, which a customer workspace does not have."),
 
+  // The running version is for people who sign in: the public demo and a signed-out visitor never get it.
+  served("viewer", "GET /api/version"),
+
   // Tasks.
   read("GET /api/work"),
   read("GET /api/task-source"),

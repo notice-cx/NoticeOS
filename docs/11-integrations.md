@@ -128,7 +128,7 @@ If the model spends the full budget on thinking and returns no final answer,
 the run identifies that failure. Increase **Generation budget** or reduce
 thinking in the model server, then retry.
 
-The selected stage under **Execution details** contains collapsed **Inputs**
+The selected stage under **Run details** contains collapsed **Inputs**
 and **Output** sections. They include the model request, supplied
 context, raw response and validation error when captured. Diagnostic text is
 bounded and redacted; truncation is marked. Older runs without captured text
@@ -178,6 +178,50 @@ assets. The first run reads the previous calendar month and this month through
 yesterday on Google’s Pacific reporting calendar. Later runs refresh the same
 window so Google’s revisions reach **Money**. Dates with no figure stay blank.
 The **Daily revenue** panel shows the last reported date.
+
+AdSense leaves out days without earnings, so each completed read also saves the
+first and last day it asked for. A day that was read and has no figure earned
+nothing. A day that was never read turns the month's estimated revenue into a
+dash, and the 28-day and 90-day totals that include it. Days before the asset's
+first earnings do not count as missing, even when no read asked for them.
+
+When you map an asset to another AdSense site or set it to **Not using**, the
+next scheduled collection saves its own day as the day the asset left the old
+site, and reads that site one last time, up to the day before. What the old
+site earned until then counts for the asset, and the move leaves no missing
+day. **Collect now** reads only the site the asset uses now and leaves that
+last read to the schedule.
+
+From the saved day on, the days of a break do not count as missing, even when
+the last read fails or AdSense is disconnected. Archiving an asset also ends
+its use of the site, without a last read. When another asset uses the old site
+by then and the first one never earned anything there, the site's earnings go
+to the asset that uses it now.
+
+An asset that returns to a site counts as back from the first collection that
+works there. When collection fails after the return until the asset stops using
+the site again, or for so long that a later collection no longer reaches those
+days, the days between count as part of the break. They are not shown as
+missing, and the total can be too small.
+
+A day stays missing when:
+
+- Collection fails or is paused until the day is older than the previous calendar month. The same happens when you disconnect AdSense and do not set the asset to **Not using**.
+- The last read of the old site fails. Each later collection tries again, until 28 days after the site was last read.
+
+To fill the missing days of an old site, do both steps on the same day, Pacific
+time, while those days are in this calendar month or the previous one:
+
+1. Under **Manage → Product mappings**, map the asset to the old site. Select **Choose what to collect**, then **Collect now**.
+2. Map the asset to the new site and collect it the same way.
+
+If another asset uses the old site now, set that asset to **Not using** before
+step 1 and map it to the site again after step 2. When the other asset already
+has earnings from the old site, these steps cannot fill the days: a site's
+earnings stay with one asset.
+
+A reconciled payment replaces the dash of its month. The 28-day and 90-day
+totals keep theirs.
 
 1. Open **Integrations → Google AdSense → Connect**.
 2. Create a Google Cloud project dedicated to Notice AdSense and enable **AdSense Management API** using the setup link. Enter **Notice** as the **App name** when Google asks for the app's details. In **Google Auth Platform → Data Access**, add `https://www.googleapis.com/auth/adsense.readonly`.
@@ -873,8 +917,9 @@ The **Stripe revenue** job runs at 20 minutes past each hour and checks for
 completed days. A UTC day is complete from 01:00 UTC. The first run reads up
 to 35 completed days. Later runs start after the newest saved day for that
 account and never go back more than 35 days. After a longer outage the older
-days stay unread, and estimated revenue for their months is a dash. Saved
-receipts retain their original assignments. An asset with no mapped activity on
+days stay unread. Estimated revenue is a dash for a month with such a day, and
+for an **Overview** range that includes one. Saved receipts retain their
+original assignments. An asset with no mapped activity on
 a collected day has zero mapped revenue for the day.
 
 **Existing whole-account assignments.** Saving a product mapping switches the
@@ -1177,6 +1222,10 @@ head terms:
   questions where an AI answer names the closest competitor and not the asset. An
   asset without a competitor report from an earlier day is skipped without an
   error ([how they work and what they cost](08-seo-geo-signals.md#paid-reports-about-competitors));
+- `ai-mode`, only where the settings name it: one Google AI Mode answer for each
+  tracked head term, on one device, with the pages it links to. It runs after the
+  tracked panels of every asset ([how it works and what it
+  costs](08-seo-geo-signals.md#google-ai-mode-report));
 - `serp-panel` ([doc 08 §S1b](08-seo-geo-signals.md)): one live result page in the asset's saved market
   (United States · English by default) per tracked head term **per device**, with the asynchronous AI Overview
   requested, read to depth 20. The panel comes from
@@ -1205,8 +1254,8 @@ manifest as the daily provider archive. Every provider response retains its
 exact cost. The manifest also indexes that compact cost so
 the scheduler can stop before a call could cross the existing $25/month data
 cap; a conservative $0.25 reserve is required before every report. A tracked
-panel and the terms competitors rank for need room for all of their searches at
-the planned price instead. Missing
+panel, the terms competitors rank for and the AI Mode report need room for all of
+their searches at the planned price instead. Missing
 credentials, budget exhaustion, provider errors, and partial runs are shown
 explicitly as red/degraded in the same asset integration icon. A tracked panel
 costs at most $0.008 per term and device ($0.32 a week for a 20-term panel;
@@ -1276,30 +1325,83 @@ On a customer server, a report that was paid for on an earlier day and never
 archived is archived from its saved answers, at no cost. The daily recovery does
 this, and so does the weekly collection when it starts. Until it has worked, no
 scheduled collection buys the report again before its next regular date, and a run
-that leaves it out for this reason is marked as failed. The report is bought again
-when no answer was saved for it, or once an answer is found missing or unusable.
-A search panel that lacks only answers for terms that have ended since is archived
-without them, and recorded as an incomplete report if one of them was paid for.
-A list of competitor terms or AI questions that was paid for in full is not bought
-again before its 28 days are over.
+that leaves it out for this reason is marked as failed.
+
+When the saved answers cannot be read, because the storage or the database fails, nothing
+is recorded as lost. The weekly collection then leaves a report out only when the purchase
+records show a payment for it under an earlier day, or cannot be read either. It counts
+that report as **Still to collect**, and a later part looks again.
+
+Each saved answer names all searches of its report, so a search term or a competitor that
+changed since makes no difference to the searches that were paid for. An answer that an
+earlier version saved does not name them, and the current settings then decide which
+searches belong to the report. A site that has no tracked search term left has no search
+panel, and none is archived for it.
+
+What this section says about an unfinished search panel also holds for the Google AI Mode
+report, which asks for the same search terms. That report also lists its searches without
+an answer, and shows each of them as **Unknown**.
+
+The report is archived without these searches, and recorded as incomplete:
+
+- a search whose paid answer was lost or cannot be used
+- a search of a tracked term that a later collection of the same day added, when it was
+  sent and no answer was saved for it
+- a search that DataForSEO refused as invalid
+- in a search panel, a search for which DataForSEO named an error of its own servers
+
+Any other search without an answer is not known to be paid for. The report is archived
+without it only when the current settings ask for no such search: its term has ended or
+was taken off the list, and no term was added since. Otherwise the report is bought
+again, unless the daily recovery finishes it as described below. It is also bought again
+when no usable answer was saved for it. A list of competitor terms or AI questions that
+was paid for in full is not bought again before its 28 days are over.
+
 When a search panel or a list of competitor terms is stopped halfway, the daily recovery
 finishes it: it reads the saved answers and buys only the missing searches. It does this
 whether the weekly collection, a collection that a person started or an earlier recovery
 was stopped. An outage, the end of a collection's time, the monthly cap, a missing,
 refused or replaced login, the account's credit or rate limit, an error of DataForSEO's
 own servers, or no answer from DataForSEO can stop a report. The recovery tries again
-each day until a week after the day the report was due. It works on the reports of one
+each day for a week from the day the report was due. It works on the reports of one
 day at a time and takes the oldest day first, also before reports of a later day that an
 outage left owed. When two collections of one report were stopped after something was
-paid for, it finishes only the newer one, also when an outage stopped one of them. When
-every search was paid for but the report could not be stored, it stores the report from
-the saved answers. Search terms that have ended since are not bought. When the purchase
-records of a report cannot be read, the report waits for the next recovery. A report for
-which DataForSEO answered no search waits for its next collection, unless an outage left
-it owed.
+paid for, it finishes only the newer one, also when an outage stopped one of them. It
+goes by the current search terms: it also buys one that was added since, leaves out one
+that was removed, and buys none that has ended. When the **Bet** of a term was changed
+since, it neither uses the answers saved for that term nor buys them again, and records
+the report as incomplete. A report for which DataForSEO answered no search waits for its
+next collection, unless an outage left it owed.
 
-This needs a daily recovery that runs. A standalone installation runs it with the job
-**Traffic and search archives**, and not while that job or **Search rankings and
+When a report was not stopped but could not be stored, a customer server archives it as
+described above. On a standalone installation the daily recovery stores a search panel, a
+Google AI Mode report or a list of competitor terms from the answers that were saved. It
+sends no search a second time, and records the report as incomplete when an answer is
+missing. It buys a search only when the failing storage ended the collection before that
+search was sent. A search term that was added since waits for the next weekly collection,
+and one that was removed since is left out. The recovery tries for up to two weeks.
+
+A report that the recovery still has to finish waits for the next one when its purchase
+records, its saved answers or the competitor report that it started from cannot be read.
+A search panel also waits when the site tracks more than 31 search terms by then. The
+recovery buys nothing for a report that waits, and is marked as failed. The log then has
+one of two entries:
+
+- `dataforseo_stopped_report_waits` when the recovery finds the cause before it starts on
+  the report: the purchase records, the list of saved answers or the competitor report
+  cannot be read, or the site tracks too many terms.
+- `dataforseo_saved_answers_unread` when it finds the cause while it goes through the
+  saved answers, for example because one of them cannot be opened.
+
+On a standalone installation, the entry names the site, the report and an error code. On a
+customer server, it gives only the error code, because the log there holds no site names.
+With the code `config_invalid`, look for the site that tracks more than 31 terms: the
+**Tracked search terms** card on each site's **Settings** tab shows the number.
+
+The recovery goes on with the search panel once the site tracks 31 terms or fewer.
+
+All of this needs a daily recovery that runs. A standalone installation runs it with the
+job **Traffic and search archives**, and not while that job or **Search rankings and
 backlinks** is paused. On a customer server it is the job **Missed search reports**,
 which needs its own approval and does not run while it is paused.
 
@@ -1309,11 +1411,12 @@ When DataForSEO's own servers still fail that day, a standalone installation sto
 search panel after the first search without an answer, and a customer server after three.
 A failure that DataForSEO names on one search does not stop the others.
 
-When the recovery did not run on that last day, the one of the next day still stores the
-report. By default that is a Monday, and the recovery runs before the weekly collection.
-It then buys no more searches of an old search panel, because the weekly collection buys
+When no recovery finished the report on that last day, the next one in the week after it
+still does, unless a newer report of the same kind was stored before. By default the
+first of them runs on a Monday, before the weekly collection. It buys the missing
+searches of a list, but none of an old search panel, because the weekly collection buys
 the whole panel for the new week. A recovery on a customer server that was due on the
-last day and goes on after midnight (UTC) still buys the missing searches.
+last day and goes on after midnight (UTC) still buys the missing searches of a panel.
 
 A search panel is stored as an incomplete report earlier when DataForSEO fails on some
 of its searches, and on a customer server also when some get no answer because of a
@@ -1322,8 +1425,8 @@ server error or a time-out.
 A list of competitor terms asks for up to three competitors, one search for each. When
 one search fails, the collector still asks for the others. The list then shows as
 failed, and the daily recovery asks for each missing competitor once a day. Until the
-recovery has finished the list, no collection of a later day buys it, also one that a
-person starts. Without a recovery, the list is stored at once with the competitors that
+recovery has finished the list, no collection of the next two weeks buys it, also one that
+a person starts. Without a recovery, the list is stored at once with the competitors that
 it has. It stays failed when it has none, when the DataForSEO login was replaced during
 the collection, or when an outage stopped it on a standalone installation. The next
 collection of a later day then buys the whole list again. The same happens when the
@@ -1344,17 +1447,19 @@ invalid, or whose answer cannot be used, is not asked for again. Neither is such
 of a search panel on a later day.
 
 When DataForSEO answered no search of a list, the list stays failed and the next weekly
-collection starts it again, also when DataForSEO charged for the searches. When the
-recovery runs neither on the last day of the week nor on the day after it, or has no
-connection or no login on both days, the report is not stored, and the next collection
-buys the searches already paid for again.
+collection starts it again, also when DataForSEO charged for the searches. When no
+recovery finishes a list within two weeks, for example because it has no connection or no
+login, the list is not stored, and the next collection buys the searches already paid for
+again. The weekly collection buys a new search panel after one week.
 
 When a paid answer cannot be saved, the collector goes on and stores the report from
 the answers it holds. For a search panel or a list of competitor terms it also tries
 to save the answer once more at the end, unless another run has saved one by then.
 After three such answers it buys no more searches for that report. When neither an
-answer nor the report could be stored, the recovery of a later day does not buy that
-search again.
+answer nor the report could be stored, the daily recovery does not buy that search again.
+When other answers were saved, it stores a search panel or a list of competitor terms with
+them: a standalone installation also on the same day, a customer server from the next day
+on.
 
 When the app's own storage cannot be read, the collector cannot tell what was paid
 for, so it buys nothing for that report, and a scheduled run is marked as failed.
@@ -1410,8 +1515,8 @@ family is marked truncated in the manifest rather than implying complete
 keyword coverage. A response whose row counts disagree with its own totals is
 recorded as a failed run, not as a short result. DataForSEO bills each call
 per task plus per returned row ([pricing](https://dataforseo.com/pricing)); the
-budget gate reserves $0.25 per report family before calling (a tracked panel and
-`competitor-terms`, the planned price of their searches), and each report records the exact cost it was charged.
+budget gate reserves $0.25 per report family before calling (a tracked panel,
+`competitor-terms` and `ai-mode`, the planned price of their searches), and each report records the exact cost it was charged.
 
 The analysis tool keeps missing rows unknown and outputs provider dimensions and
 metrics without inventing totals. Its `row_grain` column distinguishes the

@@ -14,9 +14,9 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readablePath } from './installation.mjs';
+import { readablePath } from './installation.mts';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { readProductEnv } from './product-env.mjs';
+import { readProductEnv } from './product-env.mts';
 
 const INGEST = process.env.INGEST_URL ?? 'http://127.0.0.1:8791';
 const PERIOD = /^\d{4}-\d{2}$/;

@@ -1,7 +1,7 @@
 import { readTempoMppSettings, TOWER_CONFIG_FILES } from '@noticeos/contract/configuration';
 import { TEMPO_MPP_SOURCE, tempoMppScope, type TempoMppSetup, type TempoMppPayment } from '@noticeos/contract/tempo-mpp';
 import { javascriptInstant, type WorkspaceStore } from '@noticeos/postgres';
-import { configDocumentKey } from '../../../scripts/config-documents.mjs';
+import { configDocumentKey } from '../../../scripts/config-documents.mts';
 import { JSON_HEADERS, jsonError } from './http';
 
 const PAGE_SIZE = 30;

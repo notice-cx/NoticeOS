@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createHostedMcp, MCP_PATH, READ_MODELS_HEADER } from './hosted-mcp.mjs';
-import { McpToolError, MCP_MODERN_VERSIONS } from './mcp-protocol.mjs';
-import { READ_MODEL_TOOL_NAMES } from './read-model-tools.mjs';
-import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
-import { noTasksGuide, TASK_MCP_TOOLS, taskGuide } from './hosted-task-mcp.mjs';
+import { createHostedMcp, MCP_PATH, READ_MODELS_HEADER } from './hosted-mcp.mts';
+import { McpToolError, MCP_MODERN_VERSIONS } from './mcp-protocol.mts';
+import { READ_MODEL_TOOL_NAMES } from './read-model-tools.mts';
+import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mts';
+import { noTasksGuide, TASK_MCP_TOOLS, taskGuide } from './hosted-task-mcp.mts';
 
 // scripts/hosted-mcp.mts: NoticeOS's one MCP endpoint. One connection and one
 // token reach every tool in every workspace its person belongs to; each call

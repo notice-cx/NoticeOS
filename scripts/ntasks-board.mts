@@ -1,9 +1,9 @@
-import { HANDOFF_LABELS } from '../packages/contract/src/task-metadata.mjs';
-import { TASK_BLOCKING_DEPENDENCIES } from '../packages/contract/src/task-gate.mjs';
-import { PANEL_REVIEW_LABEL } from './panel-review-summary.mjs';
-import { TaskServiceUnavailable, withNoticeosRecords } from './task-records.mjs';
-import { claimsAfter, claimTimes, type TaskClaim } from './task-claims.mjs';
-import { taskRecord } from './task-snapshot-values.mjs';
+import { HANDOFF_LABELS } from '../packages/contract/src/task-metadata.mts';
+import { TASK_BLOCKING_DEPENDENCIES } from '../packages/contract/src/task-gate.mts';
+import { PANEL_REVIEW_LABEL } from './panel-review-summary.mts';
+import { TaskServiceUnavailable, withNoticeosRecords } from './task-records.mts';
+import { claimsAfter, claimTimes, type TaskClaim } from './task-claims.mts';
+import { taskRecord } from './task-snapshot-values.mts';
 
 type TaskRow = Record<string, unknown>;
 export interface NtasksReads {
@@ -64,7 +64,7 @@ export async function readLabels(service: NtasksReads, projectId: string, labels
 }
 
 /** One Ntasks task as a row of snake_case fields: the shape the snapshot
- * summary (scripts/task-snapshot-summary.mjs) and the runner's filing lanes
+ * summary (scripts/task-snapshot-summary.mts) and the runner's filing lanes
  * read. */
 export function runnerRow(ntasksTask: TaskRow) {
   const task = withNoticeosRecords(ntasksTask);

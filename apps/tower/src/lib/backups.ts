@@ -3,7 +3,7 @@ import { Cron } from "croner";
 import { ageMs, formatAge } from "@shared/freshness";
 import { scheduleTimezone, type JobSchedule } from "@shared/scheduled-jobs";
 import type { ScheduledLane } from "@shared/wall";
-import { backupFailureLabel, isBackupFailure, type BackupFailure } from "../../../../packages/contract/src/backup-evidence.mjs";
+import { backupFailureLabel, isBackupFailure, type BackupFailure } from "../../../../packages/contract/src/backup-evidence.mts";
 
 /** Missed scheduled opportunities before backups count as failing. */
 export const BACKUP_FAILING_RUNS = 2;

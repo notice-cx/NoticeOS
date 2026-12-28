@@ -2,12 +2,12 @@
 // capabilities and never exposes the maintained engine's general handler.
 import { sql, type Transaction } from 'kysely';
 import { isValidIP, normalizeIP, createRateLimitKey } from '@better-auth/core/utils/ip';
-import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
-import { EMAIL_CODE_PATHS, type EmailEnrollment } from '../../../scripts/identity-protocol.mjs';
+import { createBrowserRequestPolicy, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
+import { EMAIL_CODE_PATHS, type EmailEnrollment } from '../../../scripts/identity-protocol.mts';
 import { identityEngine, openIdentityDatabase, validateIdentityOptions, UUID,
-  hasConflictingLegacyMailbox, IdentityRefused, type IdentityOptions, type IdentityDatabase, type EmailCodeMessage } from './identity-engine.mjs';
+  hasConflictingLegacyMailbox, IdentityRefused, type IdentityOptions, type IdentityDatabase, type EmailCodeMessage } from './identity-engine.mts';
 
-export { EMAIL_CODE_PATHS, type EmailEnrollment } from '../../../scripts/identity-protocol.mjs';
+export { EMAIL_CODE_PATHS, type EmailEnrollment } from '../../../scripts/identity-protocol.mts';
 export interface EmailCodeOptions extends IdentityOptions {
   /** Supplied by a trusted outer server adapter, never a browser/RPC IP claim. */
   readonly peerAddress: string;
@@ -67,7 +67,7 @@ async function input(request: Request): Promise<{ email: string; otp?: string }>
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   let value: { email?: unknown; otp?: unknown };
-  try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+  try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes)); }
   catch { throw new IdentityRefused('Identity input refused'); }
   if (!value || typeof value.email !== 'string' || value.email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value.email)) {
     throw new IdentityRefused('Identity input refused');

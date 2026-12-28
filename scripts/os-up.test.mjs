@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { mayReadOwnerConfig } from './test-config-isolation.mjs';
+import { mayReadOwnerConfig } from './test-config-isolation.mts';
 
 import { resolveTowerExposure, runBackup, TOWER_NETWORK_NOTICE, towerChild, tickRefusal } from './os-up.mjs';
 import { LABEL_READS } from './runner/task-service-poll.mjs';
@@ -54,7 +54,7 @@ import {
 } from './runner/lifecycle.mjs';
 import { rotateLogFile } from './runner/log.mjs';
 import { runPanelRefresh } from './runner/panel-refresh.mjs';
-import { PANEL_REVIEW_VERSION_KEY } from './panel-review-summary.mjs';
+import { PANEL_REVIEW_VERSION_KEY } from './panel-review-summary.mts';
 import {
   COLLECTION_REVIEW_ACCEPTANCE,
   INVALID_PANEL_REVIEW_LABEL,
@@ -105,12 +105,12 @@ import {
   summarizeTaskProject,
 } from './runner/task-snapshot.mjs';
 import { runWatchReadbackFiler } from './runner/watch-readbacks.mjs';
-import { TaskServiceUnavailable } from './task-service.mjs';
-import { taskDatabaseName } from './task-project-config.mjs';
+import { TaskServiceUnavailable } from './task-service.mts';
+import { taskDatabaseName } from './task-project-config.mts';
 import { doorErrorCode, fireScheduledTrigger } from './ingest-door.mjs';
-import { gateReason } from '../packages/contract/src/task-gate.mjs';
-import { captureWorkflowOutput, isWorkflowStepOutput } from './workflow-output.mjs';
-import { stepResult } from './workflow-trace.mjs';
+import { gateReason } from '../packages/contract/src/task-gate.mts';
+import { captureWorkflowOutput, isWorkflowStepOutput } from './workflow-output.mts';
+import { stepResult } from './workflow-trace.mts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 

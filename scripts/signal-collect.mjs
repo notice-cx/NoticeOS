@@ -25,8 +25,9 @@ import {
   localDoorFetch,
   operatorToken,
 } from './ingest-door.mjs';
-import { POSTHOG_FAMILIES as CONTRACT_POSTHOG_FAMILIES } from '../packages/contract/src/posthog-families.mjs';
+import { POSTHOG_FAMILIES as CONTRACT_POSTHOG_FAMILIES } from '../packages/contract/src/posthog-families.mts';
 import {
+  DATAFORSEO_AI_MODE_REPORT,
   DATAFORSEO_BASE_REPORTS,
   DATAFORSEO_PANEL_REPORT,
   DATAFORSEO_PERIODIC_REPORTS,
@@ -34,13 +35,13 @@ import {
   GA4_VISITOR_REPORTS,
   isGa4VisitorReport,
   pastDaysRefusal,
-} from '../packages/contract/src/signal-families.mjs';
+} from '../packages/contract/src/signal-families.mts';
 import { invokedDirectly } from './invoked-directly.mjs';
 
 /** The collector's families, for `--help` and for catching a typo before it
  * becomes a 422. The ingest validates against its own registry
  * (`DATAFORSEO_REPORTS`, pinned to these lists by its tests). */
-const KNOWN_FAMILIES = [...DATAFORSEO_BASE_REPORTS, ...DATAFORSEO_PERIODIC_REPORTS, DATAFORSEO_PANEL_REPORT];
+const KNOWN_FAMILIES = [...DATAFORSEO_BASE_REPORTS, ...DATAFORSEO_PERIODIC_REPORTS, DATAFORSEO_PANEL_REPORT, DATAFORSEO_AI_MODE_REPORT];
 
 /** PostHog's families, named `posthog-<family>`; `posthog-*` asks for every
  * one. Read from the contract's own list rather than copied, so a family the
@@ -71,7 +72,8 @@ read again, so the same command can be run again until no day is missing.
 Options:
   --asset <id>          required asset id (must be launched and have a domain)
   --families <a,b>      only these families; repeatable and comma-separated.
-                        Default: every DataForSEO family the asset is due.
+                        Default: every DataForSEO family the asset is due,
+                        except ${DATAFORSEO_AI_MODE_REPORT}, which is collected only when named.
                         DataForSEO: ${KNOWN_FAMILIES.join(', ')}
                         PostHog: ${POSTHOG_ALL} or posthog (every one), or ${POSTHOG_FAMILIES.join(', ')}
                         Quote ${POSTHOG_ALL} in zsh, or it is read as a file pattern.

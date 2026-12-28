@@ -3,6 +3,7 @@ import { calendarDateIn, type DailyRevenueHistory } from '../shared/daily-revenu
 import { shiftRevenueDate } from '../shared/revenue-projection';
 import { isAmber } from '../shared/freshness';
 import { CADENCE_HOURS, windowSpansTimeZoneChange, type AssetCard, type SignalTrend, type WallPayload } from '../shared/wall';
+import { CUSTOMER_TASK_READ_HOURS, tasksOutdated } from '../shared/task-age';
 import type { WorkPayload } from '../shared/work';
 import { TASK_BLOCKING_DEPENDENCIES } from '@noticeos/contract/task-gate';
 import { currencyMinorDigits } from '@noticeos/contract/money';
@@ -88,7 +89,8 @@ function newestAlignedComparison(asset: AssetCard, revenueDays: ReadonlyMap<stri
 export function buildPortfolioBriefEvidence(
   wall: WallPayload,
   work: WorkPayload,
-  options: { now?: Date; revenueByAsset?: ReadonlyMap<string, DailyRevenueHistory>; reviewAssetIds?: readonly string[] | null } = {},
+  options: { now?: Date; revenueByAsset?: ReadonlyMap<string, DailyRevenueHistory>; reviewAssetIds?: readonly string[] | null;
+    /** The workspace is on a customer server, where good tasks are older. */ customer?: boolean } = {},
 ): PortfolioBriefEvidence {
   const now = options.now ?? new Date(wall.generatedAt);
   const scoped = Array.isArray(options.reviewAssetIds);
@@ -234,7 +236,10 @@ export function buildPortfolioBriefEvidence(
     linkedTasks: alert.handoffTasks?.slice(0, 3).map(task => ({ id: task.taskId, status: task.status })) ?? null,
   });
   const readable = work.projects.filter(project => project.ok);
-  const workFresh = work.capturedAt !== null && Date.parse(work.capturedAt) <= now.getTime() && !isAmber(now.getTime(), work.capturedAt, work.pollCadenceHours);
+  const customer = options.customer ?? false;
+  const taskAge = { capturedAt: work.capturedAt, cadenceHours: customer ? CUSTOMER_TASK_READ_HOURS : work.pollCadenceHours,
+    stale: tasksOutdated(work.capturedAt, now.getTime(), customer) };
+  const workFresh = work.capturedAt !== null && Date.parse(work.capturedAt) <= now.getTime() && !taskAge.stale;
   for (const project of readable.slice(0, ASSET_LIMIT)) {
     const weeks = project.weeks;
     const fact: PortfolioBriefFact = { id: `work:${project.asset}:progress`, domain: 'delivery',
@@ -250,8 +255,7 @@ export function buildPortfolioBriefEvidence(
     if (workFresh && (project.counts.open || project.counts.inProgress || project.counts.closedRecent)) insightEvidenceIds.push(fact.id);
   }
   add('work:coverage', 'Saved task coverage and project bottlenecks', '/tasks', work.capturedAt, {
-    capturedAt: work.capturedAt, cadenceHours: work.pollCadenceHours,
-    stale: isAmber(now.getTime(), work.capturedAt, work.pollCadenceHours),
+    ...taskAge,
     unreadProjects: work.projects.filter(project => !project.ok).map(project => project.asset).slice(0, ASSET_LIMIT),
     omittedUnreadProjectNames: Math.max(0, work.projects.filter(project => !project.ok).length - ASSET_LIMIT),
     omittedProjectDetails: Math.max(0, readable.length - ASSET_LIMIT),
@@ -309,8 +313,7 @@ export function buildPortfolioBriefEvidence(
     if (fact.id !== 'work:coverage' && fact.id !== 'system:coverage') continue;
     if (new TextEncoder().encode(JSON.stringify(fact)).byteLength <= 16_000) continue;
     fact.data = fact.id === 'work:coverage' ? {
-      capturedAt: work.capturedAt, cadenceHours: work.pollCadenceHours,
-      stale: isAmber(now.getTime(), work.capturedAt, work.pollCadenceHours),
+      ...taskAge,
       projectCount: work.projects.length, readableProjectCount: readable.length,
       unreadProjectCount: work.projects.length - readable.length,
       omittedProjectDetails: readable.length, omittedUnreadProjectNames: work.projects.length - readable.length,

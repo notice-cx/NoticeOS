@@ -9,9 +9,9 @@ import { defineConfig } from "vite";
 // Vite's resolver exists, and the barrel's `./schema.js` specifiers only
 // resolve inside a bundler graph.
 import { parseOsTimeZone } from "../../packages/contract/src/time-zone-setting";
-import { findingFloorUsd, portfolioReviewAssetIds, noNightlyReportAssets } from "../../packages/contract/src/configuration.mjs";
-import { readProductEnv } from "../../scripts/product-env.mjs";
-import { applyResourceNames, readResourceNames } from "../../scripts/resource-names.mjs";
+import { findingFloorUsd, portfolioReviewAssetIds, noNightlyReportAssets } from "../../packages/contract/src/configuration.mts";
+import { readProductEnv } from "../../scripts/product-env.mts";
+import { applyResourceNames, readResourceNames } from "../../scripts/resource-names.mts";
 import taskProjectsJson from "../../config/beads.json";
 import constantsJson from "../../config/constants.json";
 import countersJson from "../../config/counters.json";
@@ -35,7 +35,7 @@ import { envImportLane } from "./vite/env-import-lane";
 import { lucideIcons } from "./vite/lucide-icons";
 import { reconnectPage } from "./vite/reconnect-page";
 import { taskLane } from "./vite/task-lane";
-import { createTaskService } from "../../scripts/task-service.mjs";
+import { createTaskService } from "../../scripts/task-service.mts";
 import { changeLane } from "./vite/change-lane";
 import { compressReplies } from "./vite/compress-replies";
 import { ownPort } from "./vite/own-port";
@@ -46,13 +46,14 @@ import { journeyLane } from "./vite/journey-lane";
 import { installationLane } from "./vite/installation-lane";
 import { scheduledJobsLane } from "./vite/scheduled-jobs-lane";
 import { doorHostFromEnv, doorPortFromEnv, ingestDoor } from "./vite/runner-door";
-import { readDemoViewerLaunch } from "../../scripts/demo-viewer-installation.mjs";
+import { readDemoViewerLaunch } from "../../scripts/demo-viewer-installation.mts";
 import { demoViewerLane } from "./vite/demo-viewer-lane";
-import { stripJsonc } from "../../scripts/jsonc.mjs";
+import { stripJsonc } from "../../scripts/jsonc.mts";
 import { serverWorkspaceProfile, workspaceDevSecretKeys, workspaceWorkerConfig } from "./vite/workspace-profile";
 import { documentHeadPlugin } from "./vite/document-head";
 import { appReleaseLane, sourceAppRelease } from './vite/app-release';
-import { gitSourceVersion, sourceVersion } from '../../scripts/source-version.mjs';
+import { gitSourceVersion, sourceVersion } from '../../scripts/source-version.mts';
+import { runningVersion } from '../../scripts/running-version.mts';
 import { REQUEST_TRACE_OFF, removeRequestTrace } from "../../scripts/request-trace.mjs";
 import { developmentDependencies, prepareDevelopmentWorkerConfigs } from '../../deploy/compose/development.mjs';
 import { liveSource } from './vite/live-source';
@@ -173,6 +174,9 @@ export default defineConfig(({ command }) => {
   // One per server: the task lane and the MCP lane share its short reuse of
   // "is Ntasks connected?". The synthetic viewer never reaches a task service.
   const taskService = serverProfile === "standalone" && demoLaunch === null && command === "serve" ? createTaskService() : null;
+  // Only a fixed version has one to show. Live source changes under the running app.
+  const installedVersion = command === "serve" && serverProfile === "standalone" && demoLaunch === null && process.env.NOTICEOS_IMMUTABLE_APP === "1"
+    ? runningVersion(path.resolve(rootDir, "../.."), path.resolve(installationHome ?? path.resolve(rootDir, "../.."))) : null;
   return ({
   cacheDir: process.env.NOTICEOS_VITE_CACHE_DIR || undefined,
   build: {
@@ -241,7 +245,8 @@ export default defineConfig(({ command }) => {
         : { configPath: path.join(workerConfigRoot, "apps", "tower", "wrangler.jsonc") }),
       config: (config) => {
         applyResourceNames(config, resourceNames);
-        return workspaceWorkerConfig(config, serverProfile, command, process.env.CLOUDFLARE_ENV);
+        const workspace = workspaceWorkerConfig(config, serverProfile, command, process.env.CLOUDFLARE_ENV);
+        return installedVersion === null ? workspace : { ...workspace, vars: { ...workspace.vars, NOTICEOS_RUNNING_VERSION: { ...installedVersion } } };
       },
       // A kernel-assigned debugger port (address at /__debug): two dev servers
       // starting at once would otherwise pick the same "first free from 9229"
@@ -308,8 +313,6 @@ export default defineConfig(({ command }) => {
     // source serving does: the journeys answer reads from stubs that carry
     // none, and a journey that needs one sets the global itself.
     ...(process.env.JOURNEY_BUILD === "1" ? {} : { __NOTICEOS_RELEASE__: JSON.stringify(appRelease) }),
-    __NOTICEOS_SOURCE_VERSION__: JSON.stringify(appSourceVersion),
-    __NOTICEOS_LIVE_SOURCE__: JSON.stringify(Boolean(liveSourceRoot)),
     __DEMO_VIEWER__: JSON.stringify(demoLaunch?.installation.viewer ?? null),
     __MONTHLY_CAPS__: JSON.stringify(monthlyCaps),
     __FLAG_DEFAULTS__: JSON.stringify(constants.flag_defaults),

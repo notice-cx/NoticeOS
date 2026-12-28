@@ -8,7 +8,9 @@ export const DEMO_MAX_VISITS = 1024;
 export const DEMO_MAX_VISIT_REQUESTS = 8;
 
 export class DemoVisitRefusal extends Error {
-  constructor(readonly status: number, readonly code: string) { super(code); }
+  readonly status: number;
+  readonly code: string;
+  constructor(status: number, code: string) { super(code); this.status = status; this.code = code; }
 }
 export interface DemoVisit {
   readonly id: string;
@@ -32,15 +34,16 @@ export class DemoVisits {
   private current: string;
   private previous: { generation: string; retireAt: number } | null = null;
   readonly deadline: number;
+  private readonly newId: () => string;
 
-  constructor(current: string, startedAt: number, durationMs: number,
-    private readonly newId: () => string) {
+  constructor(current: string, startedAt: number, durationMs: number, newId: () => string) {
     if (!generationId(current) || !Number.isFinite(startedAt)
       || !Number.isInteger(durationMs) || durationMs < 1000 || durationMs > DEMO_LAUNCH_MAX_MS) {
       throw new DemoVisitRefusal(400, 'demo_launch_invalid');
     }
     this.current = current;
     this.deadline = startedAt + durationMs;
+    this.newId = newId;
   }
 
   state(): Readonly<{ current: string; previous: Readonly<{ generation: string; retireAt: number }> | null; deadline: number }> {

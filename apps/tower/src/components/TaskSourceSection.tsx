@@ -12,6 +12,7 @@ import { StateChip } from "@/components/StateChip";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/useNow";
 import { useTaskSource } from "@/hooks/useTaskSource";
+import { useCustomerServer } from "@/lib/browser-context";
 
 // Hub availability never controls whether Tasks exists; reads and writes
 // keep their own failures.
@@ -21,10 +22,11 @@ export function TaskSourceRows({ payload, nowMs, anchor = "task-source-status" }
   nowMs: number;
   anchor?: string;
 }) {
+  const customer = useCustomerServer();
   return (
     <section id={anchor} aria-label="Task database" className="flex flex-col gap-2">
       {payload.sources.map((status) => {
-        const kind = taskSourceConnection(status, nowMs);
+        const kind = taskSourceConnection(status, nowMs, customer);
         const label = kind === "not-connected" ? "No projects" : kind === "collecting" ? "Waiting for first read" :
           kind === "overdue" ? "Stale" : kind === "failing" ? "Unavailable" : "Available";
         const tone = kind === "failing" ? "critical" : kind === "overdue" || kind === "not-connected" ? "caution" :

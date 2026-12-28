@@ -4,10 +4,10 @@ import { test } from 'node:test';
 import { laneSkips } from './runner/log.mjs';
 
 import { parseTaskProjects, readTaskProjectList } from './runner/task-hub.mjs';
-import { taskInstant, taskText } from './task-snapshot-values.mjs';
+import { taskInstant, taskText } from './task-snapshot-values.mts';
 
 // scripts/runner/task-hub.mjs: the saved task projects as the task lanes read
-// them, and the task-value readers the lanes share (scripts/task-snapshot-values.mjs).
+// them, and the task-value readers the lanes share (scripts/task-snapshot-values.mts).
 
 test('the saved projects are read once, in order, dropping what a lane cannot use', () => {
   const raw = JSON.stringify({

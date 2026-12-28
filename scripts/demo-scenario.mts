@@ -1,10 +1,10 @@
-import type { SalesBreakdown, StripeSnapshot } from '../packages/contract/src/stripe-report.mjs';
+import type { SalesBreakdown, StripeSnapshot } from '../packages/contract/src/stripe-report.mts';
 // Synthetic facts for the ordinary NoticeOS store: scenario choices, not
 // estimates of real businesses.
 import { createHash } from 'node:crypto';
-import { generateDemoTaskFacts } from './demo-task-facts.mjs';
+import { generateDemoTaskFacts } from './demo-task-facts.mts';
 import type { CodebaseMeasureKey } from '../packages/contract/src/codebase-measures.js';
-import { STRIPE_REVENUE_SOURCE } from '../packages/contract/src/revenue-sources.mjs';
+import { STRIPE_REVENUE_SOURCE } from '../packages/contract/src/revenue-sources.mts';
 
 // Changes to the seeded task history need a fresh demo generation.
 export const SCENARIO_VERSION = 19;
@@ -217,6 +217,15 @@ function clockDay(cutoff: string, timeZone: string) {
 /** Independent keyed draws: adding a metric cannot move another series. */
 function draw(seed: string, key: string) {
   return createHash('sha256').update(`${seed}\0${key}`).digest().readUInt32BE(0) / 2 ** 32;
+}
+
+/** Whether the release's alert rule calls a day's count a drop: less than a 1%
+ * chance, by Poisson, at the average of the same weekday in the four weeks before. */
+function raisesDropAlert(count: number, sameWeekdays: number[]) {
+  const usual = sameWeekdays.reduce((sum, n) => sum + n, 0) / sameWeekdays.length;
+  let chance = Math.exp(-usual), total = chance;
+  for (let n = 1; n <= count; n++) total += chance *= usual / n;
+  return total < 0.01;
 }
 
 /** Largest remainders allocate an integer total without losing a cent/count. */
@@ -605,6 +614,14 @@ export function generateDemoScenario({ seed, cutoff, release, timeZone = 'UTC', 
       anchor.forEach((r, i) => { r.sessions = counts[i]!; });
     }
     const shape = demoTrafficShape(asset.prefix);
+    if (asset.prefix === 'lb') {
+      // The repair's story starts with an alert on this day. For some cutoffs the
+      // noise hides the drop, so it falls further until the rule finds it. Every
+      // other cutoff keeps its history: a running demo refuses one that changed.
+      const day = (age: number) => rows.find(row => row.age === age)!;
+      const events = (age: number) => Math.round(day(age).sessions * shape.events);
+      while (!raisesDropAlert(events(-60), [-67, -74, -81, -88].map(events))) day(-60).sessions -= 1;
+    }
     for (const row of rows) {
       // Pinwell's saves broke two days ago and are still broken; the recipe
       // site's saves failed for one day and came back the next.

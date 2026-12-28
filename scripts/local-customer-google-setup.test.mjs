@@ -4,7 +4,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { composeCustomerPlan } from '../deploy/compose/customer-entry.mjs';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mts';
 import { startPreparedCustomer } from './local-customer-attach.mjs';
 import { localCustomerOutbound } from './local-customer-egress.mjs';
 import { openCustomerTarget } from './local-customer-operating.mjs';

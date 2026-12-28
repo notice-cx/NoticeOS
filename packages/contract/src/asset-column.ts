@@ -7,10 +7,10 @@
  * runtime authority for the enums below).
  */
 
-import type { AssetStatus, StoreColumn } from './configuration.mjs';
+import type { AssetStatus, StoreColumn } from './configuration.mts';
 import type { ValidationIssue } from './validation-issue.js';
-export type { AssetStatus, StoreColumn } from './configuration.mjs';
-export { ASSET_STATUSES, STORE_COLUMNS, DISPLAY_NAME_MAX } from './configuration.mjs';
+export type { AssetStatus, StoreColumn } from './configuration.mts';
+export { ASSET_STATUSES, STORE_COLUMNS, DISPLAY_NAME_MAX } from './configuration.mts';
 
 /**
  * What the store currently holds for one asset's editable columns. An

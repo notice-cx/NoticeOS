@@ -8,9 +8,9 @@
 
 import { inject } from "vitest";
 import { openStore, openWorkspaceStore, type PostgresStore, type Transaction, type WorkspaceStore } from "@noticeos/postgres";
-import { attachTestCluster, type TestClusterHandle, type TestClusterOperations } from "../../../scripts/postgres-test-copies.mjs";
+import { attachTestCluster, type TestClusterHandle, type TestClusterOperations } from "../../../scripts/postgres-test-copies.mts";
 
-export { LOCAL_CONNECTION_VARIABLE, UNREACHABLE_STORE_URL } from "../../../scripts/postgres-test-copies.mjs";
+export { LOCAL_CONNECTION_VARIABLE, UNREACHABLE_STORE_URL } from "../../../scripts/postgres-test-copies.mts";
 
 declare module "vitest" {
   export interface ProvidedContext {

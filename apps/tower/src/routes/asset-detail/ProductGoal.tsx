@@ -61,7 +61,7 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
     },
   }, queries);
   const assess = useRecommendationAssessor();
-  const suggestion = overview && saved && "decisions" in data ? nextProductWork(data, saved, nowMs, assess) : null;
+  const suggestion = overview && saved && "decisions" in data ? nextProductWork(data, saved, nowMs, assess, hosted) : null;
   const review = understandProduct(data, readings, Math.max(nowMs, hosted ? remote?.active?.at ?? 0 : 0), saved, history, suggestion);
   const result = review.plan;
   const editing = !overview && (!saved || draft !== null);
@@ -126,14 +126,14 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
         <textarea id={input} required rows={3} className={fieldClass + " h-auto w-full resize-y rounded-lg py-2"} maxLength={MAX_GOAL}
           value={goal} disabled={update.isPending} onChange={event => { edit(event.target.value); setFailed(false); }} />
       </div>
-      <div className="min-w-0 border-t border-border pt-3 @3xl:border-s @3xl:border-t-0 @3xl:ps-6 @3xl:pt-0 @3xl:col-start-2 @3xl:row-span-3 @3xl:row-start-1">
+      <div className="min-w-0 border-t border-border pt-3 @3xl:border-t-0 @3xl:pt-0 @3xl:col-start-2 @3xl:row-span-3 @3xl:row-start-1">
         <NextCheck {...(draft !== null && goal.trim() !== saved
           ? understandProduct(data, readings, nowMs, goal.trim() || null, []).plan : result)} />
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button type="submit" className="min-h-10 rounded-lg px-4" disabled={update.isPending || !goal.trim() || goal.length > MAX_GOAL}>Save goal</Button>
+        <Button type="submit" variant="outline" className="min-h-10 rounded-lg px-4" disabled={update.isPending || !goal.trim() || goal.length > MAX_GOAL}>Save goal</Button>
         {saved && <Button type="button" disabled={update.isPending} variant="ghost" onClick={() => { edit(null); setFailed(false); }}>Cancel</Button>}
-        <span className="text-xs text-muted-foreground">{hosted ? "Shared with this workspace." : "Saves in this browser for this sign-in."} Publishing needs separate approval.</span>
+        <span className="text-xs text-muted-foreground">{hosted ? "Shared with this workspace" : "Saved in this browser only"}</span>
       </div>
       </div>
       {failed && <p role="alert" className="mt-3 text-sm text-error">{hosted

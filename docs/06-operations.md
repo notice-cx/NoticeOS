@@ -5,7 +5,7 @@ standard it applies to the others. This doc describes the routine mechanisms
 that automation depends on: Notice's own report, its spend meter, its kill
 switch and its plan for vendor failures.*
 
-## The NoticeOS report
+## The Notice report
 
 Notice sends the same nightly report as every other asset, under the same
 contract ([doc 02](02-signal-contract.md)):

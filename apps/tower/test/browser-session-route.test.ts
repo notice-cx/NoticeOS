@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { handleBrowserSessionRequest, handlePersonalProfileRequest, handleSignInUseRequest, type BrowserSessionReaders } from '../worker/browser-session-route';
-import { PRODUCT_ENV } from '../../../scripts/product-env.mjs';
-import { WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
-import { WORKSPACE_SELECTION_HEADER, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mjs';
+import { PRODUCT_ENV } from '../../../scripts/product-env.mts';
+import { WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mts';
+import { WORKSPACE_SELECTION_HEADER, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mts';
 
 const origin = 'https://fixture.example.test';
 const workspaceId = '00000000-0000-4000-8000-000000000001';

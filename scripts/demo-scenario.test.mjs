@@ -5,10 +5,10 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { generateDemoScenario, demoScenarioHash, demoAdRevenueMinor, demoSubscriptionMinor, demoCodebaseEnvelope, demoCodebaseReports, demoProperties, shiftDemoDay, shiftDemoMonth, demoRecurringCost, DEMO_DEPENDENCY_CLEANUP_AGE, DEMO_LIBRARY_SWAP_AGE, DEMO_INFERENCE_SOURCE, DEMO_REDESIGN_AGE, DEMO_REPORT_GAP_DAYS } from './demo-scenario.mjs';
-import { STRIPE_REVENUE_SOURCE } from '../packages/contract/src/revenue-sources.mjs';
-import { demoCodebaseVerdicts } from './demo-store.mjs';
-import { demoRecurringCosts } from './demo-display.mjs';
+import { generateDemoScenario, demoScenarioHash, demoAdRevenueMinor, demoSubscriptionMinor, demoCodebaseEnvelope, demoCodebaseReports, demoProperties, shiftDemoDay, shiftDemoMonth, demoRecurringCost, DEMO_DEPENDENCY_CLEANUP_AGE, DEMO_LIBRARY_SWAP_AGE, DEMO_INFERENCE_SOURCE, DEMO_REDESIGN_AGE, DEMO_REPORT_GAP_DAYS } from './demo-scenario.mts';
+import { STRIPE_REVENUE_SOURCE } from '../packages/contract/src/revenue-sources.mts';
+import { demoCodebaseVerdicts, demoPulseVerdicts } from './demo-store.mts';
+import { demoRecurringCosts } from './demo-display.mts';
 import * as codebaseRules from '../packages/contract/src/codebase-measures.ts';
 
 const options = { seed: 'portfolio-v1', cutoff: '2026-10-16T12:00:00.000Z', release: '1'.repeat(40) };
@@ -293,6 +293,20 @@ test('the outdoor guide slides, and its redesign comparison has a decline to rea
   assert.ok(readback.events.find(event => event.status === 'closed').at > slide.checkAt);
 });
 
+// The setup refuses a demo whose two findings are not one alert each.
+test('both findings raise their alert, whatever day a demo starts on and whatever its seed', async () => {
+  const { evaluatePulse } = await contractModule('rules');
+  // The example seed's noise hid the drop for demos of 2026-12-28 and 2027-07-22.
+  for (const [seed, days] of [['public-preview', 210], ['s7', 60], ['s9', 60]]) for (let day = 0; day < days; day++) {
+    const cutoff = `${shiftDemoDay(seed === 'public-preview' ? '2026-12-28' : '2027-03-01', day)}T12:00:00.000Z`;
+    const facts = generateDemoScenario({ ...options, seed, cutoff }), { repair, problem } = facts.manifest.stories;
+    for (const [asset, date] of [[repair.asset, repair.findingDate], [problem.asset, problem.date]]) {
+      const fired = demoPulseVerdicts(facts, facts.pulses.find(p => p.asset === asset && p.date === date), evaluatePulse).filter(verdict => verdict.outcome === 'fired');
+      assert.equal(fired.length, 1, `${seed} ${cutoff} ${asset}`);
+    }
+  }
+});
+
 test('the recipe asset\'s one-day dip recovers on its next report, and the save repair ships after the last report', () => {
   const { dip, fix } = scenario.manifest;
   const saves = date => scenario.pulses.find(p => p.asset === dip.asset && p.date === date).metrics[dip.metric].last24h;
@@ -315,15 +329,14 @@ test('each source names the asset the register maps', () => {
   assert.equal(new Set(sites.map(site => demoProperties(site).ga4)).size, sites.length);
 });
 
-// The contract's own schema, bundled from source as the release's Worker
-// helpers are, so every envelope the demo stores or posts is one the ingest
-// route accepts.
+// The contract's own code, bundled from source as the release's Worker helpers
+// are, so every envelope the demo stores or posts is one the ingest route accepts.
 const esbuild = createRequire(createRequire(new URL('../workers/ingest/package.json', import.meta.url)).resolve('wrangler/package.json'))('esbuild');
-async function contractSchema() {
+async function contractModule(name) {
   const out = mkdtempSync(path.join(tmpdir(), 'demo-codebase-contract-'));
   try {
-    await esbuild.build({ entryPoints: [new URL('../packages/contract/src/codebase.ts', import.meta.url).pathname], outfile: path.join(out, 'codebase.mjs'), bundle: true, platform: 'node', format: 'esm', logLevel: 'silent' });
-    return (await import(pathToFileURL(path.join(out, 'codebase.mjs')).href)).CodebaseReport;
+    await esbuild.build({ entryPoints: [new URL(`../packages/contract/src/${name}.ts`, import.meta.url).pathname], outfile: path.join(out, `${name}.mjs`), bundle: true, platform: 'node', format: 'esm', logLevel: 'silent' });
+    return await import(pathToFileURL(path.join(out, `${name}.mjs`)).href);
   } finally { rmSync(out, { recursive: true, force: true }); }
 }
 /** What the schema cannot check: the envelope agrees with itself. */
@@ -360,7 +373,7 @@ const ageOf = date => Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`
 const nearestTo = (reports, age) => reports.reduce((best, report) => Math.abs(ageOf(report.date) - age) < Math.abs(ageOf(best.date) - age) ? report : best);
 
 test('codebase reports are reproduced byte for byte and each is a valid envelope sent weekly through the cutoff', async () => {
-  const CodebaseReport = await contractSchema();
+  const { CodebaseReport } = await contractModule('codebase');
   assert.equal(JSON.stringify(demoCodebaseReports(generateDemoScenario(options))), JSON.stringify(seededCodebase));
   // The scenario keeps only when each report ran, so the demo's runtime file stays bounded.
   assert.ok(JSON.stringify(codebase.codebaseRuns).length < 40_000 && JSON.stringify(codebase).length < 1_500_000);
@@ -545,7 +558,7 @@ test('every codebase rule fires somewhere, open and resolved, with no flag befor
 
 
 test('synthetic Stripe history includes growth, churn, annual pricing and refunds with exact cash reconciliation', async () => {
-  const { demoStripeSales, demoStripeSnapshot } = await import('./demo-scenario.mjs');
+  const { demoStripeSales, demoStripeSnapshot } = await import('./demo-scenario.mts');
   const opening = demoStripeSnapshot('2026-09-18', '2026-10-16');
   const closing = demoStripeSnapshot('2026-10-16', '2026-10-16');
   const before = new Set(opening.customers.map(customer => customer.ref));

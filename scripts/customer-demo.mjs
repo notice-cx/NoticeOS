@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { openIdentityDatabase } from '../packages/postgres/src/identity-engine.mjs';
-import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
-import { HOSTED_DEMO_ASSETS } from './demo-scenario.mjs';
+import { openIdentityDatabase } from '../packages/postgres/src/identity-engine.mts';
+import { openWorkspaceStore } from '../packages/postgres/src/store.mts';
+import { HOSTED_DEMO_ASSETS } from './demo-scenario.mts';
 import { cloudDocument, visitorLimit } from './demo-visitor.mjs';
-import { customerAddress } from './identity-protocol.mjs';
-import { ALL_SCHEDULED_JOBS } from './scheduled-jobs.mjs';
+import { customerAddress } from './identity-protocol.mts';
+import { ALL_SCHEDULED_JOBS } from './scheduled-jobs.mts';
 
 const catalog = HOSTED_DEMO_ASSETS.map(({ id, name, prefix }) => ({ id, name, prefix }));
 // Earlier installations keep this exact seed. Use it only to verify the
@@ -45,6 +45,9 @@ for (const tab of ['', '/workspace', '/projects', '/members', '/apps', '/you']) 
 for (const { id, surface } of ALL_SCHEDULED_JOBS) {
   pages.set(`/demo/${surface === 'system' ? 'health/operations' : 'workflows'}/${id}`, 'run');
 }
+// A job's run, such as `backup@2026-10-16T04:00:00.000Z/1`: the job, its time
+// or `manual`, then up to two ids. No other filter accepts a slash.
+const jobRun = /^[a-z\d-]{1,40}@(?:manual|\d{4}-\d\d-\d\dT[\d:.]{8,12}Z)(?:\/[\da-f-]{1,64}){1,2}$/u;
 for (const { id } of catalog) {
   pages.set(`/demo/tasks/projects/${id}`, '');
   pages.set(`/demo/tasks/projects/${id}/tasks`, taskFilters);
@@ -71,7 +74,8 @@ function pageAllowed({ pathname, search, searchParams }) {
   if (!filters || !searchParams.size) return false;
   const keys = new Set(filters.split(' '));
   for (const [key, value] of searchParams) {
-    if (!keys.delete(key) || !/^[\p{L}\p{M}\p{N} ._:@,+&'()-]{1,128}$/u.test(value)) return false;
+    if (!keys.delete(key)) return false;
+    if (!/^[\p{L}\p{M}\p{N} ._:@,+&'()-]{1,128}$/u.test(value) && !(key === 'run' && jobRun.test(value))) return false;
     if (key === 'project' && !catalog.some(item => item.id === value)) return false;
     if (key === 'task' && !task(value, project)) return false;
     if (key === 'asset' && !product(value)) return false;
@@ -160,32 +164,41 @@ export async function openCustomerDemo(operating, trustedOrigin, localTowerOrigi
   return { serve, ready, close: () => store.close() };
 }
 
-// Capture only the verified client resources used by the welcome and demo
-// screens. No request can select a file on disk or start a backend Worker.
+// The welcome page, the demo's page and the files they load are the same bytes
+// for everybody, so the server answers them from memory and a crowd at the demo
+// takes no turn in the customer app. Only files verified against the build are
+// held. No request can select a file on disk or start a backend Worker.
 const types = new Map([
-  ['.js', 'text/javascript'], ['.css', 'text/css'], ['.woff2', 'font/woff2'], ['.svg', 'image/svg+xml'],
+  ['.js', 'text/javascript; charset=utf-8'], ['.css', 'text/css; charset=utf-8'], ['.woff2', 'font/woff2'], ['.svg', 'image/svg+xml'],
   ['.webp', 'image/webp'], ['.png', 'image/png'], ['.ico', 'image/x-icon'],
 ]);
-export function previewClient(root, artifact, { samplesOnly = false } = {}) {
+export function publicClient(root, artifact, { previewOnly = false } = {}) {
   const files = new Map();
   for (const name of artifact.publicFiles) {
     if (!name.startsWith('client/')) continue;
     const path = name.slice('client'.length);
     const sample = path === reports || favicons.has(path);
     const page = name === 'client/index.html';
-    if (!sample && (samplesOnly || (!page && !/^client\/(?:assets|brand|fonts|integrations|agents)\//u.test(name)))) continue;
+    if (!sample && !page && !/^client\/(?:assets|brand|fonts|integrations|agents)\//u.test(name)) continue;
     const type = page ? 'text/html; charset=utf-8' : path === reports ? 'application/json' : types.get(extname(name));
     if (!type) continue;
-    const bytes = readFileSync(join(root, name));
-    if (createHash('sha256').update(bytes).digest('hex') !== artifact.files[name]) throw unavailable();
-    const body = page ? bytes.toString('utf8').replace('<head>', '<head><meta name="notice-preview" content="demo">') : bytes;
-    files.set(page ? '/' : path, { type, body });
+    const bytes = readFileSync(join(root, name)), hash = artifact.files[name];
+    if (createHash('sha256').update(bytes).digest('hex') !== hash) throw unavailable();
+    const body = page && previewOnly ? bytes.toString('utf8').replace('<head>', '<head><meta name="notice-preview" content="demo">') : bytes;
+    // A build names the files in assets/ after their content. The others keep
+    // their name from one release to the next, so a browser asks again.
+    const caching = page || sample ? {} : { etag: `"${hash}"`,
+      'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate' };
+    files.set(page ? '/' : path, { body, headers: { ...headers, 'content-type': type, ...caching } });
   }
   return {
     serves: path => files.has(path),
-    dispatchFetch(url) {
+    dispatchFetch(url, { ifNoneMatch } = {}) {
       const file = files.get(new URL(url).pathname);
-      return file ? new Response(file.body, { headers: { ...headers, 'content-type': file.type } }) : deny(404);
+      if (!file) return deny(404);
+      const { etag } = file.headers;
+      return etag && ifNoneMatch?.split(',').some(tag => tag.trim().replace(/^W\//u, '') === etag)
+        ? new Response(null, { status: 304, headers: file.headers }) : new Response(file.body, { headers: file.headers });
     },
   };
 }

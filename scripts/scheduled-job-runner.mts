@@ -1,13 +1,10 @@
 // The local runner's schedule: one timer per enabled job, re-armed from the
 // saved schedules the config store holds. Node-only.
-//
-// Authored TypeScript: `pnpm generate` writes the
-// `.mjs` the local runner imports and the `.d.mts` the Tower's Vite lane reads.
 
 import { Cron } from 'croner';
-import { configStoreRequest, CONFIG_DOCUMENTS_PATH } from './config-store-client.mjs';
-import { SCHEDULED_JOBS, SCHEDULES_FILE, SCHEDULES_HELD, SCHEDULES_WAITING, scheduleFor, scheduleTimezone, schedulesRefusal } from './scheduled-jobs.mjs';
-import type { JobSchedule, ScheduleOverrides, ScheduleStatus, ScheduledJob } from './scheduled-jobs.mjs';
+import { configStoreRequest, CONFIG_DOCUMENTS_PATH } from './config-store-client.mts';
+import { SCHEDULED_JOBS, SCHEDULES_FILE, SCHEDULES_HELD, SCHEDULES_WAITING, scheduleFor, scheduleTimezone, schedulesRefusal } from './scheduled-jobs.mts';
+import type { JobSchedule, ScheduleOverrides, ScheduleStatus, ScheduledJob } from './scheduled-jobs.mts';
 
 /** A store answer as this reader probes it: any shape, every key guarded. */
 type Probe = { readonly [key: string]: unknown } | null | undefined;

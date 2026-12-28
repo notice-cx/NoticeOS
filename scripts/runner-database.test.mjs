@@ -24,17 +24,17 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { codeMigrationVersions, LOCAL_CONNECTION_VARIABLE } from './database-address.mjs';
+import { codeMigrationVersions, LOCAL_CONNECTION_VARIABLE } from './database-address.mts';
 import { doorIsHeld } from './ingest-door.mjs';
 import { statePaths } from './os-runtime.mjs';
 import { towerChild } from './os-up.mjs';
 import { CONFIG } from './runner/config.mjs';
 import { EXIT_NO_DATABASE } from './runner/lifecycle.mjs';
 import { doorOwnershipDecision, listListenerOwners } from './runner/door-ownership.mjs';
-import { postgresRequired, startTestCluster, unavailableReason } from './postgres-test-cluster.mjs';
+import { postgresRequired, startTestCluster, unavailableReason } from './postgres-test-cluster.mts';
 import { MANAGED_PORTS } from './start.mjs';
 import { answersHolding, filesHolding, plantedDatabase, processTree, saveClockThroughTower, storedClock } from './test-planted-address.mjs';
-import { WORKER_CONFIGS, workerConfig } from './worker-config-folder.mjs';
+import { WORKER_CONFIGS, workerConfig } from './worker-config-folder.mts';
 import { loopbackListeners, proveStandaloneTunnel } from './test-fixtures/standalone-access.mjs';
 
 const SCRIPTS = path.dirname(fileURLToPath(import.meta.url));
@@ -174,7 +174,7 @@ async function freePair() {
  * runs them, with the Tower on `REHEARSAL_PORT` and its door on the next. */
 const REHEARSAL = `
 import { mkdirSync } from 'node:fs';
-import { syncDevVarsIfPresent } from ${JSON.stringify(moduleUrl('dev-secrets.mjs'))};
+import { syncDevVarsIfPresent } from ${JSON.stringify(moduleUrl('dev-secrets.mts'))};
 import { killChild, startChild, towerChild } from ${JSON.stringify(moduleUrl('os-up.mjs'))};
 import { CONFIG, HOME_ROOT, LOGS_DIR, SECRET_FILES } from ${JSON.stringify(moduleUrl('runner/config.mjs'))};
 import { runnerDatabase } from ${JSON.stringify(moduleUrl('runner/database.mjs'))};

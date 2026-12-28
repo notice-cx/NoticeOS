@@ -11,7 +11,7 @@ import { ContainerRefusal } from '../deploy/compose/development.mjs';
 import { composeArchiveBucket, composeArchiveState, composeBridgePeer, composeCustomerPlan, runningContainerProfile, selectedCustomerProfile } from '../deploy/compose/customer-entry.mjs';
 import { containerHealthy } from '../deploy/compose/health.mjs';
 import { BACKUP_APP_ORIGIN } from './container-backup-profile.mjs';
-import { readComposeCustomerOperating } from './local-customer-operating.mjs';
+import { CustomerOperatingRefused, readComposeCustomerOperating } from './local-customer-operating.mjs';
 import { requestTraceFolder } from './request-trace.mjs';
 import { customerWorkerdReady } from './local-customer.mjs';
 import { actionArgs } from './stack-control.mjs';
@@ -227,6 +227,10 @@ test('the same container explicitly selects one customer clock, exact loopback i
   assert.equal(membershipRelay.mailRecipients, undefined);
   for (const mailRecipients of [null, [], ['invalid']]) {
     assert.throws(() => read({ mailDelivery: 'relay.json', mailRecipients }), /existing database/u);
+  }
+  assert.equal(read({ operatorEmail: 'operator@example.test' }).operatorEmail, 'operator@example.test');
+  for (const operatorEmail of [null, '', 'operator', 'operator@example', ['operator@example.test']]) {
+    assert.throws(() => read({ operatorEmail }), { name: 'Error', message: /^operatorEmail in customer-runtime\.json must be one plain email address/u, constructor: CustomerOperatingRefused });
   }
 });
 

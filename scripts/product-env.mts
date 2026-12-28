@@ -9,9 +9,6 @@
 // The four bootstrap secrets (CREDENTIALS_KEY, OPERATOR_TOKEN, ASSET_TOKENS,
 // DATABASE_URL) carry no product name and are not here; docs/06-operations.md
 // § Bootstrap secrets names them.
-//
-// Authored TypeScript: `pnpm generate` writes the `.mjs` the runner, the
-// scripts and the Tower's dev server import, and the `.d.mts` beside it.
 
 export interface ProductEnvVariable {
   /** The name NoticeOS sets and reads first. */

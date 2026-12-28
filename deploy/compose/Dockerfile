@@ -69,6 +69,6 @@ RUN DO_NOT_TRACK=1 WRANGLER_SEND_METRICS=false CLOUDFLARE_CF_FETCH_ENABLED=false
 ENV NOTICEOS_HOME=/state NOTICEOS_INSTALLATION_DIR=/state/installation
 ENV NOTICEOS_VITE_CACHE_DIR=/state/.local/vite-cache WRANGLER_SEND_METRICS=false
 USER node
-RUN node --input-type=module -e "import { readDemoArtifact } from './scripts/hosted-demo-server.mjs'; readDemoArtifact('/opt/noticeos/customer-artifacts')"
+RUN node --input-type=module -e "import { readDemoArtifact } from './scripts/hosted-demo-server.mts'; readDemoArtifact('/opt/noticeos/customer-artifacts')"
 HEALTHCHECK --interval=10s --timeout=5s --start-period=120s --retries=3 CMD ["node", "deploy/compose/health.mjs"]
 ENTRYPOINT ["node", "deploy/compose/entrypoint.mjs"]

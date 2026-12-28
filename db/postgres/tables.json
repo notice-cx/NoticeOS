@@ -53,6 +53,7 @@
     "research_log": { "shape": "history", "arrival": "bought_at" },
     "dataforseo_request_charges": { "shape": "history", "arrival": "reserved_at" },
     "revenue_observations": { "shape": "history", "arrival": "recorded_at" },
+    "revenue_reads": { "shape": "history", "arrival": "read_at" },
     "signal_observations": {
       "shape": "history",
       "arrival": "finished_at",

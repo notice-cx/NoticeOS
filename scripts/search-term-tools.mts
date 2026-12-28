@@ -3,8 +3,8 @@
  * settings changes, which no tool offers. The Tower Worker runs it
  * (apps/tower/worker/mcp-route.ts) and the MCP endpoint lists it
  * (scripts/hosted-mcp.mts); `search_terms`, its read, is a read model. */
-import type { McpTool } from './mcp-protocol.mjs';
-import { KEYWORD_IDEAS_REPORT_USD, SEARCH_TERM_MAX_LENGTH, SEARCH_TERM_REASON_MAX_LENGTH, SERP_PANEL_QUERY_LIMIT } from '../packages/contract/src/search-terms.mjs';
+import type { McpTool } from './mcp-protocol.mts';
+import { KEYWORD_IDEAS_REPORT_USD, SEARCH_TERM_MAX_LENGTH, SEARCH_TERM_REASON_MAX_LENGTH, SERP_PANEL_QUERY_LIMIT } from '../packages/contract/src/search-terms.mts';
 
 export const PROPOSE_SEARCH_TERMS = 'propose_search_terms';
 export const PROPOSE_SEARCH_TERMS_TOOL: McpTool = Object.freeze({

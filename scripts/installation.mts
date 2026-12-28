@@ -27,7 +27,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PRODUCT_ENV, readProductEnv } from './product-env.mjs';
+import { PRODUCT_ENV, readProductEnv } from './product-env.mts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 

@@ -90,7 +90,7 @@ export function invertSettingOp(op: SettingOp): SettingOp {
       // crosses: a set may name a wholesale-editable file or a register file,
       // and a delete only a register or a declared document. A first write is
       // licensed only at a declared register field or a declared document's own
-      // pointer (`scripts/config-documents.mjs` `firstWriteRefusal`), so the
+      // pointer (`scripts/config-documents.mts` `firstWriteRefusal`), so the
       // file this op names is one of those two by construction.
       file: op.file as RegisterFile | DocumentFile,
       pointer: op.pointer,

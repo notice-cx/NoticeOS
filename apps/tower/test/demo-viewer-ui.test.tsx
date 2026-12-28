@@ -27,7 +27,7 @@ describe('the synthetic viewer screen state', () => {
   it('states unknown generation time rather than borrowing the cutoff or a page read', () => {
     vi.stubGlobal('__DEMO_VIEWER__', descriptor());
     render(<DemoViewerStatus />);
-    expect(screen.getAllByText('Synthetic demo · Read only')).toHaveLength(1);
+    expect(screen.getAllByText('Sample data · Read only')).toHaveLength(1);
     expect(screen.getByRole('status')).toHaveAttribute('data-status-for', 'mode:demo');
     expect(screen.getByText('Generation time unknown')).toBeInTheDocument();
   });

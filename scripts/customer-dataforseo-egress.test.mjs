@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DATAFORSEO_ACCOUNT_PATH, DATAFORSEO_EGRESS_BEACONS, DATAFORSEO_ORIGIN, DATAFORSEO_QUEUE_PATHS, DATAFORSEO_REPORT_PATHS, localDataForSeoOutbound } from './customer-dataforseo-egress.mjs';
+import { DATAFORSEO_ACCOUNT_PATH, DATAFORSEO_EGRESS_BEACONS, DATAFORSEO_ORIGIN, DATAFORSEO_QUEUE_PATHS, DATAFORSEO_REPORT_PATHS, localDataForSeoOutbound } from './customer-dataforseo-egress.mts';
 
 test('the paid transport forwards only one request to an approved report and sends no auth to health probes', async () => {
   const calls = [];
@@ -17,10 +17,13 @@ test('the paid transport forwards only one request to an approved report and sen
     assert.equal((await send(request)).status, 403);
   }
   assert.equal((await send(new Request(url, { method: 'POST', headers, body }))).status, 502);
+  const aiMode = DATAFORSEO_ORIGIN + '/v3/serp/google/ai_mode/live/advanced';
+  assert.equal((await send(new Request(aiMode, { method: 'POST', headers, body }))).status, 502);
   assert.equal((await send(new Request(DATAFORSEO_ORIGIN + DATAFORSEO_ACCOUNT_PATH, { headers }))).status, 502);
   assert.equal((await send(new Request(DATAFORSEO_EGRESS_BEACONS[0], { headers }))).status, 502);
   assert.deepEqual(calls.map(({ url, method, headers, body, redirect }) => [url, method, headers.authorization, headers.cookie, body, redirect]), [
     [url, 'POST', headers.authorization, undefined, body, 'manual'],
+    [aiMode, 'POST', headers.authorization, undefined, body, 'manual'],
     [DATAFORSEO_ORIGIN + DATAFORSEO_ACCOUNT_PATH, 'GET', headers.authorization, undefined, undefined, 'manual'],
     [DATAFORSEO_EGRESS_BEACONS[0], 'GET', undefined, undefined, undefined, 'manual'],
   ]);

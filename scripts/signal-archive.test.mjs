@@ -19,7 +19,7 @@ import {
   resolvesAcrossReportDays,
 } from './signal-archive.mjs';
 import { FIXTURE_ASSET, fixtureArchives, fixtureManifest } from './signal-archive-fixture.mjs';
-import { DATAFORSEO_QUEUE_PATHS, DATAFORSEO_REPORT_PATHS } from './customer-dataforseo-egress.mjs';
+import { DATAFORSEO_QUEUE_PATHS, DATAFORSEO_REPORT_PATHS } from './customer-dataforseo-egress.mts';
 
 // The one reading of the provider archive, shared by the
 // analyzer and the analytical-file writer. These pin the rules a second reader
@@ -198,6 +198,60 @@ test('the lists about competitors name the competitor of each answer, which only
     [competitor_domain, question, ai_platform, ai_search_volume, competitor_url]), [
     ['recipes.example', 'how many meals in a weekly plan', 'google', 480, 'https://www.recipes.example/weekly'],
     ['recipes.example', 'soup or stew', 'chat_gpt', 40, ''],
+  ]);
+});
+
+test('an AI Mode answer says whether it links to the site, with which page, and to which other sites', () => {
+  const search = (keyword, result, task = {}) => ({
+    request: { path: '/serp/google/ai_mode/live/advanced', attempts: 1, body: { keyword, device: 'desktop' } },
+    response: { cost: 0.004, tasks: [{ status_code: 20000, status_message: 'Ok.', result: result && [{ keyword, item_types: ['ai_overview'], ...result }], ...task }] },
+  });
+  const link = (url, type = 'ai_overview_reference') => ({ type, url, domain: new URL(url).hostname, title: 'A page' });
+  const answer = (fields) => ({ items: [{ type: 'ai_overview', markdown: 'An answer.', ...fields }] });
+  const read = (...pages) => readFamily([envelope('dataforseo', 'ai-mode', '2026-12-28', pages, { propertyRef: 'meadow.example' })]);
+  const facts = (row) => [row.answer_given, row.site_cited, row.cited_url, row.cited_pages, row.other_domains, row.unresolved_links, row.google_links];
+
+  const [cited] = read(search('meal plan', answer({
+    references: [link('https://recipes.example/weekly#:~:text=plan'), link('https://www.meadow.example/plan'), link('https://notmeadow.example/')],
+    items: [
+      { type: 'ai_overview_element', text: 'Eat well.', links: [link('https://www.recipes.example/weekly', 'link_element'), link('https://help.meadow.example/start', 'link_element')],
+        references: [link('https://recipes.example/weekly')] },
+      { type: 'ai_overview_expanded_element', components: [{ type: 'ai_overview_expanded_component', links: null, references: [link('https://plans.example/a')] }] },
+      { type: 'ai_overview_video_element', url: 'https://videos.example/watch', domain: 'videos.example' },
+      // Google's own shopping page, a product offer and an advert are not sites the answer cites.
+      { type: 'ai_overview_element', links: [link('https://www.google.com/search?ibp=oshop', 'link_element')] },
+      { type: 'ai_overview_shopping', items: [{ type: 'ai_overview_shopping_element', url: 'https://shop.example/pan', domain: 'shop.example' }] },
+      { type: 'ai_overview_paid', items: [{ type: 'ai_overview_paid_element', url: 'https://advert.example/', domain: 'advert.example' }] },
+    ],
+  })));
+  assert.deepEqual(facts(cited), [true, true, 'https://www.meadow.example/plan', 2, 'recipes.example|notmeadow.example|plans.example|videos.example', 0, 1]);
+  assert.deepEqual([cited.query, cited.device, cited.provider_cost_usd, cited.provider_status, cited.report_date], ['meal plan', 'desktop', 0.004, '', '2026-12-28']);
+
+  // A redirect that stays unresolved names no page: counted, never a competitor, and the site may be behind it.
+  const redirect = link('https://www.google.com/goto?url=CAES');
+  assert.deepEqual(read(search('a', answer({ references: [redirect, redirect, link('https://recipes.example/')] })),
+    search('b', answer({ references: [redirect, link('https://meadow.example/plan')] })),
+    search('c', answer({ references: [link('https://recipes.example/')] })),
+    // The answer has no link at all, or the search has no answer.
+    search('d', answer({ references: null })),
+    search('e', { item_types: [], items: null }),
+    search('empty', null, { result_count: 0, result: [] })).map(facts), [
+    [true, '', '', 0, 'recipes.example', 1, 0],
+    [true, true, 'https://meadow.example/plan', 1, '', 1, 0],
+    [true, false, '', 0, 'recipes.example', 0, 0],
+    [true, false, '', 0, '', 0, 0],
+    [false, '', '', 0, '', 0, 0],
+    [false, '', '', 0, '', 0, 0],
+  ]);
+
+  // A failed search, or an answer that arrived without its text, is unknown and never "not cited".
+  const unread = read(search('f', null, { status_code: 40501, status_message: 'Invalid Field.' }),
+    search('g', null, { status_code: 40102, status_message: 'No Search Results.' }), search('h', null),
+    search('contradiction', null, { result_count: 1, result: [] }), search('i', { items: null }), { request: { body: { keyword: 'j', device: 'desktop' } }, response: null });
+  assert.deepEqual(unread.map((row) => [row.query, row.answer_given, row.site_cited, row.provider_status]), [
+    ['f', '', '', 'Invalid Field.'], ['g', '', '', 'No Search Results.'], ['h', '', '', 'Provider returned no result.'],
+    ['contradiction', '', '', 'Provider returned no result.'],
+    ['i', '', '', ''], ['j', '', '', 'No answer arrived.'],
   ]);
 });
 

@@ -6,12 +6,12 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
-import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
-import { ACCEPT_INVITATION_PATH, EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, MEMBERSHIP_PATH } from './identity-protocol.mjs';
-import { approvedWebhook, customerCollectionPolicy } from './customer-collection-policy.mjs';
+import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mts';
+import { ACCEPT_INVITATION_PATH, EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, MEMBERSHIP_PATH } from './identity-protocol.mts';
+import { approvedWebhook, customerCollectionPolicy } from './customer-collection-policy.mts';
 import { localCustomerOutbound } from './local-customer-egress.mjs';
 import { readCustomerOperating, openCustomerOperating } from './local-customer-operating.mjs';
-import { openEmailCodeLogin } from '../packages/postgres/src/email-code.mjs';
+import { openEmailCodeLogin } from '../packages/postgres/src/email-code.mts';
 import { startAttachedCustomer } from './local-customer-attach.mjs';
 import { assertCustomerCalendar, customerCalendarProvider } from './test-fixtures/customer-calendar.mjs';
 import { startLocalCustomer } from './local-customer.mjs';
@@ -61,6 +61,10 @@ test('the operator chooses the one loopback database and only explicit providers
   assert.deepEqual(read({ calendars }).calendars, calendars);
   const models = [{ workspaceId: config.workspaces[0].workspaceId, baseUrl: 'https://models.example.test/v1/' }];
   assert.deepEqual(read({ models }).models, models);
+  const paid = families => read({ paidDataForSeo: [{ workspaceId: config.workspaces[0].workspaceId, connectionId: randomUUID(), secretVersion: 1,
+    assets: [{ asset: 'meadow.example', families }], weekly: true, recovery: true, approvedMonthlyCapUsd: 25 }] }).paidDataForSeo[0].assets[0].families;
+  assert.deepEqual(paid(['serp-panel', 'ai-mode']), ['serp-panel', 'ai-mode']);
+  assert.throws(() => paid(['serp-panel', 'ai-mode-weekly']), /private customer config/u);
   // A Discord-style webhook at its own domain needs that exact HTTPS origin and a Discord webhook ID.
   const hookId = '123456789012345678', hookPath = `/api/webhooks/${hookId}/${'t'.repeat(32)}`;
   for (const notice of [{ origin: 'http://chat.example.test' }, { origin: 'https://chat.example.test/api' },

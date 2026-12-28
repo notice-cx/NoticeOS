@@ -1,7 +1,7 @@
 /** Removes the sign-in records that nothing reads any more. A sign-in keeps a
  * network address and a browser name, and a request counter keeps an address. */
 import { sql } from 'kysely';
-import { openIdentityDatabase, IdentityRefused, type IdentityOptions } from './identity-engine.mjs';
+import { openIdentityDatabase, IdentityRefused, type IdentityOptions } from './identity-engine.mts';
 
 /** Days a record stays after the sign-in or code ended, or after the last request was counted. */
 export const SIGN_IN_RECORD_DAYS = Object.freeze({ signIns: 30, codes: 1, counters: 1 });

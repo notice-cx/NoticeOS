@@ -20,7 +20,7 @@ import net from "node:net";
 import path from "node:path";
 import { syncBuiltinESMExports } from "node:module";
 import { fileURLToPath } from "node:url";
-import { installationDir } from "../../../scripts/installation.mjs";
+import { installationDir } from "../../../scripts/installation.mts";
 import { OWNER_PORTS } from "./journey-port.mjs";
 
 export const SECRET_FILES = Object.freeze([".dev.vars", ".dev.secrets.json"]);

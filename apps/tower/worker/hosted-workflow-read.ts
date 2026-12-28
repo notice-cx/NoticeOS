@@ -1,12 +1,12 @@
 import type { Row, WorkspaceStore } from '@noticeos/postgres';
 import { MANUAL_RUN_DETAIL, type WorkflowRun, type WorkflowStepRun } from '@noticeos/contract';
-import { WORKFLOW_DEFINITIONS } from '../../../scripts/workflow-definitions.mjs';
-import { summarizeWorkflowHistory } from '../../../scripts/workflow-history-view.mjs';
-import { isWorkflowStepDiagnostics } from '../../../scripts/workflow-diagnostics.mjs';
-import { isWorkflowStepOutput } from '../../../scripts/workflow-output.mjs';
-import { jobRunName, schedulesRefusal, type ScheduleStatus, type ScheduleOverrides } from '../../../scripts/scheduled-jobs.mjs';
+import { WORKFLOW_DEFINITIONS } from '../../../scripts/workflow-definitions.mts';
+import { summarizeWorkflowHistory } from '../../../scripts/workflow-history-view.mts';
+import { isWorkflowStepDiagnostics } from '../../../scripts/workflow-diagnostics.mts';
+import { isWorkflowStepOutput } from '../../../scripts/workflow-output.mts';
+import { jobRunName, manualScheduledJob, scheduleFor, schedulesRefusal, type ScheduleStatus, type ScheduleOverrides } from '../../../scripts/scheduled-jobs.mts';
 import { assetDisplayName } from '@noticeos/contract/asset-name';
-import { withoutBackupPaths } from '../../../packages/contract/src/backup-evidence.mjs';
+import { withoutBackupPaths } from '../../../packages/contract/src/backup-evidence.mts';
 import { JSON_HEADERS } from './http';
 import { jobSubjects } from './job-subjects';
 
@@ -59,9 +59,11 @@ function trace(row: Row, fresh: boolean, sites: ReadonlyMap<string, string>): Wo
     startedAt: String(row.started_at), ...(row.finished_at ? { finishedAt: String(row.finished_at) } : {}),
     state: state(row, fresh), ...(site ? { site } : {}), trigger: String(row.occurrence).startsWith('manual/') ? { kind: 'manual' } : { kind: 'schedule', reference: String(row.occurrence) }, steps: null };
 }
+/** The sentences `stepResult` and the job runner write for a backup. */
+const BACKUP_SUMMARIES = ['Completed without a reported error.', 'No work was performed on this pass.', 'The operation reported a failure.', 'This step failed.'];
 /** Every member of the workspace can read a run, and no workspace role can open
  * the server's folders. A backup therefore leaves here without its paths, and
- * without its diagnostics, whose free text can repeat them. Its journal step has
+ * without its diagnostics or any other sentence, whose free text can repeat them. Its journal step has
  * the job's name, while the page draws the stage that a local backup records. */
 function steps(value: unknown, attempt: number, backup: boolean): WorkflowStepRun[] {
   const parsed: unknown = JSON.parse(String(value));
@@ -72,7 +74,7 @@ function steps(value: unknown, attempt: number, backup: boolean): WorkflowStepRu
       || typeof step.startedAt !== 'string' || typeof step.finishedAt !== 'string'
       || !Number.isFinite(Date.parse(step.startedAt)) || !Number.isFinite(Date.parse(step.finishedAt))) return [];
     return [{ id: backup ? 'execute' : key, attempt: step.attempt, state: step.state as 'succeeded' | 'skipped' | 'failed', startedAt: step.startedAt,
-      finishedAt: step.finishedAt, ...(typeof step.summary === 'string' ? { summary: step.summary.slice(0, 500) } : {}),
+      finishedAt: step.finishedAt, ...(typeof step.summary === 'string' && (!backup || BACKUP_SUMMARIES.includes(step.summary)) ? { summary: step.summary.slice(0, 500) } : {}),
       ...(isWorkflowStepOutput(step.output) ? { output: step.output.backup
         ? { ...step.output, backup: withoutBackupPaths(step.output.backup) } : step.output } : {}),
       ...(!backup && isWorkflowStepDiagnostics(step.diagnostics) ? { diagnostics: step.diagnostics } : {}) }];
@@ -135,9 +137,19 @@ export async function handleHostedWorkflowRead(request: Request, store: Workspac
       runtime.registeredJobs = runtime.registeredJobs?.filter(job => job !== 'backup');
       if (runtime.manualJobs) runtime.manualJobs = runtime.manualJobs.filter(job => job !== 'backup');
     }
+    // A server without a backup worker plans no backup. The workspace that had
+    // them still gets the alert about a missed one, so the schedule stays listed
+    // and its owner can pause it.
+    let listedOnly: string[] | undefined;
+    if (showBackup && runtime?.error === null && !runtime.registeredJobs?.includes('backup')
+      && (await tx.query(`SELECT 1 FROM noticeos.job_runs WHERE workspace_id=$1::uuid AND job='backup' LIMIT 1`, [tx.workspaceId])).length) {
+      runtime.registeredJobs = [...runtime.registeredJobs ?? [], 'backup'];
+      runtime.jobs = [...runtime.jobs, { id: 'backup', ...scheduleFor(manualScheduledJob('backup')!, overrides ?? {}), nextRun: null }];
+      listedOnly = ['backup'];
+    }
     // Keep the workspace's saved settings intact. The editor compares the whole
     // schedules object on save, even for jobs this server no longer runs.
-    const summary = { overrides, runtime, runtimeFresh: fresh };
+    const summary = { overrides, runtime, runtimeFresh: fresh, ...(listedOnly ? { listedOnly } : {}) };
     if (url.pathname === '/api/scheduled-jobs') return summary;
     // A manual collection can exist before any scheduler is configured. Keep
     // that recorded work visible without inventing timer registration/health.

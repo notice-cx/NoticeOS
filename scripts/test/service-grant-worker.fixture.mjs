@@ -1,5 +1,5 @@
-import { openWorkspaceServiceGrant } from '../../packages/postgres/src/service-grant.mjs';
-import { createWorkspaceAdmission } from '../workspace-admission.mjs';
+import { openWorkspaceServiceGrant } from '../../packages/postgres/src/service-grant.mts';
+import { createWorkspaceAdmission } from '../workspace-admission.mts';
 
 export default {
   async fetch(request, env) {

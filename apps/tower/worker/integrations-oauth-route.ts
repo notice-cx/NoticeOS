@@ -18,7 +18,7 @@ import {
   googleOAuthRedirectUri,
 } from "@noticeos/contract";
 import { JSON_HEADERS, jsonError } from "./http";
-import { googleOAuthRequest, googleOAuthProvider } from '../../../scripts/workspace-operations.mjs';
+import { googleOAuthRequest, googleOAuthProvider } from '../../../scripts/workspace-operations.mts';
 import { readReportReturn, REPORT_RETURN_WORKSPACE_PARAM, setReportReturnParams } from '@noticeos/contract/report-return';
 
 /** Declared structurally so the test project can bind a double. */

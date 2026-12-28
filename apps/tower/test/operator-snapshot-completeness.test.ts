@@ -39,7 +39,7 @@ describe("partial operator snapshots from the task poller", () => {
     expect(posture).toMatchObject({
       waiting: rows?.length ?? 0, urgent, measuredProjects: 0, urgentMeasuredProjects: 0, projectCount: 1,
     });
-    expect(operatorState(posture, NOW.getTime())).toMatchObject({ complete: false, urgentComplete: false, needsAttention: true });
+    expect(operatorState(posture, NOW.getTime(), false)).toMatchObject({ complete: false, urgentComplete: false, needsAttention: true });
     const work = await buildWorkPayload(ctx.call, { now: NOW });
     expect(work.projects[0]!.counts.waiting).toBeNull();
     expect(work.projects[0]!.waiting.map((row) => row.id)).toEqual((rows ?? []).map((row) => row.id));
@@ -133,6 +133,6 @@ describe("partial operator snapshots from the task poller", () => {
     await seedSnapshot(ctx, "2026-09-05T11:59:00.000Z", [workProject({ waiting })]);
     await seedSnapshot(ctx, CAPTURED, [workProject({ counts: { waiting: 0 }, waitingUrgent: 0, waiting: [] })]);
     const posture = snapshotNeedsYou(await loadLatestTaskSnapshot(ctx.call));
-    expect(operatorState(posture, NOW.getTime())).toMatchObject({ complete: true, urgentComplete: true, needsAttention: false });
+    expect(operatorState(posture, NOW.getTime(), false)).toMatchObject({ complete: true, urgentComplete: true, needsAttention: false });
   });
 });

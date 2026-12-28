@@ -3,13 +3,13 @@ import { openWorkspaceStore, type WorkspaceStore } from '@noticeos/postgres';
 import { openWorkspaceServiceGrant } from '@noticeos/postgres/service-grant';
 import { OS_TIME_ZONE, savedOsTimeZone } from '@noticeos/contract';
 import { Cron } from 'croner';
-import { workspaceProfile } from '../../../scripts/product-env.mjs';
-import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mjs';
+import { workspaceProfile } from '../../../scripts/product-env.mts';
+import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mts';
 import { CUSTOMER_CAPACITY_URL, CUSTOMER_COLLECTION_HEALTH_URL, CUSTOMER_ERASED_FILES_URL, CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerArchive, customerJobStep, customerJobSubject, customerSchedules, isCustomerJob,
-  type CustomerGoogleArchiveTarget } from '../../../scripts/customer-collection.mjs';
-import { approvedWebhook, customerCollectionPolicy, isCustomerDataForSeoJob, PAID_COLLECTION_WINDOW_MS, PAID_PART_LIMIT_MS, selectedCustomerCounter, selectedCustomerPull } from '../../../scripts/customer-collection-policy.mjs';
-import { DATAFORSEO_REPORT_PATHS, dataForSeoPaidTimeoutMs } from '../../../scripts/customer-dataforseo-egress.mjs';
-import { readBoundedJsonText } from '../../../scripts/bounded-json-body.mjs';
+  type CustomerGoogleArchiveTarget } from '../../../scripts/customer-collection.mts';
+import { approvedWebhook, customerCollectionPolicy, isCustomerDataForSeoJob, PAID_COLLECTION_WINDOW_MS, PAID_PART_LIMIT_MS, selectedCustomerCounter, selectedCustomerPull } from '../../../scripts/customer-collection-policy.mts';
+import { DATAFORSEO_REPORT_PATHS, dataForSeoPaidTimeoutMs } from '../../../scripts/customer-dataforseo-egress.mts';
+import { readBoundedJsonText } from '../../../scripts/bounded-json-body.mts';
 import { readCollectorConfigs } from './config-store.js';
 import { ruleConfigFromConstants, runAssetZeroPulse, runFreshnessCheck } from './db.js';
 import { checkSearchTraffic } from './search-traffic-alerts.js';
@@ -203,8 +203,9 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
       }
       const signal = request.signal;
       signal?.throwIfAborted();
+      const hideBackups = this.env.NOTICEOS_BACKUP_WORKSPACE !== workspaceId;
       if (job === 'asset-zero') {
-        const report = await runAssetZeroPulse({ STORE: store });
+        const report = await runAssetZeroPulse({ STORE: store }, Date.now(), { hideBackups });
         return Response.json({ outcome: report ? 'ran' : 'skipped' });
       }
       const env = { ...this.env, STORE: store };
@@ -274,7 +275,6 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
       if ((job === 'hygiene' || job === 'freshness') && policy && asset !== null) {
         return Response.json(await runCustomerSiteCheck(env, policy, workspaceId, asset, job, fetchImpl));
       }
-      const hideBackups = this.env.NOTICEOS_BACKUP_WORKSPACE !== workspaceId;
       if (job === 'notifications') {
         const approves = approvedWebhook(policy, workspaceId);
         if (!approves) return denied();

@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
-import { REPO_ROOT } from './test-config-isolation.mjs';
+import { REPO_ROOT } from './test-config-isolation.mts';
 import { checkTarget } from './postgres-apply.mjs';
 import { DEFAULT_DIR, FILES, URLS, VERIFIERS, main, writeSecrets } from './postgres-secrets.mjs';
 

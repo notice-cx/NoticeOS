@@ -1,7 +1,7 @@
 import type { CallContext } from '@noticeos/postgres';
 import type { MutationActor } from '@noticeos/postgres/mutation-audit';
-import { assetMutationRequest } from '../../../scripts/workspace-operations.mjs';
-import { withWorkspaceEntry } from '../../../scripts/workspace-entry.mjs';
+import { assetMutationRequest } from '../../../scripts/workspace-operations.mts';
+import { withWorkspaceEntry } from '../../../scripts/workspace-entry.mts';
 import { handleCreateAssetRequest, type AssetLifecycleWriter } from './asset-lifecycle-route';
 import { handleAssetColumnRequest, type AssetColumnWriter } from './asset-column-route';
 import { handleAssetEraseRequest } from './asset-erase-route';

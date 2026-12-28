@@ -1,14 +1,14 @@
 // The config changeset pipeline over files: the filesystem half of
-// `./config-documents.mjs`, which decides everything and imports nothing from
+// `./config-documents.mts`, which decides everything and imports nothing from
 // `node:` so it bundles into a Worker. Three entry points apply config
 // identically through it: `pnpm config:apply`, the Tower's local write lane
 // (apps/tower/vite/config-write-lane.ts) and the ingest Worker's
 // `applyConfigOps`. This module re-exports every name the documents module
-// owns. `pnpm generate` writes the plain Node `.mjs` and the `.d.mts`.
+// owns.
 //
 // `repoRoot` is a parameter on every filesystem function, so a test runs the
 // whole pipeline over a throwaway repo. A document is named by its store key,
-// `config/<name>.json`, and its file is found through `./installation.mjs`: a
+// `config/<name>.json`, and its file is found through `./installation.mts`: a
 // read takes this installation's copy when there is one and the product's
 // default otherwise; every write, and the archive, goes to the installation
 // folder, so a Save never writes one installation's settings into the product.
@@ -21,15 +21,15 @@ import {
   applyDocumentOps,
   resolveOps,
   serializeDocument,
-} from './config-documents.mjs';
-import type { Changeset, DocumentReader, Mismatch, Resolved, StoreLane } from './config-documents.mjs';
+} from './config-documents.mts';
+import type { Changeset, DocumentReader, Mismatch, Resolved, StoreLane } from './config-documents.mts';
 import {
   CHANGESETS_DIR as INSTALLATION_CHANGESETS,
   checkoutRelative,
   installationPath,
   productDefaultPath,
   readablePath,
-} from './installation.mjs';
+} from './installation.mts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -58,7 +58,7 @@ export {
   resolveOps,
   serializeDocument,
   validateSchemaAndSafety,
-} from './config-documents.mjs';
+} from './config-documents.mts';
 export type {
   Changeset,
   ChangesetOp,
@@ -71,7 +71,7 @@ export type {
   Resolved,
   StoreAssetSetOp,
   StoreLane,
-} from './config-documents.mjs';
+} from './config-documents.mts';
 
 export interface RepoOption {
   repoRoot?: string;

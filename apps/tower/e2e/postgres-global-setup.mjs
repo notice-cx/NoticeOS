@@ -4,7 +4,7 @@
 // owner's way in; the workers get only the handle, through the environment.
 // Stopped when the run ends.
 
-import { startTestCluster } from "../../../scripts/postgres-test-cluster.mjs";
+import { startTestCluster } from "../../../scripts/postgres-test-cluster.mts";
 import { JOURNEY_POSTGRES } from "./fixture-server.mjs";
 
 export default async function startPostgres() {

@@ -75,6 +75,7 @@ import { PanelLock, SettingsPanel } from "@/routes/settings/SettingsPanel";
 import { WallLayoutPanel } from "@/routes/settings/WallLayoutPanel";
 import { NtasksConnection, ntasksProjectColumn } from "@/routes/settings/TaskServicePanel";
 import { useTaskService } from "@/hooks/useTaskService";
+import { RunningVersionLine } from "@/routes/settings/RunningVersionLine";
 import { NotificationsPanel } from "@/routes/settings/NotificationsPanel";
 import {
   SETTINGS_TABS,
@@ -173,13 +174,14 @@ export function SettingsRoute() {
       {/* When saves are paused the page says so once: every editor below shows
           only its lock (`statesReadOnly={false}`). */}
       <SavesPaused />
-      <div className="grid min-w-0 items-start gap-5 @4xl:grid-cols-[12rem_minmax(0,1fr)] @5xl:gap-9">
+      <div className="grid min-w-0 items-start gap-5 @4xl:grid-cols-[12rem_minmax(0,1fr)] @4xl:grid-rows-[auto_1fr] @5xl:gap-x-9">
         <SettingsTabs shown={shown} current={tab} />
-        <TabPanel id={SETTINGS_TAB_PANEL_ID} idBase={SETTINGS_TAB_IDS} activeKey={tab} className="w-full min-w-0">
+        <TabPanel id={SETTINGS_TAB_PANEL_ID} idBase={SETTINGS_TAB_IDS} activeKey={tab} className="w-full min-w-0 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1">
           <ReadingColumn id={tab} className="flex flex-col gap-4" data-settings-tab={tab}>
             {body}
           </ReadingColumn>
         </TabPanel>
+        <RunningVersionLine timeZone={data?.clock.timeZone} className="@4xl:col-start-1 @4xl:row-start-2 @4xl:pl-3" />
       </div>
     </div>
   );
@@ -943,7 +945,7 @@ function CollectionSection({ settings }: { settings: SettingsPayload }) {
         {collection.pullAssets.length === 0 ? (
           // A state, not a sentence: nothing is fetched, so every asset sends its own.
           <p data-pull-none>
-            <StateChip tone="na" label="Products send their own reports" subject="collection:portfolio" />
+            <StateChip tone="na" label="Products send their own reports" subject="collection:portfolio" className="whitespace-normal" />
           </p>
         ) : (
           collection.pullAssets.map((entry) => (
@@ -1026,13 +1028,13 @@ function collectionVisual(knob: KnobValueSetting, windowDays: number | null) {
     return (
       <dl className="m-0 flex flex-col gap-1 text-xs" data-collection-scale="panel-refresh-window">
         <div className="flex items-baseline justify-between gap-2">
-          <dt className="text-muted-foreground">Each pass requests</dt>
+          <dt className="text-muted-foreground">Each refresh reads</dt>
           <dd className="m-0 shrink-0 tabular-nums text-foreground">
             {weeks} {weeks === 1 ? "week" : "weeks"}
           </dd>
         </div>
         <div className="flex items-baseline justify-between gap-2">
-          <dt className="text-muted-foreground">Cost per pass</dt>
+          <dt className="text-muted-foreground">Cost per refresh</dt>
           <dd className="m-0 shrink-0 tabular-nums text-foreground" data-collection-cost>
             {formatUsd(0, { cents: true })}
           </dd>
@@ -1048,7 +1050,7 @@ function collectionVisual(knob: KnobValueSetting, windowDays: number | null) {
     return (
       <div data-collection-scale="panel-freshness-bar">
         <div className="flex items-baseline justify-between gap-2 text-xs">
-          <span className="text-muted-foreground">Of the history window</span>
+          <span className="text-muted-foreground">Of the history read</span>
           <span className="shrink-0 tabular-nums text-foreground">
             {n} of {windowDays} d
           </span>
@@ -1057,12 +1059,12 @@ function collectionVisual(knob: KnobValueSetting, windowDays: number | null) {
           className="mt-1.5"
           value={n}
           max={windowDays}
-          ariaLabel="Panel freshness bar as a share of the history window one pass requests"
+          ariaLabel="Days until stale as a share of the history each refresh reads"
         />
         <StateChip
           className="mt-1.5"
           tone={fits ? "affirmative" : "critical"}
-          label={fits ? "Fits the window" : "Outside the window"}
+          label={fits ? "Within the history" : "Longer than the history"}
           glyph={fits ? <Check className="size-3" /> : <X className="size-3" />}
           subject={`field:portfolio:${knob.key}`}
         />
@@ -1242,12 +1244,15 @@ function InstallationSection() {
         ) : null}
       </SettingsPanel>
       <SettingsPanel title="Version">
-        <KnobRow
-          className={PANEL_ROW}
-          label="Installed revision"
-          value={facts.commit ? <code className="font-mono text-xs">{facts.commit.slice(0, 12)}</code> : <span className="text-sm text-muted-foreground">Unknown</span>}
-          explain={facts.live ? "Live source from a checkout; git updates it." : undefined}
-        />
+        {/* A fixed version is named once, under the tabs (RunningVersionLine). */}
+        {facts.live ? (
+          <KnobRow
+            className={PANEL_ROW}
+            label="Checkout commit"
+            value={facts.commit ? <code className="font-mono text-xs">{facts.commit.slice(0, 12)}</code> : <span className="text-sm text-muted-foreground">Unknown</span>}
+            explain="Live source from a checkout; git updates it."
+          />
+        ) : null}
         <KnobRow
           className={PANEL_ROW}
           label="Updates"
@@ -1300,7 +1305,7 @@ function BoardProjects() {
       : <ul className="divide-y divide-border">
         {projects.map(({ asset, project, prefix }) => <li key={asset} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <ProjectSite id={asset} name={project?.displayName ?? asset} />
-          <span className="rounded-tag bg-muted px-2 py-1 text-xs text-muted-foreground">
+          <span className="rounded-tag bg-muted px-2 py-1 text-xs text-secondary-foreground">
             <span className="sr-only">Task prefix </span>{prefix}
           </span>
         </li>)}

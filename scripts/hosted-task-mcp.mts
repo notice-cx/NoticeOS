@@ -5,14 +5,14 @@
  * endpoint serves its task tools, so a standalone endpoint lists none.
  */
 import { HANDOFF_LABEL, TASK_HANDOFF_METADATA_FIELDS, TASK_HANDOFF_METADATA_LIMITS,
-  TASK_HANDOFF_KINDS } from '../packages/contract/src/task-metadata.mjs';
+  TASK_HANDOFF_KINDS } from '../packages/contract/src/task-metadata.mts';
 import { createHash } from 'node:crypto';
-import { agentConnectCommands } from './agent-access.mjs';
-import { GATE_REASON_MAX } from '../packages/contract/src/task-gate.mjs';
-import { TASK_CHOICE_KEYS, TASK_CHOICE_LIMITS } from '../packages/contract/src/task-choices.mjs';
-import { TASK_RESOLUTIONS } from '../packages/contract/src/task-resolution.mjs';
-import { TASK_CARD_LIMITS, TASK_MEASURABILITIES, TASK_REVENUE_FAMILIES } from '../packages/contract/src/task-card.mjs';
-import { TASK_CHANGE_CLASSES } from '../packages/contract/src/task-change-class.mjs';
+import { agentConnectCommands } from './agent-access.mts';
+import { GATE_REASON_MAX } from '../packages/contract/src/task-gate.mts';
+import { TASK_CHOICE_KEYS, TASK_CHOICE_LIMITS } from '../packages/contract/src/task-choices.mts';
+import { TASK_RESOLUTIONS } from '../packages/contract/src/task-resolution.mts';
+import { TASK_CARD_LIMITS, TASK_MEASURABILITIES, TASK_REVENUE_FAMILIES } from '../packages/contract/src/task-card.mts';
+import { TASK_CHANGE_CLASSES } from '../packages/contract/src/task-change-class.mts';
 
 const STATUSES = ['open', 'in_progress', 'blocked', 'deferred', 'closed'] as const;
 const TYPES = ['task', 'bug', 'feature', 'epic', 'chore', 'decision'] as const;

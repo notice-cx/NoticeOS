@@ -8,7 +8,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
-import { createTestViteServer, optimizerIdle } from "../../../scripts/test-vite-server.mjs";
+import { createTestViteServer, optimizerIdle } from "../../../scripts/test-vite-server.mts";
 import { lucideIcons } from "../vite/lucide-icons";
 
 const towerRoot = path.resolve(import.meta.dirname, "..");

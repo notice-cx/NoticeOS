@@ -11,7 +11,7 @@ import {
 // The write pipeline itself, so "the ops a move sends" is checked against the
 // rules that will actually judge them. Plain ESM with no `node:` imports, so
 // it is safe from jsdom.
-import { validateSchemaAndSafety } from "../../../scripts/config-documents.mjs";
+import { validateSchemaAndSafety } from "../../../scripts/config-documents.mts";
 
 // An asset's owner is an edge stored once, on the entity: a row owns a list
 // of asset ids, and an asset's owner is read back out of those lists. That

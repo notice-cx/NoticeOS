@@ -25,14 +25,14 @@ describe("portfolio attention shared by Home and the Wall", () => {
     const actual = portfolioIssues({ ...input, system: fixture.system });
     expect(actual).toEqual(expected);
     expect(actual.some(row => row.assets.includes(hidden.id))).toBe(true);
-    const rows = attentionTickerItems({ issues: actual, assets, nowMs });
+    const rows = attentionTickerItems({ issues: actual, assets, nowMs, customer: false });
     expect(rows.items.filter(row => row.kind === "problem").map(row => row.id)).toEqual(expected.map(row => `problem:${row.key}`));
   });
 
   it("includes every problem and task beyond previous caps with stable deduplication", () => {
     const problems = Array.from({ length: 15 }, (_, index) => issue(index));
     const inputTasks = Array.from({ length: 30 }, (_, index) => task(`task-${index}`));
-    const result = attentionTickerItems({ issues: [...problems, problems[0]!], tasks: tasks([...inputTasks, inputTasks[0]!]), assets: fixture.assets, nowMs });
+    const result = attentionTickerItems({ issues: [...problems, problems[0]!], tasks: tasks([...inputTasks, inputTasks[0]!]), assets: fixture.assets, nowMs, customer: false });
     expect(result.items).toHaveLength(45);
     expect(result.items.some(row => row.id === "task:task-29")).toBe(true);
     expect(result.items.some(row => row.id === "problem:test-14")).toBe(true);
@@ -40,7 +40,7 @@ describe("portfolio attention shared by Home and the Wall", () => {
   });
 
   it("suppresses a task represented by a problem and preserves severity, destinations and asset names", () => {
-    const result = attentionTickerItems({ issues: [issue(1, { task: "review-1", severity: "error" })], tasks: tasks([task("review-1"), task("urgent-0", { priority: 0 }), task("approval", { priority: 4, ask: "approve", asset: "unknown.example" }), task("ordinary", { priority: 2 })]), assets: fixture.assets, nowMs });
+    const result = attentionTickerItems({ issues: [issue(1, { task: "review-1", severity: "error" })], tasks: tasks([task("review-1"), task("urgent-0", { priority: 0 }), task("approval", { priority: 4, ask: "approve", asset: "unknown.example" }), task("ordinary", { priority: 2 })]), assets: fixture.assets, nowMs, customer: false });
     expect(result.items.map(row => row.id)).toEqual(["problem:test-1", "task:urgent-0", "task:approval"]);
     expect(result.items[0]).toMatchObject({ href: `/tasks/review-1?project=${encodeURIComponent(fixture.assets[0]!.id)}`, severity: "error", title: "Problem 1" });
     expect(result.items[1]).toMatchObject({ severity: "error", assetName: fixture.assets[0]!.displayName });
@@ -48,7 +48,7 @@ describe("portfolio attention shared by Home and the Wall", () => {
   });
 
   it("keeps stale and partial rows visible while marking unknown coverage honestly", () => {
-    const build = (value?: WallAttentionTasks | null) => attentionTickerItems({ issues: [], tasks: value, assets: fixture.assets, nowMs });
+    const build = (value?: WallAttentionTasks | null) => attentionTickerItems({ issues: [], tasks: value, assets: fixture.assets, nowMs, customer: false });
     expect(build().taskStatus).toBe("unavailable");
     expect(build({ ...tasks(), capturedAt: null }).taskStatus).toBe("unavailable");
     expect(build({ ...tasks(), capturedAt: "invalid" }).taskStatus).toBe("unavailable");
@@ -61,7 +61,7 @@ describe("portfolio attention shared by Home and the Wall", () => {
 
   it("omits archived assets' tasks while retaining system and TV-hidden tasks", () => {
     const archived = { ...fixture.assets[0]!, status: "retired" };
-    const result = attentionTickerItems({ issues: [], tasks: tasks([task("archived"), task("system", { asset: "root-os" }), task("hidden", { asset: fixture.assets[1]!.id })]), assets: [archived, fixture.assets[1]!], nowMs });
+    const result = attentionTickerItems({ issues: [], tasks: tasks([task("archived"), task("system", { asset: "root-os" }), task("hidden", { asset: fixture.assets[1]!.id })]), assets: [archived, fixture.assets[1]!], nowMs, customer: false });
     expect(result.items.map(item => item.id)).toEqual(["task:hidden", "task:system"]);
   });
 });

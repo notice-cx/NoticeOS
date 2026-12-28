@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { REPO_ROOT } from '../test-config-isolation.mjs';
-import { createTestViteServer } from '../test-vite-server.mjs';
-import { configDocumentKey } from '../config-documents.mjs';
-import { TOWER_CONFIG_FILES } from '../../packages/contract/src/configuration.mjs';
+import { REPO_ROOT } from '../test-config-isolation.mts';
+import { createTestViteServer } from '../test-vite-server.mts';
+import { configDocumentKey } from '../config-documents.mts';
+import { TOWER_CONFIG_FILES } from '../../packages/contract/src/configuration.mts';
 import { startOfflineProxy, installOfflineGuard } from '../../apps/tower/e2e/offline-guard.mjs';
 
 const fixture = name => JSON.parse(readFileSync(path.join(REPO_ROOT, 'workers/ingest/test/fixture-config', name), 'utf8'));
@@ -94,7 +94,7 @@ export async function proveHostedWorkflowBrowser({ runtime, origin, cookie, work
       await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible();
       await expect(page.getByRole('combobox', { name: 'Run', exact: true })).toHaveValue(runs[index]);
       if (manual) {
-        await expect(page.getByRole('region', { name: 'Workflow execution', exact: true }).getByText('Manual', { exact: true })).toBeVisible();
+        await expect(page.getByRole('region', { name: 'Workflow run', exact: true }).getByText('Manual', { exact: true })).toBeVisible();
         await expect(page.getByText(/scheduler hasn’t reported recently/)).toBeVisible();
         await expect(page.getByRole('button', { name: /Refresh Bing signals Not observed$/ })).toBeVisible();
         assert.equal(await page.getByRole('region', { name: 'Step output', exact: true }).count(), 0);

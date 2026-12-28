@@ -27,16 +27,16 @@ receive provider credentials or select host paths. The
 [configuration ownership contract](docs/23-configuration-ownership.md) defines
 workspace and deployment ownership.
 
-For committed generated files (compiled `.mts` pairs, the config docs blocks
-and the command index), edit the source, then run:
+For committed generated files (the config docs blocks and the command index),
+edit the source, then run:
 
 ```sh
 pnpm generate
 pnpm generate -- --check
 ```
 
-The generator's two TypeScript projects declare which sources produce `.mjs`
-and `.d.mts` siblings. Do not hand-edit those generated siblings. Database
+A `.mts` source has no generated copy: Node loads it directly
+([how the sources are loaded](scripts/README.md#shared-configuration-code)). Database
 migrations follow the separate [schema procedure](db/postgres/README.md#changing-the-schema):
 frozen migrations are immutable, and corrections use a new migration.
 

@@ -75,9 +75,8 @@ try {
   `workspace_id`.
 - An `int8` comes back as a `bigint`, which `JSON.stringify` refuses. Convert it
   where a response is built, or cast in SQL (`count(*)::int`).
-- Scripts import `packages/postgres/src/store.mjs` by path, like the contract's
-  generated modules. `pnpm generate` writes that file and its `.d.mts`
-  from `store.mts`.
+- Scripts import `packages/postgres/src/store.mts` by path, like the contract's
+  modules. Node loads the TypeScript source directly.
 
 ## What a Worker needs
 

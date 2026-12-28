@@ -61,6 +61,17 @@ describe('System Health status evidence', () => {
     expect(document.querySelector('[data-status-cells]')).toBeNull();
     expect(screen.queryByRole('link', { name: /Backups/ })).toBeNull();
   });
+  it('does not call a server healthy whose backups succeeded before its backup worker went missing', () => {
+    mock.data!.workflows = WORKFLOW_DEFINITIONS.map((definition) => ({ ...mock.data!.workflows[0]!, id: definition.id,
+      latest: { ...mock.data!.workflows[0]!.latest!, id: `${definition.id}@latest`, workflowId: definition.id, state: 'succeeded' } }));
+    const well: IntegrationStatus = { current: true, available: true, items: [], providers: [], attention: 0, failing: 0, unconfirmed: 0, working: 1, idle: 0, affectedAssets: [] };
+    mount(true, well);
+    expect(screen.getByRole('heading', { name: 'Checks are reporting normally' })).toBeVisible();
+    cleanup();
+    mock.data!.listedOnly = ['backup'];
+    mount(true, well);
+    expect(screen.getByRole('heading', { name: 'Current health is unconfirmed' })).toBeVisible();
+  });
   it('reports live traffic failure even when every background job and daily data source succeeds', () => {
     mock.data!.workflows = WORKFLOW_DEFINITIONS.map((definition) => ({ id: definition.id, active: null, history: [], runs: [], latest: { id: `${definition.id}@latest`, workflowId: definition.id, definitionVersion: 1, startedAt: '2026-09-09T11:59:00Z', finishedAt: '2026-09-09T11:59:10Z', state: 'succeeded', steps: null } }));
     mount(true, { current: true, available: true, items: [], providers: [], attention: 1, failing: 1, unconfirmed: 0, working: 1, idle: 0, affectedAssets: ['meadow.example'] });

@@ -10,7 +10,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssetCard, WallPayload } from "@shared/wall";
 import { shownOnChange, type SiteDisplay } from "@shared/site-display";
-import { validateSchemaAndSafety } from "../../../scripts/config-documents.mjs";
+import { validateSchemaAndSafety } from "../../../scripts/config-documents.mts";
 import { formatOrdinal } from "@/lib/format";
 import { movedOrder, rowDropEdge, shownOnLabel, siteDropTarget } from "@/lib/site-arrange";
 import { configSaveReply } from "./config-save-reply";

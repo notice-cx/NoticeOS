@@ -1,10 +1,9 @@
 // The task hub's health as the Tower reads it. Tasks is always part of
 // Notice: these readings describe hub availability and never gate navigation.
 
-import { isAmber } from "./freshness";
 import type { ConnectionKind } from "./connection-status";
 import { TASK_PROJECTS_PATH } from "./tasks";
-import { WORK_POLL_CADENCE_HOURS } from "./work";
+import { tasksOutdated } from "./task-age";
 
 /** The task snapshots the runner files from Ntasks. An id, never a label: what a person reads is
  * `TASK_SOURCES[id].name`. */
@@ -58,13 +57,13 @@ export interface TaskSourcePayload {
 /**
  * The one word a task source's row wears, in the connection vocabulary every
  * Integrations row uses: Not connected until a project is saved, Collecting
- * until the first read lands, then Working, Overdue once the runner's read is
- * older than twice its cadence, or Failing when no project could be read.
+ * until the first read lands, then Working, Overdue once that read is too old
+ * to speak for now, or Failing when no project could be read.
  */
-export function taskSourceConnection(status: TaskSourceStatus, nowMs: number): ConnectionKind {
+export function taskSourceConnection(status: TaskSourceStatus, nowMs: number, customer: boolean): ConnectionKind {
   if (status.unavailable && status.projects > 0) return "failing";
   if (!status.connected) return status.projects > 0 ? "collecting" : "not-connected";
-  if (isAmber(nowMs, status.readAt, WORK_POLL_CADENCE_HOURS)) return "overdue";
+  if (tasksOutdated(status.readAt, nowMs, customer)) return "overdue";
   return status.failing > 0 && status.failing >= status.projects ? "failing" : "working";
 }
 
