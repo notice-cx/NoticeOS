@@ -52,7 +52,7 @@ import { watchOutcome } from "@/components/watch-outcome";
 import { isGate } from "@/lib/task-board-read";
 import { TaskStatusMark } from "@/components/TaskStatusMark";
 import { cn } from "@/lib/utils";
-import { tasksOutdated } from "@/lib/work-age";
+import { tasksOutdated } from "@shared/task-age";
 import { useProductTaskPath } from "@/lib/product-task-links";
 import { FileTaskButton } from "@/components/TaskComposer";
 import { Button } from "@/components/ui/button";

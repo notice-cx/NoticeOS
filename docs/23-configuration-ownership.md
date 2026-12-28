@@ -478,10 +478,11 @@ current summary, including one copied from a standalone installation, and
 preserves its dated history. The Task database row then shows **Unavailable**. A workspace with no Wall or
 Work reads performs no scheduled summary refresh.
 
-In a customer workspace, **Portfolio**, product pages, **Agents** and the Wall
-treat saved tasks as out of date after 15 minutes: three of the five-minute
-reads. A standalone installation saves them every minute and treats them as out
-of date after two minutes.
+In a customer workspace, **Portfolio**, product pages, **Agents**, the Wall, the
+Task database row and the evidence for a portfolio briefing treat saved tasks as
+out of date after 15 minutes: three of the five-minute reads. A standalone
+installation saves them every minute and treats them as out of date after two
+minutes.
 
 ## Public demo and simulator
 

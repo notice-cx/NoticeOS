@@ -3,7 +3,7 @@ import type { AssetCard, WallAttentionTasks } from "@shared/wall";
 import { compareIssues, type WallIssue } from "./wall-issues";
 import { issueDestination } from "./portfolio-issues";
 import { taskPath } from "./task-path";
-import { tasksOutdated } from "./work-age";
+import { tasksOutdated } from "@shared/task-age";
 export { portfolioIssues } from "./portfolio-issues";
 
 export interface AttentionTickerItem {
@@ -18,12 +18,12 @@ export interface AttentionTickerItem {
 }
 export type AttentionTaskStatus = "ready" | "stale" | "partial" | "unavailable";
 
-export function attentionTickerItems({ issues, tasks, assets, nowMs, customer = false }: {
+export function attentionTickerItems({ issues, tasks, assets, nowMs, customer }: {
   issues: readonly WallIssue[];
   tasks?: WallAttentionTasks | null;
   assets: readonly AssetCard[];
   nowMs: number;
-  customer?: boolean;
+  customer: boolean;
 }): { items: AttentionTickerItem[]; taskStatus: AttentionTaskStatus } {
   const seen = new Set<string>();
   const representedTasks = new Set(issues.flatMap(issue => issue.task ? [issue.task] : []));

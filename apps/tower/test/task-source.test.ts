@@ -67,7 +67,7 @@ describe("when a task source is connected", () => {
     await seedSnapshot(ctx, CAPTURED, []);
     const payload = await buildTaskSourcePayload({ store: ctx.call, savedProjects: { snapshots: 1 } });
     expect(payload.connected).toBeNull();
-    expect(taskSourceConnection(payload.sources[0]!, NOW.getTime())).toBe("collecting");
+    expect(taskSourceConnection(payload.sources[0]!, NOW.getTime(), false)).toBe("collecting");
   });
 
   it("is connected once the runner's newest snapshot reads a task project", async () => {
@@ -82,7 +82,7 @@ describe("when a task source is connected", () => {
     await seedSnapshot(ctx, CAPTURED, [workProject({ asset: "example.com", prefix: "ex", ok: false, error: "bd ready exited 1" })]);
     const payload = await buildTaskSourcePayload({ store: ctx.call, savedProjects: { snapshots: 1 } });
     expect(payload.connected).toBe("snapshots");
-    expect(taskSourceConnection(payload.sources[0]!, NOW.getTime())).toBe("failing");
+    expect(taskSourceConnection(payload.sources[0]!, NOW.getTime(), false)).toBe("failing");
   });
 
   it("is unavailable, not waiting for a first read, once Ntasks refused the hosted read", async () => {
@@ -91,7 +91,7 @@ describe("when a task source is connected", () => {
     const payload = await buildTaskSourcePayload({ store: ctx.call, savedProjects: { snapshots: 2 } });
     expect(payload.connected).toBeNull();
     expect(payload.sources[0]).toMatchObject({ connected: false, unavailable: true });
-    expect(taskSourceConnection(payload.sources[0]!, NOW.getTime())).toBe("failing");
+    expect(taskSourceConnection(payload.sources[0]!, NOW.getTime(), false)).toBe("failing");
     // The board names what went unread: every linked project, and none once the links are gone.
     await addSites(ctx, [{ id: "example.com", displayName: "Meadow Board", status: "live" }, { id: "old.example", displayName: "Archived", status: "retired" }]);
     const projects = [{ asset: "example.com", prefix: "ex" }, { asset: "old.example", prefix: "old" }];
@@ -173,13 +173,16 @@ describe("the core task hub reading", () => {
   const now = NOW.getTime();
 
   it("wears the connection vocabulary's one word", () => {
-    expect(taskSourceConnection(status({ connected: false, projects: 0, readAt: null }), now)).toBe("not-connected");
-    expect(taskSourceConnection(status({ connected: false, projects: 1, readAt: null }), now)).toBe("collecting");
-    expect(taskSourceConnection(status({}), now)).toBe("working");
-    expect(taskSourceConnection(status({ failing: 1 }), now)).toBe("working");
-    expect(taskSourceConnection(status({ failing: 2 }), now)).toBe("failing");
+    expect(taskSourceConnection(status({ connected: false, projects: 0, readAt: null }), now, false)).toBe("not-connected");
+    expect(taskSourceConnection(status({ connected: false, projects: 1, readAt: null }), now, false)).toBe("collecting");
+    expect(taskSourceConnection(status({}), now, false)).toBe("working");
+    expect(taskSourceConnection(status({ failing: 1 }), now, false)).toBe("working");
+    expect(taskSourceConnection(status({ failing: 2 }), now, false)).toBe("failing");
     // Twice the runner's one-minute cadence, and the read is overdue.
-    expect(taskSourceConnection(status({ readAt: "2026-09-06T11:57:00.000Z" }), now)).toBe("overdue");
+    expect(taskSourceConnection(status({ readAt: "2026-09-06T11:57:00.000Z" }), now, false)).toBe("overdue");
+    // A customer server asks Ntasks only behind the pages' five-minute reads.
+    expect(taskSourceConnection(status({ readAt: "2026-09-06T11:50:00.000Z" }), now, true)).toBe("working");
+    expect(taskSourceConnection(status({ readAt: "2026-09-06T11:44:00.000Z" }), now, true)).toBe("overdue");
   });
 
   it("keeps core project management on the existing Settings surface", () => {

@@ -37,7 +37,7 @@ import {
   type SitesOrder,
 } from "@/lib/sites-index";
 import { cn } from "@/lib/utils";
-import { tasksOutdated } from "@/lib/work-age";
+import { tasksOutdated } from "@shared/task-age";
 import { tabPath } from "@/routes/asset-detail/AssetTabs";
 import { AssetsTable } from "@/routes/assets/AssetsTable";
 import { HealthSplit } from "@/routes/assets/HealthSplit";

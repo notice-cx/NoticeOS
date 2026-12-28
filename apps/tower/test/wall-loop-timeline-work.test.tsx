@@ -70,7 +70,7 @@ describe("the loop", () => {
   const byId = (nodes: ReturnType<typeof loopNodes>) => Object.fromEntries(nodes.map((node) => [node.id, node]));
 
   it("says what nothing has read yet instead of drawing zeros", () => {
-    const nodes = byId(loopNodes({ assets: [asset("a.example", null)], attention: [], operator: null }, NO_READS, NOW));
+    const nodes = byId(loopNodes({ assets: [asset("a.example", null)], attention: [], operator: null }, NO_READS, NOW, false));
     expect(nodes.sense).toMatchObject({ caption: "no sources yet", state: "idle" });
     expect(nodes.attribute).toMatchObject({ caption: "not measured yet", state: "absent" });
     expect(nodes.decide).toMatchObject({ caption: "not read", state: "idle" });
@@ -81,10 +81,10 @@ describe("the loop", () => {
 
   it("counts what it read: work in progress, and a partial inbox as a lower bound", () => {
     const operator = { waiting: 3, urgent: 1, measuredProjects: 1, urgentMeasuredProjects: 1, projectCount: 2, capturedAt: at(0) };
-    const nodes = byId(loopNodes({ assets: [asset("a.example", WORK), asset("b.example", WORK)], attention: [], operator }, NO_READS, NOW));
+    const nodes = byId(loopNodes({ assets: [asset("a.example", WORK), asset("b.example", WORK)], attention: [], operator }, NO_READS, NOW, false));
     expect(nodes.act).toMatchObject({ value: "4", caption: "in progress", state: "active" });
     expect(nodes.decide).toMatchObject({ value: "at least 3", caption: "for you to decide · at least 1 urgent", state: "warn" });
-    const unknown = byId(loopNodes({ assets: [], attention: [], operator: { ...operator, waiting: 0, urgent: 0 } }, NO_READS, NOW));
+    const unknown = byId(loopNodes({ assets: [], attention: [], operator: { ...operator, waiting: 0, urgent: 0 } }, NO_READS, NOW, false));
     expect(unknown.decide).toMatchObject({ caption: "for you to decide · unknown" });
     expect(unknown.decide?.value).toBeUndefined();
   });
@@ -97,11 +97,11 @@ describe("the loop", () => {
     const held: ConnectionReads = { ...NO_READS, snapshot: { state: "saved", checkedAt: at(0) } };
     const later = NOW + 72 * 3_600_000;
     const fresh: ConnectionReads = { ...NO_READS, snapshot: { state: "saved", checkedAt: new Date(later).toISOString() } };
-    const initial = byId(loopNodes(data, held, NOW)).sense;
+    const initial = byId(loopNodes(data, held, NOW, false)).sense;
     expect(initial).toMatchObject({ value: "1 of 1", state: "ok" });
-    expect(byId(loopNodes(data, held, later)).sense).toEqual(initial);
-    expect(byId(loopNodes(data, fresh, later)).sense).toMatchObject({ value: "0 of 1", state: "idle" });
-    expect(byId(loopNodes(data, NO_READS, later)).sense?.value).toBe("0 of 1");
+    expect(byId(loopNodes(data, held, later, false)).sense).toEqual(initial);
+    expect(byId(loopNodes(data, fresh, later, false)).sense).toMatchObject({ value: "0 of 1", state: "idle" });
+    expect(byId(loopNodes(data, NO_READS, later, false)).sense?.value).toBe("0 of 1");
   });
 
   it("counts a retired asset in none of its stages, even on a TV that shows it", () => {
@@ -111,7 +111,7 @@ describe("the loop", () => {
       assets: [asset("a.example", WORK), asset("b.example", WORK), retired],
       attention: [outcome(1, "a.example"), outcome(2, "c.example")],
       operator: null,
-    }, NO_READS, NOW));
+    }, NO_READS, NOW, false));
     expect(nodes.act).toMatchObject({ value: "4" });
     expect(nodes.learn).toMatchObject({ value: "1", caption: "outcomes ready" });
   });

@@ -54,7 +54,7 @@ export type DecisionsFigure =
  * was, and an old zero is "Tasks out of date" rather than calm. A count above
  * zero is a count however old the reading.
  */
-export function decisionsFigure(operator: OperatorPosture | null | undefined, nowMs: number, customer = false): DecisionsFigure {
+export function decisionsFigure(operator: OperatorPosture | null | undefined, nowMs: number, customer: boolean): DecisionsFigure {
   const state = operatorState(operator, nowMs, customer);
   if (!state || !operator || operator.capturedAt === null || operator.projectCount === 0) {
     return { kind: "word", text: "Tasks unknown" };

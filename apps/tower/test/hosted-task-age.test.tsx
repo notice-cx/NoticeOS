@@ -1,10 +1,11 @@
 import { INTEGRATION_PROVIDERS } from '@noticeos/contract';
 import { readAgentStats } from '@noticeos/contract/agent-stats';
 import { focusManager, QueryClientProvider } from '@tanstack/react-query';
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TaskSourceSection } from '@/components/TaskSourceSection';
 import { BrowserRuntimeProvider } from '@/lib/browser-context';
 import { createBrowserRuntime } from '@/lib/browser-runtime';
 import { AgentsRoute } from '@/routes/AgentsRoute';
@@ -25,8 +26,12 @@ const question = 'Approve the invented spend';
 const workspaceId = '11111111-1111-4111-8111-111111111111';
 const owner = { mode: 'hosted', clientGeneration: 1, workspaceId, sessionId: '22222222-2222-4222-8222-222222222222', principalId: '33333333-3333-4333-8333-333333333333' };
 const empty = { series: [], provisionalFrom: null, collectedAt: null, timeZoneChanges: [] };
-const layout = { version: 1, rows: ['needs', 'work', 'next', 'sites'].map(type => ({ id: type, height: 'auto', widgets: [{ id: type, type, width: 1,
-  ...(type === 'sites' ? { settings: { metrics: [{ id: 'tasks', source: 'asset-work', display: 'status', size: 'standard' }] } } : {}) }] })) };
+const layout = { version: 1, rows: ['needs', 'loop', 'work', 'next', 'sites'].map(type => ({ id: type, height: 'auto', widgets: [{ id: type, type, width: 1,
+  ...(type === 'sites' ? { settings: { metrics: [{ id: 'tasks', source: 'asset-work', display: 'multi', size: 'standard' }] } } : {}) }] })) };
+
+// A test plays up to half an hour of an open page, which a busy machine does
+// not always finish within the default five seconds.
+vi.setConfig({ testTimeout: 30_000 });
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -48,22 +53,23 @@ async function elapsed(ms: number) {
 
 /** A customer server: it answers with the tasks it saved. Only the Wall and
  * the task board ask Ntasks for newer ones, behind that answer: at most once a
- * minute, and never within a minute of the last reply. */
+ * minute, and never within a minute of the last reply. `savedEmpty` and
+ * `emptyNow`: the decision is not in the saved tasks, or not in Ntasks. */
 function fixture(mode: 'hosted' | 'standalone' = 'hosted') {
-  const server = { savedAt: Date.now(), askedAt: -Infinity, ntasksUp: true, savedBeforeDecision: false, failing: new Set<string>(), reads: [] as string[] };
+  const server = { savedAt: Date.now(), askedAt: -Infinity, ntasksUp: true, savedEmpty: false, emptyNow: false, failing: new Set<string>(), reads: [] as string[] };
   const ask = () => {
     if (Date.now() - server.askedAt < MINUTE) return;
     server.askedAt = Date.now();
-    if (server.ntasksUp && Date.now() - server.savedAt >= MINUTE) setTimeout(() => { Object.assign(server, { savedAt: Date.now(), savedBeforeDecision: false }); }, 2_000);
+    if (server.ntasksUp && Date.now() - server.savedAt >= MINUTE) setTimeout(() => { Object.assign(server, { savedAt: Date.now(), savedEmpty: server.emptyNow }); }, 2_000);
   };
   const decision = item({ id: 'md-gate', title: question, issueType: 'gate', priority: 1, createdAt: '2026-07-01T12:00:00.000Z' });
   const blocked = item({ id: 'md-held', title: 'Ship the invented page', status: 'blocked', assignee: 'agent:Claude', dependencies: [{ id: 'md-gate', type: 'blocks', status: 'open' }] });
   const counts = { open: 3, highPriority: 1, ready: 0, inProgress: 0, blocked: 1, closedRecent: 0, deferred: 0, waiting: 1 };
-  const board = () => project(server.savedBeforeDecision
+  const board = () => project(server.savedEmpty
     ? { asset: site, name: 'Meadow Board', counts: { ...counts, open: 0, highPriority: 0, blocked: 0, waiting: 0 } }
     : { asset: site, name: 'Meadow Board', counts, waiting: [decision], blocked: [blocked] });
-  const reading = (): TaskReading => ({ capturedAt: new Date(server.savedAt).toISOString(), projects: [{ ...board(), waitingUrgent: server.savedBeforeDecision ? 0 : 1,
-    attentionTasks: { items: server.savedBeforeDecision ? [] : [{ ...decision, decision: true }], complete: true } }] });
+  const reading = (): TaskReading => ({ capturedAt: new Date(server.savedAt).toISOString(), projects: [{ ...board(), waitingUrgent: server.savedEmpty ? 0 : 1,
+    attentionTasks: { items: server.savedEmpty ? [] : [{ ...decision, decision: true }], complete: true } }] });
   const wall = (generatedAt: string, tasks: TaskReading) => {
     const cards = cardWorkOf(tasks);
     return wallMoneyResponse({ generatedAt, osTimeZone: 'UTC', attention: [], snoozed: [], dashboard: { wall: { layout, history: [] } },
@@ -94,6 +100,7 @@ function fixture(mode: 'hosted' | 'standalone' = 'hosted') {
         case '/api/integrations/health': return Response.json({ generatedAt, available: true, items: [], events: [] });
         case '/api/integrations/providers': return Response.json({ generatedAt, keyPresent: true, blockers: [], keyReason: null,
           providers: INTEGRATION_PROVIDERS.map(provider => ({ provider, assets: [], credential: null })) });
+        case '/api/task-source': return Response.json({ connected: 'snapshots', sources: [{ id: 'snapshots', connected: true, projects: 1, readAt: tasks.capturedAt, failing: 0 }] });
         case '/api/tasks/capabilities': return Response.json({ live: true });
         case '/api/tasks/agent-stats': return Response.json({ readAt: generatedAt, projects: 1, broken: [], stats: readAgentStats([], Date.now()) });
         default: return new Response(null, { status: 404 });
@@ -110,6 +117,7 @@ function fixture(mode: 'hosted' | 'standalone' = 'hosted') {
       <Route path="/assets/:id/:tab?" element={<AssetDetailRoute />} />
       <Route path="/agents" element={<AgentsRoute />} />
       <Route path="/wall" element={<WallRoute />} />
+      <Route path="/settings" element={<TaskSourceSection />} />
     </Routes></MemoryRouter>, { wrapper });
   };
   return { server, runtime, open, count: (path: string) => server.reads.filter(read => read === path).length };
@@ -187,24 +195,25 @@ describe.each([
   });
 });
 
-it('shows the decision on Portfolio at once after a night away, from the task board', async () => {
+it('never asks on Portfolio for an approval that was given overnight', async () => {
   const f = fixture();
-  f.server.savedAt = Date.now() - 9 * 60 * MINUTE;
+  Object.assign(f.server, { emptyNow: true, savedAt: Date.now() - 9 * 60 * MINUTE });
   const ui = f.open('/assets');
   try {
     await elapsed(200);
-    expect(claim()).toBe('current');
-    await stays('current', 11);
+    expect(document.body.textContent).toContain('Meadow Board');
+    await stays('old', 11);
     // Once the Wall's own tasks are recent, the board is no longer read.
     expect(f.count('/api/work')).toBeLessThan(5);
   } finally { ui.unmount(); f.runtime.retire(); }
 });
 
 it.each([
+  { page: 'Portfolio', path: '/assets', seconds: 30 },
   { page: 'Agents', path: '/agents', seconds: 30 },
   { page: 'a product page', path: `/assets/${site}`, seconds: 60 },
   { page: 'the TV dashboard', path: '/wall', seconds: HOSTED_WALL_REFRESH_MS / 1000 },
-])('says on $page that last night’s tasks are old, until its next read', async ({ path, seconds }) => {
+])('does not pass last night’s tasks on $page for current ones, and has new ones after its next read', async ({ path, seconds }) => {
   const f = fixture();
   f.server.savedAt = Date.now() - 9 * 60 * MINUTE;
   const ui = f.open(path);
@@ -224,7 +233,7 @@ it.each([
 ])('does not say on $page that nothing waits, from last night’s empty list', async ({ path, seconds, clear }) => {
   const text = () => document.body.textContent ?? '';
   const f = fixture();
-  Object.assign(f.server, { savedBeforeDecision: true, savedAt: Date.now() - 9 * 60 * MINUTE });
+  Object.assign(f.server, { savedEmpty: true, savedAt: Date.now() - 9 * 60 * MINUTE });
   const ui = f.open(path);
   try {
     await elapsed(200);
@@ -235,10 +244,30 @@ it.each([
 
   if (!clear) return;
   const fresh = fixture();
-  fresh.server.savedBeforeDecision = true;
+  fresh.server.savedEmpty = true;
   const recent = fresh.open(path);
   try {
     await elapsed(200);
     expect(text()).toContain(clear);
   } finally { recent.unmount(); fresh.runtime.retire(); }
+});
+
+it.each([
+  { place: 'the loop on the TV dashboard', path: '/wall', fine: 'for you to decide', old: 'for you to decide · stale' },
+  { place: 'the details of a saved analysis', path: `/assets/${site}`, fine: 'Tasks as of', old: 'Outdated', details: 'About this saved analysis' },
+  { place: 'the task database in Settings', path: '/settings', fine: 'Available', old: 'Stale' },
+])('waits 15 minutes for Ntasks before it calls the tasks old in $place', async ({ path, fine, old, details }) => {
+  const f = fixture();
+  Object.assign(f.server, { ntasksUp: false, savedEmpty: true });
+  const ui = f.open(path);
+  const text = () => (details ? screen.getByRole('tooltip') : document.body).textContent;
+  try {
+    await elapsed(200);
+    if (details) fireEvent.click(screen.getByRole('button', { name: details }));
+    await elapsed(14 * MINUTE);
+    expect(text()).toContain(fine);
+    expect(text()).not.toContain(old);
+    await elapsed(2 * MINUTE);
+    expect(text()).toContain(old);
+  } finally { ui.unmount(); f.runtime.retire(); }
 });

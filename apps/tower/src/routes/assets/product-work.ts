@@ -1,4 +1,5 @@
 import type { AssetCard } from "@shared/wall";
+import { tasksOutdated } from "@shared/task-age";
 import type { WorkItem, WorkPayload } from "@shared/work";
 import { useWork } from "@/hooks/useWork";
 import { useCustomerServer } from "@/lib/browser-context";
@@ -40,10 +41,13 @@ export function byWaitingUrgency(a: WaitingRow, b: WaitingRow): number {
 
 // A product report can predate the task connection. A fresh report from the
 // board can fill missing work, without overriding an existing product count.
+// These pages give the board's tasks no age, so a customer's first answer after
+// a night away stays out until the next one brings what Ntasks says now.
 export function useRecentWork(enabled: boolean, now: number) {
   const customer = useCustomerServer();
   const work = useWork({ enabled, watch: false });
-  if (!enabled || work.isError || !work.data?.capturedAt || workOutdated(work, now, !customer)) return;
+  if (!enabled || work.isError || !work.data?.capturedAt || workOutdated(work, now, !customer)
+    || tasksOutdated(work.data.capturedAt, now, customer)) return;
   return work.data;
 }
 

@@ -1,20 +1,9 @@
 import { isAmber } from "@shared/freshness";
-import { HOSTED_WALL_REFRESH_MS } from "@shared/wall";
-import { WORK_POLL_CADENCE_HOURS, type WorkPayload } from "@shared/work";
+import { CUSTOMER_TASK_READ_HOURS, tasksOutdated } from "@shared/task-age";
+import type { WorkPayload } from "@shared/work";
 
 /** How often a surface that watches the tasks reads them. */
 export const WORK_READ_MS = 30_000;
-const PASSIVE_READ_HOURS = HOSTED_WALL_REFRESH_MS / 3_600_000;
-
-/**
- * Whether the tasks a report carries are too old to speak for now. A customer
- * server asks Ntasks behind one report and shows the answer with the next, so
- * good tasks are up to two reads old before others replace them. Past the
- * third, a read failed or Ntasks did not answer.
- */
-export function tasksOutdated(capturedAt: string | null | undefined, nowMs: number, customer: boolean): boolean {
-  return customer ? isAmber(nowMs, capturedAt, PASSIVE_READ_HOURS, 3) : isAmber(nowMs, capturedAt, WORK_POLL_CADENCE_HOURS);
-}
 
 /** `lateSince` is when answers began to carry tasks older than a passive
  * surface reads them, null while they are recent. A customer server answers
@@ -23,12 +12,12 @@ export function tasksOutdated(capturedAt: string | null | undefined, nowMs: numb
 export type WorkAnswer = WorkPayload & { lateSince: string | null };
 
 const answeredLate = (work: WorkPayload) =>
-  work.projects.length > 0 && isAmber(Date.parse(work.generatedAt), work.capturedAt, PASSIVE_READ_HOURS);
+  work.projects.length > 0 && isAmber(Date.parse(work.generatedAt), work.capturedAt, CUSTOMER_TASK_READ_HOURS);
 
 export function datedWork(work: WorkPayload, held: WorkAnswer | undefined): WorkAnswer {
   const answeredMs = Date.parse(work.generatedAt);
   // An answer from before the page was left says nothing about this visit.
-  const since = held && !isAmber(answeredMs, held.generatedAt, PASSIVE_READ_HOURS) ? held.lateSince : null;
+  const since = held && !isAmber(answeredMs, held.generatedAt, CUSTOMER_TASK_READ_HOURS) ? held.lateSince : null;
   return { ...work, lateSince: answeredLate(work) ? since ?? work.generatedAt : null };
 }
 

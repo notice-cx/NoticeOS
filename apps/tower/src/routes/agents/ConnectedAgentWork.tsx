@@ -15,7 +15,7 @@ import { useCachedSite } from "@/hooks/useSiteIcons";
 import { useCustomerServer, useVerifiedDemoMode } from "@/lib/browser-context";
 import { taskPath } from "@/lib/task-path";
 import { cn } from "@/lib/utils";
-import { tasksOutdated } from "@/lib/work-age";
+import { tasksOutdated } from "@shared/task-age";
 import { PANEL } from "./agent-panels";
 
 interface Props {

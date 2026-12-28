@@ -25,7 +25,7 @@ import { WorkStatus } from "./WorkStatus";
 import { readingRuns, type ChartPoint } from "@/lib/chart-path";
 import { formatInt, formatPercent, formatSeriesDate, formatTimestamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { tasksOutdated } from "@/lib/work-age";
+import { tasksOutdated } from "@shared/task-age";
 import { currentHourlyReading, fourWeeks, type FourWeeks, type HourlyActiveUsers } from "@/lib/wall-sites";
 import "./SiteRows.css";
 import "./WallRowHeading.css";

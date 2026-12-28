@@ -762,7 +762,8 @@ saved projects through the `task-hub-spokes` declared list.
 from Ntasks every minute and files a snapshot (`POST /api/task-snapshot`). The
 row is Available once the newest snapshot read at least one project, Waiting
 for first read while a saved project has not been read, and Stale once the
-newest snapshot is older than twice the runner's cadence.
+newest snapshot is older than twice the runner's cadence, or older than 15
+minutes in a customer workspace.
 
 *The adapter boundary* is `apps/tower/worker/task-source.ts`: the snapshot
 source provides whether it is connected, the board (`GET /api/work`), the Needs

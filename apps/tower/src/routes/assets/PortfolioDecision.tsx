@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import type { SiteLine } from "@/lib/sites-index";
 import { useCustomerServer } from "@/lib/browser-context";
 import { taskPath } from "@/lib/task-path";
-import { tasksOutdated } from "@/lib/work-age";
+import { tasksOutdated } from "@shared/task-age";
 import { waitingRows } from "./product-work";
 
 /** The wall ranks the most blocking work first. A newer task read uses the

@@ -2,7 +2,7 @@
 // operator can and cannot say, before the TV dashboard draws them.
 
 import type { OperatorPosture } from "@shared/wall";
-import { tasksOutdated } from "@/lib/work-age";
+import { tasksOutdated } from "@shared/task-age";
 
 /** What waits on the operator across every project. */
 export interface WorkWaiting {
@@ -23,7 +23,7 @@ export interface WorkWaiting {
  * only when the snapshot earned it — an unmeasured or stale inbox is unknown,
  * never "nobody needs you".
  */
-export function operatorState(operator: OperatorPosture | null | undefined, nowMs: number, customer = false) {
+export function operatorState(operator: OperatorPosture | null | undefined, nowMs: number, customer: boolean) {
   if (!operator) return null;
   const complete =
     operator.capturedAt !== null &&
@@ -48,7 +48,7 @@ export function operatorState(operator: OperatorPosture | null | undefined, nowM
  * went uncounted, and stale when the snapshot is old, so neither ever draws a
  * zero it did not measure.
  */
-export function operatorWaiting(operator: OperatorPosture | null | undefined, nowMs: number, customer = false): WorkWaiting | null {
+export function operatorWaiting(operator: OperatorPosture | null | undefined, nowMs: number, customer: boolean): WorkWaiting | null {
   const state = operatorState(operator, nowMs, customer);
   if (!state || !operator || operator.capturedAt === null || operator.projectCount === 0) return null;
   return {

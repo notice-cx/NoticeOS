@@ -9,7 +9,7 @@ import { findingTasks } from "@shared/finding-task";
 import { findingBasis, type RecommendationSubject, type RecommendationValidity } from "@shared/recommendation-validity";
 import { evidenceInstant } from "@shared/signal-liveness";
 import { isTaskId } from "@shared/tasks";
-import { tasksOutdated } from "@/lib/work-age";
+import { tasksOutdated } from "@shared/task-age";
 
 // Only match the topic of a read-only check. The goal can be an instruction
 // not to increase a metric, so never infer a desired direction or target.
@@ -45,7 +45,7 @@ function separateSeries(a: WatchScopeInput, b: WatchScopeInput | undefined): boo
 
 export function nextProductWork(
   data: AssetDetailFor<"overview">, goal: string, nowMs: number,
-  assess: (subject: RecommendationSubject) => RecommendationValidity, customer = false,
+  assess: (subject: RecommendationSubject) => RecommendationValidity, customer: boolean,
 ): ProductSuggestion | null {
   const productId = data.asset.id;
   const signals: WorkSignal[] = [];

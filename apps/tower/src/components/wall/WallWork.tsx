@@ -6,7 +6,7 @@ import { WallMetricBinding, useWallMetricBinding } from "./WallMetricBinding";
 import { sumWorkWeeks, weekMove, type WeekMove } from "@shared/work";
 import { useCustomerServer } from "@/lib/browser-context";
 import { operatorWaiting } from "@/lib/operator-posture";
-import { tasksOutdated } from "@/lib/work-age";
+import { tasksOutdated } from "@shared/task-age";
 import { formatInt } from "@/lib/format";
 import { MetricTile, NumberMetric, type MetricMovement } from "./MetricWidgets";
 import { WorkStatus } from "./WorkStatus";
