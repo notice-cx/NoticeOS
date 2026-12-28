@@ -130,6 +130,7 @@ test('an update past the task server recreates the app first, then stops the tas
   let said = '';
   assert.equal(await move(own, { confirm: 'update' }, { out: { write: (text) => { said += text; } } }), 0, said);
   assert.match(said, /dolt: the new version does not run it; it stops, and its container and data volume stay for a rollback\./u);
+  assert.match(said, /Updated to ffffffffffff\. .* rollback returns to eeeeeeeeeeee\.\n$/u);
   const appUp = at((args) => args.includes('up') && args.at(-1) === 'noticeos');
   const stopped = at((args) => args[2] === 'stop' && args.includes(dolt));
   assert.ok(appUp >= 0 && stopped > appUp, 'the new app is up before the task server stops');
@@ -144,6 +145,24 @@ test('an update past the task server recreates the app first, then stops the tas
   const earlierAppUp = at((args) => args.includes('up') && args.at(-1) === 'noticeos', updated);
   assert.ok(taskServerUp >= 0 && earlierAppUp > taskServerUp, 'the task server runs before the earlier app starts');
   assert.deepEqual(own.state, { image: OLD, taskServer: 'running' });
+});
+
+test('an update that came with a database change says that rollback cannot return, and an update from the earlier image does', async (t) => {
+  const own = installation(t, { taskServerLeaves: true, images: {
+    'ghcr.io/example/noticeos:main': { id: NEW, revision: 'f'.repeat(40), schema: '9'.repeat(64) },
+    'ghcr.io/example/noticeos:earlier': { id: OLD, revision: 'e'.repeat(40), schema: SCHEMA } } });
+  const database = async () => ({ ok: true });
+  const last = async (deps) => {
+    let said = '';
+    assert.equal(await move(own, { confirm: 'update' }, { database, out: { write: (text) => { said += text; } }, ...deps }), 0, said);
+    return said.trimEnd().split('\n').at(-1);
+  };
+  assert.match(await last(), /^Updated to ffffffffffff\..* rollback cannot return to eeeeeeeeeeee\b/u);
+  await assert.rejects(move(own, { rollback: true, confirm: 'rollback' }, { database }), /the database schema changed since the version before/u);
+  assert.equal(own.state.image, NEW);
+
+  assert.match(await last({ env: { ...own.env, NOTICEOS_CLI_IMAGE: 'ghcr.io/example/noticeos:earlier' } }), /^Updated to eeeeeeeeeeee\..* rollback cannot return to ffffffffffff\b/u);
+  assert.equal(own.state.image, OLD);
 });
 
 test('the rule that lets sign-in reach the database survives an update, a failed update and a rollback, in the file Postgres holds', async (t) => {
