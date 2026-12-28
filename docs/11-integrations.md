@@ -182,7 +182,8 @@ The **Daily revenue** panel shows the last reported date.
 AdSense leaves out days without earnings, so each completed read also saves the
 first and last day it asked for. A day that was read and has no figure earned
 nothing. A day that was never read turns the month's estimated revenue into a
-dash, and the 28-day and 90-day totals that include it.
+dash, and the 28-day and 90-day totals that include it. Days before the asset's
+first earnings do not count as missing, even when no read asked for them.
 
 When you map an asset to another AdSense site or set it to **Not using**, the
 next scheduled collection saves its own day as the day the asset left the old
@@ -215,7 +216,9 @@ time, while those days are in this calendar month or the previous one:
 2. Map the asset to the new site and collect it the same way.
 
 If another asset uses the old site now, set that asset to **Not using** before
-step 1 and map it to the site again after step 2.
+step 1 and map it to the site again after step 2. When the other asset already
+has earnings from the old site, these steps cannot fill the days: a site's
+earnings stay with one asset.
 
 A reconciled payment replaces the dash of its month. The 28-day and 90-day
 totals keep theirs.
