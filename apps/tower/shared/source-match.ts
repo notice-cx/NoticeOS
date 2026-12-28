@@ -30,6 +30,11 @@ export function readDecisions(input: unknown): SourceDecision[] | null {
     Number.isSafeInteger(row.at) && Number(row.at) > 0 && Number(row.at) < 8e15) ? input : null;
 }
 
+/** Answers about sources that only a later release knows. They mean nothing to
+ * this one, which keeps them for when that release runs again. */
+export const laterDecisions = (input: unknown): unknown[] => Array.isArray(input) ? input.filter(row =>
+  !!row && typeof row === "object" && typeof row.source === "string" && !matchedSources.some(id => id === row.source)) : [];
+
 /** One answer per source. `null` takes the answer back. */
 export function answerSource(decisions: SourceDecision[], { source, ref, match }: SourceAnswer, at: number) {
   const others = decisions.filter(row => row.source !== source);
