@@ -200,7 +200,9 @@ export function usePortfolioNext({ wall, nowMs, enabled, plan }: {
   const preferences = useOwnerPreferences();
   const operatorRateUsdPerMin = useOperatorRate(enabled);
   const cards = enabled ? (wall?.assets ?? []).filter(card => !isRetired(card.status)) : [];
-  const board = useWork({ enabled: enabled && cards.length > 0, watch: false });
+  // As on Home, a standalone installation watches the tasks it saves each minute.
+  const hosted = owner.mode === "hosted";
+  const board = useWork({ enabled: enabled && cards.length > 0, watch: !hosted });
   const details = useQueries({
     queries: cards.map(card => ({
       queryKey: assetDetailKey(card.id, "overview"),
@@ -212,9 +214,8 @@ export function usePortfolioNext({ wall, nowMs, enabled, plan }: {
   });
   if (!wall || board.isLoading || details.some(({ isLoading }) => isLoading)) return { selection: null, compared: null, readAt: null };
 
-  const hosted = owner.mode === "hosted";
   // A customer's first answer after a night away can name work finished since.
-  const tasks = board.isError || workOutdated(board, nowMs, false) || (hosted && tasksOutdated(board.data?.capturedAt, nowMs, true)) ? undefined : board.data;
+  const tasks = board.isError || workOutdated(board, nowMs, !hosted) || tasksOutdated(board.data?.capturedAt, nowMs, hosted) ? undefined : board.data;
   const earned = homeMoney(wall.portfolio, wall.assets)?.bySite ?? [];
   const reads = details.map(({ data, error }) => {
     const read: AssetDetailResponse | undefined = workspaceReadDenied(error) ? undefined : data;

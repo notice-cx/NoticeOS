@@ -181,17 +181,20 @@ it("shows the job, why it is first, what waits and when each is looked at again"
   expect(within(region).getAllByRole("button").map(button => button.textContent)).toEqual(["Show fewer"]);
 });
 
-it("offers a task from the list a server saved at the last read, and says when the list could not be read", async () => {
+it("offers a task from a recent list, and says when the list is old or could not be read", async () => {
   const quiet = (id: string) => detail(id, data => { data.executive = null; });
   const details = { "a.example": quiet("a.example"), "b.example": quiet("b.example") };
-  const saved = { ...board([ready("a.example", { id: "x-2", title: "Shorten the form" }), ready("b.example")]), capturedAt: "2026-07-05T11:55:00.000Z" };
+  const saved = { ...board([ready("a.example", { id: "x-2", title: "Shorten the form" }), ready("b.example")]), capturedAt: new Date(now - 90_000).toISOString() };
   open(details, saved);
   expect(await screen.findByRole("link", { name: "Open task x-2" })).toBeInTheDocument();
   cleanup();
 
-  open(details, null);
-  expect(await screen.findAllByText(/The task list is missing or out of date\./)).not.toEqual([]);
-  expect(screen.queryByRole("link", { name: "Open task x-2" })).toBeNull();
+  for (const list of [{ ...saved, capturedAt: new Date(now - 180_000).toISOString() }, null]) {
+    open(details, list);
+    expect(await screen.findAllByText(/The task list is missing or out of date\./)).not.toEqual([]);
+    expect(screen.queryByRole("link", { name: "Open task x-2" })).toBeNull();
+    cleanup();
+  }
 });
 
 it("settles without a read when every product is retired", () => {
