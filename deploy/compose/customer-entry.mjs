@@ -15,6 +15,7 @@ import { removeRequestTrace } from '../../scripts/request-trace.mjs';
 import { customerDataForSeoFacts } from '../../scripts/customer-collection-policy.mjs';
 import { CUSTOMER_CAPACITY_PATH, CUSTOMER_COLLECT_PATH } from '../../scripts/customer-collection.mjs';
 import { DELETED_WORKSPACES, leftOutLine } from '../../scripts/customer-deleted-workspaces.mjs';
+import { removeExpiredReadings } from '../../scripts/customer-expired-readings.mjs';
 import { keepLog, relayOutput } from '../../scripts/customer-kept-log.mjs';
 import { writeCustomerLog } from '../../scripts/customer-log.mjs';
 import { collectPastDays, parseArgs, pastDaysJobArgs } from '../../scripts/signal-collect.mjs';
@@ -121,6 +122,7 @@ export function composeArchiveState(home, io, makeDirectory) {
     if (!stat.isDirectory() || stat.uid !== process.getuid()) throw new ContainerRefusal('The existing application archive path is unavailable.');
   }
   removeRequestTrace(locations[1]);
+  removeExpiredReadings(locations[2]);
   return locations[2];
 }
 

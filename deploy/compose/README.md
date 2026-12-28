@@ -247,7 +247,7 @@ documented in [Run one local job now](../../scripts/README.md#run-one-local-job-
 
 ### Customer mode on the existing app service
 
-The app supports a customer profile for a separately enrolled installation, from a prepared image or a mounted development checkout. Standalone is the default. Both profiles use the existing `noticeos` service, published Tower port and Postgres database. Customer mode uses the current `.wrangler/state/v3` archive at its original bucket name. Hosted reads require workspace-prefixed archives. Older unprefixed archives remain available in standalone mode.
+The app supports a customer profile for a separately enrolled installation, from a prepared image or a mounted development checkout. Standalone is the default. Both profiles use the existing `noticeos` service, published Tower port and Postgres database. Customer mode uses the current `.wrangler/state/v3` archive at its original bucket name. At each start it deletes the calendar events and visitor numbers in the `cache` folder there that are more than a day old. The app no longer shows them, and it fetches new ones when a page needs them. Hosted reads require workspace-prefixed archives. Older unprefixed archives remain available in standalone mode.
 
 The default customer address is the published loopback port. For a Tower already used on a home network, set `towerOrigin` in the private customer declaration to its exact address, such as `http://tower.local:5173`. Its hostname must appear in `TOWER_ALLOWED_HOSTS` and its port must match the existing published port. This opts that installation into browser sign-in over unencrypted HTTP on that network. Use it only on a network where the session can travel over HTTP. The browser cookie belongs to that one host.
 
