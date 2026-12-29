@@ -155,7 +155,7 @@ The stack moved, but the development app did not come back on live source. Read 
 
 ## When `pnpm os:apply` stops
 
-Each line starts with `pnpm os:apply:`. Apply never rewrites `installation.env`. The first six lines mean apply stopped before changing anything; the last three follow a service that did not start.
+Each line starts with `pnpm os:apply:`. Apply never rewrites `installation.env`. The first seven lines mean apply stopped before changing anything; the last three follow a service that did not start.
 
 **"…'s data would come from … instead of …; apply never points a database at other data".**
 A data volume name changed in `installation.env`. Put the old name back.
@@ -174,6 +174,9 @@ Compose's own error follows the colon: usually a line in `installation.env` it c
 
 **"Another app operation holds the stack lock."**
 Wait for the operation to finish. If a development switch failed, see [Retained development lock](#retained-development-lock). The lock of a `pnpm os:apply` that a crash cut off does not stop the next `pnpm os:apply`.
+
+**"Docker could not fetch and unpack …. Nothing was changed."**
+The stack definition names a PostgreSQL image that Docker does not have yet, and the download failed. Check the internet connection and the free space on Docker's disk, then apply again.
 
 **"Starting … failed; Docker's output above says why. The stack runs with its earlier settings again; installation.env stays as you edited it."**
 A service did not become healthy with your edit, so the stack went back to the settings it last ran healthy with. Read Docker's output and `pnpm os:logs -- <service>`, fix the edit, then apply again.

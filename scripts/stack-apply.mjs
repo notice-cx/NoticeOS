@@ -11,8 +11,9 @@
 // changes. The settings of each successful apply, setup or conversion are
 // kept beside the selector (.local/stack-apply/applied.env); when a service
 // does not become healthy, the stack returns to them. installation.env itself
-// is never rewritten: your edit stays for you to fix. No image is built or
-// pulled, and no migration is applied.
+// is never rewritten: your edit stays for you to fix. A database image Docker
+// does not have yet is fetched before anything stops; no other image is
+// pulled, none is built, and no migration is applied.
 
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
@@ -20,6 +21,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { unpackFailed } from './docker-unpack.mjs';
 import { dockerPortFree, imageInstallation } from './image-installation.mjs';
 import { doorIsHeld } from './ingest-door.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
@@ -120,7 +122,8 @@ const dockerCall = (run, env) => async (args, what, { timeoutMs = 60_000, inheri
  * What bringing the stack to its declaration would change, with everything
  * apply never does refused: a service with no container, a database pointed
  * at other data, a renamed project, a port something else holds. `taken`
- * says whether a port is in use. `{ drift, changed, lines, databases, open }`.
+ * says whether a port is in use. `images` are those the changed databases
+ * name. `{ drift, changed, lines, databases, images, open }`.
  */
 export async function planChanges(selector, { run = runCommand, env = process.env, taken }) {
   const docker = dockerCall(run, env);
@@ -130,7 +133,7 @@ export async function planChanges(selector, { run = runCommand, env = process.en
     throw error;
   }
   if (drift.missing.length) refuse(`${drift.missing.join(', ')} ${drift.missing.length === 1 ? 'has' : 'have'} no container; apply changes running services only.`);
-  if (drift.changed.length === 0) return { drift, changed: [], lines: [], databases: false, open: false };
+  if (drift.changed.length === 0) return { drift, changed: [], lines: [], databases: false, images: [], open: false };
   const model = JSON.parse(await docker([...composePrefix(selector), 'config', '--format', 'json'], 'Reading the stack\'s declaration'));
   if (model.name !== selector.project) refuse(`installation.env names the project ${model.name}, but the stack is ${selector.project}; a project's name does not change.`);
   const lines = [];
@@ -150,7 +153,8 @@ export async function planChanges(selector, { run = runCommand, env = process.en
     for (const row of service.ports ?? []) if (!published.has(Number(row.published))) ports.push([Number(row.published), row.host_ip ?? '0.0.0.0']);
   }
   for (const [port, address] of ports) if (await taken(port, address)) refuse(`port ${port} is in use; choose another in installation.env.`);
-  return { drift, changed: drift.changed, lines, databases: drift.changed.some((name) => DATA[name]),
+  const databases = drift.changed.filter((name) => DATA[name]);
+  return { drift, changed: drift.changed, lines, databases: databases.length > 0, images: databases.map((name) => model.services[name].image),
     open: drift.changed.includes('noticeos') && (model.services.noticeos.ports ?? []).some((row) => (row.host_ip ?? '0.0.0.0') !== '127.0.0.1') };
 }
 
@@ -159,6 +163,21 @@ export function portTaken({ run = runCommand, env = process.env, held = doorIsHe
   const image = imageInstallation(env);
   if (!image) return (port) => held(`http://127.0.0.1:${port}`);
   return async (port, address) => !(await dockerPortFree(port, { run, dockerHost, image: image.image, env: ownEnv(env), address }));
+}
+
+/**
+ * Fetch each of these images Docker does not have yet. Call it before a
+ * database stops: services start with `--pull never`, so a database whose
+ * image is missing could not start again, with its new settings or its old.
+ */
+export async function fetchMissingImages(images, { dockerHost, run = runCommand, env = process.env, out = process.stdout }) {
+  const docker = (args, timeoutMs) => run('docker', ['--host', dockerHost, ...args], { env: ownEnv(env), timeoutMs });
+  for (const image of images) {
+    if ((await docker(['image', 'inspect', image], 20_000)).code === 0) continue;
+    out.write(`Fetching ${image}.\n`);
+    const pulled = await docker(['pull', '--quiet', image], 900_000);
+    if (pulled.code !== 0 || unpackFailed(pulled)) refuse(`Docker could not fetch and unpack ${image}. Nothing was changed.`);
+  }
 }
 
 const start = (docker, selector, layer) => docker([...composePrefix(selector), 'up', '--detach', '--no-deps', '--pull', 'never', '--wait', '--wait-timeout', '180', ...layer],
@@ -233,6 +252,7 @@ export async function applyStack(options, { run = runCommand, env = process.env,
     say(interactive ? 'Nothing was changed.' : 'Nothing was changed. To apply it: pnpm os:apply -- --confirm apply');
     return 0;
   }
+  await fetchMissingImages(plan.images, { dockerHost: selector.dockerHost, run, env, out });
   await holdingStackLock(options.selectorFile, 'os:apply', async () => {
     try {
       await recreate(selector, plan, { previous: baseline && validateSelector({ ...selector, envFile: baseline }), run, env, out });

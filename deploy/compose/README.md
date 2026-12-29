@@ -562,7 +562,9 @@ to apply, it prints that and records the current settings.
 
 It rejects a change that would point a database at other data (a data volume
 name), a project rename, a new port already in use and a declared service with
-no container. It builds or pulls no image and applies no migration.
+no container. A database image that Docker does not have yet is downloaded
+before anything stops, and a download that fails changes nothing. It pulls no
+other image, builds none and applies no migration.
 `pnpm os:status` prints a `settings:` line while a service does not run as
 `installation.env` declares; `pnpm os:restart` restarts the same containers and
 applies nothing. `pnpm os:migrate` reads the Postgres port the stack publishes

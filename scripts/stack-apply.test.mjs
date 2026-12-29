@@ -10,8 +10,8 @@ import { stackControl } from './stack-control.mjs';
 const hash = (letter) => letter.repeat(64);
 const SERVICES = ['postgres', 'backup', 'noticeos'];
 
-/** A running stack and a Docker that answers for it; `declared` overrides a service's declared hash. */
-function fixture(t, { declared = {}, model: change = (model) => model, failUp = () => false } = {}) {
+/** A running stack and a Docker that answers for it; `declared` overrides a service's declared hash, `images` are those Docker has, `pull` is how a download ends. */
+function fixture(t, { declared = {}, model: change = (model) => model, failUp = () => false, images = ['postgres:18.7'], pull = { code: 0 } } = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'nos-apply-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const envFile = path.join(dir, 'installation.env');
@@ -26,7 +26,7 @@ function fixture(t, { declared = {}, model: change = (model) => model, failUp = 
   const model = change({
     name: 'noticeos',
     services: {
-      postgres: { ports: [{ host_ip: '127.0.0.1', target: 5432, published: '5432' }], volumes: [{ type: 'volume', source: 'postgres-data', target: '/var/lib/postgresql' }] },
+      postgres: { image: 'postgres:18.7', ports: [{ host_ip: '127.0.0.1', target: 5432, published: '5432' }], volumes: [{ type: 'volume', source: 'postgres-data', target: '/var/lib/postgresql' }] },
       backup: { volumes: [] },
       noticeos: { user: '501:20', environment: { TOWER_ALLOWED_HOSTS: '' }, ports: [{ host_ip: '127.0.0.1', target: 5173, published: '5173' }],
         volumes: [{ type: 'bind', source: '/srv/n/state', target: '/state' }] },
@@ -49,6 +49,8 @@ function fixture(t, { declared = {}, model: change = (model) => model, failUp = 
         Labels: `com.docker.compose.project=noticeos,com.docker.compose.config-hash=${hash('a')},com.docker.compose.service=${name}` })).join('\n') };
     }
     if (words.includes('config --format json')) return { code: 0, stdout: JSON.stringify(model) };
+    if (args[2] === 'image') return { code: images.includes(args[4]) ? 0 : 1, stdout: '' };
+    if (args[2] === 'pull') return { stdout: '', stderr: '', ...pull };
     if (args[2] === 'inspect') return { code: 0, stdout: JSON.stringify([containers[SERVICES[Number(args[3][0]) - 1]]]) };
     if (args.includes('up')) return { code: failUp(args) ? 1 : 0, stdout: '' };
     return { code: 0, stdout: '' };
@@ -58,9 +60,9 @@ function fixture(t, { declared = {}, model: change = (model) => model, failUp = 
 
 const quiet = { write() {} };
 const options = (box, ...argv) => parseOptions(['--config', box.selectorFile, ...argv]);
-const steps = (box) => box.calls.filter((line) => / (stop|up) /u.test(line)).map((line) => {
+const steps = (box) => box.calls.filter((line) => / (pull --quiet|stop|up) /u.test(line)).map((line) => {
   const words = line.split(' ');
-  const at = words.findIndex((word) => word === 'stop' || word === 'up');
+  const at = words.findIndex((word) => ['pull', 'stop', 'up'].includes(word));
   return `${words[at]} ${words.slice(at + 1).filter((word) => !word.startsWith('-') && !/^\d+$/u.test(word) && word !== 'never').join(' ')}`;
 });
 
@@ -129,6 +131,25 @@ test('a database change stops the app and backup worker, then brings each layer 
   const box = fixture(t, { declared: { postgres: hash('b') }, model: (model) => { model.services.postgres.ports[0].published = '5440'; return model; } });
   await applyStack(options(box, '--confirm', 'apply'), { run: box.run, out: quiet, interactive: false, held: async () => false });
   assert.deepEqual(steps(box), ['stop noticeos backup', 'up postgres', 'up backup', 'up noticeos']);
+});
+
+test('a database image Docker does not have is fetched before anything stops; a download that fails changes nothing', async (t) => {
+  const missing = { declared: { postgres: hash('b') }, images: [] };
+  const box = fixture(t, missing);
+  let shown = '';
+  await applyStack(options(box), { run: box.run, out: { write: (text) => { shown += text; } }, interactive: false, held: async () => false });
+  assert.deepEqual(steps(box), [], 'the plan alone fetches nothing');
+  await applyStack(options(box, '--confirm', 'apply'), { run: box.run, out: { write: (text) => { shown += text; } }, interactive: false, held: async () => false });
+  assert.match(shown, /Fetching postgres:18\.7\./u);
+  assert.deepEqual(steps(box), ['pull postgres:18.7', 'stop noticeos backup', 'up postgres', 'up backup', 'up noticeos']);
+
+  // Docker can run out of disk while it unpacks an image and still exit 0.
+  for (const pull of [{ code: 1 }, { code: 0, stderr: 'failed to register layer: no space left on device' }]) {
+    const failing = fixture(t, { ...missing, pull });
+    await assert.rejects(applyStack(options(failing, '--confirm', 'apply'), { run: failing.run, out: quiet, interactive: false, held: async () => false }),
+      /could not fetch and unpack postgres:18\.7\. Nothing was changed\./u);
+    assert.deepEqual(steps(failing), ['pull postgres:18.7']);
+  }
 });
 
 test('what apply never does: point a database at other data, rename the project, take a held port, create a service', async (t) => {
