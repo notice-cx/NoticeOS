@@ -458,9 +458,16 @@ that name:
 | `NoticeOS Tower`, the Tower's name as a connected app of Ntasks | Ntasks, which finds the app it already has by this name and the Tower's address |
 | `/start/what-is-noticeos`, `/concepts/how-noticeos-thinks` | links to these documentation pages |
 
-`scripts/product-name.test.mjs` fails when either earlier name comes back in
-text a person reads. Two kinds of the first name, ReindexOS, remain on purpose,
-and no other may remain.
+`scripts/product-name.test.mjs` reads the Tower's screens, this documentation,
+every other Markdown file, and the code and settings that print an
+installation's messages. It skips dated reports and evidence, and the
+installation's own folder. It fails when a file it reads says ReindexOS or calls
+the product NoticeOS. Besides the names in the table above, only two things may
+say NoticeOS: a comment in code outside the Tower's screens, and a text that the
+test lists with its file and the reason to keep it.
+
+Two kinds of the first name, ReindexOS, remain on purpose, and no other may
+remain.
 
 **Read for compatibility, never written.** A running installation and the
 tasks it filed still contain these; the product reads the old name when the
