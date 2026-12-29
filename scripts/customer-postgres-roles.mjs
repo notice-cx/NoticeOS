@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Preview, enable or reverse the dedicated Postgres logins for a local customer workspace.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { holdLock } from './history-files.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
@@ -180,7 +181,8 @@ function changeHba(file, base, desired) {
   } finally { fs.closeSync(fd); }
 }
 
-export async function customerPostgresRoles(action, { directory, config, confirmation }, { run = runCommand, env = process.env } = {}) {
+/** `arrivalMs`: how long a changed HBA file may take to reach the container. */
+export async function customerPostgresRoles(action, { directory, config, confirmation }, { run = runCommand, env = process.env, arrivalMs = 10_000 } = {}) {
   if (!['prepare', 'status', 'apply', 'rollback'].includes(action) || !path.isAbsolute(directory ?? '') || !path.isAbsolute(config ?? '')) refuse(usage);
   const selector = readSelector(config);
   if (['apply', 'rollback'].includes(action) && confirmation !== selector.project) refuse('Confirm the exact selected Compose project.');
@@ -224,6 +226,21 @@ export async function customerPostgresRoles(action, { directory, config, confirm
     if (fs.existsSync(receipt) && safeFile(receipt, { privateFile: true }).trim() !== id) refuse('The prepared database changed.');
     return id;
   };
+  // Docker on a Mac can take half a second and sometimes much longer to pass
+  // on a change to a mounted file, and a file saved as a new one never arrives.
+  // So what the container reads is compared with the file here before any
+  // answer about its rules counts.
+  const hbaArrived = async () => {
+    const wanted = createHash('sha256').update(fs.readFileSync(target.hba)).digest('hex');
+    const deadline = Date.now() + arrivalMs;
+    for (;;) {
+      // A file it cannot read has not arrived either.
+      const mounted = await sql(`SELECT encode(sha256(pg_read_binary_file('${hbaTarget}')), 'hex');`, 'PostgreSQL could not read its HBA file.').catch(() => null);
+      if (mounted === wanted) return true;
+      if (Date.now() >= deadline) return false;
+      await pause(100);
+    }
+  };
   const checkHba = async enabled => {
     const scoped = `ARRAY[${roles.map(role => `'${role}'`).join(',')}]`;
     const rule = `type='host' AND database=ARRAY['${DATABASE}'] AND user_name=${scoped} AND address='samenet' AND auth_method='scram-sha-256'`;
@@ -255,12 +272,29 @@ export async function customerPostgresRoles(action, { directory, config, confirm
     if (!before.startsWith(plan.base) || !hbaAddition.startsWith(before.slice(plan.base.length))) refuse('The HBA has other changes.');
     const completeAddition = before === plan.base + hbaAddition;
     if (!completeAddition && before !== plan.base) changeHba(target.hba, plan.base, plan.base);
+    if (!await hbaArrived()) refuse('PostgreSQL does not read the HBA file that is on this machine. No login was changed. Restart the database, then retry the same plan.');
     if (!await checkHba(completeAddition)) refuse('The mounted HBA has other or broader access rules for the customer roles.');
     if (!fs.existsSync(receipt)) privateWrite(receipt, `${id}\n`);
     const enabled = action === 'apply';
-    await sql(roleUnit(plan, enabled), 'Role changes refused. Check the PostgreSQL version and any existing access for these roles.');
-    changeHba(target.hba, plan.base, enabled ? plan.base + hbaAddition : plan.base);
-    if (!await checkHba(enabled)) refuse('PostgreSQL has not read the expected HBA file from its existing bind.');
+    const changeRoles = () => sql(roleUnit(plan, enabled), 'Role changes refused. Check the PostgreSQL version and any existing access for these roles.');
+    if (enabled) {
+      // The logins come last. Whatever stops this before then also takes the
+      // rule out of the file again, so no later reload or restart opens access.
+      changeHba(target.hba, plan.base, plan.base + hbaAddition);
+      try {
+        if (!await hbaArrived()) refuse('The changed HBA file did not reach PostgreSQL in time. Nothing was turned on, and the file is as it was. Restart the database, then retry the same plan.');
+        if (!await checkHba(true)) refuse('PostgreSQL does not read the expected rule from the HBA file. Nothing was turned on, and the file is as it was.');
+        await changeRoles();
+      } catch (error) {
+        if (!completeAddition) changeHba(target.hba, plan.base, plan.base);
+        throw error;
+      }
+    } else {
+      // Off first: without a login the rule admits nobody, even if its removal does not arrive.
+      await changeRoles();
+      changeHba(target.hba, plan.base, plan.base);
+      if (!await hbaArrived() || !await checkHba(false)) refuse('The logins are off. PostgreSQL does not see yet that their rule left the HBA file. Restart the database, then retry the same plan.');
+    }
     if (await sql('SELECT pg_reload_conf();', 'PostgreSQL could not reload the HBA.') !== 't') refuse('PostgreSQL could not reload the HBA.');
     if ((await checkLogins()).some(state => state !== enabled)) refuse('The role or HBA readback is incomplete. Recheck or retry the same plan.');
     return { project: target.project, database: DATABASE, roles, enabled };

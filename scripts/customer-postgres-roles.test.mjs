@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import net from 'node:net';
@@ -53,10 +53,116 @@ test('role preparation stages a private mount for a checkout HBA and refuses an 
   assert.throws(() => roleStack(selector, declaration), /loopback/u);
 });
 
+/**
+ * An installation whose container gets a changed HBA file only on the
+ * `arrives`-th read after the change, as on a Mac. `logins` lists each change
+ * of the logins with whether the container had the rule then.
+ */
+async function mountedInstallation(t, { arrives = 1, refuseRoles = false } = {}) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'noticeos-role-mount-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const hba = path.join(root, 'stack', 'db/postgres/host/pg_hba.conf'), envFile = path.join(root, 'installation.env');
+  const compose = path.join(root, 'compose.yaml'), config = path.join(root, 'stack.json'), directory = path.join(root, 'plan');
+  fs.mkdirSync(path.dirname(hba), { recursive: true });
+  fs.writeFileSync(hba, baseline, { mode: 0o644 }); fs.writeFileSync(envFile, ''); fs.writeFileSync(compose, '');
+  const project = 'noticeos-role-mount';
+  write(config, { project, files: [compose], envFile, dockerHost: 'unix:///tmp/local-fixture.sock' });
+  const listen = net.createServer();
+  await new Promise(resolve => listen.listen(0, '127.0.0.1', resolve));
+  const port = listen.address().port;
+  await new Promise(resolve => listen.close(resolve));
+  const box = { hba, arrives, refuseRoles, logins: [], reloads: 0 };
+  let mounted = baseline, reads = 0;
+  const hasRule = () => mounted.includes('noticeos_platform');
+  const read = () => {
+    const here = fs.readFileSync(hba, 'utf8');
+    reads = here === mounted ? 0 : reads + 1;
+    if (reads >= box.arrives) mounted = here;
+    return mounted;
+  };
+  const sql = statement => {
+    if (statement.includes('pg_control_system')) return '7300000000000000001';
+    if (statement.includes('pg_read_binary_file')) return box.unreadable ? null : createHash('sha256').update(read()).digest('hex');
+    if (statement.includes('pg_hba_file_rules')) {
+      read();
+      return `0|${hasRule() ? 1 : 0}|${mounted.includes('host all all') ? 1 : 0}`;
+    }
+    if (statement.includes('pg_reload_conf')) { box.reloads += 1; return 't'; }
+    assert.match(statement, /^BEGIN;/u);
+    if (box.refuseRoles) return null;
+    box.logins.push({ on: !statement.includes('NOLOGIN'), rule: hasRule() });
+    return '';
+  };
+  const id = 'a'.repeat(64);
+  const run = async (_bin, args, { stdin } = {}) => {
+    if (args.includes('config')) return { code: 0, stdout: JSON.stringify({ services: spec(hba, port), volumes: { data: { name: 'role-mount-data' } } }) };
+    if (args.includes('ps')) return { code: 0, stdout: `${id}\n` };
+    if (args.includes('inspect')) {
+      return { code: 0, stdout: JSON.stringify([{ Id: id, Config: { Labels: { 'com.docker.compose.project': project, 'com.docker.compose.service': 'postgres' } },
+        NetworkSettings: { Networks: { default: {} } }, HostConfig: { PortBindings: { '5432/tcp': [{ HostIp: '127.0.0.1', HostPort: String(port) }] } },
+        Mounts: [{ Type: 'bind', Source: hba, Destination: hbaTarget, RW: false }, { Type: 'volume', Name: 'role-mount-data', Destination: '/var/lib/postgresql' }] }]) };
+    }
+    const answer = sql(stdin);
+    return answer === null ? { code: 3, stdout: '' } : { code: 0, stdout: `${answer}\n` };
+  };
+  box.act = action => customerPostgresRoles(action, { directory, config, confirmation: project }, { run, arrivalMs: 500 });
+  return box;
+}
+
+test('the logins turn on only once the container reads the changed HBA file', async t => {
+  const box = await mountedInstallation(t, { arrives: 3 });
+  await box.act('prepare');
+  // No server answers here, so the last step, a login with each new role, is the one that stops it.
+  await assert.rejects(box.act('apply'), /login readback could not connect/u);
+  assert.deepEqual(box.logins, [{ on: true, rule: true }]);
+  assert.equal(box.reloads, 1);
+});
+
+test('when the changed HBA file does not arrive, or the roles are refused, nothing is on and no later restart opens access', async t => {
+  const box = await mountedInstallation(t, { arrives: Infinity });
+  await box.act('prepare');
+  await assert.rejects(box.act('apply'), /did not reach PostgreSQL in time\. Nothing was turned on/u);
+  assert.deepEqual(box.logins, []);
+  assert.equal(fs.readFileSync(box.hba, 'utf8'), baseline);
+
+  Object.assign(box, { arrives: 1, refuseRoles: true });
+  await assert.rejects(box.act('apply'), /Role changes refused/u);
+  assert.equal(fs.readFileSync(box.hba, 'utf8'), baseline);
+  assert.equal(box.reloads, 0);
+
+  box.refuseRoles = false;
+  await assert.rejects(box.act('apply'), /login readback could not connect/u, 'the same plan can be retried');
+  assert.deepEqual(box.logins, [{ on: true, rule: true }]);
+});
+
+test('a rollback turns the logins off even when the removed rule does not reach the container', async t => {
+  const box = await mountedInstallation(t);
+  await box.act('prepare');
+  await assert.rejects(box.act('apply'), /login readback could not connect/u);
+  box.arrives = Infinity;
+  await assert.rejects(box.act('rollback'), /The logins are off\./u);
+  assert.deepEqual(box.logins.at(-1), { on: false, rule: true });
+  assert.equal(fs.readFileSync(box.hba, 'utf8'), baseline);
+});
+
+test('a broader rule the container does not read yet is not taken for a safe file', async t => {
+  const box = await mountedInstallation(t, { arrives: Infinity });
+  fs.appendFileSync(box.hba, 'host all all samenet scram-sha-256\n');
+  await box.act('prepare');
+  await assert.rejects(box.act('apply'), /does not read the HBA file that is on this machine\. No login was changed/u);
+  box.unreadable = true;
+  await assert.rejects(box.act('apply'), /Restart the database, then retry the same plan/u);
+  Object.assign(box, { arrives: 2, unreadable: false });
+  await assert.rejects(box.act('apply'), /broader access rules/u);
+  assert.deepEqual(box.logins, []);
+});
+
 test('disposable OrbStack keeps the identical HBA bind and older credentials across apply, retry and rollback', {
   skip: process.env.NOTICEOS_TEST_CONTAINER_ROLES !== '1', timeout: 150_000,
 }, async t => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'noticeos-role-compose-')));
+  // Not os.tmpdir(): OrbStack sometimes took longer than 25 seconds to pass on a change to a file
+  // in macOS's own temporary folder.
+  const root = fs.realpathSync(fs.mkdtempSync('/tmp/noticeos-role-compose-'));
   let cleanup;
   t.after(async () => {
     await cleanup?.();
