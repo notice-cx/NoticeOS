@@ -28,11 +28,11 @@
     "typescript": "6.0.3"
   },
   "dependencies": {
-    "@better-auth/core": "1.7.31",
-    "@better-auth/kysely-adapter": "1.7.31",
-    "@better-auth/oauth-provider": "1.7.31",
+    "@better-auth/core": "1.7.32",
+    "@better-auth/kysely-adapter": "1.7.32",
+    "@better-auth/oauth-provider": "1.7.32",
     "@noticeos/contract": "workspace:*",
-    "better-auth": "1.7.31",
+    "better-auth": "1.7.32",
     "jose": "6.3.1",
     "kysely": "0.29.10",
     "pg": "8.23.1"
