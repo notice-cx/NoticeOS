@@ -28,7 +28,7 @@ beforeEach(async () => {
   const reads = await Promise.all(files.map(file => getConfigDocument(env, file)));
   await seedConfigDocuments(env, { documents: Object.fromEntries(reads.map(read => [read.file, read.body])), actor: 'test' });
 });
-afterEach(() => { vi.restoreAllMocks(); forgetConfigCache(); });
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); forgetConfigCache(); });
 it('separates alert and primary delivery in public health without exposing webhook URLs', async () => {
   const primary = 'https://example.com/api/webhooks/1/private-primary';
   const alerts = 'https://example.com/api/webhooks/2/private-alerts';
@@ -807,13 +807,18 @@ it('shows one line per saved journey, never collected at first, and keeps yester
   expect((await site.lines(NOW + 5 * DAY))[0]).toMatchObject({ state: 'stale' });
 });
 
-it('keeps a refused journey apart from one collected without complete counts', async () => {
+// A finished week is first due on a Tuesday, so on that day Monday's run has 11 of the 12 periods.
+it.each([
+  ['Monday', '2026-12-28T12:00:00Z', 12],
+  ['Tuesday', '2026-12-29T12:00:00Z', 11],
+])('keeps a refused journey apart from one collected without complete counts, read on a %s', async (_day, now, withoutCounts) => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(now) });
   const site = await journeySite([journey('signup', 'Sign up', 'sign_up'), journey('save', 'Save', 'plan_save'), journey('buy', 'Buy', 'purchase')]);
-  await site.collect(NOW - DAY, { sign_up: 25, plan_save: null, purchase: 'refused' });
+  await site.collect(Date.now() - DAY, { sign_up: 25, plan_save: null, purchase: 'refused' });
   const lines = new Map((await site.lines()).map(line => [line.report, line]));
   expect(lines.get('journeys-signup')).toMatchObject({ state: 'healthy', failure: null });
   expect(lines.get('journeys-signup')).not.toHaveProperty('withoutCounts');
-  expect(lines.get('journeys-save')).toMatchObject({ state: 'healthy', failure: null, withoutCounts: 12 });
+  expect(lines.get('journeys-save')).toMatchObject({ state: 'healthy', failure: null, withoutCounts });
   expect(lines.get('journeys-buy')).toMatchObject({ state: 'failing', lastSuccessAt: null });
   expect(lines.get('journeys-buy')!.failure).not.toBeNull();
 });
