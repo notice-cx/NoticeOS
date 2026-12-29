@@ -844,9 +844,18 @@ independently prepared credentials in place and stops if it finds them.
    then read back all three logins. This
    updates only the selected database's dedicated roles and adds a SCRAM rule
    for those roles on its directly connected networks. The command reloads
-   the file in the existing bind and checks the local logins. If interrupted,
-   use `status` and retry the same reviewed plan. Do not generate different
-   credentials for a partially applied plan.
+   the file in the existing bind and checks the local logins. It turns the
+   logins on only after PostgreSQL can read the changed file, which can take
+   Docker half a second or longer on a Mac. If the file does not arrive within
+   10 seconds, the command stops, turns nothing on and takes the new rule out
+   of the file again. If interrupted, use `status` and retry the same reviewed
+   plan. Do not generate different credentials for a partially applied plan.
+
+   In the answer of `status`, `logins` says whether each login works now.
+   `roleStates` says whether it is `on`, `off`, or has `other` access that this
+   plan did not give, and `ruleInFile` says whether its rule is in the file.
+   Logins that are `on` with their rule in the file can work after the next
+   restart, even if they do not work now: retry `apply`, or use `rollback`.
 
    ```sh
    role_project=your-compose-project
