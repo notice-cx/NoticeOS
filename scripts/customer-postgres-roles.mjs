@@ -123,12 +123,25 @@ function readPlan(directory, target) {
   return { ...plan, creds, base: safeFile(path.join(directory, 'original-hba.conf'), { privateFile: true }) };
 }
 
+/** Each role with its state: `off`, `on` with this plan's login, or `other` for access this plan did not give. */
+function roleStates(plan) {
+  const connects = "has_database_privilege(existing.oid, current_database(), 'CONNECT')";
+  return `SELECT requested.name, requested.verifier, CASE
+      WHEN existing.oid IS NULL OR existing.rolsuper OR existing.rolbypassrls OR existing.rolreplication OR existing.rolcreatedb
+        OR existing.rolcreaterole OR existing.rolinherit OR existing.rolvaliduntil IS NOT NULL
+        OR EXISTS (SELECT 1 FROM pg_auth_members WHERE roleid=existing.oid OR member=existing.oid) THEN 'other'
+      WHEN NOT existing.rolcanlogin AND existing.rolpassword IS NULL AND NOT ${connects} THEN 'off'
+      WHEN existing.rolcanlogin AND existing.rolpassword = requested.verifier AND ${connects} THEN 'on'
+      ELSE 'other' END AS state
+    FROM (VALUES ${roles.map((role, index) => `('${role}', '${plan.verifiers[index]}')`).join(',')}) AS requested(name, verifier)
+    LEFT JOIN pg_catalog.pg_authid AS existing ON existing.rolname = requested.name`;
+}
+
 function roleUnit(plan, enable) {
-  const insert = roles.map((role, index) => `('${role}', '${plan.verifiers[index]}')`).join(',');
   return `BEGIN;
 SELECT pg_advisory_xact_lock(hashtextextended('noticeos.customer-postgres-roles/1', 0));
 DO $role_prep$
-DECLARE requested record; existing record; connects boolean; inactive boolean; prepared boolean;
+DECLARE login record;
 BEGIN
   IF current_user <> 'postgres' OR current_database() <> '${DATABASE}' OR current_setting('server_version_num')::int / 10000 <> 18 THEN
     RAISE EXCEPTION 'role preparation target';
@@ -136,23 +149,14 @@ BEGIN
   ${enable ? '' : `IF EXISTS (SELECT 1 FROM pg_stat_activity WHERE usename IN (${roles.map(role => `'${role}'`).join(',')})) THEN
     RAISE EXCEPTION 'scoped role sessions are still active';
   END IF;`}
-  FOR requested IN SELECT * FROM (VALUES ${insert}) AS requested(name, verifier) LOOP
-    SELECT * INTO existing FROM pg_catalog.pg_authid WHERE rolname = requested.name;
-    IF NOT FOUND OR existing.rolsuper OR existing.rolbypassrls OR existing.rolreplication OR existing.rolcreatedb
-      OR existing.rolcreaterole OR existing.rolinherit OR existing.rolvaliduntil IS NOT NULL
-      OR EXISTS (SELECT 1 FROM pg_auth_members WHERE roleid=existing.oid OR member=existing.oid) THEN
-      RAISE EXCEPTION 'role preparation privileges';
-    END IF;
-    connects := has_database_privilege(existing.oid, current_database(), 'CONNECT');
-    inactive := NOT existing.rolcanlogin AND existing.rolpassword IS NULL AND NOT connects;
-    prepared := existing.rolcanlogin AND existing.rolpassword IS NOT DISTINCT FROM requested.verifier AND connects;
-    IF NOT (inactive OR prepared) THEN RAISE EXCEPTION 'role preparation would overwrite existing access'; END IF;
-    ${enable ? `IF inactive THEN
-      EXECUTE format('ALTER ROLE %I LOGIN PASSWORD %L', requested.name, requested.verifier);
-      EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), requested.name);
-    END IF;` : `IF prepared THEN
-      EXECUTE format('ALTER ROLE %I NOLOGIN PASSWORD NULL', requested.name);
-      EXECUTE format('REVOKE CONNECT ON DATABASE %I FROM %I', current_database(), requested.name);
+  FOR login IN ${roleStates(plan)} LOOP
+    IF login.state = 'other' THEN RAISE EXCEPTION 'role preparation would overwrite existing access'; END IF;
+    ${enable ? `IF login.state = 'off' THEN
+      EXECUTE format('ALTER ROLE %I LOGIN PASSWORD %L', login.name, login.verifier);
+      EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), login.name);
+    END IF;` : `IF login.state = 'on' THEN
+      EXECUTE format('ALTER ROLE %I NOLOGIN PASSWORD NULL', login.name);
+      EXECUTE format('REVOKE CONNECT ON DATABASE %I FROM %I', current_database(), login.name);
     END IF;`}
   END LOOP;
 END; $role_prep$;
@@ -250,19 +254,27 @@ export async function customerPostgresRoles(action, { directory, config, confirm
       FROM pg_hba_file_rules;`, 'PostgreSQL did not report its HBA rules.');
     return facts === (enabled ? '0|1|0' : '0|0|0');
   };
-  const checkLogins = async () => {
+  const readRoles = async () => {
+    const found = await sql(`SELECT name, state FROM (${roleStates(plan)}) AS found;`, 'PostgreSQL did not report the customer roles.');
+    const states = Object.fromEntries(found.split('\n').map(row => row.split('|')));
+    return Object.fromEntries(roles.map(role => [role, states[role] ?? 'other']));
+  };
+  const checkLogins = async (failure = 'The local login readback could not connect.') => {
     const { Client } = createRequire(new URL('../packages/postgres/package.json', import.meta.url))('pg');
     return await Promise.all(roles.map(async role => {
       const client = new Client({ connectionString: plan.creds[role].loopback, connectionTimeoutMillis: 2600, query_timeout: 2600 });
       try { await client.connect(); return (await client.query('SELECT current_user AS role')).rows[0]?.role === role; }
-      catch (error) { if (['28P01', '28000', '42501'].includes(error.code)) return false; refuse('The local login readback could not connect.'); }
+      catch (error) { if (['28P01', '28000', '42501'].includes(error.code)) return false; refuse(failure); }
       finally { await client.end().catch(() => {}); }
     }));
   };
   if (action === 'status') {
     await verifyIdentity();
     const logins = await checkLogins();
-    return { project: target.project, database: DATABASE, hbaReady: await checkHba(true),
+    // A login that is on and has its rule in the file here can answer after the
+    // next restart, even while nothing answers now.
+    return { project: target.project, database: DATABASE, ruleInFile: fs.readFileSync(target.hba, 'utf8').includes(hbaRule),
+      roleStates: await readRoles(), hbaReady: await checkHba(true),
       logins: Object.fromEntries(roles.map((role, index) => [role, logins[index]])) };
   }
   const release = await holdLock(path.join(directory, '.roles.lock'), () => new RoleRefused('Another process is using the role plan.'));
@@ -270,33 +282,49 @@ export async function customerPostgresRoles(action, { directory, config, confirm
     const id = await verifyIdentity();
     const before = safeFile(target.hba);
     if (!before.startsWith(plan.base) || !hbaAddition.startsWith(before.slice(plan.base.length))) refuse('The HBA has other changes.');
-    const completeAddition = before === plan.base + hbaAddition;
-    if (!completeAddition && before !== plan.base) changeHba(target.hba, plan.base, plan.base);
-    if (!await hbaArrived()) refuse('PostgreSQL does not read the HBA file that is on this machine. No login was changed. Restart the database, then retry the same plan.');
-    if (!await checkHba(completeAddition)) refuse('The mounted HBA has other or broader access rules for the customer roles.');
-    if (!fs.existsSync(receipt)) privateWrite(receipt, `${id}\n`);
     const enabled = action === 'apply';
+    const keepReceipt = () => { if (!fs.existsSync(receipt)) privateWrite(receipt, `${id}\n`); };
     const changeRoles = () => sql(roleUnit(plan, enabled), 'Role changes refused. Check the PostgreSQL version and any existing access for these roles.');
     if (enabled) {
-      // The logins come last. Whatever stops this before then also takes the
-      // rule out of the file again, so no later reload or restart opens access.
+      // Before the rule is in the file: a stop from outside runs no clean-up,
+      // and a rule left behind would let an older login in after a restart.
+      const states = Object.values(await readRoles());
+      if (states.includes('other')) refuse('Role changes refused. One of these roles has access that this plan did not give. Nothing was changed.');
+      const hadRule = before === plan.base + hbaAddition;
+      if (!hadRule) changeHba(target.hba, plan.base, plan.base);
+      if (!await hbaArrived()) {
+        refuse(`PostgreSQL does not read the HBA file that is on this machine. ${states.includes('on')
+          ? 'Logins of this plan were already on, and a restart can let them in.' : 'No login was changed.'} Restart the database, then retry the same plan.`);
+      }
+      if (!await checkHba(hadRule)) refuse('The mounted HBA has other or broader access rules for the customer roles.');
+      keepReceipt();
+      // The logins come last. Whatever fails before they are on also takes the
+      // rule out of the file, so no later reload or restart opens access. Only
+      // access that was complete before this run stays.
+      const wasComplete = hadRule && states.every(state => state === 'on');
       changeHba(target.hba, plan.base, plan.base + hbaAddition);
       try {
-        if (!await hbaArrived()) refuse('The changed HBA file did not reach PostgreSQL in time. Nothing was turned on, and the file is as it was. Restart the database, then retry the same plan.');
-        if (!await checkHba(true)) refuse('PostgreSQL does not read the expected rule from the HBA file. Nothing was turned on, and the file is as it was.');
+        if (!await hbaArrived()) refuse('The changed HBA file did not reach PostgreSQL in time. Nothing was turned on, and no new rule stays in the file. Restart the database, then retry the same plan.');
+        if (!await checkHba(true)) refuse('PostgreSQL does not read the expected rule from the HBA file. Nothing was turned on, and no new rule stays in the file.');
         await changeRoles();
       } catch (error) {
-        if (!completeAddition) changeHba(target.hba, plan.base, plan.base);
+        if (!wasComplete) changeHba(target.hba, plan.base, plan.base);
         throw error;
       }
     } else {
-      // Off first: without a login the rule admits nobody, even if its removal does not arrive.
+      // Off before anything can stop this: without a login the rule admits
+      // nobody, whatever the container reads and whenever it restarts.
+      keepReceipt();
       await changeRoles();
       changeHba(target.hba, plan.base, plan.base);
-      if (!await hbaArrived() || !await checkHba(false)) refuse('The logins are off. PostgreSQL does not see yet that their rule left the HBA file. Restart the database, then retry the same plan.');
+      if (!await hbaArrived()) refuse('The logins are off. PostgreSQL does not see yet that their rule left the HBA file. Restart the database, then retry the same plan.');
+      if (!await checkHba(false)) refuse('The logins are off and their rule left the HBA file. The file has other or broader access rules for the customer roles.');
     }
-    if (await sql('SELECT pg_reload_conf();', 'PostgreSQL could not reload the HBA.') !== 't') refuse('PostgreSQL could not reload the HBA.');
-    if ((await checkLogins()).some(state => state !== enabled)) refuse('The role or HBA readback is incomplete. Recheck or retry the same plan.');
+    const now = `The logins are ${enabled ? 'on' : 'off'}`;
+    const reload = `${now}, but PostgreSQL could not reload the HBA. Retry the same plan.`;
+    if (await sql('SELECT pg_reload_conf();', reload) !== 't') refuse(reload);
+    const seen = await checkLogins(`${now}, but the local login readback could not connect. Retry the same plan.`);
+    if (seen.some(state => state !== enabled)) refuse(`${now}, but the login readback does not show it yet. Recheck or retry the same plan.`);
     return { project: target.project, database: DATABASE, roles, enabled };
   } finally { await release(); }
 }
