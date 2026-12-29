@@ -27,11 +27,10 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { keepCustomerRule } from './customer-postgres-roles.mjs';
 import { imageInstallation } from './image-installation.mjs';
-import { unpackFailed } from './docker-unpack.mjs';
 import { copyStack, LAUNCHER, STACK_DIR } from './installation-layout.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 import { runCommand } from './run-command.mjs';
-import { holdingStackLock, planChanges, portTaken, recordApplied, recreate, startDeclared } from './stack-apply.mjs';
+import { fetchUnusableImages, holdingStackLock, planChanges, portTaken, recordApplied, recreate, startDeclared } from './stack-apply.mjs';
 import { readSelector, RETIRED } from './stack-control.mjs';
 import { composePrefix, stackDatabaseCurrent } from './stack-database.mjs';
 import { stackAtomic, stackImageMetadata, stackSnapshot } from './stack-deploy.mjs';
@@ -284,14 +283,7 @@ export async function moveVersion(options, { run = runCommand, env = process.env
 
   // A database image the other version names is fetched before anything stops.
   const model = await declared(selector.files.map((file) => file.startsWith(`${stack}/`) ? staged + file.slice(stack.length) : file), selector.envFile);
-  for (const name of databases) {
-    const image = model.services[name].image;
-    if ((await run('docker', ['--host', selector.dockerHost, 'image', 'inspect', image], { env: ownEnv(env), timeoutMs: 20_000 })).code !== 0) {
-      say(`Fetching ${image}.`);
-      const pulled = await run('docker', ['--host', selector.dockerHost, 'pull', '--quiet', image], { env: ownEnv(env), timeoutMs: 900_000 });
-      if (pulled.code !== 0 || unpackFailed(pulled)) refuse(`Docker could not fetch and unpack ${image}. Nothing was changed.`);
-    }
-  }
+  await fetchUnusableImages(databases.map((name) => model.services[name].image), { dockerHost: selector.dockerHost, run, env, out });
 
   await holdingStackLock(options.selectorFile, verb, async () => {
     if (fs.readFileSync(selector.envFile, 'utf8') !== envText) refuse(`installation.env changed since this plan was made; run ${verb} again. Nothing was changed.`);

@@ -11,7 +11,7 @@ import { localDockerEndpoint } from './postgres-compose.mjs';
 import { runCommand } from './run-command.mjs';
 import { scramVerifier } from './postgres-scram.mjs';
 
-const image = 'postgres:18.6@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722';
+const image = /^ {4}image: (postgres:18\.\S+)$/mu.exec(fs.readFileSync(new URL('../db/postgres/host/compose.yaml', import.meta.url), 'utf8'))[1];
 const hbaTarget = '/etc/noticeos/pg_hba.conf';
 const baseline = fs.readFileSync(new URL('../db/postgres/host/pg_hba.conf', import.meta.url), 'utf8');
 const spec = (file, port) => ({ postgres: { command: ['postgres', '-c', `hba_file=${hbaTarget}`], networks: { default: {} },

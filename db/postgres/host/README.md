@@ -3,7 +3,7 @@
 *The manual steps below are operator-directed; `pnpm os:setup` does them for
 a new installation.*
 
-What it builds: PostgreSQL 18.6 in a container, its data on a named volume,
+What it builds: PostgreSQL 18 in a container, its data on a named volume,
 reachable from this machine only (a port on 127.0.0.1); the three Notice
 roles ([`../roles.sql`](../roles.sql)) with their logins; an empty `noticeos`
 database that sorts text by code point (the builtin `C.UTF-8` locale); query
@@ -85,9 +85,9 @@ docker compose -f db/postgres/host/compose.yaml up --detach --wait
 ```sh
 # Healthy, published on this machine only                     → … Up … (healthy)   127.0.0.1:5432->5432/tcp
 docker compose -f db/postgres/host/compose.yaml ps
-# Version, sort order, statistics, time zone, data checksums   → 18.6 …|b|C.UTF-8|pg_stat_statements|UTC|on
+# Version, sort order, statistics, time zone, data checksums   → 18.x …|b|C.UTF-8|pg_stat_statements|UTC|on
 docker compose -f db/postgres/host/compose.yaml exec postgres psql -U postgres -d noticeos -Atc "SELECT current_setting('server_version'), datlocprovider, datlocale, current_setting('shared_preload_libraries'), current_setting('TimeZone'), current_setting('data_checksums') FROM pg_database WHERE datname = current_database()"
-# The owner logs in from this machine, with psql alone         → … PostgreSQL 18.6 …, as noticeos_owner; 1 pending
+# The owner logs in from this machine, with psql alone         → … PostgreSQL 18.x …, as noticeos_owner; 1 pending
 pnpm os:migrate -- --secrets db/postgres/host/secrets
 ```
 
@@ -247,7 +247,7 @@ that host. Nothing here is renamed: the service, the volume
 
 ## How it is proved
 
-- **PostgreSQL 18.6 on a new Docker volume:**
+- **The pinned PostgreSQL 18 on a new Docker volume:**
   `NOTICEOS_TEST_POSTGRES_HOST_COMPOSE=1 node --import ./scripts/script-tests-setup.mjs --test --test-name-pattern 'current pinned Compose image' scripts/postgres-host-profile.test.mjs`.
   The test creates only its own random project on loopback port 5801, runs
   the approved fresh setup, measures the version, locale and versioned data

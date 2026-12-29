@@ -55,7 +55,7 @@ Two ports are published outside the stack's network: the Tower's, and Postgres's
 
 Only the services whose settings changed are recreated: the databases first, with the app and backup worker stopped meanwhile, then the backup worker, then the app. Each waits for health. If one does not become healthy, the stack returns to the settings it last ran healthy with. `installation.env` keeps your edit, so you can fix it and apply again.
 
-Apply stops without changing anything when applying the edit would point a database at other data, rename the project, bind a port that is already in use, or create a missing container. After a pull that changes the stack definition, `os:apply` applies that too. With nothing to apply, it prints `Nothing to apply` and records the current settings as the ones to return to.
+Apply stops without changing anything when applying the edit would point a database at other data, rename the project, bind a port that is already in use, or create a missing container. After a pull that changes the stack definition, `os:apply` applies that too. When the definition names a newer PostgreSQL that Docker does not have yet, apply downloads it before it stops anything. With nothing to apply, it prints `Nothing to apply` and records the current settings as the ones to return to.
 
 `pnpm os:status` prints a `settings:` line while an edit waits to be applied. `pnpm os:restart` applies nothing.
 

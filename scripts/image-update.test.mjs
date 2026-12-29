@@ -109,6 +109,7 @@ test('a database image Docker could not unpack stops the update before any servi
   const settings = readFileSync(path.join(own.dir, 'installation.env'), 'utf8');
   const run = async (command, args, options) => {
     const result = await own.run(command, args, options);
+    if (args[2] === 'create') return { code: 1, stdout: '', stderr: 'No such image: postgres:next' };
     if (args.includes('pull')) return { code: 0, stdout: 'postgres:next\n', stderr: 'failed to register layer: write /usr/x: no space left on device' };
     if (args.includes('config') && args.includes('json') && args[args.indexOf('-f') + 1].includes('stack.next')) {
       const model = JSON.parse(result.stdout);
