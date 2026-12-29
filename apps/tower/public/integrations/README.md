@@ -1,7 +1,7 @@
 # Integration identity assets
 
 Original provider assets, as each provider publishes them. These identify the
-services available in Notice; connection health is shown separately.
+services available in NoticeOS; connection health is shown separately.
 All artwork is served locally. The application does not contact logo services
 or provider websites to render an integration.
 
@@ -27,12 +27,12 @@ Files are unmodified. Preserve aspect ratio and original colors. The identity
 tile sets a light color scheme so theme-aware SVGs keep their dark artwork on
 the white surface. Bing and Mediavine have different built-in clear space,
 accounted for by CSS sizing. Do not crop or recolor the artwork to fit the
-Notice palette.
+NoticeOS palette.
 
 These marks remain the property of their respective owners. They are included
 for service identification, without claiming endorsement or an open-source
 license for the marks. Vendor brand/trademark terms continue to apply; they
-are not relicensed under any Notice source-code license.
+are not relicensed under any NoticeOS source-code license.
 
 Model connections use a Lucide glyph. The generic task-source status uses
 the Tasks glyph. Unknown providers and failed image loads use a plug glyph
