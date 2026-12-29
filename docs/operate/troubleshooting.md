@@ -176,7 +176,7 @@ Compose's own error follows the colon: usually a line in `installation.env` it c
 Wait for the operation to finish. If a development switch failed, see [Retained development lock](#retained-development-lock). The lock of a `pnpm os:apply` that a crash cut off does not stop the next `pnpm os:apply`.
 
 **"Docker could not fetch and unpack …. Nothing was changed."**
-The stack definition names a PostgreSQL image that Docker does not have yet, and the download failed. Check the internet connection and the free space on Docker's disk, then apply again.
+The stack definition names a PostgreSQL image that Docker could not download or unpack. Check the internet connection and the free space on Docker's disk, then apply again. Every try checks the image before it stops anything.
 
 **"Starting … failed; Docker's output above says why. The stack runs with its earlier settings again; installation.env stays as you edited it."**
 A service did not become healthy with your edit, so the stack went back to the settings it last ran healthy with. Read Docker's output and `pnpm os:logs -- <service>`, fix the edit, then apply again.

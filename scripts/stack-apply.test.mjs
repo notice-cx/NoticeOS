@@ -10,7 +10,7 @@ import { stackControl } from './stack-control.mjs';
 const hash = (letter) => letter.repeat(64);
 const SERVICES = ['postgres', 'backup', 'noticeos'];
 
-/** A running stack and a Docker that answers for it; `declared` overrides a service's declared hash, `images` are those Docker has, `pull` is how a download ends. */
+/** A running stack and a Docker that answers for it; `declared` overrides a service's declared hash, `images` are those Docker can make a container from, `pull` is how a download ends. */
 function fixture(t, { declared = {}, model: change = (model) => model, failUp = () => false, images = ['postgres:18.7'], pull = { code: 0 } } = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'nos-apply-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -40,6 +40,7 @@ function fixture(t, { declared = {}, model: change = (model) => model, failUp = 
       Mounts: [{ Type: 'bind', Source: '/srv/n/state', Destination: '/state' }] },
   };
   const calls = [];
+  const usable = new Set(images);
   const run = async (command, args) => {
     const words = args.join(' ');
     calls.push(words);
@@ -49,8 +50,11 @@ function fixture(t, { declared = {}, model: change = (model) => model, failUp = 
         Labels: `com.docker.compose.project=noticeos,com.docker.compose.config-hash=${hash('a')},com.docker.compose.service=${name}` })).join('\n') };
     }
     if (words.includes('config --format json')) return { code: 0, stdout: JSON.stringify(model) };
-    if (args[2] === 'image') return { code: images.includes(args[4]) ? 0 : 1, stdout: '' };
-    if (args[2] === 'pull') return { stdout: '', stderr: '', ...pull };
+    if (args[2] === 'create') return { code: usable.has(args.at(-1)) ? 0 : 1, stdout: '' };
+    if (args[2] === 'pull') {
+      if (pull.code === 0 && !pull.stderr) usable.add(args.at(-1));
+      return { stdout: '', stderr: '', ...pull };
+    }
     if (args[2] === 'inspect') return { code: 0, stdout: JSON.stringify([containers[SERVICES[Number(args[3][0]) - 1]]]) };
     if (args.includes('up')) return { code: failUp(args) ? 1 : 0, stdout: '' };
     return { code: 0, stdout: '' };
@@ -133,7 +137,7 @@ test('a database change stops the app and backup worker, then brings each layer 
   assert.deepEqual(steps(box), ['stop noticeos backup', 'up postgres', 'up backup', 'up noticeos']);
 });
 
-test('a database image Docker does not have is fetched before anything stops; a download that fails changes nothing', async (t) => {
+test('a database image Docker cannot use is fetched before anything stops; while that fails, no try changes anything', async (t) => {
   const missing = { declared: { postgres: hash('b') }, images: [] };
   const box = fixture(t, missing);
   let shown = '';
@@ -143,12 +147,18 @@ test('a database image Docker does not have is fetched before anything stops; a 
   assert.match(shown, /Fetching postgres:18\.7\./u);
   assert.deepEqual(steps(box), ['pull postgres:18.7', 'stop noticeos backup', 'up postgres', 'up backup', 'up noticeos']);
 
-  // Docker can run out of disk while it unpacks an image and still exit 0.
+  const checks = box.calls.filter((line) => / create /u.test(line)).map((line) => /--name (\S+)/u.exec(line)[1]);
+  assert.equal(checks.length, 2, 'before the download and after it');
+  for (const name of checks) assert.ok(box.calls.some((line) => line.endsWith(`rm --force --volumes ${name}`)), 'the check leaves no container');
+
+  // Docker can run out of disk while it unpacks an image, still exit 0, and know the image by name on the next try.
   for (const pull of [{ code: 1 }, { code: 0, stderr: 'failed to register layer: no space left on device' }]) {
     const failing = fixture(t, { ...missing, pull });
-    await assert.rejects(applyStack(options(failing, '--confirm', 'apply'), { run: failing.run, out: quiet, interactive: false, held: async () => false }),
+    const again = () => assert.rejects(applyStack(options(failing, '--confirm', 'apply'), { run: failing.run, out: quiet, interactive: false, held: async () => false }),
       /could not fetch and unpack postgres:18\.7\. Nothing was changed\./u);
-    assert.deepEqual(steps(failing), ['pull postgres:18.7']);
+    await again();
+    await again();
+    assert.deepEqual(steps(failing), ['pull postgres:18.7', 'pull postgres:18.7']);
   }
 });
 

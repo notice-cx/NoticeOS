@@ -12,10 +12,10 @@
 // kept beside the selector (.local/stack-apply/applied.env); when a service
 // does not become healthy, the stack returns to them. installation.env itself
 // is never rewritten: your edit stays for you to fix. A database image Docker
-// does not have yet is fetched before anything stops; no other image is
-// pulled, none is built, and no migration is applied.
+// cannot make a container from yet is fetched before anything stops; no other
+// image is pulled, none is built, and no migration is applied.
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -166,17 +166,26 @@ export function portTaken({ run = runCommand, env = process.env, held = doorIsHe
 }
 
 /**
- * Fetch each of these images Docker does not have yet. Call it before a
- * database stops: services start with `--pull never`, so a database whose
- * image is missing could not start again, with its new settings or its old.
+ * Fetch each of these images Docker cannot make a container from yet. Call it
+ * before a database stops: services start with `--pull never`, so a database
+ * without a usable image could not start again, with its new settings or its
+ * old. Only a container proves an image: Docker can keep the name of one it ran
+ * out of disk unpacking, and a second try would find it by name.
  */
-export async function fetchMissingImages(images, { dockerHost, run = runCommand, env = process.env, out = process.stdout }) {
+export async function fetchUnusableImages(images, { dockerHost, run = runCommand, env = process.env, out = process.stdout }) {
   const docker = (args, timeoutMs) => run('docker', ['--host', dockerHost, ...args], { env: ownEnv(env), timeoutMs });
+  const usable = async (image) => {
+    const name = `noticeos-image-check-${randomUUID()}`;
+    const created = await docker(['create', '--pull', 'never', '--network', 'none', '--name', name, image], 300_000);
+    // Also after a failure: a create that ran out of time can still leave its container.
+    await docker(['rm', '--force', '--volumes', name], 60_000);
+    return created.code === 0;
+  };
   for (const image of images) {
-    if ((await docker(['image', 'inspect', image], 20_000)).code === 0) continue;
+    if (await usable(image)) continue;
     out.write(`Fetching ${image}.\n`);
     const pulled = await docker(['pull', '--quiet', image], 900_000);
-    if (pulled.code !== 0 || unpackFailed(pulled)) refuse(`Docker could not fetch and unpack ${image}. Nothing was changed.`);
+    if (pulled.code !== 0 || unpackFailed(pulled) || !(await usable(image))) refuse(`Docker could not fetch and unpack ${image}. Nothing was changed.`);
   }
 }
 
@@ -252,7 +261,7 @@ export async function applyStack(options, { run = runCommand, env = process.env,
     say(interactive ? 'Nothing was changed.' : 'Nothing was changed. To apply it: pnpm os:apply -- --confirm apply');
     return 0;
   }
-  await fetchMissingImages(plan.images, { dockerHost: selector.dockerHost, run, env, out });
+  await fetchUnusableImages(plan.images, { dockerHost: selector.dockerHost, run, env, out });
   await holdingStackLock(options.selectorFile, 'os:apply', async () => {
     try {
       await recreate(selector, plan, { previous: baseline && validateSelector({ ...selector, envFile: baseline }), run, env, out });

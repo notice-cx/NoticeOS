@@ -30,7 +30,7 @@ import { imageInstallation } from './image-installation.mjs';
 import { copyStack, LAUNCHER, STACK_DIR } from './installation-layout.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 import { runCommand } from './run-command.mjs';
-import { fetchMissingImages, holdingStackLock, planChanges, portTaken, recordApplied, recreate, startDeclared } from './stack-apply.mjs';
+import { fetchUnusableImages, holdingStackLock, planChanges, portTaken, recordApplied, recreate, startDeclared } from './stack-apply.mjs';
 import { readSelector, RETIRED } from './stack-control.mjs';
 import { composePrefix, stackDatabaseCurrent } from './stack-database.mjs';
 import { stackAtomic, stackImageMetadata, stackSnapshot } from './stack-deploy.mjs';
@@ -283,7 +283,7 @@ export async function moveVersion(options, { run = runCommand, env = process.env
 
   // A database image the other version names is fetched before anything stops.
   const model = await declared(selector.files.map((file) => file.startsWith(`${stack}/`) ? staged + file.slice(stack.length) : file), selector.envFile);
-  await fetchMissingImages(databases.map((name) => model.services[name].image), { dockerHost: selector.dockerHost, run, env, out });
+  await fetchUnusableImages(databases.map((name) => model.services[name].image), { dockerHost: selector.dockerHost, run, env, out });
 
   await holdingStackLock(options.selectorFile, verb, async () => {
     if (fs.readFileSync(selector.envFile, 'utf8') !== envText) refuse(`installation.env changed since this plan was made; run ${verb} again. Nothing was changed.`);
