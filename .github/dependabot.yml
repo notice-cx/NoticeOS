@@ -79,7 +79,8 @@ updates:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
     groups:
-      # One pull request for all of them, so the installations keep the same version.
-      compose-minor-and-patch:
+      # One pull request for all of them, so the installations keep the same image.
+      # No update-types: a rebuild of the same version is neither minor nor patch,
+      # and would get a pull request for each folder.
+      compose-images:
         patterns: ["*"]
-        update-types: ["minor", "patch"]
