@@ -114,8 +114,9 @@ test('the current pinned Compose image initializes its versioned data volume and
     'workspaces', (SELECT count(*) FROM noticeos.workspaces), 'statistics', current_setting('shared_preload_libraries'))
     FROM pg_database WHERE datname = current_database()`);
   const measured = JSON.parse(state);
-  assert.match(measured.version, /^18\.6(?:\s|$)/u);
-  assert.deepEqual({ ...measured, version: '18.6' }, { version: '18.6', provider: 'b', locale: 'C.UTF-8', data: '/var/lib/postgresql/18/docker', checksums: 'on', workspaces: 1, statistics: 'pg_stat_statements' });
+  const pinned = /^postgres:([\d.]+)@/u.exec(serviceValue('image'))[1];
+  assert.equal(measured.version.split(' ')[0], pinned);
+  assert.deepEqual({ ...measured, version: pinned }, { version: pinned, provider: 'b', locale: 'C.UTF-8', data: '/var/lib/postgresql/18/docker', checksums: 'on', workspaces: 1, statistics: 'pg_stat_statements' });
   const ordered = await query("SELECT string_agg(value, ',' ORDER BY value) FROM (VALUES ('中'), ('é'), ('Z'), ('Ω'), ('ä'), ('a'), ('A')) AS sample(value)");
   assert.equal(ordered, 'A,Z,a,ä,é,Ω,中');
   const before = await query('SELECT workspace_id, slug, display_name, created_at FROM noticeos.workspaces');
@@ -134,8 +135,8 @@ test('compose.yaml publishes one port, on 127.0.0.1 alone, and nothing else of t
   assert.equal(composeLines.some((line) => /network_mode|privileged|cap_add|expose:|extra_hosts/u.test(line)), false);
 });
 
-test('compose.yaml runs pinned PostgreSQL 18.6 from the official multi-architecture image, with query statistics and the builtin C.UTF-8 order', () => {
-  assert.match(serviceValue('image'), /^postgres:18\.6@sha256:[0-9a-f]{64}$/u);
+test('compose.yaml runs pinned PostgreSQL 18 from the official multi-architecture image, with query statistics and the builtin C.UTF-8 order', () => {
+  assert.match(serviceValue('image'), /^postgres:18\.\d+@sha256:[0-9a-f]{64}$/u);
   const command = listUnder('command');
   assert.equal(command[0], 'postgres');
   for (const setting of ['hba_file=/etc/noticeos/pg_hba.conf', 'shared_preload_libraries=pg_stat_statements', 'timezone=UTC']) {

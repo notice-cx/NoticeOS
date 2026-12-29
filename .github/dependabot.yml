@@ -52,6 +52,10 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "build(deps)"
+    ignore:
+      # The sample database is built on the major version that installations run.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
     groups:
       docker-minor-and-patch:
         patterns: ["*"]
@@ -70,6 +74,10 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "build(deps)"
+    ignore:
+      # An installation's PostgreSQL 18 data cannot start on another major version.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
     groups:
       # One pull request for all of them, so the installations keep the same version.
       compose-minor-and-patch:
