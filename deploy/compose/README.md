@@ -1,6 +1,6 @@
 # Application container
 
-NoticeOS runs as one Docker Compose stack of `noticeos` (this app: the Tower,
+Notice runs as one Docker Compose stack of `noticeos` (this app: the Tower,
 the ingest and the runner, `scripts/os-up.mjs` started by
 [`entrypoint.mjs`](entrypoint.mjs)), `postgres` and an optional
 [`backup`](backup.README.md) worker. Its tasks live in Ntasks, connected in the
@@ -496,7 +496,7 @@ hostname.
 
 #### Connect Google and AdSense on the Tower Mac
 
-A customer server with a home-network or loopback address opens a temporary Google setup window on the Mac running NoticeOS. Other devices lose Tower access until you close setup. A server with an HTTPS `towerOrigin` needs no setup window.
+A customer server with a home-network or loopback address opens a temporary Google setup window on the Mac running Notice. Other devices lose Tower access until you close setup. A server with an HTTPS `towerOrigin` needs no setup window.
 
 The running app and its Compose settings must both include Google setup. On an older release, follow [the normal update procedure](#update-the-app-from-main). With a mounted checkout, use [the settings review](#change-a-setting) to apply the new app declaration once before opening setup.
 
@@ -505,7 +505,7 @@ The running app and its Compose settings must both include Google setup. On an o
 3. Open **Integrations**, choose **Google** or **AdSense**, and follow the setup steps. If you need to register a Google client, use the redirect address shown in this setup window. With the host's Google app set in the bootstrap file, the panel has one button and no client to register.
 4. Restore normal Tower access with `./noticeos customer-google-setup close` from the installation folder or `pnpm os:customer-google-setup -- close` from the checkout. Close setup even if Google denies access or setup is interrupted.
 
-If the usual Tower address does not come back after an interruption, wait until Docker is running, then run the same close command again. It can restore the original app from the saved setup record. Finish closing setup before updating NoticeOS or changing its installation settings.
+If the usual Tower address does not come back after an interruption, wait until Docker is running, then run the same close command again. It can restore the original app from the saved setup record. Finish closing setup before updating Notice or changing its installation settings.
 
 Google service accounts remain available through **Service account instead** in the Google connection panel.
 

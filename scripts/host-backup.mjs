@@ -1113,7 +1113,7 @@ function restoreInstructions(startedAt, stages, retentionDays, retention, contai
   mode \`0600\`. Run customer preflight before enabling the profile.
   Without a checkout, \`deploy/cloud/server.md\` in the repository runs these steps from the app's image.
 ` : '';
-  return `# NoticeOS backup — ${startedAt.slice(0, 10)}
+  return `# Notice backup — ${startedAt.slice(0, 10)}
 
 Created at ${startedAt} by \`scripts/host-backup.mjs\` (nightly 04:00 UTC or
 manual \`pnpm os:backup\`) as set ${randomUUID()}. ${retention

@@ -1273,7 +1273,7 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
       tasks = [];
       await postgres.current().store.write((tx) => tx.execute(
         `INSERT INTO noticeos.assets (workspace_id, asset_id, domain, display_name, status, sense_only, is_os, created_at, updated_at)
-         VALUES ($1::uuid, $2, NULL, 'NoticeOS', 'live', false, true, $3::timestamptz, $3::timestamptz)`,
+         VALUES ($1::uuid, $2, NULL, 'Notice', 'live', false, true, $3::timestamptz, $3::timestamptz)`,
         [tx.workspaceId, taskProject.asset, JOURNEY_NOW],
       ));
       const saved = documents["config/beads.json"] as { spokes: unknown[] };

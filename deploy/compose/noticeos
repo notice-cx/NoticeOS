@@ -1,5 +1,5 @@
 #!/bin/sh
-# NoticeOS with Docker alone: an installation's setup and its commands, run
+# Notice with Docker alone: an installation's setup and its commands, run
 # from the app's published image in a short-lived container.
 #
 #   docker run --rm ghcr.io/notice-cx/noticeos:main launcher | sh -s -- setup

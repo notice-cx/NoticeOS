@@ -313,7 +313,7 @@ async function readEvidence({ tool, handle, root, workspaceId, snapshotAt, sourc
       if (name === 'task_daily_counts') row.closed_ids = null;
       await file.write(row);
     }, signal);
-    if (active !== null || REQUIRED.some(name => !seen.has(name))) refuse('The backup does not contain the required NoticeOS evidence tables.');
+    if (active !== null || REQUIRED.some(name => !seen.has(name))) refuse('The backup does not contain the required Notice evidence tables.');
     if (!knownWorkspaces.has(workspaceId) || [...recordWorkspaces].some(id => !knownWorkspaces.has(id))) {
       refuse('The selected workspace or evidence ownership is missing from the backup.');
     }

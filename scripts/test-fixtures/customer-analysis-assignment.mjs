@@ -131,7 +131,7 @@ export async function assertAnalysisAssignment({ origin, http, owner, otherOwner
   });
   const lostLink = `${origin}/workflows?workflow=${workflow.id}&run=${lost.id}`;
   const unconfirmed = await ntasks.call('POST', '/api/tasks', { idempotencyKey: 'synthetic-lost-analysis-response',
-    body: { projectId: owner.projectId, title: 'Review saved analysis', description: `Open in NoticeOS.\n\n${lostLink}` } });
+    body: { projectId: owner.projectId, title: 'Review saved analysis', description: `Open in Notice.\n\n${lostLink}` } });
   assert.ok([200, 201].includes(unconfirmed.status));
   const retryAssignment = await http(`${runs}/${lost.id}/assignment`, { headers: owner.headers, body: { projectId: owner.projectId } });
   assert.equal(retryAssignment.status, 202);

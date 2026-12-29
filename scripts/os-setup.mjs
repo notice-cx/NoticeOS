@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Set up a new NoticeOS installation on this Docker host and start it.
+// Set up a new Notice installation on this Docker host and start it.
 //
 //   pnpm os:setup                          ~/noticeos, the Tower on http://127.0.0.1:5173/
 //   pnpm os:setup -- --dir <folder>        the installation somewhere else
@@ -194,7 +194,7 @@ export async function setup(options, { run = runCommand, env = process.env, out 
   if (!dockerHost?.startsWith('unix://')) refuse('setup needs a local Docker engine on a Unix socket; start Docker (or select its local context) and try again.');
   const host = ['--host', dockerHost];
   const arch = (await docker([...host, 'version', '--format', '{{.Server.Arch}}'], 'Asking Docker for its platform')).trim();
-  if (!['amd64', 'arm64'].includes(arch)) refuse(`Docker runs on ${arch || 'an unknown platform'}; NoticeOS images are built for amd64 and arm64.`);
+  if (!['amd64', 'arm64'].includes(arch)) refuse(`Docker runs on ${arch || 'an unknown platform'}; Notice images are built for amd64 and arm64.`);
   const owned = (await docker([...host, 'ps', '--all', '--quiet', '--filter', `label=com.docker.compose.project=${options.project}`], 'Listing the project\'s containers')).trim();
   if (owned) refuse(`Docker already has containers for the project ${options.project}; choose another with --project${legacy(', or pnpm os:convert-legacy moves that installation')}.`);
   const draft = { project: options.project, dir: options.dir };
@@ -261,7 +261,7 @@ export async function setup(options, { run = runCommand, env = process.env, out 
     await docker(compose(['up', '--detach', '--wait', '--wait-timeout', '180', 'postgres']), 'Starting Postgres', { timeoutMs: 240_000 });
     say('Applying the frozen schema, the workspace and the System asset.');
     const prepared = await run('docker', compose(['run', '--rm', '--no-deps', '-T', 'noticeos', 'setup']), { env: tools, timeoutMs: 300_000, stdin: `${ownerUrl}\n` });
-    if (prepared.code !== 0) refuse(String(prepared.stderr ?? '').split('\n').find((line) => line.startsWith('setup refused:') || line.startsWith('NoticeOS container refused:')) ?? 'the database setup did not finish.');
+    if (prepared.code !== 0) refuse(String(prepared.stderr ?? '').split('\n').find((line) => /^(?:setup refused|Notice(?:OS)? container refused):/u.test(line)) ?? 'the database setup did not finish.');
     say('Starting the app and loading the default settings.');
     await docker(compose(['up', '--detach']), 'Starting the app', { timeoutMs: 120_000 });
     // The app reports healthy only once its schedules, which are settings, are armed.
@@ -294,7 +294,7 @@ export async function setup(options, { run = runCommand, env = process.env, out 
     if (made.length) error.message += `\nMade so far, left for inspection: ${made.join(', ')}.`;
     throw error;
   }
-  say(`NoticeOS is running: http://127.0.0.1:${choices.towerPort}/`);
+  say(`Notice is running: http://127.0.0.1:${choices.towerPort}/`);
   say(`Its installation is ${choices.dir}; pnpm os:status shows it.`);
   return 0;
 }

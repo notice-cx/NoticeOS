@@ -72,10 +72,10 @@ test('a refused container says why in its own words, and never repeats another e
   const err = { write: (text) => { written += text; } };
   const refuse = (error) => () => { throw error; };
   assert.equal(await containerMain([], { err, environment: refuse(new ContainerRefusal("The checkout's packages changed since this image was built; pnpm os:dev builds a matching one.")) }), 1);
-  assert.equal(written, "NoticeOS container refused: The checkout's packages changed since this image was built; pnpm os:dev builds a matching one.\n");
+  assert.equal(written, "Notice container refused: The checkout's packages changed since this image was built; pnpm os:dev builds a matching one.\n");
   written = '';
   assert.equal(await containerMain([], { err, environment: refuse(new SyntaxError('Unexpected token in JSON near "PRIVATE-SENTINEL"')) }), 1);
-  assert.equal(written, 'NoticeOS container refused: prepare its mounted installation and internal service credentials.\n');
+  assert.equal(written, 'Notice container refused: prepare its mounted installation and internal service credentials.\n');
 });
 
 test('app jobs wait for the running profile and customer startup cannot dispatch standalone work', async () => {
@@ -288,7 +288,7 @@ test('container Vite serve supplies the refresh runtime even when ambient NODE_E
   try {
     process.env.NODE_ENV = env.NODE_ENV;
     fs.symlinkSync(path.join(root, 'apps/tower/node_modules'), path.join(fixture, 'node_modules'));
-    fs.writeFileSync(path.join(fixture, 'Brand.tsx'), 'export function Brand() { return <strong>NoticeOS</strong>; }\n');
+    fs.writeFileSync(path.join(fixture, 'Brand.tsx'), 'export function Brand() { return <strong>Notice</strong>; }\n');
     server = await createServer({ root: fixture, configFile: false, envFile: false,
       cacheDir: path.join(fixture, 'cache'), plugins: [react()],
       optimizeDeps: { noDiscovery: true, include: [] },

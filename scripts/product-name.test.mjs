@@ -6,12 +6,15 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { checkoutRelative, installationDir } from './installation.mts';
 
-// The product is called Notice; its first name, ReindexOS, comes back one label or import
-// at a time. Rule 1: no screen, page or tracked Markdown says it, bar the
-// historical records below. Rule 2: no import of `@reindex-os/`, and no
-// `Reindex…` identifier or `x-reindex-` wire name in product code. The legacy
-// names a running installation still carries are read for compatibility and
-// spelled in one registry module each (docs/06-operations.md § Legacy names).
+// The product is called Notice; an earlier name comes back one label or import
+// at a time. Rule 1: no tracked text file says ReindexOS, bar tests, their
+// data, settings and the historical records below. Rule 2: no import of
+// `@reindex-os/`, and no `Reindex…` identifier or `x-reindex-` wire name in
+// product code. Rule 3: the files of rule 1 do not call the product NoticeOS
+// either, except in a code comment.
+// Names that machines use keep `noticeos`, and the legacy names a running
+// installation still carries are spelled in one registry module each
+// (docs/06-operations.md § Legacy names).
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -65,6 +68,8 @@ export function inScope(file) {
   return file.endsWith('.md');
 }
 
+const blank = (text) => text.replace(/[^\n]/g, ' ');
+
 /** `text` with every shared block of `file` blanked, line count kept. */
 function withoutSharedBlocks(file, text) {
   let out = text;
@@ -72,7 +77,7 @@ function withoutSharedBlocks(file, text) {
     const start = out.indexOf(block.begin);
     const end = out.indexOf(block.end, start);
     if (start === -1 || end === -1) continue;
-    out = out.slice(0, start) + out.slice(start, end).replace(/[^\n]/g, ' ') + out.slice(end);
+    out = out.slice(0, start) + blank(out.slice(start, end)) + out.slice(end);
   }
   return out;
 }
@@ -160,14 +165,104 @@ export function codeNameProblems(file, text) {
   return found;
 }
 
+// ── rule 3: the name before this one, where a person reads it ───────────────
+
+/** `NoticeOS` as a name of its own, also as `Notice OS` and the lockup's
+ * `Notice<span …>OS</span>`: not the repository's path, a request header
+ * (`X-NoticeOS-Actor`) or a request name (`NoticeOS-Icons/1.0`). */
+const EARLIER_NAME = /(?<!notice-cx\/|X-)\bNotice(?:\s|<[^>]*>)*OS\b(?!-[A-Z][a-z]+\/\d)/;
+
+/** Text that keeps the earlier name, each in the one file that needs it, with
+ * what depends on it. */
+export const KEPT_TEXTS = Object.freeze([
+  Object.freeze({
+    file: 'workers/ingest/src/ntasks.ts',
+    text: "NTASKS_APP_NAME = 'NoticeOS Tower'",
+    why: 'Ntasks finds the app it already has for a Tower by this name and its address.',
+  }),
+  Object.freeze({
+    file: 'packages/postgres/src/identity-engine.mts',
+    text: "appName: 'NoticeOS'",
+    why: "The sign-in library's own setting; no screen or message shows it.",
+  }),
+  Object.freeze({
+    file: 'scripts/customer-postgres-roles.mjs',
+    text: '# NoticeOS customer roles',
+    why: "Marks the customer logins' rule in an installed pg_hba.conf.",
+  }),
+  Object.freeze({
+    file: 'scripts/start-development.mjs',
+    text: 'Foreground-only NoticeOS development runtime.',
+    why: 'Marks a folder that the development start may reuse.',
+  }),
+  Object.freeze({
+    file: 'apps/tower/worker/site-name-route.ts',
+    text: '"user-agent": "NoticeOS asset name lookup"',
+    why: 'The name a request sends; a site may allow it by name.',
+  }),
+  Object.freeze({
+    file: 'apps/tower/public/design-system.html',
+    text: 'name: "NoticeOS"',
+    why: 'Readers of the exported design tokens know the file by it.',
+  }),
+  Object.freeze({
+    file: 'docs/start/upgrade.md',
+    text: '## Upgrading from NoticeOS',
+    why: 'Tells an owner who knows the earlier name that this is the same product.',
+  }),
+  Object.freeze({
+    file: 'apps/tower/public/integrations/README.md',
+    text: 'NoticeOS',
+    why: 'The design download packs this file, so its wording changes together with the download.',
+  }),
+]);
+
+/** Invented data that only tests load, and the settings in `config/`, which a
+ * unit test may not read (scripts/test-config-isolation.mts). Their Markdown is
+ * read all the same. */
+const NOT_READ = ['db/fixtures/', 'db/postgres/tests/', 'config/'];
+const BINARY = /\.(?:png|webp|ico|woff2?|zip)$/;
+
+/** Every tracked text file, bar tests, `NOT_READ` and the records and folders
+ * that keep their own wording. */
+export function isRead(file) {
+  if (historical(file) || ownersOwn(file) || BINARY.test(file)) return false;
+  return inScope(file) || !(TEST_FILE.test(file) || NOT_READ.some((root) => file.startsWith(root)));
+}
+
+/** A comment that starts its line, by file type. A type without an entry has
+ * none, so all of its text counts. */
+const COMMENTS = [
+  { files: /\.(?:tsx?|mts|mjs|js|jsonc|css)$/, comment: /^[ \t]*(?:\/\*[\s\S]*?\*\/|\/\/.*$)/gm },
+  { files: /\.html$/, comment: /^[ \t]*<!--[\s\S]*?-->/gm },
+  { files: /\.sql$/, comment: /^[ \t]*--.*$/gm },
+  { files: /(?:\.(?:ya?ml|sh|py|env|conf|dockerignore)|\/(?:Dockerfile|noticeos|pre-commit))$/, comment: /^[ \t]*#.*$/gm },
+];
+
+/** Each line of `file` that calls the product by its earlier name. Comments
+ * count on a page and in a document, not in code. */
+export function earlierNameLines(file, text) {
+  const comment = inScope(file) ? undefined : COMMENTS.find(({ files }) => files.test(file))?.comment;
+  const kept = KEPT_TEXTS.filter((entry) => entry.file === file);
+  return (comment ? text.replace(comment, blank) : text).split('\n').flatMap((line, index) => {
+    const rest = kept.reduce((left, entry) => left.replaceAll(entry.text, ''), line);
+    return EARLIER_NAME.test(rest) ? [`${file}:${index + 1}  ${line.trim().slice(0, 160)}`] : [];
+  });
+}
+
 const FILES = tracked();
-const SCANNED = FILES.filter(inScope);
+const SCANNED = FILES.filter(isRead);
 const CODE_FILES = FILES.filter(isProductCode);
 
-test('the product-name rule has the Tower and the living documents to read', () => {
+test('the product-name rules read every text file, bar tests, their data and settings', () => {
   assert.ok(SCANNED.length > 300, `only ${SCANNED.length} files in scope — the listing did not resolve`);
-  for (const file of ['apps/tower/index.html', 'apps/tower/src/components/BrandLockup.tsx', 'README.md', 'AGENTS.md', 'CONTEXT.md', 'docs/10-control-tower.md']) {
+  for (const file of ['apps/tower/index.html', 'apps/tower/src/components/BrandLockup.tsx', 'README.md', 'AGENTS.md', 'CONTEXT.md', 'docs/10-control-tower.md',
+    'docs/.vitepress/config.mts', 'scripts/host-backup.mjs', 'deploy/compose/noticeos', 'packages/postgres/src/identity-engine.mts', '.github/actions/codebase-report/action.yml',
+    'db/postgres/host/first-start.sh', 'package.json']) {
     assert.ok(SCANNED.includes(file), `${file} must be read by the rule`);
+  }
+  for (const file of ['scripts/os-setup.test.mjs', 'db/fixtures/invented-sites.json', 'config/integrations.json', 'apps/tower/public/brand/notice-design-system.zip']) {
+    assert.ok(!isRead(file), `${file} is a test, its data, a setting or not text`);
   }
 });
 
@@ -250,4 +345,48 @@ test('no tracked file imports or names the old package scope', () => {
     .filter((file) => !file.startsWith('config/') || file.endsWith('.md'))
     .filter((file) => /@reindex-os\//.test(readFileSync(path.join(REPO_ROOT, file), 'utf8')));
   assert.deepEqual(offenders, [], 'the workspace scope is @noticeos/');
+});
+
+test('the rule sees the earlier name in what a person reads, and leaves the names machines use', () => {
+  for (const line of ["say(`NoticeOS is running: ${url}`);", 'the NoticeOS stack', "NoticeOS's own report", 'Contributing to NoticeOS', '<title>NoticeOS</title>',
+    'the NoticeOS Tower', 'the Notice OS', 'Notice<span className="brand-os">OS</span>']) {
+    assert.equal(earlierNameLines('scripts/example.mjs', line).length, 1, line);
+  }
+  for (const line of ['git clone https://github.com/notice-cx/NoticeOS', "--header 'X-NoticeOS-Actor: claude'", "'NoticeOS-Hygiene/1.0 (+https://www.notice.cx)'",
+    'query NoticeOSSites {', 'docker pull ghcr.io/notice-cx/noticeos:main']) {
+    assert.deepEqual(earlierNameLines('scripts/example.mjs', line), [], line);
+  }
+});
+
+test('a comment is one only where the language says so, and only up to its end', () => {
+  for (const [file, text] of [
+    ['scripts/example.mjs', '  // the NoticeOS stack'], ['scripts/example.mts', '/** The NoticeOS stack,\n * and NoticeOS again.\n */'],
+    ['deploy/compose/stack.yaml', '# The NoticeOS stack'], ['deploy/cloud/install.sh', '  # NoticeOS'], ['deploy/compose/Dockerfile', '# NoticeOS'],
+    ['deploy/compose/noticeos', '# NoticeOS'], ['db/postgres/roles.sql', '-- NoticeOS roles'], ['apps/tower/vite/demo-head.html', '<!-- NoticeOS\n  NoticeOS -->'],
+  ]) assert.deepEqual(earlierNameLines(file, text), [], `${file}: ${text}`);
+  // Headings and list items of a document that a script writes are text.
+  for (const [file, text] of [
+    ['scripts/host-backup.mjs', '## Restore NoticeOS'], ['scripts/host-backup.mjs', '* Restore NoticeOS'], ['docs/example.md', '# NoticeOS'], ['deploy/example.txt', '# NoticeOS'],
+    ['scripts/example.mjs', '/* Ready. */ say("NoticeOS is ready");'], ['scripts/example.mjs', '/* Ready.\n */\nsay("NoticeOS is ready");'],
+    ['deploy/cloud/install.sh', 'echo "NoticeOS is ready"'], ['db/postgres/roles.sql', "RAISE EXCEPTION 'NoticeOS needs a role';"],
+  ]) assert.equal(earlierNameLines(file, text).length, 1, `${file}: ${text}`);
+});
+
+test('a kept text is kept in its own file only', () => {
+  for (const { file, text } of KEPT_TEXTS) {
+    assert.deepEqual(earlierNameLines(file, text), [], file);
+    assert.equal(earlierNameLines('apps/tower/src/example.tsx', text).length, 1, text);
+  }
+  assert.equal(earlierNameLines('workers/ingest/src/ntasks.ts', "label: 'NoticeOS Tower'").length, 1, 'another use in the same file');
+});
+
+test('nothing a person reads calls the product by its earlier name', () => {
+  const offenders = SCANNED.flatMap((file) => earlierNameLines(file, withoutSharedBlocks(file, readFileSync(path.join(REPO_ROOT, file), 'utf8'))));
+  assert.deepEqual(offenders, [], `the product is Notice; rename these, or name in KEPT_TEXTS what depends on the text:\n${offenders.join('\n')}`);
+});
+
+test('every kept text is still in its file', () => {
+  for (const { file, text } of KEPT_TEXTS) {
+    assert.ok(readFileSync(path.join(REPO_ROOT, file), 'utf8').includes(text), `${file} no longer says ${text}; remove it from KEPT_TEXTS`);
+  }
 });

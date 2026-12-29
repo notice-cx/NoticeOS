@@ -84,12 +84,12 @@ test('an address is read from the secrets file and becomes the one variable the 
 
 test('a missing or unusable address is refused in one sentence that names DATABASE_URL and its file, never the address', () => {
   const cases = [
-    [undefined, /DATABASE_URL is not set in home\/workers\/ingest\/\.dev\.secrets\.json: add your NoticeOS database's connection string there \(db\/postgres\/host\/README\.md sets one up\)\.$/u],
+    [undefined, /DATABASE_URL is not set in home\/workers\/ingest\/\.dev\.secrets\.json: add your Notice database's connection string there \(db\/postgres\/host\/README\.md sets one up\)\.$/u],
     ['   ', /is not set in/u],
     [42, /is not set in/u],
     ['not a url at all planted-password-4Qm7', /is not a postgresql:\/\/ connection string/u],
     [PLANTED.replace('postgresql:', 'https:'), /is not a postgresql:\/\/ connection string/u],
-    [`postgresql://:${PARTS.password}@${PARTS.host}:${PARTS.port}/${PARTS.database}`, /names no login; NoticeOS logs in as noticeos_app/u],
+    [`postgresql://:${PARTS.password}@${PARTS.host}:${PARTS.port}/${PARTS.database}`, /names no login; Notice logs in as noticeos_app/u],
     [`postgresql://${PARTS.user}@${PARTS.host}:${PARTS.port}/${PARTS.database}`, /has no password, and the Workers' database binding needs one/u],
     // A socket address: the Workers reach the database over TCP only.
     [`postgresql://${PARTS.user}:${PARTS.password}@/${PARTS.database}?host=/tmp`, /is not a postgresql:\/\/ connection string/u],
@@ -151,13 +151,13 @@ test('the check stops a start whose database does not answer, refuses the login,
     [{ migrationsDir: extra, applied: [1] }, /is 2 migrations behind this code; pnpm os:migrate -- --apply brings it up to date/u],
     [{ migrationsDir: extra, applied: [1, 2] }, /is 1 migration behind this code/u],
     [{ workspace: async () => { throw named('NoSingleWorkspace'); } }, /has no workspace yet; pnpm os:migrate -- --bootstrap creates it/u],
-    [{ workspace: async () => { throw named('TransactionRefused'); } }, /logs in as another role; NoticeOS logs in as noticeos_app/u],
+    [{ workspace: async () => { throw named('TransactionRefused'); } }, /logs in as another role; Notice logs in as noticeos_app/u],
     [{ workspace: async () => { throw failing({ code: 'ECONNREFUSED' }); } }, /does not answer; start it \(db\/postgres\/host\/README\.md\), then try again/u],
     [{ workspace: async () => { throw failing({}); } }, /could not be checked; see/u],
     [{ workspace: async () => { throw new Error('timeout expired'); } }, /does not answer/u],
     [{ workspace: async () => { throw failing({ code: '28P01' }); } }, /refused its login; check the user and password in DATABASE_URL/u],
     [{ workspace: async () => { throw failing({ code: '3D000' }); } }, /does not exist \(db\/postgres\/host\/README\.md creates it\)/u],
-    [{ workspace: async () => { throw failing({ code: '42883' }); } }, /has no NoticeOS schema its login can read; pnpm os:migrate -- --apply creates it/u],
+    [{ workspace: async () => { throw failing({ code: '42883' }); } }, /has no Notice schema its login can read; pnpm os:migrate -- --apply creates it/u],
     [{ ledger: failing({ code: '42501' }) }, /does not let its login read which migrations it has/u],
     [{ workspace: async () => { throw failing({ code: '53300' }); } }, /could not be checked \(53300\)/u],
   ];
