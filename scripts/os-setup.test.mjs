@@ -89,11 +89,11 @@ test('a new installation is written in the layout, private, with the app reachin
   const selector = JSON.parse(readFileSync(box.selectorFile, 'utf8'));
   assert.deepEqual(selector, { project: 'noticeos', files: [path.join(box.root, 'deploy/compose/stack.yaml'), path.join(box.root, 'deploy/compose/backup.compose.yaml')],
     envFile: path.join(box.dir, 'installation.env'), dockerHost: 'unix:///var/run/docker.sock' });
-  assert.match(shown, /NoticeOS is running: http:\/\/127\.0\.0\.1:5173\//u);
+  assert.match(shown, /Notice is running: http:\/\/127\.0\.0\.1:5173\//u);
 });
 
 test('an app that exits on every start ends setup after a few restarts, with its last error', async (t) => {
-  const start = 'NoticeOS starting\nNoticeOS container refused: Bootstrap secrets must be a private regular file.\n';
+  const start = 'Notice starting\nNotice container refused: Bootstrap secrets must be a private regular file.\n';
   const failed = async (docker) => {
     const box = sandbox(t);
     let error = '';
@@ -104,7 +104,7 @@ test('an app that exits on every start ends setup after a few restarts, with its
     assert.equal(existsSync(box.selectorFile), false);
     return { error, pauses };
   };
-  const refusal = /the app stops while it starts; Docker has restarted it 3 times\.\nIts last output:\n  NoticeOS starting\n  NoticeOS container refused: Bootstrap secrets must be a private regular file\.\nAll of it: docker compose -p example logs noticeos\nMade so far/u;
+  const refusal = /the app stops while it starts; Docker has restarted it 3 times\.\nIts last output:\n  Notice starting\n  Notice container refused: Bootstrap secrets must be a private regular file\.\nAll of it: docker compose -p example logs noticeos\nMade so far/u;
 
   // It never answers the settings call: a restart on each check, so the third ends the wait.
   let count = 0;
@@ -186,7 +186,7 @@ test('from its image, with no checkout, setup runs that image and leaves the fol
   assert.deepEqual(selector.files, [path.join(box.dir, 'stack/deploy/compose/stack.yaml'), path.join(box.dir, 'stack/deploy/compose/backup.compose.yaml')]);
   assert.ok(docker.calls.filter(({ args }) => args.includes('compose')).every(({ args }) => args.includes(path.join(box.dir, 'stack/deploy/compose/stack.yaml'))));
   assert.ok(existsSync(path.join(box.dir, 'stack-apply', 'applied.env')), 'the first settings are recorded for apply and update');
-  assert.match(shown, /NoticeOS is running: http:\/\/127\.0\.0\.1:5174\//u);
+  assert.match(shown, /Notice is running: http:\/\/127\.0\.0\.1:5174\//u);
 
   // From the image there is no checkout to move a legacy stack in with, so no refusal offers it.
   const taken = sandbox(t);

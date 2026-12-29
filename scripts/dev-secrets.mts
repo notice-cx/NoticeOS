@@ -295,7 +295,7 @@ export async function fetchIntegrationProviders({
   const url = `${origin}${INTEGRATION_PROVIDERS_PATH}`;
   const listed = await fetchImpl(url, { headers: { accept: 'application/json' } });
   if (!listed.ok) {
-    throw new Error(`GET ${url} answered ${listed.status} — is NoticeOS running? Start it with \`pnpm os:start\`.`);
+    throw new Error(`GET ${url} answered ${listed.status} — is Notice running? Start it with \`pnpm os:start\`.`);
   }
   return listed.json() as Promise<IntegrationProviders>;
 }

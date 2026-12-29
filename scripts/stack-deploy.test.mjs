@@ -188,7 +188,7 @@ test('an update Ntasks was not told about still completes, says so, keeps the ch
     ['ingest timed out',answer({reason:'timeout'}),mayNot,/Ntasks did not answer \(timeout\)/],
     ['partly told',answer({reason:'network',commitsTold:1,moved:1}),/Ntasks confirmed 1 of the merges this update installed before it stopped: Ntasks did not answer \(network\)\. It marked 1 task Live; whether it took the rest is unknown\. Any task it did not mark Live stays at Merged/,/./],
     ['partly told, then rate limited',answer({reason:'rate-limited',commitsTold:1,moved:0}),/Ntasks confirmed 1 of the merges .+ It marked 0 tasks Live/,/./],
-    ['refused job',()=>({code:2,stdout:'',stderr:'NoticeOS container refused'}),mayNot,/the report job gave no answer/],
+    ['refused job',()=>({code:2,stdout:'',stderr:'Notice container refused'}),mayNot,/the report job gave no answer/],
     ['thrown',()=>{throw new Error('PRIVATE-SENTINEL');},mayNot,/the report job gave no answer/],
   ];
   for(const [name,report,said,why] of answers) {

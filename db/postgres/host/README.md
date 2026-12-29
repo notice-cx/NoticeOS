@@ -4,7 +4,7 @@
 a new installation.*
 
 What it builds: PostgreSQL 18.6 in a container, its data on a named volume,
-reachable from this machine only (a port on 127.0.0.1); the three NoticeOS
+reachable from this machine only (a port on 127.0.0.1); the three Notice
 roles ([`../roles.sql`](../roles.sql)) with their logins; an empty `noticeos`
 database that sorts text by code point (the builtin `C.UTF-8` locale); query
 statistics on. It stops

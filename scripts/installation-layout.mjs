@@ -168,7 +168,7 @@ export function renderInstallationEnv(input) {
   };
   const line = (name, text) => `${name}="${text}"`;
   return [
-    '# One NoticeOS installation, read by deploy/compose/stack.yaml.',
+    '# One Notice installation, read by deploy/compose/stack.yaml.',
     '# pnpm os:setup or pnpm os:convert-legacy wrote it. The first block holds this',
     '# installation\'s choices; the second is the layout, which follows from the folder.',
     ...CHOICES.map(([name, key]) => line(name, value(key))),
