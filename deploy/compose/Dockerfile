@@ -47,7 +47,7 @@ RUN pnpm install --frozen-lockfile \
 
 # Query only a throwaway sample database. Its server, files and credentials
 # stay in the build stage. Package just the generated public reads.
-FROM postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579 AS sample
+FROM postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc AS sample
 COPY --from=installed /usr/local/bin/node /usr/local/bin/node
 COPY --from=installed /usr/lib/*-linux-gnu/libatomic.so.1* /usr/local/lib/
 ENV LD_LIBRARY_PATH=/usr/local/lib
