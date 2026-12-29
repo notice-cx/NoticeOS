@@ -210,11 +210,6 @@ export const KEPT_TEXTS = Object.freeze([
     text: '## Upgrading from NoticeOS',
     why: 'Tells an owner who knows the earlier name that this is the same product.',
   }),
-  Object.freeze({
-    file: 'apps/tower/public/integrations/README.md',
-    text: 'NoticeOS',
-    why: 'The design download packs this file, so its wording changes together with the download.',
-  }),
 ]);
 
 /** Invented data that only tests load, and the settings in `config/`, which a
