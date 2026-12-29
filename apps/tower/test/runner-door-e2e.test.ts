@@ -23,7 +23,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PRODUCT_ENV } from "../../../scripts/product-env.mts";
-import { startDoorFixture, type DoorFixture, type DoorAttempt } from "./helpers/runner-door-fixture";
+import { doorStartLimit, startDoorFixture, type DoorFixture, type DoorAttempt } from "./helpers/runner-door-fixture";
 import { secretFreeWorkerConfigs, stopLocalSecretReads } from "../../../scripts/worker-config-folder.mts";
 import { LOCAL_CONNECTION_VARIABLE, UNREACHABLE_STORE_URL, createTestStore, postgresUnavailable, type TestStore } from "./postgres-store";
 import type { IntegrationCredentialsPayload } from "../shared/integrations-page";
@@ -104,7 +104,7 @@ beforeAll(async () => {
     await new Promise<void>((resolve, reject) => stolen.close(error => error ? reject(error) : resolve()));
     expect(stolen.listening).toBe(false);
   }
-}, 120_000);
+}, doorStartLimit());
 
 afterAll(async () => {
   try {
@@ -354,7 +354,7 @@ describe("fixture port acquisition failures", () => {
       expect(ownAttempts).toHaveLength(1);
       expect(ownAttempts[0]).toMatchObject({ collision: false, closed: true, removed: true });
     } finally { failureAttempts.push(...ownAttempts); }
-  }, 30_000);
+  }, doorStartLimit(1));
 
   it("fails after bounded collisions and retires every attempt", async () => {
     const ownAttempts: DoorAttempt[] = [];
@@ -380,5 +380,5 @@ describe("fixture port acquisition failures", () => {
         expect(blocker.listening).toBe(false);
       }
     }
-  }, 60_000);
+  }, doorStartLimit(2));
 });

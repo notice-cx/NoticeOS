@@ -5,6 +5,18 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const LIVE_PORTS = new Set([5173, 8791]);
+const MAX_ATTEMPTS = 3;
+/** The time one start gets. A busy CI runner needs about half of it. */
+const START_MS = 90_000;
+/** More than every wait in `close` together. */
+const CLOSE_MS = 25_000;
+
+/** The time limit for a test or hook that starts a fixture: long enough that a
+ * start that hangs fails with the fixture's own message, not the runner's. */
+export function doorStartLimit(maxAttempts = MAX_ATTEMPTS): number {
+  return maxAttempts * (START_MS + CLOSE_MS) + 15_000;
+}
+
 export interface DoorAttempt {
   port: number;
   towerPort: number;
@@ -57,12 +69,17 @@ export async function startDoorFixture(options: {
   root: string;
   attempts?: DoorAttempt[];
   maxAttempts?: number;
+  /** The time each start gets. */
+  startMs?: number;
+  /** The program to start, in place of the real dev server. */
+  child?: string;
   beforeAttempt?: (port: number, attempt: number, towerPort: number) => Promise<void>;
 }): Promise<DoorFixture> {
   const attempts = options.attempts ?? [];
-  const maxAttempts = options.maxAttempts ?? 3;
-  if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 3) throw new Error("fixture acquisition requires one to three attempts");
-  const deadline = Date.now() + 90_000;
+  const maxAttempts = options.maxAttempts ?? MAX_ATTEMPTS;
+  const startMs = options.startMs ?? START_MS;
+  const program = options.child ?? fileURLToPath(new URL("./runner-door-child.mts", import.meta.url));
+  if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > MAX_ATTEMPTS) throw new Error("fixture acquisition requires one to three attempts");
   for (let index = 0; index < maxAttempts; index++) {
     const port = await proposedDoorPort();
     let towerPort = await proposedDoorPort();
@@ -70,7 +87,7 @@ export async function startDoorFixture(options: {
     if (towerPort === port) throw new Error("could not acquire distinct fixture ports");
     await options.beforeAttempt?.(port, index, towerPort);
     const directory = await fs.mkdtemp(path.join(options.root, "door-attempt-"));
-    const child = spawn(process.execPath, [fileURLToPath(new URL("./runner-door-child.mts", import.meta.url))], {
+    const child = spawn(process.execPath, [program], {
       env: { ...options.env, OS_UP_INGEST_DOOR_PORT: String(port), NOTICEOS_TEST_TOWER_PORT: String(towerPort),
         OS_UP_PERSIST_STATE: path.join(directory, "state"), MINIFLARE_REGISTRY_PATH: path.join(directory, "registry"),
         XDG_CONFIG_HOME: path.join(directory, "xdg"), WRANGLER_LOG_PATH: path.join(directory, "logs"), TMPDIR: directory },
@@ -106,7 +123,8 @@ export async function startDoorFixture(options: {
       });
       child.once("error", reject);
       child.once("exit", (code, signal) => reject(new Error(`door fixture exited (${code ?? signal}): ${logs}`)));
-      timer = setTimeout(() => reject(new Error(`door fixture acquisition timed out: ${logs}`)), Math.max(1, deadline - Date.now()));
+      // A taken port shows only near the end of a start, so each start has its own time.
+      timer = setTimeout(() => reject(new Error(`door fixture start ${index + 1} of ${maxAttempts} timed out after ${startMs / 1000} s: ${logs}`)), startMs);
     });
     const close = async () => {
       if (attempt.closed) return;
