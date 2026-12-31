@@ -225,6 +225,22 @@ test('anything that is not new refuses before a file, volume or container is mad
   await refused(sandbox(t), { args: ['--offsite', '/no/such/sync/folder'] }, fakeDocker(), /does not exist/u);
 });
 
+test('with no folder named, setup makes ~/notice, and stops where ~/noticeos already holds an installation', async (t) => {
+  const box = sandbox(t);
+  const home = process.env.HOME;
+  t.after(() => { process.env.HOME = home; });
+  process.env.HOME = box.base;
+  assert.equal(parseOptions([]).dir, path.join(box.base, 'notice'));
+  mkdirSync(box.dir);
+  writeFileSync(path.join(box.dir, 'installation.env'), '');
+  const docker = fakeDocker();
+  let error = '';
+  assert.equal(await main(['--image', IMAGE, '--config', box.selectorFile], { ...deps(docker, box.root), err: { write: (text) => { error += text; } } }), 1);
+  assert.match(error, /noticeos already holds an installation\. For another one, name its own folder and project with --dir and --project\./u);
+  assert.equal(existsSync(path.join(box.base, 'notice')), false);
+  assert.equal(docker.calls.some(({ args }) => args.includes('create') || args.includes('up') || args.includes('run')), false, 'nothing was made');
+});
+
 test('a Tower port that browsers refuse to open is refused, and the message says so', () => {
   assert.throws(() => parseOptions(['--tower-port', '6000']), /browsers refuse to open port 6000; choose another/u);
   assert.equal(parseOptions(['--tower-port', '6100']).towerPort, 6100);
