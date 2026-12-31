@@ -110,5 +110,5 @@ Without the logged change there is nothing to attribute to; Notice does not add 
 
 - [Portfolio](/tower/sites), where you can open a product’s **Results**
 - [Tasks and agents](/concepts/tasks-and-agents)
-- [How Notice works](/concepts/how-noticeos-thinks)
+- [How Notice works](/concepts/how-notice-works)
 - [Alerts](/concepts/alerts)

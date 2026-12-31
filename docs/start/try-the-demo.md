@@ -126,6 +126,6 @@ Each build adds an image of about 2 GB, and each stopped generation keeps its im
 
 ## Next steps
 
-- [What is Notice?](/start/what-is-noticeos)
+- [What is Notice?](/start/what-is-notice)
 - [Install from source](/start/install-from-source)
 - [Upgrade](/start/upgrade)

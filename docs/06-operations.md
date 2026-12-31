@@ -456,9 +456,9 @@ that name:
 | the Postgres database, schema and roles, and the R2 bucket | the stored data (its names are listed below) |
 | `NoticeOS-Hygiene/1.0` and the other request names | a site's firewall rules and logs |
 | `NoticeOS Tower`, the Tower's name as a connected app of Ntasks | Ntasks, which finds the app it already has by this name and the Tower's address |
-| `/start/what-is-noticeos`, `/concepts/how-noticeos-thinks` | links to these documentation pages |
+| `/start/what-is-noticeos`, `/concepts/how-noticeos-thinks`, the earlier addresses of two documentation pages | links made to them, which the docs site forwards |
 
-Never create a repository at the earlier address: that ends the forwarding.
+Never create a repository at `notice-cx/NoticeOS`: that ends the forwarding.
 GitHub does not forward Actions, so a workflow that calls the codebase report
 Action needs the address `notice-cx/Notice`.
 

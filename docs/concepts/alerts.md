@@ -87,6 +87,6 @@ There are no per-metric thresholds to maintain. If the page shows too many alert
 ## Related
 
 - [Alerts](/tower/alerts), the screen
-- [How Notice works](/concepts/how-noticeos-thinks)
+- [How Notice works](/concepts/how-notice-works)
 - [Send your own report](/guides/send-your-own-report)
 - [Settings](/tower/settings)
