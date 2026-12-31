@@ -1,13 +1,21 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
-import { dockerPortFree, imageInstallation, onInstallationNetwork } from './image-installation.mjs';
+import { commandName, dockerPortFree, imageInstallation, onInstallationNetwork } from './image-installation.mjs';
 import { publishedRevision } from './published-image.mts';
 
-test('the commands know they run from an image only when the launcher says so, and name its launcher', () => {
+test('the commands know they run from an image only when the launcher says so, and name its launcher', (t) => {
   assert.equal(imageInstallation({}), null);
   assert.equal(imageInstallation({ NOTICEOS_DIR: '/srv/noticeos' }), null);
   assert.deepEqual(imageInstallation({ NOTICEOS_CLI_IMAGE: 'ghcr.io/example/noticeos:main', NOTICEOS_DIR: '/srv/noticeos' }),
-    { image: 'ghcr.io/example/noticeos:main', dir: '/srv/noticeos', launcher: '/srv/noticeos/noticeos' });
+    { image: 'ghcr.io/example/noticeos:main', dir: '/srv/noticeos', launcher: '/srv/noticeos/notice' });
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'nos-image-installation-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(path.join(dir, 'noticeos'), '');
+  assert.equal(imageInstallation({ NOTICEOS_CLI_IMAGE: 'x', NOTICEOS_DIR: dir }).launcher, path.join(dir, 'noticeos'), 'an installation made as noticeos keeps its launcher');
+  assert.deepEqual([commandName({ NOTICEOS_LAUNCHER: './noticeos' }), commandName({})], ['noticeos', 'notice']);
   assert.equal(imageInstallation({ NOTICEOS_CLI_IMAGE: 'x', NOTICEOS_DIR: '/srv/noticeos', NOTICEOS_LAUNCHER: './noticeos' }).launcher, './noticeos');
   assert.throws(() => imageInstallation({ NOTICEOS_CLI_IMAGE: 'x', NOTICEOS_DIR: 'relative' }), /invalid installation folder/u);
 });

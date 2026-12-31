@@ -67,7 +67,7 @@ function serverBackupMessage({ failedAt, detail }, lastGood, origin) {
       : lastGood === null ? 'No nightly backup has finished since the workspace that owned the backups was deleted.'
       : 'The date of the last nightly backup that finished could not be read.', '',
     'You get this email because the workspace named in customer-runtime.json was deleted, so no workspace shows the backups.', '',
-    'When the cause is fixed, make a backup with: noticeos backup',
+    'When the cause is fixed, run the installation\'s backup command on the server.',
     'The next email comes when a backup fails after one that finished.', ''].join('\n') };
 }
 

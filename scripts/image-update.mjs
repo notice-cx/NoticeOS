@@ -2,8 +2,8 @@
 // Move an installation that runs from its image to main's newest published
 // version, or back to the version before, after you confirm the plan.
 //
-//   noticeos update      to the image this runs from; the launcher runs it from main's newest
-//   noticeos rollback    back to the version before the last update
+//   notice update      to the image this runs from; the launcher runs it from main's newest
+//   notice rollback    back to the version before the last update
 //
 // A version is an image and the stack definition copied out of it, and the
 // two move together: the folder's stack/ becomes the new version's copy
@@ -26,8 +26,8 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { keepCustomerRule } from './customer-postgres-roles.mjs';
-import { imageInstallation } from './image-installation.mjs';
-import { copyStack, LAUNCHER, STACK_DIR } from './installation-layout.mjs';
+import { commandName, imageInstallation } from './image-installation.mjs';
+import { copyStack, LAUNCHER_SOURCE, launcherName, STACK_DIR } from './installation-layout.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 import { runCommand } from './run-command.mjs';
 import { fetchUnusableImages, holdingStackLock, planChanges, portTaken, recordApplied, recreate, startDeclared } from './stack-apply.mjs';
@@ -312,7 +312,8 @@ export async function moveVersion(options, { run = runCommand, env = process.env
     };
     try {
       // First, because the next command starts from it when this one is cut off. The newer launcher runs either version.
-      if (!options.rollback) stackAtomic(path.join(dir, LAUNCHER), fs.readFileSync(path.join(root, 'deploy', 'compose', LAUNCHER)), { mode: 0o755 });
+      // It takes the name of the one it replaces, which also decides the image address it pulls from.
+      if (!options.rollback) stackAtomic(path.join(dir, launcherName(dir)), fs.readFileSync(path.join(root, LAUNCHER_SOURCE)), { mode: 0o755 });
       move.go();
       stackAtomic(selector.envFile, withImage(envText, target.id));
       const plan = await planChanges(selector, { run, env, taken });
@@ -341,12 +342,13 @@ export async function moveVersion(options, { run = runCommand, env = process.env
 }
 
 export async function main(argv = process.argv.slice(2), { out = process.stdout, err = process.stderr, ...options } = {}) {
+  const name = commandName(options.env);
   try {
     const parsed = parseOptions(argv);
-    if (parsed.help) { out.write('usage: noticeos update [--confirm update] | noticeos rollback [--confirm rollback]\n'); return 0; }
+    if (parsed.help) { out.write(`usage: ${name} update [--confirm update] | ${name} rollback [--confirm rollback]\n`); return 0; }
     return await moveVersion(parsed, { out, ...options });
   } catch (error) {
-    err.write(`noticeos ${argv.includes('--rollback') ? 'rollback' : 'update'}: ${error?.message ?? String(error)}\n`);
+    err.write(`${name} ${argv.includes('--rollback') ? 'rollback' : 'update'}: ${error?.message ?? String(error)}\n`);
     return 1;
   }
 }

@@ -9,7 +9,7 @@ This page lists each symptom with the command or setting that fixes it.
 
 Start every investigation by running `pnpm os:status`, not by checking a port. When the cause is unclear, read `pnpm os:logs -- --lines 200` before restarting anything.
 
-An installation without a checkout runs each command on this page through its folder's launcher, with no `--`: `~/noticeos/noticeos status`, `~/noticeos/noticeos logs --lines 200`. Its messages show the launcher command where this page shows `pnpm os:*`.
+An installation without a checkout runs each command on this page through its folder's launcher, with no `--`: `~/notice/notice status`, `~/notice/notice logs --lines 200`. Its messages show the launcher command where this page shows `pnpm os:*`. In an older installation the folder and the launcher are both called `noticeos`: run `~/noticeos/noticeos status`.
 
 ## Service states
 
@@ -100,10 +100,13 @@ Expected while another runtime holds the data port: a standalone data receiver w
 
 ## When `pnpm os:setup` or `pnpm os:convert-legacy` stops
 
-Each line starts with `pnpm os:setup:` or `pnpm os:convert-legacy:`; from the Docker install, with the new folder's `noticeos setup:`. Setup's checks run before it makes anything.
+Each line starts with `pnpm os:setup:` or `pnpm os:convert-legacy:`; from the Docker install, with the new folder's `notice setup:`. Setup's checks run before it makes anything.
 
 **"… already selects an installation; pnpm os:status shows it, and pnpm os:convert-legacy moves a legacy one into the layout".**
 This checkout already has an installation. Use it, or move it with `pnpm os:convert-legacy`.
+
+**"… already holds an installation. For another one, name its own folder and project with --dir and --project".**
+Setup found the installation in `~/noticeos`. Use that one: `~/noticeos/noticeos status` shows it. For a second installation, run setup with `--dir ~/notice-2 --project notice-2`.
 
 **"… is not empty; setup makes a new installation in a new or empty folder".**
 Choose a new or empty folder with `--dir`. A folder inside the checkout is rejected too.
@@ -219,18 +222,18 @@ Run `pnpm os:prod` first.
 **An `os:*` command prints that the selector is invalid or a service is unexpected.**
 `.local/stack.json` is missing, or names files that moved. `pnpm os:setup` or `pnpm os:convert-legacy` writes it; nobody edits it by hand. Without a checkout, the selector is the folder's `stack.json`, which setup wrote. The stack must contain `noticeos` and `postgres`, and at most `backup` besides; a stopped `dolt` container from before tasks moved to Ntasks is skipped.
 
-## The `noticeos` launcher
+## The `notice` launcher
 
-Each line starts with `noticeos:`. When the launcher stops with one of these lines, it has run nothing.
+Each line starts with the launcher's name: `notice:`, or `noticeos:` in an older installation. When the launcher stops with one of these lines, it has run nothing.
 
-**"could not fetch ghcr.io/notice-cx/noticeos:main; check the connection and that Docker is running".**
+**"could not fetch ghcr.io/notice-cx/notice:main; check the connection and that Docker is running".**
 The launcher fetches main's newest image before `setup`, `update` and `migrate`. Check the connection, that Docker is running and that your account can run `docker`. When those are fine, the image is not public yet, and only its owner can change that. The one-line install stops at its first step for the same reasons, with Docker's own message.
 
 **"Docker is not installed; install Docker Desktop or Docker Engine first".**
 Install Docker, start it, and run the command again.
 
-**"… holds no installation.env; run the noticeos in your installation's folder".**
-The launcher was copied out of its folder. Run the `noticeos` inside the installation folder, such as `~/noticeos/noticeos status`.
+**"… holds no installation.env; run the notice command in your installation's folder".**
+The launcher was copied out of its folder. Run the `notice` command inside the installation folder, such as `~/notice/notice status`.
 
 **"the offsite folder … does not exist; a missing sync folder is never made here".**
 Mount or create the sync folder first, then run setup again.
@@ -239,32 +242,32 @@ Mount or create the sync folder first, then run setup again.
 Choose an installation or offsite folder without a comma.
 
 **"the installation's network is missing; … start brings the stack up".**
-`migrate` connects to Postgres on the installation's network. Run `~/noticeos/noticeos start`, then migrate again.
+`migrate` connects to Postgres on the installation's network. Run `~/notice/notice start`, then migrate again.
 
 **"neither the app nor installation.env names the installation's image".**
 The app container is gone and `installation.env` has lost its `NOTICEOS_APP_IMAGE` line. Copy that line back from `stack-apply/applied.env` in the folder, the settings the stack last ran with.
 
-## When `noticeos update` or `rollback` stops
+## When `notice update` or `rollback` stops
 
-Each line starts with `noticeos update:` or `noticeos rollback:`. When one of them stops with such a line, nothing was changed.
+Each line starts with `notice update:` or `notice rollback:`, or with `noticeos` in an older installation. When one of them stops with such a line, nothing was changed.
 
 **"An earlier update from … to … was cut off. Putting the installation back first."**
 A crash or a server restart stopped that update halfway. The command returns the definition, the image line and the services to the version before, then does what you asked for. A `rollback` ends there: it does not go back one version more. If every service ran the new version already, the message ends with "Finishing it first" and the command completes the earlier update. The same applies to a `rollback` that was cut off.
 
 **"An earlier update was cut off, and the installation is between two versions."**
-`apply` or `customer-google-setup` found an update that stopped halfway, and changed nothing. Run `~/noticeos/noticeos update` to go on to the new version, or `~/noticeos/noticeos rollback` to stay on the version before.
+`apply` or `customer-google-setup` found an update that stopped halfway, and changed nothing. Run `~/notice/notice update` to go on to the new version, or `~/notice/notice rollback` to stay on the version before.
 
 **"Nothing to update: the app runs …, the newest published version."**
 Nothing went wrong: the installation is current.
 
 **"installation.env has an edit that is not applied yet: … apply applies it, or undo it; then try again."**
-Run `~/noticeos/noticeos apply`, or undo the edit, then update again.
+Run `~/notice/notice apply`, or undo the edit, then update again.
 
 **"… is …; update needs every service running and healthy."**
-A service is stopped, starting or unhealthy. Read `~/noticeos/noticeos logs <service>`, fix the service, then update again.
+A service is stopped, starting or unhealthy. Read `~/notice/notice logs <service>`, fix the service, then update again.
 
 **"the new version carries database changes the database does not have yet: …"**
-Expected. Take a backup, run `~/noticeos/noticeos migrate --apply`, then update again. See [Install with Docker](/start/install-with-docker#apply-database-changes-first).
+Expected. Take a backup, run `~/notice/notice migrate --apply`, then update again. See [Install with Docker](/start/install-with-docker#apply-database-changes-first).
 
 **"the new version changes the Postgres roles; that is operator maintenance".**
 Follow the Postgres host guide on GitHub: https://github.com/notice-cx/Notice/blob/main/db/postgres/host/README.md.
@@ -279,13 +282,13 @@ No update has run since setup.
 The previous version would run older code on the newer schema. Restoring a backup is a separate procedure with its own approval.
 
 **"Another app operation holds the stack lock."**
-An apply, update or rollback is running. Let it finish, then try again. If none is running, run `~/noticeos/noticeos update`: it puts back an update that was cut off, also when the version you came from cannot. When the message also names a lock file, the machine restarted during that command and nothing proves that it has stopped, which can happen on a Mac. Check that no other command of this installation runs, delete that file, then run the command again.
+An apply, update or rollback is running. Let it finish, then try again. If none is running, run `~/notice/notice update`: it puts back an update that was cut off, also when the version you came from cannot. When the message also names a lock file, the machine restarted during that command and nothing proves that it has stopped, which can happen on a Mac. Check that no other command of this installation runs, delete that file, then run the command again.
 
 **"Starting … failed; Docker's output above says why. The stack runs … again, as it did before."**
-A service did not become healthy on the new version, so the definition, the image line and the services returned to the version before. Read Docker's output and `~/noticeos/noticeos logs <service>`.
+A service did not become healthy on the new version, so the definition, the image line and the services returned to the version before. Read Docker's output and `~/notice/notice logs <service>`.
 
 **"… The earlier settings did not come back either; … status and … logs show where it stands."**
-Neither version started. Read `~/noticeos/noticeos status` and `~/noticeos/noticeos logs <service>`.
+Neither version started. Read `~/notice/notice status` and `~/notice/notice logs <service>`.
 
 ## Data and credentials
 

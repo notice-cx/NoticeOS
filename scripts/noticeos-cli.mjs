@@ -10,7 +10,7 @@ import * as fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { imageInstallation } from './image-installation.mjs';
+import { commandName, imageInstallation } from './image-installation.mjs';
 import { SELECTOR_FILE } from './installation-layout.mjs';
 
 /** Each command: the script that runs it and the arguments that come first. */
@@ -61,16 +61,16 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ou
   const [verb, ...rest] = argv;
   const command = Object.hasOwn(COMMANDS, verb ?? '') ? COMMANDS[verb] : null;
   if (!command) {
-    err.write(`noticeos: name a command: ${Object.keys(COMMANDS).join(', ')}.\n`);
+    err.write(`${commandName(env)}: name a command: ${Object.keys(COMMANDS).join(', ')}.\n`);
     return 2;
   }
   let installation;
   try {
     installation = imageInstallation(env);
-    if (!installation) throw new Error('This runs inside the container the noticeos launcher starts.');
+    if (!installation) throw new Error('This runs inside the container the installation\'s launcher starts.');
     become(env);
   } catch (error) {
-    err.write(`noticeos: ${error.message}\n`);
+    err.write(`${commandName(env)}: ${error.message}\n`);
     return 1;
   }
   // Docker keeps its client settings in HOME; the host's is not here.

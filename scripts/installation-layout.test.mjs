@@ -60,7 +60,7 @@ test('a hand-edited file that is not in the written form is refused by name', (t
 
 test('an installation that runs from its image says how its commands run; one from a checkout does not', (t) => {
   const image = readInstallationEnv(tempFile(t, renderInstallationEnv({ ...base, launcher: true })));
-  assert.equal(image.NOTICEOS_COMMANDS, '/srv/one installation/noticeos');
+  assert.equal(image.NOTICEOS_COMMANDS, '/srv/one installation/notice');
   assert.equal(readInstallationEnv(tempFile(t, renderInstallationEnv(base))).NOTICEOS_COMMANDS, undefined);
 });
 

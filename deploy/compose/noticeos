@@ -2,15 +2,15 @@
 # Notice with Docker alone: an installation's setup and its commands, run
 # from the app's published image in a short-lived container.
 #
-#   docker run --rm ghcr.io/notice-cx/noticeos:main launcher | sh -s -- setup
-#       a new installation in ~/noticeos; setup's options follow, e.g.
+#   docker run --rm ghcr.io/notice-cx/notice:main launcher | sh -s -- setup
+#       a new installation in ~/notice; setup's options follow, e.g.
 #       --dir <folder>, --tower-port <n>, --offsite <folder>, --without-backup
-#   ~/noticeos/noticeos <command>
+#   ~/notice/notice <command>
 #       status, logs, start, stop, restart, apply, backup, capacity, customer-check, customer-google-setup, customer-archive, refresh-anomalies,
 #       refresh-comparison, run-job,
 #       collect, update, rollback or migrate, with the options its pnpm os:*
 #       twin takes
-#   ~/noticeos/noticeos mcp [--actor <name>]
+#   ~/notice/notice mcp [--actor <name>]
 #       the MCP server an agent on this machine starts, over stdio; at a
 #       terminal it prints how to connect it
 #
@@ -21,14 +21,19 @@
 # sees only the installation folder (and the offsite folder setup is given) at
 # the same path as here; it writes files as you.
 #
+# An installation made before the command was called notice keeps its folder,
+# its command noticeos and the image address it was made from. An update puts
+# this same file there under that name.
+#
 #   NOTICEOS_IMAGE           another image to run those three from (a local one included)
 #   NOTICEOS_DOCKER_SOCKET   the Docker socket, when it is not /var/run/docker.sock
 set -eu
 
-repository=ghcr.io/notice-cx/noticeos
+name=notice
+repository=ghcr.io/notice-cx/notice
 socket=${NOTICEOS_DOCKER_SOCKET:-/var/run/docker.sock}
 
-fail() { printf 'noticeos: %s\n' "$1" >&2; exit 1; }
+fail() { printf '%s: %s\n' "$name" "$1" >&2; exit 1; }
 absolute() { case $1 in /*) printf '%s' "$1" ;; '~') printf '%s' "$HOME" ;; '~/'*) printf '%s/%s' "$HOME" "${1#'~/'}" ;; *) printf '%s/%s' "$PWD" "$1" ;; esac; }
 
 # The app's container. An update or rollback that was cut off can leave two;
@@ -97,7 +102,7 @@ shift
 offsite=
 network=
 if [ "$verb" = setup ]; then
-  dir=$HOME/noticeos
+  dir=
   # Setup's own options pass through; the two folders are made absolute here,
   # because the container has no idea of this shell's home or working folder.
   count=$#
@@ -112,6 +117,11 @@ if [ "$verb" = setup ]; then
       *) set -- "$@" "$1"; shift; count=$((count - 1)) ;;
     esac
   done
+  if [ -z "$dir" ]; then
+    dir=$HOME/notice
+    # The folder setup used before. One command never makes a second installation beside it.
+    [ ! -e "$HOME/noticeos/installation.env" ] || fail "$HOME/noticeos already holds an installation. For another one, name its own folder and project with --dir and --project."
+  fi
   dir=$(absolute "$dir")
   set -- --dir "$dir" "$@"
   if [ -n "$offsite" ]; then
@@ -120,7 +130,7 @@ if [ "$verb" = setup ]; then
     set -- --offsite "$offsite" "$@"
   fi
   [ -e "$dir" ] || { mkdir -p "$dir" && chmod 700 "$dir"; }
-  launcher=$dir/noticeos
+  launcher=$dir/$name
 else
   self=$0
   if [ -L "$self" ]; then
@@ -128,7 +138,8 @@ else
     case $link in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
   fi
   dir=${NOTICEOS_DIR:-$(cd "$(dirname "$self")" && pwd -P)}
-  [ -f "$dir/installation.env" ] || fail "$dir holds no installation.env; run the noticeos in your installation's folder."
+  if [ -f "$dir/noticeos" ]; then name=noticeos; repository=ghcr.io/notice-cx/noticeos; fi
+  [ -f "$dir/installation.env" ] || fail "$dir holds no installation.env; run the $name command in your installation's folder."
   launcher=$0
   project=$(sed -n 's/^COMPOSE_PROJECT_NAME="\(.*\)"$/\1/p' "$dir/installation.env")
   [ -n "$project" ] || fail "$dir/installation.env names no project."
@@ -156,7 +167,7 @@ case $verb in
       # An agent starts the server and talks to it over a pipe; a terminal would only wait.
       actor=claude
       [ "${1:-}" != --actor ] || [ $# -lt 2 ] || actor=$2
-      printf '%s\n' 'noticeos mcp is the MCP server an agent starts itself, so at a terminal it does not run.'
+      printf '%s\n' "$name mcp is the MCP server an agent starts itself, so at a terminal it does not run."
       bind=$(sed -n 's/^NOTICEOS_TOWER_BIND="\(.*\)"$/\1/p' "$dir/installation.env")
       port=$(sed -n 's/^NOTICEOS_TOWER_PORT="\([0-9]*\)"$/\1/p' "$dir/installation.env")
       if [ -n "$port" ]; then
@@ -168,7 +179,7 @@ case $verb in
           "To record Codex's journey edits under its own name, add the header line shown in https://docs.notice.cx/guides/connect-an-agent"
         exit 0
       fi
-      command=$dir/noticeos
+      command=$dir/$name
       case $command in *[!A-Za-z0-9_./-]*) command="'$command'" ;; esac
       printf '%s\n' 'installation.env names no Tower port, so connect this command instead:' "  claude mcp add --scope user notice -- $command mcp --actor $actor"
       exit 0

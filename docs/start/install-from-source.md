@@ -7,7 +7,7 @@ description: "Set up a new Notice installation on any Docker host with one comma
 
 Follow this page to go from a clone of the repository to the Tower open in your browser.
 
-As in [Install with Docker](/start/install-with-docker), setup creates `~/noticeos` and starts a set of Docker containers called the **stack**. One serves the **Tower** web app, another holds your data and one takes backups. For shared tasks, [connect Ntasks](/guides/keep-tasks-in-ntasks) after setup.
+As in [Install with Docker](/start/install-with-docker), setup creates `~/notice` and starts a set of Docker containers called the **stack**. One serves the **Tower** web app, another holds your data and one takes backups. For shared tasks, [connect Ntasks](/guides/keep-tasks-in-ntasks) after setup.
 
 From your clone you can control the installation with `pnpm os:*` commands, change the app and build its image yourself.
 
@@ -47,7 +47,7 @@ A standalone installation has no login. It listens on `127.0.0.1`, so nothing ou
 
 | Command | What it does |
 | --- | --- |
-| `pnpm os:setup -- --dir ~/noticeos-test` | Keeps the installation in another folder. The default is `~/noticeos`. |
+| `pnpm os:setup -- --dir ~/notice-test` | Keeps the installation in another folder. The default is `~/notice`. |
 | `pnpm os:setup -- --offsite ~/Sync/Backups` | Copies each night's backup into a folder that a sync client copies off the machine. The folder must exist. Use a different folder for each installation. |
 | `pnpm os:setup -- --tower-port 6100` | Serves the Tower on another port. |
 | `pnpm os:setup -- --build` | Builds the app image here instead of fetching the published one. |
@@ -57,7 +57,7 @@ The Tower uses port 5173 and Postgres 5432, both on `127.0.0.1`. Setup checks th
 
 ### What setup creates
 
-One installation folder, `~/noticeos` unless you name another, holds everything that belongs to the installation:
+One installation folder, `~/notice` unless you name another, holds everything that belongs to the installation:
 
 | In the folder | What it holds |
 | --- | --- |

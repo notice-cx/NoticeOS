@@ -77,7 +77,7 @@ This page defines the words used on Notice screens and in these docs, so other p
 : One running copy of Notice, on your machine or server, with its own data and settings. Setup makes a new one; nothing is shared between two installations.
 
 **Installation folder**
-: The folder setup makes for an installation, `~/noticeos` by default. It holds the installation's settings, its secrets and its launcher.
+: The folder setup makes for an installation, `~/notice` by default. It holds the installation's settings, its secrets and its launcher.
 
 **Integration**
 : A connected provider account, managed on the Integrations page. Credentials are entered there, not in files.
@@ -86,7 +86,7 @@ This page defines the words used on Notice screens and in these docs, so other p
 : The second label on an alert: anomaly, opportunity or milestone.
 
 **Launcher**
-: The `noticeos` command in the installation folder, such as `~/noticeos/noticeos status`. It runs status, logs, apply, update and the rest without a checkout; from a checkout the same commands are `pnpm os:status` and so on.
+: The `notice` command in the installation folder, such as `~/notice/notice status`. It runs status, logs, apply, update and the rest without a checkout; from a checkout the same commands are `pnpm os:status` and so on.
 
 **Ledger**
 : The record of money: revenue and cost rows per asset per month. A row never changes; a correction is a new row that replaces it. Shown on the Money page.

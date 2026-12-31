@@ -48,8 +48,8 @@ prepared image. Running the runner directly on a host is not supported.
 `.local/stack.json` selects the stack, and agents and operators use one set of
 commands defined in this repository. An installation set up with Docker alone
 has no checkout: its folder holds the selector (`stack.json`), a copy of the
-stack definition and the `noticeos` launcher, which runs each command below
-from the app's image as `<folder>/noticeos <command>`, with no `--`
+stack definition and the `notice` launcher, which runs each command below
+from the app's image as `<folder>/notice <command>`, with no `--`
 ([Install with Docker](start/install-with-docker.md)).
 
 | Question / action | Command | Contract |
@@ -59,7 +59,7 @@ from the app's image as `<folder>/noticeos <command>`, with no `--`
 | How big is the store, and how fast is it growing? | `pnpm os:capacity` | Rows, bytes and daily growth per table, insight snapshots, the raw archive and scheduled-job durations, read from the running OS; metadata only ([doc 26](26-storage-capacity.md)). `-- --json` prints the raw result. |
 | Recover the app | `pnpm os:restart` | Restarts the stack in dependency order, waiting for each layer's health; a failed step stops the sequence. |
 | Apply an edit to `installation.env` | `pnpm os:apply` | Shows each change and the services it recreates, and applies it after you type `apply`: only those services, databases first, each waiting for health. If a service does not become healthy, the command returns the stack to the settings it last ran healthy with. It downloads a PostgreSQL image that Docker does not have yet before it stops anything; it pulls no other image and builds none. It never points a database at other data, renames the project or applies a migration. |
-| Put merged work live | `pnpm os:update` | Takes the image CI published for `main`'s commit when it was built from exactly this checkout's source, or builds it here when none is published, shows the plan and applies it after you type `update`, replacing only the app container and rolling back automatically if the app does not become healthy again; `pnpm os:rollback` returns to the previous image. Without a checkout, `noticeos update` moves the image and the stack definition copied out of it together to main's newest published version, recreating each service whose declaration changed; `noticeos rollback` returns to the version before. |
+| Put merged work live | `pnpm os:update` | Takes the image CI published for `main`'s commit when it was built from exactly this checkout's source, or builds it here when none is published, shows the plan and applies it after you type `update`, replacing only the app container and rolling back automatically if the app does not become healthy again; `pnpm os:rollback` returns to the previous image. Without a checkout, `notice update` moves the image and the stack definition copied out of it together to main's newest published version, recreating each service whose declaration changed; `notice rollback` returns to the version before. |
 
 **Merging is not deploying.** A production app runs a fixed image that a merge
 never changes. `pnpm os:update` is the step after a verified merge: it stops
@@ -449,8 +449,10 @@ that name:
 | Name | What finds its part by it |
 |---|---|
 | `notice-cx/NoticeOS`, the earlier address of the repository `notice-cx/Notice` | links and clones made under it, which GitHub forwards |
-| `ghcr.io/notice-cx/noticeos`, `ghcr.io/notice-cx/noticeos-codebase-report` | every installation that updates from a published image |
-| the `noticeos` launcher, the `~/noticeos` folder and the `noticeos` Compose service | the commands of an installation without a checkout, and its containers |
+| `ghcr.io/notice-cx/noticeos` | installations made before new ones took `ghcr.io/notice-cx/notice`; both addresses get every release |
+| `ghcr.io/notice-cx/noticeos-codebase-report` | the codebase report Action |
+| the `noticeos` launcher and the `~/noticeos` folder | the commands and schedules of an installation made before new ones took `notice` and `~/notice`; an update keeps them |
+| the `noticeos` Compose project and service | the containers, volumes and network of every installation |
 | `@noticeos/*` | imports between the repository's private packages |
 | `NOTICEOS_*` settings, `X-NoticeOS-*` headers, `noticeos_*` task metadata | installations, connected agents and the tasks they filed |
 | the Postgres database, schema and roles, and the R2 bucket | the stored data (its names are listed below) |

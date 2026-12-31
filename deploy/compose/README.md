@@ -23,7 +23,7 @@ supplies every value ([`scripts/installation-layout.mjs`](../../scripts/installa
 writes it), so nobody writes a Compose file for an installation:
 
 ```sh
-pnpm os:setup            # a new installation in ~/noticeos (-- --dir <folder>), started
+pnpm os:setup            # a new installation in ~/notice (-- --dir <folder>), started
 pnpm os:convert-legacy   # the installation .local/stack.json selects, moved into the layout after you confirm
 ```
 
@@ -57,17 +57,23 @@ prepared stack `os:dev` recorded: it returns to that image for the move
 An installation needs no checkout, Node or pnpm:
 
 ```sh
-docker run --rm ghcr.io/notice-cx/noticeos:main launcher | sh -s -- setup
+docker run --rm ghcr.io/notice-cx/notice:main launcher | sh -s -- setup
 ```
 
-The image prints its launcher, [`noticeos`](noticeos) (`entrypoint.mjs launcher`),
+The image prints its launcher, [`notice`](noticeos) (`entrypoint.mjs launcher`),
 and `sh` runs it. `setup` takes `os:setup`'s options (`--dir`, `--offsite`,
 `--tower-port`, `--project`, `--without-backup`); `--image` and `--build`
 need a checkout. Afterwards the folder's own launcher runs every command:
 
 ```sh
-~/noticeos/noticeos status    # status, logs, start, stop, restart, apply, backup, capacity, run-job, collect, refresh-anomalies, update, rollback, migrate
+~/notice/notice status    # status, logs, start, stop, restart, apply, backup, capacity, run-job, collect, refresh-anomalies, update, rollback, migrate
 ```
+
+An installation made before the launcher was called `notice` keeps the folder
+`~/noticeos`, the command `noticeos` and the image address
+`ghcr.io/notice-cx/noticeos`, which gets the same images. The launcher goes by
+the file in its folder, and an update puts the new version there under the same
+name.
 
 Each does what the `pnpm os:*` command of the same name does, with the same
 options and no `--`, run by
@@ -79,7 +85,7 @@ commands run the image the app runs. `NOTICEOS_IMAGE` names another image for
 those three and `NOTICEOS_DOCKER_SOCKET` another socket. The image includes the
 Docker CLI and Compose for this; the app itself never connects to Docker.
 
-`noticeos refresh-anomalies --asset example.com` previews current count-alert
+`notice refresh-anomalies --asset example.com` previews current count-alert
 changes from stored reports without provider calls. Repeat with `--apply` and
 the printed `applyToken` to apply that exact plan within ten minutes. The
 checkout command is `pnpm os:refresh-anomalies -- --asset example.com`.
@@ -94,8 +100,8 @@ Use an app image that includes `customer-archive` and verify a complete
 [installation backup](backup.README.md) before preparing copies.
 
 ```sh
-~/noticeos/noticeos customer-archive --plan
-~/noticeos/noticeos customer-archive --prepare <workspace-id> --backup-bytes <verified-backup-size-in-bytes>
+~/notice/notice customer-archive --plan
+~/notice/notice customer-archive --prepare <workspace-id> --backup-bytes <verified-backup-size-in-bytes>
 ```
 
 With a checkout, use `pnpm os:customer-archive --` with the same arguments.
@@ -121,7 +127,7 @@ selector `stack.json` and `stack/`, a copy of the stack definition taken from
 the image. `migrate` connects to Postgres on the installation's network, and
 `status` shows as `main:` the newest published commit, read from the registry.
 
-`noticeos update` ([`scripts/image-update.mjs`](../../scripts/image-update.mjs))
+`notice update` ([`scripts/image-update.mjs`](../../scripts/image-update.mjs))
 moves the image and the definition copied out of it together, after you type
 `update` (`--confirm update` without a terminal). The new definition is staged
 in `stack.next/`; `stack/` becomes it, `stack.previous/` keeps the one before,
@@ -130,9 +136,9 @@ changed is recreated as `os:apply` recreates it, under the same lock; if a
 service does not become healthy, the command returns the definition, the image
 line and the services to the version before. It stops without changing
 anything when `installation.env` has an unapplied edit, a service is not
-healthy, the database lacks migrations (`noticeos migrate --apply` first), the
+healthy, the database lacks migrations (`notice migrate --apply` first), the
 Postgres roles changed or the image has no commit and schema labels.
-`noticeos rollback` returns to the version before; it does not run when the
+`notice rollback` returns to the version before; it does not run when the
 database schema changed since that version.
 
 To build an image by hand, create the build context with the repository's explicit public source allowlist:
@@ -155,7 +161,7 @@ docker build --platform linux/arm64 --file /absolute/new/context/deploy/compose/
 
 | Variable | Value |
 |---|---|
-| `NOTICEOS_APP_IMAGE` | The local image ID setup or `os:convert-legacy` recorded; `os:update` pins later ones, and `noticeos update` rewrites this line |
+| `NOTICEOS_APP_IMAGE` | The local image ID setup or `os:convert-legacy` recorded; `os:update` pins later ones, and `notice update` rewrites this line |
 | `NOTICEOS_STATE_DIR` | The installation folder's `state/` |
 | `NOTICEOS_SPOKES_DIR` | The folder holding the linked task repositories; `spokes/` unless the installation keeps them elsewhere |
 | `NOTICEOS_NETWORK` | The installation network, `<project>_installation`, which the project creates |
@@ -163,7 +169,7 @@ docker build --platform linux/arm64 --file /absolute/new/context/deploy/compose/
 | `NOTICEOS_TOWER_PORT` | The Tower's host port |
 | `NOTICEOS_APP_UID`, `NOTICEOS_APP_GID` | Owner of the private mounted files: the account that ran setup |
 | `TOWER_ALLOWED_HOSTS` | Additional hostnames for Tower, separated by commas or spaces |
-| `NOTICEOS_COMMANDS` | Only without a checkout: the launcher the commands run through, `${NOTICEOS_INSTALLATION}/noticeos` |
+| `NOTICEOS_COMMANDS` | Only without a checkout: the launcher the commands run through, `${NOTICEOS_INSTALLATION}/notice` |
 
 [`compose.yaml`](compose.yaml) also passes the app the installation's
 host-side values, `NOTICEOS_HOST_*`: the folder, the Tower's address and port,
@@ -239,9 +245,9 @@ pnpm os:capacity     # the store's size and growth per table; -- --json
 pnpm os:mcp          # at a terminal, the line that connects an agent to the Tower's /api/mcp; run by an agent, the same server over stdio; -- --actor <name>
 ```
 
-Without a checkout, run each as `~/noticeos/noticeos <command>`, with the same
+Without a checkout, run each as `~/notice/notice <command>`, with the same
 options and no `--` ([above](#install-with-docker-alone)).
-For example, `~/noticeos/noticeos run-job --id panel-refresh` rebuilds local
+For example, `~/notice/notice run-job --id panel-refresh` rebuilds local
 research summaries. The supported IDs, Tower action and refusal behavior are
 documented in [Run one local job now](../../scripts/README.md#run-one-local-job-now).
 
@@ -299,14 +305,14 @@ time in each workspace, and a requested run goes ahead of scheduled work that
 is waiting. When its job is paused, or stops collecting a site, before the run
 starts, the job's history shows it as **Skipped** with the reason. Viewers
 cannot start runs. Backups cover every workspace on the server, so run one by
-hand with `noticeos backup`.
+hand with `notice backup`.
 
-`noticeos collect` works in customer mode for one thing: past days of the two
+`notice collect` works in customer mode for one thing: past days of the two
 Google Analytics visitor reports, for one site of the one declared workspace and
 at most 31 days at a time.
 
 ```sh
-~/noticeos/noticeos collect --asset example.com --families visitor-devices,visitor-landings --start 2026-09-01 --end 2026-09-28
+~/notice/notice collect --asset example.com --families visitor-devices,visitor-landings --start 2026-09-01 --end 2026-09-28
 ```
 
 It needs `googleDaily` and `extendedArchives`, runs as the site's own archive
@@ -325,7 +331,7 @@ out of time is recorded as `request_timeout`, and one that cannot reach the
 provider as `request_failed`, each with the error it hit, such as
 `Network error after 170 ms: fetch failed getaddrinfo EAI_AGAIN`.
 
-`noticeos logs noticeos` shows one JSON line per event in customer mode:
+`notice logs noticeos` shows one JSON line per event in customer mode:
 
 - `"event":"start"`: the app started, after an update or a restart.
 - `"event":"job"`: a run ended. It gives the job, the workspace ID, the
@@ -345,14 +351,14 @@ The lines hold no addresses, keys, request or response bodies, email
 addresses or site names. The hash that stands for a site is a plain SHA-256 of
 its asset ID and, for an archive job, the report. Someone who has the log and
 guesses a site can compute the same hash and confirm it, so share the log only
-with people who may know which sites the workspace has. `noticeos update`
+with people who may know which sites the workspace has. `notice update`
 recreates the container, and the new container starts an empty log.
 
 The app keeps the same lines in the installation's folder, where an update
 leaves them. To read what it logged before an update:
 
 ```sh
-tail -n 200 ~/noticeos/state/.local/compose-customer/app.log
+tail -n 200 ~/notice/state/.local/compose-customer/app.log
 ```
 
 Older lines are in `app.log.1` beside it. Each file holds up to 5 MB, and the
@@ -424,9 +430,9 @@ A workspace owner or operator can change a site's **Metrics endpoint** in its
 Settings only to an address listed for that site; any other address is refused
 with **This server may not read that address**.
 
-From a checkout, run `pnpm os:customer-check` to check the prepared config, workspace, identity login, schedule grant, network and compiled app before the switch. The current installation launcher exposes the same check as `noticeos customer-check`. The check runs inside the app container. With mounted source, it builds the checkout in a temporary directory and removes that directory after verification.
+From a checkout, run `pnpm os:customer-check` to check the prepared config, workspace, identity login, schedule grant, network and compiled app before the switch. The current installation launcher exposes the same check as `notice customer-check`. The check runs inside the app container. With mounted source, it builds the checkout in a temporary directory and removes that directory after verification.
 
-The app reads `state/installation/customer-runtime.enabled` on startup. To select customer mode in an approved disposable rehearsal, write `noticeos-compose-customer/1` followed by a newline into that file with the same ownership and permissions, then run `pnpm os:restart:noticeos` or the installation launcher's `noticeos restart noticeos`. On a single-workspace database, remove the enable file and restart the app again to return to standalone. Postgres, archives and the connected Ntasks project keep writes made during the rehearsal. The customer scheduler holds no database connection between its minute ticks. Each scheduled job occurrence is claimed in the store's job journal, so a second customer scheduler on the same database runs none of them again. The journal keeps every run in full for 30 days and every run that did not succeed for good. After 30 days, each job's successful runs of one UTC day become one line with their count and last outcome, and the store refuses to run any of them again. Paid jobs (DataForSEO and the portfolio briefing) keep every run. The day lines come with migration 0044: apply it with `noticeos migrate --apply` before updating to this version. Until it is applied, this version removes nothing and runs its jobs as before.
+The app reads `state/installation/customer-runtime.enabled` on startup. To select customer mode in an approved disposable rehearsal, write `noticeos-compose-customer/1` followed by a newline into that file with the same ownership and permissions, then run `pnpm os:restart:noticeos` or the installation launcher's `notice restart noticeos`. On a single-workspace database, remove the enable file and restart the app again to return to standalone. Postgres, archives and the connected Ntasks project keep writes made during the rehearsal. The customer scheduler holds no database connection between its minute ticks. Each scheduled job occurrence is claimed in the store's job journal, so a second customer scheduler on the same database runs none of them again. The journal keeps every run in full for 30 days and every run that did not succeed for good. After 30 days, each job's successful runs of one UTC day become one line with their count and last outcome, and the store refuses to run any of them again. Paid jobs (DataForSEO and the portfolio briefing) keep every run. The day lines come with migration 0044: apply it with `notice migrate --apply` before updating to this version. Until it is applied, this version removes nothing and runs its jobs as before.
 
 #### What customer mode leaves out
 
@@ -441,7 +447,7 @@ With `googleDaily: true`, an owner's or operator's Wall shows two things for eac
 - The live visitor count: users in the last 30 and the last 5 minutes, over a bar for each of the last 30 minutes. Each answer is kept for two minutes, so a site costs two realtime requests every two minutes while a Wall is open. When Google reports that a property's realtime quota is running low, the server waits 5, 15 or 60 minutes before asking again, and the Wall shows how old the count is.
 - The **Today** chart: today's activity hour by hour beside the same weekday last week, as at home. The server asks Google's standard report for today's processed minutes at most once every ten minutes, or once an hour when Google reports that the property's reporting quota is running low, and asks for last week's minutes with the first of the day's reads, and again with the first read that succeeds after Google refused one. The live counts never wait for this report: the Wall draws the last chart it has, and a newer one with its next reading, half a minute later. The first chart of the day arrives the same way. Google processes minutes two to three hours after they happen. To fill those hours, the server keeps each live read's 30 minutes for two days in their own table, `live_traffic_readings`, and deletes older ones automatically when it saves a new read and with each hourly freshness job. The scheduled `ga4-realtime` job makes the same live read every 20 minutes, so the line stays filled while no Wall is open. Google's processed minutes replace the kept ones as they arrive. Time when the server was off shows as a gap in the line, never as zero.
 
-With no Wall open, the server asks Google only for that 20-minute live read: two realtime requests per site every 20 minutes. A refused request is asked again after a minute, or after five minutes when Google answers that it has too many requests (HTTP 429), or later when Google names a later time. Apart from the kept live minutes, nothing these reads return is saved in the database. **Erase history** deletes a removed site's kept minutes with the rest of its history, and backups include them. A viewer's Wall shows neither: its **Today** tile shows the reported daily figure. The table comes with migration 0043: apply it with `noticeos migrate --apply` before updating to this version.
+With no Wall open, the server asks Google only for that 20-minute live read: two realtime requests per site every 20 minutes. A refused request is asked again after a minute, or after five minutes when Google answers that it has too many requests (HTTP 429), or later when Google names a later time. Apart from the kept live minutes, nothing these reads return is saved in the database. **Erase history** deletes a removed site's kept minutes with the rest of its history, and backups include them. A viewer's Wall shows neither: its **Today** tile shows the reported daily figure. The table comes with migration 0043: apply it with `notice migrate --apply` before updating to this version.
 
 To show upcoming meetings on the Wall, connect the calendar feeds in **Integrations** and add `{ "workspaceId": "...", "origins": ["https://calendar.google.com"] }` to `calendars`, one entry per workspace. List the HTTPS origin of every feed, without its path: the path is a secret and stays in the encrypted connection. A feed at any other address is not requested. Saving or testing one says **This server may not read that address**, and the Wall leaves its meetings out. Workspace owners and operators see the meetings; a viewer does not.
 
@@ -468,9 +474,9 @@ Both grants expire. [Renew each one](../../scripts/README.md#renew-a-workspaces-
 
 Preflight checks that the selected webhook matches the saved Discord connection and that the automatic task grant is active. These two checks run against the local database. The search review job checks the published version against the collected reports before it creates a task. Outcome updates use saved measurements. The separate service grant and the selected Ntasks project's write access must both be active. To stop automatic filings, pause **Search review tasks** and **Outcome task updates** in the schedule editor, or revoke the dedicated service grant. Manual task editing uses the existing Tower connection.
 
-With a configured backup worker, the preflight checks the private backup request channel and verifies access to the saved Ntasks workspace's backup route. In **Integrations → Ntasks**, connect the project-scoped **Service credential**, the **Ntasks workspace ID**, and a separate **Backup credential** with only backup access. The readiness check requires the customer schedule, compiled Tower and ingest Workers, and a ready backup worker. If Ntasks or the backup worker does not answer while the app starts, the app repeats the check until both do. `noticeos backup` runs a manual backup alongside the nightly schedule. `noticeos run-job` remains in the standalone profile; in customer mode people use **Run now** in the app. See the [backup and restore procedure](backup.README.md).
+With a configured backup worker, the preflight checks the private backup request channel and verifies access to the saved Ntasks workspace's backup route. In **Integrations → Ntasks**, connect the project-scoped **Service credential**, the **Ntasks workspace ID**, and a separate **Backup credential** with only backup access. The readiness check requires the customer schedule, compiled Tower and ingest Workers, and a ready backup worker. If Ntasks or the backup worker does not answer while the app starts, the app repeats the check until both do. `notice backup` runs a manual backup alongside the nightly schedule. `notice run-job` remains in the standalone profile; in customer mode people use **Run now** in the app. See the [backup and restore procedure](backup.README.md).
 
-The workspace in `workspaces` shows the backups and gets their alerts. If it is deleted, no other customer sees them. Set `operatorEmail` to the address of the person who runs the server. Until you put another customer in `workspaces`, the app emails that address when a nightly backup fails, through the relay that `mailDelivery` names. One email covers every failed night until a backup finishes, and it names no customer. An older version of the app that does not know `operatorEmail` does not start with it, so take it out before `noticeos rollback`.
+The workspace in `workspaces` shows the backups and gets their alerts. If it is deleted, no other customer sees them. Set `operatorEmail` to the address of the person who runs the server. Until you put another customer in `workspaces`, the app emails that address when a nightly backup fails, through the relay that `mailDelivery` names. One email covers every failed night until a backup finishes, and it names no customer. An older version of the app that does not know `operatorEmail` does not start with it, so take it out before `notice rollback`.
 
 Run the isolated full-image test with a prepared local proof image tagged `noticeos-local:compose-proof-<id>`.
 
@@ -500,10 +506,10 @@ A customer server with a home-network or loopback address opens a temporary Goog
 
 The running app and its Compose settings must both include Google setup. On an older release, follow [the normal update procedure](#update-the-app-from-main). With a mounted checkout, use [the settings review](#change-a-setting) to apply the new app declaration once before opening setup.
 
-1. With the customer Tower running, open Terminal on that Mac. From the installation folder run `./noticeos customer-google-setup open`. From an attached checkout run `pnpm os:customer-google-setup -- open`.
+1. With the customer Tower running, open Terminal on that Mac. From the installation folder run `./notice customer-google-setup open`. From an attached checkout run `pnpm os:customer-google-setup -- open`.
 2. Open the printed `127.0.0.1` address in your browser. It uses your existing Tower port. Sign in with your usual Tower account and choose the same workspace.
 3. Open **Integrations**, choose **Google** or **AdSense**, and follow the setup steps. If you need to register a Google client, use the redirect address shown in this setup window. With the host's Google app set in the bootstrap file, the panel has one button and no client to register.
-4. Restore normal Tower access with `./noticeos customer-google-setup close` from the installation folder or `pnpm os:customer-google-setup -- close` from the checkout. Close setup even if Google denies access or setup is interrupted.
+4. Restore normal Tower access with `./notice customer-google-setup close` from the installation folder or `pnpm os:customer-google-setup -- close` from the checkout. Close setup even if Google denies access or setup is interrupted.
 
 If the usual Tower address does not come back after an interruption, wait until Docker is running, then run the same close command again. It can restore the original app from the saved setup record. Finish closing setup before updating Notice or changing its installation settings.
 
@@ -574,7 +580,7 @@ from Compose, so a port moved this way needs no other edit.
 ## Update the app from main
 
 This section is for a checkout. An installation without one updates with
-`noticeos update` ([above](#install-with-docker-alone)). For a public server
+`notice update` ([above](#install-with-docker-alone)). For a public server
 with sign-in on, [Run the Cloud server](../cloud/server.md) gives the update,
 rollback, backup and restore steps.
 

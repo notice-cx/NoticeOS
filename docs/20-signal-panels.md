@@ -456,7 +456,7 @@ reached. The finding measures a difference in behavior. It does not establish
 its cause, so confirm one, for example with the two visitor reports above,
 before you act on it.
 
-Without a checkout it is `~/noticeos/noticeos collect` with the same options
+Without a checkout it is `~/notice/notice collect` with the same options
 and no `--`, in standalone and customer mode. Days already saved are not read
 again. The command names the days still missing, and running it again collects
 only those. The next panel build includes the days it collected, even when they

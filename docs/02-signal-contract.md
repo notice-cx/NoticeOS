@@ -191,7 +191,7 @@ timeouts. Limits cause refusal, never a partial apply. Alert changes and the
 receipt commit together. Retrying an applied token returns its receipt without
 duplicating changes; receipts follow `job_runs` retention, and an expired token
 with no receipt cannot apply again. The standalone installation launcher also
-supports `noticeos refresh-anomalies --asset example.com`.
+supports `notice refresh-anomalies --asset example.com`.
 
 Both the preview read and apply against an existing installation require
 specific operator approval under the production-access policy.

@@ -189,7 +189,7 @@ describe("the sign-in in the panel", () => {
       fireEvent.click(screen.getByRole('button', { name: 'Copy the checkout command to close Google setup' }));
     });
     expect(copyText.mock.calls.map(([text]) => text)).toEqual([
-      './noticeos customer-google-setup open', './noticeos customer-google-setup close',
+      './notice customer-google-setup open', './notice customer-google-setup close',
       'pnpm os:customer-google-setup -- open', 'pnpm os:customer-google-setup -- close',
     ]);
   });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Set up a new Notice installation on this Docker host and start it.
 //
-//   pnpm os:setup                          ~/noticeos, the Tower on http://127.0.0.1:5173/
+//   pnpm os:setup                          ~/notice, the Tower on http://127.0.0.1:5173/
 //   pnpm os:setup -- --dir <folder>        the installation somewhere else
 //   pnpm os:setup -- --offsite <folder>    hand finished backups to a folder a sync client carries off the machine
 //   pnpm os:setup -- --tower-port <n>      the Tower on another port
@@ -37,7 +37,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { dockerPortFree, imageInstallation } from './image-installation.mjs';
-import { copyStack, installationChoices, installationPaths, installationSelector, renderInstallationEnv, DEFAULTS, LAUNCHER, STACK_DIR } from './installation-layout.mjs';
+import { copyStack, installationChoices, installationPaths, installationSelector, renderInstallationEnv, DEFAULT_FOLDER, DEFAULTS, EARLIER_FOLDER, ENV_FILE, LAUNCHER, LAUNCHER_SOURCE, STACK_DIR } from './installation-layout.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 import { localDockerEndpoint } from './postgres-compose.mjs';
 import { writeSecrets } from './postgres-secrets.mjs';
@@ -88,7 +88,9 @@ export function parseOptions(argv) {
   if (BROWSER_BLOCKED.has(towerPort)) refuse(`browsers refuse to open port ${towerPort}; choose another, such as 6100.`);
   return {
     help: values.help === true,
-    dir: absolute(values.dir) ?? path.join(os.homedir(), 'noticeos'),
+    dir: absolute(values.dir) ?? path.join(os.homedir(), DEFAULT_FOLDER),
+    // The folder setup used before: with none named, an installation there stops setup.
+    earlier: values.dir === undefined ? path.join(os.homedir(), EARLIER_FOLDER) : null,
     offsite: absolute(values.offsite) ?? null,
     towerPort,
     project: values.project ?? DEFAULTS.project,
@@ -165,7 +167,7 @@ export function writeInstallation(choices, { backup, offsite, root = ROOT, rando
   }
   if (fromImage) {
     copyStack(root, path.join(choices.dir, STACK_DIR));
-    fs.writeFileSync(path.join(choices.dir, LAUNCHER), fs.readFileSync(path.join(root, 'deploy', 'compose', LAUNCHER)), { flag: 'wx', mode: 0o755 });
+    fs.writeFileSync(path.join(choices.dir, LAUNCHER), fs.readFileSync(path.join(root, LAUNCHER_SOURCE)), { flag: 'wx', mode: 0o755 });
   }
   file(paths.env, renderInstallationEnv({ ...choices, launcher: fromImage }));
   return { paths, ownerUrl: internal('owner.url') };
@@ -186,6 +188,7 @@ export async function setup(options, { run = runCommand, env = process.env, out 
   // Everything is checked before anything is made. Moving a legacy stack in needs a checkout.
   const legacy = (clause) => fromImage ? '' : clause;
   if (fs.existsSync(options.selectorFile)) refuse(`${options.selectorFile} already selects an installation; pnpm os:status shows it${legacy(', and pnpm os:convert-legacy moves a legacy one into the layout')}.`);
+  if (options.earlier && fs.existsSync(path.join(options.earlier, ENV_FILE))) refuse(`${options.earlier} already holds an installation. For another one, name its own folder and project with --dir and --project.`);
   const folder = folderRefusal(options.dir, root);
   if (folder) refuse(folder);
   if (options.offsite && !fs.lstatSync(options.offsite, { throwIfNoEntry: false })?.isDirectory()) refuse(`the offsite folder ${options.offsite} does not exist; a missing sync folder is never made locally.`);

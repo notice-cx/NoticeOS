@@ -21,7 +21,7 @@ The app runs from one read-only image and **never** creates or migrates a databa
 
 The stack has one definition for every installation, `deploy/compose/stack.yaml`. An installation is a folder that definition reads: [one Docker command](/start/install-with-docker) or [`pnpm os:setup`](/start/install-from-source) makes a new one, and `pnpm os:convert-legacy` moves a legacy one into it. Nobody writes a Compose file.
 
-An installation set up with Docker alone has no checkout. Its folder keeps a copy of the definition, and its `noticeos` launcher runs each command: where this page shows `pnpm os:apply -- --confirm apply`, run `~/noticeos/noticeos apply --confirm apply`.
+An installation set up with Docker alone has no checkout. Its folder keeps a copy of the definition, and its `notice` launcher runs each command: where this page shows `pnpm os:apply -- --confirm apply`, run `~/notice/notice apply --confirm apply`.
 
 ## The installation folder
 
@@ -32,7 +32,7 @@ An installation set up with Docker alone has no checkout. Its folder keeps a cop
 | `spokes/` | Task repositories, mounted at `/spokes` |
 | `postgres-secrets/` | The database logins |
 | `backup/` | The backup worker's settings, its working folders, exporter checkouts and the offsite handoff |
-| `noticeos` | Without a checkout: the launcher every command runs through |
+| `notice` | Without a checkout: the launcher every command runs through. An older installation calls it `noticeos` |
 | `stack.json` | Without a checkout: the selector that points the commands at this folder |
 | `stack/` | Without a checkout: the stack definition, copied from the image the app runs |
 
@@ -49,9 +49,9 @@ Two ports are published outside the stack's network: the Tower's, and Postgres's
    pnpm os:apply
    ```
 
-   Without a checkout, run `~/noticeos/noticeos apply`. It lists each change (a port, a setting such as `TOWER_ALLOWED_HOSTS`, the app's user, a folder) and the services it recreates.
+   Without a checkout, run `~/notice/notice apply`. It lists each change (a port, a setting such as `TOWER_ALLOWED_HOSTS`, the app's user, a folder) and the services it recreates.
 
-3. Type `apply` to apply it. Without a terminal, run `pnpm os:apply -- --confirm apply` (`~/noticeos/noticeos apply --confirm apply`).
+3. Type `apply` to apply it. Without a terminal, run `pnpm os:apply -- --confirm apply` (`~/notice/notice apply --confirm apply`).
 
 Only the services whose settings changed are recreated: the databases first, with the app and backup worker stopped meanwhile, then the backup worker, then the app. Each waits for health. If one does not become healthy, the stack returns to the settings it last ran healthy with. `installation.env` keeps your edit, so you can fix it and apply again.
 
@@ -102,9 +102,9 @@ pnpm os:logs
 Without a checkout, run the same commands through the folder's launcher:
 
 ```sh
-~/noticeos/noticeos status
-~/noticeos/noticeos restart
-~/noticeos/noticeos logs --lines 200
+~/notice/notice status
+~/notice/notice restart
+~/notice/notice logs --lines 200
 ```
 
 Add `-- --config /absolute/stack.json` to act on another installation's selector. The commands require existing `noticeos` and `postgres` containers, plus `backup` when present; a stopped `dolt` container from before tasks moved to Ntasks is skipped. They never create containers, pull images, apply migrations or remove volumes. An edit to `installation.env` takes effect with [`pnpm os:apply`](#change-a-setting).
@@ -113,7 +113,7 @@ Start brings up the databases, then the backup worker, then the app. Stop revers
 
 ## Update the app from main
 
-An installation without a checkout updates with `~/noticeos/noticeos update`, which moves the image and the stack definition together; see [Install with Docker](/start/install-with-docker#update-and-roll-back). The rest of this section is for a checkout.
+An installation without a checkout updates with `~/notice/notice update`, which moves the image and the stack definition together; see [Install with Docker](/start/install-with-docker#update-and-roll-back). The rest of this section is for a checkout.
 
 Committing to `main` changes the source only; it does not change what is running. `pnpm os:restart` restarts the same image. To run new code:
 

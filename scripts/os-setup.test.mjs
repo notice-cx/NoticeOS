@@ -179,9 +179,9 @@ test('from its image, with no checkout, setup runs that image and leaves the fol
   const values = readInstallationEnv(path.join(box.dir, 'installation.env'));
   assert.equal(values.NOTICEOS_APP_IMAGE, IMAGE, 'the app runs the image setup ran from, by ID');
   assert.equal(values.NOTICEOS_TOWER_PORT, '5174');
-  assert.equal(values.NOTICEOS_COMMANDS, path.join(box.dir, 'noticeos'));
+  assert.equal(values.NOTICEOS_COMMANDS, path.join(box.dir, 'notice'));
   for (const file of STACK_SOURCES) assert.ok(existsSync(path.join(box.dir, 'stack', file)), file);
-  assert.equal(statSync(path.join(box.dir, 'noticeos')).mode & 0o777, 0o755);
+  assert.equal(statSync(path.join(box.dir, 'notice')).mode & 0o777, 0o755);
   const selector = JSON.parse(readFileSync(selectorFile, 'utf8'));
   assert.deepEqual(selector.files, [path.join(box.dir, 'stack/deploy/compose/stack.yaml'), path.join(box.dir, 'stack/deploy/compose/backup.compose.yaml')]);
   assert.ok(docker.calls.filter(({ args }) => args.includes('compose')).every(({ args }) => args.includes(path.join(box.dir, 'stack/deploy/compose/stack.yaml'))));

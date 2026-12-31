@@ -15,7 +15,8 @@ read-only ones.**
 - One packaged installation in `~/noticeos`, made by `setup`
   ([step 3 of the move](owner-move.md#3-install-the-empty-app-on-the-server)):
   Postgres, the backup worker and the app. The app listens on
-  `127.0.0.1:15173` only.
+  `127.0.0.1:15173` only. When the server's folder is `~/notice`, use it and the
+  command `~/notice/notice` in every step here.
 - Sign-in, from `state/installation/customer-runtime.json` and the
   `customer-runtime.enabled` file beside it
   ([Customer mode](../compose/README.md#customer-mode-on-the-existing-app-service)).

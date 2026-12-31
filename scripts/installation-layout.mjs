@@ -16,11 +16,11 @@
 // the stack's files; the os:* commands read nothing else. An installation
 // that runs from its image, with no checkout, keeps those beside the rest:
 //
-//     noticeos             the launcher its commands run through (deploy/compose/noticeos)
+//     notice               the launcher its commands run through (deploy/compose/noticeos)
 //     stack.json           its selector
 //     stack/               the stack definition, copied from the image it runs
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -42,7 +42,16 @@ export const STACK_EXECUTABLES = Object.freeze(['db/postgres/host/first-start.sh
 /** An image installation's own copy of the stack definition, its selector and its launcher, in its folder. */
 export const STACK_DIR = 'stack';
 export const SELECTOR_FILE = 'stack.json';
-export const LAUNCHER = 'noticeos';
+export const LAUNCHER = 'notice';
+/** The launcher's name in an installation made before `LAUNCHER`. It keeps that name, which its owner's habits and schedules use. */
+export const EARLIER_LAUNCHER = 'noticeos';
+/** The launcher, relative to a checkout or an image's source: one file for both names. */
+export const LAUNCHER_SOURCE = 'deploy/compose/noticeos';
+/** The name of the launcher in `dir`, as the launcher itself decides it. */
+export const launcherName = (dir) => statSync(path.join(dir, EARLIER_LAUNCHER), { throwIfNoEntry: false })?.isFile() ? EARLIER_LAUNCHER : LAUNCHER;
+/** The folder a new installation gets when none is named, and the one it got before, both in the home folder. */
+export const DEFAULT_FOLDER = 'notice';
+export const EARLIER_FOLDER = 'noticeos';
 /** The stack definition and its optional backup layer, from a checkout. */
 export const stackFiles = (root = ROOT, { backup = true } = {}) => [
   path.join(root, 'deploy', 'compose', 'stack.yaml'),
