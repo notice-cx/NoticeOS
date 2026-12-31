@@ -107,7 +107,7 @@ Recurring costs, their fields and booking rules are on GitHub: https://github.co
 
 - [Money](/tower/financials)
 - [Connect data sources](/guides/connect-data-sources)
-- [How Notice works](/concepts/how-noticeos-thinks)
+- [How Notice works](/concepts/how-notice-works)
 
 ## Bank balances and activity
 

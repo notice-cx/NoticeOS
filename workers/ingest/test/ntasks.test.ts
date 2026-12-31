@@ -165,6 +165,7 @@ it('asks Ntasks for the Tower’s app at each address with the service credentia
   expect(await putCredential(inProfile('standalone'), { provider: 'ntasks', fields })).toMatchObject({ ok: true });
   const registrations: unknown[] = [];
   const ntasks = vi.fn<typeof fetch>(async (input, init) => {
+    if (String(input) === 'https://ntasks.example.com/api/version') return Response.json({ version: 78, oldest: 1 });
     expect(String(input)).toBe('https://ntasks.example.com/api/auth/oauth2/register');
     expect(new Headers(init?.headers).get('authorization')).toBe('Bearer synthetic-service-token');
     const metadata = JSON.parse(String(init?.body)) as { redirect_uris: string[] };
@@ -184,7 +185,28 @@ it('asks Ntasks for the Tower’s app at each address with the service credentia
   expect(await (await handleTaskServiceApp(appDoor({ redirectUri: HOME_SIGNED_IN }), inProfile('standalone'), ntasks)).json())
     .toEqual({ clientId: 'tower-at-home', registered: false, held: true });
   expect(await savedClientId()).toBe('tower-registered');
-  expect(ntasks).toHaveBeenCalledTimes(2);
+  expect(registrations).toHaveLength(2);
+});
+
+// An older Ntasks finds the app by its name and address, so another name there
+// means a second app, and everyone has to allow it again.
+it.each([
+  ['is new enough to rename the app', () => Response.json({ version: 78, oldest: 1 }), 'Notice'],
+  ['is newer', () => Response.json({ version: 90, oldest: 1 }), 'Notice'],
+  ['is older', () => Response.json({ version: 77, oldest: 1 }), 'NoticeOS Tower'],
+  ['names no version', () => Response.json({}), 'NoticeOS Tower'],
+  ['has no version route', () => Response.json({ error: 'not_found' }, { status: 404 }), 'NoticeOS Tower'],
+  ['answers a page', () => new Response('<h1>Ntasks</h1>', { headers: { 'content-type': 'text/html' } }), 'NoticeOS Tower'],
+])('registers the Tower under the name an Ntasks takes that %s', async (_, version, name) => {
+  expect(await putCredential(inProfile('standalone'), { provider: 'ntasks', fields })).toMatchObject({ ok: true });
+  const names: unknown[] = [];
+  const answer = await handleTaskServiceApp(appDoor({ redirectUri: SIGNED_IN }), inProfile('standalone'), async (input, init) => {
+    if (new URL(String(input)).pathname === '/api/version') return version();
+    names.push((JSON.parse(String(init?.body)) as { client_name: unknown }).client_name);
+    return Response.json({ client_id: 'tower-registered' }, { status: 201 });
+  });
+  expect(await answer.json()).toEqual({ clientId: 'tower-registered', registered: true, held: false });
+  expect(names).toEqual([name]);
 });
 
 it('answers only the code Ntasks refused a registration with, and saves nothing', async () => {

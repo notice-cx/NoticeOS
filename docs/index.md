@@ -17,7 +17,7 @@ hero:
       link: /start/quickstart
     - theme: alt
       text: What is Notice?
-      link: /start/what-is-noticeos
+      link: /start/what-is-notice
     - theme: alt
       text: GitHub
       link: https://github.com/notice-cx/Notice
@@ -45,4 +45,4 @@ features:
 
 ![Notice collects reports in Postgres and displays them in the Tower and Wall. Agents read reports through Notice and work on tasks through a separate Ntasks connection.](./images/noticeos-how-it-works.svg)
 
-Every reading is stored by asset and by day. A day a source has not reported stays unknown and is never counted as zero. [How Notice works](/concepts/how-noticeos-thinks) describes the loop that uses these readings.
+Every reading is stored by asset and by day. A day a source has not reported stays unknown and is never counted as zero. [How Notice works](/concepts/how-notice-works) describes the loop that uses these readings.

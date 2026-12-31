@@ -74,5 +74,5 @@ Revenue is collected daily from Mediavine and Stripe and stays an estimate until
 
 - [Record revenue and costs](/guides/record-revenue-and-costs)
 - [Connect data sources](/guides/connect-data-sources)
-- [How Notice works](/concepts/how-noticeos-thinks)
+- [How Notice works](/concepts/how-notice-works)
 - The ledger's rules in [doc 02, Signal contract](../02-signal-contract.md#revenue-cost-the-ledger-feeds-—-required); recurring costs and domain orders: https://github.com/notice-cx/Notice/blob/main/config/recurring-costs.README.md, https://github.com/notice-cx/Notice/blob/main/config/domain-costs.README.md
