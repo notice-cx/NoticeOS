@@ -225,7 +225,8 @@ export async function recordDemoSiteChecks(capability, scenario, runHygieneCheck
  * visit; the simulator writes each Monday after. */
 export async function recordDemoSearchReports(capability, scenario, writeInsightSnapshot) {
     if (typeof writeInsightSnapshot !== 'function') throw new Error('The released report writer is absent.');
-    const reports = createDemoActivity(scenario).seededReports();
+    const activity = createDemoActivity(scenario);
+    const reports = activity.withBots(activity.seededReports());
     for (const report of reports) {
         const written = await writeInsightSnapshot(capability, JSON.stringify(report), Date.parse(scenario.manifest.cutoff));
         if (!written.ok) throw new Error('The ordinary writer refused a seeded search report.');

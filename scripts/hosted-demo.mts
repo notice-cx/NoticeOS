@@ -144,7 +144,7 @@ export function createHostedDemo(options: HostedDemoOptions): {
           WHERE workspace_id=$1::uuid AND lane=$2 AND occurrence=$3 AND state='succeeded'`, [workspaceId, LANE, previous]);
         if (found.length !== 1) refuse();
       }
-      return inTransaction(tx, signal, scoped => writer.write(scoped, facts));
+      return inTransaction(tx, signal, scoped => writer.write(scoped, { ...facts, reports: activity.withBots(facts.reports) }));
     } }, { ...DEMO_ACTIVITY_DEFINITION.steps[1], run: async ({ input, signal }: { input: JobInput; signal: AbortSignal }) => {
       const intentions = activity.day(dateOf(input)).tasks;
       if (intentions.length === 0) return { skipped: 1 };

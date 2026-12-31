@@ -137,7 +137,8 @@ async function sample(store, scenario, readers, developmentProfile) {
     developmentProfile,
   }));
   await store.write(tx => seedGuideResult(tx, scenario));
-  for (const report of createDemoActivity(scenario).seededReports()) {
+  const activity = createDemoActivity(scenario);
+  for (const report of activity.withBots(activity.seededReports())) {
     const result = await readers.writeInsightSnapshot(env, JSON.stringify(report), now.getTime());
     if (!result.ok) throw new Error(`Could not seed a sample report for ${report.asset}.`);
   }
