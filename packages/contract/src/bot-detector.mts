@@ -106,7 +106,7 @@ export interface BotGroup {
     engagedShare: number | null;
     secondsPerVisit: number | null;
   };
-  /** Set by `applyBotCorrections`: what Notice had decided before a person did. */
+  /** Set once a person has spoken: what Notice says. It can be the same. */
   corrected?: { from: BotVerdict };
 }
 
@@ -227,8 +227,9 @@ export function summarizeBotReport(report: BotReport, from: string, to: string):
   const days = report.days.filter((day) => inRange(day.date));
   const byDevice = days.filter((day) => day.basis === 'devices');
   const crawled = days.filter((day) => day.basis === 'pages' && day.bots !== null);
-  // The two bases are different reports, so a share never mixes them.
-  const shareDays = byDevice.length > 0 ? byDevice : crawled;
+  // The two bases are different reports, so a share never mixes them. A day that
+  // GA4 cut had more visits than it states, so its share would be too high.
+  const shareDays = (byDevice.length > 0 ? byDevice : crawled).filter((day) => !day.truncated);
   const shareVisits = sum(shareDays.map((day) => day.visits));
   const shareBots = sum(shareDays.map((day) => day.bots ?? 0));
   const bots = knownSum(days, 'bots');
@@ -289,7 +290,7 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
   const days = new Map(report.days.map((day) => [day.date, { ...day }]));
   const groups = report.groups.map((group) => {
     const verdict = wanted.get(group.id);
-    if (verdict === undefined || verdict === group.verdict) return group;
+    if (verdict === undefined) return group;
     const groupDays = group.days.map((before) => {
       const after = { ...before, unclear: verdict === 'bot' ? 0 : before.unclear };
       const day = days.get(before.date);
@@ -308,7 +309,7 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
   const extra = new Map<string, number>();
   const crowds = report.crowds.map((crowd) => {
     const verdict = wanted.get(crowd.id);
-    if (verdict === undefined || verdict === crowd.verdict) return crowd;
+    if (verdict === undefined) return crowd;
     if (verdict === 'bot') {
       for (const day of crowd.days) extra.set(day.date, Math.max(extra.get(day.date) ?? 0, day.extra));
     }

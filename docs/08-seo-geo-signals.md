@@ -560,10 +560,12 @@ finding each encodes:
   landing pages, over up to 28 settled days. Each page counts by the smaller of
   its two session counts, so both rates share one denominator, the matched
   sessions, and the rule needs 100 of them. The card states the gap, lists
-  possible causes as unconfirmed, and names what the reports cannot compare. It
-  never says who the visitors were, never turns `first_visit` or
-  `user_engagement` counts into direct visitors (GA4 counts those events over
-  every channel), and removes no session from any report. Its answer is in
+  possible causes as unconfirmed, and names what the reports cannot compare. How
+  many direct visits look automated comes from
+  [Bot Detector](20-signal-panels.md#bot-detector). The card makes no bot verdict
+  of its own, never turns `first_visit` or `user_engagement` counts into direct
+  visitors (GA4 counts those events over every channel), and removes no session
+  from any report. Its answer is in
   `executive.json` as `directTraffic` even when no card is raised
   ([doc 20](20-signal-panels.md#direct-visits-beside-other-channels)).
 - **`query-cannibalization`** (recommendation) — ≥2 of the asset's own pages
