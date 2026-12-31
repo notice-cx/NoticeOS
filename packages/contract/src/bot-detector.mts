@@ -94,6 +94,8 @@ export interface BotGroup {
   missing: string[];
   pages: BotGroupPages;
   fix: BotFix;
+  /** Only on an unclear group: what `fix` becomes when a person calls it a bot. */
+  fixIfBot?: BotFix;
   /** The group's Direct visits, and how many of them GA4 counted as engaged. */
   direct: { visits: number; engaged: number };
   technical: {
@@ -266,6 +268,11 @@ export function summarizeBotReport(report: BotReport, from: string, to: string):
   };
 }
 
+const NO_FIX_FOR_PEOPLE: BotFix = {
+  safety: 'none', text: 'There is nothing to fix. A person said these are real people.', conditions: null,
+  catches: 0, othersMatched: 0, affected: 'A rule would leave out these people.', tests: [],
+};
+
 /** Where a group's visits count on a day. */
 function groupParts(verdict: BotVerdict, day: BotGroupDay) {
   if (verdict === 'bot') return { bots: day.visits - day.unclear, unclear: day.unclear, people: 0 };
@@ -304,7 +311,8 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
       }
       return after;
     });
-    return { ...group, verdict, certainty: null, leaning: null, days: groupDays, corrected: { from: group.verdict } };
+    const fix = verdict === 'bot' ? group.fixIfBot ?? group.fix : NO_FIX_FOR_PEOPLE;
+    return { ...group, verdict, certainty: null, leaning: null, days: groupDays, fix, corrected: { from: group.verdict } };
   });
   const extra = new Map<string, number>();
   const crowds = report.crowds.map((crowd) => {

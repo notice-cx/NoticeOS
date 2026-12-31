@@ -20,7 +20,7 @@
 
 import type {
   BotCertainty, BotCrowd, BotDay, BotEvidence, BotFix, BotGroup, BotGroupDay, BotGroupPages, BotGroupState,
-  BotLeaning, BotNote, BotReport, BotVerdict,
+  BotLeaning, BotNote, BotReport,
 } from '../packages/contract/src/bot-detector.mts';
 import { BOT_MIN_VISITS_FOR_SHARE } from '../packages/contract/src/bot-detector.mts';
 
@@ -1489,6 +1489,7 @@ export function detectBots(families: BotFamilies): BotReport {
     const largest = days.reduce((left, right) => (right.visits > left.visits ? right : left));
     const support = isBot && largest.visits >= MIN_ORDINARY_VISITS ? posthog(largest.date, largest.visits) : null;
     const direct = rows.filter((row) => row.channel.toLowerCase() === 'direct');
+    const rule = fixFor(candidate, devices, notChecked);
     return {
       id: candidate.id, kind: 'device', name: candidate.name,
       verdict: judged.verdict, certainty: judged.certainty, leaning: judged.leaning, why: judged.why,
@@ -1498,8 +1499,10 @@ export function detectBots(families: BotFamilies): BotReport {
       evidence: [...judged.evidence, ...(support ? [support] : [])],
       missing: judged.missing,
       pages: pagesOf(candidate, crawls, botVisitsOn),
-      fix: isBot ? fixFor(candidate, devices, notChecked)
-        : noFix('Notice offers no rule while it cannot tell what this is.', 'A rule could leave out people.'),
+      ...(isBot ? { fix: rule } : {
+        fix: noFix('Notice offers no rule while it cannot tell what this is.', 'A rule could leave out people.'),
+        fixIfBot: rule,
+      }),
       direct: { visits: visitsOf(direct), engaged: sum(direct.map((row) => row.engaged ?? 0)) },
       technical: technical(rows),
     };

@@ -681,6 +681,26 @@ test('a person can call an unclear group or a crowd a bot', () => {
   assertAddsUp(corrected);
 });
 
+test('the fix follows the correction', () => {
+  const unclearFix = (devices) => {
+    const found = report({ devices });
+    const [group] = found.groups;
+    const corrected = (verdict) => applyBotCorrections(found, [{ id: group.id, verdict }]).groups[0].fix;
+    return { verdict: group.verdict, before: group.fix, bot: corrected('bot'), people: corrected('people') };
+  };
+  // Nobody can tell yet, so there is no rule. Once a person can, it names the device.
+  const odd = unclearFix(everyDay.map((index) => squareBot(index, 1)));
+  assert.deepEqual([odd.verdict, odd.before.safety, odd.bot.safety, odd.people.safety], ['unclear', 'none', 'safe', 'none']);
+  assert.deepEqual(odd.bot.conditions.screens, ['1366x1366']);
+  // A person's word about the group does not make its device rare.
+  const common = unclearFix([device(5, 900, unread(900))]);
+  assert.deepEqual([common.verdict, common.bot.safety, common.bot.conditions], ['unclear', 'none', null]);
+  assert.ok(common.bot.othersMatched > 0);
+  // A confirmed bot keeps its rule, and people get none.
+  const known = unclearFix([squareBot(20, 300)]);
+  assert.deepEqual([known.verdict, known.bot, known.people.conditions], ['bot', known.before, null]);
+});
+
 test('long page addresses keep the id of a crowd short and different', () => {
   const long = (end) => `/${'a'.repeat(400)}/${end}`;
   const found = report({ sources: [source(20, long('x'), 900), source(20, long('y'), 900)] });
