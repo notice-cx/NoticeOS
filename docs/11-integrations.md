@@ -1373,13 +1373,19 @@ since, it neither uses the answers saved for that term nor buys them again, and 
 the report as incomplete. A report for which DataForSEO answered no search waits for its
 next collection, unless an outage left it owed.
 
-When a report was not stopped but could not be stored, a customer server archives it as
-described above. On a standalone installation the daily recovery stores a search panel, a
-Google AI Mode report or a list of competitor terms from the answers that were saved. It
-sends no search a second time, and records the report as incomplete when an answer is
-missing. It buys a search only when the failing storage ended the collection before that
-search was sent. A search term that was added since waits for the next weekly collection,
-and one that was removed since is left out. The recovery tries for up to two weeks.
+When a report could not be stored, a customer server archives it as described above. On a
+standalone installation the daily recovery stores a search panel, a Google AI Mode report
+or a list of competitor terms from the answers that were saved. It keeps to the searches
+that the report was begun with, also when an earlier recovery of it was stopped. It pays
+for no search a second time, and records the report as incomplete when an answer is
+missing. It buys only the searches of the report that were not sent before, or that the
+monthly cap, the credit, the login or a lost connection stopped. A search term that was
+added since waits for the next weekly collection, and one that was removed since is left
+out. The recovery tries for up to two weeks.
+
+A report can hold 32 MiB. When its saved answers are larger together, a customer server
+records that date once as failed, with the code `dataforseo_checkpoint_incomplete`, and
+does not try it again. The next weekly collection buys the report as usual.
 
 A report that the recovery still has to finish waits for the next one when its purchase
 records, its saved answers or the competitor report that it started from cannot be read.

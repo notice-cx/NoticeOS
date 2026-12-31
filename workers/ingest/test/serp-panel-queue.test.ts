@@ -37,7 +37,7 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
 } = {}) {
   expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: cap } } },
     actor: 'config:seed' }, DUE)).ok).toBe(true);
-  let now = DUE, online = true, part = 0;
+  let now = DUE, online = true, part = 0, credit = Infinity, answering = true;
   const tasks: Task[] = [], bodies: Record<string, unknown>[] = [], live: string[] = [], asked: string[] = [];
   let lists = 0, accepts: (count: number) => void = () => {};
   const fates = new Map<string, Fate[]>();
@@ -52,6 +52,7 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
     if (path.startsWith(DATAFORSEO_QUEUE_PATHS.result)) {
       const id = path.slice(DATAFORSEO_QUEUE_PATHS.result.length), task = tasks.find(item => item.id === id);
       asked.push(id);
+      if (!answering) return Response.json({ status_code: 50000, status_message: 'Internal Error.', tasks: [] }, { status: 500 });
       if (!task) return envelope({ status_code: 40401, status_message: 'Task Not Found.', result: null });
       const fate = fates.get(task.search)?.[tasks.filter(item => item.search === task.search).indexOf(task)];
       if (now < task.readyAt || fate === 'stuck') return envelope({ id, status_code: 40602, status_message: 'Task In Queue.', result: null });
@@ -74,6 +75,7 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
       return envelope({ status_code: 20000, result: result(search) }, cost);
     }
     expect(path).toBe(DATAFORSEO_QUEUE_PATHS.handIn);
+    if (tasks.length >= credit) return Response.json({ status_code: 40200, status_message: 'Payment Required.', cost: 0, tasks: [] }, { status: 402 });
     bodies.push(body);
     const fate = fates.get(search)?.[bodies.filter(item => `${String(item.keyword)} ${String(item.device)}` === search).length - 1];
     if (fate === 'never arrived') throw new TypeError('fixture connection lost');
@@ -103,6 +105,12 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
     fate(search: string, ...each: Fate[]) { fates.set(search, each); },
     wait(ms: number) { now += ms; },
     connect(up: boolean) { online = up; },
+    /** Whether DataForSEO hands out results. */
+    set answering(works: boolean) { answering = works; },
+    /** How many searches the account can still pay for in all. */
+    set credit(searches: number) { credit = searches; },
+    /** How many terms the settings of each site have from now on. */
+    set terms(count: number) { terms = count; },
     /** One part of a customer server's collection. The process ends after it. */
     async part({ closing = false, stopAtMs = Infinity, signal, personWaiting, delivery, dueAt = DUE, recoveryFollows }: { recoveryFollows?: boolean; closing?: boolean; stopAtMs?: number; signal?: AbortSignal;
       personWaiting?: () => Promise<boolean>; delivery?: 'live' | 'queue'; dueAt?: number } = {}) {
@@ -110,10 +118,20 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
       return runDataForSeoDumps(env, { ...options(delivery), signal, recoveryFollows,
         collection: { dueAt: new Date(dueAt).toISOString(), part: ++part, stopAtMs, closing, personWaiting } });
     },
+    /** The first part of the weekly collection that was due at `dueAt`. */
+    async first(dueAt: number) {
+      part = 0;
+      return this.part({ dueAt });
+    },
     /** A whole sweep of the standalone app. */
     async sweep(more: Partial<Parameters<typeof runDataForSeoDumps>[1]> = {}) {
       forgetIsolateState();
       return runDataForSeoDumps(env, { ...options(), ...more });
+    },
+    /** The daily recovery of the standalone app. */
+    async daily(more: Partial<Parameters<typeof runDataForSeoRecovery>[1]> = {}) {
+      forgetIsolateState();
+      return runDataForSeoRecovery(env, { ...options(), ...more });
     },
     /** One part of the customer server's recovery that was due at `dueAt`. */
     async recover(dueAt: number, number: number) {
@@ -129,6 +147,14 @@ const charges = () => pgRows<{ cost: number | null; completed: boolean }>(`SELEC
   FROM noticeos.dataforseo_request_charges ORDER BY reserved_at`);
 const spent = async (at: number) => (await loadMeteredDataSpend(env.STORE, new Date(at))).spentUsd;
 const landed = (rows: number, cost: number, date = '2026-08-03') => SITES.map(site => ({ site, status: 'success', code: null, message: null, rows, date, cost }));
+/** While `work` runs, the storage takes nothing whose key has one of these in it. */
+async function refusing<T>(parts: string[], work: () => Promise<T>, saved = 0): Promise<T> {
+  const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
+  let left = saved;
+  const storage = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation(((key: string, ...rest: [never, never]) =>
+    parts.some(part => key.includes(part)) && left-- <= 0 ? Promise.reject(new Error('fixture storage is full')) : put(key, ...rest)) as typeof put);
+  try { return await work(); } finally { storage.mockRestore(); }
+}
 const SEARCHES = SITES.flatMap(site => [1, 2].flatMap(term => ['mobile', 'desktop'].map(device => `${site} ${term} ${device}`))).sort();
 
 it('asks live unless the switch says otherwise', async () => {
@@ -416,7 +442,7 @@ it('collects in parts what an outage kept from the collection, under the day it 
 it.each([
   ['when the collection itself ends it', true, true, { rows: 8, code: null }],
   ['when DataForSEO can only be reached the day after that', true, false, { rows: 8, code: null }],
-  ['without the search that was not collected when a repair comes first', false, true, { rows: 6, code: 'dataforseo_partial_checkpoint_incomplete' }],
+  ['when a repair comes first', false, true, { rows: 8, code: null }],
 ] as const)('stores a panel at no further cost after the server stopped before the last answer was collected, %s', async (_, ends, reached, { rows, code }) => {
   const monday = await weekly({ sites: SITES.slice(0, 1) });
   await monday.part({ recoveryFollows: true });
@@ -433,6 +459,104 @@ it.each([
   expect((await archives()).at(-1)!.code).toBe(code);
   expect([monday.bodies.length, monday.live.length]).toEqual([4, 0]);
   expect(await spent(monday.now)).toBeCloseTo(4 * PRICE);
+});
+
+it.each(['the daily recovery', 'the weekly collection'] as const)('leaves a panel to a later repair when %s cannot reach DataForSEO for its last answer', async (job) => {
+  const monday = await weekly({ sites: SITES.slice(0, 1) }), daily = job === 'the daily recovery';
+  await monday.part({ recoveryFollows: daily });
+  monday.tasks[3]!.readyAt = monday.now + HOUR;
+  monday.wait(5 * MINUTE);
+  await monday.part({ recoveryFollows: daily });
+  const repair = () => daily ? monday.recover(monday.now, 1) : monday.first(monday.now);
+  for (const cut of ['connection', 'results'] as const) {
+    monday.wait(3 * DAY);
+    if (cut === 'connection') monday.connect(false); else monday.answering = false;
+    expect(await repair()).toMatchObject({ attempted: 0, repairDiscoveryFailed: true });
+    expect(await archives()).toEqual([]);
+    monday.connect(true);
+    monday.answering = true;
+  }
+  monday.wait(HOUR);
+  expect(await repair()).toMatchObject({ succeeded: 1, costUsd: 0, outcomes: [{ reportDate: '2026-08-03' }] });
+  expect(await archives()).toMatchObject([{ status: 'success', rows: 8, date: '2026-08-03' }]);
+  expect([monday.handedIn.length, monday.live.length]).toEqual([4, 0]);
+  expect(await spent(monday.now)).toBeCloseTo(4 * PRICE);
+});
+
+it('repairs a panel whole when a term left the settings while its answers waited, and leaves out one that DataForSEO never finished', async () => {
+  const monday = await weekly({ sites: SITES.slice(0, 1) });
+  await monday.part();
+  monday.terms = 1;
+  monday.wait(DAY);
+  expect(await monday.recover(monday.now, 1)).toMatchObject({ succeeded: 1 });
+  expect(await archives()).toMatchObject([{ status: 'success', rows: 8, date: '2026-08-03' }]);
+
+  monday.terms = 2;
+  monday.wait(6 * DAY);
+  monday.fate('meadow.example 1 mobile', undefined, 'stuck');
+  await monday.first(monday.now);
+  monday.wait(DAY);
+  expect(await monday.recover(monday.now, 1)).toMatchObject({ succeeded: 1 });
+  expect((await archives()).slice(1)).toMatchObject([{ status: 'success', rows: 6, date: '2026-08-10' }, { code: 'dataforseo_partial_checkpoint_incomplete' }]);
+  expect([monday.handedIn.length, monday.live.length]).toEqual([8, 0]);
+});
+
+it.each([
+  ['nothing could be saved', 8, ['/checkpoints/', '/raw/'], 0],
+  ['only its places in the queue could be saved', 8, ['checkpoints/dataforseo/', '/raw/'], 0],
+  ['one answer was saved, and the credit ended after four searches', 4, ['checkpoints/dataforseo/', '/raw/'], 1],
+] as const)('collects on a standalone server what waits in the queue for a panel that could not be stored, when %s', async (_, credit, parts, saved) => {
+  const monday = await weekly({ standalone: true, sites: SITES.slice(0, 1), terms: 4 });
+  monday.credit = credit;
+  expect(await refusing([...parts], () => monday.sweep(), saved)).toMatchObject({ failed: 1, outcomes: [{ errorCode: LOCAL_STORE_FAILED }] });
+  expect(monday.tasks).toHaveLength(credit);
+  monday.credit = Infinity;
+  // Added since, so it waits for the next weekly collection.
+  if (credit < 8) monday.terms = 5;
+  monday.wait(DAY);
+  expect(await monday.daily()).toMatchObject({ succeeded: 1, failed: 0 });
+  const stored = (await archives()).filter(row => row.date === '2026-08-03' && row.code !== LOCAL_STORE_FAILED);
+  expect(stored).toMatchObject([{ status: 'success', rows: 16 }]);
+  expect([monday.handedIn.length, new Set(monday.handedIn).size, monday.live.length]).toEqual([8, 8, 0]);
+  expect(await charges()).toHaveLength(credit < 8 ? 9 : 8);
+  expect(await spent(monday.now)).toBeCloseTo(8 * PRICE);
+  monday.wait(DAY);
+  expect(await monday.daily()).toMatchObject({ attempted: 0 });
+});
+
+it('collects the next day what a standalone sweep could not ask for, and what DataForSEO finished after the sweep had ended', async () => {
+  const monday = await weekly({ standalone: true });
+  await monday.sweep({ queueWait: async () => {
+    monday.wait(5 * MINUTE);
+    // The first site's answers are ready and DataForSEO does not hand them out. The second site's take all night.
+    monday.answering = false;
+    for (const task of monday.tasks.slice(4)) task.readyAt = DUE + 12 * HOUR;
+  } });
+  expect(await archives()).toMatchObject(SITES.map(() => ({ status: 'error', code: 'dataforseo_queue_unfinished', date: '2026-08-03' })));
+  monday.answering = true;
+  monday.wait(DAY);
+  expect(await monday.daily()).toMatchObject({ succeeded: 2, failed: 0 });
+  expect((await archives()).slice(2)).toMatchObject(SITES.map(site => ({ site, status: 'success', rows: 8, date: '2026-08-03' })));
+  expect([monday.handedIn.length, monday.live.length]).toEqual([8, 0]);
+  expect(await spent(monday.now)).toBeCloseTo(8 * PRICE);
+});
+
+it('hands in the rest of a panel the day after the credit ran out, and buys nothing of it live when the switch is turned back', async () => {
+  const monday = await weekly({ standalone: true, sites: SITES.slice(0, 1) });
+  monday.credit = 2;
+  expect(await monday.sweep()).toMatchObject({ failed: 1, outcomes: [{ errorCode: 'dataforseo_http_402' }] });
+  monday.credit = Infinity;
+  monday.wait(DAY);
+  expect(await monday.daily()).toMatchObject({ succeeded: 1, failed: 0 });
+  expect((await archives()).at(-1)).toMatchObject({ status: 'success', rows: 8, date: '2026-08-03' });
+  expect(monday.handedIn.toSorted()).toEqual(SEARCHES.filter(search => search.startsWith(SITES[0]!)));
+
+  monday.wait(6 * DAY);
+  await refusing(['checkpoints/dataforseo/', '/raw/'], () => monday.sweep());
+  monday.wait(DAY);
+  expect(await monday.daily({ serpPanelDelivery: 'live' })).toMatchObject({ succeeded: 1, failed: 0 });
+  expect((await archives()).at(-1)).toMatchObject({ status: 'success', rows: 8, date: '2026-08-10' });
+  expect([monday.handedIn.length, monday.live.length]).toEqual([8, 0]);
 });
 
 it.each(['live', 'queue'] as const)('buys a panel paid for through the queue no second time %s while its saved answers cannot be read', async (delivery) => {
