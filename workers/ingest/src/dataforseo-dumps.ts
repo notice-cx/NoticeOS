@@ -71,7 +71,7 @@ import { readDataForSeoAccount, recordDataForSeoBalance } from './dataforseo-bal
 import { canReserveDataForSeo, reserveDataForSeo, settleDataForSeo } from './dataforseo-budget.js';
 import { purchaseDays, readPurchases, type SearchPurchase } from './dataforseo-purchases.js';
 import { healthFailure } from './integration-health-store.js';
-import { envelopeStatusOf, failedOnItsOwn, isTransientResponse, taskMayBeResubmitted, taskStatusOf } from './dataforseo-status.js';
+import { APPROVAL_CHANGED, envelopeStatusOf, failedOnItsOwn, isTransientResponse, refusesAccount, taskMayBeResubmitted, taskStatusOf } from './dataforseo-status.js';
 import { advanceQueuedSearch, createdTaskId, QUEUE_ANSWER_KEPT_MS, QUEUE_ANSWER_LIMIT_MS, QUEUE_TICKET_PREFIX, QUEUE_UNFINISHED_ERROR, queueRequestKeys, queueTag, queueTicketFolder,
   readQueueTicket, type QueuePass, type QueueStep, type QueueTicket, type ReportPlan } from './serp-panel-queue.js';
 import {
@@ -1519,7 +1519,7 @@ async function collectDueReports(
   // One stamp per sweep on the credential. A family the dead uplink swallowed
   // says nothing about the login, so a sweep made only of those stamps nothing.
   const sweepWorked = outcomes.some((outcome) => outcome.status !== 'error');
-  const measured = outcomes.filter((outcome) => !outcome.egressDown && ![LOCAL_STORE_FAILED, QUEUE_UNFINISHED_ERROR].includes(outcome.errorCode ?? ''));
+  const measured = outcomes.filter((outcome) => !outcome.egressDown && ![LOCAL_STORE_FAILED, QUEUE_UNFINISHED_ERROR, COLLECTION_INTERRUPTED].includes(outcome.errorCode ?? ''));
   if (credentialSource === 'store' && measured.length > 0) {
     await recordCredentialOutcome(env, 'dataforseo', {
       ok: sweepWorked,
@@ -1842,15 +1842,6 @@ const isCompetitorList = (spec: ReportSpec) => spec.competitors !== undefined &&
 
 /** Whether a report waits for a search that failed this way, and is not stored without it. */
 const waitsFor = (spec: ReportSpec, code: string) => isCompetitorList(spec) ? isStopped(code) : refusesAccount(code);
-
-/** The login, the approval for it, the credit or the rate limit: no other search is
- * likely to be answered now. */
-function refusesAccount(code: string): boolean {
-  return ['dataforseo_http_402', APPROVAL_CHANGED].includes(code) || ['access', 'budget', 'rate-limit'].includes(healthFailure(code).failure);
-}
-
-/** The stored login was replaced after its approval. */
-const APPROVAL_CHANGED = 'dataforseo_approval_changed';
 
 /** Leaves out the reports an earlier part of this collection recorded as failed.
  * `stopped` has those of them whose failure is not about the report. */
@@ -2303,7 +2294,7 @@ async function collectReport(
         needsAllowance = false;
       };
       let call: { body: unknown; parsed: ParsedProviderResponse; attempts: number; costUsd: number } | null;
-      let queueStep: QueueStep | null = null;
+      let queueStep: QueueStep | null = null, failedInQueue = false;
       if (queued || needs === 'collecting') {
         const lostBefore = budget.sent.lost, confirmedBefore = budget.confirmedUsd;
         const asker = queueAsker({ authorization, egress, budget });
@@ -2339,7 +2330,8 @@ async function collectReport(
           const over = queueTimeIsOver(search.sent, budget.requestClock(), QUEUE_ANSWER_LIMIT_MS);
           const neverAccepted = queueStep.kind === 'unanswered' && queueStep.neverAccepted === true && !closes;
           // Only a person buys a search again that DataForSEO took and did not finish.
-          if (queueStep.kind === 'answered' || neverAccepted || (over && budget.byPerson)) queueStep = null;
+          failedInQueue = queueStep.kind === 'answered';
+          if (failedInQueue || neverAccepted || (over && budget.byPerson)) queueStep = null;
           else if (!over) queueStep = { kind: 'waiting' };
         }
         if (queueStep?.kind === 'waiting') {
@@ -2361,7 +2353,9 @@ async function collectReport(
           lastTaskError = queueStep.error;
           // DataForSEO keeps the answer for 30 days, so the daily recovery asks for it again.
           if (waits && !closes && !asker.reached) {
-            missed = new SignalError(QUEUE_UNFINISHED_ERROR, 'DataForSEO could not be asked for the answer to a search that it was paid for.');
+            // On a customer server the recovery goes on only with a report that was stopped (`isStopped`).
+            missed = new SignalError(budget.fenceUnsettled ? COLLECTION_INTERRUPTED : QUEUE_UNFINISHED_ERROR,
+              'DataForSEO did not give the answer to a search that it was paid for.');
           }
           continue;
         }
@@ -2376,7 +2370,7 @@ async function collectReport(
           await allowRest();
           call = await callProvider(spec, body, target.asset, identity, authorization, egress, budget, until,
             // A search the queue could not answer may be bought again on a person's own press.
-            spec.name === 'serp-panel' && !ticket ? { identity, queue: false } : undefined);
+            spec.name === 'serp-panel' && !ticket && !failedInQueue ? { identity, queue: false } : undefined);
         } catch (error) {
           const failure = normalizeSignalError(error, `DataForSEO ${spec.name} request failed.`);
           // One lost search says nothing about the next, so a panel in parts asks for the rest. So
@@ -2935,6 +2929,7 @@ async function repairState(env: IngestEnv, item: PlannedReport, panel: SerpPanel
 async function collectWaiting(env: IngestEnv, item: PlannedReport, date: string, waiting: SearchState[], queue: QueueAccess): Promise<boolean> {
   const { target, report } = item, { budget } = queue;
   const objects = await signalObjectScope(env);
+  let finished = true;
   for (const one of waiting) {
     const { body, label } = one.asks!, plan = one.ticket?.plan;
     const key = await dataForSeoCheckpointKey(env, target, report, date, body, label);
@@ -2950,7 +2945,7 @@ async function collectWaiting(env: IngestEnv, item: PlannedReport, date: string,
     }, { asset: target.asset, reportDate: date, requestHash: requestHashOf(key), identity: one.search, ticket: one.ticket }, serpPanelCallUsd('queue'));
     if (!asker.reached || step.kind !== 'answered') {
       // DataForSEO still has an answer that it refuses to give, until it deletes it.
-      if (!queueTimeIsOver(one, budget.requestClock(), asker.reached ? QUEUE_ANSWER_LIMIT_MS : QUEUE_ANSWER_KEPT_MS)) return false;
+      if (!queueTimeIsOver(one, budget.requestClock(), asker.reached ? QUEUE_ANSWER_LIMIT_MS : QUEUE_ANSWER_KEPT_MS)) finished = false;
       continue;
     }
     let parsed: ParsedProviderResponse;
@@ -2959,7 +2954,7 @@ async function collectWaiting(env: IngestEnv, item: PlannedReport, date: string,
     await writeDataForSeoCheckpoint(env.RAW_SIGNALS, key, answerToSave(item, date, key, answerPage(report, { body, label }, step, step), { ...step, parsed },
       plan, true), objects);
   }
-  return true;
+  return finished;
 }
 
 /** Null when the dates to repair could not be found: nothing was repaired, and

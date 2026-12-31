@@ -1286,7 +1286,11 @@ The weekly collection hands the searches of the search panels in to DataForSEO's
 queue, which is cheaper than asking for them live, and fetches the answers when they
 are ready: after five minutes on average and 45 at most. Until then the asset shows
 last week's results. A search that has no answer three hours after it was handed in is
-left out, and the report is recorded as incomplete. When the reply to a hand-in is lost,
+left out, and the report is recorded as incomplete. When DataForSEO has the answer but
+refuses to give it, the daily recovery asks again each day, and on the last day of the
+week the panel is stored without it. When DataForSEO gave no answer at all by then, no
+panel is stored, and the recovery goes on for up to a week more or until a newer panel is
+stored. When the reply to a hand-in is lost,
 the collection looks the search up in DataForSEO's list of finished searches before it
 sends it again. A person who collects a panel by hand gets it live, at up to $0.008 a
 search ([how the queue is used](../workers/ingest/README.md#the-panel-through-dataforseos-queue)).
@@ -1332,7 +1336,8 @@ site by hand in between.
 
 On a customer server, a report that was paid for on an earlier day and never
 archived is archived from its saved answers, at no cost. Answers that still wait in
-DataForSEO's queue are fetched first, for up to 30 days. The daily recovery does
+DataForSEO's queue are fetched first: for up to 30 days when the failure to store the
+report is on record, and else for seven days after the purchase. The daily recovery does
 this, and so does the weekly collection when it starts. Until it has worked, no
 scheduled collection buys the report again before its next regular date, and a run
 that leaves it out for this reason is marked as failed.
