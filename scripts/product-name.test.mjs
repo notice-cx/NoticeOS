@@ -176,11 +176,6 @@ const EARLIER_NAME = /(?<!notice-cx\/|X-)\bNotice(?:\s|<[^>]*>)*OS\b(?!-[A-Z][a-
  * what depends on it. */
 export const KEPT_TEXTS = Object.freeze([
   Object.freeze({
-    file: 'workers/ingest/src/ntasks.ts',
-    text: "NTASKS_APP_NAME = 'NoticeOS Tower'",
-    why: 'Ntasks finds the app it already has for a Tower by this name and its address.',
-  }),
-  Object.freeze({
     file: 'packages/postgres/src/identity-engine.mts',
     text: "appName: 'NoticeOS'",
     why: "The sign-in library's own setting; no screen or message shows it.",
@@ -372,7 +367,7 @@ test('a kept text is kept in its own file only', () => {
     assert.deepEqual(earlierNameLines(file, text), [], file);
     assert.equal(earlierNameLines('apps/tower/src/example.tsx', text).length, 1, text);
   }
-  assert.equal(earlierNameLines('workers/ingest/src/ntasks.ts', "label: 'NoticeOS Tower'").length, 1, 'another use in the same file');
+  assert.equal(earlierNameLines('packages/postgres/src/identity-engine.mts', "label: 'NoticeOS Tower'").length, 1, 'another use in the same file');
 });
 
 test('nothing a person reads calls the product by its earlier name', () => {

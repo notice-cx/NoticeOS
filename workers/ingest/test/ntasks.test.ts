@@ -171,12 +171,12 @@ it('asks Ntasks for the Tower’s app at each address with the service credentia
     registrations.push(metadata);
     // Ntasks registers one app per address, and holds a home-network one until an owner allows it.
     const home = metadata.redirect_uris[0] === HOME_SIGNED_IN;
-    return Response.json({ client_id: home ? 'tower-at-home' : 'tower-registered', client_name: 'NoticeOS Tower', redirect_uris: metadata.redirect_uris,
+    return Response.json({ client_id: home ? 'tower-at-home' : 'tower-registered', client_name: 'Notice', redirect_uris: metadata.redirect_uris,
       held_redirect_uris: home ? [HOME_SIGNED_IN] : [] }, { status: 201 });
   });
   expect(await (await handleTaskServiceApp(appDoor({ redirectUri: SIGNED_IN }), inProfile('standalone'), ntasks)).json())
     .toEqual({ clientId: 'tower-registered', registered: true, held: false });
-  expect(registrations).toEqual([expect.objectContaining({ client_name: 'NoticeOS Tower', redirect_uris: [SIGNED_IN], token_endpoint_auth_method: 'none',
+  expect(registrations).toEqual([expect.objectContaining({ client_name: 'Notice', redirect_uris: [SIGNED_IN], token_endpoint_auth_method: 'none',
     scope: 'tasks:read tasks:write tasks:decide offline_access' })]);
   expect(await savedClientId()).toBe('tower-registered');
   expect((await resolveCredential(inProfile('standalone'), 'ntasks', 'store-only')).fields).toEqual({ ...fields, NTASKS_APP_CLIENT_ID: 'tower-registered' });

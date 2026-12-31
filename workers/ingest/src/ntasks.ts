@@ -39,8 +39,9 @@ export function ntasksAppClientId(fields: Readonly<Record<string, string>>): str
   const value = fields[NTASKS_APP_CLIENT_ID]?.trim() ?? '';
   return CLIENT_ID.test(value) ? value : null;
 }
-/** The name the Tower registers under as a connected app; Ntasks shows it when a person allows it. */
-export const NTASKS_APP_NAME = 'NoticeOS Tower';
+/** The name the Tower registers under as a connected app; Ntasks shows it when a person allows it.
+ * Ntasks finds the app by the Tower's address and gives it this name, so a new name asks nobody again. */
+export const NTASKS_APP_NAME = 'Notice';
 /** What the Tower's page asks for when it signs a person in (apps/tower/src/lib/ntasks-sign-in.ts). */
 const NTASKS_APP_SCOPE = 'tasks:read tasks:write tasks:decide offline_access';
 /** Ntasks's own refusal codes, as RFC 7591 names them; nothing else of its answer is passed on. */
@@ -58,7 +59,7 @@ export type NtasksAppRegistration =
  * of the credential's Ntasks workspace: RFC 7591 registration with the
  * service credential as the initial access token (Ntasks docs/sign-in.md,
  * "Registering an app from a service"). Ntasks answers the app it already has
- * for the same name and address. Throws TaskServiceError when Ntasks gave no
+ * for the same address. Throws TaskServiceError when Ntasks gave no
  * answer, or answered 429 or 5xx, which says nothing about the registration.
  */
 export async function registerNtasksApp(fields: Record<string, string>, redirectUri: string,
