@@ -150,7 +150,7 @@ export function Figures({ parts, apart, largest }: {
           {found === 0 ? "No visit shows clear signs of a bot." : (
             <span className="wrap-anywhere">
               {largest ? <>"<bdi>{largest.name}</bdi>" made the most: {formatInt(largest.visits)}.</> : null}
-              {apart > 0 ? ` ${formatInt(apart)} came on days that are not part of the other three numbers.` : ""}
+              {apart > 0 ? ` ${parts.bots > 0 ? formatInt(apart) : "They"} came on days that are not part of the other three numbers.` : ""}
             </span>
           )}
         </Figure>

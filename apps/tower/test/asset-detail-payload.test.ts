@@ -3861,7 +3861,7 @@ describe("buildAssetDetailView — Bot Detector and a person's answer", () => {
     await writeInsightSnapshots(ctx.call, [snapshot("meadow.example-2", "meadow.example", "2026-07-04", "2026-07-05T11:30:00.000Z")]);
     const nextDay = await read("meadow.example");
     expect(nextDay.answer.to).toBe("2026-07-04");
-    await clearDecision(ctx.call, "meadow.example", "finding", key);
+    await clearDecision(ctx.call, "meadow.example", "finding", key, NOW.toISOString());
     expect(nextDay.answer.parts!.bots).toBeLessThan((await read("meadow.example")).answer.parts!.bots);
   });
 
@@ -3890,7 +3890,7 @@ describe("buildAssetDetailView — Bot Detector and a person's answer", () => {
     // Health draws no decision, so it is sent none.
     expect(await buildAssetDetailView(ctx.call, "meadow.example", DEPS, "health")).not.toHaveProperty("decisions");
 
-    await clearDecision(ctx.call, "meadow.example", "finding", botDecisionKey(bot.id));
+    await clearDecision(ctx.call, "meadow.example", "finding", botDecisionKey(bot.id), NOW.toISOString());
     for (const view of ["overview", "health"] as const) expect(await read(view), view).toBe(before);
   });
 

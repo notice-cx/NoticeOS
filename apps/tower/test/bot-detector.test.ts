@@ -8,7 +8,7 @@ import { placeCallouts } from "@/components/surface/HeroChart";
 import { botFixHandoff, botFixText, isFixable, noRuleReason, type FixableBot } from "@/lib/bot-fix-task";
 import { taskHandoffPrefill } from "@/lib/task-handoff";
 import {
-  botHeadline, botsApart, ceilPercent, dayList, floorPercent, gapSentence, roundPercent, shareSentence, upToPeople, whenItCame, withoutBots,
+  answerDays, botHeadline, botsApart, burstSentence, ceilPercent, dayList, floorPercent, gapSentence, roundPercent, shareSentence, upToPeople, whenItCame, withoutBots,
 } from "@/routes/asset-detail/bot-figures";
 import { botFixes } from "@/routes/asset-detail/bot-fixes";
 import { exampleBotReport, exampleDays, exampleSite, exampleVisitors, type ExampleVisits } from "../../../scripts/demo-bot-visits.mts";
@@ -72,11 +72,18 @@ describe("the site's current answer", () => {
     expect(botAnswer(clean).state).toBe("none");
     const unfinished = { ...clean, days: clean.days.map((day, index) => ({ ...day, provisional: index % 2 === 0, truncated: index % 2 === 1 })) };
     expect(botHeadline(botAnswer(unfinished))).toBe("Not known yet");
+    expect(answerDays(botAnswer(unfinished))).toBe("Jun 7 to Jul 4");
     const { gaps } = botAnswer({ ...clean, days: clean.days.filter((day) => day.date !== "2026-06-20") });
     expect(gaps).toEqual({ missing: ["2026-06-20"], cut: [], counting: ["2026-07-02", "2026-07-03", "2026-07-04"] });
     expect(gapSentence(gaps)).toBe("Notice has no report for Jun 20. Google Analytics is still counting Jul 2 to Jul 4.");
     expect(dayList(["2026-06-01", "2026-06-02", "2026-06-05"])).toBe("Jun 1 to Jun 2 and Jun 5");
     expect(dayList(["2026-06-01", "2026-06-03", "2026-06-05", "2026-06-07"])).toBe("4 days");
+  });
+
+  it("puts a burst beside the figures only when both are about the same days", () => {
+    const answer = botAnswer(site);
+    expect(burstSentence(answer)).toBe(`Jun 29: ${answer.burst!.text}`);
+    expect(burstSentence({ ...answer, burst: { ...answer.burst!, date: "2026-06-01" } })).toBeNull();
   });
 
   it("leaves room for everybody who could be a person", () => {

@@ -77,9 +77,10 @@ export function gapSentence({ missing, cut, counting }: BotDayGaps): string {
   ].filter(Boolean).join(" ");
 }
 
-/** The days an answer is about: those with a share, unless bots came on others. */
+/** The days an answer is about: those with a share, unless bots came on others
+ * or no day can answer. */
 export function answerRange(answer: BotAnswer): { from: string; to: string } | null {
-  const { from, to } = answer.parts && botsApart(answer) === 0 ? answer.parts : answer;
+  const { from, to } = answer.parts && botsApart(answer) === 0 && answer.state !== "cannot-tell" ? answer.parts : answer;
   return from && to ? { from, to } : null;
 }
 
@@ -101,9 +102,13 @@ export function botHeadline(answer: BotAnswer): string {
     : `At least ${formatInt(parts.bots)} of ${countVisits(parts.visits)} ${parts.bots === 1 ? "looks" : "look"} automated`;
 }
 
-/** The burst that explains the figures, dated. */
+/** The burst that explains the figures, dated. One that began before them has a
+ * total of its own, which beside theirs would read as a contradiction. */
 export function burstSentence(answer: BotAnswer): string | null {
-  return answer.burst ? `${dayRange(answer.burst.date, answer.burst.to)}: ${answer.burst.text}` : null;
+  const { burst } = answer;
+  const range = answerRange(answer);
+  if (!burst || !range || burst.date < range.from || burst.to > range.to) return null;
+  return `${dayRange(burst.date, burst.to)}: ${burst.text}`;
 }
 
 /** The share strip in words: the highest day against the others. */

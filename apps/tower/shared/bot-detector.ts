@@ -5,6 +5,7 @@
 
 import {
   applyBotCorrections,
+  readBotReport as readStoredReport,
   summarizeBotReport,
   type BotDay,
   type BotGroup,
@@ -28,19 +29,11 @@ const MIN_DAYS_SINCE = 3;
 /** The saved report, or null when the newest analysis has none this page can
  * read. Null is "not analyzed yet" and never "no bots". */
 export function readBotReport(value: string | null | undefined): BotReport | null {
-  if (!value) return null;
-  let report: Partial<BotReport> | null;
-  try {
-    // Page addresses and browser names are what visitors sent. A character that
-    // turns the direction of a line or breaks it would change the text around it.
-    report = JSON.parse(value, (_key, entry: unknown) => (typeof entry === "string" ? entry.replace(/[\p{Cc}\p{Cf}]+/gu, " ") : entry)) as Partial<BotReport> | null;
-  } catch {
-    return null;
-  }
-  const lists = [report?.days, report?.groups, report?.crowds, report?.notes, report?.missing];
-  return report?.version === 1 && typeof report.state === "string" && lists.every(Array.isArray)
-    ? report as BotReport
-    : null;
+  const report = readStoredReport(value);
+  // Page addresses and browser names are what visitors sent. A character that
+  // turns the direction of a line or breaks it would change the text around it.
+  return report && (JSON.parse(JSON.stringify(report), (_key, entry: unknown) =>
+    (typeof entry === "string" ? entry.replace(/[\p{Cc}\p{Cf}]+/gu, " ") : entry)) as BotReport);
 }
 
 /** What the site's Bot Detector tab is drawn from. */
