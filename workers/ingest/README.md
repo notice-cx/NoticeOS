@@ -2859,6 +2859,14 @@ then asks the rest live. `src/serp-panel-queue.ts` holds the queue:
   handed in is given up, and so is every open one in the collection's last part.
   The report then lands as incomplete with `dataforseo_queue_unfinished`. A term
   that ends in the meantime keeps the answers already paid for.
+- **One refused answer does not lose the others.** DataForSEO can refuse the call
+  for one result, for example with HTTP 404. The daily recovery then asks for it
+  again once a day. The panel is stored when the answer comes, or without it, as
+  incomplete, on the last day of its week. Without a daily recovery it is stored
+  without the answer once the three hours are over. While DataForSEO refuses every
+  answer, no panel is stored, and the recovery goes on for up to two weeks or until
+  a newer panel is stored. A refused login or an account without credit fails the
+  report at once, as it does for a live search.
 - **A panel that was not stored still gets its answers.** Each ticket names every
   search of its panel, as the saved answers do. The daily recovery of a
   standalone installation collects what waits in the queue, asks live for the
@@ -2868,9 +2876,15 @@ then asks the rest live. `src/serp-panel-queue.ts` holds the queue:
   reached for an answer. A repair on a customer server only collects, which costs nothing. It
   also finds a day on which the server stopped before any answer to a hand-in
   arrived, by the spend records alone. While DataForSEO cannot be reached, refuses
-  to give an answer, or still has time for a search, the repair records nothing
-  for that date, and the next one looks again. DataForSEO keeps an answer for 30
-  days. After that the panel is stored without the search, as incomplete.
+  to give an answer, or still has time for a search, the repair saves the answers
+  that it got and records nothing for that date, and the next one looks again.
+  DataForSEO keeps an answer for 30 days. After that the panel is stored without
+  the search, as incomplete.
+- **A day without a recorded failure is looked at for seven days.** A repair on a
+  customer server finds such a day by its purchases of the last seven days. If an
+  answer is still missing after that, the panel is not stored, and its paid answers
+  are lost. A day on which a panel could not be stored is on record as failed, and
+  repairs look at it until the panel is stored or given up.
 - **The archive reads like a live one.** Each page keeps the task's id and the
   recorded price, beside the answer with the final one. The week-to-week
   comparison ignores them, and the way the search was asked.

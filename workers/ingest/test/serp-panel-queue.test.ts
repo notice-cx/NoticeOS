@@ -6,6 +6,7 @@ import { loadMeteredDataSpend, SERP_PANEL_DELIVERY, serpPanelCallUsd } from '@no
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DATAFORSEO_QUEUE_PATHS } from '../../../scripts/customer-dataforseo-egress.mts';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
+import { credentialSummary, putCredential } from '../src/credentials.js';
 import { DATAFORSEO_CHECKPOINT_PREFIX, runDataForSeoDumps, runDataForSeoRecovery } from '../src/dataforseo-dumps.js';
 import { forgetIsolateState } from '../src/isolate-state.js';
 import { LOCAL_STORE_FAILED } from '../src/signal-dumps.js';
@@ -26,14 +27,16 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 interface Task { id: string; search: string; tag: string; acceptedAt: number; readyAt: number }
-type Fate = 'answer lost' | 'never arrived' | 'fails' | 'stuck' | 'withheld' | 'refused' | undefined;
+type Fate = 'answer lost' | 'never arrived' | 'fails' | 'stuck' | 'withheld' | 'login refused' | 'refused' | undefined;
 
 /** Two sites, each with two terms on two devices, and one invented provider. */
-async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, readyAfter = 5 * MINUTE, lastDay, timeZone = 'UTC' }: {
+async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, readyAfter = 5 * MINUTE, lastDay, timeZone = 'UTC', storedLogin = false }: {
   sites?: string[]; terms?: number; cap?: number; standalone?: boolean; readyAfter?: number;
   /** The last day on which the second term of each site is tracked. */
   lastDay?: string;
   timeZone?: string;
+  /** Read the login from the store, whose state the Integrations page shows. */
+  storedLogin?: boolean;
 } = {}) {
   expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: cap } } },
     actor: 'config:seed' }, DUE)).ok).toBe(true);
@@ -54,9 +57,11 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
       asked.push(id);
       asks();
       if (!answering) return Response.json({ status_code: 50000, status_message: 'Internal Error.', tasks: [] }, { status: 500 });
-      if (!task) return envelope({ status_code: 40401, status_message: 'Task Not Found.', result: null });
+      // DataForSEO keeps an answer for 30 days.
+      if (!task || now >= task.acceptedAt + 30 * DAY) return envelope({ status_code: 40401, status_message: 'Task Not Found.', result: null });
       const fate = fates.get(task.search)?.[tasks.filter(item => item.search === task.search).indexOf(task)];
       if (fate === 'withheld') return Response.json({ status_code: 40400, status_message: 'Not Found.', tasks: [] }, { status: 404 });
+      if (fate === 'login refused') return Response.json({ status_code: 40100, status_message: 'You are not authorized.', tasks: [] }, { status: 401 });
       if (now < task.readyAt || fate === 'stuck') return envelope({ id, status_code: 40602, status_message: 'Task In Queue.', result: null });
       if (fate === 'fails') return envelope({ id, status_code: 40101, status_message: 'Internal SE Error.', result: null });
       return envelope({ id, status_code: 20000, result: result(task.search) }, FINAL_PRICE);
@@ -92,7 +97,8 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
     return envelope({ id: task.id, status_code: 20100, status_message: 'Task Created.', result: null }, PRICE);
   };
   /** Without `delivery` the collection asks as it ships. */
-  const options = (delivery?: 'live' | 'queue') => ({ nowMs: now, requestClock: () => now, fetchImpl, login: 'fixture', password: 'fixture', retryBackoffMs: [0],
+  const options = (delivery?: 'live' | 'queue') => ({ nowMs: now, requestClock: () => now, fetchImpl, retryBackoffMs: [0],
+    ...(storedLogin ? {} : { login: 'fixture', password: 'fixture' }),
     monthlyCapUsd: cap, osTimeZone: timeZone, serpPanelDelivery: delivery, scheduledAssets: new Map(sites.map(site => [site, ['serp-panel']])),
     queueWait: async () => { now += 5 * MINUTE; },
     ...(standalone ? {} : { fenceUnsettled: true as const }),
@@ -161,6 +167,19 @@ async function refusing<T>(parts: string[], work: () => Promise<T>, saved = 0): 
   const storage = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation(((key: string, ...rest: [never, never]) =>
     parts.some(part => key.includes(part)) && left-- <= 0 ? Promise.reject(new Error('fixture storage is full')) : put(key, ...rest)) as typeof put);
   try { return await work(); } finally { storage.mockRestore(); }
+}
+type Monday = Awaited<ReturnType<typeof weekly>>;
+/** The whole weekly collection, with a daily recovery to follow. */
+async function collectAll(monday: Monday, standalone: boolean) {
+  if (standalone) return monday.sweep();
+  let last = await monday.part({ recoveryFollows: true });
+  while (last.unfinished && monday.now < DUE + 4 * HOUR) { monday.wait(5 * MINUTE); last = await monday.part({ recoveryFollows: true }); }
+  return last;
+}
+/** The daily recovery so many days later. That of a customer server never has a closing part. */
+async function recoverOn(monday: Monday, standalone: boolean, day: number) {
+  monday.wait(DUE - 30 * MINUTE + day * DAY - monday.now);
+  return standalone ? monday.daily() : monday.recover(monday.now, 1);
 }
 const SEARCHES = SITES.flatMap(site => [1, 2].flatMap(term => ['mobile', 'desktop'].map(device => `${site} ${term} ${device}`))).sort();
 
@@ -341,13 +360,14 @@ it.each(['customer server', 'standalone server'] as const)('fetches the second t
   expect([monday.handedIn.length, monday.live.length]).toEqual([5, 0]);
 });
 
-it.each(['its result', 'the list that names it'] as const)('stores a panel without a search 30 days after the hand-in when DataForSEO keeps refusing %s', async (refused) => {
-  const monday = await weekly({ sites: SITES.slice(0, 1) }), search = 'meadow.example 2 desktop';
-  if (refused === 'its result') {
+it.each(['its result', 'its result, which it asks for first', 'the list that names it'] as const)('stores a panel without a search 30 days after the hand-in when DataForSEO keeps refusing %s', async (refused) => {
+  const first = refused === 'its result, which it asks for first';
+  const monday = await weekly({ sites: SITES.slice(0, 1) }), search = first ? 'meadow.example 1 mobile' : 'meadow.example 2 desktop';
+  if (refused !== 'the list that names it') {
     await monday.part();
     monday.wait(5 * MINUTE);
-    // Three answers are saved. The last one and the report are not.
-    await refusing(['checkpoints/dataforseo/', '/raw/'], () => monday.part(), 3);
+    // The report is not saved, nor is the answer to this search and to any after it.
+    await refusing(['checkpoints/dataforseo/', '/raw/'], () => monday.part(), first ? 0 : 3);
     monday.fate(search, 'withheld');
   } else {
     monday.fate(search, 'answer lost');
@@ -369,6 +389,47 @@ it.each(['its result', 'the list that names it'] as const)('stores a panel witho
   expect((await archives()).slice(1)).toMatchObject([{ status: 'success', rows: 6, date: '2026-08-03' }, { status: 'error', code: 'dataforseo_partial_checkpoint_incomplete' }]);
   const { repairDiscoveryFailed, attempted } = await monday.recover(monday.now, 1);
   expect([repairDiscoveryFailed, attempted, monday.handedIn.length, monday.live.length]).toEqual([undefined, 0, 4, 0]);
+});
+
+it.each(['customer server', 'standalone installation'] as const)('stores a panel without the one search whose result DataForSEO refuses, in the last daily recovery of its week on a %s', async (kind) => {
+  const standalone = kind === 'standalone installation', monday = await weekly({ sites: SITES.slice(0, 1), standalone, storedLogin: true });
+  await putCredential(env, { provider: 'dataforseo', fields: { DATAFORSEO_LOGIN: 'fixture', DATAFORSEO_PASSWORD: 'fixture' } });
+  monday.fate('meadow.example 1 mobile', 'withheld');
+  await collectAll(monday, standalone);
+  // The login is not what failed.
+  expect((await credentialSummary(env, 'dataforseo'))!.lastError).toBeNull();
+  expect(await archives()).toMatchObject([{ status: 'error', code: standalone ? 'dataforseo_queue_unfinished' : 'dataforseo_collection_incomplete' }]);
+  for (let day = 1; day <= 5; day++) await recoverOn(monday, standalone, day);
+  expect((await archives()).filter(({ status }) => status !== 'error')).toEqual([]);
+  await recoverOn(monday, standalone, 6);
+  expect((await archives()).slice(-2)).toMatchObject([{ status: 'success', rows: 6, date: '2026-08-03' }, { status: 'error', code: expect.stringMatching(/^dataforseo_partial_/u) }]);
+  await recoverOn(monday, standalone, 7);
+  expect([monday.handedIn.length, monday.live.length, await spent(monday.now)]).toEqual([4, 0, expect.closeTo(4 * PRICE)]);
+});
+
+it.each(['customer server', 'customer server that stopped on that day', 'standalone installation'] as const)('stores a panel whole when DataForSEO refuses every result for seven days and gives them on the eighth, on a %s', async (kind) => {
+  const standalone = kind === 'standalone installation', monday = await weekly({ sites: SITES.slice(0, 1), standalone });
+  const panel = SEARCHES.filter(search => search.startsWith(SITES[0]!));
+  for (const search of panel) monday.fate(search, 'withheld');
+  if (kind === 'customer server that stopped on that day') await monday.part({ recoveryFollows: true });
+  else await collectAll(monday, standalone);
+  for (let day = 1; day <= 6; day++) await recoverOn(monday, standalone, day);
+  expect((await archives()).filter(({ status }) => status !== 'error')).toEqual([]);
+  for (const search of panel) monday.fate(search);
+  await recoverOn(monday, standalone, 7);
+  expect((await archives()).at(-1)).toMatchObject({ status: 'success', code: null, rows: 8, date: '2026-08-03' });
+  expect([monday.handedIn.length, monday.live.length, await spent(monday.now)]).toEqual([4, 0, expect.closeTo(4 * PRICE)]);
+});
+
+it('fails a panel at once when DataForSEO refuses the login for a result, and finishes it the next day', async () => {
+  const monday = await weekly({ sites: SITES.slice(0, 1), standalone: true });
+  monday.fate('meadow.example 1 desktop', 'login refused');
+  expect(await monday.sweep()).toMatchObject({ failed: 1, outcomes: [{ errorCode: 'dataforseo_http_401' }] });
+  expect(monday.now).toBeLessThan(DUE + 10 * MINUTE);
+  monday.fate('meadow.example 1 desktop');
+  await recoverOn(monday, true, 1);
+  expect((await archives()).at(-1)).toMatchObject({ status: 'success', rows: 8, date: '2026-08-03' });
+  expect([monday.handedIn.length, monday.live.length]).toEqual([4, 0]);
 });
 
 it('hands a search DataForSEO could not do in at most three times, each with its own reservation', async () => {
@@ -707,6 +768,19 @@ it('has the daily recovery of a standalone installation done before the weekly c
   expect((await archives()).filter(({ status }) => status === 'success')).toMatchObject([
     { site: SITES[0], rows: 8, date: '2026-08-02' }, { site: SITES[1], rows: 8, date: '2026-08-03' }]);
   expect([...monday.tasks.map(({ search }) => search), ...monday.live].toSorted()).toEqual(SEARCHES);
+});
+
+it('asks live, once, for a search whose hand-in answer was lost on the day of an outage and that DataForSEO then failed on', async () => {
+  const monday = await weekly({ standalone: true, sites: SITES.slice(0, 1) }), search = 'meadow.example 1 desktop';
+  monday.accepts = count => { if (count === 2) monday.connect(false); };
+  monday.fate(search, 'answer lost');
+  await monday.sweep();
+  expect(monday.tasks.map(task => task.search)).toEqual(['meadow.example 1 mobile', search]);
+  monday.connect(true);
+  monday.fate(search, 'fails');
+  await recoverOn(monday, true, 1);
+  expect((await archives()).at(-1)).toMatchObject({ status: 'success', rows: 8, date: '2026-08-03' });
+  expect([monday.tasks.length, monday.live.toSorted()]).toEqual([2, ['meadow.example 1 desktop', 'meadow.example 2 desktop', 'meadow.example 2 mobile']]);
 });
 
 it('collects the day after an outage what a standalone sweep had handed in, and asks the rest live, also what never arrived', async () => {

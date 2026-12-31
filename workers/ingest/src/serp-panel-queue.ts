@@ -1,7 +1,7 @@
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { DATAFORSEO_QUEUE_PATHS } from '../../../scripts/customer-dataforseo-egress.mts';
 import { openDataForSeoAttempt, settleDataForSeo } from './dataforseo-budget.js';
-import { envelopeStatusOf, isTransientResponse, taskMayBeResubmitted, taskStatusOf } from './dataforseo-status.js';
+import { envelopeStatusOf, isTransientResponse, refusesAccount, taskMayBeResubmitted, taskStatusOf } from './dataforseo-status.js';
 import { arrayField, asRecord, stringField } from './shared.js';
 import type { SignalObjectScope } from './signal-objects.js';
 import { SignalError } from './signal-store.js';
@@ -257,8 +257,12 @@ export async function advanceQueuedSearch(queue: SearchQueue, search: QueuedSear
 
 /** What a result call says about its search. Null when it is about the call. */
 function verdict({ status, body }: { status: number; body: unknown }): 'in queue' | 'answered' | 'failed' | null {
-  // A refused login is no search's answer either, but it fails the report as it does a live one.
-  if (status !== 200 || envelopeStatusOf(body) !== 20000) return isTransientResponse(status, body) ? null : 'answered';
+  if (status !== 200 || envelopeStatusOf(body) !== 20000) {
+    if (isTransientResponse(status, body)) return null;
+    // A refused account is no search's answer either, but it fails the report as it does a live one. Any
+    // other refusal is about this one result: DataForSEO has it and can still give it to a later call.
+    return refusesAccount(`dataforseo_${status === 200 ? envelopeStatusOf(body) : `http_${status}`}`) ? 'answered' : 'in queue';
+  }
   // 20100 created, 40601 handed over, 40602 in the queue. 40401, task not found,
   // is kept waiting too: this id was accepted.
   if ([20100, 40601, 40602, 40401].includes(taskStatusOf(body) ?? 0)) return 'in queue';

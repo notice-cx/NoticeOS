@@ -1,3 +1,4 @@
+import { healthFailure } from './integration-health-store.js';
 import { arrayField, asRecord } from './shared.js';
 
 /** What DataForSEO's status codes say about a call, for the collector and its queue. */
@@ -33,4 +34,13 @@ export function isTransientResponse(status: number, body: unknown): boolean {
   if (status >= 500 || status === 429) return true;
   if (status < 200 || status >= 300) return false;
   return isServerCode(envelopeStatusOf(body)) || taskMayBeResubmitted(body);
+}
+
+/** The stored login was replaced after its approval. */
+export const APPROVAL_CHANGED = 'dataforseo_approval_changed';
+
+/** The login, the approval for it, the credit or the rate limit: no other search is
+ * likely to be answered now. */
+export function refusesAccount(code: string): boolean {
+  return ['dataforseo_http_402', APPROVAL_CHANGED].includes(code) || ['access', 'budget', 'rate-limit'].includes(healthFailure(code).failure);
 }
