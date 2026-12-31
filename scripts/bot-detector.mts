@@ -23,6 +23,7 @@ import type {
   BotLeaning, BotNote, BotReport,
 } from '../packages/contract/src/bot-detector.mts';
 import { BOT_MIN_VISITS_FOR_SHARE } from '../packages/contract/src/bot-detector.mts';
+import { GONE_DAYS, TOP_LEVEL, burstNotes, describeSections, formatCount, listed } from '../packages/contract/src/bot-bursts.mts';
 
 // ---------------------------------------------------------------------------
 // Thresholds
@@ -92,11 +93,6 @@ const CRAWL = { quietDays: 0.1, minReferenceDays: 7, minPages: 200, timesUsual: 
 const CRAWL_IS_BOT = { sections: 3, partShare: 0.05, topShare: 0.7, pages: 1000 };
 /** A group's size and the crawl's extra visits fit from half to one and a half. */
 const SIZES_FIT = { from: 0.5, to: 1.5 };
-
-/** Five days in a row always hold at least three working days. */
-const GONE_DAYS = 5;
-/** Bots change what a day says from one visit in five. */
-const BURST = { share: 0.2, visits: 100 };
 
 /** A busy day has half as many visits again as the middle day, and bots made less
  * than a fifth of the rise. */
@@ -320,7 +316,6 @@ function ranked<T extends { visits: number }>(rows: T[], key: (row: T) => string
   return [...totals].sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]));
 }
 
-const formatCount = (value: number): string => Math.round(value).toLocaleString('en-US');
 const formatShare = (value: number): string =>
   value > 0 && value < 0.1 ? `${(value * 100).toFixed(1)}%` : `${Math.round(value * 100)}%`;
 const formatScreen = (screen: string): string => screen.replace('x', ' × ');
@@ -334,13 +329,6 @@ function formatDay(date: string): string {
 }
 
 const formatDays = (from: string, to: string): string => (from === to ? formatDay(from) : `${formatDay(from)} to ${formatDay(to)}`);
-
-function listed(values: string[], most = 3): string {
-  const shown = values.slice(0, most);
-  const rest = values.length - shown.length;
-  if (rest > 0) return `${shown.join(', ')} and ${rest} more`;
-  return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`;
-}
 
 const SYSTEM_NAMES: Record<string, string> = {
   Windows: 'a Windows computer', Macintosh: 'a Mac', Linux: 'a Linux computer', iOS: 'an iPhone or iPad', Android: 'an Android device', 'Chrome OS': 'a Chromebook',
@@ -444,25 +432,11 @@ function usualDevices(rows: DeviceRow[]): Usual {
 // The pages of a group
 // ---------------------------------------------------------------------------
 
-const TOP_LEVEL = 'pages at the top level';
-
 /** The first part of a page's path. Pages directly under the site's address are
  * one section: on a site without folders each would otherwise be its own. */
 function section(page: string): string {
   const parts = page.replace(/[?#].*$/, '').split('/').filter(Boolean);
   return parts.length < 2 ? TOP_LEVEL : `/${parts[0]}`;
-}
-
-function describeSections(sections: { section: string; visits: number }[]): string {
-  const total = visitsOf(sections);
-  const main: string[] = [];
-  let covered = 0;
-  for (const entry of sections) {
-    if (covered >= total * 0.6 || main.length === 3) break;
-    main.push(entry.section === TOP_LEVEL ? entry.section : `pages under ${entry.section}`);
-    covered += entry.visits;
-  }
-  return listed(main).replace(/(?<=, |and )pages under /g, '');
 }
 
 interface Spread {
@@ -1608,30 +1582,9 @@ function sortDays(dates: string[], deviceMarks: Map<string, DayMarks>, pageMarks
 
 /** One plain sentence for each day, or run of days, a reader would ask about. */
 function notesFor(days: BotDay[], groups: BotGroup[], crowds: BotCrowd[], crawls: Crawl[]): BotNote[] {
-  const dayOf = new Map(days.map((day) => [day.date, day]));
-  const burst = days.filter((day) => (day.bots ?? 0) >= BURST.visits && (day.bots ?? 0) >= day.visits * BURST.share).map((day) => day.date);
-  const notes: BotNote[] = [];
-  for (const run of runsOf(burst)) {
-    const to = lastOf(run);
-    const visitsIn = (group: BotGroup) => sum(group.days.filter((day) => run.includes(day.date)).map((day) => day.visits - day.unclear));
-    const here = groups.filter((group) => group.verdict === 'bot').map((group) => ({ group, visits: visitsIn(group) }))
-      .filter((entry) => entry.visits > 0).sort((left, right) => right.visits - left.visits);
-    const top = here[0];
-    if (!top) continue;
-    const total = sum(run.map((date) => dayOf.get(date)?.visits ?? 0));
-    const rest = sum(run.map((date) => dayOf.get(date)?.bots ?? 0)) - top.visits;
-    const pages = top.group.pages.sections.length > 0 && top.visits >= top.group.visits / 2
-      ? `, ${top.group.pages.basis === 'concluded' ? 'probably mostly' : 'mostly'} to ${describeSections(top.group.pages.sections)}` : '';
-    notes.push({
-      date: run[0], to, kind: 'bot-burst', ref: top.group.id, alert: run[0] !== days[0]?.date,
-      text: (top.group.kind === 'page-crawl'
-        ? `${formatCount(top.visits)} of ${formatCount(total)} visits look automated${pages}. They went to many rarely visited pages, about one to each.`
-        : `One bot made ${formatCount(top.visits)} of ${formatCount(total)} visits${pages}.`) +
-        (rest > 0 ? ` Smaller bots made ${formatCount(rest)}.` : ''),
-    });
-  }
-  const told = new Set(burst);
-  for (const crawl of crawls.filter((entry) => !told.has(entry.date))) {
+  const notes = burstNotes({ days, groups });
+  const told = (date: string) => notes.some((note) => note.kind === 'bot-burst' && note.date <= date && note.to >= date);
+  for (const crawl of crawls.filter((entry) => !told(entry.date))) {
     const group = groups.find((entry) => entry.kind === 'page-crawl' && entry.days.some((day) => day.date === crawl.date));
     notes.push({
       date: crawl.date, to: crawl.date, kind: 'page-crawl', ref: group?.id ?? null, alert: false,
