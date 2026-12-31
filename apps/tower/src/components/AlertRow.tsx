@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import type { AlertHistoryAsset } from "@shared/alert-history";
 import { alertOpenMs } from "@shared/alert-history";
 import type { FlagRecord } from "@shared/asset-detail";
-import type { AlertEvidence } from "@shared/alert-language";
+import type { AlertEvidence, AlertLanguage } from "@shared/alert-language";
 import { translateAlert } from "@shared/alert-language";
 import { siteAddress } from "@shared/first-run";
 import { decisionNoteOnly, tunedSettingNote, wasTuned } from "@shared/tune";
@@ -20,6 +20,7 @@ import { SnoozeUntil } from "@/components/SnoozeUntil";
 import { StateChip, type StatusSubject } from "@/components/StateChip";
 import { ListRow, type ListRowTone } from "@/components/surface/ListPanel";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { watchOutcome } from "@/components/watch-outcome";
 import { useSiteIcons } from "@/hooks/useSiteIcons";
 import { cn } from "@/lib/utils";
@@ -196,6 +197,7 @@ export function AlertRow({
           <FlagActions flagId={flag.id} assetId={assetId} snoozed />
         ) : (
           <>
+            <AlertPageLink page={alert.page} assetId={assetId} />
             <FlagActions
               flagId={flag.id}
               assetId={assetId}
@@ -241,6 +243,15 @@ export function AlertRow({
       {settled ? <SettledDetail flag={flag} nowMs={nowMs} /> : null}
     </ListRow>
   );
+}
+
+/** The site's page about this alert, where there is one. */
+export function AlertPageLink({ page, assetId }: { page: AlertLanguage["page"]; assetId: string }) {
+  return page ? (
+    <Button asChild size="sm" variant="outline">
+      <Link to={siteAddress(assetId, page.place)}>Open {page.label}</Link>
+    </Button>
+  ) : null;
 }
 
 /** The evidence panel's heading on every alert surface. */

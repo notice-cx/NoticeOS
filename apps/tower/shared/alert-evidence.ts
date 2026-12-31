@@ -127,6 +127,9 @@ export function deriveAlertEvidence(
   } else if (flag.ruleId === "ingest-freshness") {
     source = "Report freshness check"; cadence = CADENCE_HOURS.pulse;
     observed = inputs?.evaluatedAt; evaluated = observed;
+  } else if (flag.ruleId === "bot-burst") {
+    source = "Bot Detector"; cadence = CADENCE_HOURS.pulse;
+    observed = inputs?.lastObservedAt; evaluated = inputs?.evaluatedAt;
   }
   const confirmedAt = evidenceInstant(observed, nowMs);
   const evaluatedAt = evidenceInstant(evaluated, nowMs);

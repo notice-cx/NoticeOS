@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { settleBotBurstAlerts } from "@noticeos/postgres/bot-burst-alerts";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   DECISION_STATUSES,
@@ -8,7 +9,9 @@ import {
   recordDecision,
 } from "../worker/decision-actions";
 import { handleDecisionsRequest } from "../worker/decision-route";
+import { readAlerts } from "./alert-rows";
 import { type TestStore, createTestStore } from "./postgres-store";
+import { writeInsightSnapshots } from "./provider-reports";
 import { addSites } from "./sites";
 
 const T1 = "2026-07-30T09:00:00.000Z";
@@ -135,10 +138,10 @@ describe("decision records", () => {
       T1,
     );
     expect(
-      await clearDecision(await store(), "meadow.example", "finding", "gsc-decline-1"),
+      await clearDecision(await store(), "meadow.example", "finding", "gsc-decline-1", T2),
     ).toEqual({ removed: true });
     expect(
-      await clearDecision(await store(), "meadow.example", "finding", "gsc-decline-1"),
+      await clearDecision(await store(), "meadow.example", "finding", "gsc-decline-1", T2),
     ).toEqual({ removed: false });
     expect(await loadDecisions(await store(), "meadow.example")).toEqual([]);
   });
@@ -274,5 +277,43 @@ describe("POST/DELETE /api/assets/:id/decisions", () => {
   it("refuses a method that is neither POST nor DELETE", async () => {
     const res = await handle(new Request(URL_ORIGIN, { method: "GET" }));
     expect(res.status).toBe(405);
+  });
+});
+
+describe("a correction in Bot Detector", () => {
+  const BOT = "bot-detector:device:chrome:1366x1366";
+  const day = (index: number) => new Date(Date.parse("2026-07-10T00:00:00Z") + index * 86_400_000).toISOString().slice(0, 10);
+
+  /** Twenty days with 200 visits, and 160 more by a bot on the last. */
+  async function publishBurst() {
+    const dates = Array.from({ length: 20 }, (_, index) => day(index));
+    const last = day(19);
+    const days = dates.map((date) => ({
+      date, basis: "devices", visits: date === last ? 360 : 200, bots: date === last ? 160 : 0, unclear: 0, people: 200, notChecked: 0, provisional: false, truncated: false,
+    }));
+    const group = {
+      id: BOT.slice("bot-detector:".length), kind: "device", name: "Chrome on a Mac", verdict: "bot", certainty: "high", leaning: null, why: "Nobody read.",
+      visits: 160, firstSeen: last, lastSeen: last, days: [{ date: last, visits: 160, unclear: 0 }], pages: { basis: "unknown", text: "", sections: [], examples: [] },
+    };
+    const botDetector = { version: 1, state: "ready", detail: "", window: { start: day(0), end: last }, days, groups: [group], crowds: [], notes: [], missing: [], direct: null };
+    await writeInsightSnapshots(await store(), [{ id: "insight:one", asset: "meadow.example", generated_at: "2026-07-30T06:00:00.000Z", payload: JSON.stringify({ botDetector }) }]);
+    await (await store()).write((tx) => settleBotBurstAlerts(tx, "meadow.example", "2026-07-30T06:00:00.000Z", true));
+  }
+  const open = async () => (await readAlerts(await store())).map((alert) => alert.resolved_at === null);
+
+  it("closes the alert in the same step, and Undo opens it again", async () => {
+    await publishBurst();
+    expect(await open()).toEqual([true]);
+    expect((await handle(post({ kind: "finding", key: BOT, status: "dismissed" }))).status).toBe(200);
+    expect(await open()).toEqual([false]);
+    const undo = post({ kind: "finding", key: BOT }, { method: "DELETE" });
+    expect((await handle(undo, "meadow.example", T2)).status).toBe(200);
+    expect(await open()).toEqual([true]);
+  });
+
+  it("leaves the alert alone for every other decision", async () => {
+    await publishBurst();
+    await handle(post({ kind: "finding", key: "gsc-decline-1", status: "dismissed" }));
+    expect(await open()).toEqual([true]);
   });
 });

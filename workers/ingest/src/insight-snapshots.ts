@@ -4,6 +4,7 @@
 // so a re-publish of the same bytes is provably the same row and a no-op. The
 // payload is stored verbatim for the same reason.
 
+import { settleBotBurstAlerts } from '@noticeos/postgres/bot-burst-alerts';
 import { assetKnown } from './asset-registry.js';
 import {
   FUTURE_SKEW_MS,
@@ -166,5 +167,12 @@ export async function writeInsightSnapshot(
     }
     return false;
   });
+  // On its own, so that a fault in it never costs the site its analysis. A
+  // report published again is read again, which makes up for a failed read.
+  try {
+    await env.STORE.write((tx) => settleBotBurstAlerts(tx, asset, new Date(nowMs).toISOString(), true));
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'bot_alerts_failed', asset, error: error instanceof Error ? error.name : 'unknown' }));
+  }
   return { ok: true, created, id, asset, contentSha256, generatedAt };
 }

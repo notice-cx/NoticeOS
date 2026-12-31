@@ -65,7 +65,7 @@ export async function handleDecisionsRequest(
 
   try {
     if (request.method === "DELETE") {
-      const { removed } = await clearDecision(store, asset, parsed.kind, parsed.key, actor);
+      const { removed } = await clearDecision(store, asset, parsed.kind, parsed.key, nowIso, actor);
       return Response.json(
         { ok: true, asset, kind: parsed.kind, key: parsed.key, removed },
         { headers: JSON_HEADERS },

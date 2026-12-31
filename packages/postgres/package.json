@@ -18,6 +18,7 @@
     "./integration-oauth-custody": "./src/integration-oauth-custody.mts",
     "./service-grant": "./src/service-grant.mts",
     "./analysis-assignment": "./src/analysis-assignment.mts",
+    "./bot-burst-alerts": "./src/bot-burst-alerts.mts",
     "./mutation-audit": "./src/mutation-audit.mts"
   },
   "scripts": {

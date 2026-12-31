@@ -142,6 +142,7 @@ export const RULE_LABELS: Record<string, string> = {
   "os-egress-down": "Network unavailable",
   "watch-window-closed": "Outcome check completed",
   "collection-permission-ending": "Collection permission",
+  "bot-burst": "Many bot visits",
 };
 
 /** The operator's name for a rule, falling back to the id the store holds. */
