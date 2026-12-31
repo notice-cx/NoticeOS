@@ -94,6 +94,8 @@ export function botFixHandoff(group: FixableBot, site: { id: string; name: strin
     "",
     ...fix.tests.map((test, index) => `${index + 1}. ${sentence(test)}`),
     "",
+    "A counted visit shows in the developer tools under Network as a request whose path ends in `/g/collect`. If the page asks for consent, give it in every test: without it no visit is counted.",
+    "",
     "## Limits",
     "",
     ...FIX_LIMITS.map((line) => `- ${line}`),

@@ -1,5 +1,6 @@
 import { Bot, ChevronRight, Undo2, UserRound } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type MouseEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import type { BotCrowd, BotEvidence, BotGroup } from "@noticeos/contract/bot-detector";
 import type { FindingDecision } from "@/hooks/useFindingDecisions";
 import { isFixable, noRuleReason } from "@/lib/bot-fix-task";
@@ -139,11 +140,19 @@ function Answer({ name, answering, settled, offer, question }: {
   question?: string;
 }) {
   const { given, on, answer } = answering;
+  const said = useId();
+  const press = (next: FindingDecision | null) => ({ currentTarget: pressed }: MouseEvent<HTMLButtonElement>) => {
+    const row = pressed.closest("[data-bot-row]");
+    flushSync(() => answer?.(next));
+    // The pressed button gives way to the ones that answer it, and takes the
+    // keyboard's place with it unless they are focused here.
+    if (!pressed.isConnected) (row?.querySelector<HTMLElement>("[data-bot-answer] button") ?? row?.querySelector("button"))?.focus();
+  };
   if (given && settled) {
     return (
-      <p role="status" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-secondary-foreground" data-bot-answered={given}>
-        <span><strong className="font-semibold text-foreground">{ANSWER[given].said}</strong>{on ? ` on ${formatSeriesDate(on)}` : ""}. The numbers on this page follow this answer.</span>
-        {answer ? <Button type="button" variant="outline" size="sm" aria-label={`Undo the answer about ${name}`} onClick={() => answer(null)}><Undo2 aria-hidden />Undo</Button> : null}
+      <p role="status" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-secondary-foreground" data-bot-answer="" data-bot-answered={given}>
+        <span id={said}><strong className="font-semibold text-foreground">{ANSWER[given].said}</strong>{on ? ` on ${formatSeriesDate(on)}` : ""}. The numbers on this page follow this answer.</span>
+        {answer ? <Button type="button" variant="outline" size="sm" aria-label={`Undo the answer about ${name}`} aria-describedby={said} onClick={press(null)}><Undo2 aria-hidden />Undo</Button> : null}
       </p>
     );
   }
@@ -154,13 +163,13 @@ function Answer({ name, answering, settled, offer, question }: {
   ) : null;
   if (!answer) return outdated;
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-bot-answer="">
       {outdated}
       {question ? <span className="text-sm text-foreground">{question}</span> : null}
       <span className="flex flex-wrap gap-2">
         {offer.map((next) => {
           const { Icon, ask } = ANSWER[next];
-          return <Button key={next} type="button" variant="outline" size="sm" aria-label={`${ask}: ${name}`} onClick={() => answer(next)}><Icon aria-hidden />{ask}</Button>;
+          return <Button key={next} type="button" variant="outline" size="sm" aria-label={`${ask}: ${name}`} onClick={press(next)}><Icon aria-hidden />{ask}</Button>;
         })}
       </span>
     </div>

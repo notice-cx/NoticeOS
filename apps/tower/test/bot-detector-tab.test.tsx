@@ -131,6 +131,8 @@ describe("a person's correction", () => {
     press(`These are real people: ${burst.name}`);
 
     expect(within(row(burst.name)).getByText("Marked as real people")).toBeInTheDocument();
+    // The pressed button is gone, and the keyboard stays with the row.
+    expect(screen.getByRole("button", { name: `Undo the answer about ${burst.name}` })).toHaveFocus();
     expect(count(figure("bots"))).toBeLessThan(count(before.bots));
     expect(screen.queryByRole("button", { name: `Fix this: ${burst.name}` })).toBeNull();
     await waitFor(() => expect(writes()).toHaveLength(1));
@@ -138,6 +140,7 @@ describe("a person's correction", () => {
     expect(writes()[0]!.url).toContain("/api/assets/meadow.example/");
 
     press(`Undo the answer about ${burst.name}`);
+    expect(screen.getByRole("button", { name: `These are real people: ${burst.name}` })).toHaveFocus();
     expect(figure("bots")).toBe(before.bots);
     expect(answer()).toBe(before.headline);
     expect(screen.getByRole("button", { name: `Fix this: ${burst.name}` })).toBeInTheDocument();
