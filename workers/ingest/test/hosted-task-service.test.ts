@@ -41,7 +41,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
   let captureFailure: 'board-unavailable' | 'board-refused' | 'feed-refused' | null = null;
   let expiredCursor: { after: number; status: 400 | 410 } | null = null;
   let claim: { seq: number; projectId: string; taskId: string; version: number; kind: string; at: string; changes: object } | null = null;
-  const cursors: number[] = [], registered: string[] = [];
+  const cursors: number[] = [], registered: string[] = [], names: string[] = [];
   let registers = false, registerFailure = 404;
   const sends: { ntasks: string; token: string; path: string; method: string; key: string | null }[] = [];
   // Tomorrow's midday: the minutes stepped through here never cross into another
@@ -53,6 +53,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
     expect(url.origin).toBe(NTASKS);
     const headers = new Headers(init?.headers);
     const token = (headers.get('authorization') ?? '').slice('Bearer '.length);
+    if (url.pathname === '/api/version') return Response.json({ version: 78, oldest: 1 });
     // A registration names no workspace: Ntasks takes the credential's own.
     const ntasks = headers.get('x-ntasks-workspace')
       ?? (url.pathname === '/api/auth/oauth2/register' ? actors.find(row => row.service === token)?.ntasks : null);
@@ -68,7 +69,8 @@ it('uses separate project grants for the same Tower and saves only complete obse
       ? { kind: 'service', projects: [{ workspaceId: ntasks, projectId: actor.projectId, access: 'write' }] }
       : { kind: 'person', name: 'Fixture person', app: { workspaceId: ntasks, clientId: `${actor.prefix}-client`, scopes: ['tasks:decide'] } });
     if (url.pathname === '/api/auth/oauth2/register') {
-      const { redirect_uris } = JSON.parse(String(init?.body)) as { redirect_uris: string[] };
+      const { client_name, redirect_uris } = JSON.parse(String(init?.body)) as { client_name: string; redirect_uris: string[] };
+      names.push(client_name);
       registered.push(...redirect_uris);
       return registers ? Response.json({ client_id: `${actor.prefix}-client`, held_redirect_uris: [] }) : new Response('Refused', { status: registerFailure });
     }
@@ -171,6 +173,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
     expect(await app()).toEqual({ clientId: 'north-client', held: false });
     expect(await app()).toEqual({ clientId: 'north-client', held: false });
     expect(new Set(registered)).toEqual(new Set([`${TOWER}/tasks/signed-in`]));
+    expect(new Set(names)).toEqual(new Set(['Notice']));
     const create = await request(1, '/api/tasks', { method: 'POST', body: { projectId: south.projectId, title: 'Work' } });
     expect(await create.json()).toEqual({ id: 'south-new' });
     expect(sends.at(-1)).toEqual({ ntasks: south.ntasks, token: south.service, method: 'POST', path: '/api/tasks', key: 'fixture-task-write' });

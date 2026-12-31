@@ -59,8 +59,11 @@ export type NtasksAppRegistration =
   | { readonly registered: true; readonly clientId: string; readonly held: boolean }
   | { readonly registered: false; readonly status: number; readonly error: string };
 
-/** The name to register under at this Ntasks. One that answers no version is
- * an older one. Throws TaskServiceError when Ntasks gave no answer. */
+/** The name to register under at this Ntasks. Without a version in its answer,
+ * a refusal included, it is the earlier name, because every Ntasks finds the
+ * app by that one: a newer one then shows it until the next sign-in, while the
+ * new name could make a second app. Throws TaskServiceError when Ntasks gave no
+ * answer. */
 async function ntasksAppName(fields: Record<string, string>, fetchImpl: typeof fetch): Promise<string> {
   const answer = await callNtasks(fields, { method: 'GET', path: '/api/version' }, fetchImpl).catch((error: unknown) => {
     // An Ntasks with no version route can answer a page, not JSON.
