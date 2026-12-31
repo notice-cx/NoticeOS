@@ -31,7 +31,9 @@ export function readBotReport(value: string | null | undefined): BotReport | nul
   if (!value) return null;
   let report: Partial<BotReport> | null;
   try {
-    report = JSON.parse(value) as Partial<BotReport> | null;
+    // Page addresses and browser names are what visitors sent. A character that
+    // turns the direction of a line or breaks it would change the text around it.
+    report = JSON.parse(value, (_key, entry: unknown) => (typeof entry === "string" ? entry.replace(/[\p{Cc}\p{Cf}]+/gu, " ") : entry)) as Partial<BotReport> | null;
   } catch {
     return null;
   }
@@ -55,8 +57,6 @@ export interface BotParts {
   from: string;
   to: string;
   days: number;
-  /** Days between `from` and `to` left out because GA4 cut their report. */
-  cut: string[];
   visits: number;
   /** No sign of automation. */
   people: number;
@@ -64,6 +64,16 @@ export interface BotParts {
   notChecked: number;
   unclear: number;
   bots: number;
+}
+
+/** The days of a range that are not clean, each named for what it is. */
+export interface BotDayGaps {
+  /** No report at all. */
+  missing: string[];
+  /** GA4 cut the report, so there were more visits than it says. */
+  cut: string[];
+  /** GA4 was still counting when the report was read. */
+  counting: string[];
 }
 
 export interface BotShareDay {
@@ -86,6 +96,7 @@ export interface BotAnswer {
   /** Every likely bot visit in the range, days without device data included. */
   bots: number;
   visits: number;
+  gaps: BotDayGaps;
   /** The newest burst the detection calls large enough to change the totals. */
   burst: BotNote | null;
   /** The share of likely bots on each day the page draws. */
@@ -105,8 +116,7 @@ const hasShare = (day: BotDay): boolean => day.basis === "devices" && !day.trunc
 const onShareDays = (report: BotReport): BotReport => ({ ...report, days: report.days.filter(hasShare) });
 
 function partsOf(report: BotReport, from: string, to: string): BotParts | null {
-  const inRange = report.days.filter((day) => day.date >= from && day.date <= to);
-  const days = inRange.filter(hasShare);
+  const days = report.days.filter((day) => day.date >= from && day.date <= to && hasShare(day));
   const first = days[0];
   const last = days.at(-1);
   if (!first || !last) return null;
@@ -115,13 +125,24 @@ function partsOf(report: BotReport, from: string, to: string): BotParts | null {
     from: first.date,
     to: last.date,
     days: days.length,
-    cut: inRange.filter((day) => day.truncated && day.date >= first.date && day.date <= last.date).map((day) => day.date),
     visits: summary.visits,
     people: summary.people ?? 0,
     notChecked: summary.notChecked,
     unclear: summary.unclear ?? 0,
     bots: summary.bots ?? 0,
   };
+}
+
+export function botDayGaps(report: BotReport, from: string, to: string): BotDayGaps {
+  const known = new Map(report.days.map((day) => [day.date, day]));
+  const gaps: BotDayGaps = { missing: [], cut: [], counting: [] };
+  for (let date = from; date <= to; date = shiftLabel(date, 1)) {
+    const day = known.get(date);
+    if (!day) gaps.missing.push(date);
+    else if (day.truncated) gaps.cut.push(date);
+    else if (day.provisional) gaps.counting.push(date);
+  }
+  return gaps;
 }
 
 /** The large bot that left last, when the days since can answer alone. */
@@ -150,21 +171,25 @@ export function botAnswer(report: BotReport): BotAnswer {
     return {
       state: report.state === "not-collected" ? "not-collected" : "few",
       from: days?.from ?? null, to: days?.to ?? null, left: null, parts: null,
-      bots: 0, visits: 0, burst: null, shares: [],
+      bots: 0, visits: 0, gaps: { missing: [], cut: [], counting: [] }, burst: null, shares: [],
     };
   }
   const whole = summarizeBotReport(report, days.from, days.to);
   const gone = largeBotThatLeft(report, whole);
   const from = gone ? shiftLabel(gone.lastSeen, 1) : days.from;
   const summary = gone ? summarizeBotReport(report, from, days.to) : whole;
+  const state = STATES[summary.state];
+  // Only a finished, whole day can say that there were no bots.
+  const clean = report.days.some((day) => day.date >= from && day.date <= days.to && hasShare(day) && !day.provisional);
   return {
-    state: STATES[summary.state],
+    state: state !== "bots" && !clean ? "cannot-tell" : state,
     from,
     to: days.to,
     left: gone ? { id: gone.id, name: gone.name, lastSeen: gone.lastSeen } : null,
     parts: partsOf(report, from, days.to),
     bots: summary.bots ?? 0,
     visits: summary.visits,
+    gaps: botDayGaps(report, from, days.to),
     burst: report.notes
       .filter((note) => note.alert && note.to >= from && note.date <= days.to)
       .sort((a, b) => b.to.localeCompare(a.to))[0] ?? null,

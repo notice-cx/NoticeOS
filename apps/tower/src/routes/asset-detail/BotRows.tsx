@@ -2,6 +2,7 @@ import { Bot, ChevronRight, Undo2, UserRound } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import type { BotCrowd, BotEvidence, BotGroup } from "@noticeos/contract/bot-detector";
 import type { FindingDecision } from "@/hooks/useFindingDecisions";
+import { isFixable, noRuleReason } from "@/lib/bot-fix-task";
 import { SectionLabel } from "@/components/surface/SectionLabel";
 import { Button } from "@/components/ui/button";
 import { formatInt, formatSeriesDate } from "@/lib/format";
@@ -126,15 +127,19 @@ const ANSWER = {
   marked: { Icon: Bot, ask: "This is a bot", said: "Marked as a bot" },
 } as const;
 
-/** The two answers, or the one that was given with the way back. */
-function Answer({ name, answering, offer, question }: {
+/** The two answers, or the one that was given with the way back. An answer
+ * belongs to what the person saw: once the detection finds that the visits have
+ * changed, it no longer applies it, and the person is asked again. */
+function Answer({ name, answering, settled, offer, question }: {
   name: string;
   answering: Answering;
+  /** The detection's report follows the answer. */
+  settled: boolean;
   offer: readonly FindingDecision[];
   question?: string;
 }) {
   const { given, on, answer } = answering;
-  if (given) {
+  if (given && settled) {
     return (
       <p role="status" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-secondary-foreground" data-bot-answered={given}>
         <span><strong className="font-semibold text-foreground">{ANSWER[given].said}</strong>{on ? ` on ${formatSeriesDate(on)}` : ""}. The numbers on this page follow this answer.</span>
@@ -142,9 +147,15 @@ function Answer({ name, answering, offer, question }: {
       </p>
     );
   }
-  if (!answer) return null;
+  const outdated = given ? (
+    <p className="m-0 w-full max-w-prose text-sm leading-relaxed text-secondary-foreground" data-bot-answer-outdated="">
+      <strong className="font-semibold text-foreground">{ANSWER[given].said}</strong>{on ? ` on ${formatSeriesDate(on)}` : ""}. These visits have changed since, so Notice shows its own answer again.
+    </p>
+  ) : null;
+  if (!answer) return outdated;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {outdated}
       {question ? <span className="text-sm text-foreground">{question}</span> : null}
       <span className="flex flex-wrap gap-2">
         {offer.map((next) => {
@@ -279,13 +290,14 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
   // A corrected row keeps the place it was found in, so an answer never moves
   // what the person is reading.
   const found = group.corrected?.from ?? group.verdict;
-  const settled = answering.given !== null;
+  const settled = group.corrected !== undefined;
   const buttons = (
-    <Answer name={group.name} answering={answering} offer={["dismissed", "marked"]}
+    <Answer name={group.name} answering={answering} settled={settled} offer={["dismissed", "marked"]}
       question={found === "bot" ? "Do you know who this is?" : undefined} />
   );
   // An unclear group asks at once; for a likely bot the evidence comes first.
-  const askAtOnce = settled || found !== "bot";
+  // So does one whose earlier answer no longer holds.
+  const askAtOnce = answering.given !== null || found !== "bot";
   const title = group.certainty && !settled ? `Why Notice is ${CERTAINTY_WORD[group.certainty].toLowerCase()}` : "What Notice saw";
   return (
     <Row
@@ -310,8 +322,9 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
             <Pages group={group} />
             <Plain title="Is it still coming?" lines={[group.status.text,
               ...(group.provisionalDates.length > 0 ? [`Google Analytics is still counting ${group.provisionalDates.map(formatSeriesDate).join(", ")}.`] : [])]} />
-            {group.verdict === "bot" ? <Plain title={group.fix.safety === "none" ? "Why there is no safe fix" : "The rule that would leave it out"}
-              lines={group.fix.safety === "none" ? [group.fix.text, group.fix.affected] : [group.fix.text]} /> : null}
+            {group.verdict !== "bot" ? null : isFixable(group)
+              ? <Plain title="The rule that would leave it out" lines={[group.fix.text, group.fix.affected]} />
+              : <Plain title="Why Notice offers no rule" lines={[noRuleReason(group)]} />}
             <Technical group={group} />
           </div>
         </div>
@@ -323,7 +336,7 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
 }
 
 export function CrowdRow({ crowd, answering }: { crowd: BotCrowd; answering: Answering }) {
-  const settled = answering.given !== null;
+  const settled = crowd.corrected !== undefined;
   const found = crowd.corrected?.from ?? crowd.verdict;
   const usual = `Usually ${crowd.usual === 0 ? "none" : countVisits(crowd.usual)}`;
   return (
@@ -343,7 +356,8 @@ export function CrowdRow({ crowd, answering }: { crowd: BotCrowd; answering: Ans
         </div>
       }
     >
-      <Answer name={crowd.title} answering={answering} offer={found === "people" ? ["marked"] : ["dismissed", "marked"]} />
+      <Answer name={crowd.title} answering={answering} settled={settled}
+        offer={found === "people" && answering.given !== "dismissed" ? ["marked"] : ["dismissed", "marked"]} />
     </Row>
   );
 }

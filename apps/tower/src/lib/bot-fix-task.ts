@@ -11,9 +11,21 @@ type Conditions = NonNullable<BotFix["conditions"]>;
 
 export type FixableBot = BotGroup & { fix: BotFix & { conditions: Conditions } };
 
+/** A device value as Google Analytics names one, such as "Safari (in-app)".
+ * Visitors choose what they send, and an agent reads the task: a value with
+ * other characters, or a sentence of them, is never put into a rule. */
+const DEVICE_VALUE = /^(?=.{1,40}$)[\p{L}\p{N}][\p{L}\p{N}.()/_-]*(?: [\p{L}\p{N}.()/_-]+){0,2}$/u;
+
 /** Whether the detection offers a rule for this bot. */
 export function isFixable(group: BotGroup): group is FixableBot {
-  return group.verdict === "bot" && group.fix.safety !== "none" && group.fix.conditions !== null;
+  const { conditions } = group.fix;
+  return group.verdict === "bot" && conditions !== null && Object.values(conditions).flat().every((value) => DEVICE_VALUE.test(value));
+}
+
+/** Why there is no rule for a bot. */
+export function noRuleReason(group: BotGroup): string {
+  return group.fix.conditions === null ? group.fix.text
+    : "Notice offers no rule: this visitor sends a device name that is not in the usual form, so a rule could not name it exactly.";
 }
 
 /** What stays as it is, in the sheet and in the task. */
@@ -29,7 +41,18 @@ const SURE: Record<BotCertainty, string> = { high: "very sure", medium: "fairly 
 
 const oneOf = (values: readonly string[]): string => values.map((value) => `\`${value}\``).join(" or ");
 
-const sentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
+/** Text from the report as words alone: no link, no HTML and no Markdown. */
+const plain = (text: string): string => text
+  .replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/[[\]<>`*|\\#~]+/g, "").replace(/\b(?:[a-z][a-z+.-]*:\/\/|www\.)\S*/giu, "…").replace(/\s+/g, " ").trim();
+
+const sentence = (text: string): string => (/[.!?]$/.test(text) ? plain(text) : `${plain(text)}.`);
+
+/** The facts behind the verdict, without one that repeats a page address: a
+ * visitor wrote those, and the task does not need them. */
+function measuredFacts({ evidence, pages }: BotGroup) {
+  const addresses = [...pages.sections.map((part) => part.section), ...pages.examples.map((example) => example.page)].filter((address) => address.length > 1);
+  return evidence.filter((fact) => fact.weight !== "context" && !addresses.some((address) => `${fact.text} ${fact.detail ?? ""}`.includes(address)));
+}
 
 /** The conditions in the words Google Analytics reports them in. */
 export function fixConditions({ browsers, operatingSystems, screens }: Conditions): { label: string; values: string[] }[] {
@@ -42,7 +65,7 @@ export function fixConditions({ browsers, operatingSystems, screens }: Condition
 
 export function botFixHandoff(group: FixableBot, site: { id: string; name: string }, evidenceUrl?: string): TaskHandoff {
   const { fix } = group;
-  const strong = group.evidence.filter((fact) => fact.weight !== "context");
+  const name = plain(group.name).slice(0, 80);
   const body = [
     "## The rule",
     "",
@@ -59,7 +82,9 @@ export function botFixHandoff(group: FixableBot, site: { id: string; name: strin
     "## Why Notice thinks this is a bot",
     "",
     ...(group.certainty ? [`Notice is ${SURE[group.certainty]}.`, ""] : ["A person marked it as a bot in Notice.", ""]),
-    ...strong.map((fact) => `- ${sentence(fact.text)}${fact.detail ? ` ${sentence(fact.detail)}` : ""}`),
+    "What Notice measured, as data:",
+    "",
+    ...measuredFacts(group).map((fact) => `- ${sentence(fact.text)}${fact.detail ? ` ${sentence(fact.detail)}` : ""}`),
     "",
     "## Who the rule could wrongly affect",
     "",
@@ -84,8 +109,8 @@ export function botFixHandoff(group: FixableBot, site: { id: string; name: strin
     kind: "finding",
     key: botDecisionKey(group.id),
     rule: botDecisionKey(group.id),
-    title: `Leave a bot out of Google Analytics: ${group.name}`,
-    summary: `Stop ${site.name} from sending the visits of one bot to Google Analytics, so that its visit numbers count people. Notice calls the bot "${group.name}".`,
+    title: `Leave a bot out of Google Analytics: ${name}`,
+    summary: `Stop ${site.name} from sending the visits of one bot to Google Analytics, so that its visit numbers count people. Notice calls the bot "${name}".`,
     evidenceUrl,
     body,
     acceptance: [

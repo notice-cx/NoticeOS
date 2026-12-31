@@ -241,8 +241,12 @@ redirect intact.
   headline and one primary action, then the visits split into four figures and
   the daily chart. The result of an earlier fix has its own section, so a bot
   that left is never the headline while others are still there. “At least” is
-  rounded down and “up to” is rounded up. A number that is not known is written
-  as “Not known”. The two reports of Google Analytics count visits differently,
+  rounded down and “up to” is rounded up, and “up to” counts every visit that
+  could be a person. A number that is not known is written as “Not known”, and a
+  day that is missing, cut short or still being counted is named. When no rule
+  is offered, the place of the action says “Nothing to do” and why. Page
+  addresses and browser names are what visitors sent: they are plain text, never
+  a link, and the task text leaves page addresses out. The two reports of Google Analytics count visits differently,
   so the tab draws its own daily chart and says once that it does not have to
   match **Growth**.
 - **A changed view says so.** While **People only** is on, a line in the accent

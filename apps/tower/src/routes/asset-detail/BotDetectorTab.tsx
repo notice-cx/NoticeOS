@@ -1,9 +1,9 @@
-import { ArrowRight, CircleCheck, CircleHelp, Clock, RotateCcw } from "lucide-react";
+import { CircleCheck, CircleHelp, Clock, RotateCcw } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { BOT_MIN_VISITS_FOR_SHARE, applyBotCorrections, summarizeBotReport, type BotCrowd, type BotGroup, type BotReport } from "@noticeos/contract/bot-detector";
+import { applyBotCorrections, summarizeBotReport, type BotCrowd, type BotGroup, type BotReport } from "@noticeos/contract/bot-detector";
 import { botCorrections, botDecisionKey } from "@noticeos/contract/bot-corrections";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
-import { botAnswer, botPageDays, type BotAnswer, type BotParts } from "@shared/bot-detector";
+import { botAnswer, botPageDays } from "@shared/bot-detector";
 import { HandoffTaskBadge } from "@/components/HandoffTaskBadge";
 import { TaskComposer } from "@/components/TaskComposer";
 import { Button } from "@/components/ui/button";
@@ -14,13 +14,12 @@ import { botFixHandoff, isFixable, type FixableBot } from "@/lib/bot-fix-task";
 import { formatInt, formatSeriesDate } from "@/lib/format";
 import { findingEvidenceUrl, taskHandoffPrefill } from "@/lib/task-handoff";
 import { cn } from "@/lib/utils";
-import { BotFixSheet } from "./BotFixSheet";
+import { AnswerText, Figures, MainAction, UNSURE_ID } from "./BotAnswer";
 import { DayChart } from "./BotDayChart";
-import { PartKey, ShareStrip, SplitBar, type Part } from "./BotMarks";
+import { BotFixSheet } from "./BotFixSheet";
+import { ShareStrip } from "./BotMarks";
 import { BotSection, CrowdRow, GroupRow, RowHeadings, RowList, type Answering } from "./BotRows";
-import {
-  answerDays, botHeadline, burstSentence, ceilPercent, countVisits, dayRange, floorPercent, roundPercent, upToPeople,
-} from "./bot-figures";
+import { answerDays, answerRange, botHeadline, botsApart, countVisits, dayRange } from "./bot-figures";
 import { botFixes, type BotFixed } from "./bot-fixes";
 import { ReportSourceNext } from "./ReportSourceNext";
 import { chartDay } from "./shared";
@@ -110,8 +109,7 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
     ) : null;
   };
 
-  const from = answer.parts?.from ?? answer.from ?? window?.from ?? "";
-  const to = answer.parts?.to ?? answer.to ?? window?.to ?? "";
+  const { from, to } = answerRange(answer) ?? window ?? { from: "", to: "" };
   const current = summarizeBotReport(report, from, to);
   const listed = window ? summarizeBotReport(report, window.from, window.to) : current;
   const found = (group: BotGroup) => group.corrected?.from ?? group.verdict;
@@ -123,11 +121,11 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
   const earlier = listed.groups.filter((group) => found(group) === "bot" && !inCurrent.has(group.id) && !fixedIds.has(group.id));
   const unsureCrowds = listed.crowds.filter((crowd) => (crowd.corrected?.from ?? crowd.verdict) !== "people");
   const people = listed.crowds.filter((crowd) => (crowd.corrected?.from ?? crowd.verdict) === "people").sort((a, b) => b.visits - a.visits);
-  // Safest rule first. Then the bot the answer names, so the button beside the
-  // sentence never means another one, then the most visits.
+  // First the bot the answer names, so the button beside the sentence never
+  // means another one, then the most visits.
   const named = (group: BotGroup): number => Number(group.id === answer.burst?.ref);
   const candidates = stillBots.filter(canFix).sort((a, b) =>
-    Number(b.fix.safety === "safe") - Number(a.fix.safety === "safe") || named(b) - named(a) || b.fix.catches - a.fix.catches);
+    named(b) - named(a) || b.fix.catches - a.fix.catches);
   // A crowd that a person called a bot counts among them.
   const [largest] = [
     ...stillBots.map((group) => ({ name: group.name, visits: group.visitsInRange })),
@@ -148,10 +146,11 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
         title={botHeadline(answer)}
         text={<AnswerText answer={answer} visits={listed.visits} />}
         aside={answer.state === "bots" ? <ShareStrip shares={answer.shares} className="self-end" /> : undefined}
-        action={answer.state === "bots" ? <MainAction candidates={candidates} bots={[...stillBots].sort((a, b) => named(b) - named(a))} fixes={fixes.open} onFix={(bot) => setFixing({ bot, form: false })} /> : undefined}
+        action={<MainAction state={answer.state} candidates={candidates} bots={[...stillBots].sort((a, b) => named(b) - named(a))} fixes={fixes.open}
+          unsure={[...unsure, ...unsureCrowds].filter((item) => item.verdict === "unclear").length} canAnswer={canEdit} onFix={(bot) => setFixing({ bot, form: false })} />}
       />
 
-      {answer.parts && answer.state !== "few" ? <Figures parts={answer.parts} largest={largest} /> : null}
+      {answer.parts && (answer.state === "bots" || answer.state === "none") ? <Figures parts={answer.parts} apart={botsApart(answer)} largest={largest} /> : null}
 
       {fixes.fixed.length > 0 ? (
         <BotSection title="After a fix">
@@ -193,7 +192,7 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
       ) : null}
 
       {unsure.length + unsureCrowds.length > 0 ? (
-        <BotSection title="Not sure about these">
+        <BotSection title="Not sure about these" id={UNSURE_ID}>
           <RowList<BotCrowd | (BotGroup & { visitsInRange: number })> items={[...unsure, ...unsureCrowds]} first={2}
             row={(item) => ("usual" in item ? crowdRow(item) : groupRow(item))}
             rest={(hidden) => <><strong className="font-semibold text-foreground">{hidden.length} more</strong>, together {countVisits(sum(hidden.map((item) => ("visitsInRange" in item ? item.visitsInRange : item.visits))))}</>} />
@@ -228,111 +227,6 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
           onFiled={(created) => setFiled((before) => ({ ...before, [fixing.bot.id]: created.id }))} />
       ) : null}
     </div>
-  );
-}
-
-/** What stands under the headline: the count behind it, and what explains it. */
-function AnswerText({ answer, visits }: { answer: BotAnswer; visits: number }) {
-  const { parts } = answer;
-  if (answer.state === "few") {
-    return (
-      <p className="m-0">
-        {visits > 0 ? `Google Analytics counted ${countVisits(visits)} in these days.` : "Google Analytics has no visits for these days."} Notice needs {formatInt(BOT_MIN_VISITS_FOR_SHARE)} to say how many look automated.
-      </p>
-    );
-  }
-  if (answer.state === "cannot-tell") {
-    return <p className="m-0">Google Analytics has not described the devices behind these visits, and Notice needs them to tell bots from people. It answers after the first days that have them.</p>;
-  }
-  if (answer.state === "none") {
-    return parts ? (
-      <p className="m-0">
-        {parts.notChecked > 0 || parts.unclear > 0
-          ? `${formatInt(parts.people)} of ${countVisits(parts.visits)} show no sign of a bot.` : `None of the ${countVisits(parts.visits)} shows a sign of a bot.`}
-        {parts.notChecked > 0 ? ` ${formatInt(parts.notChecked)} could not be checked, so a bot could still be among them.` : ""}
-        {parts.unclear > 0 ? ` ${formatInt(parts.unclear)} ${parts.unclear === 1 ? "is" : "are"} unclear.` : ""}
-      </p>
-    ) : null;
-  }
-  const burst = burstSentence(answer);
-  return (
-    <>
-      <p className="m-0">
-        {parts && parts.bots > 0 ? `That is ${formatInt(parts.bots)} of ${countVisits(parts.visits)}. ` : ""}
-        {parts ? `Up to ${ceilPercent(upToPeople(parts), parts.visits) ?? "almost all"} are people. ` : ""}
-        {burst}
-      </p>
-      {parts && parts.cut.length > 0 ? (
-        <p className="m-0 mt-2 text-sm text-muted-foreground">
-          {parts.cut.map(formatSeriesDate).join(", ")} {parts.cut.length === 1 ? "is" : "are"} left out: Google Analytics cut {parts.cut.length === 1 ? "that report" : "those reports"} short.
-        </p>
-      ) : null}
-      {answer.left ? (
-        <p className="m-0 mt-2 text-sm text-muted-foreground">
-          The largest bot, "{answer.left.name}", was last seen on {formatSeriesDate(answer.left.lastSeen)}. These numbers start the day after.
-        </p>
-      ) : null}
-    </>
-  );
-}
-
-/** One main action: the fix that keeps the most visits out, the work that is
- * under way, or why there is no safe rule. */
-function MainAction({ candidates, bots, fixes, onFix }: {
-  candidates: readonly FixableBot[];
-  bots: readonly BotGroup[];
-  fixes: ReadonlyMap<string, Parameters<typeof HandoffTaskBadge>[0]["handoff"]>;
-  onFix: (bot: FixableBot) => void;
-}) {
-  const [next] = candidates;
-  if (next) {
-    return (
-      <>
-        <Button type="button" onClick={() => onFix(next)} data-bot-fix-this="">Fix this <ArrowRight aria-hidden /></Button>
-        <span className="min-w-0 text-sm text-muted-foreground wrap-anywhere">Keeps "{next.name}" out of your numbers</span>
-      </>
-    );
-  }
-  const working = bots.find((bot) => fixes.get(bot.id));
-  if (working) {
-    return <span className="inline-flex flex-wrap items-center gap-2 text-sm text-secondary-foreground wrap-anywhere">A task to fix "{working.name}" is open <HandoffTaskBadge handoff={fixes.get(working.id) ?? null} /></span>;
-  }
-  const refused = bots.find((bot) => bot.fix.safety === "none");
-  return refused ? <p className="m-0 max-w-prose text-sm leading-relaxed text-muted-foreground" data-bot-no-fix="">{refused.fix.text}</p> : null;
-}
-
-function Figure({ part, value, percent, children }: { part: Part; value: string; percent: string | null; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1" data-bot-figure={part}>
-      <dt className="text-xs text-muted-foreground"><PartKey part={part} /></dt>
-      <dd className="m-0 flex flex-wrap items-baseline gap-x-2.5 text-figure-sm tabular-nums text-foreground">
-        {value}{" "}{percent ? <span className="text-sm font-medium tracking-normal text-muted-foreground">{percent}</span> : null}
-      </dd>
-      <dd className="m-0 text-xs leading-relaxed text-muted-foreground">{children}</dd>
-    </div>
-  );
-}
-
-function Figures({ parts, largest }: { parts: BotParts; largest?: { name: string; visits: number } }) {
-  const { visits } = parts;
-  return (
-    <section aria-label="Who made the visits" className="flex flex-col gap-4">
-      <SplitBar parts={parts} />
-      <dl className="m-0 grid gap-x-8 gap-y-5 @lg:grid-cols-2 @4xl:grid-cols-4">
-        <Figure part="people" value={`Up to ${formatInt(upToPeople(parts))}`} percent={ceilPercent(upToPeople(parts), visits)}>
-          {formatInt(parts.people)} show no sign of a bot.{parts.notChecked > 0 ? " The rest are the visits that could not be checked." : ""}
-        </Figure>
-        <Figure part="notChecked" value={formatInt(parts.notChecked)} percent={parts.notChecked > 0 ? roundPercent(parts.notChecked, visits) : null}>
-          {parts.notChecked > 0 ? "Google Analytics counts them without saying what device they came from." : "Google Analytics described the device of every visit."}
-        </Figure>
-        <Figure part="unclear" value={formatInt(parts.unclear)} percent={parts.unclear > 0 ? roundPercent(parts.unclear, visits) : null}>
-          {parts.unclear > 0 ? "Something is odd, and people could still explain it." : "Nothing here is in doubt."}
-        </Figure>
-        <Figure part="bots" value={parts.bots > 0 ? `At least ${formatInt(parts.bots)}` : "None found"} percent={floorPercent(parts.bots, visits)}>
-          {parts.bots > 0 && largest ? <span className="wrap-anywhere">"{largest.name}" made the most: {formatInt(largest.visits)}.</span> : "No visit shows clear signs of a bot."}
-        </Figure>
-      </dl>
-    </section>
   );
 }
 

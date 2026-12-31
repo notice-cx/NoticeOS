@@ -1,4 +1,5 @@
 import type { BotNote, BotReport } from "@noticeos/contract/bot-detector";
+import { botDayGaps } from "@shared/bot-detector";
 import type { SurfaceAnnotation } from "@shared/surface";
 import { HeroChart, type HeroCallout, type HeroSeries } from "@/components/surface/HeroChart";
 import { formatInt, formatSeriesDate } from "@/lib/format";
@@ -39,12 +40,13 @@ export function DayChart({ report, split, from, to, fixes, site }: {
   const cut = days.filter((day) => day.truncated);
   const withoutDevices = days.filter((day) => day.basis === "pages");
   const inRange = report.notes.filter((note) => note.date <= to && note.to >= from);
-  const notesByDate = Object.fromEntries(days.map((day) => [day.date, [
+  const missing = Object.fromEntries(botDayGaps(report, from, to).missing.map((date) => [date, "Notice has no report for this day."]));
+  const notesByDate = { ...missing, ...Object.fromEntries(days.map((day) => [day.date, [
     ...inRange.filter((note) => note.date <= day.date && note.to >= day.date).map((note) => note.text),
     ...(day.basis === "pages" ? ["Google Analytics gave no device details for this day."] : []),
     ...(day.truncated ? ["Google Analytics cut this day's report, so there were more visits than this."] : []),
     ...(early.includes(day) ? ["Google Analytics was still counting this day when Notice read it."] : []),
-  ].join(" ")]).filter(([, text]) => text));
+  ].join(" ")]).filter(([, text]) => text)) };
   // The largest burst and the largest crowd: the two days that could be
   // mistaken for each other.
   const size = (note: BotNote) => {

@@ -1,5 +1,5 @@
 import { BOT_MIN_VISITS_FOR_SHARE, type BotCertainty, type BotDay, type BotGroup, type BotGroupPages, type BotLeaning } from "@noticeos/contract/bot-detector";
-import type { BotAnswer, BotParts, BotShareDay } from "@shared/bot-detector";
+import type { BotAnswer, BotDayGaps, BotParts, BotShareDay } from "@shared/bot-detector";
 import { shiftLabel } from "@shared/surface";
 import { formatInt, formatSeriesDate } from "@/lib/format";
 
@@ -44,19 +44,48 @@ export function roundPercent(part: number, whole: number): string | null {
   return `${percent}%`;
 }
 
-/** People and the visits nobody could check, which could be people too. */
-export const upToPeople = (parts: BotParts): number => parts.people + parts.notChecked;
+/** Everything but the likely bots: a visit that is unclear or could not be
+ * checked can be a person too, and a ceiling without them would be too low. */
+export const upToPeople = (parts: BotParts): number => parts.visits - parts.bots;
+
+/** Likely bots on days that cannot be part of a share. */
+export const botsApart = (answer: BotAnswer): number => Math.max(0, answer.bots - (answer.parts?.bots ?? 0));
 
 /** "Jun 7 to Jul 4". */
 export function dayRange(from: string, to: string): string {
   return from === to ? formatSeriesDate(from) : `${formatSeriesDate(from)} to ${formatSeriesDate(to)}`;
 }
 
-/** The days an answer's figures are about: those with device data, when any. */
+/** Days as ranges, or their number once a list would be long. */
+export function dayList(dates: readonly string[]): string {
+  const ranges = dates.reduce<[string, string][]>((all, date) => {
+    const last = all.at(-1);
+    if (last && shiftLabel(last[1], 1) === date) last[1] = date;
+    else all.push([date, date]);
+    return all;
+  }, []).map(([from, to]) => dayRange(from, to));
+  if (ranges.length > 3) return `${dates.length} days`;
+  return ranges.length > 1 ? `${ranges.slice(0, -1).join(", ")} and ${ranges.at(-1)}` : ranges[0] ?? "";
+}
+
+/** What is not whole about the answer's days, in one line. */
+export function gapSentence({ missing, cut, counting }: BotDayGaps): string {
+  return [
+    missing.length > 0 ? `Notice has no report for ${dayList(missing)}.` : null,
+    cut.length > 0 ? `${dayList(cut)} ${cut.length === 1 ? "is" : "are"} left out: Google Analytics cut ${cut.length === 1 ? "that report" : "those reports"} short.` : null,
+    counting.length > 0 ? `Google Analytics is still counting ${dayList(counting)}.` : null,
+  ].filter(Boolean).join(" ");
+}
+
+/** The days an answer is about: those with a share, unless bots came on others. */
+export function answerRange(answer: BotAnswer): { from: string; to: string } | null {
+  const { from, to } = answer.parts && botsApart(answer) === 0 ? answer.parts : answer;
+  return from && to ? { from, to } : null;
+}
+
 export const answerDays = (answer: BotAnswer): string | null => {
-  const from = answer.parts?.from ?? answer.from;
-  const to = answer.parts?.to ?? answer.to;
-  return from && to ? dayRange(from, to) : null;
+  const range = answerRange(answer);
+  return range && dayRange(range.from, range.to);
 };
 
 /** The one sentence. */

@@ -11,6 +11,7 @@ import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
 import { BotAnswerLine } from "@/routes/asset-detail/BotAnswerLine";
 import { BotDetectorTab } from "@/routes/asset-detail/BotDetectorTab";
+import { GroupRow } from "@/routes/asset-detail/BotRows";
 import { SessionsPanel } from "@/routes/asset-detail/PeopleOnly";
 import { exampleBotReport, exampleDays, exampleSite, exampleVisitors, type ExampleVisits } from "../../../scripts/demo-bot-visits.mts";
 import { everyTabPayload } from "./asset-detail-fixture";
@@ -20,7 +21,7 @@ const NOW = Date.parse("2026-07-05T14:00:00Z");
 const ID = "11111111-1111-4111-8111-111111111111";
 const report = (over: Partial<ExampleVisits> = {}) => exampleBotReport({ ...exampleSite(END), ...over });
 const site = report();
-const burst = site.groups.find((group) => group.name === "Mac with a square screen")!;
+const burst = site.groups.find((group) => group.technical.screens.some((screen) => screen.startsWith("1366x1366")))!;
 const unclear = site.groups.find((group) => group.verdict === "unclear")!;
 const crowd = site.crowds.find((entry) => entry.verdict === "people")!;
 
@@ -86,6 +87,31 @@ describe("each state has its own answer", () => {
     expect(document.querySelectorAll("[data-bot-figure]")).toHaveLength(headline.source.startsWith("No bots") ? 4 : 0);
   });
 
+  it("never shows none or a share of nothing beside bots that were found", () => {
+    const only = report({ crowds: [], visitors: exampleVisitors(END, 1400).slice(0, 1).map((visitor) => ({ ...visitor, visits: (date) => (date > "2026-07-01" ? 300 : 0) })) });
+    for (const day of only.days.slice(-3)) day.truncated = true;
+    open(detail(only));
+    expect(answer()).toBe("At least 900 visits look automated");
+    expect(figure("bots")).toContain("At least 900");
+    expect(document.querySelector("[data-bot-detector]")!.textContent).not.toMatch(/\b0%|None found|Up to 100% are people/);
+    expect(document.querySelector("[data-bot-gaps]")).toHaveTextContent("Jul 2 to Jul 4 are left out");
+    // It is there now: not among those seen earlier, and with its fix.
+    expect(document.querySelector("[data-bot-section='Seen earlier']")).toBeNull();
+    expect(document.querySelector("[data-bot-fix-this]")).toBeInTheDocument();
+  });
+
+  it("says that there is nothing to do when most groups are unclear, and leads to them", () => {
+    const unsure = structuredClone(site);
+    for (const group of unsure.groups) Object.assign(group, { verdict: "unclear", certainty: null, leaning: "bot" });
+    for (const day of unsure.days) { day.unclear = day.unclear === null ? null : day.unclear + (day.bots ?? 0); day.bots = day.bots === null ? null : 0; }
+    open(detail(unsure));
+    expect(answer()).toBe("No clear bots found");
+    expect(document.querySelector("[data-bot-nothing-to-do]")).toHaveTextContent(`Nothing to do. Notice cannot tell for ${unsure.groups.length} groups of visits.`);
+    Element.prototype.scrollIntoView = vi.fn();
+    press("Show them");
+    expect(document.activeElement!.closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Not sure about these");
+  });
+
   it("counts the visits that could not be checked apart from people, in the split and the chart", () => {
     open(detail(site));
     const parts = readBotAnswer(site, [])!.parts!;
@@ -139,6 +165,23 @@ describe("a person's correction", () => {
     expect(screen.getByRole("button", { name: `This is a bot: ${unclear.name}` })).toBeInTheDocument();
   });
 
+  it("asks again, and shows what Notice says, once the detection no longer applies the answer", async () => {
+    // The detection leaves out an answer about a group that changed since.
+    const changed = { ...burst, id: `${burst.id}:changed` };
+    const at = "2026-07-03T10:00:00.000Z";
+    const props = { group: changed, from: "2026-06-07", to: END, reportDays: 28, visits: changed.visits };
+    const answered = vi.fn();
+    const { rerender } = render(<ul><GroupRow {...props} answering={{ given: "dismissed", on: "2026-07-03", answer: answered }} /></ul>);
+    expect(document.querySelector("[data-bot-answer-outdated]")).toHaveTextContent("Marked as real people on Jul 3. These visits have changed since, so Notice shows its own answer again.");
+    expect(document.querySelector("[data-bot-answered]")).toBeNull();
+    expect(document.querySelector("[data-certainty]")).toHaveAttribute("data-certainty", burst.certainty!);
+    press(`This is a bot: ${changed.name}`);
+    expect(answered).toHaveBeenCalledWith("marked");
+    rerender(<ul><GroupRow {...props} answering={{ given: "dismissed", on: at.slice(0, 10) }} /></ul>);
+    expect(document.querySelector("[data-bot-answer-outdated]")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^This is a bot/ })).toBeNull();
+  });
+
   it("shows a stored answer with its day, and a viewer cannot change it", () => {
     const at = "2026-07-03T10:00:00.000Z";
     const decisions = [{ kind: "finding" as const, key: key(burst.id), status: "dismissed" as const, decidedAt: at, updatedAt: at }];
@@ -167,15 +210,15 @@ describe("Fix this", () => {
     expect(writes()).toEqual([]);
   });
 
-  it("says why there is no safe rule, and offers no task for that bot", () => {
+  it("says that there is nothing to do and why when no rule is offered", () => {
     const refused = structuredClone(report({ visitors: exampleVisitors(END, 1400).slice(0, 1), crowds: [] }));
     const bot = refused.groups.find((group) => group.verdict === "bot")!;
-    Object.assign(bot.fix, { safety: "none", text: "There is no safe rule: people use this device too.", conditions: [] });
+    Object.assign(bot.fix, { text: "People use this device too.", conditions: null });
     open(detail(refused));
-    expect(document.querySelector("[data-bot-no-fix]")).toHaveTextContent("There is no safe rule: people use this device too.");
+    expect(document.querySelector("[data-bot-nothing-to-do]")).toHaveTextContent("Nothing to do. People use this device too.");
     expect(screen.queryByRole("button", { name: /^Fix this/ })).toBeNull();
     press(`Evidence: ${bot.name}`);
-    expect(within(row(bot.name)).getByRole("heading", { name: "Why there is no safe fix" })).toBeInTheDocument();
+    expect(within(row(bot.name)).getByRole("heading", { name: "Why Notice offers no rule" })).toBeInTheDocument();
   });
 
   it("shows the open task in place of the button, and the result once it is closed", () => {

@@ -49,9 +49,10 @@ export function useFindingDecisions(
 
   return {
     decisionOf,
-    /** Every decision in force, in the shape the store sends them. */
+    /** Every decision in force, in the shape the store sends them. One taken in
+     * this session carries nothing the store wrote beside the one before it. */
     current: [...decided].flatMap(([key, status]) =>
-      status === null ? [] : [{ kind: "finding" as const, key, status }]),
+      status === null ? [] : [{ ...(key in local ? {} : recorded.find((item) => item.kind === "finding" && item.key === key)), kind: "finding" as const, key, status }]),
     // The findings' own: a Bot Detector correction shares the table and says
     // nothing about them.
     anyStored: stored.some(([key]) => !isBotDecisionKey(key)),

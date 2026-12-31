@@ -22,12 +22,13 @@ export function BotAnswerLine({ answer, to }: { answer: BotAnswer | null; to: st
         {eyebrow}
         <p className="m-0 text-base text-secondary-foreground">
           <strong className="font-semibold text-foreground">{botHeadline(answer)}</strong>
-          {parts ? ` in ${countVisits(parts.visits)}.${parts.notChecked > 0 ? ` ${roundPercent(parts.notChecked, parts.visits)} of them could not be checked.` : ""}` : "."}
+          {parts ? ` in ${countVisits(parts.visits)}.${parts.notChecked > 0 ? ` ${roundPercent(parts.notChecked, parts.visits)} of them could not be checked.` : ""}${parts.unclear > 0 ? ` ${roundPercent(parts.unclear, parts.visits)} are unclear.` : ""}` : "."}
         </p>
       </section>
     );
   }
-  const people = parts && ceilPercent(upToPeople(parts), parts.visits);
+  // Beside bots that are in no share, a ceiling of all visits would deny them.
+  const people = parts && parts.bots > 0 ? ceilPercent(upToPeople(parts), parts.visits) : null;
   const sentence = [
     people ? `Up to ${people} are people.` : null,
     burstSentence(answer),
