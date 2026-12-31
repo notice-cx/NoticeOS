@@ -7,7 +7,6 @@ import type { WorkspaceStore } from "@noticeos/postgres";
 import type { DataSpendSummary } from "../shared/integrations";
 import {
   DATAFORSEO_BASE_REPORTS,
-  DATAFORSEO_PANEL_REPORT,
   DATAFORSEO_COMPETITOR_REPORTS,
   DATAFORSEO_PERIODIC_REPORTS,
   MAX_REPORT_COST_USD,
@@ -157,16 +156,6 @@ export async function loadSpendPreview(
       ),
     )
   ).map((row) => Number(row.spent) || 0);
-  // Each site's last panel run prices collecting its panel again now.
-  const panelRuns = await store.read((tx) =>
-    tx.query<{ asset: string; report_date: string; cost_usd: string | null }>(
-      `SELECT DISTINCT ON (asset_id) asset_id AS asset, report_date::text AS report_date, cost_usd::text AS cost_usd
-         FROM noticeos.archive_runs
-        WHERE integration = $1 AND report = $2 AND status IN ('success', 'unchanged')
-        ORDER BY asset_id, requested_at DESC, run_seq DESC`,
-      [METERED_DATA_PROVIDER, DATAFORSEO_PANEL_REPORT],
-    ),
-  );
   return {
     period: utcMonth(now),
     spentUsd,
@@ -175,10 +164,6 @@ export async function loadSpendPreview(
     budget,
     perSiteWeekUsd: weeks.length === 0 ? null : weeks.reduce((sum, value) => sum + value, 0) / weeks.length,
     perSiteCeilingUsd: (DATAFORSEO_BASE_REPORTS.length + DATAFORSEO_PERIODIC_REPORTS.length - DATAFORSEO_COMPETITOR_REPORTS.length) * MAX_REPORT_COST_USD
-      + serpPanelReserveUsd(SERP_PANEL_QUERY_LIMIT),
-    panelRuns: Object.fromEntries(panelRuns.map((row) => [row.asset, {
-      reportDate: row.report_date,
-      costUsd: row.cost_usd === null ? null : Number(row.cost_usd),
-    }])),
+      + serpPanelReserveUsd(SERP_PANEL_QUERY_LIMIT, "live"),
   };
 }

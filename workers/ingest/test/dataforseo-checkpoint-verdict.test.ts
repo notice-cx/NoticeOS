@@ -8,14 +8,14 @@ import { env } from 'cloudflare:test';
 import { DATAFORSEO_CHECKPOINT_UNREADABLE, DATAFORSEO_UNRECOVERABLE_ERROR, SERP_PANEL_QUERY_LIMIT } from '@noticeos/contract';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { DATAFORSEO_CHECKPOINT_PREFIX, runDataForSeoDumps, runDataForSeoRecovery, type DataForSeoCollection, type SerpPanelConfig } from '../src/dataforseo-dumps.js';
+import { DATAFORSEO_CHECKPOINT_PREFIX, type DataForSeoCollection, type SerpPanelConfig } from '../src/dataforseo-dumps.js';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
-import { runCustomerDataForSeo } from '../src/customer-dataforseo.js';
 import { putCredential, resolveCredential } from '../src/credentials.js';
 import { EGRESS_BEACONS, openEgressLaneRecord } from '../src/egress.js';
 import { LOCAL_STORE_FAILED } from '../src/signal-dumps.js';
 import { asOwner, cutUplink, emptyTables, pgRows } from './helpers.js';
 import { providerFetch, refusingMarks, resetWithFernsLaunched, SERP_PATH, withoutPlans } from './dataforseo-dumps-fixture';
+import { runCustomerDataForSeo, runDataForSeoDumps, runDataForSeoRecovery } from './panel-asked-live';
 
 /** Its Dec 21 panel was cut off on the standalone OS before the move. */
 const CUT = 'meadow.example';
@@ -168,16 +168,20 @@ it.each(['a failed read of a saved response', 'a failed read of its body', 'a da
         const failingRead = failure === 'a failed read of a saved response'
           ? () => Promise.reject(new Error('Synthetic storage read failure'))
           : failure === 'a failed read of its body' ? (key: string) => get(key).then(unreadableBody) : null;
-        const reads = failingRead ? vi.spyOn(env.RAW_SIGNALS, 'get').mockImplementation((key, options) =>
-          key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/') ? failingRead(key) : get(key, options)) : null;
+        // The dates to repair are found before the first saved answer is read.
+        let repairing = false;
+        const reads = vi.spyOn(env.RAW_SIGNALS, 'get').mockImplementation((key, options) => {
+          repairing ||= key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/');
+          return failingRead && key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/') ? failingRead(key) : get(key, options);
+        });
         const store: WorkspaceStore = { ...env.STORE, read: work => env.STORE.read(tx => work({ workspaceId: tx.workspaceId,
           execute: (sql, params) => tx.execute(sql, params),
-          query: (sql, params) => sql.includes('request_key=ANY($2') ? Promise.reject(new Error('Synthetic database failure')) : tx.query(sql, params),
+          query: (sql, params) => repairing && sql.includes('request_key=ANY($2') ? Promise.reject(new Error('Synthetic database failure')) : tx.query(sql, params),
         })) };
         try {
-          expect(await run('dataforseo-recovery', '2026-12-23T12:15:00Z', recovery.fetchImpl, reads ? env.STORE : store)).toMatchObject({
+          expect(await run('dataforseo-recovery', '2026-12-23T12:15:00Z', recovery.fetchImpl, failingRead ? env.STORE : store)).toMatchObject({
             attempted: 1, failed: 1, costUsd: 0, outcomes: [{ asset: CUT, reportDate: '2026-12-21', errorCode: LOCAL_STORE_FAILED }] });
-        } finally { reads?.mockRestore(); }
+        } finally { reads.mockRestore(); }
       }
       expect(await run('dataforseo-recovery', '2026-12-24T12:15:00Z', recovery.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1,
         failed: 0, costUsd: 0, outcomes: [{ asset: CUT, reportDate: '2026-12-21', status: 'success' }] });
@@ -233,7 +237,8 @@ const rejectingQueries = (matches: (sql: string) => boolean): WorkspaceStore => 
   read: work => env.STORE.read(tx => work({ workspaceId: tx.workspaceId, execute: (sql, params) => tx.execute(sql, params),
     query: (sql, params) => matches(sql) ? Promise.reject(new Error('Synthetic database failure at db.internal.example')) : tx.query(sql, params) })) });
 const repairDates = (sql: string) => sql.includes('paid_dates');
-const paidRequests = (sql: string) => sql.includes('AND provider_completed') && !repairDates(sql);
+/** The days with a purchase, read for the second time: after the dates to repair were looked for. */
+const paidRequests = () => { let read = 0; return (sql: string) => sql.includes('provider_completed OR provider_cost_usd IS NULL') && ++read > 1; };
 
 it.each(['the storage listing', 'the read of dates to repair'] as const)(
   'still collects the owed panel, and repairs nothing that day, when %s fails', async (failure) => {
@@ -448,7 +453,7 @@ it.each(['the run is cancelled', 'another run takes the lane', 'paid requests ca
       const recovery = connected();
       try {
         await expect(run('dataforseo-recovery', '2026-12-23T12:15:00Z', recovery.fetchImpl,
-          reason === 'paid requests cannot be checked either' ? rejectingQueries(paidRequests) : env.STORE, controller.signal))
+          reason === 'paid requests cannot be checked either' ? rejectingQueries(paidRequests()) : env.STORE, controller.signal))
           .rejects.toMatchObject({ 'the run is cancelled': { name: 'AbortError' },
             'another run takes the lane': { code: 'collection_superseded' },
             'paid requests cannot be checked either': { message: expect.stringContaining('Synthetic database failure') } }[reason]);

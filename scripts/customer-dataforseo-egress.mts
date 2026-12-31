@@ -18,7 +18,7 @@ export const DATAFORSEO_REPORT_PATHS = {
 } as const;
 
 /** The tracked panel in DataForSEO's queue: a search is paid for when it is
- * handed in, and its result and the list of accepted searches are free. */
+ * handed in, and its result and the list of finished searches are free. */
 export const DATAFORSEO_QUEUE_PATHS = {
   handIn: '/serp/google/organic/task_post',
   /** Followed by the task's id. */

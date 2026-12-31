@@ -125,7 +125,7 @@ and the operator-facing error body must not vary per route.
 | `30 4 * * *` (04:30 UTC) | Microsoft Clarity export | One Data Export call per asset that has a project token, archived verbatim: a trailing 72-hour, URL-split read of the behavior metrics (dead/rage clicks, quickbacks, script errors, scroll, engagement). Once a day on purpose — the provider allows 10 calls per project per day total, so every later read comes from the archive. An asset with no token is skipped silently. See [Clarity](#clarity-behaviour-signals-10-calls-per-project-per-day). |
 | `15 12 * * *` (12:15 UTC) | provider signal dumps | Archive the newest date and the day-four revision for GA4 and Search Console, and the BWT report families an asset is due — four daily provider series every day, and the two weekly top-query/top-page snapshots once a week each. Raw provider responses go to private/local R2; append-only attempt manifests go to Postgres. Before its own window it re-collects up to 100 earlier dates affected by an outage or a GA4 quota refusal. The same tick runs the DataForSEO outage re-collection beside it: the families an offline DataForSEO run skipped, as listed on the open `os-egress-down` flag, and the families whose last run of the past week was stopped after part of the report was paid for — by the cap, the login, the account's credit or rate limit, a DataForSEO server error or no answer — under the same due check and monthly cap. A family that was refused before anything was paid for is on neither list. It reads that flag and `archive_runs` and does nothing else when no family is owed, and it honours a paused DataForSEO schedule. |
 | `30 12 * * *` (12:30 UTC) | PostHog product analytics archive | Per launched asset with a PostHog key **and** a saved region + project: one project read (timezone), then seven aggregated HogQL queries run one at a time: `web-daily` (28 days), `events`, `exceptions`, `rageclicks`, `web-vitals`, `inp-targets` (14 days) and `funnels` (7 days, only where funnels are declared). Each is stored in private/local R2 with one `signal_dump_runs` row (`integration = 'posthog'`). A 429 from PostHog's hourly query budget stops the run, lists the families it did not ask for, and stores its project retry delay across restarts. Collection sends no requests for that project until the delay expires; an on-demand call returns the retry deadline. Queries filter event names and dates before reading assets. No key, no mapping or an unmigrated store skips with a named reason, with no request and no row. One run per asset at a time: an asset another run holds (its `integration_leases` row `posthog:<asset>`, 30-minute expiry) is skipped as `in-flight`. An offline night writes no PostHog row, and the next run asks again, per family before its own window, up to seven earlier window ends an outage cost ([the dates an outage cost](#the-dates-an-outage-cost)). See [docs/11 § PostHog](../../docs/11-integrations.md#posthog). |
-| `45 12 * * 1` (Monday 12:45 UTC) | DataForSEO search intelligence | For every launched content asset, archive ranked keywords, backlink stock + 90-day movement, and Google/ChatGPT mention metrics — plus, where `config/serp-panel.json` names tracked head terms, one live result page per term **per device** (phone and desktop) with its AI Overview citation state. Exact report cost is indexed; the portfolio data cap fails closed before a call. |
+| `45 12 * * 1` (Monday 12:45 UTC) | DataForSEO search intelligence | For every launched content asset, archive ranked keywords, backlink stock + 90-day movement, and Google/ChatGPT mention metrics — plus, where `config/serp-panel.json` names tracked head terms, one result page per term **per device** (phone and desktop) with its AI Overview citation state, [bought through DataForSEO's queue](#the-panel-through-dataforseos-queue). Exact report cost is indexed; the portfolio data cap fails closed before a call. |
 | `*/15 * * * *` (every 15 min) | counters + Google signals | Re-read asset total cards and refresh daily GA4 and Search Console metrics once per hour. The two jobs run independently on the same tick. Counters upsert current state; Google runs/changed values append (see [Google signals](#google-signals-ga4--gsc)). Neither writes pulses or flags. |
 
 The handler dispatches on the cron string verbatim: each expression is the
@@ -2775,9 +2775,9 @@ A sixth family runs on the same cron, for the assets that have a panel in
 validation rules. Three properties of the design are worth reading here because
 they are the only places this collector departs from "one family, one call":
 
-- **One family, N calls, one archive.** The live/advanced SERP endpoint accepts
-  exactly one task per request and the device is a property of the task, so a
-  panel is one POST per **(tracked query, device)** — mobile and desktop. All of
+- **One family, N calls, one archive.** One request asks DataForSEO for one
+  search and the device is a property of the search, so a panel is one POST per
+  **(tracked query, device)** — mobile and desktop. All of
   the responses land in a single R2 object under a single manifest row
   (`report = 'serp-panel'`, `request_count` = terms × devices), because a run is
   still one durable observation per (asset, report): no second family for
@@ -2816,12 +2816,16 @@ separate `appendix/goto_url_converter` endpoint, which is billed per request.
 `provider_truncated` is set on every panel archive by design: it reads 20
 results of a list that always continues past them.
 
-#### The panel through DataForSEO's queue (off)
+#### The panel through DataForSEO's queue
 
-`SERP_PANEL_DELIVERY` in `packages/contract/src/search-terms.mts` is `'live'`.
-Set to `'queue'`, the weekly collection hands every search in to DataForSEO's
-Standard queue and collects the answers later, at $0.0024 a search at most
-instead of $0.008. `src/serp-panel-queue.ts` holds it:
+The weekly collection hands every search of the tracked panels in to
+DataForSEO's Standard queue and collects the answers later. A search costs at
+most $0.0024 that way, instead of $0.008 for one that is asked live. Two runs
+always ask live: a person's own collection of a panel, and the daily recovery of
+a standalone installation. `SERP_PANEL_DELIVERY` in
+`packages/contract/src/search-terms.mts` is the switch: with `'live'` in place
+of `'queue'`, the next collection first collects what was already handed in and
+then asks the rest live. `src/serp-panel-queue.ts` holds the queue:
 
 - **A search is paid for once, when it is handed in.** Its reservation is
   settled then, and its task id is kept as a ticket in object storage
@@ -2830,14 +2834,19 @@ instead of $0.008. `src/serp-panel-queue.ts` holds it:
 - **The recorded price is the one stated at the hand-in.** That is the most a
   search costs. DataForSEO can give part of it back when the search is finished,
   and the saved answer holds that final price. The spend can therefore read a
-  little too high, never too low. A search found in DataForSEO's list, as below,
-  is recorded at its final price, because the list states no other.
+  little too high. It reads too low only when a search was bought twice, as
+  below. A search found in DataForSEO's list is recorded at its final price,
+  because the list states no other.
 - **A lost answer to a hand-in is looked up before the search is sent again.**
   Each hand-in carries its reservation's id as the task's `tag`. The next passes
   read DataForSEO's list (`serp/id_list`) and collect a tag it names. The list
   names a search only once it is finished, which takes five minutes on average
-  and 45 at most. A tag still missing after 60 minutes was never accepted, and
-  its search is handed in again.
+  and 45 at most. A search that a list read 60 minutes or more after its hand-in
+  does not name counts as never accepted: its record is settled at $0, and it is
+  handed in again. If DataForSEO accepted it all the same, it is bought twice.
+- **A search that DataForSEO reports as failed is handed in again**, three times
+  in all. When the ticket of a later try could not be saved, the next run finds
+  that try by its spend record and collects its answer.
 - **Neither way buys what the other one did.** Queue and live reservations know
   each other's keys. A person's own collection first collects what the queue has
   finished, and buys a search live only when the queue gave it up. A scheduled
@@ -2852,12 +2861,16 @@ instead of $0.008. `src/serp-panel-queue.ts` holds it:
   that ends in the meantime keeps the answers already paid for.
 - **A panel that was not stored still gets its answers.** Each ticket names every
   search of its panel, as the saved answers do. The daily recovery of a
-  standalone installation collects what waits in the queue, hands in the searches
-  of the panel that were never sent, and stores the panel. It also does this for
-  a panel that a sweep left open because DataForSEO could not be reached for an
-  answer. A repair on a customer server only collects, which costs nothing. While
-  DataForSEO cannot be reached, or still has time for a search, the repair
-  records nothing for that date, and the next one looks again.
+  standalone installation collects what waits in the queue, asks live for the
+  searches of the panel that DataForSEO never got, and stores the panel. It hands
+  nothing in, because the weekly collection cannot start while it waits. It also
+  does this for a panel that a sweep left open because DataForSEO could not be
+  reached for an answer. A repair on a customer server only collects, which costs nothing. It
+  also finds a day on which the server stopped before any answer to a hand-in
+  arrived, by the spend records alone. While DataForSEO cannot be reached, refuses
+  to give an answer, or still has time for a search, the repair records nothing
+  for that date, and the next one looks again. DataForSEO keeps an answer for 30
+  days. After that the panel is stored without the search, as incomplete.
 - **The archive reads like a live one.** Each page keeps the task's id and the
   recorded price, beside the answer with the final one. The week-to-week
   comparison ignores them, and the way the search was asked.
@@ -2868,9 +2881,11 @@ Before a report, the scheduler requires a conservative $0.25 of room under
 `budget_exhausted` attempt without calling the provider. A tracked panel asks
 for `serpPanelReserveUsd` instead: the planned price of every search it still
 misses, so that a panel that starts can also finish. A term costs two calls of
-at most $0.008 (`serpPanelCallUsd`: two result pages, the check for replaced
+at most $0.0024 (`serpPanelCallUsd`: two result pages, the check for replaced
 results that `SERP_PANEL_RESTORES_REPLACED` turns on, and an AI Overview), so
-the largest panel, `SERP_PANEL_QUERY_LIMIT` = **31 terms**, asks for $0.496.
+the largest panel, `SERP_PANEL_QUERY_LIMIT` = **31 terms**, asks for $0.1488. A
+panel that a person collects by name is asked live, at $0.008 a call and $0.496
+for the largest one.
 `competitor-terms` does the same with $0.024 for each competitor it still misses.
 `ai-mode` does it with $0.004 for each search it still misses, plus the reserve of
 every weekly report that is not stored yet that week and the planned price of the

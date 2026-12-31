@@ -36,6 +36,11 @@ export function formatUsd(n: number | `${number}`, opts?: { cents?: boolean; fra
   return (opts?.fractionalCents ? USD_FRACTIONAL_CENTS : opts?.cents ? USD_CENTS : USD).format(n);
 }
 
+/** A price that can be less than a cent, which whole cents would show as free. */
+export function formatSmallUsd(n: number): string {
+  return formatUsd(n, n > 0 && n < 0.01 ? { fractionalCents: true } : { cents: true });
+}
+
 export function formatInt(n: number): string {
   return INT.format(n);
 }

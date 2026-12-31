@@ -3,7 +3,7 @@ import { workspaceProfile } from '../../../scripts/product-env.mts';
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from '../../../scripts/scheduled-jobs.mts';
 import { isCustomerDataForSeoJob, type CustomerDataForSeoApproval, type CustomerDataForSeoJob } from '../../../scripts/customer-collection-policy.mts';
 import { readCollectorConfigs, schedulePaused } from './config-store.js';
-import { dataForSeoMonthlyCap, runDataForSeoDumps, runDataForSeoRecovery, type DataForSeoCollection, type SerpPanelConfig } from './dataforseo-dumps.js';
+import { dataForSeoMonthlyCap, runDataForSeoDumps, runDataForSeoRecovery, type DataForSeoCollection, type DataForSeoDumpsOptions, type SerpPanelConfig } from './dataforseo-dumps.js';
 import type { LaneRegister } from './lane-mapping.js';
 
 /** Called by the private paid scheduling binding after its workspace grant. */
@@ -13,7 +13,7 @@ export async function runCustomerDataForSeo(env: IngestEnv, input: {
   collection?: DataForSeoCollection;
   signal: AbortSignal;
   authorizePurchase: () => Promise<void>;
-}, { fetchImpl = fetch, nowMs }: { fetchImpl?: typeof fetch; nowMs?: number } = {}) {
+}, { fetchImpl = fetch, nowMs, serpPanelDelivery }: Pick<DataForSeoDumpsOptions, 'fetchImpl' | 'nowMs' | 'serpPanelDelivery'> = {}) {
   const { job, approval, signal } = input;
   const { assets, approvedMonthlyCapUsd } = approval;
   if (workspaceProfile(env) !== 'hosted' || !isCustomerDataForSeoJob(job)
@@ -26,7 +26,7 @@ export async function runCustomerDataForSeo(env: IngestEnv, input: {
   const saved = dataForSeoMonthlyCap(storedConstants, 0);
   if (!Number.isFinite(saved) || saved <= 0) throw new Error('Save a positive monthly data cap before scheduling paid DataForSEO.');
   const options = {
-    fetchImpl, nowMs, signal, scheduledAssets: new Map(assets.map(({ asset, families }) => [asset, families])),
+    fetchImpl, nowMs, serpPanelDelivery, signal, scheduledAssets: new Map(assets.map(({ asset, families }) => [asset, families])),
     approvedCredential: approval, authorizePurchase: input.authorizePurchase, fenceUnsettled: true as const, collection: input.collection,
     weeklySchedule: scheduleFor(SCHEDULED_JOBS.find(({ id }) => id === 'dataforseo')!, (storedConstants as { schedules?: ScheduleOverrides } | null)?.schedules, true),
     recoveryFollows: approval.recovery && !schedulePaused(storedConstants, 'dataforseo-recovery'),

@@ -9,7 +9,6 @@ import {
   DATAFORSEO_CHECKPOINT_PREFIX,
   DATAFORSEO_COMPETITOR_REPORTS,
   dataForSeoFamiliesFor,
-  runDataForSeoDumps,
   trackedQueries,
   type SerpPanelQuery,
 } from '../src/dataforseo-dumps.js';
@@ -39,6 +38,7 @@ import {
   resetWithFernsLaunched,
   scheduledReports,
 } from './dataforseo-dumps-fixture';
+import { runDataForSeoDumps } from './panel-asked-live';
 
 beforeEach(resetWithFernsLaunched);
 

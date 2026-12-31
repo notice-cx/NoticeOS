@@ -8,7 +8,7 @@ import {
   dataForSeoReportsFor,
 } from '@noticeos/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DATAFORSEO_REPORTS, dataForSeoFamiliesFor, runDataForSeoDumps } from '../src/dataforseo-dumps.js';
+import { DATAFORSEO_REPORTS, dataForSeoFamiliesFor } from '../src/dataforseo-dumps.js';
 import { ARCHIVE_RUNS, pgAll, pgCount, pgFirst, reset } from './helpers.js';
 import { changeSites } from './sites';
 import {
@@ -23,6 +23,7 @@ import {
   providerFetch,
   resetWithFernsLaunched,
 } from './dataforseo-dumps-fixture';
+import { runDataForSeoDumps } from './panel-asked-live';
 
 beforeEach(resetWithFernsLaunched);
 

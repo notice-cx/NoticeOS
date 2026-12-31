@@ -38,3 +38,13 @@ export async function readPurchases(store: WorkspaceStore, asset: string, search
   }
   return purchases;
 }
+
+/** The UTC days since `since` on which something was sent for these properties that DataForSEO did or
+ * took. A request whose price is not confirmed counts too: the answer to it can have been lost. */
+export async function purchaseDays(store: WorkspaceStore, assets: readonly string[], since: string): Promise<{ asset: string; date: string }[]> {
+  return store.read((tx) => tx.query<{ asset: string; date: string }>(
+    `SELECT DISTINCT asset_id AS asset, (reserved_at AT TIME ZONE 'UTC')::date::text AS date
+       FROM noticeos.dataforseo_request_charges
+      WHERE asset_id = ANY($1::text[]) AND (provider_completed OR provider_cost_usd IS NULL)
+        AND reserved_at >= $2::date::timestamp AT TIME ZONE 'UTC'`, [assets, since]));
+}

@@ -12,7 +12,7 @@ import { Panel } from "@/routes/asset-detail/shared";
 import { useAssetLifecycle } from "@/hooks/useAssetLifecycle";
 import { useAssetRemoval } from "@/hooks/useAssetRemoval";
 import { useConfigWritable } from "@/hooks/useConfigWritable";
-import { formatUsd } from "@/lib/format";
+import { formatSmallUsd } from "@/lib/format";
 import { ErasePanel } from "@/routes/asset-detail/EraseHistory";
 import { RemovalLeftoverList, SavedKeysTick, useForgetSavedKeys, useSavedKeys } from "@/routes/asset-detail/RemoveLeftovers";
 import type { RemovalLeftover } from "@shared/asset-removal";
@@ -116,9 +116,8 @@ function RemoveConfirm({
       ? [{
           key: "terms",
           icon: Search,
-          what: `Stops ${trackedTerms} tracked search ${trackedTerms === 1 ? "term" : "terms"} · ${formatUsd(
+          what: `Stops ${trackedTerms} tracked search ${trackedTerms === 1 ? "term" : "terms"} · ${formatSmallUsd(
             trackedTerms * SERP_PANEL_TERM_WEEKLY_USD,
-            { cents: true },
           )} a week`,
         }]
       : []),

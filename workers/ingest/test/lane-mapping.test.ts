@@ -27,8 +27,8 @@ import {
 } from '../src/google-signals.js';
 import { listCredentialSummaries } from '../src/credentials.js';
 import { runBingSignals } from '../src/bing-signals.js';
-import { runDataForSeoDumps } from '../src/dataforseo-dumps.js';
 import { reset } from './helpers.js';
+import { runDataForSeoDumps } from './panel-asked-live';
 
 const NOW = Date.parse('2026-07-29T12:00:00.000Z');
 

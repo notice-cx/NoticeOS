@@ -2,15 +2,15 @@
 // answer names them. Both start from the competitor report of an earlier day.
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { DATAFORSEO_CHECKPOINT_PREFIX, DATAFORSEO_COMPETITOR_REPORTS, runDataForSeoDumps, runDataForSeoRecovery, type DataForSeoDumpsOptions } from '../src/dataforseo-dumps.js';
+import { DATAFORSEO_CHECKPOINT_PREFIX, DATAFORSEO_COMPETITOR_REPORTS, type DataForSeoDumpsOptions } from '../src/dataforseo-dumps.js';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import { putCredential, resolveCredential } from '../src/credentials.js';
-import { runCustomerDataForSeo } from '../src/customer-dataforseo.js';
 import { runCollectNow } from '../src/dispatch.js';
 import { openEgressLaneRecord } from '../src/egress.js';
 import { handleSignalCollect } from '../src/routes/signal-collect.js';
 import { NOW, PANEL_QUERIES, panelCallCount, providerFetch, resetWithFernsLaunched, SERP_PATH, withoutPlans } from './dataforseo-dumps-fixture';
 import { ARCHIVE_RUNS, asOwner, cutUplink, pgAll, pgCount } from './helpers.js';
+import { runCustomerDataForSeo, runDataForSeoDumps, runDataForSeoRecovery } from './panel-asked-live';
 
 const DAY = 86_400_000;
 const SITE = 'meadow.example';

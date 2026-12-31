@@ -26,7 +26,7 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 interface Task { id: string; search: string; tag: string; acceptedAt: number; readyAt: number }
-type Fate = 'answer lost' | 'never arrived' | 'fails' | 'stuck' | 'refused' | undefined;
+type Fate = 'answer lost' | 'never arrived' | 'fails' | 'stuck' | 'withheld' | 'refused' | undefined;
 
 /** Two sites, each with two terms on two devices, and one invented provider. */
 async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, readyAfter = 5 * MINUTE, lastDay, timeZone = 'UTC' }: {
@@ -39,7 +39,7 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
     actor: 'config:seed' }, DUE)).ok).toBe(true);
   let now = DUE, online = true, part = 0, credit = Infinity, answering = true;
   const tasks: Task[] = [], bodies: Record<string, unknown>[] = [], live: string[] = [], asked: string[] = [];
-  let lists = 0, accepts: (count: number) => void = () => {};
+  let lists = 0, accepts: (count: number) => void = () => {}, asks: () => void = () => {};
   const fates = new Map<string, Fate[]>();
   const envelope = (task: Record<string, unknown>, cost = 0) => Response.json({ status_code: 20000, cost, tasks: [{ cost, ...task }] });
   const result = (search: string) => [{ keyword: search, items_count: 2, items: [{ type: 'ai_overview', rank_absolute: 1 },
@@ -52,9 +52,11 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
     if (path.startsWith(DATAFORSEO_QUEUE_PATHS.result)) {
       const id = path.slice(DATAFORSEO_QUEUE_PATHS.result.length), task = tasks.find(item => item.id === id);
       asked.push(id);
+      asks();
       if (!answering) return Response.json({ status_code: 50000, status_message: 'Internal Error.', tasks: [] }, { status: 500 });
       if (!task) return envelope({ status_code: 40401, status_message: 'Task Not Found.', result: null });
       const fate = fates.get(task.search)?.[tasks.filter(item => item.search === task.search).indexOf(task)];
+      if (fate === 'withheld') return Response.json({ status_code: 40400, status_message: 'Not Found.', tasks: [] }, { status: 404 });
       if (now < task.readyAt || fate === 'stuck') return envelope({ id, status_code: 40602, status_message: 'Task In Queue.', result: null });
       if (fate === 'fails') return envelope({ id, status_code: 40101, status_message: 'Internal SE Error.', result: null });
       return envelope({ id, status_code: 20000, result: result(task.search) }, FINAL_PRICE);
@@ -62,6 +64,7 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
     const [body] = JSON.parse(String(init!.body)) as [Record<string, unknown>];
     if (path === DATAFORSEO_QUEUE_PATHS.accepted) {
       lists++;
+      if (!answering) return Response.json({ status_code: 50000, status_message: 'Internal Error.', tasks: [] }, { status: 500 });
       const at = (value: unknown) => Date.parse(String(value).replace(' ', 'T').replace(' +00:00', 'Z'));
       if (at(body.datetime_to) > now) return envelope({ status_code: 40501, status_message: "Invalid Field: 'datetime_to'.", result: null });
       const rows = tasks.filter(task => task.acceptedAt >= at(body.datetime_from) && task.acceptedAt <= at(body.datetime_to) && now >= task.readyAt);
@@ -71,6 +74,7 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
     const search = `${String(body.keyword)} ${String(body.device)}`;
     if (path === LIVE_PATH) {
       live.push(search);
+      if (fates.get(search)?.[0] === 'answer lost') throw new TypeError('fixture connection lost');
       const cost = serpPanelCallUsd('live');
       return envelope({ status_code: 20000, result: result(search) }, cost);
     }
@@ -87,7 +91,8 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
     if (fate === 'answer lost') throw new TypeError('fixture connection lost');
     return envelope({ id: task.id, status_code: 20100, status_message: 'Task Created.', result: null }, PRICE);
   };
-  const options = (delivery: 'live' | 'queue' = 'queue') => ({ nowMs: now, requestClock: () => now, fetchImpl, login: 'fixture', password: 'fixture', retryBackoffMs: [0],
+  /** Without `delivery` the collection asks as it ships. */
+  const options = (delivery?: 'live' | 'queue') => ({ nowMs: now, requestClock: () => now, fetchImpl, login: 'fixture', password: 'fixture', retryBackoffMs: [0],
     monthlyCapUsd: cap, osTimeZone: timeZone, serpPanelDelivery: delivery, scheduledAssets: new Map(sites.map(site => [site, ['serp-panel']])),
     queueWait: async () => { now += 5 * MINUTE; },
     ...(standalone ? {} : { fenceUnsettled: true as const }),
@@ -99,13 +104,15 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
     get lists() { return lists; },
     /** Called with the count each time the provider accepts a search, before it answers. */
     set accepts(hook: typeof accepts) { accepts = hook; },
+    /** Called each time the provider is asked for a result, before it answers. */
+    set asks(hook: typeof asks) { asks = hook; },
     /** The searches handed in, in order, as often as each was. */
     get handedIn() { return bodies.map(body => `${String(body.keyword)} ${String(body.device)}`); },
     /** What becomes of each hand-in of one search, the first one first. */
     fate(search: string, ...each: Fate[]) { fates.set(search, each); },
     wait(ms: number) { now += ms; },
     connect(up: boolean) { online = up; },
-    /** Whether DataForSEO hands out results. */
+    /** Whether DataForSEO hands out results and its list. */
     set answering(works: boolean) { answering = works; },
     /** How many searches the account can still pay for in all. */
     set credit(searches: number) { credit = searches; },
@@ -157,12 +164,23 @@ async function refusing<T>(parts: string[], work: () => Promise<T>, saved = 0): 
 }
 const SEARCHES = SITES.flatMap(site => [1, 2].flatMap(term => ['mobile', 'desktop'].map(device => `${site} ${term} ${device}`))).sort();
 
-it('asks live unless the switch says otherwise', async () => {
-  const monday = await weekly();
-  await monday.sweep({ serpPanelDelivery: undefined });
-  expect(SERP_PANEL_DELIVERY).toBe('live');
-  expect(monday.live).toHaveLength(8);
-  expect(monday.bodies).toEqual([]);
+it.each(['customer server', 'standalone installation'] as const)('buys the weekly collection of a %s through the queue, stores every panel whole and pays for no search twice', async (kind) => {
+  const standalone = kind === 'standalone installation', monday = await weekly({ standalone });
+  if (standalone) expect(await monday.sweep()).toMatchObject({ attempted: 2, succeeded: 2 });
+  else {
+    expect(await monday.part()).toMatchObject({ attempted: 0, unfinished: 2, waiting: true });
+    monday.wait(5 * MINUTE);
+    expect(await monday.part()).toMatchObject({ attempted: 2, succeeded: 2, unfinished: 0 });
+  }
+  expect([SERP_PANEL_DELIVERY, monday.live]).toEqual(['queue', []]);
+  expect(monday.handedIn.toSorted()).toEqual(SEARCHES);
+  expect((await archives()).toSorted((one, other) => String(one.site).localeCompare(String(other.site)))).toEqual(landed(8, 4 * PRICE));
+  expect(await charges()).toEqual(Array(8).fill({ cost: PRICE, completed: true }));
+  // Neither the recovery of the next day nor a new start of the same week buys anything.
+  monday.wait(DAY);
+  expect(await (standalone ? monday.daily() : monday.recover(monday.now, 1))).toMatchObject({ attempted: 0 });
+  expect(await (standalone ? monday.sweep() : monday.first(DUE))).toMatchObject({ attempted: 0 });
+  expect([monday.handedIn.length, monday.live.length]).toEqual([8, 0]);
 });
 
 it('hands each search in once and collects the same tasks in a later pass', async () => {
@@ -258,6 +276,99 @@ it('sends a search again only when DataForSEO never got it', async () => {
   expect(monday.tasks).toHaveLength(8);
   expect((await archives()).map(({ rows, cost }) => [rows, cost])).toEqual([[8, 4 * PRICE], [8, 4 * PRICE]]);
   expect(await spent(monday.now)).toBeCloseTo(8 * PRICE);
+});
+
+it('waits for a slow search whose answer was lost, also when the computer sleeps for an hour after the list was read', async () => {
+  const monday = await weekly({ standalone: true, readyAfter: 45 * MINUTE });
+  // The first one has the list read. The last one is judged after the sleep.
+  monday.fate(SEARCHES[0]!, 'answer lost');
+  monday.fate(SEARCHES[7]!, 'answer lost');
+  let slept = false;
+  monday.asks = () => {
+    if (!slept && monday.lists === 1) monday.wait(HOUR);
+    slept ||= monday.lists === 1;
+  };
+  expect(await monday.sweep()).toMatchObject({ attempted: 2, succeeded: 2 });
+  expect(slept).toBe(true);
+  expect(monday.handedIn.toSorted()).toEqual(SEARCHES);
+  expect((await archives()).map(({ rows, code }) => [rows, code])).toEqual([[8, null], [8, null]]);
+  expect(await charges()).toHaveLength(8);
+});
+
+it.each(['the daily recovery', 'the weekly collection'] as const)('stores the answers of a day on which the server stopped before any answer to a hand-in arrived, in %s', async (job) => {
+  const monday = await weekly({ sites: SITES.slice(0, 1), terms: 1 }), daily = job === 'the daily recovery';
+  for (const device of ['mobile', 'desktop']) monday.fate(`meadow.example 1 ${device}`, 'answer lost');
+  await monday.part({ recoveryFollows: daily });
+  expect([await archives(), (await charges()).map(({ cost }) => cost)]).toEqual([[], [null, null]]);
+  const repair = () => daily ? monday.recover(monday.now, 1) : monday.first(monday.now);
+  monday.wait(3 * DAY);
+  monday.answering = false;
+  expect(await repair()).toMatchObject({ attempted: 0, repairDiscoveryFailed: true });
+  expect([monday.handedIn.length, await archives()]).toEqual([2, []]);
+  monday.answering = true;
+  monday.wait(DAY);
+  expect(await repair()).toMatchObject({ succeeded: 1, costUsd: 0, outcomes: [{ reportDate: '2026-08-03' }] });
+  expect(await archives()).toMatchObject([{ status: 'success', rows: 4, date: '2026-08-03' }]);
+  expect([monday.handedIn.length, monday.live.length]).toEqual([2, 0]);
+  expect(await spent(monday.now)).toBeCloseTo(2 * FINAL_PRICE);
+});
+
+it('records nothing for a day on which no hand-in reached DataForSEO', async () => {
+  const monday = await weekly({ sites: SITES.slice(0, 1), terms: 1 });
+  for (const device of ['mobile', 'desktop']) monday.fate(`meadow.example 1 ${device}`, 'never arrived');
+  await monday.part({ recoveryFollows: true });
+  monday.wait(DAY);
+  const { repairDiscoveryFailed, attempted } = await monday.recover(monday.now, 1);
+  expect([repairDiscoveryFailed, attempted, await archives(), await spent(monday.now)]).toEqual([undefined, 0, [], 0]);
+  expect(await charges()).toEqual(Array(2).fill({ cost: 0, completed: false }));
+});
+
+it.each(['customer server', 'standalone server'] as const)('fetches the second try of a search that failed when its place in the queue could not be saved, the next day on a %s', async (kind) => {
+  const monday = await weekly({ sites: SITES.slice(0, 1), standalone: kind === 'standalone server' });
+  monday.fate('meadow.example 2 mobile', 'fails');
+  if (kind === 'standalone server') {
+    // The four places are saved, and nothing after them.
+    expect(await refusing(['checkpoints/', '/raw/'], () => monday.sweep(), 4)).toMatchObject({ failed: 1, outcomes: [{ errorCode: LOCAL_STORE_FAILED }] });
+  } else {
+    await monday.part({ recoveryFollows: true });
+    monday.wait(5 * MINUTE);
+    expect(await refusing(['dataforseo-queue'], () => monday.part({ recoveryFollows: true }))).toMatchObject({ unfinished: 1 });
+  }
+  expect(monday.handedIn).toHaveLength(5);
+  monday.wait(DAY);
+  expect(await (kind === 'standalone server' ? monday.daily() : monday.recover(monday.now, 1))).toMatchObject({ succeeded: 1, failed: 0 });
+  expect((await archives()).at(-1)).toMatchObject({ status: 'success', code: null, rows: 8, date: '2026-08-03' });
+  expect([monday.handedIn.length, monday.live.length]).toEqual([5, 0]);
+});
+
+it.each(['its result', 'the list that names it'] as const)('stores a panel without a search 30 days after the hand-in when DataForSEO keeps refusing %s', async (refused) => {
+  const monday = await weekly({ sites: SITES.slice(0, 1) }), search = 'meadow.example 2 desktop';
+  if (refused === 'its result') {
+    await monday.part();
+    monday.wait(5 * MINUTE);
+    // Three answers are saved. The last one and the report are not.
+    await refusing(['checkpoints/dataforseo/', '/raw/'], () => monday.part(), 3);
+    monday.fate(search, 'withheld');
+  } else {
+    monday.fate(search, 'answer lost');
+    await monday.part();
+    monday.tasks.find(task => task.search === search)!.readyAt = DUE + HOUR;
+    monday.wait(5 * MINUTE);
+    await monday.part();
+    monday.answering = false;
+    monday.wait(23 * HOUR);
+    await refusing(['/raw/'], () => monday.part({ closing: true }));
+  }
+  expect(await archives()).toMatchObject([{ status: 'error', code: LOCAL_STORE_FAILED, date: '2026-08-03' }]);
+  for (const day of [2, 29]) {
+    monday.wait(DUE + day * DAY - monday.now);
+    expect(await monday.recover(monday.now, 1)).toMatchObject({ attempted: 0, repairDiscoveryFailed: true });
+  }
+  monday.wait(DAY + HOUR);
+  expect(await monday.recover(monday.now, 1)).toMatchObject({ succeeded: 1, costUsd: 0 });
+  expect((await archives()).slice(1)).toMatchObject([{ status: 'success', rows: 6, date: '2026-08-03' }, { status: 'error', code: 'dataforseo_partial_checkpoint_incomplete' }]);
+  const { repairDiscoveryFailed, attempted } = await monday.recover(monday.now, 1);
+  expect([repairDiscoveryFailed, attempted, monday.handedIn.length, monday.live.length]).toEqual([undefined, 0, 4, 0]);
 });
 
 it('hands a search DataForSEO could not do in at most three times, each with its own reservation', async () => {
@@ -420,6 +531,24 @@ it('goes on with the searches already in the queue after the switch is turned ba
   expect([...monday.handedIn, ...monday.live].toSorted()).toEqual(SEARCHES);
 });
 
+it.each(['to the queue', 'back to live'] as const)('goes on with a collection that an update moves %s: what was sent is neither lost nor bought again, and only the rest is bought the new way', async (way) => {
+  const [before, after] = way === 'to the queue' ? ['live', 'queue'] as const : ['queue', 'live'] as const;
+  const monday = await weekly({ sites: SITES.slice(0, 1) });
+  const [answered, lost, ...rest] = ['1 mobile', '1 desktop', '2 mobile', '2 desktop'].map(search => `meadow.example ${search}`);
+  monday.fate(lost!, 'answer lost');
+  expect(await monday.part({ delivery: before, stopAtMs: monday.now + 1_500 })).toMatchObject({ attempted: 0, unfinished: 1 });
+  expect([...monday.live, ...monday.handedIn]).toEqual([answered, lost]);
+  for (let part = 0; part < 3 && (await archives()).length === 0; part++) {
+    monday.wait(5 * MINUTE);
+    await monday.part({ delivery: after });
+  }
+  const sent = { live: monday.live, queue: monday.handedIn };
+  expect(sent[before]).toEqual([answered, lost]);
+  expect(sent[after]).toEqual(rest);
+  // DataForSEO's list brings back an answer that was lost at the hand-in. Nothing brings back one asked live.
+  expect((await archives())[0]).toMatchObject({ status: 'success', rows: way === 'to the queue' ? 6 : 8 });
+});
+
 it('collects in parts what an outage kept from the collection, under the day it was due', async () => {
   const monday = await weekly();
   await monday.part({ stopAtMs: DUE + 2_500 });
@@ -517,9 +646,10 @@ it.each([
   expect(await monday.daily()).toMatchObject({ succeeded: 1, failed: 0 });
   const stored = (await archives()).filter(row => row.date === '2026-08-03' && row.code !== LOCAL_STORE_FAILED);
   expect(stored).toMatchObject([{ status: 'success', rows: 16 }]);
-  expect([monday.handedIn.length, new Set(monday.handedIn).size, monday.live.length]).toEqual([8, 8, 0]);
+  // What was never sent is asked live, and nothing is bought twice.
+  expect([monday.handedIn.length, monday.live.length, new Set([...monday.handedIn, ...monday.live]).size]).toEqual([credit, 8 - credit, 8]);
   expect(await charges()).toHaveLength(credit < 8 ? 9 : 8);
-  expect(await spent(monday.now)).toBeCloseTo(8 * PRICE);
+  expect(await spent(monday.now)).toBeCloseTo(credit * PRICE + (8 - credit) * serpPanelCallUsd('live'));
   monday.wait(DAY);
   expect(await monday.daily()).toMatchObject({ attempted: 0 });
 });
@@ -541,7 +671,7 @@ it('collects the next day what a standalone sweep could not ask for, and what Da
   expect(await spent(monday.now)).toBeCloseTo(8 * PRICE);
 });
 
-it('hands in the rest of a panel the day after the credit ran out, and buys nothing of it live when the switch is turned back', async () => {
+it('asks live for the rest of a panel the day after the credit ran out, and for nothing that waits in the queue when the switch is turned back', async () => {
   const monday = await weekly({ standalone: true, sites: SITES.slice(0, 1) });
   monday.credit = 2;
   expect(await monday.sweep()).toMatchObject({ failed: 1, outcomes: [{ errorCode: 'dataforseo_http_402' }] });
@@ -549,14 +679,50 @@ it('hands in the rest of a panel the day after the credit ran out, and buys noth
   monday.wait(DAY);
   expect(await monday.daily()).toMatchObject({ succeeded: 1, failed: 0 });
   expect((await archives()).at(-1)).toMatchObject({ status: 'success', rows: 8, date: '2026-08-03' });
-  expect(monday.handedIn.toSorted()).toEqual(SEARCHES.filter(search => search.startsWith(SITES[0]!)));
+  expect([...monday.handedIn, ...monday.live].toSorted()).toEqual(SEARCHES.filter(search => search.startsWith(SITES[0]!)));
+  expect([monday.handedIn.length, monday.live.length]).toEqual([2, 2]);
 
   monday.wait(6 * DAY);
   await refusing(['checkpoints/dataforseo/', '/raw/'], () => monday.sweep());
   monday.wait(DAY);
   expect(await monday.daily({ serpPanelDelivery: 'live' })).toMatchObject({ succeeded: 1, failed: 0 });
   expect((await archives()).at(-1)).toMatchObject({ status: 'success', rows: 8, date: '2026-08-10' });
-  expect([monday.handedIn.length, monday.live.length]).toEqual([8, 0]);
+  expect([monday.handedIn.length, monday.live.length]).toEqual([6, 2]);
+});
+
+it('has the daily recovery of a standalone installation done before the weekly collection starts, also when DataForSEO is slow', async () => {
+  const monday = await weekly({ standalone: true, readyAfter: 45 * MINUTE });
+  // The day before, one site was collected until the credit ran out.
+  monday.wait(-DAY);
+  monday.credit = 2;
+  expect(await monday.sweep({ scheduledAssets: new Map([[SITES[0]!, ['serp-panel']]]) })).toMatchObject({ failed: 1, outcomes: [{ errorCode: 'dataforseo_http_402' }] });
+  monday.credit = Infinity;
+  // The recovery is due 30 minutes before the weekly collection, which is refused while it runs.
+  monday.wait(DUE - 30 * MINUTE - monday.now);
+  expect(await monday.daily()).toMatchObject({ succeeded: 1, failed: 0, outcomes: [{ reportDate: '2026-08-02' }] });
+  expect(monday.now).toBeLessThan(DUE - 25 * MINUTE);
+  expect([monday.tasks.length, monday.live.length]).toEqual([2, 2]);
+  monday.wait(DUE - monday.now);
+  expect(await monday.sweep()).toMatchObject({ succeeded: 1, failed: 0 });
+  expect((await archives()).filter(({ status }) => status === 'success')).toMatchObject([
+    { site: SITES[0], rows: 8, date: '2026-08-02' }, { site: SITES[1], rows: 8, date: '2026-08-03' }]);
+  expect([...monday.tasks.map(({ search }) => search), ...monday.live].toSorted()).toEqual(SEARCHES);
+});
+
+it('collects the day after an outage what a standalone sweep had handed in, and asks the rest live, also what never arrived', async () => {
+  const monday = await weekly({ standalone: true });
+  monday.accepts = count => { if (count === 3) monday.connect(false); };
+  await monday.sweep();
+  expect(monday.tasks).toHaveLength(3);
+  // Two more were sent and never arrived, which Notice cannot know yet.
+  expect((await charges()).filter(({ cost }) => cost === null)).toHaveLength(2);
+  monday.connect(true);
+  monday.wait(DAY);
+  expect(await monday.daily()).toMatchObject({ succeeded: 2, failed: 0 });
+  expect((await archives()).filter(({ status }) => status === 'success')).toMatchObject(SITES.map(site => ({ site, rows: 8, date: '2026-08-03' })));
+  expect([monday.tasks.length, monday.live.length]).toEqual([3, 5]);
+  expect([...monday.tasks.map(({ search }) => search), ...monday.live].toSorted()).toEqual(SEARCHES);
+  expect(await spent(monday.now)).toBeCloseTo(3 * PRICE + 5 * serpPanelCallUsd('live'));
 });
 
 it.each(['live', 'queue'] as const)('buys a panel paid for through the queue no second time %s while its saved answers cannot be read', async (delivery) => {

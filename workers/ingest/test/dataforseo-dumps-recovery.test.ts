@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DATAFORSEO_REPORT_CADENCE_DAYS, runDataForSeoDumps, runDataForSeoRecovery } from '../src/dataforseo-dumps.js';
+import { DATAFORSEO_REPORT_CADENCE_DAYS } from '../src/dataforseo-dumps.js';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import { SIGNAL_DUMPS_CRON } from '../src/crons.js';
 import { runCron } from '../src/dispatch.js';
@@ -12,8 +12,10 @@ import {
   EXPECTED_ATTEMPTS,
   FAST_RETRY,
   providerFetch,
+  throughQueue,
   resetWithFernsLaunched,
 } from './dataforseo-dumps-fixture';
+import { runDataForSeoDumps, runDataForSeoRecovery } from './panel-asked-live';
 
 beforeEach(resetWithFernsLaunched);
 
@@ -238,12 +240,12 @@ describe('the daily re-collection of what an offline Monday skipped', () => {
      * running beside it get a 503, which that collector records as its own. */
     function stubOutbound(): string[] {
       const urls: string[] = [];
-      const dataForSeo = providerFetch();
+      const dataForSeo = throughQueue(providerFetch().fetchImpl);
       vi.stubGlobal('fetch', (async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = urlOf(input);
         urls.push(url);
         if ((EGRESS_BEACONS as readonly string[]).includes(url)) return new Response('h=1', { status: 200 });
-        if (new URL(url).hostname === 'api.dataforseo.com') return dataForSeo.fetchImpl(input, init);
+        if (new URL(url).hostname === 'api.dataforseo.com') return dataForSeo(input, init);
         return new Response('unavailable', { status: 503 });
       }) as typeof fetch);
       return urls;

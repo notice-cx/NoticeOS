@@ -886,11 +886,11 @@ that shows the panel's results:
   the reason, the task that tracks the decision, the date.
 - **Collect now** — collects this asset's tracked terms immediately, outside
   the Monday run, for example after a missed week. Pressing it opens the
-  price first: the panel's cost on its last run for this asset (**Last run**,
-  or **At most** with what the budget gate reserves for one report family
-  when there is no recorded price) and **This month**, the month's data spend against the cap,
-  read from the stored run records. **Collect** runs only this asset's SERP
-  panel, through the same collector and budget gate as the Monday run. When
+  price first: **At most**, the most the panel can cost now, and **This month**,
+  the month's data spend against the cap, read from the stored run records. The
+  searches are answered at once, at up to $0.008 each, so this costs more than
+  the Monday run, which buys them through DataForSEO's queue. **Collect** runs only
+  this asset's SERP panel, through the same collector and budget gate. When
   the reserve would cross the monthly data cap, the card shows **Over the
   monthly data cap** and **Collect** is disabled; a press sent to the ingest
   anyway starts nothing and buys nothing. No MCP tool starts a collection.

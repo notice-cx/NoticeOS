@@ -4,11 +4,12 @@ import { env } from 'cloudflare:test';
 import { acceptSearchTermsChange, declineSearchTermsChange, pendingSearchTerms, searchTermsReport, SERP_PANEL_QUERY_LIMIT, type SearchTermChange } from '@noticeos/contract';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { applyConfigOps, forgetConfigCache, getConfigDocument, seedConfigDocuments } from '../src/config-store.js';
-import { dataForSeoFamiliesFor, runDataForSeoDumps, trackedQueries, type SerpPanelConfig } from '../src/dataforseo-dumps.js';
+import { dataForSeoFamiliesFor, trackedQueries, type SerpPanelConfig } from '../src/dataforseo-dumps.js';
 import { proposeSearchTerms } from '../src/search-terms.js';
 import { SERP_PATH, providerFetch } from './dataforseo-dumps-fixture';
 import { emptyTables, pgAll, pgCount, reset } from './helpers.js';
 import { changeSites } from './sites';
+import { runDataForSeoDumps } from './panel-asked-live';
 
 const FILE = 'config/serp-panel.json';
 const ASSET = 'meadow.example';
@@ -46,9 +47,9 @@ describe('proposing search terms', () => {
     if (!result.ok) throw new Error(result.detail);
     expect(result.proposal).toMatchObject({ ...request, proposedAt: '2026-11-12T13:00:00.000Z' });
     expect(result.skipped).toEqual([{ term: 'Tracked', because: 'tracked' }]);
-    // Two terms on two devices at $0.008 a search, once a week.
-    expect(result.estimatedCost.weeklyUsd).toBeCloseTo(0.032, 5);
-    expect(result.estimatedCost.monthlyUsd).toBeCloseTo(0.032 * 52 / 12, 5);
+    // Two terms on two devices at $0.0024 a search, once a week.
+    expect(result.estimatedCost.weeklyUsd).toBeCloseTo(0.0096, 5);
+    expect(result.estimatedCost.monthlyUsd).toBeCloseTo(0.0096 * 52 / 12, 5);
     const document = await saved();
     expect(pendingSearchTerms(document, ASSET)).toEqual([result.proposal]);
     expect(document.assets).toEqual({ [ASSET]: { queries: ['tracked'] } });

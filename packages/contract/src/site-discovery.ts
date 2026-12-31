@@ -205,8 +205,4 @@ export interface SiteSpendPreview {
   /** What the budget gate reserves for one site's reports: the most one site's
    * first collection can cost. */
   perSiteCeilingUsd: number;
-  /** Each site's newest successful tracked-panel run: its report date and its
-   * recorded cost (null when the price was not recorded). A site that is not
-   * here has never collected its panel. */
-  panelRuns: Record<string, { reportDate: string; costUsd: number | null }>;
 }

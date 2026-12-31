@@ -17,7 +17,6 @@ import integrationsJson from './fixture-config/integrations.json';
 import { bingSiteMapping, getBingVerifiedSites } from '../src/bing-client.js';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import { DATAFORSEO_DUMPS_CRON } from '../src/crons.js';
-import { runDataForSeoDumps } from '../src/dataforseo-dumps.js';
 import { manualRunOutcome, runCollectNow, runCron } from '../src/dispatch.js';
 import { handleSignalCollect } from '../src/routes/signal-collect.js';
 import { cronRunSuccessValue, latestJobRuns } from '../src/job-runs.js';
@@ -25,6 +24,8 @@ import { bingSites, discoverSites } from '../src/site-discovery.js';
 import { jobRunName, collectNowStep } from '../../../scripts/scheduled-jobs.mts';
 import { OPERATOR_TOKEN } from './fixtures.js';
 import { ARCHIVE_RUNS, call, emptyTables, pgCount, reset, storeArchiveRun, storedCount, storedHealthStates } from './helpers.js';
+import { throughQueue } from './dataforseo-dumps-fixture';
+import { runDataForSeoDumps } from './panel-asked-live';
 
 const NOW = Date.parse('2026-09-23T15:00:00.000Z');
 const MAPPED = 'https://www.meadow.example/';
@@ -92,7 +93,7 @@ describe('collect now runs the job step for the confirmed assets', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
   it('collects Bing for the named asset only, asking for the asset its stored mapping names', async () => {
     await seed();
@@ -165,9 +166,9 @@ describe('collect now runs the job step for the confirmed assets', () => {
   it('enforces the saved monthly cap without the flag defaults in the scheduled lane and both manual paths', async () => {
     await seed({ dataCapUsd: 1 });
     await storeArchiveRun({ id: 'spent-under-old-cap', asset: 'northwind.example', integration: 'dataforseo', report: 'ranked-keywords',
-      report_date: '2026-09-21', finished_at: '2026-09-21T12:46:00.000Z', provider_cost_usd: 0.9 });
+      report_date: '2026-09-21', finished_at: '2026-09-21T12:46:00.000Z', provider_cost_usd: 0.999 });
     const provider = dataForSeo();
-    vi.spyOn(globalThis, 'fetch').mockImplementation(provider.fetchImpl);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(throughQueue(provider.fetchImpl));
     const options = { fetchImpl: provider.fetchImpl, nowMs: NOW };
     const request = { asset: 'northwind.example', families: ['backlinks-summary'] };
     const press = () => runCollectNow(env, { provider: 'dataforseo', assets: [request.asset], families: request.families }, options);

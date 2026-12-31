@@ -8,11 +8,14 @@ const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const at = text => Date.parse(`2026-12-${text}:00Z`);
 const DUE = at('28T12:45');
 
+// The parts of a collection, their stops and their failures are tested on live searches, which take
+// long enough to fill more than one part, as those of the Google AI Mode report do. How the queue
+// takes the same is in workers/ingest/test/serp-panel-queue.test.ts.
 async function monday(options, work) {
   const root = testFixtureRoot('n-paid-');
   let server;
   try {
-    server = await openPaidSchedule(root, { startAt: DUE - 45 * MINUTE, ...options });
+    server = await openPaidSchedule(root, { startAt: DUE - 45 * MINUTE, live: true, ...options });
     options.before?.(server);
     await server.start();
     await work(server);
@@ -55,6 +58,21 @@ test('a collection longer than one run may take finishes in parts, past a failed
     // The day's reports came before the end of the collection, so each was built once more after it.
     assert.deepEqual(built(server).slice(-3), Object.keys(sites).map(site => [site, '2026-12-28', 14]));
     assert.equal(built(server).length, 6);
+  });
+});
+
+test('the weekly collection hands every search in to the queue, and a later part stores the reports before they are built', { timeout: 120_000 }, async () => {
+  const sites = { 'alpha.example': 7, 'beta.example': 7, 'gamma.example': 7 };
+  await monday({ sites, live: false, searchMs: 1_000, otherMs: 1_000 }, async server => {
+    await server.running(DUE + HOUR);
+    assert.equal(server.purchases.length, 42);
+    assert.ok(server.purchases.every(({ request }) => request.startsWith('/v3/serp/google/organic/task_post ')));
+    assert.equal(new Set(server.purchases.map(({ request }) => { const [{ keyword, device }] = JSON.parse(request.slice(request.indexOf(' '))); return `${keyword} ${device}`; })).size, 42);
+    assert.deepEqual(saved(server), Object.keys(sites).map(site => [site, 'success', 14, '2026-12-28']));
+    assert.deepEqual(server.rows('SELECT DISTINCT provider_cost_usd::float AS cost, provider_completed AS done FROM noticeos.dataforseo_request_charges'), [{ cost: '0.0024', done: 't' }]);
+    // The collection waits for the answers between its parts, and the reports of 13:10 have them.
+    assert.ok(parts(server).length > 1);
+    assert.deepEqual(built(server), Object.keys(sites).map(site => [site, '2026-12-28', 14]));
   });
 });
 
@@ -272,7 +290,7 @@ test('a Monday missed while the app was down is collected on its return, unless 
   const root = testFixtureRoot('n-paid-');
   let server;
   try {
-    server = await openPaidSchedule(root, { startAt: DUE + HOUR, sites: { 'alpha.example': 1 } });
+    server = await openPaidSchedule(root, { startAt: DUE + HOUR, sites: { 'alpha.example': 1 }, live: true });
     await server.start(missed);
     await server.running(DUE + 2 * HOUR);
     assert.equal(server.purchases.length, 0);

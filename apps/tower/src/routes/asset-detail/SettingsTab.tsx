@@ -40,7 +40,7 @@ import { scheduleLabel, scheduleTimezone } from "@shared/scheduled-jobs";
 import { CollectionEditor } from "@/components/CollectionEditor";
 import { ReadingColumn } from "@/components/surface/SectionLayout";
 import { Meter } from "@/components/Meter";
-import { formatCalendarDate, formatInt, formatUsd } from "@/lib/format";
+import { formatInt, formatSmallUsd, formatUsd } from "@/lib/format";
 import { UnknownPriceCount } from "@/components/UnknownPriceCount";
 import { DataBudgetRows } from "@/components/DataBudgetRows";
 import {
@@ -729,9 +729,8 @@ function PanelSettings({
     <Panel
       id="tracked-panels"
       title="Tracked search terms"
-      count={`${formatInt(tracked)} of ${formatInt(SERP_PANEL_QUERY_LIMIT)} terms · ${formatUsd(
+      count={`${formatInt(tracked)} of ${formatInt(SERP_PANEL_QUERY_LIMIT)} terms · ${formatSmallUsd(
         searchTermCost(tracked).weeklyUsd,
-        { cents: true },
       )} a week`}
     >
       <div className="flex flex-col gap-5">
@@ -837,7 +836,8 @@ function PanelSettings({
  * cap it is not offered, and the ingest refuses it too.
  */
 function CollectPanelNow({ assetId, terms }: { assetId: string; terms: number }) {
-  const reserveUsd = serpPanelReserveUsd(terms);
+  // Asked live, unlike the weekly collection, so its price is the higher one.
+  const reserveUsd = serpPanelReserveUsd(terms, "live");
   const demoReadonly = useDemoReadonly();
   const { fetchProviderSites, collectProviderSites } = useTowerApi();
   const cache = useQueryClient();
@@ -885,24 +885,20 @@ function CollectPanelNow({ assetId, terms }: { assetId: string; terms: number })
   }
   const spend = priced.data?.spend ?? null;
   const budget = spend?.budget;
-  const last = spend?.panelRuns[assetId] ?? null;
-  const estimateUsd = last?.costUsd ?? null;
   const overCap = budget !== undefined && budget.availableUsd < reserveUsd;
   return (
     <div className="flex flex-col gap-2 border-t border-border pt-3" data-collect-estimate>
       {spend && budget ? (
         <>
           <Meter
-            value={spend.spentUsd + budget.heldUsd + (estimateUsd ?? reserveUsd)}
+            value={spend.spentUsd + budget.heldUsd + reserveUsd}
             max={spend.capUsd}
             ariaLabel="This month's data spend with this collection"
           />
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-            <dt className="text-muted-foreground">
-              {estimateUsd === null || last === null ? "At most" : `Last run · ${formatCalendarDate(last.reportDate)}`}
-            </dt>
+            <dt className="text-muted-foreground">At most</dt>
             <dd className="text-end tabular-nums" data-collect-cost>
-              {estimateUsd === null ? formatUsd(reserveUsd, { cents: true }) : `≈ ${formatUsd(estimateUsd, { cents: true })}`}
+              {formatUsd(reserveUsd, { cents: true })}
             </dd>
             <dt className="text-muted-foreground">This month</dt>
             <dd className="text-end tabular-nums" data-collect-month>
