@@ -45,6 +45,8 @@ export interface BarStripProps {
   /** Days some of the series' sources did not report: drawn outlined, so a
    * short bar reads as an incomplete count rather than a bad day. */
   partial?: readonly string[];
+  /** What a day without a value says. */
+  missingLabel?: string;
   /** What the strip shows, in the operator's words: "Revenue a day, last 14 days". */
   ariaLabel: string;
   className?: string;
@@ -60,6 +62,7 @@ export function BarStrip({
   format = formatInt,
   max = 0,
   partial = [],
+  missingLabel = "not reported",
   ariaLabel,
   className,
 }: BarStripProps) {
@@ -93,7 +96,7 @@ export function BarStrip({
       data-bar-strip=""
       onPointerLeave={() => setHover(null)}
     >
-        <div role="img" aria-label={[stripSummary(ariaLabel, data, nowPoint, baseline, format, partialDays.size), nowPoint ? split(nowPoint) : ""].filter(Boolean).join("; ")} className={cn("relative flex min-h-4.5 flex-1 items-end", data.length > 20 ? "gap-0.5" : "gap-1")}>
+        <div role="img" aria-label={[stripSummary(ariaLabel, data, nowPoint, baseline, format, partialDays.size, missingLabel), nowPoint ? split(nowPoint) : ""].filter(Boolean).join("; ")} className={cn("relative flex min-h-4.5 flex-1 items-end", data.length > 20 ? "gap-0.5" : "gap-1")}>
           {data.map((point, index) => {
             const provisional = provisionalFrom !== null && point.t >= provisionalFrom;
             const incomplete = !provisional && point.v !== null && partialDays.has(point.t);
@@ -105,7 +108,7 @@ export function BarStrip({
                 key={point.t}
                 aria-hidden
                 data-bar={point.t}
-                title={`${formatSeriesDate(point.t)} · ${point.v === null ? "not reported" : format(point.v)}${split(point) ? ` · ${split(point)}` : ""}`}
+                title={`${formatSeriesDate(point.t)} · ${point.v === null ? missingLabel : format(point.v)}${split(point) ? ` · ${split(point)}` : ""}`}
                 data-state={point.v === null ? "unreported" : provisional ? "provisional" : incomplete ? "partial" : isNow ? "now" : "settled"}
                 onPointerEnter={() => setHover(index)}
                 className={cn(
@@ -150,7 +153,7 @@ export function BarStrip({
         <div className="mt-1 flex shrink-0 items-start justify-between gap-2 text-micro tabular-nums text-muted-foreground" aria-hidden>
           {shown ? (
             <span className="flex min-w-0 flex-wrap gap-x-[0.35em] text-foreground">
-              <span className="whitespace-nowrap">{formatSeriesDate(shown.t)} · {shown.v === null ? "not reported" : format(shown.v)}</span>
+              <span className="whitespace-nowrap">{formatSeriesDate(shown.t)} · {shown.v === null ? missingLabel : format(shown.v)}</span>
               {split(shown) ? <span className="wrap-anywhere" title={split(shown)}>{split(shown)}</span> : null}
               {provisionalFrom !== null && shown.t >= provisionalFrom ? <>{" "}<span className="whitespace-nowrap">· still counting</span></> : partialDays.has(shown.t) ? <>{" "}<span className="whitespace-nowrap">· not every source reported</span></> : null}
             </span>
@@ -192,13 +195,14 @@ export function stripSummary(
   baseline: { value: number; label: string } | null,
   format: (value: number) => string,
   partialCount = 0,
+  missingLabel = "not reported",
 ): string {
   if (data.length === 0) return `${label}: nothing reported yet`;
   const parts = [`${label}, ${formatSeriesDate(data[0]!.t)} to ${formatSeriesDate(data.at(-1)!.t)}`];
   if (now && now.v !== null) parts.push(`${formatSeriesDate(now.t)} ${format(now.v)}`);
   if (baseline) parts.push(`usual ${format(baseline.value)}`);
   const missing = data.filter((point) => point.v === null).length;
-  if (missing > 0) parts.push(`${missing} ${missing === 1 ? "day" : "days"} not reported`);
+  if (missing > 0) parts.push(`${missing} ${missing === 1 ? "day" : "days"} ${missingLabel}`);
   if (partialCount > 0) parts.push(`${partialCount} ${partialCount === 1 ? "day" : "days"} missing a source`);
   return parts.join("; ");
 }

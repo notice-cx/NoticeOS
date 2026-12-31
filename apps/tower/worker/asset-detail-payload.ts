@@ -129,6 +129,7 @@ import { loadLatestTaskSnapshot, type TaskSnapshot } from "./task-snapshot";
 import { snapshotInbox } from "./task-source";
 import { type SeriesPoint, type Severity } from "../shared/wall";
 import type { IntegrationsConfig } from "../shared/integrations";
+import { readBotAnswer, readBotDays, readBotReport } from "../shared/bot-detector";
 import { loadDecisions } from "./decision-actions";
 import { loadIntegrationEvidence, recentSincePeriod } from './integration-evidence';
 import { parseProductSnapshot } from '../shared/product-snapshot';
@@ -1812,6 +1813,8 @@ async function assembleAssetDetail(
 ): Promise<AssetDetailResponse | null> {
   const wanted = new Set<AssetDetailSection>(view === null ? ALL_ASSET_DETAIL_SECTIONS : ASSET_VIEW_SECTIONS[view]);
   const wants = (section: AssetDetailSection) => wanted.has(section);
+  const wantsAnalysis = wants("executive") || wants("pageFaults") || wants("journeys");
+  const wantsBots = wants("botReading") || wants("botAnswer") || wants("botDays");
 
   const asset = await readSite(store, id);
   if (!asset) return null;
@@ -1838,7 +1841,7 @@ async function assembleAssetDetail(
     decisions,
     taskSnapshot,
     performance,
-    executiveRead,
+    analysis,
     annotations,
     watchList,
     watchHistory,
@@ -1932,30 +1935,36 @@ async function assembleAssetDetail(
     // Only the analyzer's bounded snapshot crosses into this read model: the
     // site's newest, by the order the store keeps two by
     // (`noticeos.insight_snapshot_is_kept`), as the text it was published as.
-    wants("executive") || wants("pageFaults") || wants("journeys")
+    // A tab that draws one block of it is sent that block alone.
+    wantsAnalysis || wantsBots
       ? (async () => {
           const [row] = await store.read((tx) =>
-            tx.query<{ payload: string }>(
-              `SELECT payload
+            tx.query<{ payload: string | null; bots: string | null; generatedAt: string }>(
+              `SELECT CASE WHEN $2 THEN payload::text END AS payload,
+                      CASE WHEN $3 THEN (payload -> 'botDetector')::text END AS bots,
+                      generated_at AS "generatedAt"
                  FROM noticeos.asset_insight_snapshots
                 WHERE asset_id = $1
                 ORDER BY generated_at DESC, created_at DESC, snapshot_id DESC
                 LIMIT 1`,
-              [id],
+              [id, wantsAnalysis, wantsBots],
             ),
           );
           const executive = wants("executive") ? parseExecutiveSnapshot(row?.payload ?? null, id) : null;
           return {
-            ...(wants("executive") ? {
-              executive,
-              recommendationEvidence: executive ? await readRecommendationSources(store, id, nowMs) : null,
-            } : {}),
-            ...(wants("pageFaults") ? { pageFaults: await readPageFaults(store, id, now, row?.payload ?? null) } : {}),
-            ...(wants("journeys") ? {
-              firstPartyFunnels: await readAssetFirstPartyFunnels(store, id, valueEvents.assets[id]?.journeys, now),
-              journeys: assetJourneys(row?.payload ?? null, valueEvents.assets[id]?.journeys,
-                await readJourneyBinding(store, id, integrations.assets[id]?.ga4)),
-            } : {}),
+            ...(wantsBots ? { bots: { report: readBotReport(row?.bots), analyzedAt: row ? javascriptInstant(row.generatedAt) : null } } : {}),
+            sections: {
+              ...(wants("executive") ? {
+                executive,
+                recommendationEvidence: executive ? await readRecommendationSources(store, id, nowMs) : null,
+              } : {}),
+              ...(wants("pageFaults") ? { pageFaults: await readPageFaults(store, id, now, row?.payload ?? null) } : {}),
+              ...(wants("journeys") ? {
+                firstPartyFunnels: await readAssetFirstPartyFunnels(store, id, valueEvents.assets[id]?.journeys, now),
+                journeys: assetJourneys(row?.payload ?? null, valueEvents.assets[id]?.journeys,
+                  await readJourneyBinding(store, id, integrations.assets[id]?.ga4)),
+              } : {}),
+            },
           };
         })()
       : null,
@@ -2171,6 +2180,7 @@ async function assembleAssetDetail(
   const archived = dailyRevenue
     ? (await readSiteNames(store, osTimeZone)).find((name) => name.asset === id)?.stretches ?? [] : [];
 
+  const bots = analysis?.bots;
   // A section the view does not draw leaves its fields out entirely;
   // `viewCovers` is how the page tells that from "empty".
   const payload: AssetDetailResponse = {
@@ -2212,8 +2222,8 @@ async function assembleAssetDetail(
     rules,
     portfolio,
     ...(performance ? { performance: performance.charted } : {}),
-    ...(executiveRead ? executiveRead : {}),
-    ...(executiveRead?.executive ? { executive: { ...executiveRead.executive, items: valueFindings(executiveRead.executive.items, rates), ...(findingFloorUsd === undefined ? {} : { floorUsd: findingFloorUsd }) } } : {}),
+    ...(analysis ? analysis.sections : {}),
+    ...(analysis?.sections.executive ? { executive: { ...analysis.sections.executive, items: valueFindings(analysis.sections.executive.items, rates), ...(findingFloorUsd === undefined ? {} : { floorUsd: findingFloorUsd }) } } : {}),
     ...(wants("metrics") ? {
       metrics,
       productGoal,
@@ -2244,6 +2254,9 @@ async function assembleAssetDetail(
     ...(wants("hygiene") ? { hygiene } : {}),
     ...(wants("fetchFailures") ? { fetchFailures } : {}),
     ...(codeLines ? { codeLines } : {}),
+    ...(wants("botReading") ? { botReading: bots?.report && bots.analyzedAt ? { report: bots.report, analyzedAt: bots.analyzedAt } : null } : {}),
+    ...(wants("botAnswer") ? { botAnswer: readBotAnswer(bots?.report ?? null, decisions ?? []) } : {}),
+    ...(wants("botDays") ? { botDays: readBotDays(bots?.report ?? null, decisions ?? []) } : {}),
     integrations: integrationsSection,
     ga4Config: {
       valueEvents: stringListEntry(valueEvents.assets[id]?.valueEvents),

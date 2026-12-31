@@ -62,6 +62,9 @@ const emptyTrend = () => ({
 
 function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
   return {
+    botReading: null,
+    botAnswer: null,
+    botDays: null,
     journeys: null,
     firstPartyFunnels: [],
     generatedAt: "2026-07-06T11:00:00.000Z",

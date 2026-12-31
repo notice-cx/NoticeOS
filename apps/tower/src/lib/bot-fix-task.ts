@@ -1,0 +1,117 @@
+/** The task that keeps one bot out of a site's visit numbers, for the Fix this
+ * sheet, the task form and the copied text. Every figure, the rule and who it
+ * could affect come from the detection. */
+
+import type { BotCertainty, BotFix, BotGroup } from "@noticeos/contract/bot-detector";
+import { botDecisionKey } from "@shared/bot-detector";
+import { taskHandoffSection, type TaskHandoff } from "@/lib/task-handoff";
+import { formatCalendarRange, formatInt } from "@/lib/format";
+
+type Conditions = NonNullable<BotFix["conditions"]>;
+
+export type FixableBot = BotGroup & { fix: BotFix & { conditions: Conditions } };
+
+/** Whether the detection offers a rule for this bot. */
+export function isFixable(group: BotGroup): group is FixableBot {
+  return group.verdict === "bot" && group.fix.safety !== "none" && group.fix.conditions !== null;
+}
+
+/** What stays as it is, in the sheet and in the task. */
+export const FIX_LIMITS = [
+  "Nobody is blocked. The bot can still open every page.",
+  "Every visitor gets the same page. The rule only decides whether Google Analytics counts the visit.",
+  "Visits that Google Analytics already counted stay there.",
+] as const;
+
+export const FIX_APPROVAL = "Publishing the change needs the site owner's approval.";
+
+const SURE: Record<BotCertainty, string> = { high: "very sure", medium: "fairly sure", low: "less sure" };
+
+const oneOf = (values: readonly string[]): string => values.map((value) => `\`${value}\``).join(" or ");
+
+const sentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+/** The conditions in the words Google Analytics reports them in. */
+export function fixConditions({ browsers, operatingSystems, screens }: Conditions): { label: string; values: string[] }[] {
+  return [
+    { label: "Browser", values: browsers },
+    { label: "Operating system", values: operatingSystems },
+    { label: "Screen resolution", values: screens },
+  ].filter((condition) => condition.values.length > 0);
+}
+
+export function botFixHandoff(group: FixableBot, site: { id: string; name: string }, evidenceUrl?: string): TaskHandoff {
+  const { fix } = group;
+  const strong = group.evidence.filter((fact) => fact.weight !== "context");
+  const body = [
+    "## The rule",
+    "",
+    sentence(fix.text),
+    "",
+    "Every condition must match. These are the values Google Analytics reports:",
+    "",
+    ...fixConditions(fix.conditions).map(({ label, values }) => `- ${label} is ${oneOf(values)}`),
+    "",
+    "Google Analytics takes the screen resolution from `screen.width` and `screen.height`. Do not add the browser version to the rule: people's browsers can report the same one.",
+    "",
+    `The rule matches ${formatInt(fix.catches)} of this bot's ${formatInt(group.visits)} visits from ${formatCalendarRange(group.firstSeen, group.lastSeen)}.`,
+    "",
+    "## Why Notice thinks this is a bot",
+    "",
+    ...(group.certainty ? [`Notice is ${SURE[group.certainty]}.`, ""] : ["A person marked it as a bot in Notice.", ""]),
+    ...strong.map((fact) => `- ${sentence(fact.text)}${fact.detail ? ` ${sentence(fact.detail)}` : ""}`),
+    "",
+    "## Who the rule could wrongly affect",
+    "",
+    sentence(fix.affected),
+    "",
+    "## How to test it",
+    "",
+    ...fix.tests.map((test, index) => `${index + 1}. ${sentence(test)}`),
+    "",
+    "## Limits",
+    "",
+    ...FIX_LIMITS.map((line) => `- ${line}`),
+    "- Change nothing else: other counters, ads and the consent banner stay as they are.",
+    `- ${FIX_APPROVAL} Prepare the change and the test results, then ask.`,
+    "",
+    "## After it is live",
+    "",
+    "Write `Refs: <this task's ID>` in the note of the release. Notice reads the date of the fix from it, compares the days before and after, and shows the result on the Bot Detector page.",
+  ].join("\n");
+  return {
+    asset: site.id,
+    kind: "finding",
+    key: botDecisionKey(group.id),
+    rule: botDecisionKey(group.id),
+    title: `Leave a bot out of Google Analytics: ${group.name}`,
+    summary: `Stop ${site.name} from sending the visits of one bot to Google Analytics, so that its visit numbers count people. Notice calls the bot "${group.name}".`,
+    evidenceUrl,
+    body,
+    acceptance: [
+      "A visit that matches every condition of the rule sends nothing to Google Analytics.",
+      "A visit that differs in one condition is still counted.",
+      "Every visitor, matching or not, gets the same page and nobody is blocked.",
+      "The site owner approved publishing, and the release names this task.",
+    ],
+    priority: 2,
+  };
+}
+
+/** The text to copy: the whole task to read, then how an agent files it. */
+export function botFixText(handoff: TaskHandoff): string {
+  return [
+    `# ${handoff.title}`,
+    "",
+    handoff.summary,
+    ...(handoff.evidenceUrl ? ["", `Evidence: ${handoff.evidenceUrl}`] : []),
+    "",
+    handoff.body ?? "",
+    "",
+    "## Done when",
+    "",
+    ...(handoff.acceptance ?? []).map((line) => `- [ ] ${line}`),
+    "",
+    ...taskHandoffSection(handoff),
+  ].join("\n");
+}

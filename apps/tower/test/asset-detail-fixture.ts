@@ -1,3 +1,5 @@
+import { readBotAnswer, readBotDays } from "../shared/bot-detector";
+import { exampleBotReport, exampleSite } from "../../../scripts/demo-visits.mts";
 import type { AssetDetailPayload, ProductUseSnapshot } from "@shared/asset-detail";
 import {
   ALL_ASSET_DETAIL_SECTIONS,
@@ -103,7 +105,11 @@ const gscLane = {
  * not set up, a tracked panel, a page-decision window and a search-context
  * snapshot. A tab that rendered its empty state would pin nothing. */
 export function everyTabPayload(): AssetDetailPayload {
+  const bots = exampleBotReport(exampleSite("2026-07-04"));
   return {
+    botReading: { analyzedAt: "2026-07-05T09:00:00.000Z", report: bots },
+    botAnswer: readBotAnswer(bots, []),
+    botDays: readBotDays(bots, []),
     stripeSubscriptions: null,
     journeys: null,
     firstPartyFunnels: [],

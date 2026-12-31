@@ -20,7 +20,7 @@ import { DEFAULT_RANGE, rangeFromParam } from "./useRange";
  * numbers come from, how it is set up. `overview` is the index tab: it has no segment of its own, so
  * `/assets/:id` is the Overview. */
 const SECTIONS = [
-  { title: "Performance", keys: ["overview", "growth", "journeys", "financials", "search"] },
+  { title: "Performance", keys: ["overview", "growth", "journeys", "financials", "search", "bot-detector"] },
   { title: "Operations", keys: ["health", "alerts", "tasks", "activity"] },
   { title: "Setup", keys: ["sources", "settings"] },
 ] as const;
@@ -35,6 +35,7 @@ const TAB_LABEL: Record<AssetTab, string> = {
   journeys: "Journeys",
   financials: "Money",
   search: "Search",
+  "bot-detector": "Bot Detector",
   health: "Health",
   alerts: "Alerts",
   tasks: "Tasks",
@@ -221,14 +222,16 @@ export function AssetTabs({
   // A section with nothing to show for this product is left out until its
   // address opens it: a deep link must still have a selected tab labelling the
   // panel.
-  const empty = new Set<string>([...(hasJourneys(data) ? [] : ["journeys"]), ...(hasSearch(data) ? [] : ["search"])]);
+  const empty = new Set<string>([...(hasJourneys(data) ? [] : ["journeys"]), ...(hasSearch(data) ? [] : ["search"]),
+    // The system itself has no visitors.
+    ...(data.asset.isOs ? ["bot-detector"] : [])]);
   const groups = SECTIONS.map(({ title, keys }) => ({
     title,
     tabs: keys.map(tabFor).filter(tab => !empty.has(tab.key) || isTabActive(pathname, tab.to, tab.end)),
   }));
   const all = groups.flatMap(group => group.tabs);
   const selected = all.find(tab => isTabActive(pathname, tab.to, tab.end));
-  const daily = ["overview", "growth", "financials", "tasks", "activity"];
+  const daily = ["overview", "growth", "financials", "tasks", "activity", "bot-detector"];
   const visible = all.filter(tab => daily.includes(tab.key) || tab === selected ||
     (tab.key === "alerts" && openAlerts > 0) || (tab.key === "sources" && tab.glyph) ||
     (["journeys", "search"].includes(selected?.key ?? "") && ["journeys", "search"].includes(tab.key)));

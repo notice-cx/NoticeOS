@@ -32,6 +32,7 @@ import {
   ActivityTab,
   AlertsTab,
   AssetSettingsPanel,
+  BotDetectorTab,
   FinancialsTab,
   GrowthTab,
   JourneysTab,
@@ -281,6 +282,8 @@ function tabContent(tab: AssetTab, data: AssetDetailResponse, handlers: TabHandl
           <SearchTab data={data} nowMs={nowMs} />
         </RecommendationEvidenceProvider>
       ) : null;
+    case "bot-detector":
+      return viewCovers(data, "bot-detector") ? <BotDetectorTab data={data} nowMs={nowMs} /> : null;
     case "health":
       return viewCovers(data, "health") ? <HealthTab data={data} nowMs={nowMs} /> : null;
     case "alerts":

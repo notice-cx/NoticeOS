@@ -216,6 +216,9 @@ afterEach(() => {
  * the Daily metrics table is the only table on the page. */
 function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
   return {
+    botReading: null,
+    botAnswer: null,
+    botDays: null,
     journeys: null,
     firstPartyFunnels: [],
     generatedAt: "2026-07-05T12:00:00.000Z",

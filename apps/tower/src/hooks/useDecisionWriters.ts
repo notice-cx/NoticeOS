@@ -1,7 +1,6 @@
 import { useTowerApi } from '@/lib/browser-context';
 import { useQueryClient } from "@tanstack/react-query";
-import type { FindingDecision } from "@/components/ExecutiveFindingsList";
-
+import type { FindingDecision } from "@/hooks/useFindingDecisions";
 
 /**
  * The decision write the asset page makes, bound to one asset. It resolves

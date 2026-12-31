@@ -123,6 +123,12 @@ export interface HeroChartProps {
   notesByDate?: Readonly<Record<string, string>>;
   /** Incomplete observed bars use an outline as well as a text explanation. */
   partialDates?: readonly string[];
+  /** What a day without a value says. */
+  missingValue?: string;
+  /** Notes about a day or a few, in cards above the plot with a line down to
+   * the bars they are about. A phone lists them under the chart. The first is
+   * the most important: a note with no room over its own days is only listed. */
+  callouts?: readonly HeroCallout[];
   height?: number;
   variant?: HeroVariant;
   /** Stack signed bars. Reference series are shown as markers. */
@@ -150,6 +156,39 @@ export interface HeroChartProps {
   emptyLabel?: string;
   ariaLabel?: string;
   className?: string;
+}
+
+export interface HeroCallout {
+  from: string;
+  to: string;
+  title: string;
+  text: string;
+}
+
+/** How many of a 28-day chart's columns one card takes. */
+const CALLOUT_SHARE = 11 / 28;
+
+/** Where each card stands, in columns of the domain. A card stays over its own
+ * days and never over another card; one that cannot is left out. */
+export function placeCallouts(
+  domain: readonly string[],
+  callouts: readonly HeroCallout[],
+): { callout: HeroCallout; first: number; last: number; column: number; span: number }[] {
+  const span = Math.min(domain.length, Math.max(1, Math.round(domain.length * CALLOUT_SHARE)));
+  const placed: { callout: HeroCallout; first: number; last: number; column: number; span: number }[] = [];
+  for (const callout of callouts) {
+    const first = domain.findIndex((day) => day >= callout.from);
+    const last = domain.findLastIndex((day) => day <= callout.to);
+    if (first < 0 || last < first) continue;
+    const middle = Math.floor((first + last) / 2);
+    const fits = (column: number) => column >= 0 && column + span <= domain.length
+      && column <= middle && middle < column + span
+      && placed.every((other) => column + span <= other.column || other.column + other.span <= column);
+    const wanted = Math.min(domain.length - span, Math.max(0, middle - Math.floor(span / 2)));
+    const column = Array.from({ length: span }, (_, step) => [wanted - step, wanted + step]).flat().find(fits);
+    if (column !== undefined) placed.push({ callout, first, last, column, span });
+  }
+  return placed.sort((a, b) => a.column - b.column);
 }
 
 /** The plot's own coordinate space, geometry only: every glyph on this chart
@@ -326,6 +365,8 @@ export function HeroChart({
   end: calendarEnd,
   notesByDate = {},
   partialDates = [],
+  missingValue = "Not reported",
+  callouts = [],
   height = 240,
   variant = "line",
   stacked = false,
@@ -462,6 +503,11 @@ export function HeroChart({
   const percentOf = (index: number) => (xOf(index) / VIEW_WIDTH) * 100;
 
   const windows = placeSpans(domain, spans);
+  const cards = placeCallouts(domain, callouts);
+  /** The top of what is drawn on a day: where a card's line stops. */
+  const topOf = (index: number) => Math.min(yOf(Math.max(0, bottom)), ...(stackedBars
+    ? (stacks[index] ?? []).flatMap((range) => range ? [yOf(range.to)] : [])
+    : shown.flatMap((lane) => lane.raw[index] == null ? [] : [yOf(lane.raw[index]!)])));
   const marks = placeAnnotations(
     domain.map((t) => ({ t, v: 0 })),
     annotations,
@@ -641,7 +687,7 @@ export function HeroChart({
       >
         <div
           data-hero-gutter={gutter}
-          className="relative h-(--hero-height) max-sm:h-[180px]"
+          className={cn("relative h-(--hero-height) max-sm:h-[180px]", cards.length > 0 && "sm:row-start-2")}
           style={{ "--hero-height": `${height}px` } as CSSProperties}
           aria-hidden
         >
@@ -656,10 +702,23 @@ export function HeroChart({
           ))}
         </div>
 
+        {cards.length > 0 ? (
+          <div className="col-start-2 row-start-1 grid items-end max-sm:hidden" data-hero-callouts=""
+            style={{ gridTemplateColumns: `repeat(${domain.length}, minmax(0, 1fr))` }}>
+            {cards.map(({ callout, column, span }) => (
+              <p key={callout.title} data-hero-callout={callout.from}
+                className="row-start-1 m-0 text-pretty rounded-control border border-border bg-card px-3 py-2 text-xs leading-relaxed text-secondary-foreground shadow-raise"
+                style={{ gridColumn: `${column + 1} / span ${span}` }}>
+                <strong className="font-semibold text-foreground">{callout.title}</strong> {callout.text}
+              </p>
+            ))}
+          </div>
+        ) : null}
+
         {/* The height is a custom property rather than an inline `height`, so
             the `max-sm` media query can still win. */}
         <div
-          className="relative h-(--hero-height) rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:h-[180px]"
+          className="relative col-start-2 h-(--hero-height) rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:h-[180px]"
           style={{ "--hero-height": `${height}px` } as CSSProperties}
           tabIndex={0}
           role="group"
@@ -834,6 +893,18 @@ export function HeroChart({
               );
             })}
 
+            {/* From each card down to the days it is about: a bracket over
+                several, a line to the top of one. */}
+            {cards.map(({ callout, first, last }) => {
+              const days = Array.from({ length: last - first + 1 }, (_, step) => first + step);
+              const reach = Math.min(...days.map(topOf)) - 5;
+              const middle = xOf(first === last ? first : Math.floor((first + last) / 2));
+              const edge = VIEW_WIDTH / domain.length * 0.38;
+              return <path key={callout.title} data-hero-callout-line={callout.from}
+                d={`M${middle} 0 V${reach}${first === last ? "" : ` M${xOf(first) - edge} ${reach + 4} V${reach} H${xOf(last) + edge} V${reach + 4}`}`}
+                className="fill-none stroke-muted-foreground max-sm:hidden" strokeWidth={1} vectorEffect="non-scaling-stroke" />;
+            })}
+
             {active >= 0 ? (
               <line
                 x1={xOf(active)}
@@ -886,7 +957,7 @@ export function HeroChart({
                     {lane.average[active] === null ? "Not available" : formatValue(lane.average[active]!)}
                   </span>{averageCoverage(lane.averageReports[active]!)}</span> : null}
                   <span>{lane.smooth ? "Reported: " : ""}<span className="font-semibold text-foreground">
-                    {lane.raw[active] === null ? "Not reported" : formatValue(lane.raw[active]!)}
+                    {lane.raw[active] === null ? missingValue : formatValue(lane.raw[active]!)}
                   </span>{lane.raw[active] !== null && lane.provisionalAt >= 0 && active >= lane.provisionalAt ? " · still counting" : ""}</span>
                 </span>
               ))}
@@ -930,6 +1001,17 @@ export function HeroChart({
         </div>
       </div>
 
+      {callouts.length > 0 ? (
+        <ul aria-label="Notes about these days"
+          className={cn("m-0 flex list-none flex-col gap-2 border-s-2 border-border p-0 ps-3 text-xs leading-relaxed text-secondary-foreground", cards.length === callouts.length && "sm:hidden")}>
+          {callouts.map((callout) => (
+            <li key={callout.title} className={cards.some((card) => card.callout === callout) ? "sm:hidden" : undefined}>
+              <strong className="font-semibold text-foreground">{callout.title}</strong> {callout.text}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
       <span id={instructionsId} className="sr-only">
         Arrow keys step through dates; Home and End jump; Escape clears.
       </span>
@@ -964,7 +1046,7 @@ export function HeroChart({
                     </TableHead>
                     {shown.map((lane) => (
                       <TableCell key={lane.id} className="text-right tabular-nums">
-                        {lane.raw[index] === null ? "Not reported" : formatValue(lane.raw[index]!)}
+                        {lane.raw[index] === null ? missingValue : formatValue(lane.raw[index]!)}
                         {lane.raw[index] !== null && lane.provisionalAt >= 0 && index >= lane.provisionalAt ? " · still counting" : null}
                         {lane.smooth && lane.average[index] !== null ? <span className="block text-xs text-muted-foreground">
                           {averageLabel}: {formatValue(lane.average[index]!)}{averageCoverage(lane.averageReports[index]!)}

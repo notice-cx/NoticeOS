@@ -1803,6 +1803,12 @@ export interface AssetDetailPayload {
    * evidence from the saved analysis, for agents through the MCP
    * `property_report`; no screen draws it. null until a check has read a page. */
   pageFaults: import("./page-faults").PageFaults | null;
+  /** What Bot Detector says about the site's visits (`./bot-detector`). Null
+   * in all three: the newest analysis holds no such reading, which says nothing
+   * about bots. */
+  botReading: import("./bot-detector").BotReading | null;
+  botAnswer: import("./bot-detector").BotAnswer | null;
+  botDays: import("@noticeos/contract/bot-detector").BotDay[] | null;
   /** This site's most recent failed nightly-report fetches, newest first: the
    * readings of its `asset-pull-failed` alerts (`flag_evidence`). [] when none. */
   fetchFailures: FetchFailure[];
