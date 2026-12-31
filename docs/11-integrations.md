@@ -1288,7 +1288,9 @@ are ready: after five minutes on average and 45 at most. Until then the asset sh
 last week's results. A search that has no answer three hours after it was handed in is
 left out, and the report is recorded as incomplete. When DataForSEO has the answer but
 refuses to give it, the daily recovery asks again each day, and on the last day of the
-week the panel is stored without it. When the reply to a hand-in is lost,
+week the panel is stored without it. When DataForSEO gave no answer at all by then, no
+panel is stored, and the recovery goes on for up to a week more or until a newer panel is
+stored. When the reply to a hand-in is lost,
 the collection looks the search up in DataForSEO's list of finished searches before it
 sends it again. A person who collects a panel by hand gets it live, at up to $0.008 a
 search ([how the queue is used](../workers/ingest/README.md#the-panel-through-dataforseos-queue)).
