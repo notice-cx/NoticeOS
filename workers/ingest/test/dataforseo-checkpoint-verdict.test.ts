@@ -1217,3 +1217,102 @@ it.each([
   expect(provider.calls.filter(({ task }) => task.keyword === 'meadow term 3')).toEqual([]);
   expect(panelCalls(provider.calls)).toBe(bought + more);
 });
+
+it.each([
+  ['the monthly cap', { monthlyCapUsd: 0.001 }, null, 'budget_exhausted'],
+  ['a lost network', {}, cutUplink, null],
+  ['missing credit', {}, () => outOfCredit, 'dataforseo_http_402'],
+] as const)('keeps to the list of a panel that could not be stored on a standalone server after %s stopped a recovery of it', async (_, more, cut, recorded) => {
+  const provider = connected(), put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
+  let saves = 0;
+  const storage = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, options) =>
+    key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/') && ++saves === 1 ? put(key, value, options) : Promise.reject(new Error('Synthetic storage failure')));
+  // Three answers that it cannot save end the run before it comes to the last two searches.
+  try { await standalone(terms(3))(runDataForSeoDumps, '2026-12-21T12:45:00Z', provider.fetchImpl); } finally { storage.mockRestore(); }
+  expect(panelCalls(provider.calls)).toBe(4);
+  const run = standalone(terms(5));
+  await run((on, options) => runDataForSeoRecovery(on, { ...options, ...more }), '2026-12-22T12:15:00Z', cut ? cut(provider.fetchImpl) as typeof fetch : provider.fetchImpl);
+  expect(panelCalls(provider.calls)).toBe(4);
+  expect((await cutReports()).map(({ code }) => code)).toEqual([LOCAL_STORE_FAILED, ...(recorded ? [recorded] : [])]);
+  expect((await run(runDataForSeoRecovery, '2026-12-23T12:15:00Z', provider.fetchImpl)).outcomes).toMatchObject([{ reportDate: '2026-12-21', status: 'success' }]);
+  expect(panelCalls(provider.calls)).toBe(6);
+  expect(provider.calls.filter(({ task }) => ['meadow term 3', 'meadow term 4'].includes(String(task.keyword)))).toEqual([]);
+  expect((await cutReports()).slice(-2)).toEqual(withoutLostAnswer('2026-12-21', 3));
+});
+
+it.each([false, true])('gives up a panel whose answers are too large for one report once, and buys the next week’s (after a failed read: %s)', async (failedRead) => {
+  await tracking(terms(3));
+  const provider = connected(), run = weekly(terms(3), true);
+  await withoutArchive(() => run('2026-12-21T12:45:00Z', provider.fetchImpl));
+  expect(panelCalls(provider.calls)).toBe(6);
+  if (failedRead) {
+    expect((await unreadable(() => run('2026-12-22T12:15:00Z', provider.fetchImpl, {}, runDataForSeoRecovery))).outcomes).toMatchObject([{ errorCode: LOCAL_STORE_FAILED }]);
+  }
+  const get = env.RAW_SIGNALS.get.bind(env.RAW_SIGNALS), padding = 'x'.repeat(6 * 1024 * 1024);
+  let reads = 0;
+  const large = vi.spyOn(env.RAW_SIGNALS, 'get').mockImplementation((async (key: string) => {
+    const saved = await get(key);
+    if (!saved || !key.includes(`${DATAFORSEO_CHECKPOINT_PREFIX}/${CUT}/2026-12-21/`)) return saved;
+    reads += 1;
+    const answer = await saved.json<{ page: { response: Record<string, unknown> } }>();
+    answer.page.response.padding = padding;
+    return new Proxy(saved, { get: (object, name) => name === 'text' ? () => Promise.resolve(JSON.stringify(answer)) : Reflect.get(object, name, object) });
+  }) as typeof get);
+  try {
+    expect((await run('2026-12-23T12:15:00Z', provider.fetchImpl, {}, runDataForSeoRecovery)).outcomes)
+      .toMatchObject([{ reportDate: '2026-12-21', errorCode: DATAFORSEO_UNRECOVERABLE_ERROR }]);
+    // Each answer once to learn what is saved, and then no further than the one that passes the limit.
+    expect(reads).toBe(6 + 6);
+    expect(await run('2026-12-24T12:15:00Z', provider.fetchImpl, {}, runDataForSeoRecovery)).toMatchObject(nothingToDo);
+    const monday = await run('2026-12-28T12:45:00Z', provider.fetchImpl);
+    expect(monday.outcomes).toMatchObject([{ reportDate: '2026-12-28', status: 'success' }]);
+    expect(monday.repairDiscoveryFailed).toBeUndefined();
+    expect(reads).toBe(6 + 6);
+  } finally { large.mockRestore(); }
+  expect(panelCalls(provider.calls)).toBe(12);
+  expect((await cutReports()).filter(({ code }) => code === DATAFORSEO_UNRECOVERABLE_ERROR)).toHaveLength(1);
+});
+
+/** While `work` runs, the storage says of every list that it goes on, at the position that `next` names. */
+async function endlessList<T>(next: (page: number) => string | undefined, work: () => Promise<T>): Promise<T> {
+  const list = env.RAW_SIGNALS.list.bind(env.RAW_SIGNALS);
+  let page = 0;
+  const pages = vi.spyOn(env.RAW_SIGNALS, 'list').mockImplementation((async (options?: R2ListOptions) => {
+    // Ends a list that the collector would read for ever, which the count below then shows.
+    if (++page > 50) throw new Error('Synthetic end of the list');
+    return { ...await list({ prefix: options?.prefix, delimiter: options?.delimiter }), truncated: true, cursor: next(page) };
+  }) as typeof list);
+  try { return await work(); } finally {
+    pages.mockRestore();
+    expect(page).toBeLessThan(50);
+  }
+}
+
+it.each([
+  ['repeats its position', true, () => 'same'], ['names no position', true, () => undefined],
+  ['repeats its position', false, () => 'same'], ['goes back and forth', false, (page: number) => ['here', 'there'][page % 2]],
+] as const)('treats a list of the storage that %s as one that cannot be read (customer server: %s)', async (_, hosted, next) => {
+  if (hosted) await tracking(terms(2));
+  const provider = connected(), run = hosted ? weekly(terms(2), true) : null, own = standalone(terms(2));
+  await withoutArchive(() => run ? run('2026-12-21T12:45:00Z', provider.fetchImpl) : own(runDataForSeoDumps, '2026-12-21T12:45:00Z', provider.fetchImpl));
+  const recover = (iso: string) => run ? run(iso, provider.fetchImpl, {}, runDataForSeoRecovery) : own(runDataForSeoRecovery, iso, provider.fetchImpl);
+  expect(await endlessList(next, () => recover('2026-12-22T12:15:00Z'))).toMatchObject({ attempted: 0, repairDiscoveryFailed: true });
+  expect((await recover('2026-12-23T12:15:00Z')).outcomes).toMatchObject([{ reportDate: '2026-12-21', status: 'success', costUsd: 0 }]);
+  expect(panelCalls(provider.calls)).toBe(4);
+});
+
+it.each([true, false])('stops in the middle of a list of the storage that never ends (customer server: %s)', async (hosted) => {
+  if (hosted) await tracking(terms(2));
+  const provider = connected(), stop = new AbortController(), run = hosted ? weekly(terms(2), true) : null, own = standalone(terms(2));
+  await withoutArchive(() => run ? run('2026-12-21T12:45:00Z', provider.fetchImpl) : own(runDataForSeoDumps, '2026-12-21T12:45:00Z', provider.fetchImpl));
+  let last = 0;
+  const next = (page: number) => {
+    last = page;
+    if (page === 3) stop.abort();
+    return `page ${page}`;
+  };
+  await expect(endlessList(next, () => run ? run('2026-12-22T12:15:00Z', provider.fetchImpl, { signal: stop.signal }, runDataForSeoRecovery)
+    : own((on, options) => runDataForSeoRecovery(on, { ...options, signal: stop.signal }), '2026-12-22T12:15:00Z', provider.fetchImpl))).rejects.toMatchObject({ name: 'AbortError' });
+  expect(last).toBe(3);
+  expect(await cutReports()).toHaveLength(1);
+});
