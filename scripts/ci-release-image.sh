@@ -47,10 +47,17 @@ case "$1" in
     echo "digest=$digest" >> "$GITHUB_OUTPUT"
     ;;
   copy)
-    # From the tags, not this run's digest: when two commits publish at once,
-    # main means the same image in both repositories.
-    for tag in "$COMMIT" main; do
-      docker buildx imagetools create --tag "$2:$tag" "$REPOSITORY:$tag"
+    docker buildx imagetools create --tag "$2:$COMMIT" "$REPOSITORY:$COMMIT"
+    # Another commit can publish at the same time and move main between the read
+    # and the write here. Read it again after each write, so that whichever run
+    # writes last leaves the same image as main in both repositories.
+    main_digest() { docker buildx imagetools inspect "$REPOSITORY:main" --format '{{json .Manifest}}' | jq -er .digest; }
+    copied=
+    main=$(main_digest)
+    while [[ "$main" != "$copied" ]]; do
+      docker buildx imagetools create --tag "$2:main" "$REPOSITORY@$main"
+      copied=$main
+      main=$(main_digest)
     done
     ;;
   *) exit 2 ;;
