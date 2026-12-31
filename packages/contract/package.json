@@ -8,6 +8,7 @@
   "exports": {
     "./search-competitors": "./src/search-competitors.mts",
     "./finding-traffic": "./src/finding-traffic.mts",
+    "./bot-detector": "./src/bot-detector.mts",
     "./search-terms": "./src/search-terms.mts",
     "./serp-panel-alerts": "./src/serp-panel-alerts.mts",
     "./report-return": "./src/report-return.mts",
