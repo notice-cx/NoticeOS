@@ -2820,19 +2820,24 @@ results of a list that always continues past them.
 
 `SERP_PANEL_DELIVERY` in `packages/contract/src/search-terms.mts` is `'live'`.
 Set to `'queue'`, the weekly collection hands every search in to DataForSEO's
-Standard queue and collects the answers later, at $0.0024 a search instead of
-$0.008. It has not been compared with live answers on real searches yet, so it
-stays off. `src/serp-panel-queue.ts` holds it:
+Standard queue and collects the answers later, at $0.0024 a search at most
+instead of $0.008. `src/serp-panel-queue.ts` holds it:
 
 - **A search is paid for once, when it is handed in.** Its reservation is
   settled then, and its task id is kept as a ticket in object storage
   (`checkpoints/dataforseo-queue/`). Collecting the answer is free, so a restart
   or a later part goes on from the tickets and buys nothing.
+- **The recorded price is the one stated at the hand-in.** That is the most a
+  search costs. DataForSEO can give part of it back when the search is finished,
+  and the saved answer holds that final price. The spend can therefore read a
+  little too high, never too low. A search found in DataForSEO's list, as below,
+  is recorded at its final price, because the list states no other.
 - **A lost answer to a hand-in is looked up before the search is sent again.**
-  Each hand-in carries its reservation's id as the task's `tag`. The next pass
-  reads DataForSEO's list of accepted tasks (`serp/id_list`): a listed tag is
-  collected, and one still missing after 30 minutes was never accepted and is
-  handed in again.
+  Each hand-in carries its reservation's id as the task's `tag`. The next passes
+  read DataForSEO's list (`serp/id_list`) and collect a tag it names. The list
+  names a search only once it is finished, which takes five minutes on average
+  and 45 at most. A tag still missing after 60 minutes was never accepted, and
+  its search is handed in again.
 - **Neither way buys what the other one did.** Queue and live reservations know
   each other's keys. A person's own collection first collects what the queue has
   finished, and buys a search live only when the queue gave it up. A panel paid
@@ -2845,8 +2850,8 @@ stays off. `src/serp-panel-queue.ts` holds it:
   The report then lands as incomplete with `dataforseo_queue_unfinished`. A term
   that ends in the meantime keeps the answers already paid for.
 - **The archive reads like a live one.** Each page keeps the task's id and the
-  price paid for it, because the free answer names none. The week-to-week
-  comparison ignores both, and the way the search was asked.
+  recorded price, beside the answer with the final one. The week-to-week
+  comparison ignores them, and the way the search was asked.
 
 Every metered result writes `provider_cost_usd` to the append-only manifest.
 Before a report, the scheduler requires a conservative $0.25 of room under

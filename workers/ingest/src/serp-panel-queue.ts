@@ -11,8 +11,8 @@ import { SignalError } from './signal-store.js';
 // one search:
 //
 // - its spend reservation, written before the search is sent. The reservation's
-//   id is the task's tag, so DataForSEO's own list says whether a search whose
-//   answer was lost had been accepted;
+//   id is the task's tag, so DataForSEO's own list names a search whose answer
+//   was lost, once it is finished;
 // - the ticket in object storage, with the provider's task id;
 // - the saved answer, the same object a live search leaves.
 //
@@ -26,8 +26,9 @@ const HAND_IN_LIMIT = 3;
  * names five minutes on average and 45 at most. */
 export const QUEUE_ANSWER_LIMIT_MS = 3 * 3_600_000;
 /** From this age on, a search missing from DataForSEO's list was never accepted.
- * Until then the list may simply not show it yet. */
-const LIST_COMPLETE_MS = 30 * 60_000;
+ * The list names a search only once it is finished: after 45 minutes at most, and
+ * 15 more for a pass that acts on a list it read at its start. */
+const LIST_COMPLETE_MS = 60 * 60_000;
 /** Allows for this server's clock running ahead of DataForSEO's. */
 const LIST_MARGIN_MS = 5 * 60_000;
 const LIST_PAGE = 1_000;
@@ -48,7 +49,8 @@ export interface QueueTicket {
   /** From 1: how often this search has been handed in. */
   attempt: number;
   postedAt: string;
-  /** What every hand-in of this search cost together. */
+  /** What DataForSEO stated for every hand-in of this search, together. That is
+   * the most they cost: it can give part of it back when the search is finished. */
   costUsd: number;
   /** `QueuedSearch.identity`, by which a reader that lists the tickets finds the search. */
   identity?: string;
@@ -79,7 +81,7 @@ export interface QueuedSearch {
   ended?: boolean;
 }
 
-/** DataForSEO's list of the searches it accepted, by tag, from one moment on. */
+/** The searches DataForSEO accepted and finished, by tag, from one moment on. */
 interface AcceptedList { fromMs: number; tasks: Map<string, { id: string; costUsd: number | null }> }
 
 /** What one pass over the queued searches of a run knows. */
@@ -166,9 +168,9 @@ async function keepTicket(queue: SearchQueue, search: QueuedSearch, ticket: Queu
 
 const listTime = (ms: number): string => `${new Date(ms).toISOString().slice(0, 19).replace('T', ' ')} +00:00`;
 
-/** Asks DataForSEO which searches it accepted since `sinceMs`. Null when it did
- * not say, or named more than this reads: a search may then be missing for that
- * reason alone. */
+/** Asks DataForSEO which of the searches it accepted since `sinceMs` are finished.
+ * Null when it did not say, or named more than this reads: a search may then be
+ * missing for that reason alone. */
 async function acceptedSince(queue: SearchQueue, sinceMs: number): Promise<AcceptedList | null> {
   if (queue.pass.accepted && queue.pass.accepted.fromMs <= sinceMs) return queue.pass.accepted;
   const tasks: AcceptedList['tasks'] = new Map();

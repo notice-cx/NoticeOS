@@ -53,7 +53,7 @@ lists what each number counts and which files are left out.
          - uses: actions/checkout@v4
            with:
              fetch-depth: 0
-         - uses: notice-cx/NoticeOS/.github/actions/codebase-report@main
+         - uses: notice-cx/Notice/.github/actions/codebase-report@main
            with:
              asset: example.com
              ingest-url: ${{ secrets.NOTICEOS_INGEST_URL }}
