@@ -646,9 +646,10 @@ it.each([
   expect(await monday.daily()).toMatchObject({ succeeded: 1, failed: 0 });
   const stored = (await archives()).filter(row => row.date === '2026-08-03' && row.code !== LOCAL_STORE_FAILED);
   expect(stored).toMatchObject([{ status: 'success', rows: 16 }]);
-  expect([monday.handedIn.length, new Set(monday.handedIn).size, monday.live.length]).toEqual([8, 8, 0]);
+  // What was never sent is asked live, and nothing is bought twice.
+  expect([monday.handedIn.length, monday.live.length, new Set([...monday.handedIn, ...monday.live]).size]).toEqual([credit, 8 - credit, 8]);
   expect(await charges()).toHaveLength(credit < 8 ? 9 : 8);
-  expect(await spent(monday.now)).toBeCloseTo(8 * PRICE);
+  expect(await spent(monday.now)).toBeCloseTo(credit * PRICE + (8 - credit) * serpPanelCallUsd('live'));
   monday.wait(DAY);
   expect(await monday.daily()).toMatchObject({ attempted: 0 });
 });
@@ -670,7 +671,7 @@ it('collects the next day what a standalone sweep could not ask for, and what Da
   expect(await spent(monday.now)).toBeCloseTo(8 * PRICE);
 });
 
-it('hands in the rest of a panel the day after the credit ran out, and buys nothing of it live when the switch is turned back', async () => {
+it('asks live for the rest of a panel the day after the credit ran out, and for nothing that waits in the queue when the switch is turned back', async () => {
   const monday = await weekly({ standalone: true, sites: SITES.slice(0, 1) });
   monday.credit = 2;
   expect(await monday.sweep()).toMatchObject({ failed: 1, outcomes: [{ errorCode: 'dataforseo_http_402' }] });
@@ -678,14 +679,50 @@ it('hands in the rest of a panel the day after the credit ran out, and buys noth
   monday.wait(DAY);
   expect(await monday.daily()).toMatchObject({ succeeded: 1, failed: 0 });
   expect((await archives()).at(-1)).toMatchObject({ status: 'success', rows: 8, date: '2026-08-03' });
-  expect(monday.handedIn.toSorted()).toEqual(SEARCHES.filter(search => search.startsWith(SITES[0]!)));
+  expect([...monday.handedIn, ...monday.live].toSorted()).toEqual(SEARCHES.filter(search => search.startsWith(SITES[0]!)));
+  expect([monday.handedIn.length, monday.live.length]).toEqual([2, 2]);
 
   monday.wait(6 * DAY);
   await refusing(['checkpoints/dataforseo/', '/raw/'], () => monday.sweep());
   monday.wait(DAY);
   expect(await monday.daily({ serpPanelDelivery: 'live' })).toMatchObject({ succeeded: 1, failed: 0 });
   expect((await archives()).at(-1)).toMatchObject({ status: 'success', rows: 8, date: '2026-08-10' });
-  expect([monday.handedIn.length, monday.live.length]).toEqual([8, 0]);
+  expect([monday.handedIn.length, monday.live.length]).toEqual([6, 2]);
+});
+
+it('has the daily recovery of a standalone installation done before the weekly collection starts, also when DataForSEO is slow', async () => {
+  const monday = await weekly({ standalone: true, readyAfter: 45 * MINUTE });
+  // The day before, one site was collected until the credit ran out.
+  monday.wait(-DAY);
+  monday.credit = 2;
+  expect(await monday.sweep({ scheduledAssets: new Map([[SITES[0]!, ['serp-panel']]]) })).toMatchObject({ failed: 1, outcomes: [{ errorCode: 'dataforseo_http_402' }] });
+  monday.credit = Infinity;
+  // The recovery is due 30 minutes before the weekly collection, which is refused while it runs.
+  monday.wait(DUE - 30 * MINUTE - monday.now);
+  expect(await monday.daily()).toMatchObject({ succeeded: 1, failed: 0, outcomes: [{ reportDate: '2026-08-02' }] });
+  expect(monday.now).toBeLessThan(DUE - 25 * MINUTE);
+  expect([monday.tasks.length, monday.live.length]).toEqual([2, 2]);
+  monday.wait(DUE - monday.now);
+  expect(await monday.sweep()).toMatchObject({ succeeded: 1, failed: 0 });
+  expect((await archives()).filter(({ status }) => status === 'success')).toMatchObject([
+    { site: SITES[0], rows: 8, date: '2026-08-02' }, { site: SITES[1], rows: 8, date: '2026-08-03' }]);
+  expect([...monday.tasks.map(({ search }) => search), ...monday.live].toSorted()).toEqual(SEARCHES);
+});
+
+it('collects the day after an outage what a standalone sweep had handed in, and asks the rest live, also what never arrived', async () => {
+  const monday = await weekly({ standalone: true });
+  monday.accepts = count => { if (count === 3) monday.connect(false); };
+  await monday.sweep();
+  expect(monday.tasks).toHaveLength(3);
+  // Two more were sent and never arrived, which Notice cannot know yet.
+  expect((await charges()).filter(({ cost }) => cost === null)).toHaveLength(2);
+  monday.connect(true);
+  monday.wait(DAY);
+  expect(await monday.daily()).toMatchObject({ succeeded: 2, failed: 0 });
+  expect((await archives()).filter(({ status }) => status === 'success')).toMatchObject(SITES.map(site => ({ site, rows: 8, date: '2026-08-03' })));
+  expect([monday.tasks.length, monday.live.length]).toEqual([3, 5]);
+  expect([...monday.tasks.map(({ search }) => search), ...monday.live].toSorted()).toEqual(SEARCHES);
+  expect(await spent(monday.now)).toBeCloseTo(3 * PRICE + 5 * serpPanelCallUsd('live'));
 });
 
 it.each(['live', 'queue'] as const)('buys a panel paid for through the queue no second time %s while its saved answers cannot be read', async (delivery) => {

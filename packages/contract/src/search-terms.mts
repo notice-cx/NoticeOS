@@ -35,7 +35,8 @@ export const SERP_PANEL_DEPTH = 20;
  */
 export type SerpPanelDelivery = 'live' | 'queue';
 /** How the weekly collection asks. A panel that a person collects by name is
- * always answered live. */
+ * always answered live, and so is what the daily recovery of a standalone
+ * installation still has to buy. */
 export const SERP_PANEL_DELIVERY: SerpPanelDelivery = 'queue';
 
 /**

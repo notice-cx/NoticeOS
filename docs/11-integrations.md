@@ -1390,7 +1390,8 @@ that the report was begun with, also when an earlier recovery of it was stopped,
 records the report as incomplete when an answer is missing. It sends no search again
 that is on record as paid for. One that got no answer is sent again, and DataForSEO may
 then bill it twice. It buys only the searches of the report that were not sent before, or that the
-monthly cap, the credit, the login or a lost connection stopped. A search term that was
+monthly cap, the credit, the login or a lost connection stopped. It asks for those live, at up to
+$0.008 a search, because the weekly collection cannot start while it runs. A search term that was
 added since waits for the next weekly collection, and one that was removed since is left
 out. The recovery tries for up to two weeks.
 

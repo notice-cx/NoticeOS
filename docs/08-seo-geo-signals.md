@@ -56,9 +56,11 @@ the same query/page pair exists in two retained snapshots.
 
 ### S1b — Tracked-query SERP panel
 
-The weekly Monday DataForSEO collection's `serp-panel` family makes one
-`serp/google/organic/live/advanced` call per (tracked term, device) with
-`load_async_ai_overview` and `resolve_goto_urls` set, archived to the same
+The weekly Monday DataForSEO collection's `serp-panel` family hands one search per
+(tracked term, device) in to DataForSEO's queue (`serp/google/organic/task_post`)
+and fetches its result, with `load_async_ai_overview` and `resolve_goto_urls` set.
+**Collect now**, and the daily recovery of a standalone installation, ask
+`serp/google/organic/live/advanced` instead. The answers are archived to the same
 immutable R2 + append-only manifest boundary as the other families (one manifest row per asset per
 run, the per-query responses as its pages). The panel itself is
 [`config/serp-panel.json`](../config/serp-panel.json) (+ README sibling); the
@@ -677,8 +679,8 @@ organic results, and $0.0006 when Google shows an AI Overview. Notice asks for t
 check by name (`resolve_poisoned_results: true`). Without it, replaced results are
 stored as if they were real rankings. The estimates in the product use the planned
 price, and the monthly cap counts the price DataForSEO states when it takes the
-search. **Collect now** asks for the same searches live, which costs at most $0.008
-a search.
+search. **Collect now**, and the daily recovery of a standalone installation, ask for
+the same searches live, which costs at most $0.008 a search.
 
 A panel does not use the fixed $0.25 reserve. Before it starts, the gate asks
 for the planned price of every search the panel still misses: $0.12 for 25

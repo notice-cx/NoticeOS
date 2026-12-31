@@ -119,7 +119,8 @@ export type QueueStep =
   | { kind: 'ended'; costUsd: number }
   /** `status` and `body` are the provider's own, also for a task it could not do. */
   | { kind: 'answered'; status: number; body: unknown; attempts: number; costUsd: number; taskId?: string }
-  | { kind: 'unanswered'; error: SignalError; costUsd: number; costUnconfirmed?: true };
+  /** `neverAccepted`: DataForSEO does not have it, so it can be bought another way. */
+  | { kind: 'unanswered'; error: SignalError; costUsd: number; costUnconfirmed?: true; neverAccepted?: true };
 
 /** Every hand-in has a key of its own, so that one answered as failed can be
  * paid for again and one whose answer was lost cannot. */
@@ -244,7 +245,7 @@ export async function advanceQueuedSearch(queue: SearchQueue, search: QueuedSear
     }
     if (failure) return failure;
     if (search.ended) return { kind: 'ended', costUsd: before };
-    if (ending) return { kind: 'unanswered', error: unfinished(), costUsd: before };
+    if (ending) return { kind: 'unanswered', error: unfinished(), costUsd: before, neverAccepted: true };
     const sent = await queue.handIn(requestKey);
     if (sent === 'lost') return { kind: 'waiting' };
     if (sent === 'ended') return { kind: 'ended', costUsd: before };

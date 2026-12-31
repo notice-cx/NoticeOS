@@ -2775,9 +2775,9 @@ A sixth family runs on the same cron, for the assets that have a panel in
 validation rules. Three properties of the design are worth reading here because
 they are the only places this collector departs from "one family, one call":
 
-- **One family, N calls, one archive.** The live/advanced SERP endpoint accepts
-  exactly one task per request and the device is a property of the task, so a
-  panel is one POST per **(tracked query, device)** — mobile and desktop. All of
+- **One family, N calls, one archive.** One request asks DataForSEO for one
+  search and the device is a property of the search, so a panel is one POST per
+  **(tracked query, device)** — mobile and desktop. All of
   the responses land in a single R2 object under a single manifest row
   (`report = 'serp-panel'`, `request_count` = terms × devices), because a run is
   still one durable observation per (asset, report): no second family for
@@ -2820,8 +2820,9 @@ results of a list that always continues past them.
 
 The weekly collection hands every search of the tracked panels in to
 DataForSEO's Standard queue and collects the answers later. A search costs at
-most $0.0024 that way, instead of $0.008 for one that is asked live. A panel
-that a person collects by name is always asked live. `SERP_PANEL_DELIVERY` in
+most $0.0024 that way, instead of $0.008 for one that is asked live. Two runs
+always ask live: a person's own collection of a panel, and the daily recovery of
+a standalone installation. `SERP_PANEL_DELIVERY` in
 `packages/contract/src/search-terms.mts` is the switch: with `'live'` in place
 of `'queue'`, the next collection first collects what was already handed in and
 then asks the rest live. `src/serp-panel-queue.ts` holds the queue:
@@ -2860,10 +2861,11 @@ then asks the rest live. `src/serp-panel-queue.ts` holds the queue:
   that ends in the meantime keeps the answers already paid for.
 - **A panel that was not stored still gets its answers.** Each ticket names every
   search of its panel, as the saved answers do. The daily recovery of a
-  standalone installation collects what waits in the queue, hands in the searches
-  of the panel that were never sent, and stores the panel. It also does this for
-  a panel that a sweep left open because DataForSEO could not be reached for an
-  answer. A repair on a customer server only collects, which costs nothing. It
+  standalone installation collects what waits in the queue, asks live for the
+  searches of the panel that DataForSEO never got, and stores the panel. It hands
+  nothing in, because the weekly collection cannot start while it waits. It also
+  does this for a panel that a sweep left open because DataForSEO could not be
+  reached for an answer. A repair on a customer server only collects, which costs nothing. It
   also finds a day on which the server stopped before any answer to a hand-in
   arrived, by the spend records alone. While DataForSEO cannot be reached, refuses
   to give an answer, or still has time for a search, the repair records nothing

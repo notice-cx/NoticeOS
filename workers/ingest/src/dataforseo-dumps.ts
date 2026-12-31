@@ -474,7 +474,8 @@ export interface DataForSeoDumpsOptions {
   weeklySchedule?: Pick<JobSchedule, 'cron' | 'timezone'>;
   collection?: DataForSeoCollection;
   /** How the weekly sweep asks for the tracked panel, `SERP_PANEL_DELIVERY` if
-   * left out. A person's own press for one property is always answered live. */
+   * left out. A person's own press for one property is always answered live, and
+   * so is the daily recovery of a standalone installation. */
   serpPanelDelivery?: SerpPanelDelivery;
   /** Override the wait between two looks at the queue (tests move their clock). */
   queueWait?: () => Promise<void>;
@@ -1411,7 +1412,9 @@ async function collectDueReports(
   const outcomes: DataForSeoDumpOutcome[] = [];
   const sent = { calls: 0, lost: 0 };
   const weeklyDelivery = options.serpPanelDelivery ?? SERP_PANEL_DELIVERY;
-  const queued = scope === null && weeklyDelivery === 'queue';
+  // The weekly collection is refused while the daily recovery of a standalone installation runs, and is
+  // then lost for the week. So that recovery does not wait for DataForSEO: what it still buys, it asks live.
+  const queued = scope === null && weeklyDelivery === 'queue' && !(recovery && !collection);
   const queueStartedAtMs = requestClock();
   const queueWait = options.queueWait ?? (() => new Promise<void>((resolve) => setTimeout(resolve, QUEUE_WAIT_MS)));
   const finished = new Set<PlannedReport>();
@@ -2334,8 +2337,9 @@ async function collectReport(
         }
         if (!queued && !(queueStep.kind === 'answered' && !taskMayBeResubmitted(queueStep.body))) {
           const over = queueTimeIsOver(search.sent, budget.requestClock(), QUEUE_ANSWER_LIMIT_MS);
+          const neverAccepted = queueStep.kind === 'unanswered' && queueStep.neverAccepted === true && !closes;
           // Only a person buys a search again that DataForSEO took and did not finish.
-          if (queueStep.kind === 'answered' || (over && budget.byPerson)) queueStep = null;
+          if (queueStep.kind === 'answered' || neverAccepted || (over && budget.byPerson)) queueStep = null;
           else if (!over) queueStep = { kind: 'waiting' };
         }
         if (queueStep?.kind === 'waiting') {
