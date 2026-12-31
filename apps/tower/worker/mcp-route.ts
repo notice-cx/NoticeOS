@@ -231,7 +231,10 @@ const RUNS: Record<string, ToolDefinition["run"]> = {
         `no asset with id ${asset} — call list_properties for the ids in use`,
       );
     }
-    return payload;
+    // Every group with its evidence and every day's split are the page's: an
+    // agent reads the answer here and the whole report in its panel.
+    const { botReading: _reading, botDays: _days, ...rest } = payload;
+    return rest;
   },
   async property_history(store, deps, args) {
     const asset = args.asset === undefined ? undefined : requireAsset(args);

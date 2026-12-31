@@ -20,6 +20,9 @@ import {
   type AssetDetailResponse,
   viewCovers,
 } from "../shared/asset-detail-views";
+import { exampleBotReport, exampleSite } from "../../../scripts/demo-bot-visits.mts";
+import { botDecisionKey } from "../shared/bot-detector";
+import { clearDecision, recordDecision } from "../worker/decision-actions";
 import { ASSET_TABS } from "@/routes/asset-detail/AssetTabs";
 import { loadSignalTrends } from "../worker/signal-trends";
 import { figureHasMoney } from "../shared/wall";
@@ -3597,6 +3600,9 @@ const SECTION_FIELD_SPEC: Record<string, string[]> = {
   hygiene: ["hygiene"],
   fetchFailures: ["fetchFailures"],
   codeLines: ["codeLines"],
+  botReading: ["botReading"],
+  botAnswer: ["botAnswer"],
+  botDays: ["botDays"],
 };
 
 /** Something on every section, so "present" and "absent" both mean something. */
@@ -3634,7 +3640,7 @@ async function seedEveryMoneySection(ctx: TestStore) {
  * that reads them. */
 async function seedEverySectionOnPostgres(ctx: TestStore): Promise<void> {
   await seedSnapshot(ctx, "2026-07-05T11:55:00.000Z", [workProject({ handoffs: [] })]);
-  await insertSnapshot(ctx, "snap-views", executiveSnapshot());
+  await insertSnapshot(ctx, "snap-views", { ...executiveSnapshot(), botDetector: exampleBotReport(exampleSite("2026-07-04")) });
   await insertDataForSeoCollection(ctx, "meadow.example", "2026-07-01", "2026-07-02T05:00:00.000Z", { panel: true });
   const store = ctx.call;
   await insertReclamationTargets(store, [
@@ -3792,6 +3798,8 @@ describe("buildAssetDetailView — one read per tab", () => {
     const overview = (await buildAssetDetailView(ctx.call, "meadow.example", DEPS, "overview"))! as AssetDetailResponse;
     expect(viewCovers(overview, "search")).toBe(true);
     expect(viewCovers(overview, "growth")).toBe(false);
+    // Overview carries Bot Detector's answer, and only its own tab the whole report.
+    expect(viewCovers(overview, "bot-detector")).toBe(false);
     // Growth and Money also load the subscription report, which Overview does not draw.
     expect(viewCovers(overview, "financials")).toBe(false);
     expect(viewCovers(overview, "activity")).toBe(false);
@@ -3815,6 +3823,52 @@ describe("buildAssetDetailView — one read per tab", () => {
       expect(tasksSql.some((sql) => pattern.test(sql)), `tasks reads ${pattern}`).toBe(false);
     }
     expect(tasksSql.length).toBeLessThan(fullSql.length);
+  });
+});
+
+// A person's answer about one bot is a decision like any other: kept per site,
+// apart from the analysis, so a new night's report cannot lose it.
+describe("buildAssetDetailView — Bot Detector and a person's answer", () => {
+  const snapshot = (id: string, asset: string, end: string, generatedAt: string) => ({
+    id, asset, generated_at: generatedAt, window_start: null, window_end: null, source_archive_count: 1,
+    payload: JSON.stringify({ ...executiveSnapshot(), asset, generatedAt, botDetector: exampleBotReport(exampleSite(end)) }),
+  });
+
+  it("outlives the next report, changes no other site, and leaves with Undo", async () => {
+    const ctx = await createTestStore();
+    await seed(ctx);
+    await writeInsightSnapshots(ctx.call, ["meadow.example", "northwind.example"].map((asset) =>
+      snapshot(`${asset}-1`, asset, "2026-07-03", "2026-07-04T11:30:00.000Z")));
+    const read = async (asset: string) => {
+      const overview = (await buildAssetDetailView(ctx.call, asset, DEPS, "overview"))! as AssetDetailFor<"overview">;
+      const growth = (await buildAssetDetailView(ctx.call, asset, DEPS, "growth"))! as AssetDetailFor<"growth">;
+      return { answer: overview.botAnswer!, chart: growth.botDays!.reduce((total, day) => total + (day.bots ?? 0), 0) };
+    };
+    const tab = (await buildAssetDetailView(ctx.call, "meadow.example", DEPS, "bot-detector"))! as AssetDetailFor<"bot-detector">;
+    expect(tab.botReading!.analyzedAt).toBe("2026-07-04T11:30:00.000Z");
+    const bot = tab.botReading!.report.groups.find((group) => group.verdict === "bot")!;
+    const before = await read("meadow.example");
+    expect(before.answer.parts!.bots).toBeGreaterThan(0);
+
+    const key = botDecisionKey(bot.id);
+    await recordDecision(ctx.call, "meadow.example", { kind: "finding", key, status: "dismissed" }, NOW.toISOString());
+    const corrected = await read("meadow.example");
+    expect(corrected.answer.parts!.bots).toBeLessThan(before.answer.parts!.bots);
+    expect(corrected.chart).toBeLessThan(before.chart);
+    expect(await read("northwind.example")).toEqual(before);
+
+    await writeInsightSnapshots(ctx.call, [snapshot("meadow.example-2", "meadow.example", "2026-07-04", "2026-07-05T11:30:00.000Z")]);
+    const nextDay = await read("meadow.example");
+    expect(nextDay.answer.to).toBe("2026-07-04");
+    await clearDecision(ctx.call, "meadow.example", "finding", key);
+    expect(nextDay.answer.parts!.bots).toBeLessThan((await read("meadow.example")).answer.parts!.bots);
+  });
+
+  it("answers with nothing, never with no bots, for a site whose analysis has no report", async () => {
+    const ctx = await createTestStore();
+    await seed(ctx);
+    await insertSnapshot(ctx, "snapshot-without-bots", executiveSnapshot());
+    expect(await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS)).toMatchObject({ botReading: null, botAnswer: null, botDays: null });
   });
 });
 

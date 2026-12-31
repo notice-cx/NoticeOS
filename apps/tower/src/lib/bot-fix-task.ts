@@ -23,7 +23,7 @@ export const FIX_LIMITS = [
   "Visits that Google Analytics already counted stay there.",
 ] as const;
 
-export const FIX_APPROVAL = "Publishing the change needs the site owner's approval.";
+export const FIX_APPROVAL = "Publishing the change needs the owner's approval.";
 
 const SURE: Record<BotCertainty, string> = { high: "very sure", medium: "fairly sure", low: "less sure" };
 
@@ -92,7 +92,7 @@ export function botFixHandoff(group: FixableBot, site: { id: string; name: strin
       "A visit that matches every condition of the rule sends nothing to Google Analytics.",
       "A visit that differs in one condition is still counted.",
       "Every visitor, matching or not, gets the same page and nobody is blocked.",
-      "The site owner approved publishing, and the release names this task.",
+      "The owner approved publishing, and the release names this task.",
     ],
     priority: 2,
   };

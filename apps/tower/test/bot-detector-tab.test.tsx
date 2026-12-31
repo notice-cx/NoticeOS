@@ -1,0 +1,231 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BotReport } from "@noticeos/contract/bot-detector";
+import type { AssetDetailPayload } from "@shared/asset-detail";
+import type { AssetDetailFor } from "@shared/asset-detail-views";
+import { botDecisionKey, readBotAnswer, readBotDays } from "@shared/bot-detector";
+import { BrowserRuntimeProvider } from "@/lib/browser-context";
+import { createBrowserRuntime } from "@/lib/browser-runtime";
+import { BotAnswerLine } from "@/routes/asset-detail/BotAnswerLine";
+import { BotDetectorTab } from "@/routes/asset-detail/BotDetectorTab";
+import { SessionsPanel } from "@/routes/asset-detail/PeopleOnly";
+import { exampleBotReport, exampleDays, exampleSite, exampleVisitors, type ExampleVisits } from "../../../scripts/demo-bot-visits.mts";
+import { everyTabPayload } from "./asset-detail-fixture";
+
+const END = "2026-07-04";
+const NOW = Date.parse("2026-07-05T14:00:00Z");
+const ID = "11111111-1111-4111-8111-111111111111";
+const report = (over: Partial<ExampleVisits> = {}) => exampleBotReport({ ...exampleSite(END), ...over });
+const site = report();
+const burst = site.groups.find((group) => group.name === "Mac with a square screen")!;
+const unclear = site.groups.find((group) => group.verdict === "unclear")!;
+const crowd = site.crowds.find((entry) => entry.verdict === "people")!;
+
+const runtimes: ReturnType<typeof createBrowserRuntime>[] = [];
+beforeEach(() => { vi.spyOn(Date, "now").mockReturnValue(NOW); });
+afterEach(() => {
+  for (const runtime of runtimes.splice(0)) runtime.retire();
+  window.localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+function detail(from: BotReport | null, over: Partial<AssetDetailPayload> = {}): AssetDetailFor<"bot-detector"> {
+  const decisions = over.decisions ?? [];
+  return {
+    ...everyTabPayload(), decisions, handoffTasks: [], ...over,
+    botReading: from && { analyzedAt: "2026-07-05T09:00:00.000Z", report: from },
+  } as unknown as AssetDetailFor<"bot-detector">;
+}
+
+/** The tab in a workspace whose server answers every write with `status`. */
+function open(data: AssetDetailFor<"bot-detector">, { role = "owner", status = 200 }: { role?: "owner" | "viewer"; status?: number } = {}) {
+  const reads: Record<string, unknown> = {
+    "/api/tasks/capabilities": { live: true, reason: null },
+    "/api/tasks/service": { connected: true, origin: "https://ntasks.example.com", projects: [], required: true },
+  };
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => (init?.method ?? "GET") === "GET"
+    ? Response.json(reads[new URL(String(url), window.location.origin).pathname] ?? {}) : Response.json({}, { status }));
+  const runtime = createBrowserRuntime<(keepalive: boolean) => Promise<void>>(
+    { mode: "hosted", principalId: ID, sessionId: ID, workspaceId: ID, clientGeneration: 1 },
+    { origin: window.location.origin, fetch, storage: window.localStorage, sendAnswer: async () => {} },
+  );
+  runtimes.push(runtime);
+  const view = render(
+    <BrowserRuntimeProvider value={{ runtime, workspaceLabel: "Workspace", workspaceRole: role }}>
+      <QueryClientProvider client={runtime.queries}>
+        <MemoryRouter><BotDetectorTab data={data} nowMs={NOW} /></MemoryRouter>
+      </QueryClientProvider>
+    </BrowserRuntimeProvider>,
+  );
+  const writes = () => fetch.mock.calls.filter(([, init]) => (init?.method ?? "GET") !== "GET")
+    .map(([url, init]) => ({ url: String(url), method: init!.method, body: JSON.parse(String(init!.body)) as unknown }));
+  return { ...view, writes };
+}
+
+const answer = () => document.getElementById("bot-answer")!.textContent!;
+const row = (name: string) => document.querySelector<HTMLElement>(`[data-bot-row="${name}"]`)!;
+const figure = (part: string) => document.querySelector(`[data-bot-figure="${part}"]`)!.textContent!;
+const press = (name: string | RegExp, within_: HTMLElement = document.body) => fireEvent.click(within(within_).getByRole("button", { name }));
+const count = (text: string) => Number(/([\d,]+)/.exec(text.replace(/^\D+/, ""))![1]!.replaceAll(",", ""));
+
+describe("each state has its own answer", () => {
+  it.each([
+    ["no analysis yet", null, /Nothing to check yet/, /has not analyzed any/],
+    ["too few visits", exampleBotReport({ days: exampleDays(END, 45, 2), visitors: [] }), /Too few visits to tell/, /Notice needs 100/],
+    ["no device data", report({ devicesFrom: "2027-01-01", visitors: [] }), /Not known yet/, /has not described the devices/],
+    ["no bots", report({ visitors: [], crowds: [] }), /No bots found|No clear bots found/, /could not be checked, so a bot could still be among them/],
+  ])("%s", (_name, from, headline, text) => {
+    open(detail(from));
+    expect(answer()).toMatch(headline);
+    expect(document.body.textContent).toMatch(text);
+    expect(screen.queryByRole("button", { name: /^Fix this/ })).toBeNull();
+    // Only a site that was checked has figures: the others would show zero bots.
+    expect(document.querySelectorAll("[data-bot-figure]")).toHaveLength(headline.source.startsWith("No bots") ? 4 : 0);
+  });
+
+  it("counts the visits that could not be checked apart from people, in the split and the chart", () => {
+    open(detail(site));
+    const parts = readBotAnswer(site, [])!.parts!;
+    expect(count(figure("notChecked"))).toBe(parts.notChecked);
+    expect(figure("people")).toContain(`${parts.people.toLocaleString("en-US")} show no sign of a bot`);
+    expect(screen.getByLabelText(/^Visits a day on Meadow Board, split into people, could not be checked, unclear and likely bots/)).toBeInTheDocument();
+  });
+});
+
+describe("a person's correction", () => {
+  const key = (id: string) => botDecisionKey(id);
+
+  it("follows the press in the row, the numbers and the actions, and Undo brings all of it back", async () => {
+    const { writes } = open(detail(site));
+    const before = { bots: figure("bots"), headline: answer() };
+    press(`Evidence: ${burst.name}`);
+    press(`These are real people: ${burst.name}`);
+
+    expect(within(row(burst.name)).getByText("Marked as real people")).toBeInTheDocument();
+    expect(count(figure("bots"))).toBeLessThan(count(before.bots));
+    expect(screen.queryByRole("button", { name: `Fix this: ${burst.name}` })).toBeNull();
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({ method: "POST", body: { kind: "finding", key: key(burst.id), status: "dismissed" } });
+    expect(writes()[0]!.url).toContain("/api/assets/meadow.example/");
+
+    press(`Undo the answer about ${burst.name}`);
+    expect(figure("bots")).toBe(before.bots);
+    expect(answer()).toBe(before.headline);
+    expect(screen.getByRole("button", { name: `Fix this: ${burst.name}` })).toBeInTheDocument();
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes()[1]).toMatchObject({ method: "DELETE", body: { kind: "finding", key: key(burst.id) } });
+  });
+
+  it("can call an unclear group or a busy day a bot", async () => {
+    const { writes } = open(detail(site));
+    const before = count(figure("bots"));
+    press(`This is a bot: ${unclear.name}`);
+    const withGroup = count(figure("bots"));
+    expect(withGroup).toBeGreaterThan(before);
+    press(`This is a bot: ${crowd.title}`);
+    expect(count(figure("bots"))).toBeGreaterThan(withGroup);
+    await waitFor(() => expect(writes()).toHaveLength(2));
+  });
+
+  it("takes the answer back when it could not be saved", async () => {
+    open(detail(site), { status: 500 });
+    const before = figure("bots");
+    press(`This is a bot: ${unclear.name}`);
+    expect(figure("bots")).not.toBe(before);
+    await waitFor(() => expect(figure("bots")).toBe(before));
+    expect(screen.getByRole("button", { name: `This is a bot: ${unclear.name}` })).toBeInTheDocument();
+  });
+
+  it("shows a stored answer with its day, and a viewer cannot change it", () => {
+    const at = "2026-07-03T10:00:00.000Z";
+    const decisions = [{ kind: "finding" as const, key: key(burst.id), status: "dismissed" as const, decidedAt: at, updatedAt: at }];
+    const { writes } = open(detail(site, { decisions }), { role: "viewer" });
+    expect(within(row(burst.name)).getByText(/on Jul 3/)).toBeInTheDocument();
+    for (const name of [/^Undo/, /^These are real people/, /^This is a bot/]) expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+});
+
+describe("Fix this", () => {
+  it("shows the rule, who it could affect and the tests, and creates nothing before the person confirms", async () => {
+    const { writes } = open(detail(site));
+    fireEvent.click(document.querySelector("[data-bot-fix-this]")!);
+    const sheet = screen.getByRole("dialog");
+    for (const heading of ["The exact rule", "Who it could wrongly affect", "How to test it"]) {
+      expect(within(sheet).getByRole("heading", { name: heading })).toBeInTheDocument();
+    }
+    expect(sheet.textContent).toContain("The browser version is not in the rule");
+    await waitFor(() => expect(within(sheet).getByRole("button", { name: "Create task" })).toBeEnabled());
+    press("Create task", sheet);
+    // The form that files every task takes the sheet's place, filled in.
+    await waitFor(() => expect(screen.getByRole("dialog")).not.toHaveTextContent("The exact rule"));
+    expect(screen.getByRole("dialog").textContent).toContain("File a task");
+    expect([...screen.getByRole("dialog").querySelectorAll<HTMLInputElement>("input, textarea")].map((field) => field.value).join(" ")).toContain(burst.name);
+    expect(writes()).toEqual([]);
+  });
+
+  it("says why there is no safe rule, and offers no task for that bot", () => {
+    const refused = structuredClone(report({ visitors: exampleVisitors(END, 1400).slice(0, 1), crowds: [] }));
+    const bot = refused.groups.find((group) => group.verdict === "bot")!;
+    Object.assign(bot.fix, { safety: "none", text: "There is no safe rule: people use this device too.", conditions: [] });
+    open(detail(refused));
+    expect(document.querySelector("[data-bot-no-fix]")).toHaveTextContent("There is no safe rule: people use this device too.");
+    expect(screen.queryByRole("button", { name: /^Fix this/ })).toBeNull();
+    press(`Evidence: ${bot.name}`);
+    expect(within(row(bot.name)).getByRole("heading", { name: "Why there is no safe fix" })).toBeInTheDocument();
+  });
+
+  it("shows the open task in place of the button, and the result once it is closed", () => {
+    const handoff = (closedAt: string | null) => ({
+      kind: "finding" as const, key: botDecisionKey(burst.id), rule: botDecisionKey(burst.id), taskId: "med-12",
+      status: closedAt ? "closed" as const : "open" as const, closedAt,
+    });
+    const { unmount } = open(detail(site, { handoffTasks: [handoff(null)] }));
+    expect(screen.queryByRole("button", { name: `Fix this: ${burst.name}` })).toBeNull();
+    expect(document.querySelector("[data-bot-fixed]")).toBeNull();
+    unmount();
+
+    open(detail(site, { handoffTasks: [handoff("2026-07-03T18:00:00Z")], annotations: { items: [], olderCount: 0 } }));
+    const fixed = document.querySelector("[data-bot-fixed]")!;
+    expect(fixed).toHaveAttribute("data-bot-fixed", "too-early");
+    expect(fixed.textContent).toContain("Task closed on Jul 3. No release names it, so Notice compares from that day.");
+  });
+});
+
+describe("People only on the sessions chart", () => {
+  const trend = { series: [], provisionalFrom: null, collectedAt: null, timeZoneChanges: [] };
+  const panel = (from: BotReport | null) => render(
+    <SessionsPanel botDays={readBotDays(from, [])} title="Sessions" asset="Meadow Board" trends={[{ label: "Google Analytics", trend }] as never}
+      days={28} aggregate="sum" unit="sessions" format={String} timeline={[]} />,
+  );
+
+  it("says so whenever it is on, keeps the original numbers beside it, and turns off again", () => {
+    panel(site);
+    expect(document.querySelector("[data-people-only]")).toBeNull();
+    press("People only");
+    expect(screen.getByRole("status")).toHaveTextContent(/People only is on\. [\d,]+ likely bot visits are left out of [\d,]+\./);
+    expect(document.body.textContent).toContain("All visits");
+    press("All visits", screen.getByRole("group", { name: "Which visits" }));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(document.querySelector("[data-people-only]")).toBeNull();
+  });
+
+  it("offers no switch where the report cannot tell bots from people", () => {
+    panel(null);
+    expect(screen.queryByRole("button", { name: "People only" })).toBeNull();
+  });
+});
+
+describe("the line on Overview", () => {
+  const line = (from: BotReport | null) => render(<MemoryRouter><BotAnswerLine answer={readBotAnswer(from, [])} to="/assets/med/bot-detector" /></MemoryRouter>);
+
+  it("gives the answer and the way to the page, and says nothing without an answer", () => {
+    const { container, unmount } = line(site);
+    expect(container.querySelector("[data-bot-answer='bots']")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /See what to do/ })).toHaveAttribute("href", "/assets/med/bot-detector");
+    unmount();
+    expect(line(null).container).toBeEmptyDOMElement();
+  });
+});

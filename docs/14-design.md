@@ -58,6 +58,13 @@ The signed-in workspace and navigation drawer use warmer neutrals.
   `financial-cost` (violet) identify what a series measures, regardless of
   direction (`test/brand-identity.test.ts`). `asset-1` through `asset-6` assign
   consistent per-asset series colours in asset ID order.
+- **Kinds of visit (Bot Detector):** `traffic` for people, `unchecked` (ochre)
+  for visits that could not be checked, `muted-foreground` for unclear ones and
+  `foreground` for likely bots, in that order from the bottom of a stack.
+  `PART` in `BotMarks.tsx` holds the four, and every bar, chart and legend takes
+  them from it. A visit that could not be checked never has the colour of a
+  person. `unchecked` has the hue of `chart-distorted`, which also marks a limit
+  of the measurement, and it is never used for text.
 - **Trend & pace:** `trend-positive` / `trend-negative` (and `pace-on` /
   `pace-behind` / `pace-far-behind`) colour completed like-for-like comparisons;
   the Wall colours known traffic deltas green (>0%), yellow (<10% drop), orange
@@ -163,7 +170,8 @@ figure may carry a small strip of its own recent days.
 
 | Fact | All products | One product | Other drawings, and the question each answers |
 |---|---|---|---|
-| Traffic | **Portfolio** | **Growth** | Home’s small line for each product, with no axis: which one is moving? It stays because the shape shows a change that the latest figure alone does not. **Overview** shows one figure. |
+| Traffic | **Portfolio** | **Growth** | Home’s small line for each product, with no axis: which one is moving? It stays because the shape shows a change that the latest figure alone does not. **Overview** shows one figure. **Bot Detector** draws visits a day, split by who made them: what were these visits? |
+| Automated visits | None. | **Bot Detector** | **Overview**’s line, with each day’s share: how much of the traffic is bots? The **People only** switch on **Growth**’s sessions chart: what is left without them? |
 | Revenue | **Money** | **Money** tab | Home’s month so far, with its days: is this month normal? Portfolio shows yesterday’s revenue only. |
 | Open alerts | **Alerts** | **Alerts** tab | Home’s **Problems** and **Overview**’s **Open alerts**, three rows each: what should I open first? **Overview** draws a product count while an alert about it is under a week old: how far is it from normal? |
 | Page checks | **System health**, **Product health** | **Health** | None. |
@@ -224,10 +232,23 @@ redirect intact.
   runs; Integrations manages encrypted credentials and connection tests;
   Settings arranges workspace configuration in a single column.
 - **Product page** (`AssetTabs`) always shows **Overview**, **Growth**, **Money**,
-  **Tasks** and **Results**. **All sections** also lists **Health**, **Alerts**,
+  **Tasks**, **Results** and **Bot Detector**, which the built-in system does
+  not have. **All sections** also lists **Health**, **Alerts**,
   **Data sources** and **Settings**, **Journeys** when the product has a journey,
   and **Search** when it has a search source or a tracked term.
   `HASH_TAB` routes `#timeline` to **Results** at `/activity`.
+- **Bot Detector** (`BotDetectorTab`) opens with the current answer as its
+  headline and one primary action, then the visits split into four figures and
+  the daily chart. The result of an earlier fix has its own section, so a bot
+  that left is never the headline while others are still there. “At least” is
+  rounded down and “up to” is rounded up. A number that is not known is written
+  as “Not known”. The two reports of Google Analytics count visits differently,
+  so the tab draws its own daily chart and says once that it does not have to
+  match **Growth**.
+- **A changed view says so.** While **People only** is on, a line in the accent
+  colour above the chart says how many visits are left out and how many stay in
+  without being known. The chart keeps all visits as a mark beside each bar, and
+  the switch starts on **All visits** each time the page is opened.
 
 ## The Wall
 

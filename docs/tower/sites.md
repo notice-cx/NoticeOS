@@ -32,7 +32,7 @@ On a phone, visitor history and any available work figures appear below the prod
 
 The summary and filters cover products with **Home and Portfolio** turned on. **6 shown · 2 hidden** means two products are left out. Monthly revenue and yesterday’s visitors cover the whole portfolio. When a source failed, the figure is a dash and the line beside it names the product and the source. **1 of 2 products** beside yesterday’s visitors means the other product has not reported that day yet. The change compares the same weekday a week before, and leaves out a product without a figure for it.
 
-**A product's page** shows its name, domain and current status. The tab bar always includes **Overview**, **Growth**, **Money**, **Tasks** and **Results**. Open alerts and late or failed data sources bring their tabs into view.
+**A product's page** shows its name, domain and current status. The tab bar always includes **Overview**, **Growth**, **Money**, **Tasks**, **Results** and **Bot Detector**. Open alerts and late or failed data sources bring their tabs into view.
 
 Choose **All sections** (**All** on a phone) to see every section, grouped under **Performance**, **Operations** and **Setup**. **Journeys** joins them when the product has a journey, and **Search** when it has a search source or a tracked term. Each section has its own address. The period selector applies to the figures and charts inside its outline. The selection carries over between tabs that use it.
 

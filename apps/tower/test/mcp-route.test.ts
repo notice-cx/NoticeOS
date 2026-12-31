@@ -237,7 +237,9 @@ describe("the MCP surface — tools", () => {
   });
 
   it("returns a property's whole read model", async () => {
-    const expected = await buildAssetDetailPayload(ctx.call, "meadow.example", deps());
+    // Bot Detector's answer stays; its days and groups are for the page's charts.
+    const { botReading: _reading, botDays: _days, ...expected } = (await buildAssetDetailPayload(ctx.call, "meadow.example", deps()))!;
+    expect(expected).toHaveProperty("botAnswer");
     const { body } = await call("tools/call", {
       name: "property_report",
       arguments: { asset: "meadow.example" },

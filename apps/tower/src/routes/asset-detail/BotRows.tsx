@@ -240,7 +240,7 @@ function Pages({ group }: { group: BotGroup }) {
         <table className="mt-3 w-full max-w-md border-collapse text-xs tabular-nums">
           <thead>
             <tr className="text-muted-foreground">
-              <th scope="col" className="pb-1.5 pe-4 text-start font-normal">Part of the site</th>
+              <th scope="col" className="pb-1.5 pe-4 text-start font-normal">Section</th>
               {compared ? <th scope="col" className="pb-1.5 pe-4 text-end font-normal">Usual visits</th> : null}
               <th scope="col" className="pb-1.5 text-end font-normal">{compared ? "Visits then" : "Visits"}</th>
             </tr>
@@ -310,7 +310,7 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
             <Pages group={group} />
             <Plain title="Is it still coming?" lines={[group.status.text,
               ...(group.provisionalDates.length > 0 ? [`Google Analytics is still counting ${group.provisionalDates.map(formatSeriesDate).join(", ")}.`] : [])]} />
-            {found === "bot" && group.verdict === "bot" ? <Plain title={group.fix.safety === "none" ? "Why there is no safe fix" : "The rule that would leave it out"}
+            {group.verdict === "bot" ? <Plain title={group.fix.safety === "none" ? "Why there is no safe fix" : "The rule that would leave it out"}
               lines={group.fix.safety === "none" ? [group.fix.text, group.fix.affected] : [group.fix.text]} /> : null}
             <Technical group={group} />
           </div>

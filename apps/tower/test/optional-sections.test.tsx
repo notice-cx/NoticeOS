@@ -74,9 +74,9 @@ describe("a product's own sections", () => {
   it("leaves Journeys and Search out for a product that connects only analytics and an ad network", async () => {
     open(contentSite(), "overview");
     await screen.findByRole("tab", { name: "Overview" });
-    expect(bar()).toEqual(["Overview", "Growth", "Money", "Tasks", "Results"]);
+    expect(bar()).toEqual(["Overview", "Growth", "Money", "Tasks", "Results", "Bot Detector"]);
     expect(allSections()).toEqual([
-      "Overview", "Growth", "Money", "Health", "Alerts", "Tasks", "Results", "Data sources", "Settings",
+      "Overview", "Growth", "Money", "Health", "Alerts", "Tasks", "Results", "Bot Detector", "Data sources", "Settings",
     ]);
   });
 

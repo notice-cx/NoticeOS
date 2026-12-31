@@ -210,7 +210,7 @@ describe("the Health tab on the asset page", () => {
     fireEvent.click(screen.getByRole("button", { name: "All sections" }));
     const menu = within(await screen.findByRole("dialog", { name: "All product sections" }));
     expect(menu.getAllByRole("link").map((item) => item.textContent?.replace(/\d+$/, "").trim())).toEqual([
-      "Overview", "Growth", "Journeys", "Money", "Search", "Health", "Alerts", "Tasks", "Results", "Data sources", "Settings",
+      "Overview", "Growth", "Journeys", "Money", "Search", "Health", "Alerts", "Tasks", "Results", "Bot Detector", "Data sources", "Settings",
     ]);
   });
 });
