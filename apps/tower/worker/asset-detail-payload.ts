@@ -129,6 +129,8 @@ import { loadLatestTaskSnapshot, type TaskSnapshot } from "./task-snapshot";
 import { snapshotInbox } from "./task-source";
 import { type SeriesPoint, type Severity } from "../shared/wall";
 import type { IntegrationsConfig } from "../shared/integrations";
+import { correctDirectVisitFinding } from "@noticeos/contract/bot-detector";
+import { botCorrections, botDecisionKey } from "@noticeos/contract/bot-corrections";
 import { readBotAnswer, readBotDays, readBotReport } from "../shared/bot-detector";
 import { loadDecisions } from "./decision-actions";
 import { loadIntegrationEvidence, recentSincePeriod } from './integration-evidence';
@@ -1922,7 +1924,8 @@ async function assembleAssetDetail(
     })),
     // Operator decisions, unjoined: a decision's `key` is the query/finding
     // identity the client already renders. A missing row means untouched.
-    wants("decisions") ? loadDecisions(store, id) : null,
+    // The findings are read with them: one of them states the bot visits.
+    wants("decisions") || wants("executive") ? loadDecisions(store, id) : null,
     // One snapshot feeds both the operator inbox and the handoff markers, so
     // they cannot describe two different presents.
     wants("tasks") ? loadLatestTaskSnapshot(store) : null,
@@ -1941,18 +1944,21 @@ async function assembleAssetDetail(
           const [row] = await store.read((tx) =>
             tx.query<{ payload: string | null; bots: string | null; generatedAt: string }>(
               `SELECT CASE WHEN $2 THEN payload::text END AS payload,
-                      CASE WHEN $3 THEN (payload -> 'botDetector')::text END AS bots,
+                      CASE WHEN $3 OR ($4 AND EXISTS (SELECT 1 FROM noticeos.item_dispositions d
+                             WHERE d.asset_id = $1 AND d.kind = 'finding' AND starts_with(d.item_key, $5)))
+                           THEN (payload -> 'botDetector')::text END AS bots,
                       generated_at AS "generatedAt"
                  FROM noticeos.asset_insight_snapshots
                 WHERE asset_id = $1
                 ORDER BY generated_at DESC, created_at DESC, snapshot_id DESC
                 LIMIT 1`,
-              [id, wantsAnalysis, wantsBots],
+              // A view of the findings alone needs the block only to correct one.
+              [id, wantsAnalysis, wantsBots, wants("executive"), botDecisionKey("")],
             ),
           );
           const executive = wants("executive") ? parseExecutiveSnapshot(row?.payload ?? null, id) : null;
           return {
-            ...(wantsBots ? { bots: { report: readBotReport(row?.bots), analyzedAt: row ? javascriptInstant(row.generatedAt) : null } } : {}),
+            bots: { report: readBotReport(row?.bots), analyzedAt: row ? javascriptInstant(row.generatedAt) : null },
             sections: {
               ...(wants("executive") ? {
                 executive,
@@ -2181,6 +2187,9 @@ async function assembleAssetDetail(
     ? (await readSiteNames(store, osTimeZone)).find((name) => name.asset === id)?.stretches ?? [] : [];
 
   const bots = analysis?.bots;
+  const executive = analysis?.sections.executive;
+  const findings = executive && (bots?.report
+    ? correctDirectVisitFinding(executive.items, bots.report, botCorrections(decisions ?? [])) : executive.items);
   // A section the view does not draw leaves its fields out entirely;
   // `viewCovers` is how the page tells that from "empty".
   const payload: AssetDetailResponse = {
@@ -2223,7 +2232,7 @@ async function assembleAssetDetail(
     portfolio,
     ...(performance ? { performance: performance.charted } : {}),
     ...(analysis ? analysis.sections : {}),
-    ...(analysis?.sections.executive ? { executive: { ...analysis.sections.executive, items: valueFindings(analysis.sections.executive.items, rates), ...(findingFloorUsd === undefined ? {} : { floorUsd: findingFloorUsd }) } } : {}),
+    ...(executive && findings ? { executive: { ...executive, items: valueFindings(findings, rates), ...(findingFloorUsd === undefined ? {} : { floorUsd: findingFloorUsd }) } } : {}),
     ...(wants("metrics") ? {
       metrics,
       productGoal,
@@ -2240,7 +2249,7 @@ async function assembleAssetDetail(
     ...(wants("revenueRates") ? { revenueRates: rates } : {}),
     ...(wants("stripe") ? { stripeSubscriptions } : {}),
     osTimeZone,
-    ...(decisions ? { decisions } : {}),
+    ...(decisions && wants("decisions") ? { decisions } : {}),
     ...(wants("tasks")
       ? {
           handoffTasks: handoffTasksOf(taskSnapshot, id),

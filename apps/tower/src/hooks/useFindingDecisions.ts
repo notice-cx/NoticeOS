@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { AssetDecision } from "@shared/asset-detail";
-import { isBotDecisionKey } from "@shared/bot-detector";
+import { isBotDecisionKey } from "@noticeos/contract/bot-corrections";
 import { useDemoReadonly, useOwnerToast } from "@/lib/browser-context";
 
 /** The two states a finding can be left in. `null` is not a third state — it is

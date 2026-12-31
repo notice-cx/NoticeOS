@@ -2,7 +2,7 @@ import { compareBotFix, type BotFixResult, type BotGroup, type BotReport } from 
 import { deployReferences } from "@noticeos/contract/deploy-references";
 import type { AnnotationItem } from "@shared/annotations";
 import type { HandoffTask } from "@shared/asset-detail";
-import { botDecisionKey } from "@shared/bot-detector";
+import { botDecisionKey } from "@noticeos/contract/bot-corrections";
 import { chartDay } from "@/routes/asset-detail/shared";
 
 /** A fix that went live, and what became of its bot. */

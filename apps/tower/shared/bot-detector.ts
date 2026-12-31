@@ -6,13 +6,13 @@
 import {
   applyBotCorrections,
   summarizeBotReport,
-  type BotCorrection,
   type BotDay,
   type BotGroup,
   type BotNote,
   type BotReport,
   type BotSummary,
 } from "@noticeos/contract/bot-detector";
+import { botCorrections } from "@noticeos/contract/bot-corrections";
 import type { AssetDecision } from "./asset-detail";
 import { shiftLabel } from "./surface";
 
@@ -24,23 +24,6 @@ export const BOT_PAGE_DAYS = 28;
 const LARGE_BOT_SHARE = 0.25;
 /** Days needed after it left before they can answer alone. */
 const MIN_DAYS_SINCE = 3;
-
-/** A person's correction is a decision about a finding, keyed by the group or
- * crowd: `marked` says it is a bot, `dismissed` that these are real people. */
-const DECISION_PREFIX = "bot-detector:";
-
-export const botDecisionKey = (id: string): string => `${DECISION_PREFIX}${id}`;
-
-export const isBotDecisionKey = (key: string): boolean => key.startsWith(DECISION_PREFIX);
-
-export function botCorrections(decisions: readonly Pick<AssetDecision, "kind" | "key" | "status">[]): BotCorrection[] {
-  return decisions
-    .filter((decision) => decision.kind === "finding" && isBotDecisionKey(decision.key))
-    .map((decision) => ({
-      id: decision.key.slice(DECISION_PREFIX.length),
-      verdict: decision.status === "marked" ? "bot" : "people",
-    }));
-}
 
 /** The saved report, or null when the newest analysis has none this page can
  * read. Null is "not analyzed yet" and never "no bots". */

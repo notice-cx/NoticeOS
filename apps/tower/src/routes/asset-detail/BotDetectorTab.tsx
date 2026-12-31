@@ -1,8 +1,9 @@
 import { ArrowRight, CircleCheck, CircleHelp, Clock, RotateCcw } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { BOT_MIN_VISITS_FOR_SHARE, applyBotCorrections, summarizeBotReport, type BotCrowd, type BotGroup, type BotReport } from "@noticeos/contract/bot-detector";
+import { botCorrections, botDecisionKey } from "@noticeos/contract/bot-corrections";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
-import { botAnswer, botCorrections, botDecisionKey, botPageDays, type BotAnswer, type BotParts } from "@shared/bot-detector";
+import { botAnswer, botPageDays, type BotAnswer, type BotParts } from "@shared/bot-detector";
 import { HandoffTaskBadge } from "@/components/HandoffTaskBadge";
 import { TaskComposer } from "@/components/TaskComposer";
 import { Button } from "@/components/ui/button";

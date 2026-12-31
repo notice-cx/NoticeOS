@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyBotCorrections, type BotDay, type BotGroup, type BotReport } from "@noticeos/contract/bot-detector";
-import { botAnswer, botCorrections, botDecisionKey, readBotAnswer, readBotDays, readBotReport } from "../shared/bot-detector";
+import { botCorrections, botDecisionKey } from "@noticeos/contract/bot-corrections";
+import { botAnswer, readBotAnswer, readBotDays, readBotReport } from "../shared/bot-detector";
 import type { AssetDecision, HandoffTask } from "../shared/asset-detail";
 import type { AnnotationItem } from "../shared/annotations";
 import { placeCallouts } from "@/components/surface/HeroChart";

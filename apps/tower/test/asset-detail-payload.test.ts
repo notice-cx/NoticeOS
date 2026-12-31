@@ -21,7 +21,8 @@ import {
   viewCovers,
 } from "../shared/asset-detail-views";
 import { exampleBotReport, exampleSite } from "../../../scripts/demo-bot-visits.mts";
-import { botDecisionKey } from "../shared/bot-detector";
+import { botDecisionKey } from "@noticeos/contract/bot-corrections";
+import { directVisitReading, directVisitWords } from "@noticeos/contract/bot-detector";
 import { clearDecision, recordDecision } from "../worker/decision-actions";
 import { ASSET_TABS } from "@/routes/asset-detail/AssetTabs";
 import { loadSignalTrends } from "../worker/signal-trends";
@@ -3862,6 +3863,35 @@ describe("buildAssetDetailView — Bot Detector and a person's answer", () => {
     expect(nextDay.answer.to).toBe("2026-07-04");
     await clearDecision(ctx.call, "meadow.example", "finding", key);
     expect(nextDay.answer.parts!.bots).toBeLessThan((await read("meadow.example")).answer.parts!.bots);
+  });
+
+  it("keeps the finding about Direct visits in step with the answer on every tab that lists findings", async () => {
+    const ctx = await createTestStore();
+    await seed(ctx);
+    const report = exampleBotReport(exampleSite("2026-07-04"));
+    const words = directVisitWords(directVisitReading(report));
+    const base = executiveSnapshot();
+    const direct = { ...base.items[0]!, key: "direct-engagement-gap", summary: `Direct visits engage less. ${words.summary}`,
+      evidence: [{ label: "Direct visits", value: "900" }, ...words.evidence, { label: "Possible causes", value: words.causes }] };
+    await insertSnapshot(ctx, "snapshot-direct", { ...base, items: [direct, ...base.items], botDetector: report });
+    const read = async (view: "overview" | "growth" | "search" | "health" | "sources") => {
+      const part = (await buildAssetDetailView(ctx.call, "meadow.example", DEPS, view))! as AssetDetailFor<"overview">;
+      const { summary, evidence } = part.executive!.items.find((item) => item.key === direct.key)!;
+      return JSON.stringify({ summary, evidence });
+    };
+    const before = await read("overview");
+    expect(before).toContain(words.summary);
+
+    const bot = report.groups.find((group) => group.verdict === "bot" && group.kind === "device" && group.direct.visits > 0)!;
+    await recordDecision(ctx.call, "meadow.example", { kind: "finding", key: botDecisionKey(bot.id), status: "dismissed" }, NOW.toISOString());
+    const after = await read("overview");
+    expect(after).not.toBe(before);
+    for (const view of ["growth", "search", "health", "sources"] as const) expect(await read(view), view).toBe(after);
+    // Health draws no decision, so it is sent none.
+    expect(await buildAssetDetailView(ctx.call, "meadow.example", DEPS, "health")).not.toHaveProperty("decisions");
+
+    await clearDecision(ctx.call, "meadow.example", "finding", botDecisionKey(bot.id));
+    for (const view of ["overview", "health"] as const) expect(await read(view), view).toBe(before);
   });
 
   it("answers with nothing, never with no bots, for a site whose analysis has no report", async () => {

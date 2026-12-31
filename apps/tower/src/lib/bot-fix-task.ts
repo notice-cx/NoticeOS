@@ -3,7 +3,7 @@
  * could affect come from the detection. */
 
 import type { BotCertainty, BotFix, BotGroup } from "@noticeos/contract/bot-detector";
-import { botDecisionKey } from "@shared/bot-detector";
+import { botDecisionKey } from "@noticeos/contract/bot-corrections";
 import { taskHandoffSection, type TaskHandoff } from "@/lib/task-handoff";
 import { formatCalendarRange, formatInt } from "@/lib/format";
 
