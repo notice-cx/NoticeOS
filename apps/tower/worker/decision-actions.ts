@@ -2,7 +2,9 @@
 // (`noticeos.item_dispositions`): display state, keyed by the item's own text
 // key, never joined to anything.
 
-import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
+import { isBotDecisionKey } from "@noticeos/contract/bot-corrections";
+import { javascriptInstant, type Transaction, type WorkspaceStore } from "@noticeos/postgres";
+import { settleBotBurstAlerts } from "@noticeos/postgres/bot-burst-alerts";
 import { recordMutation, type MutationActor } from "@noticeos/postgres/mutation-audit";
 import type {
   AssetDecision,
@@ -53,6 +55,11 @@ function asDecision(row: DispositionRow): AssetDecision {
   return { ...row, decidedAt: javascriptInstant(row.decidedAt), updatedAt: javascriptInstant(row.updatedAt) };
 }
 
+/** What a person says about a bot also decides its alert, in the same step. */
+async function settleAlerts(tx: Transaction, asset: string, kind: DecisionKind, key: string, nowIso: string): Promise<void> {
+  if (kind === "finding" && isBotDecisionKey(key)) await settleBotBurstAlerts(tx, asset, nowIso, false);
+}
+
 /**
  * Record what the operator decided about one query or one finding.
  *
@@ -98,6 +105,7 @@ export async function recordDecision(
     if (written && (!prior || prior.status !== status || prior.note !== note)) {
       await recordMutation(tx, actor, { event: 'decision.set', assetId: asset,
         subject: { kind, key, status } });
+      await settleAlerts(tx, asset, kind, key, nowIso);
     }
     return written;
   });
@@ -115,6 +123,7 @@ export async function clearDecision(
   asset: string,
   kind: DecisionKind,
   key: string,
+  nowIso: string,
   actor: MutationActor | null = null,
 ): Promise<{ removed: boolean }> {
   const removed = await store.write(async (tx) => {
@@ -126,8 +135,11 @@ export async function clearDecision(
         WHERE asset_id = $1 AND kind = $2 AND item_key = $3`,
       [asset, kind, key],
     );
-    if (count > 0) await recordMutation(tx, actor, { event: 'decision.clear', assetId: asset,
-      subject: { kind, key } });
+    if (count > 0) {
+      await recordMutation(tx, actor, { event: 'decision.clear', assetId: asset,
+        subject: { kind, key } });
+      await settleAlerts(tx, asset, kind, key, nowIso);
+    }
     return count;
   });
   return { removed: removed > 0 };

@@ -231,5 +231,6 @@ describe("the Wall's issue list", () => {
     expect(alertMark(alert({}))).toBe("Plans saved low");
     expect(alertMark(alert({ ruleId: "hygiene-security-headers" }))).toBe("Headers changed");
     expect(alertMark(alert({ ruleId: "search-review-missing" }))).toBe("Review missing");
+    expect(alertMark(alert({ ruleId: "bot-burst" }))).toBe("Many bot visits");
   });
 });

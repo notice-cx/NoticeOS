@@ -7,6 +7,7 @@ import { parseLegacyCountWarning } from "@noticeos/contract/legacy-count-warning
 // (the statistics, behind the popover glyph). Severity is never in the prose;
 // the dot beside the line carries it.
 
+import { BOT_BURST_RULE_ID, botAlertWords, readBotAlertFacts } from "@noticeos/contract/bot-alert";
 import { CODEBASE_RULE_IDS } from "@noticeos/contract/codebase-measures";
 import { WATCH_SERIES } from "@noticeos/contract/create-watch-window";
 import { pagePath } from "@noticeos/contract/page-path";
@@ -43,6 +44,8 @@ export interface AlertLanguage {
   hint?: string;
   /** The statistics, for the popover. Empty when the rule keeps none. */
   evidence: AlertEvidence[];
+  /** The site's own page about this, as the end of its address. */
+  page?: { place: string; label: string };
 }
 
 /** One stored reading of an open condition: what the rule said at one run,
@@ -1299,6 +1302,16 @@ function collectionPermissionEnding(facts: AlertFacts): AlertLanguage {
   };
 }
 
+/** `bot-burst`: bots changed what the site's numbers say. The words come with
+ * the rule, so the alert and the stored message cannot differ. */
+function botBurst(facts: AlertFacts): AlertLanguage {
+  const page = { place: "/bot-detector", label: "Bot Detector" };
+  const stored = readBotAlertFacts(facts.ruleInputs);
+  if (!stored) return { headline: rawFallback(facts), evidence: [], page };
+  const { headline, hint, rows } = botAlertWords(stored);
+  return { headline, hint, evidence: rows.map((row) => ({ polarity: "supporting", source: row.label, detail: row.text, at: null })), page };
+}
+
 /** A codebase rule stores one whole sentence. It is the headline, with the
  * figures it ends on in brackets moved behind the dash the other headlines use. */
 function codebaseSentence(facts: AlertFacts): AlertLanguage {
@@ -1330,6 +1343,7 @@ const TRANSLATORS: Record<string, (facts: AlertFacts) => AlertLanguage> = {
   "watch-window-closed": watchWindowClosed,
   "backup-failed": backupFailed,
   "collection-permission-ending": collectionPermissionEnding,
+  [BOT_BURST_RULE_ID]: botBurst,
   ...Object.fromEntries(CODEBASE_RULE_IDS.map((id) => [id, codebaseSentence])),
 };
 

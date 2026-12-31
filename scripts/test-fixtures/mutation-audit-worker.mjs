@@ -54,7 +54,7 @@ export default {
             case 'watch': result = await writeWatchWindow(runtime, value, now, actor); break;
             case 'tune': result = await applyFlagAction(store, value.id, 'tune', new Date(now).toISOString(), null, value.tuned, actor); break;
             case 'decision': result = await recordDecision(store, value.asset, value.decision, new Date(now).toISOString(), actor); break;
-            case 'clear': result = await clearDecision(store, value.asset, value.kind, value.key, actor); break;
+            case 'clear': result = await clearDecision(store, value.asset, value.kind, value.key, new Date(now).toISOString(), actor); break;
             case 'flag':
               if (!['acknowledge', 'resolve', 'snooze', 'unsnooze'].includes(value.action)) throw new Error('Protected tune refused');
               result = await applyFlagAction(store, value.id, value.action, new Date(now).toISOString(), value.until ?? null, null, actor); break;

@@ -190,6 +190,19 @@ export interface BotReport {
   missing: string[];
 }
 
+/** A stored report, or null when there is none this version can read. Null is
+ * "not analyzed yet" and never "no bots". */
+export function readBotReport(json: string | null | undefined): BotReport | null {
+  let report: Partial<BotReport> | null;
+  try {
+    report = JSON.parse(json ?? 'null') as Partial<BotReport> | null;
+  } catch {
+    return null;
+  }
+  const lists = [report?.days, report?.groups, report?.crowds, report?.notes, report?.missing];
+  return report?.version === 1 && typeof report.state === 'string' && lists.every(Array.isArray) ? report as BotReport : null;
+}
+
 export interface BotCorrection {
   /** The `id` of a group or a crowd. */
   id: string;

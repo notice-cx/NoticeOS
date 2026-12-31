@@ -122,6 +122,8 @@ export function alertMark(item: Pick<AttentionItem, "ruleId" | "ruleInputs" | "m
       return "Headers changed";
     case "search-review-missing":
       return "Review missing";
+    case "bot-burst":
+      return "Many bot visits";
     case "os-egress-down":
       return "Connection down";
     case "watch-window-closed":

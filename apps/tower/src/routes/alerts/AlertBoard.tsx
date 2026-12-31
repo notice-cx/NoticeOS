@@ -6,7 +6,7 @@ import { translateAlert } from "@shared/alert-language";
 import { siteAddress } from "@shared/first-run";
 import { ageMs } from "@shared/freshness";
 import type { AttentionItem } from "@shared/wall";
-import { ALERT_EVIDENCE_QUESTION, Recurrence, alertPopoverEvidence } from "@/components/AlertRow";
+import { ALERT_EVIDENCE_QUESTION, AlertPageLink, Recurrence, alertPopoverEvidence } from "@/components/AlertRow";
 import { AlertVerification } from "@/components/AlertVerification";
 import { ChangeChip } from "@/components/ChangeChip";
 import { Drill } from "@/components/Drill";
@@ -277,6 +277,7 @@ function OpenAlertRow({ item, nowMs, focused, quiet = false, showSite = false }:
       rowActions={<FlagActions flagId={item.id} assetId={item.asset} only={["snooze", "resolve"]} intended={intendedChange(item.ruleId, item.ruleInputs)} />}
       actions={
         <>
+          <AlertPageLink page={alert.page} assetId={item.asset} />
           {item.handoffTasks?.map((handoff) => <HandoffTaskBadge key={handoff.taskId} handoff={handoff} />)}
           <FlagActions flagId={item.id} assetId={item.asset} ruleId={item.ruleId} metric={item.metric} only={["acknowledge", "tune"]} />
           {/* Mark read and Resolve say what was done with the ALERT; a task is
