@@ -20,8 +20,8 @@ import { DEFAULT_RANGE, rangeFromParam } from "./useRange";
  * numbers come from, how it is set up. `overview` is the index tab: it has no segment of its own, so
  * `/assets/:id` is the Overview. */
 const SECTIONS = [
-  { title: "Performance", keys: ["overview", "growth", "journeys", "financials", "search", "bot-detector"] },
-  { title: "Operations", keys: ["health", "alerts", "tasks", "activity"] },
+  { title: "Performance", keys: ["overview", "growth", "journeys", "financials", "search"] },
+  { title: "Operations", keys: ["health", "alerts", "tasks", "activity", "bot-detector"] },
   { title: "Setup", keys: ["sources", "settings"] },
 ] as const;
 

@@ -65,11 +65,15 @@ export interface BotReading {
   report: BotReport;
 }
 
-/** The visits of the days with device data, split. The four parts add up to `visits`. */
+/** The visits of the days with device data, split. The four parts add up to
+ * `visits`. A day whose report GA4 cut had more visits than it says, so a share
+ * with it in would be too high: it is left out and named. */
 export interface BotParts {
   from: string;
   to: string;
   days: number;
+  /** Days between `from` and `to` left out because GA4 cut their report. */
+  cut: string[];
   visits: number;
   /** No sign of automation. */
   people: number;
@@ -81,7 +85,8 @@ export interface BotParts {
 
 export interface BotShareDay {
   date: string;
-  /** Likely bots among the day's visits. Null: no device data that day. */
+  /** Likely bots among the day's visits. Null: no device data that day, or a
+   * report that GA4 cut. */
   share: number | null;
   provisional: boolean;
 }
@@ -111,19 +116,23 @@ export function botPageDays(report: BotReport): { from: string; to: string } | n
   return { from: from > report.window.start ? from : report.window.start, to: report.window.end };
 }
 
-const onDeviceDays = (report: BotReport): BotReport =>
-  ({ ...report, days: report.days.filter((day) => day.basis === "devices") });
+/** Whether a share of the day's visits can be said. */
+const hasShare = (day: BotDay): boolean => day.basis === "devices" && !day.truncated;
+
+const onShareDays = (report: BotReport): BotReport => ({ ...report, days: report.days.filter(hasShare) });
 
 function partsOf(report: BotReport, from: string, to: string): BotParts | null {
-  const days = report.days.filter((day) => day.basis === "devices" && day.date >= from && day.date <= to);
+  const inRange = report.days.filter((day) => day.date >= from && day.date <= to);
+  const days = inRange.filter(hasShare);
   const first = days[0];
   const last = days.at(-1);
   if (!first || !last) return null;
-  const summary = summarizeBotReport(onDeviceDays(report), from, to);
+  const summary = summarizeBotReport(onShareDays(report), from, to);
   return {
     from: first.date,
     to: last.date,
     days: days.length,
+    cut: inRange.filter((day) => day.truncated && day.date >= first.date && day.date <= last.date).map((day) => day.date),
     visits: summary.visits,
     people: summary.people ?? 0,
     notChecked: summary.notChecked,
@@ -139,7 +148,7 @@ function largeBotThatLeft(report: BotReport, summary: BotSummary): BotGroup | nu
       && group.visitsInRange >= (summary.bots ?? 0) * LARGE_BOT_SHARE)
     .sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
   if (!left) return null;
-  const since = summarizeBotReport(onDeviceDays(report), shiftLabel(left.lastSeen, 1), summary.to);
+  const since = summarizeBotReport(onShareDays(report), shiftLabel(left.lastSeen, 1), summary.to);
   return (since.share?.days ?? 0) >= MIN_DAYS_SINCE ? left : null;
 }
 
@@ -154,7 +163,7 @@ const STATES: Record<BotSummary["state"], BotAnswer["state"]> = {
 /** The site's current answer. Pass the report with its corrections applied. */
 export function botAnswer(report: BotReport): BotAnswer {
   const days = botPageDays(report);
-  if (report.state !== "ready" || !days) {
+  if (report.state === "not-collected" || !days) {
     return {
       state: report.state === "not-collected" ? "not-collected" : "few",
       from: days?.from ?? null, to: days?.to ?? null, left: null, parts: null,
@@ -180,7 +189,7 @@ export function botAnswer(report: BotReport): BotAnswer {
       .filter((day) => day.date >= days.from && day.date <= days.to)
       .map((day) => ({
         date: day.date,
-        share: day.basis === "devices" && day.bots !== null && day.visits > 0 ? day.bots / day.visits : null,
+        share: hasShare(day) && day.bots !== null && day.visits > 0 ? day.bots / day.visits : null,
         provisional: day.provisional,
       })),
   };

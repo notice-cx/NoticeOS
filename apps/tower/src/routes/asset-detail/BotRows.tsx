@@ -33,8 +33,8 @@ export function BotSection({ title, caption, children, id }: { title: string; ca
 
 export function RowHeadings() {
   return (
-    <div aria-hidden className={cn("hidden pb-2 ps-6.5 text-xs text-muted-foreground", COLUMNS)}>
-      <span>Who</span><span>When and where</span><span>How sure</span><span className="text-right">Visits</span>
+    <div aria-hidden className={cn("hidden pb-2 text-xs text-muted-foreground", COLUMNS)}>
+      <span className="ps-7.5">Who</span><span>When and where</span><span>How sure</span><span className="text-right">Visits</span>
     </div>
   );
 }
@@ -103,13 +103,13 @@ function Row({ name, why, when, where, sure, visits, action, children, details, 
             <p className="m-0 mt-1 text-sm leading-relaxed text-secondary-foreground wrap-anywhere">{why}</p>
           </div>
         </div>
-        <div className="flex min-w-0 flex-col gap-0.5 text-xs leading-relaxed text-muted-foreground max-@3xl:ps-7.5 max-sm:ps-9.5">
+        <div className="flex min-w-0 flex-col gap-0.5 text-xs leading-relaxed text-muted-foreground @max-3xl:sm:ps-7.5 max-sm:ps-9.5">
           <span>{when}</span>
           {where ? <span className="wrap-anywhere">{where}</span> : null}
         </div>
-        <div className="contents max-@3xl:flex max-@3xl:min-h-7.5 max-@3xl:flex-wrap max-@3xl:items-center max-@3xl:justify-between max-@3xl:gap-3 max-@3xl:ps-7.5 max-sm:ps-9.5">
+        <div className="contents @max-3xl:flex @max-3xl:min-h-7.5 @max-3xl:flex-wrap @max-3xl:items-center @max-3xl:justify-between @max-3xl:gap-3 @max-3xl:sm:ps-7.5 max-sm:ps-9.5">
           <div>{sure}</div>
-          <div className="text-right text-sm font-semibold tabular-nums max-@3xl:sr-only">
+          <div className="text-right text-sm font-semibold tabular-nums @max-3xl:sr-only">
             <span className="sr-only">Visits: </span>{visits}
           </div>
           <div className="flex justify-end empty:hidden">{action}</div>
@@ -299,6 +299,9 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
       detailsLabel="Evidence"
       details={
         <div className="grid gap-x-12 gap-y-7 @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          {group.visits > visits ? (
+            <p className="m-0 text-xs text-muted-foreground @3xl:col-span-2">From all its {countVisits(group.visits)}, {dayRange(group.firstSeen, group.lastSeen)}.</p>
+          ) : null}
           <div className="flex min-w-0 flex-col gap-6">
             <Evidence title={title} evidence={group.evidence} missing={group.missing} />
             {askAtOnce ? null : buttons}
@@ -322,7 +325,7 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
 export function CrowdRow({ crowd, answering }: { crowd: BotCrowd; answering: Answering }) {
   const settled = answering.given !== null;
   const found = crowd.corrected?.from ?? crowd.verdict;
-  const usual = `Usually ${countVisits(crowd.usual)}`;
+  const usual = `Usually ${crowd.usual === 0 ? "none" : countVisits(crowd.usual)}`;
   return (
     <Row
       name={crowd.title}

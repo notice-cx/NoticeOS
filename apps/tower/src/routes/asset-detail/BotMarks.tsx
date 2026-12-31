@@ -4,7 +4,7 @@ import type { BotCertainty } from "@noticeos/contract/bot-detector";
 import type { BotParts, BotShareDay } from "@shared/bot-detector";
 import { BarStrip } from "@/components/viz/BarStrip";
 import { cn } from "@/lib/utils";
-import { CERTAINTY_WORD, shareSentence } from "./bot-figures";
+import { CERTAINTY_WORD, countingFrom, shareSentence } from "./bot-figures";
 
 /** One colour per kind of visit, wherever the page draws one. */
 export const PART = {
@@ -68,7 +68,6 @@ export function DecidedMark() {
 export function ShareStrip({ shares, className }: { shares: readonly BotShareDay[]; className?: string }) {
   const said = shareSentence(shares);
   if (!said) return null;
-  const provisional = shares.findIndex((_, index) => shares.slice(index).every((later) => later.provisional));
   return (
     <div className={cn("min-w-0", className)} data-bot-shares="">
       <p className="m-0 mb-2 text-xs text-muted-foreground">Likely bots, share of each day</p>
@@ -76,7 +75,7 @@ export function ShareStrip({ shares, className }: { shares: readonly BotShareDay
         data={shares.map((day) => ({ t: day.date, v: day.share === null ? null : day.share * 100 }))}
         tone="text-foreground"
         highlight={said.day}
-        provisionalFrom={provisional < 0 ? null : shares[provisional]!.date}
+        provisionalFrom={countingFrom(shares)}
         format={(value) => `at least ${Math.floor(value)}%`}
         missingLabel="not known"
         ariaLabel="Likely bots, share of each day"

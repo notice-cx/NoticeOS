@@ -1,4 +1,5 @@
 import { PeriodSection } from "./PeriodSection";
+import { SessionsPanel } from "./PeopleOnly";
 import { StripeReport } from "./StripeReport";
 import type { CSSProperties } from "react";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
@@ -106,7 +107,8 @@ export function GrowthTab({
               asset={data.asset.displayName}
               timeline={timeline}
             />
-            <TrendPanel
+            <SessionsPanel
+              botDays={data.botDays}
               title="Sessions"
               trends={[{ name: "GA4", lane: "ga4", tone: "primary", trend: performance.sessions }]}
               states={states}

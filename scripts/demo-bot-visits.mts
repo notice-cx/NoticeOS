@@ -171,20 +171,27 @@ export function exampleDays(end: string, count: number, visits: number): Example
 const before = (end: string, days: number): string => new Date(Date.parse(`${end}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, 10);
 
 /** The kinds of visitor an example site has besides its usual people: one bot
- * that came in a burst, two that come daily, and phones nobody can judge. */
+ * that came in a burst, two that come daily, and two groups nobody can judge. */
 export function exampleVisitors(end: string, visits: number): ExampleVisitor[] {
   const burst = before(end, 5);
-  const daily = Math.max(4, Math.round(visits * 0.018));
+  // A few more or fewer each day, and never by chance: a report is the same on
+  // every run.
+  const about = (share: number, least: number) => (date: string) =>
+    Math.max(least, Math.round(visits * share * (1 + 0.25 * Math.sin(Date.parse(date) / DAY_MS * 2.3))));
+  const changing = about(0.03, 6);
+  const phone = about(0.02, 5);
+  const wrongScreen = about(0.022, 5);
   return [
     { browser: 'Chrome', versions: ['139.0.0.0'], systems: ['Macintosh'], screen: '1366x1366',
       visits: (date) => date === burst ? Math.round(visits * 0.7) : date > before(end, 12) ? 3 : 0,
       page: (index, date) => date === burst ? `/${['de', 'fr', 'es', 'pt'][index % 4]}/recipes/page-${index}` : '/' },
-    { browser: 'Chrome', versions: Array.from({ length: 8 }, (_, at) => `${121 + at}.0.0.0`), systems: ['Windows'], screen: '1280x1200',
-      visits: () => daily, page: (index) => `/recipes/archive-${index % 60}` },
     { browser: 'Chrome', versions: ['120.0.0.0'], systems: ['Windows', 'Macintosh', 'Linux'], screen: '375x812',
-      visits: (date) => date > before(end, 20) ? Math.max(2, Math.round(daily / 3)) : 0 },
+      visits: (date) => date > before(end, 20) ? phone(date) : 0 },
+    { browser: 'Safari', versions: ['17.0'], systems: ['iOS'], screen: '1920x1080', visits: wrongScreen, engaged: 0.2, seconds: 14 },
+    { browser: 'Chrome', versions: Array.from({ length: 8 }, (_, at) => `${121 + at}.0.0.0`), systems: ['Windows'], screen: '1280x1200',
+      visits: changing, page: (index) => `/recipes/archive-${index % 60}` },
     { browser: 'Safari', versions: ['18.6'], systems: ['iOS'], screen: '414x896',
-      visits: () => Math.max(3, Math.round(visits * 0.03)), engaged: 0.05, pagesPerVisit: 0.1, seconds: 1 },
+      visits: about(0.024, 3), engaged: 0.05, pagesPerVisit: 0.1, seconds: 1 },
   ];
 }
 

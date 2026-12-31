@@ -1,5 +1,5 @@
 import { readBotAnswer, readBotDays } from "../shared/bot-detector";
-import { exampleBotReport, exampleSite } from "../../../scripts/demo-visits.mts";
+import { exampleBotReport, exampleSite } from "../../../scripts/demo-bot-visits.mts";
 import type { AssetDetailPayload, ProductUseSnapshot } from "@shared/asset-detail";
 import {
   ALL_ASSET_DETAIL_SECTIONS,

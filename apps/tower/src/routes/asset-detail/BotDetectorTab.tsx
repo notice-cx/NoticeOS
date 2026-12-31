@@ -1,6 +1,6 @@
 import { ArrowRight, CircleCheck, CircleHelp, Clock, RotateCcw } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { applyBotCorrections, summarizeBotReport, type BotCrowd, type BotGroup, type BotNote, type BotReport } from "@noticeos/contract/bot-detector";
+import { BOT_MIN_VISITS_FOR_SHARE, applyBotCorrections, summarizeBotReport, type BotCrowd, type BotGroup, type BotNote, type BotReport } from "@noticeos/contract/bot-detector";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { botAnswer, botCorrections, botDecisionKey, botPageDays, type BotAnswer, type BotParts } from "@shared/bot-detector";
 import type { SurfaceAnnotation } from "@shared/surface";
@@ -19,7 +19,7 @@ import { BotFixSheet } from "./BotFixSheet";
 import { PART, PartKey, ShareStrip, SplitBar, type Part } from "./BotMarks";
 import { BotSection, CrowdRow, GroupRow, RowHeadings, RowList, type Answering } from "./BotRows";
 import {
-  answerDays, botHeadline, burstSentence, ceilPercent, countVisits, dayRange, floorPercent, roundPercent, upToPeople,
+  answerDays, botHeadline, burstSentence, ceilPercent, countVisits, countingFrom, dayRange, floorPercent, roundPercent, upToPeople,
 } from "./bot-figures";
 import { botFixes, type BotFixed } from "./bot-fixes";
 import { ReportSourceNext } from "./ReportSourceNext";
@@ -117,20 +117,28 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
   const listed = window ? summarizeBotReport(report, window.from, window.to) : current;
   const found = (group: BotGroup) => group.corrected?.from ?? group.verdict;
   const bots = current.groups.filter((group) => found(group) === "bot");
-  const stillBots = bots.filter((group) => group.verdict === "bot");
+  const stillBots = current.groups.filter((group) => group.verdict === "bot");
   const unsure = current.groups.filter((group) => found(group) === "unclear");
   const inCurrent = new Set(current.groups.map((group) => group.id));
   const fixedIds = new Set(fixes.fixed.map((fix) => fix.group?.id));
   const earlier = listed.groups.filter((group) => found(group) === "bot" && !inCurrent.has(group.id) && !fixedIds.has(group.id));
   const unsureCrowds = listed.crowds.filter((crowd) => (crowd.corrected?.from ?? crowd.verdict) !== "people");
   const people = listed.crowds.filter((crowd) => (crowd.corrected?.from ?? crowd.verdict) === "people").sort((a, b) => b.visits - a.visits);
+  // Safest rule first. Then the bot the answer names, so the button beside the
+  // sentence never means another one, then the most visits.
+  const named = (group: BotGroup): number => Number(group.id === answer.burst?.ref);
   const candidates = stillBots.filter(canFix).sort((a, b) =>
-    Number(a.fix.safety !== "safe") - Number(b.fix.safety !== "safe") || b.fix.catches - a.fix.catches);
+    Number(b.fix.safety === "safe") - Number(a.fix.safety === "safe") || named(b) - named(a) || b.fix.catches - a.fix.catches);
+  // A crowd that a person called a bot counts among them.
+  const [largest] = [
+    ...stillBots.map((group) => ({ name: group.name, visits: group.visitsInRange })),
+    ...current.crowds.filter((crowd) => crowd.verdict === "bot").map((crowd) => ({ name: crowd.title, visits: crowd.visits })),
+  ].sort((a, b) => b.visits - a.visits);
 
   const groupRow = (group: BotGroup & { visitsInRange: number }, range = { from, to }) => (
     <GroupRow key={group.id} group={group} from={range.from} to={range.to} reportDays={report.days.filter((day) =>
       day.date >= range.from && day.date <= range.to && (day.basis === "devices" || group.kind === "page-crawl")).length}
-      visits={group.visitsInRange} answering={answering(group.id)} action={found(group) === "bot" && group.verdict === "bot" ? fixAction(group) : undefined} />
+      visits={group.visitsInRange} answering={answering(group.id)} action={group.verdict === "bot" ? fixAction(group) : undefined} />
   );
   const crowdRow = (crowd: BotCrowd) => <CrowdRow key={crowd.id} crowd={crowd} answering={answering(crowd.id)} />;
 
@@ -139,12 +147,12 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
       <Opening
         eyebrow={answerDays(answer) ?? "Google Analytics visits"}
         title={botHeadline(answer)}
-        text={<AnswerText answer={answer} report={report} />}
+        text={<AnswerText answer={answer} visits={listed.visits} />}
         aside={answer.state === "bots" ? <ShareStrip shares={answer.shares} className="self-end" /> : undefined}
-        action={answer.state === "bots" ? <MainAction candidates={candidates} bots={stillBots} fixes={fixes.open} onFix={(bot) => setFixing({ bot, form: false })} /> : undefined}
+        action={answer.state === "bots" ? <MainAction candidates={candidates} bots={[...stillBots].sort((a, b) => named(b) - named(a))} fixes={fixes.open} onFix={(bot) => setFixing({ bot, form: false })} /> : undefined}
       />
 
-      {answer.parts ? <Figures parts={answer.parts} bots={stillBots} /> : null}
+      {answer.parts && answer.state !== "few" ? <Figures parts={answer.parts} largest={largest} /> : null}
 
       {fixes.fixed.length > 0 ? (
         <BotSection title="After a fix">
@@ -158,7 +166,7 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
 
       {window ? (
         <BotSection title="Visits a day" caption={dayRange(window.from, window.to)}>
-          <DayChart report={report} from={window.from} to={window.to} fixes={fixes.fixed} site={asset.displayName} />
+          <DayChart report={report} split={answer.state !== "few"} from={window.from} to={window.to} fixes={fixes.fixed} site={asset.displayName} />
         </BotSection>
       ) : null}
 
@@ -171,7 +179,7 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
           </div>
           {report.groupsNotListed.groups > 0 ? (
             <p className="m-0 text-xs text-muted-foreground">
-              {formatInt(report.groupsNotListed.groups)} more {report.groupsNotListed.groups === 1 ? "group is" : "groups are"} too small to list, with {countVisits(report.groupsNotListed.visits)} together. The numbers above include them.
+              {formatInt(report.groupsNotListed.groups)} more {report.groupsNotListed.groups === 1 ? "group is" : "groups are"} too small to list, with {countVisits(report.groupsNotListed.visits)}{report.groupsNotListed.groups === 1 ? "" : " together"}. The numbers above include {report.groupsNotListed.groups === 1 ? "it" : "them"}.
             </p>
           ) : null}
         </BotSection>
@@ -203,7 +211,12 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
       <BotSection title="How to read these numbers">
         <ul className="m-0 flex max-w-prose list-disc flex-col gap-1.5 ps-5 text-sm leading-relaxed text-secondary-foreground">
           <li>The visits come from Google Analytics' report about devices. That report counts more visits than the daily total on Growth, so the two do not have to match.</li>
-          {report.missing.map((line) => <li key={line}>{line}</li>)}
+          {report.missing.length > 0 ? (
+            <li>
+              {report.window ? `In all the days Notice read, ${dayRange(report.window.start, report.window.end)}:` : "In all the days Notice read:"}
+              <ul className="m-0 mt-1 flex list-[circle] flex-col gap-1 ps-5">{report.missing.map((line) => <li key={line}>{line}</li>)}</ul>
+            </li>
+          ) : null}
           <li>Notice last analyzed these visits on {formatSeriesDate(chartDay(analyzedAt, osTimeZone))}. It never blocks a visit and changes nothing on your site.</li>
         </ul>
       </BotSection>
@@ -220,10 +233,14 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
 }
 
 /** What stands under the headline: the count behind it, and what explains it. */
-function AnswerText({ answer, report }: { answer: BotAnswer; report: BotReport }) {
+function AnswerText({ answer, visits }: { answer: BotAnswer; visits: number }) {
   const { parts } = answer;
   if (answer.state === "few") {
-    return <p className="m-0">{report.detail} Notice answers once there are enough visits to compare.</p>;
+    return (
+      <p className="m-0">
+        {visits > 0 ? `Google Analytics counted ${countVisits(visits)} in these days.` : "Google Analytics has no visits for these days."} Notice needs {formatInt(BOT_MIN_VISITS_FOR_SHARE)} to say how many look automated.
+      </p>
+    );
   }
   if (answer.state === "cannot-tell") {
     return <p className="m-0">Google Analytics has not described the devices behind these visits, and Notice needs them to tell bots from people. It answers after the first days that have them.</p>;
@@ -232,7 +249,7 @@ function AnswerText({ answer, report }: { answer: BotAnswer; report: BotReport }
     return parts ? (
       <p className="m-0">
         {parts.notChecked > 0 || parts.unclear > 0
-          ? `${countVisits(parts.people)} of ${formatInt(parts.visits)} show no sign of a bot.` : `None of the ${countVisits(parts.visits)} shows a sign of a bot.`}
+          ? `${formatInt(parts.people)} of ${countVisits(parts.visits)} show no sign of a bot.` : `None of the ${countVisits(parts.visits)} shows a sign of a bot.`}
         {parts.notChecked > 0 ? ` ${formatInt(parts.notChecked)} could not be checked, so a bot could still be among them.` : ""}
         {parts.unclear > 0 ? ` ${formatInt(parts.unclear)} ${parts.unclear === 1 ? "is" : "are"} unclear.` : ""}
       </p>
@@ -246,6 +263,11 @@ function AnswerText({ answer, report }: { answer: BotAnswer; report: BotReport }
         {parts ? `Up to ${ceilPercent(upToPeople(parts), parts.visits) ?? "almost all"} are people. ` : ""}
         {burst}
       </p>
+      {parts && parts.cut.length > 0 ? (
+        <p className="m-0 mt-2 text-sm text-muted-foreground">
+          {parts.cut.map(formatSeriesDate).join(", ")} {parts.cut.length === 1 ? "is" : "are"} left out: Google Analytics cut {parts.cut.length === 1 ? "that report" : "those reports"} short.
+        </p>
+      ) : null}
       {answer.left ? (
         <p className="m-0 mt-2 text-sm text-muted-foreground">
           The largest bot, "{answer.left.name}", was last seen on {formatSeriesDate(answer.left.lastSeen)}. These numbers start the day after.
@@ -274,7 +296,7 @@ function MainAction({ candidates, bots, fixes, onFix }: {
   }
   const working = bots.find((bot) => fixes.get(bot.id));
   if (working) {
-    return <span className="inline-flex flex-wrap items-center gap-2 text-sm text-secondary-foreground">A task to fix this is open <HandoffTaskBadge handoff={fixes.get(working.id) ?? null} /></span>;
+    return <span className="inline-flex flex-wrap items-center gap-2 text-sm text-secondary-foreground wrap-anywhere">A task to fix "{working.name}" is open <HandoffTaskBadge handoff={fixes.get(working.id) ?? null} /></span>;
   }
   const refused = bots.find((bot) => bot.fix.safety === "none");
   return refused ? <p className="m-0 max-w-prose text-sm leading-relaxed text-muted-foreground" data-bot-no-fix="">{refused.fix.text}</p> : null;
@@ -292,15 +314,13 @@ function Figure({ part, value, percent, children }: { part: Part; value: string;
   );
 }
 
-function Figures({ parts, bots }: { parts: BotParts; bots: readonly (BotGroup & { visitsInRange: number })[] }) {
+function Figures({ parts, largest }: { parts: BotParts; largest?: { name: string; visits: number } }) {
   const { visits } = parts;
-  const share = (text: string | null, before = "") => (text ? `${before}${text}` : null);
-  const [largest] = bots;
   return (
     <section aria-label="Who made the visits" className="flex flex-col gap-4">
       <SplitBar parts={parts} />
       <dl className="m-0 grid gap-x-8 gap-y-5 @lg:grid-cols-2 @4xl:grid-cols-4">
-        <Figure part="people" value={`Up to ${formatInt(upToPeople(parts))}`} percent={share(ceilPercent(upToPeople(parts), visits), "up to ")}>
+        <Figure part="people" value={`Up to ${formatInt(upToPeople(parts))}`} percent={ceilPercent(upToPeople(parts), visits)}>
           {formatInt(parts.people)} show no sign of a bot.{parts.notChecked > 0 ? " The rest are the visits that could not be checked." : ""}
         </Figure>
         <Figure part="notChecked" value={formatInt(parts.notChecked)} percent={parts.notChecked > 0 ? roundPercent(parts.notChecked, visits) : null}>
@@ -309,8 +329,8 @@ function Figures({ parts, bots }: { parts: BotParts; bots: readonly (BotGroup & 
         <Figure part="unclear" value={formatInt(parts.unclear)} percent={parts.unclear > 0 ? roundPercent(parts.unclear, visits) : null}>
           {parts.unclear > 0 ? "Something is odd, and people could still explain it." : "Nothing here is in doubt."}
         </Figure>
-        <Figure part="bots" value={parts.bots > 0 ? `At least ${formatInt(parts.bots)}` : "None found"} percent={share(floorPercent(parts.bots, visits), "at least ")}>
-          {parts.bots > 0 && largest ? <span className="wrap-anywhere">"{largest.name}" made the most: {formatInt(largest.visitsInRange)}.</span> : "No visit shows clear signs of a bot."}
+        <Figure part="bots" value={parts.bots > 0 ? `At least ${formatInt(parts.bots)}` : "None found"} percent={floorPercent(parts.bots, visits)}>
+          {parts.bots > 0 && largest ? <span className="wrap-anywhere">"{largest.name}" made the most: {formatInt(largest.visits)}.</span> : "No visit shows clear signs of a bot."}
         </Figure>
       </dl>
     </section>
@@ -327,8 +347,8 @@ const RESULT = {
 function FixedRow({ fix, action }: { fix: BotFixed; action?: ReactNode }) {
   const { result, task } = fix;
   const { Icon, word, tone } = RESULT[result.state];
-  const side = (part: NonNullable<typeof result.before>) =>
-    `${dayRange(part.from, part.to)}: ${countVisits(part.visits)} in ${part.days} ${part.days === 1 ? "day" : "days"}`;
+  const side = (name: string, part: NonNullable<typeof result.before>) =>
+    `${name}, ${dayRange(part.from, part.to)}: ${countVisits(part.visits)} in ${part.days} ${part.days === 1 ? "day" : "days"}`;
   const counting = result.provisionalDates;
   return (
     <li className="grid gap-x-6 gap-y-3 border-t border-border py-4 @3xl:grid-cols-[9rem_minmax(0,1.4fr)_minmax(0,1fr)_auto]" data-bot-fixed={result.state}>
@@ -338,9 +358,11 @@ function FixedRow({ fix, action }: { fix: BotFixed; action?: ReactNode }) {
         <p className="m-0 mt-1 text-sm leading-relaxed text-secondary-foreground">{result.text}</p>
       </div>
       <div className="flex min-w-0 flex-col gap-0.5 text-xs leading-relaxed text-muted-foreground">
-        <span>Fixed on {formatSeriesDate(fix.on)}. {fix.source === "release" ? "The release that names the task gives this date." : "This is the day the task was closed: no release names it."}</span>
-        {result.before ? <span>{side(result.before)}</span> : null}
-        {result.after ? <span>{side(result.after)}</span> : null}
+        <span>{fix.source === "release"
+          ? `Live since ${formatSeriesDate(fix.on)}, the day of the release that names the task.`
+          : `Task closed on ${formatSeriesDate(fix.on)}. No release names it, so Notice compares from that day.`}</span>
+        {result.before ? <span>{side("Before", result.before)}</span> : null}
+        {result.after ? <span>{side("After", result.after)}</span> : null}
         {counting.length > 0 ? <span>Google Analytics is still counting {dayRange(counting[0]!, counting.at(-1)!)}.</span> : null}
       </div>
       <div className="flex flex-wrap items-start gap-2">{action}<HandoffTaskBadge handoff={task} /></div>
@@ -357,16 +379,22 @@ function callout(note: BotNote): HeroCallout {
 
 const CHART_PARTS = ["people", "notChecked", "unclear", "bots"] as const satisfies readonly Part[];
 
-function DayChart({ report, from, to, fixes, site }: { report: BotReport; from: string; to: string; fixes: readonly BotFixed[]; site: string }) {
+function DayChart({ report, split, from, to, fixes, site }: {
+  report: BotReport;
+  /** False while there are too few visits to say what they are. */
+  split: boolean;
+  from: string;
+  to: string;
+  fixes: readonly BotFixed[];
+  site: string;
+}) {
   const days = report.days.filter((day) => day.date >= from && day.date <= to);
-  const series: HeroSeries[] = CHART_PARTS.map((part) => ({
+  const series: HeroSeries[] = split ? CHART_PARTS.map((part) => ({
     name: PART[part].name,
     colorClass: PART[part].ink,
     points: days.flatMap((day) => (day[part] === null ? [] : [{ t: day.date, v: day[part] }])),
-  }));
-  // Only an unbroken run up to the newest day is the usual counting delay.
-  const counting = days.findIndex((_, index) => days.slice(index).every((day) => day.provisional));
-  const provisionalFrom = counting < 0 ? null : days[counting]!.date;
+  })) : [{ name: "Visits", colorClass: "text-muted-foreground", points: days.map((day) => ({ t: day.date, v: day.visits })) }];
+  const provisionalFrom = countingFrom(days);
   const early = days.filter((day) => day.provisional && (provisionalFrom === null || day.date < provisionalFrom));
   const cut = days.filter((day) => day.truncated);
   const withoutDevices = days.filter((day) => day.basis === "pages");
@@ -414,7 +442,7 @@ function DayChart({ report, from, to, fixes, site }: { report: BotReport; from: 
         missingValue="Not known"
         annotations={annotations}
         callouts={callouts}
-        ariaLabel={`Visits a day on ${site}, split into people, could not be checked, unclear and likely bots`}
+        ariaLabel={`Visits a day on ${site}${split ? ", split into people, could not be checked, unclear and likely bots" : ""}`}
       />
       {unseen ? <p className="m-0 text-xs leading-relaxed text-muted-foreground">{unseen}</p> : null}
     </>

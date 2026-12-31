@@ -63,7 +63,7 @@ export function BotFixSheet({ group, site, evidenceUrl, onClose, onCreate }: {
       <Part title="Afterwards">
         <p className="m-0">Notice compares the days before and after, and shows here if the bot is gone. It takes the date from the release that names the task, or from the day the task is closed.</p>
       </Part>
-      <div className="sticky bottom-0 -mx-5 -mb-5 mt-auto flex flex-wrap items-center gap-2 border-t border-border bg-card px-5 py-4">
+      <div className="sticky -bottom-5 -mx-5 -mb-5 mt-auto flex flex-wrap items-center gap-2 border-t border-border bg-card px-5 py-4">
         <FileTaskButton label="Create task" variant="default" size="default" onOpen={onCreate} />
         <Button type="button" variant="outline" onClick={() => { void copyText(botFixText(handoff)).then(flash, () => {}); }}>
           <Copy aria-hidden />{copied ? "Copied" : "Copy the text"}

@@ -20,11 +20,11 @@ export const ASSET_DETAIL_VIEWS = [
   "journeys",
   "financials",
   "search",
-  "bot-detector",
   "health",
   "alerts",
   "tasks",
   "activity",
+  "bot-detector",
   "sources",
   "settings",
 ] as const;

@@ -1,5 +1,6 @@
-import { BOT_MIN_VISITS_FOR_SHARE, type BotCertainty, type BotGroup, type BotGroupPages, type BotLeaning } from "@noticeos/contract/bot-detector";
+import { BOT_MIN_VISITS_FOR_SHARE, type BotCertainty, type BotDay, type BotGroup, type BotGroupPages, type BotLeaning } from "@noticeos/contract/bot-detector";
 import type { BotAnswer, BotParts, BotShareDay } from "@shared/bot-detector";
+import { shiftLabel } from "@shared/surface";
 import { formatInt, formatSeriesDate } from "@/lib/format";
 
 // The words and the rounding around what Bot Detector found. Likely bots are a
@@ -60,7 +61,7 @@ export const answerDays = (answer: BotAnswer): string | null => {
 
 /** The one sentence. */
 export function botHeadline(answer: BotAnswer): string {
-  if (answer.state === "none") return "No bots found";
+  if (answer.state === "none") return answer.parts && answer.parts.unclear > 0 ? "No clear bots found" : "No bots found";
   if (answer.state === "few") return "Too few visits to tell";
   if (answer.state === "cannot-tell" || answer.state === "not-collected") return "Not known yet";
   const { parts } = answer;
@@ -81,13 +82,15 @@ export function shareSentence(shares: readonly BotShareDay[]): { peak: string; d
   const known = shares.filter((day): day is BotShareDay & { share: number } => day.share !== null);
   const top = known.reduce<(typeof known)[number] | null>((best, day) => (best === null || day.share > best.share ? day : best), null);
   if (!top || top.share === 0) return null;
-  const others = known.filter((day) => day !== top).map((day) => Math.floor(day.share * 100));
-  const low = Math.min(...others);
-  const high = Math.max(...others);
+  const others = known.filter((day) => day !== top).map((day) => day.share).sort((a, b) => a - b);
+  const said = (share: number) => (share === 0 ? "0%" : share < 0.01 ? "Under 1%" : `${Math.floor(share * 100)}%`);
+  const low = said(others[0] ?? 0);
+  const high = said(others.at(-1) ?? 0);
   return {
     day: top.date,
-    peak: `${Math.floor(top.share * 100)}% on ${formatSeriesDate(top.date)}.`,
-    rest: others.length === 0 ? null : low === high ? `${low}% on the other days.` : `${low}% to ${high}% on the other days.`,
+    peak: `${said(top.share)} on ${formatSeriesDate(top.date)}.`,
+    rest: others.length === 0 ? null : high === "0%" ? "None found on the other days."
+      : low === high ? `${low} on the other days.` : `${low} to ${high === "Under 1%" ? "under 1%" : high} on the other days.`,
   };
 }
 
@@ -116,4 +119,28 @@ export function whereItWent(pages: BotGroupPages): string {
 
 export function leaningWord(leaning: BotLeaning): string {
   return leaning === "bot" ? "Maybe a bot" : leaning === "people" ? "Maybe people" : "Unclear";
+}
+
+/** The first day of the unbroken run up to the newest one that Google Analytics
+ * is still counting. */
+export function countingFrom(days: readonly Pick<BotDay, "date" | "provisional">[]): string | null {
+  const first = days.findIndex((_, index) => days.slice(index).every((day) => day.provisional));
+  return days[first]?.date ?? null;
+}
+
+/** The newest `range` days whose bots are known, and what leaving those out
+ * leaves. Null when there is no such day. */
+export function withoutBots(all: readonly BotDay[], range: number) {
+  const end = all.at(-1)?.date;
+  if (!end) return null;
+  const start = shiftLabel(end, 1 - range);
+  const days = all.filter((day) => day.date >= start && day.basis === "devices" && !day.truncated);
+  const from = days[0]?.date;
+  const to = days.at(-1)?.date;
+  if (!from || !to) return null;
+  const total = (part: "visits" | "bots" | "unclear" | "notChecked") => days.reduce((sum, day) => sum + (day[part] ?? 0), 0);
+  return {
+    days, from, to, length: (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1,
+    visits: total("visits"), bots: total("bots"), unclear: total("unclear"), notChecked: total("notChecked"),
+  };
 }
