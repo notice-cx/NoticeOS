@@ -299,7 +299,7 @@ full height beside several ([doc 14](14-design.md) § Regions).
 - **Widths are weights, not columns.** A row's widgets share its width in
   proportion to their `width` — the `fr` a CSS grid track takes — with a minimum
   (`minWidthRem`) below which that widget's content clips. The Wall is fitted to
-  one 1920×1080 screen (`pnpm audit:wall-fit`), and its rows were tuned in fractions.
+  one 1920×1080 screen, and its rows were tuned in fractions.
 - **A widget with nothing to show renders nothing and gives its track to the
   other widgets**, the
   countdown/meetings rule applied to every widget the library
@@ -327,8 +327,7 @@ full height beside several ([doc 14](14-design.md) § Regions).
   keeps the saved weather, tile appearance and row background. The layout it
   replaces joins the history only when it is neither a preset nor already
   there, so changing presets cannot push an installation's own layout out of
-  the twenty. `pnpm audit:wall-fit` measures the real screen, and it is the
-  only check that catches a font the kiosk failed to load.
+  the twenty.
 
 ## Alerts page
 

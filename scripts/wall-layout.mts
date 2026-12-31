@@ -19,7 +19,7 @@
 //
 // Widths are weights, not columns: a row's widgets share its width in
 // proportion to their `width` (the `fr` a CSS grid track takes), because the
-// Wall must fit one fixed 1920×1080 screen (`pnpm audit:wall-fit`). A widget also
+// Wall must fit one fixed 1920×1080 screen. A widget also
 // carries a floor (`minWidthRem`) below which its content clips; the renderer
 // applies it as the track's minimum.
 //
@@ -52,7 +52,7 @@ export const WALL_WIDTH_MIN: number = 0.25;
 export const WALL_WIDTH_MAX: number = 12;
 export const WALL_WIDTH_STEP: number = 0.05;
 
-/** The TV the Wall is fitted to (`scripts/wall-fit-check.mjs`). */
+/** The TV the Wall is fitted to (measured by `scripts/wall-fit-measure.mts`). */
 export const WALL_TV_WIDTH: number = 1920;
 export const WALL_TV_HEIGHT: number = 1080;
 

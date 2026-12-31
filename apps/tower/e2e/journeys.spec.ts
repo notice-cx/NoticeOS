@@ -865,7 +865,7 @@ test("an empty installation's Wall is calm: the clock, no alarms, and a quiet li
 });
 
 /**
- * What a Wall card cuts off or squeezes, measured in the page. `audit:wall-fit`
+ * What a Wall card cuts off or squeezes, measured in the page. `measureWallFit`
  * looks for content spilling past the TV; a card that clips its own text
  * never spills, so this is the other half.
  *
@@ -1275,8 +1275,7 @@ test.describe(() => {
   // layout, zoomed by one scale (1470 × 830 is the TV at 77 %), so the feed is
   // a bounded column to the right of the site rows, the small type stays on
   // its floors, and the Wall fits the screen
-  // exactly as the TV fits 1920 × 1080, measured by `pnpm audit:wall-fit`'s own
-  // function.
+  // exactly as the TV fits 1920 × 1080, measured by the same function.
   test("the Wall on a laptop is the TV's layout scaled to the screen: the feed a bounded column right of the asset rows, the small type on its floors, nothing cut off", desktopOnly("walks the laptop widths itself"), async ({ page }, testInfo) => {
     test.setTimeout(90_000);
     expect((await page.request.post("/__journey/wall-feed")).ok()).toBe(true);
@@ -1425,7 +1424,7 @@ test.describe(() => {
 
   // Check the extra two- and four-site sizes during design reviews. The TV
   // fits 1920×1080 at every site count the contract names, measured by
-  // the same function `pnpm audit:wall-fit` runs (scripts/wall-fit-measure.mts).
+  // `measureWallFit` (scripts/wall-fit-measure.mts).
   // Nothing reaches past the screen, nothing paints outside its own box, no
   // text is cut off, and rows and plots use the region while remaining
   // readable at each supported density.
@@ -1512,10 +1511,10 @@ test.describe(() => {
 
   // The independent Health and decisions preset, saved explicitly: Next up across the
   // TV under the strip, then Site health over revenue beside Needs attention
-  // over the agents' week. It fits 1920×1080 and every laptop `pnpm
-  // audit:wall-fit -- --viewports laptops` measures, by that tool's own
-  // function, with the fixture's longest task titles, healthy, on fire and
-  // with eight sites; on the TV every widget keeps its floor.
+  // over the agents' week. It fits 1920×1080 and every laptop size listed
+  // below, measured by the same function, with the fixture's longest task
+  // titles, healthy, on fire and with eight sites; on the TV every widget
+  // keeps its floor.
   for (const [width, height] of [[1920, 1080], [1280, 720], [1366, 768], [1440, 900], [1470, 830], [1512, 860], [1728, 1000]] as const) {
     // CI covers the TV and the smallest laptop. Review the in-between sizes on demand.
     const tags = width === 1920 || width === 1280 ? [] : [LAYOUT_REVIEW];
