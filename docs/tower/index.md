@@ -61,6 +61,6 @@ In a customer workspace, open **Account** in the sidebar or the phone header. **
 
 ## Related
 
-- [What is Notice?](/start/what-is-noticeos)
-- [How Notice works](/concepts/how-noticeos-thinks)
+- [What is Notice?](/start/what-is-notice)
+- [How Notice works](/concepts/how-notice-works)
 - [Glossary](/concepts/glossary)

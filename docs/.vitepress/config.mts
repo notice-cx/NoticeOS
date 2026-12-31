@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitepress';
@@ -17,6 +17,30 @@ const docsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 // The design library's sidebar is its index table in README.md, so the two cannot disagree.
 const designItems = [...readFileSync(path.join(docsDir, 'README.md'), 'utf8').matchAll(/^\| \[([^\]]+)\]\(([0-9]{2}-[a-z0-9-]+)\.md\)/gmu)]
   .map(([, text, file]) => ({ text, link: `/${file}` }));
+
+/** Pages that moved: the earlier address and the present one. Links to the earlier one stay on other sites, and GitHub Pages cannot redirect. */
+const MOVED = { 'start/what-is-noticeos': 'start/what-is-notice', 'concepts/how-noticeos-thinks': 'concepts/how-notice-works' };
+
+/** Leaves a page at each earlier address that forwards to the present one, with the section the link named, and the same for the Markdown copy. */
+function writeForwardingPages(outDir: string) {
+  for (const [from, to] of Object.entries(MOVED)) {
+    if (!existsSync(path.join(outDir, `${to}.html`))) throw new Error(`docs/.vitepress/config.mts forwards ${from} to ${to}, which is not a page.`);
+    const address = new URL(`${base}${to}`, site).href;
+    writeFileSync(path.join(outDir, `${from}.html`), `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>This page has moved</title>
+<link rel="canonical" href="${address}">
+<script>location.replace(${JSON.stringify(`${base}${to}`)} + location.search + location.hash)</script>
+<meta http-equiv="refresh" content="0; url=${base}${to}">
+</head>
+<body><p>This page has moved to <a href="${base}${to}">${address}</a>.</p></body>
+</html>
+`);
+    writeFileSync(path.join(outDir, `${from}.md`), `This page has moved to ${address}.md\n`);
+  }
+}
 
 /** A relative link that leaves docs/ points at the file on GitHub, where it exists; the source keeps the relative link so it also works there. */
 function linksOutOfSite(md: { core: { ruler: { push(name: string, rule: (state: { env: { relativePath?: string }; tokens: Token[] }) => void): void } } }) {
@@ -62,6 +86,7 @@ export default defineConfig({
     const markdown = relativePath.replace(/\/index\.md$/u, '.md');
     return [['link', { rel: 'alternate', type: 'text/markdown', href: `${base}${markdown}` }]];
   },
+  buildEnd: ({ outDir }) => writeForwardingPages(outDir),
   markdown: {
     config(md) {
       md.use(copyOrDownloadAsMarkdownButtons);
@@ -75,11 +100,11 @@ export default defineConfig({
     siteTitle: false,
     search: { provider: 'local' },
     nav: [
-      { text: 'Start', link: '/start/what-is-noticeos' },
+      { text: 'Start', link: '/start/what-is-notice' },
       { text: 'Guides', link: '/guides/add-your-first-site' },
       { text: 'The Tower', link: '/tower/' },
       { text: 'Operate', link: '/operate/daily-operations' },
-      { text: 'Concepts', link: '/concepts/how-noticeos-thinks' },
+      { text: 'Concepts', link: '/concepts/how-notice-works' },
       { text: 'Reference', link: '/reference/commands' },
       { text: 'Design', link: '/design' },
     ],
@@ -87,7 +112,7 @@ export default defineConfig({
       {
         text: 'Start',
         items: [
-          { text: 'What is Notice?', link: '/start/what-is-noticeos' },
+          { text: 'What is Notice?', link: '/start/what-is-notice' },
           { text: 'Install in five minutes', link: '/start/quickstart' },
           { text: 'Install with an agent', link: '/start/install-with-an-agent' },
           { text: 'Install with Docker', link: '/start/install-with-docker' },
@@ -145,7 +170,7 @@ export default defineConfig({
       {
         text: 'Concepts',
         items: [
-          { text: 'How Notice works', link: '/concepts/how-noticeos-thinks' },
+          { text: 'How Notice works', link: '/concepts/how-notice-works' },
           { text: 'Alerts', link: '/concepts/alerts' },
           { text: 'Attribution and measurement', link: '/concepts/attribution-and-measurement' },
           { text: 'Tasks and agents', link: '/concepts/tasks-and-agents' },
