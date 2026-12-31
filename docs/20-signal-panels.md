@@ -408,7 +408,7 @@ A combination found here can become a rule in the asset's own filter.
 | **Shares** | A share computed from `detail` rows is a minimum, because the remainder can hold more of the same visitors. Report the remainder's share of sessions beside it. Leave `provider_truncated=true` days out of a share: their total is too low, so the share is not a minimum. |
 | **Average engagement** | `sum(userEngagementDuration) / sum(sessions)` is seconds per session. Never average the rows. |
 | **Direct visits** | Both files have the channel: filter to `sessionDefaultChannelGroup = 'Direct'`. A remainder row has no channel, so this filter leaves it out. |
-| **What they cannot show** | GA4 has already dropped the bots it knows. A combination that stands out is evidence of automation, not proof: check engagement, landing pages and the days it appears on. |
+| **What they cannot show** | GA4 has already dropped the bots it knows. A combination that stands out is evidence of automation, not proof. [Bot Detector](#bot-detector) checks it against the other signs. |
 
 Compare two periods by sessions per day, and leave out provisional days:
 
@@ -436,6 +436,51 @@ report, for one asset and at most 31 days at a time:
 pnpm os:collect -- --asset example.com --families visitor-devices,visitor-landings --start 2026-09-01 --end 2026-09-28
 ```
 
+### Bot Detector
+
+`executive.json` holds `botDetector`: the visits of each day sorted into people,
+likely bots, unclear, and visits that could not be checked. The rules are in
+`scripts/bot-detector.mts`. The data shape, a range of days, a person's
+corrections and the result of a fix are in
+`packages/contract/src/bot-detector.mts`. Every page, alert and finding that
+states a bot count reads them there.
+
+A verdict of `bot` needs signs that people do not produce together. The number
+of visits, a shared network, a common device, one popular page, low engagement
+and a missing source are never such a sign, alone or together.
+
+| Verdict | What it takes |
+|---|---|
+| `bot`, from a device that contradicts itself | At least 20 visits from a device that says two things that do not fit: a phone-size screen on Windows or a Chromebook, a square screen on a computer, an iPhone with a computer's screen, a screen four times as tall as wide, 800 × 600 (a browser that runs without a window), or one phone-size screen on three or more operating systems. At least two more signs agree: an unusual browser version, one page per visit, nobody reading, one visit on each of many pages. With three of them and 50 visits the certainty is `high`, otherwise `medium`. |
+| `bot`, from an ordinary device | All of these: at least 100 visits on settled days, an unusual browser version, one page per visit, nobody reading, at least 50 different pages with about one visit on each a day, and a known source for at most 5% of the visits. Certainty is `medium`. |
+| `bot`, from pages only | At least 200 more rarely visited pages than usual, and three times the usual number, get up to three visits each without a known source on one day. They belong to at least three parts of the site, or there are at least 1,000. The number of pages with a visit from any source rose too. Certainty is `low`, or `medium` when PostHog did not see the visits. |
+| `unclear` | Something is odd and people could explain it. `leaning` says which way it looks. |
+
+- **An unusual browser version** is measured on the site itself. It is a
+  shortened version such as `148.0.0.0`, where at most 10% of the visits from
+  known sources have one, or an old version that at most 2% of them have. With
+  fewer than 50 such visits the site cannot tell, and the sign is not used.
+- **Nobody reading** means at most 3 seconds per visit and at most 20% engaged.
+- **`notChecked`** counts the visits that GA4 adds up without describing the
+  device. They belong to no other number, so a bot count is a minimum.
+- **A day without device data** has `basis: "pages"`. `people` is null there,
+  because nothing says who visited. A share never mixes such a day with days
+  that have device data.
+- **Pages of a group** are `read` when the page report names a screen that only
+  this group has. They are `concluded` when a rise in rarely visited pages has
+  the size of the group, and `unknown` otherwise.
+- **A group keeps its `id`** from panel to panel. The browser version is not part
+  of it, so an update does not make a new group.
+- **`fix`** offers a rule only for signs that contradict each other. It counts
+  other visitors with the same device, and never uses a browser version.
+- **`crowds`** lists busy days, pages and sources that could be mistaken for a
+  bot, with the reasons they are people. Two reasons are needed, read from the
+  visits above a usual day.
+- **On a small site** a group under 20 visits is always `unclear`. So is one
+  with at most 20 visits on its busiest day, which could be one computer, unless
+  it reaches at least 50 different pages or names three operating systems. A
+  period under 100 visits has no share.
+
 ### Direct visits beside other channels
 
 `executive.json` holds `directTraffic`, one comparison of direct sessions with
@@ -452,9 +497,10 @@ counts. Read `state` first:
 
 `detail` states both rates, the matched sessions and the window. `missing` lists
 what the comparison leaves out, such as direct sessions on pages no other channel
-reached. The finding measures a difference in behavior. It does not establish
-its cause, so confirm one, for example with the two visitor reports above,
-before you act on it.
+reached. The finding measures a difference in behavior and does not establish
+its cause. `automated` repeats what [Bot Detector](#bot-detector) says about the
+direct visits, and the finding's `Automated visits` row shows it. The finding
+makes no bot verdict of its own.
 
 Without a checkout it is `~/noticeos/noticeos collect` with the same options
 and no `--`, in standalone and customer mode. Days already saved are not read

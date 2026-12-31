@@ -64,11 +64,13 @@ const PHONE_MAX_WIDTH = 500;
 const IPAD_MAX_WIDTH = 1100;
 /** The narrowest monitor on its side is 3.6 times as tall as wide. */
 const PAGE_LONG_SCREEN = 4;
-/** One visit on each page: up to one and a half, over at least 50 page visits. */
+/** One visit on each page: up to one and a half a day, on at least 50 different
+ * pages. A few machines with their own start pages also make one visit a day on
+ * each, and never on that many. */
 const SPREAD = { visitsPerPage: 1.5, pages: 50 };
 /** Known sources in at most one visit in twenty. Only for ordinary devices. */
 const NO_SOURCE_SHARE = 0.95;
-/** Up to this many visits on a day could be one machine that opens a start page. */
+/** Up to this many visits on its busiest day, a group could be one computer. */
 const ONE_MACHINE_VISITS = 20;
 /** A screen's pages belong to a group that makes four fifths of its visits. */
 const SCREEN_IS_THE_GROUP = 0.8;
@@ -85,8 +87,9 @@ const NO_PAGE_VIEWS = 0.5;
  * never show it. */
 const CRAWL = { quietDays: 0.1, minReferenceDays: 7, minPages: 200, timesUsual: 3, visitsPerPage: 3 };
 /** One language or section can come from one link or one search engine that hides
- * its name. Three parts with none above 70%, or a thousand pages, cannot. */
-const CRAWL_IS_BOT = { sections: 3, topShare: 0.7, pages: 1000 };
+ * its name. Three parts of the site, each with a twentieth of the visits and none
+ * with more than 70%, cannot, and neither can a thousand pages. */
+const CRAWL_IS_BOT = { sections: 3, partShare: 0.05, topShare: 0.7, pages: 1000 };
 /** A group's size and the crawl's extra visits fit from half to one and a half. */
 const SIZES_FIT = { from: 0.5, to: 1.5 };
 
@@ -95,8 +98,9 @@ const GONE_DAYS = 5;
 /** Bots change what a day says from one visit in five. */
 const BURST = { share: 0.2, visits: 100 };
 
-/** A busy day has half as many visits again as the middle day. */
-const BUSY = { timesUsual: 1.5, extra: 100 };
+/** A busy day has half as many visits again as the middle day, and bots made less
+ * than a fifth of the rise. */
+const BUSY = { timesUsual: 1.5, extra: 100, automated: 0.2 };
 /** One page or source: five times its usual day, and a tenth of the whole day. */
 const PEAK = { timesUsual: 5, extra: 100, dayShare: 0.1 };
 /** What crowds of people do. Any one of these alone could be a bot. */
@@ -464,10 +468,11 @@ function describeSections(sections: { section: string; visits: number }[]): stri
 interface Spread {
   /** Visits of the group on days the page report covers. */
   visits: number;
-  /** At least this many different pages, added up over the days. */
+  /** At least this many pages a day, added up over the days. */
+  pageDays: number;
+  /** At least this many different pages. */
   pages: number;
   listedVisits: number;
-  topPageShare: number;
   rows: LandingRow[];
 }
 
@@ -486,8 +491,9 @@ function spreadOf(members: Some<DeviceRow>, all: DeviceRow[], landings: Map<stri
   const own = members.filter((row) => !row.sourced);
   if (own.length === 0) return null;
   if (visitsOf(own) < visitsOf(onScreen) * SCREEN_IS_THE_GROUP) return null;
-  const spread: Spread = { visits: 0, pages: 0, listedVisits: 0, topPageShare: 0, rows: [] };
+  const spread: Spread = { visits: 0, pageDays: 0, pages: 0, listedVisits: 0, rows: [] };
   let onScreenVisits = 0;
+  let mostUnlisted = 0;
   for (const [date, rows] of groupBy(own, (row) => row.date)) {
     const mark = marks.get(date);
     if (!mark) continue;
@@ -497,7 +503,9 @@ function spreadOf(members: Some<DeviceRow>, all: DeviceRow[], landings: Map<stri
     const unlisted = Math.max(0, visits - listedVisits);
     // Direct and Unassigned visits to one page are two rows.
     const channels = new Set(rows.map((row) => row.channel)).size;
-    spread.pages += new Set(found.map((row) => row.page)).size + (mark.cutoff === null ? 0 : unlisted / (mark.cutoff * channels));
+    const unlistedPages = mark.cutoff === null ? 0 : unlisted / (mark.cutoff * channels);
+    mostUnlisted = Math.max(mostUnlisted, unlistedPages);
+    spread.pageDays += new Set(found.map((row) => row.page)).size + unlistedPages;
     spread.visits += visits;
     spread.listedVisits += listedVisits;
     spread.rows.push(...found);
@@ -505,13 +513,13 @@ function spreadOf(members: Some<DeviceRow>, all: DeviceRow[], landings: Map<stri
     if (mark.cutoff === null && listedVisits * REPORTS_AGREE < visits) return null;
   }
   if (spread.visits === 0 || spread.listedVisits > onScreenVisits * REPORTS_AGREE) return null;
-  const top = ranked(spread.rows, (row) => row.page)[0];
-  spread.topPageShare = top ? top[1] / spread.visits : 0;
+  // The unlisted pages of two days can be the same ones.
+  spread.pages = new Set(spread.rows.map((row) => row.page)).size + mostUnlisted;
   return spread;
 }
 
 const isSpread = (spread: Spread | null): spread is Spread =>
-  spread !== null && spread.pages >= SPREAD.pages && spread.visits / spread.pages <= SPREAD.visitsPerPage;
+  spread !== null && spread.pages >= SPREAD.pages && spread.visits / spread.pageDays <= SPREAD.visitsPerPage;
 
 // ---------------------------------------------------------------------------
 // Page crawls
@@ -580,7 +588,9 @@ function findCrawls(rows: AcquisitionRow[], marks: Map<string, DayMarks>): Crawl
       })
       .filter((entry) => entry.visits > 0)
       .sort((left, right) => right.visits - left.visits || left.section.localeCompare(right.section));
-    const mixed = sections.length >= CRAWL_IS_BOT.sections && (sections[0]?.visits ?? 0) <= visitsOf(sections) * CRAWL_IS_BOT.topShare;
+    const sorted = visitsOf(sections);
+    const mixed = sections.filter((entry) => entry.visits >= sorted * CRAWL_IS_BOT.partShare).length >= CRAWL_IS_BOT.sections &&
+      (sections[0]?.visits ?? 0) <= sorted * CRAWL_IS_BOT.topShare;
     crawls.push({
       date, sections, extraPages, extraVisits, usualPages,
       verdict: mixed || extraPages >= CRAWL_IS_BOT.pages ? 'bot' : 'unclear',
@@ -706,7 +716,7 @@ function behavior(rows: DeviceRow[], usual: Usual, spread: Spread | null) {
   if (spread && signs.spread) {
     found.push(evidence('one-visit-per-page', 'supporting',
       'It opened many different pages, with about one visit on each page a day.',
-      `${formatCount(spread.visits)} visits to at least ${formatCount(spread.pages)} pages, counted per day. ` +
+      `${formatCount(spread.visits)} visits to at least ${formatCount(spread.pages)} different pages. ` +
         (spread.listedVisits < spread.visits * 0.9
           ? `The page report lists ${formatCount(spread.listedVisits)} of them. The rest were in rows too small to list, so they went to many different pages.`
           : 'The page report lists them by screen size.'),
@@ -747,7 +757,11 @@ const changesSystem = (rows: DeviceRow[]): boolean => systemsOf(rows).length >= 
 
 /** A group whose device contradicts itself. */
 function judgeContradiction(rows: Some<DeviceRow>, usual: Usual, spread: Spread | null): Judged {
-  const { totals, signs, found, readsLikePeople } = behavior(rows, usual, spread);
+  const totals = totalsOf(rows);
+  // A few real visitors with the same device must not speak for the group, and
+  // they are the ones GA4 has a source for. They count as unclear later.
+  const unsourced = rows.filter((row) => !row.sourced);
+  const { signs, found, readsLikePeople } = behavior(visitsOf(unsourced) >= MIN_BOT_VISITS ? unsourced : rows, usual, spread);
   const strong: BotEvidence[] = [];
   const short: string[] = [];
   const changes = isPhoneScreen(rows[0]) && changesSystem(rows);
@@ -770,10 +784,10 @@ function judgeContradiction(rows: Some<DeviceRow>, usual: Usual, spread: Spread 
     short.push(contradictionInShort(kind, example));
   }
   const agreeing = Object.values(signs).filter(Boolean).length;
-  const dailyVisits = median([...groupBy(rows, (row) => row.date).values()].map(visitsOf));
-  // One badly set up machine that opens the site as its start page repeats every
-  // sign, day after day, on one page. It cannot name three systems.
-  const oneMachine = !changes && dailyVisits <= ONE_MACHINE_VISITS && spread !== null && spread.topPageShare >= 0.5;
+  const busiest = Math.max(...[...groupBy(rows, (row) => row.date).values()].map(visitsOf));
+  // One person's odd computer, or one machine with a start page, repeats every
+  // sign day after day. Many different pages rule it out, and so do three systems.
+  const oneMachine = !changes && busiest <= ONE_MACHINE_VISITS && !isSpread(spread);
   const isBot = totals.visits >= MIN_BOT_VISITS && !readsLikePeople && !oneMachine && agreeing >= 2;
   const first = short[0] ?? '';
   const missing = [NO_NETWORK, ...(spread === null ? [SHARED_SCREEN] : [])];
@@ -783,8 +797,8 @@ function judgeContradiction(rows: Some<DeviceRow>, usual: Usual, spread: Spread 
       verdict: 'unclear', certainty: null, leaning: readsLikePeople ? 'people' : 'bot', evidence: facts,
       missing: totals.visits < MIN_BOT_VISITS ? [...missing, `A verdict needs at least ${MIN_BOT_VISITS} visits.`] : missing,
       why: `${sentence(first)} ${readsLikePeople ? 'But its visitors read several pages, as people do.'
-        : oneMachine ? 'But it could be one computer that opens the same page every day.'
-          : totals.visits < MIN_BOT_VISITS ? 'There are too few visits to say more.'
+        : totals.visits < MIN_BOT_VISITS ? 'There are too few visits to say more.'
+          : oneMachine ? 'But it is so small that it could be one computer.'
             : 'What it did on the site does not settle it.'}`,
     };
   }
@@ -827,7 +841,7 @@ function judgeOddVersion(rows: Some<DeviceRow>, all: DeviceRow[], usual: Usual, 
 
 /** Many visits on one current, ordinary device that nobody read. It can hide a
  * careful bot, and links opened inside an app can look the same. */
-function judgeUnread(rows: Some<DeviceRow>, usual: Usual, spread: Spread | null): Judged | null {
+function judgeUnread(rows: DeviceRow[], usual: Usual, spread: Spread | null): Judged | null {
   const { totals, signs, found } = behavior(rows, usual, spread);
   if (totals.visits < MIN_ORDINARY_VISITS || !signs.onePage || !signs.nobodyRead) return null;
   return {
@@ -928,7 +942,10 @@ function groupDevices(all: DeviceRow[], usual: Usual, landings: LandingRow[], la
 
   const plain = all.filter((row) => !taken.has(row) && !row.sourced);
   for (const rows of groupBy(plain, (row) => `${row.browser}|${row.os}|${row.screen}`).values()) {
-    take(`device:${slug(rows[0].browser)}:${slug(rows[0].os)}:${rows[0].screen}:unread`, rows, (spread) => judgeUnread(rows, usual, spread));
+    // On a common device the readers of other days would hide one unread day.
+    const unreadDays = [...groupBy(rows, (row) => row.date).values()].filter((day) => judgeUnread(day, usual, null) !== null);
+    const members = judgeUnread(rows, usual, null) ? rows : some(unreadDays.flat());
+    if (members) take(`device:${slug(rows[0].browser)}:${slug(rows[0].os)}:${rows[0].screen}:unread`, members, (spread) => judgeUnread(members, usual, spread));
   }
   return candidates;
 }
@@ -1140,6 +1157,14 @@ function technical(rows: DeviceRow[]): BotGroup['technical'] {
 
 interface CountedCrawl { crawl: Crawl; visits: number }
 
+/** The start of a sentence that says how few parts of the site hold most visits. */
+function fewParts(sections: Crawl['sections']): string {
+  const most = visitsOf(sections) * CRAWL_IS_BOT.topShare;
+  const [first, second] = sections.map((entry) => entry.visits);
+  if ((first ?? 0) >= most) return 'Most are in one part of the site, so a';
+  return (first ?? 0) + (second ?? 0) >= most ? 'Most are in two parts of the site, so a' : 'A';
+}
+
 /** Crawls on neighboring days are one group, known by its first day. */
 function crawlGroups(crawls: CountedCrawl[], dates: string[], posthog: PosthogCheck, hasDevices: (date: string) => boolean): BotGroup[] {
   const runs: Some<CountedCrawl>[] = [];
@@ -1158,7 +1183,8 @@ function crawlGroups(crawls: CountedCrawl[], dates: string[], posthog: PosthogCh
     const support = posthog(largest.date, largest.extraVisits);
     const days: Some<BotGroupDay> = [groupDay(run[0]), ...run.slice(1).map(groupDay)];
     const last = lastOf(days).date;
-    const perPage = Math.round(largest.extraVisits / largest.extraPages);
+    const perPage = largest.extraVisits / largest.extraPages;
+    const each = perPage < 1.25 ? 'about one visit' : perPage < 2.5 ? 'one or two visits' : 'a few visits';
     return {
       id: `pages:${days[0].date}`, kind: 'page-crawl',
       name: `Visits to ${formatCount(pages)} rarely visited pages`,
@@ -1166,8 +1192,8 @@ function crawlGroups(crawls: CountedCrawl[], dates: string[], posthog: PosthogCh
       certainty: !isBot ? null : support && !largest.provisional ? 'medium' : 'low',
       leaning: isBot ? null : 'bot',
       why: isBot
-        ? `On ${formatDay(largest.date)} about ${formatCount(pages)} rarely visited pages in different parts of the site each got ${perPage <= 1 ? 'about one visit' : `about ${perPage} visits`}. People do not spread out like that.`
-        : `On ${formatDay(largest.date)} about ${formatCount(pages)} rarely visited pages each got ${perPage <= 1 ? 'about one visit' : `about ${perPage} visits`}. Nearly all are in one part of the site, so a search engine that hides its name could explain it.`,
+        ? `On ${formatDay(largest.date)} about ${formatCount(pages)} rarely visited pages in different parts of the site each got ${each}. People do not spread out like that.`
+        : `On ${formatDay(largest.date)} about ${formatCount(pages)} rarely visited pages each got ${each}. ${fewParts(largest.sections)} search engine that hides its name could explain it.`,
       visits: visitsOf(run), firstSeen: days[0].date, lastSeen: last, days,
       status: groupStatus(days, dates, false),
       provisionalDates: run.filter((entry) => entry.crawl.provisional).map((entry) => entry.crawl.date),
@@ -1178,7 +1204,7 @@ function crawlGroups(crawls: CountedCrawl[], dates: string[], posthog: PosthogCh
         evidence('many-parts', isBot ? 'strong' : 'context',
           isBot
             ? `The pages are in different parts of the site: ${describeSections(sections)}. No single link or search leads people to all of them.`
-            : `Most are ${describeSections(sections)}. One search engine or one link collection can send people to one part of a site.`,
+            : `Most are ${describeSections(sections)}. One search engine or one link collection can send people to such pages.`,
           sections.slice(0, LISTED.sections).map((entry) => `${entry.section} ${formatCount(entry.visits)}, usually ${formatCount(entry.usual ?? 0)}`).join('; '), [ACQUISITION]),
         ...(support ? [support] : []),
       ],
@@ -1300,7 +1326,7 @@ function judgeCrowd(signs: BotEvidence[], withDevices: boolean, provisional: boo
     verdict: people ? 'people' : 'unclear',
     certainty: !people ? null : signs.length > PEOPLE_SIGNS.needed && withDevices && !provisional ? 'high' : 'medium',
     leaning: people || signs.length === 0 ? null : 'people',
-    why: people ? parts : `${parts} Nothing looks automated, but nothing else shows that they are people.`.trim(),
+    why: people ? parts : signs.length > 0 ? `${parts} Nothing looks automated, so they are probably people.` : 'Nothing looks automated, but nothing shows who they were.',
     provisional, evidence: signs, missing: withDevices ? [] : [NO_DEVICE_DATA],
   };
 }
@@ -1337,7 +1363,7 @@ function findCrowds(input: CrowdInput): BotCrowd[] {
 
   const busy = dates.filter((date) => {
     const extra = totalOn(date) - usualDay;
-    return totalOn(date) >= usualDay * BUSY.timesUsual && extra >= BUSY.extra && input.automated(date) < extra / 2;
+    return totalOn(date) >= usualDay * BUSY.timesUsual && extra >= BUSY.extra && input.automated(date) < extra * BUSY.automated;
   });
   const busyDays = new Set(busy);
   const everyDay = byDay(input.rows);
@@ -1372,21 +1398,25 @@ function findCrowds(input: CrowdInput): BotCrowd[] {
         const landings = kind === 'page' ? run.flatMap((day) => landingIndex.get(`${day}|${value}`) ?? []) : [];
         const fromBots = visitsOf(landings.filter((row) => input.botScreens.has(row.screen) && !row.sourced));
         const visits = sum(run.map(visitsOn));
-        if (fromBots >= visits / 2 || sum(run.map(input.automated)) >= visits) continue;
+        if (fromBots >= visits / 2) continue;
         const found = crowdSigns(byDay(members), run, dates);
         // The page report lists only its larger rows, so it speaks for a page
         // when it covers half of the visits.
         const described = visitsOf(landings) >= visits / 2;
         if (described) found.push(...describedSigns(landings.map((row) => ({ visits: row.visits, views: row.views, kind: row.screen })), LANDINGS));
         const peak = Math.max(...run.map(visitsOn));
-        const after = [1, 2, 3].map((step) => dayAfter(lastOf(run), step)).filter((day) => byDate.has(day)).map(visitsOn);
+        const peakDay = run.find((day) => visitsOn(day) === peak) ?? date;
+        const after = [1, 2, 3].map((step) => dayAfter(peakDay, step)).filter((day) => byDate.has(day)).map(visitsOn);
         const [next = 0, second = 0] = after;
         if (after.length >= 2 && next >= Math.max(peak * 0.05, usual * 2) && next < peak && second <= next && second >= usual) {
           found.push(evidence('fades', 'supporting', 'The visits faded over the next days, as they do when people pass a link on.',
             `${formatCount(peak)}, then ${after.map(formatCount).join(', ')}.`, [ACQUISITION]));
         }
+        const judged = judgeCrowd(found, described, run.some(isProvisional));
+        // As many bot visits on the same days explain the rise better.
+        if (judged.verdict !== 'people' && sum(run.map(input.automated)) >= (visits - usual * run.length) / 2) continue;
         crowds.push({
-          ...judgeCrowd(found, described, run.some(isProvisional)),
+          ...judged,
           id: crowdId(kind, value, date), kind, from: date, to: lastOf(run),
           page: kind === 'page' ? value : null, source: kind === 'source' ? value : null,
           title: `Many visits ${kind === 'page' ? `to ${value}` : `from ${sourceName(value)}`}, ${formatDays(date, lastOf(run))}`,
@@ -1403,7 +1433,11 @@ function findCrowds(input: CrowdInput): BotCrowd[] {
     return pagePeaks.some((crowd) => crowd.from <= date && crowd.to >= date &&
       visitsOf(visits.filter((row) => row.page === crowd.page)) >= visitsOf(visits) / 2);
   });
-  return crowds
+  // A page or a source that made most of a busy time says it better.
+  const extra = (crowd: BotCrowd) => crowd.visits - crowd.usual;
+  const explained = (crowd: BotCrowd) => crowd.kind === 'busy-days' &&
+    crowds.some((other) => other.kind !== 'busy-days' && other.from <= crowd.to && other.to >= crowd.from && extra(other) >= extra(crowd) / 2);
+  return crowds.filter((crowd) => !explained(crowd))
     .sort((left, right) => (right.visits - right.usual) - (left.visits - left.usual) || left.id.localeCompare(right.id))
     .slice(0, LISTED.crowds)
     .sort((left, right) => left.from.localeCompare(right.from) || left.id.localeCompare(right.id));
