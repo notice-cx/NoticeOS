@@ -455,7 +455,7 @@ that name:
 | `NOTICEOS_*` settings, `X-NoticeOS-*` headers, `noticeos_*` task metadata | installations, connected agents and the tasks they filed |
 | the Postgres database, schema and roles, and the R2 bucket | the stored data (its names are listed below) |
 | `NoticeOS-Hygiene/1.0` and the other request names | a site's firewall rules and logs |
-| `NoticeOS Tower`, the Tower's name as a connected app of Ntasks | Ntasks, which finds the app it already has by this name and the Tower's address |
+| `NoticeOS Tower`, the name the Tower registers under in an Ntasks older than API version 78 | that Ntasks, which finds the app it already has by this name and the Tower's address |
 | `/start/what-is-noticeos`, `/concepts/how-noticeos-thinks`, the earlier addresses of two documentation pages | links made to them, which the docs site forwards |
 
 Never create a repository at `notice-cx/NoticeOS`: that ends the forwarding.

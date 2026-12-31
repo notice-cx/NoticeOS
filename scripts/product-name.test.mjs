@@ -177,8 +177,8 @@ const EARLIER_NAME = /(?<!notice-cx\/|X-)\bNotice(?:\s|<[^>]*>)*OS\b(?!-[A-Z][a-
 export const KEPT_TEXTS = Object.freeze([
   Object.freeze({
     file: 'workers/ingest/src/ntasks.ts',
-    text: "NTASKS_APP_NAME = 'NoticeOS Tower'",
-    why: 'Ntasks finds the app it already has for a Tower by this name and its address.',
+    text: "EARLIER_NTASKS_APP_NAME = 'NoticeOS Tower'",
+    why: 'An Ntasks older than API version 78 finds the app it already has for a Tower by this name and its address.',
   }),
   Object.freeze({
     file: 'packages/postgres/src/identity-engine.mts',

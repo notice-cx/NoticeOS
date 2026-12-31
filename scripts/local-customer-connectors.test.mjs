@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { verifyComposeCustomerCollection } from '../deploy/compose/customer-entry.mjs';
 import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mts';
+import { hostedTaskAuthorization, hostedTaskRequest } from './hosted-task-request.mts';
 import { localCustomerOutbound } from './local-customer-egress.mjs';
 import { startAttachedCustomer } from './local-customer-attach.mjs';
 import { startLocalCustomer } from './local-customer.mjs';
@@ -54,6 +55,21 @@ test('scheduled connector transport selects only the enabled official routes and
     assert.equal((await active(new Request(url, { method }))).status, 403);
   }
   assert.deepEqual(attempts, Object.entries(providerRoutes).map(([url, method]) => ({ url, method, redirect: 'manual' })));
+});
+
+test('the server reads its Ntasks\'s version and registers there; a page can do neither', async () => {
+  const tasks = 'https://tasks.example.com', sent = [];
+  const outbound = localCustomerOutbound({ ntasksOrigin: tasks, transport: async (url, { method }) => { sent.push([method, url]); return Response.json({ version: 78 }); } });
+  const own = [['GET', '/api/version'], ['POST', '/api/auth/oauth2/register']];
+  const board = { authorization: hostedTaskAuthorization('11111111-2222-4333-8444-555555555555', '22222222-3333-4444-8555-666666666666', null) };
+  for (const [method, pathname] of own) {
+    assert.equal((await outbound(new Request(tasks + pathname, { method }))).status, 200, pathname);
+    assert.equal(hostedTaskRequest(new Request(tasks + pathname, { method, headers: board })), null, `${pathname} from a page`);
+  }
+  for (const [method, url] of [['POST', tasks + '/api/version'], ['GET', 'https://other.example.com/api/version'], ['GET', tasks + '/api/versions']]) {
+    assert.equal((await outbound(new Request(url, { method }))).status, 403, `${method} ${url}`);
+  }
+  assert.deepEqual(sent, own.map(([method, pathname]) => [method, tasks + pathname]));
 });
 
 test('a person’s connection check reaches only the provider it names, and only when the server approved it', async () => {
