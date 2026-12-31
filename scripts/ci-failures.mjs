@@ -125,13 +125,20 @@ export function groupFailures(runs) {
   return { groups: [...groups.values()], changes, lastPassed };
 }
 
-/** Which commits got no image, told apart by whose failure it was. */
+/** The release workflow's last step (.github/workflows/release-image.yml). The image is published by then. */
+export const COPY_STEP = 'Copy the image to its second name';
+const onlyCopyFailed = (run) => {
+  const failed = (run.jobs ?? []).filter((job) => job.conclusion === 'failure');
+  return failed.length > 0 && failed.every((job) => job.step === COPY_STEP);
+};
+
+/** Which commits got no image, told apart by whose failure it was. A failed copy to the second name still leaves one. */
 export function publication(ciRuns, imageRuns) {
   const failedCi = new Map(ciRuns.filter((run) => run.event === 'push' && run.conclusion === 'failure').map((run) => [run.sha, run]));
   let published = null;
   let waiting = [];
   for (const run of imageRuns) {
-    if (run.conclusion === 'success') { published = run; waiting = []; }
+    if (run.conclusion === 'success' || (run.conclusion === 'failure' && onlyCopyFailed(run))) { published = run; waiting = []; }
     else if (run.conclusion === 'failure') waiting.push({ sha: run.sha, at: run.at, url: run.url, because: 'image' });
     else if (run.conclusion === 'skipped' && failedCi.has(run.sha) && !waiting.some((entry) => entry.sha === run.sha)) {
       waiting.push({ sha: run.sha, at: run.at, url: failedCi.get(run.sha).url, because: 'ci' });
