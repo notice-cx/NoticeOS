@@ -3,9 +3,9 @@ import { env } from 'cloudflare:test';
 import { loadMeteredDataSpend } from '@noticeos/contract';
 import { beforeEach, expect, it } from 'vitest';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
-import { runDataForSeoDumps, runDataForSeoRecovery } from '../src/dataforseo-dumps.js';
 import { openEgressLaneRecord } from '../src/egress.js';
 import { emptyTables, pgRows, reset } from './helpers.js';
+import { runDataForSeoDumps, runDataForSeoRecovery } from './panel-asked-live';
 
 const DUE = Date.parse('2026-08-03T23:50:00.000Z');
 const SEARCH_MS = 81_000;

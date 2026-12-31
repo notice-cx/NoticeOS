@@ -34,7 +34,9 @@ export const SERP_PANEL_DEPTH = 20;
  * later, at less than a third of the price.
  */
 export type SerpPanelDelivery = 'live' | 'queue';
-export const SERP_PANEL_DELIVERY: SerpPanelDelivery = 'live';
+/** How the weekly collection asks. A panel that a person collects by name is
+ * always answered live. */
+export const SERP_PANEL_DELIVERY: SerpPanelDelivery = 'queue';
 
 /**
  * Whether DataForSEO checks each search for replaced ("poisoned") results and
@@ -53,6 +55,7 @@ export function serpPanelCallUsd(delivery: SerpPanelDelivery = SERP_PANEL_DELIVE
   return Number((pages * SERP_PAGE_USD[delivery]).toFixed(6));
 }
 
+/** What one search of the weekly collection costs at most. */
 export const SERP_PANEL_CALL_USD = serpPanelCallUsd();
 
 /** How many terms a panel may track. The collector enforces it. */
@@ -64,8 +67,8 @@ export const SERP_PANEL_TERM_WEEKLY_USD = SERP_PANEL_DEVICES.length * SERP_PANEL
 
 /** What the budget gate asks to be free before it starts a panel of `terms`
  * terms: the most that panel can cost, so one that starts can also finish. */
-export function serpPanelReserveUsd(terms: number): number {
-  return Number((terms * SERP_PANEL_DEVICES.length * SERP_PANEL_CALL_USD).toFixed(6));
+export function serpPanelReserveUsd(terms: number, delivery: SerpPanelDelivery = SERP_PANEL_DELIVERY): number {
+  return Number((terms * SERP_PANEL_DEVICES.length * serpPanelCallUsd(delivery)).toFixed(6));
 }
 
 const WEEKS_PER_MONTH = 52 / 12;

@@ -1,6 +1,5 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { runDataForSeoDumps } from '../src/dataforseo-dumps.js';
 import { ARCHIVE_RUNS, pgAll, pgCount, pgFirst } from './helpers.js';
 import {
   NOW,
@@ -9,6 +8,7 @@ import {
   providerFetch,
   resetWithFernsLaunched,
 } from './dataforseo-dumps-fixture';
+import { runDataForSeoDumps } from './panel-asked-live';
 
 beforeEach(resetWithFernsLaunched);
 

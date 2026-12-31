@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { useStructuralSave } from "@/hooks/useConfigSave";
 import { useConfigWritable } from "@/hooks/useConfigWritable";
 import { useCanEditWorkspace } from "@/lib/browser-context";
-import { formatCalendarDate, formatUsd } from "@/lib/format";
+import { formatCalendarDate, formatSmallUsd, formatUsd } from "@/lib/format";
 
 /** The builders name the settings document by its path; every op they make is a
  * file op. */
@@ -74,7 +74,7 @@ function Proposal({ proposal, tracked, today }: {
       <div className="flex flex-wrap items-center gap-2">
         <StateChip tone="caution" label="Proposed" subject={`search-term-proposal:${proposal.id}`} />
         <span className="text-xs text-muted-foreground tabular-nums" data-proposal-cost>
-          ≈ {formatUsd(cost.weeklyUsd, { cents: true })} a week · {formatUsd(cost.monthlyUsd, { cents: true })} a month
+          ≈ {formatSmallUsd(cost.weeklyUsd)} a week · {formatSmallUsd(cost.monthlyUsd)} a month
         </span>
         <span className="text-xs text-muted-foreground tabular-nums">
           {proposal.until === undefined ? "No end date" : `Until ${formatCalendarDate(proposal.until)}`}

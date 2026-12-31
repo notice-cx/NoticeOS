@@ -17,13 +17,13 @@ import { runBingSignals } from '../src/bing-signals.js';
 import { runClarityDumps } from '../src/clarity-dumps.js';
 import { runGoogleSignals } from '../src/google-signals.js';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
-import { runDataForSeoDumps } from '../src/dataforseo-dumps.js';
 import { runCollectNow } from '../src/dispatch.js';
 import { laneDeclined, type LaneRegister } from '../src/lane-mapping.js';
 import { handleSignalCollect } from '../src/routes/signal-collect.js';
 import { runSignalDumps } from '../src/signal-dumps.js';
 import { OPERATOR_TOKEN } from './fixtures.js';
 import { ARCHIVE_RUNS, emptyTables, pgCount, pgFirst, reset, storedCount } from './helpers.js';
+import { runDataForSeoDumps } from './panel-asked-live';
 
 const NOW = Date.parse('2026-09-23T15:00:00.000Z');
 

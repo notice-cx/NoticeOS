@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DATAFORSEO_COMPETITOR_REPORTS, DATAFORSEO_REPORT_CADENCE_DAYS, dataForSeoFamiliesFor, runDataForSeoDumps } from '../src/dataforseo-dumps.js';
+import { DATAFORSEO_COMPETITOR_REPORTS, DATAFORSEO_REPORT_CADENCE_DAYS, dataForSeoFamiliesFor } from '../src/dataforseo-dumps.js';
 import { ARCHIVE_RUNS, pgCount, pgFirst } from './helpers.js';
 import {
   NOW,
@@ -17,6 +17,7 @@ import {
   resetWithFernsLaunched,
   scheduledReports,
 } from './dataforseo-dumps-fixture';
+import { runDataForSeoDumps } from './panel-asked-live';
 
 beforeEach(resetWithFernsLaunched);
 

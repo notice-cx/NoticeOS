@@ -15,12 +15,13 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATAFORSEO_DUMPS_CRON } from '../src/crons.js';
-import { runDataForSeoDumps, runDataForSeoRecovery } from '../src/dataforseo-dumps.js';
 import { runCron, runScheduledCron } from '../src/dispatch.js';
 import { EgressGate } from '../src/egress.js';
 import { handleSignalCollect } from '../src/routes/signal-collect.js';
 import { OPERATOR_TOKEN } from './fixtures.js';
 import { ARCHIVE_RUNS, cutUplink, pgCount, reset } from './helpers.js';
+import { throughQueue } from './dataforseo-dumps-fixture';
+import { runDataForSeoDumps, runDataForSeoRecovery } from './panel-asked-live';
 
 const NOW = Date.parse('2026-08-04T09:12:00.000Z');
 const CREDENTIALS = { login: 'operator-login', password: 'operator-password' };
@@ -259,7 +260,7 @@ describe('the DataForSEO collector runs one collection at a time', () => {
     const holder = gatedProvider();
     const recovery = runDataForSeoRecovery(env, { ...CREDENTIALS, nowMs: NOW, fetchImpl: holder.fetchImpl });
     const weekly = provider();
-    vi.stubGlobal('fetch', weekly.fetchImpl);
+    vi.stubGlobal('fetch', throughQueue(weekly.fetchImpl));
     const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW + 6 * 60_000);
     try {
       await holder.started;

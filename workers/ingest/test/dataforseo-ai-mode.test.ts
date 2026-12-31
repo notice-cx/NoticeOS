@@ -4,15 +4,14 @@ import { env } from 'cloudflare:test';
 import { loadMeteredDataSpend } from '@noticeos/contract';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
-import { DATAFORSEO_CHECKPOINT_PREFIX, dataForSeoFamiliesFor, runDataForSeoDumps, runDataForSeoRecovery, type DataForSeoDumpsOptions,
-  type SerpPanelQuery } from '../src/dataforseo-dumps.js';
+import { DATAFORSEO_CHECKPOINT_PREFIX, dataForSeoFamiliesFor, type DataForSeoDumpsOptions, type SerpPanelQuery } from '../src/dataforseo-dumps.js';
 import { putCredential, resolveCredential } from '../src/credentials.js';
-import { runCustomerDataForSeo } from '../src/customer-dataforseo.js';
 import { EgressGate } from '../src/egress.js';
 import { handleSignalCollect } from '../src/routes/signal-collect.js';
 import { LOCAL_STORE_FAILED } from '../src/signal-dumps.js';
 import { withoutPlans } from './dataforseo-dumps-fixture';
 import { emptyTables, pgRows, reset } from './helpers.js';
+import { runCustomerDataForSeo, runDataForSeoDumps, runDataForSeoRecovery } from './panel-asked-live';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const MONDAY = Date.parse('2026-12-28T12:45:00.000Z');

@@ -3,12 +3,12 @@ import { loadMeteredDataBudget, loadMeteredDataSpend } from '@noticeos/contract'
 import { openWorkspaceStore, type WorkspaceStore } from '@noticeos/postgres';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { canReserveDataForSeo, reserveDataForSeo, settleDataForSeo } from '../src/dataforseo-budget.js';
-import { DATAFORSEO_CHECKPOINT_PREFIX, runDataForSeoDumps, runDataForSeoRecovery } from '../src/dataforseo-dumps.js';
+import { DATAFORSEO_CHECKPOINT_PREFIX } from '../src/dataforseo-dumps.js';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
-import { runCustomerDataForSeo } from '../src/customer-dataforseo.js';
 import { putCredential, resolveCredential } from '../src/credentials.js';
 import { EgressGate, openEgressLaneRecord } from '../src/egress.js';
 import { ARCHIVE_RUNS, asOwner, cutUplink, emptyTables, pgFirst, reset } from './helpers.js';
+import { runCustomerDataForSeo, runDataForSeoDumps, runDataForSeoRecovery } from './panel-asked-live';
 
 const AUGUST = Date.parse('2026-08-31T23:59:59.000Z');
 const SEPTEMBER = Date.parse('2026-09-01T00:00:00.000Z');

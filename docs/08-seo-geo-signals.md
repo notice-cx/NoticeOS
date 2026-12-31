@@ -117,7 +117,7 @@ result page for it after that day
 ([config/serp-panel.README.md](../config/serp-panel.README.md#proposed-terms)).
 
 **Cost:** each tracked query is one metered call **per device**, planned at
-$0.008; a panel of 25 terms is at most $0.40 a Monday, about $1.74 a month
+$0.0024; a panel of 25 terms is at most $0.12 a Monday, about $0.52 a month
 against the $25 cap. A panel starts only when the cap has room for all of its
 searches, and it fails closed under the same portfolio cap as every other
 family.
@@ -669,18 +669,20 @@ per asset. The two AI mention reports add about $0.20 per asset every 28 days.
 the monthly figures; together they stay below the $25/month data cap. Exact cost is indexed per report; the scheduler reserves $0.25 before
 each call for these reports and fails closed rather than crossing the cap. S2/S5/GA4 remain free.
 
-The S1b panel is planned at $0.008 per (tracked query, **device**) and costs
-nothing for the assets without one. That is the most one search can cost since
-December 21, 2026: $0.002 for each of the two result pages Notice requests,
-$0.002 for a check that restores replaced organic results, and $0.002 when
-Google shows an AI Overview. Notice asks for the check by name
-(`resolve_poisoned_results: true`). Without it, replaced results are stored as
-if they were real rankings. The estimates in the product use the planned price,
-and the monthly cap counts the price DataForSEO returns with each answer.
+The S1b panel is planned at $0.0024 per (tracked query, **device**) and costs
+nothing for the assets without one. That is the most one search can cost through
+DataForSEO's queue, where the weekly collection buys it: $0.0006 for each of the
+two result pages Notice requests, $0.0006 for a check that restores replaced
+organic results, and $0.0006 when Google shows an AI Overview. Notice asks for the
+check by name (`resolve_poisoned_results: true`). Without it, replaced results are
+stored as if they were real rankings. The estimates in the product use the planned
+price, and the monthly cap counts the price DataForSEO states when it takes the
+search. **Collect now** asks for the same searches live, which costs at most $0.008
+a search.
 
 A panel does not use the fixed $0.25 reserve. Before it starts, the gate asks
-for the planned price of every search the panel still misses: $0.40 for 25
-terms on two devices, and $0.496 for the largest panel, 31 terms. A panel that
+for the planned price of every search the panel still misses: $0.12 for 25
+terms on two devices, and $0.15 for the largest panel, 31 terms. A panel that
 starts can therefore also finish. The limit of 31 terms is set on its own;
 raising it raises what one asset can spend in a week.
 
@@ -801,19 +803,18 @@ December 28, 2026.
 | Collected today | Endpoint | Decision | Cost a month |
 | --- | --- | --- | --- |
 | Current rankings | [`ranked_keywords`](https://docs.dataforseo.com/v3/dataforseo_labs/google/ranked_keywords/live/) | Which page close to the top is worth improving | up to $2.87 |
-| Tracked searches | [`serp/google/organic/live/advanced`](https://docs.dataforseo.com/v3/serp/google/organic/live/advanced/) | Whether to change, protect or leave a page | $6.52 to $8.70 |
+| Tracked searches | [`serp/google/organic/task_post`](https://docs.dataforseo.com/v3/serp/google/organic/task_post/) | Whether to change, protect or leave a page | $1.96 to $2.61 |
 | AI mention totals, Google and ChatGPT | [`llm_mentions/target_metrics`](https://docs.dataforseo.com/v3/ai_optimization/llm_mentions/target_metrics/live/) | Whether AI visibility is growing | $1.10 |
 | Links: totals, new and lost, linking domains, anchors | [Backlinks API](https://docs.dataforseo.com/v3/backlinks/overview/) | Whether a loss or a spam pattern needs a look | about $2.25 |
 | Terms and questions of competitors | [`domain_intersection`](https://docs.dataforseo.com/v3/dataforseo_labs/google/domain_intersection/live/), [`search_mentions`](https://docs.dataforseo.com/v3/ai_optimization/llm_mentions/search_mentions/live/) | Which page to build, extend or answer a question on | $1.48 |
 | Keyword ideas and closest competitors | [`keyword_ideas`](https://docs.dataforseo.com/v3/dataforseo_labs/google/keyword_ideas/live/), [`competitors_domain`](https://docs.dataforseo.com/v3/dataforseo_labs/google/competitors_domain/live/) | What to track or build | $0.21 |
 
-Together that is about $14.50 to $16.50 of the $25 monthly cap. The
+Together that is about $10 to $10.50 of the $25 monthly cap. The
 [Google AI Mode report](#google-ai-mode-report) is not among them, because it is off
 until a site's settings name it. For five assets with 25 terms each it adds $2.18.
 
-The tracked searches can cost less with no decision lost: the same request
-through DataForSEO's queue, which answers in minutes instead of seconds, costs
-$1.96 to $2.61 instead of $6.52 to $8.70.
+The tracked searches go through DataForSEO's queue, which answers in minutes instead
+of seconds. The same searches asked live would cost $6.52 to $8.70.
 
 ## Paid reports not worth adding
 

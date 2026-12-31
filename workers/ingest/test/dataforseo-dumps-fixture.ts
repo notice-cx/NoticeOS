@@ -1,9 +1,11 @@
 // What the DataForSEO collector's test files share: the frozen panel's counts
 // and a fake provider. The suite is several files (dataforseo-dumps*.test.ts)
 // because Vitest runs each file on one worker, and its sweeps are slow.
-import { DATAFORSEO_BASE_REPORTS, DATAFORSEO_PERIODIC_REPORTS, SERP_PANEL_DEVICES } from '@noticeos/contract';
+import { DATAFORSEO_BASE_REPORTS, DATAFORSEO_PERIODIC_REPORTS, SERP_PANEL_DEVICES, serpPanelCallUsd } from '@noticeos/contract';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { env } from 'cloudflare:test';
+import { vi } from 'vitest';
+import { DATAFORSEO_QUEUE_PATHS } from '../../../scripts/customer-dataforseo-egress.mts';
 import { DATAFORSEO_CHECKPOINT_PREFIX, DATAFORSEO_COMPETITOR_REPORTS, dataForSeoFamiliesFor, type SerpPanelQuery } from '../src/dataforseo-dumps.js';
 import serpPanelConfig from './fixture-config/serp-panel.json';
 import { reset } from './helpers.js';
@@ -355,4 +357,29 @@ export async function withoutPlans(): Promise<void> {
     const saved = (await env.RAW_SIGNALS.get(key))!, { plan: _, ...answer } = await saved.json<Record<string, unknown>>();
     await env.RAW_SIGNALS.put(key, JSON.stringify(answer), { httpMetadata: saved.httpMetadata, customMetadata: saved.customMetadata });
   }
+}
+
+/** Puts a provider that answers each search live behind DataForSEO's queue, as a collection that the
+ * scheduler starts asks for the panel. `fetchImpl` sees a hand-in as the live search, and its answer
+ * is ready at once. The wait between two looks at the queue ends until `vi.unstubAllGlobals()`. */
+export function throughQueue(fetchImpl: typeof fetch): typeof fetch {
+  const timer = globalThis.setTimeout, tasks: { id: string; tag: unknown; answer: unknown }[] = [];
+  const price = serpPanelCallUsd('queue');
+  vi.stubGlobal('setTimeout', (work: () => void, ms?: number) => timer(work, ms === 5 * 60_000 ? 0 : ms));
+  const reply = (task: Record<string, unknown>, cost = 0) => Response.json({ status_code: 20000, cost, tasks: [{ cost, ...task }] });
+  return async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.endsWith(DATAFORSEO_QUEUE_PATHS.handIn)) {
+      const response = await fetchImpl(url.replace(DATAFORSEO_QUEUE_PATHS.handIn, SERP_PATH), init);
+      if (!response.ok) return response;
+      const answer = await response.json(), id = crypto.randomUUID();
+      tasks.push({ id, tag: (JSON.parse(String(init!.body)) as { tag: string }[])[0]!.tag, answer });
+      return reply({ id, status_code: 20100, result: null }, price);
+    }
+    if (url.endsWith(DATAFORSEO_QUEUE_PATHS.accepted)) {
+      return reply({ status_code: 20000, result: tasks.map(({ id, tag }) => ({ id, cost: price, metadata: { tag } })) });
+    }
+    if (url.includes(DATAFORSEO_QUEUE_PATHS.result)) return Response.json(tasks.find(({ id }) => url.endsWith(id))!.answer);
+    return fetchImpl(input, init);
+  };
 }

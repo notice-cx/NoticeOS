@@ -12,7 +12,7 @@ import { forgetIsolateState } from '../src/isolate-state.js';
 import constants from './fixture-config/constants.json';
 import customDimensions from './fixture-config/ga4-custom-dimensions.json';
 import integrations from './fixture-config/integrations.json';
-import { NOW, providerFetch, resetWithFernsLaunched, SERP_PATH } from './dataforseo-dumps-fixture';
+import { NOW, providerFetch, resetWithFernsLaunched, SERP_PATH, throughQueue } from './dataforseo-dumps-fixture';
 import { forgetConfigDocuments, pgRows } from './helpers.js';
 
 const SITES = ['ferns.example', 'meadow.example', 'northwind.example'];
@@ -35,7 +35,7 @@ async function stoppedMonday(begin = NOW) {
   const stopped = new Promise<void>(resolve => { reached = resolve; });
   const paid = () => provider.calls.filter(call => !call.url.endsWith('/user_data')).length;
   let stop = '';
-  vi.stubGlobal('fetch', (async (input, init) => {
+  vi.stubGlobal('fetch', throughQueue(async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     if (!url.includes('dataforseo')) return new Response(null, { status: 204 });
     if (url.endsWith(SERP_PATH)) {
@@ -51,12 +51,13 @@ async function stoppedMonday(begin = NOW) {
     const answer = await provider.fetchImpl(input, init);
     if (!url.endsWith('/ranked_keywords/live') || !String(init!.body).includes(SITES[0]!)) return answer;
     return Response.json({ status_code: 20000, cost: 0.02, tasks: [{ status_code: 20000, cost: 0.02, result: [{ items: 'unusable' }] }] });
-  }) as typeof fetch);
+  }));
   vi.setSystemTime(begin);
   void runScheduledCron(DATAFORSEO_DUMPS_CRON, env, 'recovery', begin === NOW ? undefined : DUE);
   await stopped;
   forgetIsolateState();
-  expect(await panels()).toEqual([{ site: bought[0]!.split(' ')[0], status: 'success', code: null, message: null, rows: 12, date: '2026-07-27' }]);
+  // Every search is handed in before the first answer is collected.
+  expect(await panels()).toEqual([]);
   /** How often each report but the panels was bought. */
   const others = () => {
     const sent = provider.calls.filter(call => call.task && !call.url.endsWith(SERP_PATH) && !call.url.endsWith('/user_data')).map(call => `${call.url} ${JSON.stringify(call.task)}`);
@@ -83,7 +84,8 @@ it('goes on with a stopped panel when the cap has room for the searches it still
   forgetConfigCache();
   await monday.restart(NOW + 3 * HOUR);
   const [, second, third] = [...new Set(monday.bought.map(search => search.split(' ')[0]!)), ...SITES].filter((site, index, all) => all.indexOf(site) === index);
-  expect((await panels()).slice(1)).toMatchObject([{ site: second, status: 'success', rows: 12 }, { site: third, status: 'error', code: 'budget_exhausted' }]);
+  expect((await panels()).filter(({ site }) => site === second || site === third).sort((one, other) => String(other.status).localeCompare(String(one.status))))
+    .toMatchObject([{ site: second, status: 'success', rows: 12 }, { site: third, status: 'error', code: 'budget_exhausted' }]);
   expect(monday.bought.filter(search => search.startsWith(third!))).toEqual([]);
 });
 
@@ -134,8 +136,8 @@ it('buys nothing on the day after a late collection was cut off', async () => {
 /** The collection that a week without the app left to a later start. */
 async function missedMonday(at: number) {
   const provider = providerFetch();
-  vi.stubGlobal('fetch', (async (input, init) => (input instanceof Request ? input.url : String(input)).includes('dataforseo')
-    ? provider.fetchImpl(input, init) : new Response(null, { status: 204 })) as typeof fetch);
+  vi.stubGlobal('fetch', throughQueue(async (input, init) => (input instanceof Request ? input.url : String(input)).includes('dataforseo')
+    ? provider.fetchImpl(input, init) : new Response(null, { status: 204 })));
   vi.setSystemTime(at);
   await runScheduledCron(DATAFORSEO_DUMPS_CRON, env, 'recovery', DUE);
   vi.setSystemTime(NOW + 7 * 24 * HOUR);
@@ -153,8 +155,8 @@ it('buys one collection when the app comes back a week late, hours before the ne
 
 it('collects the other sites on a later day when only a person had bought anything since Monday', async () => {
   const provider = providerFetch();
-  vi.stubGlobal('fetch', (async (input, init) => (input instanceof Request ? input.url : String(input)).includes('dataforseo')
-    ? provider.fetchImpl(input, init) : new Response(null, { status: 204 })) as typeof fetch);
+  vi.stubGlobal('fetch', throughQueue(async (input, init) => (input instanceof Request ? input.url : String(input)).includes('dataforseo')
+    ? provider.fetchImpl(input, init) : new Response(null, { status: 204 })));
   vi.setSystemTime(NOW + 24 * HOUR);
   expect(await runCollectNow(env, { provider: 'dataforseo', assets: [SITES[1]!] })).toMatchObject({ ok: true });
   vi.setSystemTime(NOW + 72 * HOUR);
@@ -169,8 +171,8 @@ it('collects the other sites on a later day when only a person had bought anythi
 
 it('buys nothing while the start of the collection cannot be saved', async () => {
   const provider = providerFetch();
-  vi.stubGlobal('fetch', (async (input, init) => (input instanceof Request ? input.url : String(input)).includes('dataforseo')
-    ? provider.fetchImpl(input, init) : new Response(null, { status: 204 })) as typeof fetch);
+  vi.stubGlobal('fetch', throughQueue(async (input, init) => (input instanceof Request ? input.url : String(input)).includes('dataforseo')
+    ? provider.fetchImpl(input, init) : new Response(null, { status: 204 })));
   const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
   const refused = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, options) => key.includes('dataforseo-collection')
     ? Promise.reject(new Error('Synthetic storage failure')) : put(key, value, options));

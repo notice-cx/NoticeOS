@@ -523,7 +523,7 @@ export async function runCollectNow(
     // budget gate would let every family it names through, so a press over the
     // cap buys nothing and leaves no failed report behind.
     if (families && eligible.length > 0) {
-      const reserveUsd = eligible.flatMap((asset) => families.map((family) => dataForSeoReserveUsd(asset, family, today, cfg.serpPanelConfig)))
+      const reserveUsd = eligible.flatMap((asset) => families.map((family) => dataForSeoReserveUsd(asset, family, today, cfg.serpPanelConfig, 'live')))
         .reduce((sum, usd) => sum + usd, 0);
       if (!await canReserveDataForSeo(env.STORE, Date.parse(startedAt), reserveUsd, cfg.dataForSeoMonthlyCapUsd)) {
         return { ok: false, provider, error: 'over-cap', job };

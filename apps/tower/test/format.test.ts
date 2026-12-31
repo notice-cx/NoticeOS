@@ -5,6 +5,7 @@ import {
   formatCalendarDate,
   formatCalendarRange,
   formatPercent,
+  formatSmallUsd,
   formatTimestamp,
 } from "@/lib/format";
 
@@ -32,6 +33,12 @@ describe("formatPercent", () => {
     expect(formatPercent(0.24)).toBe("0.2");
     expect(formatPercent(-0.24)).toBe("-0.2");
     expect(formatPercent(12.4)).toBe("12");
+  });
+});
+
+describe("formatSmallUsd", () => {
+  it("shows a price under one cent, and whole cents from there on", () => {
+    expect([0.0048, 0.0144, 0.496, 0].map(formatSmallUsd)).toEqual(["$0.0048", "$0.01", "$0.50", "$0.00"]);
   });
 });
 

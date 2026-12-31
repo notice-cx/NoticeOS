@@ -25,9 +25,11 @@ const HAND_IN_LIMIT = 3;
 /** How long after it was handed in a search may stay unfinished. DataForSEO
  * names five minutes on average and 45 at most. */
 export const QUEUE_ANSWER_LIMIT_MS = 3 * 3_600_000;
-/** From this age on, a search missing from DataForSEO's list was never accepted.
- * The list names a search only once it is finished: after 45 minutes at most, and
- * 15 more for a pass that acts on a list it read at its start. */
+/** How long DataForSEO keeps the answer to a search that was handed in. */
+export const QUEUE_ANSWER_KEPT_MS = 30 * 24 * 3_600_000;
+/** A search that DataForSEO's list does not name this long after it was handed in
+ * counts as never accepted. The list names a search only once it is finished, which
+ * DataForSEO says takes 45 minutes at most. */
 const LIST_COMPLETE_MS = 60 * 60_000;
 /** Allows for this server's clock running ahead of DataForSEO's. */
 const LIST_MARGIN_MS = 5 * 60_000;
@@ -67,7 +69,7 @@ export interface ReportPlan {
 }
 
 /** Past this the search is given up, whatever DataForSEO still says about it. */
-export const ticketIsLate = (ticket: QueueTicket, nowMs: number): boolean =>
+const ticketIsLate = (ticket: QueueTicket, nowMs: number): boolean =>
   nowMs >= Date.parse(ticket.postedAt) + QUEUE_ANSWER_LIMIT_MS;
 
 export interface QueuedSearch {
@@ -81,8 +83,8 @@ export interface QueuedSearch {
   ended?: boolean;
 }
 
-/** The searches DataForSEO accepted and finished, by tag, from one moment on. */
-interface AcceptedList { fromMs: number; tasks: Map<string, { id: string; costUsd: number | null }> }
+/** The searches DataForSEO accepted from one moment to another and finished, by tag. */
+interface AcceptedList { fromMs: number; untilMs: number; tasks: Map<string, { id: string; costUsd: number | null }> }
 
 /** What one pass over the queued searches of a run knows. */
 export interface QueuePass {
@@ -188,7 +190,7 @@ async function acceptedSince(queue: SearchQueue, sinceMs: number): Promise<Accep
         tasks.set(tag, { id, costUsd: typeof entry?.cost === 'number' && entry.cost >= 0 ? entry.cost : null });
       }
     }
-    if (rows.length < LIST_PAGE) return queue.pass.accepted = { fromMs: sinceMs, tasks };
+    if (rows.length < LIST_PAGE) return queue.pass.accepted = { fromMs: sinceMs, untilMs, tasks };
   }
   return null;
 }
@@ -199,6 +201,8 @@ export async function advanceQueuedSearch(queue: SearchQueue, search: QueuedSear
   let { ticket } = search;
   const { ending } = queue.pass;
   for (;;) {
+    // What DataForSEO said about a search that is not handed in again.
+    let failure: QueueStep | null = null;
     if (ticket) {
       const last = ending || ticketIsLate(ticket, queue.clock());
       const answer = await queue.ask(`${DATAFORSEO_QUEUE_PATHS.result}${ticket.taskId}`);
@@ -207,9 +211,9 @@ export async function advanceQueuedSearch(queue: SearchQueue, search: QueuedSear
         // A call that failed says nothing about the search, so only the last pass gives up on one.
         return ending || says && last ? { kind: 'unanswered', error: unfinished(), costUsd: ticket.costUsd } : { kind: 'waiting' };
       }
-      if (says === 'answered' || last || ticket.attempt >= HAND_IN_LIMIT) {
-        return { kind: 'answered', ...answer, attempts: ticket.attempt, costUsd: ticket.costUsd, taskId: ticket.taskId };
-      }
+      const said: QueueStep = { kind: 'answered', ...answer, attempts: ticket.attempt, costUsd: ticket.costUsd, taskId: ticket.taskId };
+      if (says === 'answered' || ticket.attempt >= HAND_IN_LIMIT) return said;
+      if (last) failure = said;
     }
     const attempt = ticket ? ticket.attempt + 1 : 1;
     const requestKey = queueRequestKey(search.identity, attempt);
@@ -217,6 +221,7 @@ export async function advanceQueuedSearch(queue: SearchQueue, search: QueuedSear
     const record = (task: { id: string; costUsd: number }, postedAtMs: number): QueueTicket => ({ schemaVersion: 1, asset: search.asset,
       reportDate: search.reportDate, requestHash: search.requestHash, taskId: task.id, attempt,
       postedAt: new Date(postedAtMs).toISOString(), costUsd: Number((before + task.costUsd).toFixed(6)) });
+    // It can have been handed in again already, by a run that could not keep the new ticket.
     const open = await openDataForSeoAttempt(queue.store, requestKey);
     if (open) {
       const list = await acceptedSince(queue, open.reservedAtMs);
@@ -228,7 +233,8 @@ export async function advanceQueuedSearch(queue: SearchQueue, search: QueuedSear
         await keepTicket(queue, search, ticket);
         continue;
       }
-      const complete = list && queue.clock() >= open.reservedAtMs + LIST_COMPLETE_MS;
+      // By the time of the list: a pass can go on for long after it read it.
+      const complete = list && list.untilMs >= open.reservedAtMs + LIST_COMPLETE_MS;
       if (!complete && !ending) return { kind: 'waiting' };
       // Paid for, and DataForSEO does not name it: buying it again would be a second purchase.
       if (!complete || open.costUsd !== null) {
@@ -236,6 +242,7 @@ export async function advanceQueuedSearch(queue: SearchQueue, search: QueuedSear
       }
       await settleDataForSeo(queue.store, open.attemptId, 0);
     }
+    if (failure) return failure;
     if (search.ended) return { kind: 'ended', costUsd: before };
     if (ending) return { kind: 'unanswered', error: unfinished(), costUsd: before };
     const sent = await queue.handIn(requestKey);

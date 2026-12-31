@@ -336,38 +336,12 @@ describe("the spend a metered provider states before its first collection", () =
     expect(spend.period).toBe("2026-09");
     expect(spend.spentUsd).toBeCloseTo(1.5);
     expect(spend.perSiteWeekUsd).toBeCloseTo(0.5);
-    // Nine reports at $0.25, and a full panel: 31 terms on 2 devices at $0.008.
+    // Nine reports at $0.25, and a full panel: 31 terms on 2 devices at the live $0.008.
     expect(spend.perSiteCeilingUsd).toBeCloseTo(2.746, 6);
     expect(spendFor(spend, 3).ceilingUsd).toBeCloseTo(8.238, 6);
     expect(spendFor(spend, 3).weekUsd).toBeCloseTo(1.5);
     const empty = await loadSpendPreview((await createTestStore()).call, new Date(AT), 25);
     expect(empty.perSiteWeekUsd).toBeNull();
-  });
-
-  it("prices each asset's panel from its newest successful panel run, never a failed one", async () => {
-    const ctx = await createTestStore();
-    await addSites(ctx, ["a.test", "b.test"].map((id) => ({ id, displayName: id, status: "live" })));
-    const run = (id: string, asset: string, report: string, date: string, cost: number, status: TestArchiveRun["status"] = "success"): TestArchiveRun => ({
-      id, asset, integration: "dataforseo", report, credential_ref: "cred", status,
-      report_date: date, requested_at: `${date}T12:45:00.000Z`, finished_at: `${date}T12:50:00.000Z`,
-      data_state: "provider-snapshot", provider_rows: 30, request_count: 30, object_key: `dumps/${id}.json.gz`,
-      content_sha256: "a".repeat(64), object_bytes: 1024, provider_cost_usd: cost,
-    });
-    await writeArchiveRuns(ctx.call, [
-      run("p1", "a.test", "serp-panel", "2026-09-14", 0.11),
-      run("p2", "a.test", "serp-panel", "2026-09-21", 0.12, "unchanged"),
-      run("p3", "a.test", "serp-panel", "2026-09-22", 0, "error"),
-      run("k1", "a.test", "ranked-keywords", "2026-09-22", 0.2),
-      run("b1", "b.test", "serp-panel", "2026-09-22", 0),
-    ]);
-    const spend = await loadSpendPreview(ctx.call, new Date(AT), 25);
-    expect(spend.panelRuns).toEqual({
-      "a.test": { reportDate: "2026-09-21", costUsd: 0.12 },
-      // Collected, its price not recorded.
-      "b.test": { reportDate: "2026-09-22", costUsd: null },
-    });
-    expect(spend.spentUsd).toBeCloseTo(0.43);
-    expect(spend.unknownPrices).toBe(2);
   });
 });
 
@@ -385,7 +359,7 @@ describe("the assets and collect routes", () => {
     return {
       ingest: binding, store: ctx.call,
       config: async () => ({ integrations: { catalog: [], assets: { "journey.example": { "bing-webmaster": { status: "needs-setup" as const, note: "", since: "2026-09-23", siteUrl: "https://journey.example/" } } } }, capUsd: 25 }),
-      spend: vi.fn(async () => ({ period: "2026-09", spentUsd: 0, unknownPrices: 0, capUsd: 25, budget: { heldUsd: 0, availableUsd: 25 }, perSiteWeekUsd: null, perSiteCeilingUsd: 2.5, panelRuns: {} })),
+      spend: vi.fn(async () => ({ period: "2026-09", spentUsd: 0, unknownPrices: 0, capUsd: 25, budget: { heldUsd: 0, availableUsd: 25 }, perSiteWeekUsd: null, perSiteCeilingUsd: 2.5 })),
     };
   };
 
@@ -401,7 +375,7 @@ describe("the assets and collect routes", () => {
     expect(body.domainMatch).toEqual(["bing-webmaster"]);
     expect(d.spend).not.toHaveBeenCalled();
     const metered = await handleSitesRequest(new Request("http://t/x"), new URL("http://t/x"), await deps(ingest({ ok: true, provider: "dataforseo", kind: "portfolio", checkedAt: AT, sites: [] })), "dataforseo", "sites");
-    expect(((await metered.json()) as SitesPayload).spend).toMatchObject({ perSiteCeilingUsd: 2.5, panelRuns: {} });
+    expect(((await metered.json()) as SitesPayload).spend).toMatchObject({ perSiteCeilingUsd: 2.5 });
   });
 
   it("passes a press to the ingest and returns its answer, refusals included", async () => {
@@ -730,7 +704,7 @@ describe("the picker", () => {
               { lane: "dataforseo", ref: "journey.example", label: "journey.example", host: "journey.example", mapping: {}, asset: "journey.example", ready: true },
             ] },
             assets: [asset("journey.example", { cells: { dataforseo: { status: "needs-setup", mapping: {} } } })],
-            spend: { period: "2026-09", spentUsd: 3.1, unknownPrices: 0, capUsd: 25, budget: { heldUsd: 0.25, availableUsd: 21.65 }, perSiteWeekUsd: 0.45, perSiteCeilingUsd: 2.5, panelRuns: {} },
+            spend: { period: "2026-09", spentUsd: 3.1, unknownPrices: 0, capUsd: 25, budget: { heldUsd: 0.25, availableUsd: 21.65 }, perSiteWeekUsd: 0.45, perSiteCeilingUsd: 2.5 },
           }}
           onStart={async () => null}
           onClose={() => {}}
@@ -753,7 +727,7 @@ describe("the picker", () => {
           payload={{
             discovery: { ok: true, provider: "dataforseo", kind: "portfolio", checkedAt: AT, sites: [listed("journey.example"), listed("second.example")] },
             assets: ["journey.example", "second.example"].map((id) => asset(id, { cells: { dataforseo: { status: "needs-setup", note: "", mapping: {} } } })),
-            spend: { period: "2026-09", spentUsd: 0, unknownPrices: 0, capUsd: 25, budget: { heldUsd: 0, availableUsd: 25 }, perSiteWeekUsd: 0.5, perSiteCeilingUsd: 2.5, panelRuns: {} },
+            spend: { period: "2026-09", spentUsd: 0, unknownPrices: 0, capUsd: 25, budget: { heldUsd: 0, availableUsd: 25 }, perSiteWeekUsd: 0.5, perSiteCeilingUsd: 2.5 },
           }}
           onStart={async () => null}
           onClose={() => {}}

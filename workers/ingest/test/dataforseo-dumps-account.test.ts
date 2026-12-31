@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { DATAFORSEO_CHECKPOINT_PREFIX, runDataForSeoDumps } from '../src/dataforseo-dumps.js';
+import { DATAFORSEO_CHECKPOINT_PREFIX } from '../src/dataforseo-dumps.js';
 import { credentialSummary, putCredential } from '../src/credentials.js';
 import { ARCHIVE_RUNS, pgFirst } from './helpers.js';
 import {
@@ -11,6 +11,7 @@ import {
   ACCOUNT_PATH,
   resetWithFernsLaunched,
 } from './dataforseo-dumps-fixture';
+import { runDataForSeoDumps } from './panel-asked-live';
 
 beforeEach(resetWithFernsLaunched);
 

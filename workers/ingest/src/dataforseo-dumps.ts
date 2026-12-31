@@ -69,11 +69,11 @@ import {
 } from './credentials.js';
 import { readDataForSeoAccount, recordDataForSeoBalance } from './dataforseo-balance.js';
 import { canReserveDataForSeo, reserveDataForSeo, settleDataForSeo } from './dataforseo-budget.js';
-import { readPurchases, type SearchPurchase } from './dataforseo-purchases.js';
+import { purchaseDays, readPurchases, type SearchPurchase } from './dataforseo-purchases.js';
 import { healthFailure } from './integration-health-store.js';
 import { envelopeStatusOf, failedOnItsOwn, isTransientResponse, taskMayBeResubmitted, taskStatusOf } from './dataforseo-status.js';
-import { advanceQueuedSearch, createdTaskId, QUEUE_ANSWER_LIMIT_MS, QUEUE_TICKET_PREFIX, QUEUE_UNFINISHED_ERROR, queueRequestKeys, queueTag, queueTicketFolder,
-  readQueueTicket, ticketIsLate, type QueuePass, type QueueStep, type QueueTicket, type ReportPlan } from './serp-panel-queue.js';
+import { advanceQueuedSearch, createdTaskId, QUEUE_ANSWER_KEPT_MS, QUEUE_ANSWER_LIMIT_MS, QUEUE_TICKET_PREFIX, QUEUE_UNFINISHED_ERROR, queueRequestKeys, queueTag, queueTicketFolder,
+  readQueueTicket, type QueuePass, type QueueStep, type QueueTicket, type ReportPlan } from './serp-panel-queue.js';
 import {
   type LaneMappingSource,
   type LaneRegister,
@@ -473,8 +473,8 @@ export interface DataForSeoDumpsOptions {
   /** When the weekly collection runs, if the workspace changed it. */
   weeklySchedule?: Pick<JobSchedule, 'cron' | 'timezone'>;
   collection?: DataForSeoCollection;
-  /** How the weekly sweep asks for the tracked panel. A person's own press for
-   * one property is always answered live. */
+  /** How the weekly sweep asks for the tracked panel, `SERP_PANEL_DELIVERY` if
+   * left out. A person's own press for one property is always answered live. */
   serpPanelDelivery?: SerpPanelDelivery;
   /** Override the wait between two looks at the queue (tests move their clock). */
   queueWait?: () => Promise<void>;
@@ -859,12 +859,12 @@ function panelWithinCostCeiling(requests: readonly PlannedRequest[], asset: stri
 /** What the budget gate asks to be free before it starts a report. A panel
  * whose settings cannot be read is refused by the collection itself. */
 export function dataForSeoReserveUsd(asset: string, report: string, today: string,
-  panel: SerpPanelConfig = SERP_PANEL_CONFIG): number {
+  panel: SerpPanelConfig = SERP_PANEL_CONFIG, delivery: SerpPanelDelivery = SERP_PANEL_DELIVERY): number {
   if (report === 'competitor-terms') return Number((COMPETITOR_TERM_SITES * COMPETITOR_TERMS_CALL_USD).toFixed(6));
   if (report !== 'serp-panel' && report !== DATAFORSEO_AI_MODE_REPORT) return MAX_REPORT_COST_USD;
   try {
     const terms = Math.min(Math.max(trackedQueries(panel, asset, today).length, 1), SERP_PANEL_QUERY_LIMIT);
-    return report === 'serp-panel' ? serpPanelReserveUsd(terms) : Number((terms * AI_MODE_CALL_USD).toFixed(6));
+    return report === 'serp-panel' ? serpPanelReserveUsd(terms, delivery) : Number((terms * AI_MODE_CALL_USD).toFixed(6));
   } catch { return MAX_REPORT_COST_USD; }
 }
 
@@ -874,11 +874,11 @@ export function dataForSeoReserveUsd(asset: string, report: string, today: strin
  * collections still to come this month will buy. A person can start this run on
  * any day, so those are counted from the schedule and not from the day of the run. */
 async function othersUsd(store: WorkspaceStore, plan: PlannedReport[], panel: SerpPanelConfig, reportDate: string, nowMs: number, today: string,
-  schedule: Pick<JobSchedule, 'cron' | 'timezone'>): Promise<number> {
+  schedule: Pick<JobSchedule, 'cron' | 'timezone'>, delivery: SerpPanelDelivery): Promise<number> {
   const weekly = plan.filter(({ report }) => !report.onlyWhenNamed && report.cadenceDays === DATAFORSEO_WEEKLY_CADENCE_DAYS);
   const { due, skippedFresh } = await dueDataForSeoPlan(store, weekly, reportDate, () => false);
   const panelDueOn = new Map(skippedFresh.filter(({ report }) => report === 'serp-panel').map(({ asset, nextDueDate }) => [asset, nextDueDate]));
-  const reserveUsd = ({ target, report }: PlannedReport) => dataForSeoReserveUsd(target.asset, report.name, today, panel);
+  const reserveUsd = ({ target, report }: PlannedReport) => dataForSeoReserveUsd(target.asset, report.name, today, panel, delivery);
   return due.reduce((sum, item) => sum + reserveUsd(item), 0)
     + weekly.filter(({ report }) => report.name === 'serp-panel').reduce((sum, item) => sum + reserveUsd(item)
       * weeklyCollectionsLeft(schedule, panelDueOn.get(item.target.asset) ?? reportDateOffset(reportDate, DATAFORSEO_WEEKLY_CADENCE_DAYS), nowMs), 0);
@@ -1410,7 +1410,8 @@ async function collectDueReports(
   }
   const outcomes: DataForSeoDumpOutcome[] = [];
   const sent = { calls: 0, lost: 0 };
-  const queued = scope === null && (options.serpPanelDelivery ?? SERP_PANEL_DELIVERY) === 'queue';
+  const weeklyDelivery = options.serpPanelDelivery ?? SERP_PANEL_DELIVERY;
+  const queued = scope === null && weeklyDelivery === 'queue';
   const queueStartedAtMs = requestClock();
   const queueWait = options.queueWait ?? (() => new Promise<void>((resolve) => setTimeout(resolve, QUEUE_WAIT_MS)));
   const finished = new Set<PlannedReport>();
@@ -1452,7 +1453,7 @@ async function collectDueReports(
       // A person who names the report decides about the rest of the month.
       const keepUsd = report.onlyWhenNamed && scope === null
         ? await othersUsd(env.STORE, sweepPlan(targets, panel, today, familiesFor), panel, reportDate, requestClock(), today,
-          options.weeklySchedule ?? { cron: DATAFORSEO_DUMPS_CRON }) : 0;
+          options.weeklySchedule ?? { cron: DATAFORSEO_DUMPS_CRON }, weeklyDelivery) : 0;
       const budget: RetryBudget = { store: env.STORE, backoffMs: retryBackoffMs, monthlyCapUsd, requestClock,
         signal: options.signal, fenceUnsettled: options.fenceUnsettled === true, approvedCredential: approval,
         authorizePurchase: options.authorizePurchase, lane, osTimeZone, collection, comesBack: collection ? !collection.closing : recovery,
@@ -1927,11 +1928,7 @@ async function paidPastReports(
         GROUP BY report_date`,
       [target.asset, target.propertyRef, report.name, LOCAL_STORE_FAILED, DATAFORSEO_UNRECOVERABLE_ERROR, DATAFORSEO_CHECKPOINT_UNREADABLE],
     ))).map((row) => [row.date, row]));
-    const bought = new Set((await env.STORE.read((tx) => tx.query<{ date: string }>(
-      `SELECT DISTINCT (reserved_at AT TIME ZONE 'UTC')::date::text AS date FROM noticeos.dataforseo_request_charges
-        WHERE asset_id = $1 AND provider_completed AND reserved_at >= $2::date - $3::int`,
-      [target.asset, today, CHECKPOINT_ORPHAN_LOOKBACK_DAYS],
-    ))).map((row) => row.date));
+    const bought = new Set((await purchaseDays(env.STORE, [target.asset], reportDateOffset(today, -CHECKPOINT_ORPHAN_LOOKBACK_DAYS))).map((row) => row.date));
     const offered = (date: string) => runs.get(date)?.failed ? !runs.get(date)!.final
       : Array.from({ length: LATEST_PURCHASE_DAYS + 1 }, (_, days) => reportDateOffset(date, days)).some((day) => bought.has(day));
     const paidOn = async (date: string) => runs.get(date)?.paid === true || (await sentSearches(env, item, panel, date, today, signal)).some(mayBePaid);
@@ -1946,7 +1943,7 @@ async function paidPastReports(
       signal?.throwIfAborted();
       // A date with a failure on record is repaired also when nothing was saved: its answers can wait in DataForSEO's queue.
       const found = await saved(target.asset, date)
-        .then(async (reports) => (runs.get(date)?.failed === true || reports.has(report.name))
+        .then(async (reports) => (runs.get(date)?.failed === true || reports.has(report.name) || await wasHandedIn(env, item, panel, date, today, signal))
           && savedReport(await repairState(env, item, panel, date, today, signal), report, today) !== null)
         .catch((error: unknown) => error instanceof SignalError && error.code !== LOCAL_STORE_FAILED ? false : null);
       if (found) {
@@ -1987,6 +1984,12 @@ async function savedReports(env: IngestEnv, objects: SignalObjectScope, asset: s
   const reports = new Set((await listAll(env, { prefix, delimiter: '/' }, signal)).folders.map((folder) => folder.slice(prefix.length, -1)));
   if (!reports.has('serp-panel') && (await listAll(env, { prefix: queueTicketFolder(objects, asset, date) }, signal)).keys.length > 0) reports.add('serp-panel');
   return reports;
+}
+
+/** Whether a search of this report is in DataForSEO's queue, or may be, by its spend records alone: a
+ * server that stopped before it got the answer to a hand-in left nothing else behind. */
+async function wasHandedIn(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, date: string, today: string, signal: AbortSignal | undefined): Promise<boolean> {
+  return item.report.name === 'serp-panel' && (await sentSearches(env, item, panel, date, today, signal)).some(isInQueue);
 }
 
 /** Leaves out the reports DataForSEO already sold today and this collector could
@@ -2330,7 +2333,7 @@ async function collectReport(
           } else throw error;
         }
         if (!queued && !(queueStep.kind === 'answered' && !taskMayBeResubmitted(queueStep.body))) {
-          const over = queueTimeIsOver(search.sent, budget.requestClock());
+          const over = queueTimeIsOver(search.sent, budget.requestClock(), QUEUE_ANSWER_LIMIT_MS);
           // Only a person buys a search again that DataForSEO took and did not finish.
           if (queueStep.kind === 'answered' || (over && budget.byPerson)) queueStep = null;
           else if (!over) queueStep = { kind: 'waiting' };
@@ -2644,9 +2647,11 @@ function dataForSeoRequestIdentity(asset: string, report: DataForSeoReport, repo
  * Recent paid receipts also let a restart find a write that never reached SQL.
  * A date already judged unrecoverable is left alone: its saved responses are
  * missing or unconfirmed, and nothing adds pages to a past date. */
-async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: string, objects: SignalObjectScope,
-  resumes: (item: PlannedReport, date: string) => boolean, signal?: AbortSignal): Promise<{ item: PlannedReport; date: string }[]> {
+async function repairCandidates(env: IngestEnv, plan: PlannedReport[], panel: SerpPanelConfig, today: string, objects: SignalObjectScope,
+  resumes: (item: PlannedReport, date: string) => boolean, signal?: AbortSignal): Promise<{ item: PlannedReport; date: string; failed: boolean }[]> {
   const scope = JSON.stringify(plan.map(({ target, report }) => ({ asset: target.asset, property: target.propertyRef, report: report.name })));
+  const bought = JSON.stringify(await purchaseDays(env.STORE, [...new Set(plan.map(({ target }) => target.asset))],
+    reportDateOffset(today, -CHECKPOINT_ORPHAN_LOOKBACK_DAYS)));
   const candidates = await env.STORE.read(tx => tx.query<{ asset: string; report: string; date: string; failed: boolean }>(`
     WITH targets AS (SELECT * FROM jsonb_to_recordset($1::jsonb) t(asset text, property text, report text)),
     recorded AS (
@@ -2656,10 +2661,7 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
         AND (r.error_code=$3 OR (r.error_code=$4 AND r.error_message=$6))
       GROUP BY r.asset_id,r.report,r.report_date
     ), paid_dates AS (
-      SELECT DISTINCT asset_id AS asset, (reserved_at AT TIME ZONE 'UTC')::date AS date
-      FROM noticeos.dataforseo_request_charges
-      WHERE asset_id IN (SELECT asset FROM targets) AND provider_completed
-        AND reserved_at >= $2::date - $5::int AND reserved_at < $2::date + 1
+      SELECT asset, date FROM jsonb_to_recordset($5::jsonb) p(asset text, date date) WHERE date <= $2::date
     ), possible AS (
       SELECT p.asset,t.report,p.date-d.days AS date,false AS failed,NULL::timestamptz AS last_repair
       FROM paid_dates p JOIN targets t USING(asset) CROSS JOIN generate_series(0,$7::int) d(days)
@@ -2672,8 +2674,8 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
         AND r.report_date=c.date AND (r.status IN ('success','unchanged')
           OR (r.status='error' AND r.error_code=$4 AND r.error_message IS DISTINCT FROM $6)))
     GROUP BY c.asset,c.report,c.date ORDER BY bool_or(c.failed) DESC, max(c.last_repair) ASC NULLS LAST, c.date, c.asset, c.report`,
-  [scope, today, LOCAL_STORE_FAILED, DATAFORSEO_UNRECOVERABLE_ERROR, CHECKPOINT_ORPHAN_LOOKBACK_DAYS, DATAFORSEO_CHECKPOINT_UNREADABLE, LATEST_PURCHASE_DAYS]));
-  const recorded: { item: PlannedReport; date: string }[] = [];
+  [scope, today, LOCAL_STORE_FAILED, DATAFORSEO_UNRECOVERABLE_ERROR, bought, DATAFORSEO_CHECKPOINT_UNREADABLE, LATEST_PURCHASE_DAYS]));
+  const recorded: { item: PlannedReport; date: string; failed: boolean }[] = [];
   const orphans: typeof recorded = [];
   const knownReports = new Map<string, Set<string>>();
   const selected = new Map(plan.map(item => [planKey(item.target.asset, item.report.name), item]));
@@ -2682,7 +2684,7 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
     const item = selected.get(planKey(candidate.asset, candidate.report));
     if (!item || resumes(item, candidate.date)) continue;
     if (candidate.failed) {
-      if (recorded.length < CHECKPOINT_REPAIR_LIMIT) recorded.push({ item, date: candidate.date });
+      if (recorded.length < CHECKPOINT_REPAIR_LIMIT) recorded.push({ item, date: candidate.date, failed: true });
       continue;
     }
     const day = JSON.stringify([candidate.asset, candidate.date]);
@@ -2691,8 +2693,8 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
       reports = await savedReports(env, objects, candidate.asset, candidate.date, signal);
       knownReports.set(day, reports);
     }
-    if (!reports.has(candidate.report)) continue;
-    orphans.push({ item, date: candidate.date });
+    if (!reports.has(candidate.report) && !await wasHandedIn(env, item, panel, candidate.date, today, signal)) continue;
+    orphans.push({ item, date: candidate.date, failed: false });
     if (orphans.length >= Math.max(CHECKPOINT_ORPHAN_RESERVE, CHECKPOINT_REPAIR_LIMIT - recorded.length)) break;
   }
   // Recent charges expire from discovery. Give their saved responses time to leave a durable receipt.
@@ -2822,11 +2824,12 @@ const wasBoughtLive = ({ purchases }: SearchState): boolean => purchases.some(({
 const mayBePaid = (one: SearchState): boolean => wasPaidFor(one) || isInQueue(one);
 /** DataForSEO can also charge for a search that it then fails on. */
 const wasCharged = ({ purchases }: SearchState): boolean => purchases.some(({ completed, costUsd }) => completed || (costUsd ?? 0) > 0);
+const wentToQueue = ({ queue, completed, costUsd }: SearchPurchase): boolean => queue && (completed || costUsd === null);
 /** It was handed in to DataForSEO's queue, or may have been. Its answer is free to collect there for 30 days. */
-const isInQueue = ({ purchases, ticket }: SearchState): boolean =>
-  ticket !== null || purchases.some(({ queue, completed, costUsd }) => queue && (completed || costUsd === null));
-const queueTimeIsOver = ({ purchases, ticket }: SearchState, nowMs: number): boolean => ticket !== null ? ticketIsLate(ticket, nowMs)
-  : purchases.every(({ queue, sentAtMs }) => !queue || nowMs >= sentAtMs + QUEUE_ANSWER_LIMIT_MS);
+const isInQueue = ({ purchases, ticket }: SearchState): boolean => ticket !== null || purchases.some(wentToQueue);
+/** Whether this long has passed since it was last handed in. */
+const queueTimeIsOver = ({ purchases, ticket }: SearchState, nowMs: number, limitMs: number): boolean =>
+  (ticket === null || nowMs >= Date.parse(ticket.postedAt) + limitMs) && purchases.filter(wentToQueue).every(({ sentAtMs }) => nowMs >= sentAtMs + limitMs);
 const isAnswered = ({ saved }: SearchState): boolean => saved?.failure === null;
 /** DataForSEO failed on it in a way that the report does not wait for (`waitsFor`). */
 const failedForGood = (spec: ReportSpec, { saved }: SearchState): boolean => Boolean(saved?.failure && !waitsFor(spec, saved.failure.code));
@@ -2834,7 +2837,7 @@ const failedForGood = (spec: ReportSpec, { saved }: SearchState): boolean => Boo
 /** What a saved answer says about its own price. */
 interface AnswerBill { queued: boolean; billedUsd: number | null; costUsd: number }
 
-// A search from the queue was billed when it was handed in, so its answer names no bill.
+// A search from the queue was billed when it was handed in. Its answer states the final price, which can be lower.
 function billOf({ page, costUsd }: DataForSeoRequestCheckpoint): AnswerBill {
   const queued = page.request.path === DATAFORSEO_QUEUE_PATHS.handIn;
   return { queued, billedUsd: queued ? null : billedDataForSeoCost(page.response), costUsd };
@@ -2877,13 +2880,13 @@ interface StorableReport {
  * open search, and for answers of an earlier version, which name no searches, today's settings decide:
  * null while they ask for an open search, and else it is no part of the report. Null also when there is
  * no answer that can be used. An answer in DataForSEO's queue counts as one until the repair has
- * `collected` those that it can get. */
+ * `collected` those that it can get. One that it could not get may have been paid for, and was lost. */
 function savedReport({ searches, current, unplanned }: RepairState, report: ReportSpec, today: string, collected = false): StorableReport | null {
   const waits = (one: SearchState) => !collected && !isAnswered(one) && !failedForGood(report, one) && isInQueue(one) && one.asks !== null;
   const hasAnswer = (one: SearchState) => isAnswered(one) || waits(one);
   const isOpen = (search: string) => {
     const one = searches.get(search)!;
-    return !hasAnswer(one) && !failedForGood(report, one) && !wasPaidFor(one);
+    return !hasAnswer(one) && !failedForGood(report, one) && !mayBePaid(one);
   };
   const all = [...searches.values()], answered = all.filter(hasAnswer);
   if (answered.length === 0) return null;
@@ -2941,9 +2944,9 @@ async function collectWaiting(env: IngestEnv, item: PlannedReport, date: string,
       }),
       handIn: () => Promise.reject(new Error('A repair hands no search in.')),
     }, { asset: target.asset, reportDate: date, requestHash: requestHashOf(key), identity: one.search, ticket: one.ticket }, serpPanelCallUsd('queue'));
-    if (!asker.reached) return false;
-    if (step.kind !== 'answered') {
-      if (!queueTimeIsOver(one, budget.requestClock())) return false;
+    if (!asker.reached || step.kind !== 'answered') {
+      // DataForSEO still has an answer that it refuses to give, until it deletes it.
+      if (!queueTimeIsOver(one, budget.requestClock(), asker.reached ? QUEUE_ANSWER_LIMIT_MS : QUEUE_ANSWER_KEPT_MS)) return false;
       continue;
     }
     let parsed: ParsedProviderResponse;
@@ -2964,7 +2967,7 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
   const { lane, signal } = queue.budget, today = requestedAt.slice(0, 10);
   const objects = await signalObjectScope(env);
   let candidates: Awaited<ReturnType<typeof repairCandidates>>;
-  try { candidates = await repairCandidates(env, plan, today, objects, resumes, signal); }
+  try { candidates = await repairCandidates(env, plan, panel, today, objects, resumes, signal); }
   catch (error) {
     lane.assertHeld();
     signal?.throwIfAborted();
@@ -2975,17 +2978,21 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
   }
   const recovered: DataForSeoDumpOutcome[] = [];
   let left = 0;
-  for (const { item, date } of candidates) {
+  for (const { item, date, failed } of candidates) {
     const { target, report } = item;
     signal?.throwIfAborted();
     try {
-      let saved = savedReport(await repairState(env, item, panel, date, today, signal), report, today);
+      let state = await repairState(env, item, panel, date, today, signal);
+      let saved = savedReport(state, report, today);
       if (saved && saved.waiting.length > 0) {
         if (!await collectWaiting(env, item, date, saved.waiting, queue)) {
           left += 1;
           continue;
         }
-        saved = savedReport(await repairState(env, item, panel, date, today, signal), report, today, true);
+        state = await repairState(env, item, panel, date, today, signal);
+        saved = savedReport(state, report, today, true);
+        // DataForSEO got none of the searches, so this is no report that was lost.
+        if (!saved && !failed && ![...state.searches.values()].some(mayBePaid)) continue;
       }
       if (!saved) throw new SignalError(DATAFORSEO_UNRECOVERABLE_ERROR, 'The original report cannot be reconstructed from confirmed saved responses.');
       const { answers: keys, without, unansweredPages } = saved;
@@ -3157,7 +3164,7 @@ async function writeDataForSeoCheckpoint(
 }
 
 /** A search and its answer, as a report archives them. `queued` is set for one from the queue: its
- * answer is free to fetch, so it does not carry the price that was paid for the search. */
+ * answer states the final price, and the page keeps the one that was recorded when it was handed in. */
 const answerPage = (spec: ReportSpec, { body, label }: AskedSearch, answer: { body: unknown; attempts: number },
   queued: { taskId?: string; costUsd: number } | null): DumpPage => ({
   request: {

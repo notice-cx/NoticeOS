@@ -1,14 +1,16 @@
 // A customer server's own schedule, journal and paid collector, against a
 // private Postgres, an invented DataForSEO and a clock the test moves. Nothing
 // here can reach a network: the bundled Worker's `fetch` is the invented one.
+import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { mock } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { CUSTOMER_COLLECTION_HEALTH_URL } from '../customer-collection.mts';
 import { customerCollectionPolicy } from '../customer-collection-policy.mts';
-import { DATAFORSEO_ACCOUNT_PATH, DATAFORSEO_ORIGIN, DATAFORSEO_REPORT_PATHS } from '../customer-dataforseo-egress.mts';
+import { DATAFORSEO_ACCOUNT_PATH, DATAFORSEO_ORIGIN, DATAFORSEO_QUEUE_PATHS, DATAFORSEO_REPORT_PATHS } from '../customer-dataforseo-egress.mts';
 import { createCustomerSchedules } from '../customer-schedule-tick.mjs';
 import { startPlan } from '../start.mjs';
 import { openDevelopmentStart } from '../start-development.mjs';
@@ -19,8 +21,9 @@ import { availableCustomerPort } from './customer-ports.mjs';
 const MINUTE = 60_000;
 const SEARCHES = [DATAFORSEO_REPORT_PATHS.panel, DATAFORSEO_REPORT_PATHS.aiMode].map(report => '/v3' + report);
 
-/** The real scheduling entrypoint, bundled for Node. */
-async function loadCustomerSchedule(root) {
+/** The real scheduling entrypoint, bundled for Node. With `live`, the switch is turned back, and each
+ * search is answered in the call that asks for it. */
+async function loadCustomerSchedule(root, live) {
   const ingest = createRequire(path.join(REPO_ROOT, 'workers/ingest/package.json'));
   const { build } = createRequire(ingest.resolve('wrangler/package.json'))('esbuild');
   const outfile = path.join(root, 'customer-schedule.mjs');
@@ -28,6 +31,11 @@ async function loadCustomerSchedule(root) {
     stdin: { resolveDir: path.join(REPO_ROOT, 'workers/ingest/src'), loader: 'ts',
       contents: "export { CustomerSchedule } from './customer-schedule.ts'; export { forgetIsolateState } from './isolate-state.ts';" },
     plugins: [{ name: 'fixture', setup(builder) {
+      if (live) builder.onLoad({ filter: /contract\/src\/search-terms\.mts$/ }, args => {
+        const [before, after, ...rest] = readFileSync(args.path, 'utf8').split("SERP_PANEL_DELIVERY: SerpPanelDelivery = 'queue'");
+        assert.ok(after !== undefined && rest.length === 0);
+        return { loader: 'ts', contents: `${before}SERP_PANEL_DELIVERY: SerpPanelDelivery = 'live'${after}` };
+      });
       builder.onResolve({ filter: /^cloudflare:workers$/ }, () => ({ path: 'workers', namespace: 'fixture' }));
       builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
         contents: 'export class WorkerEntrypoint { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }' }));
@@ -74,7 +82,8 @@ function movedClock(startAt) {
  * searches it tracks; each search is bought once on a phone and once on a
  * desktop. `answer` may replace the provider's answer to one paid call, and
  * `part` the paid Worker's answer to one part of a collection. `briefings`
- * connects a model, so that a person may ask for a briefing. */
+ * connects a model, so that a person may ask for a briefing. `live` turns the
+ * switch from DataForSEO's queue back to live searches. */
 export async function openPaidSchedule(root, options) {
   const db = await openDevelopmentStart(startPlan({ dir: path.join(root, 'customer'), port: await availableCustomerPort() }), { profile: 'hosted' });
   const clock = movedClock(options.startAt), globalFetch = globalThis.fetch;
@@ -88,7 +97,7 @@ export async function openPaidSchedule(root, options) {
 }
 
 async function paidSchedule(root, db, clock, release, { startAt, sites, families = ['serp-panel'], cap = 25, searchMs = 81_000, otherMs = 5_000,
-  schedules = {}, answer = () => undefined, part = () => undefined, googleArchives = 0, briefings = false }) {
+  schedules = {}, answer = () => undefined, part = () => undefined, googleArchives = 0, briefings = false, live = false }) {
   const binding = { workspaceId: randomUUID(), serviceId: randomUUID() }, ws = binding.workspaceId;
   const credentialsKey = randomBytes(32).toString('base64'), connectionId = randomUUID();
   const names = Object.keys(sites), objects = new Map(), purchases = [], runs = [], log = [];
@@ -138,15 +147,20 @@ async function paidSchedule(root, db, clock, release, { startAt, sites, families
       return { objects: keys.map(key => ({ key })), delimitedPrefixes: [...new Set(keys.map(key => prefix + key.slice(prefix.length).split('/')[0] + '/'))] };
     },
   };
-  const { CustomerSchedule, forgetIsolateState } = await loadCustomerSchedule(root);
-  const killed = [];
+  const { CustomerSchedule, forgetIsolateState } = await loadCustomerSchedule(root, live);
+  const killed = [], queue = new Map();
   let current, died, parts = 0;
   const spend = ms => clock.moveTo(clock.now() + ms, () => current?.tick());
   globalThis.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.origin === DATAFORSEO_ORIGIN && url.pathname === DATAFORSEO_ACCOUNT_PATH) return Response.json({ status_code: 20000, money: { balance: 40 } });
     if (url.origin !== DATAFORSEO_ORIGIN) return new Response(null, { status: 204 });
+    const path = url.pathname.slice('/v3'.length), free = result => Response.json({ status_code: 20000, cost: 0, tasks: [{ cost: 0, ...result }] });
+    const handed = path.startsWith(DATAFORSEO_QUEUE_PATHS.result) ? queue.get(path.slice(DATAFORSEO_QUEUE_PATHS.result.length)) : undefined;
+    if (handed) return clock.now() < handed.readyAt ? free({ status_code: 40602, result: null }) : free({ status_code: 20000, result: handed.result });
     const [task] = JSON.parse(init.body), search = SEARCHES.includes(url.pathname);
+    if (path === DATAFORSEO_QUEUE_PATHS.accepted) return free({ status_code: 20000, result: Array.from(queue, ([id, { tag, readyAt }]) => ({ id, readyAt, metadata: { tag } }))
+      .filter(({ readyAt }) => clock.now() >= readyAt) });
     const call = { site: task.tag.split(':')[0], report: task.tag.split(':')[1], request: `${url.pathname} ${init.body}`, at: clock.now(), index: purchases.length };
     purchases.push(call);
     const aborted = new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal.reason), { once: true }));
@@ -156,9 +170,14 @@ async function paidSchedule(root, db, clock, release, { startAt, sites, families
     const other = await answer(call);
     init.signal?.throwIfAborted();
     if (other instanceof Error) throw other;
+    const result = [{ items_count: 1, items: [{ type: 'organic', rank_group: 1, rank_absolute: 1, domain: call.site, url: `https://${call.site}/` }] }];
+    if (!other && path === DATAFORSEO_QUEUE_PATHS.handIn) {
+      const id = randomUUID();
+      queue.set(id, { tag: task.tag, readyAt: clock.now() + 5 * MINUTE, result });
+      return Response.json({ status_code: 20000, cost: 0.0024, tasks: [{ id, status_code: 20100, cost: 0.0024, result: null }] });
+    }
     const cost = search ? 0.004 : 0.02;
-    return other ?? Response.json({ status_code: 20000, cost, tasks: [{ status_code: 20000, cost,
-      result: [{ items_count: 1, items: [{ type: 'organic', rank_group: 1, rank_absolute: 1, domain: call.site, url: `https://${call.site}/` }] }] }] });
+    return other ?? Response.json({ status_code: 20000, cost, tasks: [{ status_code: 20000, cost, result }] });
   };
   const env = { NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_SCHEDULE_GRANT_DB: { connectionString: db.grantConnectionString },
     NOTICEOS_WORKSPACE_DATABASE_URL: db.address, NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify(policy), NOTICEOS_CUSTOMER_PAID_SCHEDULE: true,
