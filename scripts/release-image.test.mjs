@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { RELEASE_REPOSITORY } from './published-image.mts';
+import { NOTICE_REPOSITORY, RELEASE_REPOSITORY } from './published-image.mts';
 import { mainImage, pullReleaseImage } from './stack-deploy.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -69,12 +71,29 @@ test('with nothing published it builds here and says why; --build never asks the
 
 test('the release workflow publishes to the repository the commands pull from, only after CI passes on main', () => {
   const workflow = readFileSync(path.join(ROOT, '.github/workflows/release-image.yml'), 'utf8');
-  assert.ok(!workflow.includes(RELEASE_REPOSITORY), 'the workflow reads the repository from scripts/published-image.mts rather than restating it');
+  assert.ok(![RELEASE_REPOSITORY, NOTICE_REPOSITORY].some(name => workflow.includes(name)), 'the workflow reads the repositories from scripts/published-image.mts rather than restating them');
   assert.match(workflow, /RELEASE_REPOSITORY/u);
   assert.match(workflow, /workflows: \[CI\]/u);
   assert.match(workflow, /conclusion == 'success'/u);
-  const order = ['--build-only', 'ci-release-image.sh platform', 'ci-start-release-image.sh "$REPOSITORY:$COMMIT-', 'ci-release-image.sh index'].map(step => workflow.indexOf(step));
-  assert.ok(order[0] > 0 && order.every((at, i) => i === 0 || order[i - 1] < at), 'each image is checked as pushed, before a tag an installation pulls names it');
+  const order = ['--build-only', 'ci-release-image.sh platform', 'ci-start-release-image.sh "$REPOSITORY:$COMMIT-', 'ci-release-image.sh index', 'ci-release-image.sh copy'].map(step => workflow.indexOf(step));
+  assert.ok(order[0] > 0 && order.every((at, i) => i === 0 || order[i - 1] < at), 'each image is checked as pushed, before a tag an installation pulls names it; the second name comes last');
   for (const platform of ['linux/amd64', 'linux/arm64']) assert.ok(workflow.includes(platform), platform);
   assert.match(workflow, /actions\/attest-build-provenance@/u);
+});
+
+test('a commit published during the copy leaves main as its image under both names, never the older one', (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'nos-release-image-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // This registry's main moves from the older image to the newer one while the first write of main runs.
+  writeFileSync(path.join(dir, 'docker'), `#!/bin/sh
+case "$3" in
+  inspect) if [ -f "${dir}/moved" ]; then echo '{"digest":"sha256:newer"}'; else echo '{"digest":"sha256:older"}'; fi ;;
+  create) echo "$5 $6" >> "${dir}/written"; case "$5" in *:main) touch "${dir}/moved" ;; esac ;;
+esac
+`, { mode: 0o755 });
+  const result = spawnSync('bash', [path.join(ROOT, 'scripts/ci-release-image.sh'), 'copy', 'example/new'],
+    { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, COMMIT, REPOSITORY: 'example/old' } });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readFileSync(path.join(dir, 'written'), 'utf8').trim().split('\n'), [`example/new:${COMMIT} example/old:${COMMIT}`,
+    'example/new:main example/old@sha256:older', 'example/new:main example/old@sha256:newer']);
 });
