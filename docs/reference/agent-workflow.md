@@ -352,11 +352,8 @@ push to `main` publishes it. Once CI passes on a push to `main`, the
 `Release image` workflow builds that commit's app image and pushes it under a
 name no installation pulls. On each platform it runs the same script on the
 pushed image, and the existing installation there runs the image `main` names
-until then. It also sets up an installation with that older image's own launcher,
-as with Docker alone, which updates to the new image and rolls back with its own
-command and must keep a row in its database. It skips the rollback when the new
-version changes the database, because a rollback then refuses. The commit and
-`main` tags name the new image only if all of this succeeds. `os:setup` and `os:update` fetch it
+until then. The commit and `main` tags name the new image only if every service
+becomes healthy in both. `os:setup` and `os:update` fetch it
 (`RELEASE_REPOSITORY` in `scripts/published-image.mts`).
 
 The full gates run in CI; they are not a mandatory local pre-merge run. Locally,
