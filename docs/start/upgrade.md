@@ -9,7 +9,9 @@ Follow this page to move a running installation to a newer release without losin
 
 ## Upgrading from NoticeOS
 
-Notice is the new product name. Keep your existing installation folder, settings and connections. Use the same `pnpm os:*` commands or `~/noticeos/noticeos` launcher. The `notice-cx/NoticeOS` repository, `@noticeos/*` packages, Docker image, `NOTICEOS_*` settings and `X-NoticeOS-Actor` header retain their names. Older links still work.
+Notice is the new product name. Keep your existing installation folder, settings and connections. Use the same `pnpm os:*` commands or `~/noticeos/noticeos` launcher. The `@noticeos/*` packages, Docker image, `NOTICEOS_*` settings and `X-NoticeOS-Actor` header retain their names.
+
+The repository is now `notice-cx/Notice`. GitHub forwards older links and existing checkouts from `notice-cx/NoticeOS`. It does not forward actions: if a workflow calls the [codebase report action](../guides/measure-your-codebase.md), change its address to `notice-cx/Notice/.github/actions/codebase-report@main`.
 
 ## Before you begin
 
@@ -127,7 +129,7 @@ The demo has its own updater, `deploy/demo/update.sh`, which builds the target c
 - The update reports that the published image "was not built from this checkout's source": nothing changed. Run `pnpm os:update -- --build` to build it here.
 - The update stops on changed source, declarations or image labels: the stack changed between preparing and applying the plan. Run `pnpm os:status`, then update again. See [Troubleshooting](/operate/troubleshooting#when-an-update-stops).
 
-The policy itself is in [the release policy](../reference/release-policy.md). The migration tool's full contract is at https://github.com/notice-cx/NoticeOS/blob/main/db/postgres/README.md#applying-it-to-an-installations-own-database.
+The policy itself is in [the release policy](../reference/release-policy.md). The migration tool's full contract is at https://github.com/notice-cx/Notice/blob/main/db/postgres/README.md#applying-it-to-an-installations-own-database.
 
 ## Next steps
 

@@ -127,7 +127,7 @@ feed. Access and setup errors appear immediately; overdue readings still show
 - The row shows **Failing** with a **Reconnect** button: the key was rejected or most assets failed their latest attempt. Select **Reconnect** and enter the key again.
 - **Start collecting** does not run: the collection's job is **Paused**. Resume it on the **Manage** panel first.
 
-More symptoms are in [Troubleshooting](/operate/troubleshooting). Every source, what it provides, its limits and how it fails is in [doc 11, Integrations & economics](../11-integrations.md); what each state means on an asset's row is at https://github.com/notice-cx/NoticeOS/blob/main/config/integrations.README.md.
+More symptoms are in [Troubleshooting](/operate/troubleshooting). Every source, what it provides, its limits and how it fails is in [doc 11, Integrations & economics](../11-integrations.md); what each state means on an asset's row is at https://github.com/notice-cx/Notice/blob/main/config/integrations.README.md.
 
 ## Next steps
 

@@ -115,7 +115,7 @@ While both keys are present, every read tries the current key and then the previ
 - A card still shows **Legacy env**: the credential is still stored in the environment file. Select **Import from this machine**.
 - `creds:rotate-key` exits non-zero: a row could not be re-encrypted. Keep `CREDENTIALS_KEY_PREVIOUS` in place and run the sweep again before removing it. See [Troubleshooting](/operate/troubleshooting).
 
-The line between bootstrap secrets and integration credentials is written once, in [doc 06, Operations & self-observability](../06-operations.md#bootstrap-secrets-vs-integration-credentials). The credential commands are at https://github.com/notice-cx/NoticeOS/blob/main/scripts/README.md#credentials-credscheck.
+The line between bootstrap secrets and integration credentials is written once, in [doc 06, Operations & self-observability](../06-operations.md#bootstrap-secrets-vs-integration-credentials). The credential commands are at https://github.com/notice-cx/Notice/blob/main/scripts/README.md#credentials-credscheck.
 
 ## Next steps
 

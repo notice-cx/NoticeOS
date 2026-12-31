@@ -126,7 +126,7 @@ recursive workspace test does not run `scripts/*.test.mjs`.
 
 ### Merging into main
 
-The [merge queue](https://github.com/notice-cx/NoticeOS/queue/main) is required
+The [merge queue](https://github.com/notice-cx/Notice/queue/main) is required
 for `main`. Resolve review threads and use GitHub's auto-merge or queue action.
 GitHub requires the `build` and `CodeRabbit` checks and squashes each pull
 request when it merges.

@@ -202,7 +202,7 @@ The command does not stop: `os:update` or `os:setup` builds the image here, whic
 Expected. Take a backup, run `pnpm os:migrate -- --apply`, then `pnpm os:update` again. See [Upgrade](/start/upgrade#apply-database-changes).
 
 **`os:update` prints that main changes the Postgres roles.**
-That is operator maintenance on the database, outside an app update. Follow the Postgres host guide on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/db/postgres/host/README.md.
+That is operator maintenance on the database, outside an app update. Follow the Postgres host guide on GitHub: https://github.com/notice-cx/Notice/blob/main/db/postgres/host/README.md.
 
 **"Application update failed: … The previous image is healthy again."**
 The update was undone and nothing else changed. The message names the check that failed. When the new app did not become healthy, it also names the file that keeps that app's last log lines; the last `REFUSING` or error line there is the cause.
@@ -267,7 +267,7 @@ A service is stopped, starting or unhealthy. Read `~/noticeos/noticeos logs <ser
 Expected. Take a backup, run `~/noticeos/noticeos migrate --apply`, then update again. See [Install with Docker](/start/install-with-docker#apply-database-changes-first).
 
 **"the new version changes the Postgres roles; that is operator maintenance".**
-Follow the Postgres host guide on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/db/postgres/host/README.md.
+Follow the Postgres host guide on GitHub: https://github.com/notice-cx/Notice/blob/main/db/postgres/host/README.md.
 
 **"… carries no commit or schema; it is not a published Notice image."**
 `NOTICEOS_IMAGE` names an image that was not published from `main`. Unset it to update from the published one.
@@ -330,4 +330,4 @@ Ntasks gave no export; the backup's record names why ([Keep tasks in Ntasks](/gu
 `pnpm os:status` and `pnpm os:logs -- --lines 200` print redacted output that is safe to paste into an issue.
 :::
 
-Related: [Daily operations](/operate/daily-operations), [Backups and restore](/operate/backups-and-restore), [Scheduled jobs](/operate/scheduled-jobs). The runner's recovery contract is on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/scripts/README.md#agent-recovery-contract.
+Related: [Daily operations](/operate/daily-operations), [Backups and restore](/operate/backups-and-restore), [Scheduled jobs](/operate/scheduled-jobs). The runner's recovery contract is on GitHub: https://github.com/notice-cx/Notice/blob/main/scripts/README.md#agent-recovery-contract.

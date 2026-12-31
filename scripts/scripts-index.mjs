@@ -159,7 +159,7 @@ export function renderDocsPage(block) {
     '',
     '# Commands',
     '',
-    'Every command is a `pnpm` script in the repository\'s `package.json`. Run one from a checkout as `pnpm <name>`; pass a script\'s own options after `--`, for example `pnpm os:migrate -- --apply`. The procedures behind the commands that need one are in [`scripts/README.md`](https://github.com/notice-cx/NoticeOS/blob/main/scripts/README.md).',
+    'Every command is a `pnpm` script in the repository\'s `package.json`. Run one from a checkout as `pnpm <name>`; pass a script\'s own options after `--`, for example `pnpm os:migrate -- --apply`. The procedures behind the commands that need one are in [`scripts/README.md`](https://github.com/notice-cx/Notice/blob/main/scripts/README.md).',
     '',
     block,
     '',

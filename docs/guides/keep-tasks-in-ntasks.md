@@ -61,7 +61,7 @@ The copied section gives the agent these steps:
 4. Call `list_tasks` first. Add a comment to matching work with `comment_on_task`; otherwise call `create_task` with the copied fields.
 5. Put the task ID in the commits, call `claim_task` before starting, and call `close_task` with evidence when the work is done.
 
-The labels and the five `noticeos_*` metadata fields connect the task to the row it came from, so keep them as copied. [Handoff metadata](https://github.com/notice-cx/NoticeOS/blob/main/config/beads.README.md#handoff-metadata) lists them.
+The labels and the five `noticeos_*` metadata fields connect the task to the row it came from, so keep them as copied. [Handoff metadata](https://github.com/notice-cx/Notice/blob/main/config/beads.README.md#handoff-metadata) lists them.
 
 ## Who Ntasks records
 

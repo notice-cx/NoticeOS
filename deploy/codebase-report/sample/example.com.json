@@ -2,7 +2,7 @@
   "asset": "example.com",
   "generatedAt": "2026-10-15T01:16:17Z",
   "repository": {
-    "remote": "github.com/notice-cx/NoticeOS",
+    "remote": "github.com/notice-cx/Notice",
     "ref": "main",
     "commit": "7ec5ee9da706d4fd5c4eb3333989aae9927fd750",
     "committedAt": "2026-10-14T23:53:33Z"

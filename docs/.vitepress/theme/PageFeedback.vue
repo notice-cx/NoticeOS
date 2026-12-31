@@ -6,7 +6,7 @@ import { useData } from 'vitepress';
 // Nothing is tracked: an answer opens a prefilled GitHub issue naming the page,
 // so a reader's note lands where the page is fixed.
 const { page, site } = useData();
-const repo = 'https://github.com/notice-cx/NoticeOS';
+const repo = 'https://github.com/notice-cx/Notice';
 const answered = ref<'yes' | 'no' | null>(null);
 const reasons = ["I couldn't find what I needed", 'It was hard to understand', 'It is out of date', 'Something is incorrect'];
 const pagePath = computed(() => `docs/${page.value.filePath}`);

@@ -448,7 +448,7 @@ that name:
 
 | Name | What finds its part by it |
 |---|---|
-| `notice-cx/NoticeOS`, the repository | clone links, and the path of the codebase report Action in other repositories' workflows |
+| `notice-cx/NoticeOS`, the earlier address of the repository `notice-cx/Notice` | links and clones made under it, which GitHub forwards |
 | `ghcr.io/notice-cx/noticeos`, `ghcr.io/notice-cx/noticeos-codebase-report` | every installation that updates from a published image |
 | the `noticeos` launcher, the `~/noticeos` folder and the `noticeos` Compose service | the commands of an installation without a checkout, and its containers |
 | `@noticeos/*` | imports between the repository's private packages |
@@ -457,6 +457,10 @@ that name:
 | `NoticeOS-Hygiene/1.0` and the other request names | a site's firewall rules and logs |
 | `NoticeOS Tower`, the Tower's name as a connected app of Ntasks | Ntasks, which finds the app it already has by this name and the Tower's address |
 | `/start/what-is-noticeos`, `/concepts/how-noticeos-thinks` | links to these documentation pages |
+
+Never create a repository at the earlier address: that ends the forwarding.
+GitHub does not forward Actions, so a workflow that calls the codebase report
+Action needs the address `notice-cx/Notice`.
 
 `scripts/product-name.test.mjs` reads the text files that Git tracks. It does not
 read tests and their invented data, the settings files in `config/`, dated reports

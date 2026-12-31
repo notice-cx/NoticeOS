@@ -10,7 +10,7 @@ This page covers the nightly backup and how to rehearse a restore before you nee
 ## Before you begin
 
 - An absolute offsite folder that already exists and that a sync client (Google Drive, Dropbox, iCloud Drive, a mounted share) copies off the machine. Give each installation an offsite folder of its own. Two machines save their backups under the same dates, and a sync client can mix two folders of one name. If two installations share a folder by mistake, each one removes only the backups it made, with two exceptions: an earlier version removes the backups of both, and a clone also removes the ones from before it was cloned.
-- The stack's backup worker (`deploy/compose/backup.compose.yaml`), which `pnpm os:setup` includes unless given `--without-backup`. Its contract is on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/deploy/compose/backup.README.md.
+- The stack's backup worker (`deploy/compose/backup.compose.yaml`), which `pnpm os:setup` includes unless given `--without-backup`. Its contract is on GitHub: https://github.com/notice-cx/Notice/blob/main/deploy/compose/backup.README.md.
 
 ### What is backed up
 
@@ -77,7 +77,7 @@ The stack takes a backup nightly at **04:00 UTC**; `pnpm os:backup` takes one no
 
 ### After a power cut
 
-On a Linux server whose disk keeps what it reports as written, Notice keeps every saved change. On a Mac, changes from the last moments before the cut can be lost, because the container app decides when they reach the drive. If the database does not start afterwards, restore the latest backup: you lose what changed since it was taken, up to one day when the last nightly run succeeded. [What this rests on](https://github.com/notice-cx/NoticeOS/blob/main/db/postgres/host/README.md#after-a-power-cut).
+On a Linux server whose disk keeps what it reports as written, Notice keeps every saved change. On a Mac, changes from the last moments before the cut can be lost, because the container app decides when they reach the drive. If the database does not start afterwards, restore the latest backup: you lose what changed since it was taken, up to one day when the last nightly run succeeded. [What this rests on](https://github.com/notice-cx/Notice/blob/main/db/postgres/host/README.md#after-a-power-cut).
 
 ## Set where it goes and how long it is kept
 
@@ -128,7 +128,7 @@ Adding a repository to Tasks never authorizes a production export; only this fil
 Restore into **isolated stores first**, never over the live ones.
 
 1. In the dated folder, open `RESTORE.md`. It lists each part and its result.
-2. **Postgres:** prepare the roles and an empty owner-owned database, then restore the dump into it **without** applying migrations first. The exact steps are on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/db/postgres/host/README.md#backup-and-restore.
+2. **Postgres:** prepare the roles and an empty owner-owned database, then restore the dump into it **without** applying migrations first. The exact steps are on GitHub: https://github.com/notice-cx/Notice/blob/main/db/postgres/host/README.md#backup-and-restore.
 3. **Raw archive:** work in the dated folder. If the set holds `report-files.tar.gz`, unpack it. This creates `report-files/`:
 
    ```sh
@@ -197,7 +197,7 @@ Folders that a sync client or the file system keeps there, such as `.tmp.drivedo
 - The backup failed on **Task hub**: Ntasks gave no export. The backup's record names why ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)).
 - A concurrent attempt fails before copying: a backup does not run while another is in progress. Wait for it to finish.
 
-More symptoms are in [Troubleshooting](/operate/troubleshooting). The operation's full contract is on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/scripts/README.md#backups--restore and https://github.com/notice-cx/NoticeOS/blob/main/config/host-backup.README.md.
+More symptoms are in [Troubleshooting](/operate/troubleshooting). The operation's full contract is on GitHub: https://github.com/notice-cx/Notice/blob/main/scripts/README.md#backups--restore and https://github.com/notice-cx/Notice/blob/main/config/host-backup.README.md.
 
 ## Next steps
 

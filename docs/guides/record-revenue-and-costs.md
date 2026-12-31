@@ -101,7 +101,7 @@ Do not edit a past month's figure to "fix" history. A booked month is never chan
 - A declared cost shows in **Declared, by asset** but not in **Direct cost**: the two differ until the month's cost import runs.
 - An asset row shows a **No trend** dash: the months mix currencies or one month has no figure. See [Troubleshooting](/operate/troubleshooting).
 
-Recurring costs, their fields and booking rules are on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/config/recurring-costs.README.md; domain orders: https://github.com/notice-cx/NoticeOS/blob/main/config/domain-costs.README.md; Mediavine revenue, retries and reconciliation: [doc 11, Integrations & economics](../11-integrations.md#mediavine-revenue).
+Recurring costs, their fields and booking rules are on GitHub: https://github.com/notice-cx/Notice/blob/main/config/recurring-costs.README.md; domain orders: https://github.com/notice-cx/Notice/blob/main/config/domain-costs.README.md; Mediavine revenue, retries and reconciliation: [doc 11, Integrations & economics](../11-integrations.md#mediavine-revenue).
 
 ## Next steps
 

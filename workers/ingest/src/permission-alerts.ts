@@ -8,7 +8,7 @@ const WARN_DAYS = 30;
 // An error is also sent as a message, so the last week does not depend on someone opening Alerts.
 const URGENT_DAYS = 7;
 // The server has no checkout, so the alert names the guide's steps, not a repository command.
-const GUIDE = 'https://github.com/notice-cx/NoticeOS/blob/main/deploy/cloud/server.md#renew-the-yearly-collection-permission';
+const GUIDE = 'https://github.com/notice-cx/Notice/blob/main/deploy/cloud/server.md#renew-the-yearly-collection-permission';
 
 /** Warn before the yearly permission a workspace's scheduled jobs run under
  * ends: no job runs after that date, so nothing else could say so. A renewal
