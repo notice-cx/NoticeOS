@@ -6,6 +6,8 @@
 
 /** Where main's published app images are: one per commit, tagged with the commit and `main`. */
 export const RELEASE_REPOSITORY = 'ghcr.io/notice-cx/noticeos';
+/** The same images under the product's name: the release workflow gives each one this name after the one above. */
+export const NOTICE_REPOSITORY = 'ghcr.io/notice-cx/notice';
 export const REVISION_LABEL = 'org.opencontainers.image.revision';
 
 const REVISION = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;

@@ -25,10 +25,14 @@ done
 
 export GITHUB_OUTPUT="$RUNNER_TEMP/fixture-output"
 bash scripts/ci-release-image.sh index
+copy=127.0.0.1:5000/copy
+bash scripts/ci-release-image.sh copy "$copy"
 digest=$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")
-for tag in "$COMMIT" main; do
-  docker buildx imagetools inspect "$REPOSITORY:$tag" --raw | jq -e --arg commit "$COMMIT" '
+for name in "$REPOSITORY:$COMMIT" "$REPOSITORY:main" "$copy:$COMMIT" "$copy:main"; do
+  docker buildx imagetools inspect "$name" --raw | jq -e --arg commit "$COMMIT" '
     .annotations["org.opencontainers.image.revision"] == $commit and
     ([.manifests[].platform | .os + "/" + .architecture] | sort) == ["linux/amd64", "linux/arm64"]'
-  test "$(docker buildx imagetools inspect "$REPOSITORY:$tag" --format '{{json .Manifest}}' | jq -er .digest)" = "$digest"
+  test "$(docker buildx imagetools inspect "$name" --format '{{json .Manifest}}' | jq -er .digest)" = "$digest"
 done
+# Every layer is in the copy's own repository too.
+docker pull --quiet --platform linux/amd64 "$copy:main"

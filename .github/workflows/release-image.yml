@@ -9,7 +9,8 @@ name: Release image
 # its own native runner with the same command an installation builds with and
 # pushed under a name no installation pulls. The commit and main tags name it
 # only after it was pulled back there, a new installation started from it and an
-# existing one updated to it (scripts/ci-start-release-image.sh).
+# existing one updated to it (scripts/ci-start-release-image.sh). The app image
+# then also gets the product's name, NOTICE_REPOSITORY in the same file.
 
 on:
   workflow_run:
@@ -89,7 +90,7 @@ jobs:
         with:
           node-version-file: .node-version
       - id: repository
-        run: echo "name=$(node --input-type=module -e "const m = await import('./scripts/published-image.mts'); console.log(m.RELEASE_REPOSITORY)")" >> "$GITHUB_OUTPUT"
+        run: node --input-type=module -e "const m = await import('./scripts/published-image.mts'); console.log('name=' + m.RELEASE_REPOSITORY + '\nnotice=' + m.NOTICE_REPOSITORY)" >> "$GITHUB_OUTPUT"
       - env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
@@ -108,6 +109,12 @@ jobs:
           # The record lists an image on the organization's Linked artifacts page,
           # which nothing here reads. It needs artifact-metadata: write.
           create-storage-record: false
+      # Last, so that a failure here leaves the name installations pull published.
+      # The digest stays the same, so the attestation covers both names.
+      - env:
+          REPOSITORY: ${{ steps.repository.outputs.name }}
+          NOTICE_REPOSITORY: ${{ steps.repository.outputs.notice }}
+        run: bash scripts/ci-release-image.sh copy "$NOTICE_REPOSITORY"
 
   # The codebase report's measurement image (deploy/codebase-report), built
   # and published the same way as the app image, under the app image's name

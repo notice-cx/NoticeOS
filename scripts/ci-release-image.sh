@@ -46,5 +46,12 @@ case "$1" in
       | .digest | select(test("^sha256:[0-9a-f]{64}$"))' "$metadata")
     echo "digest=$digest" >> "$GITHUB_OUTPUT"
     ;;
+  copy)
+    # From the tags, not this run's digest: when two commits publish at once,
+    # main means the same image in both repositories.
+    for tag in "$COMMIT" main; do
+      docker buildx imagetools create --tag "$2:$tag" "$REPOSITORY:$tag"
+    done
+    ;;
   *) exit 2 ;;
 esac
