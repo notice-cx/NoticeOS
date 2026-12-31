@@ -5,6 +5,8 @@
 // here judges a visit. A page, an alert or another finding that needs a bot
 // count calls these functions, so no two places can count differently.
 
+import { burstNotes } from './bot-bursts.mts';
+
 export type BotCertainty = 'high' | 'medium' | 'low';
 
 /** `unclear` is an answer: something is odd, and people could still explain it. */
@@ -165,7 +167,8 @@ export interface BotNote {
   text: string;
   /** The group or crowd it is about. */
   ref: string | null;
-  /** True when a burst large enough to change the totals began on `date`. */
+  /** True for a burst: a bot that Notice is at least fairly sure of, or a person
+   * confirmed, was new and large from `date`. */
   alert: boolean;
 }
 
@@ -332,14 +335,14 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
     day.notChecked -= unchecked;
     day.bots = (day.bots ?? 0) + people + unchecked;
   }
-  return {
-    ...report,
-    days: report.days.map((day) => days.get(day.date) ?? day),
-    groups,
-    crowds,
-    notes: report.notes.filter((note) => note.ref === null || !wanted.has(note.ref) ||
-      wanted.get(note.ref) === (note.kind === 'crowd' ? 'people' : 'bot')),
-  };
+  const corrected = { ...report, days: report.days.map((day) => days.get(day.date) ?? day), groups, crowds };
+  // A sentence about a burst counts every bot of its days, so any correction can
+  // change it.
+  const bursts = burstNotes(corrected);
+  const kept = report.notes.filter((note) => note.kind !== 'bot-burst' &&
+    (note.ref === null || !wanted.has(note.ref) || wanted.get(note.ref) === (note.kind === 'crowd' ? 'people' : 'bot')) &&
+    !(note.kind === 'page-crawl' && bursts.some((burst) => burst.date <= note.date && burst.to >= note.date)));
+  return { ...corrected, notes: [...kept, ...bursts].sort((left, right) => left.date.localeCompare(right.date)) };
 }
 
 /** One side of a fix: the counted days, and the group's visits on them. */
@@ -440,4 +443,60 @@ export function directVisitReading(report: BotReport): DirectVisitReading | null
     engagedShare: direct.engaged / direct.visits,
     engagedShareWithoutBots: rest > 0 ? (direct.engaged - botEngaged) / rest : null,
   };
+}
+
+const percent = (value: number | null): string => `${((value ?? 0) * 100).toFixed(1)}%`;
+
+/** The finding about Direct visits, as far as Bot Detector speaks in it. */
+export interface DirectVisitWords {
+  /** The end of its summary. */
+  summary: string;
+  evidence: { label: string; value: string; detail: string }[];
+  /** The value of its row "Possible causes". */
+  causes: string;
+}
+
+const AUTOMATED_ROW = 'Automated visits';
+const CAUSES_ROW = 'Possible causes';
+
+export function directVisitWords(reading: DirectVisitReading | null): DirectVisitWords {
+  const unknown = { summary: ' The reports measure this gap and do not show its cause.', causes: 'None confirmed' };
+  if (!reading) return { ...unknown, evidence: [] };
+  const described = `${wholeNumber(reading.visits)} direct visits that GA4 describes by device, ${reading.from} to ${reading.to}`;
+  if (reading.bots === 0) {
+    return {
+      ...unknown,
+      evidence: [{ label: AUTOMATED_ROW, value: 'None found',
+        detail: `Bot Detector looked at ${described}.${reading.unclear > 0 ? ` It cannot tell for ${wholeNumber(reading.unclear)} of them.` : ''}` }],
+    };
+  }
+  const change = reading.engagedShareWithoutBots === null ? ''
+    : ` Without them ${percent(reading.engagedShareWithoutBots)} of the described visits were engaged instead of ${percent(reading.engagedShare)}.`;
+  return {
+    summary: ` At least ${wholeNumber(reading.bots)} direct visits look automated.`,
+    causes: 'Partly automated visits',
+    evidence: [{ label: AUTOMATED_ROW, value: `At least ${wholeNumber(reading.bots)}`,
+      detail: `Bot Detector finds them among ${described}.${change}${reading.unclear > 0 ? ` It cannot tell for ${wholeNumber(reading.unclear)} more.` : ''}` }],
+  };
+}
+
+/**
+ * The findings of an analysis, with the one about Direct visits in step with a
+ * person's corrections. The analysis is stored with Notice's own verdicts, so
+ * that leaving a correction out stays the undo.
+ */
+export function correctDirectVisitFinding<Evidence extends { label: string; value: string; detail?: string }, Item extends { key: string; summary: string; evidence: Evidence[] }>(
+  items: Item[], report: BotReport, corrections: readonly BotCorrection[],
+): Item[] {
+  if (corrections.length === 0) return items;
+  const before = directVisitWords(directVisitReading(report));
+  const after = directVisitWords(directVisitReading(applyBotCorrections(report, corrections)));
+  return items.map((item) => (item.key !== 'direct-engagement-gap' ? item : {
+    ...item,
+    summary: item.summary.endsWith(before.summary) ? item.summary.slice(0, -before.summary.length) + after.summary : item.summary,
+    evidence: item.evidence.map((row) => ({
+      ...row,
+      ...(row.label === AUTOMATED_ROW ? after.evidence[0] : row.label === CAUSES_ROW ? { value: after.causes } : {}),
+    })),
+  }));
 }

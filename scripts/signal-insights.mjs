@@ -3,7 +3,7 @@
 // provider reports and carries its own date window, evidence and limitations.
 // Missing rows never imply zero and never produce a deprecation recommendation.
 
-import { directVisitReading } from '../packages/contract/src/bot-detector.mts';
+import { directVisitReading, directVisitWords } from '../packages/contract/src/bot-detector.mts';
 import { ESTIMATE_DAYS, FINDING_TRAFFIC, usualRate } from '../packages/contract/src/finding-traffic.mts';
 import { readJourneyDefinitions, readJourneyPeriod, readJourneySnapshot, journeyDefinitionId } from '../packages/contract/src/journeys.mts';
 import { posthogFunnelDefinitionId } from '../packages/contract/src/posthog-families.mts';
@@ -3102,28 +3102,6 @@ function directWeekOverWeek(families) {
   return { ...totals, weeks };
 }
 
-/** Bot Detector's verdict on the direct visits, in the words of this finding. */
-function automatedDirectVisits(automated) {
-  if (!automated) return { summary: '', evidence: [], causes: 'None confirmed' };
-  const described = `${formatInt(automated.visits)} direct visits that GA4 describes by device, ${automated.from} to ${automated.to}`;
-  if (automated.bots === 0) {
-    return {
-      summary: '',
-      causes: 'None confirmed',
-      evidence: [evidence('Automated visits', 'None found',
-        `Bot Detector looked at ${described}.${automated.unclear > 0 ? ` It cannot tell for ${formatInt(automated.unclear)} of them.` : ''}`)],
-    };
-  }
-  const change = automated.engagedShareWithoutBots === null ? ''
-    : ` Without them ${formatPercent(automated.engagedShareWithoutBots)} of the described visits were engaged instead of ${formatPercent(automated.engagedShare)}.`;
-  return {
-    summary: ` At least ${formatInt(automated.bots)} direct visits look automated.`,
-    causes: 'Partly automated visits',
-    evidence: [evidence('Automated visits', `At least ${formatInt(automated.bots)}`,
-      `Bot Detector finds them among ${described}.${change}${automated.unclear > 0 ? ` It cannot tell for ${formatInt(automated.unclear)} more.` : ''}`)],
-  };
-}
-
 function directTrafficReading(families, botReport) {
   const label = 'Direct visits against other channels on the same pages';
   const automated = directVisitReading(botReport);
@@ -3216,14 +3194,14 @@ function directTrafficReading(families, botReport) {
   )[0];
   const engagedOf = ({ engaged, sessions }) => `${formatInt(engaged)} of ${formatInt(sessions)} sessions engaged`;
   const everyRowStatesNewUsers = input.every((row) => reportedCount(row, 'newUsers') !== null);
-  const verdict = automatedDirectVisits(automated);
+  const verdict = directVisitWords(automated);
   return {
     reading: { ...check('direct-engagement-gap', label, 'fired', measured), missing, automated },
     card: card({
       key: 'direct-engagement-gap',
       kind: 'warning',
       title: `Direct visits engage ${points} points less than other visits to the same pages`,
-      summary: `${measured}${verdict.summary || ' The reports measure this gap and do not show its cause.'}`,
+      summary: `${measured}${verdict.summary}`,
       whyItMatters:
         `${share ? `Direct is ${formatPercent(share.share)} of all sessions here, so` : 'Direct sessions count in every total, so'} ` +
         'session totals and rates over all channels move with these visits. Judge search and referral results by their own channels, not by the total.',

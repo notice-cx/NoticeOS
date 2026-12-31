@@ -4,60 +4,11 @@ import {
   applyBotCorrections, compareBotFix, directVisitReading, summarizeBotReport,
 } from '../packages/contract/src/bot-detector.mts';
 import { detectBots } from './bot-detector.mts';
+import {
+  CHROMEBOOK, DIRECT, FULL, LAST, SCHOOL, SEARCH, SQUARE, classVisit, crawl, day, device, everyDay, landing, ordinaryDevices, ordinarySources, pagesOnly, range,
+  reading, remainder, report, source, squareBot, unread,
+} from './test-fixtures/bot-visits.mjs';
 
-// A made-up site. Every test adds visits to ordinary days of it, so a sign has to
-// stand out among real visitors. All names and pages are invented.
-
-const FIRST_DAY = '2026-09-01';
-const LAST = 27;
-const day = (index) => new Date(Date.parse(`${FIRST_DAY}T00:00:00Z`) + index * 86_400_000).toISOString().slice(0, 10);
-const range = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
-
-const FULL = '148.0.7778.97';
-const SEARCH = { sessionDefaultChannelGroup: 'Organic Search', sessionSourceMedium: 'google / organic' };
-const DIRECT = { sessionDefaultChannelGroup: 'Direct', sessionSourceMedium: '(direct) / (none)' };
-const SCHOOL = { sessionDefaultChannelGroup: 'Referral', sessionSourceMedium: 'lessons.example.com / referral' };
-
-/** Read: most visits engaged, two pages, a minute. Unread: one page and gone. */
-const reading = (sessions) => ({ sessions, engagedSessions: Math.round(sessions * 0.7), screenPageViews: sessions * 2, userEngagementDuration: sessions * 60 });
-const unread = (sessions) => ({ sessions, engagedSessions: 0, screenPageViews: sessions, userEngagementDuration: 0 });
-
-const device = (index, sessions, over = {}) => ({
-  report_date: day(index), row_grain: 'detail', combinations: 1, provisional: 0, provider_truncated: false,
-  browser: 'Chrome', browserVersion: FULL, operatingSystem: 'Windows', screenResolution: '1920x1080',
-  ...DIRECT, ...reading(sessions), ...over,
-});
-const landing = (index, landingPage, sessions, over = {}) => ({
-  report_date: day(index), row_grain: 'detail', combinations: 1, provisional: 0, landingPage, screenResolution: '1920x1080',
-  ...DIRECT, ...reading(sessions), ...over,
-});
-const source = (index, landingPage, sessions, over = {}) => ({
-  report_date: day(index), provisional: 0, landingPage, ...DIRECT, sessions, engagedSessions: Math.round(sessions * 0.7), ...over,
-});
-const remainder = (index, sessions, over = {}) => ({
-  ...device(index, sessions), row_grain: 'remainder', combinations: sessions, browser: '(remaining rows)', browserVersion: '(remaining rows)',
-  operatingSystem: '(remaining rows)', screenResolution: '(remaining rows)', sessionDefaultChannelGroup: '(remaining rows)', ...over,
-});
-
-/** 200 visits a day: three devices from search and two without a source. */
-const ordinaryDevices = (days) => days.flatMap((index) => [
-  device(index, 60, SEARCH),
-  device(index, 50, { ...SEARCH, operatingSystem: 'Android', screenResolution: '412x915' }),
-  device(index, 40, { ...SEARCH, browser: 'Safari', browserVersion: '26.1', operatingSystem: 'iOS', screenResolution: '390x844' }),
-  device(index, 30),
-  device(index, 20, { browser: 'Safari', browserVersion: '26.1', operatingSystem: 'Macintosh', screenResolution: '1512x982' }),
-]);
-const ordinarySources = (days) => days.flatMap((index) => [
-  source(index, '/', 80, SEARCH), source(index, '/guides/one', 70, SEARCH), source(index, '/', 30), source(index, '/guides/one', 20),
-]);
-
-const everyDay = range(0, LAST);
-const report = ({ devices = [], landings = [], sources = [], posthog = [], days = everyDay } = {}) => detectBots(new Map([
-  ['ga4-visitor-devices', [...ordinaryDevices(days), ...devices]],
-  ['ga4-visitor-landings', landings],
-  ['ga4-landing-page-acquisition', [...ordinarySources(days), ...sources]],
-  ['posthog-web-daily', posthog],
-]));
 const bots = (found) => found.groups.filter((group) => group.verdict === 'bot');
 const on = (found, index) => found.days.find((entry) => entry.date === day(index));
 const signs = (group) => group.evidence.map((item) => item.sign);
@@ -70,9 +21,6 @@ function assertAddsUp(found) {
   }
 }
 
-const SQUARE = { operatingSystem: 'Macintosh', screenResolution: '1366x1366', browserVersion: '145.0.0.0' };
-const squareBot = (index, sessions, over = {}) => device(index, sessions, { ...SQUARE, ...unread(sessions), ...over });
-
 // ---------------------------------------------------------------------------
 // People
 // ---------------------------------------------------------------------------
@@ -84,13 +32,6 @@ test('an ordinary site has people only, and nothing to report', () => {
   const summary = summarizeBotReport(found, day(0), day(LAST));
   assert.equal(summary.state, 'no-bots-found');
   assert.equal(summary.people, 28 * 200);
-});
-
-const CHROMEBOOK = { operatingSystem: 'Chrome OS', screenResolution: '1366x768', browserVersion: '144.0.7559.241' };
-const classVisit = (sessions, over = {}) => ({
-  devices: [device(20, sessions, { ...CHROMEBOOK, ...SCHOOL, ...over })],
-  landings: [landing(20, '/lessons/plants', sessions, { screenResolution: '1366x768', ...SCHOOL, ...over })],
-  sources: [source(20, '/lessons/plants', sessions, SCHOOL)],
 });
 
 for (const size of [1, 10]) {
@@ -365,9 +306,6 @@ test('where many real visitors hide their version, hiding it means nothing', () 
 // ---------------------------------------------------------------------------
 // Page crawls
 // ---------------------------------------------------------------------------
-
-const crawl = (index, pages, sections, over = {}) => range(1, pages).map((page) => source(index, `/${sections[page % sections.length]}/page-${page}`, 1, over));
-const pagesOnly = (rows, extra = []) => detectBots(new Map([['ga4-landing-page-acquisition', [...ordinarySources(everyDay), ...rows]], ...extra]));
 
 test('without device data one visit on each of many unrelated pages is a bot, with low certainty', () => {
   const found = pagesOnly(crawl(20, 900, ['es', 'de', 'recipes', 'foods'], { engagedSessions: 1 }));
