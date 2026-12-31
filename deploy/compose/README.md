@@ -593,8 +593,8 @@ declarations, then takes main's image. CI publishes every `main` commit that
 passes CI as `ghcr.io/notice-cx/noticeos:<commit>`, for linux/amd64 and
 linux/arm64, with a build provenance attestation
 ([`release-image.yml`](../../.github/workflows/release-image.yml)), once, on
-each platform, a new installation has started from it and an existing one has
-updated to it
+each platform, a new installation has started from it and existing ones have
+updated to it, from a checkout and with the installation's own command
 ([`ci-start-release-image.sh`](../../scripts/ci-start-release-image.sh)). Preparation
 pulls it and uses it only when its labels name this checkout's main commit,
 its schema and the hash of the public build inputs this checkout prepares for
