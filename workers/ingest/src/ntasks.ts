@@ -40,7 +40,13 @@ export function ntasksAppClientId(fields: Readonly<Record<string, string>>): str
   return CLIENT_ID.test(value) ? value : null;
 }
 /** The name the Tower registers under as a connected app; Ntasks shows it when a person allows it. */
-export const NTASKS_APP_NAME = 'NoticeOS Tower';
+export const NTASKS_APP_NAME = 'Notice';
+/** The first Ntasks HTTP API version that finds the app it has by address and
+ * scopes, and gives it the name sent. An older one finds it by name and
+ * address: under a new name it registers a second app, which everyone has to
+ * allow again, so it keeps getting the earlier name. */
+const RENAMES_APPS_SINCE = 78;
+const EARLIER_NTASKS_APP_NAME = 'NoticeOS Tower';
 /** What the Tower's page asks for when it signs a person in (apps/tower/src/lib/ntasks-sign-in.ts). */
 const NTASKS_APP_SCOPE = 'tasks:read tasks:write tasks:decide offline_access';
 /** Ntasks's own refusal codes, as RFC 7591 names them; nothing else of its answer is passed on. */
@@ -53,18 +59,34 @@ export type NtasksAppRegistration =
   | { readonly registered: true; readonly clientId: string; readonly held: boolean }
   | { readonly registered: false; readonly status: number; readonly error: string };
 
+/** The name to register under at this Ntasks. Without a version in its answer,
+ * a refusal included, it is the earlier name, because every Ntasks finds the
+ * app by that one: a newer one then shows it until the next sign-in, while the
+ * new name could make a second app. Throws TaskServiceError when Ntasks gave no
+ * answer. */
+async function ntasksAppName(fields: Record<string, string>, fetchImpl: typeof fetch): Promise<string> {
+  const answer = await callNtasks(fields, { method: 'GET', path: '/api/version' }, fetchImpl).catch((error: unknown) => {
+    // An Ntasks with no version route can answer a page, not JSON.
+    if (error instanceof TaskServiceError && error.failure.kind === 'invalid-response') return null;
+    throw error;
+  });
+  const version = answer?.status === 200 && answer.body && typeof answer.body === 'object' && 'version' in answer.body ? answer.body.version : null;
+  return typeof version === 'number' && version >= RENAMES_APPS_SINCE ? NTASKS_APP_NAME : EARLIER_NTASKS_APP_NAME;
+}
+
 /**
  * Registers the Tower's page, returning to `redirectUri`, as a connected app
  * of the credential's Ntasks workspace: RFC 7591 registration with the
  * service credential as the initial access token (Ntasks docs/sign-in.md,
  * "Registering an app from a service"). Ntasks answers the app it already has
- * for the same name and address. Throws TaskServiceError when Ntasks gave no
+ * for this address (ntasksAppName). Throws TaskServiceError when Ntasks gave no
  * answer, or answered 429 or 5xx, which says nothing about the registration.
  */
 export async function registerNtasksApp(fields: Record<string, string>, redirectUri: string,
   fetchImpl: typeof fetch = fetch): Promise<NtasksAppRegistration> {
+  const name = await ntasksAppName(fields, fetchImpl);
   const { status, body } = await callNtasks(fields, { method: 'POST', path: '/api/auth/oauth2/register',
-    body: JSON.stringify({ client_name: NTASKS_APP_NAME, redirect_uris: [redirectUri], token_endpoint_auth_method: 'none',
+    body: JSON.stringify({ client_name: name, redirect_uris: [redirectUri], token_endpoint_auth_method: 'none',
       grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], scope: NTASKS_APP_SCOPE }) }, fetchImpl);
   if (status === 429 || status >= 500) throw new TaskServiceError({ kind: status === 429 ? 'rate-limited' : 'http', status });
   const answer = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {};

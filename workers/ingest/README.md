@@ -2840,15 +2840,24 @@ instead of $0.008. `src/serp-panel-queue.ts` holds it:
   its search is handed in again.
 - **Neither way buys what the other one did.** Queue and live reservations know
   each other's keys. A person's own collection first collects what the queue has
-  finished, and buys a search live only when the queue gave it up. A panel paid
-  for either way is not bought again under a later date while its saved answers
-  cannot be read.
+  finished, and buys a search live only when the queue gave it up. A scheduled
+  run never buys a search live that DataForSEO took and did not finish. A panel
+  paid for either way is not bought again under a later date while its saved
+  answers cannot be read.
 - **The report is written once every search is answered.** The parts of a
   customer server's collection are the passes, five minutes apart; a standalone
   sweep waits between its own. A search without an answer three hours after it was
   handed in is given up, and so is every open one in the collection's last part.
   The report then lands as incomplete with `dataforseo_queue_unfinished`. A term
   that ends in the meantime keeps the answers already paid for.
+- **A panel that was not stored still gets its answers.** Each ticket names every
+  search of its panel, as the saved answers do. The daily recovery of a
+  standalone installation collects what waits in the queue, hands in the searches
+  of the panel that were never sent, and stores the panel. It also does this for
+  a panel that a sweep left open because DataForSEO could not be reached for an
+  answer. A repair on a customer server only collects, which costs nothing. While
+  DataForSEO cannot be reached, or still has time for a search, the repair
+  records nothing for that date, and the next one looks again.
 - **The archive reads like a live one.** Each page keeps the task's id and the
   recorded price, beside the answer with the final one. The week-to-week
   comparison ignores them, and the way the search was asked.

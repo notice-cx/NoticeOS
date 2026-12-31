@@ -52,6 +52,18 @@ export interface QueueTicket {
   /** What DataForSEO stated for every hand-in of this search, together. That is
    * the most they cost: it can give part of it back when the search is finished. */
   costUsd: number;
+  /** `QueuedSearch.identity`, by which a reader that lists the tickets finds the search. */
+  identity?: string;
+  /** Left out when the run that handed the search in did not know every search of the report. */
+  plan?: ReportPlan;
+}
+
+/** Every search of a report, as one run planned it, by identity. `requests` has what each of
+ * them asks, in the same order. */
+export interface ReportPlan {
+  madeAt: string;
+  searches: string[];
+  requests?: { body: Record<string, unknown>; label?: string }[];
 }
 
 /** Past this the search is given up, whatever DataForSEO still says about it. */
@@ -88,6 +100,8 @@ export interface SearchQueue {
   objects: SignalObjectScope;
   clock: () => number;
   pass: QueuePass;
+  /** Kept with each ticket, for a repair: the settings can have changed by then. */
+  plan?: ReportPlan;
   /** A free call. Null when no answer came. */
   ask(path: string, question?: Record<string, unknown>): Promise<{ status: number; body: unknown } | null>;
   /** Pays for one search and sends it. `lost` when DataForSEO's answer never
@@ -119,8 +133,11 @@ export function createdTaskId(body: unknown): string | null {
   return envelopeStatusOf(body) === 20000 && taskStatusOf(body) === 20100 && id !== null && TASK_ID.test(id) ? id : null;
 }
 
+/** The folder of the tickets of one property and date. */
+export const queueTicketFolder = (objects: SignalObjectScope, asset: string, reportDate: string): string =>
+  objects.key(`${QUEUE_TICKET_PREFIX}/${encodeURIComponent(asset)}/${reportDate}`) + '/';
 const ticketKey = (objects: SignalObjectScope, { asset, reportDate, requestHash }: Omit<QueuedSearch, 'ticket' | 'identity'>) =>
-  objects.key(`${QUEUE_TICKET_PREFIX}/${encodeURIComponent(asset)}/${reportDate}/${requestHash}.json`);
+  `${queueTicketFolder(objects, asset, reportDate)}${requestHash}.json`;
 
 export async function readQueueTicket(bucket: R2Bucket, objects: SignalObjectScope,
   search: Omit<QueuedSearch, 'ticket' | 'identity'>): Promise<QueueTicket | null> {
@@ -138,7 +155,8 @@ export async function readQueueTicket(bucket: R2Bucket, objects: SignalObjectSco
 
 async function keepTicket(queue: SearchQueue, search: QueuedSearch, ticket: QueueTicket): Promise<void> {
   try {
-    await queue.bucket.put(ticketKey(queue.objects, search), JSON.stringify(ticket), {
+    const { identity } = search, { plan } = queue;
+    await queue.bucket.put(ticketKey(queue.objects, search), JSON.stringify({ ...ticket, identity, plan }), {
       httpMetadata: { contentType: 'application/json' },
       customMetadata: { asset: ticket.asset, reportDate: ticket.reportDate, workspaceId: queue.objects.workspaceId },
     });

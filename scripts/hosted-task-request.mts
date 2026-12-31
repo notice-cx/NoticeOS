@@ -39,10 +39,12 @@ function taskOperation(pathname: string, method: string) {
   return null;
 }
 
-/** The existing board operations and service registration the ingest can
- * forward to its deployment-configured Ntasks. */
+/** What the ingest can send to its deployment-configured Ntasks: the board
+ * operations it forwards, and two requests of its own that no page can make,
+ * its registration as a connected app and the version it reads before it. */
 export function hostedTaskProviderOperation(pathname: string, method: string): boolean {
-  return taskOperation(pathname, method) !== null || (method === 'POST' && pathname === '/api/auth/oauth2/register');
+  return taskOperation(pathname, method) !== null || (method === 'POST' && pathname === '/api/auth/oauth2/register')
+    || (method === 'GET' && pathname === '/api/version');
 }
 
 /** The embedded client's token hook carries the browser's captured selection.
