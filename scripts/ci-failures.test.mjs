@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { caseName, checkName, failedCases, groupFailures, publication, report, together } from './ci-failures.mjs';
+import { caseName, checkName, COPY_STEP, failedCases, groupFailures, publication, report, together } from './ci-failures.mjs';
 
 const at = (minute) => `2026-12-20T10:${String(minute).padStart(2, '0')}:00Z`;
 const run = (id, conclusion, jobs = [], event = 'push') => ({
@@ -90,6 +91,20 @@ test('an image skipped after a CI failure is told apart from an image that faile
   // The nightly run skips the image too, with nothing wrong.
   assert.deepEqual(publication([run(4, 'success', [], 'schedule')], [run(4, 'skipped')]).waiting, []);
   assert.deepEqual(publication(ci, [...image, run(5, 'success')]).waiting, []);
+});
+
+test('a commit whose image only missed its second name has an image; the failed step stays listed', () => {
+  const copy = { name: 'publish', step: COPY_STEP };
+  const image = [run(1, 'success'), run(3, 'failure', [copy])];
+  const { published, waiting } = publication([], image);
+  assert.deepEqual([published.url, waiting], ['https://example.com/runs/3', []]);
+  assert.deepEqual(groupFailures(image).groups.map((group) => group.name), [`step "${COPY_STEP}" failed without naming a test`]);
+  // A failure before the copy, beside it or with no known step leaves the commit without one.
+  for (const jobs of [[{ name: 'publish', step: 'Run bash scripts/ci-release-image.sh index' }], [copy, { name: 'build (linux/arm64)', step: 'x' }], []]) {
+    assert.equal(publication([], [run(1, 'success'), run(3, 'failure', jobs)]).published.url, 'https://example.com/runs/1');
+  }
+  const workflow = readFileSync(new URL('../.github/workflows/release-image.yml', import.meta.url), 'utf8');
+  assert.ok(workflow.includes(`- name: ${COPY_STEP}\n`), 'the workflow has a step of this name');
 });
 
 test('each test runner\'s log names its failed cases, without what changes between runs', () => {

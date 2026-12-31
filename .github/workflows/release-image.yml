@@ -111,7 +111,9 @@ jobs:
           create-storage-record: false
       # Last, so that a failure here leaves the name installations pull published.
       # The digest stays the same, so the attestation covers both names.
-      - env:
+      # scripts/ci-failures.mjs knows this step by its name.
+      - name: Copy the image to its second name
+        env:
           REPOSITORY: ${{ steps.repository.outputs.name }}
           NOTICE_REPOSITORY: ${{ steps.repository.outputs.notice }}
         run: bash scripts/ci-release-image.sh copy "$NOTICE_REPOSITORY"
