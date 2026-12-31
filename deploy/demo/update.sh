@@ -47,7 +47,7 @@
 # sudo when the invoking user cannot reach the daemon. Takes no backup.
 set -eu
 
-ENV_FILE='' SOURCE_DIR='' COMMIT=main REPO=notice-cx/NoticeOS PROJECT='' FETCHED=0 SELF=''
+ENV_FILE='' SOURCE_DIR='' COMMIT=main REPO=notice-cx/Notice PROJECT='' FETCHED=0 SELF=''
 usage() {
   echo 'usage: update.sh --env <demo.env> --source <dir> [--commit main|<sha>] [--repo owner/name] [--project name]' >&2
   exit 2

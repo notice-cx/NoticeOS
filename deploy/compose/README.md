@@ -657,7 +657,7 @@ to. The first update that reports saves the replaced image's revision there
 before it changes the app, and stops with nothing changed when it cannot save
 it, or when the file is there but cannot be read. The command runs the new app's `report-delivery`
 job (`scripts/report-delivery.mjs`) with those commits. The job sends Ntasks's
-`report_delivery` tool one `live` signal for repository `notice-cx/NoticeOS`
+`report_delivery` tool one `live` signal for repository `notice-cx/Notice`
 per 100 commits, through the app's `/api/task-service` route with the service
 credential saved under **Settings** > **Task projects**. The checkpoint moves
 to the new commit only once Ntasks took every signal; a report that fails

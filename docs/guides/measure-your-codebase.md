@@ -54,7 +54,7 @@ There are two ways, and both run the same measurement: it reads the files and th
          - uses: actions/checkout@v4
            with:
              fetch-depth: 0
-         - uses: notice-cx/NoticeOS/.github/actions/codebase-report@main
+         - uses: notice-cx/Notice/.github/actions/codebase-report@main
            with:
              asset: "example.com"
              ingest-url: ${{ secrets.NOTICEOS_INGEST_URL }}
@@ -63,7 +63,7 @@ There are two ways, and both run the same measurement: it reads the files and th
 
 5. Commit the file to `main`.
 
-The workflow runs on every push to `main`, every Monday at 04:17 UTC, and when you select **Run workflow** on the repository's **Actions** tab. `fetch-depth: 0` checks out the whole history; without it the three counts of changes in the last 30 days are not measured. When either secret is missing, as on a pull request from a fork, the report is not sent: it is kept on the workflow run as the artifact `noticeos-codebase-report` for 30 days. The action's own page lists its other inputs: [the codebase report action](https://github.com/notice-cx/NoticeOS/tree/main/.github/actions/codebase-report).
+The workflow runs on every push to `main`, every Monday at 04:17 UTC, and when you select **Run workflow** on the repository's **Actions** tab. `fetch-depth: 0` checks out the whole history; without it the three counts of changes in the last 30 days are not measured. When either secret is missing, as on a pull request from a fork, the report is not sent: it is kept on the workflow run as the artifact `noticeos-codebase-report` for 30 days. The action's own page lists its other inputs: [the codebase report action](https://github.com/notice-cx/Notice/tree/main/.github/actions/codebase-report).
 
 ### Send build, test and package-audit results
 
@@ -81,7 +81,7 @@ The measurement reads files and never builds the code, runs its tests or audits 
           npm audit --json > audit.json || true
           echo "count=$(jq '.vulnerabilities | length' audit.json)" >> "$GITHUB_OUTPUT"
       - if: ${{ !cancelled() }}
-        uses: notice-cx/NoticeOS/.github/actions/codebase-report@main
+        uses: notice-cx/Notice/.github/actions/codebase-report@main
         with:
           asset: "example.com"
           ingest-url: ${{ secrets.NOTICEOS_INGEST_URL }}
@@ -215,7 +215,7 @@ The measurement already leaves out dependencies, build output, lockfiles, minifi
 - `tests` lists files to count as tests: they leave the lines of code and count toward the size of the tests.
 - A pattern without a slash matches a file or folder name anywhere; a pattern with a slash starts at the repository root. `*` matches within one folder and `**` across folders.
 
-Any other key, or a value that is not a list, stops the measurement with a message. The full list of files left out by default is in [the measurement image's README](https://github.com/notice-cx/NoticeOS/tree/main/deploy/codebase-report#which-files-are-measured).
+Any other key, or a value that is not a list, stops the measurement with a message. The full list of files left out by default is in [the measurement image's README](https://github.com/notice-cx/Notice/tree/main/deploy/codebase-report#which-files-are-measured).
 
 ## "Not measured"
 

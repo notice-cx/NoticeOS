@@ -20,7 +20,7 @@ hero:
       link: /start/what-is-noticeos
     - theme: alt
       text: GitHub
-      link: https://github.com/notice-cx/NoticeOS
+      link: https://github.com/notice-cx/Notice
 
 features:
   - title: Decide what's next

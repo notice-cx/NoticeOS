@@ -13,7 +13,7 @@
 **Run your products with AI agents.**<br>
 Connect your goals and product data, see which decisions need you and check whether a release helped.
 
-[![CI](https://github.com/notice-cx/NoticeOS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/notice-cx/NoticeOS/actions/workflows/ci.yml)
+[![CI](https://github.com/notice-cx/Notice/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/notice-cx/Notice/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPLv3-blue.svg)](LICENSE)
 
 **[Documentation](https://docs.notice.cx/)** · **[Install](#install-with-docker)** · **[Try the demo](docs/start/try-the-demo.md)** · **[Contribute](CONTRIBUTING.md)**

@@ -17,7 +17,7 @@ This page shows how a product tells Notice that a release went live. The release
 
 ## Add the step
 
-1. Copy [`record-deploy.mjs`](https://github.com/notice-cx/NoticeOS/blob/main/deploy/record-deploy/record-deploy.mjs) into the product's repository, for example into `scripts/`. It is one file and installs nothing.
+1. Copy [`record-deploy.mjs`](https://github.com/notice-cx/Notice/blob/main/deploy/record-deploy/record-deploy.mjs) into the product's repository, for example into `scripts/`. It is one file and installs nothing.
 2. Where the release runs, set two environment variables from your secrets: `NOTICEOS_INGEST_URL` with the ingest address and `NOTICEOS_ASSET_TOKEN` with the asset's token. Never write the token into a file of the repository or into a command.
 3. Run the file after the release has succeeded, for production releases only:
 

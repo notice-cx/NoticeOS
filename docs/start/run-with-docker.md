@@ -159,7 +159,7 @@ The app mounts the checkout read-only and refreshes the Tower live. **Settings**
 
 The backup worker does not follow the checkout. After a change to backup code, move it with `pnpm os:dev -- --backup`; `pnpm os:status` names the commit it runs on the `backup source:` line.
 
-If the database is ahead of the previous image, [select a matching release](https://github.com/notice-cx/NoticeOS/blob/main/deploy/compose/README.md#follow-a-checkout-during-local-development) before returning to a prepared image.
+If the database is ahead of the previous image, [select a matching release](https://github.com/notice-cx/Notice/blob/main/deploy/compose/README.md#follow-a-checkout-during-local-development) before returning to a prepared image.
 
 ## Verify
 
@@ -179,7 +179,7 @@ If the database is ahead of the previous image, [select a matching release](http
 - If the development app stops after a pull, [check the database and the app log](/operate/troubleshooting#development-after-a-pull) before retrying `pnpm os:dev`. Keep any [retained lock and journal](/operate/troubleshooting#retained-development-lock).
 - `os:restart` or `os:update` names a service that is not healthy: `pnpm os:logs -- <service>` shows why.
 
-More symptoms are in [Troubleshooting](/operate/troubleshooting). The full guide, including the backup worker and running report scripts inside the container, is on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/deploy/compose/README.md.
+More symptoms are in [Troubleshooting](/operate/troubleshooting). The full guide, including the backup worker and running report scripts inside the container, is on GitHub: https://github.com/notice-cx/Notice/blob/main/deploy/compose/README.md.
 
 ## Next steps
 

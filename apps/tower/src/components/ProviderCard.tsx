@@ -65,7 +65,7 @@ import { messageOf } from "@/components/provider-card/errors";
 export type { ProviderOAuthPanel } from "@/components/provider-card/GoogleSignIn";
 
 /** Where a provider's `docRef` resolves: the public source repository. */
-const SOURCE_REPOSITORY = "https://github.com/notice-cx/NoticeOS";
+const SOURCE_REPOSITORY = "https://github.com/notice-cx/Notice";
 
 /**
  * The Import half of the Legacy env explainer. A prop rather than a hook call,

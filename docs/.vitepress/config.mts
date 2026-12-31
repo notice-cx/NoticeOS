@@ -8,7 +8,7 @@ import llmstxt, { copyOrDownloadAsMarkdownButtons } from 'vitepress-plugin-llms'
 // person who runs Notice, and the numbered design library beside them. It is served
 // at the root of its own domain; `DOCS_BASE` and `DOCS_SITE` serve a copy elsewhere.
 
-const repo = 'https://github.com/notice-cx/NoticeOS';
+const repo = 'https://github.com/notice-cx/Notice';
 // The sitemap needs the full URL. The llms plugin adds VitePress's base to the origin itself.
 const site = new URL(process.env.DOCS_SITE ?? 'https://docs.notice.cx/');
 const base = (process.env.DOCS_BASE ?? site.pathname).replace(/\/?$/u, '/');

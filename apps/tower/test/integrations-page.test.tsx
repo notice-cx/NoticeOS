@@ -500,7 +500,7 @@ describe("what state a credential is in", () => {
     renderCard(status("dataforseo", DATAFORSEO_FIELDS, {}));
     expect(screen.getByRole("link", { name: "Setup guide" })).toHaveAttribute(
       "href",
-      "https://github.com/notice-cx/NoticeOS/blob/main/docs/11-integrations.md#the-catalog",
+      "https://github.com/notice-cx/Notice/blob/main/docs/11-integrations.md#the-catalog",
     );
   });
 

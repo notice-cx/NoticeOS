@@ -46,7 +46,7 @@ Weather data comes from [Open-Meteo](https://open-meteo.com/), with approximate 
 
 ## Check the fit
 
-The TV view has a fixed height and nobody at the TV can scroll. Look at the TV after you add a product or change the layout. If you run Notice from source, `pnpm audit:wall-fit` measures the live view at the TV's size and reports anything that does not fit, including text that overflows its box.
+The TV view has a fixed height and nobody at the TV can scroll. Look at the TV after you add a product or change the layout.
 
 On a landscape laptop the TV view is scaled down. On a portrait tablet or a phone the widgets are stacked in one column.
 
@@ -62,7 +62,7 @@ On a landscape laptop the TV view is scaled down. On a portrait tablet or a phon
 - A lock beside **What the TV shows** means saves are paused. **Saves paused** at the top of Settings gives the reason.
 - The TV still shows the old layout: it keeps the last one until its next refresh. See [Troubleshooting](/operate/troubleshooting).
 
-The TV view's design is in [doc 14, Design](../14-design.md#the-wall). The fit check: https://github.com/notice-cx/NoticeOS/blob/main/scripts/README.md#auditwall-fit--does-the-wall-still-fit-the-tv.
+The TV view's design is in [doc 14, Design](../14-design.md#the-wall).
 
 ## Next steps
 

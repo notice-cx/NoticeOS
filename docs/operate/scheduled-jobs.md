@@ -115,7 +115,7 @@ A connection's **Start collecting** button runs that provider's first collection
 - **Start collecting** is blocked on a connection panel: the job is **Paused**. Resume it under **Background operations** first.
 - A provider job records **paused before the monthly data cap**: the metered spend would cross the cap. Raise it under **Settings** > **General** > **Budget**, or wait for next month. See [Troubleshooting](/operate/troubleshooting).
 
-The runner's contract, including the port map and the exact recovery policy, is on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/scripts/README.md#bounded-catch-up-after-downtime.
+The runner's contract, including the port map and the exact recovery policy, is on GitHub: https://github.com/notice-cx/Notice/blob/main/scripts/README.md#bounded-catch-up-after-downtime.
 
 ## Next steps
 

@@ -42,7 +42,7 @@ const SCHEMA_PATH = /^db\/postgres\/(?:migrations\/[^/]+\.sql|roles\.sql|tables\
 const ROLES_PATH = 'db/postgres/roles.sql';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the merges an update installs were merged: the repository Ntasks matches their tasks in. */
-export const SOURCE_REPOSITORY = 'notice-cx/NoticeOS';
+export const SOURCE_REPOSITORY = 'notice-cx/Notice';
 const DELIVERY_SCHEMA = 'noticeos-stack-delivery/1';
 const HELP = 'Usage: pnpm os:update [-- --prepare] [-- --build] [-- --config ABSOLUTE_SELECTOR] [-- --baseline-commit COMMIT] [-- --image sha256:ID]\n       pnpm os:update -- --apply ABSOLUTE_PLAN\n       pnpm os:rollback [-- --prepare]\n       stack-deploy.mjs --build-only --docker-host unix:///absolute/socket --platform linux/arm64|linux/amd64 [--source-url https://github.com/OWNER/REPO]';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');

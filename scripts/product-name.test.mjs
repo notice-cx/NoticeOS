@@ -168,7 +168,7 @@ export function codeNameProblems(file, text) {
 // ── rule 3: the name before this one, where a person reads it ───────────────
 
 /** `NoticeOS` as a name of its own, also as `Notice OS` and the lockup's
- * `Notice<span …>OS</span>`: not the repository's path, a request header
+ * `Notice<span …>OS</span>`: not the repository's earlier address, a request header
  * (`X-NoticeOS-Actor`) or a request name (`NoticeOS-Icons/1.0`). */
 const EARLIER_NAME = /(?<!notice-cx\/|X-)\bNotice(?:\s|<[^>]*>)*OS\b(?!-[A-Z][a-z]+\/\d)/;
 

@@ -2,19 +2,17 @@
 // wall-fit-measure.mts — what "does the Wall fit the TV?" measures, as one
 // function a page runs.
 //
-// `pnpm audit:wall-fit` (scripts/wall-fit-check.mjs) runs it in a local Chrome
-// against a live or fixture Tower; the Wall journeys in
-// apps/tower/e2e/journeys.spec.ts run it in Playwright against the isolated
-// fixture at every site count the contract budgets for (docs/14-design.md
-// § Budget), so CI fails the day the Wall stops fitting 1920×1080. Both
-// read this one function and `wallFitVerdict`, so the operator's tool and the
-// gate can never disagree about what "fits" means.
+// The Wall journeys in apps/tower/e2e/journeys.spec.ts run it in Playwright
+// against the isolated fixture at every site count the contract budgets for, so
+// CI fails the day the Wall stops fitting 1920×1080. Every journey reads this
+// one function and `wallFitVerdict`, so they can never disagree about what
+// "fits" means.
 //
-// `measureWallFit` is serialized into the page (Playwright's evaluate, or the
-// DevTools protocol's), so it must stay SELF-CONTAINED: no imports, no names
-// from this module's scope, every helper declared inside it.
+// `measureWallFit` is serialized into the page (Playwright's evaluate), so it
+// must stay SELF-CONTAINED: no imports, no names from this module's scope,
+// every helper declared inside it.
 //
-// What it measures, and why each (the long form is scripts/README.md § audit:wall-fit):
+// What it measures, and why each:
 //   1. every element box under .wall-root — a region stacked past the fold;
 //   2. every text run, through Range rects — glyph overflow, which moves no box;
 //   3. .wall-root's own scroll size — what its 100vh clip hides;

@@ -120,7 +120,7 @@ export function renderDocsPage(all = blocks()) {
   ];
   for (const [owner, block] of all) {
     const file = `config/${path.basename(owner, '.README.md')}.json`;
-    lines.push(`## ${file}`, '', `Its README: [${owner}](https://github.com/notice-cx/NoticeOS/blob/main/${owner}).`, '', block, '');
+    lines.push(`## ${file}`, '', `Its README: [${owner}](https://github.com/notice-cx/Notice/blob/main/${owner}).`, '', block, '');
   }
   return lines.join('\n');
 }
