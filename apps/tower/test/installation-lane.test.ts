@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { installationCommand, updateState } from "@shared/installation";
+import { NOTICE_REPOSITORY, RELEASE_REPOSITORY, repositoryOf } from "../../../scripts/published-image.mts";
 import { createInstallationHandler, hostFacts } from "../vite/installation-lane";
 
 const get = { method: "GET", headers: {}, body: "", url: "/api/installation" };
@@ -29,6 +30,14 @@ describe("/api/installation", () => {
     const live = createInstallationHandler({ commit: "a".repeat(40), live: true, env: host, published: async () => { throw new Error("the registry was asked"); } });
     expect((await live(get)).body).toMatchObject({ live: true, published: null });
     expect((await live({ ...get, method: "POST" })).status).toBe(405);
+  });
+});
+
+describe("where the newest version is asked for", () => {
+  it("is the address the installation's command updates from, and the earlier one for a checkout", () => {
+    expect(repositoryOf("/srv/one/notice")).toBe(NOTICE_REPOSITORY);
+    expect(repositoryOf("/srv/notice/noticeos")).toBe(RELEASE_REPOSITORY);
+    expect(repositoryOf(null)).toBe(RELEASE_REPOSITORY);
   });
 });
 

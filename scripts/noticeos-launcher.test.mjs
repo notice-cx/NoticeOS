@@ -44,6 +44,11 @@ if (args[0] === 'run' && args.includes('none')) {
   say('2000000\\t/'); say('60000\\t/');
   process.exit(0);
 }
+if (args[0] === 'run' && args.includes('setup') && !args.includes('--help')) {
+  if (env.FAKE_SETUP_CODE) process.exit(Number(env.FAKE_SETUP_CODE));
+  // A setup that works leaves the installation in the folder it was given.
+  fs.writeFileSync(args[args.indexOf('--dir') + 1] + '/installation.env', '');
+}
 if (args[0] === 'pull' && env.FAKE_PULL_SAYS) process.stderr.write(env.FAKE_PULL_SAYS + '\\n');
 if (args[0] === 'ps') { if (env.FAKE_APP) say(env.FAKE_APP); process.exit(0); }
 if (args[0] === 'inspect') {
@@ -125,10 +130,28 @@ test('with no folder named, setup stops where ~/noticeos already holds an instal
   const before = readdirSync(existing);
   const stopped = own.launch(LAUNCHER, ['setup', '--tower-port', '6000']);
   assert.equal(stopped.status, 1);
-  assert.match(stopped.stderr, /^notice: .*\/noticeos already holds an installation\. For another one, name its own folder and project with --dir and --project\.$/mu);
+  assert.equal(stopped.stderr, `noticeos: ${existing} already holds an installation; ${existing}/noticeos status shows it. For another one, name its own folder and project with --dir and --project.\n`);
   assert.deepEqual(stopped.calls, [], 'Docker is not asked for anything');
   assert.deepEqual([readdirSync(own.home), readdirSync(existing)], [['noticeos'], before]);
   assert.equal(own.launch(LAUNCHER, ['setup', '--dir', 'second', '--project', 'second']).status, 0);
+  // One that was set up from a checkout has no command of its own.
+  rmSync(path.join(existing, 'noticeos'));
+  assert.match(own.launch(LAUNCHER, ['setup']).stderr, /; pnpm os:status in its checkout shows it\./u);
+  const help = own.launch(LAUNCHER, ['setup', '--help']);
+  assert.equal(help.status, 0, help.stderr);
+  assert.ok(help.run.includes('--help'), 'help is shown there too');
+  assert.deepEqual(readdirSync(own.home), ['noticeos'], 'and leaves no folder');
+});
+
+test('setup names the command its folder has or gets, and leaves no empty folder when it stops', (t) => {
+  const own = box(t);
+  const named = (args, options) => after(own.launch(LAUNCHER, args, options).run, '--env').find((value) => value.startsWith('NOTICEOS_LAUNCHER='));
+  const existing = own.installation('existing', 'noticeos');
+  assert.equal(named(['setup', '--dir', existing], { env: { FAKE_SETUP_CODE: '1' } }), `NOTICEOS_LAUNCHER=${existing}/noticeos`);
+  assert.ok(existsSync(path.join(existing, 'installation.env')), 'a folder that was there stays');
+  assert.equal(named(['setup', '--dir', 'new'], { env: { FAKE_SETUP_CODE: '1' } }), `NOTICEOS_LAUNCHER=${own.base}/new/notice`);
+  assert.equal(existsSync(path.join(own.base, 'new')), false);
+  assert.equal(own.launch(LAUNCHER, ['setup', '--dir', 'new'], { env: { FAKE_SETUP_CODE: '3' } }).status, 3, 'the exit code is setup\'s own');
 });
 
 test('setup makes a private ~/notice and runs main\'s newest image there as the host user, with the socket and nothing else', (t) => {
@@ -321,6 +344,11 @@ test('mcp at a terminal says how to connect it and runs nothing', (t) => {
 
 test('outside an installation folder, or with no or an unknown command, it says what to do and runs nothing', (t) => {
   const own = box(t);
+  // It answers under the name it was typed as.
+  for (const command of ['notice', 'noticeos']) {
+    const typed = own.launch(`./${command}`, [], { cwd: own.installation(`typed-${command}`, command) });
+    assert.match(typed.stderr, new RegExp(`^${command}: name a command`, 'u'));
+  }
   const stray = path.join(own.base, 'stray');
   mkdirSync(stray);
   copyFileSync(LAUNCHER, path.join(stray, 'notice'));

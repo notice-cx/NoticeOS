@@ -9,6 +9,9 @@ is gone, use [Restore onto another machine](server.md#restore-onto-another-machi
 **On a real server, every step needs the owner's approval first, including
 `check`.**
 
+The steps name `~/noticeos`, the folder of a server set up before the folder was
+called `notice`. On a newer server, use `~/notice`.
+
 A product someone removed by mistake needs no backup: **Restore** at the end of
 its **Settings** tab brings it back.
 

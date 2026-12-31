@@ -37,7 +37,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { dockerPortFree, imageInstallation } from './image-installation.mjs';
-import { copyStack, installationChoices, installationPaths, installationSelector, renderInstallationEnv, DEFAULT_FOLDER, DEFAULTS, EARLIER_FOLDER, ENV_FILE, LAUNCHER, LAUNCHER_SOURCE, STACK_DIR } from './installation-layout.mjs';
+import { copyStack, installationChoices, installationPaths, installationSelector, renderInstallationEnv, DEFAULT_FOLDER, DEFAULTS, EARLIER_FOLDER, EARLIER_LAUNCHER, ENV_FILE, LAUNCHER, LAUNCHER_SOURCE, STACK_DIR, statusCommand } from './installation-layout.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 import { localDockerEndpoint } from './postgres-compose.mjs';
 import { writeSecrets } from './postgres-secrets.mjs';
@@ -126,6 +126,8 @@ export function folderRefusal(dir, root = ROOT, io = fs) {
   const stat = io.lstatSync(dir, { throwIfNoEntry: false });
   if (!stat) return null;
   if (!stat.isDirectory() || stat.isSymbolicLink()) return `${dir} is not a folder of its own.`;
+  // On a Mac, a clone in ~/Notice is also ~/notice.
+  if (io.lstatSync(path.join(dir, LAUNCHER_SOURCE), { throwIfNoEntry: false })) return `${dir} holds a clone of Notice's source; name another folder for the installation with --dir, such as --dir ${dir}-data.`;
   if (io.readdirSync(dir).length > 0) return `${dir} is not empty; setup makes a new installation in a new or empty folder.`;
   return null;
 }
@@ -133,9 +135,10 @@ export function folderRefusal(dir, root = ROOT, io = fs) {
 /**
  * Write the installation folder: the layout, new secrets, the app's state and
  * installation.env; for an installation that runs from its image, also the
- * stack definition and the launcher, copied from `root`.
+ * stack definition and the launcher, copied from `root`. `launcher` is the
+ * launcher's name there.
  */
-export function writeInstallation(choices, { backup, offsite, root = ROOT, random = randomBytes, fromImage = false } = {}) {
+export function writeInstallation(choices, { backup, offsite, root = ROOT, random = randomBytes, launcher = null } = {}) {
   const paths = installationPaths(choices.dir);
   const dir = (folder) => fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
   const file = (where, text) => fs.writeFileSync(where, text, { flag: 'wx', mode: 0o600 });
@@ -165,11 +168,11 @@ export function writeInstallation(choices, { backup, offsite, root = ROOT, rando
       file(path.join(paths.backupProfile, 'host-backup.json'), json({ ...defaults, offsiteBackupDir: '/backup-offsite/backups' }));
     }
   }
-  if (fromImage) {
+  if (launcher) {
     copyStack(root, path.join(choices.dir, STACK_DIR));
-    fs.writeFileSync(path.join(choices.dir, LAUNCHER), fs.readFileSync(path.join(root, LAUNCHER_SOURCE)), { flag: 'wx', mode: 0o755 });
+    fs.writeFileSync(path.join(choices.dir, launcher), fs.readFileSync(path.join(root, LAUNCHER_SOURCE)), { flag: 'wx', mode: 0o755 });
   }
-  file(paths.env, renderInstallationEnv({ ...choices, launcher: fromImage }));
+  file(paths.env, renderInstallationEnv({ ...choices, launcher }));
   return { paths, ownerUrl: internal('owner.url') };
 }
 
@@ -188,7 +191,7 @@ export async function setup(options, { run = runCommand, env = process.env, out 
   // Everything is checked before anything is made. Moving a legacy stack in needs a checkout.
   const legacy = (clause) => fromImage ? '' : clause;
   if (fs.existsSync(options.selectorFile)) refuse(`${options.selectorFile} already selects an installation; pnpm os:status shows it${legacy(', and pnpm os:convert-legacy moves a legacy one into the layout')}.`);
-  if (options.earlier && fs.existsSync(path.join(options.earlier, ENV_FILE))) refuse(`${options.earlier} already holds an installation. For another one, name its own folder and project with --dir and --project.`);
+  if (options.earlier && fs.existsSync(path.join(options.earlier, ENV_FILE))) refuse(`${options.earlier} already holds an installation; ${statusCommand(options.earlier)} shows it. For another one, name its own folder and project with --dir and --project.`);
   const folder = folderRefusal(options.dir, root);
   if (folder) refuse(folder);
   if (options.offsite && !fs.lstatSync(options.offsite, { throwIfNoEntry: false })?.isDirectory()) refuse(`the offsite folder ${options.offsite} does not exist; a missing sync folder is never made locally.`);
@@ -256,7 +259,9 @@ export async function setup(options, { run = runCommand, env = process.env, out 
   try {
     say(`Writing the installation to ${choices.dir}.`);
     made.push(`the folder ${choices.dir}`);
-    const { ownerUrl } = writeInstallation(choices, { backup: options.backup, offsite: options.offsite, root, fromImage: Boolean(fromImage) });
+    // A launcher from before the name notice has already named its command to the person, so the file gets that name.
+    const launcher = fromImage && (path.basename(fromImage.launcher) === EARLIER_LAUNCHER ? EARLIER_LAUNCHER : LAUNCHER);
+    const { ownerUrl } = writeInstallation(choices, { backup: options.backup, offsite: options.offsite, root, launcher });
     await docker([...host, 'volume', 'create', '--label', `cx.noticeos.installation=${choices.dir}`, choices.postgresVolume], `Creating the volume ${choices.postgresVolume}`);
     made.push(`the volume ${choices.postgresVolume}`);
     say('Starting Postgres.');

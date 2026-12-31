@@ -49,6 +49,11 @@ export const EARLIER_LAUNCHER = 'noticeos';
 export const LAUNCHER_SOURCE = 'deploy/compose/noticeos';
 /** The name of the launcher in `dir`, as the launcher itself decides it. */
 export const launcherName = (dir) => statSync(path.join(dir, EARLIER_LAUNCHER), { throwIfNoEntry: false })?.isFile() ? EARLIER_LAUNCHER : LAUNCHER;
+/** What shows the installation in `dir`: its own command, or the checkout's when it was set up from one. */
+export function statusCommand(dir) {
+  const name = [EARLIER_LAUNCHER, LAUNCHER].find((command) => statSync(path.join(dir, command), { throwIfNoEntry: false })?.isFile());
+  return name ? `${path.join(dir, name)} status` : 'pnpm os:status in its checkout';
+}
 /** The folder a new installation gets when none is named, and the one it got before, both in the home folder. */
 export const DEFAULT_FOLDER = 'notice';
 export const EARLIER_FOLDER = 'noticeos';
@@ -112,9 +117,9 @@ const HOSTS = /^[A-Za-z0-9.:, -]{0,512}$/u;
 /** Where the Tower listens: this machine only, every interface, or one IPv4 address. */
 const BIND = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/u;
 /** How the operator runs the os:* commands, for an installation that runs from its image. */
-const COMMANDS = ['NOTICEOS_COMMANDS', '${NOTICEOS_INSTALLATION}/' + LAUNCHER];
+const COMMANDS = 'NOTICEOS_COMMANDS';
 /** Lines an installation.env may not set: choices an older file predates, and the launcher only an image installation has. */
-const OPTIONAL = new Set(['NOTICEOS_TOWER_BIND', COMMANDS[0]]);
+const OPTIONAL = new Set(['NOTICEOS_TOWER_BIND', COMMANDS]);
 const IMAGE = /^(?:sha256:[a-f0-9]{64}|[a-z0-9][a-z0-9._/-]{0,127}(?::[A-Za-z0-9_.-]{1,128})?(?:@sha256:[a-f0-9]{64})?)$/u;
 // A path is written inside double quotes, where Compose expands `$` and reads
 // `\` and `"` as escapes; none of those, and no line break, may be in one.
@@ -167,7 +172,7 @@ export function installationChoices(input) {
   };
 }
 
-/** The installation.env text for `choices` (see installationChoices). */
+/** The installation.env text for `choices` (see installationChoices); `launcher` names the command of an installation that runs from its image. */
 export function renderInstallationEnv(input) {
   const choices = installationChoices(input);
   const value = (key) => {
@@ -184,7 +189,7 @@ export function renderInstallationEnv(input) {
     '',
     '# The layout.',
     ...DERIVED.map(([name, text]) => line(name, text)),
-    ...(input.launcher ? [line(...COMMANDS)] : []),
+    ...(input.launcher ? [line(COMMANDS, `\${NOTICEOS_INSTALLATION}/${input.launcher}`)] : []),
     '',
   ].join('\n');
 }

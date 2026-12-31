@@ -198,7 +198,7 @@ It returns to the version before the last update the same way, after you type `r
 - Setup stops after it started making things: it lists what it made and leaves it in place for you to inspect. A new attempt needs another `--dir` and `--project`.
 - `notice update` stops at database changes: expected. Follow [Apply database changes first](#apply-database-changes-first).
 
-[Troubleshooting](/operate/troubleshooting#the-notice-launcher) lists every case where a command stops, with its fix.
+[Troubleshooting](/operate/troubleshooting#the-noticeos-launcher) lists every case where a command stops, with its fix.
 
 ## Next steps
 

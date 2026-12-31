@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { actionArgs, main, mcpConnectHelp, readSelector, validateSelector, parseServices, stackControl } from './stack-control.mjs';
+import { NOTICE_REPOSITORY, RELEASE_REPOSITORY } from './published-image.mts';
 import { writeVersionMove } from './stack-operation-files.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 
@@ -99,6 +101,19 @@ test('from an installation\'s image, main is the newest published version, asked
     assert.ok(own.output().includes(`main: ${published ?? 'unavailable'}\n`), own.output());
     assert.ok(own.output().includes(`update: ${expected}`), own.output());
   }
+});
+test('from an installation\'s image, status asks the address that the installation\'s command updates from', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'nos-status-address-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const asked = [];
+  const status = () => stackControl('status', selector, { ...fixture({ revision: 'a'.repeat(40) }), env: { NOTICEOS_CLI_IMAGE: 'ghcr.io/example/noticeos:main', NOTICEOS_DIR: dir },
+    published: async ({ repository }) => { asked.push(repository); return null; } });
+  writeFileSync(path.join(dir, 'notice'), '');
+  await status();
+  rmSync(path.join(dir, 'notice'));
+  writeFileSync(path.join(dir, 'noticeos'), '');
+  await status();
+  assert.deepEqual(asked, [NOTICE_REPOSITORY, RELEASE_REPOSITORY]);
 });
 test('development status reports mounted HEAD rather than the dependency image revision',async()=>{
  const own=fixture({development:true,revision:'b'.repeat(40)});await stackControl('status',selector,{...own,root:'/fixture/source'});

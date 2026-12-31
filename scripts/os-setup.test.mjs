@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -201,6 +201,22 @@ test('from its image, with no checkout, setup runs that image and leaves the fol
     /--image and --build need a checkout/u);
 });
 
+test('a launcher from before the name notice gets the command it already named, and setup makes no other', async (t) => {
+  // It passes <folder>/noticeos: for ~/noticeos, its own default, and for a second installation somewhere else.
+  for (const folder of ['noticeos', 'second']) {
+    const box = sandbox(t);
+    for (const file of [...STACK_SOURCES, 'deploy/compose/noticeos']) cpSync(path.join(ROOT, file), path.join(box.root, file));
+    const dir = path.join(box.base, folder);
+    const docker = fakeDocker();
+    const run = async (command, args, options) => args.includes('image') && args.includes('inspect') ? { code: 0, stdout: `${IMAGE}\n` }
+      : args.includes('--publish') ? { code: 0, stdout: '' } : docker.run(command, args, options);
+    const env = { PATH: process.env.PATH, NOTICEOS_CLI_IMAGE: 'ghcr.io/example/noticeos:main', NOTICEOS_DIR: dir, NOTICEOS_LAUNCHER: path.join(dir, 'noticeos') };
+    assert.equal(await setup(parseOptions(['--dir', dir, '--config', path.join(dir, 'stack.json')]), { ...deps(docker, box.root), run, env }), 0);
+    assert.deepEqual(readdirSync(dir).filter((name) => /^notice(?:os)?$/u.test(name)), ['noticeos'], folder);
+    assert.equal(readInstallationEnv(path.join(dir, 'installation.env')).NOTICEOS_COMMANDS, path.join(dir, 'noticeos'), 'the Tower shows the same command');
+  }
+});
+
 test('anything that is not new refuses before a file, volume or container is made', async (t) => {
   const refused = async (box, opts, docker, pattern) => {
     let error = '';
@@ -218,6 +234,11 @@ test('anything that is not new refuses before a file, volume or container is mad
   mkdirSync(used.dir);
   writeFileSync(path.join(used.dir, 'notes.txt'), 'x');
   await refused(used, {}, fakeDocker(), /not empty/u);
+  // On a Mac, a clone in ~/Notice is also ~/notice, where setup looks.
+  const clone = sandbox(t);
+  mkdirSync(path.join(clone.dir, 'deploy/compose'), { recursive: true });
+  writeFileSync(path.join(clone.dir, 'deploy/compose/noticeos'), '');
+  await refused(clone, {}, fakeDocker(), /holds a clone of Notice's source; name another folder for the installation with --dir, such as --dir .*noticeos-data\./u);
   const volume = sandbox(t);
   await refused(volume, {}, fakeDocker({ existing: ['noticeos_postgres-data'] }), /noticeos_postgres-data already exists/u);
   assert.equal(existsSync(volume.dir), false);
@@ -234,9 +255,14 @@ test('with no folder named, setup makes ~/notice, and stops where ~/noticeos alr
   mkdirSync(box.dir);
   writeFileSync(path.join(box.dir, 'installation.env'), '');
   const docker = fakeDocker();
-  let error = '';
-  assert.equal(await main(['--image', IMAGE, '--config', box.selectorFile], { ...deps(docker, box.root), err: { write: (text) => { error += text; } } }), 1);
-  assert.match(error, /noticeos already holds an installation\. For another one, name its own folder and project with --dir and --project\./u);
+  const stops = async (shows) => {
+    let error = '';
+    assert.equal(await main(['--image', IMAGE, '--config', box.selectorFile], { ...deps(docker, box.root), err: { write: (text) => { error += text; } } }), 1);
+    assert.ok(error.includes(`${box.dir} already holds an installation; ${shows} shows it. For another one, name its own folder and project with --dir and --project.`), error);
+  };
+  await stops('pnpm os:status in its checkout');
+  writeFileSync(path.join(box.dir, 'noticeos'), '');
+  await stops(`${box.dir}/noticeos status`);
   assert.equal(existsSync(path.join(box.base, 'notice')), false);
   assert.equal(docker.calls.some(({ args }) => args.includes('create') || args.includes('up') || args.includes('run')), false, 'nothing was made');
 });

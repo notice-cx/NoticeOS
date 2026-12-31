@@ -59,8 +59,9 @@ test('a hand-edited file that is not in the written form is refused by name', (t
 });
 
 test('an installation that runs from its image says how its commands run; one from a checkout does not', (t) => {
-  const image = readInstallationEnv(tempFile(t, renderInstallationEnv({ ...base, launcher: true })));
-  assert.equal(image.NOTICEOS_COMMANDS, '/srv/one installation/notice');
+  for (const launcher of ['notice', 'noticeos']) {
+    assert.equal(readInstallationEnv(tempFile(t, renderInstallationEnv({ ...base, launcher }))).NOTICEOS_COMMANDS, `/srv/one installation/${launcher}`);
+  }
   assert.equal(readInstallationEnv(tempFile(t, renderInstallationEnv(base))).NOTICEOS_COMMANDS, undefined);
 });
 
@@ -113,7 +114,7 @@ test('Compose resolves an image installation\'s stack from its own copy alone: e
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   copyStack(ROOT, path.join(dir, 'stack'));
   const envFile = path.join(dir, 'installation.env');
-  writeFileSync(envFile, renderInstallationEnv({ ...base, dir, launcher: true }));
+  writeFileSync(envFile, renderInstallationEnv({ ...base, dir, launcher: 'notice' }));
   const result = spawnSync('docker', ['compose', '--project-name', 'noticeos', ...stackFiles(path.join(dir, 'stack')).flatMap((file) => ['-f', file]),
     '--env-file', envFile, 'config', '--format', 'json'], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME } });
   assert.equal(result.status, 0, result.stderr);

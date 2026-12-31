@@ -18,7 +18,7 @@ You can start with reports. The **Tasks** page shows **Connect Ntasks** until yo
 
 You need:
 
-- A running installation. `pnpm os:status`, or `~/notice/notice status` without a checkout, shows the app healthy.
+- A running installation. `pnpm os:status`, or `~/notice/notice status` without a checkout, shows the app healthy. In an older installation without a checkout the folder and the launcher are both called `noticeos`: use `~/noticeos/noticeos` wherever this page says `~/notice/notice`.
 - The agent on the same machine.
 - For tasks, Ntasks connected in **Settings** > **Task projects**. See [Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks).
 
@@ -62,6 +62,12 @@ When Notice was installed with Docker alone, use its folder's launcher instead:
 
 ```sh
 claude mcp add --scope user notice -- ~/notice/notice mcp --actor claude
+```
+
+In an older installation, whose folder holds `noticeos` and no `notice`:
+
+```sh
+claude mcp add --scope user notice -- ~/noticeos/noticeos mcp --actor claude
 ```
 
 ### An agent connected as `noticeos`

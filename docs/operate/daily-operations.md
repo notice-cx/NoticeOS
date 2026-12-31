@@ -34,6 +34,8 @@ An installation [set up with Docker alone](/start/install-with-docker) has no ch
 ~/notice/notice update
 ```
 
+In an older installation the folder and the launcher are both called `noticeos`: run `~/noticeos/noticeos status`.
+
 `os:logs` shows 200 lines unless you pass `-- --lines N`. `os:restart` stops at the first step whose health check does not pass. `os:apply` recreates only the services your edit changes; see [Change a setting](/start/run-with-docker#change-a-setting).
 
 `pnpm os:stop` and `pnpm os:start` take the whole stack down and bring it back: the app first on the way down, the databases first on the way up. Use them deliberately; the daily commands are the ones above. The [command reference](/reference/commands) lists every command.

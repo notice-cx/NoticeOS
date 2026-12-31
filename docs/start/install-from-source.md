@@ -37,6 +37,8 @@ The steps that need the PostgreSQL client run inside the app's own image. To run
 
 3. In your browser, open **http://127.0.0.1:5173/**.
 
+On a Mac, `~/Notice` and `~/notice` are the same folder. If your clone is `~/Notice`, name another folder for the installation: `pnpm os:setup -- --dir ~/notice-data`.
+
 Setup fetches the app image published for `main` or builds it locally if needed. The message `Notice is running` means setup finished. Docker starts these services again after a restart. Use `pnpm os:*` from this checkout to control them. See [Daily operations](/operate/daily-operations).
 
 ::: warning Keep it private

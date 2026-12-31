@@ -105,11 +105,14 @@ Each line starts with `pnpm os:setup:` or `pnpm os:convert-legacy:`; from the Do
 **"… already selects an installation; pnpm os:status shows it, and pnpm os:convert-legacy moves a legacy one into the layout".**
 This checkout already has an installation. Use it, or move it with `pnpm os:convert-legacy`.
 
-**"… already holds an installation. For another one, name its own folder and project with --dir and --project".**
-Setup found the installation in `~/noticeos`. Use that one: `~/noticeos/noticeos status` shows it. For a second installation, run setup with `--dir ~/notice-2 --project notice-2`.
+**"… already holds an installation; … shows it. For another one, name its own folder and project with --dir and --project".**
+Setup found the installation in `~/noticeos`. Use that one: the message names the command that shows it. For a second installation, run setup with `--dir ~/notice-2 --project notice-2`.
 
 **"… is not empty; setup makes a new installation in a new or empty folder".**
 Choose a new or empty folder with `--dir`. A folder inside the checkout is rejected too.
+
+**"… holds a clone of Notice's source; name another folder for the installation with --dir".**
+On a Mac, `~/Notice` and `~/notice` are the same folder, so a clone in one is where setup wants to make the other. Run setup again with another folder, such as `--dir ~/notice-data`.
 
 **"Docker already has containers for the project …", or "the volume … already exists; setup never takes over existing data".**
 Another installation uses that project name. Choose another with `--project`, or move that installation with `pnpm os:convert-legacy`.
@@ -222,7 +225,7 @@ Run `pnpm os:prod` first.
 **An `os:*` command prints that the selector is invalid or a service is unexpected.**
 `.local/stack.json` is missing, or names files that moved. `pnpm os:setup` or `pnpm os:convert-legacy` writes it; nobody edits it by hand. Without a checkout, the selector is the folder's `stack.json`, which setup wrote. The stack must contain `noticeos` and `postgres`, and at most `backup` besides; a stopped `dolt` container from before tasks moved to Ntasks is skipped.
 
-## The `notice` launcher
+## The `notice` launcher {#the-noticeos-launcher}
 
 Each line starts with the launcher's name: `notice:`, or `noticeos:` in an older installation. When the launcher stops with one of these lines, it has run nothing.
 
@@ -247,7 +250,7 @@ Choose an installation or offsite folder without a comma.
 **"neither the app nor installation.env names the installation's image".**
 The app container is gone and `installation.env` has lost its `NOTICEOS_APP_IMAGE` line. Copy that line back from `stack-apply/applied.env` in the folder, the settings the stack last ran with.
 
-## When `notice update` or `rollback` stops
+## When `notice update` or `rollback` stops {#when-noticeos-update-or-rollback-stops}
 
 Each line starts with `notice update:` or `notice rollback:`, or with `noticeos` in an older installation. When one of them stops with such a line, nothing was changed.
 

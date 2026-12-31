@@ -29,7 +29,9 @@
 #   NOTICEOS_DOCKER_SOCKET   the Docker socket, when it is not /var/run/docker.sock
 set -eu
 
+# Messages start with the command as it was typed.
 name=notice
+[ "${0##*/}" != noticeos ] || name=noticeos
 repository=ghcr.io/notice-cx/notice
 socket=${NOTICEOS_DOCKER_SOCKET:-/var/run/docker.sock}
 
@@ -103,6 +105,7 @@ offsite=
 network=
 if [ "$verb" = setup ]; then
   dir=
+  help=
   # Setup's own options pass through; the two folders are made absolute here,
   # because the container has no idea of this shell's home or working folder.
   count=$#
@@ -114,13 +117,18 @@ if [ "$verb" = setup ]; then
         shift 2; count=$((count - 2)) ;;
       --dir=*) dir=${1#--dir=}; shift; count=$((count - 1)) ;;
       --offsite=*) offsite=${1#--offsite=}; shift; count=$((count - 1)) ;;
+      -h|--help) help=yes; set -- "$@" "$1"; shift; count=$((count - 1)) ;;
       *) set -- "$@" "$1"; shift; count=$((count - 1)) ;;
     esac
   done
   if [ -z "$dir" ]; then
     dir=$HOME/notice
     # The folder setup used before. One command never makes a second installation beside it.
-    [ ! -e "$HOME/noticeos/installation.env" ] || fail "$HOME/noticeos already holds an installation. For another one, name its own folder and project with --dir and --project."
+    if [ -z "$help" ] && [ -e "$HOME/noticeos/installation.env" ]; then
+      shows='pnpm os:status in its checkout'
+      for own in notice noticeos; do [ ! -f "$HOME/noticeos/$own" ] || shows="$HOME/noticeos/$own status"; done
+      fail "$HOME/noticeos already holds an installation; $shows shows it. For another one, name its own folder and project with --dir and --project."
+    fi
   fi
   dir=$(absolute "$dir")
   set -- --dir "$dir" "$@"
@@ -129,8 +137,8 @@ if [ "$verb" = setup ]; then
     [ -d "$offsite" ] || fail "the offsite folder $offsite does not exist; a missing sync folder is never made here."
     set -- --offsite "$offsite" "$@"
   fi
-  [ -e "$dir" ] || { mkdir -p "$dir" && chmod 700 "$dir"; }
-  launcher=$dir/$name
+  launcher=$dir/notice
+  [ ! -f "$dir/noticeos" ] || launcher=$dir/noticeos
 else
   self=$0
   if [ -L "$self" ]; then
@@ -138,7 +146,7 @@ else
     case $link in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
   fi
   dir=${NOTICEOS_DIR:-$(cd "$(dirname "$self")" && pwd -P)}
-  if [ -f "$dir/noticeos" ]; then name=noticeos; repository=ghcr.io/notice-cx/noticeos; fi
+  if [ -f "$dir/noticeos" ]; then name=noticeos; repository=ghcr.io/notice-cx/noticeos; else name=notice; fi
   [ -f "$dir/installation.env" ] || fail "$dir holds no installation.env; run the $name command in your installation's folder."
   launcher=$0
   project=$(sed -n 's/^COMPOSE_PROJECT_NAME="\(.*\)"$/\1/p' "$dir/installation.env")
@@ -195,9 +203,18 @@ set -- --entrypoint node "$image" "$@"
 [ -z "$offsite" ] || set -- --mount "type=bind,source=$offsite,target=$offsite" "$@"
 [ -z "$network" ] || set -- --network "$network" "$@"
 if [ -t 0 ] && [ -t 1 ]; then set -- --tty "$@"; fi
-exec docker run --rm --interactive --init --user 0:0 \
+set -- docker run --rm --interactive --init --user 0:0 \
   --mount "type=bind,source=$socket,target=/var/run/docker.sock" \
   --mount "type=bind,source=$dir,target=$dir" \
   --env "NOTICEOS_HOST_UID=$(id -u)" --env "NOTICEOS_HOST_GID=$(id -g)" \
   --env "NOTICEOS_CLI_IMAGE=$image" --env "NOTICEOS_DIR=$dir" --env "NOTICEOS_LAUNCHER=$launcher" \
   "$@"
+if [ "$verb" = setup ] && [ ! -e "$dir" ]; then
+  mkdir -p "$dir" && chmod 700 "$dir"
+  status=0
+  "$@" || status=$?
+  # Setup makes nothing when it stops at a check, so its folder is still empty.
+  rmdir "$dir" 2>/dev/null || :
+  exit "$status"
+fi
+exec "$@"
