@@ -36,7 +36,7 @@ Missing data is shown as unknown, never as zero.
 Notice runs on your own machine as one Docker Compose stack. It reads each
 source on a schedule, receives the nightly report your own product sends,
 raises an alert when a day is unlikely to be normal, and keeps every row it
-stores. [How Notice works](https://docs.notice.cx/concepts/how-noticeos-thinks)
+stores. [How Notice works](https://docs.notice.cx/concepts/how-notice-works)
 describes the loop that uses those readings.
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)

@@ -140,7 +140,7 @@ This page defines the words used on Notice screens and in these docs, so other p
 : All the assets in one installation, taken together.
 
 **Product Harness**
-: A way to connect your goals, product data and AI agents so they can identify useful work and check a release against your target. [What is Notice?](/start/what-is-noticeos) explains which parts you control.
+: A way to connect your goals, product data and AI agents so they can identify useful work and check a release against your target. [What is Notice?](/start/what-is-notice) explains which parts you control.
 
 **Project**
 : One asset's task list, with its own short prefix on every task id. Added under Settings > Task projects.
@@ -216,7 +216,7 @@ This page defines the words used on Notice screens and in these docs, so other p
 
 ## Related
 
-- [How Notice works](/concepts/how-noticeos-thinks)
+- [How Notice works](/concepts/how-notice-works)
 - [Alerts](/concepts/alerts)
 - [Attribution and measurement](/concepts/attribution-and-measurement)
 - [Tasks and agents](/concepts/tasks-and-agents)
