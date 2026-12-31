@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitepress';
@@ -21,12 +21,13 @@ const designItems = [...readFileSync(path.join(docsDir, 'README.md'), 'utf8').ma
 /** Pages that moved: the earlier address and the present one. Links to the earlier one stay on other sites, and GitHub Pages cannot redirect. */
 const MOVED = { 'start/what-is-noticeos': 'start/what-is-notice', 'concepts/how-noticeos-thinks': 'concepts/how-notice-works' };
 
-/** Leaves a page at each earlier address that forwards to the present one, with the section the link named, and the same for the Markdown copy. */
+/** Leaves a page at each earlier address that forwards to the present one, with the section the link named, and the same for the Markdown copy.
+ * The page is there twice, because GitHub Pages finds the address with a slash at its end only as a folder. */
 function writeForwardingPages(outDir: string) {
   for (const [from, to] of Object.entries(MOVED)) {
     if (!existsSync(path.join(outDir, `${to}.html`))) throw new Error(`docs/.vitepress/config.mts forwards ${from} to ${to}, which is not a page.`);
     const address = new URL(`${base}${to}`, site).href;
-    writeFileSync(path.join(outDir, `${from}.html`), `<!doctype html>
+    const page = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -37,7 +38,9 @@ function writeForwardingPages(outDir: string) {
 </head>
 <body><p>This page has moved to <a href="${base}${to}">${address}</a>.</p></body>
 </html>
-`);
+`;
+    mkdirSync(path.join(outDir, from), { recursive: true });
+    for (const file of [`${from}.html`, `${from}/index.html`]) writeFileSync(path.join(outDir, file), page);
     writeFileSync(path.join(outDir, `${from}.md`), `This page has moved to ${address}.md\n`);
   }
 }
