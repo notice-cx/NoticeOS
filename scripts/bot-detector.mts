@@ -1157,6 +1157,14 @@ function technical(rows: DeviceRow[]): BotGroup['technical'] {
 
 interface CountedCrawl { crawl: Crawl; visits: number }
 
+/** The start of a sentence that says how few parts of the site hold most visits. */
+function fewParts(sections: Crawl['sections']): string {
+  const most = visitsOf(sections) * CRAWL_IS_BOT.topShare;
+  const [first, second] = sections.map((entry) => entry.visits);
+  if ((first ?? 0) >= most) return 'Most are in one part of the site, so a';
+  return (first ?? 0) + (second ?? 0) >= most ? 'Most are in two parts of the site, so a' : 'A';
+}
+
 /** Crawls on neighboring days are one group, known by its first day. */
 function crawlGroups(crawls: CountedCrawl[], dates: string[], posthog: PosthogCheck, hasDevices: (date: string) => boolean): BotGroup[] {
   const runs: Some<CountedCrawl>[] = [];
@@ -1185,7 +1193,7 @@ function crawlGroups(crawls: CountedCrawl[], dates: string[], posthog: PosthogCh
       leaning: isBot ? null : 'bot',
       why: isBot
         ? `On ${formatDay(largest.date)} about ${formatCount(pages)} rarely visited pages in different parts of the site each got ${each}. People do not spread out like that.`
-        : `On ${formatDay(largest.date)} about ${formatCount(pages)} rarely visited pages each got ${each}. Nearly all are in one part of the site, so a search engine that hides its name could explain it.`,
+        : `On ${formatDay(largest.date)} about ${formatCount(pages)} rarely visited pages each got ${each}. ${fewParts(largest.sections)} search engine that hides its name could explain it.`,
       visits: visitsOf(run), firstSeen: days[0].date, lastSeen: last, days,
       status: groupStatus(days, dates, false),
       provisionalDates: run.filter((entry) => entry.crawl.provisional).map((entry) => entry.crawl.date),
@@ -1196,7 +1204,7 @@ function crawlGroups(crawls: CountedCrawl[], dates: string[], posthog: PosthogCh
         evidence('many-parts', isBot ? 'strong' : 'context',
           isBot
             ? `The pages are in different parts of the site: ${describeSections(sections)}. No single link or search leads people to all of them.`
-            : `Most are ${describeSections(sections)}. One search engine or one link collection can send people to one part of a site.`,
+            : `Most are ${describeSections(sections)}. One search engine or one link collection can send people to such pages.`,
           sections.slice(0, LISTED.sections).map((entry) => `${entry.section} ${formatCount(entry.visits)}, usually ${formatCount(entry.usual ?? 0)}`).join('; '), [ACQUISITION]),
         ...(support ? [support] : []),
       ],

@@ -379,10 +379,15 @@ test('without device data one visit on each of many unrelated pages is a bot, wi
   assertAddsUp(found);
 });
 
-test('many new pages in one part of the site stay unclear', () => {
-  for (const parts of [['ko'], ['ko', 'fr'], [...Array(8).fill('ko'), 'fr', 'de'], [...Array(20).fill('ko'), ...Array(20).fill('fr'), 'de']]) {
+test('many new pages in one or two parts of the site stay unclear', () => {
+  const few = [
+    [['ko'], /in one part/], [['ko', 'fr'], /in two parts/],
+    [[...Array(8).fill('ko'), 'fr', 'de'], /in one part/], [[...Array(20).fill('ko'), ...Array(20).fill('fr'), 'de'], /in two parts/],
+  ];
+  for (const [parts, where] of few) {
     const [group] = pagesOnly(crawl(20, 600, parts)).groups;
     assert.deepEqual([group.verdict, group.leaning], ['unclear', 'bot'], parts.join());
+    assert.match(group.why, where);
   }
 });
 
