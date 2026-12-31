@@ -15,6 +15,7 @@
     "packages/contract/src/backup-evidence.mts",
     "scripts/workflow-history-view.mts",
     "scripts/read-validator.mts",
+    "scripts/bot-detector.mts",
     "scripts/change-topics.mts",
     "packages/contract/src/configuration.mts",
     "packages/contract/src/report-return.mts",

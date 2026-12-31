@@ -156,12 +156,14 @@ export interface BotDay {
 }
 
 export interface BotNote {
+  /** The first and last day it is about. */
   date: string;
+  to: string;
   kind: 'bot-burst' | 'page-crawl' | 'crowd';
   text: string;
   /** The group or crowd it is about. */
   ref: string | null;
-  /** The first day of a burst large enough to change what the totals say. */
+  /** True when a burst large enough to change the totals began on `date`. */
   alert: boolean;
 }
 
