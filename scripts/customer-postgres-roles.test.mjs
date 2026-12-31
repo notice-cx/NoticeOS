@@ -69,11 +69,12 @@ async function mountedInstallation(t, { arrives = 1, refuseRoles = false } = {})
   fs.writeFileSync(hba, baseline, { mode: 0o644 }); fs.writeFileSync(envFile, ''); fs.writeFileSync(compose, '');
   const project = 'noticeos-role-mount';
   write(config, { project, files: [compose], envFile, dockerHost: 'unix:///tmp/local-fixture.sock' });
-  const listen = net.createServer();
-  await new Promise(resolve => listen.listen(0, '127.0.0.1', resolve));
-  const port = listen.address().port;
-  await new Promise(resolve => listen.close(resolve));
-  const box = { hba, port, arrives, refuseRoles, mounted: baseline, roles: 'off', written: false, logins: [], reloads: 0 };
+  // Holds the database's port for the whole test, and drops every login until `box.answer` is set.
+  const database = net.createServer(socket => { if (box.answer) socket.once('data', () => socket.end(box.answer)); else socket.destroy(); });
+  await new Promise(resolve => database.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => database.close(resolve)));
+  const { port } = database.address();
+  const box = { hba, arrives, refuseRoles, mounted: baseline, roles: 'off', written: false, logins: [], reloads: 0 };
   let reads = 0;
   const hasRule = (text = box.mounted) => text.includes('noticeos_platform');
   const read = () => {
@@ -118,7 +119,7 @@ async function mountedInstallation(t, { arrives = 1, refuseRoles = false } = {})
 test('the logins turn on only once the container reads the changed HBA file', async t => {
   const box = await mountedInstallation(t, { arrives: 3 });
   await box.act('prepare');
-  // No server answers here, so the last step, a login with each new role, is the one that stops it.
+  // No database answers here, so the last step, a login with each new role, is the one that stops it.
   await assert.rejects(box.act('apply'), /The logins are on, but the local login readback could not connect\. Retry the same plan/u);
   assert.deepEqual(box.logins, [{ on: true, rule: true }]);
   assert.equal(box.reloads, 1);
@@ -175,9 +176,7 @@ async function halfOpenInstallation(t) {
   // PostgreSQL's answer to a login that no rule admits.
   const fields = Buffer.from('SFATAL\0C28000\0Mno rule\0\0'), size = Buffer.alloc(4);
   size.writeInt32BE(fields.length + 4);
-  const database = net.createServer(socket => socket.once('data', () => socket.end(Buffer.concat([Buffer.from('E'), size, fields]))));
-  await new Promise(resolve => database.listen(box.port, '127.0.0.1', resolve));
-  t.after(() => new Promise(resolve => database.close(resolve)));
+  box.answer = Buffer.concat([Buffer.from('E'), size, fields]);
   return box;
 }
 

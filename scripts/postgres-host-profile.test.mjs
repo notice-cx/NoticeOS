@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
@@ -19,10 +18,10 @@ import {
   checkedSession,
   findPostgres,
   migrationFiles,
-  openThrowaway,
   psqlEnvironment,
 } from './postgres-dev.mjs';
 import { URLS, VERIFIERS, writeSecrets } from './postgres-secrets.mjs';
+import { openOnLoopbackPort } from './postgres-test-cluster.mts';
 import { localDocker } from './postgres-compose.mjs';
 import { runCommand } from './run-command.mjs';
 import { prepareFreshPostgres, startPostgresPlan } from './start-postgres.mjs';
@@ -229,17 +228,6 @@ async function live(t, fn) {
   }
 }
 
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address();
-      probe.close(() => resolve(port));
-    });
-  });
-}
-
 /** Rows of `sql` as `login` over TCP, or psql's refusal. */
 function over(tcp, login, database, password, sql = 'SELECT session_user AS login, current_database() AS database') {
   try {
@@ -259,8 +247,8 @@ test('the first start and pg_hba.conf on a throwaway cluster: the logins, what i
   await live(t, async () => {
     const tools = findPostgres();
     if (!tools) throw new PostgresUnavailable('no Postgres server binaries (initdb, pg_ctl, psql) on this machine');
-    const port = await freePort();
-    const cluster = openThrowaway(path.join(tempDir('nos-profile-'), 'cluster'), tools, { loopbackPort: port });
+    const cluster = await openOnLoopbackPort(path.join(tempDir('nos-profile-'), 'cluster'), tools);
+    const port = cluster.loopbackPort;
     closers.push(() => cluster.close());
     if (!cluster.queryStatistics) throw new PostgresUnavailable('this server build has no pg_stat_statements, which the profile turns on');
     const secrets = path.join(tempDir('nos-profile-secrets-'), 'secrets');

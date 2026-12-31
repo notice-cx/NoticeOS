@@ -1,22 +1,20 @@
 import * as fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import http from 'node:http';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launchDemoReplay, parseDemoReplayArgs, retireDemoGeneration, generateNextDemo } from './demo-replay.mjs';
 import { findPsql } from './postgres-dev.mjs';
 import { runCommand } from './run-command.mjs';
+import { kernelPort } from './test-kernel-port.mts';
 
 const A = 'a'.repeat(64), B = 'b'.repeat(64);
 function deferred() { let resolve; const done = new Promise(value => { resolve = value; }); return { done, resolve }; }
 async function fixture(t, overrides = {}) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'noticeos-replay-test-')));
 
-  const reserve = http.createServer(); await new Promise(resolve => reserve.listen(0, '127.0.0.1', resolve));
-  const port = reserve.address().port; await new Promise(resolve => reserve.close(resolve));
-  const options = { currentHome: path.join(base, 'old'), nextHome: path.join(base, 'next'), control: path.join(base, 'control'), port, currentPort: 6400, nextPort: 6404, seedPort: 6410,
+  const options = { currentHome: path.join(base, 'old'), nextHome: path.join(base, 'next'), control: path.join(base, 'control'), port: 6398, currentPort: 6400, nextPort: 6404, seedPort: 6410,
     seed: 'fixture', cutoff: '2026-09-30T00:00:00.000Z', release: '1'.repeat(40), durationMs: 60 * 60 * 1000 };
   fs.mkdirSync(options.currentHome);
   const old = { completedAt: '2026-09-30T01:00:00.000Z' }; fs.writeFileSync(path.join(options.currentHome, 'demo-generation.json'), JSON.stringify(old));
@@ -38,10 +36,11 @@ async function fixture(t, overrides = {}) {
     startReader: async (generation, selectedPort) => { const stopped = deferred(); const reader = { port: selectedPort, base: `/generation/${generation.id}/`, done: stopped.done,
       stop: async () => { if (!reader.stopped) { reader.stopped = true; calls.push(['stop-reader', generation.id]); stopped.resolve(0); } } }; readers.push(reader); return reader; },
     retire: async generation => { calls.push(['retire', generation.id]); }, ...overrides };
-  let replay;
+  let replay; const { servers: gateways, restore } = kernelPort(options.port);
   t.after(async () => { await replay?.stop(); fs.rmSync(base, { recursive: true, force: true }); });
   try { replay = await launchDemoReplay(options, context); }
-  catch (error) { error.fixture = { options, readers, calls, scheduled }; throw error; }
+  catch (error) { error.fixture = { options, readers, calls, scheduled, gateways }; throw error; }
+  finally { restore(); }
   return { options, replay, attempt, calls, readers, qualified, oldBytes: fs.readFileSync(path.join(options.currentHome, 'demo-generation.json')),
     advance: async ms => { time += ms; for (const entry of scheduled.filter(item => item.active && item.at <= time)) { entry.active = false; await entry.work(); } },
     current: () => JSON.parse(fs.readFileSync(path.join(options.control, 'current.json'), 'utf8')) };
@@ -149,9 +148,7 @@ test('startup output or receipt failure closes the acquired gateway and reader b
     assert.ok(failure.fixture);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(failure.fixture.options.currentHome, 'demo-generation.json'), 'utf8')), { completedAt: '2026-09-30T01:00:00.000Z' });
     assert.equal(failure.fixture.calls.some(([call]) => call === 'generate'), false);
-    const check = http.createServer();
-    await new Promise((resolve, reject) => { check.once('error', reject); check.listen(failure.fixture.options.port, '127.0.0.1', resolve); });
-    await new Promise(resolve => check.close(resolve));
+    assert.deepEqual(failure.fixture.gateways.map(gateway => gateway.listening), [false], 'the gateway listened and was closed');
     assert.equal(failure.fixture.scheduled.some(entry => entry.active), false);
     for (const hook of hooks.reverse()) await hook();
   }
