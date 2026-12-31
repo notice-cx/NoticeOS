@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
+import { connect } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { v4Miniflare } from './miniflare-v4.mts';
@@ -101,8 +103,12 @@ test('local-model discovery uses native workerd HTTP on a private address and pr
 test('native workerd closed-port discovery returns a safe generic network failure', { timeout: 30_000 }, async t => {
   const server = createServer();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const port = server.address().port;
-  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  // The port a client is connected from: nothing listens on it, and no other
+  // process can while the connection is open.
+  const client = connect(server.address().port, '127.0.0.1');
+  t.after(() => { client.destroy(); server.close(); });
+  await once(client, 'connect');
+  const port = client.localPort;
   const runtime = new Miniflare({
     modules: true, script, compatibilityDate: '2026-07-06',
     compatibilityFlags: ['nodejs_compat'], cf: false, log: new Log(0),

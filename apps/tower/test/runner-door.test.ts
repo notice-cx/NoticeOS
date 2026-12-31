@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import net, { type AddressInfo } from "node:net";
 import { createServer, type ViteDevServer } from "vite";
+import { kernelPort, type KernelPort } from "../../../scripts/test-kernel-port.mts";
 import { createTestViteServer } from "../../../scripts/test-vite-server.mts";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -309,7 +310,7 @@ describe("door address resolution", () => {
 });
 
 describe("the door's bind", () => {
-  /** A port something else is listening on, and the way to free it. */
+  /** A port something else is listening on, and the way to stop that. */
   async function heldPort(): Promise<{ port: number; release: () => Promise<void> }> {
     const holder = net.createServer();
     await new Promise<void>((resolve) => holder.listen(0, "127.0.0.1", resolve));
@@ -352,14 +353,19 @@ describe("the door's bind", () => {
   it("binds on its one retry when the port frees in time", async () => {
     const held = await heldPort();
     const door = openDoor(held.port);
+    let freed: KernelPort | undefined;
     try {
-      // Freed after the first bind has failed and before the retry, 300 ms on.
+      // After the first bind has failed and before the retry, 300 ms on, a
+      // listen on the port succeeds. The holder keeps the port itself, so no
+      // other process can take it in between.
       await new Promise((resolve) => setTimeout(resolve, 100));
-      await held.release();
+      freed = kernelPort(held.port);
       await vi.waitFor(() => expect(door.logged.info.join("\n")).toContain(`127.0.0.1:${held.port}`), { timeout: 3_000 });
       expect(door.exitSpy).not.toHaveBeenCalled();
     } finally {
+      freed?.restore();
       door.close();
+      await held.release();
     }
   });
 
@@ -434,13 +440,10 @@ describe("scheduled requests during server reloads", () => {
 
   it.each(["restart", "close"] as const)("handles a real Vite %s before tearing down the door", async (action) => {
     const root = await mkdtemp(path.join(tmpdir(), "scheduled-reload-"));
-    const holder = net.createServer();
-    holder.listen(0, "127.0.0.1");
-    await once(holder, "listening");
-    const port = (holder.address() as AddressInfo).port;
-    await new Promise<void>(resolve => holder.close(() => resolve()));
+    const doorPort = 6960;
+    const { servers: doors, restore } = kernelPort(doorPort);
     vi.stubEnv("OS_UP_INGEST_DOOR_HOST", "127.0.0.1");
-    vi.stubEnv("OS_UP_INGEST_DOOR_PORT", String(port));
+    vi.stubEnv("OS_UP_INGEST_DOOR_PORT", String(doorPort));
     let arrived!: () => void;
     const pending = new Promise<void>(resolve => { arrived = resolve; });
     let first = true;
@@ -458,21 +461,24 @@ describe("scheduled requests during server reloads", () => {
         } }],
       }, { pages: false });
       await server.listen();
-      const url = `http://127.0.0.1:${port}/cdn-cgi/handler/scheduled?cron=*%20*%20*%20*%20*`;
-      const firing = fetch(url);
+      const fire = () => fetch(`http://127.0.0.1:${(doors.at(-1)?.address() as AddressInfo).port}/cdn-cgi/handler/scheduled?cron=*%20*%20*%20*%20*`);
+      const firing = fire();
       await pending;
       const stopping = server[action]();
       const response = await firing;
       expect(response.status).toBe(503);
       expect(await response.json()).toEqual({ error: "runtime_reloading" });
       await stopping;
+      expect(doors[0]?.listening).toBe(false);
       if (action === "restart") {
-        const next = await fetch(url);
+        expect(doors).toHaveLength(2);
+        const next = await fire();
         expect(next.status).toBe(200);
         expect(await next.json()).toEqual({ outcome: "ran", detail: "fixture completed" });
       }
     } finally {
       await server?.close();
+      restore();
       vi.unstubAllEnvs();
       await rm(root, { recursive: true, force: true });
     }

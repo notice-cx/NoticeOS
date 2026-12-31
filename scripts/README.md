@@ -764,6 +764,11 @@ ran before, and `pnpm os:update` refuses while development is on
   [`test-vite-server.mts`](test-vite-server.mts)**, whose close waits for the
   dependency optimizer; `test-vite-server.test.mjs` fails on a file that
   imports Vite's `createServer` without it.
+- **In a test, never pick a port and hope that it stays free.** Between closing a
+  probe and using its number, another process can take the port. Listen on
+  port 0 and read the number from the server; when the code under test takes
+  the number from its settings, use
+  [`test-kernel-port.mts`](test-kernel-port.mts).
 - **No literal NUL byte in source.** One inside a string makes BSD grep
   classify the file as binary, so a plain `grep -n` finds nothing in it; write
   the escape `\0` (`scripts/grep-visible.test.mjs`).

@@ -5,7 +5,8 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createLogger, createServer, type ViteDevServer } from "vite";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { kernelPort } from "../../../scripts/test-kernel-port.mts";
 import { createTestViteServer } from "../../../scripts/test-vite-server.mts";
 import { guardListen, ownPort } from "../vite/own-port";
 
@@ -13,8 +14,14 @@ import { guardListen, ownPort } from "../vite/own-port";
 // never comes back on another port, the stack's 5173 least of all. No test
 // here binds 5173, since the operator's live Tower may be listening on it.
 
+/** The port the servers here are started on: a listen on it gets a port from the kernel. */
+const PORT = 6961;
+let named: ReturnType<typeof kernelPort>;
+beforeEach(() => { named = kernelPort(PORT); });
+
 const owned: { dir?: string; server?: ViteDevServer; others: (http.Server | net.Server)[] } = { others: [] };
 afterEach(async () => {
+  named.restore();
   await owned.server?.close();
   for (const other of owned.others) await new Promise((resolve) => other.close(resolve));
   if (owned.dir) rmSync(owned.dir, { recursive: true, force: true });
@@ -23,39 +30,20 @@ afterEach(async () => {
   owned.others = [];
 });
 
-async function freePort(): Promise<number> {
-  const probe = net.createServer();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const { port } = probe.address() as AddressInfo;
-  await new Promise((resolve) => probe.close(resolve));
-  return port;
-}
-
-async function answers(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = net.connect(port, "127.0.0.1");
-    socket.once("connect", () => {
-      socket.destroy();
-      resolve(true);
-    });
-    socket.once("error", () => resolve(false));
-  });
-}
-
 /** What the servers log as errors, across restarts: each restart makes a new
  * logger, but all of them write through this one. */
 const logged: string[] = [];
 const logger = createLogger("silent");
 logger.error = (message) => void logged.push(message);
 
-async function start(port: number, exit: (code: number) => void): Promise<ViteDevServer> {
+async function start(exit: (code: number) => void): Promise<ViteDevServer> {
   logged.length = 0;
   owned.dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "own-port-")));
   owned.server = await createTestViteServer(createServer, {
     configFile: false,
     root: owned.dir,
     customLogger: logger,
-    server: { host: "127.0.0.1", port, strictPort: true, hmr: false },
+    server: { host: "127.0.0.1", port: PORT, strictPort: true, hmr: false },
     plugins: [ownPort({ exit })],
   }, { pages: false });
   await owned.server.listen();
@@ -64,26 +52,27 @@ async function start(port: number, exit: (code: number) => void): Promise<ViteDe
 
 describe("a Tower dev server keeps its own port", () => {
   it("listens on its port after a restart", async () => {
-    const port = await freePort();
     const exit = vi.fn();
-    const server = await start(port, exit);
+    const server = await start(exit);
+    const first = server.httpServer;
     await server.restart();
-    expect((server.httpServer?.address() as AddressInfo).port).toBe(port);
+    expect(server.httpServer).not.toBe(first);
+    expect(named.servers).toContain(server.httpServer);
+    expect(server.httpServer?.listening).toBe(true);
     expect(exit).not.toHaveBeenCalled();
   }, 30_000);
 
   it("stops instead of listening elsewhere when a failed restart leaves Vite with another port", async () => {
-    const port = await freePort();
-    const elsewhere = await freePort();
+    const elsewhere = PORT + 1;
     const exit = vi.fn();
-    const server = await start(port, exit);
+    const server = await start(exit);
     // The state a failed restart can leave behind: Vite then picks its port
     // from it, which on the operator's machine was its default 5173.
     (server as unknown as { _currentServerPort: number })._currentServerPort = elsewhere;
-    await expect(server.restart()).rejects.toThrow(`Port ${elsewhere} is not this Tower's port ${port}`);
+    await expect(server.restart()).rejects.toThrow(`Port ${elsewhere} is not this Tower's port ${PORT}`);
     expect(exit).toHaveBeenCalledExactlyOnceWith(1);
-    expect(logged).toContainEqual(expect.stringContaining(`listen on port ${elsewhere} instead of this Tower's port ${port}`));
-    expect(await answers(elsewhere)).toBe(false);
+    expect(logged).toContainEqual(expect.stringContaining(`listen on port ${elsewhere} instead of this Tower's port ${PORT}`));
+    expect(server.httpServer?.listening).toBe(false);
   }, 30_000);
 });
 
@@ -98,10 +87,10 @@ describe("guardListen", () => {
   }
 
   it("stops when its own port is taken", async () => {
-    const port = await freePort();
     const holder = net.createServer();
     owned.others.push(holder);
-    await new Promise<void>((resolve) => holder.listen(port, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) => holder.listen(0, "127.0.0.1", resolve));
+    const { port } = holder.address() as AddressInfo;
     const { httpServer, logger, exit } = guarded(port);
     httpServer.on("error", () => {});
     httpServer.listen(port, "127.0.0.1");
@@ -110,15 +99,14 @@ describe("guardListen", () => {
   });
 
   it("leaves a server alone once it listens, and one started without a fixed port", async () => {
-    const port = await freePort();
-    const { httpServer, exit } = guarded(port);
-    await new Promise<void>((resolve) => httpServer.listen(port, "127.0.0.1", resolve));
+    const { httpServer, exit } = guarded(PORT);
+    await new Promise<void>((resolve) => httpServer.listen(PORT, "127.0.0.1", resolve));
     // Vite keeps its own error listener on the server.
     httpServer.on("error", () => {});
     httpServer.emit("error", new Error("a later error the server reports"));
     expect(exit).not.toHaveBeenCalled();
 
-    const loose = guarded(port, false);
+    const loose = guarded(PORT, false);
     expect(loose.httpServer.listen).toBe(http.Server.prototype.listen);
   });
 });
