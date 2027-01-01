@@ -119,7 +119,7 @@ Such visits never get a fix, also not after you say **This is a bot**: they use 
 
 You may know something that the reports do not show.
 
-- **These are real people** is on every likely bot and every unclear group.
+- **These are real people** is on every likely bot, every unclear group and every busy time that Notice cannot tell.
 - **This is a bot** is on every unclear group and every busy time. On a likely bot it is in the opened row.
 
 The numbers on this page, on **Overview** and under **People only** follow your answer at once, and Notice remembers it for this product. **Undo** in the same row takes it back. The row stays where it is until you open the page again. After that it is listed under what you said.
@@ -138,7 +138,7 @@ An answer always holds for the visits you gave it for. For visits that come late
 
 | You said | It goes on | It ends |
 |---|---|---|
-| **These are real people** | when more of them come, when their browser is updated, and when Notice lists them under another name within five days | when later visits do what those people did not: nobody stays any more, or each visit opens a page of its own |
+| **These are real people** | when more of them come, when their browser is updated, and when Notice lists them under another name within five days | when the visits of later days do what those people did not: nobody stays any more, or each visit opens a page of its own. Notice needs 50 such visits to see it |
 | **This is a bot**, on a device that people do not use, such as one with a square screen, or one screen that names several systems | while the visits come without a pause of more than five days and stay about the same | when they pause longer or change |
 | **This is a bot**, on any other row | not to visits that come later | with the visits that the row had: on each day at most as many as it had then |
 
@@ -146,9 +146,11 @@ The other rows are ordinary computers and phones, also those with an old or a hi
 
 Visits that your answer does not cover count as unclear. Only those of a busy time stay where they were. The row says how many there are and when the first of them came, and a new answer covers them too. After **This is a bot** on one of these other rows, fewer than 20 such visits are not mentioned.
 
-When you answer about a day that Google Analytics is still counting, more visits can be added to that day later. Your answer does not cover those either, so the row can ask you again.
+When you answer about a day that Google Analytics is still counting, more visits can be added to that day later. After **This is a bot** on one of these other rows, your answer does not cover them, so the row can ask you again. After **These are real people**, and after **This is a bot** on a device that people do not use, they count as you said, and the row does not ask again. So look at the row once more when the day is finished, and press **Undo** if its visits look different by then.
 
-Two mistakes remain possible. A bot with the same browser, system, screen and language as people you confirmed can be counted with them. Somebody who comes within five days after a bot you confirmed, on the same unusual device and with the same behavior, can be counted with the bot.
+Two kinds of row have no device by which Notice could know the same people again. **These are real people** about visits to many rarely visited pages goes on only from one day to the next. About a busy time, it holds as long as that busy time lasts.
+
+Two more mistakes remain possible. A bot with the same browser, system, screen and language as people you confirmed can be counted with them. Somebody who comes within five days after a bot you confirmed, on the same unusual device and with the same behavior, can be counted with the bot.
 
 ### Read your visits without bots
 
@@ -172,7 +174,7 @@ These numbers come from Google Analytics' report about devices. That report coun
 | leave visitors who do not match the rule counted | remove visits that Google Analytics already counted |
 | wait for your approval before it is published | publish anything by itself |
 
-Sometimes a rule can keep out only a part of a bot, because on its other systems people have the same screen. The text beside the button then says how large that part is, such as **25% of its visits**. The others still come, and **After a fix** looks only at the visits that the rule matches.
+Sometimes a rule can keep out only a part of a bot, because on its other systems people have the same screen. The text beside the button then says how large that part is, such as **25% of its visits**. The others still come, and **After a fix** looks only at the visits that the rule matches. That is the rule as Notice would write it today. When the bot names another system after the fix, and a rule can match that one too, the result is **Still coming**, and **Fix this** offers the wider rule.
 
 Notice offers a fix by itself only for a bot that it is very sure of. For a bot that it is less sure of, and for an unclear group, your answer **This is a bot** can bring the fix, because then you are the one who is sure. Before you create the task, read **Who it could wrongly affect**: real people with the same device are left out of Google Analytics too.
 

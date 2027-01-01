@@ -594,7 +594,9 @@ Windows and not on a Mac.
   - `422 invalid_decision` with `field: "report"` when no report is named, and with
     `field: "key"` when that report has no such group or crowd.
   - Taking an answer back needs no report.
-  Later days are treated differently for the two answers:
+  Visits that GA4 adds later to a day of the answer count with it. Only "Bot" about
+  a row that does not go on leaves them out. Later days are treated differently for
+  the two answers:
   - "People" goes on when more come, when their browser is updated, and when the
     same browser, system and screen get another id within five days
     (`answeredAs` has the id of the answer). It never goes on for a group that the

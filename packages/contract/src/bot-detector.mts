@@ -822,7 +822,9 @@ const perDay = (side: BotFixSide): string => {
 
 /** What became of a group since a fix went live on a date (YYYY-MM-DD). The day
  * itself is on neither side, because it had both. A rule that matches a part of the
- * group is judged by that part: the others come whether it works or not. */
+ * group is judged by that part: the others come whether it works or not. The part is
+ * that of the newest rule. A bot that names another system since the fix still comes
+ * in a way that a rule can stop, so it needs a fix again. */
 export function compareBotFix(report: BotReport, groupId: string, fixedOn: string): BotFixResult {
   const whole = report.groups.find((entry) => entry.id === groupId);
   const group = whole && { ...whole, ...whole.ruled };

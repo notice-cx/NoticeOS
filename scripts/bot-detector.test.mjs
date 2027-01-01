@@ -1116,6 +1116,11 @@ test('a rule that covers a part of a bot is judged by that part', () => {
   const nothing = after(LAST + 1);
   assert.deepEqual([nothing.state, nothing.partly, nothing.after.visits], ['still-here', false, (LAST - 14) * 40]);
 
+  // It names another system that no phone has: a wider rule can stop it again.
+  const moved = report(eachItsPage(everyDay.flatMap((index) => changing(index).map((row) => (index > 14 && isRuled(row) ? { ...row, operatingSystem: 'Chrome OS' } : row)))));
+  assert.deepEqual(moved.groups[0].fix.conditions.operatingSystems, ['Chrome OS', 'Windows']);
+  assert.equal(compareBotFix(moved, moved.groups[0].id, fixedOn).state, 'still-here');
+
   // Google Analytics leaves out rows nearly as large as these: nobody can see
   // whether the part still comes.
   const cut = report(together(site(15), { devices: everyDay.flatMap((index) => [remainder(index, 300), device(index, 25, { ...SEARCH, screenResolution: '1600x900' })]) }));
