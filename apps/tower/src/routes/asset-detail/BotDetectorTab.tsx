@@ -160,6 +160,14 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
     <Button type="button" variant="outline" size="sm" aria-label={`Fix this: ${group.name}`} onClick={() => setFixing({ bot: group, form: false })}>Fix this</Button>
   ) : null);
 
+  /** What is left to do about a fix after the person said that these are people. */
+  const fixForPeople = (group: BotGroup): string | undefined => {
+    const live = fixedOf(group);
+    // Closing a task does not take back what was published.
+    if (live) return `A fix for these visits went live on ${formatSeriesDate(live.on)}. To count these people again, take its rule out of the product.`;
+    return taskOf(group) ? "The task that leaves these visits out of Google Analytics is still open. Close it as \"Won't do\", so that these people stay counted." : undefined;
+  };
+
   const { from, to } = answerRange(answer) ?? window ?? { from: "", to: "" };
   const current = summarizeBotReport(report, from, to);
   const listed = window ? summarizeBotReport(report, window.from, window.to) : current;
@@ -198,7 +206,7 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
     <GroupRow key={item.id} group={item} from={range.from} to={range.to} reportDays={report.days.filter((day) =>
       day.date >= range.from && day.date <= range.to && (day.basis === "devices" || item.kind !== "device")).length}
       visits={item.visitsInRange} answering={answering(item)} action={fixAction(item)}
-      note={item.verdict === "people" && taskOf(item) ? OPEN_TASK_FOR_PEOPLE : undefined} />
+      note={item.verdict === "people" ? fixForPeople(item) : undefined} />
   ) : <CrowdRow key={rowId(item)} crowd={item} answering={answering(item)} />);
   const more = (what: string) => (hidden: readonly Listed[]) => (
     <><strong className="font-semibold text-foreground">{hidden.length} {what}</strong>, together {countVisits(sum(hidden.map(visitsOf)))}</>
@@ -292,8 +300,6 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
     </div>
   );
 }
-
-const OPEN_TASK_FOR_PEOPLE = "The task that leaves these visits out of Google Analytics is still open. Close it as \"Won't do\", so that these people stay counted.";
 
 const RESULT = {
   gone: { Icon: CircleCheck, word: "Fixed", tone: "text-healthy" },

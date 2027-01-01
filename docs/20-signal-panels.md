@@ -575,9 +575,10 @@ Windows and not on a Mac.
   only a part of the group's visits, `ruled` holds that part with its own days and
   status, and the result of a fix is read from it.
 - **The report stays under about 500 kB**, because Notice stores an analysis of at
-  most 1 MB. When the groups of a long history do not fit, the bots
-  keep their rows first and then the largest unclear groups. The others are only
-  counted in `groupsNotListed`, and their visits stay in the days.
+  most 1 MB. When the groups of a long history do not fit, the bots get
+  their rows first and then the unclear groups, the largest first, and one that
+  does not fit is passed over. Those without a row are only counted in
+  `groupsNotListed`, and their visits stay in the days.
 - **A person's answer** replaces the verdict in every number: the days, the
   share, the alert and the finding about direct visits. It is stored with what
   the group looked like in the report that the person saw, and it always holds for

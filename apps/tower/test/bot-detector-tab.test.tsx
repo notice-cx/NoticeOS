@@ -746,6 +746,18 @@ describe("Fix this", () => {
     expect(document.querySelector("[data-bot-fixed]")).not.toHaveTextContent("real people");
     press(`These are real people: ${daily.name}`);
     expect(document.querySelector("[data-bot-fixed]")).toHaveTextContent("While the rule is in place, Google Analytics does not count them.");
+    expect(row(daily.name)).toHaveTextContent("A fix for these visits went live on Jun 25. To count these people again, take its rule out of the product.");
+  });
+
+  it("does not say that closing the task is enough once its rule is published", () => {
+    const daily = site.groups.find((group) => group.fix.conditions && group.id.endsWith("many-systems"))!;
+    const key = botDecisionKey(daily.id);
+    open(detail(site, { handoffTasks: [{ kind: "finding", key, rule: key, taskId: "med-12", status: "open", closedAt: null }],
+      annotations: { items: [{ id: 1, at: "2026-06-25T15:00:00Z", kind: "deploy", ref: null, note: "Refs: med-12" }], olderCount: 0 } }));
+    press(`These are real people: ${daily.name}`);
+    expect(row(daily.name)).toHaveTextContent("A fix for these visits went live on Jun 25.");
+    expect(row(daily.name)).toHaveTextContent("med-12");
+    expect(row(daily.name)).not.toHaveTextContent("Won't do");
   });
 
   it("calls a bot gone only when the detection does", () => {

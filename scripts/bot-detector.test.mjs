@@ -1121,6 +1121,13 @@ test('a rule that covers a part of a bot is judged by that part', () => {
   assert.deepEqual(moved.groups[0].fix.conditions.operatingSystems, ['Chrome OS', 'Windows']);
   assert.equal(compareBotFix(moved, moved.groups[0].id, fixedOn).state, 'still-here');
 
+  // The rule does not ask where a visit comes from, so one with a source shows as
+  // well that it does not work.
+  const days = range(0, 59);
+  const named = report({ days, ...together(walker(range(0, 54), 200), { devices: range(55, 59).map((index) => squareBot(index, 20, { sessionDefaultChannelGroup: 'Paid Social' })) }) });
+  assert.deepEqual([named.groups[0].fix.catches, named.groups[0].visits], [55 * 200, 55 * 200 + 5 * 20]);
+  assert.equal(compareBotFix(named, named.groups[0].id, day(54)).state, 'still-here');
+
   // Google Analytics leaves out rows nearly as large as these: nobody can see
   // whether the part still comes.
   const cut = report(together(site(15), { devices: everyDay.flatMap((index) => [remainder(index, 300), device(index, 25, { ...SEARCH, screenResolution: '1600x900' })]) }));
@@ -1134,16 +1141,19 @@ test('a rule that covers a part of a bot is judged by that part', () => {
 });
 
 test('a long history with many bots stays small enough to be stored, and keeps the largest', () => {
-  const days = range(0, 399);
-  const sizes = range(1, 30);
+  const days = range(0, 379);
+  const sizes = range(1, 15);
   const sites = sizes.map((size) => walker(days, 160 + size, { screenResolution: `${1300 + size}x${1300 + size}` }));
-  const found = report({ days, devices: sites.flatMap((site) => site.devices) });
+  const found = report({ days, devices: [...sites.flatMap((site) => site.devices), squareBot(379, 300)] });
   assert.ok(Buffer.byteLength(JSON.stringify(found)) < 600_000);
-  assert.ok(found.groups.length >= 5);
-  assert.equal(found.groups.length + found.groupsNotListed.groups, sizes.length);
-  assert.deepEqual(found.groups.map((group) => group.visits), sizes.toReversed().slice(0, found.groups.length).map((size) => (160 + size) * days.length));
+  const [short, ...long] = found.groups.toReversed();
+  assert.ok(long.length >= 5);
+  assert.equal(found.groups.length + found.groupsNotListed.groups, sizes.length + 1);
+  assert.deepEqual(long.toReversed().map((group) => group.visits), sizes.toReversed().slice(0, long.length).map((size) => (160 + size) * days.length));
+  // A large one that does not fit takes no row from a small one that does.
+  assert.equal(short.visits, 300);
   // The days count those without a row too.
-  const all = days.length * sizes.reduce((total, size) => total + 160 + size, 0);
+  const all = 300 + days.length * sizes.reduce((total, size) => total + 160 + size, 0);
   assert.equal(found.days.reduce((total, one) => total + one.bots + one.unclear, 0), all);
   assert.equal(found.groupsNotListed.visits, all - found.groups.reduce((total, group) => total + group.visits, 0));
 });

@@ -1624,7 +1624,7 @@ function fixFor({ rows, judged }: Pick<Candidate, 'rows' | 'judged'>, all: Devic
  * rule matches all of them. */
 function ruledPart(rows: Some<DeviceRow>, { conditions }: BotFix, statusOf: (days: Some<BotGroupDay>, rows: Some<DeviceRow>) => BotGroup['status']): Pick<BotGroup, 'ruled'> {
   const matches = conditions && matcher(conditions);
-  const part = matches ? some(rows.filter((row) => matches(row) && !row.sourced)) : null;
+  const part = matches ? some(rows.filter(matches)) : null;
   if (!part || part.length === rows.length) return {};
   const days = groupDays(part, true, null);
   return { ruled: { visits: visitsOf(part), firstSeen: days[0].date, lastSeen: lastOf(days).date, status: statusOf(days, part), days: days.map(({ date, visits }) => ({ date, visits })) } };
@@ -2517,11 +2517,17 @@ export function detectBots(families: BotFamilies): BotReport {
     seen: deviceDays.all.length > 0 ? deviceDays : seenDays(pageMarks, end), marks: deviceMarks, missing,
   });
   const all = [...deviceGroups, ...campaigns, ...pageGroups].sort((left, right) => right.visits - left.visits || left.id.localeCompare(right.id));
-  let bytes = bytesOf([days, crowds]);
+  let room = REPORT_BYTES - bytesOf([days, crowds]);
+  const fits = (group: BotGroup): boolean => {
+    const bytes = bytesOf(group);
+    if (bytes > room) return false;
+    room -= bytes;
+    return true;
+  };
   const groups = [
     ...all.filter((group) => group.verdict === 'bot').slice(0, LISTED.bot),
     ...all.filter((group) => group.verdict === 'unclear' && group.visits >= MIN_BOT_VISITS).slice(0, LISTED.unclear),
-  ].filter((group) => (bytes += bytesOf(group)) <= REPORT_BYTES);
+  ].filter(fits);
   const shown = new Set(groups);
   const hidden = all.filter((group) => !shown.has(group));
 
