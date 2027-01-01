@@ -1107,6 +1107,27 @@ test('a bot that stops after a fix is gone, and not before enough days are count
   assert.equal(compareBotFix(gone, 'device:chrome:1x1', day(20)).state, 'unknown');
 });
 
+test('a bot that comes back after quiet weeks is not called gone', () => {
+  const sent = (last, size = 1000) => report({ devices: [...range(0, 3).map((index) => squareBot(index, 1000)), squareBot(last, size)] });
+  const { id } = sent(LAST).groups[0];
+  const back = compareBotFix(sent(LAST), id, day(4));
+  assert.equal(back.state, 'still-here');
+  // On average it is under the limit: 1,000 visits in 23 days, of 1,000 a day before.
+  assert.deepEqual([back.after.visits, back.after.days], [1000, 23]);
+  assert.match(back.text, /^It came back: about 200 visits a day on the newest 5 counted days\. Before the fix it made about 1,000 visits a day\.$/);
+  // A page that was open before the fix still sends a few.
+  assert.equal(compareBotFix(sent(LAST, 200), id, day(4)).state, 'gone');
+});
+
+test('a bot that needs some days to stop after a fix is gone once its status says so', () => {
+  const found = report({ devices: range(0, 12).map((index) => squareBot(index, 1000)) });
+  const until = (last) => compareBotFix(report({ days: range(0, last), devices: range(0, 12).map((index) => squareBot(index, 1000)) }), found.groups[0].id, day(9));
+  assert.equal(until(16).state, 'still-here');
+  assert.equal(until(17).state, 'gone');
+  const lastDay = new Date(day(12)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  assert.equal(until(LAST).text, `It made about 1,000 visits a day before the fix. It was last seen on ${lastDay}.`);
+});
+
 test('days still being counted, or cut, cannot prove that a bot is gone', () => {
   for (const mark of [{ provisional: 1 }, { provider_truncated: true }]) {
     const site = walker(range(0, 20), 60);

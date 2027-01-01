@@ -831,7 +831,8 @@ export function compareBotFix(report: BotReport, groupId: string, fixedOn: strin
   const before = side(days.filter((day) => day.date < fixedOn && group !== undefined && day.date >= group.firstSeen));
   const since = days.filter((day) => day.date > fixedOn);
   // A day that GA4 cut could hide it as well as one that is still being counted.
-  const after = side(since.filter((day) => !day.provisional && !day.truncated));
+  const counted = since.filter((day) => !day.provisional && !day.truncated);
+  const after = side(counted);
   const provisionalDates = since.filter((day) => day.provisional).map((day) => day.date);
   const result = (state: BotFixResult['state'], text: string): BotFixResult => ({ state, text, before, after, provisionalDates });
   if (!group || !before || before.visits === 0) {
@@ -841,10 +842,18 @@ export function compareBotFix(report: BotReport, groupId: string, fixedOn: strin
   // The bot's own status waits as long before it says that the bot is gone.
   const { needed } = absenceOf(group.days.map((day) => day.date).filter((date) => date <= fixedOn),
     days.filter((day) => !day.provisional && !day.truncated).map((day) => day.date));
+  const isMore = (part: BotFixSide): boolean => part.visits / part.days > (before.visits / before.days) * GONE_SHARE;
+  // The days right after the fix must not count against a bot that is gone by now.
+  if (after && isMore(after) && group.status.state === 'gone') {
+    return result('gone', `It made ${usual} before the fix. It was last seen on ${dayName(group.lastSeen)}.`);
+  }
   // Seen again is an answer on any day.
-  const daily = after ? after.visits / after.days : 0;
-  const stays = daily > (before.visits / before.days) * GONE_SHARE;
-  if (after && stays) return result('still-here', `It still makes ${perDay(after)}. Before the fix it made ${usual}.`);
+  if (after && isMore(after)) return result('still-here', `It still makes ${perDay(after)}. Before the fix it made ${usual}.`);
+  // Empty weeks must not hide a bot that came back.
+  const newest = side(counted.slice(-needed));
+  if (newest && isMore(newest)) {
+    return result('still-here', `It came back: ${perDay(newest)} on the newest ${newest.days} counted days. Before the fix it made ${usual}.`);
+  }
   if (!after || after.days < needed) {
     const counted = after?.days ?? 0;
     return result('too-early', `Before the fix it made ${usual}. Notice needs ${needed} counted days after the fix and has ${counted === 0 ? 'none yet' : counted}.`);

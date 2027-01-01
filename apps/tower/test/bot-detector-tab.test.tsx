@@ -317,11 +317,15 @@ describe("a person's correction", () => {
       expect(document.activeElement!.closest("[data-bot-row]")).toBe(row(burst.name));
       // It stays, also when the answer came while an earlier message was closing.
       await frames();
-      expect(messages()).toHaveLength(1);
+      const [first, ...others] = messages();
+      expect(others).toEqual([]);
       press(`This is a bot: ${burst.name}`);
       await waitFor(() => expect(writes()).toHaveLength(2));
+      // The first message gives way to the second one, which then stays.
+      const isSecondAlone = () => { expect(messages()).toHaveLength(1); expect(messages()[0]).not.toBe(first); };
+      await waitFor(isSecondAlone);
       await frames();
-      expect(messages()).toHaveLength(1);
+      isSecondAlone();
       expect(writes().map(({ body }) => (body as { report: string }).report)).toEqual(["insight:shown", "insight:newest"]);
     });
 

@@ -194,7 +194,7 @@ Once the task is finished, **After a fix** compares the days before and after.
 | Result | What it means |
 |---|---|
 | **Fixed on Jun 24** | The bot is gone, or almost none of its visits are left. |
-| **Still coming** | The bot still makes visits. **Fix this** is offered again. |
+| **Still coming** | The bot still makes visits, or it came back after quiet weeks. **Fix this** is offered again. |
 | **Too early to tell** | There are fewer than five finished days since the change, or fewer than twice the bot's longest pause. It can take a week or more. |
 | **Not known** | There is nothing from before the change to compare with, or the bot was always too small to see it leave. |
 
