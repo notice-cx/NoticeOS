@@ -15,11 +15,11 @@ Notice only reads the visits. It never blocks a visitor, and it never changes yo
 
 ### The answer
 
-The largest line is the answer, such as **At least 8% of visits look automated**, and the days it covers stand above it. The sentence below counts every visit once: **25,033 of 43,649 visits look like people, at least 3,590 look automated, and Notice cannot tell for the other 15,026.**
+The largest line is the answer, such as **At least 4% of visits look automated**, and the days it covers stand above it. The sentence below counts every visit once: **25,033 of 43,484 visits look like people, at least 1,789 look automated, and Notice cannot tell for the other 16,662.**
 
-When bots made one day stand out, the next sentence says what happened, such as **Jun 29: One bot made 980 of 2,459 visits**. The small chart beside it draws the share of likely bots on each day and marks the same day. When no day stands out, it marks none and says how the days compare, such as **About the same every day: 3% to 6%**.
+When bots made one day stand out, the next sentence says what happened, such as **Jun 29: One bot made 980 of 2,448 visits**. The small chart beside it draws the share of likely bots on each day and marks the same day. When no day stands out, it marks none and says how the days compare, such as **About the same every day: 3% to 6%**.
 
-Google Analytics needs a few days to finish counting. The page names the days that can still change, and the days that are missing or incomplete.
+Google Analytics needs a few days to finish counting. The page names the days that can still change, and the days that are missing or incomplete. An incomplete day is part of no percentage.
 
 ### The four numbers
 
@@ -29,8 +29,18 @@ Every visit is in one of four numbers, and the four add up to all visits.
 |---|---|
 | **Look like people** | Visits without any sign of a bot. |
 | **No device details** | Visits that Google Analytics counted without saying which browser, system or screen they came from. It adds rare devices together in one line, so on a busy website this number can be large. Notice has nothing to check here. |
-| **Odd, but unclear** | Visits with device details where something is odd and people could still be the reason. Examples are a group of iPhones that Google Analytics counted almost without page views, and a computer with an old browser that nobody updated. |
+| **Odd, but unclear** | Visits with device details where something is odd and people could still be the reason. Examples are a group of iPhones that Google Analytics counted almost without page views, and a computer with an old browser that nobody updated. Small bots are here too. |
 | **Likely bots** | Visits that behave like a program. An example is 980 visits in one day from a Mac with a square screen, which is rare, each to another page and almost none long enough to read it. |
+
+### What makes a bot
+
+Calling real people a bot is worse than missing one. So Notice says **Likely bots** only when all three are true:
+
+1. **Nobody stays.** The visits last a few seconds and end on the page where they began.
+2. **They are too many for your visitors.** On one day at least, this one device makes more visits than all visitors together who come from a known place, such as Google or a link on another website.
+3. **The device does not fit.** It is one phone screen that says it is a Windows computer, an iPhone and a Mac in the same week, or a computer with a square or extremely tall screen that your other visitors do not have.
+
+A bot that makes only a few visits cannot meet the second point. Notice lists it under **Odd, but unclear**, together with people who look like it.
 
 ### When many visits are odd
 
@@ -45,16 +55,26 @@ One in five is where the odd visits start to decide what your totals say. Notice
 
 ### Why it says "at least"
 
-Notice counts a visit as a likely bot only on signs that people do not leave. Other bots can be among the visits without device details and among the unclear ones, so there can be more bots than the page shows. The same visits can also be people, so there can be more people too.
+Notice counts a visit as a likely bot only on signs that people are not known to leave together. Other bots can be among the visits without device details and among the unclear ones, so there can be more bots than the page shows. The same visits can also be people, so there can be more people too.
 
 ### How sure Notice is
 
 | Level | What it means |
 |---|---|
-| **Very sure** | The visits do something that people do not do, and Google Analytics has finished counting them. An example is one phone screen that says it is a Windows computer, a Mac and a Linux computer in the same week, always with an old browser. Only these bots can get a fix. |
-| **Fairly sure** | The signs are the same kind, but something is missing: there are few visits, people use such a device too, or Google Analytics is still counting. |
+| **Very sure** | There is one more sign, which Notice knows from no real device, and Google Analytics has finished counting. An example is an iPhone that states a browser version which no iPhone sends. Only these bots can get a fix. |
+| **Fairly sure** | It is a likely bot, but that last sign is missing: a few people could have such a device, or Google Analytics is still counting. |
+| **Unclear** | Something is odd, and people could be the reason. |
 
-An unclear group says **Maybe a bot**, **Maybe people** or **Unclear** instead.
+### "Maybe a bot" is a hint
+
+Beside **Unclear** the row can say **maybe a bot** or **maybe people**. This is the side that a few weak signs point to, and it is often wrong: in Notice's own tests, about one in three invented groups of real people got **maybe a bot** as well. So none of these visits is counted as a bot, and the row states both sides:
+
+- **Could be a bot**: what is odd about the visits.
+- **Could be people**: how people could leave the same signs.
+
+You may know which one is true. [Tell Notice](#correct-notice), and the numbers follow.
+
+### Read the evidence
 
 Open a row to read the evidence. Each fact names the report it comes from. Facts under **Good to know, but no proof** did not count, and **What Notice cannot see** lists what is missing. **Technical details** holds the browsers, systems and screens.
 
@@ -73,7 +93,20 @@ You may know something that the reports do not show.
 
 The numbers on this page, on **Overview** and under **People only** follow your answer at once, and Notice remembers it for this product. **Undo** in the same row takes it back. The row stays where it is until you open the page again. After that it is listed under what you said.
 
-When the visits of a group change after your answer, Notice shows its own answer again and asks you once more. An answer changes nothing in Google Analytics. Somebody who may only view the workspace sees the answers and cannot change them.
+An answer changes nothing in Google Analytics. Somebody who may only view the workspace sees the answers and cannot change them.
+
+### How long an answer holds
+
+An answer always holds for the days you gave it for. For later days the two answers differ, so that real people are not counted as a bot by mistake.
+
+| You said | It goes on | It ends |
+|---|---|---|
+| **These are real people** | when more of them come, when their browser is updated, and when Notice lists them under another name within five days | when later visits do what those people did not: nobody stays any more, or each visit opens a page of its own |
+| **This is a bot** | while the visits come without a pause of more than five days and stay about the same | when they pause longer or change. For a busy time, and for visits to many rarely visited pages, it holds only for the days you gave it for. |
+
+Visits that your answer does not cover count as unclear. The row then says how many there are and from which day on, and a new answer covers them too.
+
+Two mistakes remain possible. A bot with the same browser, system, screen and language as people you confirmed can be counted with them. People who come within five days after a bot you confirmed, with the same device and the same behavior, can be counted with the bot.
 
 ### Read your visits without bots
 
@@ -97,14 +130,20 @@ These numbers come from Google Analytics' report about devices. That report coun
 | leave every other visitor counted | remove visits that Google Analytics already counted |
 | wait for your approval before it is published | publish anything by itself |
 
-Sometimes a rule can keep out only a part of a bot, because on its other systems people have the same screen. The page then says how many of the visits it covers, such as **140 of its 552 visits**. The others still come.
+Sometimes a rule can keep out only a part of a bot, because on its other systems people have the same screen. The page then says how many of the visits it covers, such as **422 of its 1,677 visits**. The others still come.
 
-Notice offers a fix only for a bot that it is very sure of. For any other bot the page names the bot, says how Notice knows it, and says why there is no fix. Two reasons are common:
+Notice offers a fix only for a bot that it is very sure of. For any other bot the page says why there is none:
 
-- **Google Analytics is still counting the bot's days.** A fix can follow when it has finished, if the numbers confirm the bot. The page says which days it waits for.
-- **People use the same browser, system and screen.** A rule would leave them out too, so no fix follows.
+- **Too early for a fix.** Google Analytics is still counting the bot's days. The page names them. If the numbers hold, Notice offers a fix then.
+- **The bot has no fix.** People could have the same browser, system and screen, and a rule would leave them out too. The opened row says who they could be.
 
 **Show people only** then opens the **Sessions** chart without the likely bots. This only changes what you see.
+
+### When a bot stops coming
+
+A bot that has not come for several finished days no longer needs a fix first. The page then says **Not seen since Jun 27**, and tells you what the visits since then look like. When many of them are odd, the button leads to those groups. **Fix this** stays in the bot's row, because a bot can come back.
+
+Notice calls a bot gone after five finished days without it, or after twice its longest pause so far. From then on, a large bot is no longer part of the numbers at the top. It is listed under **Seen earlier**.
 
 ### See whether the fix worked
 
@@ -114,7 +153,7 @@ Once the task is finished, **After a fix** compares the days before and after.
 |---|---|
 | **Fixed on Jun 24** | The bot is gone, or almost none of its visits are left. |
 | **Still coming** | The bot still makes visits. **Fix this** is offered again. |
-| **Too early to tell** | There are too few finished days since the change. It can take a week. |
+| **Too early to tell** | There are fewer than five finished days since the change, or fewer than twice the bot's longest pause. It can take a week or more. |
 | **Not known** | There is nothing from before the change to compare with, or the bot was always too small to see it leave. |
 
 Notice takes the day from the release that names the task, and otherwise from the day the task was closed. See [Record your releases](/guides/record-your-releases).
@@ -130,7 +169,7 @@ Notice takes the day from the release that names the task, and otherwise from th
 
 ## The alert
 
-Notice raises an alert when a new bot makes a large part of a day's visits. The alert leads to this page, and both state the same days and numbers. **These are real people** closes the alert, and **Undo** opens it again while the bot is recent. See [Alerts about bots](/tower/alerts#alerts-about-bots).
+Notice raises an alert when a new bot makes a large part of a day's visits. The alert leads to this page, and both state the same days and numbers. **These are real people** closes the alert. **Undo** opens it again when the bot was last large at most five days ago. See [Alerts about bots](/tower/alerts#alerts-about-bots).
 
 ## Related guides
 

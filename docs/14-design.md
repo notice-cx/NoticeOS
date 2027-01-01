@@ -254,13 +254,20 @@ redirect intact.
 - **The action on Bot Detector** says who the task is for, which bot it means,
   that nobody is blocked and that past numbers stay. A rule that covers only a
   part of a bot says how large the part is. When bots were found and no fix is
-  offered, its place names the bot, says how Notice knows it and why there is
-  none, or which days it waits for, and leads to **Growth** with **People only**
-  on. “Nothing to do” is for a page without likely bots and without many odd
-  visits. **These are real people** is in the row of every likely bot, outlined
+  offered, its place says in two sentences why there is none or which days it
+  waits for, and leads to **Growth** with **People only** on. What speaks for
+  the verdict is in the bot's row. A bot that has not come for three finished
+  days gets no fix there (`isAway`): the text says since when it was not seen,
+  and the action is about the visits since. “Nothing to do” is for a page
+  without likely bots and without many odd visits. **These are real people** is in the row of every likely bot, outlined
   and never filled. An answered row stays in its place until the page is opened
   again, and is never behind a line such as “2 more” after that; the numbers and
   the opening follow the answer at once.
+- **Unclear is not a small “bot”.** An unclear row says **Unclear**, with “maybe
+  a bot” or “maybe people” beside it in the quiet text colour and no steps
+  filled. Its sentence is split into **Could be a bot** and **Could be people**
+  (`bothSides`), both in the detection's words, and the section says that none
+  of its visits is counted as a bot.
 - **Text from visitors.** Page addresses and browser names are what visitors
   sent: they are plain text, never a link, and the task text leaves page
   addresses out. The two reports of Google Analytics count visits differently,
