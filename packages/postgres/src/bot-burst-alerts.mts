@@ -74,7 +74,7 @@ async function storedAlerts(tx: Transaction, asset: string): Promise<Kept[]> {
 function isUnchanged(before: BotAlertFacts, after: BotAlertFacts): boolean {
   const inOrder = (facts: BotAlertFacts) => JSON.stringify([
     facts.from, facts.to, facts.bots, facts.visits, facts.peak, facts.others, facts.groups.map((group) => [group.id, group.name]),
-    facts.certainty, facts.why, facts.counting, facts.leftOut, facts.people, facts.ended,
+    facts.certainty, facts.why, facts.counting, facts.leftOut, facts.people, facts.canBePeople, facts.ended,
   ]);
   return inOrder(before) === inOrder(after);
 }

@@ -314,20 +314,64 @@ test('the alert and the page name the same number of bots after a person found m
   assert.deepEqual(words(box.alerts[0]).rows.find((row) => row.label === 'Other bots'), { label: 'Other bots', text: '150 more visits on this day' });
 });
 
+/** A class that sets a phone's screen, on one or more systems. */
+const phoneView = (index, systems) => systems.flatMap((operatingSystem) => [118, 119, 120].map((version) =>
+  device(index, 60, { operatingSystem, screenResolution: '375x812', browserVersion: `${version}.0.0.0`, ...unread(60) })));
+
 test('"real people" goes on for the alert too when the crowd gets another id', () => {
-  // The class sets a phone's screen, first on one system and then on three.
-  const phoneView = (index, systems) => systems.flatMap((operatingSystem) => [118, 119, 120].map((version) =>
-    device(index, 60, { operatingSystem, screenResolution: '375x812', browserVersion: `${version}.0.0.0`, ...unread(60) })));
+  // First on one system and then on three.
   const site = { devices: [...range(10, 12).flatMap((index) => phoneView(index, ['Windows'])), ...range(13, 20).flatMap((index) => phoneView(index, ['Windows', 'iOS', 'Android']))] };
   const then = morning(12, site);
   const answer = { ...people(then.groups[0].id), mark: botMark(then, then.groups[0].id) };
   const now = morning(20, site);
   assert.ok(now.groups.some((group) => group.verdict === 'bot' && group.id !== answer.id));
   assert.deepEqual(mornings(site, { from: 12, to: 20, corrections: () => [answer] }).events, []);
-  // An alert that is already open closes, and says why.
+  // An alert that is already open closes. Nobody has answered about these visits, so
+  // it calls them neither a bot nor real people.
   const late = mornings(site, { from: 12, to: 20, corrections: (index) => (index >= 18 ? [answer] : []) });
   assert.deepEqual([late.events.length, late.events.at(-1)], [2, 'close 18']);
+  assert.match(words(late.alerts[0]).headline, /^Visits that can be real people — 2,700 of 3,700 from/);
+  assert.match(words(late.alerts[0]).hint, /^A person called visits like these real people/);
+  // Without the answer it is a bot again, and the alert comes back.
+  late.read(now, 20, []);
+  assert.equal(late.events.at(-1), 'reopen 20');
+  assert.match(words(late.alerts[0]).headline, /^A bot made/);
+  // An answer about the row itself says it of them all.
+  late.read(now, 20, [people(now.groups.find((group) => group.verdict === 'bot').id)]);
   assert.match(words(late.alerts[0]).headline, /^Real people/);
+});
+
+test('an alert names only the rest of a burst as a bot when a person knows some of its visits', () => {
+  // Google counts the other two systems of this day one morning later.
+  const then = morning(12, { devices: phoneView(12, ['Windows']) });
+  const answer = { ...people(then.groups[0].id), mark: botMark(then, then.groups[0].id) };
+  const site = { devices: phoneView(12, ['Windows', 'iOS', 'Android']) };
+  const box = mornings(site, { from: 13, to: 21, corrections: (index) => (index > 13 ? [answer] : []) });
+  assert.deepEqual(box.events, ['raise 13', 'close 20']);
+  assert.match(words(box.alerts[0]).headline, /^A bot made 48% of the visits .* 360 of 740$/);
+  assert.match(words(box.alerts[0]).hint, /^For 5 finished days/);
+});
+
+test('an alert that closed because visits can be by people keeps its words when they leave the report', () => {
+  const site = { devices: range(10, 20).flatMap((index) => phoneView(index, index < 13 ? ['Windows'] : ['Windows', 'iOS', 'Android'])) };
+  const then = morning(12, site);
+  const answer = { ...people(then.groups[0].id), mark: botMark(then, then.groups[0].id) };
+  const box = mornings(site, { from: 12, to: 18, corrections: (index) => (index === 18 ? [answer] : []) });
+  const said = words(box.alerts[0]);
+  assert.match(said.headline, /^Visits that can be real people/);
+  const now = morning(20, site);
+  box.read({ ...now, groups: [] }, 20, [answer]);
+  assert.deepEqual(words(box.alerts[0]), said);
+  // The answer is taken back when the burst is long over.
+  const gone = { devices: site.devices.filter((row) => row.report_date <= day(18)) };
+  const old = inbox();
+  for (const index of range(12, 27)) old.read(morning(index, gone), index, index >= 18 && index < 27 ? [answer] : []);
+  assert.match(words(old.alerts[0]).headline, /^A bot made/);
+  assert.match(words(old.alerts[0]).hint, /That answer is no longer in use\.$/);
+  // A later answer about the row itself is the one that counts.
+  const row = now.groups.find((group) => group.verdict === 'bot');
+  box.read(now, 20, [answer, { id: row.id, verdict: 'bot', mark: { ...botMark(now, row.id) }, at: `${day(21)}T08:00:00Z` }]);
+  assert.match(words(box.alerts[0]).headline, /^A bot made/);
 });
 
 test('the notes about bursts follow a correction, with every number in them', () => {

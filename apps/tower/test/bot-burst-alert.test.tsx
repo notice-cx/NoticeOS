@@ -12,7 +12,7 @@ const FIRED = "2026-07-14T06:00:00.000Z";
 const NOW = Date.parse("2026-07-14T09:00:00Z");
 const FACTS: BotAlertFacts = {
   from: "2026-07-13", to: "2026-07-13", bots: 160, visits: 360, peak: 160, others: 0, groups: [{ id: "device:chrome:1366x1366", name: "Chrome on a Mac" }],
-  certainty: "high", why: "Nobody stayed to read.", counting: ["2026-07-13"], leftOut: [], people: false, ended: null,
+  certainty: "high", why: "Nobody stayed to read.", counting: ["2026-07-13"], leftOut: [], people: false, canBePeople: false, ended: null,
 };
 const inputs = { ...FACTS, lastObservedAt: FIRED, evaluatedAt: FIRED };
 const facts = { ruleId: "bot-burst", ruleInputs: inputs as Record<string, unknown> | null, metric: null, message: "The stored sentence." };
