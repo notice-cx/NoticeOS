@@ -168,6 +168,8 @@ Notice sorts the visits into rows again for each report. For example, a small so
 
 An answer never decides the visits of another row that you saw beside the first one on the same day, only what came to that row since. The same holds on later days: when two rows had the same kind of device, **These are real people** about one of them does not go on in the other one. Answer there too.
 
+So a new answer makes no visit of another row a bot, and the people that you confirmed there stay people. It can only leave fewer bots there. When you called visits a bot earlier, and your new answer can be about the same ones, they count once, for the new answer. The rest of the other row then counts as what Notice says about it.
+
 **Undo** in the other row takes your answer back everywhere. An answer about the other row itself decides all of it. **Undo** then takes back that answer first, and the row names the earlier one again.
 
 Two or more of your earlier answers can decide visits of one row. When you have not answered about the row itself, one press takes back all of them, here and in every other row. The button then says how many, for example **Undo 2 answers**, and the line beside it says what they were and when you gave them. To keep one of them, give it again afterwards in the row that it was about. When these answers say the same and together cover the whole row, the row follows the newest one, and **Undo** takes back that one alone. Press it again for the next one.
