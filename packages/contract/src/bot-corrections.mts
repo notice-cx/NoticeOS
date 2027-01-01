@@ -13,10 +13,30 @@ export const isBotDecisionKey = (key: string): boolean => key.startsWith(PREFIX)
 /** The group or crowd a decision is about. */
 export const botDecisionId = (key: string): string => key.slice(PREFIX.length);
 
+/**
+ * Why an answer was not stored, when the page showed something else than the
+ * newest report has. The page sends the id of the report it showed
+ * (`report`, the `snapshot_id` of the stored analysis) with each answer.
+ *   - `gone`: the newest report does not have the group or crowd any more.
+ *   - `changed`: it has, and the visits look different now.
+ *   - `report-not-found`: the site has no such report, or does not keep it any more.
+ */
+export type BotAnswerOutdated = 'gone' | 'changed' | 'report-not-found';
+
+/** The error code of such an answer, sent with status 409 and the reason. */
+export const BOT_ANSWER_OUTDATED = 'bot_answer_outdated';
+
+/** What the page shows then. Nothing was stored. */
+export const BOT_ANSWER_OUTDATED_TEXT: Record<BotAnswerOutdated, string> = {
+  gone: 'Your answer was not saved. The newest report does not have these visits any more. Reload the page to see it.',
+  changed: 'Your answer was not saved. These visits look different in the newest report. Reload the page, look at them again, and then answer.',
+  'report-not-found': 'Your answer was not saved. This page shows a report that Notice does not keep any more. Reload the page and look again.',
+};
+
 const MARK = 'seen as ';
 
 /** The note that goes with a person's answer: what the group or crowd looked like
- * then. Only the server writes it, from its own newest report. */
+ * to them. Only the server writes it, from the stored report that the page showed. */
 export const botMarkNote = (mark: BotMark): string => `${MARK}${JSON.stringify(mark)}`;
 
 function readMark(note: string | null | undefined): BotMark | null {

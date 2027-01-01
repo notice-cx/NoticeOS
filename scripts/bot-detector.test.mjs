@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { botCorrections, botDecisionKey, botMarkNote } from '../packages/contract/src/bot-corrections.mts';
 import {
-  applyBotCorrections, botMark, compareBotFix, directVisitReading, directVisitWords, summarizeBotReport,
+  applyBotCorrections, botAnswer, compareBotFix, directVisitReading, directVisitWords, summarizeBotReport,
 } from '../packages/contract/src/bot-detector.mts';
-import { detectBots } from './bot-detector.mts';
+import { botReportFor, detectBots } from './bot-detector.mts';
 import {
   CHROMEBOOK, FULL, LAST, SCHOOL, SEARCH, SQUARE, changing, classVisit, crawl, day, device, eachItsPage, everyDay, landing, onePageEach, ordinaryDevices, ordinarySources,
   pagesOnly, range, reading, remainder, report, source, squareBot, together, unread, walker,
 } from './test-fixtures/bot-visits.mjs';
+
+/** What the server keeps with an answer: how the group looks in this report. */
+const botMark = (found, id) => botAnswer(found, found, id, []).mark ?? null;
 
 const bots = (found) => found.groups.filter((group) => group.verdict === 'bot');
 const on = (found, index) => found.days.find((entry) => entry.date === day(index));
@@ -21,6 +24,8 @@ function assertAddsUp(found) {
     for (const part of ['bots', 'unclear', 'people', 'notChecked']) assert.ok((entry[part] ?? 0) >= 0, `${entry.date} ${part}`);
   }
 }
+
+const SECOND = { operatingSystem: 'Windows', screenResolution: '1600x1600' };
 
 /** An ordinary computer whose browser is months behind. */
 const oldBrowser = (index, sessions, over = {}) => device(index, sessions, { screenResolution: '1280x1200', browserVersion: '131.0.6778.86', ...unread(sessions), ...over });
@@ -335,8 +340,22 @@ test('that bot is found on its first day, before every system changes its versio
 
 test('a browser version that has just come out is not an old one', () => {
   const kind = (browserVersion) => report(walker([20], 300, { browserVersion })).groups.map((group) => [group.verdict, group.certainty, signs(group).includes('rare-version')]);
-  assert.deepEqual(kind('120.0.6099.109'), [['bot', 'high', true]]);
+  assert.deepEqual(kind('120.0.6099.109'), [['unclear', null, true]]);
   assert.deepEqual(kind('149.0.7827.50'), [['unclear', null, false]]);
+});
+
+test('a square or page-long screen is a bot only when it also hides its version', () => {
+  // A streaming program opens the page of an overlay in its own old browser. It
+  // states the full version, and the size that the streamer typed.
+  const overlay = (screenResolution, browserVersion) => report(walker([18, 19, 20], 400, { operatingSystem: 'Windows', screenResolution, browserVersion })).groups
+    .map((group) => [group.verdict, group.leaning, group.fix.conditions]);
+  for (const size of ['500x500', '1300x1300', '1080x12000']) {
+    assert.deepEqual(overlay(size, '103.0.5060.134'), [['unclear', 'bot', null]], size);
+    assert.equal(overlay(size, '103.0.0.0')[0][0], 'bot', size);
+  }
+  // Some of it hides its version, and that is not nearly all of it.
+  const mixed = (hidden) => bots(report(together(walker([20], hidden, { browserVersion: '103.0.0.0' }), walker([20], 400 - hidden, { browserVersion: '103.0.5060.134' })))).length;
+  assert.deepEqual([mixed(300), mixed(340)], [0, 1]);
 });
 
 test('one visitor more or less with an old version does not change the verdict', () => {
@@ -422,12 +441,14 @@ test('a square screen that is sold, at any text size people choose, never makes 
   const judged = (screenResolution, over = {}) => report(walker([20], 1000, { screenResolution, ...over })).groups
     .map((group) => [group.verdict, group.certainty, group.fix.conditions !== null]);
   // Monitors and displays of 480 to 2160 pixels, as they are and with larger text.
-  for (const width of [720, 1080, 1920, 2160, 1536, 1280, 1097, 960]) assert.deepEqual(judged(`${width}x${width}`), [['unclear', null, false]], `${width}`);
+  for (const width of [720, 1080, 1920, 2048, 2160, 1536, 1280, 1097, 1024, 960]) assert.deepEqual(judged(`${width}x${width}`), [['unclear', null, false]], `${width}`);
+  // Windows rounds 2048 at 125%, 150% and 175%.
+  for (const width of [1639, 1366, 1171]) assert.deepEqual(judged(`${width}x${width}`, { operatingSystem: 'Windows' }), [['unclear', null, false]], `${width}`);
   assert.deepEqual(judged('480x800', { operatingSystem: 'Windows' }), [['unclear', null, false]]);
   // Only a percentage that somebody typed in makes this of a 1920 x 1920 screen.
   // That is possible, so Notice is not very sure and offers no rule.
   assert.deepEqual(judged('1600x1600'), [['bot', 'medium', false]]);
-  // No text size gives this one.
+  // No text size gives this one on a Mac, which offers whole pixels only.
   assert.deepEqual(judged('1366x1366'), [['bot', 'high', true]]);
 });
 
@@ -615,6 +636,85 @@ test('a crawl without one device behind it is counted once, and never beyond the
   assertAddsUp(found);
 });
 
+test('a crawl and the device group that may have made it are counted once, also when some of the group read', () => {
+  const days = range(18, LAST);
+  const readers = days.map((index) => device(index, 30, { operatingSystem: 'Android', screenResolution: '375x812', browserVersion: '119.0.0.0' }));
+  const found = report({ ...eachItsPage([...days.flatMap((index) => changing(index, unread(100))), ...readers]), sources: days.flatMap((index) => crawl(index, 500, [`part-${index}`])) });
+  assert.deepEqual(found.groups.map((group) => [group.kind, group.verdict]), [['device', 'unclear']]);
+  for (const index of days) assert.deepEqual([on(found, index).unclear, on(found, index).people], [530, 200]);
+  assertAddsUp(found);
+  // A group that is known to stay on one page did not walk through the site.
+  const apart = report({
+    devices: [oldBrowser(20, 400)], landings: [landing(20, '/worksheet', 400, { screenResolution: '1280x1200', ...unread(400) })], sources: crawl(20, 150 + 400, ['es']),
+  });
+  assert.deepEqual(apart.groups.map((group) => group.kind).sort(), ['device', 'page-crawl']);
+});
+
+// ---------------------------------------------------------------------------
+// Both sides of an unclear group
+// ---------------------------------------------------------------------------
+
+test('every unclear group says why it could be a bot and why it could be people, and a bot does not', () => {
+  const site = together(walker([20], 300), {
+    devices: [
+      oldBrowser(5, 300), device(6, 900, unread(900)), device(7, 200, { screenResolution: '800x1280', screenPageViews: 0 }), squareBot(8, 200, { screenResolution: '700x700', browserVersion: FULL }),
+      device(9, 60, { screenResolution: '412x915', ...unread(60) }), squareBot(10, 5, { screenResolution: '640x640' }), ...changing(20, reading(40)),
+    ],
+    sources: crawl(12, 900, ['es', 'de', 'recipes', 'foods']),
+  });
+  const found = report(site);
+  const unclear = found.groups.filter((group) => group.verdict === 'unclear');
+  assert.ok(unclear.length >= 6, `${unclear.length} unclear groups`);
+  for (const group of unclear) {
+    for (const side of [group.couldBeBot, group.couldBePeople]) assert.match(side, /^[A-Z].*\.$/, group.id);
+    assert.doesNotMatch(group.couldBePeople, /^But/);
+    assert.ok(group.why.startsWith(`${group.couldBeBot} But `) && group.why.toLowerCase().endsWith(group.couldBePeople.toLowerCase()), group.why);
+  }
+  assert.deepEqual(bots(found).map((group) => [group.couldBeBot, group.couldBePeople]), [[undefined, undefined]]);
+});
+
+test('an empty group that is larger than all known visitors says so first, and a class does not', () => {
+  const hidden = (index, sessions, over = {}) => device(index, sessions, { screenResolution: '1280x1200', browserVersion: '131.0.0.0', ...unread(sessions), userEngagementDuration: sessions / 5, ...over });
+  const wave = (perDay, over) => range(8, LAST).map((index) => hidden(index, perDay, over));
+  const said = (devices) => report({ devices }).groups.map((group) => [group.verdict, group.leaning, group.visits, group.couldBeBot]);
+  // 28 days with 150 visits from known sources: 4,200.
+  const [large] = said(wave(300));
+  assert.deepEqual(large.slice(0, 3), ['unclear', 'bot', 6000]);
+  assert.match(large[3], /^It made 6,000 visits, and on average a visit lasted 0\.2 seconds\. That is more than all visitors from known sources on all days of this report\./);
+  // One wave in two languages is two groups.
+  const split = said([...wave(200, { languageCode: 'zh-cn' }), ...wave(100, { languageCode: 'en-us' })]);
+  assert.equal(split.length, 2);
+  for (const [, , visits, text] of split) assert.ok(text.startsWith(`It made ${visits.toLocaleString('en-US')} visits`) && text.includes('All groups like it on the same screen made 6,000 visits'), text);
+  // A class of 900 on one day is more than the known visitors of that day.
+  for (const [, , , text] of [...said([hidden(20, 900)]), ...said(wave(200))]) assert.doesNotMatch(text, /more than all/);
+  // So is a large group in which people stayed.
+  for (const [, , , text] of said(wave(300, { engagedSessions: 200, userEngagementDuration: 9000 }))) assert.doesNotMatch(text, /more than all/);
+});
+
+// ---------------------------------------------------------------------------
+// A fault in Bot Detector
+// ---------------------------------------------------------------------------
+
+test('a fault is a failed report with its reason handed on, and never "no bots found"', () => {
+  const faults = [];
+  const failed = (families, detect) => botReportFor(families, (error) => faults.push(error.message), detect);
+  const broken = failed(new Map(), () => { throw new TypeError('no such thing'); });
+  assert.deepEqual([broken.state, broken.window, broken.days, broken.groups, faults], ['failed', null, [], [], ['no such thing']]);
+  assert.match(broken.detail, /does not know whether bots came/);
+  const summary = summarizeBotReport(broken, day(0), day(LAST));
+  assert.deepEqual([summary.state, summary.bots, summary.share], ['failed', null, null]);
+  assert.equal(directVisitReading(broken), null);
+
+  // Every day is gone through one by one, so a date that is none must not run on.
+  for (const report_date of ['zzz', '2026-02-30', '9999-12-31', '20260901']) {
+    const families = new Map([['ga4-visitor-devices', [...ordinaryDevices(everyDay), { ...device(20, 5), report_date }]]]);
+    assert.equal(failed(families).state, 'failed', report_date);
+  }
+  assert.equal(faults.length, 5);
+  assert.equal(failed(new Map([['ga4-visitor-devices', ordinaryDevices(everyDay)]])).state, 'ready');
+  assert.equal(faults.length, 5);
+});
+
 // ---------------------------------------------------------------------------
 // PostHog
 // ---------------------------------------------------------------------------
@@ -789,9 +889,111 @@ test('weeks that are busy again and again are normal, also after a quiet one', (
   assert.deepEqual(crowds(28, [...working, saturday].flatMap((index) => classes(index, 40))), [['busy-days', day(saturday), day(saturday)]]);
 });
 
-test('a rise from one known site that nobody reads is unclear', () => {
+// ---------------------------------------------------------------------------
+// Visits in which nobody stayed
+// ---------------------------------------------------------------------------
+
+const AD = { sessionDefaultChannelGroup: 'Referral', sessionSourceMedium: 'cheap-visits.example.net / referral' };
+const NO_DEVICE = { browser: '(not set)', browserVersion: '(not set)', operatingSystem: '(not set)', screenResolution: '(not set)', languageCode: '(not set)' };
+/** Visits that somebody makes up and sends to Google, to advertise a site. */
+const madeUp = (visits, devices) => ({
+  devices: Object.entries(visits).flatMap(([index, sessions]) => devices(Number(index), sessions)),
+  sources: Object.entries(visits).map(([index, sessions]) => source(Number(index), '/', sessions, { ...AD, engagedSessions: 0 })),
+});
+const cards = (found) => found.crowds.map((crowd) => [crowd.verdict, crowd.leaning, crowd.certainty]);
+
+test('a rise in which nobody stays is not people, and not a bot either', () => {
   const found = report({ sources: [source(20, '/lessons/plants', 900, { ...SCHOOL, engagedSessions: 20 })] });
-  assert.deepEqual(found.crowds.map((entry) => [entry.verdict, entry.leaning]), [['unclear', 'people']]);
+  assert.deepEqual(cards(found), [['unclear', null, null]]);
+  assert.match(found.crowds[0].why, /Almost none of them stayed\. Notice cannot tell who they were\.$/);
+  // Some of them stayed, as with a link that people open inside an app.
+  const some = report({ sources: [source(20, '/lessons/plants', 900, { ...SCHOOL, engagedSessions: 250 })] });
+  assert.deepEqual(cards(some), [['unclear', 'people', null]]);
+});
+
+test('made-up visits are not called people, with or without a device, on one day or over several', () => {
+  const noDevice = (index, sessions) => [device(index, sessions, { ...AD, ...NO_DEVICE, ...unread(sessions) })];
+  const ordinary = (index, sessions) => [device(index, sessions, { ...AD, ...unread(sessions) })];
+  const many = (index, sessions) => range(1, 10).map((kind) => device(index, sessions / 10, { ...AD, screenResolution: `${1200 + kind * 40}x900`, ...unread(sessions / 10) }));
+  for (const devices of [noDevice, ordinary, many]) {
+    for (const visits of [{ 20: 500 }, { 20: 500, 21: 200 }, { 20: 500, 21: 200, 22: 100 }]) {
+      const found = report(madeUp(visits, devices));
+      assert.ok(found.crowds.length > 0);
+      for (const card of cards(found)) assert.deepEqual(card, ['unclear', null, null]);
+      assert.doesNotMatch(JSON.stringify(found.crowds), /people/);
+      assert.deepEqual(bots(found), []);
+      // The day has its own 200 visitors, and nobody more.
+      for (const [index, sessions] of Object.entries(visits)) {
+        assert.equal(on(found, Number(index)).people, 200);
+        assert.equal(on(found, Number(index)).unclear + on(found, Number(index)).notChecked, sessions);
+      }
+      assertAddsUp(found);
+    }
+  }
+});
+
+test('a crowd for which Google knows no device, or does not say whether it stayed, is not called people', () => {
+  const visits = (index, sessions, devices, over) => ({ devices, sources: [source(index, '/lessons/plants', sessions, { ...SCHOOL, ...over })] });
+  const named = visits(20, 600, classVisit(600).devices);
+  assert.deepEqual(cards(report(named)), [['people', null, 'medium']]);
+  const unnamed = report(visits(20, 600, [device(20, 600, { ...SCHOOL, ...NO_DEVICE })]));
+  assert.deepEqual(cards(unnamed), [['unclear', null, null]]);
+  assert.match(unnamed.crowds[0].why, /knows no device for most of them\. Notice cannot tell who they were\.$/);
+  const notStated = report(visits(20, 600, classVisit(600).devices, { engagedSessions: null }));
+  assert.deepEqual(cards(notStated), [['unclear', null, null]]);
+  assert.match(notStated.crowds[0].why, /does not say whether they stayed/);
+  // Google always has some visits without a device. They do not speak for a crowd.
+  const always = everyDay.map((index) => device(index, 400, { ...SEARCH, ...NO_DEVICE }));
+  assert.deepEqual(cards(report({ ...named, devices: [...named.devices, ...always] })), [['people', null, 'medium']]);
+});
+
+test('visits on an ordinary device that nobody stays in are unclear whatever source they name', () => {
+  const found = report({ devices: range(5, 20).map((index) => device(index, 40, { ...AD, ...unread(40) })) });
+  assert.deepEqual(found.groups.map((group) => [group.verdict, group.leaning, group.visits]), [['unclear', null, 16 * 40]]);
+  assert.equal(on(found, 10).people, 200);
+  // The same device without a source is another group, with a name of its own.
+  const both = report({ devices: [{}, AD].map((from, step) => device(20, 500 - step * 200, { screenResolution: '1440x900', ...from, ...unread(500 - step * 200) })) });
+  assert.deepEqual(both.groups.map((group) => group.visits), [500, 300]);
+  assert.equal(new Set(both.groups.map((group) => group.name)).size, 2);
+  assertAddsUp(both);
+});
+
+test('an answer about a crowd in which nobody stayed moves the visits that its days count as unclear', () => {
+  const many = (index, sessions) => range(1, 10).map((kind) => device(index, sessions / 10, { screenResolution: `${1200 + kind * 40}x900`, ...unread(sessions / 10) }));
+  const found = report({ devices: many(20, 500), sources: [source(20, '/recipes/soup', 500, { engagedSessions: 0 })] });
+  const [crowd] = found.crowds;
+  assert.deepEqual(crowd.days, [{ date: day(20), extra: 500, unclear: 500 }]);
+  assert.equal(directVisitReading(found).unclear, 500);
+  const split = (corrections) => {
+    const corrected = applyBotCorrections(found, corrections);
+    assertAddsUp(corrected);
+    const entry = on(corrected, 20);
+    return [entry.bots, entry.unclear, entry.people, directVisitReading(corrected).bots, directVisitReading(corrected).unclear];
+  };
+  assert.deepEqual(split([{ id: 'another', verdict: 'people' }]), [0, 500, 200, 0, 500]);
+  assert.deepEqual(split([{ id: crowd.id, verdict: 'people' }]), [0, 0, 700, 0, 0]);
+  assert.deepEqual(split([{ id: crowd.id, verdict: 'bot' }]), [500, 0, 200, 500, 0]);
+
+  // A bot that is there every day is not part of the crowd, and one that came
+  // with it can be.
+  const withBot = (days, visits) => on(report({ devices: [...many(20, 500), ...days.map((index) => squareBot(index, visits))], sources: [source(20, '/recipes/soup', 500, { engagedSessions: 0 })] }), 20);
+  assert.deepEqual([withBot(everyDay, 450).people, withBot([20], 300).people], [200, 500]);
+  // The two reports never agree to the last visit, and that moves nobody.
+  const nearly = report({ devices: [device(20, 490, { screenResolution: '1440x900', ...unread(490) })], sources: [source(20, '/recipes/soup', 500, { engagedSessions: 0 })] });
+  assert.deepEqual([on(nearly, 20).people, on(nearly, 20).unclear], [200, 490]);
+
+  // Two pages of one day can be the same visits, so one answer leaves the other.
+  const two = report({ devices: many(20, 900), sources: ['/recipes/soup', '/recipes/stew'].map((page) => source(20, page, 500, { engagedSessions: 0 })) });
+  const pages = two.crowds.filter((entry) => entry.kind === 'page').map(({ id }) => id);
+  assert.equal(pages.length, 2);
+  const after = (...answers) => {
+    const corrected = applyBotCorrections(two, answers.map((verdict, step) => ({ id: pages[step], verdict })));
+    assertAddsUp(corrected);
+    const entry = on(corrected, 20);
+    return [entry.bots, entry.unclear, entry.people];
+  };
+  assert.deepEqual([after(), after('people'), after('people', 'people')], [[0, 500, 600], [0, 500, 600], [0, 0, 1100]]);
+  assert.deepEqual([after('bot'), after('bot', 'people'), after('bot', 'bot')], [[500, 0, 600], [500, 0, 600], [500, 0, 600]]);
 });
 
 test('a script that is engaged and fades is not called people', () => {
@@ -1100,6 +1302,60 @@ test('the note with an answer keeps its mark, and words of a person are no mark'
   assert.ok(botMarkNote(mark).length < 2000);
   for (const note of [null, undefined, 'a class from our school', `${botMarkNote(mark).slice(0, 20)}`]) assert.equal(read(note).mark, null);
   assert.equal(botMark(found, 'device:none'), null);
+});
+
+test('an answer is kept with what the person saw, and not when the newest report shows something else', () => {
+  const site = (last, more = {}) => report(together({ devices: range(10, last).map((index) => squareBot(index, 60, { browserVersion: FULL })) }, more));
+  const seen = site(12);
+  const { id } = seen.groups[0];
+  const answer = (newest, key = id, corrections = []) => botAnswer(seen, newest, key, corrections);
+  const mark = botMark(seen, id);
+  assert.deepEqual([mark.from, mark.to], [day(10), day(12)]);
+  // More of the same came since. The mark is still the one of the report they saw.
+  assert.deepEqual(answer(seen), { mark });
+  assert.deepEqual(answer(site(14)), { mark });
+  assert.deepEqual(answer(site(12, { devices: [squareBot(13, 5, { browserVersion: FULL, ...reading(5) })] })), { mark }, 'too few new visits to say anything');
+
+  assert.deepEqual(answer(report()), { refused: 'gone' });
+  assert.deepEqual(answer(site(14), 'device:chrome:invented'), { refused: 'unknown' });
+  assert.deepEqual(answer(report(walker([20], 300, SECOND)), report(walker([20], 300, SECOND)).groups[0].id), { refused: 'unknown' }, 'a group of the newest report that the person never saw');
+  const others = {
+    'new visitors who read': { devices: [squareBot(13, 120, { browserVersion: FULL, ...reading(120) })] },
+    'a few more who stay on every day': { devices: range(10, 12).map((index) => squareBot(index, 20, { browserVersion: FULL, ...reading(20) })) },
+    'three times as many at once': { devices: [squareBot(13, 400, { browserVersion: FULL })] },
+    'a much older browser': { devices: [squareBot(13, 90, { browserVersion: '120.0.6099.109' })] },
+  };
+  for (const [what, more] of Object.entries(others)) assert.deepEqual(answer(site(12, more)), { refused: 'changed' }, what);
+
+  // Visitors who read, and then others on the same screen who do not.
+  const readers = report({ devices: [squareBot(12, 200, { browserVersion: FULL, ...reading(200) })] });
+  const empty = report({ devices: [squareBot(12, 200, { browserVersion: FULL, ...reading(200) }), squareBot(13, 200, { browserVersion: FULL })] });
+  assert.deepEqual(botAnswer(readers, empty, readers.groups[0].id, []), { refused: 'changed' });
+  // The same visits, and Notice says something else about them.
+  const named = { ...seen, groups: [{ ...seen.groups[0], verdict: 'bot', leaning: null }] };
+  assert.deepEqual([botAnswer(seen, named, id, []), botAnswer(named, seen, id, [])], [{ refused: 'changed' }, { refused: 'changed' }]);
+  // Each difference alone, in a few days beside many, with the same verdict.
+  const [group] = seen.groups;
+  const days = (engaged, spread = null) => range(1, 12).map((index) => ({ date: day(index), visits: 200, unclear: 0, engaged, version: 148, spread }));
+  const shown = { ...seen, groups: [{ ...group, days: days(60, 45) }] };
+  const later = (added, over = {}) => botAnswer(shown, { ...shown, groups: [{ ...shown.groups[0], days: [...days(60, 45), { date: day(13), visits: 100, unclear: 0, engaged: 30, version: 148, spread: 45, ...added }], ...over }] }, id, []);
+  assert.ok('mark' in later({}));
+  for (const added of [{ engaged: 12 }, { engaged: 48 }, { version: 144 }, { spread: 95 }, { spread: 2 }, { visits: 900, engaged: 270 }]) assert.deepEqual(later(added), { refused: 'changed' }, JSON.stringify(added));
+  for (const over of [{ leaning: 'people' }, { leaning: null }, { verdict: 'bot' }]) assert.deepEqual(later({}, over), { refused: 'changed' });
+  // A damaged group is not there.
+  assert.deepEqual(answer({ ...seen, groups: [{ ...seen.groups[0], days: undefined }] }), { refused: 'gone' });
+});
+
+test('an answer finds a crowd under the name that an earlier answer gave it', () => {
+  const site = (from) => report({ days: range(from, LAST), sources: [20, 21, 22].filter((index) => index >= from).map((index) => source(index, '/recipes/soup', 400, { engagedSessions: 150 })) });
+  const first = site(0);
+  const word = { id: first.crowds[0].id, verdict: 'bot', mark: botMark(first, first.crowds[0].id) };
+  const [later] = site(21 - 7).crowds;
+  assert.equal(later.id, word.id);
+  const cut = { ...first, crowds: [{ ...first.crowds[0], id: `${word.id.slice(0, word.id.lastIndexOf(':'))}:${day(21)}`, from: day(21), days: first.crowds[0].days.slice(1) }] };
+  assert.deepEqual(botAnswer(cut, cut, word.id, []), { refused: 'unknown' });
+  assert.ok('mark' in botAnswer(cut, cut, word.id, [word]));
+  assert.ok('mark' in botAnswer(first, cut, word.id, [word]));
 });
 
 test('a person can call an unclear group or a crowd a bot', () => {

@@ -1705,6 +1705,25 @@ test('the direct finding repeats what Bot Detector says about direct visits', ()
   assert.match(automated.detail, /among 700 direct visits .* Without them 50\.0% of the described visits were engaged instead of 28\.6%/);
 });
 
+test('a fault in Bot Detector costs its own section and no other, and is logged', (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
+  const snapshot = (devices) => buildExecutiveSnapshot({
+    asset: 'meadow.example', archives: [{}], generatedAt: '2026-10-01T01:00:00Z',
+    families: new Map([['ga4-landing-page-acquisition', manyPages()], ['ga4-visitor-devices', devices]]),
+  });
+  const whole = snapshot(directDevices(0));
+  assert.equal(logged.mock.callCount(), 0);
+  const [first, ...others] = directDevices(0);
+  const failed = snapshot([{ ...first, report_date: 'not a date' }, ...others]);
+  assert.deepEqual([failed.botDetector.state, failed.directTraffic.automated], ['failed', null]);
+  assert.deepEqual(logged.mock.calls.map((call) => JSON.parse(call.arguments[0])), [{ event: 'bot_detector_failed', asset: 'meadow.example', error: 'a report date is not a day' }]);
+  // Everything else is there, and the finding about direct visits claims no bots
+  // and no absence of bots.
+  assert.deepEqual(Object.keys(failed), Object.keys(whole));
+  assert.deepEqual(failed.items.map((item) => item.key), whole.items.map((item) => item.key));
+  assert.ok(!failed.items.find((item) => item.key === 'direct-engagement-gap').evidence.some((entry) => entry.label === 'Automated visits'));
+});
+
 test('event counts never stand in for direct visitors', () => {
   const events = ['session_start', 'first_visit', 'user_engagement', 'scroll'].map((eventName, index) => ({
     report_date: '2026-10-04', eventName, eventCount: [4_929, 4_589, 966, 515][index], totalUsers: 4_500,
