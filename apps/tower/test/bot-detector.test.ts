@@ -417,7 +417,8 @@ describe("rounding and words", () => {
       const some = { ...decision(`page:/recipes/soup:${date}`, "dismissed"), note: botMarkNote({ from: date, to: date, busiest: 100, engaged: 0, version: null, spread: null, beside: [], shown: [100] }) };
       expect(readBotAnswer(part, [some])!.large).toEqual({ visits: 4100, apart: 0 });
       // One about all that came in these days leaves older ones odd, and not this answer.
-      const [{ from, to }, older] = [answer, part.groups[0]!.days.filter((day) => day.date < answer.from)];
+      const [from, to] = [answer.from!, answer.to!];
+      const older = part.groups[0]!.days.filter((day) => day.date < from);
       const shown = part.groups[0]!.days.filter((day) => day.date >= from && day.date <= to).map((day) => day.visits);
       const all = { ...decision(`page:/recipes/soup:${from}`, "dismissed"), note: botMarkNote({ from, to, busiest: 150, engaged: 0, version: null, spread: null, beside: [], shown }) };
       expect([older.length > 0, applyBotCorrections(part, botCorrections([all])).groups[0]!.verdict, readBotAnswer(part, [all])!.large]).toEqual([true, "unclear", null]);
