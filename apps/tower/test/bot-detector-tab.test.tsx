@@ -11,8 +11,10 @@ import { botAnswerKey, botCode, botCorrections, botDecisionKey, botMarkNote, rea
 import { readBotAnswer, readBotDays } from "@shared/bot-detector";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
+import { formatSeriesDate } from "@/lib/format";
 import { BotAnswerLine } from "@/routes/asset-detail/BotAnswerLine";
 import { BotDetectorTab } from "@/routes/asset-detail/BotDetectorTab";
+import { Reply } from "@/routes/asset-detail/BotReply";
 import { GroupRow } from "@/routes/asset-detail/BotRows";
 import { SessionsPanel } from "@/routes/asset-detail/PeopleOnly";
 import { peopleOnlyPath } from "@/routes/asset-detail/bot-figures";
@@ -813,10 +815,36 @@ describe("an answer about visits that are in another row now", () => {
     expect(count(figure("bots")) - count(before)).toBe(fresh.visits);
     press(`Undo the answer about ${fresh.name}`);
     expect(earlier(fresh.name)).toBeInTheDocument();
-    press(`Undo the earlier answer about ${fresh.name}`);
+    // One press takes back both, so the button and the line beside it say so.
+    const undo = screen.getByRole("button", { name: `Undo 2 answers about ${fresh.name}` });
+    expect(undo).toHaveTextContent(/^Undo 2 answers$/);
+    const takesBack = "Undo takes back “This is a bot” (2 times, on Jul 3 and Jul 4), here and in every other row.";
+    expect(row(fresh.name).querySelector("[data-bot-takes-back]")).toHaveTextContent(takesBack);
+    expect(undo).toHaveAccessibleDescription(`${earlier(fresh.name)!.textContent} ${takesBack}`);
+    press(`Undo 2 answers about ${fresh.name}`);
     expect(earlier(fresh.name)).toBeNull();
+    expect(row(fresh.name).querySelector("[data-bot-takes-back]")).toBeNull();
     await waitFor(() => expect(writes().map(({ method, body }) => `${method} ${(body as { key: string }).key}`).sort()).toEqual(
       [...["POST", "DELETE"].map((method) => `${method} ${botAnswerKey(fresh.id, "insight:shown")}`), ...[old, older].map(({ id }) => `DELETE ${botDecisionKey(id)}`)].sort()));
+    cleanup();
+    // Two that say different things, and one alone.
+    open(detail(site, { decisions: [decisions[0]!, readers(STEW, "dismissed", 150)] }));
+    expect(row(fresh.name).querySelector("[data-bot-takes-back]")).toHaveTextContent(/^Undo takes back “This is a bot” \(on Jul 3\) and “These are real people” \(on Jul 4\), here and in every other row\.$/);
+    cleanup();
+    open(detail(odd, { decisions: decisions.slice(0, 1) }));
+    expect(screen.getByRole("button", { name: `Undo the earlier answer about ${fresh.name}` })).toHaveTextContent(/^Undo$/);
+    expect(row(fresh.name).querySelector("[data-bot-takes-back]")).toBeNull();
+  });
+
+  it("takes back only the row's own answer first, however many earlier ones the row names", () => {
+    const answer = vi.fn();
+    const earlier = [40, 30].map((visits, index) => ({ verdict: "people" as const, visits, on: `2026-07-0${index + 2}` }));
+    render(<Reply name="Example" settled offer={["dismissed"]} answering={{ given: "marked", on: "2026-07-04", earlier, answer }} />);
+    expect(screen.getByText(/You called 70 of these visits real people on Jul 2 and Jul 3/)).toBeInTheDocument();
+    expect(document.querySelector("[data-bot-takes-back]")).toBeNull();
+    expect(screen.getByRole("button", { name: "Undo the answer about Example" })).toHaveTextContent(/^Undo$/);
+    press("Undo the answer about Example");
+    expect(answer).toHaveBeenCalledExactlyOnceWith(null);
   });
 
   it("offers both answers again where an earlier one about a part of a busy time says the other thing", () => {
@@ -842,10 +870,29 @@ describe("an answer about visits that are in another row now", () => {
     const left = crowd.visits - last!.extra;
     const note = botMarkNote({ from: crowd.from, to: crowd.to, busiest: 1, engaged: null, version: null, spread: null, shown: [last!.extra], kinds: [], rest: [last!.extra], unnamed: crowd.visits });
     open(detail(site, { decisions: [{ kind: "finding", key, status: "marked", decidedAt: at, updatedAt: at, note } as never] }));
-    expect(row(crowd.title)).toHaveTextContent(`It does not cover ${left.toLocaleString("en-US")} visits, the first on Jun 15: a saved answer has no room for so many days.`);
+    expect(row(crowd.title)).toHaveTextContent(`It does not cover ${left.toLocaleString("en-US")} visits, the first on Jun 15: a saved answer has no room for them.`);
     expect(row(crowd.title)).toHaveTextContent(`If ${crowd.visits.toLocaleString("en-US")} of these visits come into another row later, it does not cover them there: the saved answer does not have a number for every kind of device, source and page in this row.`);
     expect(row(crowd.title)).not.toHaveTextContent("A new answer covers them too");
     expect(within(row(crowd.title)).getAllByRole("button").map((button) => button.textContent)).toEqual(["", "Undo"]);
+  });
+
+  it("tells the visits that a saved answer has no room for from those that a new one covers", () => {
+    // A row with three kinds, and an answer that has a number for the first one only.
+    const shared = structuredClone(site);
+    const group = shared.groups.find(({ id }) => id === unclear.id)!;
+    const [first, second, third] = ["one", "two", "three"].map(botCode);
+    const shares = group.days.map(({ visits }) => [visits - 20, 12, 8]);
+    group.kinds = [first, second, third].map((code, index) => ({ code: code!, visits: writeBotSeries(shares.map((visits) => visits[index]!)) }));
+    const seen = (cut: number) => stored({ id: group.id, at: SOUP.at }, "marked", 0, { from: group.firstSeen, to: group.lastSeen, shown: shares.map(([visits]) => visits! - cut + 20),
+      kinds: [{ code: first!, shown: shares.map(([visits]) => visits! - cut) }, { code: second! }, { code: third! }] });
+    const noRoom = 20 * group.days.length;
+    open(detail(shared, { decisions: [seen(0)] }));
+    expect(row(group.name)).toHaveTextContent(`It does not cover ${noRoom.toLocaleString("en-US")} visits, the first on ${formatSeriesDate(group.firstSeen)}: a saved answer has no room for them, so they count as unclear.`);
+    expect(within(row(group.name)).getAllByRole("button").map((button) => button.textContent)).not.toContain("This is a bot");
+    cleanup();
+    open(detail(shared, { decisions: [seen(5)] }));
+    expect(row(group.name)).toHaveTextContent(`It does not cover ${(25 * group.days.length).toLocaleString("en-US")} visits, the first on ${formatSeriesDate(group.firstSeen)}, so they count as unclear. A saved answer has no room for ${noRoom.toLocaleString("en-US")} of them. The rest can be others than the visits you saw, and a new answer covers those.`);
+    for (const ask of ["These are real people", "This is a bot"]) expect(within(row(group.name)).getByRole("button", { name: `${ask}: ${group.name}` })).toBeInTheDocument();
   });
 
   it("lets a person take back an answer whose saved days the row does not have any more", async () => {

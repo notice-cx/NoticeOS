@@ -125,7 +125,7 @@ You may know something that the reports do not show.
 - **These are real people** is on every likely bot, every unclear group and every busy time that Notice cannot tell.
 - **This is a bot** is on every unclear group and every busy time. On a likely bot it is in the opened row.
 
-The numbers on this page, on **Overview** and under **People only** follow your answer at once, and Notice remembers it for this product. **Undo** in the same row takes it back. The row stays where it is until you open the page again. After that it is listed under what you said.
+The numbers on this page, on **Overview** and under **People only** follow your answer at once, and Notice remembers it for this product. **Undo** in the same row takes it back. When one press takes back more than one answer, the button [says how many](#when-the-visits-are-in-another-row-later). The row stays where it is until you open the page again. After that it is listed under what you said.
 
 An answer counts for the visits as you saw them. Notice can finish a new report while the page is open. When these visits are missing from it or look different there, Notice does not save the answer, says so, and shows the new report. Look at the visits again, and then answer. They look different when Notice now says something else about them, when clearly more or fewer of them stay, or when they have another browser version or open other pages. More visits alone are a reason only when there are many more: on the busiest day at least three times as many, and at least 50 more.
 
@@ -149,7 +149,7 @@ For visits that come on later days the two answers differ, so that real people a
 
 The other rows are ordinary computers and phones, also those with an old or a hidden browser version, visits from one source, visits to many rarely visited pages, and a busy time. Real people can look just like the bot there, on the same day or a few days later. So when such a bot goes on, its row asks you again.
 
-Visits that your answer does not cover count as unclear. Only those of a busy time stay where they were. The row says how many there are and when the first of them came, and a new answer covers them too. Only when [a saved answer has no room](#what-is-saved-with-an-answer) for so many days, a new answer would not cover more, so the row offers just **Undo**. After **This is a bot** on one of these other rows, fewer than 20 such visits are not mentioned.
+Visits that your answer does not cover count as unclear. Only those of a busy time stay where they were. The row says how many there are and when the first of them came, and a new answer covers them too. Visits for which [a saved answer has no room](#what-is-saved-with-an-answer) are left out by a new answer too. The row says how many these are, and when they are all that is left, it offers just **Undo**. After **This is a bot** on one of these other rows, fewer than 20 such visits are not mentioned.
 
 When you answer about the same row again, the new answer decides the visits that the row has now. Your earlier answer still decides the visits that have moved to another row since. **Undo** takes back the new answer, and the earlier one holds again for this row too. When you change your answer before Notice has checked the visits again, the new one takes the place of the earlier one. **Undo** then takes back both. An answer that you gave at an earlier check holds again, and without one the row has no answer.
 
@@ -166,21 +166,25 @@ Notice sorts the visits into rows again for each report. For example, a small so
 - After **These are real people**, the visits count as people there too. The row says how many they are and when you answered, for example **You called 200 of these visits real people on Jul 4, and they count as people.** The rest of the row counts as what Notice says about it. When that is a likely bot, Notice is at most **Fairly sure**, and there is no **Fix this**, because a rule would leave out these people too.
 - After **This is a bot**, the visits count as a bot there too, on each day at most as many as you saw. The row says for example **You called 130 of these visits a bot on Jul 3, and they count as a bot.** The rest of the row stays what Notice says about it.
 
-An answer never decides the visits of a row that you saw beside the first one on the same day, only what came to that row since.
+An answer never decides the visits of another row that you saw beside the first one on the same day, only what came to that row since. The same holds on later days: when two rows had the same kind of device, **These are real people** about one of them does not go on in the other one. Answer there too.
 
 **Undo** in the other row takes your answer back everywhere. An answer about the other row itself decides all of it. **Undo** then takes back that answer first, and the row names the earlier one again.
+
+Two or more of your earlier answers can decide visits of one row. When you have not answered about the row itself, one press takes back all of them, here and in every other row. The button then says how many, for example **Undo 2 answers**, and the line beside it says what they were and when you gave them. To keep one of them, give it again afterwards in the row that it was about.
 
 #### What Notice cannot know
 
 **The reports do not say which device opened which page, or which source a device came from.** You may have called the readers of a page real people, and in a later report some of them are in no row about that page. When the row of a likely bot has more visits on the same day than before, these can be the missing readers. Notice cannot tell. So as many visits in the bot's row count as unclear, and not as a bot, until you answer about that row. The row says for example **150 of these visits can be ones that you called real people on Jul 3.**
 
+This works only when the bot's row has more visits than before. When just as many of the bot's own visits left that row on the same day, its number stays the same, and Notice cannot see that confirmed readers came in. They then count as a bot until you answer about that row.
+
 **A bot and real people can have the same kind of device.** A bot with the same browser, system, screen and language as people you confirmed can be counted with them. Somebody who comes within five days after a bot you confirmed, on the same unusual device and with the same behavior, can be counted with the bot.
 
 #### What is saved with an answer
 
-Notice saves the days, how many visits each had, and short codes for the kinds of device, the sources and the pages. It saves no names. It leaves out the code of every kind of device, source or page that had fewer than five visits, because one person can make as many. Your answer covers those visits only while they are in the same row.
+Notice saves the days, how many visits each had, and short codes for the kinds of device, the sources and the pages. It saves no names. It leaves out the code of every kind of device, source or page that had fewer than five visits, because one person can make as many. The report has no code for them either, unless another row has at least five visits of the same kind. Your answer covers those visits only while they are in the same row. When a kind that you answered about has fewer than five visits in every row later, Notice cannot tell them from other small ones. They then count as unclear in the row of a likely bot, and **This is a bot** does not cover them.
 
-A saved answer has room for 2,000 characters. When a row needs more, the answer covers less, and never more. First Notice leaves out how many visits each of the smallest kinds of device, sources or pages had. The row then says for how many visits your answer holds only in this row. When that is not enough, your answer does not cover the oldest days, and the row says so too.
+A saved answer has room for 2,000 characters. When a row needs more, the answer covers less, and never more. First Notice leaves out how many visits each of the smallest kinds of device, sources or pages had. **These are real people** then covers their visits only in this row, and the row says how many they are. **This is a bot** does not cover them, because nobody could tell later how many of them you saw. Only for a busy time, and for a device that people do not use, it needs no such numbers. When that is not enough, your answer does not cover the oldest days. The row says for how many visits there was no room.
 
 ### Read your visits without bots
 

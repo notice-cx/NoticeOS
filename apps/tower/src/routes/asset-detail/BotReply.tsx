@@ -52,6 +52,18 @@ function Earlier({ earlier, id, asks, whole }: { earlier: NonNullable<Answering[
   );
 }
 
+/** What one press takes back when the row has no answer of its own: every earlier one
+ * that decides some of its visits, in all rows. */
+function TakesBack({ earlier, id }: { earlier: NonNullable<Answering["earlier"]>; id: string }) {
+  const said = (["marked", "dismissed"] as const).flatMap((decision) => {
+    const answers = earlier.filter(({ verdict }) => verdict === (decision === "marked" ? "bot" : "people"));
+    const days = [...new Set(answers.flatMap(({ on }) => on ?? []))].sort().map((day) => formatSeriesDate(day));
+    const when = [answers.length > 1 && `${answers.length} times`, days.length > 0 && `on ${listed(days)}`].filter(Boolean).join(", ");
+    return answers.length > 0 ? [`“${ANSWER[decision].ask}”${when && ` (${when})`}`] : [];
+  });
+  return <span id={id} className="text-xs text-muted-foreground" data-bot-takes-back="">Undo takes back {listed(said)}, here and in every other row.</span>;
+}
+
 /** The two answers, or the one that was given with the way back. An answer
  * belongs to what the person saw. The detection leaves out of it what can be
  * something else: then the person is asked again, about some of the visits or
@@ -81,6 +93,7 @@ export function Reply({ name, answering, settled, outdated, onlyHere, leftAs = "
   const said = useId();
   const before = useId();
   const also = useId();
+  const back = useId();
   // Safari does not focus a button that is clicked, and the keyboard's place is
   // kept from there once the button has given way to the other ones.
   const press = (next: FindingDecision | null) => ({ currentTarget }: MouseEvent<HTMLButtonElement>) => { currentTarget.focus(); answer?.(next); };
@@ -88,7 +101,9 @@ export function Reply({ name, answering, settled, outdated, onlyHere, leftAs = "
     const { Icon, ask } = ANSWER[next];
     return <Button key={next} type="button" variant="outline" size="sm" className={cn(quiet && "bg-transparent font-normal text-secondary-foreground shadow-none")} aria-label={`${ask}: ${name}`} aria-describedby={elsewhere ? also : undefined} onClick={press(next)}><Icon aria-hidden />{ask}</Button>;
   });
-  const undo = <Button type="button" variant="outline" size="sm" aria-label={`Undo the ${given ? "" : "earlier "}answer about ${name}`} aria-describedby={given ? said : before} onClick={press(null)}><Undo2 aria-hidden />Undo</Button>;
+  const isSeveral = !given && earlier.length > 1;
+  const undo = <Button type="button" variant="outline" size="sm" aria-label={isSeveral ? `Undo ${earlier.length} answers about ${name}` : `Undo the ${given ? "" : "earlier "}answer about ${name}`}
+    aria-describedby={given ? said : isSeveral ? `${before} ${back}` : before} onClick={press(null)}><Undo2 aria-hidden />{isSeveral ? `Undo ${earlier.length} answers` : "Undo"}</Button>;
   const told = earlier.length > 0 ? <Earlier id={before} earlier={earlier} asks={given === null && answer !== undefined} whole={whole} /> : null;
   const isHere = onlyHere ? ` If ${formatInt(onlyHere)} of these visits come into another row later, it does not cover them there: the saved answer does not have a number for every kind of device, source and page in this row.` : "";
   const marked = given ? <><strong className="font-semibold text-foreground">{ANSWER[given].said}</strong>{on ? ` on ${formatSeriesDate(on)}` : ""}.</> : null;
@@ -103,11 +118,17 @@ export function Reply({ name, answering, settled, outdated, onlyHere, leftAs = "
       </>
     );
   }
+  const noRoom = outdated?.noRoom ?? 0;
+  // A new answer would leave out the same visits.
+  const isFull = outdated !== undefined && noRoom >= outdated.visits;
+  const why = isFull ? "a saved answer has no room for them" : "they can be others than the visits you saw";
+  const uncovered = outdated && `It does not cover ${countVisits(outdated.visits)}, the first on ${formatSeriesDate(outdated.from)}`;
   const left = given ? (
     <p id={said} className="m-0 w-full max-w-prose text-sm leading-relaxed text-secondary-foreground" data-bot-answer-outdated="">
-      {marked} {settled && outdated
-        ? `It does not cover ${countVisits(outdated.visits)}, the first on ${formatSeriesDate(outdated.from)}: ${outdated.tooLong ? "a saved answer has no room for so many days" : "they can be others than the visits you saw"}${leftAs}.${answer && !outdated.tooLong ? " A new answer covers them too." : ""}${isHere}`
-        : "It does not cover these visits: they can be others than the visits you saw, so Notice shows its own answer again."}
+      {marked} {!settled || !uncovered ? `It does not cover these visits: ${why}, so Notice shows its own answer again.`
+        : noRoom > 0 && !isFull
+          ? `${uncovered}${leftAs}. A saved answer has no room for ${formatInt(noRoom)} of them. The rest can be others than the visits you saw${answer ? ", and a new answer covers those" : ""}.${isHere}`
+          : `${uncovered}: ${why}${leftAs}.${answer && !isFull ? " A new answer covers them too." : ""}${isHere}`}
     </p>
   ) : null;
   if (!answer) return <>{left}{told}</>;
@@ -116,7 +137,8 @@ export function Reply({ name, answering, settled, outdated, onlyHere, leftAs = "
       {left}
       {told}
       {question ? <span className="text-sm text-foreground">{question}</span> : null}
-      <span className="flex flex-wrap gap-2">{outdated?.tooLong ? null : buttons}{given || told ? undo : null}</span>
+      <span className="flex flex-wrap gap-2">{isFull ? null : buttons}{given || told ? undo : null}</span>
+      {isSeveral ? <TakesBack id={back} earlier={earlier} /> : null}
       {elsewhere ? (
         <span id={also} className="text-xs text-muted-foreground" data-bot-answer-also="">
           An answer also counts for {countVisits(elsewhere.visits)} on {elsewhere.from === elsewhere.to ? "" : "other days, "}{dayRange(elsewhere.from, elsewhere.to)}.

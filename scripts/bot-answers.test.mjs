@@ -300,6 +300,28 @@ test('every visit is in one row or card at most, and the days count it where the
   });
 });
 
+test('a report lists a kind of device, source or page where one of its rows has five visits of it, and in every other row too', () => {
+  const found = { listed: 0, few: 0, unlisted: 0 };
+  onEverySite(({ until }) => {
+    const items = itemsOf(until(DAYS - 1));
+    const most = new Map();
+    for (const item of items) {
+      const names = [...namesOn(item).values()];
+      const unlisted = item.unlisted === undefined ? [] : readBotSeries(item.unlisted);
+      for (const [index, on] of names.entries()) assert.ok(on.get('') >= (unlisted[index] ?? 0), `${item.id} has ${unlisted[index]} visits of small kinds, and ${on.get('')} are left`);
+      found.unlisted += sum(unlisted);
+      for (const { code } of item.kinds ?? []) {
+        const count = sum(names.map((on) => on.get(code)));
+        if (count < 5) found.few += 1;
+        most.set(code, Math.max(most.get(code) ?? 0, count));
+      }
+    }
+    found.listed += most.size;
+    for (const [code, visits] of most) assert.ok(visits >= 5, `${code} is listed with ${visits} visits at most`);
+  });
+  for (const [what, count] of Object.entries(found)) assert.ok(count > 0, `no site had a kind that is ${what}`);
+});
+
 test('one campaign is one row, with its source in the name', () => {
   onEverySite(({ until }) => {
     const campaigns = until(DAYS - 1).groups.filter(({ kind }) => kind === 'campaign');
