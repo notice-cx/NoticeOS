@@ -319,6 +319,15 @@ describe("a person's correction", () => {
       expect(writes().map(({ body }) => (body as { report: string }).report)).toEqual(["insight:shown", "insight:newest"]);
     });
 
+    it("keeps the row in view that the person has to look at again, also among larger ones", async () => {
+      const phone = site.groups.find((group) => group.id.endsWith("many-systems"))!;
+      const odd = { ...phone, verdict: "unclear" as const, certainty: null };
+      open(detail(site), { ...refuse("changed"), next: newest({ groups: site.groups.map((group) => (group.id === phone.id ? odd : group)) }) });
+      press(`These are real people: ${phone.name}`);
+      await waitFor(() => expect(row(phone.name)?.closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Odd, but unclear"));
+      expect(document.activeElement!.closest("[data-bot-row]")).toBe(row(phone.name));
+    });
+
     it("leads back to the answer when the visits are not there any more", async () => {
       open(detail(site), { ...refuse("gone"), next: newest({ groups: site.groups.filter((group) => group.id !== burst.id) }) });
       press(`These are real people: ${burst.name}`);

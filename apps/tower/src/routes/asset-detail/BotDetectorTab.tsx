@@ -90,7 +90,7 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
   const canEdit = useCanEditWorkspace();
   const page = useRef<HTMLDivElement>(null);
   const keptFocus = useKeptFocus(page);
-  const decisions = useBotAnswers(data, id);
+  const decisions = useBotAnswers(data, id, (refused) => setInView((before) => new Set(before).add(rows.get(refused) ?? refused)));
   const answered = JSON.stringify(botCorrections(decisions.current));
   const report = useMemo(() => applyBotCorrections(saved, JSON.parse(answered) as ReturnType<typeof botCorrections>), [saved, answered]);
   const answer = useMemo(() => botAnswer(report), [report]);
@@ -108,10 +108,11 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
   const rowId = (item: Listed): string => rows.get(item.id) ?? item.id;
   const standing = (item: Listed): BotVerdict => placed[rowId(item)] ?? item.verdict;
   // What was answered before the page was opened is always in view, so the
-  // person can find the answer and take it back.
-  const [answeredBefore] = useState(() => new Set([...report.groups, ...report.crowds]
+  // person can find the answer and take it back. So is what they have to look at
+  // again because the store refused the answer.
+  const [inView, setInView] = useState(() => new Set([...report.groups, ...report.crowds]
     .filter((item) => item.corrected ?? item.outdatedCorrection).map((item) => rows.get(item.id) ?? item.id)));
-  const always = (item: Listed): boolean => answeredBefore.has(rowId(item));
+  const always = (item: Listed): boolean => inView.has(rowId(item));
   const growth = peopleOnlyPath(useAssetTabPath()(asset.id, "growth"));
 
   const window = botPageDays(report);

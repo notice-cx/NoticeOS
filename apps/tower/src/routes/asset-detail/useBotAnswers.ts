@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { botDecisionId } from "@noticeos/contract/bot-corrections";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { useDecisionWriters } from "@/hooks/useDecisionWriters";
 import { useFindingDecisions } from "@/hooks/useFindingDecisions";
@@ -16,8 +17,9 @@ const OUTDATED: Record<string, string> = {
 
 /** A person's answers about bots, each saved together with the report it was
  * given for. One that the newest report no longer fits is taken back, and the
- * person is told why until they answer again or close it. */
-export function useBotAnswers({ asset, decisions }: Pick<AssetDetailFor<"bot-detector">, "asset" | "decisions">, report: string) {
+ * person is told why until they answer again or close it. `onRefused` gets the id
+ * of the group or busy time before the newest report is on the page. */
+export function useBotAnswers({ asset, decisions }: Pick<AssetDetailFor<"bot-detector">, "asset" | "decisions">, report: string, onRefused: (id: string) => void) {
   const toast = useOwnerToast();
   // Each message has an id of its own. Sonner closes one two frames after it is
   // told to, and would close a new one that a fast server caused in between.
@@ -25,7 +27,10 @@ export function useBotAnswers({ asset, decisions }: Pick<AssetDetailFor<"bot-det
   const { decideFinding, refresh } = useDecisionWriters(asset.id);
   return useFindingDecisions(decisions, (key, status) => {
     if (refusal.current !== undefined) toast.dismiss(refusal.current);
-    return decideFinding(key, status, report);
+    return decideFinding(key, status, report).catch((error: unknown) => {
+      if (error instanceof BotAnswerOutdatedError) onRefused(botDecisionId(key));
+      throw error;
+    });
   }, (error) => {
     if (!(error instanceof BotAnswerOutdatedError)) return toast.error("Not saved. Your answer is unchanged.");
     refusal.current = toast.error(OUTDATED[error.reason ?? ""] ?? error.message, { duration: Infinity, closeButton: true });
