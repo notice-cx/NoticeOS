@@ -70,15 +70,14 @@ async function alerts() {
   }));
 }
 
+const say = (id: string, status: 'marked' | 'dismissed', at: number, note: string | null): Promise<unknown> => pgExecute(
+  `INSERT INTO noticeos.item_dispositions (workspace_id, asset_id, kind, item_key, status, decided_at, updated_at, note)
+   SELECT workspace_id, asset_id, 'finding', $2, $3, $4::timestamptz, $4::timestamptz, $5 FROM noticeos.assets WHERE asset_id = $1`,
+  [ASSET, `bot-detector:${id}`, status, new Date(at).toISOString(), note]);
+
 async function correct(status: 'marked' | 'dismissed' | null, at: number, note: string | null = null): Promise<void> {
   await pgExecute(`DELETE FROM noticeos.item_dispositions WHERE asset_id = $1`, [ASSET]);
-  if (status) {
-    await pgExecute(
-      `INSERT INTO noticeos.item_dispositions (workspace_id, asset_id, kind, item_key, status, decided_at, updated_at, note)
-       SELECT workspace_id, asset_id, 'finding', $2, $3, $4::timestamptz, $4::timestamptz, $5 FROM noticeos.assets WHERE asset_id = $1`,
-      [ASSET, `bot-detector:${BOT}`, status, new Date(at).toISOString(), note],
-    );
-  }
+  if (status) await say(BOT, status, at, note);
   await env.STORE.write((tx) => settleBotBurstAlerts(tx, ASSET, new Date(at).toISOString(), false));
 }
 
@@ -183,7 +182,7 @@ describe('a person says what the bot is', () => {
   it('raises no second alert when many more of the people come later', async () => {
     const seen = report(12, { 12: 160 });
     await publish(12, seen);
-    const answer = botAnswer(seen, seen, BOT, []);
+    const answer = botAnswer(seen, seen, BOT, 'people');
     await correct('dismissed', morningAfter(12) + 1_000, 'mark' in answer ? botMarkNote(answer.mark) : null);
     await publish(22, report(22, { 12: 160, 22: 170 }));
     await publish(23, report(23, { 12: 160, 22: 170, 23: 900 }));
@@ -201,7 +200,15 @@ describe('a person says what the bot is', () => {
     expect(await alerts()).toMatchObject([{ open: true, inputs: { certainty: null, lastObservedAt: madeAt(12) } }]);
   });
 
-  it('stores a new answer about two busy times that became one row, under the name that the newest answer gives it', async () => {
+  it('follows the newest of two answers that were given about the same device in other rows', async () => {
+    const seen = botMarkNote({ from: date(12), to: date(12), busiest: 160, engaged: 0, version: null, spread: null, shown: [160], kinds: [{ code: 'mac' }] });
+    await say(`${BOT}:old-version`, 'dismissed', morningAfter(12), seen);
+    await say(`${BOT}:short-version`, 'marked', morningAfter(12) + 1_000, seen);
+    await publish(12, report(12, { 12: 160 }, { kinds: [{ code: 'mac' }] }));
+    expect(await alerts()).toMatchObject([{ open: true, inputs: { bots: 160 } }]);
+  });
+
+  it('stores a new answer about two busy times that became one row under the name of that row', async () => {
     const PAGE = 'page:/recipes/soup:';
     const seen = [300, 130, 300];
     const found = report(12, {});
@@ -211,18 +218,15 @@ describe('a person says what the bot is', () => {
       verdict: 'unclear', certainty: null, leaning: null, why: '', evidence: [], missing: [], days: seen.map((extra, step) => ({ date: date(10 + step), extra, unclear: extra })),
       direct: { visits: 0, engaged: 0 }, provisional: false,
     }];
-    const say = (first: number, status: 'marked' | 'dismissed', at: number) => pgExecute(
-      `INSERT INTO noticeos.item_dispositions (workspace_id, asset_id, kind, item_key, status, decided_at, updated_at, note)
-       SELECT workspace_id, asset_id, 'finding', $2, $3, $4::timestamptz, $4::timestamptz, $5 FROM noticeos.assets WHERE asset_id = $1`,
-      [ASSET, `bot-detector:${PAGE}${date(first)}`, status, new Date(at).toISOString(),
-        botMarkNote({ from: date(first), to: date(12), busiest: 300, engaged: null, version: null, spread: null, shown: seen.slice(first - 10) })]);
-    await say(10, 'marked', morningAfter(12));
-    await say(12, 'dismissed', morningAfter(12) + 1_000);
+    const sayAbout = (first: number, status: 'marked' | 'dismissed', at: number) => say(PAGE + date(first), status, at,
+      botMarkNote({ from: date(first), to: date(12), busiest: 300, engaged: null, version: null, spread: null, shown: seen.slice(first - 10) }));
+    await sayAbout(10, 'marked', morningAfter(12));
+    await sayAbout(12, 'dismissed', morningAfter(12) + 1_000);
     await publish(12, found);
     const stored = await pgFirst<{ id: string }>(`SELECT snapshot_id AS id FROM noticeos.asset_insight_snapshots WHERE asset_id = $1`, [ASSET]);
-    const answer = (first: number) => env.STORE.write((tx) => botDecisionNote(tx, ASSET, `bot-detector:${PAGE}${date(first)}`, stored!.id));
-    expect(await answer(12)).toMatchObject({ note: expect.stringContaining(`"from":"${date(10)}","to":"${date(12)}"`) });
-    expect(await answer(11)).toEqual({ refused: 'unknown' });
+    const answer = (first: number) => env.STORE.write((tx) => botDecisionNote(tx, ASSET, `bot-detector:${PAGE}${date(first)}`, 'people', stored!.id));
+    expect(await answer(10)).toMatchObject({ note: expect.stringContaining(`"from":"${date(10)}","to":"${date(12)}"`) });
+    expect(await answer(12)).toEqual({ refused: 'unknown' });
   });
 
   it('shows the newest reading also when the clock of its writer is behind', async () => {

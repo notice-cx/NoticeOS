@@ -90,7 +90,7 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
   const canEdit = useCanEditWorkspace();
   const page = useRef<HTMLDivElement>(null);
   const keptFocus = useKeptFocus(page);
-  const decisions = useBotAnswers(data, id, (refused) => setInView((before) => new Set(before).add(rows.get(refused) ?? refused)));
+  const decisions = useBotAnswers(data, id, (refused) => setInView((before) => new Set(before).add(refused)));
   const answered = JSON.stringify(botCorrections(decisions.current));
   const report = useMemo(() => applyBotCorrections(saved, JSON.parse(answered) as ReturnType<typeof botCorrections>), [saved, answered]);
   const answer = useMemo(() => botAnswer(report), [report]);
@@ -106,17 +106,13 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
   // Where an answered row stood. It stays there until the page is opened again,
   // so Undo is where the person looks. Everything else follows the answer.
   const [placed, setPlaced] = useState<Record<string, BotVerdict>>({});
-  // An answered busy time takes the name it was answered under, and gives it
-  // back with the answer. Its row is the same one.
-  const rows = useMemo(() => new Map(report.crowds.map((crowd, index) => [crowd.id, saved.crowds[index]?.id ?? crowd.id])), [report, saved]);
-  const rowId = (item: Listed): string => rows.get(item.id) ?? item.id;
-  const standing = (item: Listed): BotVerdict => placed[rowId(item)] ?? item.verdict;
+  const standing = (item: Listed): BotVerdict => placed[item.id] ?? item.verdict;
   // What was answered before the page was opened is always in view, so the
   // person can find the answer and take it back. So is what they have to look at
   // again because the store refused the answer.
   const [inView, setInView] = useState(() => new Set([...report.groups, ...report.crowds]
-    .filter((item) => item.corrected ?? item.outdatedCorrection ?? item.earlierAnswers).map((item) => rows.get(item.id) ?? item.id)));
-  const always = (item: Listed): boolean => inView.has(rowId(item));
+    .filter((item) => item.corrected ?? item.outdatedCorrection ?? item.earlierAnswers).map((item) => item.id)));
+  const always = (item: Listed): boolean => inView.has(item.id);
   const growth = peopleOnlyPath(useAssetTabPath()(asset.id, "growth"));
 
   const window = botPageDays(report);
@@ -133,7 +129,7 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
       on: savedOn(key),
       earlier: before.map(({ key: about, ...one }) => ({ ...one, on: savedOn(about) })),
       answer: canEdit ? (next) => {
-        setPlaced((before) => ({ [rowId(item)]: item.verdict, ...before }));
+        setPlaced((before) => ({ [item.id]: item.verdict, ...before }));
         if (next === null && given === null) {
           for (const { key: about } of before) void decisions.decide(about, null);
           return;
@@ -141,7 +137,7 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
         // A new answer belongs to the visits as they are named now.
         void decisions.decide(next === null ? key : botDecisionKey(item.id), next).then((kept) => {
           // A row without the answer stands where its verdict belongs.
-          if (!kept && next !== null) setPlaced(({ [rowId(item)]: _, ...others }) => others);
+          if (!kept && next !== null) setPlaced(({ [item.id]: _, ...others }) => others);
         });
       } : undefined,
     };
@@ -187,7 +183,7 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
   const bots = stands([...current.groups, ...listed.crowds], "bot").sort(bySize);
   // An answer can move the first day of the numbers past the visits it is about.
   // Their row stays, with its Undo.
-  const moved = stands(listed.groups, "unclear").filter((group) => !inCurrent.has(group.id) && rowId(group) in placed);
+  const moved = stands(listed.groups, "unclear").filter((group) => !inCurrent.has(group.id) && group.id in placed);
   const unsure = [...stands(current.groups, "unclear"), ...moved, ...stands(listed.crowds, "unclear")].sort(bySize);
   const people = stands([...listed.groups, ...listed.crowds], "people").sort(bySize);
   const earlier = stands(listed.groups, "bot").filter((group) => !inCurrent.has(group.id) && !fixedIds.has(group.id));
@@ -217,7 +213,7 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
       day.date >= range.from && day.date <= range.to && (day.basis === "devices" || item.kind !== "device")).length}
       visits={item.visitsInRange} answering={answering(item)} action={fixAction(item)}
       note={item.verdict === "people" ? fixForPeople(item) : undefined} />
-  ) : <CrowdRow key={rowId(item)} crowd={item} answering={answering(item)} />);
+  ) : <CrowdRow key={item.id} crowd={item} answering={answering(item)} />);
   const more = (what: string) => (hidden: readonly Listed[]) => (
     <><strong className="font-semibold text-foreground">{hidden.length} {what}</strong>, together {countVisits(sum(hidden.map(visitsOf)))}</>
   );

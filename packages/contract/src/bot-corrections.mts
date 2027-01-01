@@ -38,54 +38,138 @@ export const BOT_ANSWER_OUTDATED_TEXT: Record<BotAnswerOutdated, string> = {
 
 const MARK = 'seen as ';
 
-/** In `BotMark.beside`: every other row of that report. */
-export const ANY_ROW = '*';
-
 /** The store keeps no longer note (`noticeos.item_dispositions`). */
 const NOTE_LENGTH = 2000;
 
-/** The visits of each day in base 36, and nothing for a day without any. A report
- * reads up to 400 days, and as dates they would not fit into a note. */
-const writeShown = (shown: number[]): string => shown.map((visits) => (visits === 0 ? '' : visits.toString(36))).join();
-
-function readShown(text: unknown, to: string): number[] | null {
-  const isDay = /^\d{4}-\d{2}-\d{2}$/.test(to) && !Number.isNaN(Date.parse(`${to}T00:00:00Z`));
-  if (!isDay || typeof text !== 'string' || text.length > NOTE_LENGTH || !/^[0-9a-z]{0,8}(,[0-9a-z]{0,8})*$/.test(text)) return null;
-  return text.split(',').map((visits) => (visits === '' ? 0 : Number.parseInt(visits, 36)));
+/** A short code for a name, the same in every report. */
+export function botCode(name: string): string {
+  let code = 0x811c9dc5;
+  for (const sign of name) code = Math.imul(code ^ (sign.codePointAt(0) ?? 0), 0x01000193);
+  return (code >>> 0).toString(36);
 }
 
-/** Tells a whole note from a damaged one, which could make an answer cover more than
- * it was given for. It keeps nobody out who writes to the store on purpose. */
-function checkOf(looks: object): string {
-  let check = 0x811c9dc5;
-  for (const sign of JSON.stringify(looks)) check = Math.imul(check ^ (sign.codePointAt(0) ?? 0), 0x01000193);
-  return (check >>> 0).toString(36);
-}
+/** From so many days without visits on, they are written as one part, such as "*5". */
+const RUN = 3;
+/** No report has more days. */
+const MOST_DAYS = 2000;
 
-/** The note that goes with a person's answer: what the group or crowd looked like
- * to them. Only the server writes it, from the stored report that the page showed.
- * What does not fit makes the answer cover less, and never more: it loses the
- * oldest days, and with too many rows beside it, it moves to no other row. */
-export function botMarkNote({ shown, beside, ...looks }: BotMark): string {
-  const write = (others: string[] | undefined, days: number[]) => {
-    const kept = { ...looks, ...(others ? { beside: others } : {}), ...(shown ? { shown: writeShown(days) } : {}) };
-    return `${MARK}${JSON.stringify({ ...kept, check: checkOf(kept) })}`;
+/** Visits of days that follow each other, in base 36, and nothing for a day without
+ * any. A report reads up to 400 days, and as dates they would not fit into a note. */
+export function writeBotSeries(visits: readonly number[]): string {
+  const parts: string[] = [];
+  let none = 0;
+  const endRun = () => {
+    if (none >= RUN) parts.push(`*${none.toString(36)}`);
+    else for (let day = 0; day < none; day += 1) parts.push('');
+    none = 0;
   };
-  const others = write(beside, []).length > NOTE_LENGTH ? [ANY_ROW] : beside;
-  const days = [...(shown ?? [])];
-  while (days.length > 0 && write(others, days).length > NOTE_LENGTH) days.shift();
-  return write(others, days);
+  for (const count of visits) {
+    if (count === 0) none += 1;
+    else {
+      endRun();
+      parts.push(count.toString(36));
+    }
+  }
+  endRun();
+  return parts.join();
+}
+
+/** Null for a text that `writeBotSeries` does not write. */
+export function readBotSeries(text: unknown): number[] | null {
+  if (typeof text !== 'string' || !/^(?:\*?[0-9a-z]{1,8})?(?:,(?:\*?[0-9a-z]{1,8})?)*$/.test(text)) return null;
+  const visits: number[] = [];
+  for (const part of text.split(',')) {
+    const count = part === '' ? 0 : Number.parseInt(part.replace('*', ''), 36);
+    if (visits.length + (part.startsWith('*') ? count : 1) > MOST_DAYS) return null;
+    if (part.startsWith('*')) visits.push(...new Array<number>(count).fill(0));
+    else visits.push(count);
+  }
+  return visits;
+}
+
+type Coded = NonNullable<BotMark['kinds']>[number];
+
+/** The note has codes, and so it names no page, source or device. */
+function writeMark({ shown, rest, kinds, beside, near, ...looks }: BotMark): string {
+  const each = (list: readonly Coded[] | undefined) => list?.map(({ code, shown: days }) => (days ? [code, writeBotSeries(days)] : [code]));
+  const series = (days: number[] | undefined) => days && writeBotSeries(days);
+  // Parsed again, so that it has no part without a value, like the one that is read.
+  const kept = JSON.parse(JSON.stringify({ ...looks, shown: series(shown), rest: series(rest), kinds: each(kinds), near: each(near),
+    beside: beside?.map(({ code, kind, shown: days }) => [code, writeBotSeries(days), kinds?.findIndex((one) => one.code === kind)]) })) as object;
+  // Tells a whole note from a damaged one, which could make an answer cover more than
+  // it was given for. It keeps nobody out who writes to the store on purpose.
+  return `${MARK}${JSON.stringify({ ...kept, check: botCode(JSON.stringify(kept)) })}`;
+}
+
+/**
+ * As much of a mark as the store can keep. What does not fit makes the answer cover
+ * less, and never more. First it forgets the rows around it, so a visit that it loses
+ * can be in any of them. Then the smallest kinds lose their code: their visits are
+ * decided in this row, and in no other one. Last go the oldest days.
+ */
+export function fitBotMark(whole: BotMark): BotMark {
+  const mark = { ...whole };
+  const isLong = () => writeMark(mark).length > NOTE_LENGTH;
+  if (isLong()) delete mark.near;
+  while (isLong()) {
+    const { kinds = [], beside, shown = [], rest } = mark;
+    const smallest = kinds[kinds.length - 1];
+    if (smallest?.shown || (smallest && shown.length === 0)) {
+      const visits = smallest.shown ?? [];
+      mark.kinds = kinds.slice(0, -1);
+      mark.rest = visits.map((count, day) => count + (rest?.[day] ?? 0));
+      mark.unnamed = (mark.unnamed ?? 0) + visits.reduce((total, count) => total + count, 0);
+      if (beside) mark.beside = beside.filter(({ kind }) => kind !== smallest.code);
+      if (mark.beside?.length === 0) delete mark.beside;
+    } else if (shown.length > 0) {
+      // Every list ends on the last day.
+      mark.shown = shown.slice(1);
+      if (rest) mark.rest = rest.slice(1);
+      if (beside) mark.beside = beside.map((row) => ({ ...row, shown: row.shown.slice(1) }));
+    } else break;
+  }
+  return mark;
+}
+
+/** The note that goes with a person's answer: what the group or crowd looked like to
+ * them. Only the server writes it, from the stored report that the page showed. */
+export const botMarkNote = (mark: BotMark): string => writeMark(fitBotMark(mark));
+
+function readList(value: unknown): Coded[] | null {
+  if (!Array.isArray(value)) return null;
+  const list = value.map((entry): Coded | null => {
+    const [code, text] = Array.isArray(entry) ? entry as unknown[] : [];
+    const shown = text === undefined ? undefined : readBotSeries(text);
+    return typeof code !== 'string' || shown === null ? null : { code, ...(shown ? { shown } : {}) };
+  });
+  return list.includes(null) ? null : list as Coded[];
 }
 
 function readMark(note: string | null | undefined): BotMark | null {
   if (!note?.startsWith(MARK)) return null;
   try {
-    const { check, ...mark } = JSON.parse(note.slice(MARK.length)) as Partial<Omit<BotMark, 'shown'>> & { shown?: unknown; check?: unknown };
-    if (check !== checkOf(mark) || typeof mark.from !== 'string' || typeof mark.to !== 'string' || typeof mark.busiest !== 'number') return null;
-    const { from, to, busiest, engaged = null, version = null, spread = null, beside, stood } = mark;
-    const shown = mark.shown === undefined ? undefined : readShown(mark.shown, to);
-    if (shown === null) return null;
-    return { from, to, busiest, engaged, version, spread, ...(Array.isArray(beside) ? { beside } : {}), ...(typeof stood === 'string' ? { stood } : {}), ...(shown ? { shown } : {}) };
+    const { check, ...kept } = JSON.parse(note.slice(MARK.length)) as Record<string, unknown>;
+    const { from, to, busiest, engaged = null, version = null, spread = null, unnamed } = kept as Partial<BotMark>;
+    const isDay = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+    if (check !== botCode(JSON.stringify(kept)) || !isDay(from) || !isDay(to) || typeof busiest !== 'number') return null;
+    const mark = { from, to, busiest, engaged, version, spread, ...(typeof unnamed === 'number' ? { unnamed } : {}) } as BotMark;
+    for (const field of ['shown', 'rest'] as const) {
+      if (kept[field] === undefined) continue;
+      const visits = readBotSeries(kept[field]);
+      if (!visits) return null;
+      mark[field] = visits;
+    }
+    for (const field of ['kinds', 'near', 'beside'] as const) {
+      if (kept[field] === undefined) continue;
+      const list = readList(kept[field]);
+      if (!list) return null;
+      if (field === 'beside') {
+        const rows = (kept[field] as unknown[][]).map(([, , at]) => mark.kinds?.[at as number]?.code);
+        mark.beside = list.flatMap(({ code, shown }, index) => { const kind = rows[index]; return kind && shown ? [{ code, kind, shown }] : []; });
+        if (mark.beside.length < list.length) return null;
+      } else mark[field] = list;
+    }
+    return mark;
   } catch {
     return null;
   }

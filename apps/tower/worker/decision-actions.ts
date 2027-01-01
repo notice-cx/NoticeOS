@@ -107,7 +107,7 @@ export async function recordDecision(
     await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
       `noticeos.decision:${tx.workspaceId}:${JSON.stringify([asset, kind, key])}`,
     ]);
-    const answer = isAboutBots({ kind, key }) ? await botDecisionNote(tx, asset, key, report ?? "") : { note: given };
+    const answer = isAboutBots({ kind, key }) ? await botDecisionNote(tx, asset, key, status === "marked" ? "bot" : "people", report ?? "") : { note: given };
     if ("refused" in answer) return answer;
     const { note } = answer;
     const [prior] = await tx.query<{ status: DecisionStatus; note: string | null }>(

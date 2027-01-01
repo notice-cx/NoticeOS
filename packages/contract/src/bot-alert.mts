@@ -41,8 +41,8 @@ export interface BotAlertFacts {
   leftOut: string[];
   /** A person said of every group that they are real people. */
   people: boolean;
-  /** A person said so of other visits with every one of these devices, and Notice
-   * cannot tell the two apart. */
+  /** A person said so of some visits of these days, and no report says whether all
+   * others are theirs too. */
   canBePeople: boolean;
   ended: BotAlertEnd | null;
 }
@@ -104,14 +104,14 @@ export function planBotAlerts<Id>(
 ): BotAlertChange<Id>[] {
   if (!report.window) return [];
   const corrected = applyBotCorrections(report, corrections);
-  const unused = new Set(corrected.groups.filter((group) => group.outdatedCorrection && !group.corrected).map((group) => group.id));
+  // An answer can be about another row than the one it was given for. Only for a row
+  // that the report does not have any more, its own answer counts.
+  const shown = new Set(report.groups.map((group) => group.id));
   const people = new Set([
-    ...corrections.filter((correction) => correction.verdict === 'people' && !unused.has(correction.id)).map((correction) => correction.id),
-    // Visitors whom a person cleared under another id.
+    ...corrections.filter((correction) => correction.verdict === 'people' && !shown.has(correction.id)).map((correction) => correction.id),
     ...corrected.groups.filter((group) => group.corrected && group.verdict === 'people').map((group) => group.id),
   ]);
   const alike = new Set([...people, ...corrected.groups.filter((group) => group.earlierAnswers?.some(({ verdict }) => verdict === 'people')).map((group) => group.id)]);
-  const shown = new Set(report.groups.map((group) => group.id));
   // Notice's own verdict decides who can raise an alert: a person who has just
   // called a group a bot need not be told that it is one.
   const own = new Set(report.groups.filter(isLikelyBot).map((group) => group.id));
@@ -193,11 +193,11 @@ export function botAlertWords(facts: BotAlertFacts): BotAlertWords {
   const sure = facts.certainty === null ? 'A person confirmed it.' : `Notice is ${SURE[facts.certainty]}.`;
   const counting = listed(facts.counting.map(shortDay));
   const hint = facts.people ? 'A person said so on the Bot Detector page.'
-    : facts.canBePeople ? 'A person called visits like these real people on the Bot Detector page.'
+    : facts.canBePeople ? 'A person called visits of these days real people on the Bot Detector page, and these can be the same ones.'
     : facts.ended === 'ended' ? `For ${GONE_DAYS} finished days it made too few visits to change the numbers, or none.`
       : facts.ended === 'withdrawn' ? 'With newer numbers this is no longer a burst.'
         : facts.ended === 'joined' ? 'Another alert tells about the same visits.'
-          : facts.ended === 'people' ? 'A person had called visits like these real people. That answer is no longer in use.'
+          : facts.ended === 'people' ? 'A person had called visits of these days real people. That answer is no longer in use.'
             : `${sure} Visits and rates for ${isOneDay ? 'this day' : 'these days'} include ${facts.groups.length === 1 ? 'it' : 'them'}.` +
               (counting ? ` Google is still counting ${counting}, so the numbers can change.` : '');
   return {

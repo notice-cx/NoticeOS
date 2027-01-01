@@ -14,8 +14,8 @@ export interface Answering {
   given: FindingDecision | null;
   /** The day it was saved, once the store has it. */
   on: string | null;
-  /** Answers about some of these visits, given while another row had them. */
-  earlier?: readonly { verdict: "bot" | "people"; visits: number; later?: number; on: string | null }[];
+  /** Answers about some of these visits, given for another row. */
+  earlier?: readonly { verdict: "bot" | "people"; visits: number; unsure?: number; on: string | null }[];
   /** With null it takes back `given`, or without one those of `earlier`. Absent for somebody who may read this product and not change it. */
   answer?: (next: FindingDecision | null) => void;
 }
@@ -28,41 +28,44 @@ const ANSWER = {
 /** All visits of a row and their first day, when the row shows only some. */
 interface Whole { visits: number; from: string }
 
-/** What the person said before about some of the visits, newest first. People stay
- * people wherever their visits are, and who came later can be them too. "A bot" is
- * only named: the person never saw the rest of this row, so it asks whether that is
- * the bot too. */
+/** What the person said before about some of the visits. An answer stays with its kind
+ * of device, source or page in any row. No report says which device opened which page,
+ * so visits that can be confirmed readers are only named, and the row asks about them. */
 function Earlier({ earlier, id, asks, whole }: { earlier: NonNullable<Answering["earlier"]>; id: string; asks: boolean; whole?: Whole }) {
-  const said = (verdict: "bot" | "people", end: string) => {
-    const answers = earlier.filter((answer) => answer.verdict === verdict);
+  const all = whole ? `Of its ${countVisits(whole.visits)} since ${formatSeriesDate(whole.from)}, ` : "";
+  const daysOf = (answers: typeof earlier) => {
     const days = [...new Set(answers.flatMap(({ on }) => on ?? []))].sort();
-    const visits = answers.reduce((sum, answer) => sum + answer.visits, 0);
-    const which = visits === 0 ? "You called earlier visits with this device"
-      : whole ? `Of its ${countVisits(whole.visits)} since ${formatSeriesDate(whole.from)}, you called ${formatInt(visits)}` : `You called ${formatInt(visits)} of these visits`;
-    return answers.length === 0 ? null : `${which} ${verdict === "bot" ? "a bot" : "real people"}${days.length > 0 ? ` on ${listed(days.map((day) => formatSeriesDate(day)))}` : ""}${visits > 0 ? end : "."}`;
+    return days.length > 0 ? ` on ${listed(days.map((day) => formatSeriesDate(day)))}` : "";
   };
-  const later = earlier.reduce((sum, answer) => sum + (answer.later ?? 0), 0);
+  const said = (verdict: "bot" | "people") => {
+    const answers = earlier.filter((answer) => answer.verdict === verdict && answer.visits > 0);
+    const visits = answers.reduce((sum, answer) => sum + answer.visits, 0);
+    return visits > 0 && `${all ? `${all}you` : "You"} called ${formatInt(visits)}${all ? "" : " of these visits"} ${verdict === "bot" ? "a bot" : "real people"}${daysOf(answers)}, and ${visits === 1 ? "it counts" : "they count"} as ${verdict === "bot" ? "a bot" : "people"}.`;
+  };
+  const open = earlier.filter((answer) => answer.unsure);
+  const unsure = open.reduce((sum, answer) => sum + (answer.unsure ?? 0), 0);
   return (
     <p id={id} className="m-0 w-full max-w-prose text-sm leading-relaxed text-foreground" data-bot-earlier="">
-      {[said("people", ", and they count as people."),
-        later > 0 && `${formatInt(later)} later ${later === 1 ? "visit can be from the same people, so it counts" : "visits can be from the same people, so they count"} as unclear${asks ? " until you answer" : ""}.`,
-        said("bot", `. They are in a new row now.${asks ? " Is all of it a bot?" : ""}`)].filter(Boolean).join(" ")}
+      {[said("people"), said("bot"),
+        unsure > 0 && `${all}${formatInt(unsure)}${all ? "" : " of these visits"} can be ones that you called real people${daysOf(open)}. Google Analytics does not say which device opened which page or came from which source, so they count as unclear${asks ? " until you answer" : ""}.`].filter(Boolean).join(" ")}
     </p>
   );
 }
 
 /** The two answers, or the one that was given with the way back. An answer
  * belongs to what the person saw. The detection leaves out of it what can be
- * somebody else's: then the person is asked again, about some of the visits or
+ * something else: then the person is asked again, about some of the visits or
  * about all of them. Those can lie between days that the answer covers, or on one
  * of them, so the sentences do not call them later visits. */
-export function Reply({ name, answering, settled, outdated, leftAs = ", so they count as unclear", elsewhere, whole, offer, question, quiet = false }: {
+export function Reply({ name, answering, settled, outdated, onlyHere, leftAs = ", so they count as unclear", elsewhere, whole, offer, question, quiet = false }: {
   name: string;
   answering: Answering;
   /** The detection's report follows the answer. */
   settled: boolean;
   /** The visits that the answer does not cover. */
   outdated?: OutdatedCorrection;
+  /** The visits that the answer covers in this row only. */
+  onlyHere?: number;
   /** Where those count. */
   leftAs?: string;
   /** What an answer decides beside the visits that the row shows. */
@@ -87,12 +90,13 @@ export function Reply({ name, answering, settled, outdated, leftAs = ", so they 
   });
   const undo = <Button type="button" variant="outline" size="sm" aria-label={`Undo the ${given ? "" : "earlier "}answer about ${name}`} aria-describedby={given ? said : before} onClick={press(null)}><Undo2 aria-hidden />Undo</Button>;
   const told = earlier.length > 0 ? <Earlier id={before} earlier={earlier} asks={given === null && answer !== undefined} whole={whole} /> : null;
+  const isHere = onlyHere ? ` If ${formatInt(onlyHere)} of these visits come into another row later, it does not cover them there: not every device, source and page of this row is saved with it.` : "";
   const marked = given ? <><strong className="font-semibold text-foreground">{ANSWER[given].said}</strong>{on ? ` on ${formatSeriesDate(on)}` : ""}.</> : null;
   if (given && settled && !outdated) {
     return (
       <>
         <p role="status" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-secondary-foreground" data-bot-answer="" data-bot-answered={given}>
-          <span id={said}>{marked} The numbers on this page follow this answer.</span>
+          <span id={said}>{marked} The numbers on this page follow this answer.{isHere}</span>
           {answer ? undo : null}
         </p>
         {told}
@@ -102,8 +106,8 @@ export function Reply({ name, answering, settled, outdated, leftAs = ", so they 
   const left = given ? (
     <p id={said} className="m-0 w-full max-w-prose text-sm leading-relaxed text-secondary-foreground" data-bot-answer-outdated="">
       {marked} {settled && outdated
-        ? `It does not cover ${countVisits(outdated.visits)}, the first on ${formatSeriesDate(outdated.from)}: they can be somebody else's${leftAs}.${answer ? " A new answer covers them too." : ""}`
-        : "It does not cover these visits: they can be somebody else's, so Notice shows its own answer again."}
+        ? `It does not cover ${countVisits(outdated.visits)}, the first on ${formatSeriesDate(outdated.from)}: ${outdated.tooLong ? "a saved answer has no room for so many days" : "they can be others than the visits you saw"}${leftAs}.${answer && !outdated.tooLong ? " A new answer covers them too." : ""}${isHere}`
+        : "It does not cover these visits: they can be others than the visits you saw, so Notice shows its own answer again."}
     </p>
   ) : null;
   if (!answer) return <>{left}{told}</>;
@@ -112,7 +116,7 @@ export function Reply({ name, answering, settled, outdated, leftAs = ", so they 
       {left}
       {told}
       {question ? <span className="text-sm text-foreground">{question}</span> : null}
-      <span className="flex flex-wrap gap-2">{buttons}{given ? settled && undo : told && undo}</span>
+      <span className="flex flex-wrap gap-2">{outdated?.tooLong ? null : buttons}{given ? settled && undo : told && undo}</span>
       {elsewhere ? (
         <span id={also} className="text-xs text-muted-foreground" data-bot-answer-also="">
           An answer also counts for {countVisits(elsewhere.visits)} on {elsewhere.from === elsewhere.to ? "" : "other days, "}{dayRange(elsewhere.from, elsewhere.to)}.

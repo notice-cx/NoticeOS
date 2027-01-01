@@ -412,18 +412,23 @@ describe("rounding and words", () => {
       expect(botHeadline(botAnswer(plain))).toBe("No clear bots found");
       // And a person's answer settles it.
       expect(readBotAnswer(part, [decision(part.groups[0]!.id, "dismissed")])!.large).toBeNull();
-      // So does one about some of them, given while they were a busy time.
+      // So does one about the same device, given while its row had another name.
+      const { kinds } = part.groups[0]!;
       const date = "2026-06-20";
-      const some = { ...decision(`page:/recipes/soup:${date}`, "dismissed"), note: botMarkNote({ from: date, to: date, busiest: 100, engaged: 0, version: null, spread: null, beside: [], shown: [100] }) };
+      const some = { ...decision("device:chrome:windows:1600x900:unknown", "marked"), note: botMarkNote({ from: date, to: date, busiest: 100, engaged: 0, version: null, spread: null, kinds, shown: [100] }) };
       expect(readBotAnswer(part, [some])!.large).toEqual({ visits: 4100, apart: 0 });
       // One about all that came in these days leaves older ones odd, and not this answer.
       const [from, to] = [answer.from!, answer.to!];
       const older = part.groups[0]!.days.filter((day) => day.date < from);
       const shown = part.groups[0]!.days.filter((day) => day.date >= from && day.date <= to).map((day) => day.visits);
-      const all = { ...decision(`page:/recipes/soup:${from}`, "dismissed"), note: botMarkNote({ from, to, busiest: 150, engaged: 0, version: null, spread: null, beside: [], shown }) };
+      const all = { ...decision("device:chrome:windows:1600x900:unknown", "marked"), note: botMarkNote({ from, to, busiest: 150, engaged: 0, version: null, spread: null, kinds, shown }) };
       expect([older.length > 0, applyBotCorrections(part, botCorrections([all])).groups[0]!.verdict, readBotAnswer(part, [all])!.large]).toEqual([true, "unclear", null]);
       const [odd] = applyBotCorrections(part, botCorrections([some])).groups;
       expect([part.groups[0]!, odd!].map((group) => oddIn(group, date, date))).toEqual([150, 50]);
+      // And one about the people of a busy day, whose visits are in this row now.
+      const readers = { ...decision(`busy:${date}`, "dismissed"), note: botMarkNote({ from: date, to: date, busiest: 100, engaged: 0, version: null, spread: null, kinds, shown: [100] }) };
+      expect(readBotAnswer(part, [readers])!.large).toEqual({ visits: 4100, apart: 0 });
+      expect(oddIn(applyBotCorrections(part, botCorrections([readers])).groups[0]!, date, date)).toBe(50);
       expect(botHeadline({ ...answer, state: "bots", bots: 500, parts: { ...answer.parts!, bots: 500, people: answer.parts!.people - 500 } }))
         .toMatch(/^At least 1% of visits look automated, and 4,200 visits look odd$/);
     });

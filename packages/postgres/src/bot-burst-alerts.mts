@@ -42,15 +42,15 @@ async function corrections(tx: Transaction, asset: string): Promise<BotCorrectio
 /**
  * What to keep with an answer that a person gives now: how the group or crowd
  * looked in the report `seen`, which their page showed. Later reports are compared
- * with it, so the answer is not used for other visitors. Or why the answer must not
+ * with it, so the answer is not used for other visits. Or why the answer must not
  * be kept: the person saw something that the newest report no longer has.
  */
-export async function botDecisionNote(tx: Transaction, asset: string, key: string, seen: string): Promise<{ note: string } | { refused: BotAnswerOutdated | 'unknown' }> {
+export async function botDecisionNote(tx: Transaction, asset: string, key: string, verdict: BotCorrection['verdict'], seen: string): Promise<{ note: string } | { refused: BotAnswerOutdated | 'unknown' }> {
   const newest = await newestReport(tx, asset);
   const shown = newest?.id === seen ? newest.report : await reportById(tx, asset, seen);
   if (!shown) return { refused: 'report-not-found' };
   if (!newest?.report || newest.report.state === 'failed') return { refused: 'check-failed' };
-  const answer = botAnswer(shown, newest.report, botDecisionId(key), await corrections(tx, asset));
+  const answer = botAnswer(shown, newest.report, botDecisionId(key), verdict);
   return 'mark' in answer ? { note: botMarkNote(answer.mark) } : answer;
 }
 
