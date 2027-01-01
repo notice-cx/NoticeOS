@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
+import { GONE_DAYS } from "@noticeos/contract/bot-bursts";
 import type { BotCrowd, BotEvidence, BotGroup } from "@noticeos/contract/bot-detector";
 import { isFixable, mayGetRule, noRuleReason } from "@/lib/bot-fix-task";
 import { SectionLabel } from "@/components/surface/SectionLabel";
@@ -8,6 +9,8 @@ import { cn } from "@/lib/utils";
 import { CERTAINTY_WORD, bothSides, countVisits, dayList, dayRange, leaningHint, whenItCame, whereItWent } from "./bot-figures";
 import { Certainty, DecidedMark } from "./BotMarks";
 import { Reply, type Answering } from "./BotReply";
+
+const WHEN_GONE = `Notice calls a bot gone after ${GONE_DAYS} finished days without it, or after twice its longest pause. Until then it can come back.`;
 
 /** The columns of a wide list; a narrow one stacks them. */
 const COLUMNS = "@3xl:grid @3xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1.15fr)_8rem_6rem_7.5rem] @3xl:gap-x-6";
@@ -280,7 +283,7 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
           </div>
           <div className="flex min-w-0 flex-col gap-6">
             <Pages group={group} />
-            <Plain title="Is it still coming?" lines={[group.status.text,
+            <Plain title="Is it still coming?" lines={[group.status.text, ...(group.verdict === "bot" && group.status.state === "quiet" ? [WHEN_GONE] : []),
               ...(group.provisionalDates.length > 0 ? [`Google Analytics is still counting ${dayList(group.provisionalDates)}.`] : [])]} />
             {group.verdict !== "bot" ? null : isFixable(group)
               ? <Plain title="The rule that would leave it out" lines={[group.fix.text, group.fix.affected]} />

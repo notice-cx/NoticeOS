@@ -2,16 +2,18 @@ import { describe, expect, it } from "vitest";
 import { applyBotCorrections, type BotDay, type BotGroup, type BotReport } from "@noticeos/contract/bot-detector";
 import { botCorrections, botDecisionKey, botMarkNote } from "@noticeos/contract/bot-corrections";
 import { planBotAlerts } from "@noticeos/contract/bot-alert";
-import { botAnswer, isAway, partsSince, readBotAnswer, readBotDays, readBotReport, type BotAnswer, type BotShareDay } from "../shared/bot-detector";
+import { botAnswer, botsApart, isAway, partsSince, readBotAnswer, readBotDays, readBotReport, type BotAnswer, type BotShareDay } from "../shared/bot-detector";
+import { comingOf } from "../shared/bot-story";
 import { translateAlert } from "../shared/alert-language";
 import type { AssetDecision, HandoffTask } from "../shared/asset-detail";
 import type { AnnotationItem } from "../shared/annotations";
 import { placeCallouts } from "@/components/surface/HeroChart";
 import { botFixHandoff, botFixText, coversPart, isFixable, mayGetRule, noRuleReason, type FixableBot } from "@/lib/bot-fix-task";
+import { ruleTests, rulesInCode } from "@/lib/bot-fix-rule";
 import { taskHandoffPrefill } from "@/lib/task-handoff";
 import {
-  answerDays, answerSentence, answerShares, bothSides, botHeadline, botsApart, burstSentence, dayList, floorPercent, gapSentence, knownByDay, oddIsLarge, partPercents,
-  peopleOnlyPath, shareSentence, whenItCame, withoutBots,
+  answerDays, answerSentence, answerShares, bothSides, botHeadline, comingLine, dayList, floorPercent, gapSentence, knownByDay, oddIsLarge, partPercents,
+  peopleOnlyPath, shareSentence, storySentence, whenItCame, withoutBots,
 } from "@/routes/asset-detail/bot-figures";
 import { botFixes } from "@/routes/asset-detail/bot-fixes";
 import { exampleBotReport, exampleDays, exampleSite, exampleVisitors, type ExampleVisits } from "../../../scripts/demo-bot-visits.mts";
@@ -23,6 +25,8 @@ const decision = (id: string, status: "marked" | "dismissed"): AssetDecision => 
   kind: "finding", key: botDecisionKey(id), status, decidedAt: `${END}T10:00:00.000Z`, updatedAt: `${END}T10:00:00.000Z`,
 });
 const bots = (from: BotReport) => from.groups.filter((group) => group.verdict === "bot");
+const said = (answer: BotAnswer) => storySentence(answer.story);
+const coming = (answer: BotAnswer) => { const line = comingLine(answer); return line && `${line.word}: ${line.rest}`; };
 /** A group by what it is: its name is the detection's to change. */
 const byScreen = (from: BotReport, screen: string) => from.groups.find((group) => group.technical.screens.some((entry) => entry.startsWith(screen)))!;
 const burst = byScreen(site, "1366x1366");
@@ -50,7 +54,7 @@ describe("the site's current answer", () => {
     expect(answer.parts!.bots).toBe(11 * 60);
     // The small chart beside the answer is about the same days.
     expect(answerShares(answer).map((day) => day.date)).toEqual(left.days.map((day) => day.date).filter((date) => date >= "2026-06-24"));
-    expect(burstSentence(answer)).toBeNull();
+    expect(said(answer)).toBeNull();
   });
 
   it("tells the story of the day with the highest share, which the small chart marks", () => {
@@ -58,7 +62,7 @@ describe("the site's current answer", () => {
     const two = report({ crowds: [], visitors: [on(0, "2026-07-01", 300), on(1, "2026-06-30", 4000)] });
     const answer = botAnswer(two);
     expect(shareSentence(answerShares(answer))!.day).toBe("2026-06-30");
-    expect(burstSentence(answer)).toMatch(/^Jun 30: One bot made 4,000 of/);
+    expect(said(answer)).toMatch(/^On Jun 30, one bot made 4,000 of that day's /);
     expect(knownByDay(byScreen(two, "375x812"), answer)).toBe("the Jun 30 bot");
     expect(knownByDay(byScreen(two, "1366x1366"), answer)).toBeNull();
   });
@@ -102,6 +106,28 @@ describe("the site's current answer", () => {
     expect([gone.status.state, isAway(left, gone)]).toEqual(["gone", false]);
   });
 
+  it("says in one line whether it is over", () => {
+    const [square, phone] = exampleVisitors(END, 1400);
+    const until = (last: string, others: ExampleVisits["visitors"] = []) =>
+      coming(botAnswer(report({ crowds: [], visitors: [{ ...square!, visits: (date) => (date > "2026-06-20" && date <= last ? 800 : 0) }, ...others] })));
+    // A few visits on the newest day are not the burst, so their number is there.
+    expect(coming(botAnswer(site))).toBe("Still coming: last seen on Jul 4, with 3 visits.");
+    expect(until("2026-06-27")).toBe("Stopped: last seen on Jun 27.");
+    expect(until("2026-06-27", [phone!])).toBe("Stopped: last seen on Jun 27. Another bot still comes.");
+    // Two finished days without it, and then none.
+    expect(until("2026-06-29")).toBe("Too early to tell if it stopped: last seen on Jun 29.");
+    expect(until("2026-07-03")).toBe("Too early to tell if it stopped: last seen on Jul 3.");
+    expect(coming(botAnswer(report({ visitors: [], crowds: [] })))).toBeNull();
+  });
+
+  it("does not say that a bot stopped, or still comes, where the detection cannot see it", () => {
+    const unseen = { ...burst, status: { state: "unknown" as const, text: "It may go on with another version." } };
+    expect(comingOf(site, [unseen], burst.id)).toMatchObject({ state: "unknown", lastSeen: END });
+    // Visits after a person's answer can be somebody else's.
+    const open = { ...burst, days: burst.days.map((day) => (day.date > "2026-06-30" ? { ...day, unclear: day.visits } : day)) };
+    expect(comingOf(site, [open], burst.id)).toMatchObject({ state: "unknown", lastSeen: "2026-06-30" });
+  });
+
   it("is not known yet while no day is whole and finished, and names each day for what it is", () => {
     const clean = report({ visitors: [], crowds: [] });
     expect(botAnswer(clean).state).toBe("none");
@@ -115,12 +141,21 @@ describe("the site's current answer", () => {
     expect(dayList(["2026-06-01", "2026-06-03", "2026-06-05", "2026-06-07"])).toBe("4 days");
   });
 
-  it("puts a burst beside the figures only when both are about the same days", () => {
-    const answer = botAnswer(site);
-    expect(burstSentence(answer)).toBe(`Jun 29: ${answer.burst!.text}`);
-    expect(burstSentence({ ...answer, burst: { ...answer.burst!, date: "2026-05-30", to: "2026-06-01" } })).toBeNull();
-    // Its total is about all of its days, so the sentence names all of them.
-    expect(burstSentence({ ...answer, burst: { ...answer.burst!, date: "2026-06-01" } })).toBe(`This started earlier. Jun 1 to Jun 29: ${answer.burst!.text}`);
+  it("tells what one bot did in the figures of that day, and says that they are", () => {
+    expect(said(botAnswer(site))).toBe("On Jun 29, one bot made 980 of that day's 2,448 visits, mostly to pages under /de, /es and /fr. Other bots made 22 that day.");
+  });
+
+  it("counts a bot that began earlier from the headline's first day, as the headline does", () => {
+    // The page starts on Jun 7, and the bot came from Jun 1 on.
+    const earlier = report({ crowds: [], visitors: [{ ...exampleVisitors(END, 1400)[0]!, visits: (date) => (date >= "2026-06-01" && date <= "2026-06-20" ? 800 : 0) }] });
+    const [note] = earlier.notes;
+    expect([note!.date, note!.to, byScreen(earlier, "1366x1366").visits]).toEqual(["2026-06-01", "2026-06-20", 16_000]);
+    // Before it counts as gone: then the figures start after it.
+    const answer = botAnswer({ ...earlier, groups: earlier.groups.map((group) => ({ ...group, status: { ...group.status, state: "quiet" } })) });
+    expect(answer.parts!.bots).toBe(14 * 800);
+    expect(said(answer)).toMatch(/^From Jun 7 to Jun 20, one bot made 11,200 of [\d,]+ visits, .* It first came on Jun 1\.$/);
+    expect(answerSentence(answer)).toContain("at least 11,200 look automated");
+    expect(coming(answer)).toBe("Stopped: last seen on Jun 20.");
   });
 
   it("counts every visit once, in the sentence as in the four numbers", () => {
@@ -172,7 +207,7 @@ describe("a person's corrections", () => {
     expect(after.parts!.bots).toBeLessThan(before.parts!.bots);
     expect(after.parts!.people - before.parts!.people).toBe(before.parts!.bots - after.parts!.bots);
     expect(after.parts!.visits).toBe(before.parts!.visits);
-    expect(after.burst).toBeNull();
+    expect(after.story).toBeNull();
     const total = (days: readonly BotDay[] | null) => days!.reduce((sum, day) => sum + (day.bots ?? 0), 0);
     expect(total(readBotDays(site, [decision(burst.id, "dismissed")]))).toBe(total(readBotDays(site, [])) - burst.visits);
     expect(readBotAnswer(site, [])).toEqual(before);
@@ -181,8 +216,8 @@ describe("a person's corrections", () => {
   it("tells the story of a busy time once a person calls it a bot", () => {
     const crowd = site.crowds.find((entry) => entry.verdict === "people")!;
     const after = readBotAnswer(site, [decision(crowd.id, "marked"), decision(burst.id, "dismissed")])!;
-    expect(burstSentence(after)).toMatch(/^Jun 15 to Jun 17: [\d,]+ more visits than usual, marked as a bot\.$/);
-    expect(after.burst!.ref).toBe(crowd.id);
+    expect(said(after)).toMatch(/^From Jun 15 to Jun 17, there were [\d,]+ more visits than usual, marked as a bot\.$/);
+    expect(after.story!.ref).toBe(crowd.id);
   });
 
   it("counts visits that a later answer does not cover as unclear, and not as the person's answer", () => {
@@ -198,8 +233,8 @@ describe("a person's corrections", () => {
 
   it("holds for the next day's report, because the group keeps its id", () => {
     const next = exampleBotReport({ ...exampleSite(END), days: exampleDays("2026-07-05", 45, 1400) });
-    expect(readBotAnswer(next, [decision(burst.id, "dismissed")])!.burst).toBeNull();
-    expect(readBotAnswer(next, [])!.burst).not.toBeNull();
+    expect(readBotAnswer(next, [decision(burst.id, "dismissed")])!.story).toBeNull();
+    expect(readBotAnswer(next, [])!.story).not.toBeNull();
   });
 });
 
@@ -316,13 +351,43 @@ describe("the fix task", () => {
 
   it("stands alone: the rule, who it could affect, the tests, the limits and the approval", () => {
     const text = botFixText(handoff);
-    for (const part of [fixable.fix.text, fixable.fix.affected, ...fixable.fix.tests, "Nobody is blocked", "Every visitor gets the same page",
-      "needs the owner's approval", "- Screen resolution is `1366x1366`", "- Browser is `Chrome`", "Do not add the browser version"]) {
+    for (const part of [fixable.fix.text, fixable.fix.affected, ...ruleTests(fixable.fix.conditions), "Nobody is blocked", "Every visitor gets the same page",
+      "needs the owner's approval", "- Screen resolution is `1366x1366`", "- Browser is `Chrome`", "Do not add the browser version or the language"]) {
       expect(text).toContain(part);
     }
     // The version is evidence, and never a condition.
     const rule = text.slice(text.indexOf("## The rule"), text.indexOf("## Why Notice"));
     expect(rule).not.toMatch(/\d+\.0\.0\.0/);
+  });
+
+  it("tests each condition alone, with values that are not in the rule", () => {
+    expect(ruleTests(fixable.fix.conditions)).toEqual([
+      "Chrome on a Mac with a 1366 × 1366 screen, set in the browser's developer tools: not counted.",
+      "The same with another browser, Edge: counted.",
+      "The same with another system, Windows: counted.",
+      "The same with another screen size, 1366 × 1365 and then 1365 × 1366: counted.",
+    ]);
+    const windows = ruleTests({ browsers: ["Edge"], operatingSystems: ["Windows"], screens: ["375x812"] });
+    expect(windows[1]).toContain("another browser, Chrome:");
+    expect(windows[2]).toContain("another system, a Mac:");
+  });
+
+  it("says how code tells the browser and the system from those that borrow their names", () => {
+    const lines = (browser: string, system: string) => rulesInCode({ browsers: [browser], operatingSystems: [system], screens: ["900x900"] }).join("\n");
+    expect(lines("Chrome", "Macintosh")).toMatch(/holds `Chrome\/` and ends in `Safari\/` and a number\. .*Edge and Opera/);
+    expect(lines("Safari", "Macintosh")).toContain("none of `Chrome/`");
+    // An Android phone says Linux too.
+    expect(lines("Edge", "Linux")).toMatch(/holds `Edg\/`[\s\S]*`Linux` and not `Android`/);
+    expect(lines("Some Browser", "Windows")).toContain("look up what Some Browser calls itself");
+  });
+
+  it("keeps test visits out of the owner's numbers, and names the task before anything is published", () => {
+    const { body = "" } = handoff;
+    expect(body.slice(body.indexOf("## How to test it"))).toMatch(/^## How to test it\n\nTest a copy before you publish\. .*block the requests/);
+    expect(body).toContain("Before you publish, write `Refs: <this task's ID>` in the commit message or the release note.");
+    // The task's key ends in the bot's language, which is no condition.
+    expect(handoff.key).toMatch(/:en-us$/);
+    expect(body).toContain("This task's key ends in the language only to tell bots apart.");
   });
 
   it("carries the whole text and the checks into the task form", () => {
@@ -372,11 +437,11 @@ describe("the alert that leads here", () => {
     expect(alert.evidence[0]!.detail).toContain(burst.name);
     expect(alert.headline.replaceAll("\u00a0", " ")).toMatch(/ on Jun 29 — 980 of 2,448$/);
     expect(facts.groups.map((group) => group.id)).toEqual([burst.id]);
-    expect(burstSentence(botAnswer(site))).toMatch(/^Jun 29: One bot made 980 of 2,448 visits/);
+    expect(said(botAnswer(site))).toMatch(/^On Jun 29, one bot made 980 of that day's 2,448 visits/);
 
     const answered = [decision(burst.id, "dismissed")];
     expect(plan(answered, [{ id: 1, open: true, facts }])).toMatchObject([{ change: "close", facts: { people: true } }]);
-    expect(burstSentence(readBotAnswer(site, answered)!) ?? "").not.toContain("980");
+    expect(said(readBotAnswer(site, answered)!) ?? "").not.toContain("980");
   });
 });
 

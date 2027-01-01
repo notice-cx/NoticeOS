@@ -7,7 +7,7 @@ description: "How many visits look like people, how many look automated, and wha
 
 The **Bot Detector** tab on a product's page says how many of the visits in Google Analytics look like people, how many look automated, and for how many Notice cannot tell. Open it from the product's tab bar, or from the same answer at the top of the product's **Overview**.
 
-![The Bot Detector tab of Weeknight Pantry in the synthetic demo: the share of visits that look automated, the sentence that counts every visit, the Fix this button, the four numbers under one bar, and the visits of each day.](../images/tower-bot-detector.webp)
+![The Bot Detector tab of Weeknight Pantry in the synthetic demo: the share of visits that look automated, the sentence that counts every visit, the line that says whether the bot still comes, the Fix this button, the four numbers under one bar, and the visits of each day.](../images/tower-bot-detector.webp)
 
 Notice only reads the visits. It never blocks a visitor, and it never changes your website or Google Analytics.
 
@@ -17,7 +17,20 @@ Notice only reads the visits. It never blocks a visitor, and it never changes yo
 
 The largest line is the answer, such as **At least 4% of visits look automated**, and the days it covers stand above it. The sentence below counts every visit once: **25,033 of 43,484 visits look like people, at least 1,789 look automated, and Notice cannot tell for the other 16,662.**
 
-When bots made one day stand out, the next sentence says what happened, such as **Jun 29: One bot made 980 of 2,448 visits**. The small chart beside it draws the share of likely bots on each day and marks the same day. When no day stands out, it marks none and says how the days compare, such as **About the same every day: 3% to 6%**.
+When bots made one day stand out, the next sentence says what happened, such as **On Jun 29, one bot made 980 of that day's 2,448 visits**. The small chart beside it draws the share of likely bots on each day and marks the same day. When no day stands out, it marks none and says how the days compare, such as **About the same every day: 3% to 6%**.
+
+The line below says whether it is over:
+
+| The line says | What it means |
+|---|---|
+| **Still coming** | The bot made visits on the newest day. The line says how many, because after a large day there can be only a few. |
+| **Stopped** | The bot has been away for at least three finished days, and for longer than it ever paused before. It can come back. |
+| **Too early to tell if it stopped** | The bot is missing, but for too few finished days, or it has paused that long before. |
+| **Not known if it still comes** | Google Analytics may still count it without listing it, or it may go on with another browser version. |
+
+When the bot is not on the newest day and others are, the line adds **Another bot still comes**.
+
+The numbers at the top are all about the days above the answer. A bot that began earlier made more visits than they show. The sentence then says when it first came, and the opened row has all its visits.
 
 Google Analytics needs a few days to finish counting. The page names the days that can still change, and the days that are missing or incomplete. An incomplete day is part of no percentage.
 
@@ -120,7 +133,7 @@ These numbers come from Google Analytics' report about devices. That report coun
 
 - the exact rule, such as "the browser is Chrome, the system is Mac and the screen is exactly 1366 × 1366"
 - who the rule could wrongly affect
-- how to test it
+- how to test it on a copy of the website, so that no test adds a visit to your numbers
 
 **Create task** then opens the task form, filled in. Nothing is created until you confirm it there. **Copy the text** gives you the same task for somebody who does not use Ntasks.
 
@@ -130,7 +143,7 @@ These numbers come from Google Analytics' report about devices. That report coun
 | leave every other visitor counted | remove visits that Google Analytics already counted |
 | wait for your approval before it is published | publish anything by itself |
 
-Sometimes a rule can keep out only a part of a bot, because on its other systems people have the same screen. The page then says how many of the visits it covers, such as **422 of its 1,677 visits**. The others still come.
+Sometimes a rule can keep out only a part of a bot, because on its other systems people have the same screen. The text beside the button then says how large that part is, such as **25% of its visits**. The others still come.
 
 Notice offers a fix only for a bot that it is very sure of. For any other bot the page says why there is none:
 
@@ -141,9 +154,9 @@ Notice offers a fix only for a bot that it is very sure of. For any other bot th
 
 ### When a bot stops coming
 
-A bot that has not come for several finished days no longer needs a fix first. The page then says **Not seen since Jun 27**, and tells you what the visits since then look like. When many of them are odd, the button leads to those groups. **Fix this** stays in the bot's row, because a bot can come back.
+When a bot has been away for three finished days, the line under the answer says **Stopped** and the day it was last seen. It no longer needs a fix first, so the page tells you what the visits since then look like. When many of them are odd, the button leads to those groups. **Fix this** stays in the bot's row, because a bot can come back.
 
-Notice calls a bot gone after five finished days without it, or after twice its longest pause so far. From then on, a large bot is no longer part of the numbers at the top. It is listed under **Seen earlier**.
+Notice calls a bot gone after five finished days without it, or after twice its longest pause so far. From then on, a large bot is no longer part of the numbers at the top. It is listed under **Seen earlier**. When the numbers then hold no likely bot, the line says **An earlier bot stopped**.
 
 ### See whether the fix worked
 
@@ -156,7 +169,7 @@ Once the task is finished, **After a fix** compares the days before and after.
 | **Too early to tell** | There are fewer than five finished days since the change, or fewer than twice the bot's longest pause. It can take a week or more. |
 | **Not known** | There is nothing from before the change to compare with, or the bot was always too small to see it leave. |
 
-Notice takes the day from the release that names the task, and otherwise from the day the task was closed. See [Record your releases](/guides/record-your-releases).
+Notice takes the day from the release that names the task, and otherwise from the day the task was closed. So the task asks for its ID in the commit or the release note before the change is published. See [Record your releases](/guides/record-your-releases).
 
 ## When there is no answer
 

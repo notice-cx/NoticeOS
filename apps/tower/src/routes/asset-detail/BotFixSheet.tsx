@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { useCopyFlash } from "@/hooks/useCopyFlash";
 import { FIX_APPROVAL, FIX_LIMITS, botFixHandoff, botFixText, coversPart, fixConditions, type FixableBot } from "@/lib/bot-fix-task";
+import { ruleTests } from "@/lib/bot-fix-rule";
 import { copyText } from "@/lib/clipboard";
 import { formatInt } from "@/lib/format";
 import { countVisits } from "./bot-figures";
@@ -61,7 +62,8 @@ export function BotFixSheet({ group, day, site, evidenceUrl, onClose, onCreate }
       </Part>
       <Part title="Who it could wrongly affect"><p className="m-0">{fix.affected}</p></Part>
       <Part title="How to test it">
-        <ol className="m-0 flex list-decimal flex-col gap-1.5 ps-5">{fix.tests.map((test) => <li key={test}>{test}</li>)}</ol>
+        <p className="m-0">On a copy of {site.name}, before anything is published. None of these visits reaches your numbers.</p>
+        <ol className="m-0 flex list-decimal flex-col gap-1.5 ps-5">{ruleTests(fix.conditions).map((test) => <li key={test}>{test}</li>)}</ol>
       </Part>
       <Part title="Afterwards">
         <p className="m-0">Notice compares the days before and after, and shows here if the bot is gone. It takes the date from the release that names the task, or from the day the task is closed.</p>

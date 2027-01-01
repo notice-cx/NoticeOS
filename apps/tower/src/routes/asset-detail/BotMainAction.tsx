@@ -7,7 +7,7 @@ import { shiftLabel } from "@shared/surface";
 import { Button } from "@/components/ui/button";
 import { coversPart, isFixable, mayGetRule, noRuleReason, type FixableBot } from "@/lib/bot-fix-task";
 import { formatInt, formatSeriesDate } from "@/lib/format";
-import { countVisits, dayList, firstSentence, knownByDay, manyAreOdd, oddIsLarge } from "./bot-figures";
+import { countVisits, dayList, floorPercent, knownByDay, manyAreOdd, oddIsLarge } from "./bot-figures";
 
 /** The section the main action leads to when nothing needs a fix. */
 export const UNSURE_ID = "not-sure";
@@ -26,12 +26,14 @@ function BotCalled({ bot, answer }: { bot: BotGroup; answer: BotAnswer }) {
   return day ? <>{day}</> : <>the bot <Name of={bot.name} /></>;
 }
 
-/** What the press of Fix this does, for whom, and what it does not do. */
+/** What the press of Fix this does, for whom, and what it does not do. A part of a
+ * bot is a percentage: its visits are those of the whole report, and the figures
+ * beside this are about fewer days. */
 function FixSays({ bot, answer, product }: { bot: FixableBot; answer: BotAnswer; product: string }) {
+  const part = coversPart(bot) ? floorPercent(bot.fix.catches, bot.visits) : null;
   return (
     <span id="bot-fix-says" className="min-w-0 max-w-md flex-1 basis-60 text-sm leading-relaxed text-muted-foreground wrap-anywhere">
-      Prepares a task for whoever works on <bdi>{product}</bdi>: keep {coversPart(bot) ? "a part of " : ""}<BotCalled bot={bot} answer={answer} /> out of Google Analytics{coversPart(bot)
-        ? `, ${formatInt(bot.fix.catches)} of its ${countVisits(bot.visits)}` : ""}. Nobody is blocked, and past numbers do not change.
+      Prepares a task for whoever works on <bdi>{product}</bdi>: keep {part ? "a part of " : ""}<BotCalled bot={bot} answer={answer} /> out of Google Analytics{part ? `, ${part} of its visits` : ""}. Nobody is blocked, and past numbers do not change.
     </span>
   );
 }
@@ -49,18 +51,6 @@ function NoRule({ bot, answer, obvious }: { bot: BotGroup; answer: BotAnswer; ob
   }
   const day = knownByDay(bot, answer);
   return <><Strong>{day ? `T${day.slice(1)}` : <>The bot <Name of={bot.name} /></>} has no fix.</Strong> {noRuleReason(bot)}</>;
-}
-
-/** A bot that has not come for several days, before the detection calls it gone. */
-function NotSeen({ bot, obvious }: { bot: BotGroup; obvious: boolean }) {
-  const since = formatSeriesDate(bot.lastSeen);
-  const { state, text } = bot.status;
-  return (
-    <>
-      <Strong>{obvious ? `Not seen since ${since}.` : <>The bot <Name of={bot.name} /> has not been seen since {since}.</>}</Strong>{" "}
-      {state === "unknown" ? text.slice(firstSentence(text).length).trim() : "Notice says so when it is sure that the bot is gone."}
-    </>
-  );
 }
 
 const ShowPeopleOnly = ({ to }: { to: string }) => (
@@ -103,9 +93,9 @@ function Unsure({ groups, largest, canAnswer, lead, main = false }: UnsureGroups
   );
 }
 
-/** What the visits are since the bot that the answer is about stopped coming,
- * and what to do about those. */
+/** What the visits are since a bot stopped coming, and what to do about those. */
 function Since({ lead, bot, parts, unsure, canAnswer, peopleOnly, more }: {
+  /** Null where the line above has said all about the bot. */
   lead: ReactNode;
   bot: BotGroup;
   /** Null until several days since then are finished. */
@@ -120,15 +110,16 @@ function Since({ lead, bot, parts, unsure, canAnswer, peopleOnly, more }: {
     return (
       <>
         <Advice>
-          {lead} Since {from}, {formatInt(parts.unclear)} of {countVisits(parts.visits)} look odd, and Notice cannot tell who made them.{canAnswer ? " If you know who they are, tell Notice." : ""}
+          {lead ? <>{lead} </> : null}Since {from}, {formatInt(parts.unclear)} of {countVisits(parts.visits)} look odd, and Notice cannot tell who made them.{canAnswer ? " If you know who they are, tell Notice." : ""}
         </Advice>
         <ToUnsure main>{unsure.groups === 1 ? "See the odd group" : "See the odd groups"}</ToUnsure>
       </>
     );
   }
+  const clear = parts?.bots === 0 ? `Since ${from}, Notice has found no clear bot.` : null;
   return (
     <>
-      <Advice>{lead}{parts && parts.bots === 0 ? ` Since ${from}, Notice has found no clear bot.` : null}</Advice>
+      {lead || clear ? <Advice>{lead}{lead && clear ? " " : null}{clear}</Advice> : null}
       <ShowPeopleOnly to={peopleOnly} />
       {more}
     </>
@@ -147,7 +138,7 @@ export function MainAction({ answer, product, next, working, away, finished, bus
   /** The bot somebody works on, and its task. */
   working: { bot: BotGroup; task: ReactNode } | null;
   /** A bot that has not come for several days and that the detection does not
-   * call gone yet, and the visits since. */
+   * call gone yet, and the visits since. Nothing else needs work then. */
   away: { bot: BotGroup; since: BotParts | null } | null;
   /** The largest bot that needs nothing any more, the day its fix went live, and
    * the visits since it was last seen. */
@@ -176,11 +167,10 @@ export function MainAction({ answer, product, next, working, away, finished, bus
    * only one. */
   const obvious = (bot: BotGroup): boolean => bots === 1 || knownByDay(bot, answer) !== null;
   const shared = { unsure, canAnswer, peopleOnly, more };
-  const notSeen = away ? <NotSeen bot={away.bot} obvious={obvious(away.bot)} /> : null;
+  const lastSeen = (bot: BotGroup) => <>, <Name of={bot.name} />, was last seen on {formatSeriesDate(bot.lastSeen)}.</>;
   if (next && isFixable(next)) {
     return (
       <>
-        {notSeen ? <Advice>{notSeen}</Advice> : null}
         <Button type="button" aria-describedby="bot-fix-says" onClick={() => onFix(next)} data-bot-fix-this="">Fix this <ArrowRight aria-hidden /></Button>
         <FixSays bot={next} answer={answer} product={product} />
         {more}
@@ -190,25 +180,24 @@ export function MainAction({ answer, product, next, working, away, finished, bus
   if (working) {
     return (
       <>
-        {notSeen ? <Advice>{notSeen}</Advice> : null}
         <span className="inline-flex flex-wrap items-center gap-2 text-sm text-secondary-foreground wrap-anywhere"><span>A task to fix <BotCalled bot={working.bot} answer={answer} /> is open</span> {working.task}</span>
         {more}
       </>
     );
   }
-  if (!next && away) return <Since {...shared} bot={away.bot} parts={away.since} lead={notSeen} />;
+  // The line above the action says when the bot it is about was last seen.
+  if (away) return <Since {...shared} bot={away.bot} parts={away.since} lead={obvious(away.bot) ? null : <>One bot{lastSeen(away.bot)}</>} />;
   if (!next && finished) {
     const { bot, fixedOn, since } = finished;
     return (
       <Since {...shared} bot={bot} parts={since} lead={<><Strong>Nothing is left to fix.</Strong> {fixedOn
         ? <>The fix for <BotCalled bot={bot} answer={answer} /> went live on {formatSeriesDate(fixedOn)}. "After a fix" below shows what became of it.</>
-        : <>{bots === 1 ? "The bot" : "The largest bot"}, <Name of={bot.name} />, was last seen on {formatSeriesDate(bot.lastSeen)}.</>}</>} />
+        : obvious(bot) ? null : <>The largest bot{lastSeen(bot)}</>}</>} />
     );
   }
   return (
     <>
       <Advice>
-        {notSeen ? <>{notSeen} </> : null}
         {next ? <NoRule bot={next} answer={answer} obvious={obvious(next)} />
           : busyTime ? <><Strong>The busy time <Name of={busyTime} /> has no fix.</Strong> A fix can only keep out one kind of device.</> : null}
         {smallerFix ? <> The smaller bot <Name of={smallerFix.name} /> has one, in the list below.</> : null}

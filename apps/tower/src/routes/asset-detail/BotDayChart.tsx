@@ -1,20 +1,25 @@
 import type { BotNote, BotReport } from "@noticeos/contract/bot-detector";
-import { botDayGaps, botNotes } from "@shared/bot-detector";
+import { botDayGaps } from "@shared/bot-detector";
+import { botNotes, tellNote, type BotStory } from "@shared/bot-story";
 import type { SurfaceAnnotation } from "@shared/surface";
 import { HeroChart, type HeroCallout, type HeroSeries } from "@/components/surface/HeroChart";
 import { formatInt, formatSeriesDate } from "@/lib/format";
 import { PART, type Part } from "./BotMarks";
-import { countingFrom, dayRange } from "./bot-figures";
+import { countingFrom, storyNote, storySentence } from "./bot-figures";
 import type { BotFixed } from "./bot-fixes";
 
 const DAY_MS = 86_400_000;
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
-/** The first sentence of a note stands out; the rest explains it. */
-function callout(note: BotNote): HeroCallout {
-  if (note.kind !== "crowd") return { from: note.date, to: note.to, title: `${dayRange(note.date, note.to)}:`, text: note.text };
-  const [, title, text] = /^(.*?\.)\s+(.*)$/s.exec(note.text) ?? [null, note.text, ""];
-  return { from: note.date, to: note.to, title: title!, text: text! };
+/** A note as the chart states it. Bots are told in the figures of the days that
+ * are drawn. */
+type Told = BotNote & { story: BotStory | null };
+
+/** A crowd's first sentence stands out, and the rest explains it. */
+function callout({ date, to, text, story }: Told): HeroCallout {
+  if (story) return { from: story.from, to: story.to, ...storyNote(story) };
+  const [, title, rest] = /^(.*?\.)\s+(.*)$/s.exec(text) ?? [null, text, ""];
+  return { from: date, to, title: title!, text: rest! };
 }
 
 const CHART_PARTS = ["people", "notChecked", "unclear", "bots"] as const satisfies readonly Part[];
@@ -39,10 +44,11 @@ export function DayChart({ report, split, from, to, fixes, site }: {
   const early = days.filter((day) => day.provisional && (provisionalFrom === null || day.date < provisionalFrom));
   const cut = days.filter((day) => day.truncated);
   const withoutDevices = days.filter((day) => day.basis === "pages");
-  const inRange = botNotes(report).filter((note) => note.date <= to && note.to >= from);
+  const inRange = botNotes(report).filter((note) => note.date <= to && note.to >= from)
+    .map((note): Told => ({ ...note, story: note.kind === "crowd" ? null : tellNote(report, note, from, to) }));
   const missing = Object.fromEntries(botDayGaps(report, from, to).missing.map((date) => [date, "Notice has no report for this day."]));
   const notesByDate = { ...missing, ...Object.fromEntries(days.map((day) => [day.date, [
-    ...inRange.filter((note) => note.date <= day.date && note.to >= day.date).map((note) => note.text),
+    ...inRange.filter((note) => note.date <= day.date && note.to >= day.date).map((note) => storySentence(note.story) ?? note.text),
     ...(day.basis === "pages" ? ["Google Analytics gave no device details for this day."] : []),
     ...(day.truncated ? [day.missingVisits
       ? `Google Analytics' report about pages has ${formatInt(day.missingVisits)} more visits for this day than its report about devices.`
@@ -56,7 +62,7 @@ export function DayChart({ report, split, from, to, fixes, site }: {
     const group = report.groups.find((entry) => entry.id === note.ref);
     return group ? sum(group.days.filter(inNote).map((day) => day.visits)) : report.crowds.find((entry) => entry.id === note.ref)?.visits ?? 0;
   };
-  const largest = (notes: BotNote[], most: number) => notes.sort((a, b) => size(b) - size(a)).slice(0, most);
+  const largest = (notes: Told[], most: number) => notes.sort((a, b) => size(b) - size(a)).slice(0, most);
   const crowd = largest(inRange.filter((note) => note.kind === "crowd"), 1);
   const callouts = [...largest(inRange.filter((note) => note.alert), 2 - crowd.length), ...crowd].map(callout);
   const annotations: SurfaceAnnotation[] = fixes.filter((fix) => fix.on >= from && fix.on <= to)

@@ -1,10 +1,10 @@
 import { UserRoundCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import type { BotCertainty } from "@noticeos/contract/bot-detector";
-import type { BotParts, BotShareDay } from "@shared/bot-detector";
+import type { BotAnswer, BotParts, BotShareDay } from "@shared/bot-detector";
 import { BarStrip } from "@/components/viz/BarStrip";
 import { cn } from "@/lib/utils";
-import { CERTAINTY_WORD, countingFrom, shareSentence } from "./bot-figures";
+import { CERTAINTY_WORD, comingLine, countingFrom, shareSentence } from "./bot-figures";
 
 /** One colour and one name per kind of visit, wherever the page shows one. */
 export const PART = {
@@ -66,6 +66,17 @@ export function DecidedMark() {
       <UserRoundCheck aria-hidden className="size-3.5" />Answered
     </span>
   );
+}
+
+/** Whether it is over, in a line of its own. When Notice calls a bot gone is in
+ * the bot's row. */
+export function ComingLine({ answer, className }: { answer: BotAnswer; className?: string }) {
+  const line = comingLine(answer);
+  return line ? (
+    <p className={cn("m-0 mt-2 text-secondary-foreground", className)} data-bot-coming={answer.coming?.state ?? "stopped"}>
+      <strong className="font-semibold text-foreground">{line.word}:</strong> {line.rest}
+    </p>
+  ) : null;
 }
 
 /** Likely bots as a share of each day, with the day that stands out named. */

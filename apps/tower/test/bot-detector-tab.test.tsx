@@ -367,28 +367,36 @@ describe("Fix this", () => {
     const stopped = (others: ExampleVisits["visitors"] = []) =>
       report({ crowds: [], visitors: [{ ...square!, visits: (date) => (date === "2026-06-27" ? 980 : 0) }, ...others] });
     const advice = () => document.querySelector("[data-bot-advice]")!;
+    const line = () => document.querySelector("[data-bot-coming]")!;
 
     it("says so first and leads to the odd visits since, with the fix left in the bot's row", () => {
-      open(detail(stopped([{ ...odd!, visits: () => 900 }])));
+      const from = stopped([{ ...odd!, visits: () => 900 }]);
+      open(detail(from));
+      expect(line()).toHaveTextContent(/^Stopped: last seen on Jun 27\.$/);
       expect(advice()).toHaveTextContent(
-        /^Not seen since Jun 27\. Notice says so when it is sure that the bot is gone\. Since Jun 28, 6,300 of [\d,]+ visits look odd, and Notice cannot tell who made them\. If you know who they are, tell Notice\.$/);
+        /^Since Jun 28, 6,300 of [\d,]+ visits look odd, and Notice cannot tell who made them\. If you know who they are, tell Notice\.$/);
       expect(document.querySelector("[data-bot-fix-this]")).toBeNull();
       Element.prototype.scrollIntoView = vi.fn();
       press("See the odd group");
       expect(document.activeElement!.closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Odd, but unclear");
       expect(screen.getByRole("button", { name: /^Fix this: / })).toBeInTheDocument();
+      // When Notice calls it gone is in the row.
+      const bot = from.groups.find((group) => group.verdict === "bot")!;
+      press(`Evidence: ${bot.name}`);
+      expect(row(bot.name)).toHaveTextContent(`${bot.status.text}Notice calls a bot gone after 5 finished days without it`);
     });
 
     it("offers the numbers without the bot when nothing else stands out since", () => {
       open(detail(stopped()));
-      expect(advice()).toHaveTextContent(/Since Jun 28, Notice has found no clear bot\.$/);
+      expect(advice()).toHaveTextContent(/^Since Jun 28, Notice has found no clear bot\.$/);
       expect(screen.getByRole("link", { name: /Show people only/ })).toBeInTheDocument();
     });
 
     it("offers the fix of another bot that still comes", () => {
       const from = stopped([exampleVisitors(END, 1400)[1]!]);
       open(detail(from));
-      expect(advice()).toHaveTextContent(/^Not seen since Jun 27\. Notice says so when it is sure that the bot is gone\.$/);
+      expect(line()).toHaveTextContent(/^Stopped: last seen on Jun 27\. Another bot still comes\.$/);
+      expect(advice()).toBeNull();
       expect(document.querySelector("[data-bot-fix-this]")).toHaveAccessibleDescription(/keep a part of the bot "Phone screen/);
     });
   });
@@ -398,7 +406,10 @@ describe("Fix this", () => {
     const bot = phone.groups[0]!;
     const part = `${bot.fix.catches} of its ${bot.visits.toLocaleString("en-US")} visits`;
     const { unmount } = open(detail(phone));
-    expect(document.querySelector("[data-bot-fix-this]")).toHaveAccessibleDescription(new RegExp(`keep a part of .* out of Google Analytics, ${part}\\.`));
+    // A percentage: the visits are those of the whole report, and the figures
+    // beside it are about fewer days.
+    expect(document.querySelector("[data-bot-fix-this]")).toHaveAccessibleDescription(
+      new RegExp(`keep a part of .* out of Google Analytics, ${Math.floor((bot.fix.catches * 100) / bot.visits)}% of its visits\\.`));
     unmount();
     const id = botDecisionKey(bot.id);
     open(detail(phone, { handoffTasks: [{ kind: "finding", key: id, rule: id, taskId: "med-12", status: "closed", closedAt: "2026-06-25T18:00:00Z" }], annotations: { items: [], olderCount: 0 } }));
@@ -470,6 +481,7 @@ describe("the line on Overview", () => {
   it("gives the answer and the way to the page, and says nothing without an answer", () => {
     const { container, unmount } = line(site);
     expect(container.querySelector("[data-bot-answer='bots']")).toBeTruthy();
+    expect(container.querySelector("[data-bot-coming]")).toHaveTextContent("Still coming: last seen on Jul 4, with 3 visits.");
     expect(screen.getByRole("link", { name: /See what to do/ })).toHaveAttribute("href", "/assets/med/bot-detector");
     unmount();
     expect(line(null).container).toBeEmptyDOMElement();

@@ -1,5 +1,6 @@
 import { BOT_MIN_VISITS_FOR_SHARE, type BotCertainty, type BotDay, type BotGroup, type BotGroupPages, type BotLeaning } from "@noticeos/contract/bot-detector";
-import { peakShare, type BotAnswer, type BotDayGaps, type BotParts, type BotShareDay } from "@shared/bot-detector";
+import { answerRange, botsApart, peakShare, type BotAnswer, type BotDayGaps, type BotParts, type BotShareDay } from "@shared/bot-detector";
+import type { BotComing, BotStory } from "@shared/bot-story";
 import { shiftLabel } from "@shared/surface";
 import { formatInt, formatSeriesDate } from "@/lib/format";
 
@@ -58,9 +59,6 @@ export function partPercents(parts: BotParts): Record<Part, string | null> {
   ])) as Record<Part, string | null>;
 }
 
-/** Likely bots on days that cannot be part of a share. */
-export const botsApart = (answer: BotAnswer): number => Math.max(0, answer.bots - (answer.parts?.bots ?? 0));
-
 /** "Jun 7 to Jul 4". */
 export function dayRange(from: string, to: string): string {
   return from === to ? formatSeriesDate(from) : `${formatSeriesDate(from)} to ${formatSeriesDate(to)}`;
@@ -85,13 +83,6 @@ export function gapSentence({ missing, cut, counting }: BotDayGaps): string {
     cut.length > 0 ? `${dayList(cut)} ${cut.length === 1 ? "is" : "are"} left out: Google Analytics does not list every visit of ${cut.length === 1 ? "that day" : "those days"} by device.` : null,
     counting.length > 0 ? `Google Analytics is still counting ${dayList(counting)}.` : null,
   ].filter(Boolean).join(" ");
-}
-
-/** The days an answer is about: those with a share, unless bots came on others
- * or no day can answer. */
-export function answerRange(answer: BotAnswer): { from: string; to: string } | null {
-  const { from, to } = answer.parts && botsApart(answer) === 0 && answer.state !== "cannot-tell" ? answer.parts : answer;
-  return from && to ? { from, to } : null;
 }
 
 export const answerDays = (answer: BotAnswer): string | null => {
@@ -170,13 +161,39 @@ export function answerSentence(answer: BotAnswer): string {
   return `${cannotShare} On the other days, ${splitSentence(parts).replace(/^All/, "all")}`;
 }
 
-/** The burst that explains the figures, dated. One that began before them has a
- * total of its own, as the alert about it states it, and says so. */
-export function burstSentence(answer: BotAnswer): string | null {
-  const { burst } = answer;
-  const range = answerRange(answer);
-  if (!burst || !range || burst.to < range.from || burst.date > range.to) return null;
-  return `${burst.date < range.from ? "This started earlier. " : ""}${dayRange(burst.date, burst.to)}: ${burst.text}`;
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** What a story is about, with the day its bot first came when the days shown
+ * leave out some of it. */
+export function storyText({ text, began }: BotStory): string {
+  return began ? `${text} It first came on ${formatSeriesDate(began)}.` : text;
+}
+
+/** What happened on which days, in the figures of those days. */
+export function storySentence(story: BotStory | null): string | null {
+  if (!story) return null;
+  const days = story.from === story.to ? `On ${formatSeriesDate(story.from)}` : `From ${dayRange(story.from, story.to)}`;
+  return `${days}, ${storyText(story)}`;
+}
+
+/** The same under its days as a heading. */
+export const storyNote = (story: BotStory): { title: string; text: string } => ({ title: `${dayRange(story.from, story.to)}:`, text: capital(storyText(story)) });
+
+const COMING: Record<BotComing["state"], string> = {
+  coming: "Still coming",
+  stopped: "Stopped",
+  "too-early": "Too early to tell if it stopped",
+  unknown: "Not known if it still comes",
+};
+
+/** Whether it is over, in one line. A bot that left before the figures begin is
+ * only named where they have no other. */
+export function comingLine({ state, coming, left }: BotAnswer): { word: string; rest: string } | null {
+  if (coming) {
+    const others = coming.others === 0 ? "" : coming.others === 1 ? " Another bot still comes." : ` ${formatInt(coming.others)} other bots still come.`;
+    return { word: COMING[coming.state], rest: `last seen on ${formatSeriesDate(coming.lastSeen)}${coming.visits ? `, with ${countVisits(coming.visits)}` : ""}.${others}` };
+  }
+  return left && state === "none" ? { word: "An earlier bot stopped", rest: `last seen on ${formatSeriesDate(left.lastSeen)}.` } : null;
 }
 
 /** The shares of the days the answer is about, and of no other day. */
@@ -187,10 +204,9 @@ export function answerShares(answer: BotAnswer): BotShareDay[] {
 
 /** The day or days a bot is known by, when the sentence beside the figures is
  * about it: "the Jun 29 bot". Null for any other bot. */
-export function knownByDay(bot: Pick<BotGroup, "id">, answer: BotAnswer): string | null {
-  const { burst } = answer;
-  if (!burst || burst.ref !== bot.id || !burstSentence(answer)) return null;
-  return burst.date === burst.to ? `the ${formatSeriesDate(burst.date)} bot` : `the bot of ${dayRange(burst.date, burst.to)}`;
+export function knownByDay(bot: Pick<BotGroup, "id">, { story }: Pick<BotAnswer, "story">): string | null {
+  if (!story || story.ref !== bot.id) return null;
+  return story.from === story.to ? `the ${formatSeriesDate(story.from)} bot` : `the bot of ${dayRange(story.from, story.to)}`;
 }
 
 /** One day stands out when its share is at least twice any other day's, and by
@@ -200,7 +216,6 @@ const STANDS_OUT = 0.05;
 const DAYS_WITHOUT = 3;
 
 const shareWord = (share: number): string => (share === 0 ? "0%" : share < 0.01 ? "under 1%" : `${Math.floor(share * 100)}%`);
-const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 function shareRange(shares: readonly number[]): string {
   const [low, high] = [shareWord(Math.min(...shares)), shareWord(Math.max(...shares))];

@@ -2,16 +2,17 @@ import type { ReactNode } from "react";
 import { BOT_MIN_VISITS_FOR_SHARE } from "@noticeos/contract/bot-detector";
 import type { BotAnswer, BotParts } from "@shared/bot-detector";
 import { formatInt } from "@/lib/format";
-import { PartKey, SplitBar, type Part } from "./BotMarks";
-import { answerSentence, burstSentence, countVisits, gapSentence, partPercents } from "./bot-figures";
+import { ComingLine, PartKey, SplitBar, type Part } from "./BotMarks";
+import { answerSentence, countVisits, gapSentence, partPercents, storySentence } from "./bot-figures";
 
-/** What stands under the headline: the count behind it, what explains it, and
- * which days are not whole. */
+/** What stands under the headline: the count behind it, what explains it, whether
+ * it is over, and which days are not whole. */
 export function AnswerText({ answer, visits }: { answer: BotAnswer; visits: number }) {
   const gaps = gapSentence(answer.gaps);
   return (
     <>
       <Reason answer={answer} visits={visits} />
+      <ComingLine answer={answer} />
       {gaps ? <p className="m-0 mt-2 text-sm text-muted-foreground" data-bot-gaps="">{gaps}</p> : null}
     </>
   );
@@ -36,7 +37,7 @@ function Reason({ answer, visits }: { answer: BotAnswer; visits: number }) {
       </p>
     );
   }
-  return <p className="m-0">{[answerSentence(answer), burstSentence(answer)].filter(Boolean).join(" ")}</p>;
+  return <p className="m-0">{[answerSentence(answer), storySentence(answer.story)].filter(Boolean).join(" ")}</p>;
 }
 
 function Figure({ part, value, percent, children }: { part: Part; value: string; percent: string | null; children: ReactNode }) {

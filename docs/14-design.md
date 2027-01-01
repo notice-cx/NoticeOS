@@ -246,23 +246,32 @@ redirect intact.
   one visit in five the headline names the odd visits that Notice cannot tell,
   unless more than that look automated (`oddIsLarge`): “No clear bots found”
   would be good news there. The opening is about one period and one bot: the
-  sentence, the small chart and the action name the same one. The chart marks a
-  day only when it stands out from the others. A bot that left and the result
-  of a fix have their own sections. A number that is not known is written as
-  “Not known”, and a day that is missing, cut short or still being counted is
-  named.
+  sentence, the small chart and the action name the same one. Every number in
+  the opening and in the chart's notes counts the days that are shown
+  (`tellNote`), so one bot never has more visits than all bots together; its
+  other visits are in its row. One line under the sentence says whether it is
+  over (`comingLine`): still coming, stopped, too early to tell, or not known.
+  The chart marks a day only when it stands out from the others. A bot that left
+  and the result of a fix have their own sections. A number that is not known is
+  written as “Not known”, and a day that is missing, cut short or still being
+  counted is named.
 - **The action on Bot Detector** says who the task is for, which bot it means,
   that nobody is blocked and that past numbers stay. A rule that covers only a
-  part of a bot says how large the part is. When bots were found and no fix is
+  part of a bot says how large the part is, in percent. When bots were found and no fix is
   offered, its place says in two sentences why there is none or which days it
   waits for, and leads to **Growth** with **People only** on. What speaks for
   the verdict is in the bot's row. A bot that has not come for three finished
-  days gets no fix there (`isAway`): the text says since when it was not seen,
-  and the action is about the visits since. “Nothing to do” is for a page
-  without likely bots and without many odd visits. **These are real people** is in the row of every likely bot, outlined
+  days gets no fix there (`isAway`): the action is about the visits since.
+  “Nothing to do” is for a page without likely bots and without many odd
+  visits. **These are real people** is in the row of every likely bot, outlined
   and never filled. An answered row stays in its place until the page is opened
   again, and is never behind a line such as “2 more” after that; the numbers and
   the opening follow the answer at once.
+- **The text of “Fix this”** is for an agent that knows nothing of Notice. The
+  browser, the system and the screen each have a line that says how code sees
+  them, and a test that differs in nothing else (`bot-fix-rule.ts`). It asks for
+  tests on a copy that send nothing to Google Analytics, and for the task's ID
+  before the change is published.
 - **Unclear is not a small “bot”.** An unclear row says **Unclear**, with “maybe
   a bot” or “maybe people” beside it in the quiet text colour and no steps
   filled. Its sentence is split into **Could be a bot** and **Could be people**

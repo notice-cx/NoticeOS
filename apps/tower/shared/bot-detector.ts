@@ -15,6 +15,7 @@ import {
 } from "@noticeos/contract/bot-detector";
 import { botCorrections } from "@noticeos/contract/bot-corrections";
 import type { AssetDecision } from "./asset-detail";
+import { MIN_DAYS_SINCE, botNotes, comingOf, tellNote, type BotComing, type BotStory } from "./bot-story";
 import { shiftLabel } from "./surface";
 
 /** The days the page draws, ending on the report's last one. */
@@ -23,9 +24,6 @@ export const BOT_PAGE_DAYS = 28;
 /** A bot that left takes the answer with it when it made at least this part of
  * the likely bot visits: with it in the figures, they describe the past. */
 const LARGE_BOT_SHARE = 0.25;
-/** Days needed after a bot was last seen before they can answer alone, or before
- * the page says first that it has not come. */
-const MIN_DAYS_SINCE = 3;
 
 /** The saved report, or null when the newest analysis has none this page can
  * read. Null is "not analyzed yet" and never "no bots". */
@@ -99,29 +97,30 @@ export interface BotAnswer {
   gaps: BotDayGaps;
   /** What made the day with the highest share. Without a share on any day, the
    * newest burst the detection calls large enough to change the totals. */
-  burst: BotNote | null;
+  story: BotStory | null;
+  /** Whether the bot of the story still comes, or any bot without a story. Null
+   * without likely bots. */
+  coming: BotComing | null;
   /** The share of likely bots on each of these days. */
   shares: BotShareDay[];
+}
+
+type Ranged = Pick<BotAnswer, "state" | "from" | "to" | "parts" | "bots">;
+
+/** Likely bots on days that cannot be part of a share. */
+export const botsApart = (answer: Pick<BotAnswer, "parts" | "bots">): number => Math.max(0, answer.bots - (answer.parts?.bots ?? 0));
+
+/** The days an answer is about: those with a share, unless bots came on others
+ * or no day can answer. */
+export function answerRange(answer: Ranged): { from: string; to: string } | null {
+  const { from, to } = answer.parts && botsApart(answer) === 0 && answer.state !== "cannot-tell" ? answer.parts : answer;
+  return from && to ? { from, to } : null;
 }
 
 /** The first day with the highest share of likely bots, or null without one. */
 export function peakShare(shares: readonly BotShareDay[]): (BotShareDay & { share: number }) | null {
   const known = shares.filter((day): day is BotShareDay & { share: number } => day.share !== null && day.share > 0);
   return known.reduce<(typeof known)[number] | null>((best, day) => (best === null || day.share > best.share ? day : best), null);
-}
-
-/** The report's notes, and one for each crowd that a person called a bot: the
- * detection takes its note back and has no sentence for the days that are left. */
-export function botNotes(report: BotReport): BotNote[] {
-  const marked = report.crowds.filter((crowd) => crowd.verdict === "bot").map((crowd): BotNote => ({
-    date: crowd.from,
-    to: crowd.to,
-    kind: "bot-burst",
-    ref: crowd.id,
-    alert: true,
-    text: `${crowd.days.reduce((sum, day) => sum + day.extra, 0).toLocaleString("en-US")} more visits than usual, marked as a bot.`,
-  }));
-  return [...report.notes, ...marked];
 }
 
 /** The visits that the subject of a note made on one day. */
@@ -132,13 +131,13 @@ function madeOn(report: BotReport, note: BotNote, date: string): number {
 
 /** The sentence beside the figures is about the day that the small chart marks.
  * Two different days there would be two stories. */
-function storyOf(report: BotReport, from: string, to: string, shares: readonly BotShareDay[]): BotNote | null {
+function storyOf(report: BotReport, from: string, to: string, shares: readonly BotShareDay[]): BotStory | null {
   const notes = botNotes(report).filter((note) => note.kind !== "crowd" && note.date <= to && note.to >= from);
   const peak = peakShare(shares)?.date;
-  const [story] = peak
-    ? notes.filter((note) => note.date <= peak && note.to >= peak).sort((a, b) => madeOn(report, b, peak) - madeOn(report, a, peak))
-    : notes.filter((note) => note.alert).sort((a, b) => b.to.localeCompare(a.to));
-  return story ?? null;
+  const [note] = peak
+    ? notes.filter((entry) => entry.date <= peak && entry.to >= peak).sort((a, b) => madeOn(report, b, peak) - madeOn(report, a, peak))
+    : notes.filter((entry) => entry.alert).sort((a, b) => b.to.localeCompare(a.to));
+  return note ? tellNote(report, note, from, to) : null;
 }
 
 /** The days the page draws, or null for a report without days. */
@@ -222,7 +221,7 @@ export function botAnswer(report: BotReport): BotAnswer {
     return {
       state: report.state === "not-collected" ? "not-collected" : "few",
       from: days?.from ?? null, to: days?.to ?? null, left: null, parts: null,
-      bots: 0, visits: 0, settled: 0, gaps: { missing: [], cut: [], counting: [] }, burst: null, shares: [],
+      bots: 0, visits: 0, settled: 0, gaps: { missing: [], cut: [], counting: [] }, story: null, coming: null, shares: [],
     };
   }
   const whole = summarizeBotReport(report, days.from, days.to);
@@ -237,7 +236,7 @@ export function botAnswer(report: BotReport): BotAnswer {
     unclear: day.unclear ?? 0,
     provisional: day.provisional,
   }));
-  return {
+  const answer = {
     state: STATES[summary.state],
     from,
     to: days.to,
@@ -247,9 +246,12 @@ export function botAnswer(report: BotReport): BotAnswer {
     visits: summary.visits,
     settled: inRange.reduce((sum, day) => sum + (hasShare(day) && !day.provisional ? day.visits : 0), 0),
     gaps: botDayGaps(report, from, days.to),
-    burst: storyOf(report, from, days.to, shares),
     shares,
   };
+  const range = answerRange(answer) ?? { from, to: days.to };
+  const story = storyOf(report, range.from, range.to, shares);
+  const bots = summary.groups.filter((group) => group.verdict === "bot" && group.visitsInRange > 0);
+  return { ...answer, story, coming: answer.bots > 0 ? comingOf(report, bots, story?.ref ?? null) : null };
 }
 
 /** Overview's reading: the answer alone, never the whole report. */
