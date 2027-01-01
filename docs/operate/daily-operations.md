@@ -27,12 +27,14 @@ Every `pnpm os:*` command acts on the stack that `.local/stack.json` selects; `p
 An installation [set up with Docker alone](/start/install-with-docker) has no checkout. Run the same commands through its folder's launcher, with the same options and no `--`:
 
 ```sh
-~/noticeos/noticeos status
-~/noticeos/noticeos logs --lines 200
-~/noticeos/noticeos restart
-~/noticeos/noticeos apply
-~/noticeos/noticeos update
+~/notice/notice status
+~/notice/notice logs --lines 200
+~/notice/notice restart
+~/notice/notice apply
+~/notice/notice update
 ```
+
+In an older installation the folder and the launcher are both called `noticeos`: run `~/noticeos/noticeos status`.
 
 `os:logs` shows 200 lines unless you pass `-- --lines N`. `os:restart` stops at the first step whose health check does not pass. `os:apply` recreates only the services your edit changes; see [Change a setting](/start/run-with-docker#change-a-setting).
 
@@ -59,7 +61,7 @@ A port that responds does not show that the installation is healthy. For what to
 
 In production the app runs a prepared image, so merging code never changes what runs. `pnpm os:update` fetches the image CI published for `main`, or builds it here when none is published yet, shows the plan and applies it after you type `update`. `pnpm os:rollback` goes back to the previous image.
 
-Without a checkout, `~/noticeos/noticeos update` moves the installation to main's newest published version, and `rollback` returns to the one before. See [Install with Docker](/start/install-with-docker#update-and-roll-back).
+Without a checkout, `~/notice/notice update` moves the installation to main's newest published version, and `rollback` returns to the one before. See [Install with Docker](/start/install-with-docker#update-and-roll-back).
 
 On a development stack, `pnpm os:dev` runs the app from this checkout's live source, so edits appear at once. `pnpm os:prod` returns it to the image. Status shows `mode: development` while it runs live source. The backup worker keeps its own image; `pnpm os:dev -- --backup` moves it to this checkout's code.
 
@@ -75,7 +77,7 @@ On a development stack, `pnpm os:dev` runs the app from this checkout's live sou
 1. Check the Wall or Home for anything flagged.
 2. Open **System health** if a card shows a gap. A gap is unknown data, never a zero.
 3. Run `pnpm os:status` if the Tower itself is slow or down.
-4. After merging verified code, run `pnpm os:update`. Merging code does not deploy it. Without a checkout, run `~/noticeos/noticeos update` when a newer version is published.
+4. After merging verified code, run `pnpm os:update`. Merging code does not deploy it. Without a checkout, run `~/notice/notice update` when a newer version is published.
 
 ::: tip Restart is not an upgrade
 `os:restart` keeps the code and settings that are running. Only `os:update` moves the app to new code, and it never applies a database migration. Only `os:apply` applies an edit to `installation.env`. See [Upgrade](/start/upgrade).

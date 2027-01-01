@@ -9,7 +9,7 @@ Follow this page to move a running installation to a newer release without losin
 
 ## Upgrading from NoticeOS
 
-Notice is the new product name. Keep your existing installation folder, settings and connections. Use the same `pnpm os:*` commands or `~/noticeos/noticeos` launcher. The `@noticeos/*` packages, Docker image, `NOTICEOS_*` settings and `X-NoticeOS-Actor` header retain their names.
+Notice is the new product name. Keep your existing installation folder, settings and connections. Use the same `pnpm os:*` commands or `~/noticeos/noticeos` launcher: an update keeps both names, and the image address your launcher uses. Only a new installation gets the folder `~/notice` and the command `notice`, so where these pages say `~/notice/notice`, run `~/noticeos/noticeos`. The `@noticeos/*` packages, `NOTICEOS_*` settings and `X-NoticeOS-Actor` header retain their names.
 
 The repository is now `notice-cx/Notice`. GitHub forwards older links and existing checkouts from `notice-cx/NoticeOS`. It does not forward actions: if a workflow calls the [codebase report action](../guides/measure-your-codebase.md), change its address to `notice-cx/Notice/.github/actions/codebase-report@main`.
 
@@ -25,7 +25,7 @@ The release policy, in plain words:
 
 You need a backup with a restore path you have tested, and the target release's own instructions.
 
-This page shows each command as you run it from a checkout. An installation [set up with Docker alone](/start/install-with-docker) runs the same commands through its folder's launcher, with no `--`: `pnpm os:migrate -- --apply` is `~/noticeos/noticeos migrate --apply`.
+This page shows each command as you run it from a checkout. An installation [set up with Docker alone](/start/install-with-docker) runs the same commands through its folder's launcher, with no `--`: `pnpm os:migrate -- --apply` is `~/notice/notice migrate --apply`.
 
 ## Check what runs and back up
 
@@ -98,16 +98,16 @@ After a pull that changes the stack definition, `pnpm os:status` prints a `setti
 1. Read the plan:
 
    ```sh
-   ~/noticeos/noticeos update
+   ~/notice/notice update
    ```
 
-2. Type `update` to apply it, or run `~/noticeos/noticeos update --confirm update`.
+2. Type `update` to apply it, or run `~/notice/notice update --confirm update`.
 
-It moves to main's newest published version: the image and the stack definition copied out of it, together. It recreates every service whose declaration changed, databases first, each waiting for health, and returns to the version before when one does not become healthy. It stops without changing anything when that version has a migration the database does not have: run `~/noticeos/noticeos migrate --apply` first. See [Install with Docker](/start/install-with-docker#update-and-roll-back).
+It moves to main's newest published version: the image and the stack definition copied out of it, together. It recreates every service whose declaration changed, databases first, each waiting for health, and returns to the version before when one does not become healthy. It stops without changing anything when that version has a migration the database does not have: run `~/notice/notice migrate --apply` first. See [Install with Docker](/start/install-with-docker#update-and-roll-back).
 
 ## Roll back
 
-- **App:** `pnpm os:rollback` prepares a plan for the previous image and applies it after you type `rollback`. Without a checkout, `~/noticeos/noticeos rollback` returns to the version before the last update. Both stop without changing anything when the database schema changed since then.
+- **App:** `pnpm os:rollback` prepares a plan for the previous image and applies it after you type `rollback`. Without a checkout, `~/notice/notice rollback` returns to the version before the last update. Both stop without changing anything when the database schema changed since then.
 - **Tracked search terms:** a version from before terms had end dates ignores those dates, until you update again. It buys the results of every ended term again each week, and it buys no tracked searches for an asset whose list holds more than 31 terms, ended ones included.
 - **Database:** there is no automatic reversal. A rollback of the app runs the older code against the newer schema, which is only safe when the release notes say that app version is eligible. Restoring a backup is a separate procedure with its own approval.
 
@@ -125,7 +125,7 @@ The demo has its own updater, `deploy/demo/update.sh`, which builds the target c
 
 - The update stops at a migration the database has not applied: expected. Run Apply database changes, then update again.
 - The apply exits non-zero: 1 means it failed and rolled back, 2 means it stopped with nothing changed, 3 means no Postgres tools on this machine.
-- `noticeos update` reports that `installation.env` has an edit that is not applied yet: run `~/noticeos/noticeos apply`, or undo the edit, then update again.
+- `notice update` reports that `installation.env` has an edit that is not applied yet: run `~/notice/notice apply`, or undo the edit, then update again.
 - The update reports that the published image "was not built from this checkout's source": nothing changed. Run `pnpm os:update -- --build` to build it here.
 - The update stops on changed source, declarations or image labels: the stack changed between preparing and applying the plan. Run `pnpm os:status`, then update again. See [Troubleshooting](/operate/troubleshooting#when-an-update-stops).
 

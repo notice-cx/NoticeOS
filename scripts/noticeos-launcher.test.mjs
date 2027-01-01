@@ -3,12 +3,14 @@
 // launcher asks.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { RELEASE_REPOSITORY } from './published-image.mts';
+import { moveVersion } from './image-update.mjs';
+import { NOTICE_REPOSITORY, RELEASE_REPOSITORY } from './published-image.mts';
+import { makeInstallation, NEW, OLD, openInstallation, PUBLISHED, roomy } from './test-fixtures/image-installation.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LAUNCHER = path.join(ROOT, 'deploy/compose/noticeos');
@@ -42,6 +44,11 @@ if (args[0] === 'run' && args.includes('none')) {
   say('2000000\\t/'); say('60000\\t/');
   process.exit(0);
 }
+if (args[0] === 'run' && args.includes('setup') && !args.includes('--help')) {
+  if (env.FAKE_SETUP_CODE) process.exit(Number(env.FAKE_SETUP_CODE));
+  // A setup that works leaves the installation in the folder it was given.
+  fs.writeFileSync(args[args.indexOf('--dir') + 1] + '/installation.env', '');
+}
 if (args[0] === 'pull' && env.FAKE_PULL_SAYS) process.stderr.write(env.FAKE_PULL_SAYS + '\\n');
 if (args[0] === 'ps') { if (env.FAKE_APP) say(env.FAKE_APP); process.exit(0); }
 if (args[0] === 'inspect') {
@@ -61,13 +68,13 @@ process.exit(Number(env.FAKE_PULL_CODE ?? 0) && args[0] === 'pull' ? Number(env.
     // The disk measurement also runs in a container; the command itself is the other one.
     return { ...result, calls, run: calls.find((call) => call[0] === 'run' && !call.includes('none')) ?? null };
   };
-  /** An installation folder with its own launcher, as setup leaves it. */
-  const installation = (name = 'inst') => {
+  /** An installation folder with its own launcher, as setup leaves it, or as it did when the command was noticeos. */
+  const installation = (name = 'inst', command = 'notice') => {
     const dir = path.join(base, name);
     mkdirSync(dir, { recursive: true });
     writeFileSync(path.join(dir, 'installation.env'), `COMPOSE_PROJECT_NAME="nos-test"\nNOTICEOS_APP_IMAGE="${APP_IMAGE}"\n`);
-    copyFileSync(LAUNCHER, path.join(dir, 'noticeos'));
-    chmodSync(path.join(dir, 'noticeos'), 0o755);
+    copyFileSync(LAUNCHER, path.join(dir, command));
+    chmodSync(path.join(dir, command), 0o755);
     return dir;
   };
   return { base, home, launch, installation };
@@ -76,25 +83,91 @@ process.exit(Number(env.FAKE_PULL_CODE ?? 0) && args[0] === 'pull' ? Number(env.
 /** The value after `flag` in a docker run's arguments, for each time it appears. */
 const after = (args, flag) => args.flatMap((arg, index) => arg === flag ? [args[index + 1]] : []);
 
-test('the launcher fetches the image from the repository the release workflow publishes to', () => {
-  assert.match(readFileSync(LAUNCHER, 'utf8'), new RegExp(`^repository=${RELEASE_REPOSITORY.replaceAll('.', '\\.')}$`, 'mu'));
+test('an installation made as noticeos keeps that command and its image address; one made as notice has the new ones', (t) => {
+  const own = box(t);
   assert.ok(statSync(LAUNCHER).mode & 0o100, 'the launcher is executable');
+  for (const [folder, command, repository] of [['noticeos', 'noticeos', RELEASE_REPOSITORY], ['notice', 'notice', NOTICE_REPOSITORY]]) {
+    const dir = own.installation(folder, command);
+    const update = own.launch(`./${command}`, ['update'], { cwd: dir });
+    assert.equal(update.status, 0, update.stderr);
+    assert.deepEqual(update.calls.filter((call) => call[0] === 'pull'), [['pull', '--quiet', `${repository}:main`]]);
+    assert.ok(after(update.run, '--env').includes(`NOTICEOS_LAUNCHER=./${command}`));
+    assert.match(own.launch(`./${command}`, ['nothing'], { cwd: dir }).stderr, new RegExp(`^${command}: nothing is not a command`, 'u'));
+  }
+  // What decides is the folder, not the name a link gives the command.
+  symlinkSync(path.join(own.base, 'noticeos', 'noticeos'), path.join(own.base, 'bin', 'notice'));
+  assert.ok(own.launch(path.join(own.base, 'bin', 'notice'), ['update']).run.includes(`${RELEASE_REPOSITORY}:main`));
 });
 
-test('setup makes a private ~/noticeos and runs main\'s newest image there as the host user, with the socket and nothing else', (t) => {
+test('an update to this version and a rollback leave an installation its folder, its command and its image address', async (t) => {
+  const own = box(t);
+  for (const [command, repository] of [['noticeos', RELEASE_REPOSITORY], ['notice', NOTICE_REPOSITORY]]) {
+    const dir = path.join(own.base, command);
+    const options = { taskServerLeaves: true, images: PUBLISHED };
+    makeInstallation(dir, options);
+    copyFileSync(LAUNCHER, path.join(dir, 'image/deploy/compose/noticeos'));
+    writeFileSync(path.join(dir, command), 'the launcher of the version before\n', { mode: 0o755 });
+    const settings = path.join(dir, 'installation.env');
+    const commands = `NOTICEOS_COMMANDS="${dir}/${command}"\n`;
+    writeFileSync(settings, readFileSync(settings, 'utf8') + commands);
+    const { run, env, selectorFile, root, ...installation } = openInstallation(dir, options);
+    for (const [verb, runs] of [['update', NEW], ['rollback', OLD]]) {
+      assert.equal(await moveVersion({ rollback: verb === 'rollback', confirm: verb, selectorFile }, { run, root, interactive: false, disk: roomy, out: { write() {} },
+        env: { ...env, NOTICEOS_LAUNCHER: `./${command}` } }), 0);
+      assert.equal(JSON.parse(readFileSync(path.join(installation.dir, 'containers.json'), 'utf8')).image, runs);
+      assert.deepEqual(readdirSync(dir).filter((name) => /^notice(?:os)?$/u.test(name)), [command], `${verb} adds no second command`);
+      assert.equal(readFileSync(path.join(dir, command), 'utf8'), readFileSync(LAUNCHER, 'utf8'), 'the launcher is this version\'s');
+      assert.ok(readFileSync(settings, 'utf8').endsWith(commands), 'the Tower shows the same command');
+      const next = own.launch(`./${command}`, ['update'], { cwd: dir });
+      assert.deepEqual(next.calls.filter((call) => call[0] === 'pull'), [['pull', '--quiet', `${repository}:main`]], `after ${verb}`);
+    }
+  }
+});
+
+test('with no folder named, setup stops where ~/noticeos already holds an installation, and a named folder still gets one', (t) => {
+  const own = box(t);
+  const existing = own.installation('home/noticeos', 'noticeos');
+  const before = readdirSync(existing);
+  const stopped = own.launch(LAUNCHER, ['setup', '--tower-port', '6000']);
+  assert.equal(stopped.status, 1);
+  assert.equal(stopped.stderr, `noticeos: ${existing} already holds an installation; ${existing}/noticeos status shows it. For another one, name its own folder and project with --dir and --project.\n`);
+  assert.deepEqual(stopped.calls, [], 'Docker is not asked for anything');
+  assert.deepEqual([readdirSync(own.home), readdirSync(existing)], [['noticeos'], before]);
+  assert.equal(own.launch(LAUNCHER, ['setup', '--dir', 'second', '--project', 'second']).status, 0);
+  // One that was set up from a checkout has no command of its own.
+  rmSync(path.join(existing, 'noticeos'));
+  assert.match(own.launch(LAUNCHER, ['setup']).stderr, /; pnpm os:status in its checkout shows it\./u);
+  const help = own.launch(LAUNCHER, ['setup', '--help']);
+  assert.equal(help.status, 0, help.stderr);
+  assert.ok(help.run.includes('--help'), 'help is shown there too');
+  assert.deepEqual(readdirSync(own.home), ['noticeos'], 'and leaves no folder');
+});
+
+test('setup names the command its folder has or gets, and leaves no empty folder when it stops', (t) => {
+  const own = box(t);
+  const named = (args, options) => after(own.launch(LAUNCHER, args, options).run, '--env').find((value) => value.startsWith('NOTICEOS_LAUNCHER='));
+  const existing = own.installation('existing', 'noticeos');
+  assert.equal(named(['setup', '--dir', existing], { env: { FAKE_SETUP_CODE: '1' } }), `NOTICEOS_LAUNCHER=${existing}/noticeos`);
+  assert.ok(existsSync(path.join(existing, 'installation.env')), 'a folder that was there stays');
+  assert.equal(named(['setup', '--dir', 'new'], { env: { FAKE_SETUP_CODE: '1' } }), `NOTICEOS_LAUNCHER=${own.base}/new/notice`);
+  assert.equal(existsSync(path.join(own.base, 'new')), false);
+  assert.equal(own.launch(LAUNCHER, ['setup', '--dir', 'new'], { env: { FAKE_SETUP_CODE: '3' } }).status, 3, 'the exit code is setup\'s own');
+});
+
+test('setup makes a private ~/notice and runs main\'s newest image there as the host user, with the socket and nothing else', (t) => {
   const own = box(t);
   const result = own.launch(LAUNCHER, ['setup', '--tower-port', '6000']);
   assert.equal(result.status, 0, result.stderr);
-  const dir = path.join(own.home, 'noticeos');
+  const dir = path.join(own.home, 'notice');
   assert.equal(statSync(dir).mode & 0o777, 0o700);
-  assert.deepEqual(result.calls[0], ['pull', '--quiet', `${RELEASE_REPOSITORY}:main`]);
+  assert.deepEqual(result.calls[0], ['pull', '--quiet', `${NOTICE_REPOSITORY}:main`]);
   const run = result.run;
   assert.deepEqual(run.slice(0, 6), ['run', '--rm', '--interactive', '--init', '--user', '0:0']);
   assert.deepEqual(after(run, '--mount'), ['type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock', `type=bind,source=${dir},target=${dir}`]);
   const env = after(run, '--env');
   assert.ok(env.includes(`NOTICEOS_HOST_UID=${process.getuid()}`) && env.includes(`NOTICEOS_HOST_GID=${process.getgid()}`));
-  assert.ok(env.includes(`NOTICEOS_CLI_IMAGE=${RELEASE_REPOSITORY}:main`) && env.includes(`NOTICEOS_DIR=${dir}`) && env.includes(`NOTICEOS_LAUNCHER=${dir}/noticeos`));
-  assert.deepEqual(run.slice(run.indexOf('--entrypoint')), ['--entrypoint', 'node', `${RELEASE_REPOSITORY}:main`, 'scripts/noticeos-cli.mjs', 'setup', '--dir', dir, '--tower-port', '6000']);
+  assert.ok(env.includes(`NOTICEOS_CLI_IMAGE=${NOTICE_REPOSITORY}:main`) && env.includes(`NOTICEOS_DIR=${dir}`) && env.includes(`NOTICEOS_LAUNCHER=${dir}/notice`));
+  assert.deepEqual(run.slice(run.indexOf('--entrypoint')), ['--entrypoint', 'node', `${NOTICE_REPOSITORY}:main`, 'scripts/noticeos-cli.mjs', 'setup', '--dir', dir, '--tower-port', '6000']);
   assert.equal(run.includes('--network'), false);
 });
 
@@ -133,14 +206,14 @@ test('NOTICEOS_IMAGE runs a local image without fetching it, and fetches one tha
 test('the installation\'s own launcher runs a command from the image its app runs, named as it was called', (t) => {
   const own = box(t);
   const dir = own.installation();
-  const running = own.launch('./noticeos', ['logs', '--lines', '5'], { cwd: dir, env: { FAKE_APP: 'c0ffee' } });
+  const running = own.launch('./notice', ['logs', '--lines', '5'], { cwd: dir, env: { FAKE_APP: 'c0ffee' } });
   assert.equal(running.status, 0, running.stderr);
   assert.equal(running.calls.some((call) => call[0] === 'pull'), false);
   assert.ok(running.calls.some((call) => call.includes('label=com.docker.compose.project=nos-test')));
   assert.deepEqual(running.run.slice(running.run.indexOf('--entrypoint')), ['--entrypoint', 'node', APP_IMAGE, 'scripts/noticeos-cli.mjs', 'logs', '--lines', '5']);
-  assert.ok(after(running.run, '--env').includes('NOTICEOS_LAUNCHER=./noticeos'));
+  assert.ok(after(running.run, '--env').includes('NOTICEOS_LAUNCHER=./notice'));
   assert.ok(after(running.run, '--env').includes(`NOTICEOS_DIR=${dir}`));
-  const stopped = own.launch(path.join(dir, 'noticeos'), ['status'], { env: { FAKE_APP_IMAGE: 'unused' } });
+  const stopped = own.launch(path.join(dir, 'notice'), ['status'], { env: { FAKE_APP_IMAGE: 'unused' } });
   assert.ok(stopped.run.includes(APP_IMAGE), 'with no app container, the image installation.env names');
 });
 
@@ -149,24 +222,24 @@ test('with the two app containers a cut-off update leaves, every command starts,
   const dir = own.installation();
   const env = { FAKE_APP: 'bbbb\naaaa', FAKE_NETWORK: 'net123' };
   for (const verb of ['update', 'rollback', 'status', 'apply', 'migrate']) {
-    const result = own.launch(path.join(dir, 'noticeos'), [verb], { env });
+    const result = own.launch(path.join(dir, 'notice'), [verb], { env });
     assert.equal(result.status, 0, `${verb}: ${result.stderr}`);
     assert.equal(result.calls.find((call) => call[0] === 'inspect').at(-1), 'bbbb', verb);
     assert.ok(result.run.includes(verb));
   }
-  assert.ok(own.launch(path.join(dir, 'noticeos'), ['mcp'], { env }).calls.at(-1).includes('bbbb'));
+  assert.ok(own.launch(path.join(dir, 'notice'), ['mcp'], { env }).calls.at(-1).includes('bbbb'));
 });
 
 test('update and migrate run main\'s newest image; migrate joins the installation\'s network', (t) => {
   const own = box(t);
   const dir = own.installation();
-  const update = own.launch(path.join(dir, 'noticeos'), ['update']);
-  assert.deepEqual(update.calls.at(-2), ['pull', '--quiet', `${RELEASE_REPOSITORY}:main`]);
+  const update = own.launch(path.join(dir, 'notice'), ['update']);
+  assert.deepEqual(update.calls.at(-2), ['pull', '--quiet', `${NOTICE_REPOSITORY}:main`]);
   assert.deepEqual(update.calls.at(-1), update.run);
-  assert.ok(update.run.includes(`${RELEASE_REPOSITORY}:main`));
-  const migrate = own.launch(path.join(dir, 'noticeos'), ['migrate', '--apply'], { env: { FAKE_NETWORK: 'net123' } });
+  assert.ok(update.run.includes(`${NOTICE_REPOSITORY}:main`));
+  const migrate = own.launch(path.join(dir, 'notice'), ['migrate', '--apply'], { env: { FAKE_NETWORK: 'net123' } });
   assert.deepEqual(after(migrate.run, '--network'), ['net123']);
-  const lost = own.launch(path.join(dir, 'noticeos'), ['migrate'], {});
+  const lost = own.launch(path.join(dir, 'notice'), ['migrate'], {});
   assert.equal(lost.status, 1);
   assert.match(lost.stderr, /network is missing/u);
 });
@@ -174,7 +247,7 @@ test('update and migrate run main\'s newest image; migrate joins the installatio
 test('update and migrate stop before the download when Docker\'s disk could not hold it', (t) => {
   const own = box(t);
   const dir = own.installation();
-  const launch = (verb, env) => own.launch(path.join(dir, 'noticeos'), [verb], { env: { FAKE_APP: 'c0ffee', FAKE_NETWORK: 'net123', ...env } });
+  const launch = (verb, env) => own.launch(path.join(dir, 'notice'), [verb], { env: { FAKE_APP: 'c0ffee', FAKE_NETWORK: 'net123', ...env } });
   const stopped = (result, pattern) => {
     assert.equal(result.status, 1);
     assert.match(result.stderr, pattern);
@@ -211,7 +284,7 @@ test('an image Docker named but could not unpack is never run, even when the fet
   const dir = own.installation();
   for (const says of ['failed to register layer: write /app/x: no space left on device', 'failed to extract layer sha256:abc: unexpected EOF',
     'Error processing tar file(exit status 1): write /x: input/output error']) {
-    const result = own.launch(path.join(dir, 'noticeos'), ['update'], { env: { FAKE_PULL_SAYS: says } });
+    const result = own.launch(path.join(dir, 'notice'), ['update'], { env: { FAKE_PULL_SAYS: says } });
     assert.equal(result.status, 1, says);
     assert.match(result.stderr, /could not unpack it\. Nothing was changed\./u);
     assert.ok(result.stderr.includes(says));
@@ -222,18 +295,18 @@ test('an image Docker named but could not unpack is never run, even when the fet
 test('mcp runs inside the running app itself, with this terminal\'s input, and says so when it is stopped', (t) => {
   const own = box(t);
   const dir = own.installation();
-  const mcp = own.launch(path.join(dir, 'noticeos'), ['mcp', '--actor', 'agent-1'], { env: { FAKE_APP: 'c0ffee' } });
+  const mcp = own.launch(path.join(dir, 'notice'), ['mcp', '--actor', 'agent-1'], { env: { FAKE_APP: 'c0ffee' } });
   assert.equal(mcp.status, 0, mcp.stderr);
   assert.ok(mcp.calls.some(call => call[0] === 'ps' && call.includes('label=com.docker.compose.project=nos-test') && !call.includes('--all')));
   assert.deepEqual(mcp.calls.at(-1), ['exec', '--interactive', 'c0ffee', 'node', 'deploy/compose/entrypoint.mjs', 'mcp', '--actor', 'agent-1']);
   assert.equal(mcp.run, null, 'no second container');
-  const bd = own.launch(path.join(dir, 'noticeos'), ['bd', 'ready', '--json'], { env: { FAKE_APP: 'c0ffee' } });
+  const bd = own.launch(path.join(dir, 'notice'), ['bd', 'ready', '--json'], { env: { FAKE_APP: 'c0ffee' } });
   assert.equal(bd.status, 1);
   assert.match(bd.stderr, /bd is not a command/u);
   assert.equal(bd.calls.some(call => call[0] === 'exec'), false);
-  const stopped = own.launch(path.join(dir, 'noticeos'), ['mcp']);
+  const stopped = own.launch(path.join(dir, 'notice'), ['mcp']);
   assert.equal(stopped.status, 1);
-  assert.match(stopped.stderr, /the app is not running; .*noticeos start starts it/u);
+  assert.match(stopped.stderr, /the app is not running; .*notice start starts it/u);
   assert.equal(stopped.calls.some(call => call[0] === 'exec'), false);
 });
 
@@ -241,7 +314,7 @@ test('mcp at a terminal says how to connect it and runs nothing', (t) => {
   const own = box(t);
   const dir = own.installation();
   // `script` gives the launcher a terminal for its input, as a person's shell would (util-linux and BSD spell it differently).
-  const command = ['sh', path.join(dir, 'noticeos'), 'mcp'];
+  const command = ['sh', path.join(dir, 'notice'), 'mcp'];
   const terminal = (...extra) => {
     const args = process.platform === 'linux' ? ['-qec', [...command, ...extra].join(' '), '/dev/null'] : ['-q', '/dev/null', ...command, ...extra];
     const result = spawnSync('script', args, { encoding: 'utf8',
@@ -254,7 +327,7 @@ test('mcp at a terminal says how to connect it and runs nothing', (t) => {
   const connectionCommands = result => result.stdout.replaceAll('\r', '').split('\n')
     .map(line => line.trim()).filter(line => /^(?:claude|codex) mcp add /u.test(line));
   const result = terminal();
-  assert.deepEqual(connectionCommands(result), [`claude mcp add --scope user notice -- ${dir}/noticeos mcp --actor claude`],
+  assert.deepEqual(connectionCommands(result), [`claude mcp add --scope user notice -- ${dir}/notice mcp --actor claude`],
     'an installation.env naming no Tower port has only the command');
   writeFileSync(path.join(dir, 'installation.env'), `COMPOSE_PROJECT_NAME="nos-test"\nNOTICEOS_TOWER_PORT="5180"\n`);
   const loopback = terminal('--actor', 'dev-1');
@@ -271,11 +344,16 @@ test('mcp at a terminal says how to connect it and runs nothing', (t) => {
 
 test('outside an installation folder, or with no or an unknown command, it says what to do and runs nothing', (t) => {
   const own = box(t);
+  // It answers under the name it was typed as.
+  for (const command of ['notice', 'noticeos']) {
+    const typed = own.launch(`./${command}`, [], { cwd: own.installation(`typed-${command}`, command) });
+    assert.match(typed.stderr, new RegExp(`^${command}: name a command`, 'u'));
+  }
   const stray = path.join(own.base, 'stray');
   mkdirSync(stray);
-  copyFileSync(LAUNCHER, path.join(stray, 'noticeos'));
-  for (const [script, args, pattern] of [[path.join(stray, 'noticeos'), ['status'], /holds no installation\.env/u],
-    [LAUNCHER, [], /name a command/u], [path.join(own.installation(), 'noticeos'), ['convert-legacy'], /is not a command/u]]) {
+  copyFileSync(LAUNCHER, path.join(stray, 'notice'));
+  for (const [script, args, pattern] of [[path.join(stray, 'notice'), ['status'], /holds no installation\.env/u],
+    [LAUNCHER, [], /name a command/u], [path.join(own.installation(), 'notice'), ['convert-legacy'], /is not a command/u]]) {
     const result = own.launch(script, args);
     assert.equal(result.status, 1, args.join(' '));
     assert.match(result.stderr, pattern);

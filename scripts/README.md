@@ -144,7 +144,7 @@ approval.
 
 ```
 pnpm install --frozen-lockfile
-pnpm os:setup                           # → ~/noticeos, the Tower on http://127.0.0.1:5173/
+pnpm os:setup                           # → ~/notice, the Tower on http://127.0.0.1:5173/
 pnpm os:setup -- --dir <folder>         # the installation somewhere else
 pnpm os:setup -- --offsite <folder>     # finished backups handed to a synced folder
 pnpm os:setup -- --build                # build main's image here instead of fetching the published one
@@ -1575,7 +1575,7 @@ non-zero while any is missing. Running it again collects only the missing days.
 
 On a Compose installation the ingest's door is inside the app container, so
 from the host the same request is `pnpm os:collect -- <the same arguments>`
-(`<folder>/noticeos collect …` without a checkout). It runs this command in
+(`<folder>/notice collect …` without a checkout). It runs this command in
 the app container with the runner's environment, after checking the
 arguments by this command's own rules; `--door` is not taken there. In customer
 mode the app accepts only the two GA4 visitor reports, and only from this

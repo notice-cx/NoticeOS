@@ -37,7 +37,7 @@ test('outside the launcher\'s container, or with a command it does not know, not
   const load = async () => assert.fail('a script was loaded');
   const err = sink();
   assert.equal(await main(['status'], { env: {}, out: sink(), err, load }), 1);
-  assert.match(err.text(), /runs inside the container the noticeos launcher starts/u);
+  assert.match(err.text(), /^notice: This runs inside the container the installation's launcher starts/u);
   assert.equal(await main(['convert-legacy'], { env: env(), out: sink(), err: sink(), load }), 2);
   assert.equal(await main([], { env: env(), out: sink(), err: sink(), load }), 2);
 });

@@ -10,6 +10,9 @@ two days after everyone in the workspace was told.
 `check`.** An agent can prepare a case and run the commands. The owner decides
 each case, on a task of its own.
 
+The steps name `~/noticeos`, the folder of a server set up before the folder was
+called `notice`. On a newer server, use `~/notice`.
+
 ## First: do they need this?
 
 | Situation | What helps |

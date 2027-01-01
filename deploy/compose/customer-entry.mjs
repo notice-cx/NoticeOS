@@ -338,13 +338,13 @@ export function runCustomerCollectCommand(args, { operatorToken, send, now, out 
   } });
 }
 
-/** Each workspace's table sizes, for `noticeos capacity`. */
+/** Each workspace's table sizes, for the launcher's `capacity`. */
 export async function readCustomerCapacityCommand({ operatorToken, send } = {}) {
   try {
     return (await askRunningApp(CUSTOMER_CAPACITY_PATH, { operatorToken, send, timeoutMs: 170_000, statuses: [200], limit: 8 * 1024 * 1024 })).result;
   } catch (error) {
     if (error instanceof ContainerRefusal) throw error;
-    throw new ContainerRefusal('The app did not answer. Check that `noticeos status` shows it healthy, then run this again.');
+    throw new ContainerRefusal('The app did not answer. Check that the installation\'s status command shows it healthy, then run this again.');
   }
 }
 

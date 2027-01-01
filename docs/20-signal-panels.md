@@ -725,7 +725,7 @@ its cause. `automated` repeats what [Bot Detector](#bot-detector) says about the
 direct visits, and the finding's `Automated visits` row shows it. The finding
 makes no bot verdict of its own.
 
-Without a checkout it is `~/noticeos/noticeos collect` with the same options
+Without a checkout it is `~/notice/notice collect` with the same options
 and no `--`, in standalone and customer mode. Days already saved are not read
 again. The command names the days still missing, and running it again collects
 only those. The next panel build includes the days it collected, even when they

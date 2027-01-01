@@ -86,7 +86,7 @@ test('an image that is not a published release, a rollback with nothing before i
   await assert.rejects(move(checkout, {}, { env: { PATH: process.env.PATH } }), /from a checkout, pnpm os:update and pnpm os:rollback move the app/u);
   let said = '';
   assert.equal(await main(['--config', checkout.selectorFile], { env: { PATH: process.env.PATH }, out: quiet, err: { write: (text) => { said += text; } } }), 1);
-  assert.match(said, /^noticeos update: /u);
+  assert.match(said, /^notice update: /u);
 });
 
 test('a disk too full after the download stops an update, and a rollback still runs', async (t) => {

@@ -51,13 +51,13 @@ export function LocalGoogleSignInHelp() {
       <p>Tower is available only on the Mac running Notice until you close Google setup.</p>
       <ol className="list-decimal space-y-3 ps-5">
         <li className="space-y-2">
-          <p>On that Mac, open Terminal in the Notice installation folder. Run this command to open setup.</p>
-          <CopyCommand command="./noticeos customer-google-setup open" label="the command to open Google setup" mark={{ "data-google-setup-open": "" }} />
+          <p>On that Mac, open Terminal in the Notice installation folder. Run this command to open setup. If the folder has a <code>noticeos</code> file, type <code>./noticeos</code> instead of <code>./notice</code>.</p>
+          <CopyCommand command="./notice customer-google-setup open" label="the command to open Google setup" mark={{ "data-google-setup-open": "" }} />
         </li>
         <li>Open the <code>127.0.0.1</code> address it prints. Sign in to Tower with your usual account, choose the same workspace, then return to this connection in Integrations.</li>
         <li className="space-y-2">
           <p>Restore normal Tower access when you finish, including if you cancel or setup is interrupted.</p>
-          <CopyCommand command="./noticeos customer-google-setup close" label="the command to close Google setup" mark={{ "data-google-setup-close": "" }} />
+          <CopyCommand command="./notice customer-google-setup close" label="the command to close Google setup" mark={{ "data-google-setup-close": "" }} />
         </li>
       </ol>
       <details>

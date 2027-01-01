@@ -71,7 +71,7 @@ NOTICEOS_IMAGE=$image sh "$work/launcher" setup --dir "$dir" --project "$project
 # A new app first catches up on the schedules it missed, and skips a request for
 # a job it still has to catch up on.
 tries=0
-until "$dir/noticeos" run-job --id panel-refresh; do
+until "$dir/notice" run-job --id panel-refresh; do
   if (( ++tries == 12 )); then exit 1; fi
   sleep 5
 done

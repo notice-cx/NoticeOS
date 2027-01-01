@@ -49,7 +49,7 @@ which holds the store connection, returns the result; the script opens no
 database connection (`scripts/ingest-door.mjs`). `pnpm os:capacity -- --json`
 prints the raw response.
 
-On a customer server, `noticeos capacity` asks the running app instead, on an
+On a customer server, `notice capacity` asks the running app instead, on an
 address that answers only from inside its container and only with the operator
 token. It prints the size of the whole database on disk, then the same report for
 each workspace that the server collects for. The public demo workspace is counted

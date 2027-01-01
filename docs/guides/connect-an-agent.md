@@ -18,7 +18,7 @@ You can start with reports. The **Tasks** page shows **Connect Ntasks** until yo
 
 You need:
 
-- A running installation. `pnpm os:status`, or `~/noticeos/noticeos status` without a checkout, shows the app healthy.
+- A running installation. `pnpm os:status`, or `~/notice/notice status` without a checkout, shows the app healthy. In an older installation without a checkout the folder and the launcher are both called `noticeos`: use `~/noticeos/noticeos` wherever this page says `~/notice/notice`.
 - The agent on the same machine.
 - For tasks, Ntasks connected in **Settings** > **Task projects**. See [Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks).
 
@@ -42,7 +42,7 @@ codex mcp add notice --url http://127.0.0.1:5173/api/mcp
 http_headers = { "X-NoticeOS-Actor" = "codex" }
 ```
 
-You do not need to look up the port: at a terminal, `pnpm os:mcp` (or `~/noticeos/noticeos mcp` without a checkout) prints both commands with your installation's port. When it prints a different command, it also prints the reason. In the Claude command, `--scope user` registers the server once for every repository on this machine, so an agent in an asset's own checkout reaches it too.
+You do not need to look up the port: at a terminal, `pnpm os:mcp` (or `~/notice/notice mcp` without a checkout) prints both commands with your installation's port. When it prints a different command, it also prints the reason. In the Claude command, `--scope user` registers the server once for every repository on this machine, so an agent in an asset's own checkout reaches it too.
 
 Any other MCP client that supports HTTP uses the same address and header, for example in a project's `.mcp.json`:
 
@@ -59,6 +59,12 @@ claude mcp add --scope user notice -- node /absolute/noticeos-checkout/scripts/s
 ```
 
 When Notice was installed with Docker alone, use its folder's launcher instead:
+
+```sh
+claude mcp add --scope user notice -- ~/notice/notice mcp --actor claude
+```
+
+In an older installation, whose folder holds `noticeos` and no `notice`:
 
 ```sh
 claude mcp add --scope user notice -- ~/noticeos/noticeos mcp --actor claude
@@ -206,7 +212,7 @@ Another program can get this access only if it asks for `analysis:review` after 
 
 ## If it didn't work
 
-- **The app is not running**: start it with `pnpm os:start` or `~/noticeos/noticeos start`.
+- **The app is not running**: start it with `pnpm os:start` or `~/notice/notice start`.
 - **The guide shows that no task service is connected**: connect Ntasks; see [Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks).
 - **The agent lists no task tools**. Check `get_task_guide` on the `notice` server. If it names an Ntasks service, reconnect the agent to that service and sign in there. If the service is unknown, wait for the installation to confirm it before filing.
 - **The agent lists only the asset report tools, with no panel tools**: the Tower is running a version older than the one that serves every tool. Update it, or restart a development stack with `pnpm os:restart`.

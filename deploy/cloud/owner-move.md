@@ -124,6 +124,11 @@ installation of the older version.
 Use the original's commit and the public address. Run every server command in
 this runbook from one account that can use Docker, in one terminal session.
 
+Setup makes the folder `~/notice` with the command `~/notice/notice`, unless
+the original's version still uses `~/noticeos` and `~/noticeos/noticeos`. The
+server commands below show the earlier names. When setup's last lines name
+`~/notice/notice`, use that folder and command in every one of them.
+
 ```sh
 export NOTICEOS_IMAGE=ghcr.io/notice-cx/noticeos:<commit>
 HOST=cloud.example.com

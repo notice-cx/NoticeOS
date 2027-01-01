@@ -66,7 +66,7 @@ Shown only on a standalone installation: where it is installed and what it runs,
 - **Checkout commit**: only on a development stack, the commit of the checkout that the app runs from.
 - **Updates**: whether a newer version is published.
 - **Last good backup**: the age of the newest complete backup, scheduled or started by hand. A scheduled run that saved a complete backup and then failed to clean up old ones, or to copy it to the offsite folder, counts too. A run started by hand counts when every step finished.
-- **Commands**: the status command to copy: `pnpm os:status` from a checkout, or `<folder>/noticeos status` without one. Status, logs, apply and update run in a terminal on the machine.
+- **Commands**: the status command to copy: `pnpm os:status` from a checkout, or `<folder>/notice status` without one. Status, logs, apply and update run in a terminal on the machine.
 
 ### Members
 

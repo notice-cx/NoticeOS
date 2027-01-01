@@ -6,6 +6,7 @@
 // installation's network.
 
 import path from 'node:path';
+import { LAUNCHER, launcherName } from './installation-layout.mjs';
 
 /** The image installation these commands run for, or null when they run from a checkout. */
 export function imageInstallation(env = process.env) {
@@ -13,8 +14,11 @@ export function imageInstallation(env = process.env) {
   const dir = env.NOTICEOS_DIR;
   if (!image || !dir) return null;
   if (!path.isAbsolute(dir) || /[\r\n\0]/u.test(dir) || /[\s\0]/u.test(image)) throw new Error('The launcher named an invalid installation folder or image.');
-  return { image, dir, launcher: env.NOTICEOS_LAUNCHER || path.join(dir, 'noticeos') };
+  return { image, dir, launcher: env.NOTICEOS_LAUNCHER || path.join(dir, launcherName(dir)) };
 }
+
+/** What a message calls the command: the name of the launcher that started it. */
+export const commandName = (env = process.env) => path.basename(env.NOTICEOS_LAUNCHER || LAUNCHER);
 
 const BUSY = /already allocated|already in use|ports are not available/iu;
 

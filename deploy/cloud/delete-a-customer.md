@@ -10,6 +10,10 @@ when a customer or a person asks for it.
 **On a real server, every step needs the owner's approval first, including
 `check`.**
 
+The steps name `~/noticeos`, the folder of a server set up before the folder was
+called `notice`. On a newer server, use `~/notice` and its command
+`~/notice/notice`.
+
 To remove one product of a workspace, use **Settings** on the product instead.
 
 ## What is deleted and what stays

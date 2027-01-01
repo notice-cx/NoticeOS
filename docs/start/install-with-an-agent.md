@@ -24,18 +24,18 @@ It prints a version when Docker is running and this account can use it. When it 
 ## Check for an installation
 
 ```sh
-ls ~/noticeos
+ls -d ~/notice ~/noticeos
 ```
 
-When the folder exists, Notice is probably installed already. Run `~/noticeos/noticeos status`, show the person the result and skip to [Connect the agent](#connect-the-agent). Set up a second installation only when the person asks for one: it needs its own folder and Compose project, given after `setup` as `--dir ~/noticeos-2 --project noticeos-2`. It takes the next free port unless `--tower-port <n>` names one.
+When one of the folders exists, Notice is probably installed already. Run `~/notice/notice status`, or `~/noticeos/noticeos status` when the folder is `~/noticeos`, show the person the result and skip to [Connect the agent](#connect-the-agent). Set up a second installation only when the person asks for one: it needs its own folder and Compose project, given after `setup` as `--dir ~/notice-2 --project notice-2`. It takes the next free port unless `--tower-port <n>` names one.
 
 ## Set up Notice
 
 ```sh
-docker run --rm ghcr.io/notice-cx/noticeos:main launcher | sh -s -- setup
+docker run --rm ghcr.io/notice-cx/notice:main launcher | sh -s -- setup
 ```
 
-Setup fetches the image, makes the folder `~/noticeos` with its own secrets, applies the database schema and starts Postgres, the app and its backup worker. Its last lines give Notice's address, such as `http://127.0.0.1:5173/`. When port 5173 is taken, setup uses the next free port and prints that one.
+Setup fetches the image, makes the folder `~/notice` with its own secrets, applies the database schema and starts Postgres, the app and its backup worker. Its last lines give Notice's address, such as `http://127.0.0.1:5173/`. When port 5173 is taken, setup uses the next free port and prints that one.
 
 When setup stops before making anything, its message names the folder, container or volume in the way. When it stops after it started, it lists what it made, and a new attempt needs another `--dir` and `--project`. [If it didn't work](/start/install-with-docker#if-it-didn-t-work) covers each case.
 
@@ -44,10 +44,10 @@ Notice has no login on this kind of installation and listens only on `127.0.0.1`
 ## Check the installation
 
 ```sh
-~/noticeos/noticeos status
+~/notice/notice status
 ```
 
-With `--dir`, run the `noticeos` launcher in that folder instead; setup prints its path. `postgres`, `backup` and `noticeos` are running and healthy, and the database line reads `database: has every migration this code carries`. Notice's address answers HTTP 200. The page builds **Home** in the browser, where it shows **Add your first product**.
+With `--dir`, run the `notice` launcher in that folder instead; setup prints its path. `postgres`, `backup` and `noticeos` are running and healthy, and the database line reads `database: has every migration this code carries`. Notice's address answers HTTP 200. The page builds **Home** in the browser, where it shows **Add your first product**.
 
 ## Connect the agent
 
@@ -57,7 +57,7 @@ Register Notice's MCP endpoint, `/api/mcp` at Notice's address, with the port se
 claude mcp add --scope user --transport http notice http://127.0.0.1:5173/api/mcp --header 'X-NoticeOS-Actor: claude'
 ```
 
-For a second installation, use another server name, such as `notice-2`, so the first installation's entry stays. Another client registers the same address, with the header `X-NoticeOS-Actor` set to the agent's name ([Connect an agent](/guides/connect-an-agent)). Run the registration yourself: `~/noticeos/noticeos mcp` starts the server over standard input when no terminal is attached, and waits there.
+For a second installation, use another server name, such as `notice-2`, so the first installation's entry stays. Another client registers the same address, with the header `X-NoticeOS-Actor` set to the agent's name ([Connect an agent](/guides/connect-an-agent)). Run the registration yourself: `~/notice/notice mcp` starts the server over standard input when no terminal is attached, and waits there.
 
 A new session loads the server: its `list_workspaces` tool returns the installation's one workspace.
 

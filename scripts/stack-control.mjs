@@ -32,9 +32,9 @@ import { DELETED_WORKSPACES, deletedOn, leftOutLine } from './customer-deleted-w
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { imageInstallation } from './image-installation.mjs';
-import { ENV_FILE, readInstallationEnv } from './installation-layout.mjs';
+import { ENV_FILE, launcherName, readInstallationEnv } from './installation-layout.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { REVISION_LABEL, publishedRevision } from './published-image.mts';
+import { REVISION_LABEL, publishedRevision, repositoryOf } from './published-image.mts';
 import { runCommand } from './run-command.mjs';
 import { collectJobArgs } from './signal-collect.mjs';
 import { stackDatabaseCurrent } from './stack-database.mjs';
@@ -430,7 +430,8 @@ export async function stackControl(action, input, { run = runCommand, out = proc
         return;
       }
       // From its image, an installation's main is the newest published one; from a checkout, the checkout's.
-      if (imageInstallation(env)) main = await published();
+      const installed = imageInstallation(env);
+      if (installed) main = await published({ repository: repositoryOf(launcherName(installed.dir)) });
       else {
         const source = await run('git', ['rev-parse','--verify','main^{commit}'], { cwd: root, env: ownEnv, timeoutMs: 20000 });
         if (source.code === 0 && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(source.stdout.trim())) main = source.stdout.trim();

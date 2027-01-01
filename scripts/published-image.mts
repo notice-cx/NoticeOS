@@ -8,6 +8,8 @@
 export const RELEASE_REPOSITORY = 'ghcr.io/notice-cx/noticeos';
 /** The same images under the product's name: the release workflow gives each one this name after the one above. */
 export const NOTICE_REPOSITORY = 'ghcr.io/notice-cx/notice';
+/** Where an installation's newest version is. Its command's name decides, as in the launcher; a checkout has no such command. */
+export const repositoryOf = (command: string | null): string => command?.split('/').at(-1) === 'notice' ? NOTICE_REPOSITORY : RELEASE_REPOSITORY;
 export const REVISION_LABEL = 'org.opencontainers.image.revision';
 
 const REVISION = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;

@@ -32,14 +32,14 @@ To run the steps yourself, continue below.
 1. Set up the installation, then open **http://127.0.0.1:5173/**:
 
    ```sh
-   docker run --rm ghcr.io/notice-cx/noticeos:main launcher | sh -s -- setup
+   docker run --rm ghcr.io/notice-cx/notice:main launcher | sh -s -- setup
    ```
 
 2. On **Home**, select **Add your first product**. In the **Add a product** dialog, type the domain in the **Domain** field and select **Add product**. The new product's **Data sources** tab opens.
 3. On the **Data sources** tab, select **Connect** on a source, paste what the provider issued, select **Connect**, then select **Start collecting**. For Google, you sign in with your Google account instead of pasting a key.
 4. Open **Overview** to check for data.
 
-Setup puts the installation in `~/noticeos`; `~/noticeos/noticeos status` shows its state. [Install with Docker](/start/install-with-docker) covers the options, the daily commands and updates.
+Setup puts the installation in `~/notice`; `~/notice/notice status` shows its state. [Install with Docker](/start/install-with-docker) covers the options, the daily commands and updates.
 
 ## Verify
 

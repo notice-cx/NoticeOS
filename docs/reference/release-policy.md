@@ -20,9 +20,11 @@ Its declared platform and fixture checks are evidence for those exact inputs;
 they do not show that every host or architecture has been tested.
 
 Every `main` commit that passes CI is published as the app image
-`ghcr.io/notice-cx/noticeos:<commit>`, for linux/amd64 and linux/arm64, with a
+`ghcr.io/notice-cx/notice:<commit>`, for linux/amd64 and linux/arm64, with a
 build provenance attestation
-([`release-image.yml`](../../.github/workflows/release-image.yml)). It is built
+([`release-image.yml`](../../.github/workflows/release-image.yml)). The same image
+stays available as `ghcr.io/notice-cx/noticeos`, which older installations update
+from. It is built
 from the container source allowlist alone, and published only after, on both
 platforms, a new standalone installation started from it and an existing one
 updated to it. A published image is
@@ -34,11 +36,11 @@ locally from the same inputs. A fork's commits are not published there, so a
 fork builds locally.
 
 An installation also needs no checkout:
-`docker run --rm ghcr.io/notice-cx/noticeos:main launcher | sh -s -- setup`
+`docker run --rm ghcr.io/notice-cx/notice:main launcher | sh -s -- setup`
 sets one up from main's newest published image, which its app then runs
 ([Install with Docker](../start/install-with-docker.md)). With no checkout
 there is no source to check that image against: the launcher runs the image the
-`main` tag points to, and `noticeos update` moves to whatever image it points to later,
+`main` tag points to, and `notice update` moves to whatever image it points to later,
 and rejects an image without commit and schema labels. The release workflow annotates
 each published index with its commit (`org.opencontainers.image.revision`), so
 the newest published version is read from one manifest. Others can fetch the
@@ -102,7 +104,7 @@ existing database through fresh-install setup.
 The [app update](../../scripts/README.md#merging-is-not-deploying-osupdate)
 checks main's published image against the checkout, or builds it locally,
 replaces only the stack's app container and stops on a release whose
-migrations the database has not applied. Without a checkout, `noticeos update`
+migrations the database has not applied. Without a checkout, `notice update`
 moves the image and the stack definition copied out of it together, recreates
 each service whose declaration changed, and stops on the same releases. App rollback keeps the updated
 database; it does not reverse a migration, and it is blocked across a schema

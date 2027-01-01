@@ -168,9 +168,9 @@ export function codeNameProblems(file, text) {
 // ── rule 3: the name before this one, where a person reads it ───────────────
 
 /** `NoticeOS` as a name of its own, also as `Notice OS` and the lockup's
- * `Notice<span …>OS</span>`: not the repository's earlier address, a request header
- * (`X-NoticeOS-Actor`) or a request name (`NoticeOS-Icons/1.0`). */
-const EARLIER_NAME = /(?<!notice-cx\/|X-)\bNotice(?:\s|<[^>]*>)*OS\b(?!-[A-Z][a-z]+\/\d)/;
+ * `Notice<span …>OS</span>`, the repository's earlier address included: not a request
+ * header (`X-NoticeOS-Actor`) or a request name (`NoticeOS-Icons/1.0`). */
+const EARLIER_NAME = /(?<!X-)\bNotice(?:\s|<[^>]*>)*OS\b(?!-[A-Z][a-z]+\/\d)/;
 
 /** Text that keeps the earlier name, each in the one file that needs it, with
  * what depends on it. */
@@ -209,6 +209,11 @@ export const KEPT_TEXTS = Object.freeze([
     file: 'docs/start/upgrade.md',
     text: '## Upgrading from NoticeOS',
     why: 'Tells an owner who knows the earlier name that this is the same product.',
+  }),
+  Object.freeze({
+    file: 'docs/start/upgrade.md',
+    text: 'GitHub forwards older links and existing checkouts from `notice-cx/NoticeOS`.',
+    why: 'Tells an owner which address GitHub forwards.',
   }),
 ]);
 
@@ -344,10 +349,10 @@ test('no tracked file imports or names the old package scope', () => {
 
 test('the rule sees the earlier name in what a person reads, and leaves the names machines use', () => {
   for (const line of ["say(`NoticeOS is running: ${url}`);", 'the NoticeOS stack', "NoticeOS's own report", 'Contributing to NoticeOS', '<title>NoticeOS</title>',
-    'the NoticeOS Tower', 'the Notice OS', 'Notice<span className="brand-os">OS</span>']) {
+    'the NoticeOS Tower', 'the Notice OS', 'Notice<span className="brand-os">OS</span>', 'git clone https://github.com/notice-cx/NoticeOS']) {
     assert.equal(earlierNameLines('scripts/example.mjs', line).length, 1, line);
   }
-  for (const line of ['git clone https://github.com/notice-cx/NoticeOS', "--header 'X-NoticeOS-Actor: claude'", "'NoticeOS-Hygiene/1.0 (+https://www.notice.cx)'",
+  for (const line of ['git clone https://github.com/notice-cx/Notice', "--header 'X-NoticeOS-Actor: claude'", "'NoticeOS-Hygiene/1.0 (+https://www.notice.cx)'",
     'query NoticeOSSites {', 'docker pull ghcr.io/notice-cx/noticeos:main']) {
     assert.deepEqual(earlierNameLines('scripts/example.mjs', line), [], line);
   }

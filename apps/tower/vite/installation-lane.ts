@@ -1,5 +1,5 @@
 import type { Plugin } from 'vite';
-import { publishedRevision } from '../../../scripts/published-image.mts';
+import { publishedRevision, repositoryOf } from '../../../scripts/published-image.mts';
 import type { InstallationFacts } from '../shared/installation';
 import { laneMiddleware, type LaneReply, type LaneRequest } from './lane';
 
@@ -32,7 +32,7 @@ export interface InstallationLaneOptions {
 }
 
 /** /api/installation's answer; the registry is asked at most once an hour, and never for live source. */
-export function createInstallationHandler({ commit, live, env = process.env, published = () => publishedRevision(), now = Date.now }: InstallationLaneOptions) {
+export function createInstallationHandler({ commit, live, env = process.env, published = () => publishedRevision({ repository: repositoryOf(hostFacts(env).launcher) }), now = Date.now }: InstallationLaneOptions) {
   let cached: { at: number; value: Promise<string | null> } | null = null;
   return async (request: LaneRequest): Promise<LaneReply> => {
     if (request.method !== 'GET') return { status: 405, body: { error: 'method_not_allowed' } };
