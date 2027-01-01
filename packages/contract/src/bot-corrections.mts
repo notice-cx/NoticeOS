@@ -82,9 +82,10 @@ function readMark(note: string | null | undefined): BotMark | null {
   try {
     const { check, ...mark } = JSON.parse(note.slice(MARK.length)) as Partial<Omit<BotMark, 'shown'>> & { shown?: unknown; check?: unknown };
     if (check !== checkOf(mark) || typeof mark.from !== 'string' || typeof mark.to !== 'string' || typeof mark.busiest !== 'number') return null;
-    const { from, to, busiest, engaged = null, version = null, spread = null, beside } = mark;
-    const shown = readShown(mark.shown, to);
-    return { from, to, busiest, engaged, version, spread, ...(Array.isArray(beside) ? { beside } : {}), ...(shown ? { shown } : {}) };
+    const { from, to, busiest, engaged = null, version = null, spread = null, beside, stood } = mark;
+    const shown = mark.shown === undefined ? undefined : readShown(mark.shown, to);
+    if (shown === null) return null;
+    return { from, to, busiest, engaged, version, spread, ...(Array.isArray(beside) ? { beside } : {}), ...(typeof stood === 'string' ? { stood } : {}), ...(shown ? { shown } : {}) };
   } catch {
     return null;
   }

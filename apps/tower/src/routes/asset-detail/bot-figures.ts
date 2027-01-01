@@ -309,6 +309,12 @@ export function withoutDetails({ days }: Pick<BotGroup, "days">, from: string, t
   return days.reduce((sum, day) => sum + (day.date >= from && day.date <= to ? day.notChecked ?? 0 : 0), 0);
 }
 
+/** The visits of an unclear group that count as unclear: not those without device
+ * details, nor those that a person called real people. */
+export function oddIn({ days }: Pick<BotGroup, "days">, from: string, to: string): number {
+  return days.reduce((sum, day) => sum + (day.date >= from && day.date <= to ? day.visits - (day.notChecked ?? 0) - (day.calledPeople ?? 0) : 0), 0);
+}
+
 /** The visits of a group on the days that its row does not show. An answer decides
  * these too. */
 export function onOtherDays({ days }: Pick<BotGroup, "days">, from: string, to: string): { visits: number; from: string; to: string } | null {

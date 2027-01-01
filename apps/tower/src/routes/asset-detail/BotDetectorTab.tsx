@@ -20,7 +20,7 @@ import { MainAction, UNSURE_ID } from "./BotMainAction";
 import { PART, ShareStrip } from "./BotMarks";
 import type { Answering } from "./BotReply";
 import { BotSection, CrowdRow, GroupRow, RowHeadings, RowList } from "./BotRows";
-import { CHECK_FAILED, answerDays, answerShares, botHeadline, countVisits, dayRange, knownByDay, oddIsLarge, peopleOnlyPath, unclearIn, withoutDetails } from "./bot-figures";
+import { CHECK_FAILED, answerDays, answerShares, botHeadline, countVisits, dayRange, knownByDay, oddIn, oddIsLarge, peopleOnlyPath, unclearIn } from "./bot-figures";
 import { botFixes, type BotFixed } from "./bot-fixes";
 import { useAssetTabPath } from "./AssetTabs";
 import { useBotAnswers, useKeptFocus } from "./useBotAnswers";
@@ -115,19 +115,29 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
   // person can find the answer and take it back. So is what they have to look at
   // again because the store refused the answer.
   const [inView, setInView] = useState(() => new Set([...report.groups, ...report.crowds]
-    .filter((item) => item.corrected ?? item.outdatedCorrection).map((item) => rows.get(item.id) ?? item.id)));
+    .filter((item) => item.corrected ?? item.outdatedCorrection ?? item.earlierAnswers).map((item) => rows.get(item.id) ?? item.id)));
   const always = (item: Listed): boolean => inView.has(rowId(item));
   const growth = peopleOnlyPath(useAssetTabPath()(asset.id, "growth"));
 
   const window = botPageDays(report);
   const answering = (item: Listed): Answering => {
     const key = botDecisionKey(answerId(item));
-    const stored = data.decisions.find((decision) => decision.kind === "finding" && decision.key === key);
+    const given = decisions.decisionOf(key);
+    const before = (item.earlierAnswers ?? []).map((one) => ({ ...one, key: botDecisionKey(one.id) }));
+    const savedOn = (about: string) => {
+      const stored = data.decisions.find((decision) => decision.kind === "finding" && decision.key === about);
+      return stored ? chartDay(stored.updatedAt, osTimeZone) : null;
+    };
     return {
-      given: decisions.decisionOf(key),
-      on: stored ? chartDay(stored.updatedAt, osTimeZone) : null,
+      given,
+      on: savedOn(key),
+      earlier: before.map(({ verdict, visits, key: about }) => ({ verdict, visits, on: savedOn(about) })),
       answer: canEdit ? (next) => {
         setPlaced((before) => ({ [rowId(item)]: item.verdict, ...before }));
+        if (next === null && given === null) {
+          for (const { key: about } of before) void decisions.decide(about, null);
+          return;
+        }
         // A new answer belongs to the visits as they are named now.
         void decisions.decide(next === null ? key : botDecisionKey(item.id), next).then((kept) => {
           // A row without the answer stands where its verdict belongs.
@@ -194,7 +204,7 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
   const worked = stillBots.find((bot) => taskOf(bot));
   const finished = stillBots.find(quiet);
   const away = next || worked ? undefined : needed.find((group) => isAway(report, group));
-  const oddVisits = (item: Listed): number => ("title" in item ? unclearIn(item, from, to) : item.visitsInRange - withoutDetails(item, from, to));
+  const oddVisits = (item: Listed): number => ("title" in item ? unclearIn(item, from, to) : oddIn(item, from, to));
   const unanswered = unsure.filter((item) => item.verdict === "unclear").sort((a, b) => oddVisits(b) - oddVisits(a));
   const [odd] = unanswered;
   const small = report.groupsNotListed.groups;

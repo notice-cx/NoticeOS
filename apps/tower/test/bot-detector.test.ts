@@ -12,7 +12,7 @@ import { botFixHandoff, botFixText, coversPart, isFixable, mayGetRule, noRuleRea
 import { ruleTests, rulesInCode } from "@/lib/bot-fix-rule";
 import { taskHandoffPrefill } from "@/lib/task-handoff";
 import {
-  answerDays, answerSentence, answerShares, botHeadline, comingLine, dayList, floorPercent, gapSentence, knownByDay, oddIsLarge, partPercents,
+  answerDays, answerSentence, answerShares, botHeadline, comingLine, dayList, floorPercent, gapSentence, knownByDay, oddIn, oddIsLarge, partPercents,
   peopleOnlyPath, shareSentence, storySentence, whenItCame, withoutBots,
 } from "@/routes/asset-detail/bot-figures";
 import { botFixes } from "@/routes/asset-detail/bot-fixes";
@@ -412,6 +412,12 @@ describe("rounding and words", () => {
       expect(botHeadline(botAnswer(plain))).toBe("No clear bots found");
       // And a person's answer settles it.
       expect(readBotAnswer(part, [decision(part.groups[0]!.id, "dismissed")])!.large).toBeNull();
+      // So does one about some of them, given while they were a busy time.
+      const date = "2026-06-20";
+      const some = { ...decision(`page:/recipes/soup:${date}`, "dismissed"), note: botMarkNote({ from: date, to: date, busiest: 100, engaged: 0, version: null, spread: null, beside: [], shown: [100] }) };
+      expect(readBotAnswer(part, [some])!.large).toEqual({ visits: 4100, apart: 0 });
+      const [odd] = applyBotCorrections(part, botCorrections([some])).groups;
+      expect([part.groups[0]!, odd!].map((group) => oddIn(group, date, date))).toEqual([150, 50]);
       expect(botHeadline({ ...answer, state: "bots", bots: 500, parts: { ...answer.parts!, bots: 500, people: answer.parts!.people - 500 } }))
         .toMatch(/^At least 1% of visits look automated, and 4,200 visits look odd$/);
     });

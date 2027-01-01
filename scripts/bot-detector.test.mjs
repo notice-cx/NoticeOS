@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { planBotAlerts } from '../packages/contract/src/bot-alert.mts';
 import { ANY_ROW, botCorrections, botDecisionKey, botMarkNote } from '../packages/contract/src/bot-corrections.mts';
 import {
   applyBotCorrections, botAnswer, compareBotFix, directVisitReading, directVisitWords, summarizeBotReport,
@@ -1436,8 +1437,9 @@ test('an answer about busy days of a source goes on when they turn out to be a c
   const unknown = applyBotCorrections(report(together(campaign(20, 800), { ...campaign(21, 400), devices: [device(21, 400, { ...NO_DEVICE, ...FROM_AD })] })), [word]);
   assert.deepEqual(unknown.groups[0].days.map(({ visits, unclear, notChecked }) => [visits, unclear, notChecked]), [[800, 0, undefined], [400, 0, 400]]);
   assert.deepEqual(unknown.notes.filter((note) => note.kind === 'bot-burst').map((note) => [note.date, note.to]), [[day(20), day(20)]]);
-  // An answer about a campaign says nothing about visits that stayed.
-  assert.deepEqual(applyBotCorrections(then, [answered(later, later.groups[0].id, 'bot')]), then);
+  // "A bot" about a campaign says nothing about visits that stayed. The row names it.
+  const named = { id: later.groups[0].id, verdict: 'bot', visits: 800 };
+  assert.deepEqual(applyBotCorrections(then, [answered(later, later.groups[0].id, 'bot')]), { ...then, crowds: [{ ...then.crowds[0], earlierAnswers: [named] }] });
   // While the page was open, one turned into the other.
   assert.deepEqual(botAnswer(then, later, then.crowds[0].id, []), { refused: 'changed' });
 });
@@ -1764,13 +1766,13 @@ test('the devices with a sign that ordinary readers do not have, and no others, 
     const [row] = then.groups;
     assert.deepEqual([row.verdict, row.evidence.some((item) => item.sign === sign)], ['unclear', true], sign);
     const word = answered(then, row.id, 'bot');
-    assert.equal(word.mark.shown, undefined, sign);
     const found = applyBotCorrections(report({ devices: range(14, 23).flatMap(visits) }), [word]);
     assert.deepEqual([14, 20, 21, 22, 23].map((index) => on(found, index).bots), [200, 200, 200, 200, 200], sign);
     // Without its sign the same row is careful, and so is another kind of row with it.
     for (const over of [{ evidence: row.evidence.filter((item) => item.sign !== sign) }, { evidence: undefined }, { kind: 'new-kind' }]) {
-      const careful = { ...then, groups: [{ ...row, ...over }] };
-      assert.deepEqual(botAnswer(careful, careful, row.id, []).mark.shown, range(14, 20).map(() => 200), sign);
+      const more = report({ devices: range(14, 23).flatMap(visits) });
+      const careful = applyBotCorrections({ ...more, groups: [{ ...more.groups[0], ...over }] }, [word]);
+      assert.deepEqual([14, 20, 21, 23].map((index) => on(careful, index).bots), [200, 200, 0, 0], sign);
     }
   }
 });
@@ -1916,16 +1918,151 @@ test('two rows never have one name when the busy time of an answer becomes two',
   assert.equal(new Set(corrected.crowds.map(({ id }) => id)).size, 2);
 });
 
+/** What a person said on a day, as the store gives it back. */
+const saidOn = (then, id, verdict, date = 1) => ({ ...answered(then, id, verdict), at: `2026-10-0${date}T10:00:00.000Z` });
+const OLD_VERSIONS = [120, 121, 122, 123].map((version) => `${version}.0.0.0`);
+/** One phone-size screen whose visitors have several systems. Of those with Windows,
+ * `current` have the newest version. */
+const phoneScreen = ({ windows, current = 0, android, ios }, days = everyDay) => report({ days, ...eachItsPage(
+  [['Windows', windows, OLD_VERSIONS], ['Windows', current, [FULL]], ['Android', android, OLD_VERSIONS], ['iOS', ios, OLD_VERSIONS]].filter(([, visits]) => visits > 0)
+    .flatMap(([operatingSystem, visits, versions]) => versions.map((browserVersion) => device(20, visits / versions.length, { operatingSystem, browserVersion, screenResolution: '375x812', ...unread(visits / versions.length) })))) });
+const withWindows = ({ groups }) => groups.find(({ id }) => id.includes(':windows:')).id;
+const joinedOf = ({ groups }) => groups.find(({ id }) => id.endsWith(':many-systems'));
+
+test('real people stay people when their visits come into a row that Notice calls a bot', () => {
+  const until20 = range(0, 20);
+  const then = phoneScreen({ windows: 800, current: 100, android: 240, ios: 80 }, until20);
+  const now = phoneScreen({ windows: 800, current: 100, android: 240, ios: 160 }, until20);
+  const id = withWindows(then);
+  const row = joinedOf(now);
+  assert.deepEqual([row.verdict, row.certainty, row.visits, split(now, 20)], ['bot', 'high', 1200, [1200, 100, 200]]);
+
+  const word = saidOn(then, id, 'people');
+  const corrected = applyBotCorrections(now, [word]);
+  assertAddsUp(corrected);
+  // 100 of the 900 are still in the row that was answered, and that row follows too.
+  assert.deepEqual(split(corrected, 20), [400, 0, 1100]);
+  assert.equal(corrected.groups.find((group) => group.id === id).verdict, 'people');
+  const mixed = joinedOf(corrected);
+  assert.deepEqual([mixed.verdict, mixed.certainty, mixed.corrected, mixed.days[0].calledPeople], ['bot', 'medium', undefined, 800]);
+  assert.deepEqual(mixed.earlierAnswers, [{ id, verdict: 'people', visits: 800 }]);
+  assert.deepEqual([now, corrected].map(({ notes }) => notes.map(({ text }) => text)), [
+    ['One bot made 1,200 of 1,500 visits, mostly to pages under /items.'], ['One bot made 400 of 1,500 visits.']]);
+  assert.deepEqual([[], [word]].map((words) => planBotAlerts(now, words, [], day(21)).map(({ change, facts }) => [change, facts.bots, facts.certainty])), [[['raise', 1200, 'high']], [['raise', 400, 'medium']]]);
+
+  // Who then looks at the new row decides all of it, and Undo leaves the first answer.
+  const all = { bot: [1200, 0, 300], people: [0, 0, 1500] };
+  for (const [verdict, parts] of Object.entries(all)) for (const newer of [saidOn(now, row.id, verdict, 2), { id: row.id, verdict }]) {
+    const again = applyBotCorrections(now, [word, newer]);
+    assert.deepEqual([split(again, 20), joinedOf(again).earlierAnswers], [parts, undefined], verdict);
+  }
+  assert.deepEqual(applyBotCorrections(now, []), now);
+});
+
+test('people of a busy time stay people when Google Analytics describes their device later', () => {
+  const then = report(busyPage(20, '/recipes/soup', 200));
+  const now = report(walker([20], 320));
+  const [{ id }] = then.crowds;
+  const [people, bot] = ['people', 'bot'].map((verdict) => applyBotCorrections(now, [saidOn(then, id, verdict)]));
+  for (const [corrected, verdict, parts] of [[people, 'people', [120, 0, 400]], [bot, 'bot', [320, 0, 200]]]) {
+    assertAddsUp(corrected);
+    assert.deepEqual([split(corrected, 20), corrected.groups[0].verdict, corrected.groups[0].earlierAnswers], [parts, 'bot', [{ id, verdict, visits: 200 }]]);
+  }
+  // A rule for this device would leave out the people whom somebody confirmed.
+  assert.deepEqual([now, bot, people].map(({ groups: [{ fix }] }) => [fix.conditions !== null, fix.ruleCanFollow]), [[true, false], [true, false], [false, false]]);
+  assert.equal(people.groups[0].fix.text, 'Notice offers no rule, because some of these visits were called real people.');
+  // Who calls all of them a bot later gets the rule.
+  assert.deepEqual(applyBotCorrections(now, [saidOn(then, id, 'people'), saidOn(now, now.groups[0].id, 'bot', 2)]).groups[0].fix, now.groups[0].fix);
+  // A bot that stood beside the busy time got none of them, whatever they became.
+  assert.deepEqual(split(applyBotCorrections(now, [saidOn({ ...then, groups: now.groups }, id, 'people')]), 20), [320, 0, 200]);
+});
+
+test('an answer that moves into other rows never counts a visit twice, and people come before a bot', () => {
+  const soup = (visits) => busyPage(20, '/recipes/soup', visits);
+  const busy = (page, visits, verdict, date) => { const then = report(busyPage(20, page, visits)); return saidOn(then, then.crowds[0].id, verdict, date); };
+  const read = (found, ...words) => {
+    const corrected = applyBotCorrections(found, words);
+    assertAddsUp(corrected);
+    return [split(corrected, 20), ...[...corrected.groups, ...corrected.crowds.filter((crowd) => crowd.earlierAnswers)].map(({ verdict, certainty, direct, earlierAnswers = [] }) => [verdict, certainty, direct.visits, ...earlierAnswers.map((one) => [one.verdict, one.visits])])];
+  };
+  const people = busy('/recipes/soup', 200, 'people', 1);
+  const bot = report(walker([20], 320));
+  const usual = (visits) => ({ devices: [device(20, visits, { ...COMMON, ...unread(visits) })] });
+
+  // Two answers about 400 visits, and a row with 320.
+  assert.deepEqual(read(bot, people, busy('/recipes/stew', 200, 'people', 2)), [[0, 0, 520], ['people', null, 320]]);
+  assert.deepEqual(read(bot, people, busy('/recipes/stew', 200, 'bot', 2)), [[120, 0, 400], ['bot', 'medium', 120, ['bot', 120], ['people', 200]]]);
+  assert.deepEqual(applyBotCorrections(bot, [people]).notes.map(({ text }) => text), ['One bot made 120 of 520 visits.']);
+  // One answer about 200 visits, and two rows with 340: the larger one comes first.
+  const two = report(together(walker([20], 160), walker([20], 180, SECOND)));
+  assert.deepEqual(read(two, people), [[140, 0, 400], ['people', null, 180], ['bot', 'medium', 140, ['people', 20]]]);
+
+  // The usual number moved by ten. Only out of a bot do even those few stay.
+  assert.deepEqual(read(report(together(soup(590), walker([20], 320))), busy('/recipes/soup', 600, 'people', 1)), [[310, 0, 800], ['bot', 'medium', 310, ['people', 10]]]);
+  const beside = report(together(soup(590), usual(300)));
+  assert.deepEqual([300, 320].map((visits) => read(beside, busy('/recipes/soup', visits, 'people', 1))), [
+    [[0, 300, 790], ['unclear', null, 300]], [[0, 270, 820], ['unclear', null, 270, ['people', 30]]]]);
+
+  // A busy time keeps those that somebody called people while they had a device row.
+  const own = (site, verdict, date) => saidOn(report(site), report(site).groups[0].id, verdict, date);
+  assert.deepEqual(read(report(soup(600)), own(usual(200), 'people', 1)), [[0, 400, 400], ['unclear', null, 400, ['people', 200]]]);
+
+  // A row with an answer of its own asks only about visits that have none.
+  const open = [report(usual(600)), own(usual(300), 'bot', 1), people];
+  assert.deepEqual([read(...open)[0], applyBotCorrections(open[0], open.slice(1)).groups[0].outdatedCorrection], [[300, 100, 400], { verdict: 'bot', from: day(20), visits: 100 }]);
+  const mixed = applyBotCorrections(bot, [own(walker([20], 160), 'bot', 1), busy('/recipes/soup', 200, 'people', 2)]);
+  assert.deepEqual([split(mixed, 20), mixed.groups[0].fix.conditions], [[120, 0, 400], null]);
+});
+
+test('an answer about small sites follows the one that grows into a row of its own, and "a bot" only by name', () => {
+  const site = (...visits) => report(together(...visits.map((count, step) => onePhone(20, count, link('Referral', `site-${step + 1}`)))));
+  const [then, now] = [site(95, 40), site(105, 40)];
+  const [{ id }] = then.groups;
+  const own = 'campaign:site-1.example.net';
+  assert.deepEqual([then, now].map(({ groups }) => groups.map((group) => [group.id, group.visits])), [[[id, 135]], [[own, 105], [id, 40]]]);
+  const read = (verdict) => {
+    const corrected = applyBotCorrections(now, [saidOn(then, id, verdict)]);
+    assertAddsUp(corrected);
+    return [split(corrected, 20), ...corrected.groups.map((group) => [group.verdict, group.earlierAnswers])];
+  };
+  // Ten of its visits are new, and nobody has answered about them.
+  assert.deepEqual(read('people'), [[0, 10, 335], ['unclear', [{ id, verdict: 'people', visits: 95 }]], ['people', undefined]]);
+  assert.deepEqual(read('bot'), [[40, 105, 200], ['unclear', [{ id, verdict: 'bot', visits: 95 }]], ['bot', undefined]]);
+  // One press brings "a bot" back for all of the new row.
+  assert.deepEqual(split(applyBotCorrections(now, [saidOn(then, id, 'bot'), { id: own, verdict: 'bot' }]), 20), [145, 0, 200]);
+  // When nothing else came, the whole new row is people.
+  const same = { ...now, groups: now.groups.map((group) => (group.id === own ? { ...group, visits: 95, days: [{ ...group.days[0], visits: 95 }] } : group)) };
+  const [row] = applyBotCorrections(same, [saidOn(then, id, 'people')]).groups;
+  assert.deepEqual([row.verdict, row.answeredAs, row.earlierAnswers], ['people', id, undefined]);
+});
+
+test('"a bot" about one system of a screen is named when Notice joins the systems into a new row', () => {
+  const [then, now] = [phoneScreen({ windows: 60, android: 32, ios: 8 }), phoneScreen({ windows: 60, android: 32, ios: 16 })];
+  const id = withWindows(then);
+  const corrected = applyBotCorrections(now, [saidOn(then, id, 'bot')]);
+  assert.deepEqual([then, now, corrected].map((found) => split(found, 20)[0]), [0, 0, 0]);
+  assert.deepEqual(corrected.groups.map((group) => [group.id, group.verdict, group.earlierAnswers]), [[joinedOf(now).id, 'unclear', [{ id, verdict: 'bot', visits: 60 }]]]);
+});
+
+test('"a bot" before "real people" does not come back for what a newer "a bot" leaves out', () => {
+  const site = (visits) => report(together(campaign(20, visits, visits / 2)));
+  const word = (visits, verdict, date) => saidOn(site(visits), site(visits).crowds[0].id, verdict, date);
+  // The same busy day, seen with 800 visits, then as people, and then with 400.
+  const [{ id }] = site(800).crowds;
+  const other = { ...word(800, 'people', 2), id: id.replace(day(20), day(19)) };
+  const last = { ...word(400, 'bot', 3), id: id.replace(day(20), day(18)) };
+  for (const words of [[word(800, 'bot'), other, last], [last, other, word(800, 'bot')]]) assert.equal(on(applyBotCorrections(site(800), words), 20).bots, 400);
+});
+
 test('the note with an answer keeps its mark, and words of a person are no mark', () => {
   const found = report(walker([20], 300));
   const mark = botMark(found, found.groups[0].id);
   const key = botDecisionKey(found.groups[0].id);
   const read = (note) => botCorrections([{ kind: 'finding', key, status: 'dismissed', note }])[0];
   assert.deepEqual(read(botMarkNote(mark)), { id: found.groups[0].id, verdict: 'people', mark });
-  assert.equal('shown' in mark, false, 'an odd device goes on by its looks');
   const usual = report({ devices: [device(20, 300, { ...COMMON, ...unread(300) }), device(22, 200, { ...COMMON, ...unread(200) })] });
   assert.deepEqual(botMark(usual, usual.groups[0].id).shown, [300, 0, 200]);
-  assert.equal('shown' in read(botMarkNote({ ...mark, to: '2026-13-45', shown: [300] })).mark, false);
+  assert.equal(read(botMarkNote({ ...mark, to: '2026-13-45', shown: [300] })).mark, null);
   assert.ok(botMarkNote(mark).length < 2000);
   const beside = { ...mark, beside: ['device:chrome:windows:1366x1366:en-us'] };
   assert.deepEqual(read(botMarkNote(beside)).mark, beside);

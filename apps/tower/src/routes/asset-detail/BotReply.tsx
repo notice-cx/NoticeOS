@@ -1,9 +1,10 @@
 import { Bot, Undo2, UserRound } from "lucide-react";
 import { useId, type MouseEvent } from "react";
+import { listed } from "@noticeos/contract/bot-bursts";
 import type { OutdatedCorrection } from "@noticeos/contract/bot-detector";
 import { Button } from "@/components/ui/button";
 import type { FindingDecision } from "@/hooks/useFindingDecisions";
-import { formatSeriesDate } from "@/lib/format";
+import { formatInt, formatSeriesDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { countVisits, dayRange } from "./bot-figures";
 
@@ -13,7 +14,9 @@ export interface Answering {
   given: FindingDecision | null;
   /** The day it was saved, once the store has it. */
   on: string | null;
-  /** Absent for somebody who may read this product and not change it. */
+  /** Answers about some of these visits, given while another row had them. */
+  earlier?: readonly { verdict: "bot" | "people"; visits: number; on: string | null }[];
+  /** With null it takes back `given`, or without one those of `earlier`. Absent for somebody who may read this product and not change it. */
   answer?: (next: FindingDecision | null) => void;
 }
 
@@ -21,6 +24,24 @@ const ANSWER = {
   dismissed: { Icon: UserRound, ask: "These are real people", said: "Marked as real people" },
   marked: { Icon: Bot, ask: "This is a bot", said: "Marked as a bot" },
 } as const;
+
+/** What the person said before about some of the visits, newest first. People stay
+ * people wherever their visits are. "A bot" is only named: the person never saw the
+ * rest of this row, so it asks whether that is the bot too. */
+function Earlier({ earlier, id, asks }: { earlier: NonNullable<Answering["earlier"]>; id: string; asks: boolean }) {
+  const said = (verdict: "bot" | "people") => {
+    const answers = earlier.filter((answer) => answer.verdict === verdict);
+    const days = [...new Set(answers.flatMap(({ on }) => on ?? []))].sort();
+    const visits = formatInt(answers.reduce((sum, answer) => sum + answer.visits, 0));
+    return answers.length === 0 ? null : `You called ${visits} of these visits ${verdict === "bot" ? "a bot" : "real people"}${days.length > 0 ? ` on ${listed(days.map((day) => formatSeriesDate(day)))}` : ""}`;
+  };
+  const [people, bot] = [said("people"), said("bot")];
+  return (
+    <p id={id} className="m-0 w-full max-w-prose text-sm leading-relaxed text-foreground" data-bot-earlier="">
+      {[people && `${people}, and they count as people.`, bot && `${bot}. They are in a new row now.${asks ? " Is all of it a bot?" : ""}`].filter(Boolean).join(" ")}
+    </p>
+  );
+}
 
 /** The two answers, or the one that was given with the way back. An answer
  * belongs to what the person saw. The detection leaves out of it what can be
@@ -43,8 +64,9 @@ export function Reply({ name, answering, settled, outdated, leftAs = ", so they 
   /** Beside an action that matters more. */
   quiet?: boolean;
 }) {
-  const { given, on, answer } = answering;
+  const { given, on, earlier = [], answer } = answering;
   const said = useId();
+  const before = useId();
   const also = useId();
   // Safari does not focus a button that is clicked, and the keyboard's place is
   // kept from there once the button has given way to the other ones.
@@ -53,14 +75,18 @@ export function Reply({ name, answering, settled, outdated, leftAs = ", so they 
     const { Icon, ask } = ANSWER[next];
     return <Button key={next} type="button" variant="outline" size="sm" className={cn(quiet && "bg-transparent font-normal text-secondary-foreground shadow-none")} aria-label={`${ask}: ${name}`} aria-describedby={elsewhere ? also : undefined} onClick={press(next)}><Icon aria-hidden />{ask}</Button>;
   });
-  const undo = <Button type="button" variant="outline" size="sm" aria-label={`Undo the answer about ${name}`} aria-describedby={said} onClick={press(null)}><Undo2 aria-hidden />Undo</Button>;
+  const undo = <Button type="button" variant="outline" size="sm" aria-label={`Undo the ${given ? "" : "earlier "}answer about ${name}`} aria-describedby={given ? said : before} onClick={press(null)}><Undo2 aria-hidden />Undo</Button>;
+  const told = earlier.length > 0 ? <Earlier id={before} earlier={earlier} asks={given === null && answer !== undefined} /> : null;
   const marked = given ? <><strong className="font-semibold text-foreground">{ANSWER[given].said}</strong>{on ? ` on ${formatSeriesDate(on)}` : ""}.</> : null;
   if (given && settled && !outdated) {
     return (
-      <p role="status" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-secondary-foreground" data-bot-answer="" data-bot-answered={given}>
-        <span id={said}>{marked} The numbers on this page follow this answer.</span>
-        {answer ? undo : null}
-      </p>
+      <>
+        <p role="status" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-secondary-foreground" data-bot-answer="" data-bot-answered={given}>
+          <span id={said}>{marked} The numbers on this page follow this answer.</span>
+          {answer ? undo : null}
+        </p>
+        {told}
+      </>
     );
   }
   const left = given ? (
@@ -70,12 +96,13 @@ export function Reply({ name, answering, settled, outdated, leftAs = ", so they 
         : "It does not cover these visits: they can be somebody else's, so Notice shows its own answer again."}
     </p>
   ) : null;
-  if (!answer) return left;
+  if (!answer) return <>{left}{told}</>;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-bot-answer="">
       {left}
+      {told}
       {question ? <span className="text-sm text-foreground">{question}</span> : null}
-      <span className="flex flex-wrap gap-2">{buttons}{given && settled ? undo : null}</span>
+      <span className="flex flex-wrap gap-2">{buttons}{given ? settled && undo : told && undo}</span>
       {elsewhere ? (
         <span id={also} className="text-xs text-muted-foreground" data-bot-answer-also="">
           An answer also counts for {countVisits(elsewhere.visits)} on {elsewhere.from === elsewhere.to ? "" : "other days, "}{dayRange(elsewhere.from, elsewhere.to)}.

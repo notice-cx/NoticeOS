@@ -382,6 +382,36 @@ test('"a bot" never decides a visit that the row did not show, whatever row it i
   assert.ok(renamed > 0, 'no busy time got another name');
 });
 
+test('visits that a person called real people are never a bot later, whatever row they are in', () => {
+  /** Browser and screen, which a visit keeps. */
+  const deviceOf = (id) => id.split(':').filter((part, index) => index === 1 || /^\d+x\d+$/.test(part)).join();
+  let followed = 0;
+  onEverySite(({ morningAfter }) => {
+    const reports = MORNINGS.map(morningAfter);
+    const botsOf = (report) => report.groups.filter((group) => group.verdict === 'bot');
+    for (const [index, then] of reports.entries()) for (const report of reports.slice(index + 1)) {
+      const beside = new Set(itemsOf(then).map(({ id }) => id));
+      const added = botsOf(report).filter(({ id }) => !beside.has(id));
+      if (added.length === 0) continue;
+      for (const item of itemsOf(then)) {
+        const word = answer(then, item, 'people');
+        const corrected = applyBotCorrections(report, [word]);
+        const rows = added.filter(({ id }) => item.kind !== 'device' || deviceOf(id) === deviceOf(item.id));
+        for (const [date, shown] of visitsOf(item)) {
+          const [before, after] = [report, corrected].map(({ days }) => days.find((entry) => entry.date === date)?.bots ?? 0);
+          // What the answered row does not have any more, as far as new bots can have it.
+          const own = sum(itemsOf(corrected).filter((one) => one.corrected && (one.answeredAs ?? one.id) === item.id).map((one) => visitsOf(one).get(date) ?? 0));
+          const moved = Math.min(shown - own, sum(rows.map((row) => (shownBy(row).get(date) ?? [0])[0])));
+          assert.ok(before - after >= moved, `${moved} visits of ${date} from ${item.id} became bots`);
+          if (moved > 0) followed += 1;
+        }
+        for (const entry of corrected.days) assert.equal(sum(PLACES.map((place) => entry[place] ?? 0)), entry.visits);
+      }
+    }
+  }, sites.filter(({ names }) => names.includes('phoneBot')));
+  assert.ok(followed > 0, 'no such visits came into a row that Notice calls a bot');
+});
+
 test('"a bot" about an odd device goes on, and leaves out the people who begin to use it and read', () => {
   const goesOn = new Map();
   onEverySite(({ morningAfter, came }) => {

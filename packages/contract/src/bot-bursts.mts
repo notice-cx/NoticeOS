@@ -74,7 +74,7 @@ export const isLarge = (bots: number, day: BotDay): boolean => bots >= LARGE.vis
 export const isLikelyBot = (group: BotGroup): boolean => group.verdict === 'bot';
 
 /** The visits of a group's day that share its verdict. */
-export const certain = ({ visits, unclear, notChecked = 0 }: BotGroup['days'][number]): number => visits - unclear - notChecked;
+export const certain = ({ visits, unclear, notChecked = 0, calledPeople = 0 }: BotGroup['days'][number]): number => visits - unclear - notChecked - calledPeople;
 
 /** Groups that are followed together, and the days that can show them. */
 interface Track { groups: BotGroup[]; days: BotDay[]; on: Map<string, number> }

@@ -246,6 +246,8 @@ function Pages({ group }: { group: BotGroup }) {
   );
 }
 
+const calledBot = ({ earlier = [] }: Answering): boolean => earlier.some(({ verdict }) => verdict === "bot");
+
 export function GroupRow({ group, from, to, reportDays, visits, answering, action, note }: {
   group: BotGroup;
   from: string;
@@ -266,7 +268,7 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
   // Notice has said that a likely bot is one, so the row asks only for the
   // correction, and the evidence stands before the other answer. An unclear
   // group asks for both, and so does one whose earlier answer no longer holds.
-  const onlyCorrects = answering.given === null && found === "bot";
+  const onlyCorrects = answering.given === null && found === "bot" && !calledBot(answering);
   const unseen = withoutDetails(group, from, to);
   const title = group.certainty && !settled ? `Why Notice is ${CERTAINTY_WORD[group.certainty].toLowerCase()}` : "What Notice saw";
   return (
@@ -291,7 +293,7 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
           ) : null}
           <div className="flex min-w-0 flex-col gap-6">
             <Evidence title={title} evidence={group.evidence} missing={group.missing} />
-            {onlyCorrects ? <Reply {...reply} offer={["marked"]} question="Can you confirm it?" /> : null}
+            {onlyCorrects ? <Reply {...reply} answering={{ ...answering, earlier: [] }} offer={["marked"]} question="Can you confirm it?" /> : null}
           </div>
           <div className="flex min-w-0 flex-col gap-6">
             <Pages group={group} />
@@ -308,7 +310,7 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
       }
     >
       {note ? <p className="m-0 mb-2 text-sm leading-relaxed text-foreground wrap-anywhere">{note}</p> : null}
-      {!answering.answer && !answering.given ? null
+      {!answering.answer && !answering.given && !answering.earlier?.length ? null
         : <Reply {...reply} offer={onlyCorrects ? ["dismissed"] : ["dismissed", "marked"]} quiet={onlyCorrects} />}
     </Row>
   );
@@ -338,9 +340,9 @@ export function CrowdRow({ crowd, answering }: { crowd: BotCrowd; answering: Ans
         </div>
       }
     >
-      {!answering.answer && !answering.given ? null
+      {!answering.answer && !answering.given && !answering.earlier?.length ? null
         : <Reply name={crowd.title} answering={answering} settled={settled} outdated={crowd.outdatedCorrection} leftAs=""
-            offer={found === "people" && answering.given !== "dismissed" ? ["marked"] : ["dismissed", "marked"]} />}
+            offer={found === "people" && answering.given !== "dismissed" && !calledBot(answering) ? ["marked"] : ["dismissed", "marked"]} />}
     </Row>
   );
 }
