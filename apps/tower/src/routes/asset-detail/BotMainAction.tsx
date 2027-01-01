@@ -7,6 +7,7 @@ import { shiftLabel } from "@shared/surface";
 import { Button } from "@/components/ui/button";
 import { coversPart, isFixable, mayGetRule, noRuleReason, type FixableBot } from "@/lib/bot-fix-task";
 import { formatInt, formatSeriesDate } from "@/lib/format";
+import type { BotFixed } from "./bot-fixes";
 import { countVisits, dayList, floorPercent, knownByDay, manyAreOdd, oddIsLarge } from "./bot-figures";
 
 /** The section the main action leads to when nothing needs a fix. */
@@ -148,9 +149,9 @@ export function MainAction({ answer, product, next, working, away, finished, bus
   /** A bot that has not come for several days and that the detection does not
    * call gone yet, and the visits since. Nothing else needs work then. */
   away: { bot: BotGroup; since: BotParts | null } | null;
-  /** The largest bot that needs nothing any more, the day its fix went live, and
-   * the visits since it was last seen. */
-  finished: { bot: BotGroup; fixedOn: string | null; since: BotParts | null } | null;
+  /** The largest bot that needs nothing any more, its fix that is live, and the
+   * visits since it was last seen. */
+  finished: { bot: BotGroup; fix: BotFixed | null; since: BotParts | null } | null;
   /** The largest busy time that a person called a bot. */
   busyTime: string | null;
   bots: number;
@@ -196,10 +197,10 @@ export function MainAction({ answer, product, next, working, away, finished, bus
   // The line above the action says when the bot it is about was last seen.
   if (away) return <Since {...shared} bot={away.bot} parts={away.since} lead={obvious(away.bot) ? null : <>One bot{lastSeen(away.bot)}</>} />;
   if (!next && finished) {
-    const { bot, fixedOn, since } = finished;
+    const { bot, fix, since } = finished;
     return (
-      <Since {...shared} bot={bot} parts={since} lead={<><Strong>Nothing is left to fix.</Strong> {fixedOn
-        ? <>The fix for <BotCalled bot={bot} answer={answer} /> went live on {formatSeriesDate(fixedOn)}. "After a fix" below shows what became of it.</>
+      <Since {...shared} bot={bot} parts={since} lead={<><Strong>{fix?.result.partly ? "Notice has no further fix." : "Nothing is left to fix."}</Strong> {fix
+        ? <>The fix for <BotCalled bot={bot} answer={answer} /> went live on {formatSeriesDate(fix.on)}{fix.result.partly ? " and keeps out the part that a rule can match" : ""}. "After a fix" below shows what became of it.</>
         : obvious(bot) ? null : <>The largest bot{lastSeen(bot)}</>}</>} />
     );
   }

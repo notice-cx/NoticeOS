@@ -172,9 +172,13 @@ These numbers come from Google Analytics' report about devices. That report coun
 | leave visitors who do not match the rule counted | remove visits that Google Analytics already counted |
 | wait for your approval before it is published | publish anything by itself |
 
-Sometimes a rule can keep out only a part of a bot, because on its other systems people have the same screen. The text beside the button then says how large that part is, such as **25% of its visits**. The others still come.
+Sometimes a rule can keep out only a part of a bot, because on its other systems people have the same screen. The text beside the button then says how large that part is, such as **25% of its visits**. The others still come, and **After a fix** looks only at the visits that the rule matches.
 
-Notice offers a fix only for a bot that it is very sure of. For any other bot the page says why there is none:
+Notice offers a fix by itself only for a bot that it is very sure of. For a bot that it is less sure of, and for an unclear group, your answer **This is a bot** can bring the fix, because then you are the one who is sure. Before you create the task, read **Who it could wrongly affect**: real people with the same device are left out of Google Analytics too.
+
+When you say **These are real people** about a bot whose task is still open, the task stays in the row, and the row tells you to close it. Close it as **Won't do**, because the finished task would leave these people out.
+
+For any other bot the page says why there is no fix:
 
 - **Too early for a fix.** Google Analytics is still counting the bot's days. The page names them. If the numbers hold, Notice offers a fix then.
 - **The bot has no fix.** People could have the same browser, system and screen, and a rule would leave them out too. The opened row says who they could be.
@@ -194,9 +198,10 @@ Once the task is finished, **After a fix** compares the days before and after.
 | Result | What it means |
 |---|---|
 | **Fixed on Jun 24** | The bot is gone, or almost none of its visits are left. |
+| **Partly fixed on Jun 24** | The visits that the rule matches are gone. Others of the same bot still come, and Notice has no rule for them. |
 | **Still coming** | The bot still makes visits, or it came back after quiet weeks. **Fix this** is offered again. |
 | **Too early to tell** | There are fewer than five finished days since the change, or fewer than twice the bot's longest pause. It can take a week or more. |
-| **Not known** | There is nothing from before the change to compare with, or the bot was always too small to see it leave. |
+| **Not known** | There is nothing from before the change to compare with, or Notice cannot see whether the bot still comes. The row says why. |
 
 Notice takes the day from the release that names the task, and otherwise from the day the task was closed as done. A task closed for another reason, such as **Won't do**, gives no day. So the task asks for its ID in the commit or the release note before the change is published. See [Record your releases](/guides/record-your-releases).
 

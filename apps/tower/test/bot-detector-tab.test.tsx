@@ -16,7 +16,7 @@ import { BotDetectorTab } from "@/routes/asset-detail/BotDetectorTab";
 import { GroupRow } from "@/routes/asset-detail/BotRows";
 import { SessionsPanel } from "@/routes/asset-detail/PeopleOnly";
 import { peopleOnlyPath } from "@/routes/asset-detail/bot-figures";
-import { exampleBotReport, exampleDays, exampleSite, exampleVisitors, type ExampleVisits } from "../../../scripts/demo-bot-visits.mts";
+import { exampleBotReport, exampleDays, exampleSite, exampleVisitors, type ExampleVisitor, type ExampleVisits } from "../../../scripts/demo-bot-visits.mts";
 import { everyTabPayload } from "./asset-detail-fixture";
 
 const END = "2026-07-04";
@@ -699,10 +699,10 @@ describe("Fix this", () => {
     });
   });
 
-  it("says how much of the bot a rule keeps out, and is done once that rule is live", () => {
-    const phone = report({ crowds: [], visitors: [exampleVisitors(END, 1400)[1]!] });
+  it("says how much of the bot a rule keeps out, and is done only once that part is gone", () => {
+    const visitor = exampleVisitors(END, 1400)[1]!;
+    const phone = report({ crowds: [], visitors: [visitor] });
     const bot = phone.groups[0]!;
-    const part = `${bot.fix.catches} of its ${bot.visits.toLocaleString("en-US")} visits`;
     const { unmount } = open(detail(phone));
     // A percentage: the visits are those of the whole report, and the figures
     // beside it are about fewer days.
@@ -710,9 +710,42 @@ describe("Fix this", () => {
       new RegExp(`keep a part of .* out of Google Analytics, ${Math.floor((bot.fix.catches * 100) / bot.visits)}% of its visits\\.`));
     unmount();
     const id = botDecisionKey(bot.id);
-    open(detail(phone, { handoffTasks: [{ kind: "finding", key: id, rule: id, taskId: "med-12", status: "closed", closedAt: "2026-06-25T18:00:00Z" }], annotations: { items: [], olderCount: 0 } }));
-    expect(document.querySelector("[data-bot-fix-this]")).toBeNull();
-    expect(document.querySelector("[data-bot-fixed]")).toHaveTextContent(`The rule covers ${part}`);
+    const fixed = { handoffTasks: [{ kind: "finding" as const, key: id, rule: id, taskId: "med-12", status: "closed" as const, closedAt: "2026-06-25T18:00:00Z" }], annotations: { items: [], olderCount: 0 } };
+    // The change did nothing: the bot needs a fix as much as before.
+    const unchanged = open(detail(phone, fixed));
+    expect(document.querySelector("[data-bot-fixed]")).toHaveTextContent(`Still coming${bot.name}The rule matches ${bot.fix.catches} of its ${bot.visits.toLocaleString("en-US")} visits`);
+    expect(document.querySelector("[data-bot-fix-this]")).toBeInTheDocument();
+    unchanged.unmount();
+
+    const { conditions } = bot.fix;
+    const until = (day: string, systems: string[], from = ""): ExampleVisitor => ({ ...visitor, systems, visits: (date) => (date >= from && date <= day ? visitor.visits(date) * 10 : 0) });
+    const worked = report({ crowds: [], visitors: [until("2026-06-25", visitor.systems),
+      until(END, visitor.systems.filter((system) => !conditions!.operatingSystems.includes(system)), "2026-06-26")] });
+    expect(worked.groups[0]!.id).toBe(bot.id);
+    open(detail(worked, fixed));
+    expect(document.querySelector("[data-bot-fixed]")).toHaveTextContent(/^Partly fixed on Jun 25.* The others still come\./);
+    expect(screen.queryByRole("button", { name: /^Fix this/ })).toBeNull();
+    expect(document.querySelector("[data-bot-advice]")).toHaveTextContent(/^Notice has no further fix\. The fix for .* keeps out the part that a rule can match\./);
+  });
+
+  it("keeps the open task in view when the person says that these are real people", () => {
+    const daily = site.groups.find((group) => group.fix.conditions && group.id.endsWith("many-systems"))!;
+    const key = botDecisionKey(daily.id);
+    const handoff = { kind: "finding" as const, key, rule: key, taskId: "med-12", status: "open" as const, closedAt: null };
+    open(detail(site, { handoffTasks: [handoff] }));
+    expect(row(daily.name)).not.toHaveTextContent("so that these people stay counted");
+    press(`These are real people: ${daily.name}`);
+    expect(row(daily.name)).toHaveTextContent("med-12");
+    expect(row(daily.name)).toHaveTextContent('Close it as "Won\'t do", so that these people stay counted.');
+  });
+
+  it("says what a live rule does to visitors whom the person calls real people", () => {
+    const daily = site.groups.find((group) => group.fix.conditions && group.id.endsWith("many-systems"))!;
+    const key = botDecisionKey(daily.id);
+    open(detail(site, { handoffTasks: [{ kind: "finding", key, rule: key, taskId: "med-12", status: "closed", closedAt: "2026-06-25T18:00:00Z" }], annotations: { items: [], olderCount: 0 } }));
+    expect(document.querySelector("[data-bot-fixed]")).not.toHaveTextContent("real people");
+    press(`These are real people: ${daily.name}`);
+    expect(document.querySelector("[data-bot-fixed]")).toHaveTextContent("While the rule is in place, Google Analytics does not count them.");
   });
 
   it("calls a bot gone only when the detection does", () => {

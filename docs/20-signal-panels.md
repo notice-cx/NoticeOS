@@ -570,7 +570,14 @@ Windows and not on a Mac.
   screen size. It states how many other listed visits have that size, how many
   the rule would leave out, and how many visits GA4 does not describe. Without a
   rule `conditions` is null and `text` has the reason. `ruleCanFollow` is true
-  when only the days that GA4 is still counting stand in the way.
+  when only the days that GA4 is still counting stand in the way. `fixIfBot` is
+  what `fix` becomes when a person calls the group a bot. When the rule matches
+  only a part of the group's visits, `ruled` holds that part with its own days and
+  status, and the result of a fix is read from it.
+- **The report stays under about 500 kB**, because Notice stores an analysis of at
+  most 1 MB. When the groups of a long history do not fit, the bots
+  keep their rows first and then the largest unclear groups. The others are only
+  counted in `groupsNotListed`, and their visits stay in the days.
 - **A person's answer** replaces the verdict in every number: the days, the
   share, the alert and the finding about direct visits. It is stored with what
   the group looked like in the report that the person saw, and it always holds for

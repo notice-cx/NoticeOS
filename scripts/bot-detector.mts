@@ -176,6 +176,9 @@ const WRONGLY_AFFECTED = 0.01;
 
 /** Groups in the report. Bots are what the owner acts on, so they get the room. */
 const LISTED = { bot: 40, unclear: 20, crowds: 20, examples: 5, sections: 5, technical: 8 };
+/** Notice stores an analysis only up to a million bytes, and a group grows with
+ * each day it comes. This leaves half of them to the other sections. */
+const REPORT_BYTES = 500_000;
 
 const DEVICES = 'Google Analytics visitors by device';
 const LANDINGS = 'Google Analytics visitors by landing page and screen';
@@ -1565,6 +1568,9 @@ const examplesOf = (rows: { page: number; visits: number }[], pages: VisitorPage
 const noFix = (why: string, affected: string, more: Partial<BotFix> = {}): BotFix =>
   ({ text: why, conditions: null, ruleCanFollow: false, catches: 0, othersMatched: 0, sameScreen: 0, affected, tests: [], ...more });
 
+const matcher = ({ browsers, operatingSystems, screens }: NonNullable<BotFix['conditions']>) => (row: DeviceRow): boolean =>
+  browsers.includes(row.browser) && operatingSystems.includes(row.os) && screens.includes(row.screen);
+
 /**
  * What a page could check to leave this group out of analytics, or why Notice
  * offers nothing. Only a device that contradicts itself makes a rule, for one
@@ -1581,14 +1587,17 @@ function fixFor({ rows, judged }: Pick<Candidate, 'rows' | 'judged'>, all: Devic
   if (!isSure) {
     // With finished numbers like these it gets a rule, unless the rule itself
     // would match other visitors.
-    const ruleCanFollow = judged.sureOnceCounted === true && fixFor({ rows, judged }, all, notDescribed, true).conditions !== null;
+    const isPossible = fixFor({ rows, judged }, all, notDescribed, true).conditions !== null;
+    const ruleCanFollow = judged.sureOnceCounted === true && isPossible;
     return noFix(ruleCanFollow ? 'Notice offers a rule once Google Analytics has finished counting these days, if the numbers stay like this.'
-      : 'Notice offers a rule only for a bot that it is very sure of.', `A rule could leave out ${CONTRADICTIONS[kind].who}.`, { ruleCanFollow });
+      : isPossible ? 'Notice is not sure enough to offer a rule by itself. It offers one when a person says that this is a bot.'
+        : 'Notice offers a rule only for a bot that it is very sure of.', `A rule could leave out ${CONTRADICTIONS[kind].who}.`, { ruleCanFollow });
   }
   const systems = systemsOf(rows.filter((row) => contradiction(row) !== null));
   const device = `${browser} on ${listed(systems.map(systemName), 5)} with a ${size} screen`;
   const own = new Set<DeviceRow>(rows);
-  const matches = (row: DeviceRow) => row.browser === browser && row.screen === screen && systems.includes(row.os);
+  const conditions = { browsers: [browser], operatingSystems: [...systems].sort(), screens: [screen] };
+  const matches = matcher(conditions);
   const catches = visitsOf(rows.filter((row) => matches(row) && !row.sourced));
   const sameScreen = visitsOf(all.filter((row) => row.screen === screen && (row.sourced || !own.has(row))));
   const othersMatched = visitsOf(all.filter((row) => matches(row) && (row.sourced || !own.has(row))));
@@ -1600,8 +1609,7 @@ function fixFor({ rows, judged }: Pick<Candidate, 'rows' | 'judged'>, all: Devic
   }
   const uncovered = total - catches;
   return {
-    conditions: { browsers: [browser], operatingSystems: [...systems].sort(), screens: [screen] },
-    ruleCanFollow: false, catches, othersMatched, sameScreen,
+    conditions, ruleCanFollow: false, catches, othersMatched, sameScreen,
     text: `Do not count a visit when the browser is ${browser}, the system is ${systems.map(plainSystem).join(' or ')} and the screen is exactly ${size}.` +
       (uncovered >= total * 0.1 ? ` This covers ${formatCount(catches)} of its ${formatCount(total)} visits.${hasSign(judged, 'changes-system') ? ' On its other systems real phones have the same screen.' : ''}` : ''),
     affected: `The rule would also leave out ${CONTRADICTIONS[kind].who}. ${counted}`,
@@ -1610,6 +1618,16 @@ function fixFor({ rows, judged }: Pick<Candidate, 'rows' | 'judged'>, all: Devic
       'Open it on an ordinary computer and on a phone. Both visits are counted.',
     ],
   };
+}
+
+/** The visits that a rule matches, as a group of their own, or nothing when the
+ * rule matches all of them. */
+function ruledPart(rows: Some<DeviceRow>, { conditions }: BotFix, statusOf: (days: Some<BotGroupDay>, rows: Some<DeviceRow>) => BotGroup['status']): Pick<BotGroup, 'ruled'> {
+  const matches = conditions && matcher(conditions);
+  const part = matches ? some(rows.filter((row) => matches(row) && !row.sourced)) : null;
+  if (!part || part.length === rows.length) return {};
+  const days = groupDays(part, true, null);
+  return { ruled: { visits: visitsOf(part), firstSeen: days[0].date, lastSeen: lastOf(days).date, status: statusOf(days, part), days: days.map(({ date, visits }) => ({ date, visits })) } };
 }
 
 function technical(rows: DeviceRow[]): BotGroup['technical'] {
@@ -2379,6 +2397,8 @@ function campaignGroup(
 
 export type BotFamilies = ReadonlyMap<string, readonly Row[]>;
 
+const bytesOf = (part: unknown): number => new TextEncoder().encode(JSON.stringify(part)).length;
+
 /**
  * The report for a panel. A fault in here costs this section only, and never the
  * rest of the site's analysis. The report then says that it failed, which no
@@ -2447,18 +2467,21 @@ export function detectBots(families: BotFamilies): BotReport {
     const last = lastOf(days).date;
     const largest = days.reduce((left, right) => (right.visits > left.visits ? right : left));
     const support = isBot && largest.visits >= MIN_ORDINARY_VISITS ? posthog(largest.date, largest.visits) : null;
+    const statusOf = (on: Some<BotGroupDay>, own: Some<DeviceRow>) => groupStatus(on, deviceDays, doubtAbout(own, devices, deviceMarks));
+    const surely = fixFor(candidate, devices, notDescribed, true);
     return {
       id: candidate.id, kind: 'device', name: candidate.name,
       verdict: judged.verdict, certainty: judged.certainty, leaning: judged.leaning, ...inReport(judged),
       visits: visitsOf(rows), firstSeen: days[0].date, lastSeen: last, days,
-      status: groupStatus(days, deviceDays, doubtAbout(rows, devices, deviceMarks)),
+      status: statusOf(days, rows),
       provisionalDates: days.filter((day) => deviceMarks.get(day.date)?.provisional).map((day) => day.date),
       evidence: [...judged.evidence, ...(support ? [support] : [])],
       missing: judged.missing,
       pages: pagesOf(candidate, crawls, walkersOn, pages),
-      fix: isBot ? fixFor(candidate, devices, notDescribed, judged.certainty === 'high')
+      fix: judged.certainty === 'high' && isBot ? surely : isBot ? fixFor(candidate, devices, notDescribed, false)
         : noFix('Notice offers no rule while it cannot tell what this is.', 'A rule could leave out people.'),
-      ...(judged.certainty === 'high' ? {} : { fixIfBot: fixFor(candidate, devices, notDescribed, true) }),
+      ...(judged.certainty === 'high' ? {} : { fixIfBot: surely }),
+      ...ruledPart(rows, surely, statusOf),
       direct: directOf(rows),
       technical: technical(rows),
     };
@@ -2494,10 +2517,11 @@ export function detectBots(families: BotFamilies): BotReport {
     seen: deviceDays.all.length > 0 ? deviceDays : seenDays(pageMarks, end), marks: deviceMarks, missing,
   });
   const all = [...deviceGroups, ...campaigns, ...pageGroups].sort((left, right) => right.visits - left.visits || left.id.localeCompare(right.id));
+  let bytes = bytesOf([days, crowds]);
   const groups = [
     ...all.filter((group) => group.verdict === 'bot').slice(0, LISTED.bot),
     ...all.filter((group) => group.verdict === 'unclear' && group.visits >= MIN_BOT_VISITS).slice(0, LISTED.unclear),
-  ];
+  ].filter((group) => (bytes += bytesOf(group)) <= REPORT_BYTES);
   const shown = new Set(groups);
   const hidden = all.filter((group) => !shown.has(group));
 

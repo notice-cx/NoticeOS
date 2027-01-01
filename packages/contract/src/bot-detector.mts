@@ -135,6 +135,9 @@ export interface BotGroup {
   /** What `fix` becomes when a person calls it a bot. Absent when Notice is very
    * sure itself. */
   fixIfBot?: BotFix;
+  /** The visits that the rule of either matches, when those are not all: a fix can
+   * stop only these. Absent without a rule, and where it matches every visit. */
+  ruled?: Pick<BotGroup, 'visits' | 'firstSeen' | 'lastSeen' | 'status'> & { days: { date: string; visits: number }[] };
   /** The group's Direct visits, and how many of them GA4 counted as engaged. */
   direct: { visits: number; engaged: number | null };
   technical: {
@@ -795,8 +798,12 @@ export interface BotFixResult {
   /** `unknown`: there is nothing from before the fix to compare with, or the bot
    * could hide below what GA4 lists. */
   state: 'gone' | 'still-here' | 'too-early' | 'unknown';
-  /** One or two plain sentences. */
+  /** True when the visits that the rule matches are gone and others of the bot
+   * still come. */
+  partly: boolean;
+  /** In plain sentences. */
   text: string;
+  /** Only the visits that the rule matches, when it cannot match all. */
   before: BotFixSide | null;
   after: BotFixSide | null;
   /** Days since the fix that GA4 is still counting. They prove nothing yet. */
@@ -814,10 +821,13 @@ const perDay = (side: BotFixSide): string => {
 };
 
 /** What became of a group since a fix went live on a date (YYYY-MM-DD). The day
- * itself is on neither side, because it had both. */
+ * itself is on neither side, because it had both. A rule that matches a part of the
+ * group is judged by that part: the others come whether it works or not. */
 export function compareBotFix(report: BotReport, groupId: string, fixedOn: string): BotFixResult {
-  const group = report.groups.find((entry) => entry.id === groupId);
+  const whole = report.groups.find((entry) => entry.id === groupId);
+  const group = whole && { ...whole, ...whole.ruled };
   const visits = new Map(group?.days.map((day) => [day.date, day.visits]));
+  const all = new Map(whole?.days.map((day) => [day.date, day.visits]));
   // A page crawl on days without device data is looked for on every day.
   const days = report.days.filter((day) => day.basis === 'devices' || group?.kind === 'page-crawl');
   const side = (part: BotDay[]): BotFixSide | null => {
@@ -828,13 +838,21 @@ export function compareBotFix(report: BotReport, groupId: string, fixedOn: strin
       : null;
   };
   // From its first visit, so quiet weeks before the bot came do not make it look small.
-  const before = side(days.filter((day) => day.date < fixedOn && group !== undefined && day.date >= group.firstSeen));
+  const earlier = days.filter((day) => day.date < fixedOn && group !== undefined && day.date >= group.firstSeen);
+  const before = side(earlier);
   const since = days.filter((day) => day.date > fixedOn);
   // A day that GA4 cut could hide it as well as one that is still being counted.
   const counted = since.filter((day) => !day.provisional && !day.truncated);
   const after = side(counted);
   const provisionalDates = since.filter((day) => day.provisional).map((day) => day.date);
-  const result = (state: BotFixResult['state'], text: string): BotFixResult => ({ state, text, before, after, provisionalDates });
+  const perDayOf = (part: BotDay[], on: ReadonlyMap<string, number>) => sum(part.map((day) => on.get(day.date) ?? 0)) / Math.max(1, part.length);
+  const result = (state: BotFixResult['state'], text: string): BotFixResult => {
+    const newest = counted.slice(-GONE_DAYS);
+    const partly = state === 'gone' && perDayOf(newest, all) - perDayOf(newest, visits) > perDayOf(earlier, all) * GONE_SHARE;
+    const rule = whole?.ruled && before?.visits
+      ? `The rule matches ${wholeNumber(whole.ruled.visits)} of its ${wholeNumber(whole.visits)} visits, and only those are counted here. ` : '';
+    return { state, partly, text: `${rule}${text}${partly ? ' The others still come.' : ''}`, before, after, provisionalDates };
+  };
   if (!group || !before || before.visits === 0) {
     return result('unknown', 'Notice has no visits of this bot from before the fix to compare with.');
   }
@@ -859,7 +877,7 @@ export function compareBotFix(report: BotReport, groupId: string, fixedOn: strin
     return result('too-early', `Before the fix it made ${usual}. Notice needs ${needed} counted days after the fix and has ${counted === 0 ? 'none yet' : counted}.`);
   }
   if (group.status.state === 'unknown') {
-    return result('unknown', `Google Analytics no longer lists it, but it was always small, so it could still be there. Before the fix it made ${usual}.`);
+    return result('unknown', `Before the fix it made ${usual}. ${group.status.text}`);
   }
   return result('gone', `It made ${usual} before the fix and ${after.visits === 0 ? 'none' : 'almost none'} since.`);
 }

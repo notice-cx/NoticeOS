@@ -1099,6 +1099,50 @@ test('a rule for a phone-size screen covers only the systems that cannot be a ph
   assert.ok(fix.catches < visits / 2);
 });
 
+test('a rule that covers a part of a bot is judged by that part', () => {
+  const fixedOn = day(14);
+  const isRuled = (row) => row.operatingSystem === 'Windows';
+  /** The bot of the test above, every day. The rule stops its Windows visits from `stops` on. */
+  const site = (stops) => eachItsPage(everyDay.flatMap((index) => changing(index).filter((row) => index < stops || !isRuled(row))));
+  const read = (stops) => report(site(stops));
+  const after = (stops) => compareBotFix(read(stops), read(stops).groups[0].id, fixedOn);
+
+  const works = after(15);
+  assert.deepEqual([works.state, works.partly, works.before.visits, works.after.visits], ['gone', true, 14 * 40, 0]);
+  assert.match(works.text, /^The rule matches 600 of its 5,080 visits, and only those are counted here\. .* and none since\. The others still come\.$/);
+  // Some days late is still gone, on the day of the part and not of the whole bot.
+  assert.equal(after(19).state, 'gone');
+  assert.match(after(19).text, /It was last seen on Sep 19\. The others still come\.$/);
+  const nothing = after(LAST + 1);
+  assert.deepEqual([nothing.state, nothing.partly, nothing.after.visits], ['still-here', false, (LAST - 14) * 40]);
+
+  // Google Analytics leaves out rows nearly as large as these: nobody can see
+  // whether the part still comes.
+  const cut = report(together(site(15), { devices: everyDay.flatMap((index) => [remainder(index, 300), device(index, 25, { ...SEARCH, screenResolution: '1600x900' })]) }));
+  assert.equal(compareBotFix(cut, cut.groups[0].id, fixedOn).state, 'unknown');
+
+  // One that stops as a whole is not partly gone.
+  const whole = report(eachItsPage(range(0, 14).flatMap((index) => changing(index))));
+  assert.deepEqual([compareBotFix(whole, whole.groups[0].id, fixedOn).state, compareBotFix(whole, whole.groups[0].id, fixedOn).partly], ['gone', false]);
+  // A rule for every visit needs no count of its own.
+  assert.equal(report(walker(everyDay, 200)).groups[0].ruled, undefined);
+});
+
+test('a long history with many bots stays small enough to be stored, and keeps the largest', () => {
+  const days = range(0, 399);
+  const sizes = range(1, 30);
+  const sites = sizes.map((size) => walker(days, 160 + size, { screenResolution: `${1300 + size}x${1300 + size}` }));
+  const found = report({ days, devices: sites.flatMap((site) => site.devices) });
+  assert.ok(Buffer.byteLength(JSON.stringify(found)) < 600_000);
+  assert.ok(found.groups.length >= 5);
+  assert.equal(found.groups.length + found.groupsNotListed.groups, sizes.length);
+  assert.deepEqual(found.groups.map((group) => group.visits), sizes.toReversed().slice(0, found.groups.length).map((size) => (160 + size) * days.length));
+  // The days count those without a row too.
+  const all = days.length * sizes.reduce((total, size) => total + 160 + size, 0);
+  assert.equal(found.days.reduce((total, one) => total + one.bots + one.unclear, 0), all);
+  assert.equal(found.groupsNotListed.visits, all - found.groups.reduce((total, group) => total + group.visits, 0));
+});
+
 test('a bot that stops after a fix is gone, and not before enough days are counted', () => {
   const until = (last) => report(walker(range(0, last), 60));
   const gone = until(20);

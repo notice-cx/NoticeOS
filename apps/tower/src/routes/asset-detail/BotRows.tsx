@@ -246,7 +246,7 @@ function Pages({ group }: { group: BotGroup }) {
   );
 }
 
-export function GroupRow({ group, from, to, reportDays, visits, answering, action }: {
+export function GroupRow({ group, from, to, reportDays, visits, answering, action, note }: {
   group: BotGroup;
   from: string;
   to: string;
@@ -255,6 +255,8 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
   visits: number;
   answering: Answering;
   action?: ReactNode;
+  /** What an answer leaves to do about the action. */
+  note?: string;
 }) {
   const found = group.corrected?.from ?? group.verdict;
   const settled = group.corrected !== undefined;
@@ -305,6 +307,7 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
         </div>
       }
     >
+      {note ? <p className="m-0 mb-2 text-sm leading-relaxed text-foreground wrap-anywhere">{note}</p> : null}
       {!answering.answer && !answering.given ? null
         : <Reply {...reply} offer={onlyCorrects ? ["dismissed"] : ["dismissed", "marked"]} quiet={onlyCorrects} />}
     </Row>

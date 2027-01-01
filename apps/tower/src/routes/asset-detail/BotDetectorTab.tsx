@@ -9,7 +9,7 @@ import { HandoffTaskBadge } from "@/components/HandoffTaskBadge";
 import { TaskComposer } from "@/components/TaskComposer";
 import { Button } from "@/components/ui/button";
 import { useCanEditWorkspace } from "@/lib/browser-context";
-import { botFixHandoff, coversPart, isFixable, mayGetRule, type FixableBot } from "@/lib/bot-fix-task";
+import { botFixHandoff, isFixable, mayGetRule, type FixableBot } from "@/lib/bot-fix-task";
 import { formatInt, formatSeriesDate } from "@/lib/format";
 import { findingEvidenceUrl, taskHandoffPrefill } from "@/lib/task-handoff";
 import { cn } from "@/lib/utils";
@@ -146,8 +146,7 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
   /** Whether a bot needs no fix any more: it stopped, or its fix is live. */
   const quiet = (group: BotGroup): boolean => {
     const done = fixedOf(group);
-    // The same rule again would not keep out more than it already does.
-    return done ? done.result.state !== "still-here" || coversPart(group) : group.status.state === "gone";
+    return done ? done.result.state !== "still-here" : group.status.state === "gone";
   };
   const canFix = <T extends BotGroup>(group: T): group is T & FixableBot =>
     isFixable(group) && !filed[group.id] && !fixes.open.has(group.id) && !quiet(group);
@@ -198,7 +197,8 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
   const row = (item: Listed, range = { from, to }) => ("visitsInRange" in item ? (
     <GroupRow key={item.id} group={item} from={range.from} to={range.to} reportDays={report.days.filter((day) =>
       day.date >= range.from && day.date <= range.to && (day.basis === "devices" || item.kind !== "device")).length}
-      visits={item.visitsInRange} answering={answering(item)} action={item.verdict === "bot" ? fixAction(item) : undefined} />
+      visits={item.visitsInRange} answering={answering(item)} action={fixAction(item)}
+      note={item.verdict === "people" && taskOf(item) ? OPEN_TASK_FOR_PEOPLE : undefined} />
   ) : <CrowdRow key={rowId(item)} crowd={item} answering={answering(item)} />);
   const more = (what: string) => (hidden: readonly Listed[]) => (
     <><strong className="font-semibold text-foreground">{hidden.length} {what}</strong>, together {countVisits(sum(hidden.map(visitsOf)))}</>
@@ -213,7 +213,7 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
         aside={answer.state === "bots" ? <ShareStrip shares={answerShares(answer)} className="self-end" /> : undefined}
         action={<MainAction answer={answer} product={asset.displayName} next={next} working={worked ? { bot: worked, task: taskOf(worked) } : null}
           away={away ? { bot: away, since: partsSince(report, away) } : null}
-          finished={finished ? { bot: finished, fixedOn: fixedOf(finished)?.on ?? null, since: partsSince(report, finished) } : null}
+          finished={finished ? { bot: finished, fix: fixedOf(finished) ?? null, since: partsSince(report, finished) } : null}
           busyTime={listed.crowds.filter((crowd) => crowd.verdict === "bot").sort(bySize)[0]?.title ?? null}
           bots={stillBots.length} smallerFix={next && fixable && next !== fixable ? fixable : null} canAnswer={canEdit} peopleOnly={growth}
           unsure={odd ? { groups: unanswered.length, largest: { name: nameOf(odd), visits: oddVisits(odd), fact: emptiness(odd) } } : null}
@@ -271,7 +271,7 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
             <li>The numbers at the top start on {formatSeriesDate(shiftLabel(answer.left.lastSeen, 1))}. The bot "<bdi>{answer.left.name}</bdi>" was last seen the day before, and with its visits in they would describe the past.</li>
           ) : null}
           <li>The visits come from Google Analytics' report about devices. That report counts more visits than the daily total on Growth, so the two do not have to match.</li>
-          {small > 0 ? <li>{formatInt(small)} more {small === 1 ? "group is" : "groups are"} too small to list, with {countVisits(report.groupsNotListed.visits)}{small === 1 ? "" : " together"}. The numbers at the top include {small === 1 ? "it" : "them"}.</li> : null}
+          {small > 0 ? <li>{formatInt(small)} more {small === 1 ? "group is" : "groups are"} not listed, with {countVisits(report.groupsNotListed.visits)}{small === 1 ? "" : " together"}. The numbers at the top include {small === 1 ? "it" : "them"}.</li> : null}
           {report.missing.length > 0 ? (
             <li>
               {report.window ? `In all the days Notice read, ${dayRange(report.window.start, report.window.end)}:` : "In all the days Notice read:"}
@@ -293,6 +293,8 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
   );
 }
 
+const OPEN_TASK_FOR_PEOPLE = "The task that leaves these visits out of Google Analytics is still open. Close it as \"Won't do\", so that these people stay counted.";
+
 const RESULT = {
   gone: { Icon: CircleCheck, word: "Fixed", tone: "text-healthy" },
   "still-here": { Icon: RotateCcw, word: "Still coming", tone: "text-warn" },
@@ -304,8 +306,7 @@ function FixedRow({ fix, action }: { fix: BotFixed; action?: ReactNode }) {
   const { result, task, group } = fix;
   const { state } = result;
   const { Icon, word, tone } = RESULT[state];
-  const text = state === "still-here" && group && coversPart(group)
-    ? `${result.text} The rule covers ${formatInt(group.fix.catches)} of its ${countVisits(group.visits)}, so the others still come.` : result.text;
+  const text = group?.verdict === "people" ? `You said that these are real people. While the rule is in place, Google Analytics does not count them. ${result.text}` : result.text;
   const day = formatSeriesDate(fix.on);
   const side = (name: string, part: NonNullable<typeof result.before>) =>
     `${name}, ${dayRange(part.from, part.to)}: ${countVisits(part.visits)} in ${part.days} ${part.days === 1 ? "day" : "days"}`;
@@ -313,7 +314,7 @@ function FixedRow({ fix, action }: { fix: BotFixed; action?: ReactNode }) {
   return (
     <li className="grid gap-x-6 gap-y-3 border-t border-border py-4 @3xl:grid-cols-[9rem_minmax(0,1.4fr)_minmax(0,1fr)_auto]" data-bot-fixed={state}>
       <span className="inline-flex h-6 w-fit items-center gap-1.5 text-sm font-semibold text-foreground">
-        <Icon aria-hidden className={cn("size-4", tone)} />{state === "gone" ? `${word} on ${day}` : word}
+        <Icon aria-hidden className={cn("size-4", tone)} />{result.partly ? `Partly fixed on ${day}` : state === "gone" ? `${word} on ${day}` : word}
       </span>
       <div className="min-w-0">
         <h3 className="m-0 text-sm font-semibold text-foreground wrap-anywhere">{group?.name ?? "A bot this report no longer lists"}</h3>
