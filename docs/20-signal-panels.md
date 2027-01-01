@@ -581,8 +581,8 @@ Windows and not on a Mac.
   `groupsNotListed`, and their visits stay in the days.
 - **A person's answer** replaces the verdict in every number: the days, the
   share, the alert and the finding about direct visits. It is stored with what
-  the group looked like in the report that the person saw, and it always holds for
-  the days it was given for. It decides exactly the visits that the group or crowd
+  the group looked like in the report that the person saw, and it holds for the
+  days it was given for, as long as the visits keep their row. It decides exactly the visits that the group or crowd
   showed, and no other person's: `visits` of a crowd, and `extra` of its days, are
   the visits above the usual number that the answer moves. It is not stored when the newest report no longer has
   the group, or shows it with another verdict, size, version, engagement or other
@@ -631,6 +631,10 @@ Windows and not on a Mac.
     of the decision, and the days of the other are open. The newest answer about a
     day decides it, so a day that was last called people is never a bot. The same
     holds for two answers about the busy days of a source that is a campaign now.
+  - In all other cases an answer is lost when its visits move to a row with another
+    `id`. Examples are a source that moves between the shared row of small sources,
+    a busy time and a row of its own, and for "Bot" a device that gets another `id`.
+    Notice's own verdict counts then, and the new row does not show the answer.
   - Visits of a group that the answer does not cover are `unclear`, and those of a
     crowd stay where they were. `outdatedCorrection` has the first day with any and
     how many they are, and a new answer covers them too. When "Bot" leaves out

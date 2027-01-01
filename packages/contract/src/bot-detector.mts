@@ -430,10 +430,12 @@ const NO_FIX_FOR_PEOPLE: BotFix = {
 // ---------------------------------------------------------------------------
 
 /**
- * An answer always holds for the days it was given for. These numbers decide
- * which later days it covers too. Nobody can ask who the later visitors are, and
- * a school that a person cleared can share its device with a bot, or a bot that a
- * person named with a school. So the two answers are not treated alike:
+ * An answer holds for the days it was given for, while its visits keep their row or
+ * get one that `crowdAnswers`, `crowdsAnswered` or `movedAnswer` finds. These
+ * numbers decide which later days it covers too. Nobody can ask who the later
+ * visitors are, and a school that a person cleared can share its device with a bot,
+ * or a bot that a person named with a school. So the two answers are not treated
+ * alike:
  *   - "real people" goes on, however many come and whatever they are updated to,
  *     until nobody stays any more, or each visit opens a page of its own;
  *   - "a bot" goes on only for a device in `GOES_ON`, without a break, and while
