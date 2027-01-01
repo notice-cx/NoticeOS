@@ -1823,6 +1823,99 @@ test('an answer about a crowd stays when its first day leaves the report', () =>
   assert.equal(applyBotCorrections(site(1), [again]).crowds[0].verdict, 'people');
 });
 
+/** One page over days that follow each other, on other devices each day. From 100
+ * visits on, a day is part of a busy time. */
+const soupDays = (...visits) => report(together(...visits.map((count, step) => busyPage(20 + step, '/recipes/soup', count, 0, {}, 1200 + step * 400))));
+
+test('an answer about a busy time stays when the day before or between turns out to be busy too', () => {
+  /** Per day what an answer decided, and what the one row asks about. */
+  const read = (found, words, verdict) => {
+    const corrected = applyBotCorrections(found, words);
+    assertAddsUp(corrected);
+    const place = verdict === 'bot' ? 'bots' : 'people';
+    const decided = found.crowds[0].days.map((_, step) => on(corrected, 20 + step)[place] - on(found, 20 + step)[place]);
+    assert.equal(corrected.crowds.length, 1);
+    return [decided, corrected.crowds[0].verdict, corrected.crowds[0].outdatedCorrection];
+  };
+  // The first day passes the limit when Google Analytics has counted it to the end.
+  const then = soupDays(95, 400);
+  const now = soupDays(130, 400);
+  assert.deepEqual([then, now].map(({ crowds }) => crowds.map(({ from, to }) => [from, to])), [[[day(21), day(21)]], [[day(20), day(21)]]]);
+  for (const verdict of ['bot', 'people']) {
+    const word = answered(then, then.crowds[0].id, verdict);
+    assert.deepEqual(read(now, [word], verdict), [[0, 400], verdict, { verdict, from: day(20), visits: 130 }]);
+    // It keeps its name, so Undo finds the answer and a new one covers both days.
+    const corrected = applyBotCorrections(now, [word]);
+    assert.equal(corrected.crowds[0].id, word.id);
+    const again = answered(corrected, word.id, verdict);
+    assert.deepEqual(read(now, [again], verdict), [[130, 400], verdict, undefined]);
+    // The same on the page, before the store has the new answer.
+    assert.deepEqual(read(now, [{ id: word.id, verdict }], verdict), [[130, 400], verdict, undefined]);
+    assert.deepEqual(applyBotCorrections(now, []), now);
+  }
+
+  // Two answers about one busy time, when the day between becomes busy.
+  const apart = soupDays(400, 95, 300);
+  const joined = soupDays(400, 130, 300);
+  assert.deepEqual([apart.crowds.length, joined.crowds.length], [2, 1]);
+  const ids = [20, 22].map((index) => apart.crowds.find(({ from }) => from === day(index)).id);
+  /** Answered in the order of `steps`, and read back in any order. */
+  const words = (verdicts, steps = [0, 1]) => verdicts.map((verdict, step) => ({ ...answered(apart, ids[step], verdict), at: `2026-10-01T1${steps[step]}:00:00.000Z` }));
+  for (const list of [(all) => all, (all) => all.toReversed()]) {
+    assert.deepEqual(read(joined, list(words(['bot', 'bot'])), 'bot'), [[400, 0, 300], 'bot', { verdict: 'bot', from: day(21), visits: 130 }]);
+    // The row says what the newest answer says, and the days of the other are open.
+    assert.deepEqual(read(joined, list(words(['people', 'bot'])), 'bot'), [[0, 0, 300], 'bot', { verdict: 'bot', from: day(20), visits: 530 }]);
+    assert.deepEqual(read(joined, list(words(['people', 'bot'], [1, 0])), 'people'), [[400, 130, 0], 'people', { verdict: 'people', from: day(22), visits: 300 }]);
+    // Undo takes back the newest, and the other one holds as before.
+    const [people, bot] = words(['people', 'bot']);
+    const row = applyBotCorrections(joined, list([people, bot])).crowds[0];
+    assert.equal(row.answeredAs ?? row.id, bot.id);
+    assert.deepEqual(read(joined, [people], 'people'), [[400, 130, 300], 'people', undefined]);
+  }
+});
+
+test('a day that was called people last is never a bot, also when an older answer covers more days', () => {
+  const whole = soupDays(400, 130, 300);
+  const apart = soupDays(400, 95, 300);
+  const bot = { ...answered(whole, whole.crowds[0].id, 'bot'), at: '2026-10-01T10:00:00.000Z' };
+  const people = { ...answered(apart, apart.crowds.find(({ from }) => from === day(22)).id, 'people'), at: '2026-10-02T10:00:00.000Z' };
+  const bots = (found, words) => range(20, 22).map((index) => on(applyBotCorrections(found, words), index).bots);
+  assert.deepEqual(bots(apart, [bot, people]), [400, 0, 0]);
+  for (const words of [[bot, people], [people, bot]]) {
+    const corrected = applyBotCorrections(whole, words);
+    assertAddsUp(corrected);
+    assert.deepEqual([bots(whole, words), corrected.crowds[0].verdict, on(corrected, 22).people], [[0, 0, 0], 'people', 500]);
+  }
+  // Who then calls the whole row a bot has seen that day again.
+  const later = { ...bot, at: '2026-10-03T10:00:00.000Z' };
+  assert.deepEqual([bots(whole, [people, later]), bots(whole, [people, { id: bot.id, verdict: 'bot' }])], [[400, 130, 300], [400, 130, 300]]);
+
+  // The same when the busy days of a source turn out to be a campaign.
+  const source = (...indexes) => report(together(...indexes.map((index) => campaign(index, 800, 480))));
+  const [both, last] = [source(20, 21), source(21)];
+  const old = { ...answered(both, both.crowds[0].id, 'bot'), at: bot.at };
+  const newer = { ...answered(last, last.crowds[0].id, 'people'), at: people.at };
+  const empty = report(together(campaign(20, 800), campaign(21, 800)));
+  for (const words of [[old, newer], [newer, old]]) {
+    const corrected = applyBotCorrections(empty, words);
+    assertAddsUp(corrected);
+    assert.deepEqual([corrected.groups[0].kind, on(corrected, 20).bots, on(corrected, 21).bots, on(corrected, 21).people], ['campaign', 0, 0, 1000]);
+  }
+});
+
+test('two rows never have one name when the busy time of an answer becomes two', () => {
+  const then = soupDays(95, 400, 130, 300);
+  const now = soupDays(130, 400, 95, 300);
+  assert.deepEqual([then, now].map(({ crowds }) => crowds.map(({ from, to }) => [from, to]).sort()), [[[day(21), day(23)]], [[day(20), day(21)], [day(23), day(23)]]]);
+  const word = answered(then, then.crowds[0].id, 'bot');
+  const corrected = applyBotCorrections(now, [word]);
+  assertAddsUp(corrected);
+  assert.deepEqual(range(20, 23).map((index) => on(corrected, index).bots), [0, 400, 0, 300]);
+  // Both lead to the answer that they follow, so Undo takes it back for both.
+  assert.deepEqual(corrected.crowds.map((crowd) => crowd.answeredAs ?? crowd.id), [word.id, word.id]);
+  assert.equal(new Set(corrected.crowds.map(({ id }) => id)).size, 2);
+});
+
 test('the note with an answer keeps its mark, and words of a person are no mark', () => {
   const found = report(walker([20], 300));
   const mark = botMark(found, found.groups[0].id);

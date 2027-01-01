@@ -93,8 +93,8 @@ function readMark(note: string | null | undefined): BotMark | null {
 /** `marked` says it is a bot, `dismissed` that these are real people. A decision
  * without the field `note` is not saved yet, and one where it is null was saved
  * without saying what the person saw. */
-export function botCorrections(decisions: readonly { kind: string; key: string; status: string; note?: string | null }[]): BotCorrection[] {
+export function botCorrections(decisions: readonly { kind: string; key: string; status: string; note?: string | null; updatedAt?: string }[]): BotCorrection[] {
   return decisions
     .filter((decision) => decision.kind === 'finding' && isBotDecisionKey(decision.key))
-    .map(({ key, status, note }) => ({ id: botDecisionId(key), verdict: status === 'marked' ? 'bot' : 'people', ...(note === undefined ? {} : { mark: readMark(note) }) }));
+    .map(({ key, status, note, updatedAt }) => ({ id: botDecisionId(key), verdict: status === 'marked' ? 'bot' : 'people', ...(note === undefined ? {} : { mark: readMark(note) }), ...(updatedAt === undefined ? {} : { at: updatedAt }) }));
 }

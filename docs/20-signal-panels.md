@@ -623,6 +623,14 @@ Windows and not on a Mac.
     note shows that. "People" then still holds.
   - An answer about the busy days of a source goes on, for the same days, when by
     newer numbers nobody stayed and those visits are a campaign.
+  - The `id` of a crowd has its first day, and newer numbers can move that day. So
+    an answer is found by its days too, and the days before them stay open. When
+    one crowd becomes two, both follow the answer, and the second names it in
+    `answeredAs`. When two answered crowds become one, equal answers each keep
+    their days. Of two different ones the row follows the newest, by `updatedAt`
+    of the decision, and the days of the other are open. The newest answer about a
+    day decides it, so a day that was last called people is never a bot. The same
+    holds for two answers about the busy days of a source that is a campaign now.
   - Visits of a group that the answer does not cover are `unclear`, and those of a
     crowd stay where they were. `outdatedCorrection` has the first day with any and
     how many they are, and a new answer covers them too. When "Bot" leaves out

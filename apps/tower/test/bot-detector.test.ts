@@ -210,7 +210,7 @@ describe("the site's current answer", () => {
 describe("a person's corrections", () => {
   it("reads marked as a bot and dismissed as people, and no other finding", () => {
     expect(botCorrections([decision("a", "marked"), decision("b", "dismissed"), { ...decision("c", "marked"), key: "search-riser" }]))
-      .toMatchObject([{ id: "a", verdict: "bot" }, { id: "b", verdict: "people" }]);
+      .toMatchObject([{ id: "a", verdict: "bot", at: `${END}T10:00:00.000Z` }, { id: "b", verdict: "people" }]);
   });
 
   it("moves the visits in every reading, and leaving the correction out undoes it", () => {

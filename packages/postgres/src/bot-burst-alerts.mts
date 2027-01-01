@@ -34,8 +34,8 @@ async function reportById(tx: Transaction, asset: string, id: string): Promise<B
 }
 
 async function corrections(tx: Transaction, asset: string): Promise<BotCorrection[]> {
-  return botCorrections(await tx.query<{ kind: string; key: string; status: string; note: string | null }>(
-    `SELECT kind, item_key AS key, status, note FROM noticeos.item_dispositions
+  return botCorrections(await tx.query<{ kind: string; key: string; status: string; note: string | null; updatedAt: string }>(
+    `SELECT kind, item_key AS key, status, note, updated_at AS "updatedAt" FROM noticeos.item_dispositions
       WHERE asset_id = $1 AND kind = 'finding' AND status IN ('marked', 'dismissed')`, [asset]));
 }
 

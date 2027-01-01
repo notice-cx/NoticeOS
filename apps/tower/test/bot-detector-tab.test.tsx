@@ -595,6 +595,24 @@ describe("a busy time", () => {
       `It does not cover ${(crowd.visits - monday!.extra - tuesday!.extra + 50).toLocaleString("en-US")} visits, the first on Jun 16: they can be somebody else's. A new answer covers them too.`);
   });
 
+  it("keeps an answer when the day before turns out to be busy too, asks about that day, and takes the answer back", async () => {
+    const [monday, ...answered] = crowd.days;
+    const at = "2026-07-04T10:00:00.000Z";
+    const key = botDecisionKey(crowd.id.replace(monday!.date, answered[0]!.date));
+    const note = botMarkNote({ from: answered[0]!.date, to: answered.at(-1)!.date, busiest: 900, engaged: 0, version: null, spread: null, shown: answered.map((day) => day.extra) });
+    open(detail(site));
+    const before = count(figure("bots"));
+    cleanup();
+    const { writes } = open(detail(site, { decisions: [{ kind: "finding", key, status: "marked", decidedAt: at, updatedAt: at, note } as never] }));
+    expect(count(figure("bots")) - before).toBe(crowd.visits - monday!.extra);
+    expect(row(crowd.title)).toHaveTextContent(`It does not cover ${monday!.extra.toLocaleString("en-US")} visits, the first on Jun 15`);
+    press(`This is a bot: ${crowd.title}`);
+    expect(count(figure("bots")) - before).toBe(crowd.visits);
+    press(`Undo the answer about ${crowd.title}`);
+    expect(count(figure("bots"))).toBe(before);
+    await waitFor(() => expect(writes()).toMatchObject([{ method: "POST", body: { key } }, { method: "DELETE", body: { key } }]));
+  });
+
   it("says that its visits are on top of the usual ones, and which an answer does not decide", () => {
     const fact = "12 more visits on top of the usual number have rows of their own. An answer here does not decide them.";
     const busy = structuredClone(site);

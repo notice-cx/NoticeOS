@@ -1,10 +1,10 @@
 import { env } from 'cloudflare:test';
 import { botMarkNote } from '@noticeos/contract/bot-corrections';
 import { botAnswer, type BotGroup, type BotReport } from '@noticeos/contract/bot-detector';
-import { settleBotBurstAlerts } from '@noticeos/postgres/bot-burst-alerts';
+import { botDecisionNote, settleBotBurstAlerts } from '@noticeos/postgres/bot-burst-alerts';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { writeInsightSnapshot } from '../src/insight-snapshots.js';
-import { archiveAsset, flagRows, pgCount, pgExecute, reset } from './helpers.js';
+import { archiveAsset, flagRows, pgCount, pgExecute, pgFirst, reset } from './helpers.js';
 
 const ASSET = 'meadow.example';
 const BOT = 'device:chrome:macintosh:1366x1366:en-us';
@@ -199,6 +199,30 @@ describe('a person says what the bot is', () => {
     expect(await readings()).toBe(1);
     // A correction is no new look at Google's numbers.
     expect(await alerts()).toMatchObject([{ open: true, inputs: { certainty: null, lastObservedAt: madeAt(12) } }]);
+  });
+
+  it('stores a new answer about two busy times that became one row, under the name that the newest answer gives it', async () => {
+    const PAGE = 'page:/recipes/soup:';
+    const seen = [300, 130, 300];
+    const found = report(12, {});
+    for (const [step, extra] of seen.entries()) Object.assign(found.days[10 + step]!, { visits: 200 + extra, unclear: extra });
+    found.crowds = [{
+      id: PAGE + date(10), kind: 'page', from: date(10), to: date(12), page: '/recipes/soup', source: null, title: 'Many visits to /recipes/soup', visits: 730, usual: 0,
+      verdict: 'unclear', certainty: null, leaning: null, why: '', evidence: [], missing: [], days: seen.map((extra, step) => ({ date: date(10 + step), extra, unclear: extra })),
+      direct: { visits: 0, engaged: 0 }, provisional: false,
+    }];
+    const say = (first: number, status: 'marked' | 'dismissed', at: number) => pgExecute(
+      `INSERT INTO noticeos.item_dispositions (workspace_id, asset_id, kind, item_key, status, decided_at, updated_at, note)
+       SELECT workspace_id, asset_id, 'finding', $2, $3, $4::timestamptz, $4::timestamptz, $5 FROM noticeos.assets WHERE asset_id = $1`,
+      [ASSET, `bot-detector:${PAGE}${date(first)}`, status, new Date(at).toISOString(),
+        botMarkNote({ from: date(first), to: date(12), busiest: 300, engaged: null, version: null, spread: null, shown: seen.slice(first - 10) })]);
+    await say(10, 'marked', morningAfter(12));
+    await say(12, 'dismissed', morningAfter(12) + 1_000);
+    await publish(12, found);
+    const stored = await pgFirst<{ id: string }>(`SELECT snapshot_id AS id FROM noticeos.asset_insight_snapshots WHERE asset_id = $1`, [ASSET]);
+    const answer = (first: number) => env.STORE.write((tx) => botDecisionNote(tx, ASSET, `bot-detector:${PAGE}${date(first)}`, stored!.id));
+    expect(await answer(12)).toMatchObject({ note: expect.stringContaining(`"from":"${date(10)}","to":"${date(12)}"`) });
+    expect(await answer(11)).toEqual({ refused: 'unknown' });
   });
 
   it('shows the newest reading also when the clock of its writer is behind', async () => {

@@ -150,6 +150,8 @@ When you answer about a day that Google Analytics is still counting, more visits
 
 Two kinds of row have no device by which Notice could know the same people again. **These are real people** about visits to many rarely visited pages goes on only from one day to the next. About a busy time, it holds as long as that busy time lasts.
 
+When the day before a busy time turns out to be busy too, both answers keep their days, and the row asks you about the day that was added. When two busy times that you answered differently become one row, the row follows your newest answer and asks you about the days of the other. Days that you last called real people are never counted as a bot.
+
 Two more mistakes remain possible. A bot with the same browser, system, screen and language as people you confirmed can be counted with them. Somebody who comes within five days after a bot you confirmed, on the same unusual device and with the same behavior, can be counted with the bot.
 
 ### Read your visits without bots

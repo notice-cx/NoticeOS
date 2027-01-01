@@ -344,6 +344,7 @@ const MORNINGS = [13, 14, 15, 17, 20, 21, 24, 27];
 test('"a bot" never decides a visit that the row did not show, whatever row it is, unless ordinary readers do not have the device', () => {
   const followed = [...sites.filter(({ seed }) => seed <= 50), ...[kindsThatFollow, kindsOnOneComputer].flatMap((kindsOf) => range(1, kindsOf === kindsThatFollow ? 50 : 30).map((seed) => ({ seed, ...madeUp(seed, kindsOf) })))];
   const tried = new Map();
+  let renamed = 0;
   onEverySite(({ morningAfter }) => {
     const reports = MORNINGS.map(morningAfter);
     for (const [index, then] of reports.entries()) for (const item of itemsOf(then).filter((one) => kindOf(one) !== 'odd')) {
@@ -352,26 +353,33 @@ test('"a bot" never decides a visit that the row did not show, whatever row it i
       for (const [later, report] of reports.slice(index).entries()) {
         const ahead = MORNINGS[index + later] - MORNINGS[index];
         const corrected = applyBotCorrections(report, [word]);
-        const now = itemsOf(report).find(({ id }) => id === item.id);
+        // A busy time is named after its first day, and that can change.
+        // One can also become two.
+        const nameOf = (id) => id.slice(0, id.lastIndexOf(':'));
+        const isSame = (one) => one.id === item.id || (item.title !== undefined && nameOf(one.id) === nameOf(item.id) && one.days.some(({ date }) => shown.has(date)));
+        const now = itemsOf(report).flatMap((one, place) => (isSame(one) ? [{ visits: visitsOf(one), corrected: itemsOf(corrected)[place] }] : []));
+        if (now.length > 1 || (now.length === 1 && !itemsOf(report).some(({ id }) => id === item.id))) renamed += 1;
+        assert.equal(new Set(itemsOf(corrected).map(({ id }) => id)).size, itemsOf(corrected).length, 'two rows have one name');
         for (const [position, entry] of corrected.days.entries()) {
           const before = report.days[position];
           const called = (entry.bots ?? 0) - (before.bots ?? 0);
           const most = shown.get(entry.date) ?? 0;
           assert.ok(called <= most, `${ahead} days after "bot" about ${item.id}, ${called} visits of ${entry.date} became bots, and the row had shown ${most}`);
           // What it did show stays decided, as far as the row still has it.
-          if (now) assert.equal(called, Math.min(most, visitsOf(now).get(entry.date) ?? 0), `${ahead} days after "bot" about ${item.id}, on ${entry.date}`);
+          if (now.length > 0) assert.equal(called, Math.min(most, sum(now.map(({ visits }) => visits.get(entry.date) ?? 0))), `${ahead} days after "bot" about ${item.id}, on ${entry.date}`);
           assert.equal(sum(PLACES.map((place) => entry[place] ?? 0)), entry.visits);
           if (called > 0 && ahead > 0) tried.set(kindOf(item), (tried.get(kindOf(item)) ?? 0) + 1);
         }
-        if (!now) continue;
         // The person can answer again about the visits left out, unless they are few.
-        const open = sum([...visitsOf(now)].map(([date, visits]) => Math.max(0, visits - (shown.get(date) ?? 0))));
-        const asked = itemsOf(corrected).find(({ id }) => id === item.id).outdatedCorrection?.visits ?? 0;
-        assert.equal(asked, open < 20 ? 0 : open, `${item.id} does not say what the answer leaves out`);
+        for (const { visits, corrected: row } of now) {
+          const open = sum([...visits].map(([date, count]) => Math.max(0, count - (shown.get(date) ?? 0))));
+          assert.equal(row.outdatedCorrection?.visits ?? 0, open < 20 ? 0 : open, `${item.id} does not say what the answer leaves out`);
+        }
       }
     }
   }, followed);
   for (const kind of ['campaign', 'page-crawl', 'page', 'source', 'busy-days', 'unread', 'short-version', 'old-version', 'no-pages']) assert.ok(tried.get(kind) > 0, `no ${kind} was followed`);
+  assert.ok(renamed > 0, 'no busy time got another name');
 });
 
 test('"a bot" about an odd device goes on, and leaves out the people who begin to use it and read', () => {
